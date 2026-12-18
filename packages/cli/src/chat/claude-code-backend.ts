@@ -21,6 +21,7 @@ import {
   type ClaudeCodePermissionOptions,
 } from "@omega/code-worker-adapter";
 import { ownField, regExpTest } from "../own-fields.js";
+import { CLAUDE_CODE_AUTH_FAILED_PREFIX, CLAUDE_CODE_EXITED_PREFIX, CLAUDE_CODE_SIGNALLED_PREFIX } from "./claude-code-turn-error.js";
 import { declareRouteBilling } from "../providers/resolve-selection.js";
 import {
   checkManagedLoginPolicy,
@@ -697,18 +698,18 @@ function formatClaudeTurnError(input: {
 
   if (looksLikeClaudeAuthFailure(detail)) {
     return (
-      `Claude Code authentication failed (${detail.slice(0, 300)}). ` +
+      `${CLAUDE_CODE_AUTH_FAILED_PREFIX} (${detail.slice(0, 300)}). ` +
       "Run `omega login --reuse` (or `claude auth login --claudeai`) to sign in with your Claude account, " +
       "or use `omega login claude` for an Anthropic Console API key."
     );
   }
   if (detail.length > 0) {
-    return `Claude Code exited with an error${input.exitCode !== null ? ` (code ${input.exitCode})` : ""}: ${detail.slice(0, 600)}`;
+    return `${CLAUDE_CODE_EXITED_PREFIX} with an error${input.exitCode !== null ? ` (code ${input.exitCode})` : ""}: ${detail.slice(0, 600)}`;
   }
   if (input.signal !== null) {
-    return `Claude Code terminated by signal ${input.signal}.`;
+    return `${CLAUDE_CODE_SIGNALLED_PREFIX} ${input.signal}.`;
   }
-  return `Claude Code exited with code ${input.exitCode ?? "unknown"}.`;
+  return `${CLAUDE_CODE_EXITED_PREFIX} with code ${input.exitCode ?? "unknown"}.`;
 }
 
 export type ClaudeCodeSpawnFn = (
@@ -1096,8 +1097,8 @@ export function createClaudeCodeChatProvider(
             __done: true,
             error: new Error(
               stderrTail.trim().length > 0
-                ? `Claude Code exited without returning a response: ${stderrTail.trim().slice(0, 400)}`
-                : "Claude Code exited cleanly without returning a response.",
+                ? `${CLAUDE_CODE_EXITED_PREFIX} without returning a response: ${stderrTail.trim().slice(0, 400)}`
+                : `${CLAUDE_CODE_EXITED_PREFIX} cleanly without returning a response.`,
             ),
           });
           return;

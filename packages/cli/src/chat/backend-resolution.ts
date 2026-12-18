@@ -35,6 +35,17 @@ import { resolveVertexServiceAccount } from "../connect/vertex-service-account.j
 import type { ChatCommandIo } from "./types.js";
 import { hasFlag, valueAfter } from "./utils.js";
 
+/** The key the gateway backend sends when its endpoint comes from the environment. */
+export const GATEWAY_ENV_CREDENTIAL = "OMEGA_MODEL_API_KEY";
+
+/**
+ * True when the gateway backend takes its endpoint and key from the environment (OMEGA_MODEL_BASE_URL).
+ * The stored gateway login and the one-key route are then skipped, so /login cannot change the key.
+ */
+export function gatewayUsesEnvEndpoint(env: NodeJS.ProcessEnv): boolean {
+  return Boolean(env.OMEGA_MODEL_BASE_URL?.trim());
+}
+
 export type ChatBackendResolution =
   | {
       readonly ok: true;
@@ -415,12 +426,13 @@ export async function resolveChatBackend(
   const backendId = chatProviderBackendId(backend);
   if (backendId === "gateway" || liveGatewayRequested(io.env, backend)) {
     const gatewayEnv = io.env ?? process.env;
-    const storedGateway = !gatewayEnv.OMEGA_MODEL_BASE_URL?.trim() ? loadGatewayAuth(gatewayEnv) : undefined;
+    const envEndpoint = gatewayUsesEnvEndpoint(gatewayEnv);
+    const storedGateway = !envEndpoint ? loadGatewayAuth(gatewayEnv) : undefined;
     const oneKeyEnv = withOneKeyGatewayUrl(gatewayEnv);
-    const oneKey = !gatewayEnv.OMEGA_MODEL_BASE_URL?.trim() && storedGateway === undefined
+    const oneKey = !envEndpoint && storedGateway === undefined
       ? resolveOneKeyGateway(oneKeyEnv)
       : undefined;
-    if (!gatewayEnv.OMEGA_MODEL_BASE_URL?.trim() && storedGateway === undefined && !oneKey?.configured) {
+    if (!envEndpoint && storedGateway === undefined && !oneKey?.configured) {
       return { ok: false, message: GATEWAY_BASE_URL_MISSING };
     }
     const normalizedRequestedModel = requestedModel?.trim().replace(/^futureagi:/iu, "");

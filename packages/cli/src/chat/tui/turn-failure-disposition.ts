@@ -17,7 +17,7 @@
  * Either way, a turn that leaves no reply adds a no-reply marker (turnFailureHistoryRows).
  */
 import { modelStreamStalledEnvelopeOf } from "@omega/core";
-import { isStreamStallError, CLASSIFIED_TURN_FAILURE_HEADLINES } from "../auth-error-hint.js";
+import { isStreamStallError, CLASSIFIED_TURN_FAILURE_HEADLINES, type TurnErrorContext } from "../auth-error-hint.js";
 import { APPROVAL_CHOSE_DENY_MARK } from "../approval-decline-copy.js";
 import { ORCHESTRATION_OUTCOME_TOOL_NAME } from "../orchestration-script-outcome.js";
 import { formatTuiTurnError } from "./turn-error-copy.js";
@@ -37,6 +37,10 @@ export const HOST_REJECTED_ANSWER_HEADLINE =
 export const SCRIPT_DECLINED_ANSWER_HEADLINE =
   "Message stopped: you declined the script, so it did not run and no computed answer was given.";
 
+/** A turn the tool-loop guard or the per-turn tool-call limit stopped, and the model then gave no text. */
+export const TOOL_LOOP_NO_ANSWER_HEADLINE =
+  "Message stopped: the model kept calling tools and gave no answer.";
+
 const EXACT_ANSWER_WITHHELD_REASON = "An exact deterministic answer cannot settle without successful local-executor evidence.";
 
 const TUI_TURN_CODE = "TUI-TURN-001";
@@ -48,11 +52,19 @@ export { TURN_FAILED_CUT_OFF_MARKER } from "../turn-history-markers.js";
 export class HostRejectedAnswerError extends Error {
   /** True when the operator chose deny on this turn's orchestration-script card; only the card's wording reads it. */
   readonly scriptDeclined: boolean;
-  constructor(message: string, scriptDeclined = false) {
+  /** True when no draft existed: Omega stopped a tool loop and the model returned no text. */
+  readonly toolLoopStopped: boolean;
+  constructor(message: string, scriptDeclined = false, toolLoopStopped = false) {
     super(message);
     this.name = "HostRejectedAnswerError";
     this.scriptDeclined = scriptDeclined;
+    this.toolLoopStopped = toolLoopStopped;
   }
+}
+
+/** The empty-answer failure of a turn whose tool loop Omega stopped (repetition guard or tool-call limit). */
+export function toolLoopNoAnswerError(): HostRejectedAnswerError {
+  return new HostRejectedAnswerError("Omega stopped the turn's tool calls and the model returned no answer.", false, true);
 }
 
 /** Turns (keyed by the turn's evidence ledger) in which the operator chose deny on an orchestration-script card. */
@@ -134,12 +146,20 @@ export function turnFailureHistoryRows(input: {
  * card itself: the gate receipts that explain it are /verbose-only, so the card is the one place a
  * compact transcript learns the reason.
  */
-export function formatTuiTurnFailure(error: unknown, timing?: { elapsedMs: number; retries: number }): string {
+export function formatTuiTurnFailure(error: unknown, timing?: { elapsedMs: number; retries: number }, context: TurnErrorContext = {}): string {
   if (error instanceof HostRejectedAnswerError && error.scriptDeclined) {
     return [
       SCRIPT_DECLINED_ANSWER_HEADLINE,
       "Why: an exact answer comes only from a script that ran, and you chose deny on the script card.",
       "To run it: ask again in the chat; the script card opens again, and tab then ⏎ runs it once.",
+      `[${TUI_TURN_CODE}]`
+    ].join("\n");
+  }
+  if (error instanceof HostRejectedAnswerError && error.toolLoopStopped) {
+    return [
+      TOOL_LOOP_NO_ANSWER_HEADLINE,
+      "Why: it repeated tool calls until Omega stopped the loop, then returned no text.",
+      "Fix: ask again more narrowly, or switch models with /model; /verbose shows the guard as it runs.",
       `[${TUI_TURN_CODE}]`
     ].join("\n");
   }
@@ -159,5 +179,5 @@ export function formatTuiTurnFailure(error: unknown, timing?: { elapsedMs: numbe
       `[${TUI_TURN_CODE}]`
     ].join("\n");
   }
-  return formatTuiTurnError(error);
+  return formatTuiTurnError(error, context);
 }

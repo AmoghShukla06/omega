@@ -5,6 +5,7 @@ import {
   HostRejectedAnswerError,
   noteScriptDeclined,
   SCRIPT_DECLINED_ANSWER_HEADLINE,
+  toolLoopNoAnswerError,
   turnFailureDisposition,
   turnFailureHistoryRows,
 } from "./turn-failure-disposition.js";
@@ -50,6 +51,26 @@ describe("turnFailureDisposition", () => {
 });
 
 describe("formatTuiTurnFailure", () => {
+  it("a stopped tool loop with no answer says the model kept calling tools, not that a draft was withheld", () => {
+    const error = toolLoopNoAnswerError();
+    const card = formatTuiTurnFailure(error);
+    expect(card.split("\n")).toEqual([
+      "Message stopped: the model kept calling tools and gave no answer.",
+      "Why: it repeated tool calls until Omega stopped the loop, then returned no text.",
+      "Fix: ask again more narrowly, or switch models with /model; /verbose shows the guard as it runs.",
+      "[TUI-TURN-001]",
+    ]);
+    expect(card).not.toMatch(/draft|withheld|resend/u);
+    expect(turnFailureHeadline(card)).toBe("Message stopped: the model kept calling tools and gave no answer.");
+    expect(turnFailureDisposition({ error, streamedText: "", answerCommitted: false, streamHidden: false }))
+      .toEqual({ liveStream: "discard", salvagedReply: "" });
+  });
+
+  it("passes the credential source through to the classified provider copy", () => {
+    const card = formatTuiTurnFailure(new Error("401 Unauthorized"), undefined, { credentialEnv: "OMEGA_MODEL_API_KEY" });
+    expect(card.split("\n")[1]).toBe("Fix: check the key in OMEGA_MODEL_API_KEY, then restart omega; /login does not replace it.");
+  });
+
   it("names a host refusal as a withheld draft, with the reason and one next step", () => {
     const card = formatTuiTurnFailure(
       new HostRejectedAnswerError("An exact deterministic answer cannot settle without successful local-executor evidence."),

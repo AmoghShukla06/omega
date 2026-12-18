@@ -203,7 +203,7 @@ import {
 import { persistOnboardingProviderChoice } from "../onboarding-persistence.js";
 import { importAgentsScanText, importedProviderKeysNote, reuseExistingLogin, storeProviderApiKey } from "../auth-actions.js";
 import { emptyTurnOutcomes } from "../turn-outcomes.js";
-import { isAuthError } from "../auth-error-hint.js";
+import { isAuthError, type TurnErrorContext } from "../auth-error-hint.js";
 import { OmegaConnectStore, isTosAcknowledgedForVendor, type ConnectVendor } from "../../connect/store.js";
 import { hasOnlyQuarantinedAnthropicCredential } from "../../auth-claude-routes.js";
 import { ANTHROPIC_CONSOLE_API_KEYS_URL, defaultOpenBrowser, loginViaOAuth } from "../../auth-command.js";
@@ -398,6 +398,7 @@ import { readWorkspaceBaseRevision, readWorkspaceDiff, workspaceDiffReviewable }
 import {
   exactAnswerWithheldError, formatTuiTurnFailure,
   HostRejectedAnswerError, noteScriptDeclined,
+  toolLoopNoAnswerError,
   turnFailureDisposition, turnFailureHistoryRows,
 } from "./turn-failure-disposition.js";
 import {
@@ -405,6 +406,7 @@ import {
   TURN_INTERRUPTED_CUT_OFF_MARKER,
   TURN_INTERRUPTED_NO_REPLY_MARKER,
 } from "../turn-history-markers.js";
+import { GATEWAY_ENV_CREDENTIAL, gatewayUsesEnvEndpoint } from "../backend-resolution.js";
 import { createProvisionalStreamDraft, streamRetractionReason, streamWithdrawalNotice } from "./live-controller-stream-draft.js";
 import { ownTransportRetryLayer } from "./transport-retry-layer.js";
 import { turnDeclineNotice } from "./turn-decline-notice.js";
@@ -3207,6 +3209,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let turnBrowserToolResults = 0;
   let turnComposeNowIssued = false;
   let turnRetrievalDeadlineReached = false;
+  // Set when the repetition guard ended this turn's tool loop; an empty answer then says so.
+  let turnToolLoopStopped = false;
   let turnMaterialComputeObserved = false;
   let turnComputeCoverageAdvisoryIssued = false;
   let turnStructuredRowZeroProgressAdvisoryIssued = false;
@@ -5372,6 +5376,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // SC-004 — include `gateway` whenever an OpenAI-compatible gateway endpoint is configured or active so
   // `/model <id>`, `/model gateway/<id>`, and `/model gateway <id>` can switch models in-session.
   let claudeCodeAuthProbed: ClaudeCodeAuthStatus | undefined;
+
+  // A gateway whose endpoint and key come from the environment cannot be fixed with /login: name the key instead.
+  const turnErrorContext = (): TurnErrorContext =>
+    (activeBackend === "gateway" || activeProvider === "gateway") && gatewayUsesEnvEndpoint(options.io.env ?? process.env)
+      ? { credentialEnv: GATEWAY_ENV_CREDENTIAL }
+      : {};
 
   const modelOptions = (): readonly TuiModelOption[] => {
     const effectiveEnv = options.io.env ?? process.env;
@@ -8500,11 +8510,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // never delivers (its abort fired first), so a steer can't leak into a successor's stream.
               const steers = deliverSteersToHistory(drainTurnBoundarySteers(ownerId));
               if (steers !== undefined) injectedMessages.push(...steers);
-              return toolRepetitionGuardResponse(
+              const guardResponse = toolRepetitionGuardResponse(
                 toolRepetitionGuardMode,
                 repetitionDecision,
                 injectedMessages,
               );
+              if (guardResponse !== undefined && !Array.isArray(guardResponse)) turnToolLoopStopped = true;
+              return guardResponse;
             },
             onTurnCommitted: ({ messages }) => {
               if (signal.aborted) return;
@@ -8816,6 +8828,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       }
       turnBrowserToolResults = 0;
       turnComposeNowIssued = false;
+      turnToolLoopStopped = false;
       // A `/goal` iteration is routed on the operator's objective, never on the loop's scaffold.
       const workflowRouteText = goalLoop.workflowRouteTextFor(text) ?? routeText;
       // An operator organism/society/elastic route already opted into multi-agent work, so its
@@ -11461,7 +11474,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // A content-filter block with no text is a terminal outcome: its notice below says what happened.
             && (out === undefined || (finalText.length === 0 && out.handoff === undefined && out.decline?.kind !== "content_blocked"))
           ) {
-            throw new HostRejectedAnswerError("Omega runtime completed without an accepted final answer.");
+            const toolBudget = activeTurnToolCallBudget?.snapshot();
+            throw turnToolLoopStopped || (toolBudget !== undefined && (toolBudget.remaining === 0 || toolBudget.deniedResultCount > 0))
+              ? toolLoopNoAnswerError()
+              : new HostRejectedAnswerError("Omega runtime completed without an accepted final answer.");
           }
           let workflowReceiptPersistedBeforePresentation = false;
           if (
@@ -11834,7 +11850,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               candidateResolutionStreamHidden = false;
             }
             // Unique per failure card, whatever the history length.
-            h.onMessage({ id: `sys-${history.length}-${createIdentifierSuffix()}`, role: "system", text: controllerHeldAdmissionRefusal()?.message ?? hostOriginatedTurnFailureCard(err) ?? formatTuiTurnFailure(err, { elapsedMs: Date.now() - turnStartedAtMs, retries: stallRetries }), liveStream: disposition.liveStream });
+            h.onMessage({ id: `sys-${history.length}-${createIdentifierSuffix()}`, role: "system", text: controllerHeldAdmissionRefusal()?.message ?? hostOriginatedTurnFailureCard(err) ?? formatTuiTurnFailure(err, { elapsedMs: Date.now() - turnStartedAtMs, retries: stallRetries }, turnErrorContext()), liveStream: disposition.liveStream });
           }
         } finally {
           // Turn ownership (finding 3): a stale finally — the turn was interrupted, or a successor

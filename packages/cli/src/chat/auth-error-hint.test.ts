@@ -137,3 +137,48 @@ describe("decorateTurnError", () => {
     expect(decorateTurnError("model returned an empty response")).toBe("Message failed.\nUse /model to choose another model.\nDetails withheld.");
   });
 });
+
+describe("decorateTurnError: stream, server and access faults name the cause and a fix that helps", () => {
+  it.each([
+    ["terminated", "Message failed: the connection to the AI provider dropped before the answer finished.", "Fix: type /retry to try again."],
+    ["Model provider stub stream ended before a finish_reason or [DONE] (openai.chat): the answer is incomplete.", "Message failed: the connection to the AI provider dropped before the answer finished.", "Fix: type /retry to try again."],
+    ["Model provider stub failed: 500 Internal Server Error", "Message failed: the AI provider had a server error.", "Fix: wait a moment and type /retry, or switch models with /model if it keeps happening."],
+    ["Model provider stub failed: 502 bad gateway", "Message failed: the AI provider had a server error.", "Fix: wait a moment and type /retry, or switch models with /model if it keeps happening."],
+    ["Model provider stub failed: 504 Gateway Timeout", "Message failed: the AI provider had a server error.", "Fix: wait a moment and type /retry, or switch models with /model if it keeps happening."],
+    ['Model provider stub failed: 403 {"error":{"type":"permission_error"}}', "Message failed: the AI provider refused access to this model.", "Fix: check that your key may use this model, or choose another with /model."],
+    ["Expected property name or '}' in JSON at position 1 (line 1 column 2)", "Message failed: the AI provider sent a response Omega could not read.", "Fix: type /retry; if it keeps happening, the endpoint may not speak the OpenAI streaming format."]
+  ])("%s", (raw, headline, fix) => {
+    expect(decorateTurnError(raw)).toBe(`${headline}\n${fix}\nDetails withheld.`);
+  });
+
+  it("keeps a 400 request error on the model-selection fallback", () => {
+    expect(decorateTurnError('400 {"error":{"message":"invalid request shape"}}').split("\n")[1]).toBe("Use /model to choose another model.");
+  });
+});
+
+describe("decorateTurnError: the credential source", () => {
+  it("names the environment key, not /login, when the gateway key comes from the environment", () => {
+    const out = decorateTurnError("Model provider gateway failed: 401 Unauthorized", { credentialEnv: "OMEGA_MODEL_API_KEY" });
+    expect(out.split("\n")[0]).toBe("Message failed: the AI provider rejected the current credential.");
+    expect(out.split("\n")[1]).toBe("Fix: check the key in OMEGA_MODEL_API_KEY, then restart omega; /login does not replace it.");
+  });
+
+  it("keeps the /login fix without that context", () => {
+    expect(decorateTurnError("401 Unauthorized").split("\n")[1]).toBe("Fix: type /login to sign in again or choose an API key.");
+  });
+});
+
+describe("decorateTurnError: claude-code backend failures keep the backend's own fix", () => {
+  it("tells a signed-out Claude Code to sign in with claude, not to pick an API key", () => {
+    const out = decorateTurnError("Claude Code authentication failed (Invalid API key · Please run /login). Run `omega login --reuse` (or `claude auth login --claudeai`) to sign in with your Claude account, or use `omega login claude` for an Anthropic Console API key.");
+    expect(out).toBe("Message failed: the AI provider rejected the current credential.\nFix: sign Claude Code in with `claude auth login --claudeai` (or `omega login --reuse`), then resend.\nDetails withheld.");
+  });
+
+  it.each([
+    "Claude Code exited with an error (code 3): panic: boom",
+    "Claude Code exited cleanly without returning a response.",
+    "Claude Code terminated by signal SIGKILL."
+  ])("says Claude Code exited, not 'Use /model': %s", (raw) => {
+    expect(decorateTurnError(raw)).toBe("Message failed: Claude Code exited without an answer.\nFix: run `claude` in a terminal to check it starts and is signed in, then resend.\nDetails withheld.");
+  });
+});
