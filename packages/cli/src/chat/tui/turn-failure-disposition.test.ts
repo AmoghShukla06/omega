@@ -56,7 +56,7 @@ describe("formatTuiTurnFailure", () => {
     const card = formatTuiTurnFailure(error);
     expect(card.split("\n")).toEqual([
       "Message stopped: the model kept calling tools and gave no answer.",
-      "Why: it repeated tool calls until Omega stopped the loop, then returned no text.",
+      "Why: it kept calling tools until Omega's limit stopped it, then returned no text.",
       "Fix: ask again more narrowly, or switch models with /model; /verbose shows the guard as it runs.",
       "[TUI-TURN-001]",
     ]);

@@ -158,7 +158,7 @@ export function formatTuiTurnFailure(error: unknown, timing?: { elapsedMs: numbe
   if (error instanceof HostRejectedAnswerError && error.toolLoopStopped) {
     return [
       TOOL_LOOP_NO_ANSWER_HEADLINE,
-      "Why: it repeated tool calls until Omega stopped the loop, then returned no text.",
+      "Why: it kept calling tools until Omega's limit stopped it, then returned no text.",
       "Fix: ask again more narrowly, or switch models with /model; /verbose shows the guard as it runs.",
       `[${TUI_TURN_CODE}]`
     ].join("\n");

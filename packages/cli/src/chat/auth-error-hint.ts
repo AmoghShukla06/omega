@@ -220,12 +220,6 @@ export function decorateTurnError(message: string, context: TurnErrorContext = {
       "Fix: sign Claude Code in with `claude auth login --claudeai` (or `omega login --reuse`), then resend."
     ]);
   }
-  if (claudeCode === "exited") {
-    return withDetails([
-      CLASSIFIED_TURN_FAILURE_HEADLINES.claudeCode,
-      "Fix: run `claude` in a terminal to check it starts and is signed in, then resend."
-    ]);
-  }
   if (isRevokedOAuthError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.revoked,
@@ -304,6 +298,13 @@ export function decorateTurnError(message: string, context: TurnErrorContext = {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.unreadable,
       "Fix: type /retry; if it keeps happening, the endpoint may not speak the OpenAI streaming format."
+    ]);
+  }
+  // Last before the fallback: a provider fault Claude Code relayed (429, quota) keeps its own card above.
+  if (claudeCode === "exited") {
+    return withDetails([
+      CLASSIFIED_TURN_FAILURE_HEADLINES.claudeCode,
+      "Fix: run `claude` in a terminal to check it starts and is signed in, then resend."
     ]);
   }
   return withDetails([

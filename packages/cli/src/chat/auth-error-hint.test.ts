@@ -181,4 +181,9 @@ describe("decorateTurnError: claude-code backend failures keep the backend's own
   ])("says Claude Code exited, not 'Use /model': %s", (raw) => {
     expect(decorateTurnError(raw)).toBe("Message failed: Claude Code exited without an answer.\nFix: run `claude` in a terminal to check it starts and is signed in, then resend.\nDetails withheld.");
   });
+
+  it("keeps a provider fault Claude Code relayed on its own card", () => {
+    expect(decorateTurnError("Claude Code exited with an error (code 1): API Error: 429 rate_limit_error").split("\n")[0])
+      .toBe("Message failed: the AI provider is rate-limiting or overloaded right now.");
+  });
 });

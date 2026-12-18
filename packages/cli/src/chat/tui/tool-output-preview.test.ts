@@ -215,8 +215,7 @@ describe("a tool that did not run", () => {
       const text = output("file_write", "Sandbox path escapes root: ../escape.txt");
       expect(text).toContain("Tool file_write was blocked by the sandbox — the path is outside this workspace, so it did not run. [TUI-TOOL-004]");
       expect(text).not.toMatch(/not asked|before any approval prompt/u);
-      expect(text).not.toContain("/sandbox-add-read-dir");
-      expect(text).toContain("Type /sandbox to see what this session may read, write and run.");
+      expect(text).toContain("Type /sandbox to see what this session may read, write and run");
       expect(output("file_write", "Sandbox path escapes root through symlink: lnk/escape2.txt")).not.toMatch(/not asked/u);
     });
 
@@ -232,7 +231,7 @@ describe("a tool that did not run", () => {
 
   it.each([
     "Invalid input for file_read: arguments are not valid JSON (Unexpected token). Re-send the call with its arguments as one JSON object.",
-    "Invalid input for file_read: startLine is not an allowed property. Fix the arguments and call the tool again."
+    "Invalid input for file_read: input.startLine is not an allowed property. Fix the arguments and call the tool again."
   ])("renders arguments the runtime refused as the model's mistake, not a connection problem: %s", (error) => {
     const text = output("file_read", error);
     expect(text.split("\n")[0]).toBe("Tool file_read did not run — the model sent arguments it could not accept. [TUI-TOOL-010]");

@@ -388,9 +388,7 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
           ? `Tool ${toolName} was blocked by the sandbox — the path is outside this workspace, so it did not run. [${TUI_TOOL_SANDBOX_CODE}]`
           : `Tool ${toolName} was blocked by the sandbox, so it did not run. [${TUI_TOOL_SANDBOX_CODE}]`,
       detail,
-      outsideWorkspace
-        ? "Nothing failed and nothing was changed. Type /sandbox to see what this session may read, write and run."
-        : "Nothing failed and nothing was changed. Type /sandbox to see what this session may read, write and run, or /sandbox-add-read-dir <path> to grant a directory it may read."
+      "Nothing failed and nothing was changed. Type /sandbox to see what this session may read, write and run, or /sandbox-add-read-dir <path> to grant a directory it may read."
     ].join("\n");
   }
   // OME-74 — the approval gate refused an orchestration script before or instead of its card (script_too_large,

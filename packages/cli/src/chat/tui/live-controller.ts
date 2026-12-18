@@ -3209,7 +3209,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let turnBrowserToolResults = 0;
   let turnComposeNowIssued = false;
   let turnRetrievalDeadlineReached = false;
-  // Set when the repetition guard ended this turn's tool loop; an empty answer then says so.
+  // Set when the repetition guard ended this turn's tool loop; an empty answer then says the model kept calling tools.
   let turnToolLoopStopped = false;
   let turnMaterialComputeObserved = false;
   let turnComputeCoverageAdvisoryIssued = false;
@@ -8825,10 +8825,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         toolRepetitionTracker = createToolRepetitionTracker();
         computedResultFidelityLedger = createComputedResultFidelityLedger();
         turnRetrievalDeadlineReached = false;
+        turnToolLoopStopped = false;
       }
       turnBrowserToolResults = 0;
       turnComposeNowIssued = false;
-      turnToolLoopStopped = false;
       // A `/goal` iteration is routed on the operator's objective, never on the loop's scaffold.
       const workflowRouteText = goalLoop.workflowRouteTextFor(text) ?? routeText;
       // An operator organism/society/elastic route already opted into multi-agent work, so its
