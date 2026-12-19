@@ -428,7 +428,7 @@ import {
 } from "./workflow-task-tree-entry.js";
 import { memberObjectiveDetail, salientToolCallDetail } from "./tool-format.js";
 import { formatTranscriptTurnCount, resumedTranscriptMessages, resumedTranscriptTail, resumedTurnCount as countResumedTurns, type TranscriptTurnCount } from "../transcript-turns.js";
-import { browserChallengeDetail } from "./browser-challenge-card.js";
+import { browserChallengeDetail, browserTimingDetail } from "./browser-challenge-card.js";
 import { summarizeToolResult } from "./tool-result-summary.js";
 import { answerEvidence } from "./answer-evidence.js";
 import { deriveToolResultState } from "./tool-result-status.js";
@@ -3015,6 +3015,14 @@ export function safeTuiToolCallPreview(toolName: string, args: unknown): string 
 }
 
 const previewToolArgs = safeTuiToolCallPreview;
+
+function browserToolResultDetail(name: string, callDetail: string | undefined, content: unknown): string | undefined {
+  const decorated = browserChallengeDetail(callDetail, content);
+  if (!name.startsWith("browser_")) return decorated;
+  const timing = browserTimingDetail(content);
+  if (timing === undefined) return decorated;
+  return decorated === undefined ? timing : `${decorated} · ${timing}`;
+}
 
 // D — tool presentation lives in ONE module (`tool-output-preview.ts`): it summarises the STRUCTURED
 // result before any cap, so a byte-slice can never again break every downstream presenter and dump the
@@ -8421,7 +8429,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     0
                   ))
                 : undefined;
-              const detail = browserChallengeDetail(toolArgs.get(id), result.content);
+              const detail = browserToolResultDetail(result.name, toolArgs.get(id), result.content);
               const presentationState = deriveToolResultState(result);
               const summary = summarizeToolResult(result.name, result.content, result.ok !== false);
               const preview = previewToolResult(result, summary);
@@ -8495,7 +8503,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // An origin that served an anti-bot wall instead of the page is named ON THE CARD, next
               // to the target it refused. Detection and honest reporting only — nothing solves or
               // works around the challenge. See browser-challenge-card.ts.
-              const detail = browserChallengeDetail(toolArgs.get(id), result.content);
+              const detail = browserToolResultDetail(result.name, toolArgs.get(id), result.content);
               const presentationState = deriveToolResultState(result);
               const summary = summarizeToolResult(result.name, result.content, result.ok !== false);
               const preview = previewToolResult(result, summary);

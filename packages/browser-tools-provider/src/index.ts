@@ -975,10 +975,22 @@ export interface OmegaBrowserAgentTab extends JsonObject {
   readonly active: boolean;
 }
 
+export type OmegaBrowserTimingPhase = "navigation" | "interaction" | "snapshot" | "screenshot" | "tab_settle";
+
+/** Timing measured at the browser adapter boundary so slow calls explain themselves in model output and the TUI. */
+export interface OmegaBrowserTiming extends JsonObject {
+  readonly durationMs: number;
+  readonly slowestPhase: OmegaBrowserTimingPhase;
+  readonly slowestPhaseMs: number;
+  readonly phases: Readonly<Partial<Record<OmegaBrowserTimingPhase, number>>>;
+}
+
 export interface OmegaBrowserToolResult extends JsonObject {
   readonly protocol: typeof OMEGA_BROWSER_TOOL_RESULT_PROTOCOL;
   readonly providerId: string;
   readonly action: "open" | "click" | "type" | "fill_form" | "type_secret" | "handle_dialog" | "upload_file" | "snapshot" | "scroll" | "press_key" | "hover" | "drag" | "select" | "wait" | "navigate";
+  /** Monotonic adapter timing; phases identify whether navigation, interaction, or observation dominated. */
+  readonly timing?: OmegaBrowserTiming;
   readonly dialog?: OmegaBrowserNativeDialog;
   readonly dialogOutcome?: { readonly id: string; readonly status: "accepted" | "dismissed" };
   readonly url: string;
@@ -1159,6 +1171,66 @@ interface BrowserSessionSnapshotOptions {
 
 /** How long after an action a tab it opened still counts as the action's, and how long a click waits for it. */
 const NEW_TAB_ACTION_WINDOW_MS = 250;
+
+function browserTimingPhase(toolName: string): OmegaBrowserTimingPhase {
+  const leaf = toolName.toLowerCase().split(/__|:/u).at(-1) ?? toolName.toLowerCase();
+  if (leaf === "browser_open" || leaf === "browser_navigate") return "navigation";
+  if (leaf === "browser_snapshot" || leaf === "browser_activate_tab" || leaf === "browser_dom_query" ||
+    leaf === "browser_table_aggregate" || leaf === "browser_read_record" || leaf === "browser_links" ||
+    leaf === "browser_console_messages" || leaf === "browser_network_requests" || leaf === "browser_list_tabs") {
+    return "snapshot";
+  }
+  return "interaction";
+}
+
+function roundedTimingMs(value: number): number {
+  return Math.max(0, Math.round(value));
+}
+
+function browserTimingFromPhases(
+  durationMs: number,
+  phases: Partial<Record<OmegaBrowserTimingPhase, number>>,
+): OmegaBrowserTiming {
+  const normalized = Object.fromEntries(
+    Object.entries(phases)
+      .filter((entry): entry is [string, number] => typeof entry[1] === "number" && entry[1] > 0)
+      .map(([phase, value]) => [phase, roundedTimingMs(value)]),
+  ) as Partial<Record<OmegaBrowserTimingPhase, number>>;
+  const entries = Object.entries(normalized) as [OmegaBrowserTimingPhase, number][];
+  const [slowestPhase, slowestPhaseMs] = entries.sort((left, right) => right[1] - left[1])[0] ?? ["interaction", 0];
+  return {
+    durationMs: roundedTimingMs(durationMs),
+    slowestPhase,
+    slowestPhaseMs,
+    phases: normalized,
+  };
+}
+
+function withBrowserTiming<T extends JsonObject>(toolName: string, result: T, durationMs: number): T {
+  const existing = result["timing"];
+  const nested = typeof existing === "object" && existing !== null && !Array.isArray(existing)
+    ? existing as Partial<OmegaBrowserTiming>
+    : undefined;
+  const phases: Partial<Record<OmegaBrowserTimingPhase, number>> = {
+    ...(nested?.phases ?? {}),
+  };
+  const nestedDuration = typeof nested?.durationMs === "number" && Number.isFinite(nested.durationMs)
+    ? nested.durationMs
+    : 0;
+  const remainder = Math.max(0, durationMs - nestedDuration);
+  const phase = browserTimingPhase(toolName);
+  phases[phase] = (phases[phase] ?? 0) + remainder;
+  return {
+    ...result,
+    timing: browserTimingFromPhases(durationMs, phases),
+  } as T;
+}
+
+async function timedBrowserOperation<T extends JsonObject>(toolName: string, operation: () => Promise<T>): Promise<T> {
+  const startedAt = performance.now();
+  const result = await operation();
+  return withBrowserTiming(toolName, result, performance.now() - startedAt);
+}
 
 /**
  * One Playwright browser session driven by the `browser_*` tools: open a URL, read a snapshot of the
@@ -4279,6 +4351,9 @@ export class OmegaPlaywrightBrowserToolsProvider {
 
   private async captureSnapshot(options: BrowserSessionSnapshotOptions): Promise<OmegaBrowserToolResult> {
     const generation = this.admitModelObservation();
+    const snapshotStartedAt = performance.now();
+    let screenshotMs = 0;
+    let tabSettleMs = 0;
     const observed = async <T>(pending: Promise<T>): Promise<T> => {
       const outcome = await this.raceNativeDialog(pending.then(value => ({ value })));
       this.assertModelPixelPublication(generation);
@@ -4371,9 +4446,14 @@ export class OmegaPlaywrightBrowserToolsProvider {
     this.pendingRepetitionNotice = undefined;
     const repetitionNotice = challengeRepetition ?? pendingRepetition;
     const includeScreenshot = options.includeScreenshot ?? this.includeScreenshots;
+    const screenshotStartedAt = performance.now();
     const screenshot = includeScreenshot ? await observed(this.screenshot(page)) : undefined;
+    screenshotMs = includeScreenshot ? performance.now() - screenshotStartedAt : 0;
+    const tabSettleStartedAt = performance.now();
     if (this.tabManager !== undefined) await observed(this.tabManager.ready());
+    tabSettleMs = performance.now() - tabSettleStartedAt;
     const tabs = agentTabDescriptors(this.permittedTabs());
+    const snapshotDurationMs = Math.max(0, performance.now() - snapshotStartedAt - screenshotMs - tabSettleMs);
     this.assertModelPixelPublication(generation);
     const originPolicyDenials = this.consumeOriginPolicyDenials();
     const originPolicyCounts = this.lastEvidenceCounts;
@@ -4381,6 +4461,11 @@ export class OmegaPlaywrightBrowserToolsProvider {
       protocol: OMEGA_BROWSER_TOOL_RESULT_PROTOCOL,
       providerId: this.id,
       action: options.action,
+      timing: browserTimingFromPhases(snapshotDurationMs + screenshotMs + tabSettleMs, {
+        snapshot: snapshotDurationMs,
+        ...(screenshotMs > 0 ? { screenshot: screenshotMs } : {}),
+        ...(tabSettleMs > 0 ? { tab_settle: tabSettleMs } : {}),
+      }),
       url,
       title,
       textPreview,
@@ -6575,9 +6660,11 @@ function buildBrowserToolDefinitions(
     screenshotDetail: ImageDetail = "auto",
   ): Promise<R> => {
     context.signal?.throwIfAborted();
+    const startedAt = performance.now();
     const generation = provider.modelPixelGeneration?.();
     const pending = operation(context.signal) as unknown as Promise<OmegaBrowserToolResult>; // a result without screenshot passes as is
-    const result = toolName === undefined ? await pending : await withInteractionRecovery(toolName, pending, context.signal);
+    const rawResult = toolName === undefined ? await pending : await withInteractionRecovery(toolName, pending, context.signal);
+    const result = withBrowserTiming(toolName ?? `browser_${rawResult.action}`, rawResult, performance.now() - startedAt);
     context.signal?.throwIfAborted();
     if (result.screenshot !== undefined) provider.assertModelPixelPublication?.(generation);
     if (result.screenshot === undefined || context.emitMedia === undefined) {
@@ -6711,13 +6798,15 @@ function buildBrowserToolDefinitions(
       description: "List permitted tabs in this browser session, including popups and tabs in the background. Use browser_activate_tab with a returned id to switch to one.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       annotations: annotationsForBrowserTool("browser_list_tabs", "List browser tabs", true),
-      async execute() {
-        const generation = provider.modelPixelGeneration?.();
-        provider.assertModelPixelPublication?.(generation);
-        if (provider.listTabs === undefined) throw new Error("Not available in this deployment");
-        const tabs = await provider.listTabs();
-        provider.assertModelPixelPublication?.(generation);
-        return { tabs: agentTabDescriptors(tabs) };
+      execute() {
+        return timedBrowserOperation("browser_list_tabs", async () => {
+          const generation = provider.modelPixelGeneration?.();
+          provider.assertModelPixelPublication?.(generation);
+          if (provider.listTabs === undefined) throw new Error("Not available in this deployment");
+          const tabs = await provider.listTabs();
+          provider.assertModelPixelPublication?.(generation);
+          return { tabs: agentTabDescriptors(tabs) };
+        });
       },
     }),
     defineTool<{ id: string; includeScreenshot?: boolean }, OmegaBrowserToolResult>({
@@ -6756,18 +6845,20 @@ function buildBrowserToolDefinitions(
         additionalProperties: false,
       },
       annotations: annotationsForBrowserTool("browser_close_tab", "Close browser tab", false),
-      async execute(input) {
-        // Fail closed: the model path needs the closing method AND the pixel-publication fence. A source without
-        // either is refused; it never falls through to the unchecked human close.
-        if (provider.listTabs === undefined || provider.closeTabForModel === undefined || provider.modelPixelGeneration === undefined || provider.assertModelPixelPublication === undefined) {
-          throw new Error("Not available in this deployment");
-        }
-        const generation = provider.modelPixelGeneration();
-        provider.assertModelPixelPublication(generation);
-        const id = requiredString(input, "id");
-        const tabs = await provider.closeTabForModel(id, generation);
-        provider.assertModelPixelPublication(generation);
-        return { tabs: agentTabDescriptors(tabs) };
+      execute(input) {
+        return timedBrowserOperation("browser_close_tab", async () => {
+          // Fail closed: the model path needs the closing method AND the pixel-publication fence. A source without
+          // either is refused; it never falls through to the unchecked human close.
+          if (provider.listTabs === undefined || provider.closeTabForModel === undefined || provider.modelPixelGeneration === undefined || provider.assertModelPixelPublication === undefined) {
+            throw new Error("Not available in this deployment");
+          }
+          const generation = provider.modelPixelGeneration();
+          provider.assertModelPixelPublication(generation);
+          const id = requiredString(input, "id");
+          const tabs = await provider.closeTabForModel(id, generation);
+          provider.assertModelPixelPublication(generation);
+          return { tabs: agentTabDescriptors(tabs) };
+        });
       },
     }),
     defineTool<OmegaBrowserOpenInput, OmegaBrowserToolResult>({
@@ -7030,7 +7121,9 @@ function buildBrowserToolDefinitions(
         // Bypasses `deliver` (it never returns a screenshot), so the recovery wrapper is applied
         // directly — a DOM query that matches nothing is exactly the failure that needs to tell the
         // model what IS on the page.
-        return withInteractionRecovery("browser_dom_query", provider.domQuery(input));
+        return timedBrowserOperation("browser_dom_query", () =>
+          withInteractionRecovery("browser_dom_query", provider.domQuery!(input)),
+        );
       },
     }),
     defineTool<OmegaBrowserTableAggregateInput, OmegaBrowserTableAggregateResult>({
@@ -7106,17 +7199,19 @@ function buildBrowserToolDefinitions(
         additionalProperties: false,
       },
       annotations: annotationsForBrowserTool("browser_table_aggregate", "Aggregate browser table", true),
-      async execute(input) {
-        if (provider.aggregateTable !== undefined) return provider.aggregateTable(input);
-        const snapshot = await provider.snapshot({
-          action: "snapshot",
-          includeScreenshot: false,
-          includeAccessibilitySnapshot: false,
-          maxTextChars: 20_000,
-          maxVisibleTableRows: MAX_AGGREGATE_VISIBLE_TABLE_ROWS,
-          trackSemanticProgress: false,
+      execute(input) {
+        return timedBrowserOperation("browser_table_aggregate", async () => {
+          if (provider.aggregateTable !== undefined) return provider.aggregateTable(input);
+          const snapshot = await provider.snapshot({
+            action: "snapshot",
+            includeScreenshot: false,
+            includeAccessibilitySnapshot: false,
+            maxTextChars: 20_000,
+            maxVisibleTableRows: MAX_AGGREGATE_VISIBLE_TABLE_ROWS,
+            trackSemanticProgress: false,
+          });
+          return aggregateBrowserTable(snapshot, input);
         });
-        return aggregateBrowserTable(snapshot, input);
       },
     }),
     defineTool<OmegaBrowserReadRecordInput, OmegaBrowserReadRecordResult>({
@@ -7148,7 +7243,7 @@ function buildBrowserToolDefinitions(
         if (provider.readRecord === undefined) {
           throw new Error("browser_read_record is unavailable from the injected browser provider.");
         }
-        return provider.readRecord(input);
+        return timedBrowserOperation("browser_read_record", () => provider.readRecord!(input));
       },
     }),
     defineTool<OmegaBrowserLinksInput, OmegaBrowserLinksResult>({
@@ -7177,7 +7272,7 @@ function buildBrowserToolDefinitions(
         if (provider.siteLinks === undefined) {
           throw new Error("browser_links is unavailable from the injected browser provider.");
         }
-        return provider.siteLinks(input);
+        return timedBrowserOperation("browser_links", () => provider.siteLinks!(input));
       },
     }),
     defineTool<OmegaBrowserConsoleMessagesInput, OmegaBrowserConsoleMessagesResult>({
@@ -7199,7 +7294,7 @@ function buildBrowserToolDefinitions(
         if (provider.consoleMessages === undefined) {
           throw new Error("browser_console_messages is unavailable from the injected browser provider.");
         }
-        return provider.consoleMessages(input);
+        return timedBrowserOperation("browser_console_messages", () => provider.consoleMessages!(input));
       },
     }),
     defineTool<OmegaBrowserNetworkRequestsInput, OmegaBrowserNetworkRequestsResult>({
@@ -7223,7 +7318,7 @@ function buildBrowserToolDefinitions(
         if (provider.networkRequests === undefined) {
           throw new Error("browser_network_requests is unavailable from the injected browser provider.");
         }
-        return provider.networkRequests(input);
+        return timedBrowserOperation("browser_network_requests", () => provider.networkRequests!(input));
       },
     }),
     defineTool<OmegaBrowserScrollInput, OmegaBrowserToolResult>({
