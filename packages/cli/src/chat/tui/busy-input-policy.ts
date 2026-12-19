@@ -126,6 +126,9 @@ export function resolveSessionMutationDisposition(context: { readonly busy: bool
 /** The HUD label the live controller shows from `start()` until the session is ready (or failed). */
 export const STARTUP_STATUS_LABEL = "starting";
 
+/** `/clear` and `/cls` clear the view only: refused mid-turn because they drop the live stream, not the session. */
+const VIEW_ONLY_CLEARS: ReadonlySet<string> = new Set(["/clear", "/cls"]);
+
 /**
  * The one-line refusal: what is running, that nothing changed, and the way through. Startup holds the
  * HUD busy too, but Esc does not end it, so that refusal says to wait instead of to stop.
@@ -136,7 +139,8 @@ export function formatSessionMutationRefusedReceipt(command: string, runningLabe
     return `⏸ ${command} not run — the session is still starting, and ${command} needs it ready. Nothing was changed. Wait for the ready prompt, then ${command} again.`;
   }
   const what = label !== undefined && label.length > 0 && label !== "ready" ? `${label} is still running` : "work is still running";
-  return `⏸ ${command} not run — ${what}, and ${command} would change the session under it. Nothing was changed. Press Esc (or /stop) first, then ${command} again.`;
+  const effect = VIEW_ONLY_CLEARS.has(command) ? "would drop the live output" : "would change the session under it";
+  return `⏸ ${command} not run — ${what}, and ${command} ${effect}. Nothing was changed. Press Esc (or /stop) first, then ${command} again.`;
 }
 
 const COMPACT_READ_ONLY_FLAGS: ReadonlySet<string> = new Set(["--dry-run", "--preview", "--plan", "--auto"]);

@@ -123,6 +123,15 @@ describe("session-mutating commands while busy", () => {
     expect(formatSessionMutationRefusedReceipt("/clear")).toContain("work is still running");
     expect(formatSessionMutationRefusedReceipt("/clear", "ready")).toContain("work is still running");
   });
+
+  it("a view-only clear says it would drop the live output, not change the session", () => {
+    for (const command of ["/clear", "/cls"]) {
+      const text = formatSessionMutationRefusedReceipt(command, "thinking");
+      expect(text).toContain(`${command} would drop the live output`);
+      expect(text).not.toContain("change the session");
+    }
+    expect(formatSessionMutationRefusedReceipt("/new", "thinking")).toContain("/new would change the session under it");
+  });
 });
 
 import { isHistoryRewritingSlash } from "./busy-input-policy.js";

@@ -367,6 +367,7 @@ function BootableChatRoot({
             {},
             {
               alreadyInAltScreen: altScreen,
+              framePainted: true,
               skipOsc11Probe: true,
             },
           );
