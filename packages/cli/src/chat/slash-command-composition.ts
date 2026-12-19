@@ -264,7 +264,9 @@ export interface ChatSlashCompositionInput {
   readonly getActiveTurnQueueSnapshot?: () => ChatActiveTurnQueueSnapshot;
   readonly removeActiveTurnQueueItem?: (id: number) => ChatActiveTurnQueueMutationReceipt;
   readonly editActiveTurnQueueItem?: (id: number, text: string) => ChatActiveTurnQueueMutationReceipt;
+  readonly moveActiveTurnQueueItem?: (id: number, position: number) => ChatActiveTurnQueueMutationReceipt;
   readonly clearActiveTurnQueue?: () => ChatActiveTurnQueueMutationReceipt;
+  readonly restoreActiveTurnQueue?: (value: unknown) => number;
   readonly learningEnabled: boolean; /** SW-TOOLS-11: the learned skills and runbooks this session loaded, as line-mode `/skills` lists them. */ readonly learnedSkillRows?: () => readonly string[];
   readonly rsiEnabled: boolean;
   readonly flagshipOrgans: boolean;
@@ -1095,6 +1097,7 @@ export function createChatSlashComposition(
       input.setLastWorkflowReceipt(undefined);
       input.setTurn(turns);
     },
+    restoreActiveTurnQueue: input.restoreActiveTurnQueue,
     restoreTaskTreeReceipts: async (restored) => {
       // This is a session switch, not an in-place merge. Replacing the active registry keeps an
       // older session's late tool result out of the resumed session; the late result is persisted
@@ -1411,6 +1414,7 @@ export function createChatSlashComposition(
       getSnapshot: input.getActiveTurnQueueSnapshot ?? emptyChatActiveTurnQueueSnapshot,
       ...(input.removeActiveTurnQueueItem !== undefined ? { removeItem: input.removeActiveTurnQueueItem } : {}),
       ...(input.editActiveTurnQueueItem !== undefined ? { editItem: input.editActiveTurnQueueItem } : {}),
+      ...(input.moveActiveTurnQueueItem !== undefined ? { moveItem: input.moveActiveTurnQueueItem } : {}),
       ...(input.clearActiveTurnQueue !== undefined ? { clearItems: input.clearActiveTurnQueue } : {}),
       getLastWorkflowReceipt: input.getLastWorkflowReceipt
     },

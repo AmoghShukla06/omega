@@ -88,6 +88,9 @@ const CHAT_PINNED_CONTEXTS_METADATA_KEY = "pinnedContexts";
 const CHAT_TASK_TREE_RECEIPTS_METADATA_KEY = "taskTreeReceipts";
 /** The metadata key under which the latest settled workflow receipt is persisted for resume. */
 const CHAT_WORKFLOW_RECEIPT_METADATA_KEY = "workflowReceipt";
+/** The TUI's held follow-up prompts, restored only as a visible local queue. */
+export const CHAT_TUI_TURN_QUEUE_METADATA_KEY = "tuiTurnQueue" as const;
+const tuiTurnQueueWrites = new WeakMap<DurableRunStore, Map<string, Promise<void>>>();
 /** The protocol tag stamped on a chat session's durable record (provenance; reuses the run store). */
 export const CHAT_SESSION_PROTOCOL = "omega-chat-session-transcript/v0";
 export const CHAT_BACKGROUND_ARTIFACT_PROVENANCE_PROTOCOL = "omega-chat-team-artifact-provenance/v0" as const;
@@ -610,6 +613,28 @@ function serializeTaskTreeReceiptWrite<T>(
     }
   });
   return operation;
+}
+
+export function restoreTuiTurnQueue(record: DurableRunRecord): unknown {
+  return record.metadata?.[CHAT_TUI_TURN_QUEUE_METADATA_KEY];
+}
+
+export async function persistTuiTurnQueue(
+  store: DurableRunStore,
+  recordId: string,
+  queue: unknown
+): Promise<void> {
+  let byRecord = tuiTurnQueueWrites.get(store);
+  if (byRecord === undefined) {
+    byRecord = new Map();
+    tuiTurnQueueWrites.set(store, byRecord);
+  }
+  const previous = byRecord.get(recordId) ?? Promise.resolve();
+  const next = previous.then(async () => {
+    await store.update(recordId, { metadata: { [CHAT_TUI_TURN_QUEUE_METADATA_KEY]: queue as import("@omega/core").JsonValue } });
+  }).catch(() => undefined);
+  byRecord.set(recordId, next);
+  await next;
 }
 
 export function restoreWorkflowReceipt(record: DurableRunRecord): ChatWorkflowTurnReceipt | undefined {
@@ -1675,6 +1700,8 @@ export type ChatSessionLoadResult =
       readonly title?: string;
       /** Additive cumulative token/cost accounting; malformed or absent metadata is ignored. */
       readonly usage?: ChatUsageAccounting;
+      /** Held TUI follow-ups, restored as a visible queue. */
+      readonly tuiTurnQueue?: unknown;
     }
   | { readonly ok: false };
 
@@ -1700,6 +1727,7 @@ export async function loadSessionTranscript(
     history: restoreTranscript(record),
     recordId: record.id,
     taskTreeReceipts: restoreTaskTreeReceipts(record),
+    tuiTurnQueue: restoreTuiTurnQueue(record),
     ...(title !== undefined ? { title } : {}),
     ...(usage !== undefined ? { usage } : {})
   };

@@ -537,7 +537,7 @@ import { ForgedToolStore, resolveForgedToolStorePath } from "../forged-tools-sto
 import { resolveSocietyDepth, resolveSocietyBudgetFromArgs } from "../../society/run-society.js"; import { chatSocietyMemberCopyTools, resolveSocietyMemberCopiesFromArgs } from "../society-member-copies.js";
 import { openSocietyBrain } from "../../society/brain-store.js";
 import type { SocietyBrain } from "../../society/brain.js";
-import { createTuiTurnQueue, formatTuiTurnQueueAddRefusal } from "./turn-queue.js";
+import { createTuiTurnQueue, formatTuiTurnQueueAddRefusal, type TuiTurnQueue } from "./turn-queue.js";
 import { createGoalLoop, parseGoalLoopCommand, type GoalLoop, type GoalLoopCommand } from "../goal-loop.js";
 import {
   formatGoalLoopIteration,
@@ -651,6 +651,7 @@ import {
   persistTaskTreeReceiptsForOrigin,
   persistTaskTreeReceipts,
   persistTranscriptToRecord,
+  persistTuiTurnQueue,
   persistWorkflowReceipt,
   resolveSessionStorePath,
   restorePinnedContexts,
@@ -5753,6 +5754,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // W1-03 — the ONE TUI turn queue: the App adds/renders/drains it (attached to the returned
   // controller below); the slash composition's /queue command lists + mutates the same instance.
   const turnQueue = createTuiTurnQueue();
+  let queuePersistenceRecordId: string | undefined;
+  let queuePersistenceStore: DurableRunStore | undefined;
+  let queuePersistenceWrite: Promise<void> = Promise.resolve();
+  const persistTurnQueue = (): void => {
+    if (queuePersistenceStore === undefined || queuePersistenceRecordId === undefined) return;
+    queuePersistenceWrite = persistTuiTurnQueue(queuePersistenceStore, queuePersistenceRecordId, turnQueue.persistedState());
+  };
+  const restorePersistedTurnQueue = (value: unknown): number => {
+    const live = queuePersistenceStore === undefined ? undefined : liveChatSessionRef(queuePersistenceStore);
+    if (live !== undefined) queuePersistenceRecordId = live.recordId;
+    const restored = turnQueue.restore(value);
+    persistTurnQueue();
+    return restored;
+  };
+  turnQueue.onChanged(() => persistTurnQueue());
 
   const queueUndeliveredSteers = (ownerId: number, reason: "settled" | "superseded"): void => {
     for (const steer of steerRegistry.flushOwner(ownerId)) {
@@ -7338,6 +7354,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           : resumedTranscriptMessages(restoreTranscript(session.sessionRecord));
         resumedTurnCount = session.restoredTurnCount;
         sessionStore = session.sessionStore;
+        queuePersistenceStore = session.sessionStore;
+        queuePersistenceRecordId = session.sessionRecord.id;
+        const restoredQueueItems = restorePersistedTurnQueue(session.restoredTuiTurnQueue);
+        if (restoredQueueItems > 0) {
+          // Restored work is held until the operator sees the notice; it never auto-runs on startup.
+          inputHandlers.onMessage({ id: `sys-queue-restored-${createIdentifierSuffix()}`, role: "system", text: `${restoredQueueItems} queued prompt${restoredQueueItems === 1 ? "" : "s"} restored — review with /queue before sending.` });
+        }
         instructionFileEvents.restore(session.sessionId, session.sessionRecord, session.sessionStore, options.workspaceRoot);
         sessionRecordId = session.sessionRecord.id;
         activeSessionId = session.sessionId;
@@ -7864,7 +7887,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getActiveTurnQueueSnapshot: () => turnQueue.snapshot(),
           removeActiveTurnQueueItem: (id) => turnQueue.remove(id),
           editActiveTurnQueueItem: (id, text) => turnQueue.edit(id, text),
+          moveActiveTurnQueueItem: (id, position) => turnQueue.move(id, position),
           clearActiveTurnQueue: () => turnQueue.clear(),
+          restoreActiveTurnQueue: restorePersistedTurnQueue,
           getModel: () => model, setModel: (next) => { model = next; }, requestedModel: { get: () => requestedModel, set: (next) => { requestedModel = next; } },
           autoModel: {
             get: () => autoModelMode,
@@ -14115,6 +14140,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
 
     shutdown() {
+      persistTurnQueue();
       controller.stop();
       if (shutdownPromise !== undefined) {
         return shutdownPromise;
@@ -14127,7 +14153,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // before writing, so they finish. stop() already cancelled a fold's summary call, so only a
       // fold that had landed is still saving. Awaited LAST (below): a slow write must not starve
       // the governed-process cleanup inside entry.tsx's bounded exit.
-      const postTurnDurability = Promise.all([postTurnWork.idle(), activeFoldSettlement]).then(() => undefined, () => undefined);
+      const postTurnDurability = Promise.all([postTurnWork.idle(), activeFoldSettlement, queuePersistenceWrite]).then(() => undefined, () => undefined);
       const shutdown = (async (): Promise<TuiShutdownResult> => {
         let cleanupCompleted = false;
         try {

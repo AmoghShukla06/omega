@@ -129,6 +129,32 @@ describe("createTuiTurnQueue — one queue in the line-mode active-turn snapshot
     expect(queue.size()).toBe(0);
   });
 
+  it("moves a queued item to a one-based position without changing its id", () => {
+    const queue = createTuiTurnQueue();
+    const first = queuedItem(queue.add("first"));
+    const second = queuedItem(queue.add("second"));
+    const third = queuedItem(queue.add("third"));
+    expect(queue.move(third.id, 1).status).toBe("moved");
+    expect(queue.snapshot().items.map((item) => item.input)).toEqual(["third", "first", "second"]);
+    expect(queue.snapshot().items[0]?.id).toBe(third.id);
+    expect(queue.move(first.id, 0).status).toBe("invalid-position");
+    expect(queue.move(99, 1).status).toBe("not-found");
+    expect(second.id).toBe(2);
+  });
+
+  it("round-trips persisted queue state and keeps restored work held", () => {
+    const source = createTuiTurnQueue();
+    const first = queuedItem(source.add("first", "first display"));
+    source.add("second", undefined, { echoOnDrain: false });
+    const target = createTuiTurnQueue();
+    expect(target.restore(source.persistedState())).toBe(2);
+    expect(target.snapshot().items.map((item) => item.input)).toEqual(["first", "second"]);
+    expect(target.shiftNext()).toEqual({ payload: "first", display: "first display" });
+    expect(target.shiftNext()).toEqual({ payload: "second", display: "second", echoOnDrain: false });
+    expect(target.add("after").accepted).toBe(true);
+    expect(target.snapshot().items[0]?.id).toBe(first.id + 1);
+  });
+
   it("W1-13 — an item queued with a display line drains {payload, display}: the expanded paste runs, the short token echoes", () => {
     const queue = createTuiTurnQueue();
     const payload = `summarize this\n${"log line\n".repeat(300)}`;
