@@ -1,12 +1,23 @@
+import { parseChatUserId } from "./chat-user-id.js";
 import { valueAfter } from "./utils.js";
 
-/** The launch flags that say where a session is stored: a resume without them looks in the wrong place. */
-const SESSION_LOCATION_FLAGS = ["--workspace", "--session-store", "--memory-store"] as const;
+/**
+ * The launch flags that pick which record a session resumes: where it is stored, and the project
+ * (`resolveProjectId`) a saved record must match. A resume without them finds no record.
+ */
+const SESSION_LOCATION_FLAGS = [
+  "--workspace",
+  "--session-store",
+  "--memory-store",
+  "--project",
+  "--workspace-id",
+] as const;
 
 /**
  * The command that reopens this session: `omega chat --session <id>` plus the launch's own store
- * location flags (and `extraFlags`, e.g. `--backend`/`--model`). It names the session, not
- * `--continue`, which opens whichever session in the project was saved last.
+ * location and project flags, its `--user` (`parseChatUserId`, which also reads `--user-id` and `--user=<id>`), and
+ * `extraFlags` (e.g. `--backend`/`--model`). It names the session, not `--continue`, which opens
+ * whichever session in the project was saved last.
  */
 export function chatSessionResumeCommand(
   args: readonly string[],
@@ -17,7 +28,12 @@ export function chatSessionResumeCommand(
     const value = valueAfter(args, flag);
     return value === undefined ? [] : [flag, shellWord(value)];
   });
-  return ["omega chat --session", shellWord(sessionId), ...flags].join(" ");
+  const parsedUser = parseChatUserId(args);
+  const user =
+    parsedUser.ok && parsedUser.userId !== undefined
+      ? ["--user", shellWord(parsedUser.userId)]
+      : [];
+  return ["omega chat --session", shellWord(sessionId), ...flags, ...user].join(" ");
 }
 
 /** A flag value as a shell word: bare when it is plain, single-quoted otherwise. */

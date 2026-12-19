@@ -67,7 +67,7 @@ echo "what is in notes.txt?" | OMEGA_TRACE_FILE=.omega/trace.json omega chat --b
 expect_in "$work/chat-line.txt" "◦ read notes.txt" "the reply shows the tool call"
 expect_in "$work/chat-line.txt" "→ 1 line" "the tool's result: one line read"
 expect_in "$work/chat-line.txt" "notes.txt says: hello" "the final answer"
-expect_in "$work/chat-line.txt" "session saved — resume: omega chat --continue" "the session is saved"
+expect_in "$work/chat-line.txt" "session saved — resume: omega chat --session " "the session is saved"
 
 step "4. The full-screen chat under a pty: the trust card, accepted"
 mkdir -p "$HOME/proj-tui"

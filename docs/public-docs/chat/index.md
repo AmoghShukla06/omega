@@ -70,7 +70,7 @@ session chat-<id> ended (1 turn).
 session saved — resume: omega chat --continue (or --session chat-<id>)
 ```
 
-The banner names the directory the agent works in and the model. Your message and the reply follow, then a status line with the turn count, model, session id, context size, spend and background tasks. At the end of input the session is saved: `omega chat --continue` reopens it. Typed into a terminal instead of piped, the same command opens the full-screen interface.
+The banner names the directory the agent works in and the model. Your message and the reply follow, then a status line with the turn count, model, session id, context size, spend and background tasks. At the end of input the session is saved: the command on the last line reopens it (it repeats the launch's workspace, store, project and user flags), and `omega chat --continue` reopens the session saved last. Typed into a terminal instead of piped, the same command opens the full-screen interface.
 
 ## Answer display and check calls
 

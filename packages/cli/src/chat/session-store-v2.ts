@@ -32,6 +32,7 @@ import {
   type JsonObject
 } from "@omega/core";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
+import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
 import { assertHeldSecretAdmission, knownSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
 
 export const CHAT_SESSION_INDEX_PROTOCOL = "omega-chat-session-index/v1" as const;
@@ -101,8 +102,15 @@ export function chatSessionIndexEntry(record: DurableRunRecord): ChatSessionInde
   };
 }
 
+function userIdOf(record: DurableRunRecord): string | undefined {
+  const value = record.metadata?.[CHAT_SESSION_USER_METADATA_KEY];
+  return typeof value === "string" ? value : undefined;
+}
+
 /** Unwritten records per store root, shared by every instance in this process that opens the same store. */
 const PENDING_RECORDS_BY_ROOT = new Map<string, Map<string, DurableRunRecord>>();
+/** Per store root: unwritten record id → the record already on disk for the same session that it merged into. */
+const ADOPTED_IDS_BY_ROOT = new Map<string, Map<string, string>>();
 
 export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup, ChatSessionDeferredCreate {
   private readonly legacyPath: string;
@@ -114,6 +122,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   private ready = false;
   /** Records from {@link createDeferred} not written yet: listed in this process, not on disk. */
   private readonly pending: Map<string, DurableRunRecord>;
+  private readonly adopted: Map<string, string>;
   /** Retain earlier values and include credentials resolved after this store opened. */
   private secretValues: Promise<string[]> | undefined;
 
@@ -127,6 +136,9 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     const pending = PENDING_RECORDS_BY_ROOT.get(this.root) ?? new Map<string, DurableRunRecord>();
     PENDING_RECORDS_BY_ROOT.set(this.root, pending);
     this.pending = pending;
+    const adopted = ADOPTED_IDS_BY_ROOT.get(this.root) ?? new Map<string, string>();
+    ADOPTED_IDS_BY_ROOT.set(this.root, adopted);
+    this.adopted = adopted;
   }
 
   async create(run: DurableRunCreate): Promise<DurableRunRecord> {
@@ -153,7 +165,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
       return pending;
     }
     await this.ensureReady();
-    return this.readRecordFile(chatSessionRecordFileName(id));
+    return this.readRecordFile(chatSessionRecordFileName(this.adopted.get(id) ?? id));
   }
 
   /** O(store) by contract (returns full records) — reads record files directly, never trusts the index. */
@@ -202,11 +214,43 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   private async mutateRecord(id: string, mutate: (current: DurableRunRecord) => DurableRunRecord): Promise<DurableRunRecord> {
     await this.ensureReady();
     return withFileStoreLock(this.indexPath, STORE_NAME, async () => {
-      const updated = mutate(this.pending.get(id) ?? await this.requireRecordLocked(id));
+      const pending = this.pending.get(id);
+      const current = pending === undefined
+        ? await this.requireRecordLocked(this.adopted.get(id) ?? id)
+        : await this.adoptExistingLocked(pending) ?? pending;
+      if (pending !== undefined && current !== pending) {
+        this.adopted.set(id, current.id);
+      }
+      const updated = mutate(current);
       await this.writeRecordLocked(updated);
       this.pending.delete(id);
       return updated;
     });
+  }
+
+  /**
+   * One chat session id has one record across processes: before an unwritten record's first write,
+   * the newest record on disk for the same session, project and user (written meanwhile by another
+   * process) is taken instead, as it would have been reopened had it existed at startup.
+   */
+  private async adoptExistingLocked(pending: DurableRunRecord): Promise<DurableRunRecord | undefined> {
+    const { chatSessionId, projectId } = chatSessionIndexEntry(pending);
+    if (chatSessionId === undefined) {
+      return undefined;
+    }
+    // Repair a stale index first (findBySessionId does on a miss), so an unindexed record still counts.
+    await this.reconcileIndexLocked();
+    const read = await this.readIndex();
+    const rows = (read.ok ? read.index.entries : [])
+      .filter((row) => row.chatSessionId === chatSessionId && row.projectId === projectId && row.id !== pending.id)
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+    for (const row of rows) {
+      const existing = await this.readRecordFile(row.file);
+      if (existing !== undefined && sessionUserMatches(userIdOf(existing), userIdOf(pending))) {
+        return existing;
+      }
+    }
+    return undefined;
   }
 
   private async lookupBySessionId(sessionId: string): Promise<DurableRunRecord | undefined> {

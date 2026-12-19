@@ -11,9 +11,11 @@ import {
 import { chatCommand } from "../chat-command.js";
 import { chatFullscreenIgnoredNotice, chatLaunchError } from "../chat-command/tui-routing.js";
 import { resolveLearningEnabled } from "./learning-workflow.js";
+import { resolveChatUserId, resolveProjectId } from "./agent-runtime.js";
 import { chatSessionResumeCommand } from "./session-resume-command.js";
 import {
   createForkedSession,
+  findChatSessionRecord,
   openChatSessionStore,
   persistSessionTitle,
   resolveSessionRecord,
@@ -95,6 +97,37 @@ describe("the exit line's resume command", () => {
       "omega chat --session chat-1 --workspace 'my ws' --session-store X/store.json --memory-store /m/mem.json",
     );
   });
+
+  it("keeps the project and user flags that pick the saved record", () => {
+    expect(chatSessionResumeCommand(["--project", "acme", "--user-id", "dana"], "s1")).toBe(
+      "omega chat --session s1 --project acme --user dana",
+    );
+    expect(chatSessionResumeCommand(["--workspace-id", "acme", "--user=dana"], "s1")).toBe(
+      "omega chat --session s1 --workspace-id acme --user dana",
+    );
+  });
+
+  it("reopens a --project --user session with the printed command", async () => {
+    const launch = ["--project", "acme", "--user", "dana", "--session", "s1"];
+    const store = openChatSessionStore(launch, dir, { notify: () => undefined });
+    const record = await resolveSessionRecord(
+      store,
+      agent,
+      "s1",
+      resolveProjectId(launch, dir),
+      resolveChatUserId(launch),
+    );
+    await persistSessionTitle(store, record.id, "first turn");
+    const resume = chatSessionResumeCommand(launch, "s1").split(" ").slice(2);
+    const reopened = await resolveSessionRecord(
+      openChatSessionStore(resume, dir, { notify: () => undefined }),
+      agent,
+      "s1",
+      resolveProjectId(resume, dir),
+      resolveChatUserId(resume),
+    );
+    expect(reopened?.id).toBe(record.id);
+  });
 });
 
 describe("session records", () => {
@@ -150,6 +183,46 @@ describe("session records", () => {
       : [];
     expect(files).toEqual([]);
   }, 60_000);
+
+  it("merges an unwritten record into the one another process wrote for the same session", async () => {
+    const store = openChatSessionStore([], dir, { notify: () => undefined });
+    const pending = await resolveSessionRecord(store, agent, "foo", "proj");
+    // Another process, which cannot see this one's unwritten record, starts the same session first.
+    const other = await store.create({
+      agent,
+      input: pending.input,
+      metadata: pending.metadata ?? {},
+    });
+    await persistSessionTitle(store, pending.id, "from A");
+    const recordsDir = path.join(
+      chatSessionStoreV2Root(resolveSessionStorePath([], dir)),
+      "records",
+    );
+    expect(readdirSync(recordsDir).filter((name) => name.endsWith(".json"))).toHaveLength(1);
+    const merged = findChatSessionRecord(await store.list(), "foo", "proj");
+    expect(merged?.id).toBe(other.id);
+    expect(restoreSessionTitle(merged!)).toBe("from A");
+    expect((await store.get(pending.id))?.id).toBe(other.id);
+    await persistSessionTitle(store, pending.id, "again");
+    expect(restoreSessionTitle((await store.get(other.id))!)).toBe("again");
+  });
+
+  it("keeps a separate record when the other process's session belongs to another user", async () => {
+    const store = openChatSessionStore([], dir, { notify: () => undefined });
+    const pending = await resolveSessionRecord(store, agent, "foo", "proj", "dana");
+    await store.create({
+      agent,
+      input: pending.input,
+      metadata: { ...pending.metadata, userId: "eve" },
+    });
+    await persistSessionTitle(store, pending.id, "dana's");
+    const recordsDir = path.join(
+      chatSessionStoreV2Root(resolveSessionStorePath([], dir)),
+      "records",
+    );
+    expect(readdirSync(recordsDir).filter((name) => name.endsWith(".json"))).toHaveLength(2);
+    expect(findChatSessionRecord(await store.list(), "foo", "proj", "dana")?.id).toBe(pending.id);
+  });
 
   it("says upfront when the session store cannot be written", async () => {
     const failing: DurableRunStore = Object.assign(new InMemoryDurableRunStore(), {
