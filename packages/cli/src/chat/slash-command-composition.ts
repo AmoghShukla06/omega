@@ -1734,9 +1734,9 @@ export function createChatSlashComposition(
           const receipt = foldedNothing("refused", reason);
           return { ...receipt, safety: { ...receipt.safety, modelSummaryCall: false } };
         };
-        // The text compaction renderer cannot represent image/audio/file parts. Do not replace them
-        // with a summary of the surrounding text as if the helper had seen the whole prefix.
-        if (plan.toSummarize.some(m => typeof m.content !== "string" && m.content.some(p => p.type !== "text" && p.type !== "event"))) {
+        // The text compaction renderer represents images with bounded attachment placeholders. Keep
+        // refusing audio/files until their transcript representation can preserve what the helper saw.
+        if (plan.toSummarize.some(m => typeof m.content !== "string" && m.content.some(p => p.type !== "text" && p.type !== "event" && p.type !== "image"))) {
           return refuseBeforeCall("the selected messages contain content the text summarizer cannot represent");
         }
         const prompt = buildCompactPrompt(compactArgs.instructions, input.getProjectInstructionStatus().sources, foldedTokens, compactionStrategyInstruction(effectiveCompactionSettings(input.getModel(), overlayVendor()).strategy));

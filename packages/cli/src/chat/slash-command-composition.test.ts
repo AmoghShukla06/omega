@@ -6742,6 +6742,23 @@ describe("slash commands honour the dispatching command's stop signal (Esc / Ctr
     expect(input.history).toEqual(before);
   });
 
+  it("/compact folds an older image turn using a bounded placeholder", async () => {
+    const out = capture();
+    const input = withRuntime(foldable(fixtureInput({ out })), async (runInput) => {
+      const text = runInput.history?.map((message) => String(message.content)).join("\n") ?? "";
+      expect(text).toContain("[image:image/png attachment 2 omitted from compacted history]");
+      expect(text).not.toContain("AAAA");
+      return { id: "run-image-summary", content: "SUMMARY-TEXT" };
+    });
+    input.history[0] = {
+      role: "user",
+      content: [{ type: "text", text: "inspect this" }, { type: "image", mimeType: "image/png", data: "A".repeat(100_000) }]
+    };
+    const runtime = createChatSlashComposition(input);
+    await expect(runtime.registry.dispatch("/compact --keep 0", runtime.context)).resolves.toBe(true);
+    expect(input.history.map((message) => String(message.content)).join("\n")).toContain("SUMMARY-TEXT");
+  });
+
   it("/compact refuses to fold an EMPTY summary — the conversation is never replaced by nothing", async () => {
     const out = capture();
     const input = withRuntime(foldable(fixtureInput({ out })), async () => ({ id: "run-empty", content: "  \n " }));
