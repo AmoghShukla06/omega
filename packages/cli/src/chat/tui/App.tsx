@@ -2247,13 +2247,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const mouseOverlayActive = !approvalShown && (pagerOpen || sessionPickerOpen || state.showModelPicker || processPanelOpen || societyWatchOpen || fullscreenWheel);
   mouseOverlayActiveRef.current = mouseOverlayActive;
   useEffect(() => {
-    // Write the mode-set sequences to the TTY itself (writeTtyControlSequence, like every other mode
-    // write), NOT through the stdout stream: its output mask can hold back the trailing `l` of the
-    // disable until the next write, which on exit lands after the terminal restore. Guarded on a real TTY so non-tty runs (tests, pipes) stay untouched. The cleanup
+    // The enable goes through the stdout stream, so it stays in order after the frame this commit just
+    // queued (in --fullscreen it runs right after the first frame). The disable goes to the TTY itself
+    // (writeTtyControlSequence): through the stream its output mask can hold back the trailing `l`,
+    // which on exit lands after the terminal restore, on the main screen. Guarded on a real TTY so non-tty runs (tests, pipes) stay untouched. The cleanup
     // fires on both close and unmount, so the pointer is never left captured at the prompt.
     const out = process.stdout;
     if (!mouseOverlayActive || out.isTTY !== true) { return; }
-    writeTtyControlSequence(out, MOUSE_ENABLE);
+    out.write(MOUSE_ENABLE);
     return () => { writeTtyControlSequence(out, MOUSE_DISABLE); };
   }, [mouseOverlayActive]);
   // Leaving the wizard (finish or exit) prints a one-line recap of what remains, so "setup closed"

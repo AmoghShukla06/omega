@@ -457,6 +457,9 @@ describe("approval overlay priority", () => {
       return true;
     }) as typeof process.stdout.write);
     stdout.isTTY = true;
+    // No descriptor: the TTY-channel disable falls back to the spied stdout.write, never the runner's terminal.
+    const originalFd = Object.getOwnPropertyDescriptor(process.stdout, "fd");
+    Object.defineProperty(process.stdout, "fd", { value: undefined, configurable: true });
     try {
       const h = harness();
       const { lastFrame, stdin, unmount } = render(<ChatApp controller={h.controller} initialStatus={STATUS} columns={110} rows={30} />);
@@ -472,6 +475,8 @@ describe("approval overlay priority", () => {
       unmount();
     } finally {
       stdout.isTTY = wasTty;
+      if (originalFd !== undefined) Object.defineProperty(process.stdout, "fd", originalFd);
+      else delete (process.stdout as { fd?: number }).fd;
     }
   });
 });

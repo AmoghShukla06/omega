@@ -68,7 +68,7 @@ const ttyWrites = (): string[] =>
   vi.mocked(writeTtyControlSequence).mock.calls.map((call) => call[1]);
 
 describe("terminal mode writes stay off the stdout stream", () => {
-  it("mouse reporting is turned on and off on the TTY channel, never through stdout.write", async () => {
+  it("mouse reporting is turned on in order on the stdout stream and off on the TTY channel", async () => {
     const { written, restore } = fakeTtyStdout();
     try {
       const view = render(
@@ -85,10 +85,11 @@ describe("terminal mode writes stay off the stdout stream", () => {
       );
       await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
       view.stdin.write(CTRL_T);
-      await vi.waitFor(() => expect(ttyWrites()).toContain(MOUSE_ENABLE));
+      await vi.waitFor(() => expect(written).toContain(MOUSE_ENABLE));
+      expect(ttyWrites()).not.toContain(MOUSE_ENABLE);
       view.unmount();
       expect(ttyWrites()).toContain(MOUSE_DISABLE);
-      expect(written.join("")).not.toContain("\x1b[?1000");
+      expect(written.join("")).not.toContain("\x1b[?1000l");
     } finally {
       restore();
     }
