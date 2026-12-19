@@ -2246,16 +2246,23 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // the card as `[<65;10;5M` text and landed in the draft that is sent to the model.
   const mouseOverlayActive = !approvalShown && (pagerOpen || sessionPickerOpen || state.showModelPicker || processPanelOpen || societyWatchOpen || fullscreenWheel);
   mouseOverlayActiveRef.current = mouseOverlayActive;
+  // Set by the first cleanup React runs on unmount (effects clean up in declaration order), so the mouse
+  // effect below can tell an overlay closing from the app going away.
+  const unmountingRef = useRef(false);
+  useEffect(() => () => { unmountingRef.current = true; }, []);
   useEffect(() => {
-    // The enable goes through the stdout stream, so it stays in order after the frame this commit just
-    // queued (in --fullscreen it runs right after the first frame). The disable goes to the TTY itself
-    // (writeTtyControlSequence): through the stream its output mask can hold back the trailing `l`,
-    // which on exit lands after the terminal restore, on the main screen. Guarded on a real TTY so non-tty runs (tests, pipes) stay untouched. The cleanup
-    // fires on both close and unmount, so the pointer is never left captured at the prompt.
+    // Mid-session both writes go through the stdout stream, so they stay in order with the frame of the
+    // same commit (a writeSync to the fd could land inside a frame still queued on the stream). On
+    // unmount the disable goes to the TTY itself: the stream's output mask can hold back its trailing
+    // `l`, which then lands after the exit restore, on the main screen. Guarded on a real TTY so non-tty
+    // runs (tests, pipes) stay untouched. The cleanup fires on both close and unmount.
     const out = process.stdout;
     if (!mouseOverlayActive || out.isTTY !== true) { return; }
     out.write(MOUSE_ENABLE);
-    return () => { writeTtyControlSequence(out, MOUSE_DISABLE); };
+    return () => {
+      if (unmountingRef.current) writeTtyControlSequence(out, MOUSE_DISABLE);
+      else out.write(MOUSE_DISABLE);
+    };
   }, [mouseOverlayActive]);
   // Leaving the wizard (finish or exit) prints a one-line recap of what remains, so "setup closed"
   // never silently strands a keyless user in front of a chat that can't answer.

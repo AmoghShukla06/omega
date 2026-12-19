@@ -67,26 +67,46 @@ function fakeTtyStdout(): { readonly written: string[]; readonly restore: () => 
 const ttyWrites = (): string[] =>
   vi.mocked(writeTtyControlSequence).mock.calls.map((call) => call[1]);
 
-describe("terminal mode writes stay off the stdout stream", () => {
-  it("mouse reporting is turned on in order on the stdout stream and off on the TTY channel", async () => {
+describe("terminal mode writes stay ordered with the frames", () => {
+  const renderApp = () =>
+    render(
+      <ChatApp
+        controller={createMockTuiController({
+          schedule: (fn) => {
+            fn();
+          },
+        })}
+        initialStatus={STATUS}
+        columns={110}
+        rows={30}
+      />,
+    );
+
+  it("closing an overlay mid-session turns mouse reporting off on the stdout stream, never by a direct TTY write", async () => {
     const { written, restore } = fakeTtyStdout();
     try {
-      const view = render(
-        <ChatApp
-          controller={createMockTuiController({
-            schedule: (fn) => {
-              fn();
-            },
-          })}
-          initialStatus={STATUS}
-          columns={110}
-          rows={30}
-        />,
-      );
+      const view = renderApp();
       await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
       view.stdin.write(CTRL_T);
       await vi.waitFor(() => expect(written).toContain(MOUSE_ENABLE));
       expect(ttyWrites()).not.toContain(MOUSE_ENABLE);
+      view.stdin.write("q");
+      await vi.waitFor(() => expect(written).toContain(MOUSE_DISABLE));
+      expect(ttyWrites()).not.toContain(MOUSE_DISABLE);
+      view.unmount();
+      expect(ttyWrites()).not.toContain(MOUSE_DISABLE);
+    } finally {
+      restore();
+    }
+  });
+
+  it("unmounting with an overlay open turns mouse reporting off on the TTY channel, not the stream", async () => {
+    const { written, restore } = fakeTtyStdout();
+    try {
+      const view = renderApp();
+      await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
+      view.stdin.write(CTRL_T);
+      await vi.waitFor(() => expect(written).toContain(MOUSE_ENABLE));
       view.unmount();
       expect(ttyWrites()).toContain(MOUSE_DISABLE);
       expect(written.join("")).not.toContain("\x1b[?1000l");
