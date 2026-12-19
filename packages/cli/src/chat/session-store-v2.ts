@@ -112,7 +112,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   private readonly migrationPath: string;
   private readonly notify: (line: string) => void;
   private ready = false;
-  /** Records from {@link createDeferred} not written yet: visible to get/findBySessionId, not to list. */
+  /** Records from {@link createDeferred} not written yet: listed in this process, not on disk. */
   private readonly pending: Map<string, DurableRunRecord>;
   /** Retain earlier values and include credentials resolved after this store opened. */
   private secretValues: Promise<string[]> | undefined;
@@ -165,6 +165,9 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
       if (record !== undefined && (!status || record.status === status)) {
         records.push(record);
       }
+    }
+    for (const record of this.pending.values()) {
+      if ((!status || record.status === status) && !records.some((listed) => listed.id === record.id)) records.push(record);
     }
     return records.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }

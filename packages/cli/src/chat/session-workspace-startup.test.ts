@@ -1,8 +1,14 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { InMemoryDurableRunStore, type AgentSpec, type DurableRunStore } from "@omega/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  InMemoryDurableRunStore,
+  InMemoryMemoryStore,
+  type AgentSpec,
+  type DurableRunStore,
+} from "@omega/core";
+import { chatCommand } from "../chat-command.js";
 import { chatFullscreenIgnoredNotice, chatLaunchError } from "../chat-command/tui-routing.js";
 import { resolveLearningEnabled } from "./learning-workflow.js";
 import { chatSessionResumeCommand } from "./session-resume-command.js";
@@ -101,9 +107,49 @@ describe("session records", () => {
       "records",
     );
     expect(readdirSync(recordsDir)).toEqual([]);
-    expect(await store.list()).toEqual([]);
+    expect((await store.list()).map((listed) => listed.id)).toEqual([record.id]);
     expect((await store.get(record.id))?.id).toBe(record.id);
   });
+
+  it("leaves no record on disk after a line-mode launch that ends before any turn", async () => {
+    const workspace = path.join(dir, "ws");
+    const home = path.join(dir, "home");
+    mkdirSync(workspace);
+    mkdirSync(home);
+    const env = {
+      PATH: process.env.PATH ?? "/usr/bin:/bin",
+      HOME: home,
+      OMEGA_HOME: path.join(home, ".omega"),
+      OMEGA_NO_UPDATE_CHECK: "1",
+      OMEGA_NO_SLEEP_INHIBITOR: "1",
+    };
+    for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
+    const chunks: string[] = [];
+    try {
+      const code = await chatCommand(["--no-tui", "--backend", "echo", "--session", "chat-zero"], {
+        stdout: { write: (value: string) => (chunks.push(value), true) },
+        stdin: (async function* () {
+          yield "/exit";
+        })(),
+        isTty: false,
+        color: false,
+        env,
+        workspace,
+        memory: new InMemoryMemoryStore(),
+      });
+      expect(code, chunks.join("")).toBe(0);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    const recordsDir = path.join(
+      chatSessionStoreV2Root(resolveSessionStorePath([], workspace)),
+      "records",
+    );
+    const files = existsSync(recordsDir)
+      ? readdirSync(recordsDir).filter((name) => name.endsWith(".json"))
+      : [];
+    expect(files).toEqual([]);
+  }, 60_000);
 
   it("says upfront when the session store cannot be written", async () => {
     const failing: DurableRunStore = Object.assign(new InMemoryDurableRunStore(), {
