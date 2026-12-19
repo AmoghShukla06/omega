@@ -15,6 +15,7 @@ import { isAuthError, isNetworkError, isQuotaError, isRateLimitError } from "./a
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { requestedChatBackend } from "./requested-backend.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
+import { chatSessionResumeCommand } from "./session-resume-command.js";
 import { oneLine, truncateText, valueAfter } from "./utils.js";
 
 export type OneShotTurnFailureCause = "credential" | "model-not-found" | "unreachable" | "rate-limit" | "quota" | "other";
@@ -143,14 +144,10 @@ export function oneShotFailureContext(
 ): Omit<OneShotTurnFailureInput, "message"> {
   const backend = requestedChatBackend(args);
   const saved = !sessionRecordId.startsWith("chat-ephemeral-");
-  const flags = (["--backend", "--model"] as const).flatMap((flag) => {
-    const value = valueAfter(args, flag);
-    return value === undefined ? [] : [flag, shellWord(value)];
-  });
   return {
     ...(backend !== undefined ? { backend } : {}),
     model: modelOnBackend(args, model),
-    ...(saved ? { sessionId, resume: ["omega chat --session", sessionId, ...flags].join(" ") } : {})
+    ...(saved ? { sessionId, resume: chatSessionResumeCommand(args, sessionId, ["--backend", "--model"]) } : {})
   };
 }
 
@@ -165,7 +162,3 @@ function modelOnBackend(args: readonly string[], model: string): string {
   return chatProviderCatalogEntryForBackend(model.slice(0, slash)) !== undefined ? model.slice(slash + 1) : model;
 }
 
-/** A flag value as a shell word: bare when it is plain, single-quoted otherwise. */
-function shellWord(value: string): string {
-  return /^[A-Za-z0-9_./:@+=-]+$/u.test(value) ? value : `'${value.replace(/'/gu, "'\\''")}'`;
-}

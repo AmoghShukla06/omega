@@ -14,7 +14,8 @@
  * — never clobbers newer v2 state) and crash-safe (receipt LAST); the legacy file is never touched.
  */
 import { createHash } from "node:crypto";
-import { chmod, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { constants as fsConstants } from "node:fs";
+import { access, chmod, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   checkpointDurableRunRecord,
@@ -60,6 +61,14 @@ export interface ChatSessionRecordLookup {
   findBySessionId(sessionId: string): Promise<DurableRunRecord | undefined>;
 }
 
+/**
+ * Capability probe (used by session-controls): a record held in memory until its first write, so a
+ * session that ends before any turn leaves nothing on disk. Throws when the store cannot be written.
+ */
+export interface ChatSessionDeferredCreate {
+  createDeferred(run: DurableRunCreate): Promise<DurableRunRecord>;
+}
+
 export interface ChatSessionStoreV2Options {
   /** Receives one-line proof notices (migration, corrupt-index rebuild, quarantines). Default: stderr. */
   readonly notify?: (line: string) => void;
@@ -92,7 +101,10 @@ export function chatSessionIndexEntry(record: DurableRunRecord): ChatSessionInde
   };
 }
 
-export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup {
+/** Unwritten records per store root, shared by every instance in this process that opens the same store. */
+const PENDING_RECORDS_BY_ROOT = new Map<string, Map<string, DurableRunRecord>>();
+
+export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup, ChatSessionDeferredCreate {
   private readonly legacyPath: string;
   private readonly root: string;
   private readonly recordsDir: string;
@@ -100,6 +112,8 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   private readonly migrationPath: string;
   private readonly notify: (line: string) => void;
   private ready = false;
+  /** Records from {@link createDeferred} not written yet: visible to get/findBySessionId, not to list. */
+  private readonly pending: Map<string, DurableRunRecord>;
   /** Retain earlier values and include credentials resolved after this store opened. */
   private secretValues: Promise<string[]> | undefined;
 
@@ -110,6 +124,9 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     this.indexPath = path.join(this.root, "index.json");
     this.migrationPath = path.join(this.root, "migration.json");
     this.notify = options.notify ?? ((line) => { process.stderr.write(`${line}\n`); });
+    const pending = PENDING_RECORDS_BY_ROOT.get(this.root) ?? new Map<string, DurableRunRecord>();
+    PENDING_RECORDS_BY_ROOT.set(this.root, pending);
+    this.pending = pending;
   }
 
   async create(run: DurableRunCreate): Promise<DurableRunRecord> {
@@ -121,8 +138,20 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     });
   }
 
+  async createDeferred(run: DurableRunCreate): Promise<DurableRunRecord> {
+    await this.ensureReady();
+    await access(this.recordsDir, fsConstants.W_OK);
+    const record = createDurableRunRecord(run);
+    this.pending.set(record.id, record);
+    return record;
+  }
+
   /** O(1): the file name is derived from the id — no index read, no other records touched. */
   async get(id: string): Promise<DurableRunRecord | undefined> {
+    const pending = this.pending.get(id);
+    if (pending !== undefined) {
+      return pending;
+    }
     await this.ensureReady();
     return this.readRecordFile(chatSessionRecordFileName(id));
   }
@@ -154,6 +183,10 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
    * record files once and retries, so a stale index can never fork a session identity.
    */
   async findBySessionId(sessionId: string): Promise<DurableRunRecord | undefined> {
+    const pending = [...this.pending.values()].reverse().find((record) => record.metadata?.["chatSessionId"] === sessionId);
+    if (pending !== undefined) {
+      return pending;
+    }
     await this.ensureReady();
     const found = await this.lookupBySessionId(sessionId);
     if (found !== undefined) {
@@ -166,8 +199,9 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   private async mutateRecord(id: string, mutate: (current: DurableRunRecord) => DurableRunRecord): Promise<DurableRunRecord> {
     await this.ensureReady();
     return withFileStoreLock(this.indexPath, STORE_NAME, async () => {
-      const updated = mutate(await this.requireRecordLocked(id));
+      const updated = mutate(this.pending.get(id) ?? await this.requireRecordLocked(id));
       await this.writeRecordLocked(updated);
+      this.pending.delete(id);
       return updated;
     });
   }

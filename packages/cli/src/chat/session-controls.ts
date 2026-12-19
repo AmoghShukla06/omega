@@ -3,6 +3,7 @@ import { isTurnHistoryMarker } from "./turn-history-markers.js";
 import { parseBackgroundExecutionReceipt, type BackgroundExecutionReceipt } from "./background-execution-receipt.js";
 import type {
   AgentSpec,
+  DurableRunCreate,
   DurableRunRecord,
   DurableRunStore,
   JsonObject,
@@ -32,7 +33,7 @@ import {
 import { chatStyle, sectionRule } from "./theme.js";
 import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "./session-switch.js";
-import { ChatSessionStoreV2, type ChatSessionRecordLookup } from "./session-store-v2.js";
+import { ChatSessionStoreV2, type ChatSessionDeferredCreate, type ChatSessionRecordLookup } from "./session-store-v2.js";
 import { boundIdentifier, createBoundedPrefixedIdentifier } from "../identifiers.js";
 import { ownField } from "../own-fields.js";
 import {
@@ -232,7 +233,7 @@ export async function resolveSessionRecord(
     return existing;
   }
   try {
-    return await store.create({
+    const run: DurableRunCreate = {
       agent,
       input: { input: "", sessionId, workspaceId: projectId },
       metadata: {
@@ -242,7 +243,10 @@ export async function resolveSessionRecord(
         projectId,
         ...sessionUserMetadata(userId)
       }
-    });
+    };
+    // A store that can defer the write does: a session that ends before its first turn leaves no record.
+    const createDeferred = (store as Partial<ChatSessionDeferredCreate>).createDeferred;
+    return typeof createDeferred === "function" ? await createDeferred.call(store, run) : await store.create(run);
   } catch {
     return ephemeralSessionRecord(agent, sessionId, projectId, userId);
   }
@@ -1096,6 +1100,9 @@ export async function createForkedSession(
     return { ok: false, sessionId, forkedFrom: baseSessionId, turns: countTurns(history), reason: "session_exists" };
   }
   try {
+    // The fork keeps the base session's `/title`.
+    const baseRecord = await findSessionRecord(store, baseSessionId, projectId, userId).catch(() => undefined);
+    const title = baseRecord !== undefined ? restoreSessionTitle(baseRecord) : undefined;
     const record = await store.create({
       agent,
       input: { input: "", sessionId, workspaceId: projectId },
@@ -1110,6 +1117,7 @@ export async function createForkedSession(
         forkedFrom: baseSessionId,
         forkedAt: new Date().toISOString(),
         forkedAtTurn: countTurns(history),
+        ...(title !== undefined ? { [CHAT_SESSION_TITLE_METADATA_KEY]: title } : {}),
         ...sessionUserMetadata(userId)
       }
     });
