@@ -2070,8 +2070,8 @@ describe("ChatApp — resize awareness (Phase RESIZE)", () => {
     const { lastFrame, stdout } = render(<ChatApp controller={controller} initialStatus={STATUS} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     Object.defineProperty(stdout, "isTTY", { value: true, configurable: true });
-    handlers!.onMessage({ id: "resize-history", role: "assistant", text: "OME-3130 settled message" });
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("OME-3130 settled message"));
+    handlers!.onMessage({ id: "resize-history", role: "assistant", text: "resize settled message" });
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("resize settled message"));
 
     resize(stdout, 40);
     await vi.waitFor(() => expect(widest(idleRegions(lastFrame() ?? "").live)).toBe(40));
@@ -2079,7 +2079,7 @@ describe("ChatApp — resize awareness (Phase RESIZE)", () => {
     await vi.waitFor(() => {
       const frame = lastFrame() ?? "";
       expect(widest(idleRegions(frame).live)).toBe(120);
-      expect(frame.match(/OME-3130 settled message/gu)).toHaveLength(1);
+      expect(frame.match(/resize settled message/gu)).toHaveLength(1);
     });
   });
 
