@@ -13,6 +13,10 @@
  *    `session_meta` record and carry turns as `response_item` records whose payload is a `message`;
  *    older rollouts open with a bare meta object and carry `message` records directly. The environment
  *    and instruction preambles the CLI injects as user messages are not turns.
+ *  - antigravity: `<home>/.gemini/antigravity-cli/brain/<conversation>/.system_generated/logs/transcript_full.jsonl`.
+ *    `USER_INPUT` records become user turns and `PLANNER_RESPONSE` content becomes assistant turns;
+ *    tool results, thinking and system scaffolding are skipped. `brain/history.jsonl` supplies the
+ *    workspace filter when it records one.
  *
  * Unknown or broken records are skipped and counted; a file with no user turn is skipped with a reason.
  * Nothing is written to the other CLI's folders. Re-running an import is idempotent: a session already
@@ -31,7 +35,7 @@ import {
   CHAT_TRANSCRIPT_METADATA_KEY
 } from "./session-controls.js";
 
-export const SESSION_IMPORT_SOURCES = ["claude-code", "codex"] as const;
+export const SESSION_IMPORT_SOURCES = ["claude-code", "codex", "antigravity"] as const;
 export type SessionImportSource = (typeof SESSION_IMPORT_SOURCES)[number];
 
 /** Metadata key on an imported session record: where it came from and how many turns were imported. */
@@ -84,6 +88,9 @@ export function foreignSessionRoot(
   if (source === "claude-code") {
     return path.join(options.home, ".claude", "projects");
   }
+  if (source === "antigravity") {
+    return path.join(options.home, ".gemini", "antigravity-cli", "brain");
+  }
   return path.join(
     resolveCodexHome({ home: options.home, homeExplicit: options.homeExplicit ?? true, ...(options.env !== undefined ? { env: options.env } : {}) }),
     "sessions"
@@ -100,17 +107,24 @@ export function scanForeignSessions(
   if (!fs.isDirectory(root)) {
     return { source, root, found: false, sessions: [], skippedFiles: [] };
   }
-  const files = listJsonlFiles(fs, root, source === "claude-code" ? 2 : 5);
+  const files = source === "antigravity"
+    ? listAntigravityTranscriptFiles(fs, root)
+    : listJsonlFiles(fs, root, source === "claude-code" ? 2 : 5);
   const sessions: ForeignSession[] = [];
   const skippedFiles: { file: string; reason: string }[] = [];
   const seen = new Set<string>();
+  const history = source === "antigravity" ? readAntigravityHistory(fs, root) : new Map<string, string>();
   for (const file of files) {
     const text = fs.readFile(file);
     if (text === undefined) {
       skippedFiles.push({ file, reason: "could not be read" });
       continue;
     }
-    const parsed = source === "claude-code" ? parseClaudeCodeSessionLog(text, file) : parseCodexSessionLog(text, file);
+    const parsed = source === "claude-code"
+      ? parseClaudeCodeSessionLog(text, file)
+      : source === "codex"
+        ? parseCodexSessionLog(text, file)
+        : parseAntigravitySessionLog(text, file);
     if (parsed.session === undefined) {
       skippedFiles.push({ file, reason: parsed.reason });
       continue;
@@ -119,7 +133,10 @@ export function scanForeignSessions(
       continue;
     }
     seen.add(parsed.session.foreignId);
-    sessions.push(parsed.session);
+    const historyWorkspace = history.get(parsed.session.foreignId);
+    sessions.push(historyWorkspace === undefined || parsed.session.cwd !== undefined
+      ? parsed.session
+      : { ...parsed.session, cwd: historyWorkspace });
   }
   return { source, root, found: true, sessions, skippedFiles };
 }
@@ -164,6 +181,41 @@ export function parseClaudeCodeSessionLog(text: string, file: string): ParseResu
     messages.push({ role: type, content });
   }
   return finishParse("claude-code", file, foreignId, { cwd, startedAt, title }, messages, skipped);
+}
+
+/** Parse Antigravity's readable full transcript. Tool results and system scaffolding are not chat turns. */
+export function parseAntigravitySessionLog(text: string, file: string): ParseResult {
+  const messages: ForeignSessionMessage[] = [];
+  let skipped = 0;
+  let startedAt: string | undefined;
+  let title: string | undefined;
+  for (const record of jsonLines(text)) {
+    if (record === undefined) {
+      skipped += 1;
+      continue;
+    }
+    const type = stringField(record, "type");
+    startedAt ??= nonEmpty(stringField(record, "created_at"));
+    if (type === "USER_INPUT" && stringField(record, "source") === "USER_EXPLICIT") {
+      const content = cleanAntigravityUserText(stringField(record, "content"));
+      if (content !== undefined) {
+        title ??= oneLine(content, 60);
+        messages.push({ role: "user", content });
+      } else {
+        skipped += 1;
+      }
+      continue;
+    }
+    if (type === "PLANNER_RESPONSE") {
+      const content = nonEmpty(stringField(record, "content")?.trim());
+      if (content !== undefined) messages.push({ role: "assistant", content });
+      else skipped += 1;
+      continue;
+    }
+    skipped += 1;
+  }
+  const foreignId = path.basename(path.dirname(path.dirname(path.dirname(file))));
+  return finishParse("antigravity", file, foreignId, { startedAt, title }, messages, skipped);
 }
 
 /** Parse one session log of the second source (current and older rollout layouts). Exported for tests. */
@@ -416,6 +468,47 @@ export function formatSessionImportResult(result: SessionImportResult, sourceLab
     lines.push("Open one with: omega chat --session <id>   (or /sessions, then /resume <n>)");
   }
   return `${lines.join("\n")}\n`;
+}
+
+function readAntigravityHistory(fs: ScanFs, root: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const text = fs.readFile(path.join(root, "history.jsonl"));
+  if (text === undefined) return out;
+  for (const record of jsonLines(text)) {
+    const id = nonEmpty(stringField(record, "conversationId") ?? stringField(record, "conversation_id"));
+    const workspace = nonEmpty(stringField(record, "workspace") ?? stringField(record, "cwd"));
+    if (id !== undefined && workspace !== undefined && !out.has(id)) out.set(id, workspace);
+  }
+  return out;
+}
+
+function cleanAntigravityUserText(raw: string | undefined): string | undefined {
+  if (raw === undefined) return undefined;
+  const wrapped = /<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>/.exec(raw)?.[1];
+  const withoutMetadata = (wrapped ?? raw)
+    .replace(/<ADDITIONAL_METADATA>[\s\S]*?<\/ADDITIONAL_METADATA>/g, "")
+    .replace(/<USER_SETTINGS_CHANGE>[\s\S]*?<\/USER_SETTINGS_CHANGE>/g, "")
+    .trim();
+  return nonEmpty(withoutMetadata);
+}
+
+function listAntigravityTranscriptFiles(fs: ScanFs, root: string): string[] {
+  const out: string[] = [];
+  const walk = (dir: string, left: number): void => {
+    if (left < 0) return;
+    for (const name of [...fs.readDir(dir)].sort()) {
+      const full = path.join(dir, name);
+      if (name === "transcript_full.jsonl" && fs.isFile(full)) {
+        out.push(full);
+      } else if (name === "transcript.jsonl" && fs.isFile(full) && !fs.isFile(path.join(dir, "transcript_full.jsonl"))) {
+        out.push(full);
+      } else if (fs.isDirectory(full)) {
+        walk(full, left - 1);
+      }
+    }
+  };
+  walk(root, 5);
+  return out;
 }
 
 function listJsonlFiles(fs: ScanFs, root: string, depth: number): string[] {

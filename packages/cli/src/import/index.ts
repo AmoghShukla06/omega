@@ -65,6 +65,7 @@ export {
   readCursorInstructions,
   type CursorReadOptions
 } from "./cursor-reader.js";
+export { readAntigravityImportables, type AntigravityReadOptions } from "./antigravity-reader.js";
 
 // Normalizers + the filesystem port + the TOML-subset reader (reusable, injectable)
 export { normalizeMcpServer, normalizeMcpServerMap, normalizeMcpServersDoc } from "./mcp-normalize.js";

@@ -133,7 +133,7 @@ function padRight(text: string, width: number): string {
  */
 export function formatMigrationPreview(plan: MigrationPlan, options?: { readonly dryRun?: boolean }): string {
   if (plan.rows.length === 0) {
-    return "No existing Claude Code, OpenCode, Codex, Cursor, Windsurf, or framework configs detected to migrate.\n";
+    return "No existing Claude Code, OpenCode, Codex, Cursor, Windsurf, Antigravity, or framework configs detected to migrate.\n";
   }
 
   const headerMode = options?.dryRun ? "DRY RUN — no files modified" : "SIDE-BY-SIDE MIGRATION PREVIEW";

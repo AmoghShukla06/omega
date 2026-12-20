@@ -13405,7 +13405,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return { text: formatWorldImportPreview(previewWorldImport(tool, io)) };
     },
 
-    // Import from REAL locally-installed agent CLIs (Claude Code, Codex, Gemini, Cursor). `/import agents`
+    // Import from REAL locally-installed agent CLIs (Claude Code, Codex, Gemini, Cursor, Antigravity). `/import agents`
     // SCANS the machine (read-only, names/counts only) and shows what's importable; `/import agents apply`
     // lands their MCP servers (probe-first, trusted:false — never auto-spawned) and custom instructions (a
     // reversible marker block in .omega/instructions.md). Logins and model preference are DETECTED and
@@ -13415,7 +13415,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const env = options.io.env ?? process.env;
       const workspaceRoot = options.workspaceRoot;
       const verb = (rawArgs ?? "").trim().split(/\s+/).filter((t) => t.length > 0)[0]?.toLowerCase();
-      const scan = scanLocalAgents({ env });
+      const scan = scanLocalAgents({ env, workspace: workspaceRoot });
       const installed = scan.agents.filter((a) => a.installed);
       if (verb === undefined || verb === "scan" || verb === "list") {
         // Every login line follows the full-screen menu rule; supported shell routes remain distinct.
@@ -13424,7 +13424,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (verb !== "apply") {
         return { text: "`/import agents` shows what's importable · `/import agents apply` brings it in." };
       }
-      const bundles = collectLocalAgentImportables({ env });
+      const bundles = collectLocalAgentImportables({ env, workspace: workspaceRoot });
       const selections = {
         agents: bundles
           .filter((b) => b.installed)
