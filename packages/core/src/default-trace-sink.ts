@@ -201,6 +201,14 @@ function egressCacheKey(env: Readonly<Record<string, string | undefined>>): stri
     // same value in each names two different collectors.
     env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT ?? "",
     env.OTEL_EXPORTER_OTLP_ENDPOINT ?? "",
+    env.OTEL_LOGS_EXPORTER ?? "",
+    env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT ?? "",
+    env.OTEL_EXPORTER_OTLP_LOGS_HEADERS !== undefined,
+    env.OTEL_EXPORTER_OTLP_LOGS_HEADERS ?? "",
+    env.OTEL_EXPORTER_OTLP_LOGS_PROTOCOL !== undefined,
+    env.OTEL_EXPORTER_OTLP_LOGS_PROTOCOL ?? "",
+    env.OTEL_EXPORTER_OTLP_LOGS_TIMEOUT !== undefined,
+    env.OTEL_EXPORTER_OTLP_LOGS_TIMEOUT ?? "",
     env.OTEL_EXPORTER_OTLP_TRACES_TIMEOUT ?? "",
     env.OTEL_EXPORTER_OTLP_TIMEOUT ?? "",
     env.OTEL_SERVICE_NAME ?? "",
@@ -429,13 +437,13 @@ function traceExportOff(env: Readonly<Record<string, string | undefined>>): bool
   const mode = (procMode !== undefined && procMode !== "") ? procMode : (envMode !== undefined && envMode !== "") ? envMode : undefined;
   if (mode === undefined) return false;
   if (mode !== "off") traceExportPolicyRefusal("OMEGA_TRACE_EXPORT_MODE");
-  for (const variable of ["OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_ENDPOINT", "OMEGA_TRACE_FILE"] as const) {
+  for (const variable of ["OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_LOGS_EXPORTER", "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", "OMEGA_TRACE_FILE"] as const) {
     if (ownField(process.env, variable) !== undefined || ownField(env, variable) !== undefined) traceExportPolicyRefusal(variable);
   }
   return true;
 }
 
-function traceExportPolicyRefusal(variable: "OMEGA_TRACE_EXPORT_MODE" | "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT" | "OTEL_EXPORTER_OTLP_ENDPOINT" | "OMEGA_TRACE_FILE"): never {
+function traceExportPolicyRefusal(variable: "OMEGA_TRACE_EXPORT_MODE" | "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT" | "OTEL_EXPORTER_OTLP_ENDPOINT" | "OTEL_LOGS_EXPORTER" | "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT" | "OMEGA_TRACE_FILE"): never {
   const message = variable === "OMEGA_TRACE_EXPORT_MODE"
     ? "invalid_trace_export_policy: OMEGA_TRACE_EXPORT_MODE must be unset or exactly off (lowercase, no surrounding whitespace)."
     : `invalid_trace_export_policy: ${variable} is set while OMEGA_TRACE_EXPORT_MODE=off; unset it to run with automatic trace export off.`;

@@ -18,12 +18,14 @@ const ABORTED = "omega_http_responses_aborted_total";
 const SUCCESS = "omega_http_responses_success_total";
 const ERROR = "omega_http_responses_error_total";
 const OTHER = "omega_http_responses_other_total";
+const LOGS_EXPORTED = "omega_otel_logs_exported_total";
+const LOGS_DROPPED = "omega_otel_logs_dropped_total";
 const USER = "omega_process_cpu_user_seconds_total";
 const SYSTEM = "omega_process_cpu_system_seconds_total";
 const RSS = "omega_process_resident_memory_bytes";
 const HEAP_USED = "omega_process_heap_used_bytes";
 const HEAP_TOTAL = "omega_process_heap_total_bytes";
-const NAMES = [USER, SYSTEM, RSS, HEAP_USED, HEAP_TOTAL, COUNT, SUM, ABORTED, SUCCESS, ERROR, OTHER] as const;
+const NAMES = [USER, SYSTEM, RSS, HEAP_USED, HEAP_TOTAL, COUNT, SUM, ABORTED, SUCCESS, ERROR, OTHER, LOGS_EXPORTED, LOGS_DROPPED] as const;
 // Slice 3 is independently asserted in container-metrics.test.ts; keep these checks exact for slices 1-2.
 const RESOURCE_NAMES = ["omega_instance_info", "omega_container_memory_limit_bytes", "omega_container_memory_usage_bytes",
   "omega_container_cpu_quota_cores", "omega_container_cpu_usage_seconds_total", "omega_container_cpu_throttled_seconds_total"];
