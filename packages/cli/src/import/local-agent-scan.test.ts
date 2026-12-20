@@ -119,7 +119,7 @@ describe("scanLocalAgents (real tmp fixtures)", () => {
     const antigravity = scanLocalAgents({ home, workspace, env: {} }).agents.find((agent) => agent.id === "antigravity")!;
     expect(antigravity.installed).toBe(true);
     expect(antigravity.importable.mcpServerNames).toEqual(["docs"]);
-    expect(antigravity.importable.instructions).toEqual([".agents/skills/ship/SKILL.md"]);
+    expect(antigravity.importable.instructions).toEqual([".gemini/GEMINI.md", ".agents/skills/ship/SKILL.md"]);
   });
 
   it("NEVER surfaces a secret VALUE anywhere in the serialized scan output", () => {
