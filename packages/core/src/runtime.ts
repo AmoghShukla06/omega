@@ -10852,6 +10852,7 @@ export class OmegaRuntime {
         source: untrusted.source,
         classes: [...untrusted.classes],
         detectors: [...untrusted.detectors],
+        ...(untrusted.paths !== undefined ? { paths: [...untrusted.paths] } : {}),
         complete: untrusted.complete
       }));
     }

@@ -97,6 +97,7 @@ async function approveFileWrite(
       risk: "high",
       factor: "file_edit",
       tool: String(request.toolName),
+      ...(untrustedContentApprovalDetail(request) !== undefined ? { detail: untrustedContentApprovalDetail(request) } : {}),
       grants: [],
       ...editWorkspaceScope(sandbox, pathArg)
     });
@@ -144,7 +145,7 @@ async function approveFileWrite(
         factor: "file_edit",
         kind: "file_edit",
         tool: String(request.toolName),
-        detail: preview.text,
+        detail: [preview.text, untrustedContentApprovalDetail(request)].filter((item): item is string => item !== undefined).join("\n"),
         grants: ["session"],
         // The TUI opens an edit card on "once" only when this is true (approval-default-tier.ts).
         ...editWorkspaceScope(sandbox, pathArg)
@@ -228,7 +229,10 @@ async function approveFileEdit(
     factor: "file_edit",
     kind: "file_edit",
     tool: String(request.toolName),
-    detail: editApprovalPreview(pathArg, current, request.arguments, io.confirm !== undefined ? Number.POSITIVE_INFINITY : APPROVAL_PREVIEW_MAX_LINES),
+    detail: [
+      editApprovalPreview(pathArg, current, request.arguments, io.confirm !== undefined ? Number.POSITIVE_INFINITY : APPROVAL_PREVIEW_MAX_LINES),
+      untrustedContentApprovalDetail(request)
+    ].filter((item): item is string => item !== undefined).join("\n"),
     grants: isTty && io.confirm !== undefined ? ["session"] : [],
     ...editWorkspaceScope(sandbox, pathArg)
   });
@@ -654,6 +658,7 @@ function makeChatApproveToolBase(
     //  - plan        → read-only: block the mutation/exec tools outright (the agent proposes, never acts);
     //  - auto-edit   → handled in the file_write branch (auto-approve in-workspace edits; delete/shell still prompt); default → the per-action gate below.
     const requestedMode: ChatPermissionMode = permissionMode?.() ?? "default";
+    const injectionEscalated = request.reason.startsWith("injection-content:");
     const builtIn = builtInToolCallName(request) ?? ""; // lead ruling 128: every branch below keys on Omega's own tool by IDENTITY, never a name alone
     const loadedManaged = loadManagedSettings(io.env ?? process.env);
     if (loadedManaged.failClosed === true) {
@@ -742,7 +747,7 @@ function makeChatApproveToolBase(
         annotations: request.annotations,
         trustAllowsAutoApprovals: trustAllowsAutoApprovals?.() === true
       });
-      if (autoApproveReason !== undefined) {
+      if (autoApproveReason !== undefined && !injectionEscalated) {
         return { approved: true, reason: autoApproveReason, reviewerId: CHAT_CONFIRM_REVIEWER };
       }
     }
@@ -763,7 +768,13 @@ function makeChatApproveToolBase(
       let approved: boolean;
       let cause: ChatConfirmDeclineCause | undefined;
       const resumeActivity = pauseChatActivity(io);
-      const confirmRequest: ChatConfirmRequest = { command: `delete ${pathArg}`, risk: "high", factor: "file_delete", grants: [] };
+      const confirmRequest: ChatConfirmRequest = {
+        command: `delete ${pathArg}`,
+        risk: "high",
+        factor: "file_delete",
+        ...(untrustedContentApprovalDetail(request) !== undefined ? { detail: untrustedContentApprovalDetail(request) } : {}),
+        grants: []
+      };
       try {
         if (io.confirm !== undefined) {
           ({ approved, cause } = await confirmOutcome(io, confirmRequest));
@@ -809,7 +820,7 @@ function makeChatApproveToolBase(
       }
       // auto-edit mode auto-approves the write (the sandbox anti-leak still governs WHERE it can write); the
       // /undo delta is still captured via onEditApplied. Otherwise the normal diff-review/confirm path runs.
-      const decision = mode === "auto-edit" && !forcedAskByPolicy
+      const decision = mode === "auto-edit" && !forcedAskByPolicy && !injectionEscalated
         ? { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
         : await approveFileWrite(request, io, surfaceIsTty, sandbox, json);
       if (decision.approved && onEditApplied !== undefined && pathArg.length > 0) {
@@ -820,7 +831,7 @@ function makeChatApproveToolBase(
     // F4 — `edit_file` is a file edit like `file_write`: auto-edit mode runs it (the posture promises
     // "file edits auto-approved; delete & shell still ask"), otherwise the card shows the diff.
     if (ownFileTool && builtIn === "edit_file") {
-      return mode === "auto-edit" && !forcedAskByPolicy
+      return mode === "auto-edit" && !forcedAskByPolicy && !injectionEscalated
         ? { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
         : approveFileEdit(request, io, isTty, sandbox);
     }
@@ -1099,6 +1110,7 @@ async function approveTerminalCommand(
   const trustAllowsAutoApprovals = shellUnconfined ? () => false : directoryTrustAllowsAutoApprovals;
   const honorRememberedApprovals = options.honorRememberedApprovals ?? true;
   const command = commandLineFromArgs(request.arguments);
+  const injectionEscalated = request.reason.startsWith("injection-content:");
   // Display/classification retain the historical projection. Grants use the executor's canonical
   // argv, with every original argument byte and boundary preserved, never the display string.
   const rawCommand = commandLineFromArgs(request.arguments, true);
@@ -1155,7 +1167,8 @@ async function approveTerminalCommand(
       ...(capabilityGrant.envVars?.length ? [`environment: ${capabilityGrant.envVars.join(", ")}`] : [])
     ]),
     ...(summarizeShellHeredocs(command) !== undefined ? [summarizeShellHeredocs(command)!] : []),
-    ...(stdin !== undefined ? [`stdin:\n${stdin}`] : [])
+    ...(stdin !== undefined ? [`stdin:\n${stdin}`] : []),
+    ...(untrustedContentApprovalDetail(request) !== undefined ? [untrustedContentApprovalDetail(request)!] : [])
   ].join("\n");
   if (inspection?.refusal !== undefined) {
     // Said as what it is: a POLICY refusal before any prompt — never "the approval gate refused it"
@@ -1193,7 +1206,7 @@ async function approveTerminalCommand(
   // §6.1 auto-run tiers: a low command runs without a confirmation prompt UNLESS the safety net flagged it, or
   // the directory is REDUCED, where no command runs unasked. The sandbox denylist/anti-leak still
   // governs at execution time (1B), so auto-approve is not a free pass.
-  if (!hiddenInput && autoApprovable && escalation === undefined && trustAllowsAutoApprovals?.() === true) {
+  if (!hiddenInput && !injectionEscalated && autoApprovable && escalation === undefined && trustAllowsAutoApprovals?.() === true) {
     return { approved: true, reason: `Risk ${assessment.level}; within auto-approve limit.` };
   }
   // §6.1/§6.2 high + irreversible/external-effect tiers (or a safety-net escalation): ALWAYS confirm.
@@ -1205,7 +1218,8 @@ async function approveTerminalCommand(
   // getter handed in) remembered approvals are withheld. For a shell line, each simple command must be
   // low-risk or have its own remembered grant; a grant for `npm install` never covers an adjacent `curl`.
   // The sandbox verdict and the per-segment safety checks remain floors even when every segment matches.
-  if (canRememberApprovals && !hiddenInput && !stdinEscalated && !untrustedArtifactEscalated && outsidePath === undefined) {
+  // A call escalated for untrusted tool-result content never reuses a remembered grant.
+  if (canRememberApprovals && !injectionEscalated && !hiddenInput && !stdinEscalated && !untrustedArtifactEscalated && outsidePath === undefined) {
     const autoApprovalsAllowed = trustAllowsAutoApprovals?.() === true;
     const prefixes = approvedCommandPrefixes();
     const rules = durableApprovalRules?.() ?? [];
@@ -1300,6 +1314,7 @@ async function approveNonShellTool(
   onEgressHostRecorded?: (host: string, kind: "session_grant" | "one_time_grant" | "contacted" | "granted") => void, sessionApprovedNonShellCommands?: Set<string>, durableApprovalRules?: () => readonly ApprovalRule[]
 ): Promise<ToolApprovalDecision> {
   const reducedNetwork = reducedDirectoryNetworkCall(request, trustAllowsAutoApprovals);
+  const injectionEscalated = request.reason.startsWith("injection-content:");
   const toolName = String(request.toolName);
   const isOwnWebFetch = isWebFetchToolName(toolName) && toolHintsCount(request);
   const webFetchEgress = isOwnWebFetch
@@ -1310,7 +1325,7 @@ async function approveNonShellTool(
         : {})
     })
     : undefined;
-  if (webFetchEgress !== undefined && !webFetchEgress.requiresApproval && !reducedNetwork) {
+  if (webFetchEgress !== undefined && !injectionEscalated && !webFetchEgress.requiresApproval && !reducedNetwork) {
     for (const host of webFetchEgress.hosts) {
       onEgressHostRecorded?.(host, "contacted");
     }
@@ -1323,7 +1338,7 @@ async function approveNonShellTool(
   const effectiveFactor = webFetchEgress?.requiresApproval === true && webFetchEgress.factor !== undefined
     ? webFetchEgress.factor
     : assessment.factor;
-  if (effectiveLevel === "low" || effectiveLevel === "moderate") { return { approved: true, reason: `Risk ${effectiveLevel}; within auto-approve limit.` }; }
+  if (!injectionEscalated && (effectiveLevel === "low" || effectiveLevel === "moderate")) { return { approved: true, reason: `Risk ${effectiveLevel}; within auto-approve limit.` }; }
   const allowSessionHostGrant = webFetchEgress !== undefined
     && webFetchEgress.requiresApproval
     && !webFetchEgress.highEntropy
@@ -1350,11 +1365,14 @@ async function approveNonShellTool(
   const canonicalRuleKey = typeof ownField(baseRuleFields, "ruleKey") === "string"
     ? (ownField(baseRuleFields, "ruleKey") as string)
     : assessment.preview;
-  const rememberedNonShell = matchRememberedNonShellApproval(canonicalRuleKey, assessment.preview, effectiveLevel, effectiveFactor, webFetchEgress?.highEntropy === true, sessionApprovedNonShellCommands, durableApprovalRules);
+  const rememberedNonShell = injectionEscalated ? undefined : matchRememberedNonShellApproval(canonicalRuleKey, assessment.preview, effectiveLevel, effectiveFactor, webFetchEgress?.highEntropy === true, sessionApprovedNonShellCommands, durableApprovalRules);
   if (rememberedNonShell !== undefined) return rememberedNonShell;
-  const ruleFields = withRememberedNonShellScope(baseRuleFields, allowSessionHostGrant, webFetchEgress?.highEntropy === true, effectiveLevel, effectiveFactor, canonicalRuleKey, sessionApprovedNonShellCommands); const fullArgsDetail = nonShellFullArgsDetail(request, assessment.preview);
+  const ruleFields = withRememberedNonShellScope(baseRuleFields, allowSessionHostGrant, webFetchEgress?.highEntropy === true, effectiveLevel, effectiveFactor, canonicalRuleKey, sessionApprovedNonShellCommands);
+  const fullArgsDetail = nonShellFullArgsDetail(request, assessment.preview);
+  const untrustedDetail = untrustedContentApprovalDetail(request);
+  const detail = [fullArgsDetail, untrustedDetail].filter((item): item is string => item !== undefined).join("\n");
   const confirmRequest: ChatConfirmRequest = {
-    command: assessment.preview, ...(fullArgsDetail !== undefined ? { detail: fullArgsDetail } : {}),
+    command: assessment.preview, ...(detail.length > 0 ? { detail } : {}),
     ...(hasHiddenApprovalText([request.toolName, request.arguments, ownField(request, "annotations")?.title]) ? { hasHiddenControlCharacters: true } : {}),
     risk: effectiveLevel,
     ...(effectiveFactor !== undefined ? { factor: effectiveFactor } : {}),
@@ -1527,6 +1545,10 @@ function renderArgumentPreview(args: ToolApprovalRequest["arguments"]): string {
     .map((key) => `${key}=${renderArgumentValuePreview(key, args[key])}`)
     .join(" ");
   return truncatePreview(keys.length > 8 ? `${preview} ...` : preview, 240);
+}
+
+function untrustedContentApprovalDetail(request: Pick<ToolApprovalRequest, "reason">): string | undefined {
+  return request.reason.startsWith("injection-content:") ? `Safety: ${request.reason}` : undefined;
 }
 
 function renderArgumentValuePreview(key: string, value: unknown): string {

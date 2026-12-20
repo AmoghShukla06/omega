@@ -40,6 +40,8 @@ export interface RunInjectionFinding {
   readonly detectors: readonly string[];
   /** False when part of the result was past the screen's scan bound. */
   readonly complete: boolean;
+  /** Workspace files whose returned text caused the finding, when known. */
+  readonly paths?: readonly string[];
 }
 
 /** What a run has noted so far ({@link runInjectionTaint}). Every list is sorted, each entry once. */
@@ -50,6 +52,8 @@ export interface RunInjectionTaint {
   readonly classes: readonly string[];
   /** The detector ids of every noted finding. */
   readonly detectors: readonly string[];
+  /** Workspace files whose returned text caused a finding, when known. */
+  readonly paths?: readonly string[];
   /** False once any noted finding was incomplete. */
   readonly complete: boolean;
   /** How many findings were noted. */
@@ -60,6 +64,7 @@ interface LedgerEntry {
   readonly sources: Set<string>;
   readonly classes: Set<string>;
   readonly detectors: Set<string>;
+  readonly paths: Set<string>;
   complete: boolean;
   findings: number;
 }
@@ -69,9 +74,10 @@ const ledger = new WeakMap<object, LedgerEntry>();
 
 /** The longest name, class or detector id the ledger keeps (they come from the screen, so this only bounds a misuse). */
 const LABEL_MAX_CHARS = 120;
+const PATH_MAX_CHARS = 240;
 
 function emptyEntry(): LedgerEntry {
-  return { sources: new Set(), classes: new Set(), detectors: new Set(), complete: true, findings: 0 };
+  return { sources: new Set(), classes: new Set(), detectors: new Set(), paths: new Set(), complete: true, findings: 0 };
 }
 
 function entryOf(context: object): LedgerEntry {
@@ -97,6 +103,20 @@ function labels(values: unknown): string[] {
   });
 }
 
+function filePath(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const cleaned = value.replace(/[\u0000-\u001f\u007f]/gu, "_").slice(0, PATH_MAX_CHARS);
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
+function filePaths(values: unknown): string[] {
+  if (!Array.isArray(values)) return [];
+  return values.flatMap((value) => {
+    const cleaned = filePath(value);
+    return cleaned === undefined ? [] : [cleaned];
+  });
+}
+
 function requireContext(context: unknown, fn: string): asserts context is object {
   if ((typeof context !== "object" && typeof context !== "function") || context === null) {
     throw new TypeError(`${fn} needs the run's context object.`);
@@ -113,6 +133,7 @@ export function noteRunInjection(context: object, finding: RunInjectionFinding):
   entry.sources.add(label(finding?.source) ?? "undetermined");
   for (const cls of labels(finding?.classes)) entry.classes.add(cls);
   for (const detector of labels(finding?.detectors)) entry.detectors.add(detector);
+  for (const path of filePaths(finding?.paths)) entry.paths.add(path);
   if (finding?.complete !== true) entry.complete = false;
   entry.findings += 1;
 }
@@ -126,6 +147,7 @@ export function runInjectionTaint(context: object): RunInjectionTaint | undefine
     sources: [...entry.sources].sort(),
     classes: [...entry.classes].sort(),
     detectors: [...entry.detectors].sort(),
+    ...(entry.paths.size > 0 ? { paths: [...entry.paths].sort() } : {}),
     complete: entry.complete,
     findings: entry.findings
   };
@@ -147,6 +169,7 @@ export function linkRunInjectionTaint(child: object, parent: object): void {
     for (const source of own.sources) shared.sources.add(source);
     for (const cls of own.classes) shared.classes.add(cls);
     for (const detector of own.detectors) shared.detectors.add(detector);
+    for (const path of own.paths) shared.paths.add(path);
     if (!own.complete) shared.complete = false;
     shared.findings += own.findings;
   }
@@ -325,13 +348,14 @@ export function noteRunInjectionFromMessages(context: object, messages: unknown)
         let envelope: unknown;
         try { envelope = JSON.parse(match[1]!); } catch { envelope = undefined; }
         if (envelope === null || typeof envelope !== "object") continue;
-        const fields = envelope as { taint?: unknown; source?: unknown; classes?: unknown; detectors?: unknown; complete?: unknown };
+        const fields = envelope as { taint?: unknown; source?: unknown; classes?: unknown; detectors?: unknown; complete?: unknown; paths?: unknown };
         if (fields.taint !== true) continue;
         noteRunInjection(context, {
           source: typeof fields.source === "string" ? fields.source : "undetermined",
           classes: labels(fields.classes),
           detectors: labels(fields.detectors),
-          complete: fields.complete === true
+          complete: fields.complete === true,
+          paths: filePaths(fields.paths)
         });
       }
     }
@@ -365,6 +389,8 @@ export interface RunInjectionTaintRecord {
   readonly classes: readonly string[];
   /** False once any noted finding was incomplete. */
   readonly complete: boolean;
+  /** Workspace files whose returned text caused a finding, when known. */
+  readonly paths?: readonly string[];
   /** How many findings were noted. */
   readonly findings: number;
 }
@@ -377,6 +403,7 @@ export function runInjectionTaintRecord(context: object): RunInjectionTaintRecor
     protocol: RUN_INJECTION_TAINT_RECORD_PROTOCOL,
     sources: [...taint.sources],
     classes: [...taint.classes],
+    ...(taint.paths !== undefined ? { paths: [...taint.paths] } : {}),
     complete: taint.complete,
     findings: taint.findings
   };
@@ -400,6 +427,7 @@ export function noteRunInjectionFromRecord(context: object, record: unknown): vo
   };
   const sources = labels(field("sources"));
   const classes = labels(field("classes"));
+  const paths = filePaths(field("paths"));
   const findings = field("findings");
   if (field("protocol") !== RUN_INJECTION_TAINT_RECORD_PROTOCOL || sources.length === 0 ||
     sources.length > RECORD_LABELS_MAX || classes.length > RECORD_LABELS_MAX) {
@@ -409,6 +437,7 @@ export function noteRunInjectionFromRecord(context: object, record: unknown): vo
   const entry = entryOf(context);
   for (const source of sources) entry.sources.add(source);
   for (const cls of classes) entry.classes.add(cls);
+  for (const path of paths) entry.paths.add(path);
   if (field("complete") !== true) entry.complete = false;
   entry.findings += typeof findings === "number" && Number.isSafeInteger(findings) && findings > 0 ? findings : 1;
 }
@@ -471,7 +500,8 @@ export function runInjectionRemoteEscalationReason(context: object, toolName: st
 }
 
 function escalationText(taint: RunInjectionTaint, name: string, why: string): string {
+  const paths = taint.paths === undefined || taint.paths.length === 0 ? "" : `; file ${taint.paths.join(", ")}`;
   return `${RUN_INJECTION_ESCALATION_PREFIX} this run read a tool result flagged for prompt injection ` +
-    `(source ${taint.sources.join(", ")}; classes ${taint.classes.length === 0 ? "none" : taint.classes.join(", ")}), ` +
+    `(source ${taint.sources.join(", ")}; classes ${taint.classes.length === 0 ? "none" : taint.classes.join(", ")}${paths}), ` +
     `so a call of ${name} (${why}) needs approval.`;
 }

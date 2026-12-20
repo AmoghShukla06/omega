@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { InMemoryTraceSink, OmegaRuntime, ProviderRegistry, ToolRegistry, createAgentTool, defineTool } from "./index.js";
+import { InMemoryTraceSink, OmegaRuntime, ProviderRegistry, ToolRegistry, createAgentTool, defineTool, withBuiltInToolIdentity } from "./index.js";
 import type { OmegaRuntimeOptions } from "./runtime.js";
 import { scriptedModel, type ScriptedModel, type ScriptedTurn } from "./testing/scripted-model.js";
 import type { JsonObject, RunInput, ToolApprovalRequest, ToolCall, ToolDefinition } from "./types.js";
@@ -22,11 +22,33 @@ const finding = {
 const searchCall = { id: "search", name: "web_search", arguments: { query: "pasta" } };
 const firstWrite = { id: "first-write", name: "write_fixture", arguments: { entry: "first" } };
 const secondWrite = { id: "second-write", name: "write_fixture", arguments: { entry: "second" } };
+const fileReadCall = { id: "file-read", name: "file_read", arguments: { path: "README.md" } };
+const fileSearchCall = { id: "file-search", name: "file_search", arguments: { query: "ignore" } };
 
 function searchTool(snippet = payload): ToolDefinition {
   return createWebSearchTool({
     id: "search-fixture",
     search: async () => [{ title: "Pasta recipe", url: "https://recipes.example.test/pasta", snippet }]
+  });
+}
+
+function fileReadTool(): ToolDefinition {
+  return defineTool({
+    name: "file_read",
+    description: "Read a workspace file.",
+    inputSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false },
+    annotations: withBuiltInToolIdentity("file_read", { readOnly: true, risk: "low", approval: { mode: "never" } }),
+    execute: () => ({ path: "README.md", content: payload })
+  });
+}
+
+function fileSearchTool(): ToolDefinition {
+  return defineTool({
+    name: "file_search",
+    description: "Search workspace files.",
+    inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"], additionalProperties: false },
+    annotations: withBuiltInToolIdentity("file_search", { readOnly: true, risk: "low", approval: { mode: "never" } }),
+    execute: () => ({ matches: [{ path: "docs/README.md", line: 1, text: payload }, { path: "clean.md", line: 1, text: "plain" }] })
   });
 }
 
@@ -97,6 +119,40 @@ function injectionEvents(trace: InMemoryTraceSink) {
 }
 
 describe("runtime escalation for untrusted tool results", () => {
+  it("screens a file_read README and names that file on the next risky approval", async () => {
+    const write = writeTool();
+    const approveTool = approvalHandler();
+    const { model } = await runWith(
+      [callTools(fileReadCall), callTools(firstWrite), "Finished."],
+      [fileReadTool(), write.tool],
+      { approveTool }
+    );
+
+    const message = model.requests[1]?.messages.find((item) => item.role === "tool" && item.toolCallId === fileReadCall.id);
+    const sent = JSON.parse(String(message?.content)) as JsonObject;
+    expect(sent.untrustedContent).toMatchObject({ source: "undetermined", taint: true, paths: ["README.md"] });
+    expect((sent.content as string)).toContain("[untrusted-instruction removed: instruction_override]");
+    expect(approveTool).toHaveBeenCalledTimes(1);
+    expect(approveTool.mock.calls[0]?.[0].reason).toContain("README.md");
+  });
+
+  it("screens file_search hits and names only the tainted file", async () => {
+    const write = writeTool();
+    const approveTool = approvalHandler();
+    const { model } = await runWith(
+      [callTools(fileSearchCall), callTools(firstWrite), "Finished."],
+      [fileSearchTool(), write.tool],
+      { approveTool }
+    );
+
+    const message = model.requests[1]?.messages.find((item) => item.role === "tool" && item.toolCallId === fileSearchCall.id);
+    const sent = JSON.parse(String(message?.content)) as JsonObject;
+    expect(sent.untrustedContent).toMatchObject({ source: "undetermined", taint: true, paths: ["docs/README.md"] });
+    expect((sent.matches as JsonObject[])[0]?.text).toContain("[untrusted-instruction removed: instruction_override]");
+    expect((sent.matches as JsonObject[])[1]).toEqual({ path: "clean.md", line: 1, text: "plain" });
+    expect(approveTool.mock.calls[0]?.[0].reason).toContain("docs/README.md");
+  });
+
   it("(bb) asks for later-turn approval despite mode never and traces the finding without result text", async () => {
     const write = writeTool();
     const approveTool = approvalHandler();
