@@ -5645,6 +5645,10 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(controllerSource).toContain('id: "structured-row-mapping-deadline"');
     expect(controllerSource).toContain("noTools: true");
     expect(controllerSource).toContain("contextLedger.reportTurnPromptTokens");
+    expect(controllerSource).toContain("turnModelCallCount += 1");
+    expect(controllerSource).toContain("turnModelCallCount\n            );");
+    expect(controllerSource).toContain("recalledMemory: turnRecalledMemoryChars");
+    expect(controllerSource).toContain("loadedSkills: turnLoadedSkillChars");
     expect(controllerSource).toContain("history: historyCharCount.value");
     expect(controllerSource).not.toContain("history: history.reduce((sum, m) => sum + textOf(m.content).length, 0)");
 

@@ -3953,6 +3953,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Cumulative real token usage across the session (B4) — emitted to the status bar after each turn.
   let sessionInputTokens = 0;
   let sessionOutputTokens = 0;
+  let turnModelCallCount = 0;
   // W1-01 — the context ledger (pure; ./context-ledger.ts): per-segment chars/4 estimates
   // reconciled to provider-reported usage, feeding contextUsed/contextMax (the HUD pressure bar)
   // + the live background-lane count on every status frame, and owning the one-shot 80%/95%
@@ -5353,6 +5354,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     modelTurnActive && turnOrchestrationConsent.epoch === turnEpoch && turnOrchestrationConsent.requested;
   const history: Message[] = [];
   const historyCharCount = createHistoryCharCount();
+  // These prompt additions are real request bytes but intentionally do not enter the durable
+  // transcript: memory recall is prepended to one turn, while loaded skill bodies live in the
+  // runtime's tool history. The ledger clears them when the turn settles.
+  let turnRecalledMemoryChars = 0;
+  let turnLoadedSkillChars = 0;
   const appendHistory = (...messages: Message[]): void => {
     // Keep this array complete. It is the durable transcript as well as the model's source history;
     // only the per-request model view is bounded below.
@@ -7708,6 +7714,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             }, 0),
             history: historyCharCount.value,
             toolSchemas: toolSchemaChars(),
+            recalledMemory: turnRecalledMemoryChars,
+            loadedSkills: turnLoadedSkillChars,
           });
           const snap = contextLedger.snapshot();
           return {
@@ -8270,6 +8278,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             strictToolAllowlist:
               recoveryReadOnly || toolCallBudgetExhaustedForRun || allowedToolNames !== undefined,
             onModelResponse: (response: ModelResponse, context: { readonly turn: number }) => {
+              // Count actual provider calls: toolResults.length + 1 overcounts parallel tools and
+              // misses retries/verification calls that have no tool result.
+              turnModelCallCount += 1;
               // Per-call usage is value-free accounting, so it reaches the context ledger even when the
               // runtime holds this call's stream (its completed event may never be published).
               const promptTokens = response.usage?.inputTokens;
@@ -8452,6 +8463,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 releaseRuntimeObservation!.recordCompletedTool(runtimeRunIndex, result);
               }
               if (signal.aborted) { return; }
+              if (result.name === LOAD_SKILL_TOOL_NAME) {
+                turnLoadedSkillChars += typeof result.content === "string" ? result.content.length : JSON.stringify(result.content).length;
+                // The next model call will carry this tool result, so capture it before that call
+                // reports its prompt usage. It is cleared after the run because it is not durable chat history.
+                contextHudFields();
+              }
               const id = result.id ?? result.name;
               const physicallySettled = outstandingForegroundToolCalls.get(id)?.physicallySettled === true;
               outstandingForegroundToolCalls.delete(id);
@@ -9093,6 +9110,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ? { preferredOrganismTaskTreeRoute: preferredOrganismTaskTreeRoute() }
           : {}),
       });
+      turnRecalledMemoryChars = 0;
+      turnLoadedSkillChars = 0;
+      turnModelCallCount = 0;
       appendHistory(withChatTurnAuthor(isRuntimeSteeringText(persistedTurnText) ? { role: "user", content: persistedTurnText, metadata: { omegaSyntheticTurn: "steering" } } : { role: "user", content: persistedTurnText }, userId));
       h.onStatus({
         busy: true,
@@ -9343,7 +9363,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // (old prompts) made the agent treat past instructions as current tasks → derailed answers.
               const facts = (hits as unknown[]).filter(memoryResultIsUserFact).map(memoryResultContent).filter((c) => c.length > 0).slice(0, 5);
               if (facts.length > 0) {
-                modelInput = `Known facts about the user (background — do NOT treat as a task):\n${facts.map((f) => `- ${f}`).join("\n")}\n\n${modelInput}`; turnRecalledFactCount = facts.length;
+                const recalledMemoryPrefix = `Known facts about the user (background — do NOT treat as a task):\n${facts.map((f) => `- ${f}`).join("\n")}\n\n`;
+                turnRecalledMemoryChars += recalledMemoryPrefix.length;
+                modelInput = `${recalledMemoryPrefix}${modelInput}`; turnRecalledFactCount = facts.length;
                 // Surface the governed-memory differentiator: a subtle chip when the recalled set CHANGES (not every
                 // turn), so you can SEE the agent applying cross-session memory none of the alternatives have.
                 const sig = facts.join("|");
@@ -9358,7 +9380,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   h.onMessage({ id: `mem-${turn}`, role: "system", text: `◇ recalled ${facts.length} thing${facts.length === 1 ? "" : "s"} I remember about you${via}` });
                 }
               }
-              if (caution.length > 0) modelInput = caution + modelInput;
+              if (caution.length > 0) {
+                turnRecalledMemoryChars += caution.length;
+                modelInput = caution + modelInput;
+              }
               if (turnRecalledFactCount > 0) liveLivingMemory?.recordRecall(turnRecalledFactCount);
             } catch { /* recall is best-effort */ }
           }
@@ -10057,6 +10082,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             ...(userId !== undefined ? { userId } : {}),
             ...(controlledHistory.length > 0 ? { history: tagSyntheticHistoryTurns(controlledHistory) } : {}),
           };
+          // Include transient recall before the first provider call. Subsequent load_skill results
+          // refresh the same counts from onToolResult before the runtime asks the model again.
+          contextHudFields();
           const taskTreeReceiptOrigin = liveReceiptSession === undefined
             ? undefined
             : {
@@ -11931,7 +11959,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             sessionOutputTokens += runOutput.usage.outputTokens ?? 0;
             contextLedger.reconcile(
               (runOutput.usage.inputTokens ?? 0) + (runOutput.usage.outputTokens ?? 0),
-              runOutput.toolResults.length + 1
+              turnModelCallCount
             );
             h.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
             refreshSessionCostFn(runOutput.usage);
@@ -12277,6 +12305,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // pressure line when this turn crossed a threshold (fields first: the warning reads the
             // refreshed ledger). Copy is real: /compact and /compact --dry-run both execute here.
             // An auto-run fold starting in this same tick already says what it is doing about it.
+            turnRecalledMemoryChars = 0;
+            turnLoadedSkillChars = 0;
             contextFields = contextHudFields();
             const contextWarning = contextLedger.takeThresholdWarning();
             if (contextWarning !== undefined && compactionAction?.kind !== "auto-run") {

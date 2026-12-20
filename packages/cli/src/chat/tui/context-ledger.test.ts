@@ -52,6 +52,29 @@ describe("context ledger — snapshot", () => {
     expect(snap.max).toBe(DEFAULT_CONTEXT_WINDOW);
     expect(snap.pct).toBe(100);
   });
+
+  it("counts recalled memory and loaded skill bodies outside transcript history", () => {
+    const ledger = createContextLedger();
+    ledger.setModel("echo");
+    ledger.setCharCounts({
+      system: 400,
+      pins: 0,
+      history: 400,
+      toolSchemas: 0,
+      recalledMemory: 800,
+      loadedSkills: 1_200,
+    });
+    expect(ledger.snapshot().composition).toEqual({
+      system: 100,
+      pins: 0,
+      history: 100,
+      toolSchemas: 0,
+      recalledMemory: 200,
+      loadedSkills: 300,
+      estimated: true,
+    });
+    expect(ledger.snapshot().used).toBe(700);
+  });
 });
 
 describe("context ledger — provider reconciliation", () => {
@@ -112,11 +135,24 @@ describe("context ledger — provider reconciliation", () => {
     expect(ledger.snapshot().used).toBe(4_000); // ratio 2 persists
   });
 
-  it("ignores multi-call turns (summed prompt tokens are not a context size) and bad reports", () => {
+  it("anchors a multi-call turn to the latest call's prompt, not summed usage", () => {
     const ledger = createContextLedger();
     ledger.setModel("echo");
     ledger.setCharCounts({ system: 0, pins: 0, history: 4_000, toolSchemas: 0 });
-    ledger.reconcile(9_000, 3); // 3 model calls → skip
+    ledger.reportTurnPromptTokens(1_500);
+    ledger.reportTurnPromptTokens(2_000); // the last call saw the largest request
+    ledger.reconcile(9_000, 3); // aggregate usage is not a context size
+    expect(ledger.snapshot().estimated).toBe(false);
+    expect(ledger.snapshot().used).toBe(2_000);
+    ledger.setCharCounts({ system: 0, pins: 0, history: 8_000, toolSchemas: 0 });
+    expect(ledger.snapshot().used).toBe(4_000); // the 2x ratio persists
+  });
+
+  it("does not anchor a multi-call turn without a per-call prompt report", () => {
+    const ledger = createContextLedger();
+    ledger.setModel("echo");
+    ledger.setCharCounts({ system: 0, pins: 0, history: 4_000, toolSchemas: 0 });
+    ledger.reconcile(9_000, 3); // no per-call prompt means there is no safe anchor
     ledger.reconcile(0, 1); // empty usage → skip
     ledger.reconcile(-5, 1); // nonsense → skip
     const snap = ledger.snapshot();
