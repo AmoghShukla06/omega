@@ -1108,6 +1108,12 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
+  if (command === "worktree" || command === "worktrees") {
+    const { worktreeCommand } = await import("./worktree-command.js");
+    process.exitCode = await worktreeCommand(args.slice(1));
+    return;
+  }
+
   if (command === "living-agents") {
     ({ livingAgentsCommand } = await import("./living-agents-command.js")); process.exitCode = await livingAgentsCommand(args.slice(1));
     return;
@@ -10242,6 +10248,9 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega audit logs list [--store .omega/audit-log.json] [--decision allow|deny] [--principal <id>] [--json]
   omega audit logs get <entryId> [--store .omega/audit-log.json] [--json]
   omega audit logs verify [--store .omega/audit-log.json] [--key-env <VAR>] [--json]
+  omega worktree list [--workspace <dir>] [--json]
+  omega worktree prune <name>... [--workspace <dir>] [--force] [--json]
+  omega worktree prune --all [--workspace <dir>] [--force] [--json]
   omega chat [--backend <backend>] [--model <model>] [--session <id>] [--context-store .omega/contexts.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--json]
   omega chat --worktree <name>   start the chat in a git worktree of this repo (made on first use, reopened after)
   omega sessions import --from claude-code|codex [--all] [--dry-run] [--home <dir>] [--workspace <dir>] [--json]
