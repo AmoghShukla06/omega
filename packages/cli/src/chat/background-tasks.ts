@@ -822,7 +822,6 @@ export function formatBackgroundResumed(
 export interface ChatWorktreeSweepReceipt {
   readonly removedCount: number;
   readonly removedBytes: number;
-  readonly protectedCount?: number;
 }
 
 /**
@@ -830,27 +829,14 @@ export interface ChatWorktreeSweepReceipt {
  * actually reclaimed (N>0): silence is the honest receipt for a no-op sweep.
  */
 export function formatWorktreeSweepReceipt(receipt: ChatWorktreeSweepReceipt, json: boolean): string {
-  if (receipt.removedCount <= 0 && (receipt.protectedCount ?? 0) <= 0) {
+  if (receipt.removedCount <= 0) {
     return "";
   }
   const gb = (receipt.removedBytes / 1e9).toFixed(1);
   if (json) {
-    return `${JSON.stringify({ worktreeSweep: {
-      protocol: BACKGROUND_LANE_PROTOCOL,
-      ok: true,
-      removed: receipt.removedCount,
-      reclaimedBytes: receipt.removedBytes,
-      reclaimedGb: Number(gb),
-      ...(receipt.protectedCount !== undefined ? { protected: receipt.protectedCount } : {})
-    } })}\n`;
+    return `${JSON.stringify({ worktreeSweep: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, removed: receipt.removedCount, reclaimedBytes: receipt.removedBytes, reclaimedGb: Number(gb) } })}\n`;
   }
-  const swept = receipt.removedCount > 0
-    ? `swept ${receipt.removedCount} orphaned ${receipt.removedCount === 1 ? "worktree" : "worktrees"} (${gb} GB)`
-    : "no worktrees swept";
-  const kept = receipt.protectedCount !== undefined && receipt.protectedCount > 0
-    ? `; kept ${receipt.protectedCount} old worktree${receipt.protectedCount === 1 ? "" : "s"} with changes for review`
-    : "";
-  return `  ${swept}${kept}\n`;
+  return `  swept ${receipt.removedCount} orphaned ${receipt.removedCount === 1 ? "worktree" : "worktrees"} (${gb} GB)\n`;
 }
 
 /**
@@ -874,36 +860,6 @@ export interface ChatBackgroundCancelOutcome {
   readonly abortedInFlight: boolean;
   /** True when the cancel released the lane's isolated worktree checkout. */
   readonly worktreeReleased: boolean;
-}
-
-export function formatBackgroundCancelNeedsConfirmation(
-  task: ChatBackgroundTask,
-  json: boolean,
-  reason: "changes_present" | "changes_unknown" = "changes_present"
-): string {
-  const receipt = {
-    protocol: BACKGROUND_LANE_PROTOCOL,
-    ok: false,
-    id: task.id,
-    reason,
-    message: reason === "changes_unknown"
-      ? "Omega could not safely inspect this checkout, so it was kept on disk."
-      : "The lane checkout has uncommitted or unmerged changes, so it was kept on disk.",
-    discardChanges: `/cancel-task ${task.id} --discard-changes`,
-    ...(task.worktree !== undefined ? { worktree: task.worktree } : {}),
-    next: ["/tasks --json", `/task ${task.id} --json`]
-  };
-  if (json) {
-    return `${JSON.stringify({ cancelTask: receipt })}\n`;
-  }
-  return [
-    "",
-    `  Cannot cancel ${task.id} without a discard confirmation — the checkout has ${reason === "changes_unknown" ? "changes that could not be inspected safely" : "uncommitted or unmerged changes"}.`,
-    `    kept     : ${task.worktree?.path ?? "checkout"}`,
-    `    discard  : /cancel-task ${task.id} --discard-changes`,
-    `    inspect  : /tasks · /task ${task.id}`,
-    ""
-  ].join("\n");
 }
 
 export function formatBackgroundCancelled(

@@ -38,7 +38,6 @@ import {
   buildMergeBackgroundArtifactPrompt,
   findBackgroundTask,
   formatBackgroundArtifactOnlyWorkspaceNotice,
-  formatBackgroundCancelNeedsConfirmation,
   formatBackgroundCancelUnavailable,
   formatBackgroundLaneClosed,
   formatBackgroundCancelled,
@@ -61,7 +60,6 @@ import {
 } from "./background-task-events.js";
 import {
   exportBackgroundWorktreePatch,
-  inspectBackgroundWorktree,
   prepareBackgroundWorktree,
   removeBackgroundWorktree,
   summarizeBackgroundWorktree
@@ -217,7 +215,7 @@ export interface ChatBackgroundRuntime {
    * stream the TUI never renders, and the screen fell through to `produced no output`.
    */
   readonly resumeBackgroundTask: (id: string, commandJson: boolean) => Promise<string>;
-  readonly cancelBackgroundTask: (id: string, commandJson: boolean, discardChanges?: boolean) => Promise<string>;
+  readonly cancelBackgroundTask: (id: string, commandJson: boolean) => Promise<string>;
   readonly startBackgroundTaskFromTool: (spec: BackgroundTaskToolStartSpec) => Promise<BackgroundTaskToolStartResult>;
   readonly recordTaskTreeNodeArtifact: (artifact: TaskTreeNodeArtifactInput) => Promise<TaskTreeNodeArtifactResult>;
   readonly prepareMergeTask: (id: string) => ChatBackgroundMergeRoute | ChatBackgroundMergeUnavailable;
@@ -744,7 +742,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
             record.recoveryPatch = recoveryPatch;
             await checkpointBackgroundTasks();
           }
-          await removeBackgroundWorktree({ workspaceRoot: input.workspaceRoot, worktree: worktreeResult.worktree, discardChanges: true });
+          await removeBackgroundWorktree({ workspaceRoot: input.workspaceRoot, worktree: worktreeResult.worktree });
         } catch {
           // The startup sweep reclaims a checkout this could not remove.
         }
@@ -1329,19 +1327,10 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     return formatBackgroundResumed(task, backgroundDescriptor, commandJson);
   };
 
-  const cancelBackgroundTask = async (id: string, commandJson: boolean, discardChanges = false): Promise<string> => {
+  const cancelBackgroundTask = async (id: string, commandJson: boolean): Promise<string> => {
     const task = findBackgroundTask(backgroundTasks, id);
     if (task === undefined || (task.status !== "running" && task.status !== "stale")) {
       return formatBackgroundCancelUnavailable(id, task, commandJson);
-    }
-    // Never turn a dirty or unmerged checkout into a cancelled record before the operator has had
-    // a chance to review it. `--discard-changes` is the explicit, destructive opt-in.
-    const continuedLane = continuedLaneIds.has(task.id) || (task.executionReceipt?.attempts?.length ?? 0) > 1;
-    if (task.worktree !== undefined && !continuedLane && !discardChanges) {
-      const changeState = await inspectBackgroundWorktree({ workspaceRoot: input.workspaceRoot, worktree: task.worktree });
-      if (changeState === undefined || changeState.hasChanges) {
-        return formatBackgroundCancelNeedsConfirmation(task, commandJson, changeState === undefined ? "changes_unknown" : "changes_present");
-      }
     }
     const previousStatus = task.status;
     // W1-10 — mark cancelled BEFORE aborting so the run's rejection handler (a later microtask)
@@ -1368,9 +1357,10 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     await saveRecoveryPatch(task);
     // A continued lane's checkout holds the earlier attempts' finished work, which can still be
     // reviewed and merged by hand, so cancelling the follow-up keeps it on the record.
+    const continuedLane = continuedLaneIds.has(task.id) || (task.executionReceipt?.attempts?.length ?? 0) > 1;
     if (task.worktree !== undefined && !continuedLane) {
       // P2 — `git worktree remove` and the recursive delete run off the event loop.
-      worktreeReleased = await removeBackgroundWorktree({ workspaceRoot: input.workspaceRoot, worktree: task.worktree, discardChanges });
+      worktreeReleased = await removeBackgroundWorktree({ workspaceRoot: input.workspaceRoot, worktree: task.worktree });
       if (worktreeReleased) {
         delete task.worktree;
       }

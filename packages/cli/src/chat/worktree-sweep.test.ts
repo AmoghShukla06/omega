@@ -20,7 +20,7 @@ const HOUR = 60 * 60 * 1000;
 const NOW = Date.parse("2026-07-05T12:00:00Z");
 
 function candidate(p: string, ageHours: number): WorktreeSweepCandidate {
-  return { path: p, mtimeMs: NOW - ageHours * HOUR, hasChanges: false };
+  return { path: p, mtimeMs: NOW - ageHours * HOUR };
 }
 
 describe("resolveWorktreeSweepMaxAgeMs", () => {
@@ -49,17 +49,10 @@ describe("selectOrphanedWorktrees — the conservative decision", () => {
     expect(orphans).toEqual([]);
   });
 
-  it("deletes old clean directories nothing references", () => {
-    const old = { ...candidate("/wt/root/b/s/old", 48), hasChanges: false };
+  it("deletes old directories nothing references", () => {
+    const old = candidate("/wt/root/b/s/old", 48);
     const orphans = selectOrphanedWorktrees({ candidates: [old], records: [], nowMs: NOW, maxAgeMs });
     expect(orphans).toEqual([old]);
-  });
-
-  it("keeps old checkouts with uncommitted or unmerged changes", () => {
-    const dirty = { ...candidate("/wt/root/b/s/dirty", 48), hasChanges: true };
-    const clean = candidate("/wt/root/b/s/clean", 48);
-    const orphans = selectOrphanedWorktrees({ candidates: [dirty, clean], records: [], nowMs: NOW, maxAgeMs });
-    expect(orphans).toEqual([clean]);
   });
 
   it("never deletes a directory referenced by a running or stale record, regardless of age", () => {
@@ -264,16 +257,9 @@ describe("createWorktreeSweepFsIo — real fs effects against a temp root", () =
 });
 
 describe("worktree sweep receipt lines", () => {
-  it("is silent when nothing was removed or protected", () => {
+  it("is silent when nothing was removed", () => {
     expect(formatWorktreeSweepReceipt({ removedCount: 0, removedBytes: 0 }, false)).toBe("");
     expect(formatWorktreeSweepReceipt({ removedCount: 0, removedBytes: 0 }, true)).toBe("");
-  });
-
-  it("reports old changed worktrees that were kept", () => {
-    expect(formatWorktreeSweepReceipt({ removedCount: 0, removedBytes: 0, protectedCount: 2 }, false))
-      .toBe("  no worktrees swept; kept 2 old worktrees with changes for review\n");
-    const parsed = JSON.parse(formatWorktreeSweepReceipt({ removedCount: 0, removedBytes: 0, protectedCount: 1 }, true));
-    expect(parsed.worktreeSweep).toMatchObject({ ok: true, removed: 0, protected: 1 });
   });
 
   it("prints one honest line when orphans were reclaimed", () => {

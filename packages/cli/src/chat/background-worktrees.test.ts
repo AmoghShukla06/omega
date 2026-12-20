@@ -7,7 +7,6 @@ import { parseBackgroundCommand } from "./background-tasks.js";
 import { CHAT_SUBAGENTS } from "./subagents.js";
 import {
   exportBackgroundWorktreePatch,
-  backgroundWorktreeHasChanges,
   prepareBackgroundWorktree,
   removeBackgroundWorktree,
   summarizeBackgroundWorktree,
@@ -115,20 +114,6 @@ describe("background worktrees — leak-proof lifecycle", () => {
     expect(existsSync(fresh.worktree.path)).toBe(true);
   });
 
-  it("sweepStaleBackgroundWorktrees keeps an old dirty checkout for review", async () => {
-    const dirty = await prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "dirty-old", taskId: "t1" });
-    expect(dirty.ok).toBe(true);
-    if (!dirty.ok) return;
-    writeFileSync(path.join(dirty.worktree.path, "UNSAVED.md"), "keep me\n");
-    const sessionDir = path.dirname(dirty.worktree.path);
-    const old = new Date(Date.now() - 48 * 60 * 60 * 1000);
-    utimesSync(sessionDir, old, old);
-
-    expect(await sweepStaleBackgroundWorktrees({ workspaceRoot: repo, maxAgeMs: 24 * 60 * 60 * 1000 })).toBe(0);
-    expect(existsSync(dirty.worktree.path)).toBe(true);
-    await removeBackgroundWorktree({ workspaceRoot: repo, worktree: dirty.worktree, discardChanges: true });
-  });
-
   it("P1: creates, summarizes and removes a lane checkout without freezing the event loop", async () => {
     const created = await loopTurnsDuring(() => prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "s1", taskId: "loop" }));
     expect(created.value.ok).toBe(true);
@@ -141,17 +126,7 @@ describe("background worktrees — leak-proof lifecycle", () => {
     expect(summarized.value.status).toContain("a.txt");
     expect(summarized.value.diffSummary).toContain("+changed");
 
-    const refused = await loopTurnsDuring(() => removeBackgroundWorktree({ workspaceRoot: repo, worktree: summarized.value }));
-    expect(refused.value).toBe(false);
-    expect(refused.turns).toBeGreaterThan(0);
-    expect(existsSync(created.value.worktree.path)).toBe(true);
-    expect(await backgroundWorktreeHasChanges({ workspaceRoot: repo, worktree: summarized.value })).toBe(true);
-
-    const removed = await loopTurnsDuring(() => removeBackgroundWorktree({
-      workspaceRoot: repo,
-      worktree: summarized.value,
-      discardChanges: true
-    }));
+    const removed = await loopTurnsDuring(() => removeBackgroundWorktree({ workspaceRoot: repo, worktree: summarized.value }));
     expect(removed.value).toBe(true);
     expect(removed.turns).toBeGreaterThan(0);
     expect(existsSync(created.value.worktree.path)).toBe(false);
@@ -179,20 +154,6 @@ describe("background worktrees — leak-proof lifecycle", () => {
     expect(contents).toContain("+new");
   });
 
-  it("protects a committed lane branch that is not merged into the workspace", async () => {
-    const prepared = await prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "s1", taskId: "committed" });
-    expect(prepared.ok).toBe(true);
-    if (!prepared.ok) return;
-    writeFileSync(path.join(prepared.worktree.path, "lane.txt"), "lane\n");
-    git(prepared.worktree.path, ["add", "lane.txt"]);
-    git(prepared.worktree.path, ["commit", "-qm", "lane work"]);
-
-    expect(await backgroundWorktreeHasChanges({ workspaceRoot: repo, worktree: prepared.worktree })).toBe(true);
-    expect(await removeBackgroundWorktree({ workspaceRoot: repo, worktree: prepared.worktree })).toBe(false);
-    expect(existsSync(prepared.worktree.path)).toBe(true);
-    expect(await removeBackgroundWorktree({ workspaceRoot: repo, worktree: prepared.worktree, discardChanges: true })).toBe(true);
-  });
-
   it("lists a lane's new files even when git is set to hide untracked files (status.showUntrackedFiles=no)", async () => {
     // With that setting a plain `git status --short` prints nothing for a lane that only made new files,
     // so its checkout read as clean and was released with the files in it, a dependent lane started from
@@ -207,7 +168,6 @@ describe("background worktrees — leak-proof lifecycle", () => {
     const summarized = await summarizeBackgroundWorktree(prepared.worktree);
     expect((summarized.status ?? "").split("\n")).toContain("?? NOTES.md");
     expect(summarized.diffSummary).toBe("");
-    expect(await removeBackgroundWorktree({ workspaceRoot: repo, worktree: prepared.worktree, discardChanges: true })).toBe(true);
   });
 
   it.skipIf(process.platform === "win32")("P1: a hung checkout (blocking post-checkout hook) times out and leaves nothing behind", async () => {

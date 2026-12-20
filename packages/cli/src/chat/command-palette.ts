@@ -1860,7 +1860,6 @@ const CHAT_COMMAND_ACTION_DETAILS_BY_NAME: Partial<Record<string, ChatCommandAct
   "/cancel-task": {
     examples: [
       "/cancel-task bg-1",
-      "/cancel-task bg-1 --discard-changes",
       "/cancel-task bg-1 --json",
       "/stop-task bg-1 --json"
     ],
@@ -1875,7 +1874,7 @@ const CHAT_COMMAND_ACTION_DETAILS_BY_NAME: Partial<Record<string, ChatCommandAct
     ],
     safety: [
       "Does not start a model turn, shell command, network call, or merge.",
-      "Preserves uncommitted or unmerged checkout changes unless --discard-changes is explicit; a refused cancel keeps the lane listed in /tasks."
+      "Marks the task cancelled in chat state; the current background runtime does not expose an active abort handle."
     ],
     notes: [
       "Alias: /stop-task."
@@ -2698,7 +2697,7 @@ const CHAT_COMMAND_USAGE_BY_NAME: Partial<Record<string, string>> = {
   "/resume-task": "/resume-task <id> [--json]",
   "/continue-task": "/continue-task <id> <message> [--json]",
   "/workflow-approve": "/workflow-approve <task-id> [--reject] [--reason <why>] [--approval <id>] [--json]",
-  "/cancel-task": "/cancel-task <id> [--discard-changes] [--json]",
+  "/cancel-task": "/cancel-task <id> [--json]",
   "/merge-task": "/merge-task <id> [--json]",
   "/scripts": "/scripts [on|list|inspect <runId|row number|last>|cancel <runId>] [--json]",
   "/delegate": "/delegate <researcher|coder> <task> [--json]",
