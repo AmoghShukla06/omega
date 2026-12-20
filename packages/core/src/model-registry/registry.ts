@@ -241,16 +241,12 @@ export class ModelRegistry {
     }
 
     const layers = this.modelLayers(provider.id, modelId);
-    const lifecycle = layers.find((layer) => layer.status !== undefined);
-    if (lifecycle?.status === "deprecated" && options.allowDeprecated !== true) {
-      const suggestedReplacement = lifecycle.replacement ?? this.listModelIds(provider.id)[0];
-      const replacement = suggestedReplacement === undefined
-        ? "a current model"
-        : `"${suggestedReplacement}"`;
+    const status = layers.find((layer) => layer.status !== undefined)?.status;
+    if (status === "deprecated" && options.allowDeprecated !== true) {
       return {
         ok: false,
         code: "model_retired",
-        message: `"${modelId}" is marked deprecated in the catalog. Pick ${replacement} instead.`
+        message: `"${modelId}" is marked deprecated in the catalog. Pick a replacement, or pass an explicit allow-deprecated.`
       };
     }
 
@@ -306,7 +302,7 @@ export class ModelRegistry {
         capabilities,
         limits,
         ...(price !== undefined ? { price } : {}),
-        ...(lifecycle?.status !== undefined ? { status: lifecycle.status } : {}),
+        ...(status !== undefined ? { status } : {}),
         modelKnown: layers.length > 0
       }
     };

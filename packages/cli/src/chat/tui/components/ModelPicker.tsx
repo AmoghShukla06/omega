@@ -197,20 +197,10 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
   // Catalog and pricing reads are synchronous and can be large (OpenRouter alone has hundreds of
   // rows). Keep them stable across keyboard/render churn so multiple concurrent TUI windows do not
   // repeatedly reload the registry while a picker is open.
-  function pickerRowsForVendor(option: TuiModelOption): readonly ReturnType<typeof modelRowsForVendor>[number][] {
-    const rows = modelRowsForVendor(option.vendor, option.defaultModel, usageVolume, modelRates, option.authMode, env);
-    if (!isCurrentModel(option.vendor, currentModel ?? "") || rows.some((row) => row.id === currentModel)) return rows;
-    // Keep a saved deprecated default visible long enough to explain its migration. Unknown custom
-    // ids remain omitted, so a stale private id does not become a fabricated catalog row.
-    const current = modelRowsForVendor(option.vendor, currentModel!, usageVolume, modelRates, option.authMode, env)
-      .find((row) => row.id === currentModel && row.lifecycle?.status === "deprecated");
-    return current === undefined ? rows : [current, ...rows];
-  }
-
   const allModelRows = useMemo(() => vendorForModels === undefined
     ? []
-    : pickerRowsForVendor(vendorForModels),
-  [vendorForModels, usageVolume, modelRates, env, currentModel, currentVendor]);
+    : modelRowsForVendor(vendorForModels.vendor, vendorForModels.defaultModel, usageVolume, modelRates, vendorForModels.authMode, env),
+  [vendorForModels, usageVolume, modelRates, env]);
   const modelRows = filterModelRows(allModelRows, modelFilter);
   const catalogCount = allModelRows.filter((r) => !r.custom).length;
   const shownCount = modelRows.filter((r) => !r.custom).length;
@@ -230,7 +220,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
    * Another vendor's list, or a current model the list does not carry, opens on row 1 as before.
    */
   function openVendor(picked: TuiModelOption): void {
-    const rows = pickerRowsForVendor(picked);
+    const rows = modelRowsForVendor(picked.vendor, picked.defaultModel, usageVolume, modelRates, picked.authMode, env);
     setVendorForModels(picked);
     setModelFilter(undefined);
     setModelSel(Math.max(0, rows.findIndex((row) => isCurrentModel(picked.vendor, row.id))));
@@ -446,11 +436,6 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
                 {row.cost !== undefined ? <Text color={theme.muted}>{`  ${row.cost.label}`}</Text> : null}
                 {row.isNew === true ? <Text color={theme.accent}>{"  new"}</Text> : null}
                 {row.priceUnknown === true && (row.isNew === true || usageVolume !== undefined) ? <Text color={theme.dim}>{"  price unknown"}</Text> : null}
-                {row.lifecycle !== undefined && row.lifecycle.status !== "stable" ? (
-                  <Text color={row.lifecycle.status === "deprecated" ? theme.warn : theme.dim}>
-                    {`  ${row.lifecycle.status}${row.lifecycle.lastUpdated !== undefined ? ` (${row.lifecycle.lastUpdated})` : ""}${row.lifecycle.replacement !== undefined ? ` → ${row.lifecycle.replacement}` : ""}`}
-                  </Text>
-                ) : null}
                 {row.managedPolicyReason !== undefined ? <Text color={theme.warn}>{`  blocked: ${row.managedPolicyReason}`}</Text> : null}
                 {isCurrent ? <Text color={theme.success}>{"  ● current"}</Text> : null}
               </Text>
@@ -535,19 +520,6 @@ export function connectProviderRowLabel(options: readonly TuiModelOption[]): str
  * "price unknown" when no rate is known and a price would otherwise be expected (a new row, or any row while
  * costs are shown). Never a guessed figure.
  */
-export function modelRowNote(row: {
-  readonly isNew?: boolean;
-  readonly priceUnknown?: boolean;
-  readonly lifecycle?: {
-    readonly status: "stable" | "beta" | "alpha" | "deprecated";
-    readonly lastUpdated?: string;
-    readonly replacement?: string;
-  };
-  readonly managedPolicyReason?: string;
-}, showingCosts: boolean): string {
-  const lifecycle = row.lifecycle;
-  const lifecycleNote = lifecycle === undefined || lifecycle.status === "stable"
-    ? ""
-    : `  ${lifecycle.status}${lifecycle.lastUpdated !== undefined ? ` (${lifecycle.lastUpdated})` : ""}${lifecycle.replacement !== undefined ? ` → ${lifecycle.replacement}` : ""}`;
-  return `${row.isNew === true ? "  new" : ""}${row.priceUnknown === true && (row.isNew === true || showingCosts) ? "  price unknown" : ""}${lifecycleNote}${row.managedPolicyReason !== undefined ? `  blocked: ${row.managedPolicyReason}` : ""}`;
+export function modelRowNote(row: { readonly isNew?: boolean; readonly priceUnknown?: boolean; readonly managedPolicyReason?: string }, showingCosts: boolean): string {
+  return `${row.isNew === true ? "  new" : ""}${row.priceUnknown === true && (row.isNew === true || showingCosts) ? "  price unknown" : ""}${row.managedPolicyReason !== undefined ? `  blocked: ${row.managedPolicyReason}` : ""}`;
 }

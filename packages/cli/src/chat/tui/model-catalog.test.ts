@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { forgetLocalServerProbes, probeLocalServer } from "../../connect/local-server-probe.js";
 import { CONNECT_VENDORS, VENDOR_PROFILES } from "../../connect/backend.js";
 import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-aliases.js";
-import { loadModelsDevCatalog, resetModelsDevRefreshCache } from "../../connect/models-dev.js";
 import { catalogModelsForVendor, modelsForVendor, modelRowsForVendor, isCustomModelEntry, CUSTOM_MODEL_ENTRY } from "./model-catalog.js";
 import type { UsageVolume } from "../model-cost.js";
 
@@ -90,35 +89,13 @@ describe("catalogModelsForVendor (agreement with /model by construction)", () =>
       const aliasTargets = [...new Set(modelAliasNames(vendor).map((n) => canonicalizeModelAlias(vendor, n)))];
       const rows = catalogModelsForVendor(vendor);
       // The alias targets remain a PREFIX (unchanged agreement with /model); models.dev ids extend it.
-      const visibleAliasTargets = aliasTargets.filter((id) => rows.includes(id));
-      expect(rows.slice(0, visibleAliasTargets.length)).toEqual(visibleAliasTargets);
-      expect(rows.length).toBeGreaterThanOrEqual(visibleAliasTargets.length);
+      expect(rows.slice(0, aliasTargets.length)).toEqual(aliasTargets);
+      expect(rows.length).toBeGreaterThanOrEqual(aliasTargets.length);
     }
   });
 
   it("returns nothing for a vendor Connect doesn't know", () => {
     expect(catalogModelsForVendor("acme-ai")).toEqual([]);
-  });
-
-  it("does not offer deprecated catalog models", async () => {
-    try {
-      await loadModelsDevCatalog({
-        fetch: (async () => new Response(JSON.stringify({
-          groq: {
-            models: {
-              "current-model": {},
-              "old-model": { status: "deprecated", replacement: "current-model" },
-            },
-          },
-        }), { status: 200 })) as typeof fetch,
-        cacheDir: mkdtempSync(path.join(tmpdir(), "omega-models-dev-lifecycle-")),
-        force: true,
-      });
-      expect(catalogModelsForVendor("groq")).not.toContain("old-model");
-      expect(catalogModelsForVendor("groq")).toContain("current-model");
-    } finally {
-      resetModelsDevRefreshCache();
-    }
   });
 });
 
@@ -168,10 +145,7 @@ describe("modelRowsForVendor (cost column from the operator's meter — W3-10)",
  * had. Once a probe has found the server, the list is the models it has installed.
  */
 describe("a probed local server lists its installed models", () => {
-  afterEach(() => {
-    forgetLocalServerProbes();
-    resetModelsDevRefreshCache();
-  });
+  afterEach(() => forgetLocalServerProbes());
   const tags = (names: readonly string[]): typeof fetch =>
     (async () => new Response(JSON.stringify({ models: names.map((name) => ({ name })) }), { status: 200 })) as typeof fetch;
 
