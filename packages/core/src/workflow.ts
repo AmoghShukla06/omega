@@ -2809,19 +2809,22 @@ export class AgentWorkflowRunner {
             : { nodeId: node.id, path: this.#streamPath, workflowRunId };
           const call = () => runWithWorkflowInterrupts(interrupts,
             async () => runWithActiveTraceHeaders(traceHeaders, async () => {
-              const approval = await this.runtime.approveWorkflowTool(toolDefinition, { id: callId, name: toolName, arguments: runArgs }, context, input.signal);
-              if (!approval.approved) {
-                const refused: ToolResult = {
-                  id: callId,
-                  name: toolName,
-                  ok: false,
-                  content: null,
-                  error: approval.reason ?? "Tool call was not approved."
-                };
-                toolThrew = toolResultFailure(refused);
-                return refused;
+              let approvedArgs = runArgs;
+              if (input.metadata?.workflowToolApproval === true) {
+                const approval = await this.runtime.approveWorkflowTool(toolDefinition, { id: callId, name: toolName, arguments: runArgs }, context, input.signal);
+                if (!approval.approved) {
+                  const refused: ToolResult = {
+                    id: callId,
+                    name: toolName,
+                    ok: false,
+                    content: null,
+                    error: approval.reason ?? "Tool call was not approved."
+                  };
+                  toolThrew = toolResultFailure(refused);
+                  return refused;
+                }
+                approvedArgs = approval.arguments ?? runArgs;
               }
-              const approvedArgs = approval.arguments ?? runArgs;
               return executeToolNodeTool(this.runtime, toolName, toolDefinition, approvedArgs, callId, context).then((executed) => {
                 toolThrew = toolResultFailure(executed);
                 return executed;

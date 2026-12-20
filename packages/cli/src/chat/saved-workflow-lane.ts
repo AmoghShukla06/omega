@@ -386,7 +386,7 @@ async function runSavedWorkflowLane(lane: {
     input: workflowInput,
     sessionId: input.getSessionId(),
     workspaceId: input.projectId,
-    metadata: { workflowPath: descriptor.path, source: "omega-chat", chatTaskId: ctx.taskId }
+    metadata: { workflowPath: descriptor.path, source: "omega-chat", chatTaskId: ctx.taskId, workflowToolApproval: true }
   };
   const firstEvents: JsonObject[] = [];
   const runner = new AgentWorkflowRunner({
