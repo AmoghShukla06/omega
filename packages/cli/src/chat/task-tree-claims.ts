@@ -103,7 +103,7 @@ export function createTaskTreeClaimCoordinator(workspaceRoot: string | undefined
           source: CLAIM_SOURCE,
           rootTask: origin.rootTask,
           nodeId: origin.node.id,
-          resources: claims.resources,
+          resources: [...claims.resources],
         },
       });
       const evaluation = evaluateOmegaWorktreeLeaseConflicts([...current.filter((lease) => lease.leaseId !== candidate.leaseId), candidate]);
