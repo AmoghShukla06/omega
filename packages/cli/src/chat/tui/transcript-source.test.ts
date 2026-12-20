@@ -367,6 +367,13 @@ describe("copy delivery — OSC-52, bridges, TRUE receipts", () => {
     expect(clipboardWriteCommands("linux").map((c) => c.cmd)).toEqual(["wl-copy", "xclip", "xsel"]);
   });
 
+  it("wraps OSC-52 for tmux and honors a configured payload cap", () => {
+    const plain = osc52Sequence("hello");
+    const tmux = osc52Sequence("hello", { env: { TMUX: "/tmp/tmux" } });
+    expect(tmux).toBe(`\u001bPtmux;\u001b${plain}\u001b\\`);
+    expect(osc52Sequence("hello", { env: { OMEGA_OSC52_MAX_TEXT_BYTES: "4" } })).toBeUndefined();
+  });
+
   it("receipts claim exactly what landed", () => {
     const entry: TranscriptEntry = { n: 4, role: "assistant", title: "assistant", rawText: "abc", source: "record" };
     expect(copyReceiptLine(entry, "clipboard")).toContain("✓ copied entry 4");

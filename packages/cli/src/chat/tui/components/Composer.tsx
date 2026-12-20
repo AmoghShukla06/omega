@@ -1366,7 +1366,9 @@ export const Composer = memo(function Composer({
       // Say so: a ⌃V that silently does nothing reads as a broken key.
       setFooterNotice(content.kind === "image"
         ? "⌃V — an image is on the clipboard, but this session cannot attach files"
-        : "⌃V — nothing to paste (the clipboard is empty or unreadable here)");
+        : content.kind === "empty" && content.reason === "ssh_remote_clipboard"
+          ? "⌃V — remote clipboard is unavailable; use your terminal's paste"
+          : "⌃V — nothing to paste (the clipboard is empty or unreadable here)");
       return;
     }
     const next = value.slice(0, curCursor) + insert + value.slice(curCursor);

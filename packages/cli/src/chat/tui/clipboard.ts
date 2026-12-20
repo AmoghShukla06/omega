@@ -21,7 +21,7 @@ import { join } from "node:path";
 export type TuiClipboardContent =
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "image"; readonly path: string }
-  | { readonly kind: "empty" };
+  | { readonly kind: "empty"; readonly reason?: "ssh_remote_clipboard" };
 
 /** Sync readers remain valid (tests, embedders); the real reader resolves asynchronously. */
 export type TuiClipboardReader = () => TuiClipboardContent | Promise<TuiClipboardContent>;
@@ -74,6 +74,12 @@ export function clipboardTextCommands(platform: NodeJS.Platform, env: NodeJS.Pro
 export async function readSystemClipboard(deps: ReadSystemClipboardDeps = {}): Promise<TuiClipboardContent> {
   const run = deps.run ?? runClipboardCommand;
   const platform = deps.platform ?? process.platform;
+  const env = deps.env ?? process.env;
+  // SSH exposes the remote host's clipboard tools, not the person's local clipboard. Do not read it
+  // silently: the terminal's own paste path remains the reliable way to paste from the local machine.
+  if ((env.SSH_CONNECTION?.length ?? 0) > 0 || (env.SSH_TTY?.length ?? 0) > 0) {
+    return { kind: "empty", reason: "ssh_remote_clipboard" };
+  }
   // Image first: a copied screenshot usually ALSO carries a text placeholder; the image is the intent.
   if (platform === "darwin") {
     const target = deps.imageTargetPath ?? join(tmpdir(), `omega-paste-${randomUUID()}.png`);

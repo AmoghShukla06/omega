@@ -12,20 +12,27 @@ function runner(answers: Readonly<Record<string, { ok: boolean; stdout?: string 
 describe("readSystemClipboard (I6)", () => {
   it("prefers a clipboard IMAGE (pngpaste succeeds) and returns the temp path", async () => {
     const run = runner({ pngpaste: { ok: true }, pbpaste: { ok: true, stdout: "ignored" } });
-    const out = await readSystemClipboard({ run, platform: "darwin", imageTargetPath: "/tmp/shot.png" });
+    const out = await readSystemClipboard({ run, platform: "darwin", env: {}, imageTargetPath: "/tmp/shot.png" });
     expect(out).toEqual({ kind: "image", path: "/tmp/shot.png" });
     expect(run).toHaveBeenCalledWith("pngpaste", ["/tmp/shot.png"], CLIPBOARD_READ_TIMEOUT_MS);
   });
 
   it("falls back to text when pngpaste is missing/fails", async () => {
     const run = runner({ pbpaste: { ok: true, stdout: "copied text" } });
-    expect(await readSystemClipboard({ run, platform: "darwin" })).toEqual({ kind: "text", text: "copied text" });
+    expect(await readSystemClipboard({ run, platform: "darwin", env: {} })).toEqual({ kind: "text", text: "copied text" });
   });
 
   it("reports an empty clipboard honestly", async () => {
     const run = runner({ pbpaste: { ok: true, stdout: "" } });
-    expect(await readSystemClipboard({ run, platform: "darwin" })).toEqual({ kind: "empty" });
-    expect(await readSystemClipboard({ run: runner({}), platform: "darwin" })).toEqual({ kind: "empty" });
+    expect(await readSystemClipboard({ run, platform: "darwin", env: {} })).toEqual({ kind: "empty" });
+    expect(await readSystemClipboard({ run: runner({}), platform: "darwin", env: {} })).toEqual({ kind: "empty" });
+  });
+
+  it("does not read the remote host clipboard over SSH", async () => {
+    const run = runner({ pbpaste: { ok: true, stdout: "remote clipboard" } });
+    expect(await readSystemClipboard({ run, platform: "darwin", env: { SSH_CONNECTION: "client 22 server 22" } }))
+      .toEqual({ kind: "empty", reason: "ssh_remote_clipboard" });
+    expect(run).not.toHaveBeenCalled();
   });
 
   it("reads the Linux clipboard through wl-paste, then xclip, then xsel (it used to be a silent no-op)", async () => {
@@ -45,7 +52,7 @@ describe("readSystemClipboard (I6)", () => {
     let released = false;
     const run: ClipboardCommandRunner = (_command, _args, timeoutMs) =>
       new Promise((resolve) => setTimeout(() => { released = true; resolve({ ok: false, stdout: "" }); }, Math.min(timeoutMs, 20)));
-    const pending = readSystemClipboard({ run, platform: "darwin" });
+    const pending = readSystemClipboard({ run, platform: "darwin", env: {} });
     // The caller got a promise back immediately — the loop is free while the helper hangs.
     expect(released).toBe(false);
     expect(await pending).toEqual({ kind: "empty" });
