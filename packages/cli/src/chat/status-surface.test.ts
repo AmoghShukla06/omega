@@ -425,6 +425,21 @@ describe("status chat surface", () => {
     expect(human).not.toContain("workflow   : organism:");
   });
 
+  it("shows the active model processing location in text and JSON", () => {
+    const processingLocation = {
+      source: "configured-region" as const,
+      label: "europe-west4",
+      provider: "vertex",
+      region: "europe-west4"
+    };
+    const human = formatStatusSurface(statusFixture({ processingLocation }), false);
+    expect(human).toContain("processing location: europe-west4");
+    const parsed = JSON.parse(formatStatusSurface(statusFixture({ processingLocation }), true)) as {
+      status: { processingLocation: { label: string } };
+    };
+    expect(parsed.status.processingLocation.label).toBe("europe-west4");
+  });
+
   it("reports needs-provider when the status input has no selected provider", () => {
     const parsed = JSON.parse(formatStatusSurface(statusFixture({ provider: "  " }), true)) as {
       status: { cockpit: { setupAuth: { posture: string; detail: string } } };

@@ -62,6 +62,7 @@ import { ApprovalOverlay, approvalTimeoutFromEnv } from "./components/ApprovalOv
 import { ApprovalWaitingBanner } from "./components/ApprovalWaitingBanner.js";
 import { approvalReleaseReason, useApprovalSubmission } from "./useApprovalSubmission.js";
 import { ModelPicker } from "./components/ModelPicker.js";
+import { resolveChatProcessingLocation } from "../processing-location.js";
 import { OnboardingWizard, type WizardState } from "./components/OnboardingWizard.js";
 import { answerLinks } from "./answer-links.js";
 import { resolveSkillMention } from "./skill-mention.js";
@@ -697,6 +698,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       dispatch({ type: "system", text: `⚠ malformed TUI preferences were moved aside to ${quarantined}; defaults were used.` });
     }
   }, []);
+  const currentProcessingLocation = useMemo(() => resolveChatProcessingLocation({
+    backend: state.status.vendor ?? state.status.providerId,
+    provider: state.status.vendor ?? state.status.providerId,
+    env: env ?? process.env
+  }), [env, state.status.providerId, state.status.vendor]);
   // The live activity line, the settled summary and the background tray, fed where events arrive (use-live-activity.ts).
   const liveActivity = useLiveActivity({ listProcesses: controller.listProcesses !== undefined ? () => controller.listProcesses!().map(safeProcessRow) : undefined, busy: state.status.busy, bgTasks: state.status.bgTasks, env: env ?? process.env });
   const activeApproval = state.approvals[0];
@@ -5200,6 +5206,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // selectable (CT-14). Explicit bindings still open on the current vendor (F31).
           currentVendor={state.status.keylessFallback === true ? "" : (state.status.vendor ?? state.status.providerId ?? "")}
           currentModel={state.status.model}
+          currentProcessingLocation={currentProcessingLocation}
           autoModel={state.status.autoModel === true}
           {...(controller.setAutoModel !== undefined ? {
             onSelectAuto: () => {

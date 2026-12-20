@@ -8,6 +8,7 @@ import {
   type ChatModelCatalogEntry
 } from "./model-surface.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import type { ChatProcessingLocation } from "./processing-location.js";
 
 function capture(): { readonly stdout: { write(value: string): boolean }; readonly text: () => string } {
   const buffer: string[] = [];
@@ -28,6 +29,7 @@ function modelCommands(input: {
   readonly backend?: string;
   readonly catalog?: readonly ChatModelCatalogEntry[];
   readonly workflowReceipt?: ChatWorkflowTurnReceipt;
+  readonly processingLocation?: ChatProcessingLocation;
   readonly initialAutoModel?: boolean;
 } = {}) {
   const out = capture();
@@ -41,6 +43,7 @@ function modelCommands(input: {
     getModel: () => currentModel,
     getProviderId: () => currentProvider,
     getBackend: () => input.backend ?? "echo",
+    ...(input.processingLocation !== undefined ? { getProcessingLocation: () => input.processingLocation } : {}),
     isSwitchable: () => input.switchable ?? false,
     autoModel: {
       get: () => autoMode,
@@ -88,6 +91,19 @@ describe("model chat surface", () => {
         }
       })
     });
+  });
+
+  it("includes the active processing location in model picker detail", async () => {
+    const { commands, out } = modelCommands({
+      backend: "vertex",
+      processingLocation: { source: "configured-region", label: "europe-west4", provider: "vertex", region: "europe-west4" }
+    });
+    await commands.models.run("/models", undefined as never);
+    expect(out.text()).toContain("processing: europe-west4");
+    await commands.models.run("/models --json", undefined as never);
+    const modelLine = out.text().split("\n").find((line) => line.startsWith("{\"model\":"));
+    expect(modelLine).toBeDefined();
+    expect((JSON.parse(modelLine!) as { model: { processingLocation: { label: string } } }).model.processingLocation.label).toBe("europe-west4");
   });
 
   it("treats /backend as a real model/backend receipt, not a silent no-op", async () => {

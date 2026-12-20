@@ -17,6 +17,7 @@ import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 import type { ConnectVendor } from "../connect/store.js";
 import { parseWebFetchAllowedDomains } from "./web-fetch-egress-gate.js";
 import { isLocalOnlyMode, LOCAL_ONLY_ENV } from "../local-only.js";
+import { formatChatProcessingLocation, type ChatProcessingLocation } from "./processing-location.js";
 
 /**
  * W3-16 `/privacy` — states the local-first posture plainly and is the switch for the opt-in local
@@ -84,6 +85,8 @@ export interface PrivacySlashCommandInput {
   readonly getEgressHosts?: () => readonly string[];
   /** The configured TrajectDB URL, if present in chat config (env still wins at render time). */
   readonly trajectDbUrl?: string;
+  /** Current route location, resolved without a network call or credential read. */
+  readonly getProcessingLocation?: () => ChatProcessingLocation | undefined;
 }
 
 export function createPrivacySlashCommand<Ctx>(input: PrivacySlashCommandInput): ChatSlashCommand<Ctx> {
@@ -297,6 +300,7 @@ function renderPosture(input: PrivacySlashCommandInput, snapshot: LocalDiagnosti
   const tracing = futureAgiTracing(input);
   const telemetry = resolveTelemetryConfig(env, { workspaceRoot: input.workspaceRoot });
   const destinations = privacyDestinations(input);
+  const processingLocation = input.getProcessingLocation?.();
   const lines: string[] = [
     "",
     localOnly
@@ -304,7 +308,9 @@ function renderPosture(input: PrivacySlashCommandInput, snapshot: LocalDiagnosti
       : tracing === undefined
         ? "  Privacy posture — local data stays on this machine; session egress is listed below."
         : "  Privacy posture — run traces go to Future AGI (FI_API_KEY and FI_SECRET_KEY are set); local data stays on this machine unless listed below.",
-    "",
+    ...(processingLocation === undefined
+      ? [""]
+      : [`  Current model processing location: ${formatChatProcessingLocation(processingLocation)}`, ""]),
     ...(localOnly
       ? [
           "  Local-only mode disables anonymous analytics, scrubbed crash reporting, update checks,",
@@ -398,6 +404,7 @@ function renderJson(input: PrivacySlashCommandInput, snapshot: LocalDiagnosticsS
   const env = input.env ?? process.env;
   const localOnly = isLocalOnlyMode(env);
   const telemetry = resolveTelemetryConfig(env, { workspaceRoot: input.workspaceRoot });
+  const processingLocation = input.getProcessingLocation?.();
   return `${JSON.stringify({
     privacy: {
       protocol: "omega-chat-privacy/v0",
@@ -424,6 +431,7 @@ function renderJson(input: PrivacySlashCommandInput, snapshot: LocalDiagnosticsS
         optOut: check.optOut
       })),
       ...(extra !== undefined ? { toggled: extra.toggled } : {}),
+      ...(processingLocation !== undefined ? { processingLocation } : {}),
       ...traceExportJson(futureAgiTracing(input)),
       stored: [
         { what: "sessions", path: ".omega/", uploaded: false },

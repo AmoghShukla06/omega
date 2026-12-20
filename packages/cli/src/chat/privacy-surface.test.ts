@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createPrivacySlashCommand, runPrivacyCommand } from "./privacy-surface.js";
 import { loadLocalDiagnostics } from "./local-diagnostics.js";
+import { resolveChatProcessingLocation } from "./processing-location.js";
 
 function capture(): { readonly stdout: { write(value: string): boolean }; readonly text: () => string } {
   const buffer: string[] = [];
@@ -118,6 +119,14 @@ describe("privacy surface", () => {
     void command.run("/privacy diagnostics off", {});
     expect(out.text()).toContain("Local diagnostics: OFF");
     expect(loadLocalDiagnostics(workspaceRoot, env).enabled).toBe(false);
+  });
+
+  it("repeats the active model processing location in text and JSON", () => {
+    const location = resolveChatProcessingLocation({ backend: "vertex", provider: "vertex", env: { ...env, GOOGLE_CLOUD_LOCATION: "europe-west4" } });
+    const input = { io: { stdout: { write: () => true } }, json: false, workspaceRoot, env, now, getProcessingLocation: () => location };
+    expect(runPrivacyCommand(input, "/privacy")).toContain("Current model processing location: europe-west4");
+    const parsed = JSON.parse(runPrivacyCommand({ ...input, json: true }, "/privacy --json")) as { privacy: { processingLocation: { label: string } } };
+    expect(parsed.privacy.processingLocation.label).toBe("europe-west4");
   });
 
   it("emits an honest JSON posture that says nothing leaves the machine", () => {

@@ -1,6 +1,7 @@
 import { Box, Text, useInput, useStdout, type Key } from "ink";
 import { useMemo, useRef, useState } from "react";
 import type { TuiModelOption, WithTheme } from "../types.js";
+import { formatChatProcessingLocation, type ChatProcessingLocation } from "../../processing-location.js";
 import { modelRowsForVendor, isCustomModelEntry } from "../model-catalog.js";
 import { parseMouseEvent } from "../mouse.js";
 import { assessModelSwitchCost, type ModelSwitchCostAssessment } from "../model-switch-action.js";
@@ -24,6 +25,10 @@ export type PickerAction =
   | { readonly kind: "move"; readonly delta: -1 | 1 }
   | { readonly kind: "cancel" }
   | { readonly kind: "noop" };
+
+export function modelPickerLocationDetail(location: ChatProcessingLocation): string {
+  return `· ${formatChatProcessingLocation(location)}`;
+}
 
 /**
  * Pure key dispatch for the model picker — exported for deterministic testing of
@@ -117,6 +122,8 @@ export interface ModelPickerProps extends WithTheme {
   readonly maxRows?: number;
   readonly currentVendor?: string;
   readonly currentModel?: string;
+  /** Non-secret route location evidence displayed beside the active model row. */
+  readonly currentProcessingLocation?: ChatProcessingLocation;
   readonly onSelect: (vendor: string) => void;
   /**
    * When provided, the picker is TWO-LEVEL: Enter on a vendor opens its model list; Enter on a model
@@ -168,7 +175,7 @@ interface ExpensiveConfirm {
  * `onSelectModel` is given — vendor list → that vendor's model list (M1). 1-9 quick-pick, Enter advances/
  * selects, Esc backs out / cancels. One `useInput` owner across both levels (no competing handlers).
  */
-export function ModelPicker({ theme, options, currentVendor, currentModel, autoModel, onSelect, onSelectModel, onSelectAuto, onLogin, onRefresh, onCancel, onKeep, usageVolume, modelRates, env, maxRows }: ModelPickerProps) {
+export function ModelPicker({ theme, options, currentVendor, currentModel, currentProcessingLocation, autoModel, onSelect, onSelectModel, onSelectAuto, onLogin, onRefresh, onCancel, onKeep, usageVolume, modelRates, env, maxRows }: ModelPickerProps) {
   const { stdout } = useStdout();
   const budget = maxRows ?? modelPickerRowBudget(stdout?.rows);
   const initial = Math.max(0, options.findIndex((o) => o.vendor === currentVendor));
@@ -417,6 +424,9 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
                 {row.priceUnknown === true && (row.isNew === true || usageVolume !== undefined) ? <Text color={theme.dim}>{"  price unknown"}</Text> : null}
                 {row.managedPolicyReason !== undefined ? <Text color={theme.warn}>{`  blocked: ${row.managedPolicyReason}`}</Text> : null}
                 {isCurrent ? <Text color={theme.success}>{"  ● current"}</Text> : null}
+                {isCurrent && currentProcessingLocation !== undefined
+                  ? <Text color={theme.muted}>{`  ${modelPickerLocationDetail(currentProcessingLocation)}`}</Text>
+                  : null}
               </Text>
             );
           })}

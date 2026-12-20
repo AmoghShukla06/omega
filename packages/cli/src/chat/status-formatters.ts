@@ -6,6 +6,7 @@ import { chatStyle, sectionRule, type ChatStyle } from "./theme.js"; import { co
 import { chatSandboxReceipt } from "./sandbox-policy.js";
 import { parseWebFetchAllowedDomains } from "./web-fetch-egress-gate.js";
 import { formatChatModelLabel, requestedModelName, type ChatRequestedModel } from "./session-model-label.js";
+import { formatChatProcessingLocation, type ChatProcessingLocation } from "./processing-location.js";
 import { formatSocietyLaneTreeLine, type SocietyLaneTreeSummary } from "./society-lane-tree.js";
 import type { CognitionClassification } from "../chat-cognition-header.js";
 import type { SentinelStatus } from "../chat-sentinel.js";
@@ -1955,6 +1956,8 @@ export interface ChatSessionStatus {
   /** The name typed for the session's model and the id it named; shown beside {@link model} while that id is current. */
   readonly requestedModel?: ChatRequestedModel | undefined;
   readonly provider: string;
+  /** Non-secret route location evidence for the current model. */
+  readonly processingLocation?: ChatProcessingLocation;
   readonly projectId: string;
   readonly workspaceRoot: string;
   readonly turns: number;
@@ -2072,6 +2075,7 @@ export function formatSessionStatus(
         model: status.model,
         ...(requestedModel !== undefined ? { requestedModel } : {}),
         provider: status.provider,
+        ...(status.processingLocation !== undefined ? { processingLocation: status.processingLocation } : {}),
         project: status.projectId,
         workspace: status.workspaceRoot,
         turns: status.cost.outcomes?.submitted ?? status.turns,
@@ -2097,6 +2101,7 @@ export function formatSessionStatus(
     "",
     `  session: ${status.sessionId}   (resume later with --session ${status.sessionId})`,
     `  agent: ${status.agentId} · model: ${formatChatModelLabel(status.model, requestedModel)} · provider: ${status.provider}`,
+    ...(status.processingLocation !== undefined ? [`  processing location: ${formatChatProcessingLocation(status.processingLocation)}`] : []),
     `  project: ${status.projectId} · sandbox: ${status.workspaceRoot}`,
     status.cost.outcomes ? `  ${outcomeLine(status.cost.outcomes)}\n  ${costLine}` : `  turns this session: ${status.turns} · ${costLine}`,
     `  operator: ${formatOperatorOneLine(status.operator)}`,
