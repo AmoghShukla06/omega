@@ -467,6 +467,10 @@ export interface ComposerProps extends WithTheme {
   readonly historySearchBinding?: KeyBindingSpec;
   /** K1 — rebindable chord for the clipboard paste (default ctrl+v). */
   readonly clipboardBinding?: KeyBindingSpec;
+  /** K1 — rebindable chord for inserting a newline (default ctrl+j). */
+  readonly newlineBinding?: KeyBindingSpec;
+  /** K1 — rebindable chord for submitting the draft (default enter). */
+  readonly submitBinding?: KeyBindingSpec;
   /**
    * W1-13 — a big paste just collapsed into an atomic `[pasted N lines — sent in full]` token; the
    * payload is reported here so App's ledger can expand it back at submit. Absent ⇒ big pastes
@@ -494,6 +498,8 @@ export interface ComposerProps extends WithTheme {
 
 const DEFAULT_SEARCH_BINDING: KeyBindingSpec = { ctrl: true, meta: false, input: "r" };
 const DEFAULT_CLIPBOARD_BINDING: KeyBindingSpec = { ctrl: true, meta: false, input: "v" };
+const DEFAULT_NEWLINE_BINDING: KeyBindingSpec = { ctrl: true, meta: false, input: "j" };
+const DEFAULT_SUBMIT_BINDING: KeyBindingSpec = { ctrl: false, meta: false, input: "enter" };
 /** One shared empty list, so an absent `unlistedCommandTokens` keeps the known-token memo stable. */
 const NO_UNLISTED_COMMAND_TOKENS: readonly string[] = [];
 /** The same for an absent `history`, which the recent-use memo reads. */
@@ -732,6 +738,8 @@ export function applyComposerKey(
   options: {
     readonly collapsePastes?: boolean;
     readonly forcePaste?: boolean;
+    readonly newlineBinding?: KeyBindingSpec;
+    readonly submitBinding?: KeyBindingSpec;
   } = {}
 ): ComposerKeyResult {
   const result = applyComposerKeyStep(state, input, key, history, commands, options);
@@ -769,10 +777,14 @@ function applyComposerKeyStep(
      * pasted prompt used to reach the model as the bare marker `[201~`.
      */
     readonly forcePaste?: boolean;
+    readonly newlineBinding?: KeyBindingSpec;
+    readonly submitBinding?: KeyBindingSpec;
   } = {}
 ): ComposerKeyResult {
   const { value, historyIndex } = state;
   const collapsePastes = options.collapsePastes === true;
+  const newlineBinding = options.newlineBinding ?? DEFAULT_NEWLINE_BINDING;
+  const submitBinding = options.submitBinding ?? DEFAULT_SUBMIT_BINDING;
   const cursor = clampCursor(value, state.cursor);
   const keep: ComposerKeyResult = { value, historyIndex, cursor };
 
@@ -841,8 +853,20 @@ function applyComposerKeyStep(
     return killed.length > 0 ? { ...next, killed } : next;
   }
 
-  // Ctrl+J inserts a newline: legacy terminals deliver raw LF (`\n`, caught in `useInput` below),
-  // while Kitty keyboard mode sends CSI-u `106;5u` (`input: "j", key.ctrl: true`).
+  // K1 — the active newline binding wins before the submit binding, so users can make Enter newline
+  // and Ctrl-Enter submit without a terminal-specific workaround.
+  if (bindingMatches(newlineBinding, input, key)) {
+    const next = value.slice(0, cursor) + "\n" + value.slice(cursor);
+    return { value: next, historyIndex: 0, cursor: cursor + 1 };
+  }
+  if (bindingMatches(submitBinding, input, key) && !(
+    key.return && value.endsWith("\\")
+  )) {
+    return { value: "", historyIndex: 0, cursor: 0, submit: value };
+  }
+
+  // Ctrl+J remains a transport-level newline alias: legacy terminals deliver raw LF (`\n`, caught in
+  // `useInput` below), while Kitty keyboard mode sends CSI-u `106;5u` (`input: "j", key.ctrl: true`).
   if (key.ctrl && !key.meta && !key.shift && input.toLowerCase() === "j") {
     const next = value.slice(0, cursor) + "\n" + value.slice(cursor);
     return { value: next, historyIndex: 0, cursor: cursor + 1 };
@@ -990,6 +1014,8 @@ export const Composer = memo(function Composer({
   vimEnabled = false,
   historySearchBinding = DEFAULT_SEARCH_BINDING,
   clipboardBinding = DEFAULT_CLIPBOARD_BINDING,
+  newlineBinding = DEFAULT_NEWLINE_BINDING,
+  submitBinding = DEFAULT_SUBMIT_BINDING,
   onPasteCollapsed,
   onQuickHelp,
   onEscapeConsumed,
@@ -1368,6 +1394,15 @@ export const Composer = memo(function Composer({
     const value = draftRef.current.value;
     const curCursor = Math.min(draftRef.current.cursor, value.length);
     const historyIndex = draftRef.current.historyIndex;
+    const newlinePressed = bindingMatches(newlineBinding, input, key);
+    const submitPressed = bindingMatches(submitBinding, input, key);
+    // Menu helpers historically key off Ink's `return` flag. Translate only that flag so custom
+    // submit/newline chords get the same command-menu behavior without changing the reducer's key.
+    const menuKey: InputKey = newlinePressed
+      ? { ...key, return: false }
+      : submitPressed
+        ? { ...key, return: true }
+        : key;
     const vim = liveVim();
     const {
       rawMenuMatches,
@@ -1495,7 +1530,7 @@ export const Composer = memo(function Composer({
       }
       // A digit that continues a real command name (`/m1…`) is typing, not a 1-9 quick-pick.
       const digitIsTyping = /^\d$/.test(input) && [...knownCommandTokens].some((token) => token.startsWith(`${value.toLowerCase()}${input}`));
-      const action = slashMenuAction(input, key, menuIndex, menuMatches.length, { digits: !digitIsTyping });
+      const action = slashMenuAction(input, menuKey, menuIndex, menuMatches.length, { digits: !digitIsTyping });
       if (action.kind === "move") { setMenuSel(action.index); setMenuNavigated(true); return; }
       if (action.kind === "dismiss") {
         // F2 — a menu the bare `/` opened is closed by taking the `/` back. Leaving it behind made
@@ -1534,7 +1569,7 @@ export const Composer = memo(function Composer({
           const outcome = resolveSlashMenuEnter({
             typed: value,
             picked,
-            fromEnter: key.return === true,
+            fromEnter: menuKey.return === true,
             navigated: liveMenuNavigated(),
             knownTokens: knownCommandTokens,
             wantsArgument: slashCommandWantsArgument(picked)
@@ -1559,7 +1594,7 @@ export const Composer = memo(function Composer({
       // (↑/↓ then Enter, or a digit) submits the full command — the one-keystroke forms flow. An
       // un-navigated Enter runs what was typed and Tab fills without sending; see `resolveSlashArgEnter`.
       const digits = slashArgDigitsPick(slashArgChoices(slashArg.command, argSources));
-      const action = slashMenuAction(input, key, slashArgIndex, slashArgMatches.length, { digits });
+      const action = slashMenuAction(input, menuKey, slashArgIndex, slashArgMatches.length, { digits });
       if (action.kind === "move") { setSlashArgSel(action.index); setSlashArgNavigated(true); return; }
       if (action.kind === "dismiss") { setSlashArgDismissed(true); onEscapeConsumed?.(); return; }
       if (action.kind === "apply") {
@@ -1569,7 +1604,7 @@ export const Composer = memo(function Composer({
             command: slashArg.command,
             partial: slashArg.partial,
             picked: picked.value,
-            via: key.return === true ? "enter" : key.tab === true ? "tab" : "digit",
+            via: menuKey.return === true ? "enter" : key.tab === true ? "tab" : "digit",
             navigated: liveSlashArgNavigated(),
             ...(picked.takesMore === true ? { pickedTakesMore: true } : {}),
             ...(picked.fillFirst === true ? { pickedFillFirst: true } : {}),
@@ -1590,7 +1625,7 @@ export const Composer = memo(function Composer({
       }
       // kind === "none": fall through to text editing (keep typing the value re-filters the list).
     } else if (mentionOpen && mention !== undefined) {
-      const action = mentionMenuAction(input, key, mentionIndex, mentionMatches.length);
+      const action = mentionMenuAction(input, menuKey, mentionIndex, mentionMatches.length);
       const picked = action.kind === "apply" ? mentionMatches[action.index] : undefined;
       if (action.kind === "move") { setMentionSel(action.index); return; }
       if (action.kind === "dismiss") {
@@ -1608,7 +1643,7 @@ export const Composer = memo(function Composer({
       // The list arrives ASYNCHRONOUSLY (a directory read). When the user finished typing the file and
       // pressed Enter as the list landed, the token already IS the highlighted file: Enter sends,
       // instead of re-inserting the same path and swallowing the send.
-      if (action.kind === "apply" && !(key.return === true && picked !== undefined && mentionEnterSends(mention.token, picked))) {
+      if (action.kind === "apply" && !(menuKey.return === true && picked !== undefined && mentionEnterSends(mention.token, picked))) {
         if (picked !== undefined) {
           // Replace the active `@token` (mid-string safe). A directory keeps the menu open so the next
           // listing drills in; a file gets a trailing space that terminates the mention and closes the menu.
@@ -1637,7 +1672,7 @@ export const Composer = memo(function Composer({
         onEscapeConsumed?.();
         return;
       }
-      const action = slashMenuAction(input, key, slashNoMatchIndex, slashNoMatchSuggestions.length);
+      const action = slashMenuAction(input, menuKey, slashNoMatchIndex, slashNoMatchSuggestions.length);
       if (action.kind === "move") {
         setSlashNoMatchSel(action.index);
         setSlashNoMatchNavigated(true);
@@ -1656,7 +1691,7 @@ export const Composer = memo(function Composer({
         const outcome = resolveSlashNoMatchEnter({
           typed: value,
           ...(picked !== undefined ? { suggestion: picked } : { suggestion: undefined }),
-          fromEnter: key.return === true,
+          fromEnter: menuKey.return === true,
           navigated: liveSlashNoMatchNavigated()
         });
         setMenuSel(0);
@@ -1687,7 +1722,7 @@ export const Composer = memo(function Composer({
       && value === messageDraft
       && !forcePaste
     ) {
-      if (key.return && !key.shift && !key.meta) {
+      if (!newlinePressed && (submitPressed || (key.return && !key.shift && !key.meta))) {
         emitChange("");
         setCursor(0);
         onSubmit(value, { asMessage: true });
@@ -1773,7 +1808,12 @@ export const Composer = memo(function Composer({
       key,
       history,
       commands,
-      { collapsePastes: onPasteCollapsed !== undefined, forcePaste }
+      {
+        collapsePastes: onPasteCollapsed !== undefined,
+        forcePaste,
+        newlineBinding,
+        submitBinding
+      }
     );
     // W1-13 — a collapsed paste's payload goes to App's ledger BEFORE any state lands, so the
     // token in the draft is never without its payload.

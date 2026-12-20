@@ -19,6 +19,15 @@ describe("parseBindingSpec (K1)", () => {
     expect(parseBindingSpec("Meta+K")).toEqual({ ok: true, binding: { ctrl: false, meta: true, input: "k" } });
   });
 
+  it("accepts Enter as a named key, including modified Enter", () => {
+    expect(parseBindingSpec("Enter")).toEqual({ ok: true, binding: { ctrl: false, meta: false, input: "enter" } });
+    expect(parseBindingSpec("ctrl+shift+return")).toEqual({
+      ok: true,
+      binding: { ctrl: true, meta: false, shift: true, input: "enter" }
+    });
+    expect(parseBindingSpec("shift+p").ok).toBe(false);
+  });
+
   it("rejects plain keys, unknown modifiers, and reserved chords", () => {
     expect(parseBindingSpec("p").ok).toBe(false);
     expect(parseBindingSpec("hyper+p").ok).toBe(false);
@@ -33,7 +42,23 @@ describe("resolveTuiKeymap (K1)", () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(formatBinding(r.keymap.get("palette")!)).toBe("ctrl+p");
+    expect(formatBinding(r.keymap.get("newline")!)).toBe("ctrl+j");
+    expect(formatBinding(r.keymap.get("submit")!)).toBe("enter");
     expect(bindingMatches(r.keymap.get("sessions")!, "x", { ctrl: true, meta: false })).toBe(true);
+    expect(bindingMatches(r.keymap.get("submit")!, "", { ctrl: false, meta: false, return: true })).toBe(true);
+  });
+
+  it("supports rebinding both sides of the Enter/newline split", () => {
+    const submit = applyKeymapCommand({}, "set", "submit", "ctrl+enter");
+    expect(submit.ok).toBe(true);
+    if (!submit.ok) return;
+    const newline = applyKeymapCommand(submit.overrides, "set", "newline", "enter");
+    expect(newline.ok).toBe(true);
+    if (!newline.ok) return;
+    expect(formatBinding(newline.keymap.get("newline")!)).toBe("enter");
+    expect(formatBinding(newline.keymap.get("submit")!)).toBe("ctrl+enter");
+    expect(bindingMatches(newline.keymap.get("newline")!, "", { ctrl: false, meta: false, return: true })).toBe(true);
+    expect(bindingMatches(newline.keymap.get("submit")!, "", { ctrl: true, meta: false, return: true })).toBe(true);
   });
 
   it("rejects two actions on one chord", () => {

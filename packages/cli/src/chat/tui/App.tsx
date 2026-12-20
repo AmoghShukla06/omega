@@ -5648,6 +5648,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           vimEnabled={vimEnabled}
           {...(historySearchBinding !== undefined ? { historySearchBinding } : {})}
           {...(clipboardBinding !== undefined ? { clipboardBinding } : {})}
+          newlineBinding={resolvedKeymap.get("newline")}
+          submitBinding={resolvedKeymap.get("submit")}
           attachmentsEnabled={slashQuestion === undefined && remoteIdentity === undefined}
           hardwareCursor={hardwareCursor}
           busy={composerBusy}

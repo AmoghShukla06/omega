@@ -138,6 +138,31 @@ describe("applyComposerKey (pure reducer)", () => {
     expect(r.submit).toBeUndefined();
   });
 
+  it("honors re-bound newline and submit chords, including Enter versus Ctrl-Enter", () => {
+    const newline = { ctrl: false, meta: false, input: "enter" } as const;
+    const submit = { ctrl: true, meta: false, input: "enter" } as const;
+    const options = { newlineBinding: newline, submitBinding: submit };
+    const lineBreak = applyComposerKey({ value: "first", historyIndex: 0 }, "", k({ return: true }), [], [], options);
+    expect(lineBreak.value).toBe("first\n");
+    expect(lineBreak.submit).toBeUndefined();
+    const sent = applyComposerKey({ value: "second", historyIndex: 0 }, "", k({ return: true, ctrl: true }), [], [], options);
+    expect(sent.value).toBe("");
+    expect(sent.submit).toBe("second");
+  });
+
+  it("uses a custom control chord for newline", () => {
+    const r = applyComposerKey(
+      { value: "line one", historyIndex: 0 },
+      "o",
+      k({ ctrl: true }),
+      [],
+      [],
+      { newlineBinding: { ctrl: true, meta: false, input: "o" } }
+    );
+    expect(r.value).toBe("line one\n");
+    expect(r.submit).toBeUndefined();
+  });
+
   it("inserts a newline on Return when the value ends with a backslash", () => {
     const r = applyComposerKey({ value: "keep going\\", historyIndex: 0 }, "", k({ return: true }), []);
     expect(r.value).toBe("keep going\\\n");
