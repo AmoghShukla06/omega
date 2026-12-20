@@ -45,20 +45,20 @@
     {
       "os": "Windows",
       "arch": "x64",
-      "status": "tested",
+      "status": "partial",
       "ci": [
         { "workflow": ".github/workflows/ci.yml", "job": "subagents-windows", "runsOn": "windows-latest", "nodeVersion": "22" }
       ],
-      "note": "The blocking native platform smoke covers the TUI, shell, path containment, encoding, MCP stdio, update message, standalone install, and subagent command."
+      "note": "The core and CLI subagent suites gate merges. The native platform smoke (TUI, shell, path containment, encoding, MCP stdio, update message, standalone install) runs on every pull request but reports without gating until it has passed there."
     },
     {
       "os": "macOS",
       "arch": "arm64",
-      "status": "tested",
+      "status": "partial",
       "ci": [
-        { "workflow": ".github/workflows/ci.yml", "job": "platform-macos", "runsOn": "macos-latest", "nodeVersion": "22" }
+        { "workflow": ".github/workflows/ci.yml", "job": "platform-macos", "runsOn": "macos-latest", "nodeVersion": "22", "continueOnError": true }
       ],
-      "note": "The blocking native platform smoke covers the TUI, shell, path containment, encoding, MCP stdio, update message, and standalone install."
+      "note": "The native platform smoke (TUI, shell, path containment, encoding, MCP stdio, update message, standalone install) runs on every pull request but does not gate merges until it has passed there."
     },
     {
       "os": "Linux",

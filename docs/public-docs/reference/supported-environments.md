@@ -21,8 +21,8 @@ The version-policy workflow's `node-lines` job runs the version-policy tests and
 | Operating system | Status | CI jobs |
 | --- | --- | --- |
 | Linux x64 | Tested | `verify` and `docker-image` in `.github/workflows/ci.yml`, on `ubuntu-latest` |
-| Windows x64 | Tested | `subagents-windows`, on `windows-latest`: the blocking native platform smoke plus the core and CLI subagent suites |
-| macOS arm64 | Tested | `platform-macos`, on `macos-latest`: the blocking native platform smoke |
+| Windows x64 | Partial | `subagents-windows`, on `windows-latest`: the core and CLI subagent suites gate merges; the native platform smoke reports without gating until it has passed there |
+| macOS arm64 | Partial | `platform-macos`, on `macos-latest`: the native platform smoke, which does not gate merges until it has passed there |
 | Linux arm64 | Not tested | None |
 
 ## TUI terminal compatibility
@@ -59,8 +59,8 @@ tested     Node 22  (.github/workflows/ci.yml#verify, .github/workflows/ci.yml#p
 not tested Node 24
 not tested Node 26
 tested     Linux x64  (.github/workflows/ci.yml#verify, .github/workflows/ci.yml#docker-image)
-tested     Windows x64  (.github/workflows/ci.yml#subagents-windows)
-tested     macOS arm64  (.github/workflows/ci.yml#platform-macos)
+partial    Windows x64  (.github/workflows/ci.yml#subagents-windows)
+partial    macOS arm64  (.github/workflows/ci.yml#platform-macos)
 not tested Linux arm64
 tested     Docker image  (.github/workflows/ci.yml#docker-image)
 ```

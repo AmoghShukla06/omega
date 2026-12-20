@@ -70,7 +70,7 @@ export function McpToolsChecklistOverlay({
         setSelectedIdx((index) => Math.min(Math.max(0, items.length - 1), index + 1));
         return;
       }
-      if (key.tab) {
+      if (key.tab && !key.shift) {
         armed.current = true;
         return;
       }

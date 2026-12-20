@@ -71,7 +71,17 @@ test("Windows is a required platform job whose gating build is the one it has pa
   // CLI's dependencies and the two subagent suites gate.
   const smoke = all.filter((item) => / smoke$| bundle$/.test(item.name ?? ""));
   assert.ok(smoke.length >= 8);
-  for (const step of smoke) assert.match(step.text, /^ {8}continue-on-error: true$/m, `${step.name} reports without gating on Windows`);
+  for (const step of [fullBuild, ...smoke]) {
+    assert.match(step.text, /^ {8}continue-on-error: true$/m, `${step.name ?? "the full build"} reports without gating on Windows`);
+    // continue-on-error does not cover the job timeout: a hung report-only step must stop on its own timeout.
+    assert.match(step.text, /^ {8}timeout-minutes: \d+$/m, `${step.name ?? "the full build"} has its own timeout`);
+  }
+  // The gating suites run right after the build they depend on, before any report-only step.
+  const order = (pattern) => all.findIndex((step) => pattern.test(step.text));
+  const firstReportOnly = all.findIndex((step) => /^ {8}continue-on-error: true$/m.test(step.text));
+  assert.ok(order(/src\/subagents\.test\.ts/) > all.indexOf(gatingBuild));
+  assert.ok(order(/src\/subagents\.test\.ts/) < firstReportOnly);
+  assert.ok(order(/src\/subagent-command\.test\.ts/) < firstReportOnly);
 });
 
 test("macOS has never run, so it reports without gating and is not a required check yet", () => {

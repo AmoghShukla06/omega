@@ -117,6 +117,11 @@ describe("McpToolsChecklistOverlay", () => {
     view.stdin.write("\r");
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(onSave).not.toHaveBeenCalled();
+    // Shift+Tab belongs to the app (permission mode), so it does not arm Enter either.
+    view.stdin.write("\u001b[Z");
+    view.stdin.write("\r");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(onSave).not.toHaveBeenCalled();
   });
 });
 

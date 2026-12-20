@@ -627,6 +627,57 @@ describe("workspace TUI controller", () => {
     controller.stop();
   });
 
+  it("sends the queue in order when input is typed while that plain stream is still connecting", async () => {
+    const calls: FetchCall[] = [];
+    const reopened = deferred<Response>();
+    let eventGets = 0;
+    let messagePosts = 0;
+    const fetchMock = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      calls.push(fetchCall(url, init));
+      const path = String(url);
+      if (path.endsWith("/events")) {
+        eventGets += 1;
+        if (eventGets === 2) return new Response("unavailable", { status: 500 });
+        // The plain stream the failed cancel restarts has not connected yet.
+        if (eventGets === 3) return reopened.promise;
+        return openSseResponse(init?.signal);
+      }
+      if (path.endsWith("/messages")) {
+        messagePosts += 1;
+        if (messagePosts === 1) throw new TypeError("fetch failed");
+        return jsonResponse(202, { message: { id: `u${messagePosts}`, role: "user", text: "ok" } });
+      }
+      if (path.endsWith("/cancel")) return jsonResponse(503, { error: "temporarily unavailable" });
+      if (path.endsWith("/workspace/conversations/conv-1")) {
+        return jsonResponse(200, { conversation: { id: "conv-1", status: "active" }, messages: [] });
+      }
+      throw new Error(`Unexpected fetch: ${path}`);
+    });
+    const seen = collectHandlers();
+    const controller = createWorkspaceTuiController({
+      baseUrl: "https://api.omega.test",
+      fetch: fetchMock as unknown as typeof fetch,
+      conversationId: "conv-1"
+    });
+    const sent = () => calls.filter((call) => call.url.endsWith("/messages") && call.method === "POST");
+
+    controller.start(seen.handlers);
+    await vi.waitFor(() => expect(eventGets).toBe(1));
+    controller.submit("A");
+    await vi.waitFor(() => expect(seen.status.some((item) => item.statusLabel === "error")).toBe(true));
+    await controller.interrupt();
+    await vi.waitFor(() => expect(eventGets).toBe(3));
+    controller.submit("B");
+
+    // A and B go out while the stream is still connecting, A first, without waiting for it.
+    await vi.waitFor(() => expect(sent().map((call) => call.body)).toEqual([{ input: "A" }, { input: "A" }, { input: "B" }]));
+    expect(seen.status.at(-1)).toMatchObject({ busy: true, statusLabel: "queued guidance sent" });
+    reopened.resolve(openSseResponse(undefined));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(sent()).toHaveLength(3);
+    controller.stop();
+  });
+
   it("tells the user to reattach when a server upgrade removes the conversation stream", async () => {
     const seen = collectHandlers();
     const fetchMock = vi.fn(async () => new Response("gone", { status: 410 }));
