@@ -211,8 +211,7 @@ import {
   type ChatSlashContext
 } from "./chat/slash-command-composition.js";
 import {
-  resolveMaxRetries,
-  resolveRetryWindowMs,
+  resolveMaxRetries, resolveRetryWindowMs,
 } from "./chat/retry-policy.js";
 import {
   applyGovernedChatRsiTurn,

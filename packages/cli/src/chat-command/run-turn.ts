@@ -104,17 +104,22 @@ export async function runChatCommandTurnRuntime(
   const now = input.now ?? Date.now;
   const retryWindowMs = Math.max(0, input.retryWindowMs ?? 0);
 
-  while (true) {
-    attempt += 1;
+  // Tool results are not attempt data: they record tools that really ran, so they outlive a retry.
+  const clearAttemptRecord = (): void => {
     events.length = 0;
     toolCalls.length = 0;
+    streamed = "";
+    completedContent = "";
+    output = undefined;
+  };
+
+  while (true) {
+    attempt += 1;
+    clearAttemptRecord();
     // Keep every result observed before the terminal failure, including results from retry attempts.
     // The final successful RunOutput remains the authoritative success receipt.
     if (attempt === 1) toolResults.length = 0;
-    streamed = "";
-    completedContent = "";
     runError = undefined;
-    output = undefined;
 
     // The caller painted waiting first. A held stream supplies no started event until release,
     // so start the live clock at the run boundary instead. Later live/held started is a no-op.
@@ -303,8 +308,11 @@ export async function runChatCommandTurnRuntime(
         detail,
       });
       await input.sleep(delayMs);
-      // Legacy turn records clear failed-attempt data at the next loop boundary.
-      if (input.controller.signal.aborted) break;
+      if (input.controller.signal.aborted) {
+        // Stop without another attempt. A legacy turn record still drops the failed attempt's data.
+        if (input.eventStream === undefined) clearAttemptRecord();
+        break;
+      }
       if (withinRetryWindow && retryWindowStartedAt !== undefined) {
         const elapsedMs = Math.max(0, now() - retryWindowStartedAt);
         if (elapsedMs >= retryWindowMs) {

@@ -355,7 +355,7 @@ describe("canRecoverModelProviderOperationDeadline", () => {
 });
 
 describe("runTurnWithRetry — recovery hook", () => {
-  it("lets the hook OWN the decision: retries a fatal, traced failure the the ordinary retry gate would reject", async () => {
+  it("lets the hook OWN the decision: retries a fatal, traced failure the ordinary retry gate would reject", async () => {
     // A non-transient error with a trace — the ordinary retry gate would rethrow immediately; the hook recovers it
     // (this is how resume recovers PAST the no-trace line, and failover retries a switched provider).
     const run = vi.fn()

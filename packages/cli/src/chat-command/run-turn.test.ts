@@ -225,6 +225,44 @@ describe("chat command turn runtime", () => {
     expect(result.runError).toBeInstanceOf(Error);
   });
 
+  it("drops the failed attempt from a legacy record interrupted during retry backoff", async () => {
+    const controller = new AbortController();
+    const { io } = makeIo();
+    const { activity } = makeActivity();
+    let calls = 0;
+    const result = await runChatCommandTurnRuntime({
+      io,
+      activity,
+      controller,
+      json: true,
+      turnRich: false,
+      turnLiveStream: false,
+      verboseTools: false,
+      maxRetries: 1,
+      sleep: async () => {
+        controller.abort();
+      },
+      run: async (hooks: ChatCommandTurnRuntimeHooks) => {
+        calls += 1;
+        hooks.onModelStreamEvent({ kind: "model.stream.delta", content: "discarded reply" });
+        hooks.onModelStreamEvent({
+          kind: "model.stream.tool_call",
+          toolCall: { id: "discarded-call", name: "file_read", arguments: { path: "README.md" } },
+        });
+        hooks.onToolResult({ id: "ran-1", name: "file_read", ok: true, content: { content: "line 1" } });
+        throw new Error("provider 503 temporarily unavailable");
+      },
+    });
+
+    expect(calls).toBe(1);
+    expect(result.streamed).toBe("");
+    expect(result.completedContent).toBe("");
+    expect(result.events).toEqual([]);
+    expect(result.toolCalls).toEqual([]);
+    expect(result.output).toBeUndefined();
+    expect(result.toolResults).toEqual([expect.objectContaining({ id: "ran-1", ok: true })]);
+  });
+
   it("does not reopen the window after a streamed tool call", async () => {
     const { io } = makeIo();
     const { activity } = makeActivity();
