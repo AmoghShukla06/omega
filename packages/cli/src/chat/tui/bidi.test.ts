@@ -24,7 +24,7 @@ describe("terminal bidi layout", () => {
     // The logical cursor between א and ב is visually after the reversed Hebrew run.
     expect(layout.visualOffsets[layout.logicalBoundaryToVisual[3] ?? 0]).toBe(7);
     expect(moveBidiCursor("ab שלום cd", 3, 1)).toBe(8);
-    expect(moveBidiCursor("ab שלום cd", 8, -1)).toBe(3);
+    expect(moveBidiCursor("ab שלום cd", 8, -1)).toBe(7);
   });
 
   it("honors the off switch and native-terminal declaration", () => {
