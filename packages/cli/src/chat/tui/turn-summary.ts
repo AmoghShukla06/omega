@@ -81,6 +81,47 @@ export function formatWorkedSeparator(
   return `─ ${segments.join(" · ")} ─`;
 }
 
+/** The small structural slice of a settled tool result needed for a tool-only answer summary. */
+export interface ToolOnlyTurnResultLike {
+  readonly name: string;
+  readonly ok: boolean;
+}
+
+const TOOL_ONLY_WRITER_NAMES = new Set(["edit_file", "file_write", "file_delete", "file_move"]);
+const TOOL_ONLY_COMMAND_RE = /(?:^|_)(?:terminal_exec|bash|shell|exec|run|sh)$/u;
+const TOOL_ONLY_READ_RE = /(?:^|_)(?:file_read|read_file|file_list|find_files|find|glob)$/u;
+
+function toolOnlyBaseName(name: string): string {
+  const laneStripped = name.trim().toLowerCase().replace(/^(?:society|elastic):/u, "");
+  return laneStripped.includes("__") ? (laneStripped.split("__").at(-1) ?? laneStripped) : laneStripped;
+}
+
+function toolOnlyCount(count: number, singular: string): string {
+  return `${count} ${singular}${count === 1 ? "" : "s"}`;
+}
+
+/**
+ * A concise assistant answer for a successful turn whose provider returned no final text. It only
+ * counts settled successful tool results; the controller separately proves that at least one of
+ * those results represents real progress before using this text as a terminal answer.
+ */
+export function formatToolOnlyTurnSummary(results: readonly ToolOnlyTurnResultLike[]): string | undefined {
+  const successful = results.filter((result) => result.ok);
+  if (successful.length === 0) return undefined;
+  const edited = successful.filter((result) => TOOL_ONLY_WRITER_NAMES.has(toolOnlyBaseName(result.name))).length;
+  const commands = successful.filter((result) => TOOL_ONLY_COMMAND_RE.test(toolOnlyBaseName(result.name))).length;
+  const read = successful.filter((result) => TOOL_ONLY_READ_RE.test(toolOnlyBaseName(result.name))).length;
+  const categorized = edited + commands + read;
+  const segments: string[] = [];
+  if (edited > 0) segments.push(`edited ${toolOnlyCount(edited, "file")}`);
+  if (commands > 0) segments.push(`ran ${toolOnlyCount(commands, "command")}`);
+  if (read > 0) segments.push(`read ${toolOnlyCount(read, "file")}`);
+  const other = successful.length - categorized;
+  if (other > 0 || segments.length === 0) segments.push(`completed ${toolOnlyCount(other > 0 ? other : successful.length, "tool")}`);
+  const [first, ...rest] = segments;
+  return `${first![0]!.toUpperCase()}${first!.slice(1)}${rest.length > 0 ? `, ${rest.join(", ")}` : ""}.`;
+}
+
 /** What the exit epilogue summarises about the whole session. */
 export interface ExitStatsInput {
   readonly inputTokens: number;

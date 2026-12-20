@@ -640,7 +640,7 @@ import {
   createCandidateResolutionSubmissionTools,
   type CandidateResolutionSubmissionSink,
 } from "../candidate-resolution-submission-tool.js";
-import { formatWorkedSeparator } from "./turn-summary.js"; import { orchestrationScriptInspectPointer, orchestrationScriptRunIdOf } from "../orchestration-script-outcome.js";
+import { formatToolOnlyTurnSummary, formatWorkedSeparator } from "./turn-summary.js"; import { orchestrationScriptInspectPointer, orchestrationScriptRunIdOf } from "../orchestration-script-outcome.js";
 import { ChatSentinel, sentinelBudgetExceeded } from "../../chat-sentinel.js";
 import {
   renderSentinelCard,
@@ -11901,6 +11901,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 verboseOnly: true,
                 text: `Candidate resolution was disarmed because ${reason}.`,
               });
+              resolveFinalPresentation();
+            }
+          }
+          if (!providerRecoveryFailed && out !== undefined && finalText.length === 0 && out.handoff === undefined) {
+            const terminalToolResults = [...memberToolResults, ...out.toolResults];
+            const toolOnlyRun = terminalToolResults.length > 0 ? { ...out, toolResults: terminalToolResults } : undefined;
+            const toolOnlySummary = toolOnlyRun !== undefined && turnMadeProgress(toolOnlyRun, "")
+              ? formatToolOnlyTurnSummary(terminalToolResults)
+              : undefined;
+            if (toolOnlySummary !== undefined) {
+              // Tool-only work is a completed turn, not a rejected draft. Replace any provisional
+              // narration with a durable summary so history, the footer, and /fork see the same turn.
+              out = { ...out, content: toolOnlySummary };
               resolveFinalPresentation();
             }
           }
