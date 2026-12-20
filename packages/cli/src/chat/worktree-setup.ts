@@ -2,15 +2,53 @@ import { spawn } from "node:child_process";
 import { constants } from "node:fs";
 import { access, cp, lstat, mkdir, readFile, readdir, symlink } from "node:fs/promises";
 import path from "node:path";
-import { stripProviderCredentialEnv } from "@omega/core";
+import { isProviderCredentialEnvName, isSensitiveSecretFieldName } from "@omega/core";
 import { execGit } from "./git-exec.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
-import { runWorkspaceLifecycleHooks } from "./lifecycle-hooks.js";
+import { HOOK_ENV_ALLOWLIST, runWorkspaceLifecycleHooks } from "./lifecycle-hooks.js";
 
 export const WORKTREE_SETUP_CONFIG_PATH = ".omega/worktree.json";
 const MAX_CONFIG_BYTES = 64 * 1024;
 const SETUP_TIMEOUT_MS = 10 * 60 * 1000;
 const MAX_OUTPUT_BYTES = 64 * 1024;
+
+// The setup command is repository code, like a WorktreeCreate hook, so it gets the same allowlisted
+// environment plus what a package manager needs to install. Nothing else from the host passes through:
+// not Omega's own tokens and keys, not provider or server credentials.
+const SETUP_ENV_NAMES: readonly string[] = Object.freeze([...HOOK_ENV_ALLOWLIST, "PNPM_HOME", "COREPACK_HOME"]);
+const SETUP_ENV_WINDOWS_NAMES: readonly string[] = Object.freeze([
+  "SystemRoot",
+  "COMSPEC",
+  "TEMP",
+  "TMP",
+  "USERPROFILE",
+  "PATHEXT",
+]);
+const SETUP_ENV_PREFIXES: readonly string[] = Object.freeze(["LC_", "npm_config_"]);
+
+/** The environment a worktree setup command runs with. */
+export function buildWorktreeSetupEnv(sourceEnv: NodeJS.ProcessEnv, workspaceRoot: string): NodeJS.ProcessEnv {
+  const windows = process.platform === "win32";
+  const listed = new Set(
+    (windows ? [...SETUP_ENV_NAMES, ...SETUP_ENV_WINDOWS_NAMES] : SETUP_ENV_NAMES).map((name) =>
+      windows ? name.toUpperCase() : name,
+    ),
+  );
+  const clean = Object.create(null) as NodeJS.ProcessEnv;
+  for (const key of Object.keys(sourceEnv)) {
+    if (!Object.hasOwn(sourceEnv, key)) continue;
+    const value = sourceEnv[key];
+    if (typeof value !== "string") continue;
+    const name = windows ? key.toUpperCase() : key;
+    const allowed =
+      listed.has(name) ||
+      SETUP_ENV_PREFIXES.some((prefix) => (windows ? name.startsWith(prefix.toUpperCase()) : name.startsWith(prefix)));
+    if (!allowed || isSensitiveSecretFieldName(key) || isProviderCredentialEnvName(key)) continue;
+    clean[key] = value;
+  }
+  clean.OMEGA_WORKSPACE_ROOT = path.resolve(workspaceRoot);
+  return clean;
+}
 
 export interface WorktreeSetupConfig {
   readonly copy: readonly string[];
@@ -113,11 +151,11 @@ export async function setupCreatedWorktree(
     }
 
     if (config.setup !== undefined) {
-      // A repo-owned command (and every install script it runs) never sees the host's provider or server credentials.
+      // A repo-owned command (and every install script it runs) sees only the allowlisted environment.
       await runSetupCommand(
         config.setup,
         input.worktreeRoot,
-        stripProviderCredentialEnv(input.env ?? process.env),
+        buildWorktreeSetupEnv(input.env ?? process.env, input.sourceRoot),
       );
       setupRan = true;
     }

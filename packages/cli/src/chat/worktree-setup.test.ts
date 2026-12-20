@@ -79,6 +79,40 @@ describe("worktree setup", () => {
     });
   });
 
+  it("runs the setup command without Omega's own tokens or unlisted host variables", async () => {
+    const { source, worktree } = project();
+    const marker = path.join(worktree, "omega-env-marker");
+    mkdirOmega(source);
+    writeFileSync(
+      path.join(source, ".omega", "worktree.json"),
+      JSON.stringify({
+        setup: `printf '%s|%s|%s|%s|%s|%s|%s|%s' "$OMEGA_MODEL_API_KEY" "$OMEGA_ACCOUNT_TOKEN" "$OMEGA_RUNS_TOKEN" "$OMEGA_CONTROL_PLANE_TOKEN" "$OMEGA_HUB_TOKEN" "$OMEGA_CODE_WORKER_OAUTH_TOKEN" "$UNLISTED_HOST_VALUE" "$npm_config_registry" > omega-env-marker`,
+      }),
+    );
+
+    const result = await setupCreatedWorktree({
+      sourceRoot: source,
+      worktreeRoot: worktree,
+      branch: "test-worktree",
+      created: true,
+      trusted: true,
+      env: {
+        ...process.env,
+        OMEGA_MODEL_API_KEY: "omega-model-key-sentinel",
+        OMEGA_ACCOUNT_TOKEN: "omega-account-token-sentinel",
+        OMEGA_RUNS_TOKEN: "omega-runs-token-sentinel",
+        OMEGA_CONTROL_PLANE_TOKEN: "omega-control-plane-sentinel",
+        OMEGA_HUB_TOKEN: "omega-hub-token-sentinel",
+        OMEGA_CODE_WORKER_OAUTH_TOKEN: "omega-oauth-token-sentinel",
+        UNLISTED_HOST_VALUE: "unlisted-sentinel",
+        npm_config_registry: "https://registry.example.invalid/",
+      },
+    });
+
+    expect(result).toMatchObject({ ok: true, setupRan: true });
+    expect(readFileSync(marker, "utf8")).toBe("|||||||https://registry.example.invalid/");
+  });
+
   it("copies and links configured project files and runs the setup command", async () => {
     const { source, worktree } = project();
     const marker = path.join(worktree, "setup-marker");
