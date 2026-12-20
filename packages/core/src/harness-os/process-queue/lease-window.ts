@@ -13,6 +13,8 @@ export interface TenantLeaseWindow {
   count(tenant: string, at: number): number;
   /** How many instants are kept for `tenant`. */
   retained(tenant: string): number;
+  /** Remove all retained instants when a checkpoint replaces the log prefix. */
+  clear(): void;
 }
 
 /** Create a {@link TenantLeaseWindow} for a positive `windowMs`. */
@@ -37,6 +39,9 @@ export function createTenantLeaseWindow(windowMs: number): TenantLeaseWindow {
     },
     retained(tenant) {
       return byTenant.get(tenant)?.length ?? 0;
+    },
+    clear() {
+      byTenant.clear();
     }
   };
 }

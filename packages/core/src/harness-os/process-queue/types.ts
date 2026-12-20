@@ -216,10 +216,26 @@ export interface ListWorkFilter {
   readonly kind?: string;
 }
 
+/** Options for replacing a stream log with a compact checkpoint. */
+export interface WorkQueueCheckpointOptions extends WorkQueueTimeOptions {
+  /** Keep settled snapshots newer than this age. Defaults to zero (only queued/leased survive). */
+  readonly settledEventRetentionMs?: number;
+}
+
 /** Construction options for `createWorkQueue`. */
 export interface WorkQueueOptions {
   /** JSONL event log to append to and rehydrate from. Absent = in-memory fixture (Article XI). */
   readonly filePath?: string;
+  /** Logical shard stream. Stores sharing a table filter by this value. */
+  readonly streamId?: string;
+  /** Epoch encoded into generated lease ids. A takeover should use a new epoch. */
+  readonly shardEpoch?: string;
+  /** Maximum number of recently issued lease ids retained for stale/unknown diagnostics. */
+  readonly leaseHistorySize?: number;
+  /** Append events in groups no larger than this value when a mutation produces a batch. */
+  readonly groupCommitSize?: number;
+  /** Optional settled-item retention used by {@link WorkQueue.checkpoint}. */
+  readonly settledEventRetentionMs?: number;
   /** Optional event-store backend. Mutually exclusive with `filePath`; JSONL remains the default. */
   readonly eventStore?: WorkQueueEventStore;
   /** Epoch-ms clock; injected for deterministic tests. Defaults to `Date.now`. */
@@ -288,6 +304,10 @@ export interface WorkQueueEventStore {
    * `append_conflict`.
    */
   appendIfCurrent?(event: WorkQueueEvent, expectedLastSeq: number): WorkQueueAppendIfCurrentResult;
+  /** Persist a bounded group atomically when the backend supports transactions. */
+  appendBatch?(events: readonly WorkQueueEvent[]): void;
+  /** Replace one stream with a checkpoint and discard settled history atomically. */
+  replace?(events: readonly WorkQueueEvent[]): void;
   /** Release the backend's resources. */
   close?(): void;
 }
@@ -309,6 +329,8 @@ export interface WorkQueue {
   lease(workerId: string, options?: WorkQueueLeaseOptions): LeasedWork | undefined;
   /** Renew a CURRENT, unexpired lease for the configured visibility window; never reacquire a lost lease. */
   renewLease(leaseId: string, options?: WorkQueueTimeOptions): WorkQueueItem;
+  /** Refresh a lease deadline in memory without appending a durable event. */
+  heartbeat(leaseId: string, options?: WorkQueueTimeOptions): WorkQueueItem;
   /**
    * Mark the leased item `done`, recording `options.result` on it when given. Unknown/stale/expired lease ids
    * throw typed errors (no lost update); a `result` that is not a JSON object throws `invalid_argument`.
@@ -344,6 +366,10 @@ export interface WorkQueue {
    * another writer. A no-op without an `eventStore`.
    */
   refresh(): void;
+  /** Write a compact checkpoint containing current live items and replace settled history. */
+  checkpoint(options?: WorkQueueCheckpointOptions): WorkQueueEvent;
+  /** Alias for checkpoint, useful to callers that think in terms of log compaction. */
+  compact(options?: WorkQueueCheckpointOptions): WorkQueueEvent;
   /** Release owned persistence resources. Idempotent when implemented by the backend. */
   close?(): void;
 }

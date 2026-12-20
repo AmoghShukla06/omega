@@ -38,6 +38,7 @@ export type {
   WorkPressureSignal,
   WorkPressurePort,
   WorkQueueTimeOptions,
+  WorkQueueCheckpointOptions,
   CompleteWorkOptions,
   WorkQueueLeaseOptions,
   FailWorkOptions,
@@ -50,7 +51,7 @@ export type {
 } from "./types.js";
 
 export { OMEGA_WORK_QUEUE_EVENT_PROTOCOL, isWorkQueueEvent } from "./events.js";
-export type { WorkQueueEventType, WorkQueueEvent } from "./events.js";
+export type { WorkQueueEventType, WorkQueueEvent, WorkQueueMutationEvent, WorkQueueCheckpointEvent } from "./events.js";
 
 export {
   WORK_PRIORITY_RANK,

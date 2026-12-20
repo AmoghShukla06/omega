@@ -33,6 +33,8 @@ export interface WorkQueuePostgresEventStoreOptions {
   readonly table?: string;
   /** `psql` binary path/name. Defaults to `psql`. */
   readonly psqlCommand?: string;
+  /** Logical shard stream filtered within the shared event table. */
+  readonly streamId?: string;
   /**
    * How long the default client waits for one statement. The queue's caller waits that long, so a
    * stuck database surfaces as a `PostgresQueryTimeoutError` instead of a long freeze. Ignored with `client`.
@@ -59,6 +61,7 @@ export function createWorkQueuePostgresEventStore(
 class WorkQueuePostgresEventStore implements WorkQueueEventStore {
   private readonly client: WorkQueuePostgresQueryClient;
   private readonly tableRef: string;
+  private readonly streamId: string;
   /**
    * Present only on the default client, which returns the one-line answer of a `WITH … INSERT` statement.
    * An injected client keeps the two-statement path (`loadAfter` then `append`): it may return rows only
@@ -69,10 +72,12 @@ class WorkQueuePostgresEventStore implements WorkQueueEventStore {
   private constructor(input: {
     readonly client: WorkQueuePostgresQueryClient;
     readonly tableRef: string;
+    readonly streamId: string;
     readonly singleRoundTrip: boolean;
   }) {
     this.client = input.client;
     this.tableRef = input.tableRef;
+    this.streamId = input.streamId;
     if (input.singleRoundTrip) {
       this.appendIfCurrent = (event, expectedLastSeq) => this.appendIfNoNewer(event, expectedLastSeq);
     }
@@ -81,6 +86,7 @@ class WorkQueuePostgresEventStore implements WorkQueueEventStore {
   static open(options: WorkQueuePostgresEventStoreOptions): WorkQueuePostgresEventStore {
     const schema = postgresIdent(options.schema ?? "public", "schema");
     const table = postgresIdent(options.table ?? "omega_work_queue_events", "table");
+    const streamId = requireNonEmptyText(options.streamId ?? "default", "streamId");
     const client = options.client ?? new PsqlWorkQueueClient({
       connectionString: requireNonEmptyText(options.connectionString ?? "", "connectionString"),
       command: options.psqlCommand ?? "psql",
@@ -91,6 +97,7 @@ class WorkQueuePostgresEventStore implements WorkQueueEventStore {
     const store = new WorkQueuePostgresEventStore({
       client,
       tableRef: `${quotePostgresIdent(schema)}.${quotePostgresIdent(table)}`,
+      streamId,
       singleRoundTrip: options.client === undefined
     });
     store.setup();
@@ -98,16 +105,16 @@ class WorkQueuePostgresEventStore implements WorkQueueEventStore {
   }
 
   load(): readonly WorkQueueEvent[] {
-    const sql = `SELECT payload_json::text AS payload_json FROM ${this.tableRef} ORDER BY event_seq ASC`;
+    const sql = `SELECT payload_json::text AS payload_json FROM ${this.tableRef} WHERE stream_id = $1 ORDER BY event_seq ASC`;
     // The start-up read of the whole log can be large, so the default client gives it at least the
     // bridge's 60 s instead of the per-operation `queryTimeoutMs`.
-    return this.parse(this.client instanceof PsqlWorkQueueClient ? this.client.query(sql, [], WHOLE_LOG_READ_TIMEOUT_MS) : this.client.query(sql));
+    return this.parse(this.client instanceof PsqlWorkQueueClient ? this.client.query(sql, [this.streamId], WHOLE_LOG_READ_TIMEOUT_MS) : this.client.query(sql, [this.streamId]));
   }
 
   loadAfter(seq: number): readonly WorkQueueEvent[] {
     return this.parse(this.client.query(
-      `SELECT payload_json::text AS payload_json FROM ${this.tableRef} WHERE event_seq > $1 ORDER BY event_seq ASC`,
-      [seq]
+      `SELECT payload_json::text AS payload_json FROM ${this.tableRef} WHERE stream_id = $1 AND event_seq > $2 ORDER BY event_seq ASC`,
+      [this.streamId, seq]
     ));
   }
 
@@ -134,11 +141,33 @@ class WorkQueuePostgresEventStore implements WorkQueueEventStore {
   }
 
   append(event: WorkQueueEvent): void {
+    this.appendBatch([event]);
+  }
+
+  appendBatch(events: readonly WorkQueueEvent[]): void {
+    if (events.length === 0) return;
+    const params: unknown[] = [];
+    const values = events.map((event) => {
+      const offset = params.length;
+      params.push(...insertParams(event, this.streamId));
+      return `(${INSERT_VALUES.replace(/\$(\d+)/g, (_match, indexText: string) => `$${offset + Number(indexText)}`)})`;
+    });
     try {
-      this.client.query(`INSERT INTO ${this.tableRef} (${INSERT_COLUMNS}) VALUES (${INSERT_VALUES})`, insertParams(event));
+      this.client.query(`BEGIN; INSERT INTO ${this.tableRef} (${INSERT_COLUMNS}) VALUES ${values.join(", ")}; COMMIT;`, params);
     } catch (error) {
-      throw this.conflictOr(error, event);
+      throw this.conflictOr(error, events[0]!);
     }
+  }
+
+  replace(events: readonly WorkQueueEvent[]): void {
+    const params: unknown[] = [this.streamId];
+    const values = events.map((event) => {
+      const offset = params.length;
+      params.push(...insertParams(event, this.streamId));
+      return `(${INSERT_VALUES.replace(/\$(\d+)/g, (_match, indexText: string) => `$${offset + Number(indexText)}`)})`;
+    });
+    const insert = values.length === 0 ? "" : ` INSERT INTO ${this.tableRef} (${INSERT_COLUMNS}) VALUES ${values.join(", ")};`;
+    this.client.query(`BEGIN; DELETE FROM ${this.tableRef} WHERE stream_id = $1;${insert} COMMIT;`, params);
   }
 
   /**
@@ -148,13 +177,14 @@ class WorkQueuePostgresEventStore implements WorkQueueEventStore {
    * then hits the primary key and this throws `append_conflict`, as `append` does.
    */
   private appendIfNoNewer(event: WorkQueueEvent, expectedLastSeq: number): WorkQueueAppendIfCurrentResult {
-    const params = [...insertParams(event), expectedLastSeq];
+    const params = [...insertParams(event, this.streamId), this.streamId, expectedLastSeq];
+    const streamParam = `$${params.length - 1}`;
     const after = `$${params.length}`;
     let rows: readonly Record<string, unknown>[];
     try {
       rows = this.client.query(
         `WITH newer AS (
-           SELECT event_seq, payload_json FROM ${this.tableRef} WHERE event_seq > ${after}
+           SELECT event_seq, payload_json FROM ${this.tableRef} WHERE stream_id = ${streamParam} AND event_seq > ${after}
          ), inserted AS (
            INSERT INTO ${this.tableRef} (${INSERT_COLUMNS})
            SELECT ${INSERT_VALUES} WHERE NOT EXISTS (SELECT 1 FROM newer)
@@ -211,7 +241,7 @@ class WorkQueuePostgresEventStore implements WorkQueueEventStore {
       SELECT pg_advisory_xact_lock(hashtext('${this.tableRef.replace(/'/g, "''")}'));
       CREATE SCHEMA IF NOT EXISTS ${schema};
       CREATE TABLE IF NOT EXISTS ${this.tableRef} (
-        event_seq BIGINT PRIMARY KEY,
+        event_seq BIGINT NOT NULL,
         event_type TEXT NOT NULL,
         event_at DOUBLE PRECISION NOT NULL,
         item_id TEXT NOT NULL,
@@ -225,8 +255,12 @@ class WorkQueuePostgresEventStore implements WorkQueueEventStore {
         lease_id TEXT,
         reason TEXT,
         error TEXT,
-        payload_json JSONB NOT NULL
+        payload_json JSONB NOT NULL,
+        stream_id TEXT NOT NULL DEFAULT 'default',
+        PRIMARY KEY (stream_id, event_seq)
       );
+      ALTER TABLE ${this.tableRef} ADD COLUMN IF NOT EXISTS stream_id TEXT NOT NULL DEFAULT 'default';
+      CREATE INDEX IF NOT EXISTS ${this.indexName("stream")} ON ${this.tableRef}(stream_id);
       CREATE INDEX IF NOT EXISTS ${this.indexName("type")} ON ${this.tableRef}(event_type);
       CREATE INDEX IF NOT EXISTS ${this.indexName("at")} ON ${this.tableRef}(event_at);
       CREATE INDEX IF NOT EXISTS ${this.indexName("item")} ON ${this.tableRef}(item_id);
@@ -273,27 +307,30 @@ const INSERT_COLUMNS = [
   "lease_id",
   "reason",
   "error",
-  "payload_json"
+  "payload_json",
+  "stream_id"
 ].join(", ");
-const INSERT_VALUES = "$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb";
+const INSERT_VALUES = "$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16";
 
-function insertParams(event: WorkQueueEvent): unknown[] {
+function insertParams(event: WorkQueueEvent, streamId: string): unknown[] {
+  const item = event.type === "checkpoint" ? event.items[0] : event.item;
   return [
     event.seq,
     event.type,
     event.at,
-    event.itemId,
-    event.item.state,
-    event.item.idempotencyKey,
-    event.item.kind,
-    ownField(event.item, "tenantId") ?? null,
-    ownField(event.item, "processId") ?? null,
-    event.item.priority,
-    event.workerId ?? null,
-    event.leaseId ?? null,
-    event.reason ?? null,
-    event.error ?? null,
-    JSON.stringify(event)
+    event.type === "checkpoint" ? "" : event.itemId,
+    item?.state ?? "checkpoint",
+    item?.idempotencyKey ?? "",
+    item?.kind ?? "",
+    item === undefined ? null : ownField(item, "tenantId") ?? null,
+    item === undefined ? null : ownField(item, "processId") ?? null,
+    item?.priority ?? "low",
+    event.type === "checkpoint" ? null : event.workerId ?? null,
+    event.type === "checkpoint" ? null : event.leaseId ?? null,
+    event.type === "checkpoint" ? null : event.reason ?? null,
+    event.type === "checkpoint" ? null : event.error ?? null,
+    JSON.stringify(event),
+    streamId
   ];
 }
 
