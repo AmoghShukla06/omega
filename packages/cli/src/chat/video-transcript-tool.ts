@@ -1,7 +1,10 @@
 import {
+  assertPublicHttpUrl,
   loadAudioTranscript,
   loadYouTubeTranscript,
   parseYouTubeVideoId,
+  PUBLIC_URL_MAX_REDIRECTS,
+  redirectTargetOf,
   TranscriptLoaderError,
   withBuiltInToolIdentity,
   type JsonObject,
@@ -10,6 +13,7 @@ import {
   type ToolDefinition,
   type ToolExecutionContext,
   type WebPageFetch,
+  type WebPageResponse,
 } from "@omega/core";
 
 const MAX_AUDIO_BYTES = 26_214_400;
@@ -83,16 +87,33 @@ function audioMimeType(url: string, contentType: string | null): string {
   return "audio/wav";
 }
 
+/**
+ * Download a model-chosen audio URL. Every hop (the URL and each redirect, followed by hand) must be a public
+ * address; with the default transport the host's DNS answers are checked too, so a redirect or a name that
+ * points at loopback, a private network or cloud metadata is refused before any request reaches it.
+ */
 async function readAudioResponse(
   fetchImpl: WebPageFetch,
   url: string,
   signal: AbortSignal | undefined,
+  resolveDns: boolean,
 ): Promise<{ bytes: Uint8Array; mimeType: string }> {
-  const response = await fetchImpl(url, {
-    signal: signal ?? AbortSignal.timeout(15_000),
-    redirect: "follow",
-    headers: { accept: "audio/*,video/*,application/octet-stream;q=0.8" },
-  });
+  let currentUrl = url;
+  let response: WebPageResponse;
+  for (let hop = 0; ; hop += 1) {
+    const checked = await assertPublicHttpUrl(currentUrl, { resolveDns });
+    response = await fetchImpl(currentUrl, {
+      signal: signal ?? AbortSignal.timeout(15_000),
+      redirect: "manual" as "follow",
+      headers: { accept: "audio/*,video/*,application/octet-stream;q=0.8" },
+    });
+    const nextUrl = redirectTargetOf(response.status, response.headers, checked);
+    if (nextUrl === undefined) break;
+    await response.body?.cancel().catch(() => undefined);
+    if (hop >= PUBLIC_URL_MAX_REDIRECTS)
+      throw new Error("audio download redirected too many times");
+    currentUrl = nextUrl;
+  }
   if (response.status < 200 || response.status > 299)
     throw new Error(`audio download returned HTTP ${response.status}`);
   const contentLength = response.headers.get("content-length");
@@ -237,7 +258,12 @@ export function createVideoTranscriptTool(
               "video_transcript: audio URLs require a configured speech provider (set OMEGA_SPEECH_BASE_URL).",
           };
         }
-        const audio = await readAudioResponse(fetchImpl, rawUrl, context.signal);
+        const audio = await readAudioResponse(
+          fetchImpl,
+          rawUrl,
+          context.signal,
+          options.fetch === undefined,
+        );
         const documents = await loadAudioTranscript(audio.bytes, {
           speech: options.speech,
           filename: audioFilename(rawUrl),

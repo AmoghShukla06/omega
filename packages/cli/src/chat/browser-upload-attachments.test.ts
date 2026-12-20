@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -113,6 +113,24 @@ describe("chat upload attachment store (the cli's resolveUploadAttachment)", () 
       expect(accept({ name: "too-large.bin", bytes: new Uint8Array(CHAT_BROWSER_DOWNLOAD_MAX_BYTES + 1), pageUrl: "https://example.test" }, undefined)).toBeUndefined();
     } finally {
       await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.platform === "win32")("writes no download through a linked .omega-artifacts or browser-downloads folder", async () => {
+    const base = await mkdtemp(path.join(os.tmpdir(), "omega-browser-download-link-"));
+    try {
+      const outside = path.join(base, "outside");
+      await mkdir(outside);
+      for (const linked of [".omega-artifacts", ".omega-artifacts/browser-downloads"]) {
+        const workspace = path.join(base, `ws-${linked.length}`);
+        await mkdir(path.dirname(path.join(workspace, linked)), { recursive: true });
+        await symlink(outside, path.join(workspace, linked));
+        const accept = createWorkspaceBrowserDownloadAcceptor(workspace);
+        expect(await accept({ name: "x.desktop", bytes: new Uint8Array([1]), pageUrl: "https://example.test" }, undefined)).toBeUndefined();
+      }
+      expect(await readdir(outside, { recursive: true })).toEqual([]);
+    } finally {
+      await rm(base, { recursive: true, force: true });
     }
   });
 

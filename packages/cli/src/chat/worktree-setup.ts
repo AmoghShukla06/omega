@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { constants } from "node:fs";
 import { access, cp, lstat, mkdir, readFile, readdir, symlink } from "node:fs/promises";
 import path from "node:path";
+import { stripProviderCredentialEnv } from "@omega/core";
 import { execGit } from "./git-exec.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
 import { runWorkspaceLifecycleHooks } from "./lifecycle-hooks.js";
@@ -112,7 +113,12 @@ export async function setupCreatedWorktree(
     }
 
     if (config.setup !== undefined) {
-      await runSetupCommand(config.setup, input.worktreeRoot, input.env ?? process.env);
+      // A repo-owned command (and every install script it runs) never sees the host's provider or server credentials.
+      await runSetupCommand(
+        config.setup,
+        input.worktreeRoot,
+        stripProviderCredentialEnv(input.env ?? process.env),
+      );
       setupRan = true;
     }
   } catch (error) {

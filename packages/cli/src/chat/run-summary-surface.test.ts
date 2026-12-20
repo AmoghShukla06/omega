@@ -1,4 +1,5 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -68,6 +69,38 @@ describe("/run-summary", () => {
         writes: false,
         readsSecrets: false,
       });
+    } finally {
+      await rm(workspaceRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps renamed and oddly named paths as single literal words in the suggested /run line", async () => {
+    const workspaceRoot = await mkdtemp(path.join(os.tmpdir(), "omega-run-summary-"));
+    try {
+      const git = (...args: string[]) =>
+        execFileSync("git", ["-c", "user.email=f@example.invalid", "-c", "user.name=F", ...args], {
+          cwd: workspaceRoot,
+          stdio: "pipe",
+        });
+      git("init", "-q");
+      await writeFile(path.join(workspaceRoot, "old.ts"), "one\n");
+      git("add", "old.ts");
+      git("commit", "-qm", "init");
+      git("mv", "old.ts", "new.ts");
+      await writeFile(path.join(workspaceRoot, "a $(x) b.ts"), "two\n");
+      const out = capture();
+      await command(workspaceRoot, out).run("/run-summary --json", undefined as never);
+      const receipt = JSON.parse(out.text()) as {
+        runSummary: {
+          files: { git: { status: string; path: string }[] };
+          actions: { keep: string[] };
+        };
+      };
+      expect(receipt.runSummary.files.git).toEqual([
+        { status: "R ", path: "new.ts" },
+        { status: "??", path: "a $(x) b.ts" },
+      ]);
+      expect(receipt.runSummary.actions.keep).toEqual(["/run git add -- new.ts 'a $(x) b.ts'"]);
     } finally {
       await rm(workspaceRoot, { recursive: true, force: true });
     }

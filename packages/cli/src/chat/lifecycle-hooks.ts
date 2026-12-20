@@ -1537,6 +1537,9 @@ export function createChatLifecycleHooksMiddleware(
   const excluded = options.excludedAgentIds;
   const maxStopVetoes = Math.max(0, Math.trunc(options.maxStopVetoes ?? DEFAULT_MAX_STOP_VETOES));
   let sessionStarted = false;
+  // The runtime sends the request beforeModel returns but keeps its own messages, so hook context is
+  // added again on every model call: SessionStart's for the whole session, UserPromptSubmit's for its run.
+  let sessionStartContext: string | undefined;
 
   return {
     name: "workspace-lifecycle-hooks",
@@ -1619,13 +1622,14 @@ export function createChatLifecycleHooksMiddleware(
           ...(options.onAudit !== undefined ? { onAudit: options.onAudit } : {})
         });
         if (sessionStartResult.blocked) return block("SessionStart", sessionStartResult.blockReason);
-        if (sessionStartResult.context !== undefined) {
-          hookContextMessages.push({ role: "system", content: `Context from SessionStart hook:\n${sessionStartResult.context}` });
-        }
+        sessionStartContext = sessionStartResult.context;
+      }
+      if (sessionStartContext !== undefined) {
+        hookContextMessages.push({ role: "system", content: `Context from SessionStart hook:\n${sessionStartContext}` });
       }
 
       if (!context.state.has(USER_PROMPT_SUBMIT_KEY)) {
-        context.state.set(USER_PROMPT_SUBMIT_KEY, true);
+        context.state.set(USER_PROMPT_SUBMIT_KEY, "");
         const promptMessage = [...request.messages].reverse().find((message) => message.role === "user");
         const prompt = promptMessage?.content;
         const result = await runWorkspaceLifecycleHooks({
@@ -1638,9 +1642,11 @@ export function createChatLifecycleHooksMiddleware(
           ...(options.onAudit !== undefined ? { onAudit: options.onAudit } : {})
         });
         if (result.blocked) return block("UserPromptSubmit", result.blockReason);
-        if (result.context !== undefined) {
-          hookContextMessages.push({ role: "system", content: `Context from UserPromptSubmit hook:\n${result.context}` });
-        }
+        if (result.context !== undefined) context.state.set(USER_PROMPT_SUBMIT_KEY, result.context);
+      }
+      const promptContext = context.state.get(USER_PROMPT_SUBMIT_KEY);
+      if (typeof promptContext === "string" && promptContext.length > 0) {
+        hookContextMessages.push({ role: "system", content: `Context from UserPromptSubmit hook:\n${promptContext}` });
       }
 
       if (hookContextMessages.length > 0) {

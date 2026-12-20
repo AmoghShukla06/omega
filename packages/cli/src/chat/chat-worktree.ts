@@ -73,7 +73,9 @@ export function chatWorktreeArg(args: readonly string[]): { readonly present: bo
  */
 export async function resolveGitStartPoint(repo: string, requestedRef: string): Promise<GitStartPoint> {
   const ref = requestedRef.trim();
-  if (ref.length === 0 || ref.startsWith("-") || ref.includes("\0") || /\s/u.test(ref)) {
+  // A ref is never a refspec: `:` names a destination and a leading `+` forces it, so either one could
+  // overwrite a local branch through the fetch below.
+  if (ref.length === 0 || ref.startsWith("-") || ref.startsWith("+") || ref.includes(":") || ref.includes("\0") || /\s/u.test(ref)) {
     return { ok: false, reason: `invalid base ref ${JSON.stringify(requestedRef)}` };
   }
   const direct = await git(repo, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
@@ -82,6 +84,10 @@ export async function resolveGitStartPoint(repo: string, requestedRef: string): 
   const remote = await remoteForRef(repo, ref);
   if (remote === undefined) {
     return { ok: false, reason: `base ref ${JSON.stringify(ref)} was not found locally and no git remote is configured` };
+  }
+  // Fetch only a plain ref name (no ranges, globs or `@{}`), with no destination: it lands in FETCH_HEAD.
+  if ((await git(repo, ["check-ref-format", "--allow-onelevel", remote.branch])) === undefined) {
+    return { ok: false, reason: `invalid base ref ${JSON.stringify(requestedRef)}` };
   }
   try {
     await execGit(["-C", repo, "fetch", "--no-tags", remote.name, "--", remote.branch], {

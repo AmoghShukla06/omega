@@ -3965,6 +3965,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let sessionInputTokens = 0;
   let sessionOutputTokens = 0;
   let turnModelCallCount = 0;
+  // The prompt a `/retry --replace` turn re-asks: the command removed the answer and kept the prompt
+  // row, so that turn must not add the row again (the model would get the prompt twice).
+  let replacingTurnPrompt: string | undefined;
   // W1-01 — the context ledger (pure; ./context-ledger.ts): per-segment chars/4 estimates
   // reconciled to provider-reported usage, feeding contextUsed/contextMax (the HUD pressure bar)
   // + the live background-lane count on every status frame, and owning the one-shot 80%/95%
@@ -8046,6 +8049,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             if (scope !== undefined) { scope.pendingTurnInput = next; }
           },
         });
+        Object.defineProperty(composition.context, "replaceLatestTurn", {
+          configurable: true,
+          enumerable: true,
+          get: () => commandScopes.current()?.replaceLatestTurn,
+          set: (next: boolean | undefined) => {
+            const scope = commandScopes.current();
+            if (scope !== undefined) { scope.replaceLatestTurn = next; }
+          },
+        });
         dispatchSlashImpl = async (line: string, autoCompactionSignal?: AbortSignal) => {
           const slashToken = line.trim().startsWith("/") ? line.trim().split(/\s+/u)[0]!.toLowerCase() : undefined;
           if (slashToken !== undefined) {
@@ -8081,6 +8093,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             });
           }
           const pendingTurnInput = composition.context.pendingTurnInput;
+          if (pendingTurnInput !== undefined && composition.context.replaceLatestTurn === true) {
+            replacingTurnPrompt = pendingTurnInput;
+          }
           // A backend command may have changed the model/provider (e.g. `/model`, which rebinds via switchModel →
           // setModel/setActiveProviderId) — re-emit status so the bottom HUD reflects the new model immediately.
           // W1-01: a backend command may also have changed context pressure (`/compact`, `/pin`) —
@@ -9205,7 +9220,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       turnRecalledMemoryChars = 0;
       turnLoadedSkillChars = 0;
       turnModelCallCount = 0;
-      appendHistory(withChatTurnAuthor(isRuntimeSteeringText(persistedTurnText) ? { role: "user", content: persistedTurnText, metadata: { omegaSyntheticTurn: "steering" } } : { role: "user", content: persistedTurnText }, userId));
+      // `/retry --replace` left this very prompt as the last row: reuse it. It still leaves the
+      // model's prior context below (history.slice(0, -1)), so the prompt is sent once.
+      const reusesPromptRow = replacingTurnPrompt === text
+        && history.at(-1)?.role === "user" && history.at(-1)?.content === persistedTurnText;
+      if (replacingTurnPrompt === text) replacingTurnPrompt = undefined;
+      if (!reusesPromptRow) {
+        appendHistory(withChatTurnAuthor(isRuntimeSteeringText(persistedTurnText) ? { role: "user", content: persistedTurnText, metadata: { omegaSyntheticTurn: "steering" } } : { role: "user", content: persistedTurnText }, userId));
+      }
       h.onStatus({
         busy: true,
         // Plain-verb working label — never route/classifier narration ("organism candidate",

@@ -45,7 +45,9 @@ describe("/pr slash command", () => {
     const calls: string[][] = [];
     const fixture = surface({
       confirm: async (request) => {
-        expect(request.command).toContain("gh pr create --draft");
+        expect(request.command).toBe(
+          "git push --set-upstream origin feature/pr && gh pr create --draft --fill",
+        );
         return true;
       },
       runGit: async (args) => {
@@ -68,7 +70,9 @@ describe("/pr slash command", () => {
 
     expect(calls).toEqual([
       ["branch", "--show-current"],
-      ["push", "--set-upstream", "origin", "HEAD"],
+      ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"],
+      ["repo", "view", "--json", "defaultBranchRef"],
+      ["push", "--set-upstream", "origin", "feature/pr"],
       ["pr", "create", "--draft", "--fill"],
       ["pr", "view", "--json", "number,url,title,baseRefName"],
     ]);
@@ -97,7 +101,10 @@ describe("/pr slash command", () => {
 
     await fixture.command.run("/pr", undefined);
 
-    expect(calls).toEqual([["branch", "--show-current"]]);
+    expect(calls).toEqual([
+      ["branch", "--show-current"],
+      ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"],
+    ]);
     expect(receipt(fixture.output)).toEqual(
       expect.objectContaining({ status: "denied", approval: "denied" }),
     );
@@ -113,6 +120,58 @@ describe("/pr slash command", () => {
         status: "failed",
         error: expect.stringContaining("default branch"),
       }),
+    );
+  });
+
+  it("refuses to push a default branch that is not called main", async () => {
+    const calls: string[][] = [];
+    let asked = false;
+    const fixture = surface({
+      confirm: async () => {
+        asked = true;
+        return true;
+      },
+      runGit: async (args) => {
+        calls.push([...args]);
+        if (args[0] === "branch") return "dev\n";
+        if (args[0] === "symbolic-ref") return "origin/dev\n";
+        return "";
+      },
+    });
+
+    await fixture.command.run("/pr --json", undefined);
+
+    expect(asked).toBe(false);
+    expect(calls.some((args) => args[0] === "push")).toBe(false);
+    expect(receipt(fixture.output)).toEqual(
+      expect.objectContaining({
+        status: "failed",
+        branch: "dev",
+        error: expect.stringContaining("default branch"),
+      }),
+    );
+  });
+
+  it("asks GitHub for the default branch when origin/HEAD is not set", async () => {
+    const fixture = surface({
+      runGit: async (args) => {
+        if (args[0] === "symbolic-ref") throw new Error("not a symbolic ref");
+        return args[0] === "branch" ? "trunk\n" : "";
+      },
+      runGh: async (args) =>
+        args[0] === "repo"
+          ? {
+              ok: true,
+              stdout: JSON.stringify({ defaultBranchRef: { name: "trunk" } }),
+              stderr: "",
+            }
+          : { ok: true, stdout: "", stderr: "" },
+    });
+
+    await fixture.command.run("/pr --json", undefined);
+
+    expect(receipt(fixture.output)).toEqual(
+      expect.objectContaining({ status: "failed", branch: "trunk" }),
     );
   });
 });

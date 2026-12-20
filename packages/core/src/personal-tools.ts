@@ -786,20 +786,47 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         let parsed: MemoryConnectorParse;
         let ocrModel: ModelProvider | undefined;
         let ocrUsage: JsonValue | undefined;
+        const ocr = async (model: ModelProvider): Promise<{ readonly parsed: MemoryConnectorParse; readonly usage: JsonValue | undefined }> => {
+          const docs = await visionOcrParser({ model }).parse({
+            bytes,
+            mimeType: "application/pdf",
+            filename: path.basename(filePath),
+            source: filePath
+          }, context.signal === undefined ? undefined : { signal: context.signal });
+          return {
+            parsed: visionOcrParse(docs),
+            usage: docs.find((doc) => doc.metadata.usage !== undefined)?.metadata.usage as JsonValue | undefined
+          };
+        };
         try {
           parsed = localPdfConnector.parse(source);
-          const needsOcr = parsed.segments.length === 0 || parsed.dropped.some((drop) => pdfPageOrdinalFromDrop(drop.sample) !== undefined);
-          if (needsOcr) {
+          const imagePages = new Set(parsed.dropped.flatMap((drop) => {
+            const page = pdfPageOrdinalFromDrop(drop.sample);
+            return page === undefined ? [] : [page];
+          }));
+          if (parsed.segments.length === 0) {
             if (pdfVisionModel === undefined) return scannedPdfOcrUnavailable(filePath);
-            const docs = await visionOcrParser({ model: pdfVisionModel }).parse({
-              bytes,
-              mimeType: "application/pdf",
-              filename: path.basename(filePath),
-              source: filePath
-            }, context.signal === undefined ? undefined : { signal: context.signal });
-            parsed = visionOcrParse(docs);
+            ({ parsed, usage: ocrUsage } = await ocr(pdfVisionModel));
             ocrModel = pdfVisionModel;
-            ocrUsage = docs.find((doc) => doc.metadata.usage !== undefined)?.metadata.usage as JsonValue | undefined;
+          } else if (imagePages.size > 0) {
+            // A mixed PDF keeps its text-layer pages whatever happens: OCR only fills the image-only
+            // pages, and when it cannot (no vision model, unsupported, too large, failed) those pages
+            // say they need OCR instead of the whole document failing.
+            let unavailable = "configure pdfVisionModel with a vision-capable model that accepts PDF files";
+            if (pdfVisionModel !== undefined) {
+              try {
+                const read = await ocr(pdfVisionModel);
+                parsed = fillPdfPagesFromOcr(parsed, read.parsed, imagePages);
+                ocrModel = pdfVisionModel;
+                ocrUsage = read.usage;
+              } catch (error) {
+                if (context.signal?.aborted === true) throw error;
+                unavailable = error instanceof DocumentParseError && error.code === "model_unsupported"
+                  ? "the active model cannot accept PDF files for OCR"
+                  : `OCR failed: ${error instanceof Error ? error.message : String(error)}`;
+              }
+            }
+            parsed = markPdfPagesNeedOcr(parsed, unavailable);
           }
         } catch (error) {
           const errorCode = error instanceof MemoryIngestError
@@ -810,15 +837,8 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           const errorMessage = error instanceof Error ? error.message : "";
           if (errorCode === "MEMING_EMPTY_SOURCE" || /no extractable text on any of them/iu.test(errorMessage)) {
             if (pdfVisionModel === undefined) return scannedPdfOcrUnavailable(filePath);
-            const docs = await visionOcrParser({ model: pdfVisionModel }).parse({
-              bytes,
-              mimeType: "application/pdf",
-              filename: path.basename(filePath),
-              source: filePath
-            }, context.signal === undefined ? undefined : { signal: context.signal });
-            parsed = visionOcrParse(docs);
+            ({ parsed, usage: ocrUsage } = await ocr(pdfVisionModel));
             ocrModel = pdfVisionModel;
-            ocrUsage = docs.find((doc) => doc.metadata.usage !== undefined)?.metadata.usage as JsonValue | undefined;
           } else if (error instanceof DocumentParseError && error.code === "model_unsupported") {
             return scannedPdfOcrUnavailable(filePath, "The active model cannot accept PDF files for OCR.");
           } else {
@@ -1612,6 +1632,27 @@ function scannedPdfOcrUnavailable(path: string, detail = "Configure pdfVisionMod
 }
 
 type VisionOcrDocument = { readonly pageContent: string; readonly metadata: Record<string, unknown> };
+
+/** The text-layer parse with OCR text added for its image-only pages only; text-layer pages are never replaced. */
+function fillPdfPagesFromOcr(text: MemoryConnectorParse, ocr: MemoryConnectorParse, imagePages: ReadonlySet<number>): MemoryConnectorParse {
+  const filled = ocr.segments.filter((segment) => segment.unit.type === "page" && imagePages.has(segment.unit.ordinal));
+  const filledPages = new Set(filled.map((segment) => segment.unit.ordinal));
+  return {
+    ...text,
+    segments: [...text.segments, ...filled],
+    dropped: text.dropped.filter((drop) => !filledPages.has(pdfPageOrdinalFromDrop(drop.sample) ?? 0))
+  };
+}
+
+/** Image-only pages still missing text say why and how to read them. */
+function markPdfPagesNeedOcr(parsed: MemoryConnectorParse, unavailable: string): MemoryConnectorParse {
+  return {
+    ...parsed,
+    dropped: parsed.dropped.map((drop) => pdfPageOrdinalFromDrop(drop.sample) === undefined
+      ? drop
+      : { ...drop, reason: `image-only page needs OCR: ${unavailable}` })
+  };
+}
 
 function visionOcrParse(docs: readonly VisionOcrDocument[]): MemoryConnectorParse {
   const segments = docs.flatMap((doc) => {

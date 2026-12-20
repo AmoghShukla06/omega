@@ -48,6 +48,37 @@ function project(): { readonly source: string; readonly worktree: string } {
 }
 
 describe("worktree setup", () => {
+  it("runs the setup command without the host's provider credentials", async () => {
+    const { source, worktree } = project();
+    const marker = path.join(worktree, "env-marker");
+    mkdirOmega(source);
+    writeFileSync(
+      path.join(source, ".omega", "worktree.json"),
+      JSON.stringify({
+        setup: [
+          process.execPath,
+          "-e",
+          `require('fs').writeFileSync(${JSON.stringify(marker)}, JSON.stringify({ key: process.env.OPENAI_API_KEY ?? null, path: process.env.PATH ?? null }))`,
+        ],
+      }),
+    );
+
+    const result = await setupCreatedWorktree({
+      sourceRoot: source,
+      worktreeRoot: worktree,
+      branch: "test-worktree",
+      created: true,
+      trusted: true,
+      env: { ...process.env, OPENAI_API_KEY: "sk-sentinel-should-not-leak" },
+    });
+
+    expect(result).toMatchObject({ ok: true, setupRan: true });
+    expect(JSON.parse(readFileSync(marker, "utf8"))).toEqual({
+      key: null,
+      path: process.env.PATH ?? null,
+    });
+  });
+
   it("copies and links configured project files and runs the setup command", async () => {
     const { source, worktree } = project();
     const marker = path.join(worktree, "setup-marker");

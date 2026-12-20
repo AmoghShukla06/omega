@@ -149,17 +149,24 @@ describe("context ledger — provider reconciliation", () => {
     expect(ledger.snapshot().used).toBe(4_000); // ratio 2 persists
   });
 
-  it("anchors a multi-call turn to the latest call's prompt, not summed usage", () => {
+  it("anchors a multi-call turn to its first call's prompt, not summed usage or tool-heavy later calls", () => {
     const ledger = createContextLedger();
     ledger.setModel("echo");
-    ledger.setCharCounts({ system: 0, pins: 0, history: 4_000, toolSchemas: 0 });
-    ledger.reportTurnPromptTokens(1_500);
-    ledger.reportTurnPromptTokens(2_000); // the last call saw the largest request
-    ledger.reconcile(9_000, 3); // aggregate usage is not a context size
+    ledger.setCharCounts({ system: 0, pins: 0, history: 4_000, toolSchemas: 0 }); // ~1000 raw
+    ledger.reportTurnPromptTokens(1_500); // the first call sent exactly the measured segments
+    ledger.reportTurnPromptTokens(16_000); // a later call also carried 15k tokens of file reads
+    expect(ledger.snapshot().used).toBe(16_000); // in flight, the latest report is the floor
+    ledger.reconcile(30_000, 3); // aggregate usage is not a context size
     expect(ledger.snapshot().estimated).toBe(false);
-    expect(ledger.snapshot().used).toBe(2_000);
+    expect(ledger.snapshot().used).toBe(1_500); // ratio 1.5; the floor is back to the first call
     ledger.setCharCounts({ system: 0, pins: 0, history: 8_000, toolSchemas: 0 });
-    expect(ledger.snapshot().used).toBe(4_000); // the 2x ratio persists
+    expect(ledger.snapshot().used).toBe(3_000);
+
+    // The next turn anchors afresh to its own first call.
+    ledger.reportTurnPromptTokens(2_000);
+    ledger.reportTurnPromptTokens(40_000);
+    ledger.reconcile(50_000, 2);
+    expect(ledger.snapshot().used).toBe(2_000);
   });
 
   it("does not anchor a multi-call turn without a per-call prompt report", () => {

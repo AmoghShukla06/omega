@@ -35,6 +35,15 @@ describe("browser profile and attachment config", () => {
     expect(merged.config.browser).toEqual({ deniedOrigins: ["https://ads.test"] });
     expect(merged.diagnostics.some((diagnostic) => diagnostic.path === "browser.profile/cdpEndpoint")).toBe(true);
   });
+
+  it("lets a project config turn ignored-path protection on but never off", () => {
+    const kept = mergeChatConfigs({ sandbox: { protectIgnoredPaths: true } }, { sandbox: { protectIgnoredPaths: false } });
+    expect(kept.config.sandbox).toEqual({ protectIgnoredPaths: true });
+    expect(kept.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "safety-floor", path: "sandbox.protectIgnoredPaths" })
+    ]));
+    expect(mergeChatConfigs({}, { sandbox: { protectIgnoredPaths: true } }).config.sandbox).toEqual({ protectIgnoredPaths: true });
+  });
 });
 
 describe("chat config setup policy fields", () => {

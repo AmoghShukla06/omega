@@ -91,6 +91,8 @@ export function attachmentHistoryText(cleanedText: string, count: number): strin
 /**
  * Extension → modality/MIME map. Detection and loading share this table so an attachment can never
  * be recognized by the composer and then rejected merely because the loader guessed a different type.
+ * Only media and PDF are binary attachments: an `@notes.md` or `@package.json` mention stays text for
+ * the sandboxed file-mention reader, which every provider can take.
  */
 const ATTACHMENT_BY_EXT: Readonly<Record<string, { readonly modality: BinaryPart["type"]; readonly mimeType: string }>> = {
   ".png": { modality: "image", mimeType: "image/png" },
@@ -109,23 +111,7 @@ const ATTACHMENT_BY_EXT: Readonly<Record<string, { readonly modality: BinaryPart
   ".webm": { modality: "video", mimeType: "video/webm" },
   ".mkv": { modality: "video", mimeType: "video/x-matroska" },
   ".avi": { modality: "video", mimeType: "video/x-msvideo" },
-  ".pdf": { modality: "file", mimeType: "application/pdf" },
-  ".txt": { modality: "file", mimeType: "text/plain" },
-  ".md": { modality: "file", mimeType: "text/markdown" },
-  ".csv": { modality: "file", mimeType: "text/csv" },
-  ".json": { modality: "file", mimeType: "application/json" },
-  ".xml": { modality: "file", mimeType: "application/xml" },
-  ".html": { modality: "file", mimeType: "text/html" },
-  ".htm": { modality: "file", mimeType: "text/html" },
-  ".yaml": { modality: "file", mimeType: "text/yaml" },
-  ".yml": { modality: "file", mimeType: "text/yaml" },
-  ".doc": { modality: "file", mimeType: "application/msword" },
-  ".docx": { modality: "file", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
-  ".xls": { modality: "file", mimeType: "application/vnd.ms-excel" },
-  ".xlsx": { modality: "file", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
-  ".ppt": { modality: "file", mimeType: "application/vnd.ms-powerpoint" },
-  ".pptx": { modality: "file", mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
-  ".zip": { modality: "file", mimeType: "application/zip" }
+  ".pdf": { modality: "file", mimeType: "application/pdf" }
 };
 
 const MIME_BY_EXT: Readonly<Record<string, SupportedImageMime>> = {
@@ -204,7 +190,9 @@ function detectRefs(
     const raw = m[0];
     const trimmed = trimTrailingPunct(raw);
     const start = m.index;
-    if (!isConsumed(start, start + raw.length) && trimmed.length > 0) add("url", trimmed, start, start + trimmed.length);
+    // Only image URLs become attachments; any other link (a page, a README, an mp3) stays in the prose
+    // for web_fetch or video_transcript, since providers cannot take a non-image file by URL.
+    if (!isConsumed(start, start + raw.length) && trimmed.length > 0 && looksLikeImagePath(trimmed)) add("url", trimmed, start, start + trimmed.length);
   }
 
   for (const m of text.matchAll(MENTION_RE)) {

@@ -77,6 +77,25 @@ describe("formatRecentEditDiffs — themed /diff layout (Phase 7 scale-out)", ()
     expect(receipt).toMatchObject({ path: "src/new.ts", count: 1, diff: [{ path: "src/new.ts" }] });
   });
 
+  it("keeps every edit when one file changed more than once", () => {
+    const repeated = [
+      { path: "src/app.ts", before: "one\ntwo\n", after: "ONE\ntwo\n" },
+      { path: "src/app.ts", before: "ONE\ntwo\n", after: "ONE\nTWO\n" }
+    ];
+    const receipt = JSON.parse(formatRecentEditDiffs(repeated, true, false, undefined, "src/app.ts").trim()) as {
+      count: number;
+      diff: Array<{ path: string; removed: string[]; added: string[]; isNew: boolean }>;
+    };
+    expect(receipt.count).toBe(1);
+    expect(receipt.diff[0]).toMatchObject({ path: "src/app.ts", removed: ["one", "two"], added: ["ONE", "TWO"], isNew: false });
+
+    const human = formatRecentEditDiffs(repeated, false, false, undefined, "src/app.ts");
+    expect(human).toContain("ONE");
+    expect(human).toContain("TWO");
+    expect(human).toContain("one");
+    expect(human).toContain("two");
+  });
+
   it("the no-edits branch is also themed and shear-free", () => {
     const plain = formatRecentEditDiffs([], false, false);
     const colored = formatRecentEditDiffs([], false, true);

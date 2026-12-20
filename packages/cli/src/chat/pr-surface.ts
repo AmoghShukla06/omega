@@ -5,7 +5,6 @@ import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import { writeOut } from "./utils.js";
 
 const PR_PROTOCOL = "omega-chat-pr/v0";
-const PR_COMMAND = "git push --set-upstream origin HEAD && gh pr create --draft --fill";
 
 type PrStatus = "opened" | "existing" | "denied" | "failed";
 
@@ -77,18 +76,43 @@ export function createPrSlashCommand<Ctx>(input: PrSlashCommandInput): ChatSlash
   };
 }
 
+function runGit(input: PrSlashCommandInput, args: readonly string[]): Promise<string> {
+  return input.runGit === undefined
+    ? execGit([...args], { cwd: input.workspaceRoot, timeoutMs: 10_000 })
+    : input.runGit(args);
+}
+
+/** The remote's default branch (`dev`, `trunk`, ...): origin/HEAD, else GitHub's answer, else unknown. */
+async function resolveDefaultBranch(input: PrSlashCommandInput): Promise<string | undefined> {
+  try {
+    const head = (
+      await runGit(input, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"])
+    ).trim();
+    if (head.startsWith("origin/") && head.length > "origin/".length)
+      return head.slice("origin/".length);
+  } catch {
+    // origin/HEAD is not set (a repo that was never cloned); ask GitHub instead.
+  }
+  const viewed = await runGhCommand(["repo", "view", "--json", "defaultBranchRef"], input);
+  if (!viewed.ok) return undefined;
+  try {
+    const name = (JSON.parse(viewed.stdout) as { defaultBranchRef?: { name?: unknown } })
+      .defaultBranchRef?.name;
+    return typeof name === "string" && name.length > 0 ? name : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function openPullRequest(input: PrSlashCommandInput): Promise<ChatPrReceipt> {
   let branch: string;
   try {
-    branch = (
-      await (input.runGit === undefined
-        ? execGit(["branch", "--show-current"], { cwd: input.workspaceRoot, timeoutMs: 10_000 })
-        : input.runGit(["branch", "--show-current"]))
-    ).trim();
+    branch = (await runGit(input, ["branch", "--show-current"])).trim();
   } catch (error) {
     return failedReceipt(errorMessage(error), "not-requested");
   }
-  if (branch.length === 0 || branch === "main" || branch === "master") {
+  const defaultBranch = branch.length === 0 ? undefined : await resolveDefaultBranch(input);
+  if (branch.length === 0 || branch === defaultBranch || branch === "main" || branch === "master") {
     return failedReceipt(
       "/pr needs a named feature branch; refusing to push the default branch",
       "not-requested",
@@ -98,7 +122,7 @@ async function openPullRequest(input: PrSlashCommandInput): Promise<ChatPrReceip
 
   const signal = input.getSignal?.();
   const approved = await input.confirm({
-    command: PR_COMMAND,
+    command: `git push --set-upstream origin ${branch} && gh pr create --draft --fill`,
     risk: "high",
     factor: "open_pull_request",
     ...(signal !== undefined ? { signal } : {}),
@@ -116,12 +140,12 @@ async function openPullRequest(input: PrSlashCommandInput): Promise<ChatPrReceip
 
   try {
     if (input.runGit === undefined) {
-      await execGit(["push", "--set-upstream", "origin", "HEAD"], {
+      await execGit(["push", "--set-upstream", "origin", branch], {
         cwd: input.workspaceRoot,
         timeoutMs: 120_000,
       });
     } else {
-      await input.runGit(["push", "--set-upstream", "origin", "HEAD"]);
+      await input.runGit(["push", "--set-upstream", "origin", branch]);
     }
   } catch (error) {
     return failedReceipt(errorMessage(error), "approved", branch);

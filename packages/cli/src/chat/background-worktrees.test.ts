@@ -154,6 +154,22 @@ describe("background worktrees — leak-proof lifecycle", () => {
     expect(contents).toContain("+new");
   });
 
+  it("saves a recovery patch that still applies when the last hunk ends in a blank context line", async () => {
+    writeFileSync(path.join(repo, "notes.txt"), "one\ntwo\n\n");
+    git(repo, ["add", "notes.txt"]);
+    git(repo, ["commit", "-qm", "notes"]);
+    const prepared = await prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "s1", taskId: "blank-tail" });
+    expect(prepared.ok).toBe(true);
+    if (!prepared.ok) return;
+    writeFileSync(path.join(prepared.worktree.path, "notes.txt"), "ONE\ntwo\n\n");
+    writeFileSync(path.join(prepared.worktree.path, "added.txt"), "added\n\n");
+
+    const patch = await exportBackgroundWorktreePatch({ workspaceRoot: repo, taskId: "bg-blank-tail", worktree: prepared.worktree });
+    expect(patch).toMatchObject({ files: 2 });
+    if (patch === undefined) return;
+    expect(() => git(repo, ["apply", "--check", patch.path])).not.toThrow();
+  });
+
   it("lists a lane's new files even when git is set to hide untracked files (status.showUntrackedFiles=no)", async () => {
     // With that setting a plain `git status --short` prints nothing for a lane that only made new files,
     // so its checkout read as clean and was released with the files in it, a dependent lane started from

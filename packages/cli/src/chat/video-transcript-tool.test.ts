@@ -78,4 +78,70 @@ describe("video_transcript", () => {
     );
     expect(speech.transcribe).toHaveBeenCalledOnce();
   });
+
+  it("refuses an audio download that redirects to a private or metadata address", async () => {
+    for (const target of [
+      "http://127.0.0.1:8080/admin",
+      "http://169.254.169.254/latest/meta-data/",
+    ]) {
+      const requested: string[] = [];
+      const fetch = vi.fn(async (url: string) => {
+        requested.push(url);
+        return new Response(null, { status: 302, headers: { location: target } });
+      });
+      const speech = {
+        id: "fixture-speech",
+        supports: ["audio", "text"] as const,
+        transcribe: vi.fn(async () => ({ text: "spoken words" })),
+        synthesize: vi.fn(async () => ({
+          audio: new Uint8Array(),
+          format: "wav",
+          contentType: "audio/wav",
+        })),
+      };
+      const tool = createVideoTranscriptTool({
+        fetch: fetch as unknown as typeof globalThis.fetch,
+        speech,
+      });
+      const result = (await tool.execute(
+        { url: "https://media.example.test/ep1.mp3" },
+        {} as never,
+      )) as Record<string, unknown>;
+      expect(result).toMatchObject({ ok: false });
+      expect(requested).toEqual(["https://media.example.test/ep1.mp3"]);
+      expect(speech.transcribe).not.toHaveBeenCalled();
+    }
+  });
+
+  it("follows a public redirect by hand to the audio file", async () => {
+    const fetch = vi.fn(async (url: string, init?: { redirect?: string }) => {
+      expect(init?.redirect).toBe("manual");
+      return url.endsWith("/short")
+        ? new Response(null, {
+            status: 302,
+            headers: { location: "https://cdn.example.test/ep1.mp3" },
+          })
+        : response("audio bytes", "audio/mpeg");
+    });
+    const speech = {
+      id: "fixture-speech",
+      supports: ["audio", "text"] as const,
+      transcribe: vi.fn(async () => ({ text: "spoken words" })),
+      synthesize: vi.fn(async () => ({
+        audio: new Uint8Array(),
+        format: "wav",
+        contentType: "audio/wav",
+      })),
+    };
+    const tool = createVideoTranscriptTool({
+      fetch: fetch as unknown as typeof globalThis.fetch,
+      speech,
+    });
+    const result = (await tool.execute(
+      { url: "https://media.example.test/short" },
+      {} as never,
+    )) as Record<string, unknown>;
+    expect(result).toMatchObject({ ok: true, media: "audio" });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
 });

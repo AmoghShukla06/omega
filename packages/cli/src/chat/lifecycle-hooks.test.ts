@@ -170,6 +170,36 @@ describe("lifecycle-hooks schema validation and matchers", () => {
     const edited = await middleware.beforeModel!(request, { agent: { id: "chat" } as never, state: new Map(), turn: 0 } as never) as { messages: Array<{ content: unknown }> };
     expect(edited.messages.map((message) => message.content)).toEqual(["ship it", "Context from SessionStart hook:\nsession context", "Context from UserPromptSubmit hook:\nprompt context"]);
   });
+
+  it("keeps hook context on every model call: the session's for the session, the prompt's for its run", async () => {
+    const workspace = makeTempDir("omega-hooks-prompt-repeat-");
+    const counter = path.join(workspace, "runs.txt");
+    const countAndSay = (text: string) =>
+      [process.execPath, "-e", `require("node:fs").appendFileSync(${JSON.stringify(counter)}, ${JSON.stringify(`${text}\n`)}); process.stdout.write(JSON.stringify({ context: ${JSON.stringify(text)} }))`];
+    writeHooksConfig(workspace, {
+      hooks: {
+        SessionStart: [{ command: countAndSay("session context") }],
+        UserPromptSubmit: [{ command: countAndSay("prompt context") }]
+      }
+    });
+    const middleware = createChatLifecycleHooksMiddleware({ workspaceRoot: workspace, trusted: true });
+    const request = {
+      agent: { id: "chat", name: "chat", instructions: "", model: "test" },
+      messages: [{ role: "user", content: "ship it" }],
+      tools: [],
+      modalities: ["text"]
+    } as never;
+    const contents = async (state: Map<string, unknown>, turn: number) =>
+      ((await middleware.beforeModel!(request, { agent: { id: "chat" } as never, state, turn } as never)) as { messages: Array<{ content: unknown }> }).messages.map((message) => message.content);
+    const firstRun = new Map<string, unknown>();
+    const both = ["ship it", "Context from SessionStart hook:\nsession context", "Context from UserPromptSubmit hook:\nprompt context"];
+    expect(await contents(firstRun, 0)).toEqual(both);
+    // The same run's next call (after a tool call) and a later run both still carry the context.
+    expect(await contents(firstRun, 1)).toEqual(both);
+    expect(await contents(new Map(), 0)).toEqual(both);
+    // The hooks themselves ran once per session and once per run.
+    expect(readFileSync(counter, "utf8").split("\n").filter(Boolean)).toEqual(["session context", "prompt context", "prompt context"]);
+  });
 });
 
 describe("lifecycle-hooks security gates", () => {

@@ -125,6 +125,7 @@ export * from "./benchmark-learning-bridge.js";
 export * from "./tool-dispatch.js";
 export * from "./tool-contract.js";
 export * from "./web-research.js";
+export { assertPublicHttpUrl, redirectTargetOf, PUBLIC_URL_MAX_REDIRECTS } from "./public-url-guard.js";
 export * from "./research-grounding.js";
 export * from "./tool-repetition.js";
 export * from "./computed-result-fidelity.js";

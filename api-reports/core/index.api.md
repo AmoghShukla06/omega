@@ -12172,6 +12172,14 @@ export function assertOmegaRuntimeAdapterManifestEnums(input: {
 export function assertOmegaSchemaMigrationReady(plan: OmegaSchemaMigrationPlan, evidence?: OmegaSchemaMigrationEvidence): void;
 
 // @public
+export function assertPublicHttpUrl(rawUrl: string, options: {
+    readonly resolveDns: boolean;
+    readonly resolver?: (hostname: string) => Promise<readonly {
+        readonly address: string;
+    }[]>;
+}): Promise<URL>;
+
+// @public
 export function assertReadOnlyTrajectQuery(sql: string): void;
 
 // @public
@@ -15442,7 +15450,7 @@ export interface CapabilityHandlerTenant {
 }
 
 // @public
-export function capabilityHandlerToFetch(handler: (req: CapabilityHttpRequest) => Promise<CapabilityHttpResponse>, baseUrl?: string): FetchLike;
+export function capabilityHandlerToFetch(handler: (req: CapabilityHttpRequest) => Promise<CapabilityHttpResponse>, baseUrl?: string): FetchLike_2;
 
 // @public (undocumented)
 export interface CapabilityHttpRequest {
@@ -21209,6 +21217,7 @@ export interface CorePersonalToolOptions {
     // (undocumented)
     readonly maxStderrChars?: number;
     readonly maxStdoutChars?: number;
+    readonly pdfVisionModel?: ModelProvider;
     // (undocumented)
     readonly permissionController?: PermissionController;
     // (undocumented)
@@ -21973,7 +21982,7 @@ export function createBoxTools(options: BoxToolsOptions): ToolDefinition[];
 // @public
 export function createBraveSearchPort(options: {
     readonly apiKey: string;
-    readonly fetchImpl?: FetchLike_2;
+    readonly fetchImpl?: FetchLike;
     readonly timeoutMs?: number;
     readonly endpoint?: string;
 }): WebSearchPort;
@@ -22259,6 +22268,16 @@ export function createDefaultBidder(model: ModelProvider | undefined, roster: Mo
 export function createDefaultDenyPreActionAuthorizer(options?: DefaultDenyPreActionAuthorizerOptions): OmegaPreActionAuthorizer;
 
 // @public
+export function createDefaultWebFetchPort(options: {
+    readonly env: Record<string, string | undefined>;
+    readonly preferred?: string;
+    readonly fetchImpl?: WebFetchProviderFetch;
+    readonly browserOpen?: WebFetchProviderBrowserOpen;
+    readonly allowCidrs?: readonly string[];
+    readonly userAgent?: string;
+}): ResolvedWebFetchProvider;
+
+// @public
 export function createDefaultWebSearchTool(options: {
     readonly env: Record<string, string | undefined>;
     readonly preferred?: string;
@@ -22506,7 +22525,7 @@ export function createEvolutionaryModelPool(modelIds: readonly string[], options
 // @public
 export function createExaSearchPort(options: {
     readonly apiKey: string;
-    readonly fetchImpl?: FetchLike_2;
+    readonly fetchImpl?: FetchLike;
     readonly timeoutMs?: number;
     readonly endpoint?: string;
 }): WebSearchPort;
@@ -22551,7 +22570,7 @@ export function createFirecrawlClient(options: FirecrawlClientOptions): Firecraw
 // @public
 export function createFirecrawlSearchPort(options: {
     readonly apiKey: string;
-    readonly fetchImpl?: FetchLike_2;
+    readonly fetchImpl?: FetchLike;
     readonly timeoutMs?: number;
     readonly endpoint?: string;
 }): WebSearchPort;
@@ -22697,13 +22716,16 @@ export function createHttpOmegaSecretProvider(options: OmegaHttpSecretProviderOp
 
 // @public
 export function createHttpWebFetchPort(options?: {
-    readonly fetchImpl?: FetchLike_2;
+    readonly fetchImpl?: FetchLike;
     readonly timeoutMs?: number;
     readonly userAgent?: string;
     readonly maxRedirects?: number;
+    readonly env?: NodeJS.ProcessEnv;
+    readonly allowCidrs?: readonly string[];
     readonly allowPrivateNetworkForTesting?: boolean;
     readonly dnsLookupImpl?: WebFetchDnsLookup;
     readonly nativeRequestImpl?: NativeWebFetchRequest;
+    readonly browserOpen?: WebFetchBrowserOpen;
 }): WebFetchPort;
 
 // @public
@@ -25142,7 +25164,7 @@ export function createPairwiseScorer(options: Scoped_3<PairwiseOptions> & {
 // @public
 export function createParallelSearchPort(options: {
     readonly apiKey: string;
-    readonly fetchImpl?: FetchLike_2;
+    readonly fetchImpl?: FetchLike;
     readonly timeoutMs?: number;
     readonly endpoint?: string;
 }): WebSearchPort;
@@ -26096,7 +26118,7 @@ export function createXTools(options: XToolsOptions): ToolDefinition[];
 // @public
 export function createYouSearchPort(options: {
     readonly apiKey: string;
-    readonly fetchImpl?: FetchLike_2;
+    readonly fetchImpl?: FetchLike;
     readonly timeoutMs?: number;
     readonly endpoint?: string;
 }): WebSearchPort;
@@ -28036,6 +28058,9 @@ export const DEFAULT_VERTEX_EMBEDDING_MODEL: "text-embedding-004";
 export const DEFAULT_VERTEX_EMBEDDING_TASK_TYPES: VertexEmbeddingTaskTypes;
 
 // @public
+export const DEFAULT_WEB_FETCH_USER_AGENT: "OmegaBot/1.0 (+https://docs.futureagi.com/)";
+
+// @public
 export const DEFAULT_WORKFLOW_RUN_CLAIM_LEASE_MS = 300000;
 
 // @public (undocumented)
@@ -29460,6 +29485,9 @@ export interface DiagnoseOutput {
 
 // @public (undocumented)
 export type DiagnosePort = (attempt: ForgeAttempt) => DiagnoseOutput | Promise<DiagnoseOutput>;
+
+// @public
+export function diagnoseWebFetchPage(page: Pick<WebPage, "contentType" | "rawBody" | "text" | "title">): WebFetchHint | undefined;
 
 // @public (undocumented)
 export function diffAgentContracts(previous: AgentContract | AgentContractVersion, next: AgentContract | AgentContractVersion): AgentContractDiff;
@@ -34309,7 +34337,15 @@ export interface FetchLedger {
 }
 
 // @public (undocumented)
-type FetchLike = (url: string, init?: {
+type FetchLike = (input: string, init?: {
+    method?: string;
+    headers?: Record<string, string>;
+    body?: string;
+    signal?: AbortSignal;
+}) => Promise<FetchLikeResponse>;
+
+// @public (undocumented)
+type FetchLike_2 = (url: string, init?: {
     method?: string;
     headers?: Record<string, string>;
     body?: string;
@@ -34318,14 +34354,6 @@ type FetchLike = (url: string, init?: {
     status: number;
     json(): Promise<unknown>;
 }>;
-
-// @public (undocumented)
-type FetchLike_2 = (input: string, init?: {
-    method?: string;
-    headers?: Record<string, string>;
-    body?: string;
-    signal?: AbortSignal;
-}) => Promise<FetchLikeResponse>;
 
 // @public (undocumented)
 type FetchLike_3 = (url: string, init?: {
@@ -45788,6 +45816,8 @@ export interface LoadedAgentDefinition {
 // @public
 export interface LoadedArtifact {
     readonly bytes: Uint8Array;
+    readonly declaredMimeType: string;
+    readonly detectedMimeType: string;
     readonly mimeType: string;
     readonly ref: ArtifactRef;
     readonly version: number;
@@ -54169,6 +54199,9 @@ export interface NativeProtocolVendorInfo {
 }
 
 // @public (undocumented)
+type NativeWebFetchOptions = NonNullable<Parameters<typeof createHttpWebFetchPort>[0]>;
+
+// @public (undocumented)
 type NativeWebFetchRequest = (input: NativeWebFetchRequestInput) => Promise<FetchLikeResponse>;
 
 // @public (undocumented)
@@ -56443,8 +56476,17 @@ export const OMEGA_WEAK_TASK_DATASET_ROW_PROTOCOL = "omega-weak-task-dataset-row
 // @public
 export const OMEGA_WEAK_TASK_TRAINING_COHORT_PROTOCOL: "omega-weak-task-training-cohort/v0";
 
+// @public
+export const OMEGA_WEB_FETCH_ALLOW_CIDRS_ENV = "OMEGA_WEB_FETCH_ALLOW_CIDRS";
+
 // @public (undocumented)
 export const OMEGA_WEB_FETCH_ARTIFACT_PROTOCOL: "omega-web-fetch-artifact/v1";
+
+// @public (undocumented)
+export const OMEGA_WEB_FETCH_HINT_PROTOCOL: "omega-web-fetch-hint/v1";
+
+// @public
+export const OMEGA_WEB_FETCH_RESPONSE_PROTOCOL: "omega-web-fetch/v1";
 
 // @public (undocumented)
 export const OMEGA_WEB_RESEARCH_PROTOCOL: "omega-web-research/v0";
@@ -75916,6 +75958,9 @@ export function pruneTaskSubtree(nodes: readonly TaskNode[], id: string): string
 export function pruneWorkflowThread(checkpointer: WorkflowCheckpointer, threadId: string, options: WorkflowThreadPruneQuery): Promise<WorkflowThreadLifecycleReceipt>;
 
 // @public (undocumented)
+export const PUBLIC_URL_MAX_REDIRECTS = 5;
+
+// @public (undocumented)
 export interface PublishCapabilityInput {
     // (undocumented)
     readonly authorNode?: string;
@@ -79655,6 +79700,11 @@ export interface RedditToolsOptions {
 }
 
 // @public
+export function redirectTargetOf(status: number, headers: {
+    get(name: string): string | null;
+}, current: URL): string | undefined;
+
+// @public
 export class RedisByteStore implements ByteStore {
     constructor(client: RedisCommandClient, options?: {
         readonly keyPrefix?: string;
@@ -80287,6 +80337,7 @@ export const REMOTE_ANTI_LEAK_FIELDS: {
     readonly forbiddenCommandTokens: "enforced";
     readonly commandMutationExemptPaths: "refuse";
     readonly commandMutationMetadataOnlyPaths: "refuse";
+    readonly protectIgnoredPaths: "refuse";
     readonly onViolation: "enforced";
 };
 
@@ -80465,7 +80516,7 @@ export interface RemoteCapabilityRegistryOptions {
     // (undocumented)
     readonly baseUrl: string;
     // (undocumented)
-    readonly fetch?: FetchLike;
+    readonly fetch?: FetchLike_2;
     // (undocumented)
     readonly token?: string;
 }
@@ -81286,6 +81337,20 @@ interface ResolvedToolJournal {
 }
 
 // @public (undocumented)
+export interface ResolvedWebFetchProvider {
+    // (undocumented)
+    readonly fallback?: true;
+    // (undocumented)
+    readonly note: string;
+    // (undocumented)
+    readonly port: WebFetchPort;
+    // (undocumented)
+    readonly providerId: string;
+    // (undocumented)
+    readonly requested?: true;
+}
+
+// @public (undocumented)
 export interface ResolvedWorkspaceArtifactHarvestOptions {
     // (undocumented)
     readonly excludedDirectoryNames: ReadonlySet<string>;
@@ -81509,6 +81574,16 @@ export function resolveVertexCredentialsPath(env?: VertexCredentialEnvironment):
 
 // @public
 export function resolveVideoPathAnnotation(provider: ModelProvider, request: ModelRequest): OmegaVideoPathAnnotation | undefined;
+
+// @public
+export function resolveWebFetchProvider(options: {
+    readonly env: Record<string, string | undefined>;
+    readonly preferred?: string;
+    readonly fetchImpl?: WebFetchProviderFetch;
+    readonly browserOpen?: WebFetchProviderBrowserOpen;
+    readonly allowCidrs?: readonly string[];
+    readonly userAgent?: string;
+}): ResolvedWebFetchProvider;
 
 // @public
 export function resolveWorkspaceArtifactHarvestOptions(options?: WorkspaceArtifactHarvestOptions): ResolvedWorkspaceArtifactHarvestOptions;
@@ -85132,6 +85207,7 @@ export interface SandboxAntiLeakPolicy {
     readonly forbiddenCommandTokens?: readonly string[];
     readonly forbiddenPaths?: readonly string[];
     readonly onViolation?: (violation: SandboxAntiLeakViolation) => void;
+    readonly protectIgnoredPaths?: boolean;
     readonly readOnlyPaths?: readonly string[];
 }
 
@@ -103263,6 +103339,9 @@ export const WEB_FETCH_MAX_REDIRECTS = 5;
 // @public
 export const WEB_FETCH_PDF_MAX_BYTES: number;
 
+// @public (undocumented)
+export const WEB_FETCH_PROVIDERS: readonly WebFetchProviderEntry[];
+
 // @public
 export const WEB_FETCH_RESPONSE_MAX_BYTES: number;
 
@@ -103295,6 +103374,19 @@ export interface WebFetchArtifactWriteInfo {
     readonly url: string;
 }
 
+// @public
+export type WebFetchBrowserOpen = (url: string, options?: WebFetchBrowserOpenOptions) => Promise<WebPage>;
+
+// @public
+export interface WebFetchBrowserOpenOptions {
+    // (undocumented)
+    readonly hintKind?: WebFetchHintKind;
+    // (undocumented)
+    readonly maxChars?: number;
+    // (undocumented)
+    readonly signal?: AbortSignal;
+}
+
 // @public (undocumented)
 interface WebFetchDnsAddress {
     // (undocumented)
@@ -103306,6 +103398,26 @@ interface WebFetchDnsAddress {
 // @public (undocumented)
 type WebFetchDnsLookup = (hostname: string) => Promise<readonly WebFetchDnsAddress[]>;
 
+// @public (undocumented)
+export type WebFetchErrorCode = "invalid_url" | "invalid_query" | "invalid_batch" | "fetch_failed" | "structured_error_document";
+
+// @public (undocumented)
+export interface WebFetchHint extends JsonObject {
+    // (undocumented)
+    readonly browserRecommended: true;
+    // (undocumented)
+    readonly kind: WebFetchHintKind;
+    // (undocumented)
+    readonly nextAction: string;
+    // (undocumented)
+    readonly protocol: typeof OMEGA_WEB_FETCH_HINT_PROTOCOL;
+    // (undocumented)
+    readonly reason: string;
+}
+
+// @public
+export type WebFetchHintKind = "javascript-shell" | "consent-wall" | "anti-bot-challenge";
+
 // @public
 export interface WebFetchPort {
     // (undocumented)
@@ -103315,6 +103427,35 @@ export interface WebFetchPort {
     // (undocumented)
     readonly id: string;
 }
+
+// @public
+type WebFetchProviderBrowserOpen = NativeWebFetchOptions["browserOpen"];
+
+// @public (undocumented)
+export function webFetchProviderById(id: string): WebFetchProviderEntry | undefined;
+
+// @public (undocumented)
+export interface WebFetchProviderEntry {
+    // (undocumented)
+    readonly createPort: (options: {
+        readonly env: Record<string, string | undefined>;
+        readonly fetchImpl?: WebFetchProviderFetch;
+        readonly browserOpen?: WebFetchProviderBrowserOpen;
+        readonly allowCidrs?: readonly string[];
+        readonly userAgent?: string;
+    }) => WebFetchPort | null;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly keyEnvVars: readonly string[];
+    // (undocumented)
+    readonly label: string;
+    // (undocumented)
+    readonly needsKey: boolean;
+}
+
+// @public (undocumented)
+export type WebFetchProviderFetch = NonNullable<NativeWebFetchOptions["fetchImpl"]>;
 
 // @public
 export function webFetchRequestUrl(url: string, query: unknown): string;
@@ -103379,9 +103520,11 @@ export interface WebPage {
     readonly contentType?: string;
     // (undocumented)
     readonly droppedPageCount?: number;
+    readonly hint?: WebFetchHint;
     readonly pageCount?: number;
     readonly rawBody?: string;
     readonly rawBytes?: Uint8Array;
+    readonly retrievalPath?: "programmatic" | "browser";
     // (undocumented)
     readonly text: string;
     // (undocumented)
@@ -103662,6 +103805,9 @@ export function withEmbeddingCache(embedder: BatchMemoryEmbedder, store: Embeddi
 
 // @public
 export function withFileLock<T>(lockPath: string, operation: () => Promise<T>, options?: FileLockOptions): Promise<T>;
+
+// @public
+export function withFileLockSync<T>(lockPath: string, operation: () => T, options?: Pick<FileLockOptions, "timeoutMs" | "staleMs">): T;
 
 // @public
 export function withFileMutationLock<T>(key: string, mutate: () => Promise<T>): Promise<T>;

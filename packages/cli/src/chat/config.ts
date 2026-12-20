@@ -679,6 +679,15 @@ export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatCon
     });
     config.preactionDeny = true;
   }
+  if (user.sandbox?.protectIgnoredPaths === true && project.sandbox?.protectIgnoredPaths === false) {
+    diagnostics.push({
+      code: "safety-floor",
+      source: "project",
+      path: "sandbox.protectIgnoredPaths",
+      message: "Project chat config requested sandbox.protectIgnoredPaths=false, but user config keeps protectIgnoredPaths=true."
+    });
+    config.sandbox = { ...config.sandbox, protectIgnoredPaths: true };
+  }
   if (user.learning === false && project.learning === true) {
     diagnostics.push({
       code: "safety-floor",

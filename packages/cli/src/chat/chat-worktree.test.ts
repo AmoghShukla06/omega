@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { chatWorktreeArg, liveSessionsUsingCheckout, prepareChatWorktree, validChatWorktreeName, withoutWorktreeAndWorkspaceArgs } from "./chat-worktree.js";
+import { chatWorktreeArg, liveSessionsUsingCheckout, prepareChatWorktree, resolveGitStartPoint, validChatWorktreeName, withoutWorktreeAndWorkspaceArgs } from "./chat-worktree.js";
 import { registerLiveSession } from "./live-sessions.js";
 
 const TEST_TIMEOUT_MS = 30_000;
@@ -58,6 +58,25 @@ describe("omega chat --worktree", () => {
     expect(made).toMatchObject({ ok: true, created: true, baseRef: "feature/base", branch: "team/login" });
     expect(execFileSync("git", ["-C", path.join(root, ".omega", "worktrees", "login"), "rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8" }).trim()).toBe("team/login");
     if (made.ok) made.release();
+  }, TEST_TIMEOUT_MS);
+
+  it("refuses a base ref shaped like a refspec and never moves a local branch", async () => {
+    const upstream = repo();
+    const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "omega-chat-worktree-clone-")));
+    roots.push(root);
+    execFileSync("git", ["clone", "-q", upstream, root], { stdio: "pipe" });
+    const run = (...args: string[]) => execFileSync("git", ["-C", root, "-c", "user.email=f@example.invalid", "-c", "user.name=F", ...args], { encoding: "utf8" }).trim();
+    run("checkout", "-q", "-b", "feature");
+    writeFileSync(path.join(root, "local.txt"), "local only\n");
+    run("add", "local.txt");
+    run("commit", "-q", "-m", "local");
+    const featureHead = run("rev-parse", "feature");
+    run("checkout", "-q", "-");
+
+    for (const ref of ["+refs/heads/main:refs/heads/feature", "+refs/heads/master:refs/heads/feature", "a:b", "+main", "main..feature", "ma*n"]) {
+      expect(await resolveGitStartPoint(root, ref)).toMatchObject({ ok: false });
+    }
+    expect(run("rev-parse", "feature")).toBe(featureHead);
   }, TEST_TIMEOUT_MS);
 
   it("blocks a second owner but permits an explicit shared session", async () => {

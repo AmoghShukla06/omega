@@ -279,8 +279,20 @@ export interface ChatPlanAdoptionResult {
   readonly reason?: string;
 }
 
-/** Copy a valid plan from one session id to another, without copying conversation history. */
-/** Persist a read-only mode proposal as a reviewable one-step plan. */
+const PLAN_PROPOSAL_TITLE = "Review the proposed changes";
+const PLAN_PROPOSAL_REVERSIBILITY = "proposal only; no changes were executed";
+
+/** True for the one-step plan {@link saveChatPlanProposal} writes, untouched: not a plan the user drafted or edited. */
+function isChatPlanProposal(plan: ChatPlan): boolean {
+  const step = plan.steps.length === 1 ? plan.steps[0]! : undefined;
+  return step !== undefined && step.title === PLAN_PROPOSAL_TITLE && step.reversibility === PLAN_PROPOSAL_REVERSIBILITY
+    && plan.summary === step.intent;
+}
+
+/**
+ * Persist a read-only mode proposal as a reviewable one-step plan. It never replaces a plan the user
+ * drafted or edited (or a plan file that no longer parses): only a missing plan or an earlier proposal.
+ */
 export async function saveChatPlanProposal(
   proposal: string,
   goal: string,
@@ -289,21 +301,24 @@ export async function saveChatPlanProposal(
 ): Promise<string | undefined> {
   const text = proposal.trim();
   if (text.length === 0) return undefined;
+  const existing = loadChatPlanFile(sessionId, workspaceRoot);
+  if (existing.ok ? !isChatPlanProposal(existing.plan) : !existing.missing) return undefined;
   return saveChatPlanFile({
     kind: CHAT_PLAN_KIND,
     goal: oneLine(goal) || "Continue the proposed work",
     summary: oneLine(text),
     steps: [{
       id: 1,
-      title: "Review the proposed changes",
+      title: PLAN_PROPOSAL_TITLE,
       intent: oneLine(text),
       risk: "moderate",
       reversible: true,
-      reversibility: "proposal only; no changes were executed"
+      reversibility: PLAN_PROPOSAL_REVERSIBILITY
     }]
   }, sessionId, workspaceRoot);
 }
 
+/** Copy a valid plan from one session id to another, without copying conversation history. */
 export async function adoptChatPlanFile(
   sourceSessionId: string,
   targetSessionId: string,

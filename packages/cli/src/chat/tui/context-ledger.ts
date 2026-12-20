@@ -5,9 +5,10 @@
  *
  * Counts start as chars/4 estimates and are RECONCILED to provider-reported usage when a turn
  * confirms real numbers: a single-call turn's reported prompt+completion tokens are the ground
- * truth for the whole assembled context, while a multi-call turn anchors to the latest call's
- * prompt tokens rather than the run's summed prompt usage. Until the first reconcile every figure
- * is an estimate and surfaces with a `~` label.
+ * truth for the whole assembled context, while a multi-call turn anchors to its FIRST call's
+ * prompt tokens: that request carries exactly the segments the estimate measures, and later calls
+ * also carry the turn's tool calls and results, which never enter history. Until the first
+ * reconcile every figure is an estimate and surfaces with a `~` label.
  *
  * The ledger also owns the one-shot 80%/95% pressure warnings the TUI prints. Each fires once
  * per crossing and re-arms when pressure falls back below its threshold (e.g. after `/compact`
@@ -118,15 +119,19 @@ export interface ContextLedger {
   setModel(model: string, provider?: ModelProvider, vendor?: string): void;
   /** Replace the per-segment raw character counts (call whenever prompt inputs changed). */
   setCharCounts(counts: ContextLedgerCharCounts): void;
-  /** Replace the authoritative prompt-token floor reported by the latest model call. */
+  /**
+   * Replace the authoritative in-flight prompt-token floor with the latest model call's report. The
+   * first report after a reconcile (the turn's first call) is also the turn's ratio anchor.
+   */
   reportTurnPromptTokens(tokens: number): void;
   /** Forget provider usage from the previous context boundary (compaction/session replacement). */
   invalidateReportedPromptTokens(): void;
   /**
    * Anchor the estimate to provider-reported usage. `reportedContextTokens` should be the turn's
    * prompt+completion total (the completion joins history, so both fill the next call's context).
-   * Single-call turns use that aggregate; multi-call turns use the latest per-call prompt report,
-   * because the aggregate sums prompts from different requests. Zero/negative reports are ignored.
+   * Single-call turns use that aggregate; multi-call turns use the first call's prompt report,
+   * because the aggregate sums prompts from different requests and later calls carry tool traffic
+   * the next turn will not; their floor drops back to that first call. Zero/negative reports are ignored.
    */
   reconcile(reportedContextTokens: number, modelCalls: number): void;
   snapshot(): ContextLedgerSnapshot;
@@ -151,8 +156,9 @@ export function createContextLedger(): ContextLedger {
   let warned80 = false;
   let warned95 = false;
   let turnPromptTokensFloor = 0;
-  let lastPromptTokens: number | undefined;
-  let lastPromptRawEstimate: number | undefined;
+  // The turn's first call: its prompt tokens and the estimate of exactly the request it sent.
+  let anchorPromptTokens: number | undefined;
+  let anchorPromptRawEstimate: number | undefined;
   let modelIdentity: string | undefined;
 
   const rawEstimate = (): number =>
@@ -196,8 +202,8 @@ export function createContextLedger(): ContextLedger {
       const nextIdentity = `${model}\u0000${provider?.id ?? ""}\u0000${vendor ?? ""}\u0000${nextMax}`;
       if (modelIdentity !== undefined && modelIdentity !== nextIdentity) {
         turnPromptTokensFloor = 0;
-        lastPromptTokens = undefined;
-        lastPromptRawEstimate = undefined;
+        anchorPromptTokens = undefined;
+        anchorPromptRawEstimate = undefined;
       }
       modelIdentity = nextIdentity;
       max = nextMax;
@@ -209,24 +215,32 @@ export function createContextLedger(): ContextLedger {
       if (!Number.isFinite(tokens) || tokens <= 0) return;
       const rounded = Math.round(tokens);
       turnPromptTokensFloor = rounded;
-      lastPromptTokens = rounded;
-      // Capture the estimate at the boundary for this exact call. A later tool result can change
-      // the next request's estimate, but must not make this call look like it sent that request.
-      lastPromptRawEstimate = rawEstimate();
+      if (anchorPromptTokens === undefined) {
+        // Capture the estimate at the boundary for this exact call, before any tool traffic.
+        anchorPromptTokens = rounded;
+        anchorPromptRawEstimate = rawEstimate();
+      }
     },
     invalidateReportedPromptTokens(): void {
       turnPromptTokensFloor = 0;
-      lastPromptTokens = undefined;
-      lastPromptRawEstimate = undefined;
+      anchorPromptTokens = undefined;
+      anchorPromptRawEstimate = undefined;
     },
     reconcile(reportedContextTokens: number, modelCalls: number): void {
+      const anchorTokens = anchorPromptTokens;
+      const anchorRaw = anchorPromptRawEstimate;
+      anchorPromptTokens = undefined;
+      anchorPromptRawEstimate = undefined;
       if (!Number.isFinite(reportedContextTokens) || reportedContextTokens <= 0) { return; }
-      const reported = modelCalls === 1 ? reportedContextTokens : lastPromptTokens;
+      const reported = modelCalls === 1 ? reportedContextTokens : anchorTokens;
       if (reported === undefined || reported <= 0) { return; }
-      const raw = modelCalls === 1 ? rawEstimate() : lastPromptRawEstimate ?? rawEstimate();
+      const raw = modelCalls === 1 ? rawEstimate() : anchorRaw ?? rawEstimate();
       if (raw <= 0) { return; }
       ratio = Math.min(RATIO_MAX, Math.max(RATIO_MIN, reported / raw));
       confirmed = true;
+      // A multi-call turn is over: its last call's prompt held tool results the next request will
+      // not carry, so the floor goes back to what the first call sent.
+      if (modelCalls > 1) turnPromptTokensFloor = reported;
     },
     snapshot,
     takeThresholdWarning(): string | undefined {

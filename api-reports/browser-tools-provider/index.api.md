@@ -678,6 +678,9 @@ export function chromiumPipeArgv(input: Launch & {
 }): readonly string[];
 
 // @public
+export function chromiumSandboxArgs(uid?: number | undefined): readonly string[];
+
+// @public
 export function collectBrowserDomQuery(input: NormalizedBrowserDomQueryInput, projectUrl: CredentialSafeUrlProjection): BrowserDomQueryCollection;
 
 // @public
@@ -1564,6 +1567,7 @@ export type OmegaBrowserOpenInput = JsonObject & {
     readonly waitUntil?: OmegaBrowserWaitUntil;
     readonly timeoutMs?: number;
     readonly includeScreenshot?: boolean;
+    readonly dismissConsent?: boolean;
 };
 
 // @public
@@ -1822,6 +1826,21 @@ export interface OmegaBrowserTableScopeContext extends JsonObject {
     readonly windowed: "yes" | "unknown";
 }
 
+// @public
+export interface OmegaBrowserTiming extends JsonObject {
+    // (undocumented)
+    readonly durationMs: number;
+    // (undocumented)
+    readonly phases: Readonly<Partial<Record<OmegaBrowserTimingPhase, number>>>;
+    // (undocumented)
+    readonly slowestPhase: OmegaBrowserTimingPhase;
+    // (undocumented)
+    readonly slowestPhaseMs: number;
+}
+
+// @public (undocumented)
+export type OmegaBrowserTimingPhase = "navigation" | "interaction" | "snapshot" | "screenshot" | "tab_settle";
+
 // @public (undocumented)
 export interface OmegaBrowserToolResult extends JsonObject {
     readonly accessibilitySnapshot?: string;
@@ -1878,6 +1897,7 @@ export interface OmegaBrowserToolResult extends JsonObject {
     readonly tabs?: OmegaBrowserAgentTab[];
     // (undocumented)
     readonly textPreview: string;
+    readonly timing?: OmegaBrowserTiming;
     // (undocumented)
     readonly title: string;
     // (undocumented)

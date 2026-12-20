@@ -452,6 +452,51 @@ describe("Composer Home / End (rendered, every common terminal encoding)", () =>
   });
 });
 
+describe("Composer with newline=enter and submit=ctrl+enter (rendered)", () => {
+  const newline = { ctrl: false, meta: false, input: "enter" } as const;
+  const submit = { ctrl: true, meta: false, input: "enter" } as const;
+  function Rebound(props: { onSubmit: (v: string) => void }) {
+    const [value, setValue] = useState("");
+    return (
+      <Composer theme={defaultTuiTheme} value={value} onChange={setValue} onSubmit={props.onSubmit} newlineBinding={newline} submitBinding={submit} />
+    );
+  }
+
+  it.each([["kitty CSI-u", "\x1b[13;5u"], ["xterm modifyOtherKeys", "\x1b[27;5;13~"]])("%s Ctrl+Enter sends the draft", async (_name, chord) => {
+    const submitted: string[] = [];
+    const { stdin, lastFrame } = render(<Rebound onSubmit={(v) => submitted.push(v)} />);
+    stdin.write("hello");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("hello"));
+    stdin.write(chord);
+    await vi.waitFor(() => expect(submitted).toEqual(["hello"]));
+    expect(lastFrame() ?? "").not.toContain("27;5;13");
+  });
+
+  it("plain Enter breaks the line, but a /command still runs so the keymap can always be reset", async () => {
+    const submitted: string[] = [];
+    const { stdin, lastFrame } = render(<Rebound onSubmit={(v) => submitted.push(v)} />);
+    stdin.write("hello");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("hello"));
+    stdin.write("\r");
+    await new Promise((r) => setTimeout(r, 60));
+    expect(submitted).toEqual([]);
+    const draft = render(<Rebound onSubmit={(v) => submitted.push(v)} />);
+    draft.stdin.write("/keymap reset");
+    await vi.waitFor(() => expect(draft.lastFrame() ?? "").toContain("/keymap reset"));
+    draft.stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toEqual(["/keymap reset"]));
+  });
+
+  it("with the default keymap a Kitty Ctrl+Enter still sends and never clears the draft", async () => {
+    const submitted: string[] = [];
+    const { stdin, lastFrame } = render(<Harness onSubmit={(v) => submitted.push(v)} />);
+    stdin.write("hello");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("hello"));
+    stdin.write("\x1b[13;5u");
+    await vi.waitFor(() => expect(submitted).toEqual(["hello"]));
+  });
+});
+
 describe("Composer type / IME / Enter (rendered)", () => {
   it("typing builds the visible draft and Enter submits it", async () => {
     const submitted: string[] = [];

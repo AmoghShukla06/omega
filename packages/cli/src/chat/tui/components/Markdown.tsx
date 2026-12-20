@@ -4,7 +4,7 @@ import type { WithTheme } from "../types.js";
 import { parseTableAt, renderTableLines, fenceBareJson, unwrapMarkdownFence, tintCodeLine, parseFenceOpen, isMatchingFenceClose, type TintKind, type TableSegmentKind, diffLineKind, type DiffLineKind, annotateDiffLines, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link } from "../markdown-format.js";
 import { guessLanguage, highlightLines, type SyntaxKind, type SyntaxToken } from "../syntax-highlight.js";
 import { splitInlineMath, parseBlockMathAt, hasInlineMath } from "../math-format.js";
-import { formatTerminalImageFallback, renderTerminalImage } from "../terminal-images.js";
+import { detectTerminalImageProtocol, formatTerminalImageFallback, renderTerminalImage } from "../terminal-images.js";
 
 export interface MarkdownProps extends WithTheme {
   /** Markdown source. Rendered pragmatically: headings, bold/italic/code, fenced blocks, lists, quotes. */
@@ -36,7 +36,9 @@ function renderInline(theme: WithTheme["theme"], text: string): ReactNode {
     if (m[1] !== undefined && m[2] !== undefined) {
       const alt = m[1];
       const url = m[2];
-      const rendered = renderTerminalImage(url);
+      // Ink strips APC sequences from <Text>, so a Kitty image would paint nothing at all: only iTerm2's
+      // OSC image survives Ink's text pipeline. Every other terminal gets the text fallback.
+      const rendered = detectTerminalImageProtocol() === "iterm2" ? renderTerminalImage(url) : undefined;
       parts.push(
         <Text key={parts.length} color={theme.accentBright} wrap="truncate-end">
           {rendered ?? formatTerminalImageFallback(alt, url)}

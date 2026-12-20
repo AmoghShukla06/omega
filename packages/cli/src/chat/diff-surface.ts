@@ -63,7 +63,7 @@ export function formatRecentEditDiffs(
   requestedPath?: string
 ): string {
   const normalizedRequestedPath = requestedPath === undefined ? undefined : normalizeDiffPath(requestedPath);
-  const changedFiles = [...new Map(deltas.map((delta) => [normalizeDiffPath(delta.path), delta])).values()];
+  const changedFiles = collapseDeltasByPath(deltas);
   const recent = normalizedRequestedPath === undefined
     ? changedFiles
     : changedFiles.filter((delta) => normalizeDiffPath(delta.path) === normalizedRequestedPath);
@@ -160,6 +160,18 @@ function parseDiffArgs(
   const json = globalJson || args.includes("--json");
   const path = args.filter((arg) => arg !== "--json").join(" ").trim();
   return path.length > 0 ? { json, path } : { json };
+}
+
+// One row per file, first-seen order: the first edit's before against the latest edit's after,
+// so a file edited several times shows every change, not only the last one.
+function collapseDeltasByPath(deltas: readonly ChatEditDelta[]): ChatEditDelta[] {
+  const byPath = new Map<string, ChatEditDelta>();
+  for (const delta of deltas) {
+    const key = normalizeDiffPath(delta.path);
+    const first = byPath.get(key);
+    byPath.set(key, first === undefined ? delta : { ...first, after: delta.after });
+  }
+  return [...byPath.values()];
 }
 
 function normalizeDiffPath(value: string): string {

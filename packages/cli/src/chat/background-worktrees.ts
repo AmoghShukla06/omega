@@ -56,19 +56,26 @@ export async function exportBackgroundWorktreePatch(input: {
     if (!existsSync(input.worktree.path)) {
       return undefined;
     }
-    const tracked = await gitOutput(input.worktree.path, ["diff", "--binary", "--no-ext-diff", "HEAD", "--"], GIT_DIFF_TIMEOUT_MS);
-    const untrackedList = await gitOutput(input.worktree.path, ["ls-files", "--others", "--exclude-standard", "-z"], GIT_METADATA_TIMEOUT_MS);
-    const untracked = (untrackedList ?? "").split("\0").filter((file) => file.length > 0);
+    // Patch text is kept byte for byte (a trimmed trailing blank context line corrupts the hunk), and any
+    // git read that fails means no patch at all: the caller then keeps the checkout instead of deleting it.
+    const tracked = await gitOutput(input.worktree.path, ["diff", "--binary", "--no-ext-diff", "HEAD", "--"], GIT_DIFF_TIMEOUT_MS, [], false);
+    const untrackedList = await gitOutput(input.worktree.path, ["ls-files", "--others", "--exclude-standard", "-z"], GIT_METADATA_TIMEOUT_MS, [], false);
+    if (tracked === undefined || untrackedList === undefined) {
+      return undefined;
+    }
+    const untracked = untrackedList.split("\0").filter((file) => file.length > 0);
     const untrackedPatches = await Promise.all(untracked.map((file) =>
-      gitOutput(input.worktree.path, ["diff", "--binary", "--no-ext-diff", "--no-index", "--", "/dev/null", file], GIT_DIFF_TIMEOUT_MS, [1])
+      gitOutput(input.worktree.path, ["diff", "--binary", "--no-ext-diff", "--no-index", "--", "/dev/null", file], GIT_DIFF_TIMEOUT_MS, [1], false)
     ));
-    const parts = [tracked ?? "", ...untrackedPatches.filter((patch): patch is string => patch !== "")]
-      .filter((patch) => patch.length > 0);
+    if (untrackedPatches.some((patch) => patch === undefined)) {
+      return undefined;
+    }
+    const parts = [tracked, ...(untrackedPatches as string[])].filter((patch) => patch.length > 0);
     const recoveryDir = path.join(path.resolve(input.workspaceRoot), ".omega", "background-recovery");
     if (parts.length === 0) {
       return { path: recoveryDir, createdAt: new Date().toISOString(), files: 0, bytes: 0 };
     }
-    const content = `${parts.join("\n")}\n`;
+    const content = parts.join("");
     await mkdir(recoveryDir, { recursive: true });
     const filename = `${sanitizeRefPart(input.taskId)}-${createIdentifierSuffix()}-${hashPath(input.worktree.path).slice(0, 8)}.patch`;
     const patchPath = path.join(recoveryDir, filename);
@@ -268,15 +275,17 @@ async function gitOutput(
   cwd: string,
   args: readonly string[],
   timeoutMs: number = GIT_METADATA_TIMEOUT_MS,
-  allowedExitCodes: readonly number[] = []
+  allowedExitCodes: readonly number[] = [],
+  trim = true
 ): Promise<string | undefined> {
   try {
-    return (await execGit(["-C", cwd, ...args], {
+    const output = await execGit(["-C", cwd, ...args], {
       cwd,
       timeoutMs,
       maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES,
       ...(allowedExitCodes.length > 0 ? { allowedExitCodes } : {})
-    })).trim();
+    });
+    return trim ? output.trim() : output;
   } catch {
     return undefined;
   }

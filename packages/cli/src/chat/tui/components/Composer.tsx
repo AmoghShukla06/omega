@@ -8,6 +8,7 @@ import type { WithTheme } from "../types.js";
 import {
   COMPOSER_ALT_ENTER_MS,
   createPasteDecoder,
+  isComposerCtrlEnterSequence,
   isComposerNewlineSequence,
   isKittyKeyReleaseSequence,
   PASTE_FLUSH_MS,
@@ -499,6 +500,16 @@ export interface ComposerProps extends WithTheme {
 const DEFAULT_SEARCH_BINDING: KeyBindingSpec = { ctrl: true, meta: false, input: "r" };
 const DEFAULT_CLIPBOARD_BINDING: KeyBindingSpec = { ctrl: true, meta: false, input: "v" };
 const DEFAULT_NEWLINE_BINDING: KeyBindingSpec = { ctrl: true, meta: false, input: "j" };
+
+/**
+ * With newline bound to plain Enter, a `/command` draft still runs on Enter. Many terminals send
+ * Ctrl+Enter as a bare CR, so without this a `submit=ctrl+enter` keymap could never send anything,
+ * not even the `/keymap reset` that undoes it.
+ */
+function slashEnterOverridesNewline(binding: KeyBindingSpec, input: string, key: ComposerKey, value: string): boolean {
+  return binding.input === "enter" && !binding.ctrl && !binding.meta && binding.shift !== true
+    && bindingMatches(binding, input, key) && value.trimStart().startsWith("/");
+}
 const DEFAULT_SUBMIT_BINDING: KeyBindingSpec = { ctrl: false, meta: false, input: "enter" };
 /** One shared empty list, so an absent `unlistedCommandTokens` keeps the known-token memo stable. */
 const NO_UNLISTED_COMMAND_TOKENS: readonly string[] = [];
@@ -855,11 +866,12 @@ function applyComposerKeyStep(
 
   // K1 — the active newline binding wins before the submit binding, so users can make Enter newline
   // and Ctrl-Enter submit without a terminal-specific workaround.
-  if (bindingMatches(newlineBinding, input, key)) {
+  const slashEnter = slashEnterOverridesNewline(newlineBinding, input, key, value);
+  if (!slashEnter && bindingMatches(newlineBinding, input, key)) {
     const next = value.slice(0, cursor) + "\n" + value.slice(cursor);
     return { value: next, historyIndex: 0, cursor: cursor + 1 };
   }
-  if (bindingMatches(submitBinding, input, key) && !(
+  if ((slashEnter || bindingMatches(submitBinding, input, key)) && !(
     key.return && value.endsWith("\\")
   )) {
     return { value: "", historyIndex: 0, cursor: 0, submit: value };
@@ -1394,8 +1406,9 @@ export const Composer = memo(function Composer({
     const value = draftRef.current.value;
     const curCursor = Math.min(draftRef.current.cursor, value.length);
     const historyIndex = draftRef.current.historyIndex;
-    const newlinePressed = bindingMatches(newlineBinding, input, key);
-    const submitPressed = bindingMatches(submitBinding, input, key);
+    const slashEnter = slashEnterOverridesNewline(newlineBinding, input, key, value);
+    const newlinePressed = !slashEnter && bindingMatches(newlineBinding, input, key);
+    const submitPressed = slashEnter || bindingMatches(submitBinding, input, key);
     // Menu helpers historically key off Ink's `return` flag. Translate only that flag so custom
     // submit/newline chords get the same command-menu behavior without changing the reducer's key.
     const menuKey: InputKey = newlinePressed
@@ -1885,9 +1898,20 @@ export const Composer = memo(function Composer({
       handleChunk(piece === "\t" ? "" : piece, piece === "\t" ? TAB_KEY : PLAIN_KEY);
     }
   };
+  // Ctrl+Enter keeps its Ctrl only when a binding asks for it (`submit=ctrl+enter`); otherwise it is
+  // plain Enter as before, never a Ctrl chord with no letter (which reads as ⌃U and clears the line).
+  const enterKey = (ctrl: boolean): InputKey => {
+    const ctrlReturn: InputKey = { ...RETURN_KEY, ctrl: true };
+    return ctrl && (bindingMatches(submitBinding, "", ctrlReturn) || bindingMatches(newlineBinding, "", ctrlReturn))
+      ? ctrlReturn
+      : RETURN_KEY;
+  };
   const applyEvents = (events: readonly TerminalInputEvent[], input: string, key: InputKey): void => {
     for (const event of events) {
-      if (event.kind === "raw") {
+      if (event.kind === "raw" && isComposerCtrlEnterSequence(input)) {
+        // xterm modifyOtherKeys Ctrl+Enter (`[27;5;13~`) reaches us as raw text with no flags.
+        handleChunk("", enterKey(true));
+      } else if (event.kind === "raw") {
         handleTyped(input, key);
       } else if (event.kind === "paste") {
         handleChunk(event.text, PLAIN_KEY, true);
@@ -1899,7 +1923,7 @@ export const Composer = memo(function Composer({
         // Kitty CSI-u Shift+Enter is printable `\r` with shift set; the decoder emits `submit`.
         handleChunk("", NEWLINE_KEY);
       } else {
-        handleChunk("", RETURN_KEY);
+        handleChunk("", enterKey(key.ctrl));
       }
     }
   };

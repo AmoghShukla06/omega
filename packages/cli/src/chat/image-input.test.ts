@@ -130,6 +130,25 @@ describe("detectAttachmentRefs", () => {
     expect(result.cleanedText).toBe("review and");
   });
 
+  it("leaves non-image links in the prompt for web_fetch and video_transcript", () => {
+    for (const text of [
+      "read https://example.com/docs/index.html",
+      "summarize https://github.com/org/repo/blob/main/README.md please",
+      "transcribe https://example.com/ep1.mp3",
+    ]) {
+      expect(detectAttachmentRefs(text)).toEqual({ refs: [], cleanedText: text });
+    }
+    expect(detectAttachmentRefs("see https://cdn.example.com/chart.png").refs).toEqual([
+      { kind: "url", value: "https://cdn.example.com/chart.png" },
+    ]);
+  });
+
+  it("keeps text and config file mentions for the file-mention reader", () => {
+    for (const text of ["check @package.json", "read @notes.md and @schema.xml", "open @data.xlsx or @bundle.zip"]) {
+      expect(detectAttachmentRefs(text)).toEqual({ refs: [], cleanedText: text });
+    }
+  });
+
   it("does not attach ordinary unrooted filenames in prose", () => {
     const text = "please summarize report.pdf and meeting.mp4";
     expect(detectAttachmentRefs(text)).toEqual({ refs: [], cleanedText: text });

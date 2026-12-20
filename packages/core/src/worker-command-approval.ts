@@ -46,8 +46,10 @@ interface RiskRule {
 const BUILTIN_RISK_RULES: readonly RiskRule[] = [
   // `--yes` is a CLI convenience, not operator consent when an agent proposes the command.
   // Read-only deploy subcommands stay low-risk; every form that can create or change a deployment
-  // must reach chat's approval gate before the CLI can consume its confirmation flag.
-  { pattern: /\bomega\s+deploy\b(?!\s+(?:status|list|logs|revisions|metrics|events|run-history|sbom|vulnerabilities|open|build|bundle|dockerfile|frameworks)\b)(?!\s+env\s+list\b)(?!\s+target\s+(?:list|show|current)\b)(?!\s+alerts\s+(?:list|targets)\b)(?![^\n|;&]*\s--help(?:\s|$))/i, level: "high", factor: "deployment_change" },
+  // must reach chat's approval gate before the CLI can consume its confirmation flag. Help is exempt only
+  // when `--help`/`-h` is a plain word of the same command: never after a comment `#`, inside quotes or a
+  // substitution, and never for `deploy import`, which does not stop at --help.
+  { pattern: /\bomega\s+deploy\b(?!\s+(?:status|list|logs|revisions|metrics|events|run-history|sbom|vulnerabilities|open|build|bundle|dockerfile|frameworks)\b)(?!\s+env\s+list\b)(?!\s+target\s+(?:list|show|current)\b)(?!\s+alerts\s+(?:list|targets)\b)(?!(?!\s+import\b)[^\n|;&#'"`$\\]*\s(?:--help|-h)(?:\s|$))/i, level: "high", factor: "deployment_change" },
   { pattern: /\brm\s+(-[a-z]*\s+)*-[a-z]*r[a-z]*f[a-z]*\s+\/(?:\s|$|\*)/i, level: "critical", factor: "recursive_force_remove_root" },
   { pattern: /:\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:/, level: "critical", factor: "fork_bomb" },
   { pattern: /\bmkfs(\.\w+)?\b/i, level: "critical", factor: "format_filesystem" },

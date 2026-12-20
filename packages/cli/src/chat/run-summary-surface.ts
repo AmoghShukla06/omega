@@ -207,17 +207,37 @@ async function readGitSnapshot(
 
 async function readGitFiles(workspaceRoot: string): Promise<readonly RunSummaryGitFile[]> {
   try {
-    const result = await execFileAsync("git", ["status", "--short", "--untracked-files=all"], {
-      cwd: workspaceRoot,
-      maxBuffer: 1024 * 1024,
-    });
-    return result.stdout
-      .split("\n")
-      .filter((line) => line.length >= 4)
-      .map((line) => ({ status: line.slice(0, 2), path: line.slice(3).trim() }));
+    const result = await execFileAsync(
+      "git",
+      ["status", "--porcelain=v1", "-z", "--untracked-files=all"],
+      {
+        cwd: workspaceRoot,
+        maxBuffer: 1024 * 1024,
+      },
+    );
+    return parsePorcelainZ(result.stdout);
   } catch {
     return [];
   }
+}
+
+/** `XY path\0` entries, unquoted; a rename or copy is `XY new\0old\0`, and the row keeps the new path. */
+function parsePorcelainZ(stdout: string): RunSummaryGitFile[] {
+  const fields = stdout.split("\0");
+  const files: RunSummaryGitFile[] = [];
+  for (let index = 0; index < fields.length; index += 1) {
+    const entry = fields[index]!;
+    if (entry.length < 4) continue;
+    const status = entry.slice(0, 2);
+    files.push({ status, path: entry.slice(3) });
+    if (status.includes("R") || status.includes("C")) index += 1;
+  }
+  return files;
+}
+
+/** A path as one literal shell word, so a suggested `/run` line never redirects, expands or splits on it. */
+function shellQuotePath(value: string): string {
+  return /^[\w@%+=:,./-]+$/u.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 async function readGeneratedFiles(
@@ -280,11 +300,11 @@ function buildActions(
   files: readonly RunSummaryGitFile[],
   extras: readonly RunSummaryGitFile[],
 ): ChatRunSummary["actions"] {
-  const changed = files.slice(0, MAX_DISPLAY_ITEMS).map((file) => file.path);
+  const changed = files.slice(0, MAX_DISPLAY_ITEMS).map((file) => shellQuotePath(file.path));
   const keep = changed.length > 0 ? [`/run git add -- ${changed.join(" ")}`] : ["nothing to stage"];
   const discard =
     extras.length > 0
-      ? [`/run git clean -nd -- ${extras.map((file) => file.path).join(" ")}`]
+      ? [`/run git clean -nd -- ${extras.map((file) => shellQuotePath(file.path)).join(" ")}`]
       : ["review /diff, then /run git restore -- <path>"];
   return {
     keep,
