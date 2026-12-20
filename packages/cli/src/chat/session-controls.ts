@@ -31,7 +31,11 @@ import {
 import { chatStyle, sectionRule } from "./theme.js";
 import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "./session-switch.js";
-import { ChatSessionStoreV2, type ChatSessionRecordLookup } from "./session-store-v2.js";
+import {
+  ChatSessionStoreV2,
+  type ChatSessionRecordLookup,
+  type ChatTranscriptAppendStore
+} from "./session-store-v2.js";
 import { boundIdentifier, createBoundedPrefixedIdentifier } from "../identifiers.js";
 import { ownField } from "../own-fields.js";
 import {
@@ -422,15 +426,23 @@ export async function persistTranscriptToRecord(
   usage?: ChatUsageAccounting
 ): Promise<TranscriptPersistResult> {
   const transcript: PersistedTranscriptMessage[] = transcriptMessages(history);
+  const metadata: JsonObject | undefined = usage !== undefined
+    ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue }
+    : undefined;
+  const append = (store as Partial<ChatTranscriptAppendStore>).appendTranscript;
   const maxAttempts = 5;
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
-      await store.update(recordId, {
-        metadata: {
-          [CHAT_TRANSCRIPT_METADATA_KEY]: transcript as unknown as JsonValue,
-          ...(usage !== undefined ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue } : {})
-        }
-      });
+      if (typeof append === "function") {
+        await append.call(store, recordId, transcript as unknown as readonly JsonValue[], metadata);
+      } else {
+        await store.update(recordId, {
+          metadata: {
+            [CHAT_TRANSCRIPT_METADATA_KEY]: transcript as unknown as JsonValue,
+            ...(metadata ?? {})
+          }
+        });
+      }
       return { saved: true };
     } catch (error) {
       if (attempt < maxAttempts - 1 && isTransientTranscriptStoreError(error)) {

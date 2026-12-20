@@ -6,8 +6,10 @@ import type { AgentSpec, DurableRunRecord } from "@omega/core";
 import {
   CHAT_SESSION_INDEX_PROTOCOL,
   CHAT_SESSION_MIGRATION_PROTOCOL,
+  CHAT_TRANSCRIPT_SEGMENTS_METADATA_KEY,
   ChatSessionStoreV2,
   chatSessionRecordFileName,
+  chatSessionTranscriptSegmentsDir,
   chatSessionStoreV2Root
 } from "./session-store-v2.js";
 import {
@@ -124,6 +126,37 @@ describe("ChatSessionStoreV2 layout and record IO", () => {
 
     expect(await readFile(bigFile, "utf8")).toBe(bigBytesBefore);
     expect((await store.get(small.id))?.metadata?.note).toBe("touched");
+  });
+
+  it("appends transcript chunks without growing the durable record with prior turns", async () => {
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    const record = await store.create({
+      agent,
+      input: { input: "", sessionId: "sess-chunks" },
+      metadata: { chatSessionId: "sess-chunks", transcript: [] }
+    });
+
+    await persistTranscript(store, record.id, [{ role: "user", content: "first" }]);
+    const paths = v2Paths(legacyPath);
+    const recordPath = path.join(paths.records, chatSessionRecordFileName(record.id));
+    const firstOnDisk = await readJson(recordPath);
+    expect(firstOnDisk.metadata).not.toHaveProperty("transcript");
+    expect(firstOnDisk.metadata).toHaveProperty(CHAT_TRANSCRIPT_SEGMENTS_METADATA_KEY);
+    expect(await readdir(chatSessionTranscriptSegmentsDir(paths.root, record.id))).toEqual(["1-000000000000.json"]);
+
+    await persistTranscript(store, record.id, [
+      { role: "user", content: "first" },
+      { role: "assistant", content: "second" }
+    ]);
+    expect(await readdir(chatSessionTranscriptSegmentsDir(paths.root, record.id))).toEqual([
+      "1-000000000000.json",
+      "1-000000000001.json"
+    ]);
+    const reopened = new ChatSessionStoreV2(legacyPath, { notify });
+    expect(restoreTranscript((await reopened.get(record.id))!)).toEqual([
+      { role: "user", content: "first" },
+      { role: "assistant", content: "second" }
+    ]);
   });
 
   it("masks secret-shaped tokens before a record reaches disk (red-team F3)", async () => {
