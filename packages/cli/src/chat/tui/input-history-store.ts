@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { ensurePrivateOmegaDir } from "../config.js";
 import path from "node:path";
@@ -233,7 +234,7 @@ export function fileTuiInputHistoryStore(
         kept = newestFirst.reverse();
         text = recordsText(kept, includeTimestamps);
       }
-      const temporary = `${filePath}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      const temporary = `${filePath}.tmp-${process.pid}-${randomUUID()}`;
       writeFileSync(temporary, text, { mode: 0o600 });
       renameSync(temporary, filePath);
       lineCount = kept.length;

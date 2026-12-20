@@ -13630,7 +13630,7 @@ describe("chatCommand (X18 /sessions — resumable session picker)", () => {
     expect(parsed.sessions.some((s) => s.id === "json-sess" && s.current)).toBe(true);
     expect(parsed.next.resume).toBe("omega chat --session <id>");
     expect(parsed.next.handoff).toBe("/handoff --json");
-    expect(text).toContain("Command not run: /sessions only accepts --json, --all and live.");
+    expect(text).toContain("Command not run: /sessions only accepts --json, --all, live and prune [--dry-run].");
     expect(text).toContain("Extra arguments: now");
     const errorLine = text.split("\n").find((item) => item.startsWith("{\"commandError\":"));
     expect(errorLine, "a /sessions invalid-args JSON line was emitted").toBeDefined();

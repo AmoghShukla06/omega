@@ -155,7 +155,7 @@ function formatSessionsArgumentError(line: string, args: string, json: boolean):
   }
   return [
     "",
-    "  Command not run: /sessions accepts --json, --all, live and prune [--dry-run].",
+    "  Command not run: /sessions only accepts --json, --all, live and prune [--dry-run].",
     `  Extra arguments: ${args}`,
     "  Try: /sessions prune --dry-run",
     "  Search: /help sessions",

@@ -92,7 +92,7 @@ export const MEMORY_COMMANDS: FamilyCommandInventory = {
   { usage: `omega memory brief [--store .omega/memory.json] [--out OMEGA-MEMORY.md] [--max-tokens <n>] [--json]` },
   { usage: `omega memory doctor [--store .omega/memory.json] [--fix] [--json]` },
   { usage: `omega memory evolve [--store .omega/memory.json] [--dry-run] [--apply] [--json]` },
-  { usage: `omega memory ingest <file> [--store .omega/memory.json] [--org-id org] [--workspace-id ws] [--json]` },
+  { usage: `omega memory ingest <file> [--store .omega/chat-memory.json] [--workspace <id>] [--json]` },
   { usage: `omega memory mcp [--store .omega/memory.json] [--http [--port <n>]]` },
   { usage: `omega memory multimodal <inspect|ingest|recall|erase> [options] [--json]` },
   { usage: `omega memory proxy [--port <n>] [--upstream <url>] [--store .omega/memory.json]` },
