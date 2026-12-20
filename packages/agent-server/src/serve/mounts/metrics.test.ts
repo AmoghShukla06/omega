@@ -17,6 +17,9 @@ const PRIVATE = Buffer.alloc(32, 4).toString("base64url");
 const DETAIL = "fixture-run-thread-entry-prompt-output-error";
 const STATUSES = ["succeeded", "failed", "waiting", "running", "paused", "interrupted", "cancelled", "queued"] as const;
 const ZERO = Object.fromEntries(STATUSES.map((status) => [status, 0]));
+const EMPTY_OPERATOR = { omega_http_requests_total: 0, omega_http_requests_in_flight: 0,
+  omega_model_calls_total: {}, omega_model_call_duration_seconds_count: {}, omega_model_call_duration_seconds_sum: {}, omega_model_errors_total: {},
+  omega_model_input_tokens_total: {}, omega_model_output_tokens_total: {}, omega_model_reasoning_tokens_total: {}, omega_model_tokens_total: {} };
 const START = "2026-01-01T00:00:00.000Z";
 const END = "2026-01-01T00:00:02.500Z";
 const cleanups: Array<() => Promise<void>> = [];
@@ -140,7 +143,7 @@ describe("deployment metrics over real HTTP", () => {
     const metrics = await f.json();
     expect(metrics).toEqual({ omega_runs_retained: { succeeded: 3, failed: 3, waiting: 1, running: 2, paused: 1, interrupted: 1, cancelled: 2, queued: 1 },
       omega_run_queue_depth: 1, omega_run_errors_retained: 3, omega_run_lifecycle_seconds_count: 4, omega_run_lifecycle_seconds_sum: 7.5,
-      omega_runs_pending: 1, omega_runs_running: 2, omega_workers: WORKERS });
+      omega_runs_pending: 1, omega_runs_running: 2, omega_workers: WORKERS, ...EMPTY_OPERATOR });
     const text = JSON.stringify(metrics);
     for (const forbidden of [DETAIL, TOKEN, PRIVATE, "NaN", "Infinity", "threadId", "entryId", "prompt", "output"]) expect(text).not.toContain(forbidden);
   });
@@ -176,7 +179,7 @@ describe("deployment metrics over real HTTP", () => {
     f.state.body = { runs: [row("succeeded")] };
     expect(await f.json()).toEqual({ omega_runs_retained: { ...ZERO, succeeded: 1 }, omega_run_queue_depth: 0,
       omega_run_errors_retained: 0, omega_run_lifecycle_seconds_count: 1, omega_run_lifecycle_seconds_sum: 2.5,
-      omega_runs_pending: 0, omega_runs_running: 0, omega_workers: WORKERS });
+      omega_runs_pending: 0, omega_runs_running: 0, omega_workers: WORKERS, ...EMPTY_OPERATOR });
     f.state.body = { runs: [] };
     expect((await f.json()).omega_runs_retained).toEqual(ZERO);
     expect(f.seen).toHaveLength(3);
@@ -185,7 +188,7 @@ describe("deployment metrics over real HTTP", () => {
   it("represents empty or invalid-only lifecycle samples as zero count and sum, never fabricated duration", async () => {
     const f = await serve();
     expect(await f.json()).toEqual({ omega_runs_retained: ZERO, omega_run_queue_depth: 0, omega_run_errors_retained: 0,
-      omega_run_lifecycle_seconds_count: 0, omega_run_lifecycle_seconds_sum: 0, omega_runs_pending: 0, omega_runs_running: 0, omega_workers: WORKERS });
+      omega_run_lifecycle_seconds_count: 0, omega_run_lifecycle_seconds_sum: 0, omega_runs_pending: 0, omega_runs_running: 0, omega_workers: WORKERS, ...EMPTY_OPERATOR });
     f.state.body = { runs: [row("succeeded", "bad"), row("failed", END, START), row("cancelled", START, null),
       row("waiting"), row("paused"), row("interrupted"), row("queued"), row("running")] };
     expect(await f.json()).toMatchObject({ omega_run_lifecycle_seconds_count: 0, omega_run_lifecycle_seconds_sum: 0 });
@@ -353,8 +356,11 @@ describe("deployment metrics over real HTTP", () => {
     expect(listed[0]?.id).toBe(run.id);
     const response = await fetch(`${server.url}/metrics`, { headers: { authorization: `Bearer ${TOKEN}`, accept: "application/json" } });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ omega_runs_retained: { ...ZERO, succeeded: 1 }, omega_run_queue_depth: 0, omega_run_errors_retained: 0,
+    const metrics = await response.json();
+    expect(metrics).toMatchObject({ omega_runs_retained: { ...ZERO, succeeded: 1 }, omega_run_queue_depth: 0, omega_run_errors_retained: 0,
       omega_run_lifecycle_seconds_count: 1, omega_run_lifecycle_seconds_sum: (Date.parse(listed[0]!.updatedAt) - Date.parse(listed[0]!.createdAt)) / 1000,
       omega_runs_pending: 0, omega_runs_running: 0, omega_workers: { max: null, active: 0, available: null } });
+    expect(metrics.omega_http_requests_total).toBeGreaterThan(0);
+    expect(metrics.omega_model_calls_total).toEqual({});
   });
 });

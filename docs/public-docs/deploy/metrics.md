@@ -1,11 +1,11 @@
 # Runtime metrics
 <!-- page: type=reference status=ready applies-to=cli -->
 
-Read `GET /metrics` on an agent server for retained-run counts, lifecycle intervals and worker capacity. `HEAD /metrics` returns headers only. Neither starts a run.
+Read `GET /metrics` on an agent server for stable Prometheus metrics covering request rate, active and queued runs, model calls and latency by provider, error classes, token totals, retained-run counts, lifecycle intervals and worker capacity. `HEAD /metrics` returns headers only. Neither starts a run.
 
-**Status: Available for retained-run metrics.** Source revision: `9593e18091bf97a0082d857dbf7bbb3595d4e6d7`. Metrics cover retained records, not lifetime activity or execution-only latency.
+**Status: Available for operator metrics.** Metrics are process-local and reset when the server is recreated; retained-run gauges also change with retention and deletion. No prompts, outputs, model IDs or provider error text leave the process.
 
-**Worker, container and instance readings are available at `/metrics/runtime`.** These readings are not a stable monitoring contract.
+**Worker, container and instance resource readings remain available at `/metrics/runtime`.** They are process-local resource readings, not the stable operator contract on `/metrics`.
 
 <details><summary>Source</summary>
 
@@ -127,6 +127,43 @@ Lifecycle time is `(updatedAt - createdAt) / 1000`, including queueing and pause
 Fields: `packages/agent-server/src/serve/mounts/metrics.ts:13-43`; timestamp validation and aggregation: `packages/studio/src/runs/run-stats.ts:9-25`; worker capacity: `packages/studio/src/runs/run-stats.ts:75-81`; Prometheus gauges: `packages/agent-server/src/serve/mounts/metrics.ts:76-93`.
 
 </details>
+
+## Operator metrics
+
+`/metrics` includes these stable Prometheus metrics. Values are scoped to this server process and reset on restart. Provider labels are normalized provider names (for example `anthropic`), and `error_class` is one of `failed` or `refused`; error messages, model identifiers and prompt or response content are never labels or values.
+
+| Metric | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `omega_http_requests_total` | Counter | None | Accepted non-metrics HTTP requests. |
+| `omega_http_requests_in_flight` | Gauge | None | Requests currently being handled, excluding metrics scrapes. |
+| `omega_runs_in_flight` | Gauge | None | Runs currently executing or starting on this server. |
+| `omega_runs_queued` | Gauge | None | Runs accepted by this server and waiting for an execution slot. |
+| `omega_model_calls_total` | Counter | `provider` | Settled model calls, including failed calls. |
+| `omega_model_call_duration_seconds` | Summary | `provider` | Reported model-call latency in seconds; calls without a duration are excluded. |
+| `omega_model_errors_total` | Counter | `provider`, `error_class` | Model calls that failed or were refused, without error text. |
+| `omega_model_input_tokens_total` | Counter | `provider` | Input tokens reported by providers. |
+| `omega_model_output_tokens_total` | Counter | `provider` | Output tokens reported by providers. |
+| `omega_model_reasoning_tokens_total` | Counter | `provider` | Reasoning tokens reported by providers. |
+| `omega_model_tokens_total` | Counter | `provider` | Reported total tokens, or input + output + reasoning when a provider omits its total. |
+
+Request and run gauges are current-state readings. Model counters and summaries accumulate for the process lifetime; model calls without usage or latency remain counted in calls but do not fabricate token or duration samples. The endpoint is safe to scrape during drain and never starts a run.
+
+Example alerts:
+
+```yaml
+groups:
+  - name: omega-serve
+    rules:
+      - alert: OmegaRunQueueBacklog
+        expr: omega_runs_queued > 0
+        for: 10m
+      - alert: OmegaModelErrorRate
+        expr: sum(rate(omega_model_errors_total[5m])) / clamp_min(sum(rate(omega_model_calls_total[5m])), 1) > 0.05
+        for: 5m
+      - alert: OmegaRequestSaturation
+        expr: omega_http_requests_in_flight > 100
+        for: 5m
+```
 
 ## HTTP response outcomes
 
