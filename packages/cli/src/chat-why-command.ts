@@ -29,6 +29,7 @@ import {
   type RunOutput,
 } from "@omega/core";
 import type { ChatSlashCommand } from "./chat-slash-registry.js";
+import { formatServedModelReceipt, servedModelFromTrace, type ServedModelInfo } from "./chat/served-model.js";
 import { buildChatSharedHealthRef, type ChatSharedHealthRef } from "./chat/shared-health.js";
 import {
   formatWorkflowCockpitSummary,
@@ -109,6 +110,8 @@ export interface WhyCommandHealthRef {
 export interface WhyCommandJsonOutput {
   readonly command: "why";
   readonly attribution: OmegaCausalAttribution;
+  /** The model/provider that served the last response, when the trace captured it. */
+  readonly servedModel?: ServedModelInfo;
   /** The proposal for the top-ranked cause (absent when there are no candidates). */
   readonly proposal: OmegaRollbackProposal | undefined;
   readonly health?: WhyCommandHealthRef;
@@ -244,11 +247,13 @@ export async function handleWhyCommand(ctx: WhyCommandContext): Promise<void> {
     ctx.traceSink,
     ctx.attributedAt
   );
+  const servedModel = servedModelFromTrace(ctx.traceSink.events);
 
   if (ctx.json === true) {
     const out: WhyCommandJsonOutput = {
       command: "why",
       attribution,
+      ...(servedModel !== undefined ? { servedModel } : {}),
       proposal,
       ...(ctx.health !== undefined ? {
         health: ctx.health,
@@ -264,6 +269,10 @@ export async function handleWhyCommand(ctx: WhyCommandContext): Promise<void> {
   ctx.write("\n");
   ctx.write(`  /why — causal attribution for run ${attribution.runId}\n`);
   ctx.write(`  trace   : ${attribution.traceId}\n`);
+  const servedModelReceipt = formatServedModelReceipt(servedModel);
+  if (servedModelReceipt !== undefined) {
+    ctx.write(`  ${servedModelReceipt}\n`);
+  }
   if (ctx.health !== undefined) {
     ctx.write(`  health  : ${ctx.health.healthId}${ctx.health.status !== undefined ? ` (${ctx.health.status})` : ""}\n`);
   }
