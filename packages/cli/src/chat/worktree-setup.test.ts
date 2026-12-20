@@ -11,7 +11,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { setupCreatedWorktree } from "./worktree-setup.js";
+import { buildWorktreeSetupEnv, setupCreatedWorktree } from "./worktree-setup.js";
 
 const roots: string[] = [];
 
@@ -48,6 +48,30 @@ function project(): { readonly source: string; readonly worktree: string } {
 }
 
 describe("worktree setup", () => {
+  it("keeps npm's own credential settings from the setup command", () => {
+    const env = buildWorktreeSetupEnv(
+      {
+        PATH: "/usr/bin",
+        npm_config_registry: "https://registry.example/",
+        npm_config_cache: "/tmp/npm-cache",
+        npm_config__auth: "dXNlcjpwYXNz",
+        npm_config__password: "cGFzcw==",
+        "npm_config_//registry.example/:_auth": "dXNlcjpwYXNz",
+        "npm_config_//registry.example/:username": "user",
+        npm_config_key: "-----BEGIN PRIVATE KEY-----",
+        npm_config_otp: "123456",
+        npm_config_https_proxy: "http://user:pass@proxy.example:3128",
+      },
+      "/tmp/workspace",
+    );
+    expect(Object.keys(env).sort()).toEqual([
+      "OMEGA_WORKSPACE_ROOT",
+      "PATH",
+      "npm_config_cache",
+      "npm_config_registry",
+    ]);
+  });
+
   it("runs the setup command without the host's provider credentials", async () => {
     const { source, worktree } = project();
     const marker = path.join(worktree, "env-marker");

@@ -30,6 +30,17 @@ const SETUP_ENV_WINDOWS_NAMES: readonly string[] = Object.freeze([
 ]);
 const SETUP_ENV_PREFIXES: readonly string[] = Object.freeze(["LC_", "npm_config_"]);
 
+/**
+ * npm also takes credentials from its own config names: `_auth`, `_authToken`, `_password` and every other
+ * `_` setting, a client `key`, an `otp`, any registry-scoped `//host/:` setting, and a proxy or registry URL
+ * that carries a user name and password. None of them reaches the setup command.
+ */
+function isNpmCredential(name: string, value: string): boolean {
+  if (!name.toLowerCase().startsWith("npm_config_")) return false;
+  const setting = name.slice("npm_config_".length).toLowerCase();
+  return setting.startsWith("_") || setting.includes(":") || setting === "key" || setting === "otp" || /\/\/[^/@\s]*@/u.test(value);
+}
+
 /** The environment a worktree setup command runs with. */
 export function buildWorktreeSetupEnv(
   sourceEnv: NodeJS.ProcessEnv,
@@ -52,7 +63,7 @@ export function buildWorktreeSetupEnv(
       SETUP_ENV_PREFIXES.some((prefix) =>
         windows ? name.startsWith(prefix.toUpperCase()) : name.startsWith(prefix),
       );
-    if (!allowed || isSensitiveSecretFieldName(key) || isProviderCredentialEnvName(key)) continue;
+    if (!allowed || isSensitiveSecretFieldName(key) || isProviderCredentialEnvName(key) || isNpmCredential(key, value)) continue;
     clean[key] = value;
   }
   clean.OMEGA_WORKSPACE_ROOT = path.resolve(workspaceRoot);

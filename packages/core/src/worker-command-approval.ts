@@ -67,8 +67,10 @@ const BUILTIN_RISK_RULES: readonly RiskRule[] = [
 
 // `--yes` is a CLI convenience, not operator consent when an agent proposes the command. Read-only
 // deploy subcommands stay low-risk; every form that can create or change a deployment must reach chat's
-// approval gate before the CLI can consume its confirmation flag.
-const DEPLOYMENT_CHANGE_TEXT = /\bomega\s+deploy\b(?!\s+(?:status|list|logs|revisions|metrics|events|run-history|sbom|vulnerabilities|open|build|bundle|dockerfile|frameworks)\b)(?!\s+env\s+list\b)(?!\s+target\s+(?:list|show|current)\b)(?!\s+alerts\s+(?:list|targets)\b)/i;
+// approval gate before the CLI can consume its confirmation flag. The launcher is `omega`, its `omega.mjs`
+// bin, a package spec such as `@future-agi/omega@latest`, or the workspace build's `cli/dist/index.js`, and it
+// strips leading `--env-file` flags before it reads the subcommand (bin/env-file.mjs).
+const DEPLOYMENT_CHANGE_TEXT = /(?:\bomega(?:@[^\s/]*)?(?:\.[cm]?js)?|\bcli\/dist\/index\.js)(?:\s+--env-file(?:-if-exists)?(?:=\S*|\s+\S+))*\s+deploy\b(?!\s+(?:status|list|logs|revisions|metrics|events|run-history|sbom|vulnerabilities|open|build|bundle|dockerfile|frameworks)\b)(?!\s+env\s+list\b)(?!\s+target\s+(?:list|show|current)\b)(?!\s+alerts\s+(?:list|targets)\b)/i;
 const READ_ONLY_DEPLOY_SUBCOMMANDS = new Set([
   "status", "list", "logs", "revisions", "metrics", "events", "run-history", "sbom", "vulnerabilities", "open", "build",
   "bundle", "dockerfile", "frameworks"
@@ -87,9 +89,21 @@ function readOnlyDeploy(rest: readonly (string | undefined)[]): boolean {
   return Object.hasOwn(READ_ONLY_DEPLOY_PAIRS, sub) && second !== undefined && READ_ONLY_DEPLOY_PAIRS[sub]!.includes(second);
 }
 
-function programName(word: string | undefined): string | undefined {
-  if (word === undefined) return undefined;
-  return word.slice(word.lastIndexOf("/") + 1).toLowerCase();
+function isOmegaLauncher(word: string | undefined): boolean {
+  if (word === undefined) return false;
+  const lower = word.toLowerCase();
+  return /(?:^|\/)cli\/dist\/index\.js$/.test(lower) || /^omega(?:@.*)?(?:\.[cm]?js)?$/.test(lower.slice(lower.lastIndexOf("/") + 1));
+}
+
+/** The index of the word the launcher reads as the subcommand, past the leading env-file flags it consumes. */
+function subcommandIndex(literals: readonly (string | undefined)[], launcher: number): number {
+  let index = launcher + 1;
+  for (;;) {
+    const word = literals[index];
+    if (word === "--env-file" || word === "--env-file-if-exists") index += 2;
+    else if (word?.startsWith("--env-file=") === true || word?.startsWith("--env-file-if-exists=") === true) index += 1;
+    else return index;
+  }
 }
 
 /**
@@ -103,8 +117,10 @@ function isDeploymentChange(command: string): boolean {
   let exemptSeen = false;
   for (const { texts, literals } of commands) {
     for (let i = 0; i + 1 < literals.length; i += 1) {
-      if (programName(literals[i]) !== "omega" || literals[i + 1]?.toLowerCase() !== "deploy") continue;
-      const rest = literals.slice(i + 2);
+      if (!isOmegaLauncher(literals[i])) continue;
+      const sub = subcommandIndex(literals, i);
+      if (literals[sub]?.toLowerCase() !== "deploy") continue;
+      const rest = literals.slice(sub + 1);
       if (readOnlyDeploy(rest) || (rest[0] !== "import" && rest.some((word) => word === "--help" || word === "-h"))) {
         exemptSeen = true;
         continue;

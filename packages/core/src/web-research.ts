@@ -86,6 +86,8 @@ function webFetchAddressIsAllowed(address: string, cidrs: readonly string[]): bo
   return isPublicIpAddress(address) || isIpAddressInCidrs(address, cidrs);
 }
 
+const NON_PUBLIC_DNS_REFUSAL = `Refusing a web destination whose DNS includes a non-public address. Set ${WEB_FETCH_ALLOW_CIDR_CONFIG_HINT} to a narrow CIDR range only when this deployment requires it.`;
+
 function nonPublicWebFetchRefusal(setting: string): string {
   return `Refusing a non-public web destination. Set ${WEB_FETCH_ALLOW_CIDR_CONFIG_HINT} to a narrow CIDR range only when this deployment requires it (for example, ${setting}).`;
 }
@@ -818,10 +820,10 @@ async function fetchNativeWebPage(
     let response: FetchLikeResponse | undefined;
     let lastConnectionError: unknown;
     if (proxyUrl !== undefined) {
-      // The proxy is the trusted network destination. Do not resolve the target locally: fake-IP
-      // DNS and split-horizon corporate names are precisely why proxy support exists. Loopback and
-      // metadata hostnames remain blocked by the explicit destination checks below; private literal
-      // addresses still need a matching CIDR opt-in before the proxy may receive them.
+      // The proxy reaches the target, so a name only the proxy can resolve (no local DNS, or a split
+      // horizon) goes to it. A name that does resolve here meets the same address rule as a direct
+      // fetch: a public-looking name pointing at loopback or a private network needs a matching CIDR
+      // opt-in, as fake-IP DNS does. Loopback and metadata hostnames and private literals are refused.
       const hostname = normalizeUrlHostname(current.hostname);
       const literalFamily = isIP(hostname);
       if (isBlockedWebFetchHostname(hostname)) {
@@ -829,6 +831,12 @@ async function fetchNativeWebPage(
       }
       if ((literalFamily === 4 || literalFamily === 6) && !options.allowPrivateNetwork && !webFetchAddressIsAllowed(hostname, options.allowCidrs)) {
         throw new Error(nonPublicWebFetchRefusal("198.18.0.0/15"));
+      }
+      if (literalFamily === 0 && !options.allowPrivateNetwork) {
+        const answers = await awaitWithAbort(options.lookup(hostname), options.signal).catch(() => undefined);
+        if (answers?.some((answer) => !webFetchAddressIsAllowed(answer.address, options.allowCidrs)) === true) {
+          throw new Error(NON_PUBLIC_DNS_REFUSAL);
+        }
       }
       response = await envProxyFetch(current.href, {
         headers: { ...options.headers, Host: current.host },
@@ -926,7 +934,7 @@ async function resolveWebFetchDestinations(
     if (!allowPrivateNetwork && !webFetchAddressIsAllowed(answer.address, allowCidrs)) {
       // Reject the complete answer set, not merely the selected address. Otherwise a mixed DNS
       // response can be reordered into a private connection by retries or address-family fallback.
-      throw new Error(`Refusing a web destination whose DNS includes a non-public address. Set ${WEB_FETCH_ALLOW_CIDR_CONFIG_HINT} to a narrow CIDR range only when this deployment requires it.`);
+      throw new Error(NON_PUBLIC_DNS_REFUSAL);
     }
   }
   return answers.map((answer) => ({ ...answer, servername: hostname }));
