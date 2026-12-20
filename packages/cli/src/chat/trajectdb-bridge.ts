@@ -14,7 +14,7 @@
  *   `inspect <id>`, `connect <url>`, `recall on|off`.
  */
 import { createHash, randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
   deriveTrajectTraceId,
@@ -63,16 +63,41 @@ export interface ChatTrajectoryTokens {
   readonly output: number;
 }
 
+export interface ChatApprovalAudit {
+  readonly id: string;
+  readonly tool?: string;
+  readonly command?: string;
+  readonly decision: string;
+  readonly actor: "operator" | "system";
+  readonly timestamp: string;
+}
+
+export interface ChatToolCallAudit {
+  readonly id: string;
+  readonly name: string;
+  readonly ok: boolean;
+}
+
+export interface ChatTrajectoryDiffRef {
+  readonly id: string;
+  readonly path: string;
+  readonly sha256: string;
+  readonly files: readonly string[];
+}
+
 export interface ChatTrajectoryRecord {
   readonly id: string;
   readonly workspace: string;
   readonly goal: string;
   readonly model: string;
   readonly toolsUsed: readonly string[];
+  readonly toolCalls?: readonly ChatToolCallAudit[];
   readonly filesChanged: readonly string[];
+  readonly diffRef?: ChatTrajectoryDiffRef;
   readonly verifyVerdict: string;
   readonly status: ChatTrajectoryStatus;
   readonly lessons: readonly string[];
+  readonly approvals?: readonly ChatApprovalAudit[];
   readonly tokens: ChatTrajectoryTokens;
   readonly costUsd: number;
   /** False when the provider/gateway reported no pricing for this turn (rendered as `unpriced`, M10K-009). */
@@ -80,6 +105,9 @@ export interface ChatTrajectoryRecord {
   readonly durationMs: number;
   readonly timestamp: string;
   readonly sessionId?: string;
+  readonly runId?: string;
+  readonly traceId?: string;
+  readonly checkpointId?: string;
   readonly userId?: string;
 }
 
@@ -89,16 +117,22 @@ export interface RecordChatTrajectoryInput {
   readonly goal: string;
   readonly model: string;
   readonly toolsUsed?: readonly string[];
+  readonly toolCalls?: readonly ChatToolCallAudit[];
   readonly filesChanged?: readonly string[];
+  readonly diff?: string;
   readonly verifyVerdict?: string;
   readonly status: ChatTrajectoryStatus;
   readonly lessons?: readonly string[];
+  readonly approvals?: readonly ChatApprovalAudit[];
   readonly tokens?: Partial<ChatTrajectoryTokens>;
   readonly costUsd?: number;
   readonly costPriced?: boolean;
   readonly durationMs?: number;
   readonly timestamp?: string;
   readonly sessionId?: string;
+  readonly runId?: string;
+  readonly traceId?: string;
+  readonly checkpointId?: string;
   readonly userId?: string;
 }
 
@@ -179,6 +213,7 @@ export interface TrajectDbBridge {
   warmupAutoDetect(): Promise<boolean>;
   recordTurn(input: RecordChatTrajectoryInput): Promise<ChatTrajectoryRecord>;
   listRecent(limit?: number): readonly ChatTrajectoryRecord[];
+  auditSession(sessionId: string): readonly ChatTrajectoryRecord[];
   search(query: string, options?: { readonly limit?: number; readonly workspace?: string }): Promise<readonly TrajectorySearchHit[]>;
   inspect(idOrPrefix: string): ChatTrajectoryRecord | undefined;
   recallForPrompt(prompt: string, options?: {
@@ -228,6 +263,9 @@ function sanitizeTrajectoryRecord(input: RecordChatTrajectoryInput): ChatTraject
   const toolsUsed = [...new Set((input.toolsUsed ?? []).filter((t) => typeof t === "string" && t.trim().length > 0))]
     .slice(0, 40)
     .map((t) => sanitizeText(t, 80));
+  const toolCalls = (input.toolCalls ?? []).filter((call) => call !== undefined && typeof call.id === "string" && typeof call.name === "string")
+    .slice(0, 80)
+    .map((call) => ({ id: sanitizeText(call.id, 120), name: sanitizeText(call.name, 80), ok: call.ok === true }));
   const filesChanged = [...new Set((input.filesChanged ?? []).filter((f) => typeof f === "string" && f.trim().length > 0))]
     .slice(0, 60)
     .map((f) => sanitizeText(f, 240));
@@ -235,34 +273,60 @@ function sanitizeTrajectoryRecord(input: RecordChatTrajectoryInput): ChatTraject
     .filter((l): l is string => typeof l === "string" && l.trim().length > 0)
     .slice(0, 12)
     .map((l) => sanitizeText(l, 260));
+  const approvals = (input.approvals ?? []).filter((approval) => approval !== undefined && typeof approval.id === "string")
+    .slice(0, 80)
+    .map((approval) => ({
+      id: sanitizeText(approval.id, 120),
+      ...(approval.tool !== undefined ? { tool: sanitizeText(approval.tool, 80) } : {}),
+      ...(approval.command !== undefined ? { command: sanitizeText(approval.command, 240) } : {}),
+      decision: sanitizeText(approval.decision, 40),
+      actor: approval.actor === "operator" ? "operator" as const : "system" as const,
+      timestamp: sanitizeText(approval.timestamp, 40)
+    }));
+  const diff = typeof input.diff === "string" && input.diff.length > 0 ? redactSensitiveText(input.diff) : undefined;
+  const diffRef = diff === undefined ? undefined : {
+    id: `diff-${randomUUID().slice(0, 12)}`,
+    path: `diffs/${createHash("sha256").update(id).digest("hex").slice(0, 32)}.patch`,
+    sha256: createHash("sha256").update(diff).digest("hex"),
+    files: filesChanged
+  };
   const inputTok = Number.isFinite(input.tokens?.input) ? Math.max(0, Math.round(input.tokens!.input!)) : 0;
   const outputTok = Number.isFinite(input.tokens?.output) ? Math.max(0, Math.round(input.tokens!.output!)) : 0;
   const costUsd = Number.isFinite(input.costUsd) ? Math.max(0, Number(input.costUsd!.toFixed(6))) : 0;
   const costPriced = ownField(input, "costPriced");
   const durationMs = Number.isFinite(input.durationMs) ? Math.max(0, Math.round(input.durationMs!)) : 0;
-  const inputSessionId = ownField(input, "sessionId");
-  const inputUserId = ownField(input, "userId");
+  const optional = (key: "sessionId" | "runId" | "traceId" | "checkpointId" | "userId") => {
+    const value = ownField(input, key);
+    return value !== undefined && value.trim().length > 0 ? sanitizeText(value, 160) : undefined;
+  };
+  const sessionId = optional("sessionId");
+  const runId = optional("runId");
+  const traceId = optional("traceId");
+  const checkpointId = optional("checkpointId");
+  const userId = optional("userId");
   return {
     id,
     workspace: sanitizeText(input.workspace, 320),
     goal: sanitizeText(input.goal, 600),
     model: sanitizeText(input.model || "unknown", 120),
     toolsUsed,
+    toolCalls,
     filesChanged,
+    ...(diffRef !== undefined ? { diffRef } : {}),
     verifyVerdict: sanitizeText(input.verifyVerdict ?? "unverified", 80),
     status: input.status,
     lessons,
+    approvals,
     tokens: { input: inputTok, output: outputTok },
     costUsd,
     ...(costPriced === false ? { costPriced: false } : {}),
     durationMs,
     timestamp: input.timestamp ?? new Date().toISOString(),
-    ...(inputSessionId !== undefined && inputSessionId.trim().length > 0
-      ? { sessionId: sanitizeText(inputSessionId, 120) }
-      : {}),
-    ...(inputUserId !== undefined && inputUserId.trim().length > 0
-      ? { userId: sanitizeText(inputUserId, 120) }
-      : {})
+    ...(sessionId !== undefined ? { sessionId } : {}),
+    ...(runId !== undefined ? { runId } : {}),
+    ...(traceId !== undefined ? { traceId } : {}),
+    ...(checkpointId !== undefined ? { checkpointId } : {}),
+    ...(userId !== undefined ? { userId } : {})
   };
 }
 
@@ -294,8 +358,11 @@ function parseLocalTrajectoryLine(line: string): ChatTrajectoryRecord | undefine
       ? (ownField(tokObj, "output") as number)
       : 0;
     const rawTools = ownField(obj, "toolsUsed");
+    const rawToolCalls = ownField(obj, "toolCalls");
     const rawFiles = ownField(obj, "filesChanged");
+    const rawDiffRef = ownField(obj, "diffRef");
     const rawLessons = ownField(obj, "lessons");
+    const rawApprovals = ownField(obj, "approvals");
     const rawModel = ownField(obj, "model");
     const rawVerify = ownField(obj, "verifyVerdict");
     const rawCost = ownField(obj, "costUsd");
@@ -303,23 +370,50 @@ function parseLocalTrajectoryLine(line: string): ChatTrajectoryRecord | undefine
     const rawDuration = ownField(obj, "durationMs");
     const rawTimestamp = ownField(obj, "timestamp");
     const rawSessionId = ownField(obj, "sessionId");
+    const rawRunId = ownField(obj, "runId");
+    const rawTraceId = ownField(obj, "traceId");
+    const rawCheckpointId = ownField(obj, "checkpointId");
     const rawUserId = ownField(obj, "userId");
+    const parseToolCalls = Array.isArray(rawToolCalls)
+      ? rawToolCalls.flatMap((value) => {
+        if (value === null || typeof value !== "object" || Array.isArray(value)) return [];
+        const call = value as Record<string, unknown>;
+        return typeof call.id === "string" && typeof call.name === "string"
+          ? [{ id: call.id, name: call.name, ok: call.ok === true }]
+          : [];
+      })
+      : [];
+    const parseApprovals = Array.isArray(rawApprovals)
+      ? rawApprovals.flatMap((value) => {
+        if (value === null || typeof value !== "object" || Array.isArray(value)) return [];
+        const approval = value as Record<string, unknown>;
+        return typeof approval.id === "string" && typeof approval.decision === "string" && typeof approval.timestamp === "string"
+          ? [{ id: approval.id, ...(typeof approval.tool === "string" ? { tool: approval.tool } : {}), ...(typeof approval.command === "string" ? { command: approval.command } : {}), decision: approval.decision, actor: approval.actor === "operator" ? "operator" as const : "system" as const, timestamp: approval.timestamp }]
+          : [];
+      })
+      : [];
     return {
       id,
       workspace,
       goal,
       model: typeof rawModel === "string" ? rawModel : "unknown",
       toolsUsed: Array.isArray(rawTools) ? rawTools.filter((v): v is string => typeof v === "string") : [],
+      toolCalls: parseToolCalls,
       filesChanged: Array.isArray(rawFiles) ? rawFiles.filter((v): v is string => typeof v === "string") : [],
+      ...(rawDiffRef !== null && typeof rawDiffRef === "object" && !Array.isArray(rawDiffRef) ? { diffRef: rawDiffRef as ChatTrajectoryDiffRef } : {}),
       verifyVerdict: typeof rawVerify === "string" ? rawVerify : "unverified",
       status,
       lessons: Array.isArray(rawLessons) ? rawLessons.filter((v): v is string => typeof v === "string") : [],
+      approvals: parseApprovals,
       tokens: { input: inputTokens, output: outputTokens },
       costUsd: typeof rawCost === "number" && Number.isFinite(rawCost) ? rawCost : 0,
       ...(rawCostPriced === false ? { costPriced: false } : {}),
       durationMs: typeof rawDuration === "number" && Number.isFinite(rawDuration) ? rawDuration : 0,
       timestamp: typeof rawTimestamp === "string" ? rawTimestamp : new Date(0).toISOString(),
       ...(typeof rawSessionId === "string" ? { sessionId: rawSessionId } : {}),
+      ...(typeof rawRunId === "string" ? { runId: rawRunId } : {}),
+      ...(typeof rawTraceId === "string" ? { traceId: rawTraceId } : {}),
+      ...(typeof rawCheckpointId === "string" ? { checkpointId: rawCheckpointId } : {}),
       ...(typeof rawUserId === "string" ? { userId: rawUserId } : {})
     };
   } catch {
@@ -827,6 +921,15 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
         ...input,
         ...(scopedUserId !== undefined && ownField(input, "userId") === undefined ? { userId: scopedUserId } : {})
       });
+      if (record.diffRef !== undefined && typeof input.diff === "string") {
+        try {
+          const diffPath = path.join(path.dirname(storePath), record.diffRef.path);
+          mkdirSync(path.dirname(diffPath), { recursive: true, mode: 0o700 });
+          writeFileSync(diffPath, redactSensitiveText(input.diff), { encoding: "utf8", mode: 0o600 });
+        } catch {
+          // The trajectory remains useful when the optional diff artifact cannot be written.
+        }
+      }
       lastRecordedId = record.id;
       try {
         appendLocalTrajectory(storePath, record);
@@ -872,6 +975,13 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       const clamped = Math.max(1, Math.min(25, Math.floor(limit)));
       const all = loadScopedLocalTrajectories();
       return all.slice(-clamped).reverse();
+    },
+    auditSession(sessionId: string): readonly ChatTrajectoryRecord[] {
+      const needle = sessionId.trim();
+      if (needle.length === 0) return [];
+      return readAllScopedLocalTrajectories()
+        .filter((record) => record.sessionId === needle)
+        .sort((a, b) => a.timestamp.localeCompare(b.timestamp) || a.id.localeCompare(b.id));
     },
     async search(
       query: string,
@@ -1036,6 +1146,24 @@ function formatSearchHuman(query: string, hits: readonly TrajectorySearchHit[]):
   return `${lines.join("\n")}\n`;
 }
 
+function formatAuditHuman(sessionId: string, records: readonly ChatTrajectoryRecord[]): string {
+  if (records.length === 0) return `\n  No audit records found for session ${sessionId}.\n\n`;
+  const lines = ["", `  Audit session: ${sessionId}`, `  records     : ${records.length}`];
+  for (const [index, record] of records.entries()) {
+    lines.push(
+      `\n  ${index + 1}. ${record.timestamp}  ${record.id}  [${record.status}]`,
+      `     request  : ${record.goal}`,
+      `     run/trace: ${record.runId ?? "none"} / ${record.traceId ?? "none"}`,
+      `     tools    : ${record.toolCalls?.map((call) => `${call.name}#${call.id}`).join(", ") || record.toolsUsed.join(", ") || "none"}`,
+      `     approvals: ${record.approvals?.map((approval) => `${approval.tool ?? approval.command ?? approval.id}=${approval.decision} by ${approval.actor}`).join(", ") || "none"}`,
+      `     checkpoint: ${record.checkpointId ?? "none"}`,
+      `     files/diff: ${record.filesChanged.join(", ") || "none"}${record.diffRef === undefined ? "" : ` · ${record.diffRef.path}`}`
+    );
+  }
+  lines.push("", "  JSON export: /traces audit session <id> --json", "");
+  return `${lines.join("\n")}\n`;
+}
+
 function formatInspectHuman(record: ChatTrajectoryRecord): string {
   return [
     "",
@@ -1045,7 +1173,12 @@ function formatInspectHuman(record: ChatTrajectoryRecord): string {
     `  timestamp  : ${record.timestamp} · duration=${record.durationMs}ms · cost=${formatTrajectoryCost(record)} (${record.tokens.input} in / ${record.tokens.output} out)`,
     `  goal       : ${record.goal}`,
     `  tools      : ${record.toolsUsed.length > 0 ? record.toolsUsed.join(", ") : "none"}`,
+    `  tool calls : ${record.toolCalls === undefined || record.toolCalls.length === 0 ? "none" : record.toolCalls.map((call) => `${call.name}#${call.id}${call.ok ? "✓" : "✗"}`).join(", ")}`,
     `  files      : ${record.filesChanged.length > 0 ? record.filesChanged.join(", ") : "none"}`,
+    `  approvals  : ${record.approvals === undefined || record.approvals.length === 0 ? "none" : record.approvals.map((approval) => `${approval.tool ?? approval.command ?? approval.id}=${approval.decision} by ${approval.actor}`).join(", ")}`,
+    `  checkpoint : ${record.checkpointId ?? "none"}`,
+    `  run/trace  : ${record.runId ?? "none"} / ${record.traceId ?? "none"}`,
+    ...(record.diffRef !== undefined ? [`  diff ref   : ${record.diffRef.path} (${record.diffRef.sha256})`] : ["  diff ref   : none"]),
     ...(record.lessons.length > 0 ? ["  lessons    :", ...record.lessons.map((l) => `    - ${l}`)] : ["  lessons    : none"]),
     ""
   ].join("\n") + "\n";
@@ -1138,6 +1271,25 @@ export function createTrajectDbSlashCommand<Ctx>(
           })}\n`);
         } else {
           writeOut(input.io, formatSearchHuman(query, hits));
+        }
+        return;
+      }
+
+      if (sub === "audit") {
+        const sessionId = tokens[1]?.toLowerCase() === "session" ? tokens[2]?.trim() ?? "" : "";
+        if (sessionId.length === 0) {
+          writeOut(input.io, inlineJson
+            ? `${JSON.stringify({ trajectdb: { protocol: TRAJECTDB_BRIDGE_PROTOCOL, action: "audit", ok: false, error: "Usage: /traces audit session <id>" } })}\n`
+            : "Usage: /traces audit session <id>\n");
+          return;
+        }
+        const records = input.bridge.auditSession(sessionId);
+        if (inlineJson) {
+          writeOut(input.io, `${JSON.stringify({
+            trajectdb: { protocol: TRAJECTDB_BRIDGE_PROTOCOL, action: "audit", ok: true, sessionId, count: records.length, records }
+          })}\n`);
+        } else {
+          writeOut(input.io, formatAuditHuman(sessionId, records));
         }
         return;
       }

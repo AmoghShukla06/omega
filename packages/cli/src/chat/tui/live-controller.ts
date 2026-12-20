@@ -4371,6 +4371,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const turnToolTraceMessages: Message[] = [];
   const turnCommittedToolTraceMessages: Message[] = [];
   const turnToolTraceResults: ToolResult[] = [];
+  let approvalSeq = 0;
+  const turnApprovals: ChatApprovalAudit[] = [];
+  let activeCheckpointId: string | undefined;
+  const recordApprovalAudit = (request: ChatConfirmRequest, decision: string, actor: ChatApprovalAudit["actor"]): void => {
+    turnApprovals.push({
+      id: `approval-${approvalSeq}`,
+      ...(request.tool !== undefined ? { tool: request.tool } : {}),
+      command: request.command,
+      decision,
+      actor,
+      timestamp: new Date().toISOString()
+    });
+  };
   // X-6 (b) — the per-run tool accumulator, kept so it can be OFFERED TO THE MODEL. The core
   // runtime's own `toolResults` array (runtime.ts) fed the screen and the evals and stopped there,
   // which is why "i asked status, it canno reply" was literally true. This ledger mirrors the same
@@ -5077,7 +5090,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     }, origin);
     return getScheduler().add({ prompt: spec.prompt, trigger });
   };
-  let approvalSeq = 0;
   // The live model provider. Provider-bound organs read this ref so onboarding/model switches reach society,
   // background lanes, task-tree planning, forge, foraging, and metacognition without rebuilding the whole app.
   let liveProvider: ModelProvider | undefined;
@@ -6670,6 +6682,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 if (trustOk) {
                   const rulesSnapshot = loadApprovalRules(options.workspaceRoot, options.io.env);
                   if (rulesSnapshot.chainOk && matchApprovalRule(rulesSnapshot.rules, request.ruleKey ?? request.command) !== undefined) {
+                    recordApprovalAudit(request, "auto", "system");
                     resolve(true);
                     return;
                   }
@@ -6699,6 +6712,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 if (!pendingApprovals.delete(id)) return;
                 approvalWaits.push({ openedAt: approvalOpenedAt, closedAt: Date.now() });
                 resetTerminalTitle();
+                recordApprovalAudit(request, "deny", "system");
                 emitLifecycle("approval.resolved", "deny");
                 h.onApprovalResolved?.(id);
                 resolve(false);
@@ -9255,6 +9269,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       turnToolTraceMessages.length = 0;
       turnCommittedToolTraceMessages.length = 0;
       turnToolTraceResults.length = 0;
+      turnApprovals.length = 0;
+      activeCheckpointId = sessionStore !== undefined && sessionRecordId !== undefined
+        ? `checkpoint-${randomUUID().slice(0, 12)}`
+        : undefined;
       outstandingForegroundToolCalls.clear();
       turnScriptRunId = undefined; turnToolCalls = 0; // W1-02 — fresh turn, fresh no-trace window for auto-retry
       if (!strictTaskToolCap || activeTurnToolCallBudget === undefined) {
@@ -12096,7 +12114,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   goal: routeText,
                   model: recordedModel,
                   toolsUsed: turnToolsUsed,
+                  toolCalls: turnToolTraceResults.map<ChatToolCallAudit>((result) => ({
+                    id: result.id,
+                    name: result.name,
+                    ok: result.ok !== false
+                  })),
                   filesChanged: turnFilesChanged,
+                  ...(turnDiffs.length > 0 ? { diff: turnDiffs.join("\n") } : {}),
+                  approvals: [...turnApprovals],
                   verifyVerdict: verifyReceipt?.verdict ?? "unverified",
                   status: "completed",
                   lessons: verifyReceipt !== undefined && verifyReceipt.findings.length > 0
@@ -12108,7 +12133,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   },
                   ...(trajTurnCost?.usd !== undefined ? { costUsd: trajTurnCost.usd, costPriced: true } : { costPriced: false }),
                   durationMs: Math.max(0, Date.now() - turnStartedAtMs),
-                  sessionId: currentSessionId()
+                  sessionId: currentSessionId(),
+                  runId: settledRun.id,
+                  traceId: settledRun.traceId,
+                  ...(activeCheckpointId !== undefined ? { checkpointId: activeCheckpointId } : {})
                 }).catch(() => undefined)
               : undefined;
             if (liveLivingMemory !== undefined) {
@@ -12192,7 +12220,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               goal: routeText,
               model: failedModel,
               toolsUsed: [...new Set(turnToolTraceResults.map((r) => r.name))],
+              toolCalls: turnToolTraceResults.map<ChatToolCallAudit>((result) => ({ id: result.id, name: result.name, ok: result.ok !== false })),
               filesChanged: [],
+              ...(turnDiffs.length > 0 ? { diff: turnDiffs.join("\n") } : {}),
+              approvals: [...turnApprovals],
               verifyVerdict: "skipped",
               status: "failed",
               lessons: [safeTuiLifecycleErrorDetail(err).slice(0, 200)],
@@ -12204,7 +12235,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               } : {}),
               ...(failedCost?.usd !== undefined ? { costUsd: failedCost.usd, costPriced: true } : { costPriced: false }),
               durationMs: Math.max(0, Date.now() - turnStartedAtMs),
-              sessionId: currentSessionId()
+              sessionId: currentSessionId(),
+              ...(out?.id !== undefined ? { runId: out.id } : {}),
+              ...(out?.traceId !== undefined ? { traceId: out.traceId } : {}),
+              ...(activeCheckpointId !== undefined ? { checkpointId: activeCheckpointId } : {})
             }).catch(() => undefined);
           }
           if (!signal.aborted && ownsTurn()) {
@@ -12896,6 +12930,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const interruptedApprovals = [...pendingApprovals];
         pendingApprovals.clear();
         for (const [id, pending] of interruptedApprovals) {
+          recordApprovalAudit(pending.request, "interrupted", "system");
           emitLifecycle("approval.resolved", "deny");
           pending.resolve(false, "interrupted");
           handlers?.onApprovalResolved?.(id);
@@ -13165,6 +13200,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const pending = pendingApprovals.get(id);
       if (pending === undefined || pending.request.signal?.aborted === true || (pending.request.refusalReason !== undefined && decision !== "deny")) { return; }
       pendingApprovals.delete(id);
+      const auditActor: ChatApprovalAudit["actor"] = cause === "interrupted" ? "system" : "operator";
+      recordApprovalAudit(pending.request, decision, auditActor);
       emitLifecycle("approval.resolved", decision);
       // W1-04 — answering the approval is user input; the "● Omega — action required" title (set when
       // the prompt arrived, K7 above) is stale the moment you decide. Hand the title back.
@@ -14467,7 +14504,7 @@ import { isCompactionSummaryMessage } from "../transcript-turns.js";
 import { isRuntimeSteeringText } from "./resumed-transcript.js";
 import { createLivingMemoryCoordinator, type CaptureTaskEpisodeResult, type LivingMemoryCoordinator } from "../living-memory-bridge.js";
 import type { McpSmartRoutingPlan } from "../mcp-tool-selection.js";
-import { createTrajectDbBridge, formatPriorTrajectoriesHint, type TrajectDbBridge } from "../trajectdb-bridge.js";
+import { createTrajectDbBridge, formatPriorTrajectoriesHint, type ChatApprovalAudit, type ChatToolCallAudit, type TrajectDbBridge } from "../trajectdb-bridge.js";
 import { ownField } from "../../own-fields.js";
 import {
   createVerifyTreeController,
