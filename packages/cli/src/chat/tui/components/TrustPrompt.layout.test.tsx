@@ -20,7 +20,7 @@ import { defaultTuiTheme } from "../theme.js";
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const SETTLE = 50;
-const DEEP = "/private/tmp/claude-501/s/556187965092/scratchpad/chat-qa/main-sessions/ra-3/ws";
+const DEEP = "/private/tmp/omega-qa-1/s/556187965092/workspaces/chat-qa/main-sessions/ra-3/ws";
 const ceremony = buildTrustCeremony({ workspaceRoot: DEEP, homeDir: "/home/dev" });
 const rowsOf = (frame: string | undefined): string[] =>
   (frame ?? "").split("\n").filter((line) => line.trim().length > 0);
