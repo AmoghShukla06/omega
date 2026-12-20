@@ -338,10 +338,10 @@ function textDivergence(text: string): string | undefined {
           let j = i + 2;
           for (;;) {
             if (j >= text.length) return "an unterminated quote";
-            if (text[j] === "\\") {
-              j += 2;
-              continue;
-            }
+            // zsh and bash decode some `$'…'` escapes differently (`\c`, `\M-`, `\u` forms), and a decoded
+            // program name (`$'\x65val'`) must be read exactly as zsh reads it: any escape is not vouched for.
+            if (text[j] === "\\")
+              return "$'…' with an escape (zsh and bash decode some escapes differently)";
             if (text[j] === "'") break;
             j += 1;
           }
