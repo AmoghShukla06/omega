@@ -35,6 +35,27 @@ sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubu
 >
 > Compose publishes port 4318 only on loopback; containers and remote clients need a collector address they can reach.
 
+## Android/Termux (best effort)
+
+The npm CLI is JavaScript and can be installed in Termux on an arm64 device, but Android/Termux is **not tested in CI**. Termux normally does not provide the unprivileged user namespaces used by Omega's local sandbox. Install the CLI and use an explicit no-sandbox project for trusted work:
+
+```bash
+pkg update
+pkg install nodejs
+node --version # must be v22.18.0 or newer
+npm install --global @future-agi/omega
+omega --version
+omega doctor
+omega doctor sandbox
+
+mkdir -p "$HOME/omega-project"
+cd "$HOME/omega-project"
+omega init --sandbox none
+omega first-run status
+```
+
+`--sandbox none` is an explicit opt-in: tools run on the Termux host without filesystem or network isolation. Use it only for projects and prompts you trust; it is not a workaround for running untrusted code. `omega doctor sandbox` reports the host's confinement and the supported fixes. For isolated shell tools, use a supported Linux host or container instead. The [support matrix](../reference/supported-environments.md) records Android/Termux arm64 as not tested.
+
 ## Before you start
 
 | You need | Why |
