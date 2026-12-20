@@ -134,6 +134,7 @@ export function activateWithApi(
       try {
         if (!acp.isConnected) await acp.connect();
         const id = await acp.newSession(workspaceRoot, defaultMode);
+        await chatProvider.refreshSessions();
         telemetry.captureCommand("omega.newSession", "ok");
         void vscode.window.showInformationMessage(`Omega ACP session started (${id}).`);
         return id;

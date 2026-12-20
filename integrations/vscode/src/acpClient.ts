@@ -2,7 +2,7 @@
  * JSON-RPC 2.0 Agent Client Protocol (ACP) stdio client for VS Code / Cursor.
  *
  * Spawns the Omega ACP server (or binds to arbitrary Readable/Writable streams in tests),
- * negotiates `initialize`, manages sessions (`session/new`, `session/set_mode`, `session/prompt`,
+ * negotiates `initialize`, manages sessions (`session/new`, `session/list`, `session/load`, `session/set_mode`, `session/prompt`,
  * `session/cancel`), streams `session/update` notifications, and answers bidirectional
  * `session/request_permission` prompts from the agent.
  */
@@ -12,6 +12,14 @@ import { EventEmitter } from "node:events";
 import type { Readable, Writable } from "node:stream";
 
 export type AcpMode = "default" | "auto-edit" | "plan" | "read-only";
+
+export interface AcpSessionSummary {
+  readonly sessionId: string;
+  readonly cwd: string;
+  readonly title: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
 
 export type AcpPromptBlock =
   | { readonly type: "text"; readonly text: string }
@@ -219,6 +227,29 @@ export class AcpClient extends EventEmitter {
     };
     this.sessionId = result.sessionId;
     return result.sessionId;
+  }
+
+  async listSessions(cwd?: string): Promise<readonly AcpSessionSummary[]> {
+    const result = (await this.sendRequest("session/list", cwd === undefined ? {} : { cwd })) as {
+      sessions?: unknown;
+    };
+    return Array.isArray(result.sessions) ? (result.sessions as AcpSessionSummary[]) : [];
+  }
+
+  async loadSession(sessionId: string): Promise<{ sessionId: string; cwd?: string; title?: string; mode?: AcpMode }> {
+    const result = (await this.sendRequest("session/load", { sessionId })) as {
+      sessionId: string;
+      cwd?: string;
+      title?: string;
+      modes?: { currentModeId?: AcpMode };
+    };
+    this.sessionId = result.sessionId;
+    return {
+      sessionId: result.sessionId,
+      ...(result.cwd !== undefined ? { cwd: result.cwd } : {}),
+      ...(result.title !== undefined ? { title: result.title } : {}),
+      ...(result.modes?.currentModeId !== undefined ? { mode: result.modes.currentModeId } : {})
+    };
   }
 
   async setMode(modeId: AcpMode, sessionId = this.sessionId): Promise<void> {

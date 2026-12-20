@@ -13,6 +13,7 @@ import type {
   AcpMode,
   AcpPermissionPromptEvent,
   AcpPromptBlock,
+  AcpSessionSummary,
   AcpSessionUpdateNotification
 } from "./acpClient.js";
 import type { OmegaDiffProvider } from "./diffProvider.js";
@@ -68,6 +69,32 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
         this.reportError(error);
       });
     });
+    if (this.acp.isConnected) {
+      void this.refreshSessions().catch((error: unknown) => this.reportError(error));
+    }
+  }
+
+  /** Refresh the session picker without starting a new ACP process. */
+  async refreshSessions(): Promise<readonly AcpSessionSummary[]> {
+    if (!this.acp.isConnected) return [];
+    const sessions = await this.acp.listSessions(this.workspaceRoot);
+    this.post({ type: "sessionHistory", sessions, activeSessionId: this.acp.currentSessionId });
+    return sessions;
+  }
+
+  /** Load a prior session and replay its transcript into the sidebar. */
+  async loadSession(sessionId: string): Promise<void> {
+    if (!this.acp.isConnected) {
+      await this.acp.connect();
+    }
+    this.post({ type: "sessionLoading", sessionId });
+    try {
+      await this.acp.loadSession(sessionId);
+      this.post({ type: "sessionLoaded", sessionId });
+      await this.refreshSessions();
+    } catch (error: unknown) {
+      this.reportError(error);
+    }
   }
 
   /** Attach the active editor's file (or selection) as embedded ACP resource context. */
@@ -118,6 +145,7 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
 
       const result = await this.acp.prompt(blocks);
       this.post({ type: "turnEnded", stopReason: result.stopReason, usage: result.usage });
+      await this.refreshSessions();
     } catch (error: unknown) {
       this.reportError(error);
     }
@@ -131,6 +159,15 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
 
   private handleAcpUpdate(notification: AcpSessionUpdateNotification): void {
     const { update } = notification;
+    if (
+      update.sessionUpdate === "user_message_chunk" &&
+      update.content &&
+      !Array.isArray(update.content) &&
+      "text" in update.content
+    ) {
+      this.post({ type: "userChunk", text: update.content.text });
+      return;
+    }
     if (
       update.sessionUpdate === "agent_message_chunk" &&
       update.content &&
@@ -196,6 +233,14 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
         case "cancelTurn":
           this.acp.cancel();
           break;
+        case "refreshSessions":
+          await this.refreshSessions();
+          break;
+        case "loadSession":
+          if (typeof msg["sessionId"] === "string") {
+            await this.loadSession(msg["sessionId"]);
+          }
+          break;
         case "attachActiveFile":
           this.attachActiveFile();
           break;
@@ -254,6 +299,14 @@ export function renderChatWebviewHtml(nonce: string): string {
   .status { font-size: 12px; color: var(--vscode-descriptionForeground, #aaa); }
   .card { padding: 8px; border-radius: 6px; border: 1px solid var(--vscode-focusBorder, #7857fc); font-size: 12px; display: flex; flex-direction: column; gap: 6px; }
   .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  #history { border-bottom: 1px solid var(--vscode-panel-border, #333); padding-bottom: 8px; margin-bottom: 8px; }
+  #history-header { justify-content: space-between; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+  #session-filter { width: 100%; box-sizing: border-box; margin-bottom: 6px; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border, #444); border-radius: 4px; padding: 5px 6px; }
+  #session-list { display: flex; flex-direction: column; gap: 3px; max-height: 150px; overflow-y: auto; }
+  .session-item { display: flex; flex-direction: column; align-items: flex-start; width: 100%; background: transparent; color: var(--vscode-foreground); border: 1px solid transparent; text-align: left; padding: 5px 6px; }
+  .session-item.active { border-color: var(--vscode-focusBorder, #7857fc); }
+  .session-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; width: 100%; }
+  .session-meta { color: var(--vscode-descriptionForeground, #aaa); font-size: 10px; margin-top: 2px; }
   button { background: var(--vscode-button-background, #7857fc); color: var(--vscode-button-foreground, #fff); border: none; border-radius: 4px; padding: 4px 10px; cursor: pointer; font-size: 12px; }
   button.secondary { background: var(--vscode-button-secondaryBackground, #3a3d41); color: var(--vscode-button-secondaryForeground, #fff); }
   #composer { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--vscode-panel-border, #333); padding-top: 8px; }
@@ -261,6 +314,14 @@ export function renderChatWebviewHtml(nonce: string): string {
 </style>
 </head>
 <body>
+  <section id="history">
+    <div id="history-header" class="row">
+      <span>Session history</span>
+      <button id="refresh-sessions" class="secondary">Refresh</button>
+    </div>
+    <input id="session-filter" type="search" placeholder="Filter sessions..." aria-label="Filter sessions">
+    <div id="session-list"></div>
+  </section>
   <div id="context" class="row"></div>
   <div id="messages"></div>
   <div id="composer">
@@ -276,9 +337,36 @@ export function renderChatWebviewHtml(nonce: string): string {
   const messages = document.getElementById("messages");
   const contextEl = document.getElementById("context");
   const input = document.getElementById("input");
+  const sessionList = document.getElementById("session-list");
+  const sessionFilter = document.getElementById("session-filter");
   let activeAssistant = null;
   let activeThought = null;
+  let activeSessionId = null;
+  let sessionItems = [];
 
+  function renderSessionList() {
+    const query = (sessionFilter.value || "").trim().toLowerCase();
+    sessionList.textContent = "";
+    for (const session of sessionItems) {
+      const title = session.title || "New session";
+      const cwd = session.cwd || "";
+      if (query && !(title + " " + cwd).toLowerCase().includes(query)) continue;
+      const item = document.createElement("button");
+      item.className = "session-item" + (session.sessionId === activeSessionId ? " active" : "");
+      const titleEl = document.createElement("span");
+      titleEl.className = "session-title";
+      titleEl.textContent = title;
+      const metaEl = document.createElement("span");
+      metaEl.className = "session-meta";
+      metaEl.textContent = cwd + (session.updatedAt ? " · " + new Date(session.updatedAt).toLocaleString() : "");
+      item.append(titleEl, metaEl);
+      item.onclick = () => vscode.postMessage({ type: "loadSession", sessionId: session.sessionId });
+      sessionList.appendChild(item);
+    }
+  }
+
+  document.getElementById("refresh-sessions").addEventListener("click", () => vscode.postMessage({ type: "refreshSessions" }));
+  sessionFilter.addEventListener("input", renderSessionList);
   document.getElementById("send").addEventListener("click", () => {
     const text = input.value.trim();
     if (!text) return;
@@ -291,7 +379,20 @@ export function renderChatWebviewHtml(nonce: string): string {
   window.addEventListener("message", (event) => {
     const msg = event.data;
     if (!msg || typeof msg !== "object") return;
-    if (msg.type === "contextUpdated") {
+    if (msg.type === "sessionHistory" && Array.isArray(msg.sessions)) {
+      sessionItems = msg.sessions;
+      activeSessionId = msg.activeSessionId || null;
+      renderSessionList();
+    } else if (msg.type === "sessionLoading") {
+      activeSessionId = msg.sessionId || null;
+      messages.textContent = "";
+      activeAssistant = null;
+      activeThought = null;
+      renderSessionList();
+    } else if (msg.type === "sessionLoaded") {
+      activeSessionId = msg.sessionId || activeSessionId;
+      renderSessionList();
+    } else if (msg.type === "contextUpdated") {
       contextEl.textContent = msg.files.map((f) => "@" + f.label).join(" ");
     } else if (msg.type === "turnStarted") {
       const el = document.createElement("div");
@@ -302,6 +403,13 @@ export function renderChatWebviewHtml(nonce: string): string {
       activeAssistant = document.createElement("div");
       activeAssistant.className = "msg assistant";
       messages.appendChild(activeAssistant);
+    } else if (msg.type === "userChunk") {
+      const el = document.createElement("div");
+      el.className = "msg user";
+      el.textContent = msg.text || "";
+      messages.appendChild(el);
+      activeAssistant = null;
+      activeThought = null;
     } else if (msg.type === "thoughtChunk") {
       if (!activeThought) {
         activeThought = document.createElement("div");

@@ -200,6 +200,46 @@ describe("Omega VS Code / Cursor Extension", () => {
     expect(mock.writtenFiles.get("/workspace/demo/src/app.ts")).toBe("export const greeting = 'hello omega';\n");
   });
 
+  it("lists ACP sessions, filters by workspace, and replays a selected transcript", async () => {
+    const { client } = wireInMemoryAcp();
+    await client.connect();
+    const firstSession = await client.newSession("/workspace/demo", "default");
+    await client.prompt([{ type: "text", text: "First question" }]);
+    await client.newSession("/workspace/other", "default");
+
+    const mock = createMockVsCode("/workspace/demo");
+    const ext = activateWithApi(mock.vscode, { extensionPath: "/ext", subscriptions: [] }, { acpClient: client });
+    const posted: Array<Record<string, unknown>> = [];
+    const view: VsCodeWebviewView = {
+      webview: {
+        options: {},
+        html: "",
+        postMessage: async (message) => {
+          posted.push(message as Record<string, unknown>);
+          return true;
+        },
+        onDidReceiveMessage: () => ({ dispose: () => undefined })
+      }
+    };
+    ext.chatProvider.resolveWebviewView(view);
+
+    const sessions = await ext.chatProvider.refreshSessions();
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]).toMatchObject({ sessionId: firstSession, title: "First question", cwd: "/workspace/demo" });
+    expect(posted.some((message) => message["type"] === "sessionHistory")).toBe(true);
+
+    posted.length = 0;
+    await ext.chatProvider.loadSession(firstSession);
+    expect(posted.some((message) => message["type"] === "userChunk" && message["text"] === "First question")).toBe(true);
+    expect(
+      posted.some(
+        (message) =>
+          message["type"] === "assistantChunk" &&
+          message["text"] === "Omega ACP session (default) received: First question"
+      )
+    ).toBe(true);
+  });
+
   it("refuses diff writes escaping the workspace root and supports rejectDiff", async () => {
     const mock = createMockVsCode("/workspace/demo");
     const provider = new OmegaDiffProvider(mock.vscode, "/workspace/demo");
@@ -279,6 +319,8 @@ describe("Omega VS Code / Cursor Extension", () => {
     expect(html).toContain("script-src 'nonce-abc123nonce'");
     expect(html).toContain('nonce="abc123nonce"');
     expect(html).toContain("Ask Omega about this workspace...");
+    expect(html).toContain("Filter sessions...");
+    expect(html).toContain('type: "loadSession"');
   });
 
   it("registers all expected VS Code commands on activation", () => {

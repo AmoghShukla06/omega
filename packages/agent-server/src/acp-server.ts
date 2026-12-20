@@ -4,7 +4,7 @@
  * Implements the Agent Client Protocol lifecycle so Zed, Neovim, JetBrains, Emacs,
  * and VS Code / Cursor can drive Omega sessions natively over stdin/stdout:
  *   - `initialize`
- *   - `session/new` / `session/load` / `session/set_mode`
+ *   - `session/new` / `session/list` / `session/load` / `session/set_mode`
  *   - `session/prompt` (with streaming `session/update` text, thoughts, tool calls, and diff notifications)
  *   - bidirectional `session/request_permission` (server -> client request with AbortSignal support)
  *   - `session/cancel` (immediate cooperative cancellation via AbortController)
@@ -136,6 +136,10 @@ export type AcpSessionUpdate =
       readonly locations?: readonly AcpToolLocation[];
     }
   | {
+      readonly sessionUpdate: "user_message_chunk";
+      readonly content: { readonly type: "text"; readonly text: string };
+    }
+  | {
       readonly sessionUpdate: "current_mode_update";
       readonly currentModeId: AcpSessionMode;
     };
@@ -169,6 +173,15 @@ export interface AcpSessionRecord {
     readonly timestamp: string;
   }>;
   readonly createdAt: string;
+  updatedAt: string;
+}
+
+export interface AcpSessionSummary {
+  readonly sessionId: string;
+  readonly cwd: string;
+  readonly title: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
 }
 
 export interface AcpPromptContext {
@@ -947,6 +960,7 @@ export class AcpServer {
           },
           agentCapabilities: {
             loadSession: true,
+            listSessions: true,
             promptCapabilities: {
               image: true,
               audio: false,
@@ -994,13 +1008,15 @@ export class AcpServer {
         requestedMode = params["mode"] as AcpSessionMode;
       }
       const sessionId = `acp_${randomUUID()}`;
+      const createdAt = new Date().toISOString();
       const record: AcpSessionRecord = {
         sessionId,
         cwd,
         mode: requestedMode,
         mcpServers,
         history: [],
-        createdAt: new Date().toISOString()
+        createdAt,
+        updatedAt: createdAt
       };
       this.sessions.set(sessionId, record);
       if (id !== undefined) {
@@ -1020,6 +1036,24 @@ export class AcpServer {
       return;
     }
 
+    if (method === "session/list") {
+      const requestedCwd = params["cwd"];
+      if (requestedCwd !== undefined && typeof requestedCwd !== "string") {
+        if (id !== undefined) {
+          this.sendError(id, ACP_ERROR_CODES.INVALID_PARAMS, "session/list 'cwd' must be a string");
+        }
+        return;
+      }
+      const sessions = Array.from(this.sessions.values())
+        .filter((session) => requestedCwd === undefined || session.cwd === requestedCwd)
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .map(toAcpSessionSummary);
+      if (id !== undefined) {
+        this.sendResponse(id, { sessions });
+      }
+      return;
+    }
+
     if (method === "session/load") {
       const sessionId = typeof params["sessionId"] === "string" ? params["sessionId"] : "";
       const session = this.sessions.get(sessionId);
@@ -1030,19 +1064,19 @@ export class AcpServer {
         return;
       }
       for (const turn of session.history) {
-        if (turn.role === "assistant") {
-          this.sendNotification("session/update", {
-            sessionId: session.sessionId,
-            update: {
-              sessionUpdate: "agent_message_chunk",
-              content: { type: "text", text: turn.text }
-            }
-          });
-        }
+        this.sendNotification("session/update", {
+          sessionId: session.sessionId,
+          update: {
+            sessionUpdate: turn.role === "user" ? "user_message_chunk" : "agent_message_chunk",
+            content: { type: "text", text: turn.text }
+          }
+        });
       }
       if (id !== undefined) {
         this.sendResponse(id, {
           sessionId: session.sessionId,
+          cwd: session.cwd,
+          title: toAcpSessionSummary(session).title,
           modes: { currentModeId: session.mode }
         });
       }
@@ -1122,7 +1156,9 @@ export class AcpServer {
       this.activeControllers.set(sessionId, controller);
 
       const userText = extractPromptText(prompt);
-      session.history.push({ role: "user", text: userText, timestamp: new Date().toISOString() });
+      const userTimestamp = new Date().toISOString();
+      session.history.push({ role: "user", text: userText, timestamp: userTimestamp });
+      session.updatedAt = userTimestamp;
       const assistantChunks: string[] = [];
 
       try {
@@ -1167,7 +1203,9 @@ export class AcpServer {
 
         const joined = assistantChunks.join("");
         if (joined.length > 0) {
-          session.history.push({ role: "assistant", text: joined, timestamp: new Date().toISOString() });
+          const assistantTimestamp = new Date().toISOString();
+          session.history.push({ role: "assistant", text: joined, timestamp: assistantTimestamp });
+          session.updatedAt = assistantTimestamp;
         }
 
         if (id !== undefined) {
@@ -1204,6 +1242,20 @@ export class AcpServer {
 
 function isValidRpcId(value: unknown): value is JsonRpcId {
   return typeof value === "string" || (typeof value === "number" && Number.isFinite(value));
+}
+
+function toAcpSessionSummary(session: AcpSessionRecord): AcpSessionSummary {
+  const firstPrompt = session.history.find((turn) => turn.role === "user")?.text.trim();
+  const title = firstPrompt && firstPrompt.length > 0
+    ? firstPrompt.replace(/\s+/g, " ").slice(0, 80)
+    : "New session";
+  return {
+    sessionId: session.sessionId,
+    cwd: session.cwd,
+    title,
+    createdAt: session.createdAt,
+    updatedAt: session.updatedAt
+  };
 }
 
 function normalizePromptBlocks(raw: readonly unknown[]): AcpPromptBlock[] | undefined {

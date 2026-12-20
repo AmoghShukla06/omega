@@ -107,11 +107,12 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
     const res = init.result as {
       protocolVersion: number;
       agentInfo: { name: string };
-      agentCapabilities: { loadSession: boolean; promptCapabilities: { embeddedContext: boolean } };
+      agentCapabilities: { loadSession: boolean; listSessions: boolean; promptCapabilities: { embeddedContext: boolean } };
     };
     expect(res.protocolVersion).toBe(ACP_PROTOCOL_VERSION);
     expect(res.agentInfo.name).toBe("omega-acp");
     expect(res.agentCapabilities.loadSession).toBe(true);
+    expect(res.agentCapabilities.listSessions).toBe(true);
     expect(res.agentCapabilities.promptCapabilities.embeddedContext).toBe(true);
   });
 
@@ -315,11 +316,20 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
     h.send({ jsonrpc: "2.0", id: "p1", method: "session/prompt", params: { sessionId, prompt: [{ type: "text", text: "Hello ACP" }] } });
     await h.waitFor((msgs) => msgs.find((m) => m.id === "p1"));
 
+    h.send({ jsonrpc: "2.0", id: "list", method: "session/list", params: { cwd: "/tmp" } });
+    const listed = await h.waitFor((msgs) => msgs.find((m) => m.id === "list"));
+    const listedSessions = (listed.result as { sessions: Array<{ sessionId: string; title: string; cwd: string }> }).sessions;
+    expect(listedSessions).toHaveLength(1);
+    expect(listedSessions[0]).toMatchObject({ sessionId, title: "Hello ACP", cwd: "/tmp" });
+
     const beforeCount = h.received.filter((m) => m.method === "session/update").length;
     h.send({ jsonrpc: "2.0", id: "load", method: "session/load", params: { sessionId } });
     await h.waitFor((msgs) => msgs.find((m) => m.id === "load"));
-    const afterCount = h.received.filter((m) => m.method === "session/update").length;
-    expect(afterCount).toBeGreaterThan(beforeCount);
+    const replayed = h.received
+      .filter((m) => m.method === "session/update")
+      .slice(beforeCount)
+      .map((m) => (m.params?.["update"] as { sessionUpdate?: string }).sessionUpdate);
+    expect(replayed).toEqual(["user_message_chunk", "agent_message_chunk"]);
 
     // Invalid prompt params
     h.send({ jsonrpc: "2.0", id: "bad-p", method: "session/prompt", params: { sessionId, prompt: "not-an-array" } });
