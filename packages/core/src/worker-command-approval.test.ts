@@ -39,6 +39,8 @@ describe("classifyOmegaCommandRisk", () => {
     expect(classifyOmegaCommandRisk("omega deploy --local-docker --name storefront --yes # --help").level).toBe("high");
     expect(classifyOmegaCommandRisk("omega deploy --local-docker --name storefront --yes --description ' --help '").level).toBe("high");
     expect(classifyOmegaCommandRisk("omega deploy --yes --description \" --help \"").level).toBe("high");
+    expect(classifyOmegaCommandRisk("omega deploy --local-docker --name storefront --yes > --help").level).toBe("high");
+    expect(classifyOmegaCommandRisk("omega deploy --local-docker --name storefront --yes <<< --help").level).toBe("high");
     expect(classifyOmegaCommandRisk("omega deploy import ./app --yes --help").level).toBe("high");
     expect(createOmegaWorkerCommandApproval({ command: "omega deploy --local-docker --name storefront --yes" }).decision).toBe("requires_approval");
   });
