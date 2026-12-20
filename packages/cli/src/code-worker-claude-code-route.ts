@@ -225,10 +225,11 @@ export function claudeCodeRunText(run: ClaudeCodeWorkerRun): string {
   } else {
     lines.push(`Claude Code did not finish the task: ${run.reason ?? "unknown reason"}`);
     const limit = run.result?.usageLimit;
+    const sessionId = run.result?.sessionId;
     if (limit !== undefined) {
       lines.push(`Wait for the usage limit to reset${limit.resetAt !== undefined ? `; it resets at ${limit.resetAt}` : ""}, then resume the same session:`);
-      if (run.result.sessionId !== undefined) {
-        lines.push(`  omega code-worker chat --provider claude-code --resume ${run.result.sessionId} --task "continue the task"`);
+      if (sessionId !== undefined) {
+        lines.push(`  omega code-worker chat --provider claude-code --resume ${sessionId} --task "continue the task"`);
       }
     }
     if (run.stderrTail !== undefined) lines.push(run.stderrTail);
