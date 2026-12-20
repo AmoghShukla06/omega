@@ -67,11 +67,22 @@ export async function writeDeepResearchBrief(input: {
   readonly question: string;
   readonly result: string;
 }): Promise<DeepResearchFileReceipt> {
-  const relativePath = path.posix.join("research", `${deepResearchSlug(input.question)}.md`);
-  const absolutePath = path.resolve(input.workspaceRoot, relativePath);
+  const slug = deepResearchSlug(input.question);
   const markdown = ensureResearchBriefShape(input.question, input.result);
-  await mkdir(path.dirname(absolutePath), { recursive: true });
-  await writeFile(absolutePath, markdown, "utf8");
+  await mkdir(path.resolve(input.workspaceRoot, "research"), { recursive: true });
+  // Never overwrite an earlier (possibly edited) brief: a repeat question gets `<slug>-2.md`, `-3`, ...
+  let relativePath = "";
+  let absolutePath = "";
+  for (let attempt = 1; ; attempt += 1) {
+    relativePath = path.posix.join("research", `${slug}${attempt === 1 ? "" : `-${attempt}`}.md`);
+    absolutePath = path.resolve(input.workspaceRoot, relativePath);
+    try {
+      await writeFile(absolutePath, markdown, { encoding: "utf8", flag: "wx" });
+      break;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+    }
+  }
   const readBack = await readFile(absolutePath, "utf8");
   if (readBack.trim().length === 0 || readBack !== markdown) {
     throw new Error(`Deep-research read-back failed for ${relativePath}.`);
