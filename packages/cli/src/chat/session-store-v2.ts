@@ -14,7 +14,7 @@
  * — never clobbers newer v2 state) and crash-safe (receipt LAST); the legacy file is never touched.
  */
 import { createHash } from "node:crypto";
-import { chmod, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   checkpointDurableRunRecord,
@@ -22,6 +22,7 @@ import {
   isDurableRunRecord,
   patchDurableRunRecord,
   withFileStoreLock,
+  renameWithRetry,
   type DurableRunCheckpoint,
   type DurableRunCreate,
   type DurableRunPatch,
@@ -398,7 +399,12 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     assertHeldSecretAdmission();
     await writeFile(tmpPath, text, { encoding: "utf8", mode: 0o600 });
     await chmod(tmpPath, 0o600).catch(() => undefined);
-    await rename(tmpPath, filePath);
+    try {
+      await renameWithRetry(tmpPath, filePath);
+    } catch (error) {
+      await rm(tmpPath, { force: true }).catch(() => undefined);
+      throw error;
+    }
   }
 }
 

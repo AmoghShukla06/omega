@@ -1,6 +1,6 @@
-import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError } from "@omega/core";
+import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, renameSyncWithRetry } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
 import { connectHomeDir } from "../connect/store.js";
@@ -838,7 +838,12 @@ export function writeChatConfigFileAtomically(file: string, raw: Record<string, 
   ensureOmegaDirGitignoreFor(file);
   const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
   writeFileSync(tmp, `${JSON.stringify(raw, null, 2)}\n`, { mode: 0o600 });
-  renameSync(tmp, file);
+  try {
+    renameSyncWithRetry(tmp, file);
+  } catch (error) {
+    try { unlinkSync(tmp); } catch { /* preserve the rename error */ }
+    throw error;
+  }
 }
 
 export function writeProjectChatConfig(workspaceRoot: string, config: ChatConfig): void {

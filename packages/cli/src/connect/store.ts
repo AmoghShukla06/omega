@@ -1,7 +1,8 @@
 import { constants } from "node:fs";
-import { chmod, lstat, mkdir, open, rename, unlink } from "node:fs/promises";
+import { chmod, lstat, mkdir, open, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
+import { renameWithRetry } from "@omega/core";
 import { RedactedSecret } from "./redacted-secret.js";
 
 /**
@@ -350,7 +351,7 @@ export class OmegaConnectStore {
     } finally {
       await handle.close();
     }
-    await rename(tmp, this.file); noteConnectStoreWritten();
+    await renameWithRetry(tmp, this.file); noteConnectStoreWritten();
     await chmod(this.file, FILE_MODE).catch(() => undefined);
   }
 

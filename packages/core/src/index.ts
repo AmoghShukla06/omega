@@ -1481,6 +1481,7 @@ export { OMEGA_RUN_IN_PROGRESS_ERROR_CODE, OmegaRunInProgressError, isOmegaRunIn
 export { envProxyFetch, isBypassedByNoProxy, resolveEnvProxyUrl } from "./env-proxy-fetch.js";
 
 export { societyFiles, type SocietyFiles } from "./harness-os/runtime/society-file-paths.js";
+export { renameSyncWithRetry, renameWithRetry, type RenameRetryOptions } from "./harness-os/runtime/persistence.js";
 export {
   LOAD_SKILL_TOOL_NAME,
   LEARNED_SKILL_BODY_MAX_CHARS,
