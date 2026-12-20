@@ -11461,7 +11461,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(text).toContain("Forked 1 turn");
     // OMEGA-QA-045 — the receipt names the record and the message count it removed, instead of the
     // bare "Session transcript cleared" that could not be checked.
-    expect(text).toContain("Deleted the stored transcript of session");
+    expect(text).toContain("Deleted session child-session");
     expect(text).toContain("removed from the durable record");
     expect(text).toContain("/history is now empty for this session");
     expect(text).toContain("↺ switched to session x-session-controls — new turns save there.");
@@ -13641,8 +13641,8 @@ describe("chatCommand (X18 /sessions — resumable session picker)", () => {
         token: "/sessions",
         reason: "unexpected-arguments",
         args: "now --json",
-        valid: ["--json", "--all", "live"],
-        examples: ["/sessions --json", "/sessions --all", "/sessions live"]
+        valid: ["--json", "--all", "live", "prune", "--dry-run"],
+        examples: ["/sessions --json", "/sessions --all", "/sessions prune --dry-run"]
       })
     });
     expect(provider.lastUserInput).toBe("");
