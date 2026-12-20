@@ -81,6 +81,7 @@ import {
   type TaskTreeNodeArtifactResult
 } from "./task-tree-node-artifacts.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
+import { createLaneEnvironment } from "./lane-environment.js";
 import {
   persistBackgroundArtifacts,
   persistBackgroundTaskRecords,
@@ -833,6 +834,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
             workspaceRoot: input.workspaceRoot,
             env: input.io.env ?? process.env
           }),
+          laneEnvironment: createLaneEnvironment({ laneId: `${input.sessionId}/${record.id}` }).variables,
           executionId: record.id, workspaceRoot: input.workspaceRoot
         });
     const backgroundApp = createdLane?.app ?? input.app;
@@ -1621,6 +1623,8 @@ function sleepForBackgroundRetry(
 
 interface CreateBackgroundAppInput {
   readonly sandboxRoot: string;
+  /** Stable namespace inherited by shell commands in this isolated lane. */
+  readonly laneEnvironment: Readonly<Record<string, string>>;
   readonly getSubagents: () => readonly ChatSubAgentDescriptor[];
   readonly sub: { readonly spec: AgentSpec; readonly tools: readonly ToolDefinition[] };
   readonly provider: ModelProvider;
@@ -1763,7 +1767,7 @@ function laneK1Confirmation(
 }
 
 function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackgroundApp {
-  const backgroundSandbox = new LocalSandbox(chatSandboxPolicy(input.sandboxRoot));
+  const backgroundSandbox = new LocalSandbox(chatSandboxPolicy(input.sandboxRoot, { laneEnvironment: input.laneEnvironment }));
   // The run's approval scope supplies provenance. The isolated gate still requires an injected channel.
   const interactive = input.isTty && input.io.confirm !== undefined;
   const backgroundApproveTool = enforceDeclinedWrites({
@@ -1799,7 +1803,7 @@ function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackground
   const untrustedTurnRead = createUntrustedTurnReadTracker(input.sub.tools);
   const backgroundApp = createOmega({
     providers: [input.provider],
-    sandboxFactory: () => new LocalSandbox(chatSandboxPolicy(input.sandboxRoot)),
+    sandboxFactory: () => new LocalSandbox(chatSandboxPolicy(input.sandboxRoot, { laneEnvironment: input.laneEnvironment })),
     // A sandbox per run (each retry is a run), disposed when the run ends, so its private temp directory goes when the task settles.
     disposeSandboxAfterRun: true,
     middleware: [untrustedTurnRead.middleware],
