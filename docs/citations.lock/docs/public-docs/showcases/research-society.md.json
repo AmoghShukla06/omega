@@ -15,9 +15,9 @@
       "packages/core/src/runtime-tool-forge.ts:1005-1007": [{ "text": "this.governedAdmission = declaredField(options, \"governedAdmission\"); // P-POLL: never Object.prototype's", "sha": "1e2a26bfa52f" }],
       "packages/core/src/runtime-tool-forge.ts:1259-1299": [{ "text": "private async governAdoption(args: {", "sha": "484590c38419" }],
       "packages/core/src/runtime-tool-forge.ts:220-224": [{ "text": "/** The policy of a forge's tools when it has `governedAdmission` and no `forgedToolApproval`. */", "sha": "2546138e3a4b" }],
-      "packages/core/src/runtime.ts:4464-4466": [{ "text": "}", "sha": "4d1552e082ef" }],
-      "packages/core/src/runtime.ts:4740-4754": [{ "text": "", "sha": "4f1e3623fc2c" }],
-      "packages/core/src/runtime.ts:8845-8859": [{ "text": "if (runCall !== call) result = approvalEditedResult(result, call.arguments, approval); const editedForModel = runCall === call ? undefined : (await this.screenModelBoundToolResult(runCall.arguments, call, traceId, runId)) as JsonObject;", "sha": "a6fb34e67702" }],
+      "packages/core/src/runtime.ts:4465-4467": [{ "text": "}", "sha": "4d1552e082ef" }],
+      "packages/core/src/runtime.ts:4745-4759": [{ "text": "", "sha": "4f1e3623fc2c" }],
+      "packages/core/src/runtime.ts:8915-8929": [{ "text": "if (runCall !== call) result = approvalEditedResult(result, call.arguments, approval); const editedForModel = runCall === call ? undefined : (await this.screenModelBoundToolResult(runCall.arguments, call, traceId, runId)) as JsonObject;", "sha": "a6fb34e67702" }],
       "packages/memory/src/event-log/translator.ts:141-147": [{ "text": "const tier = log.effectiveTier(event.id) ?? \"unverified\";", "sha": "19c53049e091" }],
       "packages/memory/src/graph/sources.ts:48-55": [{ "text": "/** One runtime memory record as a graph source. */", "sha": "10ab1d99289b" }],
       "packages/memory/src/ontology/ontology.ts:234-239": [{ "text": "if (subjectSide === \"refused\") {", "sha": "91748dc07e6c" }]

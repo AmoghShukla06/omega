@@ -53,7 +53,7 @@
       "packages/bridge-runtime-node/src/adapters/langgraph-js.ts:140-221": [{ "text": "export function runNative(agent: any, input: unknown, thread_state: any, control?: { signal: AbortSignal }) {", "sha": "4b4b7d91611f" }],
       "packages/bridge-runtime-node/src/registry.mjs:171-203": [{ "text": "export async function selectLangGraph(projectRoot, id, target, exported) {", "sha": "bf2b026852f1" }],
       "packages/bridge-runtime-node/src/runtime.mjs:23-29": [{ "text": "if (langgraph) {", "sha": "115ffd885636" }],
-      "packages/cli/src/cli-main.ts:908-957": [{ "text": "", "sha": "23a3f5f8ee89" }],
+      "packages/cli/src/cli-main.ts:908-967": [{ "text": "", "sha": "66417818e489" }],
       "packages/cli/src/deploy-build.ts:124-148": [{ "text": "} else if (SWITCHES[verb].includes(flag)) {", "sha": "552d9e2e342f" }],
       "packages/cli/src/deploy-command.ts:1293-1311": [{ "text": "", "sha": "0fbb8fba99a8" }],
       "packages/cli/src/deploy-command.ts:373-378": [{ "text": "\"  omega deploy teardown --local-docker    remove a local deployment, including deployment-built images, stored runs and access token: asks first (a preview of what goes), or needs --yes; --keep-data keeps the data\",", "sha": "45f71d8b2aeb" }],

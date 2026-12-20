@@ -534,7 +534,7 @@ The list leaves out models whose price changes with the prompt's length (Gemini 
 
 <details><summary>Source</summary>
 
-`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:105-260`, `packages/core/src/model-list-prices.ts:264-283`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-209`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:124-163`, `packages/cli/src/chat/turn-cost.ts:56-122`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:117-133`, `packages/cli/src/os-serve-provider.ts:191-204`.
+`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:105-260`, `packages/core/src/model-list-prices.ts:264-283`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-209`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:124-163`, `packages/cli/src/chat/turn-cost.ts:56-122`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:118-134`, `packages/cli/src/os-serve-provider.ts:191-204`.
 
 </details>
 

@@ -226,7 +226,7 @@ With `--debug`, the line has no hint, a second line says `No request was sent.`,
 
 <details><summary>Source</summary>
 
-The order and the message: `packages/cli/src/connect/backend.ts:1417-1480`. `omega run` prints the no-key line (`packages/cli/src/run-key-lines.ts`) and exits 1 (`packages/cli/src/cli-main.ts:1469-1476`).
+The order and the message: `packages/cli/src/connect/backend.ts:1417-1480`. `omega run` prints the no-key line (`packages/cli/src/run-key-lines.ts`) and exits 1 (`packages/cli/src/cli-main.ts:1479-1486`).
 
 </details>
 
@@ -368,7 +368,7 @@ ran helper (agent.json, model echo) · to run it in Studio and see each step: om
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1464-1480`.
+`packages/cli/src/cli-main.ts:1474-1490`.
 
 </details>
 

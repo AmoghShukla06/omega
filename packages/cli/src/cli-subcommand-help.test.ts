@@ -158,7 +158,8 @@ describe("gateway management subcommands document their own usage line", () => {
     disconnect: "omega gateway disconnect <platform>",
     approve: "omega gateway approve <CODE> [--account <id>]",
     status: "omega gateway status",
-    list: "omega gateway list"
+    list: "omega gateway list",
+    unpair: "omega gateway unpair <platform> <user-id>"
   };
   for (const [word, line] of Object.entries(expected)) {
     it(`omega gateway ${word} --help prints its own line, not the family fallback`, () => {

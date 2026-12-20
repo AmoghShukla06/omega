@@ -257,7 +257,7 @@ An output-stage check or active final-answer verifier holds provider events. The
 
 <details><summary>Source</summary>
 
-The provider contract: `packages/core/src/types.ts:875-961`. `scriptedModel`: `packages/core/src/testing/scripted-model.ts:88-102`, and its `stream()`: `packages/core/src/testing/scripted-model.ts:151-166`. The echo model: `packages/core/src/models.ts:583-620`, `packages/core/src/framework.ts:4312-4324`. The runtime streams only when the provider has `stream()`: `packages/core/src/runtime.ts:1761-1768`, `packages/core/src/runtime.ts:9988`. The replay's event streams: `packages/core/src/testing/wire-replies.ts:1-13`.
+The provider contract: `packages/core/src/types.ts:875-961`. `scriptedModel`: `packages/core/src/testing/scripted-model.ts:88-102`, and its `stream()`: `packages/core/src/testing/scripted-model.ts:151-166`. The echo model: `packages/core/src/models.ts:583-620`, `packages/core/src/framework.ts:4312-4324`. The runtime streams only when the provider has `stream()`: `packages/core/src/runtime.ts:1762-1769`, `packages/core/src/runtime.ts:9988`. The replay's event streams: `packages/core/src/testing/wire-replies.ts:1-13`.
 
 </details>
 
@@ -366,7 +366,7 @@ A failed tool result does not end the run: the model reads the error and decides
 
 <details><summary>Source</summary>
 
-The script behind the table: [`examples/docs/production/testing/test-values.ts`](../../../examples/docs/production/testing/test-values.ts), pinned by its test. Input validation: `packages/core/src/tools.ts:631-654`. The allowlist refusal: `packages/core/src/runtime.ts:7049`. A tool error becomes a failed result: `packages/core/src/tools.ts:941-971`.
+The script behind the table: [`examples/docs/production/testing/test-values.ts`](../../../examples/docs/production/testing/test-values.ts), pinned by its test. Input validation: `packages/core/src/tools.ts:631-654`. The allowlist refusal: `packages/core/src/runtime.ts:7119`. A tool error becomes a failed result: `packages/core/src/tools.ts:941-971`.
 
 </details>
 

@@ -136,7 +136,7 @@ Model provider anthropic:claude-sonnet-4-6 failed: 400 {"type":"error","error":{
 
 <details><summary>Source</summary>
 
-Without a `contextManager` the runtime neither bounds nor compacts the transcript (`packages/core/src/runtime.ts:2046-2061`); with one, `assemble` chooses each request's messages (`packages/core/src/runtime.ts:5004-5011`).
+Without a `contextManager` the runtime neither bounds nor compacts the transcript (`packages/core/src/runtime.ts:2047-2062`); with one, `assemble` chooses each request's messages (`packages/core/src/runtime.ts:5011-5018`).
 
 </details>
 
@@ -181,7 +181,7 @@ export async function main(model = "openai:gpt-4o-mini") {
 
 <details><summary>Source</summary>
 
-`runAgent` builds the provider with `providerFromModel` when no `providers` are passed (`packages/core/src/framework.ts:2965-2967`). `createProviderFromModel` wraps every provider in the retry unless `retry: false` or `OMEGA_MODEL_RETRY=off`, and options keep the default rule (`packages/core/src/models.ts:7029-7056`, `packages/core/src/models.ts:7059-7062`). A refused request is a 408, 409, 502, 503, 504, 529 or a 429 that is not a spent quota (`packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:23`, `packages/core/src/model-provider-http-error.ts:68`). The defaults: 500 ms before the first retry, doubling to 8 s, 3 retries at most (`packages/core/src/model-retry.ts:41-46`), and a `Retry-After` waited out up to 60 s (`packages/core/src/model-retry.ts:251-252`).
+`runAgent` builds the provider with `providerFromModel` when no `providers` are passed (`packages/core/src/framework.ts:2965-2967`). `createProviderFromModel` wraps every provider in the retry unless `retry: false` or `OMEGA_MODEL_RETRY=off`, and options keep the default rule (`packages/core/src/models.ts:7029-7056`, `packages/core/src/models.ts:7059-7062`). A refused request is a 408, 409, 502, 503, 504, 529 or a 429 that is not a spent quota (`packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:23`, `packages/core/src/model-provider-http-error.ts:68`). The defaults: 500 ms before the first retry, doubling to 8 s, 3 retries at most (`packages/core/src/model-retry.ts:41-46`), and a `Retry-After` waited out up to 60 s (`packages/core/src/model-retry.ts:262-263`).
 
 </details>
 
@@ -365,7 +365,7 @@ A `vendor:model` provider resends a request the vendor refused (a `429` that is 
 
 <details><summary>Source</summary>
 
-Statuses 408, 409, 429 and 5xx are transient; other statuses in the message, and words such as `unauthorized` or `not_found`, are not (`packages/core/src/model-retry.ts:98-99`, `packages/core/src/model-retry.ts:323-341`, `packages/core/src/model-retry.ts:692-694`).
+Statuses 408, 409, 429 and 5xx are transient; other statuses in the message, and words such as `unauthorized` or `not_found`, are not (`packages/core/src/model-retry.ts:109-110`, `packages/core/src/model-retry.ts:334-356`, `packages/core/src/model-retry.ts:707-709`).
 
 </details>
 

@@ -114,7 +114,7 @@ export function addUsage(total: ModelUsage, usage: ModelUsage | undefined): Mode
 
 <details><summary>Source</summary>
 
-`RunOutput.usage` (`packages/core/src/types.ts:1647-1648`) and how a run sums its calls, field by field (`packages/core/src/runtime.ts:4038-4049`). A priced call's usage gets `costUsd` (`packages/core/src/spend-budget.ts:1417-1431`). A budget with neither limit is refused (`packages/core/src/spend-budget.ts:1506-1508`), and so is a call to a model the table does not price (`packages/core/src/spend-budget.ts:1017-1025`). The output tokens a call reserves before it is sent (`packages/core/src/spend-budget.ts:1476-1500`).
+`RunOutput.usage` (`packages/core/src/types.ts:1647-1648`) and how a run sums its calls, field by field (`packages/core/src/runtime.ts:4039-4050`). A priced call's usage gets `costUsd` (`packages/core/src/spend-budget.ts:1417-1431`). A budget with neither limit is refused (`packages/core/src/spend-budget.ts:1506-1508`), and so is a call to a model the table does not price (`packages/core/src/spend-budget.ts:1017-1025`). The output tokens a call reserves before it is sent (`packages/core/src/spend-budget.ts:1476-1500`).
 
 </details>
 

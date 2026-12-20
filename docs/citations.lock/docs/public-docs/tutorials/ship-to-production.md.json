@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/tutorials/ship-to-production.md": {
-      "Dockerfile:1-60": [{ "text": "# Public Omega CLI/TUI image. The hosted product's server images are not built from this repository.", "sha": "af78f65b7aac" }],
+      "Dockerfile:1-60": [{ "text": "# Public Omega CLI/TUI image. The hosted product's server images are not built from this repository.", "sha": "5593d600b416" }],
       "packages/core/src/agent-contract.ts:269-285": [{ "text": "release: {", "sha": "69395af4ff8e" }],
       "packages/core/src/agent-contract.ts:545-603": [{ "text": "if (policy.allowedSandboxModes && !policy.allowedSandboxModes.includes(contract.sandbox.mode)) {", "sha": "1c4760ff8806" }],
       "packages/core/src/default-trace-sink.ts:271-309": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "581c124c645c" }],
@@ -26,7 +26,7 @@
       "packages/core/src/releases.ts:3012-3028": [{ "text": "const gates = options.gates ?? agentReleaseCurrentGates(release, options.evaluatedAt ?? nowIso());", "sha": "f6f78b1065ea" }],
       "packages/core/src/releases.ts:6387": [{ "text": "const failed = targets.filter((target) => target.status === \"failed\" || (policy.requireDeploymentReady === true && target.status !== \"ready\"));", "sha": "0d762839d2ba" }],
       "packages/core/src/releases.ts:7193-7205": [{ "text": "function agentReleaseStatus(gates: readonly AgentReleaseGate[], policy: AgentReleasePolicy): AgentReleaseStatus {", "sha": "9e36b9ea66a0" }],
-      "packages/core/src/runtime.ts:2373-2375": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }],
+      "packages/core/src/runtime.ts:2374-2376": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }],
       "packages/core/src/spend-budget.ts:1006-1008": [{ "text": "private priceFor(provider: ModelProvider): OmegaModelPrice | undefined {", "sha": "c9195a127714" }],
       "packages/core/src/spend-budget.ts:1017-1025": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }],
       "packages/core/src/spend-budget.ts:1027-1030": [{ "text": "private async block(providerId: string, decision: OmegaSpendBudgetDecision): Promise<never> {", "sha": "5776345a8a12" }],

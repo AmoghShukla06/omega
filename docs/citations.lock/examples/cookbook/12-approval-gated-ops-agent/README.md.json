@@ -11,9 +11,9 @@
       "packages/core/src/runtime.ts:11226-11266": [{ "text": "reason: \"output_limit_stop\", error: outputLimitTurnToolCallError(stop),", "sha": "98ea1e4427aa" }],
       "packages/core/src/runtime.ts:11281-11291": [{ "text": "try {", "sha": "a3ef0622cb8d" }],
       "packages/core/src/runtime.ts:11315-11336": [{ "text": "if (typeof value === \"string\") { account(value); return value; }", "sha": "2e0ad2b83288" }],
-      "packages/core/src/runtime.ts:2399": [{ "text": "/**", "sha": "8d64a30d9de1" }],
-      "packages/core/src/runtime.ts:6115-6174": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "a50827bc7faa" }],
-      "packages/core/src/runtime.ts:7155-7198": [{ "text": "metadata: {", "sha": "46b146b7b84a" }],
+      "packages/core/src/runtime.ts:2400": [{ "text": "/**", "sha": "8d64a30d9de1" }],
+      "packages/core/src/runtime.ts:6132-6196": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }],
+      "packages/core/src/runtime.ts:7225-7268": [{ "text": "metadata: {", "sha": "46b146b7b84a" }],
       "packages/core/src/types.ts:2142": [{ "text": "export interface ToolApprovalRequest {", "sha": "4625640658c2" }],
       "packages/core/src/types.ts:2162": [{ "text": "export interface ToolApprovalDecision extends ToolApprovalEdit {", "sha": "a8e8936149cb" }],
       "packages/core/src/types.ts:2798-2805": [{ "text": "* honoured only on a model that supports tool search; with `false` on the provider it is ignored. Every other", "sha": "e8fc09bcda2d" }]

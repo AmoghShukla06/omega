@@ -486,7 +486,9 @@ describe("the gate switched off (oneKeyRoute: false): nothing goes through the k
 
 describe("Core's fallback never takes over Studio's gateway policy", () => {
   it.each(["default", "off", "on"] as const)("a vendor:model with only a gateway key goes to the gateway only while the route is on (Studio route %s)", async (route) => {
-    const gatewayUrl = "https://gateway.example.test/v1";
+    // A gateway URL of each case's own: Core keeps a refused catalogue read for a moment per gateway URL and key (its
+    // negative cache), so a shared URL would let the default case's refusal answer the "on" case with no request at all.
+    const gatewayUrl = `https://gateway-${route}.example.test/v1`;
     const sent = standIn();
     const reply = await studioTryModel(undefined, tryRequest("openai:gpt-4o-mini"), {
       env: { [ONE_KEY_ENV]: KEY, [ONE_KEY_GATEWAY_URL_ENV]: gatewayUrl },

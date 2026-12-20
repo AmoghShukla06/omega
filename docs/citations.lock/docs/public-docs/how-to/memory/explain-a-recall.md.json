@@ -7,7 +7,7 @@
       "packages/core/src/contexts.ts:333-338": [{ "text": "const built = buildContextPack(results, {", "sha": "84f6f25be2a0" }],
       "packages/core/src/contexts.ts:4211-4243": [{ "text": "export async function assembleRunContextPack(", "sha": "6cf1a7b28f46" }],
       "packages/core/src/runtime.ts:10519-10540": [{ "text": "if (onProduced !== undefined) {", "sha": "f5c8c218fbda" }],
-      "packages/core/src/runtime.ts:9740-9742": [{ "text": "openScope: 0.4,", "sha": "5fb0163301d5" }],
+      "packages/core/src/runtime.ts:9824-9826": [{ "text": "openScope: 0.4,", "sha": "5fb0163301d5" }],
       "packages/memory/src/memory-explain-arithmetic.ts:65-72": [{ "text": "} else if (mode === \"exact\") {", "sha": "f9a8d4373287" }],
       "packages/memory/src/memory-explain.ts:176-187": [{ "text": "export function createExplainableMemoryStore<S extends MemoryStore>(inner: S): ExplainableMemoryStore<S> {", "sha": "c673c5836c8c" }],
       "packages/memory/src/memory-explain.ts:195-256": [{ "text": "export async function explainMemoryRecall(", "sha": "2a203a767a2e" }],

@@ -63,7 +63,7 @@ The live run gives the model one turn to call tools (`maxTurns: 1`) and stops at
 
 <details><summary>Source</summary>
 
-Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6115-6174`).
+Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6132-6196`).
 
 </details>
 
@@ -156,7 +156,7 @@ A call whose arguments fail the tool's input schema is refused before any of thi
 
 <details><summary>Source</summary>
 
-The rules of the table: `toolApprovalReason` and `isRiskAtLeast` (`packages/core/src/runtime.ts:11226-11266`). The default threshold: `packages/core/src/runtime.ts:2399`. Validation runs first (`packages/core/src/runtime.ts:7155-7198`).
+The rules of the table: `toolApprovalReason` and `isRiskAtLeast` (`packages/core/src/runtime.ts:11226-11266`). The default threshold: `packages/core/src/runtime.ts:2400`. Validation runs first (`packages/core/src/runtime.ts:7225-7268`).
 
 </details>
 

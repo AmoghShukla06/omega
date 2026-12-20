@@ -26,8 +26,8 @@
       "packages/core/src/harness-os/sdk/types.ts:656-673": [{ "text": "* Define a one-file agent process bound to this runtime.", "sha": "d179ed3dae66" }],
       "packages/core/src/harness-os/syscall/table.ts:1-27": [{ "text": "/**", "sha": "e93f7734971e" }],
       "packages/core/src/harness-os/syscall/table.ts:7-15": [{ "text": "* ## Declaration-trust boundary (read before relying on this)", "sha": "298c18aec627" }],
-      "packages/core/src/runtime.ts:1933-1945": [{ "text": "* consecutive inline audio parts with the same media type as one recording, one request: raw PCM", "sha": "bb00e2c651fd" }],
-      "packages/core/src/runtime.ts:7775-7785": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "053bc045d2c2" }],
+      "packages/core/src/runtime.ts:1934-1946": [{ "text": "* consecutive inline audio parts with the same media type as one recording, one request: raw PCM", "sha": "bb00e2c651fd" }],
+      "packages/core/src/runtime.ts:7845-7855": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "053bc045d2c2" }],
       "packages/core/src/task-tree-lifecycle.ts:4-18": [{ "text": "export const ORGAN_HOOK_CONTRACT_VERSION = \"omega-organ-hook/v1\" as const;", "sha": "06bea192e3fb" }],
       "packages/memory/src/event-log/event-log.ts:1-4": [{ "text": "/**", "sha": "21a1b2e5dd07" }]
     }

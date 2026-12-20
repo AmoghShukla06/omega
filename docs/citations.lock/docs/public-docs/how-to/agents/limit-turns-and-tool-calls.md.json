@@ -3,14 +3,14 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/agents/limit-turns-and-tool-calls.md": {
-      "packages/core/src/runtime.ts:1692-1700": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
-      "packages/core/src/runtime.ts:2763-2766": [{ "text": "const tools = agent.tools.filter((name) => !BLOCK_EDITOR_NAMES.has(name) || this.tools.get(name));", "sha": "8655e5c2b2e5" }],
-      "packages/core/src/runtime.ts:4933-4947": [{ "text": "(ownField(options, \"strictToolAllowlist\") !== true || agent.tools?.includes(OMEGA_PLAN_ACTION_TOOL_NAME) === true);", "sha": "6ddbc5a00393" }],
-      "packages/core/src/runtime.ts:5205-5213": [{ "text": "if (this.pressure !== undefined && pressureNextTurnHint.length > 0) {", "sha": "568b39191b40" }],
-      "packages/core/src/runtime.ts:5408": [{ "text": "modalities: agent.modalities ?? [\"text\"],", "sha": "1d582ac3360a" }],
-      "packages/core/src/runtime.ts:5659-5667": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "b6f675d88033" }],
-      "packages/core/src/runtime.ts:6745-6753": [{ "text": "}));", "sha": "9badf4c3ed46" }],
-      "packages/core/src/runtime.ts:6819-6867": [{ "text": "messages.push({ role: \"assistant\", content: response.content, ...providerTurnMetadata(response) });", "sha": "36eda6b03824" }]
+      "packages/core/src/runtime.ts:1693-1701": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
+      "packages/core/src/runtime.ts:2764-2767": [{ "text": "const tools = agent.tools.filter((name) => !BLOCK_EDITOR_NAMES.has(name) || this.tools.get(name));", "sha": "8655e5c2b2e5" }],
+      "packages/core/src/runtime.ts:4940-4954": [{ "text": "(ownField(options, \"strictToolAllowlist\") !== true || agent.tools?.includes(OMEGA_PLAN_ACTION_TOOL_NAME) === true);", "sha": "6ddbc5a00393" }],
+      "packages/core/src/runtime.ts:5212-5220": [{ "text": "if (this.pressure !== undefined && pressureNextTurnHint.length > 0) {", "sha": "568b39191b40" }],
+      "packages/core/src/runtime.ts:5415": [{ "text": "modalities: agent.modalities ?? [\"text\"],", "sha": "1d582ac3360a" }],
+      "packages/core/src/runtime.ts:5672-5683": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "828c0304b142" }],
+      "packages/core/src/runtime.ts:6801-6821": [{ "text": "}));", "sha": "a6c6450ececd" }],
+      "packages/core/src/runtime.ts:6889-6937": [{ "text": "messages.push({ role: \"assistant\", content: response.content, ...providerTurnMetadata(response) });", "sha": "36eda6b03824" }]
     }
   }
 }

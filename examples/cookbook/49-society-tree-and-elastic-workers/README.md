@@ -341,7 +341,7 @@ The loop, its defaults and the breaker: `packages/core/src/elastic-society.ts:24
 >
 <details><summary>Source</summary>
 
-The spend-ledger check: `packages/core/src/society-runtime.ts:2795-2825`. The peer review default: `packages/core/src/society-runtime.ts:2941`, `packages/core/src/society-peer-review.ts:62-119`. Membership, the `whole` unit and the round cap: `packages/core/src/elastic-society.ts:269-293`, `packages/core/src/elastic-society.ts:118-128`. The empty-reply retry and the error: `packages/core/src/runtime.ts:6321-6365`, `packages/core/src/runtime.ts:906-941`.
+The spend-ledger check: `packages/core/src/society-runtime.ts:2795-2825`. The peer review default: `packages/core/src/society-runtime.ts:2941`, `packages/core/src/society-peer-review.ts:62-119`. Membership, the `whole` unit and the round cap: `packages/core/src/elastic-society.ts:269-293`, `packages/core/src/elastic-society.ts:118-128`. The empty-reply retry and the error: `packages/core/src/runtime.ts:6343-6387`, `packages/core/src/runtime.ts:907-942`.
 
 </details>
 

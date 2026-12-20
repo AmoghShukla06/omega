@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/integrations/observability/otlp.md": {
       "packages/cli/src/a2a-command.ts:475-487": [{ "text": "return {", "sha": "b8c0e6d648fb" }],
-      "packages/cli/src/cli-main.ts:1513-1517": [{ "text": "return;", "sha": "ded2ef9724e5" }],
+      "packages/cli/src/cli-main.ts:1523-1527": [{ "text": "return;", "sha": "ded2ef9724e5" }],
       "packages/core/src/default-trace-sink.ts:271-279": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "aa69a20af2db" }],
       "packages/core/src/otel-egress-continuation.ts:112-136": [{ "text": "for (const [runId, start] of prior.starts) {", "sha": "ae8619807e68" }],
       "packages/core/src/otel-egress-continuation.ts:139-172": [{ "text": "/** Drop starts kept too long, then the oldest traces' starts past the bound. */", "sha": "3495bdc3047a" }],
@@ -39,7 +39,7 @@
       "packages/core/src/otel-genai-metrics.ts:255-260": [{ "text": "const requestHeaders = new Headers(headers);", "sha": "4e5a9a5512dd" }],
       "packages/core/src/otel-genai-metrics.ts:40-48": [{ "text": "export function startOtelGenAiMetrics(env: Readonly<Record<string, string | undefined>>, headers: Readonly<Record<string, string>>) {", "sha": "779816035c39" }],
       "packages/core/src/otel-genai-spans.ts:432-437": [{ "text": "return {", "sha": "9c7a8974204c" }],
-      "packages/core/src/runtime.ts:2371-2376": [{ "text": "/** The resolved `spendBudget` option; see {@link OmegaRuntimeOptions.spendBudget}. */", "sha": "e1de74ab630b" }]
+      "packages/core/src/runtime.ts:2372-2377": [{ "text": "/** The resolved `spendBudget` option; see {@link OmegaRuntimeOptions.spendBudget}. */", "sha": "e1de74ab630b" }]
     }
   }
 }

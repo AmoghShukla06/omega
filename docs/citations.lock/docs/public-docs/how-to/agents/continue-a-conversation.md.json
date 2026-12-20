@@ -10,9 +10,9 @@
       "packages/core/src/framework.ts:7650-7652": [{ "text": "return `[${value.map(stableStringify).join(\",\")}]`;", "sha": "9633a90ae816" }],
       "packages/core/src/framework.ts:8338-8342": [{ "text": "/**", "sha": "a76a7152895c" }],
       "packages/core/src/runtime.ts:10656-10660": [{ "text": "}));", "sha": "a4f9a6a16e0f" }],
-      "packages/core/src/runtime.ts:9599-9628": [{ "text": "// The anchor and summary are not the context-overflow guard's to cut; the turns kept stay the run's own.", "sha": "920e24c9d703" }],
-      "packages/core/src/runtime.ts:9634-9647": [{ "text": "}", "sha": "93013242c919" }],
-      "packages/core/src/runtime.ts:9668-9683": [{ "text": "curiosityNextTurnHint = observed.hint;", "sha": "5328506f10b5" }],
+      "packages/core/src/runtime.ts:9683-9712": [{ "text": "// The anchor and summary are not the context-overflow guard's to cut; the turns kept stay the run's own.", "sha": "920e24c9d703" }],
+      "packages/core/src/runtime.ts:9718-9731": [{ "text": "}", "sha": "93013242c919" }],
+      "packages/core/src/runtime.ts:9752-9767": [{ "text": "curiosityNextTurnHint = observed.hint;", "sha": "5328506f10b5" }],
       "packages/core/src/types.ts:1487-1496": [{ "text": "readonly input: string | ContentPart[];", "sha": "76a0559ce9fc" }]
     }
   }

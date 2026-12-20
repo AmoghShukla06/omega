@@ -990,7 +990,7 @@ A throwing projection fails closed: the model reads `{ projectionFailed: true, e
 
 <details><summary>Source</summary>
 
-The MCP stdio environment, `buildMcpStdioEnvironment` (`packages/core/src/mcp.ts:1044-1056`, `packages/core/src/mcp.ts:1655-1660`); `importMcpTools` and untrusted annotations (`packages/core/src/mcp.ts:388-421`, `packages/core/src/mcp.ts:3502-3508`); projection failure withholds the result (`packages/core/src/runtime-tool-result-screen.ts:75-122`), then the runtime applies the screen (`packages/core/src/runtime.ts:10289-10340`). The SDK screen is on unless `redactToolResultSecrets` is `false` (`packages/core/src/runtime.ts:2402`); `omega run` enables it (`packages/cli/src/cli-main.ts:1515`), as does chat (`packages/cli/src/chat/omega-runtime.ts:1301`). It matches secret-like field names and secret-shaped spans (`packages/core/src/runtime-tool-result-screen.ts:173-190`). The managed executor separately redacts step evidence (`packages/core/src/harness-os/managed/agent-loop/tool-output.ts:1-52`).
+The MCP stdio environment, `buildMcpStdioEnvironment` (`packages/core/src/mcp.ts:1044-1056`, `packages/core/src/mcp.ts:1655-1660`); `importMcpTools` and untrusted annotations (`packages/core/src/mcp.ts:388-421`, `packages/core/src/mcp.ts:3502-3508`); projection failure withholds the result (`packages/core/src/runtime-tool-result-screen.ts:75-122`), then the runtime applies the screen (`packages/core/src/runtime.ts:10289-10340`). The SDK screen is on unless `redactToolResultSecrets` is `false` (`packages/core/src/runtime.ts:2403`); `omega run` enables it (`packages/cli/src/cli-main.ts:1525`), as does chat (`packages/cli/src/chat/omega-runtime.ts:1301`). It matches secret-like field names and secret-shaped spans (`packages/core/src/runtime-tool-result-screen.ts:173-190`). The managed executor separately redacts step evidence (`packages/core/src/harness-os/managed/agent-loop/tool-output.ts:1-52`).
 
 </details>
 
@@ -1149,7 +1149,7 @@ Every refusal reaches the model as a failed tool result, and the model may try a
 > [!WARNING]
 > **Limits.**
 > - A guardrail without a `check` enforces nothing (the run reports it `unenforced`, and refuses one of severity `block` unless `strictGuardrails: false`), and checks read the request and answer text, including partial drafts when output-cap recovery is enabled. The unchecked answer still reaches `onModelResponse`, the `model.responded` trace detail, the `onTurnCommitted` snapshot of a turn that ends in a halt or a handoff, the adversarial verifier and the embodiment episode. See [Known issues](../help/known-issues.md#guardrails-without-a-check-are-not-enforced).
-> - A `LocalSandbox` confines only macOS secret reads. See [Known issues](../help/known-issues.md#localsandbox-confines-shell-reads-only-of-secrets-and-only-on-macos).
+> - A `LocalSandbox` confines only macOS secret reads. See [Known issues](../help/known-issues.md#localsandbox-confines-shell-writes-on-macos-and-linux-and-secret-reads-only-on-macos).
 > - Locally, `network: "egress"` holds on macOS only; other hosts refuse it. See [Known issues](../help/known-issues.md#a-local-sandbox-cannot-hold-every-network-setting-on-every-host).
 > - A tool's own code runs in your process, outside any sandbox; so does forged code. See [Known issues](../help/known-issues.md#forge_tool-and-compose_tool-attach-code-without-approval).
 > - Some open-source servers listen over plain HTTP. See [Known issues](../help/known-issues.md#some-open-source-servers-listen-over-plain-http).

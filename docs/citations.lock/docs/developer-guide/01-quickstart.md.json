@@ -11,7 +11,7 @@
       "packages/core/src/framework.ts:1819-1830": [{ "text": "}", "sha": "e04be9183ba0" }],
       "packages/core/src/framework.ts:1874-1877": [{ "text": "* Reduced (`last`/`none`) routes use a chain-derived journal epoch so omitted tool history cannot", "sha": "f61d37e113b7" }],
       "packages/core/src/framework.ts:2719": [{ "text": "readonly userId: string | undefined;", "sha": "c3c0153b53d4" }],
-      "packages/core/src/runtime.ts:2519": [{ "text": "* priority registered provider; otherwise the agent's model id is used as-is.", "sha": "f7ba70c1776d" }],
+      "packages/core/src/runtime.ts:2520": [{ "text": "* priority registered provider; otherwise the agent's model id is used as-is.", "sha": "f7ba70c1776d" }],
       "packages/core/src/types.ts:1478-1517": [{ "text": "export interface RunInput {", "sha": "8811fa4f6cce" }],
       "packages/core/src/types.ts:1575": [{ "text": "export interface RunOutput {", "sha": "863fefafe74a" }]
     }

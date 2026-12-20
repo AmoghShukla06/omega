@@ -20,7 +20,7 @@
       "packages/core/src/model-retry.ts:41-46": [{ "text": "export const DEFAULT_MODEL_TRANSPORT_RETRY_POLICY = {", "sha": "97e2f702b690" }],
       "packages/core/src/models.ts:7121-7122": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }],
       "packages/core/src/runtime.ts:11370-11414": [{ "text": "*/", "sha": "48c0fc684f55" }],
-      "packages/core/src/runtime.ts:5996": [{ "text": "// (400, 402, 413, 415) while it carried image, audio, video or file blocks inside tool results. The turn is", "sha": "4edfb18f6666" }]
+      "packages/core/src/runtime.ts:6013": [{ "text": "// (400, 402, 413, 415) while it carried image, audio, video or file blocks inside tool results. The turn is", "sha": "4edfb18f6666" }]
     }
   }
 }

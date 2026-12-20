@@ -28,7 +28,7 @@ Start with `InMemoryMemoryStore`, or pass one of <!-- n: memory-backends -->30<!
 
 <details><summary>Source</summary>
 
-The interface is `packages/memory/src/stores/memory.ts:264-294`, and a runtime with no `memory` option creates an `InMemoryMemoryStore` (`packages/core/src/runtime.ts:2272`). `admittedMemoryRecords` applies the admission predicate (`packages/memory/src/stores/memory.ts:11729-11735`); shared ranking checks it before scoring each record (`packages/memory/src/stores/memory.ts:12099-12102`). For a backend example, pgvector performs admission before invoking its shared search helper (`packages/memory/src/backends/memory-pgvector.ts:450-474`). Each enabled preset lists `"session"` in `scopes` (`packages/core/src/framework.ts:7603-7613`), and the runtime's automatic write-scope selection picks `session` when no `writeScope` is set (`packages/core/src/runtime.ts:11090-11102`).
+The interface is `packages/memory/src/stores/memory.ts:264-294`, and a runtime with no `memory` option creates an `InMemoryMemoryStore` (`packages/core/src/runtime.ts:2273`). `admittedMemoryRecords` applies the admission predicate (`packages/memory/src/stores/memory.ts:11729-11735`); shared ranking checks it before scoring each record (`packages/memory/src/stores/memory.ts:12099-12102`). For a backend example, pgvector performs admission before invoking its shared search helper (`packages/memory/src/backends/memory-pgvector.ts:450-474`). Each enabled preset lists `"session"` in `scopes` (`packages/core/src/framework.ts:7603-7613`), and the runtime's automatic write-scope selection picks `session` when no `writeScope` is set (`packages/core/src/runtime.ts:11090-11102`).
 
 </details>
 

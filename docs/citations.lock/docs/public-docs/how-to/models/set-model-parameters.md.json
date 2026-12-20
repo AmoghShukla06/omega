@@ -21,8 +21,8 @@
       "packages/core/src/models.ts:793-800": [{ "text": "/**", "sha": "5c6145023145" }],
       "packages/core/src/models.ts:848-856": [{ "text": "/**", "sha": "33a9cb8ae2aa" }],
       "packages/core/src/models.ts:986-999": [{ "text": "result += codePoint;", "sha": "46444309d8e5" }],
-      "packages/core/src/runtime.ts:5265-5267": [{ "text": "}", "sha": "65489bb80621" }],
-      "packages/core/src/runtime.ts:5285-5287": [{ "text": "role: \"system\" as const,", "sha": "13643270384e" }, { "text": "role: \"system\" as const,", "sha": "13643270384e" }],
+      "packages/core/src/runtime.ts:5272-5274": [{ "text": "}", "sha": "65489bb80621" }],
+      "packages/core/src/runtime.ts:5292-5294": [{ "text": "role: \"system\" as const,", "sha": "13643270384e" }, { "text": "role: \"system\" as const,", "sha": "13643270384e" }],
       "packages/core/src/vertex-auth.ts:182-194": [{ "text": "/**", "sha": "c75b73f09a44" }],
       "packages/core/src/vertex-auth.ts:264-272": [{ "text": "const reasoningEffort = options.reasoningEffort ?? \"high\";", "sha": "2f21d0eaa357" }],
       "schemas/agent-spec.schema.json:7": [{ "text": "\"additionalProperties\": false,", "sha": "caf6261bd512" }]

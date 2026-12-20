@@ -118,7 +118,7 @@ writeGate: false stored: Token AKIAIOSFODNN7EXAMPLE.
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/runtime/create-harness-os.ts:478`, `packages/core/src/harness-os/runtime/guarded-memory.ts:25-54`, `packages/core/src/harness-os/sdk/define-agent-process.ts:292-308`, `packages/cli/src/memory-put-provenance.ts:84-90`, `packages/core/src/runtime.ts:2282`, `packages/core/src/runtime.ts:9428-9447`, `packages/memory/src/ingest/pipeline.ts:885-888`, `packages/memory/src/ingest/write-screen.ts:37-65`.
+`packages/core/src/harness-os/runtime/create-harness-os.ts:478`, `packages/core/src/harness-os/runtime/guarded-memory.ts:25-54`, `packages/core/src/harness-os/sdk/define-agent-process.ts:292-308`, `packages/cli/src/memory-put-provenance.ts:84-90`, `packages/core/src/runtime.ts:2283`, `packages/core/src/runtime.ts:9512-9531`, `packages/memory/src/ingest/pipeline.ts:885-888`, `packages/memory/src/ingest/write-screen.ts:37-65`.
 
 </details>
 

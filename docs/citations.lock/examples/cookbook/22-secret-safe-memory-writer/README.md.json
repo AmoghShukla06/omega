@@ -9,7 +9,7 @@
       "packages/core/src/harness-os/runtime/guarded-memory.ts:25-26": [{ "text": "export function createGuardedMemoryEventLog(log: MemoryEventLog, options: GuardedMemoryEventLogOptions = {}): MemoryEventLog {", "sha": "14a339eae3fb" }],
       "packages/core/src/runtime-memory-write-screen.ts:23-30": [{ "text": "/** Resolves the option to a gate, or `undefined` when screening is off (`false` only). */", "sha": "6cd0d6c4a3cb" }],
       "packages/core/src/runtime.ts:11442-11492": [{ "text": "* Sorting top-level keys keeps `{a:1,b:2}` and `{b:2,a:1}` equivalent across model turns.", "sha": "83c449302962" }],
-      "packages/core/src/runtime.ts:9600-9617": [{ "text": "contextOverflowRunStart = messages.length;", "sha": "0eebdf4e2227" }],
+      "packages/core/src/runtime.ts:9684-9701": [{ "text": "contextOverflowRunStart = messages.length;", "sha": "0eebdf4e2227" }],
       "packages/memory/src/guards/gate.ts:119-139": [{ "text": "/** Run one detector fail-closed: a crash becomes a `detector-error` finding, never a clean pass. */", "sha": "627ca74716ac" }],
       "packages/memory/src/guards/gate.ts:245-270": [{ "text": "export function createMemoryWriteGate(options: MemoryWriteGateOptions = {}): MemoryWriteGate {", "sha": "3a07f5a76c6b" }],
       "packages/memory/src/guards/gate.ts:247": [{ "text": "const blockPoison = options.blockOn?.poison ?? false;", "sha": "5b08f9e29ba9" }],

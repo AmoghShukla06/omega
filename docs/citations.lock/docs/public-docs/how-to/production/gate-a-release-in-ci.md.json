@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/production/gate-a-release-in-ci.md": {
-      "packages/cli/src/cli-main.ts:6341": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/cli/src/cli-main.ts:7868-7919": [{ "text": "function createUncappedProvider(", "sha": "90ff91683566" }],
+      "packages/cli/src/cli-main.ts:6351": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/cli/src/cli-main.ts:7878-7929": [{ "text": "function createUncappedProvider(", "sha": "90ff91683566" }],
       "packages/cli/src/contract-registries.ts:91-109": [{ "text": "/**", "sha": "a33f00dd1d41" }],
       "packages/cli/src/eval-ci-gate.ts:239": [{ "text": "export async function finishEvalSuiteRun(args: readonly string[], result: EvalSuiteResult, mask: (text: string) => string): Promise<number> {", "sha": "1e40eaf06f15" }],
       "packages/cli/src/release-command.ts:1434-1457": [{ "text": "async function releasePromote(args: string[], io: ReleaseCommandIo): Promise<number> {", "sha": "09bc446c4b04" }],

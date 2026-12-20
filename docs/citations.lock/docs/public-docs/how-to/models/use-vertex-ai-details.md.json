@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/models/use-vertex-ai-details.md": {
       "examples/docs/how-to/models/hm2/use-vertex-ai-token-source.ts:18-27": [{ "text": "function gcloudFailure(error: unknown): Error {", "sha": "bea2b063b8b7" }],
-      "packages/cli/src/cli-main.ts:10632-10634": [{ "text": "--package <path>        Submission package JSON for submission-transport.", "sha": "e3f943fe6b12" }],
+      "packages/cli/src/cli-main.ts:10644-10646": [{ "text": "--package <path>        Submission package JSON for submission-transport.", "sha": "e3f943fe6b12" }],
       "packages/cli/src/vertex-auth-refusal.ts:5-65": [{ "text": "/** The code of a Vertex AI model call that refused the access token minted from the service-account key. */", "sha": "80e75c36fc92" }],
       "packages/core/src/model-list-prices.ts:119-126": [{ "text": "entry([\"vertex:gemini-3.5-flash\", \"vertex:gemini-3.5-flash@global\"],", "sha": "b4450ba497f4" }],
       "packages/core/src/model-list-prices.ts:122-124": [{ "text": "entry([`vertex:gemini-3.5-flash@${VERTEX_REGION_PLACEHOLDER}`],", "sha": "dc44021accce" }],

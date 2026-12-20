@@ -23,10 +23,10 @@
       "packages/core/src/runtime-tool-forge.ts:1339-1346": [{ "text": "async runHealthPass(): Promise<{ readonly repaired: string[]; readonly retired: string[]; readonly skipped: string[]; readonly failed: { readonly name: string; readonly reason: string }[] }> {", "sha": "5114ed40e89b" }],
       "packages/core/src/runtime-tool-forge.ts:138-163": [{ "text": "/**", "sha": "a182e445bd38" }],
       "packages/core/src/runtime-tool-forge.ts:977": [{ "text": "private _forgesUsed = 0;", "sha": "b76946895ce7" }],
-      "packages/core/src/runtime.ts:4464-4466": [{ "text": "}", "sha": "4d1552e082ef" }],
-      "packages/core/src/runtime.ts:4740-4754": [{ "text": "", "sha": "4f1e3623fc2c" }],
-      "packages/core/src/runtime.ts:8850-8859": [{ "text": "});", "sha": "ed0951ab80fd" }],
-      "packages/core/src/runtime.ts:9011-9049": [{ "text": "isOrUndetermined(toolAnnotation(tool, \"repeatPolicy\"), \"reuse-until-mutation\") ||", "sha": "71d7d6d5efc1" }],
+      "packages/core/src/runtime.ts:4465-4467": [{ "text": "}", "sha": "4d1552e082ef" }],
+      "packages/core/src/runtime.ts:4745-4759": [{ "text": "", "sha": "4f1e3623fc2c" }],
+      "packages/core/src/runtime.ts:8920-8929": [{ "text": "});", "sha": "ed0951ab80fd" }],
+      "packages/core/src/runtime.ts:9081-9119": [{ "text": "isOrUndetermined(toolAnnotation(tool, \"repeatPolicy\"), \"reuse-until-mutation\") ||", "sha": "71d7d6d5efc1" }],
       "packages/core/src/tracing.ts:46-88": [{ "text": "export class InMemoryTraceSink implements TraceStore {", "sha": "44d2916490ab" }],
       "packages/memory/src/contracts.ts:732-741": [{ "text": "function enforceGroundTruthContract(contract: GroundTruthContract | undefined, verifier: GroundTruthVerifier, checks: readonly GroundTruthCheck[]): void {", "sha": "297b75c6e803" }]
     }

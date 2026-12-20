@@ -6,7 +6,7 @@
       "packages/core/src/baseline-bash-tools.ts:202": [{ "text": "* `options` whose prototype is neither `Object.prototype` nor `null` throws a `TypeError` rather than lose its fields. */", "sha": "2b82562bc374" }],
       "packages/core/src/baseline-bash-tools.ts:228-256": [{ "text": "cwd: { type: \"string\", description: \"Working directory (default the sandbox root).\" },", "sha": "856c6c86eb91" }],
       "packages/core/src/baseline-bash-tools.ts:659": [{ "text": "};", "sha": "df3982fd6101" }],
-      "packages/core/src/runtime.ts:2388-2392": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
+      "packages/core/src/runtime.ts:2389-2393": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
       "packages/core/src/sandbox-shell-confinement.ts:358-370": [{ "text": "readonly shell: {", "sha": "899c0a8df11f" }],
       "packages/core/src/sandbox.ts:1742-1770": [{ "text": "private async assertCommandApprovalAllowed(command: SandboxRunCommand, ask: boolean): Promise<{ readonly line: string; readonly approved: boolean; readonly pending?: OmegaWorkerCommandApproval } | undefined> {", "sha": "b9e960382b21" }],
       "packages/core/src/sandbox.ts:1933-1934": [{ "text": "/** Absolute Docker CLI path, optionally paired with caller-captured identity and SHA-256 evidence. */", "sha": "6a6e197cc380" }],

@@ -8,7 +8,7 @@
       "packages/agent-server/README.md:546": [{ "text": "Delivery uses an unref'd interval and a bounded POST with no retries or redirect following; the next interval resends cumulative readings. Failed, timed-out or non-2xx POSTs increment the per-front-server `omega_metrics_export_failures_total` counter, absent until the first failure, then visible in JSON/text scrapes and subsequent exports. Collector response bodies, credentials and header values are not logged, and delivery failures do not affect request handling. Closing the front server stops the interval, aborts pending sends and attempts one final export concurrently with HTTP shutdown, bounded by the smaller of the POST timeout and close budget. There is no process-wide exporter registry, persistent queue or delivery guarantee.", "sha": "303a59379da8" }],
       "packages/agent-server/src/serve/agent-server.ts:116-120": [{ "text": "/**", "sha": "680e5e92c16b" }],
       "packages/agent-server/src/serve/agent-server.ts:354-357": [{ "text": "const worker = await StudioWorkerHost.start({", "sha": "d9efc8fbfd5d" }],
-      "packages/agent-server/src/serve/front-server.ts:334-347": [{ "text": "const metricsExport = startRuntimeMetricsExport(runtimeMetrics, options.env);", "sha": "442dbe8d8b45" }],
+      "packages/agent-server/src/serve/front-server.ts:334-347": [{ "text": "const metricsExport = startRuntimeMetricsExport(runtimeMetrics, options.env);", "sha": "cfacf93caa44" }],
       "packages/agent-server/src/serve/runtime-metrics-export.ts:11-28": [{ "text": "function payload(snapshot: RuntimeMetricsSnapshot, service: string, startTimeUnixNano: string) {", "sha": "c38f885aa793" }],
       "packages/agent-server/src/serve/runtime-metrics-export.ts:31-84": [{ "text": "/** Optional, per-front-server cumulative OTLP/HTTP JSON delivery; never shares meters or logs values. */", "sha": "eb309df3601b" }],
       "packages/agent-server/src/serve/runtime-metrics.ts:59-60": [{ "text": "export function createRuntimeMetrics(options: RuntimeMetricsOptions = {}) {", "sha": "c06002e5b9fe" }],
@@ -30,7 +30,7 @@
       "packages/core/src/otel-genai-metrics.ts:26-44": [{ "text": "function milliseconds(raw: string | undefined, fallback: number): number {", "sha": "d30e0f4b07df" }],
       "packages/core/src/otel-genai-metrics.ts:66-73": [{ "text": "if (latest) definitions.push(", "sha": "f2ebb227c0f5" }],
       "packages/core/src/otel-genai-spans.ts:487-505": [{ "text": "return {", "sha": "c59c80567348" }],
-      "packages/core/src/runtime.ts:2373-2375": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }],
+      "packages/core/src/runtime.ts:2426-2428": [{ "text": "const localTrace = options.trace ?? (options.autoTracing === false", "sha": "84e3060a26b3" }],
       "packages/core/src/workflow.ts:1998-2004": [{ "text": "await this.runtime.trace.record(", "sha": "4104ad85147a" }],
       "packages/studio/src/worker/worker-runtime.ts:304-320": [{ "text": "return steerRun(runId, from === undefined ? { message } : { message, from });", "sha": "04de7197730b" }],
       "packages/studio/src/worker/worker-runtime.ts:80-84": [{ "text": "lifecycle.confirmExit(code === 0);", "sha": "74ce1322769c" }]

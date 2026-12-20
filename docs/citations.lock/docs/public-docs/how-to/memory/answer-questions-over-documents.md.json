@@ -5,9 +5,9 @@
     "docs/public-docs/how-to/memory/answer-questions-over-documents.md": {
       "packages/core/src/contexts.ts:251": [{ "text": "...(ownField(request.input, \"orgId\") !== undefined ? { orgId: ownField(request.input, \"orgId\")! } : {}),", "sha": "b5362be5fd8c" }],
       "packages/core/src/runtime.ts:10564-10567": [{ "text": "if (!productionRecorded) onProduced(); // Delta-only streams become a response when collection completes.", "sha": "8948ddf9e41f" }],
-      "packages/core/src/runtime.ts:9631-9644": [{ "text": "reason: review.decision.reason", "sha": "fd2600caab70" }],
-      "packages/core/src/runtime.ts:9665-9680": [{ "text": "hadHint: observed.hint !== undefined", "sha": "de5ab7fa258a" }],
-      "packages/core/src/runtime.ts:9743-9745": [{ "text": "relevantTools: (agent.tools?.length ?? 0) > 0 ? 0.4 : 0.2,", "sha": "c95c4389e60e" }],
+      "packages/core/src/runtime.ts:9715-9728": [{ "text": "reason: review.decision.reason", "sha": "fd2600caab70" }],
+      "packages/core/src/runtime.ts:9749-9764": [{ "text": "hadHint: observed.hint !== undefined", "sha": "de5ab7fa258a" }],
+      "packages/core/src/runtime.ts:9827-9829": [{ "text": "relevantTools: (agent.tools?.length ?? 0) > 0 ? 0.4 : 0.2,", "sha": "c95c4389e60e" }],
       "packages/memory/src/ingest/connector-pdf.ts:1265": [{ "text": "dropped.push({ reason: \"page yielded no extractable text (image-only or unsupported filter)\", sample: `page ${pageIndex + 1}` });", "sha": "b2621040f109" }],
       "packages/memory/src/ingest/connector-pdf.ts:1268-1276": [{ "text": "segments.push({", "sha": "8a07b4f99351" }],
       "packages/memory/src/ingest/connector-pdf.ts:1284-1286": [{ "text": "`PDF \"${source.uri}\" has ${pages.length} page(s) and no extractable text on any of them. ` +", "sha": "8e261b512848" }],

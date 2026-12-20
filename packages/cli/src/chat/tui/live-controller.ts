@@ -470,7 +470,7 @@ import { createChatOperatorState, describePermissionMode, operatorSnapshot, appl
 import { beginTaskPermissionMode, endTaskPermissionMode, type TaskPermissionModeScope } from "./task-permission-mode.js";
 import { evaluateChatManagedLaunchPolicy } from "../managed-launch-policy.js";
 import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "../../telemetry/index.js";
-import { checkManagedModePolicy } from "../managed-settings.js";
+import { checkManagedModePolicy, checkManagedModelPolicy, loadManagedSettings } from "../managed-settings.js";
 import { resolvePermissionProfile, type PermissionProfile } from "../permission-profiles.js";
 import { applyExplicitEffortPosture, writeEffortPosture } from "../operator-effort-posture.js";
 import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js";
@@ -5772,6 +5772,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     });
     if (!resolved.ok) {
       return { ok: false, reason: resolved.reason };
+    }
+    // Resolve first, then enforce policy on the canonical model/provider pair. This is the single
+    // mutation boundary shared by picker, /model, auto-model, and failover; keeping it here also
+    // prevents any persistence callback from observing a refused switch.
+    const managed = loadManagedSettings(options.io.env ?? process.env);
+    const managedModelCheck = managed.failClosed === true
+      ? { allowed: false as const, reason: "Model switching is blocked because managed settings failed closed." }
+      : checkManagedModelPolicy(managed.settings, resolved.rebind.model, resolved.rebind.vendor);
+    if (!managedModelCheck.allowed) {
+      return { ok: false, reason: managedModelCheck.reason };
     }
     // Provider resolution may await credential/network work. Re-check ownership at the exact
     // mutation boundary so a superseding submit, Esc, stop, or binding revision wins the race.

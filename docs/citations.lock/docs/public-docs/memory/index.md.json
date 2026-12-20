@@ -5,7 +5,7 @@
     "docs/public-docs/memory/index.md": {
       "packages/core/src/framework.ts:7603-7613": [{ "text": "const value = framework?.[key];", "sha": "6998f327ba9d" }],
       "packages/core/src/runtime.ts:11090-11102": [{ "text": "},", "sha": "7dfa0493befc" }],
-      "packages/core/src/runtime.ts:2272": [{ "text": "/** The resolved `memory` option; see {@link OmegaRuntimeOptions.memory}. */", "sha": "9d5fa77fc71f" }],
+      "packages/core/src/runtime.ts:2273": [{ "text": "/** The resolved `memory` option; see {@link OmegaRuntimeOptions.memory}. */", "sha": "9d5fa77fc71f" }],
       "packages/memory/src/backends/memory-pgvector.ts:450-474": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "0a59dc49c734" }],
       "packages/memory/src/rank/resolution.ts:108": [{ "text": "export const DEFAULT_MEMORY_RANK_RESOLUTION = true;", "sha": "b7c14a2ded3d" }],
       "packages/memory/src/stores/memory.ts:11729-11735": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],

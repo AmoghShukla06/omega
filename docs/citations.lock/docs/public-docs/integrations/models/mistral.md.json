@@ -14,8 +14,8 @@
       "packages/core/src/model-call-deadline.ts:76-323": [{ "text": "/**", "sha": "4d598956b403" }, { "text": "/**", "sha": "4d598956b403" }],
       "packages/core/src/model-provider-http-error.ts:18-20": [{ "text": "export function isRetryableHttpStatus(status: number): boolean {", "sha": "2265ae4b79c8" }],
       "packages/core/src/model-provider-http-error.ts:68": [{ "text": "this.refused = isRetryableHttpStatus(status) && !(status === 429 && SPENT_QUOTA.test(message));", "sha": "72f2303aefab" }],
-      "packages/core/src/model-retry.ts:323-341": [{ "text": "export function isTransientModelError(err: unknown): boolean {", "sha": "11611eebf169" }],
-      "packages/core/src/model-retry.ts:98-99": [{ "text": "const TRANSIENT_MESSAGE_PATTERN = /fetch failed|other side closed|econnreset|etimedout|eai_again|enotfound|socket hang ?up|network(?:[ _-]?error)?|timed? ?out|premature close|too many requests|rate.?limit|resource.?exhausted|deadline.?exceeded|overloaded|server is busy|service unavailable|unavailable|bad gateway|gateway time|\\b(?:408|409|429|5\\d\\d)\\b/i;", "sha": "898d80640f15" }],
+      "packages/core/src/model-retry.ts:109-110": [{ "text": "const TRANSIENT_MESSAGE_PATTERN = /fetch failed|other side closed|econnreset|etimedout|eai_again|enotfound|socket hang ?up|network(?:[ _-]?error)?|timed? ?out|premature close|too many requests|rate.?limit|resource.?exhausted|deadline.?exceeded|overloaded|server is busy|service unavailable|unavailable|bad gateway|gateway time|\\b(?:408|409|429|5\\d\\d)\\b/i;", "sha": "898d80640f15" }],
+      "packages/core/src/model-retry.ts:334-356": [{ "text": "export function isTransientModelError(err: unknown): boolean {", "sha": "9f26668138fc" }],
       "packages/core/src/models.ts:10070-10116": [{ "text": "// A catalog model that reads images gets a tool's screenshot through the user-message bridge.", "sha": "6ab3073846f8" }],
       "packages/core/src/models.ts:1072-1077": [{ "text": "* provider.", "sha": "0844dea76727" }],
       "packages/core/src/models.ts:1092-1109": [{ "text": "readonly limits?: ModelLimits;", "sha": "3ef739727cd1" }],
@@ -42,7 +42,7 @@
       "packages/core/src/one-key-gateway.ts:1006-1022": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "390cb1d79aed" }],
       "packages/core/src/one-key-gateway.ts:390-398": [{ "text": "/**", "sha": "f63dddc76ef3" }],
       "packages/core/src/one-key-gateway.ts:518-560": [{ "text": "export function oneKeyGatewayRoute(", "sha": "746d48c5fed4" }],
-      "packages/core/src/runtime.ts:5265-5296": [{ "text": "}", "sha": "fffee151696f" }],
+      "packages/core/src/runtime.ts:5272-5303": [{ "text": "}", "sha": "fffee151696f" }],
       "packages/core/src/runtime.ts:9989-9992": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "0b72f6565a92" }],
       "packages/core/src/spend-budget.ts:1017-1025": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }, { "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }]
     }

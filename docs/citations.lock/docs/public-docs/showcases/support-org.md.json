@@ -18,7 +18,7 @@
       "packages/core/src/permissions.ts:762-799": [{ "text": "/**", "sha": "fce683f4be7b" }],
       "packages/core/src/permissions.ts:943-979": [{ "text": "/**", "sha": "41dcc82f7dee" }],
       "packages/core/src/releases.ts:7193-7205": [{ "text": "function agentReleaseStatus(gates: readonly AgentReleaseGate[], policy: AgentReleasePolicy): AgentReleaseStatus {", "sha": "9e36b9ea66a0" }],
-      "packages/core/src/runtime.ts:2362": [{ "text": "readonly syscallPrincipal: OmegaPrincipal | undefined;", "sha": "2961572c4e62" }],
+      "packages/core/src/runtime.ts:2363": [{ "text": "readonly syscallPrincipal: OmegaPrincipal | undefined;", "sha": "2961572c4e62" }],
       "packages/core/src/tracing.ts:46-88": [{ "text": "export class InMemoryTraceSink implements TraceStore {", "sha": "44d2916490ab" }],
       "packages/core/src/vertex-auth.ts:264-272": [{ "text": "const reasoningEffort = options.reasoningEffort ?? \"high\";", "sha": "2f21d0eaa357" }],
       "packages/core/src/vertex-auth.ts:285": [{ "text": "thoughtSignatureFallback: true,", "sha": "f586ea9eaea6" }],

@@ -27,7 +27,7 @@
       "packages/core/src/openai-responses-mcp.ts:112": [{ "text": "labels.add(label);", "sha": "93d128bfa8a2" }],
       "packages/core/src/runtime.ts:10302": [{ "text": "audio: step.audio,", "sha": "db736984b793" }],
       "packages/core/src/runtime.ts:10331": [{ "text": "const chained: ModelRequest = { ...request, responsesChain: plan.chain ?? {} };", "sha": "7852d8e50d83" }],
-      "packages/core/src/runtime.ts:7711": [{ "text": ");", "sha": "9d8b2b5670d1" }],
+      "packages/core/src/runtime.ts:7781": [{ "text": ");", "sha": "9d8b2b5670d1" }],
       "packages/core/src/untrusted-tool-result-screen.ts:1168-1443": [{ "text": "function secretRegions(text: string, around: readonly { readonly start: number; readonly end: number }[]): SecretSpan[] {", "sha": "9ac3d7d59b33" }],
       "packages/core/src/untrusted-tool-result-screen.ts:354-357": [{ "text": "if (detector === \"content.imperative.you-must-now\") {", "sha": "1ef967d5fa6e" }],
       "packages/core/src/untrusted-tool-result-screen.ts:358-363": [{ "text": "if (detector === \"content.imperative.without-telling\" && /\\basking\\b/.test(matched)) {", "sha": "912261698fd5" }],

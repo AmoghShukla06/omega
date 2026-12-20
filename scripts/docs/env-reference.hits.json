@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5053,
+    "filesScanned": 5055,
     "variables": 636,
     "documented": 521,
     "undocumented": 115,
@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 139,
-    "readSites": 660,
+    "readSites": 662,
     "namedSites": 817
   },
   "describedButNotFound": [
@@ -127,7 +127,7 @@
       "packages/cli/src/cli-strict-flags.ts:17",
       "packages/cli/src/cli-strict-flags.ts:26",
       "packages/cli/src/deploy-build-overrides.ts:17",
-      "packages/cli/src/telemetry/schema.ts:399"
+      "packages/cli/src/telemetry/schema.ts:405"
     ],
     "OMEGA_COMPACTION_REFUSED": [
       "packages/agent-harness/src/agents/compaction-budget.ts:6",
@@ -226,7 +226,7 @@
       "packages/studio/src/worker/spawn.ts:34"
     ],
     "OMEGA_MCP_CALL_DENIED": [
-      "packages/core/src/runtime.ts:11676"
+      "packages/core/src/runtime.ts:11701"
     ],
     "OMEGA_MCP_HOST_PROCESS": [
       "packages/agent-harness/src/agents/mcp.ts:92"
@@ -261,7 +261,7 @@
       "packages/core/src/handoff-route-budget.ts:183",
       "packages/core/src/runtime-middleware.ts:309",
       "packages/core/src/runtime-middleware.ts:342",
-      "packages/core/src/runtime.ts:4640"
+      "packages/core/src/runtime.ts:4659"
     ],
     "OMEGA_MODEL_FETCH_TEST_STAND_IN": [
       "packages/core/src/model-http-fetch.ts:50"
@@ -537,7 +537,7 @@
       "packages/agent-harness/src/agent/create-harness-agent.ts:1018",
       "packages/core/src/runtime-middleware.ts:309",
       "packages/core/src/runtime-middleware.ts:340",
-      "packages/core/src/runtime.ts:4579"
+      "packages/core/src/runtime.ts:4598"
     ],
     "OMEGA_UNDERSTANDING_NO_OUTPUT": [
       "packages/core/src/understand-first.ts:330"
@@ -556,7 +556,7 @@
       "packages/core/src/workflow-tool-node-journal.ts:60"
     ],
     "OMEGA_WRAP_MODEL_CALL_IN_FLIGHT": [
-      "packages/core/src/runtime.ts:5952"
+      "packages/core/src/runtime.ts:5969"
     ],
     "PPLX_API_KEY": [
       "packages/core/src/model-registry/models-dev-routes.ts:35"
@@ -2417,7 +2417,9 @@
         "@omega/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/serve/mounts/a2a.ts:493"
+        "packages/agent-server/src/serve/front-server.ts:1634",
+        "packages/agent-server/src/serve/mounts/a2a.ts:493",
+        "packages/agent-server/src/serve/mounts/a2a.ts:1655"
       ],
       "named": [],
       "literals": []
@@ -5125,7 +5127,7 @@
         "packages/cli/src/chat/provider-catalog-data.ts:47",
         "packages/cli/src/cli-main.ts:6294",
         "packages/cli/src/cli-main.ts:7883",
-        "packages/cli/src/cli-main.ts:11804",
+        "packages/cli/src/cli-main.ts:11807",
         "packages/cli/src/model-command.ts:401",
         "packages/cli/src/model-command.ts:981",
         "packages/cli/src/model-command.ts:1008",
@@ -5256,7 +5258,7 @@
         "packages/cli/src/backend-provider.ts:87",
         "packages/cli/src/chat/clth-fusion-runner.ts:230",
         "packages/cli/src/chat/gateway-billed-cost.ts:565",
-        "packages/cli/src/cli-main.ts:11935",
+        "packages/cli/src/cli-main.ts:11938",
         "packages/cli/src/cli-model-providers.ts:164",
         "packages/cli/src/run-spec-file.ts:184",
         "packages/core/src/framework.ts:4345",

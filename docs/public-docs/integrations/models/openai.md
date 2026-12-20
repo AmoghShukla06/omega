@@ -139,7 +139,7 @@ answer: 27 + 15 = 42.
 usage: 142 input and 27 output tokens over 2 calls
 ```
 
-- **The system prompt** goes in `instructions`, and the conversation in `input`.
+- **The system prompt** goes in `instructions`, and the conversation in `input`. A system message that comes after the conversation has started (a per-turn hint such as memory recall or a budget warning) goes in `input` as a `developer` item where it was shown, so `instructions` stay the same from one request to the next and the cached prefix holds.
 - **Tools** are sent as `function` tools. A tool's call and result come back to OpenAI as `function_call` and `function_call_output` items, so the model sees what it asked for and what it got.
 - **Streaming** is on: the runtime sends `stream: true` whenever the provider can stream, and text arrives as it is written.
 - **Stream events** other than text, tool arguments and refusals are read safely. An `error` event fails the stream with a typed error whose status follows its `code` (`rate_limit_exceeded` is a 429, `server_error` a 500), so the retry policy applies to it. Progress events of a provider tool call (`web_search_call`, `file_search_call`, `code_interpreter_call`, `image_generation_call`) are listed by call in `response.raw.providerToolCalls` with the call's last status. Code deltas, partial images, custom tool input, reasoning summary events and unknown event types are not added to the answer.

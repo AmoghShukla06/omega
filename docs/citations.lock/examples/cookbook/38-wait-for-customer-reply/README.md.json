@@ -5,7 +5,7 @@
     "examples/cookbook/38-wait-for-customer-reply/README.md": {
       "examples/cookbook/38-wait-for-customer-reply/index.mjs:46-51": [{ "text": "function agentSpecs(model) {", "sha": "c1b456f0b7df" }],
       "examples/cookbook/38-wait-for-customer-reply/index.mjs:89": [{ "text": "return liveOrScripted({ scripted: { id: \"scripted-support\", turns: [answerAsSupport] }, maxCalls: 1 });", "sha": "d4293d4b31a1" }],
-      "packages/cli/src/cli-main.ts:5095-5131": [{ "text": "if (input.json) {", "sha": "818fb2b88608" }],
+      "packages/cli/src/cli-main.ts:5105-5141": [{ "text": "if (input.json) {", "sha": "818fb2b88608" }],
       "packages/core/src/framework.ts:4268": [{ "text": "return {", "sha": "dde44124f1ee" }],
       "packages/core/src/sqlite.ts:1863": [{ "text": "export class SqliteWorkflowRunStore implements WorkflowRunStore {", "sha": "1bad429ff7fa" }],
       "packages/core/src/workflow-run-lineage.ts:194": [{ "text": "export function summarizeWorkflowRunLineage(record: WorkflowRunRecord): JsonObject {", "sha": "c4a09729aca8" }],

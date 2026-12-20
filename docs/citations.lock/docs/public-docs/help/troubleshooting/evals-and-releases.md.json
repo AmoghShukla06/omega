@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/help/troubleshooting/evals-and-releases.md": {
-      "packages/cli/src/cli-main.ts:8607-8617": [{ "text": "writeJson({", "sha": "d193d5bc9909" }],
-      "packages/cli/src/cli-main.ts:8662-8681": [{ "text": "...input.result.turnResults.map((turn) => {", "sha": "27eb544c7599" }],
+      "packages/cli/src/cli-main.ts:8617-8627": [{ "text": "writeJson({", "sha": "d193d5bc9909" }],
+      "packages/cli/src/cli-main.ts:8672-8691": [{ "text": "...input.result.turnResults.map((turn) => {", "sha": "27eb544c7599" }],
       "packages/cli/src/contract-registries.ts:143-156": [{ "text": "export async function projectRuntimeCapabilities(input: {", "sha": "739f39f37882" }],
       "packages/cli/src/eval-ci-gate.ts:45-46": [{ "text": "export function evalSuiteExitCode(result: EvalSuiteResult, failOnRegression: boolean): number {", "sha": "971d2f080a30" }],
       "packages/cli/src/release-command.ts:1440-1443": [{ "text": "const refusal = await agentReleasePromotionRefusal(release, environment ?? release.environment, valueAfter(args, \"--capabilities\"));", "sha": "0297c0c7c515" }],

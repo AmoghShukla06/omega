@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/concepts/workflow-patterns.md": {
       "examples/cookbook/46-planner-solver-verifier-team/index.test.mjs:135-144": [{ "text": "test(\"a wrong quote is rejected by the verifier, but the team still reports succeeded\", async () => {", "sha": "1cfb618b7170" }],
-      "packages/cli/src/cli-main.ts:6244-6263": [{ "text": "stoppedReason = \"max-runs\";", "sha": "d3dac9130062" }],
+      "packages/cli/src/cli-main.ts:6254-6273": [{ "text": "stoppedReason = \"max-runs\";", "sha": "d3dac9130062" }],
       "packages/core/src/adversarial-verify.ts:414-574": [{ "text": "export function buildAdversarialVerifyPrompt(input: AdversarialVerifyInput): string {", "sha": "e0abaef32342" }],
       "packages/core/src/delegate-society-tool.ts:114": [{ "text": "export const DELEGATE_SOCIETY_TOOL_NAME = \"delegate_to_society\" as const;", "sha": "0ae10c7f4c61" }],
       "packages/core/src/delegate-society-tool.ts:440-484": [{ "text": "/**", "sha": "c99198c0f130" }],

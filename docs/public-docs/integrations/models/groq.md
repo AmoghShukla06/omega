@@ -333,7 +333,7 @@ The test checks that `temperature: 0.2`, `max_tokens: 512` and `reasoning_effort
 
 <details><summary>Source</summary>
 
-`chatCompletionsModel` passes its options to the same provider and reads no variable: `packages/core/src/framework.ts:4326-4336`. The request body: `packages/core/src/models.ts:1566-1622`. Temperature comes from the spec, and the output cap only from a spend budget: `packages/core/src/runtime.ts:5265-5296`. The idle limit and the wall clock: `packages/core/src/models.ts:302`, `packages/core/src/model-call-deadline.ts:76-327`. A provider with no price refuses the call: `packages/core/src/spend-budget.ts:1017-1024`.
+`chatCompletionsModel` passes its options to the same provider and reads no variable: `packages/core/src/framework.ts:4326-4336`. The request body: `packages/core/src/models.ts:1566-1622`. Temperature comes from the spec, and the output cap only from a spend budget: `packages/core/src/runtime.ts:5272-5303`. The idle limit and the wall clock: `packages/core/src/models.ts:302`, `packages/core/src/model-call-deadline.ts:76-327`. A provider with no price refuses the call: `packages/core/src/spend-budget.ts:1017-1024`.
 
 </details>
 
@@ -352,7 +352,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-The HTTP error: `packages/core/src/models.ts:1233-1235`, `packages/core/src/models.ts:1349-1351`. The retry: `packages/core/src/models.ts:7121`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:68`. The idle limit and the wall clock: `packages/core/src/models.ts:302`, `packages/core/src/model-call-deadline.ts:76-327`. The decline: `packages/core/src/models.ts:1256-1262`, `packages/core/src/models.ts:8966-8975`. The budget: `packages/core/src/spend-budget.ts:1017-1024`. The modality check: `packages/core/src/runtime.ts:9989-9992`. What `isTransientModelError` counts as worth another attempt: `packages/core/src/model-retry.ts:98-99`, `packages/core/src/model-retry.ts:323-341`. Every row but the first is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130` or `examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86`; no test asserts the retry in the first row.
+The HTTP error: `packages/core/src/models.ts:1233-1235`, `packages/core/src/models.ts:1349-1351`. The retry: `packages/core/src/models.ts:7121`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:68`. The idle limit and the wall clock: `packages/core/src/models.ts:302`, `packages/core/src/model-call-deadline.ts:76-327`. The decline: `packages/core/src/models.ts:1256-1262`, `packages/core/src/models.ts:8966-8975`. The budget: `packages/core/src/spend-budget.ts:1017-1024`. The modality check: `packages/core/src/runtime.ts:9989-9992`. What `isTransientModelError` counts as worth another attempt: `packages/core/src/model-retry.ts:109-110`, `packages/core/src/model-retry.ts:334-356`. Every row but the first is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130` or `examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86`; no test asserts the retry in the first row.
 
 </details>
 

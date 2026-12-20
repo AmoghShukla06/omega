@@ -7,7 +7,7 @@
       "packages/core/src/framework.ts:2866-2873": [{ "text": "export function createOmega(options: OmegaAppOptions = {}): OmegaApp {", "sha": "4a12ee4189f9" }],
       "packages/core/src/framework.ts:650-656": [{ "text": "extends Omit<RunInput, \"input\">, Pick<OmegaRuntimeRunOptions, Exclude<OmegaAppForwardedRunOptionKey, \"onModelStreamEvent\">>, HandoffApprovalRunOptions {", "sha": "f90867ccaa24" }],
       "packages/core/src/runtime.ts:10161-10168": [{ "text": "} finally {", "sha": "48c1ee70e567" }],
-      "packages/core/src/runtime.ts:1099-1108": [{ "text": "* provider events. After checks and answer projection, the sink gets `started`, one whole", "sha": "38ee2fffc7e8" }],
+      "packages/core/src/runtime.ts:1100-1109": [{ "text": "* provider events. After checks and answer projection, the sink gets `started`, one whole", "sha": "38ee2fffc7e8" }],
       "packages/core/src/runtime.ts:9994-9996": [{ "text": "await gatedPut({", "sha": "0dd6cd40173b" }],
       "packages/core/src/streaming.ts:243-252": [{ "text": "/**", "sha": "d8e210864a73" }],
       "packages/core/src/streaming.ts:264-266": [{ "text": "for await (const event of iterateWithAbort(events, options.signal)) {", "sha": "dcc5117cf6c0" }],

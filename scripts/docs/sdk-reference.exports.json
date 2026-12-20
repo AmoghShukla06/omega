@@ -5,9 +5,9 @@
     "sdkWithSummary": 33,
     "sdkDeclarationNotFound": 0,
     "sdkEeLabelled": 0,
-    "coreEntryPoints": 82,
-    "coreSubpaths": 81,
-    "coreWithModuleComment": 45,
+    "coreEntryPoints": 83,
+    "coreSubpaths": 82,
+    "coreWithModuleComment": 46,
     "coreImportFailures": 0
   },
   "sdkFacadeDrift": [],
@@ -44,7 +44,7 @@
       "name": "DeploymentClient",
       "kind": "class",
       "from": "./deployments.js",
-      "declaredAt": "packages/agent-server/src/deploy/client.ts:701",
+      "declaredAt": "packages/agent-server/src/deploy/client.ts:902",
       "summary": "An HTTP client for creating and managing project deployments through an `omega-deploy/1` control plane.",
       "chain": [
         "packages/sdk/src/deployments.ts",
@@ -55,7 +55,7 @@
       "name": "DeploymentClientError",
       "kind": "class",
       "from": "./deployments.js",
-      "declaredAt": "packages/agent-server/src/deploy/client.ts:654",
+      "declaredAt": "packages/agent-server/src/deploy/client.ts:855",
       "summary": "An error carrying a deployment-client failure code and optional control-plane refusal details.",
       "chain": [
         "packages/sdk/src/deployments.ts",
@@ -143,11 +143,10 @@
     {
       "name": "agent",
       "kind": "function",
-      "from": "@omega/core",
+      "from": "@omega/core/framework",
       "declaredAt": "packages/core/src/framework.ts:3261",
       "summary": "Define an agent: turn `DefineAgentOptions` into the `AgentSpec` the runtime runs, plus the tool objects it brings along.",
       "chain": [
-        "packages/core/src/index.ts",
         "packages/core/src/framework.ts"
       ]
     },
@@ -197,11 +196,10 @@
     {
       "name": "createOmega",
       "kind": "function",
-      "from": "@omega/core",
+      "from": "@omega/core/framework",
       "declaredAt": "packages/core/src/framework.ts:2866",
       "summary": "Create an Omega app: a registry of agents, model providers and tools over one runtime.",
       "chain": [
-        "packages/core/src/index.ts",
         "packages/core/src/framework.ts"
       ]
     },
@@ -320,11 +318,10 @@
     {
       "name": "runAgent",
       "kind": "function",
-      "from": "@omega/core",
+      "from": "@omega/core/framework",
       "declaredAt": "packages/core/src/framework.ts:2964",
       "summary": "Run a single agent once, without hand-building an app.",
       "chain": [
-        "packages/core/src/index.ts",
         "packages/core/src/framework.ts"
       ]
     },
@@ -341,11 +338,10 @@
     {
       "name": "tool",
       "kind": "function",
-      "from": "@omega/core",
+      "from": "@omega/core/framework",
       "declaredAt": "packages/core/src/framework.ts:3368",
       "summary": "Define a tool the model can call: a name, a description the model reads, an input schema, and the `execute` function that runs.",
       "chain": [
-        "packages/core/src/index.ts",
         "packages/core/src/framework.ts"
       ]
     },
@@ -398,7 +394,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6710,
+      "valueCount": 6711,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -4713,6 +4709,7 @@
         "gaiaQuestionMatches",
         "gaiaQuestionScorer",
         "gatewayModel",
+        "gatewayRouteReadsImages",
         "gcsObjectStorageClient",
         "generateAgentBuildArtifacts",
         "generateCuriosityGoals",
@@ -9770,6 +9767,54 @@
         "scrubStackTrace",
         "scrubTelemetryString",
         "setOssTelemetryEnabled"
+      ]
+    },
+    {
+      "importPath": "@omega/core/leaf-utilities",
+      "source": "packages/core/src/leaf-utilities.ts",
+      "summary": "Helpers that `@omega/sdk`, `@omega/studio-protocol` and the deploy client import without the `@omega/core` root barrel, as one entry point that loads all of them (about 270 modules) when any one is imported: secret masking and redaction, trace events, the proxy-aware fetch, canonical JSON, ids, the run-control model, the workflow-run claim key, breakpoint pauses and approval requests.",
+      "summaryKind": "module comment",
+      "valueCount": 39,
+      "values": [
+        "REDACTED_PLACEHOLDER",
+        "RUN_CONTROL_ACTIONS",
+        "RUN_CONTROL_ACTOR_KINDS",
+        "RUN_CONTROL_DISPLAY_LIMIT",
+        "RUN_CONTROL_EVENT",
+        "RUN_CONTROL_EVENT_ALIASES",
+        "RUN_CONTROL_EVENT_NAMES",
+        "RUN_CONTROL_REASON_LIMIT",
+        "RUN_CONTROL_REFUSALS",
+        "RUN_CONTROL_SCHEMA",
+        "RUN_CONTROL_SCOPES",
+        "RUN_RECORD_STATUSES",
+        "RUN_RECORD_STOP_REASONS",
+        "WORKFLOW_RUN_CLAIM_METADATA_KEY",
+        "canonicalJson",
+        "createId",
+        "envProxyFetch",
+        "isSensitiveSecretFieldName",
+        "maskKnownSecretSpellings",
+        "maskKnownSecretSpellingsInJson",
+        "normalizeRunControlEventName",
+        "normalizeRunControlScope",
+        "redactSecretsInText",
+        "runCancelledReplyText",
+        "runControlReasonProblem",
+        "runControlRecord",
+        "runControlRefusal",
+        "runEmergencyStoppedText",
+        "runHeldWhileStoppedText",
+        "runRecordStopReason",
+        "runResumedText",
+        "runStoppedText",
+        "runWorkingText",
+        "scrubRunControlReason",
+        "secretValueSpellingsOf",
+        "traceEvent",
+        "workflowRunApprovalRequests",
+        "workflowRunBreakpointPause",
+        "workflowRunMetadataWithoutClaim"
       ]
     }
   ]

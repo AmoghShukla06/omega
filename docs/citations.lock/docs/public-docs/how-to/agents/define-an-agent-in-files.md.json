@@ -4,12 +4,12 @@
   "docs": {
     "docs/public-docs/how-to/agents/define-an-agent-in-files.md": {
       "packages/cli/src/chat/vertex-backend.ts:69-93": [{ "text": "const raw = resolveVertexCredentialsPath(env);", "sha": "6289b3556681" }],
-      "packages/cli/src/cli-main.ts:1464-1479": [{ "text": "}", "sha": "c9ffb77beef7" }],
-      "packages/cli/src/cli-main.ts:1693-1729": [{ "text": "const isQueuedOrPaused = hasFlag(args, \"--queued\") || hasFlag(args, \"--paused\");", "sha": "a3ebac73bc34" }],
-      "packages/cli/src/cli-main.ts:1978": [{ "text": "async function unresolvedSpecCapabilities(", "sha": "a26fe1c9e638" }],
-      "packages/cli/src/cli-main.ts:6134": [{ "text": "// The process exit code must agree with what was drained: a claimed run that FAILED is not a", "sha": "cca7a8c461d3" }],
-      "packages/cli/src/cli-main.ts:6151-6152": [{ "text": "return verdict.code;", "sha": "474bcf251a9d" }],
-      "packages/cli/src/cli-main.ts:7722-7780": [{ "text": "const patchCapture = snapshotStore !== undefined", "sha": "68258b6b66b0" }],
+      "packages/cli/src/cli-main.ts:1474-1489": [{ "text": "}", "sha": "c9ffb77beef7" }],
+      "packages/cli/src/cli-main.ts:1703-1739": [{ "text": "const isQueuedOrPaused = hasFlag(args, \"--queued\") || hasFlag(args, \"--paused\");", "sha": "a3ebac73bc34" }],
+      "packages/cli/src/cli-main.ts:1988": [{ "text": "async function unresolvedSpecCapabilities(", "sha": "a26fe1c9e638" }],
+      "packages/cli/src/cli-main.ts:6144": [{ "text": "// The process exit code must agree with what was drained: a claimed run that FAILED is not a", "sha": "cca7a8c461d3" }],
+      "packages/cli/src/cli-main.ts:6161-6162": [{ "text": "return verdict.code;", "sha": "474bcf251a9d" }],
+      "packages/cli/src/cli-main.ts:7732-7790": [{ "text": "const patchCapture = snapshotStore !== undefined", "sha": "68258b6b66b0" }],
       "packages/cli/src/eval-ci-gate.ts:46": [{ "text": "if (!failOnRegression) return result.passed ? 0 : 1;", "sha": "0f6216ea84bb" }],
       "packages/core/src/agent-contract.ts:282": [{ "text": "allowedSandboxModes: [\"local\", \"docker\"],", "sha": "1c65a29b9856" }],
       "packages/core/src/eval-suite-keys.ts:4-49": [{ "text": "export function assertNoJudgesKeyTypo(value: object, path: string): void {", "sha": "3d54a2e2c981" }],

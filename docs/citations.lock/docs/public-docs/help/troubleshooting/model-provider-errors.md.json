@@ -8,11 +8,11 @@
       "packages/core/src/model-provider-http-error.ts:18-20": [{ "text": "export function isRetryableHttpStatus(status: number): boolean {", "sha": "2265ae4b79c8" }],
       "packages/core/src/model-provider-http-error.ts:23": [{ "text": "const SPENT_QUOTA = /insufficient[_ ]quota|exceeded your current quota|plan and billing|out of credits?|insufficient (?:credits?|balance|funds)|can only afford|payment required/i;", "sha": "cb33f35132d1" }],
       "packages/core/src/model-provider-http-error.ts:68": [{ "text": "this.refused = isRetryableHttpStatus(status) && !(status === 429 && SPENT_QUOTA.test(message));", "sha": "72f2303aefab" }],
-      "packages/core/src/model-retry.ts:251-252": [{ "text": "/** Default for {@link ModelRetryOptions.maxRetryAfterMs}. */", "sha": "6f39bf02e974" }],
-      "packages/core/src/model-retry.ts:323-341": [{ "text": "export function isTransientModelError(err: unknown): boolean {", "sha": "11611eebf169" }],
+      "packages/core/src/model-retry.ts:109-110": [{ "text": "const TRANSIENT_MESSAGE_PATTERN = /fetch failed|other side closed|econnreset|etimedout|eai_again|enotfound|socket hang ?up|network(?:[ _-]?error)?|timed? ?out|premature close|too many requests|rate.?limit|resource.?exhausted|deadline.?exceeded|overloaded|server is busy|service unavailable|unavailable|bad gateway|gateway time|\\b(?:408|409|429|5\\d\\d)\\b/i;", "sha": "898d80640f15" }],
+      "packages/core/src/model-retry.ts:262-263": [{ "text": "/** Default for {@link ModelRetryOptions.maxRetryAfterMs}. */", "sha": "6f39bf02e974" }],
+      "packages/core/src/model-retry.ts:334-356": [{ "text": "export function isTransientModelError(err: unknown): boolean {", "sha": "9f26668138fc" }],
       "packages/core/src/model-retry.ts:41-46": [{ "text": "export const DEFAULT_MODEL_TRANSPORT_RETRY_POLICY = {", "sha": "97e2f702b690" }],
-      "packages/core/src/model-retry.ts:692-694": [{ "text": "function isRetryableStatus(status: number): boolean {", "sha": "1ee255c934e3" }],
-      "packages/core/src/model-retry.ts:98-99": [{ "text": "const TRANSIENT_MESSAGE_PATTERN = /fetch failed|other side closed|econnreset|etimedout|eai_again|enotfound|socket hang ?up|network(?:[ _-]?error)?|timed? ?out|premature close|too many requests|rate.?limit|resource.?exhausted|deadline.?exceeded|overloaded|server is busy|service unavailable|unavailable|bad gateway|gateway time|\\b(?:408|409|429|5\\d\\d)\\b/i;", "sha": "898d80640f15" }],
+      "packages/core/src/model-retry.ts:707-709": [{ "text": "function isRetryableStatus(status: number): boolean {", "sha": "1ee255c934e3" }],
       "packages/core/src/models.ts:1109": [{ "text": "if (ownField(options, \"mcpServers\") !== undefined) {", "sha": "ba097dd82895" }],
       "packages/core/src/models.ts:1234": [{ "text": "body,", "sha": "696c4dabcb25" }],
       "packages/core/src/models.ts:1350": [{ "text": "if (gatewayEvidence !== undefined) {", "sha": "1242ee303e75" }],
@@ -30,8 +30,8 @@
       "packages/core/src/models.ts:7102": [{ "text": "* Build a {@link ModelProvider} from a `vendor:model` string (e.g. `openai:gpt-4o-mini`,", "sha": "e2837f85eb1e" }],
       "packages/core/src/models.ts:7137": [{ "text": "", "sha": "e3b0c44298fc" }, { "text": "", "sha": "e3b0c44298fc" }],
       "packages/core/src/models.ts:7143-7159": [{ "text": "", "sha": "359aa9f34825" }],
-      "packages/core/src/runtime.ts:2046-2061": [{ "text": "* The verifier tries to refute the answer. When it finds a concrete flaw, the agent gets the flaw", "sha": "e96f8a6f46bc" }],
-      "packages/core/src/runtime.ts:5004-5011": [{ "text": "// can pass ONLY this turn's rot signals to the monitor.", "sha": "7418ec13bdbc" }]
+      "packages/core/src/runtime.ts:2047-2062": [{ "text": "* The verifier tries to refute the answer. When it finds a concrete flaw, the agent gets the flaw", "sha": "e96f8a6f46bc" }],
+      "packages/core/src/runtime.ts:5011-5018": [{ "text": "// can pass ONLY this turn's rot signals to the monitor.", "sha": "7418ec13bdbc" }]
     }
   }
 }

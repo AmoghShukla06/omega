@@ -81580,6 +81580,8 @@ export type ResponsesTextVerbosity = (typeof RESPONSES_TEXT_VERBOSITIES)[number]
 export interface ResponsesTransportFlags {
     // (undocumented)
     readonly honorsMaxOutputTokens: boolean;
+    // (undocumented)
+    readonly keepsTurnHints?: true;
     readonly parallelToolCalls?: boolean;
     readonly reasoningModel: boolean;
     // (undocumented)

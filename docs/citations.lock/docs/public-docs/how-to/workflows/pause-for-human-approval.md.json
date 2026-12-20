@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/workflows/pause-for-human-approval.md": {
-      "packages/cli/src/cli-main.ts:5029-5187": [{ "text": "function delegatedWorkMailboxStorePath(args: string[]): string {", "sha": "a92aca39efe4" }],
-      "packages/cli/src/cli-main.ts:5095-5105": [{ "text": "if (input.json) {", "sha": "d21df65a0872" }],
-      "packages/cli/src/cli-main.ts:5144-5159": [{ "text": "return;", "sha": "505d18cd51f4" }],
-      "packages/cli/src/cli-main.ts:7708-7717": [{ "text": "sandboxMode,", "sha": "832bfcd0dcd6" }],
-      "packages/cli/src/cli-main.ts:9442-9445": [{ "text": "return undefined;", "sha": "780bf6f5f8a4" }],
+      "packages/cli/src/cli-main.ts:5039-5197": [{ "text": "function delegatedWorkMailboxStorePath(args: string[]): string {", "sha": "a92aca39efe4" }],
+      "packages/cli/src/cli-main.ts:5105-5115": [{ "text": "if (input.json) {", "sha": "d21df65a0872" }],
+      "packages/cli/src/cli-main.ts:5154-5169": [{ "text": "return;", "sha": "505d18cd51f4" }],
+      "packages/cli/src/cli-main.ts:7718-7727": [{ "text": "sandboxMode,", "sha": "832bfcd0dcd6" }],
+      "packages/cli/src/cli-main.ts:9452-9455": [{ "text": "return undefined;", "sha": "780bf6f5f8a4" }],
       "packages/cli/src/workflow-run-store-path.ts:14": [{ "text": "export const DEFAULT_WORKFLOW_RUN_STORE_PATH = \".omega/workflow-runs.json\";", "sha": "d9627d910f29" }],
       "packages/core/src/framework.ts:3274-3275": [{ "text": "id: options.id ?? slugId(options.name),", "sha": "86f330c53c02" }],
       "packages/core/src/workflow-runs.ts:608-860": [{ "text": "/**", "sha": "8f9a614223c5" }],

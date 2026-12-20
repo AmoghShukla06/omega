@@ -34,11 +34,11 @@
       "packages/core/src/runtime.ts:10489-10493": [{ "text": "}", "sha": "f0b083fe0cd4" }],
       "packages/core/src/runtime.ts:11281-11291": [{ "text": "try {", "sha": "a3ef0622cb8d" }],
       "packages/core/src/runtime.ts:11331-11363": [{ "text": "const result: JsonObject = Object.create(null);", "sha": "3f82be937f15" }],
-      "packages/core/src/runtime.ts:2399": [{ "text": "/**", "sha": "8d64a30d9de1" }],
-      "packages/core/src/runtime.ts:7530-7617": [{ "text": "if (previousRepeatGuardResult?.epoch === repeatGuardMutationEpoch) {", "sha": "19ab9703370a" }],
-      "packages/core/src/runtime.ts:7621-7658": [{ "text": "toolResultMediaNonReplayable: true,", "sha": "fd2ab52df888" }],
-      "packages/core/src/runtime.ts:8613-8634": [{ "text": "// Physical failure is host-visible, never model-visible. Diagnostics must not replace it.", "sha": "ec925655386c" }],
-      "packages/core/src/runtime.ts:8631": [{ "text": "throw failure.error;", "sha": "a0208c265b67" }],
+      "packages/core/src/runtime.ts:2400": [{ "text": "/**", "sha": "8d64a30d9de1" }],
+      "packages/core/src/runtime.ts:7600-7687": [{ "text": "if (previousRepeatGuardResult?.epoch === repeatGuardMutationEpoch) {", "sha": "19ab9703370a" }],
+      "packages/core/src/runtime.ts:7691-7728": [{ "text": "toolResultMediaNonReplayable: true,", "sha": "fd2ab52df888" }],
+      "packages/core/src/runtime.ts:8683-8704": [{ "text": "// Physical failure is host-visible, never model-visible. Diagnostics must not replace it.", "sha": "ec925655386c" }],
+      "packages/core/src/runtime.ts:8701": [{ "text": "throw failure.error;", "sha": "a0208c265b67" }],
       "packages/core/src/types.ts:2141-2150": [{ "text": "/** A tool call waiting for approval, as the runtime passes it to the `approveTool` handler. */", "sha": "9962e9913fd5" }],
       "packages/core/src/types.ts:2165-2171": [{ "text": "/**", "sha": "785b55eaad61" }]
     }

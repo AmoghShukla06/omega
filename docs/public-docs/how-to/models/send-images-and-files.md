@@ -203,7 +203,7 @@ The Responses provider's parts: `packages/core/src/models.ts:8288-8335`. Anthrop
 
 <details><summary>Source</summary>
 
-The OpenAI provider's image bound (`packages/core/src/models.ts:2357-2399`). The file shapes: `packages/core/src/models.ts:8313-8326`, `packages/core/src/models.ts:5786-5815`. Only a `block`-mode budget asks for that bound (`packages/core/src/runtime.ts:3196`, `packages/core/src/runtime.ts:3931-3945`); `warn` mode estimates on its own (`packages/core/src/spend-budget.ts:454-461`). With a `speechProvider`, base64 audio parts become text before the model call (`packages/core/src/runtime.ts:9917-9949`).
+The OpenAI provider's image bound (`packages/core/src/models.ts:2357-2399`). The file shapes: `packages/core/src/models.ts:8313-8326`, `packages/core/src/models.ts:5786-5815`. Only a `block`-mode budget asks for that bound (`packages/core/src/runtime.ts:3197`, `packages/core/src/runtime.ts:3932-3946`); `warn` mode estimates on its own (`packages/core/src/spend-budget.ts:454-461`). With a `speechProvider`, base64 audio parts become text before the model call (`packages/core/src/runtime.ts:10001-10033`).
 
 </details>
 

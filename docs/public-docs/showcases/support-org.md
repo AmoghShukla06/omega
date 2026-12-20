@@ -265,7 +265,7 @@ The store decides where memory lives, not what a search returns. Scopes, tenant 
 
 <details><summary>Source</summary>
 
-The four methods of `MemoryStore` (`packages/memory/src/stores/memory.ts:264-287`). The runtime's store is the one you pass, or a new in-process store (`packages/core/src/runtime.ts:2362`). The pgvector search loads the records of the query's scopes and tenant, then admits and ranks them in your process (`packages/memory/src/backends/memory-pgvector.ts:450-474`, `packages/memory/src/backends/memory-pgvector.ts:636-653`).
+The four methods of `MemoryStore` (`packages/memory/src/stores/memory.ts:264-287`). The runtime's store is the one you pass, or a new in-process store (`packages/core/src/runtime.ts:2363`). The pgvector search loads the records of the query's scopes and tenant, then admits and ranks them in your process (`packages/memory/src/backends/memory-pgvector.ts:450-474`, `packages/memory/src/backends/memory-pgvector.ts:636-653`).
 
 Run the test: `support-org.docker.test.ts` runs the two days on a real PostgreSQL with pgvector, through `psql` in the container, and checks that they print what the in-process store prints. It reads back the 7 records; with no embedder, no vector is written. A second test gives the store a small deterministic embedder and `ann` mode. `indexVectors()` writes one vector per handbook rule into a `vector(5)` column with an HNSW index. A question that shares no word with any rule then finds the duplicate-charge rule, and pgvector's own `<=>` operator ranks it first too. Both tests are skipped when no server answers.
 

@@ -7217,7 +7217,7 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
       ...(openAiApiRefusesTemperature(model) ? { supportsTemperature: false } : {}),
       ...(apiKey !== undefined ? { apiKey } : {}),
       ...native,
-      ...deadlines,
+      ...deadlines, keepsTurnHints: true, // A turn hint stays in `input` where it was shown, so the cached `instructions` prefix holds.
       ...responsesOnlyOptionsSet(options),
       ...reasoning,
       ...providerDefaultsFor(options, ["serviceTier", "reasoningSummary"]),

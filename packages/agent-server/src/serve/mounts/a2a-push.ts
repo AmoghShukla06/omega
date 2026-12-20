@@ -1,7 +1,8 @@
-import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { isIP } from "node:net";
+import type { ServePrincipal } from "../auth/actions.js";
 
 export class PushConfigError extends Error {
   constructor(readonly status: number, readonly code: number, message: string) { super(message); }
@@ -29,8 +30,8 @@ export interface PushConfigStore {
   /** Current number of tasks with stored configs. */
   taskCount?(): number;
   /** Persists or reads task-level context/checkpoint metadata for restart recovery. */
-  setTaskState?(taskId: string, state: { contextId?: string; checkpoint?: string | null }): void;
-  getTaskState?(taskId: string): { contextId?: string; checkpoint?: string | null } | undefined;
+  setTaskState?(taskId: string, state: { contextId?: string; checkpoint?: string | null; terminal?: boolean }): void;
+  getTaskState?(taskId: string): { contextId?: string; checkpoint?: string | null; terminal?: boolean } | undefined;
   allTaskIds?(): string[];
   /** Writes any pending task-state change now; called when the scope closes. */
   flush?(): void;
@@ -69,23 +70,160 @@ export class MemoryPushConfigStore implements PushConfigStore {
 }
 
 const FILE_PUSH_CHECKPOINT_WRITE_MS = 100;
+function scopeFilePrefix(name: string): string | undefined {
+  if (!name.startsWith("scope-") || !name.endsWith(".json") || name.length !== 35) return undefined;
+  const hex = name.slice(6, 30);
+  for (let i = 0; i < hex.length; i++) {
+    const code = hex.charCodeAt(i);
+    if (!((code >= 48 && code <= 57) || (code >= 97 && code <= 102))) return undefined;
+  }
+  return hex;
+}
+
+export interface PersistedPushScopeMeta {
+  readonly scopeKey: string;
+  readonly entryId: string;
+  readonly tenant: string;
+  readonly principal: ServePrincipal;
+}
+
 type PersistedTaskRecord = {
   configs: Array<{ config: PushConfig; revision: number }>;
   revision: number;
   contextId?: string;
   checkpoint?: string | null;
+  terminal?: boolean;
 };
 
+function clonePrincipalAttribute(value: unknown, ancestors = new Set<object>()): unknown {
+  if (value === null || typeof value === "string" || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))) {
+    return value;
+  }
+  if (typeof value !== "object" || value === null || ancestors.has(value)) return undefined;
+  if (!Array.isArray(value) && ![Object.prototype, null].includes(Object.getPrototypeOf(value))) return undefined;
+  ancestors.add(value);
+  try {
+    if (Array.isArray(value)) {
+      const out: unknown[] = [];
+      for (const item of value) {
+        const cloned = clonePrincipalAttribute(item, ancestors);
+        if (cloned === undefined) return undefined;
+        out.push(cloned);
+      }
+      return out;
+    }
+    const entries: Array<[string, unknown]> = [];
+    for (const key of Object.keys(value)) {
+      if (key === "__proto__" || key === "constructor" || key === "prototype") return undefined;
+      const cloned = clonePrincipalAttribute(own(value as Record<string, unknown>, key), ancestors);
+      if (cloned === undefined) return undefined;
+      entries.push([key, cloned]);
+    }
+    return Object.fromEntries(entries);
+  } finally {
+    ancestors.delete(value);
+  }
+}
+
+/** Strict fail-closed validator for a persisted ServePrincipal (own fields only). */
+export function parsePersistedPrincipal(value: unknown): ServePrincipal | undefined {
+  if (!object(value)) return undefined;
+  const kind = own(value, "kind");
+  const keys = Object.keys(value);
+  if (kind === "token" || kind === "service") {
+    return keys.length === 1 ? { kind } : undefined;
+  }
+  if (kind === "channel" || kind === "dispatch") {
+    const id = own(value, "id");
+    return keys.length === 2 && typeof id === "string" && id.trim() !== "" ? { kind, id } : undefined;
+  }
+  if (kind === "user") {
+    if (!keys.every((k) => k === "kind" || k === "id" || k === "attributes")) return undefined;
+    const id = own(value, "id");
+    if (typeof id !== "string" || id.trim() === "" || id.startsWith("dispatch:") || id.trim().toLowerCase().startsWith("service:")) {
+      return undefined;
+    }
+    const rawAttributes = own(value, "attributes");
+    if (rawAttributes === undefined) return { kind: "user", id };
+    if (!object(rawAttributes)) return undefined;
+    const attributes = clonePrincipalAttribute(rawAttributes);
+    if (!object(attributes)) return undefined;
+    return { kind: "user", id, attributes };
+  }
+  return undefined;
+}
+
+function parsePersistedScopeMeta(value: unknown): PersistedPushScopeMeta | undefined {
+  if (!object(value)) return undefined;
+  const scopeKey = own(value, "scopeKey");
+  const entryId = own(value, "entryId");
+  const tenant = own(value, "tenant");
+  const principal = parsePersistedPrincipal(own(value, "principal"));
+  if (typeof scopeKey !== "string" || scopeKey.trim() === "" || !identifier(entryId) || typeof tenant !== "string" || principal === undefined) {
+    return undefined;
+  }
+  return { scopeKey, entryId, tenant, principal };
+}
+
 /**
- * Durable JSON-file-backed PushConfigStore. Persists push notification configs, context bindings,
- * and last-delivered checkpoints atomically so subscriptions survive restarts and rolling deploys.
+ * Enumerates regular persisted push-scope files in `storeDir` that hold at least one
+ * non-terminal task and carry valid scope metadata whose filename matches its `scopeKey`.
+ * Symlinks, malformed JSON, missing principals, and mismatched filenames are skipped fail-closed.
+ */
+export function listPersistedPushScopeFiles(storeDir: string): Array<{ readonly filePath: string; readonly meta: PersistedPushScopeMeta }> {
+  let names: string[];
+  try {
+    names = readdirSync(storeDir);
+  } catch {
+    return [];
+  }
+  const found: Array<{ readonly filePath: string; readonly meta: PersistedPushScopeMeta }> = [];
+  for (const name of names.sort()) {
+    const prefix = scopeFilePrefix(name);
+    if (prefix === undefined) continue;
+    const filePath = join(storeDir, name);
+    try {
+      const stat = lstatSync(filePath);
+      if (!stat.isFile() || stat.isSymbolicLink()) continue;
+      const parsed: unknown = JSON.parse(readFileSync(filePath, "utf8"));
+      if (!object(parsed) || !object(parsed.tasks)) continue;
+      const meta = parsePersistedScopeMeta(own(parsed, "scope"));
+      if (meta === undefined) continue;
+      const expectedPrefix = createHash("sha256").update(meta.scopeKey).digest("hex").slice(0, 24);
+      if (prefix !== expectedPrefix) continue;
+      let hasActiveTask = false;
+      for (const taskKey of Object.keys(parsed.tasks)) {
+        const entry = own(parsed.tasks, taskKey);
+        if (!object(entry) || !Array.isArray(entry.configs) || own(entry, "terminal") === true) continue;
+        const validConfig = entry.configs.some((item) =>
+          object(item) && object(item.config) && typeof own(item, "revision") === "number" &&
+          typeof own(item.config, "id") === "string" && typeof own(item.config, "url") === "string"
+        );
+        if (validConfig) {
+          hasActiveTask = true;
+          break;
+        }
+      }
+      if (hasActiveTask) found.push({ filePath, meta });
+    } catch { /* Skip unreadable or malformed scope files fail-closed. */ }
+  }
+  return found;
+}
+
+/**
+ * Durable JSON-file-backed PushConfigStore. Persists push notification configs, scope metadata,
+ * context bindings, and last-delivered checkpoints atomically so subscriptions survive restarts and rolling deploys.
  */
 export class FilePushConfigStore implements PushConfigStore {
-  private readonly tasks = new Map<string, { configs: Map<string, SavedConfig>; revision: number; contextId?: string; checkpoint?: string | null }>();
+  private readonly tasks = new Map<string, { configs: Map<string, SavedConfig>; revision: number; contextId?: string; checkpoint?: string | null; terminal?: boolean }>();
   private nextRevision = 0;
 
-  constructor(private readonly filePath: string) {
+  constructor(private readonly filePath: string, private scopeMeta?: PersistedPushScopeMeta) {
     this.load();
+  }
+
+  getScopeMeta(): PersistedPushScopeMeta | undefined {
+    return this.scopeMeta;
   }
 
   private load(): void {
@@ -93,6 +231,10 @@ export class FilePushConfigStore implements PushConfigStore {
       const raw = readFileSync(this.filePath, "utf8");
       const parsed: unknown = JSON.parse(raw);
       if (!object(parsed) || !object(parsed.tasks)) return;
+      if (this.scopeMeta === undefined) {
+        const persistedScope = parsePersistedScopeMeta(own(parsed, "scope"));
+        if (persistedScope !== undefined) this.scopeMeta = persistedScope;
+      }
       if (typeof parsed.nextRevision === "number" && Number.isSafeInteger(parsed.nextRevision)) {
         this.nextRevision = parsed.nextRevision;
       }
@@ -112,7 +254,8 @@ export class FilePushConfigStore implements PushConfigStore {
             configs,
             revision: typeof entry.revision === "number" ? entry.revision : this.nextRevision,
             ...(typeof entry.contextId === "string" ? { contextId: entry.contextId } : {}),
-            ...(entry.checkpoint === null || typeof entry.checkpoint === "string" ? { checkpoint: entry.checkpoint } : {})
+            ...(entry.checkpoint === null || typeof entry.checkpoint === "string" ? { checkpoint: entry.checkpoint } : {}),
+            ...(own(entry, "terminal") === true ? { terminal: true } : {})
           });
         }
       }
@@ -126,12 +269,21 @@ export class FilePushConfigStore implements PushConfigStore {
         configs: [...entry.configs.values()].map((saved) => ({ config: saved.config, revision: saved.revision })),
         revision: entry.revision,
         ...(entry.contextId !== undefined ? { contextId: entry.contextId } : {}),
-        ...(entry.checkpoint !== undefined ? { checkpoint: entry.checkpoint } : {})
+        ...(entry.checkpoint !== undefined ? { checkpoint: entry.checkpoint } : {}),
+        ...(entry.terminal === true ? { terminal: true } : {})
       };
     }
     mkdirSync(dirname(this.filePath), { recursive: true, mode: 0o700 });
     const tmp = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`;
-    writeFileSync(tmp, JSON.stringify({ nextRevision: this.nextRevision, tasks: serialized }), { mode: 0o600 });
+    writeFileSync(
+      tmp,
+      JSON.stringify({
+        nextRevision: this.nextRevision,
+        ...(this.scopeMeta !== undefined ? { scope: this.scopeMeta } : {}),
+        tasks: serialized
+      }),
+      { mode: 0o600 }
+    );
     renameSync(tmp, this.filePath);
   }
 
@@ -164,16 +316,20 @@ export class FilePushConfigStore implements PushConfigStore {
   taskCount(): number {
     return this.tasks.size;
   }
-  setTaskState(taskId: string, state: { contextId?: string; checkpoint?: string | null }): void {
+  setTaskState(taskId: string, state: { contextId?: string; checkpoint?: string | null; terminal?: boolean }): void {
     const task = this.tasks.get(taskId);
     if (!task) return;
     let checkpointChanged = false;
+    let immediate = false;
     if (state.checkpoint !== undefined && task.checkpoint !== state.checkpoint) { task.checkpoint = state.checkpoint; checkpointChanged = true; }
-    // A context binding is written once per task and restore cannot deliver without it: write it now.
+    if (state.terminal !== undefined && task.terminal !== state.terminal) { task.terminal = state.terminal; immediate = true; }
+    // A context binding or terminal completion marker is written at once so restarts never lose it or replay delivered tasks.
     if (state.contextId !== undefined && task.contextId !== state.contextId) {
       task.contextId = state.contextId;
-      this.flush(true);
-    } else if (checkpointChanged) this.scheduleSave();
+      immediate = true;
+    }
+    if (immediate) this.flush(true);
+    else if (checkpointChanged) this.scheduleSave();
   }
   /** Writes any pending checkpoint change now (scope close and tests); a no-op when nothing is pending. */
   flush(force = false): void {
@@ -192,12 +348,13 @@ export class FilePushConfigStore implements PushConfigStore {
     }, FILE_PUSH_CHECKPOINT_WRITE_MS);
     this.saveTimer.unref?.();
   }
-  getTaskState(taskId: string): { contextId?: string; checkpoint?: string | null } | undefined {
+  getTaskState(taskId: string): { contextId?: string; checkpoint?: string | null; terminal?: boolean } | undefined {
     const task = this.tasks.get(taskId);
     if (!task) return undefined;
     return {
       ...(task.contextId !== undefined ? { contextId: task.contextId } : {}),
-      ...(task.checkpoint !== undefined ? { checkpoint: task.checkpoint } : {})
+      ...(task.checkpoint !== undefined ? { checkpoint: task.checkpoint } : {}),
+      ...(task.terminal === true ? { terminal: true } : {})
     };
   }
   allTaskIds(): string[] {

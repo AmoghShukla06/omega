@@ -11,7 +11,7 @@
       "package.json:139-146": [{ "text": "},", "sha": "19168f49b953" }],
       "package.json:140": [{ "text": "\"packageManager\": \"pnpm@10.12.1\",", "sha": "f987455b4bc2" }],
       "packages/cli/bin/check-node.mjs:3-7": [{ "text": "const [major, minor] = process.versions.node.split(\".\").map(Number);", "sha": "08ff7d7e7f0f" }],
-      "packages/cli/bin/omega.mjs:1-17": [{ "text": "#!/usr/bin/env node", "sha": "ba845e2c0286" }],
+      "packages/cli/bin/omega.mjs:1-20": [{ "text": "#!/usr/bin/env node", "sha": "fab25c2b0876" }],
       "packages/cli/package.json:27-29": [{ "text": "\"bin\": {", "sha": "1642e02f4a13" }],
       "packages/cli/src/doctor/checks.ts:21-22": [{ "text": "/** Node floor — matches the installer (bin/check-node.mjs) and release/support-matrix.json. */", "sha": "d89d1633c2b6" }],
       "packages/cli/src/doctor/checks.ts:75-91": [{ "text": "export function checkNodeVersion(version: string, min = NODE_FLOOR): DoctorCheckResult {", "sha": "560d215faee1" }],

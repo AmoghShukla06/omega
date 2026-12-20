@@ -920,7 +920,7 @@ Serves the embedding, BM25 and graph legs from SQLite. It implements `MemoryStor
 
 <details><summary>Source</summary>
 
-The capability flags: `packages/memory/src/stores/memory.ts:3723-3744`, `packages/memory/src/stores/memory.ts:4602-4629`, `packages/core/src/sqlite.ts:492-510`, `packages/memory/src/backends/memory-sqlite-vector.ts:218-235`. The default store: `packages/core/src/runtime.ts:2362`. The file document: `packages/memory/src/stores/memory.ts:5042-5054`; one read per instance: `packages/memory/src/stores/memory.ts:4932-4967`; `isDurable`: `packages/memory/src/stores/memory.ts:4506-4523`; `checkMemoryDurability`: `packages/memory/src/stores/memory.ts:11670-11677`. The vector store's `put`, `delete` and search: `packages/memory/src/backends/memory-sqlite-vector.ts:237-315`.
+The capability flags: `packages/memory/src/stores/memory.ts:3723-3744`, `packages/memory/src/stores/memory.ts:4602-4629`, `packages/core/src/sqlite.ts:492-510`, `packages/memory/src/backends/memory-sqlite-vector.ts:218-235`. The default store: `packages/core/src/runtime.ts:2363`. The file document: `packages/memory/src/stores/memory.ts:5042-5054`; one read per instance: `packages/memory/src/stores/memory.ts:4932-4967`; `isDurable`: `packages/memory/src/stores/memory.ts:4506-4523`; `checkMemoryDurability`: `packages/memory/src/stores/memory.ts:11670-11677`. The vector store's `put`, `delete` and search: `packages/memory/src/backends/memory-sqlite-vector.ts:237-315`.
 
 </details>
 

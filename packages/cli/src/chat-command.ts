@@ -82,6 +82,9 @@ import { createChatBackgroundRuntime, permissionModeForChatRun } from "./chat/ba
 import { checkManagedModePolicy } from "./chat/managed-settings.js";
 import { evaluateChatManagedLaunchPolicy } from "./chat/managed-launch-policy.js";
 import { resolvePermissionProfile, type PermissionProfile } from "./chat/permission-profiles.js";
+import { createNotifyRouter, fileNotifySettingsStore, notifySettingsFilePath } from "./chat/notify-sinks.js";
+import { turnFailureHeadline, type TuiNotifyEvent } from "./chat/tui/notify-policy.js";
+import { notifyTerminal, resetTerminalTitle } from "./chat/tui/notify.js";
 import type { ChatSandboxPolicyOptions } from "./chat/sandbox-policy.js";
 import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "./telemetry/index.js";
 import { createChatAutonomyTools } from "./chat/chat-autonomy-tools.js";
@@ -1730,6 +1733,23 @@ async function runChatCommand(
   // X6: session cost/token accumulation. Per-turn usage flows on RunOutput.usage; we sum it and (when
   // the model's price is known) a USD estimate, surfaced as a per-turn card + the `/cost` command.
   const sessionCost: ChatSessionCost = { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, unpricedTurns: 0, unpricedReasons: [] }; const liveSessionEntry = !ownsProcessSignals || oneShot || json ? undefined : registerLiveSession({ sessionId, workspace: workspaceRoot, surface: "line", env: io.env ?? process.env, approvalsTracked: false }); const liveSessionTimer = liveSessionEntry === undefined ? undefined : setInterval(() => liveSessionEntry.update({ sessionId: liveChatSessionRef(sessionStore)?.sessionId ?? sessionId, state: turnInFlight ? "working" : "idle", costUsd: sessionCost.usd, costPriced: sessionCost.priced }), 1000); liveSessionTimer?.unref?.(); // the live view (`omega sessions --live`)
+  // The full-screen controller already routes these events. Classic line mode and one-shot/headless
+  // launches use the same router, while JSON keeps OSC-9/title bytes off stdout.
+  const lineNotifySettingsStore = fileNotifySettingsStore(notifySettingsFilePath(io.env ?? process.env));
+  const lineNotifyWrite = (sequence: string): void => {
+    const target = json || !isTty || !isChatOutputTty(io) ? process.stderr : (io.stdout ?? process.stdout);
+    target.write(sequence);
+  };
+  const lineNotifyRouter = createNotifyRouter({
+    loadSettings: () => lineNotifySettingsStore.load(),
+    env: io.env ?? process.env,
+    ...(io.fetch !== undefined ? { fetchImpl: io.fetch } : {}),
+    writeTerminal: (decision) => notifyTerminal(decision, lineNotifyWrite)
+  });
+  let lineNotifyTitlePending = false;
+  const notifyLine = (event: TuiNotifyEvent): void => {
+    lineNotifyTitlePending = lineNotifyRouter(event)?.title !== undefined;
+  };
   const sentinelTokenBudget = numericValueAfter(cfgArgs, "--token-budget");
   const sentinelCostBudgetUsd = numericValueAfter(cfgArgs, "--cost-budget-usd");
   const sentinel = new ChatSentinel({
@@ -2178,6 +2198,10 @@ async function runChatCommand(
     let line = (typeof rawLine === "string" ? rawLine : String(rawLine)).replace(/\r?\n$/, "").trim();
     if (await instructionFileEvents.beginTurn(liveChatSessionRef(sessionStore)?.sessionId ?? sessionId) || instructionTrustChanged()) reloadProjectInstructions();
     const operatorInput = origin === "operator";
+    if (operatorInput && lineNotifyTitlePending) {
+      resetTerminalTitle(lineNotifyWrite);
+      lineNotifyTitlePending = false;
+    }
     let jsonlTypedMessage = false;
     if (operatorInput && inputFormatFlag.format === "jsonl") {
       jsonlLineNumber += 1;
@@ -2891,6 +2915,12 @@ async function runChatCommand(
         else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, message, attempt, maxAttempts, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
         legacyTurnAwaitingRecord = undefined;
       }
+      notifyLine({
+        kind: "turn-failed",
+        elapsedMs: phase1ElapsedMs,
+        toolCalls: toolCalls.length,
+        headline: turnFailureHeadline(message)
+      });
       await checkpointFailedTurn({
         history,
         sessionStore,
@@ -3298,6 +3328,12 @@ async function runChatCommand(
       });
       eventStream = undefined;
     }
+    notifyLine({
+      kind: "turn-complete",
+      elapsedMs: phase1ElapsedMs,
+      toolCalls: toolCalls.length + run.toolResults.length,
+      replyPreview: content
+    });
     const settledHead = history[0];
     const settledTail = history.at(-1);
     const settledModel = model;

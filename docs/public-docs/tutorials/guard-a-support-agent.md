@@ -251,7 +251,7 @@ Masking takes the data away from the agent too: after masking, it cannot write t
 
 <details><summary>Source</summary>
 
-The stage runner runs the checks in the order the agent declares them, and a redaction feeds the next check (`packages/core/src/guardrails.ts:240-317`). One trace event per outcome, without the text (`packages/core/src/guardrails.ts:320-336`). The input stage runs before `run.started` is recorded (`packages/core/src/runtime.ts:3056-3081`). The built-in checks are at `packages/core/src/guardrails.ts:468-504`.
+The stage runner runs the checks in the order the agent declares them, and a redaction feeds the next check (`packages/core/src/guardrails.ts:240-317`). One trace event per outcome, without the text (`packages/core/src/guardrails.ts:320-336`). The input stage runs before `run.started` is recorded (`packages/core/src/runtime.ts:3057-3082`). The built-in checks are at `packages/core/src/guardrails.ts:468-504`.
 
 </details>
 
@@ -351,7 +351,7 @@ A blocked answer is still a model call you paid for, and here the password reach
 
 <details><summary>Source</summary>
 
-The output stage rewrites the answer and its transcript message, and drops a blocked handoff (`packages/core/src/runtime.ts:9524-9560`). `runJson` throws on a blocked outcome before it parses anything (`packages/core/src/framework.ts:5248-5251`), with the error defined at `packages/core/src/guardrails.ts:100-111`.
+The output stage rewrites the answer and its transcript message, and drops a blocked handoff (`packages/core/src/runtime.ts:9608-9644`). `runJson` throws on a blocked outcome before it parses anything (`packages/core/src/framework.ts:5248-5251`), with the error defined at `packages/core/src/guardrails.ts:100-111`.
 
 </details>
 
@@ -524,7 +524,7 @@ The tool result carries the same `argumentsEditedBy` list in its `metadata`, and
 
 <details><summary>Source</summary>
 
-`beforeTool` runs before schema validation and approval (`packages/core/src/runtime.ts:7136-7150`), and the `tool.started` event names the middleware that edited the call (`packages/core/src/runtime.ts:7151-7154`). Every call counts toward `toolCallLimits` and a plan that would pass a limit is refused before any of its calls runs (`packages/core/src/runtime-middleware.ts:441-468`); the request past `maxModelCalls` is not sent (`packages/core/src/runtime.ts:4598-4605`).
+`beforeTool` runs before schema validation and approval (`packages/core/src/runtime.ts:7206-7220`), and the `tool.started` event names the middleware that edited the call (`packages/core/src/runtime.ts:7221-7224`). Every call counts toward `toolCallLimits` and a plan that would pass a limit is refused before any of its calls runs (`packages/core/src/runtime-middleware.ts:441-468`); the request past `maxModelCalls` is not sent (`packages/core/src/runtime.ts:4601-4608`).
 
 </details>
 

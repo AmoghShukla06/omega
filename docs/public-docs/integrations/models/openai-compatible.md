@@ -408,7 +408,7 @@ The tests on this page check three of them against the local server: no `apiKey`
 
 <details><summary>Source</summary>
 
-The Chat Completions provider options have no set output-token cap (`packages/core/src/models.ts:932-943`, `packages/core/src/chat-completions-vendor-options.ts:15-30`); `max_tokens` comes from the request's `maxOutputTokens` at `packages/core/src/models.ts:1610`, which the runtime sets from its spend plan at `packages/core/src/runtime.ts:5262-5268`. The provider defaults to text and images and additionally declares file support when `pdfAsImageUrl` or `pdfAsFilePart` is enabled (`packages/core/src/models.ts:1072-1073`, `packages/core/src/models.ts:1111`).
+The Chat Completions provider options have no set output-token cap (`packages/core/src/models.ts:932-943`, `packages/core/src/chat-completions-vendor-options.ts:15-30`); `max_tokens` comes from the request's `maxOutputTokens` at `packages/core/src/models.ts:1610`, which the runtime sets from its spend plan at `packages/core/src/runtime.ts:5269-5275`. The provider defaults to text and images and additionally declares file support when `pdfAsImageUrl` or `pdfAsFilePart` is enabled (`packages/core/src/models.ts:1072-1073`, `packages/core/src/models.ts:1111`).
 
 </details>
 

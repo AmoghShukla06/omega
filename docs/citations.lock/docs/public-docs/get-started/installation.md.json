@@ -6,7 +6,7 @@
       "install.sh:1-12": [{ "text": "#!/usr/bin/env bash", "sha": "3180f9d2c960" }],
       "install.sh:44-49": [{ "text": "--sha256 <hex>           Required 64-hex SHA-256 checksum for --tarball (or set OMEGA_RELEASE_SHA256)", "sha": "a555fc9af5e3" }],
       "packages/cli/src/chat/backend-resolution.ts:170-177": [{ "text": "*/", "sha": "92b827c4a979" }],
-      "packages/cli/src/chat/backend-resolution.ts:435-477": [{ "text": "? { ok: true, provider: resolution.provider, model: resolution.model }", "sha": "c3e0caa1a546" }],
+      "packages/cli/src/chat/backend-resolution.ts:435-478": [{ "text": "? { ok: true, provider: resolution.provider, model: resolution.model }", "sha": "f6a77b864121" }],
       "packages/cli/src/chat/directory-trust.ts:114-125": [{ "text": "/** Absolute path of the trust decision store (honors OMEGA_HOME/OMEGA_PROFILE). */", "sha": "0d41eff49643" }],
       "packages/cli/src/chat/privacy-surface.ts:132-141": [{ "text": "const tracing = futureAgiTracing(input);", "sha": "0f6475b4020b" }],
       "packages/cli/src/chat/vertex-backend.ts:35": [{ "text": "export const VERTEX_DEFAULT_MODEL = VERTEX_ENDPOINT?.defaultModel ?? \"gemini-3.5-flash\";", "sha": "7fe6dc53fa89" }],
@@ -25,9 +25,9 @@
       "packages/cli/src/model-resolver.ts:170-187": [{ "text": "export function installDefaultMemoryEmbedder(options: ResolveDefaultEmbedderOptions = {}): void {", "sha": "92bbdd2ec5cb" }],
       "packages/cli/src/model-resolver.ts:199-209": [{ "text": "/**", "sha": "7669b32a0a2e" }],
       "packages/cli/src/update/release-source.ts:29": [{ "text": "export const DEFAULT_RELEASE_BASE_URL = \"\";", "sha": "5fc010068f13" }],
-      "packages/cli/src/update/update-command.ts:771-819": [{ "text": "export function maybeShowUpdateNotice(", "sha": "f73d463edd8c" }],
+      "packages/cli/src/update/update-command.ts:777-825": [{ "text": "export function maybeShowUpdateNotice(", "sha": "f73d463edd8c" }],
       "packages/core/src/futureagi-tracing.ts:68-83": [{ "text": "export function resolveFutureAgiTracingConfig(env: Env = process.env): FutureAgiTracingConfig | undefined {", "sha": "c172c184259f" }],
-      "packages/core/src/runtime.ts:2376": [{ "text": "* The resolved `executedVerifierTaskEligibility` option; see {@link", "sha": "4d2e8f50ae54" }],
+      "packages/core/src/runtime.ts:2377": [{ "text": "* The resolved `executedVerifierTaskEligibility` option; see {@link", "sha": "4d2e8f50ae54" }],
       "packages/memory/src/memory-embedding-default.ts:106-114": [{ "text": "export function resolveDefaultMemoryEmbedder(): MemoryEmbedder | undefined {", "sha": "ebfe47b396c6" }]
     }
   }

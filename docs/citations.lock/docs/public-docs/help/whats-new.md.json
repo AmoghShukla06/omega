@@ -25,7 +25,7 @@
       "packages/cli/src/chat/browser-upload-attachments.ts:122-148": [{ "text": "/**", "sha": "efe0a46d66f6" }],
       "packages/cli/src/chat/browser-upload-attachments.ts:155-182": [{ "text": "", "sha": "39dc4fc65741" }],
       "packages/cli/src/chat/browser-upload-attachments.ts:74-90": [{ "text": "const files = new Map<string, ChatUploadAttachment>();", "sha": "043dcf0f8cdd" }],
-      "packages/cli/src/cli-main.ts:1320": [{ "text": "({ providersCommand } = await import(\"./providers/providers-command.js\")); process.exitCode = await providersCommand(args.slice(1), {", "sha": "04ab649f6f09" }],
+      "packages/cli/src/cli-main.ts:1330": [{ "text": "({ providersCommand } = await import(\"./providers/providers-command.js\")); process.exitCode = await providersCommand(args.slice(1), {", "sha": "04ab649f6f09" }],
       "packages/cli/src/gateway/gateway-command.ts:114-137": [{ "text": "const allowed = [...config.allowed];", "sha": "73f57799294c" }],
       "packages/cli/src/gateway/gateway-command.ts:60-82": [{ "text": "if (config.allowed.size > 1) {", "sha": "0d7933b96cf4" }],
       "packages/cli/src/gateway/gateway-sessions.ts:1-15": [{ "text": "/**", "sha": "9fb56ea4b975" }],

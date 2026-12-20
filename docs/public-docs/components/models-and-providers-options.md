@@ -230,7 +230,7 @@ A `fetch` you pass gets no dispatcher; `withModelDispatcher(yourFetch)` gives it
 
 <details><summary>Source</summary>
 
-The default `fetch`, the dispatcher and the warning: `packages/core/src/model-http-fetch.ts:42-293`. Omega's transport, which `vertex:` uses: `packages/core/src/model-http-fetch.ts:295-452`. The status reader: `packages/core/src/model-retry.ts:343-360`. The tests: `packages/core/src/model-transport-proxy.test.ts` (the proxies, the warning, an application's limits), `packages/core/src/model-http-fetch.test.ts` (the limits, `vertex:`), `packages/core/src/model-retry-typed-classifier.test.ts`.
+The default `fetch`, the dispatcher and the warning: `packages/core/src/model-http-fetch.ts:42-293`. Omega's transport, which `vertex:` uses: `packages/core/src/model-http-fetch.ts:295-452`. The status reader: `packages/core/src/model-retry.ts:358-375`. The tests: `packages/core/src/model-transport-proxy.test.ts` (the proxies, the warning, an application's limits), `packages/core/src/model-http-fetch.test.ts` (the limits, `vertex:`), `packages/core/src/model-retry-typed-classifier.test.ts`.
 
 </details>
 
@@ -593,7 +593,7 @@ The options: `packages/core/src/models.ts:1638-1922`. The provider, its headers 
 
 <details><summary>Source</summary>
 
-Compaction and continuation: `packages/core/src/models.ts:3390-3397`, `packages/core/src/models.ts:4478-4482`, `packages/core/src/runtime.ts:6189-6215`. Sampling and user metadata: `packages/core/src/models.ts:4460-4469`, `packages/core/src/models.ts:5346-5351`, `packages/core/src/models.ts:5379-5381`.
+Compaction and continuation: `packages/core/src/models.ts:3390-3397`, `packages/core/src/models.ts:4478-4482`, `packages/core/src/runtime.ts:6211-6237`. Sampling and user metadata: `packages/core/src/models.ts:4460-4469`, `packages/core/src/models.ts:5346-5351`, `packages/core/src/models.ts:5379-5381`.
 
 `packages/core/src/models.ts:4183-4252`, `packages/core/src/models.ts:4583-4593`.
 
@@ -1230,7 +1230,7 @@ Funding declaration and preservation: `packages/core/src/types.ts:923-924`; `pac
 
 </details>
 
-`ModelProvider.keepsTurnHints` tells the runtime to retain transient hints in the transcript, marking system/developer hints with `metadata.omegaTurnHint`, so later requests preserve the cached prefix. Omitted or anything other than `true`, it retains none through this mechanism; Anthropic sets it unless the provider disables prompt caching, and an agent's `promptCaching: false` bypasses it. Declare it for a caching adapter that needs stable history and preserve it through wrappers with `modelProviderDeclaration`; losing it can invalidate cache prefixes and subsequent retained thinking.
+`ModelProvider.keepsTurnHints` tells the runtime to retain transient hints in the transcript, marking system/developer hints with `metadata.omegaTurnHint`, so later requests preserve the cached prefix. Omitted or anything other than `true`, it retains none through this mechanism; Anthropic and Bedrock Claude set it unless the provider disables prompt caching, the `openai:` route and `responsesTransportFlags` / `codexResponsesTransportFlags` always set it, and an agent's `promptCaching: false` bypasses it. Declare it for a caching adapter that needs stable history and preserve it through wrappers with `modelProviderDeclaration`; losing it can invalidate cache prefixes and subsequent retained thinking.
 
 <details><summary>Source</summary>
 
@@ -1301,7 +1301,7 @@ These fields describe a provider to other parts of Omega, and a provider you wri
 
 <details><summary>Source</summary>
 
-The interface: `packages/core/src/types.ts:875-961`. The symbol-keyed members and the wrappers that set them: `packages/core/src/types.ts:827-835`, `packages/core/src/model-retry.ts:470`, `packages/core/src/framework.ts:4475`, `packages/core/src/spend-budget.ts:1074-1081`. The budget's checks: `packages/core/src/spend-budget.ts:775-822`, `packages/core/src/spend-budget.ts:1005-1025`. A `warn` budget plans and settles without the provider: `packages/core/src/spend-budget.ts:446-461`, `packages/core/src/runtime.ts:5244-5252`, `packages/core/src/runtime.ts:5909-5939`. The input estimator: `packages/core/src/spend-budget.ts:265-288`. The derived output cap: `packages/core/src/model-output-reserve.ts:72-78`. Tools annotated with `resultMedia`: `packages/core/src/model-provider-media.ts:10-24`, `packages/core/src/runtime.ts:4806-4809`.
+The interface: `packages/core/src/types.ts:875-961`. The symbol-keyed members and the wrappers that set them: `packages/core/src/types.ts:827-835`, `packages/core/src/model-retry.ts:485`, `packages/core/src/framework.ts:4475`, `packages/core/src/spend-budget.ts:1074-1081`. The budget's checks: `packages/core/src/spend-budget.ts:775-822`, `packages/core/src/spend-budget.ts:1005-1025`. A `warn` budget plans and settles without the provider: `packages/core/src/spend-budget.ts:446-461`, `packages/core/src/runtime.ts:5251-5259`, `packages/core/src/runtime.ts:5926-5956`. The input estimator: `packages/core/src/spend-budget.ts:265-288`. The derived output cap: `packages/core/src/model-output-reserve.ts:72-78`. Tools annotated with `resultMedia`: `packages/core/src/model-provider-media.ts:10-24`, `packages/core/src/runtime.ts:4812-4816`.
 
 </details>
 
@@ -1359,7 +1359,7 @@ For Chat Completions, set `frequencyPenalty` and `presencePenalty` on a direct r
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:434-438`, `packages/core/src/runtime.ts:5071-5073`, `packages/core/src/runtime.ts:9908-9911`, `packages/core/src/runtime.ts:9990-9992`, `packages/core/src/models.ts:1235-1237`, `packages/core/src/models.ts:2415-2417`, `packages/core/src/models.ts:6231-6237`, `packages/core/src/models.ts:8793-8799`, `packages/core/src/models.ts:9030-9036`, `packages/core/src/models.ts:10212-10223`, `packages/core/src/models.ts:1419-1422`.
+`packages/core/src/types.ts:434-438`, `packages/core/src/runtime.ts:5078-5080`, `packages/core/src/runtime.ts:9992-9995`, `packages/core/src/runtime.ts:9990-9992`, `packages/core/src/models.ts:1235-1237`, `packages/core/src/models.ts:2415-2417`, `packages/core/src/models.ts:6231-6237`, `packages/core/src/models.ts:8793-8799`, `packages/core/src/models.ts:9030-9036`, `packages/core/src/models.ts:10212-10223`, `packages/core/src/models.ts:1419-1422`.
 
 </details>
 
@@ -1547,7 +1547,7 @@ export async function main(model = "openai:gpt-4o-mini") {
 
 <details><summary>Source</summary>
 
-The request type: `packages/core/src/types.ts:337-468`. How the runtime builds each request: `packages/core/src/runtime.ts:5271-5303`; the transcript array it passes: `packages/core/src/runtime.ts:5274`; the metadata it strips: `packages/core/src/runtime.ts:439-464`, `packages/core/src/runtime.ts:2890`. The finalization call and the blank-answer retry: `packages/core/src/runtime.ts:5277-5281`, `packages/core/src/runtime.ts:6325-6335`. The first request's `initialToolChoice` and `initialReasoningEffort`: `packages/core/src/runtime.ts:1438-1455`, `packages/core/src/runtime.ts:5253-5293`; the refusal of `"required"`: `packages/core/src/models.ts:1540-1541`, `packages/core/src/models.ts:3118-3119`, `packages/core/src/models.ts:5198-5199`, `packages/core/src/models.ts:5301-5307`, `packages/core/src/vertex-gemini-stream.ts:855-861`. Tool schemas: `packages/core/src/tools.ts:603-621`. Tool names are not checked when a tool is registered: `packages/core/src/types.ts:58`, `packages/core/src/tools.ts:528-545`. The renaming and the map back: `packages/core/src/models.ts:8111-8131`, `packages/core/src/models.ts:8138-8149`, `packages/core/src/models.ts:1308`, `packages/core/src/models.ts:1270`, `packages/core/src/models.ts:5134-5138`, `packages/core/src/models.ts:4690-4691`, `packages/core/src/models.ts:4721-4748`. The native Gemini provider's names: `packages/core/src/vertex-gemini-stream.ts:891-900` (`sanitizeGeminiName`), `packages/core/src/vertex-gemini-stream.ts:867-872` and `packages/core/src/vertex-gemini-stream.ts:876-878` (the alias rules and the map builder), `packages/core/src/vertex-gemini-stream.ts:419` and `packages/core/src/vertex-gemini-stream.ts:436` (the forward map on the request), `packages/core/src/vertex-gemini-stream.ts:505` and `packages/core/src/vertex-gemini-stream.ts:555-560` (the reverse map on the reply), `packages/core/src/tool-wire-aliases.ts:168-187` and `packages/core/src/tool-wire-aliases.ts:189-200` (collision suffixes).
+The request type: `packages/core/src/types.ts:337-468`. How the runtime builds each request: `packages/core/src/runtime.ts:5278-5310`; the transcript array it passes: `packages/core/src/runtime.ts:5281`; the metadata it strips: `packages/core/src/runtime.ts:440-465`, `packages/core/src/runtime.ts:2891`. The finalization call and the blank-answer retry: `packages/core/src/runtime.ts:5284-5288`, `packages/core/src/runtime.ts:6347-6357`. The first request's `initialToolChoice` and `initialReasoningEffort`: `packages/core/src/runtime.ts:1439-1456`, `packages/core/src/runtime.ts:5260-5300`; the refusal of `"required"`: `packages/core/src/models.ts:1540-1541`, `packages/core/src/models.ts:3118-3119`, `packages/core/src/models.ts:5198-5199`, `packages/core/src/models.ts:5301-5307`, `packages/core/src/vertex-gemini-stream.ts:855-861`. Tool schemas: `packages/core/src/tools.ts:603-621`. Tool names are not checked when a tool is registered: `packages/core/src/types.ts:58`, `packages/core/src/tools.ts:528-545`. The renaming and the map back: `packages/core/src/models.ts:8111-8131`, `packages/core/src/models.ts:8138-8149`, `packages/core/src/models.ts:1308`, `packages/core/src/models.ts:1270`, `packages/core/src/models.ts:5134-5138`, `packages/core/src/models.ts:4690-4691`, `packages/core/src/models.ts:4721-4748`. The native Gemini provider's names: `packages/core/src/vertex-gemini-stream.ts:891-900` (`sanitizeGeminiName`), `packages/core/src/vertex-gemini-stream.ts:867-872` and `packages/core/src/vertex-gemini-stream.ts:876-878` (the alias rules and the map builder), `packages/core/src/vertex-gemini-stream.ts:419` and `packages/core/src/vertex-gemini-stream.ts:436` (the forward map on the request), `packages/core/src/vertex-gemini-stream.ts:505` and `packages/core/src/vertex-gemini-stream.ts:555-560` (the reverse map on the reply), `packages/core/src/tool-wire-aliases.ts:168-187` and `packages/core/src/tool-wire-aliases.ts:189-200` (collision suffixes).
 
 </details>
 
@@ -1791,7 +1791,7 @@ A decline has these fields:
 
 <details><summary>Source</summary>
 
-The types: `packages/core/src/types.ts:470-727`. How each provider reads usage: `packages/core/src/models.ts:8660-8728`, `packages/core/src/vertex-gemini-stream.ts:795-827`. What the runtime does with a response: `packages/core/src/runtime.ts:6286-6370`; blank content: `packages/core/src/runtime.ts:1015-1024`; the summed usage: `packages/core/src/runtime.ts:4038-4049`; the decline on the result: `packages/core/src/runtime.ts:9753`. The finish reasons read from `raw`: `packages/core/src/model-finish-reason.ts:41-73`; the routing record: `packages/core/src/runtime.ts:11370-11414`. The error: `packages/core/src/runtime.ts:906-941`.
+The types: `packages/core/src/types.ts:470-727`. How each provider reads usage: `packages/core/src/models.ts:8660-8728`, `packages/core/src/vertex-gemini-stream.ts:795-827`. What the runtime does with a response: `packages/core/src/runtime.ts:6308-6392`; blank content: `packages/core/src/runtime.ts:1016-1025`; the summed usage: `packages/core/src/runtime.ts:4039-4050`; the decline on the result: `packages/core/src/runtime.ts:9837`. The finish reasons read from `raw`: `packages/core/src/model-finish-reason.ts:41-73`; the routing record: `packages/core/src/runtime.ts:11370-11414`. The error: `packages/core/src/runtime.ts:907-942`.
 
 </details>
 
