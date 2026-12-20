@@ -27,6 +27,11 @@ const WRAPPERS = ["<function_calls>", "</function_calls>"] as const;
 const OPENERS = [...BLOCKS.map((block) => block.open), ...WRAPPERS];
 const MAX_BLOCK_CHARS = 200_000;
 
+/** A bare `<invoke` in prose is text; only `<invoke name="` starts a tool call. */
+const INVOKE_START = /^<invoke\s+name\s*=\s*"/u;
+/** Text that could still grow into `<invoke name="` once the next chunk arrives. */
+const INVOKE_START_PREFIX = /^<invoke(?:\s+(?:n|na|nam|name\s*(?:=\s*)?)?)?$/u;
+
 function toolName(block: string): string | undefined {
   return /^<invoke\s+name\s*=\s*"([^"]{1,80})"/u.exec(block)?.[1];
 }
@@ -100,6 +105,12 @@ export class ToolMarkupFilter {
         this.pending = this.pending.slice(opener.length);
         continue;
       }
+      if (opener === "<invoke" && !INVOKE_START.test(this.pending)) {
+        if (INVOKE_START_PREFIX.test(this.pending)) return output;
+        output += opener;
+        this.pending = this.pending.slice(opener.length);
+        continue;
+      }
       this.inside = BLOCKS.find((block) => block.open === opener);
     }
   }
@@ -107,16 +118,16 @@ export class ToolMarkupFilter {
   /** Flush text at the end of a turn, including an unterminated tool call. */
   flush(): string {
     if (this.inside !== undefined) {
-      if (this.inside.names) {
-        this.blocked += 1;
-        const output = toolCallBlockedNotice(toolName(this.pending), this.blocked > 1);
-        this.inside = undefined;
-        this.pending = "";
-        return output;
-      }
+      const block = this.pending;
+      const named = this.inside.names;
       this.inside = undefined;
       this.pending = "";
-      return "";
+      if (!named) return "";
+      const tool = toolName(block);
+      // An unterminated `<invoke name="` with no readable name is not a tool call: keep the text.
+      if (tool === undefined) return block;
+      this.blocked += 1;
+      return toolCallBlockedNotice(tool, this.blocked > 1);
     }
 
     const output = this.pending;

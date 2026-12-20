@@ -19,7 +19,7 @@ import {
   resolveClaudeCodeChatBackend,
   runClaudeCodeAuthLogin,
 } from "./claude-code-backend.js";
-import { CLAUDE_CODE_NO_TOOLS_NOTE } from "./claude-code-tool-markup.js";
+import { CLAUDE_CODE_NO_TOOLS_NOTE, ToolMarkupFilter, stripToolMarkup } from "./claude-code-tool-markup.js";
 import { setManagedSettingsSystemPathForTests } from "./managed-settings.js";
 
 function makeRequest(
@@ -725,5 +725,31 @@ describe("createClaudeCodeChatProvider & resolveClaudeCodeChatBackend", () => {
       setManagedSettingsSystemPathForTests(undefined);
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("claude-code tool markup filter", () => {
+  it("passes a bare <invoke> mentioned in prose through unchanged", () => {
+    const reply = "I can't emit <invoke> calls here, but you can run `ls` yourself. The <invoke tag is just text.";
+    expect(stripToolMarkup(reply)).toBe(reply);
+  });
+
+  it("holds a tool-call opener split across chunks and still blocks the call", () => {
+    const filter = new ToolMarkupFilter();
+    const shown = [
+      filter.push("Checking.\n<invoke na"),
+      filter.push('me="bash"><parameter name="command">ls</parameter></invoke>'),
+      filter.push("\nDone."),
+      filter.flush(),
+    ].join("");
+    expect(shown).not.toContain("<invoke");
+    expect(shown).toContain("The model asked to run `bash`");
+    expect(shown).toContain("Done.");
+    expect(filter.blockedCount).toBe(1);
+  });
+
+  it("returns an unterminated opener without a readable tool name as text", () => {
+    const reply = 'Use <invoke name="';
+    expect(stripToolMarkup(reply)).toBe(reply);
   });
 });
