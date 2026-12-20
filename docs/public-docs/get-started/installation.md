@@ -37,7 +37,7 @@ sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubu
 
 ## Android/Termux (best effort)
 
-Termux arm64 has a documented npm install path, but Android/Termux is **not tested in CI** and its local sandbox is unavailable. Follow the [Termux install steps](termux.md) for the explicit trusted-project setup and its limitations.
+See the [Termux install steps](termux.md).
 
 ## Before you start
 
