@@ -1175,8 +1175,15 @@ async function approveTerminalCommand(
     const approvedPrefix = canonicalArgv === undefined ? undefined
       : approvedCommandPrefixes().find((prefix) => commandMatchesApprovedPrefix(canonicalArgv, prefix));
     // A session grant, like a saved rule below, never covers a call the sandbox guard could not check in
-    // advance: `/approve nice` must not let a later structured `nice sh -c <anything>` skip the card.
-    if (autoApprovalsAllowed && approvedPrefix !== undefined && unresolved === undefined) {
+    // advance or a destructive/opaque shape: `/approve nice` must not let a later structured `nice sh -c
+    // <anything>` skip the card, and `/approve tar` must not cover `tar --to-command=...`.
+    if (
+      autoApprovalsAllowed
+      && approvedPrefix !== undefined
+      && unresolved === undefined
+      && !looksUnclassifiedDestructive(command)
+      && !looksOpaqueOrEgressCapable(command)
+    ) {
       return {
         approved: true,
         reason: `Session approval matched '${approvedPrefix}' (risk ${level}${factor !== undefined ? `, ${factor}` : ""}).`,
@@ -1542,6 +1549,8 @@ const SENSITIVE_ARGUMENT_PATTERN = /(?:api[_-]?key|authorization|credential|pass
 const UNCLASSIFIED_DESTRUCTIVE_PATTERNS: readonly RegExp[] = [
   /\bfind\b[\s\S]*\s-delete\b/i, // find … -delete (mass delete)
   /\bfind\b[\s\S]*-exec(?:dir)?\s+rm\b/i, // find … -exec rm (mass delete)
+  /\btar\b[\s\S]*\s--(?:transform|xform)(?:=|\s|$)/i, // tar --transform/--xform (rewrites archive operands)
+  /\b(?:rename|mmv)\b/i, // rename/mmv (rewrites file operands)
   /\bdd\b[\s\S]*\bof=/i, // dd of=… (raw overwrite)
   /\bshred\b/i, // shred (irrecoverable wipe)
   /\btruncate\b[\s\S]*-s\s*\+?0(?:\b|$)/i, // truncate -s 0 (wipe file to empty)
@@ -1577,6 +1586,8 @@ const OPAQUE_OR_EGRESS_PATTERNS: readonly RegExp[] = [
   /\bssh\b[\s\S]*@/i, // remote shell execution
   /\b(?:npx|bunx|uvx|pnpx)\b/i, // remote package execution
   /\b(?:pnpm|yarn)\s+dlx\b/i, // remote package execution (global options before the subcommand: see looksOpaqueOrEgressCapable)
+  /\bfind\b[\s\S]*-exec(?:dir)?\s+(?!rm(?:\s|$))\S/i, // find … -exec other (embedded program execution)
+  /\btar\b[\s\S]*\s--to-command(?:=|\s|$)/i, // tar --to-command (embedded program execution)
   /\bgit\s+(?:-[cC]\s+\S+\s+)*(?:push|ls-remote|clone|fetch)\b/i, // git network transports
   /\bgit\b[\s\S]*?(?:-c\s+(?:diff\.external|core\.pager|pager\.|core\.sshCommand|core\.fsmonitor|credential\.helper|alias\.)|--open-files-in-pager\b)/i, // git arbitrary command execution hooks
   /\bsqlite3\b[\s\S]*?(?:\.shell\b|\.system\b)/i, // sqlite3 shell escape

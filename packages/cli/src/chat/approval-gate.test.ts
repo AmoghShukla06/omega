@@ -251,14 +251,14 @@ describe("chat approval gate", () => {
     );
     for (const [command, args] of [
       ["grep", ["-rn", "TOKEN=", "."]],
-      ["find", [".", "-name", ".e*", "-exec", "cat", "{}", "+"]],
+      ["find", [".", "-name", ".e*", "-print"]],
       ["tar", ["cf", "-", "."]],
       ["node", ["leak.mjs"]],
       ["npm", ["test"]]
     ] as const) {
       expect((await approve(approval("terminal_exec", { command, args: [...args] }))).approved, command).toBe(true);
     }
-    for (const command of ["grep -rn TOKEN= .", "find . -name '.e*' -exec cat {} +", "node leak.mjs"]) {
+    for (const command of ["grep -rn TOKEN= .", "find . -name '.e*' -print", "node leak.mjs"]) {
       expect((await approve(approval("shell", { command }))).approved, command).toBe(true);
     }
     expect(confirmCalls).toBe(0);
@@ -328,6 +328,32 @@ describe("chat approval gate", () => {
     expect(decision.reason).toBe("Declined: high-risk command not confirmed (find_delete).");
   });
 
+  it("does not reuse session grants for operand-rewriting or embedded-program commands", async () => {
+    const prompts: ChatConfirmRequest[] = [];
+    const approve = makeChatApproveTool(
+      { confirm: async (request) => { prompts.push(promptOf(request)); return false; } },
+      false,
+      fakeSandbox(),
+      true,
+      () => ["tar", "find", "rename", "mmv"],
+      undefined, undefined, undefined, undefined, trustedDirectory
+    );
+    const commands = [
+      ["tar", ["--transform=s/old/new/", "-xf", "archive.tar"]],
+      ["tar", ["--to-command=sh", "-xf", "archive.tar"]],
+      ["find", [".", "-exec", "mv", "{}", "renamed", ";"]],
+      ["rename", ["s/old/new/", "old.txt"]],
+      ["mmv", ["old", "new"]]
+    ] as const;
+
+    for (const [command, args] of commands) {
+      const decision = await approve(approval("terminal_exec", { command, args: [...args] }));
+      expect(decision.approved, `${command} ${args.join(" ")}`).toBe(false);
+    }
+    expect(prompts).toHaveLength(commands.length);
+    expect(prompts.every((prompt) => prompt.risk === "high")).toBe(true);
+  });
+
   it("uses session-approved command prefixes without prompting", async () => {
     let confirmCalls = 0;
     const approve = makeChatApproveTool(
@@ -353,6 +379,27 @@ describe("chat approval gate", () => {
   // auto-approvals (session prefix + durable rule) — the fix that makes "run reduced" actually bite.
   const rule = (pattern: string): ApprovalRule =>
     ({ id: 1, kind: "exact-command", pattern, createdAt: "t", sessionId: "s", prevHash: "", hash: "" });
+
+  it("does not reuse a saved rule for an embedded-program command", async () => {
+    let confirmCalls = 0;
+    const approve = makeChatApproveTool(
+      { confirm: async () => { confirmCalls += 1; return false; } },
+      false,
+      fakeSandbox(),
+      true,
+      () => [],
+      undefined, undefined, undefined,
+      () => [rule("tar --to-command=sh -xf archive.tar")],
+      trustedDirectory
+    );
+
+    const decision = await approve(approval("terminal_exec", {
+      command: "tar",
+      args: ["--to-command=sh", "-xf", "archive.tar"]
+    }));
+    expect(confirmCalls).toBe(1);
+    expect(decision.approved).toBe(false);
+  });
 
   it("REDUCED directory re-prompts a session-prefix-approved command instead of auto-approving", async () => {
     let confirmCalls = 0;
