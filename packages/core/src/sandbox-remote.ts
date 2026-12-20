@@ -235,6 +235,7 @@ export const REMOTE_ANTI_LEAK_FIELDS = {
   forbiddenCommandTokens: "enforced",
   commandMutationExemptPaths: "refuse",
   commandMutationMetadataOnlyPaths: "refuse",
+  protectIgnoredPaths: "refuse",
   onViolation: "enforced"
 } as const satisfies Record<keyof SandboxAntiLeakPolicy, RemotePolicyFieldDisposition>;
 
