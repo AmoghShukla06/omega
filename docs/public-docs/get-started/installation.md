@@ -1,7 +1,7 @@
 # Installation
 <!-- page: type=how-to status=ready backed-by=examples/docs/get-started/setup.test.ts -->
 
-Install Omega `v1.8.2` from [GitHub](https://github.com/future-agi/omega), npm, PyPI, Homebrew, or GHCR, or build from source below.
+Install Omega `v1.8.2` from [GitHub](https://github.com/future-agi/omega), npm, Windows PowerShell, PyPI, Homebrew, or GHCR, or build from source below.
 
 ## Quick install (GA `v1.8.2`)
 
@@ -27,6 +27,17 @@ docker pull ghcr.io/future-agi/omega-server:1.8.2   # ghcr.io/future-agi/omega-*
 
 # Standalone GitHub Releases installer (SHA-256 verified; needs Node.js >=22.18.0 and exits non-zero without it or on download failure)
 sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh -o "$f" && sh "$f" --github'
+```
+
+<!-- verified-by: scripts/release/install-powershell.test.mjs -->
+```powershell
+# Windows PowerShell 5.1 or PowerShell 7 (Node.js >=22.18.0)
+$installer = Join-Path $env:TEMP "omega-install.ps1"
+Invoke-WebRequest https://raw.githubusercontent.com/future-agi/omega/main/scripts/install.ps1 -OutFile $installer
+& $installer
+# Pin a release with: & $installer -Version 1.8.2
+# Remove it later with: & $installer -Uninstall
+Remove-Item $installer
 ```
 
 > **Self-hosted tracing:** For Omega or the Future AGI SDKs' default HTTP transport, set `FI_TRACES_URL` to your own collector's traces URL (`http://localhost:4318/tracer/v1/traces` locally, not Django's port 8000) with `FI_API_KEY` and `FI_SECRET_KEY`.
