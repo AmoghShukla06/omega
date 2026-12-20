@@ -320,7 +320,7 @@ function configKeyDistance(left: string, right: string): number {
       const above = previous[column]!;
       previous[column] = left[row - 1]!.toLowerCase() === right[column - 1]!.toLowerCase()
         ? diagonal
-        : Math.min(diagonal, previous[column - 1]! + 1, above + 1);
+        : Math.min(diagonal + 1, previous[column - 1]! + 1, above + 1);
       diagonal = above;
     }
   }
