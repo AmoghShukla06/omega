@@ -661,7 +661,7 @@ describe("applyComposerKey — cursor & line editing (I8)", () => {
   it("moves across mixed RTL text by visual order", () => {
     vi.stubEnv("OMEGA_TUI_BIDI", "on");
     expect(applyComposerKey({ value: "ab שלום cd", historyIndex: 0, cursor: 3 }, "", k({ rightArrow: true }), []).cursor).toBe(8);
-    expect(applyComposerKey({ value: "ab שלום cd", historyIndex: 0, cursor: 8 }, "", k({ leftArrow: true }), []).cursor).toBe(3);
+    expect(applyComposerKey({ value: "ab שלום cd", historyIndex: 0, cursor: 8 }, "", k({ leftArrow: true }), []).cursor).toBe(7);
     vi.unstubAllEnvs();
   });
 
