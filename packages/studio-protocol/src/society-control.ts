@@ -3,6 +3,7 @@
 
 import type { JsonObject } from "./json.js";
 
+/** The actions a society control route takes: member actions, then the swarm's hold and release. */
 export const STUDIO_SOCIETY_CONTROL_ACTIONS = [
   "pause",
   "resume",
@@ -11,6 +12,7 @@ export const STUDIO_SOCIETY_CONTROL_ACTIONS = [
   "hold",
   "release",
 ] as const;
+/** One society control action. */
 export type StudioSocietyControlAction = (typeof STUDIO_SOCIETY_CONTROL_ACTIONS)[number];
 
 /** Body accepted by member and swarm society-control routes. */
@@ -20,6 +22,7 @@ export interface StudioSocietyControlRequest {
   readonly note?: string;
 }
 
+/** What became of a control: delivered, queued for the member's next input, or not running (not a task of the live run). */
 export type StudioSocietyControlStatus = "delivered" | "queued" | "not_running";
 
 /** The small, non-sensitive answer to a society control action. */
@@ -31,6 +34,7 @@ export interface StudioSocietyControlResult extends JsonObject {
   readonly taskId?: string;
 }
 
+/** The longest steer note, in characters. */
 export const STUDIO_SOCIETY_CONTROL_NOTE_MAX_CHARS = 2_000;
 
 /** Strictly validate the control body; path scope supplies the task id. */

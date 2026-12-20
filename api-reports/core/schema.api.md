@@ -53,7 +53,7 @@ type AgentCommitmentStatus = "proposed" | "accepted" | "active" | "fulfilled" | 
 // @public (undocumented)
 type AgentConfidentiality = "public" | "internal" | "confidential" | "restricted";
 
-// @public (undocumented)
+// @public
 interface AgentControl {
     // (undocumented)
     readonly action: "steered";
@@ -67,7 +67,7 @@ interface AgentControl {
     readonly taskId?: string;
 }
 
-// @public (undocumented)
+// @public
 interface AgentControlReceipt {
     readonly noteLength: number;
     readonly noteSha256: string;

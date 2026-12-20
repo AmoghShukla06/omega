@@ -477,6 +477,7 @@ function throwIfJournalFailed(options: RunSocietyTreeOptions): void {
 /** Progress deltas are trailing-edge throttled so a fast model stream cannot flood either board. */
 export const SOCIETY_PROGRESS_COALESCE_WINDOW_MS = 120;
 
+/** Coalesces a member's progress deltas into fewer events; `createSocietyProgressCoalescer` makes one. */
 export interface SocietyProgressCoalescer {
   push(event: SocietyMemberEvent): void;
   /** Flush pending trailing deltas before a node settles. It never throws; the tree re-raises a journal failure. */

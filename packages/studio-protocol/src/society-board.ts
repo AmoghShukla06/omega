@@ -2,12 +2,18 @@ import type { SocietyBoardEvent, SocietyBoardEventMetadata } from "./society.js"
 
 export type { SocietyBoardEvent, SocietyBoardEventMetadata } from "./society.js";
 
+/** The protocol tag of a board snapshot. */
 export const SOCIETY_BOARD_PROTOCOL = "omega-society-board/v1" as const;
+/** The protocol tag of the society tree events a board folds. */
 export const SOCIETY_BOARD_EVENT_PROTOCOL = "omega-society-tree-event/v0" as const;
+/** Recent activity lines a board keeps per member by default. */
 export const SOCIETY_BOARD_LINE_CAP = 12;
+/** How long a running member may go without an event before it shows as stalled, by default. */
 export const SOCIETY_BOARD_STALL_AFTER_MS = 120_000;
+/** How long the whole swarm may go without progress before the no-progress alarm, by default. */
 export const SOCIETY_BOARD_NO_PROGRESS_ALARM_AFTER_MS = 600_000;
 
+/** Where a member of the board stands. */
 export type SocietyBoardStatus =
   | "running"
   | "paused"
@@ -19,10 +25,14 @@ export type SocietyBoardStatus =
   | "stopping"
   | "stopped"
   | "abandoned";
+/** Why a member needs you: it sorts to the top of the board. */
 export type SocietyBoardNeed = "failed" | "awaiting_approval" | "over_budget" | "stalled";
+/** How the board groups its rollups and team rows. */
 export type SocietyBoardGroupBy = "node" | "status" | "role";
+/** The risk tier of a pending approval; `unknown` never groups. */
 export type SocietyBoardApprovalRisk = "low" | "medium" | "high" | "unknown";
 
+/** One pending approval of a member, with the fingerprint of its request (societyApprovalFingerprint). */
 export interface SocietyBoardApproval {
   readonly id: string;
   readonly memberId: string;
@@ -34,6 +44,7 @@ export interface SocietyBoardApproval {
   readonly risk: SocietyBoardApprovalRisk;
 }
 
+/** Pending approvals of the same request, which can be decided together. */
 export interface SocietyBoardApprovalGroup {
   readonly fingerprint: string;
   readonly tool: string;
@@ -44,6 +55,7 @@ export interface SocietyBoardApprovalGroup {
   readonly count: number;
 }
 
+/** The swarm-wide no-progress alarm. */
 export interface SocietyBoardAlarm {
   readonly kind: "no_progress";
   readonly since: string;
@@ -52,21 +64,25 @@ export interface SocietyBoardAlarm {
   readonly reason: string;
 }
 
+/** The control seam the board may hold admissions through (`autoHoldOnNoProgress`). */
 export interface SocietyBoardControl {
   readonly hold: (reason?: string) => void;
 }
 
+/** One activity line of a member. */
 export interface SocietyBoardLine {
   readonly kind: "delegated" | "progress" | "completed" | "approval" | "control";
   readonly text: string;
   readonly at: string;
 }
 
+/** What a member or the swarm has spent. */
 export interface SocietyBoardSpend {
   readonly tokens: number;
   readonly usd: number;
 }
 
+/** One member's row on the board. */
 export interface SocietyBoardMember {
   readonly id: string;
   /** The runtime task identity used by the in-process control seam. */
@@ -87,6 +103,7 @@ export interface SocietyBoardMember {
   readonly endedAt: string | null;
 }
 
+/** The swarm's totals in a board view. */
 export interface SocietyBoardTotals {
   readonly startedAt: string | null;
   readonly elapsedMs: number;
@@ -98,6 +115,7 @@ export interface SocietyBoardTotals {
   readonly members: number;
 }
 
+/** Which members a board view shows; every field set must match. */
 export interface SocietyBoardFilter {
   readonly nodeId?: string;
   readonly role?: string | null;
@@ -106,15 +124,18 @@ export interface SocietyBoardFilter {
   readonly text?: string;
 }
 
+/** A filter as text, a pattern, a field match or a predicate. */
 export type SocietyBoardFilterInput =
   string | RegExp | SocietyBoardFilter | ((member: SocietyBoardMember) => boolean);
 
+/** Member counts by status for one group. */
 export interface SocietyBoardRollup {
   readonly key: string;
   readonly total: number;
   readonly statuses: Readonly<Partial<Record<SocietyBoardStatus, number>>>;
 }
 
+/** One window of the board: its rows, rollups, totals, Needs-you rail and approval groups. */
 export interface SocietyBoardView {
   readonly rows: readonly SocietyBoardMember[];
   readonly groupBy: SocietyBoardGroupBy;
@@ -131,10 +152,11 @@ export interface SocietyBoardView {
   readonly needsYou: readonly string[];
   /** The visible data for the Needs-you rail, independent of the table window. */
   readonly needsYouRows: readonly SocietyBoardMember[];
-  /** Pending approvals collapsed by their tool, argument shape and risk tier. */
+  /** Pending approvals grouped by identical request (tool, risk tier and the whole request). */
   readonly approvalGroups: readonly SocietyBoardApprovalGroup[];
 }
 
+/** What a board view shows: filter, order, grouping and the row window. */
 export interface SocietyBoardViewOptions {
   readonly filter?: SocietyBoardFilterInput;
   /** Pin insertion-ordered Needs-you members before the ordinary member stream. */
@@ -146,6 +168,7 @@ export interface SocietyBoardViewOptions {
   readonly now?: number;
 }
 
+/** How a board model judges stalls and spend, and whom it tells about an alarm. */
 export interface SocietyBoardModelOptions {
   readonly clock?: () => number;
   readonly now?: () => number;
@@ -190,6 +213,7 @@ interface SnapshotMember extends Omit<SocietyBoardMember, "needsYouReasons"> {
   readonly needsYouReasons: readonly SocietyBoardNeed[];
 }
 
+/** A board model's state, to restore it later (`SocietyBoardModel.restore`). */
 export interface SocietyBoardSnapshot {
   readonly protocol: typeof SOCIETY_BOARD_PROTOCOL;
   readonly version: 1;

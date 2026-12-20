@@ -43,7 +43,7 @@ export function agentCommitmentToJson(commitment: AgentCommitment): JsonObject;
 // @public (undocumented)
 export type AgentConfidentiality = "public" | "internal" | "confidential" | "restricted";
 
-// @public (undocumented)
+// @public
 export interface AgentControl {
     // (undocumented)
     readonly action: "steered";
@@ -57,7 +57,7 @@ export interface AgentControl {
     readonly taskId?: string;
 }
 
-// @public (undocumented)
+// @public
 export interface AgentControlReceipt {
     readonly noteLength: number;
     readonly noteSha256: string;

@@ -300,6 +300,7 @@ interface FoldSnapshot {
   readonly messageLengths: ReadonlyMap<string, number>;
 }
 
+/** How a society fold model keeps checkpoints for the scrubber. */
 export interface StudioSocietyFoldModelOptions {
   /** Checkpoint interval for scrubber restores. Larger values use less memory. */
   readonly snapshotEvery?: number;

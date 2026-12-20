@@ -2994,7 +2994,7 @@ export interface AgentContractVersion {
     readonly label?: string | undefined;
 }
 
-// @public (undocumented)
+// @public
 export interface AgentControl {
     // (undocumented)
     readonly action: "steered";
@@ -3008,7 +3008,7 @@ export interface AgentControl {
     readonly taskId?: string;
 }
 
-// @public (undocumented)
+// @public
 export interface AgentControlReceipt {
     readonly noteLength: number;
     readonly noteSha256: string;
@@ -91575,7 +91575,7 @@ export interface SocietyPostgresStoreOptions {
     readonly snapshotsTable?: string;
 }
 
-// @public (undocumented)
+// @public
 export interface SocietyProgressCoalescer {
     flush(): void;
     // (undocumented)
