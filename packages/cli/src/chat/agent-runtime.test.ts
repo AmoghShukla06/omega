@@ -309,6 +309,16 @@ describe("chat agent runtime helpers", () => {
     expect(resolveMemoryStorePath(["--memory-store", "/var/tmp/memory.json"], "/work/omega")).toBe(
       path.resolve("/var/tmp/memory.json")
     );
+
+    const profileEnv = { OMEGA_HOME: "/home/alice/.omega" };
+    const userArgs = ["--user", "alice"];
+    const userStore = resolveMemoryStorePath(userArgs, "/work/one", profileEnv);
+    expect(userStore).toMatch(/^\/home\/alice\/\.omega\/memory\/chat-user-[0-9a-f]{24}\.json$/);
+    expect(resolveMemoryStorePath(userArgs, "/work/two", profileEnv)).toBe(userStore);
+    expect(resolveMemoryStorePath(["--user", "bob"], "/work/one", profileEnv)).not.toBe(userStore);
+    expect(path.basename(userStore)).not.toContain("alice");
+    expect(resolveProjectId(userArgs, "/work/one")).toMatch(/^one-[0-9a-f]{12}$/);
+    expect(resolveProjectId(userArgs, "/work/one")).not.toBe(resolveProjectId(userArgs, "/work/two"));
   });
 
   it("keeps chat-memory, chat-sessions, and forged-tools isolated per workspace when OMEGA_HOME is set", () => {

@@ -18,6 +18,7 @@ import {
   type ToolDefinition, withBuiltInToolIdentity
 } from "@omega/core";
 import { ownField } from "../own-fields.js";
+import { connectHomeDir } from "../connect/store.js";
 import { parseChatUserId } from "./chat-user-id.js";
 import { canonicalWorkspacePath } from "./workspace-root.js";
 import { chatCapabilityOperatingInstructions } from "./capability-operating-instructions/index.js";
@@ -969,6 +970,7 @@ export function chatMemoryPolicy(
   };
 }
 
+/** Resolve an explicit store, otherwise keep anonymous chats local and user chats profile-wide. */
 export function resolveMemoryStorePath(
   args: readonly string[],
   workspaceRoot: string,
@@ -977,6 +979,11 @@ export function resolveMemoryStorePath(
   const override = valueAfter(args, "--memory-store");
   if (override !== undefined) {
     return path.resolve(workspaceRoot, override);
+  }
+  const userId = resolveChatUserId(args);
+  if (userId !== undefined) {
+    const userHash = createHash("sha256").update(userId).digest("hex").slice(0, 24);
+    return path.join(connectHomeDir(env), "memory", `chat-user-${userHash}.json`);
   }
   const chatStateDir = env.OMEGA_CHAT_STATE_DIR?.trim();
   if (chatStateDir !== undefined && chatStateDir.length > 0) {
@@ -996,8 +1003,10 @@ export function resolveProjectId(args: readonly string[], workspaceRoot: string)
   const base = path.basename(resolvedRoot) || "default-project";
   // Workspace-local stores are already isolated by directory. Persisting the historical basename
   // beside those stores means a rename keeps the same project identity instead of stranding sessions.
+  // Shared stores (explicit or per-user) need a collision-safe, stable identity for same-named workspaces.
   const sharedStore = valueAfter(args, "--memory-store") !== undefined ||
-    valueAfter(args, "--session-store") !== undefined;
+    valueAfter(args, "--session-store") !== undefined ||
+    resolveChatUserId(args) !== undefined;
   if (!sharedStore) {
     return resolveWorkspaceId(resolvedRoot, base);
   }

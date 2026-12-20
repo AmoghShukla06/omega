@@ -447,7 +447,7 @@ export function createChatSlashComposition(
     getSentinel: () => input.sentinel.status,
     getBackgroundTasks: () => input.backgroundTasks,
     ...(input.getSocietyLanes !== undefined ? { getSocietyLanes: input.getSocietyLanes } : {}),
-    getMemoryStore: () => io.memory === undefined ? resolveMemoryStorePath(input.args, input.workspaceRoot) : "injected",
+    getMemoryStore: () => io.memory === undefined ? resolveMemoryStorePath(input.args, input.workspaceRoot, io.env ?? process.env) : "injected",
     getSessionStore: () => io.sessionStore === undefined ? resolveSessionStorePath(input.args, input.workspaceRoot) : "injected",
     getLastRunId: () => input.getLastRunOutput()?.id,
     getLastTraceEvents: () => input.getLastTraceSink()?.events.length ?? 0,
