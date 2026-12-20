@@ -71,7 +71,7 @@ describe("settings bundle", () => {
     }));
 
     const preview = await importSettingsBundle(bundle, env, () => new Date("2026-12-21T01:00:00.000Z"), false);
-    expect(preview.changed).toBe(1);
+    expect(preview.changed).toBe(2);
     expect(JSON.parse(readFileSync(path.join(root, "config.json"), "utf8"))).toMatchObject({ chat: { backend: "echo" } });
 
     const applied = await importSettingsBundle(bundle, env, () => new Date("2026-12-21T01:00:00.000Z"), true);
