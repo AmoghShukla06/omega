@@ -40,6 +40,8 @@ export interface TuiPreferences {
   readonly vim?: boolean;
   /** `/verbose` output mode (full tool output + thinking). */
   readonly verbose?: boolean;
+  /** `/focus` answer-first transcript projection. */
+  readonly focus?: boolean;
   /** W2-12 — animation motion level (one of {@link MOTION_LEVELS}). `off` = the `/access` calm surface. */
   readonly motion?: string;
   /** Compact grouped tool progress blocks in the TUI (default true). */
@@ -91,7 +93,7 @@ export function sanitizeTuiPreferences(raw: unknown): TuiPreferences {
   }
   const input = raw as Record<string, unknown>;
   const out: {
-    theme?: string; skin?: string; indicator?: string; vim?: boolean; verbose?: boolean; motion?: string; progressGrouping?: boolean; tips?: boolean;
+    theme?: string; skin?: string; indicator?: string; vim?: boolean; verbose?: boolean; focus?: boolean; motion?: string; progressGrouping?: boolean; tips?: boolean;
     hardwareCursor?: boolean; backgrounds?: Record<string, "light" | "dark">;
   } = {};
   if (typeof input.theme === "string" && TUI_THEME_NAMES.includes(input.theme.toLowerCase())) {
@@ -108,6 +110,9 @@ export function sanitizeTuiPreferences(raw: unknown): TuiPreferences {
   }
   if (typeof input.verbose === "boolean") {
     out.verbose = input.verbose;
+  }
+  if (typeof input.focus === "boolean") {
+    out.focus = input.focus;
   }
   if (typeof input.motion === "string" && MOTION_LEVELS.includes(input.motion.toLowerCase() as MotionLevel)) {
     out.motion = input.motion.toLowerCase();
@@ -223,6 +228,8 @@ export interface SeededTuiAppearance {
   readonly spinnerFrames: readonly string[];
   readonly vimEnabled: boolean;
   readonly verbose: boolean;
+  /** Whether `/focus` keeps the answer-first projection across launches (absent means off). */
+  readonly focus?: boolean;
   /** W2-12 — the saved animation motion level (default full). */
   readonly motionLevel: MotionLevel;
   readonly progressGrouping: boolean;
@@ -267,6 +274,7 @@ export function seedTuiAppearance(
     spinnerFrames: sane.indicator !== undefined ? resolveSpinnerFrames(sane.indicator) : TUI_SPINNER_FRAMES,
     vimEnabled: (sane.vim ?? options.configVim?.()) === true,
     verbose: sane.verbose === true,
+    ...(sane.focus === true ? { focus: true } : {}),
     motionLevel: sane.motion !== undefined ? resolveMotionLevel(sane.motion) : DEFAULT_MOTION_LEVEL,
     progressGrouping: sane.progressGrouping !== false,
     tips: sane.tips !== false,

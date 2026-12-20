@@ -10,6 +10,7 @@ import { detectReusableLogins as probeReusableLogins, reusableLoginOffer, type R
 import { Branding } from "./components/Branding.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
 import { Transcript } from "./components/Transcript.js";
+import { FocusView } from "./components/FocusView.js";
 import { FullscreenTranscript } from "./components/FullscreenTranscript.js";
 import { FULLSCREEN_WHEEL_ROWS, useFullscreenTranscript } from "./use-fullscreen-transcript.js";
 import { StreamingAssistant } from "./components/StreamingAssistant.js";
@@ -246,6 +247,7 @@ import { TranscriptPager } from "./components/TranscriptPager.js";
 import { MOUSE_ENABLE, MOUSE_DISABLE, parseMouseEvent } from "./mouse.js";
 import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
 import { resolveTypedModelTarget } from "./model-query.js";
+import { focusMessages } from "./focus-view.js";
 import {
   buildTranscriptEntries,
   codeBlockChoiceText,
@@ -836,6 +838,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Output verbosity (ST4): compact (default) truncates tool output + thinking; verbose shows full.
   // Applies to subsequent output (settled <Static> cards keep their original render).
   const [verbose, setVerbose] = useState(seeded.verbose);
+  // Answer-first transcript projection. Like verbose, this is a durable display preference rather
+  // than session data: the full record remains available through Ctrl-T.
+  const [focusMode, setFocusMode] = useState(seeded.focus === true);
   // Read at message arrival by the controller handlers (bound once), so a `verboseOnly` receipt is
   // admitted exactly when /verbose is on at that moment; settled <Static> rows never re-render.
   const verboseRef = useRef(verbose);
@@ -2070,9 +2075,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // R3/F35 — full-screen has NO native scrollback, so the transcript scrolls itself, a ROW at a time (a
   // single answer taller than the screen reads top to bottom): PageUp/PageDown page it (handler below),
   // the wheel scrolls it, a new turn jumps back to the newest line. See use-fullscreen-transcript.ts.
+  const focusedMessages = useMemo(() => focusMessages(state.messages), [state.messages]);
   const fsTranscript = useFullscreenTranscript({
     enabled: fullscreen,
-    messages: state.messages,
+    messages: fullscreen && focusMode ? focusedMessages : state.messages,
     columns: cols,
     layoutKey: verbose ? "verbose" : "compact",
     fallbackViewportRows: rows - (overlayActive ? 16 : 10),
@@ -3392,6 +3398,21 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         const saveOk = persistPreference({ verbose: next });
         dispatch({ type: "system", text: `output mode: ${next ? "verbose (full tool output + thinking)" : "compact (truncated)"}${savedSuffix(saveOk)}` });
       },
+      focus: (mode) => {
+        dispatch({ type: "localEcho", text: line });
+        if (mode === "status") {
+          dispatch({ type: "system", text: `focus view is ${focusMode ? "on" : "off"} — /focus on · /focus off` });
+          return;
+        }
+        const next = mode === "toggle" ? !focusMode : mode === "on";
+        if (next === focusMode && mode !== "toggle") {
+          dispatch({ type: "system", text: `focus view is already ${next ? "on" : "off"}.` });
+          return;
+        }
+        setFocusMode(next);
+        const saveOk = persistPreference({ focus: next });
+        dispatch({ type: "system", text: `${next ? "focus view ON" : "focus view off"} — latest answer, failures, and edited files stay visible${savedSuffix(saveOk)}` });
+      },
       sessions: () => openSessionPicker(),
       resumeSession: (target, json) => {
         dispatch({ type: "localEcho", text: line });
@@ -4621,6 +4642,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           {/* The transcript is BOTTOM-aligned so the conversation grows up from just above the composer — real
               chat-app behavior. The alt-screen has no native scrollback, so PageUp/PageDown and the wheel scroll it
               a row at a time; the hints show how much is hidden above/below. */}
+          {focusMode ? (
+            <Box paddingLeft={2} flexShrink={0}>
+              <Text color={theme.accent} bold>focus · latest turn · /focus off restores the full transcript</Text>
+            </Box>
+          ) : null}
           <FullscreenTranscript
             theme={theme}
             window={fsTranscript.window}
@@ -4633,6 +4659,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             {...(plain ? { plain: true } : {})}
           />
         </>
+      ) : focusMode ? (
+        <FocusView
+          theme={theme}
+          messages={state.messages}
+          columns={cols}
+          progressGrouping={progressGrouping}
+          {...(verbose ? { outputMax: 1000 } : {})}
+          {...(plain ? { plain: true } : {})}
+        />
       ) : (
         <Transcript
           theme={theme}

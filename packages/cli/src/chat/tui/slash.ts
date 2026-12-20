@@ -37,6 +37,7 @@ export type TuiSlashAction =
   | { readonly kind: "interrupt" }
   | { readonly kind: "verbosity"; readonly mode: "toggle" | "compact" | "verbose" }
   | { readonly kind: "verbosityStatus" }
+  | { readonly kind: "focus"; readonly mode: TuiSwitchCommandMode }
   | { readonly kind: "sessions" }
   | { readonly kind: "continueTurn" }
   /** Typed `/resume <n|id>` (or `/continue <id>`): the App resolves it and runs the picker's resume path. */
@@ -123,6 +124,7 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/onboard", summary: "set up Omega — connect a model and pick your defaults (also /getstarted)", aliases: ["/getstarted", "/get-started"] },
   { name: "/clear", summary: "clear the view; the conversation continues — /clear context starts a fresh one", aliases: ["/cls"] },
   { name: "/verbose", summary: "show more or less detail in replies (also /details)", aliases: ["/details", "/verbosity"] },
+  { name: "/focus", summary: "keep the latest answer, failures, and edited files in view — /focus on|off|status", usage: "/focus [on|off|status]", acceptsArgs: true },
   { name: "/resume", summary: "pick up a past conversation" },
   { name: "/continue", summary: "resume cancelled work, or pick a past conversation" },
   { name: "/sessions", summary: "browse and resume past conversations — /sessions live lists the chats running on this machine" },
@@ -232,6 +234,7 @@ const REMOTE_LOCAL_UI_COMMANDS = new Set([
   "/verbose",
   "/details",
   "/verbosity",
+  "/focus",
   "/copy",
   "/raw"
 ]);
@@ -479,6 +482,7 @@ const TUI_ARGUMENT_HINTS: Readonly<Record<string, string>> = {
   "/cls": "/cls (no arguments)",
   "/society-mode": "/society-mode [elastic|on|auto|off|status|last]",
   "/verbose": "/verbose [compact|verbose|status]",
+  "/focus": "/focus [on|off|status]",
   "/access": "/access [on|off|status]",
   "/society-config": "/society-config [depth <0-4>|agents <n>]",
   "/memory": "/memory [search <query>|ops <id>|conflicts|conflict policy]",
@@ -772,6 +776,10 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
       if (SWITCH_STATUS_WORDS.has(arg)) return { kind: "verbosityStatus" };
       return usageAction("/verbose", trimmed);
     }
+    case "/focus": {
+      const mode = parseSwitchArgument(trimmed);
+      return mode !== undefined ? { kind: "focus", mode } : usageAction("/focus", trimmed);
+    }
     // NOTE: the bare `/society` is a REAL backend command (form/optimize/schedule-plan receipts) and is
     // intentionally NOT intercepted here — it must keep routing through the slash registry. `/society-mode`
     // is the distinct TUI-native toggle that routes whole chat turns THROUGH the live society.
@@ -1037,6 +1045,8 @@ export interface TuiSubmitHandlers {
   readonly verbosity: (mode: "toggle" | "compact" | "verbose") => void;
   /** `/verbose status` (or a bare `--json`): report the output mode — never change it. */
   readonly verbosityStatus?: () => void;
+  /** `/focus [on|off|status]`: keep the latest answer and important receipts in view. */
+  readonly focus?: (mode: TuiSwitchCommandMode) => void;
   /** Open the session resume picker. */
   readonly sessions: () => void;
   /**
@@ -1170,6 +1180,7 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "interrupt": handlers.interrupt(); return "interrupt";
     case "verbosity": handlers.verbosity(action.mode); return "verbosity";
     case "verbosityStatus": handlers.verbosityStatus?.(); return "verbosityStatus";
+    case "focus": handlers.focus?.(action.mode); return "focus";
     case "sessions": handlers.sessions(); return "sessions";
     case "resumeSession": {
       if (handlers.resumeSession === undefined) {
