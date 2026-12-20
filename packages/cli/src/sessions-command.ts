@@ -9,7 +9,7 @@
 import { homedir } from "node:os";
 import path from "node:path";
 import { resolveChatUserId, resolveProjectId } from "./chat/agent-runtime.js";
-import { formatLiveSessions, listLiveSessions } from "./chat/live-sessions.js";
+import { formatLiveSessions, formatLiveSessionsWatch, listLiveSessions } from "./chat/live-sessions.js";
 import { openChatSessionStore } from "./chat/session-controls.js";
 import {
   SESSION_IMPORT_SOURCES,
@@ -22,15 +22,23 @@ import {
 
 export const SESSIONS_COMMAND_USAGE = [
   "omega sessions import --from claude-code|codex [--all] [--dry-run] [--home <dir>] [--workspace <dir>] [--json]",
-  "omega sessions --live [--json]"
+  "omega sessions --live [--json] [--watch]"
 ];
 
+export interface SessionsWatchOptions {
+  readonly signal?: AbortSignal;
+  readonly intervalMs?: number;
+  readonly sleep?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
+}
+
 export interface SessionsCommandIo {
-  readonly stdout?: { write(text: string): unknown };
+  readonly stdout?: { write(text: string): unknown; readonly isTTY?: boolean };
   readonly stderr?: { write(text: string): unknown };
   readonly env?: NodeJS.ProcessEnv;
   readonly workspace?: string;
   readonly home?: string;
+  /** Test seam for the long-running live dashboard. Normal callers use process signals. */
+  readonly watch?: SessionsWatchOptions;
 }
 
 const SOURCE_LABELS: Readonly<Record<SessionImportSource, string>> = { "claude-code": "Claude Code", codex: "Codex" };
@@ -48,7 +56,8 @@ export function sessionsHelpText(): string {
     "        sessions are skipped, and a session you continued in Omega is never overwritten.",
     "        Open an imported session with omega chat --session <id>, or /sessions then /resume <n> in chat.",
     "--live  Lists the omega chat sessions running on this machine: state, cost so far, pending approvals,",
-    "        session id and folder. In chat, /sessions live shows the same list.",
+    "        session id and folder. --watch keeps a full-screen dashboard refreshed, with waiting approvals first",
+    "        and a copyable command to resume each chat. In chat, /sessions live shows the same one-shot list.",
     ""
   ].join("\n");
 }
@@ -64,10 +73,15 @@ export async function sessionsCommand(args: readonly string[], io: SessionsComma
   }
   const [first, ...rest] = args;
   if (first === "--live" || first === "live") {
-    const extras = rest.filter((arg) => arg !== "--json");
+    const watch = rest.includes("--watch");
+    const extras = rest.filter((arg) => arg !== "--json" && arg !== "--watch");
     if (extras.length > 0) {
-      return usageError(err, `omega sessions --live takes only --json (got ${extras.join(" ")}).`);
+      return usageError(err, `omega sessions --live takes only --json and --watch (got ${extras.join(" ")}).`);
     }
+    if (watch && json) {
+      return usageError(err, "omega sessions --live cannot combine --json and --watch.");
+    }
+    if (watch) return runLiveSessionsWatch({ env, out, io });
     const entries = listLiveSessions({ env });
     out.write(json ? `${JSON.stringify({ liveSessions: entries })}\n` : formatLiveSessions(entries));
     return 0;
@@ -76,6 +90,74 @@ export async function sessionsCommand(args: readonly string[], io: SessionsComma
     return runImport(rest, { out, err, env, json, io });
   }
   return usageError(err, `Unknown omega sessions subcommand: ${first}.`);
+}
+
+const LIVE_SESSIONS_WATCH_INTERVAL_MS = 2_000;
+
+async function runLiveSessionsWatch(ctx: {
+  readonly env: NodeJS.ProcessEnv;
+  readonly out: { write(text: string): unknown; readonly isTTY?: boolean };
+  readonly io: SessionsCommandIo;
+}): Promise<number> {
+  const supplied = ctx.io.watch;
+  const controller = supplied?.signal === undefined ? new AbortController() : undefined;
+  let received: "SIGINT" | "SIGTERM" | undefined;
+  const onSigint = () => { received ??= "SIGINT"; controller?.abort(); };
+  const onSigterm = () => { received ??= "SIGTERM"; controller?.abort(); };
+  if (controller !== undefined) {
+    process.once("SIGINT", onSigint);
+    process.once("SIGTERM", onSigterm);
+  }
+  try {
+    await watchLiveSessions({
+      env: ctx.env,
+      out: ctx.out,
+      signal: supplied?.signal ?? controller!.signal,
+      intervalMs: supplied?.intervalMs ?? LIVE_SESSIONS_WATCH_INTERVAL_MS,
+      sleep: supplied?.sleep,
+      clearScreen: ctx.out.isTTY === true
+    });
+  } finally {
+    if (controller !== undefined) {
+      process.off("SIGINT", onSigint);
+      process.off("SIGTERM", onSigterm);
+    }
+  }
+  return received === "SIGTERM" ? 143 : received === "SIGINT" ? 130 : 0;
+}
+
+interface LiveSessionsWatchIo {
+  readonly env: NodeJS.ProcessEnv;
+  readonly out: { write(text: string): unknown; readonly isTTY?: boolean };
+  readonly signal: AbortSignal;
+  readonly intervalMs: number;
+  readonly sleep?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
+  readonly clearScreen: boolean;
+}
+
+export async function watchLiveSessions(options: LiveSessionsWatchIo): Promise<void> {
+  const wait = options.sleep ?? sleepFor;
+  while (!options.signal.aborted) {
+    const entries = listLiveSessions({ env: options.env });
+    const frame = formatLiveSessionsWatch(entries, { intervalMs: options.intervalMs, currentPid: process.pid });
+    options.out.write(`${options.clearScreen ? "\\u001b[2J\\u001b[H" : ""}${frame}`);
+    await wait(options.intervalMs, options.signal);
+  }
+}
+
+function sleepFor(milliseconds: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, milliseconds);
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
 }
 
 async function runImport(
