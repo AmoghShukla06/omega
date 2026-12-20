@@ -93,10 +93,13 @@ function nextId(prefix: string): string {
  * settled payloads prevents 200+ turn TUI sessions from retaining megabytes of raw tool dumps.
  */
 export const MAX_SETTLED_TOOL_CARD_CHARS = 16_384;
+const SETTLED_TOOL_CARD_HEAD_CHARS = 4_096;
 
 function capSettledToolText(text: string): string {
   if (text.length <= MAX_SETTLED_TOOL_CARD_CHARS) return text;
-  return `${text.slice(0, MAX_SETTLED_TOOL_CARD_CHARS)}\n…(${text.length - MAX_SETTLED_TOOL_CARD_CHARS} chars truncated)`;
+  const tailChars = MAX_SETTLED_TOOL_CARD_CHARS - SETTLED_TOOL_CARD_HEAD_CHARS;
+  const hiddenChars = text.length - MAX_SETTLED_TOOL_CARD_CHARS;
+  return `${text.slice(0, SETTLED_TOOL_CARD_HEAD_CHARS)}\n…(${hiddenChars} chars truncated)\n${text.slice(-tailChars)}`;
 }
 
 function toolCardFromEvent(tool: TuiTool): TuiToolCard {
