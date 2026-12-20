@@ -15,7 +15,11 @@ const MAX_OUTPUT_BYTES = 64 * 1024;
 // The setup command is repository code, like a WorktreeCreate hook, so it gets the same allowlisted
 // environment plus what a package manager needs to install. Nothing else from the host passes through:
 // not Omega's own tokens and keys, not provider or server credentials.
-const SETUP_ENV_NAMES: readonly string[] = Object.freeze([...HOOK_ENV_ALLOWLIST, "PNPM_HOME", "COREPACK_HOME"]);
+const SETUP_ENV_NAMES: readonly string[] = Object.freeze([
+  ...HOOK_ENV_ALLOWLIST,
+  "PNPM_HOME",
+  "COREPACK_HOME",
+]);
 const SETUP_ENV_WINDOWS_NAMES: readonly string[] = Object.freeze([
   "SystemRoot",
   "COMSPEC",
@@ -27,7 +31,10 @@ const SETUP_ENV_WINDOWS_NAMES: readonly string[] = Object.freeze([
 const SETUP_ENV_PREFIXES: readonly string[] = Object.freeze(["LC_", "npm_config_"]);
 
 /** The environment a worktree setup command runs with. */
-export function buildWorktreeSetupEnv(sourceEnv: NodeJS.ProcessEnv, workspaceRoot: string): NodeJS.ProcessEnv {
+export function buildWorktreeSetupEnv(
+  sourceEnv: NodeJS.ProcessEnv,
+  workspaceRoot: string,
+): NodeJS.ProcessEnv {
   const windows = process.platform === "win32";
   const listed = new Set(
     (windows ? [...SETUP_ENV_NAMES, ...SETUP_ENV_WINDOWS_NAMES] : SETUP_ENV_NAMES).map((name) =>
@@ -42,7 +49,9 @@ export function buildWorktreeSetupEnv(sourceEnv: NodeJS.ProcessEnv, workspaceRoo
     const name = windows ? key.toUpperCase() : key;
     const allowed =
       listed.has(name) ||
-      SETUP_ENV_PREFIXES.some((prefix) => (windows ? name.startsWith(prefix.toUpperCase()) : name.startsWith(prefix)));
+      SETUP_ENV_PREFIXES.some((prefix) =>
+        windows ? name.startsWith(prefix.toUpperCase()) : name.startsWith(prefix),
+      );
     if (!allowed || isSensitiveSecretFieldName(key) || isProviderCredentialEnvName(key)) continue;
     clean[key] = value;
   }

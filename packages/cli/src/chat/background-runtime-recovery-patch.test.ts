@@ -29,7 +29,6 @@ vi.mock("./git-exec.js", async (importOriginal) => {
   };
 });
 
-
 function git(cwd: string, args: readonly string[]): string {
   return execFileSync("git", ["-C", cwd, ...args], {
     encoding: "utf8",
@@ -57,7 +56,9 @@ class HangingCoderProvider implements ModelProvider {
         reject(new Error("aborted"));
         return;
       }
-      signal.addEventListener("abort", () => reject(new Error("aborted during provider run")), { once: true });
+      signal.addEventListener("abort", () => reject(new Error("aborted during provider run")), {
+        once: true,
+      });
     });
   }
 }
@@ -84,7 +85,13 @@ async function startLaneWithUncommittedWork() {
   const memory = new InMemoryMemoryStore();
   const app = createOmega({ providers: [provider], memory });
   const sessionStore = new InMemoryDurableRunStore();
-  const agent: AgentSpec = { id: "omega-chat", name: "Omega Chat", instructions: "fixture", model: provider.id, tools: [] };
+  const agent: AgentSpec = {
+    id: "omega-chat",
+    name: "Omega Chat",
+    instructions: "fixture",
+    model: provider.id,
+    tools: [],
+  };
   const sessionRecord = await sessionStore.create({
     agent,
     input: { input: "", sessionId: "recovery-session", workspaceId: "recovery-project" },
@@ -108,14 +115,22 @@ async function startLaneWithUncommittedWork() {
     getHistory: () => [],
     approvedCommandPrefixes: () => [],
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, Math.min(ms, 10))),
-    subagents: [{ id: "coder", name: "Coder", scope: "all", instructions: "Make a focused fixture edit." }],
+    subagents: [
+      { id: "coder", name: "Coder", scope: "all", instructions: "Make a focused fixture edit." },
+    ],
   });
-  const started = await runtime.startBackgroundTaskFromTool({ agentId: "coder", task: "hold this lane" });
+  const started = await runtime.startBackgroundTaskFromTool({
+    agentId: "coder",
+    task: "hold this lane",
+  });
   expect(started).toMatchObject({ ok: true, id: "bg-1" });
   await provider.started;
   const lanePath = started.worktree?.path;
   expect(lanePath).toBeDefined();
-  writeFileSync(path.join(lanePath!, "unsaved-work.txt"), "work that exists only in this checkout\n");
+  writeFileSync(
+    path.join(lanePath!, "unsaved-work.txt"),
+    "work that exists only in this checkout\n",
+  );
   cleanups.push(() => {
     try {
       git(workspaceRoot, ["worktree", "remove", "--force", lanePath!]);
@@ -140,7 +155,9 @@ describe("background lane checkout without a recovery patch", () => {
     expect(runtime.tasks[0]?.worktree?.path).toBe(lanePath);
     expect(existsSync(path.join(lanePath, "unsaved-work.txt"))).toBe(true);
     const persisted = (await sessionStore.list()).find((record) => record.id === sessionRecord.id);
-    const persistedTasks = persisted?.metadata?.backgroundTasks as readonly { worktree?: { path?: string }; recoveryPatch?: unknown }[] | undefined;
+    const persistedTasks = persisted?.metadata?.backgroundTasks as
+      | readonly { worktree?: { path?: string }; recoveryPatch?: unknown }[]
+      | undefined;
     expect(persistedTasks?.[0]?.worktree?.path).toBe(lanePath);
     expect(persistedTasks?.[0]?.recoveryPatch).toBeUndefined();
   });
