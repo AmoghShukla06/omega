@@ -563,7 +563,7 @@ interface RuntimeContext {
     readonly workspaceId?: string;
 }
 
-// @public
+// @public (undocumented)
 interface SandboxPolicy {
     readonly commandAllowlist?: string[];
     readonly commandDenylist?: string[];
@@ -725,6 +725,9 @@ interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput extends
 }
 
 // @public (undocumented)
+type ToolEffectDisposition = "confirmed_no_effect" | "effect_started" | "unknown";
+
+// @public (undocumented)
 type ToolEvidenceKind = "argument_keys" | "path" | "command" | "stdout" | "stderr" | "content_preview" | "screenshot" | "transcript" | "diff" | "artifact_uri" | "permission_decision";
 
 // @public
@@ -806,6 +809,7 @@ interface ToolResult {
     readonly artifacts?: Artifact[];
     // (undocumented)
     readonly content: JsonValue;
+    readonly effect?: ToolEffectDisposition;
     // (undocumented)
     readonly error?: string;
     // (undocumented)

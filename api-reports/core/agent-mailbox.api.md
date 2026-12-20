@@ -1034,7 +1034,7 @@ export const OMEGA_AGENT_MAILBOX_SESSION_PROTOCOL: "omega-agent-mailbox-session/
 // @public (undocumented)
 export const OMEGA_AGENT_MAILBOX_SNAPSHOT_PROTOCOL: "omega-agent-mailbox-snapshot/v0";
 
-// @public
+// @public (undocumented)
 interface SandboxPolicy {
     readonly commandAllowlist?: string[];
     readonly commandDenylist?: string[];

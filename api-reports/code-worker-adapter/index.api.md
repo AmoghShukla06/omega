@@ -46,6 +46,17 @@ export type ClaudeCodeBinaryLookup = {
     readonly reason: string;
 };
 
+// @public (undocumented)
+export interface ClaudeCodeHealth {
+    // (undocumented)
+    readonly detail?: string;
+    // (undocumented)
+    readonly state: ClaudeCodeHealthState;
+}
+
+// @public
+export type ClaudeCodeHealthState = "running" | "stalled" | "limit-reached" | "exited";
+
 // @public
 export function claudeCodeNotFoundMessage(detail?: string): string;
 
@@ -101,6 +112,26 @@ export interface ClaudeCodeResult {
     readonly subtype: string;
     // (undocumented)
     readonly totalCostUsd?: number;
+    readonly usage?: ClaudeCodeUsage;
+    readonly usageLimit?: ClaudeCodeUsageLimit;
+}
+
+// @public
+export interface ClaudeCodeUsage {
+    // (undocumented)
+    readonly cacheCreationInputTokens?: number;
+    // (undocumented)
+    readonly cacheReadInputTokens?: number;
+    // (undocumented)
+    readonly inputTokens?: number;
+    // (undocumented)
+    readonly outputTokens?: number;
+}
+
+// @public
+export interface ClaudeCodeUsageLimit {
+    readonly message: string;
+    readonly resetAt?: string;
 }
 
 // @public
@@ -110,6 +141,7 @@ export function claudeCodeWorkerArgs(options?: ClaudeCodeWorkerArgsOptions): str
 export interface ClaudeCodeWorkerArgsOptions extends ClaudeCodePermissionOptions {
     readonly maxTurns?: number;
     readonly model?: string;
+    readonly resumeSessionId?: string;
 }
 
 // @public
@@ -123,6 +155,7 @@ export interface ClaudeCodeWorkerRun {
     // (undocumented)
     readonly cwd: string;
     readonly exitCode: number | null;
+    readonly health: ClaudeCodeHealth;
     readonly ok: boolean;
     readonly permissionMode: string;
     // (undocumented)

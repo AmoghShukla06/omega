@@ -1512,7 +1512,7 @@ export function recordInteractionTraceToTraceSink(trace: InteractionTrace, sink:
 // @public (undocumented)
 export function resolveA2AAgentCardTrustProviders(card: JsonObject | undefined, input?: A2AAgentCardSignatureVerificationOptions | A2AAgentCardSignaturePolicyInput): Promise<A2AAgentCardTrustProviderResolutionReport>;
 
-// @public
+// @public (undocumented)
 interface SandboxPolicy {
     readonly commandAllowlist?: string[];
     readonly commandDenylist?: string[];

@@ -27877,7 +27877,7 @@ export const DEFAULT_CONFORMANCE_TIMEOUT_KILL_MS = 3000;
 export const DEFAULT_CONTAINER_BINARY = "docker";
 
 // @public
-export const DEFAULT_CONTAINER_IMAGE = "alpine:latest";
+export const DEFAULT_CONTAINER_IMAGE = "ghcr.io/future-agi/omega-sandbox:latest";
 
 // @public
 export const DEFAULT_CONTEXT_WINDOW_TOKENS = 180000;
@@ -45969,10 +45969,11 @@ export class LocalSandbox implements Sandbox {
     writeFileBytes(filePath: string, content: Uint8Array): Promise<void>;
 }
 
-// @public
+// @public (undocumented)
 export type LocalSandboxPolicy = SandboxPolicy & {
     readonly antiLeak?: SandboxAntiLeakPolicy;
     readonly egressAllowedPorts?: readonly number[];
+    readonly programCapabilityGrants?: readonly SandboxProgramCapabilityGrant[];
     readonly commandApproval?: OmegaWorkerCommandApprovalPolicy;
     readonly commandApprover?: (approval: OmegaWorkerCommandApproval, context: OmegaWorkerCommandApproverContext) => boolean | Promise<boolean>;
     readonly confineShell?: SandboxShellConfinementMode;
@@ -80358,6 +80359,7 @@ export const REMOTE_LOCAL_ONLY_POLICY_FIELDS: {
     readonly extraWritablePaths: "refuse";
     readonly extraReadOnlyPaths: "refuse";
     readonly kernelReadableProtectedPaths: "refuse";
+    readonly programCapabilityGrants: "refuse";
     readonly confinedDeletePrograms: "refuse";
     readonly tempDirectory: "ignore";
     readonly dockerExecutable: "ignore";
@@ -83440,6 +83442,7 @@ export interface RunInjectionFinding {
     readonly classes: readonly string[];
     readonly complete: boolean;
     readonly detectors: readonly string[];
+    readonly paths?: readonly string[];
     readonly source: string;
 }
 
@@ -83449,6 +83452,7 @@ export interface RunInjectionTaint {
     readonly complete: boolean;
     readonly detectors: readonly string[];
     readonly findings: number;
+    readonly paths?: readonly string[];
     readonly sources: readonly string[];
 }
 
@@ -83460,6 +83464,7 @@ export interface RunInjectionTaintRecord {
     readonly classes: readonly string[];
     readonly complete: boolean;
     readonly findings: number;
+    readonly paths?: readonly string[];
     readonly protocol: "omega-run-injection-taint/v1";
     readonly sources: readonly string[];
 }
@@ -85206,6 +85211,7 @@ export interface SandboxCapturedOutput {
 
 // @public
 export interface SandboxCommandInspection {
+    readonly capabilityGrant?: SandboxProgramCapabilityGrant;
     readonly refusal?: string;
     readonly requiresApproval?: string;
     readonly unresolved: readonly SandboxCommandUnresolved[];
@@ -85732,7 +85738,7 @@ export interface SandboxOutputChunk {
 // @public
 export type SandboxOutputObserver = (chunk: SandboxOutputChunk) => void;
 
-// @public
+// @public (undocumented)
 export interface SandboxPolicy {
     readonly commandAllowlist?: string[];
     readonly commandDenylist?: string[];
@@ -85770,6 +85776,14 @@ export interface SandboxPooledWorkspaceClaimer {
     claimPooledWorkspace(workspace: SandboxWorkspace, options: SandboxPooledClaimOptions): Promise<SandboxWorkspace>;
     // (undocumented)
     readonly supportsPooledWorkspaceClaim: true;
+}
+
+// @public
+export interface SandboxProgramCapabilityGrant {
+    readonly credentialPaths?: readonly string[];
+    readonly envVars?: readonly string[];
+    readonly program: string;
+    readonly socketPaths?: readonly string[];
 }
 
 // @public
@@ -98561,6 +98575,9 @@ interface ToolDefinition_2<I = unknown, O = unknown> {
 // @public
 export function toolDidNotRun(result: ToolResult): boolean;
 
+// @public (undocumented)
+export type ToolEffectDisposition = "confirmed_no_effect" | "effect_started" | "unknown";
+
 // @public
 export interface ToolEmulationRequest {
     // (undocumented)
@@ -99096,6 +99113,7 @@ export interface ToolResult {
     readonly artifacts?: Artifact[];
     // (undocumented)
     readonly content: JsonValue;
+    readonly effect?: ToolEffectDisposition;
     // (undocumented)
     readonly error?: string;
     // (undocumented)
@@ -101572,6 +101590,7 @@ export interface UntrustedContentEnvelope {
     readonly flagOnly: readonly string[];
     readonly neutralised: number;
     readonly note: typeof UNTRUSTED_TOOL_RESULT_NOTE;
+    readonly paths?: readonly string[];
     readonly screen: typeof UNTRUSTED_TOOL_RESULT_SCREEN_VERSION;
     readonly source: UntrustedResultSource;
     readonly taint: boolean;

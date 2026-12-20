@@ -3481,7 +3481,7 @@ interface SandboxOutputChunk {
 // @public
 type SandboxOutputObserver = (chunk: SandboxOutputChunk) => void;
 
-// @public
+// @public (undocumented)
 interface SandboxPolicy {
     readonly commandAllowlist?: string[];
     readonly commandDenylist?: string[];
@@ -4314,6 +4314,9 @@ interface ToolCallDelta {
     readonly name?: string;
 }
 
+// @public (undocumented)
+type ToolEffectDisposition = "confirmed_no_effect" | "effect_started" | "unknown";
+
 // @public
 type ToolFormat = {
     readonly type: "text";
@@ -4356,6 +4359,7 @@ interface ToolResult {
     readonly artifacts?: Artifact[];
     // (undocumented)
     readonly content: JsonValue;
+    readonly effect?: ToolEffectDisposition;
     // (undocumented)
     readonly error?: string;
     // (undocumented)

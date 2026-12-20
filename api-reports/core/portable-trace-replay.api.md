@@ -1801,7 +1801,7 @@ export interface RunOmegaPortableTraceReplayInput {
     readonly wireContract: OmegaWireContract;
 }
 
-// @public
+// @public (undocumented)
 interface SandboxPolicy {
     readonly commandAllowlist?: string[];
     readonly commandDenylist?: string[];
