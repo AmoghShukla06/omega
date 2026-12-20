@@ -141,6 +141,10 @@ export function ignoredChatKernelReadablePaths(
 }
 
 export interface ChatSandboxPolicyOptions {
+  /** Backend for chat's own shell commands. File tools remain host-rooted. */
+  readonly mode?: "local" | "docker";
+  /** Docker image used when mode is docker. */
+  readonly image?: string;
   readonly confineShell?: SandboxShellConfinementMode;
   /** Absolute paths a confined command may write to on top of the workspace and scratch dirs. */
   readonly extraWritablePaths?: readonly string[];
@@ -190,6 +194,8 @@ export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOption
 
 /** What {@link chatSandboxReceipt} returns. */
 export interface ChatSandboxReceipt {
+  /** Backend used by chat's shell commands. */
+  readonly backend: "local" | "docker";
   /** `describeConfinement()`: the file tools, the shell plan and the network setting chat's commands run under. */
   readonly enforcement: SandboxConfinementReport;
   /** `describeTempDirectory()`: where the session's sandbox makes its temp directory, and what that directory does not do. */
@@ -314,6 +320,35 @@ export function chatNetworkNoneNotice(report: SandboxNetworkNoneHostReport): str
  * `tempDirectory.parent` (its `TMPDIR`, `TMP` and `TEMP`), which the session's commands may also
  * write. Under shell confinement they may not write the OS temp directory, `/tmp` or `/var/tmp`.
  */
+export function chatDockerConfinementReport(
+  report: SandboxConfinementReport
+): SandboxConfinementReport {
+  const root = report.root;
+  return {
+    ...report,
+    sandboxMode: "docker",
+    shell: {
+      requested: "off",
+      mechanism: "none",
+      writeConfinement: "enforced",
+      writableRoots: [root],
+      readConfinement: "unenforced",
+      policyEnforcement: "kernel-and-text-guard",
+      warnings: [
+        "Shell commands run in a Docker container with a read-only root filesystem, no network, dropped capabilities and only the workspace bind-mounted.",
+        "Shell reads are confined to the container image and mounted workspace; file tools remain host-rooted."
+      ]
+    },
+    network: {
+      requested: "none",
+      mechanism: "none",
+      enforcement: "enforced",
+      summary: "network: none, enforced by Docker (every connection refused)"
+    },
+    summary: `file tools: confined to ${root} · shell commands: Docker container, network none · workspace mounted at /workspace`
+  };
+}
+
 export function chatSandboxReceipt(
   workspaceRoot: string,
   extraReadDirs: readonly string[] = [],
@@ -323,9 +358,11 @@ export function chatSandboxReceipt(
   const root = path.resolve(workspaceRoot);
   const readRoots = [root, ...extraReadDirs.map((entry) => path.resolve(root, entry))];
   const sandbox = new ChatReceiptSandbox(chatSandboxPolicy(root, policyOptions), readRoots);
+  const localReport = sandbox.describeConfinement();
   // Built, never run: no temp directory, proxy or child process exists to dispose of.
   return {
-    enforcement: sandbox.describeConfinement(),
+    backend: policyOptions.mode ?? "local",
+    enforcement: policyOptions.mode === "docker" ? chatDockerConfinementReport(localReport) : localReport,
     tempDirectory: sandbox.describeTempDirectory(),
     networkNone: chatNetworkNoneHost(networkHost)
   };
@@ -383,11 +420,13 @@ export { chatSandboxStartLine, chatSessionSandboxStartLine } from "./sandbox-sta
  */
 export function chatOwnShell(
   workspaceRoot: string,
-  runtime: { readonly tools: readonly { readonly name: string }[]; readonly hardIsolationProven: boolean },
+  runtime: { readonly tools: readonly { readonly name: string }[]; readonly hardIsolationProven: boolean; readonly shellBackend?: "local" | "docker" },
   io: Pick<ChatCommandIo, "sandboxShellMountNamespace"> = {}
 ): ChatOwnShell {
+  const shellBackend = runtime.shellBackend ?? (chatOwnShellOnHost(runtime) ? "local" : "docker");
   return {
-    onHost: chatOwnShellOnHost(runtime),
+    onHost: shellBackend === "local" && chatOwnShellOnHost(runtime),
+    ...(shellBackend === "docker" ? { backend: "docker" as const } : {}),
     mountNamespace: () => {
       if (io.sandboxShellMountNamespace !== undefined) return io.sandboxShellMountNamespace();
       const root = path.resolve(workspaceRoot);

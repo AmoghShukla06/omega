@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { LocalSandbox, SANDBOX_DEFAULT_HOME_SECRET_PATHS } from "@omega/core";
-import { CHAT_HOME_SECRET_DIRS, chatSandboxPolicy, ignoredChatKernelReadablePaths, isIsolatedLinuxContainer } from "./sandbox-policy.js";
+import { CHAT_HOME_SECRET_DIRS, chatSandboxPolicy, chatSandboxReceipt, ignoredChatKernelReadablePaths, isIsolatedLinuxContainer } from "./sandbox-policy.js";
 
 const roots: string[] = [];
 
@@ -280,5 +280,17 @@ describe("ReadRootSandbox containerFullAccess read-only scratch access", () => {
       rmSync(escapedLink, { force: true });
       rmSync(base, { recursive: true, force: true });
     }
+  });
+});
+
+describe("chat Docker backend receipt", () => {
+  it("reports Docker shell isolation separately from host-rooted file tools", () => {
+    const receipt = chatSandboxReceipt("/workspace", [], { mode: "docker", image: "omega-sandbox:test" });
+    expect(receipt.backend).toBe("docker");
+    expect(receipt.enforcement.sandboxMode).toBe("docker");
+    expect(receipt.enforcement.shell.writeConfinement).toBe("enforced");
+    expect(receipt.enforcement.network).toMatchObject({ requested: "none", enforcement: "enforced" });
+    expect(receipt.enforcement.fileTools.writableRoots).toEqual(["/workspace"]);
+    expect(receipt.enforcement.summary).toContain("Docker container");
   });
 });

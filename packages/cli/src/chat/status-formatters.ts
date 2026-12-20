@@ -3,7 +3,7 @@ import { ownField } from "../own-fields.js";
 import type { BackgroundExecutionReceipt } from "./background-execution-receipt.js";
 import { outcomeLine, type TurnOutcomes } from "./turn-outcomes.js";
 import { chatStyle, sectionRule, type ChatStyle } from "./theme.js"; import { countTranscriptTurns, type TranscriptTurnCount } from "./transcript-turns.js";
-import { chatSandboxReceipt } from "./sandbox-policy.js";
+import { chatSandboxReceipt, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
 import { parseWebFetchAllowedDomains } from "./web-fetch-egress-gate.js";
 import { formatChatModelLabel, requestedModelName, type ChatRequestedModel } from "./session-model-label.js";
 import { formatSocietyLaneTreeLine, type SocietyLaneTreeSummary } from "./society-lane-tree.js";
@@ -2306,6 +2306,7 @@ export interface ChatPermissionsStatusInput {
   readonly preactionDeny: boolean;
   readonly deniedCommands: readonly string[];
   readonly forbiddenPaths: readonly string[];
+  readonly sandboxPolicyOptions?: ChatSandboxPolicyOptions;
   readonly tools: readonly ToolDefinition[];
   readonly mcpToolNames: ReadonlySet<string>;
   readonly operator: ChatOperatorSnapshot;
@@ -2384,10 +2385,13 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
   const gates = permissionGatesForMode(mode);
   // `writableRoot` is the FILE-TOOL claim. A spawned shell honours a different, weaker boundary, so
   // the enforcement report ships alongside it rather than letting one root imply both.
-  const { enforcement: confinement, tempDirectory, networkNone } = chatSandboxReceipt(
+  const { backend, enforcement: confinement, tempDirectory, networkNone } = chatSandboxReceipt(
     input.workspaceRoot,
     input.operator.extraReadDirs,
-    input.networkHost !== undefined ? { networkHost: input.networkHost } : {}
+    {
+      ...(input.sandboxPolicyOptions ?? {}),
+      ...(input.networkHost !== undefined ? { networkHost: input.networkHost } : {})
+    }
   );
   // without the mount namespace the approval gate holds back even a low-risk command, so say so.
   const shellGate = (mode === "default" || mode === "auto-edit") && confinementReportUnconfined(confinement) ? UNCONFINED_SHELL_GATE : gates.shell;
@@ -2432,6 +2436,7 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
     workspace: input.workspaceRoot,
     sandbox: {
       enabled: true,
+      backend,
       writableRoot: input.workspaceRoot,
       claimScope: "file-tools",
       enforcement: confinement,
@@ -2481,8 +2486,11 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
     "  permissions:",
     `    ${permissionModeHeadline(mode)}`,
     ...(shellGate === UNCONFINED_SHELL_GATE ? [`    Shell commands: ${UNCONFINED_SHELL_GATE}`] : []),
+    `    Backend: ${backend} (chat shell commands)`,
     `    Workspace: ${input.workspaceRoot} — file-tool writes stay inside it (${input.forbiddenPaths.length} protected path(s), ${input.deniedCommands.length} blocked command(s))`,
-    `    Shell: ${confinement.shell.writeConfinement === "enforced" && confinement.shell.kernelRules !== undefined
+    `    Shell: ${backend === "docker"
+      ? "Docker container · network none · read-only root filesystem · capabilities dropped; host file tools/MCP/browser remain separate"
+      : confinement.shell.writeConfinement === "enforced" && confinement.shell.kernelRules !== undefined
       ? `writes confined by ${confinement.shell.mechanism}; kernel-enforced (${describeKernelRules(confinement.shell.kernelRules, input.workspaceRoot)}); other reads NOT confined`
       : confinement.shell.writeConfinement === "enforced"
         ? `writes confined by ${confinement.shell.mechanism}; other reads NOT confined`
