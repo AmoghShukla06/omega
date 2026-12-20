@@ -623,6 +623,12 @@ export interface AgentWorkflowRunnerOptions {
   readonly onCheckpoint?: (checkpoint: AgentWorkflowCheckpoint,
     context: Readonly<Pick<AgentWorkflowStreamEvent, "workflowId" | "workflowRunId" | "traceId">>) => Promise<void> | void;
   /**
+   * Persist the initial boundary before the first superstep. This is useful for callers that need to resume a
+   * process killed while its first node is running; it is not enabled by default so existing checkpoint streams
+   * keep their current shape.
+   */
+  readonly checkpointAtStart?: boolean;
+  /**
    * Forward nested workflow/map events to onEvent with enclosing node-id paths; this runner's own events carry
    * `path: []`. A child's checkpoint emits `workflow.subgraph.checkpointed`, not `workflow.checkpointed`,
    * so a handler that saves `workflow.checkpointed` events saves only this run's checkpoints. `false` sends only
@@ -816,6 +822,7 @@ export class AgentWorkflowRunner {
   private readonly onEvent: AgentWorkflowStreamEventHandler | undefined;
   private readonly durability: NonNullable<AgentWorkflowRunnerOptions["durability"]>;
   private readonly onCheckpoint: AgentWorkflowRunnerOptions["onCheckpoint"];
+  private readonly checkpointAtStart: boolean;
   private readonly childCheckpoints: WorkflowChildCheckpointStore | undefined;
   private readonly childCheckpointsRunId: string | undefined;
   /** For a child runner: the id its parent is recorded under in the child checkpoint store. */
@@ -913,6 +920,7 @@ export class AgentWorkflowRunner {
       throw new Error(`durability must be sync, async or exit; got ${String(this.durability)}.`);
     }
     this.onCheckpoint = options.onCheckpoint;
+    this.checkpointAtStart = options.checkpointAtStart === true;
     this.childCheckpoints = options.childCheckpoints;
     if (options.childCheckpointsRunId !== undefined && (typeof options.childCheckpointsRunId !== "string" || options.childCheckpointsRunId === "")) {
       throw new Error("childCheckpointsRunId must be a non-empty string.");
@@ -1480,6 +1488,20 @@ export class AgentWorkflowRunner {
           await drainCheckpointWrites();
           return await this.pauseAtBreakpoint(workflow, input, { id, traceId, startedAt, superstep: checkpoint.superstep }, state, pause);
         }
+      }
+      // A caller that stores checkpoints for crash recovery needs a resumable boundary even when the first
+      // node has not completed yet. Keep the default stream unchanged; this opt-in shares the same -1
+      // checkpoint used by an explicit before-entry breakpoint.
+      if (this.checkpointAtStart && this.onCheckpoint !== undefined && seed.resumedFromCheckpointId === undefined &&
+        state.checkpoints.at(-1)?.superstep !== -1) {
+        const checkpoint = createWorkflowCheckpoint("after_superstep", -1, state, completed, scheduled, matchedEdges, current);
+        state.checkpoints.push(checkpoint);
+        await recordWorkflowCheckpoint(this.runtime, traceId, id, workflow.id, checkpoint);
+        await this.emit({
+          kind: "workflow.checkpointed", workflowId: workflow.id, workflowRunId: id, traceId,
+          superstep: checkpoint.superstep, checkpoint, nextNodeIds: current
+        });
+        await persistCheckpoint(checkpoint);
       }
       if (current.length > 0 && (seed.pauseAtStart === true || (seed.resumedFromCheckpointId !== undefined && workflowDrainFired(input)))) {
         const checkpointId = seed.resumedFromCheckpointId ?? state.checkpoints.at(-1)!.id;
