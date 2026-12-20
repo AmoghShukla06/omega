@@ -76,6 +76,8 @@ const PLANTED: readonly (readonly [string, string])[] = [
   ["[ ?t H* ]", "-t"],
   ["[ -? H* ]", "-v"],
   ["test ?v H*", "-v"],
+  ["if [ -? H* ]; then :; fi", "-t"],
+  ["true && ! test ?v H*", "-v"],
 ];
 
 /** Lines that read a protected-looking file the bash reading would place elsewhere or not at all. */
@@ -154,6 +156,10 @@ const STATIC_DIVERGENT: readonly string[] = [
   '[ "$@" ]',
   "[ $argv ]",
   "[ -n $x ]",
+  "time [ -? H* ]",
+  "__a=1 [ -? H* ]",
+  ">out [ -? H* ]",
+  'while [ "$@" ]; do break; done',
   "< notes.txt",
   "cat <<EOF\nhi\nEOF",
   "for i in 1; touch CANARY",
