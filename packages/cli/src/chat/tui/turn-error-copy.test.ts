@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ModelRequestTooLargeError } from "@omega/core";
 import { formatTuiRenderCrash, formatTuiStartupException, formatTuiTurnError } from "./turn-error-copy.js";
 
 const SECRET = "sk-ant-turn-copy-secret-424242";
@@ -40,6 +41,29 @@ describe("formatTuiTurnError", () => {
     expect(text).toContain("that model isn't available");
     expect(text).toContain("/model");
     expect(text).toContain("claude-opus-9");
+  });
+
+  it("a context-length refusal offers compaction and recovery commands", () => {
+    const text = formatTuiTurnError(new ModelRequestTooLargeError({
+      providerId: "fixture",
+      reason: "context_length",
+      bytes: 1_000_000,
+      tokens: 200_000,
+      limitTokens: 180_000,
+      status: 400
+    }));
+    expect(text).toContain("the model context is full");
+    expect(text).toContain("/compact");
+    expect(text).toContain("/rewind");
+    expect(text).toContain("/new");
+    expect(text).toContain("[TUI-TURN-001]");
+  });
+
+  it("classifies a provider context-length refusal even without the typed error", () => {
+    const text = formatTuiTurnError(new Error("400 context_length_exceeded: prompt is too long"));
+    expect(text).toContain("the model context is full");
+    expect(text).toContain("/compact");
+    expect(text).not.toContain("Check the connection and configuration");
   });
 
   it("a network failure keeps the line-mode fix (check the connection)", () => {

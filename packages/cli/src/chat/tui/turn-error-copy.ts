@@ -11,7 +11,7 @@ import {
   isUnknownModelResolutionMessage,
   UNKNOWN_MODEL_FIX,
 } from "../backend-resolution.js";
-import { DECLINED_WRITE_REFUSAL_PREFIX } from "@omega/core";
+import { DECLINED_WRITE_REFUSAL_PREFIX, ModelRequestTooLargeError } from "@omega/core";
 import { APPROVAL_CHOSE_DENY_MARK, APPROVAL_NO_ANSWER_MARK, withoutScriptDeniedNextStep } from "../approval-decline-copy.js";
 import { decorateTurnError, isNetworkError } from "../auth-error-hint.js";
 import { PLAN_MODE_REFUSAL_PREFIX } from "../operator-state.js";
@@ -23,6 +23,7 @@ import { isGatewayInsufficientCreditsError } from "../gateway-billed-cost.js";
 
 export const UNKNOWN_MODEL_TURN_HEADLINE = "Message failed: that model isn't available.";
 export const SANDBOX_TURN_HEADLINE = "Message failed: the sandbox blocked this action.";
+export const CONTEXT_LENGTH_TURN_HEADLINE = "Message stopped: the model context is full.";
 
 // This template interpolates only the producer's digit-only repair count, never a provider detail.
 export const VERIFICATION_EXHAUSTED_HEADLINE_RE = Object.freeze(
@@ -63,6 +64,12 @@ export function isSandboxError(message: string): boolean {
   );
 }
 
+function isContextLengthError(error: unknown, message: string): boolean {
+  return error instanceof ModelRequestTooLargeError
+    ? error.reason === "context_length"
+    : /context_length_exceeded|maximum context length|prompt is too long|exceeds the context window|context window exceeded|model_context_window_exceeded/iu.test(message);
+}
+
 /**
  * Classified turn-failure copy: stable code, plain-words cause, one next step,
  * redacted details. Unclassified failures keep the line-mode decorator (auth,
@@ -88,6 +95,14 @@ export function formatTuiTurnError(error: unknown): string {
       verificationExhaustedHeadline(retries),
       "Changes the agent made before that are still in place — /diff shows them, /undo reverts the last edit.",
       `details: ${exhausted[2]?.trim() || "no flaw was stated"}`,
+      `[${TUI_TURN_CODE}]`
+    ].join("\n");
+  }
+  if (isContextLengthError(error, cause)) {
+    return [
+      CONTEXT_LENGTH_TURN_HEADLINE,
+      "Next: type /compact to fold older turns; if that cannot run, use /rewind or /new to continue with less context.",
+      `details: ${cause}`,
       `[${TUI_TURN_CODE}]`
     ].join("\n");
   }
