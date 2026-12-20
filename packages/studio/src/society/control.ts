@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import {
   approvalRefusalError,
   parseStudioSocietyControlRequest,
+  STUDIO_LOCAL_ACTOR,
   STUDIO_RECEIPT_HEADER,
   StudioProtocolError,
   type JsonObject,
@@ -36,9 +37,15 @@ function notSettled(status: string): StudioProtocolError {
   });
 }
 
+/**
+ * Under omega dev the one caller is `local`. Under serve the caller is the authenticated user and the proxy's actor;
+ * `local` there is only the fallback for a missing or malformed actor header, so it never names an approver.
+ */
 function checkApprover(context: StudioRouteContext, actor: string): void {
   const user = studioServerAuthUser(context);
-  const identities = [actor, ...approverIdentitiesOf(actor, user)];
+  const identities = context.state.identity?.mode !== "serve"
+    ? [actor]
+    : [...(actor === STUDIO_LOCAL_ACTOR ? [] : [actor]), ...approverIdentitiesOf(actor, user)];
   if (identities.some((identity) => context.state.societyApprovers.includes(identity))) return;
   throw approvalRefusalError("APPROVAL_NOT_ALLOWED", { operation: "controlSociety" });
 }

@@ -34,17 +34,18 @@ function context(
   route: typeof memberRoute | typeof swarmRoute,
   body: object,
   approvers = ["local"],
+  serve?: { readonly actor?: string },
 ): {
   context: StudioRouteContext;
   response: { status?: number; value?: unknown; headers?: Record<string, string> };
   pending: Promise<void>;
 } {
   const req = new PassThrough() as unknown as IncomingMessage;
-  req.headers = {};
-  req.rawHeaders = [];
+  req.headers = serve?.actor === undefined ? {} : { "x-omega-actor": serve.actor };
+  req.rawHeaders = serve?.actor === undefined ? [] : ["x-omega-actor", serve.actor];
   const response: { status?: number; value?: unknown; headers?: Record<string, string> } = {};
   const state = {
-    identity: { mode: "dev" },
+    identity: { mode: serve === undefined ? "dev" : "serve" },
     societyApprovers: approvers,
     maxBodyBytes: 10_000,
     controls: { receipts },
@@ -119,6 +120,16 @@ describe("society control routes", () => {
     await expect(made.pending).rejects.toMatchObject({ status: 403 });
     expect(made.response.status).toBeUndefined();
     expect((await receipts.list()).receipts).toHaveLength(0);
+  });
+
+  it("never takes serve's unauthenticated local fallback as an approver", async () => {
+    // Under serve a request without a usable actor header is `local`; a list naming `local` must not admit it.
+    const made = context(memberRoute, { action: "stop" }, ["local"], {});
+    await expect(made.pending).rejects.toMatchObject({ status: 403 });
+    expect((await receipts.list()).receipts).toHaveLength(0);
+    const named = context(memberRoute, { action: "stop" }, ["alice"], { actor: "user:alice" });
+    await named.pending;
+    expect(named.response.status).toBe(200);
   });
 
   it("returns 409 for a settled society", async () => {
