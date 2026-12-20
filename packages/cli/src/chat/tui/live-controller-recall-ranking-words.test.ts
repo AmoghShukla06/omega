@@ -97,10 +97,10 @@ describe("the recall chip names its ranking in user terms", () => {
 
   it("names the question shape instead of the strategy", async () => {
     expect(await chipFor({ strategy: "focused", selection: "auto", why: "no shape cue", matched: [] }))
-      .toEqual(["\u{1F4AD} recalled 1 thing I remember about you · ranked as a single-answer question"]);
+      .toEqual(["◇ recalled 1 thing I remember about you · ranked as a single-answer question"]);
   }, 30_000);
 
   it("keeps the chip without a suffix when the store reported no ranking", async () => {
-    expect(await chipFor(undefined)).toEqual(["\u{1F4AD} recalled 1 thing I remember about you"]);
+    expect(await chipFor(undefined)).toEqual(["◇ recalled 1 thing I remember about you"]);
   }, 30_000);
 });
