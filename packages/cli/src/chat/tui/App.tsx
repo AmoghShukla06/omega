@@ -90,6 +90,7 @@ import { McpSecretOverlay } from "./components/McpSecretOverlay.js";
 import { Configurator, type ConfiguratorOption } from "./components/Configurator.js";
 import { ElicitationForm } from "./components/ElicitationForm.js";
 import { tuiElicitationOf, acceptElicitation, declineElicitation, cancelElicitation, type ElicitationRequest, type ElicitationResult } from "../elicitation.js";
+import { askUserFormFromQuestion, tuiAskUserOf } from "../ask-user.js";
 import { formatBrowserAutonomyChange, formatBrowserAutonomyStatus } from "./browser-command-intent.js";
 import { clearViewOnlyReceipt } from "../transcript-deletion-copy.js";
 import { slashQuestionHint, tuiSlashQuestionOf, type SlashQuestion } from "../slash-question-channel.js";
@@ -1185,6 +1186,22 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // first, whose server call (and the turn behind it) then waited forever for an answer nobody could give.
   const [elicitations, setElicitations] = useState<readonly ElicitationRequest[]>([]);
   const elicitation = elicitations[0];
+  const [askUsers, setAskUsers] = useState<readonly ElicitationRequest[]>([]);
+  const askUser = askUsers[0];
+  const remoteQuestion = state.questions[0];
+  const remoteQuestionForm = remoteQuestion === undefined ? undefined : askUserFormFromQuestion(remoteQuestion);
+  const finishAskUser = (id: string, result: ElicitationResult): void => {
+    tuiAskUserOf(controller)?.resolveAskUser(id, result);
+    const open = tuiAskUserOf(controller);
+    const pending = open === undefined ? undefined : new Set(open.pendingAskUsers().map((request) => request.id));
+    setAskUsers((queue) => queue.filter((request) => request.id !== id && (pending === undefined || pending.has(request.id))));
+  };
+  const finishRemoteQuestion = (id: string, result: ElicitationResult): void => {
+    void Promise.resolve(controller.resolveQuestion?.(id, result)).catch((error: unknown) => {
+      dispatch({ type: "system", text: safeTuiError("TUI-QUESTION-001", "Answering the remote question", error) });
+    });
+    dispatch({ type: "questionResolved", id });
+  };
   const finishElicitation = (id: string, result: ElicitationResult): void => {
     const surface = tuiElicitationOf(controller);
     surface?.resolveElicitation(id, result);
@@ -1681,6 +1698,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "status", status });
       },
       onApproval: (request) => { liveActivity.handle.touch(); flushStream(); dispatch({ type: "approval", request }); },
+      onQuestion: (request) => { liveActivity.handle.touch(); flushStream(); dispatch({ type: "question", request }); },
+      onQuestionResolved: (id) => { liveActivity.handle.touch(); flushStream(); dispatch({ type: "questionResolved", id }); },
       onApprovalResolved: (id) => {
         liveActivity.handle.touch();
         flushStream();
@@ -1744,6 +1763,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // controller resolves the blocked server call + writes the queue decision + receipt.
     const elic = tuiElicitationOf(controller);
     elic?.onElicitation((request) => setElicitations((queue) => queue.some((open) => open.id === request.id) ? queue : [...queue, request]));
+    const ask = tuiAskUserOf(controller);
+    ask?.onAskUser((request) => setAskUsers((queue) => queue.some((open) => open.id === request.id) ? queue : [...queue, request]));
     // OMEGA-QA-011 — an interactive slash command (today `/setup wizard`) asks for one line at a
     // time through the question channel. Each open question carries everything the command wrote
     // since the last one — its prompt — so it renders here and the composer answers it.
@@ -1762,6 +1783,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     return () => {
       unmounted = true;
       elic?.onElicitation(undefined);
+      ask?.onAskUser(undefined);
       questions?.onChange(undefined);
       streamBatcher.dispose();
       cancelBridgedCommands(false);
@@ -2062,7 +2084,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
 
-  const overlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || apiKeyOverlayOpen || mcpSecretEnvVar !== undefined || activeApproval !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
+  const overlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || apiKeyOverlayOpen || mcpSecretEnvVar !== undefined || activeApproval !== undefined || askUser !== undefined || remoteQuestionForm !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
   // The escape hatch under every handler (terminal-input-guard.ts): escape sequences that crash Ink's
   // key parser are dropped (a colored paste used to kill the process), a key handler that throws
   // costs one key instead of the session, and a second Ctrl-C inside the window exits from ANY
@@ -2156,7 +2178,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // (↓↓⏎ in a picker would otherwise walk the card to a grant), so the card opens behind an arrival
   // barrier that spends the first non-text key on handing the keys over.
   const approvalOverOtherOverlay = approvalShown && (state.showCommandPalette || state.showModelPicker || sessionPickerOpen
-    || processPanelOpen || configurator !== undefined || authOverlayOpen || termsCard !== undefined || elicitation !== undefined || pagerOpen
+    || processPanelOpen || configurator !== undefined || authOverlayOpen || termsCard !== undefined || askUser !== undefined || remoteQuestionForm !== undefined || elicitation !== undefined || pagerOpen
     || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined));
   // Only the FIRST card of a takeover is behind the barrier. The overlay underneath stays open (so it
   // comes back after the cards), and without this every card queued behind the first also opened
@@ -5668,6 +5690,32 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             }
             dispatch({ type: "system", text: `✓ stored a secret for ${name}. It loads into the MCP server on the next start.` });
           }}
+        />
+      ) : askUser !== undefined ? (
+        // The built-in ask_user tool uses the same tested form grammar, but its answer is returned
+        // directly to the blocked model turn and is not written to the permission queue.
+        <ElicitationForm
+          key={askUser.id}
+          theme={theme}
+          request={askUser}
+          columns={cols}
+          waitingCount={askUsers.length - 1}
+          onSubmit={(content) => finishAskUser(askUser.id, acceptElicitation(content))}
+          onDecline={() => finishAskUser(askUser.id, declineElicitation())}
+          onCancel={() => finishAskUser(askUser.id, cancelElicitation())}
+          onStrayInput={(text) => setInput((draft) => draft + text)}
+        />
+      ) : remoteQuestionForm !== undefined ? (
+        <ElicitationForm
+          key={remoteQuestionForm.id}
+          theme={theme}
+          request={remoteQuestionForm}
+          columns={cols}
+          waitingCount={Math.max(0, state.questions.length - 1)}
+          onSubmit={(content) => finishRemoteQuestion(remoteQuestionForm.id, acceptElicitation(content))}
+          onDecline={() => finishRemoteQuestion(remoteQuestionForm.id, declineElicitation())}
+          onCancel={() => finishRemoteQuestion(remoteQuestionForm.id, cancelElicitation())}
+          onStrayInput={(text) => setInput((current) => current + text)}
         />
       ) : elicitation !== undefined ? (
         // W3-02 — MCP elicitation form. Mounted after the approval overlay (same grammar). Submit

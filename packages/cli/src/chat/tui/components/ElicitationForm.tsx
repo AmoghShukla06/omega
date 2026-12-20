@@ -173,6 +173,7 @@ function displayValue(field: ElicitationField, value: string | boolean): string 
 /** The MCP elicitation form. Thin shell: all keystroke/validation logic is the pure exports above. */
 export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel, onStrayInput, waitingCount = 0, columns = 80 }: ElicitationFormProps) {
   const { fields, serverName, message } = request;
+  const askUser = request.source === "ask_user";
   const [values, setValues] = useState<Record<string, string | boolean>>(() => initialElicitationValues(fields));
   const [active, setActive] = useState(0);
   const [errors, setErrors] = useState<readonly ElicitationValidationError[]>([]);
@@ -238,8 +239,10 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
   return (
     <Box borderStyle="double" borderColor={theme.warn} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
       <Text>
-        <Text bold color={theme.warn}>{`⚠ MCP server "${serverName}" needs your input`}</Text>
-        <Text color={theme.dim}>{" · queued · answerable via omega permissions"}</Text>
+        <Text bold color={askUser ? theme.accent : theme.warn}>
+          {askUser ? "? Omega needs your answer" : `⚠ MCP server "${serverName}" needs your input`}
+        </Text>
+        {!askUser ? <Text color={theme.dim}>{" · queued · answerable via omega permissions"}</Text> : null}
       </Text>
       {waitingCount > 0 ? <Text color={theme.dim}>{`${waitingCount} more waiting after this one`}</Text> : null}
       {!armed ? (
@@ -289,7 +292,11 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
 
       <Box marginTop={1} flexDirection="column">
         <Text color={theme.dim}>{"↑/↓ field · type to edit · ←/→ or space toggle · enter submit"}</Text>
-        <Text color={theme.dim}>{"esc/ctrl-c cancel · ctrl-d decline · this exchange is recorded in the permission queue"}</Text>
+        <Text color={theme.dim}>
+          {askUser
+            ? "esc/ctrl-c cancel · ctrl-d decline · the answer returns to this turn"
+            : "esc/ctrl-c cancel · ctrl-d decline · this exchange is recorded in the permission queue"}
+        </Text>
       </Box>
     </Box>
   );

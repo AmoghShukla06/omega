@@ -6,6 +6,7 @@
 import type {
   TuiApprovalRequest,
   TuiMessage,
+  TuiQuestionRequest,
   TuiModelOption,
   TuiStatus,
   TuiThinking,
@@ -28,6 +29,8 @@ export interface TuiAppState {
   readonly status: TuiStatus;
   /** Pending approvals in arrival order; resolution is always correlated by id. */
   readonly approvals: readonly TuiApprovalRequest[];
+  /** Pending user questions in arrival order; remote clients can render and correlate answers by id. */
+  readonly questions: readonly TuiQuestionRequest[];
   readonly modelOptions: readonly TuiModelOption[];
   readonly showModelPicker: boolean;
   readonly showCommandPalette: boolean;
@@ -52,6 +55,7 @@ export function initialTuiState(status: TuiStatus, onboarding = false): TuiAppSt
     toolRun: [],
     status,
     approvals: [],
+    questions: [],
     modelOptions: [],
     showModelPicker: false,
     showCommandPalette: false,
@@ -71,6 +75,8 @@ export type TuiEvent =
   | { readonly type: "status"; readonly status: Partial<TuiStatus> }
   | { readonly type: "approval"; readonly request: TuiApprovalRequest }
   | { readonly type: "approvalResolved"; readonly id: string }
+  | { readonly type: "question"; readonly request: TuiQuestionRequest }
+  | { readonly type: "questionResolved"; readonly id: string }
   | { readonly type: "modelOptions"; readonly options: readonly TuiModelOption[] }
   | { readonly type: "societyTree"; readonly tree: SocietyTree | undefined }
   | { readonly type: "showModelPicker"; readonly show: boolean }
@@ -221,6 +227,15 @@ export function applyTuiEvent(state: TuiAppState, event: TuiEvent): TuiAppState 
       if (index < 0) return state;
       return { ...state, approvals: state.approvals.filter((request) => request.id !== event.id) };
     }
+    case "question": {
+      const index = state.questions.findIndex((request) => request.id === event.request.id);
+      const questions = index < 0
+        ? [...state.questions, event.request]
+        : state.questions.map((request, requestIndex) => requestIndex === index ? event.request : request);
+      return { ...state, questions };
+    }
+    case "questionResolved":
+      return { ...state, questions: state.questions.filter((request) => request.id !== event.id) };
     case "modelOptions":
       return { ...state, modelOptions: event.options };
     case "societyTree":
@@ -240,7 +255,7 @@ export function applyTuiEvent(state: TuiAppState, event: TuiEvent): TuiAppState 
       return { ...state, toolRun: [], messages: [...flushed.messages, { id: nextId("s"), role: "system", text: event.text }] };
     }
     case "clear":
-      return { ...state, messages: [], toolRun: [], streaming: "", tools: [], thinking: undefined, societyTree: undefined };
+      return { ...state, messages: [], toolRun: [], streaming: "", tools: [], thinking: undefined, societyTree: undefined, questions: [] };
     case "exit":
       return { ...state, exited: true };
     default:

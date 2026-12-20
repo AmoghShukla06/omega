@@ -326,6 +326,21 @@ export interface TuiBrowserLoginTakeover {
 /** Why a deny was sent when the person did not choose it (see `TuiController.resolveApproval`). */
 export type TuiApprovalDenyCause = "interrupted" | "timed_out";
 
+export interface TuiQuestionOption {
+  readonly label: string;
+  readonly value?: string;
+  readonly description?: string;
+}
+
+/** A server-authoritative question that a remote TUI can render and answer. */
+export interface TuiQuestionRequest {
+  readonly id: string;
+  readonly question: string;
+  readonly options: readonly TuiQuestionOption[];
+  readonly multiSelect: boolean;
+  readonly allowFreeText: boolean;
+}
+
 export interface TuiApprovalRequest extends K1DisplayCarrier {
   /** Display-only provenance, retained before previews remove or clip external text. */
   readonly hasHiddenControlCharacters?: boolean;
@@ -480,6 +495,8 @@ export interface ChatTuiController {
    * not "the operator declined". Absent ⇒ the person chose deny.
    */
   resolveApproval(id: string, decision: TuiApprovalDecision, cause?: TuiApprovalDenyCause): void | Promise<void>;
+  /** Answer a question emitted by a remote workspace run. */
+  resolveQuestion?(id: string, result: import("../elicitation.js").ElicitationResult): void | Promise<void>;
   /**
    * Dispatch a backend slash command against the controller's LIVE persistent session (the real
    * slash registry), rendering its output to the transcript. When present, the App routes backend
@@ -713,6 +730,10 @@ export interface TuiEventHandlers {
   onApprovalResolved?(id: string): void;
   /** Replace the visible transcript after another client rewrites the shared conversation. */
   onTranscriptReload?(messages: readonly TuiMessage[]): void;
+  /** Remote-controller hook for a question request emitted by a managed workspace. */
+  onQuestion?(request: TuiQuestionRequest): void;
+  /** Remote-controller hook for a matching question resolved by another client or server acknowledgement. */
+  onQuestionResolved?(id: string): void;
   onModelOptions(options: readonly TuiModelOption[]): void;
   /** Society live tree update (Phase F) — fired per event during a society turn; undefined when no tree. */
   onSocietyTree?(tree: SocietyTree | undefined): void;

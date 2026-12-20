@@ -1,5 +1,5 @@
 import type { TuiEvent } from "./state.js";
-import type { TuiMessage, TuiTool, TuiToolState } from "./types.js";
+import type { TuiMessage, TuiQuestionRequest, TuiTool, TuiToolState } from "./types.js";
 
 export const WORKSPACE_TUI_LIVE_DELTA_SEQ_BASE = 1_000_000_000_000;
 
@@ -26,6 +26,20 @@ export interface WorkspaceTuiApprovalRequest {
   readonly risk: "low" | "medium" | "high";
   readonly requestedAt?: string;
   readonly proposedAction?: { readonly kind: string; readonly summary: string };
+}
+
+export interface WorkspaceTuiQuestionOption {
+  readonly label: string;
+  readonly value?: string;
+  readonly description?: string;
+}
+
+export interface WorkspaceTuiQuestionRequest {
+  readonly id: string;
+  readonly question: string;
+  readonly options: readonly WorkspaceTuiQuestionOption[];
+  readonly multiSelect: boolean;
+  readonly allowFreeText: boolean;
 }
 
 export interface WorkspaceTuiReceipt {
@@ -72,6 +86,8 @@ export type WorkspaceTuiEvent =
   | (WorkspaceTuiEventBase & { readonly type: "cost"; readonly costUsd: number; readonly tokens: number })
   | (WorkspaceTuiEventBase & { readonly type: "approval_request"; readonly approval: WorkspaceTuiApprovalRequest })
   | (WorkspaceTuiEventBase & { readonly type: "approval_resolved"; readonly approvalId: string; readonly decision: "approve" | "deny" })
+  | (WorkspaceTuiEventBase & { readonly type: "question_request"; readonly question: WorkspaceTuiQuestionRequest })
+  | (WorkspaceTuiEventBase & { readonly type: "question_resolved"; readonly questionId: string })
   | (WorkspaceTuiEventBase & { readonly type: "status"; readonly status: WorkspaceTuiConversationStatus })
   | (WorkspaceTuiEventBase & { readonly type: "error"; readonly message: string })
   | (WorkspaceTuiEventBase & { readonly type: "done" });
@@ -164,6 +180,10 @@ class DefaultWorkspaceTuiEventAdapter implements WorkspaceTuiEventAdapter {
         }];
       case "approval_resolved":
         return [{ type: "approvalResolved", id: event.approvalId }];
+      case "question_request":
+        return [{ type: "question", request: event.question }];
+      case "question_resolved":
+        return [{ type: "questionResolved", id: event.questionId }];
       case "status":
         if (isTerminalStatus(event.status)) {
           this.#terminalStatus = event.status;

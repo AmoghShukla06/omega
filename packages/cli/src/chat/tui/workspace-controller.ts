@@ -9,8 +9,10 @@ import type {
   TuiApprovalDecision,
   TuiEventHandlers,
   TuiMessage,
+  TuiQuestionRequest,
   TuiStatus
 } from "./types.js";
+import type { ElicitationResult } from "../elicitation.js";
 import { remoteUnsupportedSlashNotice } from "./slash.js";
 import {
   createWorkspaceTuiEventAdapter,
@@ -151,6 +153,12 @@ export function emitWorkspaceTuiEventToHandlers(event: TuiEvent, handlers: TuiEv
     case "approvalResolved":
       handlers.onApprovalResolved?.(safeEvent.id);
       return;
+    case "question":
+      handlers.onQuestion?.(safeEvent.request);
+      return;
+    case "questionResolved":
+      handlers.onQuestionResolved?.(safeEvent.id);
+      return;
     case "modelOptions":
       handlers.onModelOptions(safeEvent.options);
       return;
@@ -229,6 +237,11 @@ function sanitizeWorkspaceTuiEvent(event: TuiEvent): TuiEvent {
         }
       };
     }
+    case "question":
+      return {
+        ...event,
+        request: sanitizeWorkspaceQuestion(event.request),
+      };
     case "modelOptions":
       return {
         ...event,
@@ -243,6 +256,7 @@ function sanitizeWorkspaceTuiEvent(event: TuiEvent): TuiEvent {
       return { ...event, messages: event.messages.map(sanitizeWorkspaceMessage) };
     case "streamEnd":
     case "approvalResolved":
+    case "questionResolved":
     case "societyTree":
     case "showModelPicker":
     case "showCommandPalette":
@@ -251,6 +265,20 @@ function sanitizeWorkspaceTuiEvent(event: TuiEvent): TuiEvent {
     case "exit":
       return event;
   }
+}
+
+function sanitizeWorkspaceQuestion(question: TuiQuestionRequest): TuiQuestionRequest {
+  return {
+    ...question,
+    id: terminalSafeSingleLine(question.id),
+    question: sanitizeDaemonTerminalText(question.question),
+    options: question.options.map((option) => ({
+      ...option,
+      label: terminalSafeSingleLine(option.label),
+      ...(option.value !== undefined ? { value: terminalSafeSingleLine(option.value) } : {}),
+      ...(option.description !== undefined ? { description: sanitizeDaemonTerminalText(option.description) } : {}),
+    })),
+  };
 }
 
 function sanitizeWorkspaceMessage(message: TuiMessage): TuiMessage {
@@ -424,6 +452,15 @@ class WorkspaceBackedTuiController implements ChatTuiController {
     }
     this.#handlers?.onApprovalResolved?.(id);
     this.#handlers?.onStatus({ statusLabel: serverDecision === "approve" ? "running" : "canceled" });
+  }
+
+  async resolveQuestion(id: string, result: ElicitationResult): Promise<void> {
+    await this.#postJson(`/workspace/questions/${segment(id)}/answer`, {
+      action: result.action,
+      ...(result.content !== undefined ? { content: result.content as JsonObject } : {}),
+    });
+    this.#handlers?.onQuestionResolved?.(id);
+    this.#handlers?.onStatus({ statusLabel: result.action === "accept" ? "running" : "canceled" });
   }
 
   async listSessions(): Promise<readonly ChatSessionSummary[]> {
