@@ -904,7 +904,7 @@ async function discoverBenchmarkPlatformTools(
     ...(fetchImpl === undefined ? {} : { fetchImpl }),
     enableBrowser: false
   });
-  if (config.browserOrigins.length === 0) return platform;
+  if (isOmegaOffline(env) || config.browserOrigins.length === 0) return platform;
 
   try {
     const mod = await import("@omega/browser-tools-provider");
