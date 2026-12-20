@@ -82,7 +82,7 @@ import { TodoPanel } from "./components/TodoPanel.js";
 import { annotateTodoChanges, formatTodoArchiveLine, loadResumedTodoModel, readLiveTaskTreeTodo, retireLiveTaskTreeTodo, todoModelFromSocietyTree, type TodoModel } from "./todo-feed.js";
 import { AUTH_MENU_REUSABLE_LOGINS, AuthOverlay, SubscriptionTermsCard, authMenuOffers, oauthMethodToVendor, type AuthMethod } from "./components/AuthOverlay.js";
 import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "../managed-settings.js";
-import { CONNECT_OAUTH_PROVIDERS } from "../../connect/providers.js";
+import { CONNECT_OAUTH_PROVIDERS, configuredOAuthProviderLabel } from "../../connect/providers.js";
 import { TERMS_DECLINED_LINE, type SubscriptionTermsRequest } from "./oauth-login-relay.js";
 import { createStreamEventBatcher, isLabelOnlyStatusPatch } from "./stream-event-batcher.js";
 import { ApiKeyOverlay } from "./components/ApiKeyOverlay.js";
@@ -5364,9 +5364,44 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 type: "system",
                 text: "Future AGI AI Gateway: run `omega login --device` or `omega login --api-key <key> --gateway-url <url>` in a terminal (or set AGENTCC_API_KEY) to route 39 frontier models with one key."
               });
+            } else if (method === "oauth-azure") {
+              if (controller.loginAzureCli === undefined) {
+                reopenAfterFailure("Azure CLI sign-in is only available in live local chat. Run `az login`, then `omega auth login --azure --reuse`.");
+                return;
+              }
+              const notice = "Azure CLI signs in with your Microsoft Entra ID session and sends a bearer token to your Azure OpenAI or AI Services resource. Usage follows your Azure subscription, resource configuration, and Microsoft terms.";
+              setTermsCard({
+                request: { vendor: "azure", notice },
+                answer: (accepted) => {
+                  if (!accepted) {
+                    dispatch({ type: "system", text: "Azure sign-in terms not acknowledged; nothing changed." });
+                    return;
+                  }
+                  dispatch({ type: "system", text: "reading your Azure CLI Entra ID session (`az account get-access-token`)..." });
+                  void controller.loginAzureCli!().then(async (r) => {
+                    const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding);
+                    if (completed?.ok) {
+                      dispatch({ type: "onboarding", show: false });
+                      dispatch({ type: "system", text: "✓ setup complete — connected to Azure OpenAI / AI Services." });
+                      return;
+                    }
+                    if (completed !== undefined && !completed.ok) {
+                      dispatch({ type: "system", text: signInFailureText(completed.reason, safeTuiError("TUI-PROVIDER-002", "Provider setup")) });
+                      return;
+                    }
+                    if (r.ok) {
+                      await recoverOrSwitchAfterAuth(r.vendor, "✓ connected to Azure OpenAI / AI Services. Starting session...", "✓ connected to Azure OpenAI / AI Services. Switching to it...");
+                      return;
+                    }
+                    reopenAfterFailure(signInFailureText(r.reason, "Azure CLI sign-in did not complete."));
+                  }).catch(() => {
+                    reopenAfterFailure(safeTuiError("TUI-AUTH-001", "Reading the Azure CLI sign-in"));
+                  });
+                }
+              });
             } else if (oauthMethodToVendor(method) !== undefined) {
               const vendor = oauthMethodToVendor(method)!;
-              const name = CONNECT_OAUTH_PROVIDERS[vendor]?.label ?? vendor;
+              const name = CONNECT_OAUTH_PROVIDERS[vendor]?.label ?? configuredOAuthProviderLabel(vendor) ?? vendor;
               // The vendor's own subscription/OAuth terms are acknowledged on a card first, and
               // "opening your browser" / device instructions appear only after acceptance. While the
               // browser or device step waits, one status line says so (with its elapsed time), and Esc or

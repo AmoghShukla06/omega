@@ -34,7 +34,7 @@ export function nonSecretMeta(
   meta: Record<string, string> | undefined
 ): Readonly<Record<string, string>> | undefined {
   if (meta === undefined) return undefined;
-  const allowed = ["subscriptionType", "scopes", "codexLastRefresh", "plan", "organization", "opencodeOrgId", "oauthFlow", "enterpriseHost"];
+  const allowed = ["subscriptionType", "scopes", "codexLastRefresh", "plan", "organization", "opencodeOrgId", "oauthFlow", "enterpriseHost", "gitlabInstanceUrl"];
   const out: Record<string, string> = {};
   for (const key of allowed) {
     const value = meta[key];

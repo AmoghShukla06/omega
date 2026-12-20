@@ -424,15 +424,13 @@ jobs:
       - name: Check the expected output shown in the docs
         run: pnpm docs:outputs
 
-  # Subagents on Windows: the core subagent runner and the `omega subagent` command, on a Windows runner.
+  # Subagents on Windows: the core subagent runner, the `omega subagent` command, and a setup-plus-shell smoke.
   # It runs on every pull request and keeps each suite's JSON result as the subagents-windows-results artifact.
-  # It reports without gating merges (continue-on-error) until it has passed there; then drop that line.
   subagents-windows:
     runs-on: windows-latest
     permissions:
       contents: read
     timeout-minutes: 60
-    continue-on-error: true
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -451,11 +449,32 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      - name: Build the CLI's workspace dependencies
+      - name: Build the CLI and its workspace dependencies
         env:
           # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
           NODE_OPTIONS: --max-old-space-size=6144
-        run: pnpm --filter "@omega/cli^..." build
+        run: pnpm --filter "@omega/cli..." build
+
+      - name: Run the Windows setup and one-shell smoke
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $omegaHome = Join-Path $env:RUNNER_TEMP "omega-windows-home"
+          $workspace = Join-Path $env:RUNNER_TEMP "omega-windows-workspace"
+          New-Item -ItemType Directory -Force -Path $omegaHome, $workspace | Out-Null
+          $env:OMEGA_HOME = $omegaHome
+          $omega = Join-Path $env:GITHUB_WORKSPACE "packages/cli/bin/omega.mjs"
+          Push-Location $workspace
+          try {
+            node $omega setup --answers '{"backend":"echo","model":"echo"}' --apply --check --yes
+            if ($LASTEXITCODE -ne 0) { throw "omega setup exited with $LASTEXITCODE" }
+            $chat = @("!echo OMEGA_WINDOWS_SETUP_SHELL_OK", "/exit") | node $omega chat --no-tui --trust-directory trusted --backend echo --model echo
+            if ($LASTEXITCODE -ne 0) { throw "omega chat exited with $LASTEXITCODE" }
+            $chat | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP "omega-windows-shell-smoke.txt")
+            if (-not (($chat -join "`n") -match "OMEGA_WINDOWS_SETUP_SHELL_OK")) { throw "the shell smoke did not print its marker" }
+          } finally {
+            Pop-Location
+          }
 
       - name: Run the core subagent tests
         run: pnpm --filter @omega/core exec vitest run src/subagents.test.ts --reporter=default --reporter=json "--outputFile.json=${{ runner.temp }}/subagents-windows-core.json"
