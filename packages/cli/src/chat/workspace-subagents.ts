@@ -77,7 +77,7 @@ export function draftWorkspaceSubagent(workspaceRoot: string, description: strin
   } as const;
   const pathWithinWorkspace = path.join(WORKSPACE_AGENTS_DIR, `${id}.json`);
   return {
-    descriptor: { ...spec, source: "workspace", path: pathWithinWorkspace },
+    descriptor: { ...spec, scope: "read-only", source: "workspace", path: pathWithinWorkspace },
     spec,
     path: pathWithinWorkspace,
     file: path.join(workspaceRoot, pathWithinWorkspace),

@@ -188,6 +188,7 @@ describe("agent control slash command", () => {
       await h.run("/agent new algebra tutor");
 
       expect(requests).toHaveLength(1);
+      expect(requests[0]).toMatchObject({ detail: expect.stringContaining('"instructions": "algebra tutor"') });
       expect(h.state.activeAgent).toBe("algebra-tutor");
       expect(h.out.text()).toContain("agent: created algebra-tutor");
       expect(h.out.text()).toContain(".omega/agents/algebra-tutor.json");
