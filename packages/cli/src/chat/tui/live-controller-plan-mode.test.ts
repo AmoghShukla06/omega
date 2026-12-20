@@ -9,6 +9,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -20,6 +21,7 @@ import {
   type ModelStreamEvent,
 } from "@omega/core";
 import { createLiveTuiController } from "./live-controller.js";
+import { setManagedSettingsSystemPathForTests } from "../managed-settings.js";
 import type { ChatTuiController, TuiEventHandlers, TuiStatus, TuiTool } from "./types.js";
 
 const SKEPTIC_AGENT_IDS = new Set(["harness-skeptic", "omega-executed-spec-verifier", "chat-model-skeptic-verifier"]);
@@ -84,6 +86,7 @@ describe("plan mode — a writer with approval: never is refused", () => {
   let ws: string | undefined;
   let controller: ChatTuiController | undefined;
   afterEach(async () => {
+    setManagedSettingsSystemPathForTests(undefined);
     vi.unstubAllEnvs();
     if (controller !== undefined) {
       await (controller.shutdown?.() ?? Promise.resolve(controller.stop()));
@@ -131,4 +134,33 @@ describe("plan mode — a writer with approval: never is refused", () => {
     const { memory } = await runRememberTurn("default");
     expect(memory.factWrites).toBeGreaterThanOrEqual(1);
   }, 60_000);
+
+  it("keeps the TUI mode effective when managed policy changes", async () => {
+    ws = await mkdtemp(path.join(tmpdir(), "omega-managed-mode-"));
+    execFileSync("git", ["-C", ws, "init", "--quiet"], { stdio: "ignore" });
+    const policyPath = path.join(ws, "managed-settings.json");
+    writeFileSync(policyPath, JSON.stringify({ modes: { disableFullAccessMode: true } }));
+    setManagedSettingsSystemPathForTests(policyPath);
+    const status: Partial<TuiStatus>[] = [];
+    const live = createLiveTuiController({
+      io: { provider: new RememberOnceProvider(), memory: new CountingMemoryStore(), workspace: ws },
+      args: ["--model", "fixture", "--max-retries", "0", "--no-society-auto"],
+      workspaceRoot: ws,
+    });
+    controller = live;
+    await live.start(handlers([], status));
+
+    expect(live.permissionMode?.()).toBe("default");
+    expect(live.setPermissionMode?.("full-access")).toMatchObject({
+      mode: "default",
+      changed: false,
+      reason: expect.stringContaining("disabled by managed policy")
+    });
+    expect(status.at(-1)?.mode).toBe("default");
+
+    writeFileSync(policyPath, JSON.stringify({}));
+    expect(live.setPermissionMode?.("full-access")).toMatchObject({ mode: "full-access", changed: true });
+    writeFileSync(policyPath, JSON.stringify({ modes: { disableFullAccessMode: true } }));
+    expect(live.permissionMode?.()).toBe("default");
+  });
 });
