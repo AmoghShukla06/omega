@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildTranscriptEntries,
+  sideBySideRows,
   centerOn,
   clampTop,
   clipboardWriteCommands,
@@ -397,6 +398,22 @@ describe("pager chrome copy", () => {
   });
 });
 
+
+describe("sideBySideRows", () => {
+  it("keeps context aligned and pairs removed/added lines", () => {
+    const lines = pagerLines([{ n: 1, role: "assistant", title: "assistant", source: "live", rawText: [
+      "@@ -1,4 +1,4 @@", " keep", "-old", "+new", " tail"
+    ].join("\n") }], true);
+    const rows = sideBySideRows(lines);
+    expect(rows.map((row) => [row.left, row.right])).toContainEqual(["old", "new"]);
+    expect(rows.map((row) => [row.left, row.right])).toContainEqual(["keep", "keep"]);
+    expect(rows.map((row) => [row.left, row.right])).toContainEqual(["tail", "tail"]);
+  });
+
+  it("returns no split rows for ordinary transcript text", () => {
+    expect(sideBySideRows(pagerLines([{ n: 1, role: "assistant", title: "assistant", source: "live", rawText: "hello" }], true))).toEqual([]);
+  });
+});
 
 describe("DX8-CORE-05 group inspection", () => {
   it("includes each member body in the pager and numbered copy target", () => {

@@ -146,6 +146,40 @@ describe("TranscriptPager (Ctrl-T overlay)", () => {
     expect(lastFrame() ?? "").toContain("/▌");
   });
 
+  it("automatically opens split diffs on a wide terminal and toggles with s", async () => {
+    const source = sourceOf([msg("assistant", "@@ -1,2 +1,2 @@\n-old\n+new")]);
+    const { lastFrame, stdin } = render(
+      <TranscriptPager theme={defaultTuiTheme} source={source} raw={true} rows={10} columns={120} onClose={noop} onToggleRaw={noop} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("SPLIT"));
+    expect(lastFrame() ?? "").toContain("old");
+    expect(lastFrame() ?? "").toContain("new");
+    stdin.write("s");
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("SPLIT"));
+    stdin.write("s");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("SPLIT"));
+  });
+
+  it("jumps to the next and previous hunk with bracket keys", async () => {
+    const source = sourceOf([msg("assistant", "@@ -1,1 +1,1 @@\n-first\n+first-new\n@@ -30,1 +30,1 @@\n-last\n+last-new")]);
+    const { lastFrame, stdin } = render(
+      <TranscriptPager theme={defaultTuiTheme} source={source} raw={true} rows={4} columns={80} onClose={noop} onToggleRaw={noop} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("lines 1–4"));
+    stdin.write("]");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("last-new"));
+    stdin.write("[");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("first-new"));
+  });
+
+  it("falls back to inline on a narrow terminal", async () => {
+    const source = sourceOf([msg("assistant", "@@ -1,2 +1,2 @@\n-old\n+new")]);
+    const { lastFrame } = render(
+      <TranscriptPager theme={defaultTuiTheme} source={source} raw={true} rows={10} columns={80} onClose={noop} onToggleRaw={noop} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("SPLIT"));
+  });
+
   it("shows the empty-state line when there is nothing to page", () => {
     const { lastFrame } = render(
       <TranscriptPager theme={defaultTuiTheme} source={sourceOf([])} raw={false} rows={10} onClose={noop} onToggleRaw={noop} />

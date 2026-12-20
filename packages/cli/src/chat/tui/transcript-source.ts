@@ -177,6 +177,90 @@ export interface PagerLine {
   readonly entryN?: number;
 }
 
+/** One row in the pager's optional two-column unified-diff view. */
+export interface SideBySideRow {
+  /** A non-diff line that should span the viewport instead of becoming two cells. */
+  readonly full?: string;
+  readonly left?: string;
+  readonly right?: string;
+  readonly leftChange?: "removed" | "context";
+  readonly rightChange?: "added" | "context";
+  readonly text: string;
+  readonly kind: PagerLineKind;
+  readonly entryN?: number;
+  readonly hunk?: boolean;
+}
+
+export function isDiffHunk(text: string): boolean {
+  return /^@@\s-\d/.test(text);
+}
+
+function isDiffRemoval(text: string): boolean {
+  return text.startsWith("-");
+}
+
+function isDiffAddition(text: string): boolean {
+  return text.startsWith("+");
+}
+
+function isDiffBoundary(text: string): boolean {
+  return text.length === 0 || text.startsWith("── ") || text.startsWith("@@");
+}
+
+/**
+ * Pair the old and new rows in unified-diff hunks. Context stays aligned in both columns; a run of
+ * removals and additions is zipped so an inserted line never shifts every row below it. Lines outside
+ * a hunk span both columns unchanged, which keeps normal transcript prose and tool output intact.
+ */
+export function sideBySideRows(lines: readonly PagerLine[]): readonly SideBySideRow[] {
+  const rows: SideBySideRow[] = [];
+  let i = 0;
+  let foundHunk = false;
+  while (i < lines.length) {
+    const line = lines[i]!;
+    if (!isDiffHunk(line.text)) {
+      rows.push({ full: line.text, text: line.text, kind: line.kind, ...(line.entryN === undefined ? {} : { entryN: line.entryN }) });
+      i += 1;
+      continue;
+    }
+    foundHunk = true;
+    rows.push({ full: line.text, text: line.text, kind: "heading", hunk: true, ...(line.entryN === undefined ? {} : { entryN: line.entryN }) });
+    i += 1;
+    while (i < lines.length && !isDiffBoundary(lines[i]!.text)) {
+      const current = lines[i]!;
+      if (isDiffRemoval(current.text) || isDiffAddition(current.text)) {
+        const removals: PagerLine[] = [];
+        const additions: PagerLine[] = [];
+        while (i < lines.length && isDiffRemoval(lines[i]!.text)) removals.push(lines[i++]!);
+        while (i < lines.length && isDiffAddition(lines[i]!.text)) additions.push(lines[i++]!);
+        const count = Math.max(removals.length, additions.length);
+        for (let offset = 0; offset < count; offset += 1) {
+          const left = removals[offset];
+          const right = additions[offset];
+          const leftText = left === undefined ? "" : left.text.slice(1);
+          const rightText = right === undefined ? "" : right.text.slice(1);
+          rows.push({
+            left: leftText,
+            right: rightText,
+            ...(left === undefined ? {} : { leftChange: "removed" as const }),
+            ...(right === undefined ? {} : { rightChange: "added" as const }),
+            text: `${leftText} │ ${rightText}`,
+            kind: left !== undefined ? "code" : "bullet",
+            ...(left?.entryN !== undefined || right?.entryN !== undefined
+              ? { entryN: left?.entryN ?? right?.entryN } as { readonly entryN: number }
+              : {})
+          });
+        }
+        continue;
+      }
+      const text = current.text.startsWith(" ") ? current.text.slice(1) : current.text;
+      rows.push({ left: text, right: text, leftChange: "context", rightChange: "context", text: `${text} │ ${text}`, kind: current.kind, ...(current.entryN === undefined ? {} : { entryN: current.entryN }) });
+      i += 1;
+    }
+  }
+  return foundHunk ? rows : [];
+}
+
 /** Classify one markdown line for tone (default mode only — raw mode skips classification). */
 function classifyLine(text: string, inCode: boolean): PagerLineKind {
   if (text.trim().length === 0) {
