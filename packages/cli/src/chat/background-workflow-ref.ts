@@ -1,15 +1,17 @@
 import { ownCopy } from "../own-fields.js";
+import { normalizeChildReasonCode, type ChildStatusState } from "./child-status.js";
 import { parseBackgroundExecutionReceipt, type BackgroundExecutionReceipt } from "./background-execution-receipt.js";
 
 export const CHAT_BACKGROUND_WORKFLOW_RUN_PROTOCOL = "omega-chat-background-workflow-run/v1";
 
-export type ChatWorkflowLaneStepState = "pending" | "running" | "retrying" | "waiting" | "done" | "failed" | "skipped";
+export type ChatWorkflowLaneStepState = "pending" | "running" | "retrying" | "waiting" | "waiting_for_input" | "timed_out" | "failed_early" | "done" | "failed" | "skipped";
 
 export interface ChatWorkflowLaneStep {
   readonly nodeId: string;
   readonly kind?: string;
   readonly label?: string;
   readonly state: ChatWorkflowLaneStepState;
+  readonly reasonCode?: string;
   readonly attempts?: number;
 }
 
@@ -37,7 +39,7 @@ export interface ChatBackgroundWorkflowRunRef {
 const MAX_STRING = 200;
 const MAX_STEPS = 200;
 const MAX_LIST = 50;
-const STEP_STATES: readonly ChatWorkflowLaneStepState[] = ["pending", "running", "retrying", "waiting", "done", "failed", "skipped"];
+const STEP_STATES: readonly ChatWorkflowLaneStepState[] = ["pending", "running", "retrying", "waiting", "waiting_for_input", "timed_out", "failed_early", "done", "failed", "skipped"];
 const PHASES: readonly ChatBackgroundWorkflowRunRef["phase"][] = ["running", "waiting", "succeeded", "failed"];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -65,11 +67,13 @@ function parseStep(input: unknown): ChatWorkflowLaneStep | undefined {
   const label = str(value.label);
   const attempts =
     typeof value.attempts === "number" && Number.isInteger(value.attempts) && value.attempts >= 0 ? value.attempts : undefined;
+  const reasonCode = normalizeChildReasonCode(value.reasonCode);
   return {
     nodeId,
     ...(kind === undefined ? {} : { kind }),
     ...(label === undefined ? {} : { label }),
     state,
+    ...(reasonCode === undefined ? {} : { reasonCode }),
     ...(attempts === undefined ? {} : { attempts }),
   };
 }

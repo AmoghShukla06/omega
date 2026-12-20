@@ -7792,6 +7792,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               ...(t.heartbeat.inputTokens !== undefined ? { inputTokens: t.heartbeat.inputTokens } : {}),
               ...(t.heartbeat.outputTokens !== undefined ? { outputTokens: t.heartbeat.outputTokens } : {}),
             } : {}),
+            ...(t.childStatus !== undefined ? { childStatus: t.childStatus } : {}),
           })),
           // W2-05 — LIVE controller-owned shell children only. The process table can also include
           // detached test/runtime helpers, so it is not itself an ownership boundary.

@@ -4,6 +4,7 @@ import type {
   ChatBackgroundTask,
   ChatBackgroundTaskStatus,
 } from "../background-tasks.js";
+import type { ChildStatus } from "../child-status.js";
 import type {
   ChatTaskPlanLane,
   ChatTaskPlanRole,
@@ -53,6 +54,8 @@ export interface TaskTreeStatusNode {
   readonly executionLane: TaskTreeStatusExecutionLane;
   readonly dependsOn: readonly string[];
   readonly state: TaskTreeStatusNodeState;
+  /** Shared child lifecycle state; `state` remains the task-tree execution state for compatibility. */
+  readonly childStatus?: ChildStatus;
   readonly reason?: string;
   readonly taskId?: string;
   /** Native settled ordinary-lane failure can request the governed original-receipt retry. */

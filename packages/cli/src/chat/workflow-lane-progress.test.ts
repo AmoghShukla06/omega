@@ -67,7 +67,7 @@ describe("workflow lane progress", () => {
     progress = reduceWorkflowLaneProgress(progress, event("workflow.step.failed", { nodeId: "draft", attempt: 2 }));
     expect(progress.steps[1]).toMatchObject({ state: "failed", attempts: 2 });
     progress = reduceWorkflowLaneProgress(progress, event("workflow.step.waiting", { nodeId: "sample-approval" }));
-    expect(progress.steps[2]?.state).toBe("waiting");
+    expect(progress.steps[2]?.state).toBe("waiting_for_input");
     expect(progress.updatedAt).toBe("2026-01-02T00:00:01.000Z");
 
     // A forwarded child event belongs to a nested run and leaves this run's rows alone.
@@ -84,6 +84,21 @@ describe("workflow lane progress", () => {
     // An unseen node id (for example a Send instance) is appended.
     const extra = reduceWorkflowLaneProgress(progress, event("workflow.step.started", { nodeId: "draft#2", nodeKind: "agent" }));
     expect(extra.steps.at(-1)).toMatchObject({ nodeId: "draft#2", kind: "agent", state: "running" });
+  });
+
+  it("normalizes timeout and failed-before-start workflow failures with reason codes", async () => {
+    const { initialWorkflowLaneProgress, reduceWorkflowLaneProgress } = await load();
+    const initial = initialWorkflowLaneProgress({ nodes: NODES }, () => "2026-01-02T00:00:00.000Z");
+    const timedOut = reduceWorkflowLaneProgress(initial, event("workflow.step.failed", {
+      nodeId: "collect",
+      metadata: { reasonCode: "deadline_exceeded" },
+    }));
+    expect(timedOut.steps[0]).toMatchObject({ state: "timed_out", reasonCode: "deadline_exceeded" });
+    const early = reduceWorkflowLaneProgress(initial, event("workflow.step.failed", {
+      nodeId: "draft",
+      metadata: { reasonCode: "before_start" },
+    }));
+    expect(early.steps[1]).toMatchObject({ state: "failed_early", reasonCode: "before_start" });
   });
 
   it("formatWorkflowLaneProgress prints one row per step under a done/total header", async () => {
@@ -111,7 +126,7 @@ describe("workflow lane progress", () => {
     expect(stepRows).toHaveLength(4);
     expect(text).toContain("Collect notes [input] done (1 attempt)");
     expect(text).toContain("Draft summary [agent] done (2 attempts)");
-    expect(text).toContain("sample-approval [approval] waiting");
+    expect(text).toContain("sample-approval [approval] waiting_for_input");
     expect(text).toContain("approval-sample-1");
     expect(text).toContain("wfrun-sample-1");
 

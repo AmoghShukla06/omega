@@ -2,6 +2,7 @@
  * Society tree reducer (Phase C) — pure fold of a `SocietyEvent` stream into a `SocietyTree`. The SAME
  * function powers the live UI (fed event-by-event) and tests (fed a recorded log). No engine/ui imports.
  */
+import { normalizeChildReasonCode } from "../chat/child-status.js";
 import {
   EMPTY_SOCIETY_TREE,
   NOTHING_RUNNABLE_REASON,
@@ -26,6 +27,7 @@ function makeNode(id: string, title: string, opts: { parentId?: string; status?:
 
 function makeAgent(id: string, label: string, opts: {
   status?: SocietyStatus;
+  reasonCode?: string;
   activity?: string;
   model?: string;
   inputTokens?: number;
@@ -43,13 +45,21 @@ function makeAgent(id: string, label: string, opts: {
     ...(opts.inputTokens !== undefined ? { inputTokens: opts.inputTokens } : {}),
     ...(opts.outputTokens !== undefined ? { outputTokens: opts.outputTokens } : {}),
     ...(opts.costUsd !== undefined ? { costUsd: opts.costUsd } : {}),
+    ...(opts.reasonCode !== undefined ? { reasonCode: opts.reasonCode } : {}),
     ...(opts.activity !== undefined ? { activity: opts.activity } : {}),
     ...(opts.startedAt !== undefined ? { startedAt: opts.startedAt } : {}),
   };
 }
 
 function nodeStatusFromAgents(node: SocietyTreeNode): SocietyStatus {
-  return node.agents.some((a) => a.status === "failed") ? "failed" : "ok";
+  const statuses = node.agents.map((agent) => agent.status);
+  if (statuses.includes("timed_out")) return "timed_out";
+  if (statuses.includes("failed_early")) return "failed_early";
+  if (statuses.includes("failed")) return "failed";
+  if (statuses.includes("waiting_for_input")) return "waiting_for_input";
+  if (statuses.includes("retrying")) return "retrying";
+  if (statuses.includes("running")) return "running";
+  return "ok";
 }
 
 /** Fold ONE event over a tree (immutable). Exported for incremental UI updates. */
@@ -123,6 +133,18 @@ export function foldSocietyEvent(tree: SocietyTree, event: SocietyEvent): Societ
       else updateAgentEverywhere(event.agentId, update);
       break;
     }
+    case "agent.state":
+      updateAgent(event.nodeId, event.agentId, (a) => ({
+        ...a,
+        status: event.status,
+        ...(normalizeChildReasonCode(event.reasonCode) !== undefined
+          ? { reasonCode: normalizeChildReasonCode(event.reasonCode)! }
+          : {}),
+        ...(event.at !== undefined && event.status !== "running" && event.status !== "waiting_for_input" && event.status !== "retrying"
+          ? { endedAt: event.at }
+          : {}),
+      }));
+      break;
     case "agent.delta":
       updateAgent(event.nodeId, event.agentId, (a) => ({ ...a, activity: event.text }));
       break;

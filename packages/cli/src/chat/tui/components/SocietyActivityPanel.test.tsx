@@ -102,6 +102,25 @@ describe("SocietyActivityPanel", () => {
     expect(societyCounts(foldSocietyTree(DONE))).toEqual({ total: 2, running: 0, done: 2, failed: 0 });
   });
 
+  it("shows waiting, retrying, timeout and failed-before-start states with their reason codes", () => {
+    const tree = foldSocietyTree([
+      { kind: "plan", nodeId: "root", title: "resolve the incident" },
+      { kind: "agent.start", nodeId: "root", agentId: "waiter", label: "waiter" },
+      { kind: "agent.state", nodeId: "root", agentId: "waiter", status: "waiting_for_input", reasonCode: "approval_required" },
+      { kind: "agent.start", nodeId: "root", agentId: "retry", label: "retry" },
+      { kind: "agent.state", nodeId: "root", agentId: "retry", status: "retrying", reasonCode: "provider_rate_limit" },
+      { kind: "agent.start", nodeId: "root", agentId: "timeout", label: "timeout" },
+      { kind: "agent.state", nodeId: "root", agentId: "timeout", status: "timed_out", reasonCode: "deadline_exceeded" },
+      { kind: "agent.start", nodeId: "root", agentId: "early", label: "early" },
+      { kind: "agent.state", nodeId: "root", agentId: "early", status: "failed_early", reasonCode: "before_start" },
+    ]);
+    const out = render(<SocietyActivityPanel theme={defaultTuiTheme} tree={tree} />).lastFrame() ?? "";
+    expect(out).toContain("waiting for input [approval_required]");
+    expect(out).toContain("retrying [provider_rate_limit]");
+    expect(out).toContain("timed out [deadline_exceeded]");
+    expect(out).toContain("failed before starting [before_start]");
+  });
+
   it("fmtDuration formats seconds as compact m:ss / h:mm:ss", () => {
     expect(fmtDuration(0)).toBe("0:00");
     expect(fmtDuration(8_000)).toBe("0:08");

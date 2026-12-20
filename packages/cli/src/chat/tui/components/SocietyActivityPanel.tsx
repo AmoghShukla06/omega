@@ -18,6 +18,7 @@ import { Box, Text } from "ink";
 import type { WithTheme } from "../types.js";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
 import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
+import { childStatusLabel, isChildStatusActive } from "../../child-status.js";
 import type { SocietyStatus, SocietyTree, SocietyTreeAgent, SocietyTreeNode } from "../../../society/contract.js";
 
 /** Cap on FINISHED agents shown per team — running/failed are always shown; extra done collapse to "+K more". */
@@ -49,18 +50,34 @@ export interface SocietyCounts {
   readonly failed: number;
 }
 
+interface SocietyLifecycleCounts extends SocietyCounts {
+  readonly waiting: number;
+  readonly retrying: number;
+  readonly timedOut: number;
+  readonly failedEarly: number;
+}
+
 /** Tally every agent across the whole tree (depth → counts, for the calm one-line header). */
 export function societyCounts(tree: SocietyTree): SocietyCounts {
-  let total = 0, running = 0, done = 0, failed = 0;
+  const counts = societyLifecycleCounts(tree);
+  return { total: counts.total, running: counts.running, done: counts.done, failed: counts.failed };
+}
+
+function societyLifecycleCounts(tree: SocietyTree): SocietyLifecycleCounts {
+  let total = 0, running = 0, waiting = 0, retrying = 0, timedOut = 0, failedEarly = 0, done = 0, failed = 0;
   for (const node of tree.nodes.values()) {
     for (const a of node.agents) {
       total += 1;
       if (a.status === "running") running += 1;
+      else if (a.status === "waiting_for_input") waiting += 1;
+      else if (a.status === "retrying") retrying += 1;
+      else if (a.status === "timed_out") timedOut += 1;
+      else if (a.status === "failed_early") failedEarly += 1;
       else if (a.status === "failed") failed += 1;
       else done += 1;
     }
   }
-  return { total, running, done, failed };
+  return { total, running, waiting, retrying, timedOut, failedEarly, done, failed };
 }
 
 /**
@@ -77,8 +94,8 @@ export function partitionAgents(
   agents: readonly SocietyTreeAgent[],
   runningBudget?: { remaining: number },
 ): { readonly visible: readonly SocietyTreeAgent[]; readonly hiddenDone: number; readonly hiddenRunning: number } {
-  const running = agents.filter((a) => a.status === "running");
-  const failed = agents.filter((a) => a.status === "failed");
+  const running = agents.filter((a) => isChildStatusActive(a.status));
+  const failed = agents.filter((a) => a.status === "failed" || a.status === "timed_out" || a.status === "failed_early");
   const done = agents.filter((a) => a.status === "ok");
   let shownRunning = running;
   let hiddenRunning = 0;
@@ -95,10 +112,24 @@ export function partitionAgents(
 }
 
 function statusGlyph(status: SocietyStatus, spinner: string): string {
-  return status === "ok" ? "✓" : status === "failed" ? "✗" : spinner;
+  switch (status) {
+    case "ok": return "✓";
+    case "failed":
+    case "failed_early": return "✗";
+    case "timed_out": return "⌛";
+    case "waiting_for_input": return "?";
+    case "retrying": return "~";
+    default: return spinner;
+  }
 }
 function statusColor(theme: WithTheme["theme"], status: SocietyStatus): string {
-  return status === "ok" ? theme.success : status === "failed" ? theme.danger : theme.accent;
+  return status === "ok"
+    ? theme.success
+    : status === "failed" || status === "failed_early" || status === "timed_out"
+      ? theme.danger
+      : status === "waiting_for_input"
+        ? theme.highlight
+        : theme.accent;
 }
 
 /**
@@ -138,7 +169,7 @@ export function fmtDuration(ms: number): string {
 /** Live elapsed for one agent: running → now−start; settled → end−start. Undefined when unstamped (graceful). */
 export function agentElapsedMs(agent: SocietyTreeAgent, now: number): number | undefined {
   if (agent.startedAt === undefined) return undefined;
-  const end = agent.status === "running" ? now : (agent.endedAt ?? now);
+  const end = isChildStatusActive(agent.status) ? now : (agent.endedAt ?? now);
   return Math.max(0, end - agent.startedAt);
 }
 
@@ -172,13 +203,16 @@ function AgentRow({ theme, agent, prefix, labelWidth, spinner, now }: WithTheme 
   const detail = agentDetail(agent);
   const dim = agent.status === "ok"; // settled rows recede a touch so the running frontier stays brightest
   const elapsed = agentElapsedMs(agent, now);
+  const state = childStatusLabel(agent.status);
+  const stateWithReason = agent.reasonCode === undefined ? state : `${state} [${agent.reasonCode}]`;
   // Elapsed sits right after the label (always visible) — a truncating activity after it would otherwise eat it.
   return (
     <Box>
       <Text color={theme.dim}>{prefix}</Text>
-      <Text color={statusColor(theme, agent.status)} bold={agent.status === "running"}>{`${statusGlyph(agent.status, spinner)} `}</Text>
+      <Text color={statusColor(theme, agent.status)} bold={isChildStatusActive(agent.status)}>{`${statusGlyph(agent.status, spinner)} `}</Text>
       <Text color={dim ? theme.muted : theme.text}>{pad(agent.label, labelWidth)}</Text>
       {agent.model !== undefined ? <Text color={theme.dim}>{`  ${agent.model}`}</Text> : null}
+      <Text color={statusColor(theme, agent.status)}>{`  ${stateWithReason}`}</Text>
       {elapsed !== undefined ? <Text color={theme.dim}>{`  ${fmtDuration(elapsed)}`}</Text> : null}
       {agentUsageLine(agent).length > 0 ? <Text color={theme.dim}>{agentUsageLine(agent)}</Text> : null}
       {detail !== undefined ? <Text color={theme.dim} wrap="truncate-end">{`  ${detail}`}</Text> : null}
@@ -199,7 +233,7 @@ function NodeBranch({ theme, tree, nodeId, prefix, isLast, cels, frameBase, orde
   const childPrefix = prefix + (isLast ? "  " : "│ ");
   const { visible, hiddenDone, hiddenRunning } = partitionAgents(node.agents, runningBudget);
   const labelWidth = Math.min(MAX_LABEL, visible.reduce((w, a) => Math.max(w, a.label.length), 0));
-  const running = node.agents.some((a) => a.status === "running");
+  const running = node.agents.some((a) => isChildStatusActive(a.status));
   // The team header pulses on the BASE frame (calm anchor); the agents below it carry the phase-offset wave.
   const teamSpinner = cels[frameBase % cels.length] ?? "";
   return (
@@ -255,8 +289,9 @@ export function SocietyActivityPanel({ theme, tree, frames = TUI_SPINNER_FRAMES,
   // `now` ticks once a second while anything runs, so live elapsed counts up; the first synchronous render reads
   // the wall clock once (a settled tree never animates and never reads it again).
   const [now, setNow] = useState(() => Date.now());
-  const counts = societyCounts(tree);
-  const anyRunning = counts.running > 0;
+  const counts = societyLifecycleCounts(tree);
+  const activeCount = counts.running + counts.waiting + counts.retrying;
+  const anyRunning = activeCount > 0;
   // W2-12 — both the swarm-wave spinner and the live clock route through motion.ts: they arm only while
   // agents are running AND motion isn't `off`, so an accessibility profile leaves the tree completely still.
   useEffect(
@@ -280,7 +315,7 @@ export function SocietyActivityPanel({ theme, tree, frames = TUI_SPINNER_FRAMES,
   // composer off-screen). When maxRows is supplied and the crew won't fit, cap the running frontier via a
   // shared cursor threaded through the tree in render order; the overflow shows as "+K working". Absent, or
   // when the crew already fits, ⇒ undefined ⇒ every running member shows (unchanged default).
-  const runningBudget = maxRows !== undefined && counts.running > Math.max(MIN_RUNNING_SHOWN, maxRows - PANEL_CHROME_ROWS)
+  const runningBudget = maxRows !== undefined && activeCount > Math.max(MIN_RUNNING_SHOWN, maxRows - PANEL_CHROME_ROWS)
     ? { remaining: Math.max(MIN_RUNNING_SHOWN, maxRows - PANEL_CHROME_ROWS) }
     : undefined;
 
@@ -299,13 +334,15 @@ export function SocietyActivityPanel({ theme, tree, frames = TUI_SPINNER_FRAMES,
   // something is actually running; tool count only when the runtime surfaces tools (0 → omitted, never "· 0 tools").
   // SYNTHESIS moment: once every member has finished but the single answer has NOT yet folded (tree.final unset),
   // the coordinator is merging the members' work — name that beat explicitly so the merge isn't an invisible pause.
-  const synthesizing = counts.running === 0 && counts.failed === 0 && counts.total > 0
+  const synthesizing = activeCount === 0 && counts.failed === 0 && counts.timedOut === 0 && counts.failedEarly === 0 && counts.total > 0
     && counts.done === counts.total && tree.final === undefined;
-  const phaseWord = counts.running > 0 ? `${counts.running} working`
+  const phaseWord = counts.waiting > 0 && counts.running === 0 && counts.retrying === 0 ? `${counts.waiting} waiting for input`
+    : counts.retrying > 0 ? `${counts.retrying} retrying`
+    : activeCount > 0 ? `${activeCount} working`
     : synthesizing ? "merging results"
-    : counts.failed > 0 ? "needs attention" : "done";
-  const phaseColor = counts.failed > 0 && counts.running === 0 ? theme.danger
-    : counts.running > 0 ? theme.accent
+    : counts.failed > 0 || counts.timedOut > 0 || counts.failedEarly > 0 ? "needs attention" : "done";
+  const phaseColor = (counts.failed > 0 || counts.timedOut > 0 || counts.failedEarly > 0) && activeCount === 0 ? theme.danger
+    : activeCount > 0 ? theme.accent
     : synthesizing ? theme.highlight : theme.success;
   // The goal (root) and the agents that hang directly off it (a flat / depth-0 society with no sub-teams).
   // Root agents draw first, so they consume the running budget before the team branches (top-of-tree frontier
@@ -319,8 +356,8 @@ export function SocietyActivityPanel({ theme, tree, frames = TUI_SPINNER_FRAMES,
         <Text color={theme.highlight} bold>{"⧉ agents"}</Text>
         <Text color={theme.muted}>{`   ${counts.total} · `}</Text>
         <Text color={phaseColor}>{phaseWord}</Text>
-        {counts.running > 0 ? <Text color={theme.dim}>{`  · waiting on ${counts.running} member${counts.running === 1 ? "" : "s"}`}</Text> : null}
-        {counts.total > 0 && counts.done > 0 && counts.running > 0
+        {activeCount > 0 ? <Text color={theme.dim}>{`  · waiting on ${activeCount} member${activeCount === 1 ? "" : "s"}`}</Text> : null}
+        {counts.total > 0 && counts.done > 0 && activeCount > 0
           ? <Text color={theme.dim}>{`  ·  ${counts.done} done`}</Text> : null}
         {totalElapsed !== undefined ? <Text color={theme.dim}>{`  ·  ${fmtDuration(totalElapsed)}`}</Text> : null}
       </Box>

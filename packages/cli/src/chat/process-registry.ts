@@ -12,6 +12,9 @@
  * controller translates at the seam (see the integration hook in the slice report).
  */
 
+import type { ChildStatus } from "./child-status.js";
+import { formatChildStatus } from "./child-status.js";
+
 /** The kinds of work surfaced in the process panel. */
 export type ProcessKind = "background-task" | "shell" | "society" | "scheduled" | "mcp";
 
@@ -46,6 +49,8 @@ export interface RunningProcess {
   readonly stalled?: boolean;
   /** Elapsed time since the last heartbeat, when the lane is stalled. */
   readonly stalledForMs?: number;
+  /** Shared child lifecycle state, retained for /ps and the tray. */
+  readonly childStatus?: ChildStatus;
 }
 
 /** A background task as it appears in a snapshot (decoupled from the runtime's `ChatBackgroundTask`). */
@@ -61,6 +66,7 @@ export interface SnapshotBackgroundTask {
   readonly lastTool?: string;
   readonly inputTokens?: number;
   readonly outputTokens?: number;
+  readonly childStatus?: ChildStatus;
 }
 
 /** A governed `!cmd` / shell job in a snapshot. */
@@ -271,7 +277,8 @@ export function aggregateProcesses(snapshot: ProcessSnapshot): RunningProcess[] 
     const activity = status === "running" && task.lastTool !== undefined ? `using ${task.lastTool}` : undefined;
     const stalledHint = stalled ? `no progress for ${formatElapsed(stalledForMs!)}` : undefined;
     const waitingHint = status === "waiting" ? "waiting for reply" : undefined;
-    const detail = [task.detail, waitingHint, activity, tokens, stalledHint, resumeHint].filter(
+    const statusDetail = task.childStatus === undefined ? undefined : formatChildStatus(task.childStatus);
+    const detail = [task.detail, statusDetail, waitingHint, activity, tokens, stalledHint, resumeHint].filter(
       (part): part is string => part !== undefined && part.length > 0,
     ).join(" · ");
     out.push({
@@ -283,6 +290,7 @@ export function aggregateProcesses(snapshot: ProcessSnapshot): RunningProcess[] 
       ...(detail.length > 0 ? { detail } : {}),
       ...(lastActivityAt !== undefined ? { lastActivityAt } : {}),
       ...(stalled ? { stalled: true, stalledForMs: stalledForMs! } : {}),
+      ...(task.childStatus !== undefined ? { childStatus: task.childStatus } : {}),
     });
   }
 

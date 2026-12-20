@@ -84,6 +84,21 @@ describe("stale background lanes (W2-05)", () => {
     });
     expect(list.map((p) => p.id)).toEqual(["r", "d", "s", "f"]);
   });
+
+  it("carries the shared child status into process and tray-ready detail", () => {
+    const [row] = aggregateProcesses({
+      backgroundTasks: [{
+        id: "bg-input",
+        label: "review draft",
+        state: "running",
+        childStatus: { state: "waiting_for_input", reasonCode: "approval_required" },
+      }],
+    });
+    expect(row).toMatchObject({
+      childStatus: { state: "waiting_for_input", reasonCode: "approval_required" },
+      detail: "waiting for input [approval_required]",
+    });
+  });
 });
 
 describe("aggregateProcesses (normalize a mixed snapshot)", () => {
