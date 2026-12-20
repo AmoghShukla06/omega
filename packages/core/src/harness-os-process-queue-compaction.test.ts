@@ -10,7 +10,7 @@ import {
   createWorkQueueSqliteEventStore,
   type WorkQueueEvent,
   type WorkQueueEventStore,
-  type WorkQueuePostgresQueryClient
+  type WorkQueuePostgresQueryClient,
 } from "./harness-os/process-queue/index.js";
 
 class BatchRecordingStore implements WorkQueueEventStore {
@@ -48,7 +48,11 @@ class MemoryPostgresClient implements WorkQueuePostgresQueryClient {
       for (let offset = 0; offset < params.length; offset += 16) {
         const seq = Number(params[offset]);
         if (!Number.isFinite(seq)) break;
-        this.rows.push({ stream: String(params[offset + 15]), seq, payload: String(params[offset + 14]) });
+        this.rows.push({
+          stream: String(params[offset + 15]),
+          seq,
+          payload: String(params[offset + 14]),
+        });
       }
       return [];
     }
@@ -78,7 +82,11 @@ describe("work queue checkpoint and shard persistence", () => {
     expect(checkpoint.items.map((item) => item.idempotencyKey)).toEqual(["live"]);
     queue.enqueue({ idempotencyKey: "tail", kind: "job", payload: {} }, { now: 101 });
 
-    const lines = readFileSync(filePath, "utf8").trim().split("\n").filter((line) => line.trim().length > 0).map((line) => JSON.parse(line) as WorkQueueEvent);
+    const lines = readFileSync(filePath, "utf8")
+      .trim()
+      .split("\n")
+      .filter((line) => line.trim().length > 0)
+      .map((line) => JSON.parse(line) as WorkQueueEvent);
     expect(lines.map((event) => event.type)).toEqual(["checkpoint", "enqueued"]);
 
     const restarted = createWorkQueue({ filePath, now: () => 0, shardEpoch: "epoch-b" });
@@ -97,7 +105,7 @@ describe("work queue checkpoint and shard persistence", () => {
       mintLeaseId: (() => {
         let next = 0;
         return () => `token-${++next}`;
-      })()
+      })(),
     });
     queue.enqueue({ idempotencyKey: "a", kind: "job", payload: {} }, { now: 0 });
     queue.enqueue({ idempotencyKey: "b", kind: "job", payload: {} }, { now: 1 });
@@ -105,7 +113,11 @@ describe("work queue checkpoint and shard persistence", () => {
     const second = queue.lease("worker", { now: 3 })!;
     queue.expireLeases({ now: 20 });
 
-    expect(store.batches.some((batch) => batch.length === 2 && batch.every((event) => event.type === "expired"))).toBe(true);
+    expect(
+      store.batches.some(
+        (batch) => batch.length === 2 && batch.every((event) => event.type === "expired"),
+      ),
+    ).toBe(true);
     expect(() => queue.complete(first.leaseId, { now: 20 })).toThrowError(/stale/);
     expect(() => queue.complete("not-a-lease", { now: 20 })).toThrowError(/never issued/);
     expect(second.leaseId).not.toBe(first.leaseId);
@@ -117,12 +129,12 @@ describe("work queue checkpoint and shard persistence", () => {
     const sqliteA = createWorkQueue({
       streamId: "a",
       eventStore: createWorkQueueSqliteEventStore({ databasePath: sqlitePath, streamId: "a" }),
-      now: () => 0
+      now: () => 0,
     });
     const sqliteB = createWorkQueue({
       streamId: "b",
       eventStore: createWorkQueueSqliteEventStore({ databasePath: sqlitePath, streamId: "b" }),
-      now: () => 0
+      now: () => 0,
     });
     sqliteA.enqueue({ idempotencyKey: "a", kind: "job", payload: {} });
     sqliteB.enqueue({ idempotencyKey: "b", kind: "job", payload: {} });
