@@ -24,6 +24,14 @@ export const BACKGROUND_LANE_PROTOCOL = "omega-chat-background-lane/v0";
 
 export type ChatBackgroundTaskStatus = "running" | "done" | "failed" | "stale" | "cancelled";
 
+/** The last observable event from a live lane, persisted so a restarted session can explain its state. */
+export interface ChatBackgroundTaskHeartbeat {
+  readonly at: string;
+  readonly lastTool?: string;
+  readonly inputTokens?: number;
+  readonly outputTokens?: number;
+}
+
 export interface ChatBackgroundArtifact {
   readonly id: string;
   readonly taskId: string;
@@ -165,6 +173,8 @@ export interface ChatBackgroundTask {
   carriedTurns: number;
   promise: Promise<void>;
   completedAt?: string;
+  /** Last model/tool event observed while the lane is live. */
+  heartbeat?: ChatBackgroundTaskHeartbeat;
   result?: string;
   error?: string;
   executionReceipt?: BackgroundExecutionReceipt;
@@ -504,6 +514,7 @@ export function backgroundTaskFromRecord(
     carriedTurns: record.carriedTurns,
     promise: Promise.resolve(),
     ...(record.completedAt !== undefined ? { completedAt: record.completedAt } : {}),
+    ...(record.heartbeat !== undefined ? { heartbeat: record.heartbeat } : {}),
     ...(record.result !== undefined ? { result: record.result } : {}),
     ...(record.error !== undefined ? { error: record.error } : {}),
     ...(record.executionReceipt !== undefined ? { executionReceipt: record.executionReceipt } : {}),
@@ -545,6 +556,7 @@ export function backgroundTaskToRecord(task: ChatBackgroundTask): ChatSessionBac
     startedAt: task.startedAt,
     carriedTurns: task.carriedTurns,
     ...(task.completedAt !== undefined ? { completedAt: task.completedAt } : {}),
+    ...(task.heartbeat !== undefined ? { heartbeat: task.heartbeat } : {}),
     ...(task.result !== undefined ? { result: task.result } : {}),
     ...(task.error !== undefined ? { error: task.error } : {}),
     ...(task.executionReceipt !== undefined ? { executionReceipt: task.executionReceipt } : {}),

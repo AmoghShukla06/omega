@@ -51,7 +51,8 @@ import {
   parseBackgroundCommand,
   type ChatBackgroundArtifact,
   type ChatBackgroundMergeEditDelta,
-  type ChatBackgroundTask
+  type ChatBackgroundTask,
+  type ChatBackgroundTaskHeartbeat
 } from "./background-tasks.js";
 import {
   backgroundTaskSettlementEventNames,
@@ -730,6 +731,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     record.carriedTurns = carried.filter((message) => message.role === "user").length;
     record.promise = Promise.resolve();
     delete record.completedAt;
+    delete record.heartbeat;
     delete record.result;
     delete record.error;
     delete record.artifact;
@@ -887,6 +889,16 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       ? laneScopeAtChatGate(input, record.id, sub.spec.name, laneSignal)
       : laneOriginConfirm(record.id, sub.spec.name, laneSignal);
     let dispatchAdmitted = false;
+    const heartbeat = (patch: Omit<ChatBackgroundTaskHeartbeat, "at"> = {}): void => {
+      record.heartbeat = {
+        at: new Date().toISOString(),
+        ...(record.heartbeat?.lastTool !== undefined ? { lastTool: record.heartbeat.lastTool } : {}),
+        ...(record.heartbeat?.inputTokens !== undefined ? { inputTokens: record.heartbeat.inputTokens } : {}),
+        ...(record.heartbeat?.outputTokens !== undefined ? { outputTokens: record.heartbeat.outputTokens } : {}),
+        ...patch,
+      };
+    };
+    heartbeat();
     record.promise = runTurnWithRetry({
       run: () => laneAutoEditAtLaunch.run(allowsAutoEdit, () => askingAsLane(laneConfirm, () => laneGate.throughFirstModelCall(laneSignal, (leftProvider) => { // each attempt waits its turn before `run` assembles context
         attemptLeftNoTrace = true;
@@ -904,6 +916,10 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         return backgroundApp.runtime.run(sub.spec, runInput, { beforeFirstModelDispatch: admitLaneDispatch,
           onModelResponse: (response) => {
             leftProvider(); // release the first-model-call gate before forwarding usage
+            heartbeat({
+              ...(response.usage?.inputTokens !== undefined ? { inputTokens: response.usage.inputTokens } : {}),
+              ...(response.usage?.outputTokens !== undefined ? { outputTokens: response.usage.outputTokens } : {}),
+            });
             input.onLaneUsage?.(response.usage);
           },
           ...(laneToolCallBudget !== undefined ? { toolCallBudget: laneToolCallBudget } : {}),
@@ -914,10 +930,13 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           onModelStreamEvent: (event) => {
             if (backgroundStreamEventLeavesTrace(event)) {
               attemptLeftNoTrace = false;
+              const lastTool = event.toolCall?.name ?? event.toolCallDelta?.name;
+              heartbeat(lastTool !== undefined ? { lastTool } : {});
             }
           },
           onToolResult: (result) => {
             attemptLeftNoTrace = false;
+            heartbeat({ lastTool: result.name });
             executionRecorder.observe(result);
             const deliveries = laneSteers.deliverLaneBoundary(steerOwner, record.id);
             if (deliveries.length > 0) {

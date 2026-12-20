@@ -135,6 +135,20 @@ describe("advanceTray", () => {
   });
 });
 
+describe("stalled lanes", () => {
+  it("keeps a stalled lane live and tells the operator how long it has been quiet", () => {
+    const observed = trayEntriesFromProcesses([{
+      ...lane("running"),
+      stalled: true,
+      stalledForMs: 5 * 60 * 1_000 + 1_000,
+    }], T0);
+    expect(observed[0]).toMatchObject({ status: "stalled", stalledForMs: 301_000 });
+    const view = trayView({ entries: observed }, T0, 80);
+    expect(view.rows[0]).toMatchObject({ glyph: "!", tone: "stalled", time: "stalled 5m 01s" });
+    expect(view.footer).toContain("1 stalled");
+  });
+});
+
 describe("trayView", () => {
   it("lists what runs (oldest first) with its time, and says how to stop it", () => {
     const state = advanceTray(

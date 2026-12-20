@@ -30,6 +30,7 @@ export const NOTIFY_EVENT_KINDS = [
   "turn-failed",
   "approval",
   "lane-settled",
+  "lane-stalled",
   "schedule-fired",
   "merge-pending"
 ] as const;
@@ -76,6 +77,14 @@ export type TuiNotifyEvent =
       readonly kind: "lane-settled";
       readonly laneId: string;
       readonly status: "done" | "failed" | "cancelled";
+      /** The lane's task text — clipped to a preview. */
+      readonly task: string;
+    }
+  | {
+      /** A live background lane crossed the no-progress threshold. */
+      readonly kind: "lane-stalled";
+      readonly laneId: string;
+      readonly stalledForMs: number;
       /** The lane's task text — clipped to a preview. */
       readonly task: string;
     }
@@ -128,6 +137,13 @@ export function decideTurnNotification(
       bell: false
     };
   }
+  if (event.kind === "lane-stalled") {
+    const preview = oneLinePreview(event.task);
+    return {
+      message: `Omega — background ${oneLinePreview(event.laneId)} stalled after ${formatNotifyElapsed(event.stalledForMs)}${preview.length > 0 ? `: ${preview}` : ""}`,
+      bell: false
+    };
+  }
   if (event.kind === "schedule-fired") {
     const preview = oneLinePreview(event.prompt);
     return {
@@ -175,6 +191,13 @@ export function turnFailureHeadline(decoratedError: string): string {
 }
 
 /** Flatten to one clean line (shared sanitizer rule) and clip to the first 80 chars (+ "…"). */
+function formatNotifyElapsed(ms: number): string {
+  const seconds = Math.floor(Math.max(0, ms) / 1_000);
+  if (seconds < 60) return `${seconds}s`;
+  if (seconds < 3_600) return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`;
+  return `${Math.floor(seconds / 3_600)}h ${String(Math.floor((seconds % 3_600) / 60)).padStart(2, "0")}m`;
+}
+
 function oneLinePreview(text: string): string {
   const flat = replaceControlCharsWithSpaces(text).replace(/ {2,}/g, " ").trim();
   if (flat.length <= NOTIFY_PREVIEW_CHARS) {

@@ -15,6 +15,7 @@ import {
   sanitizeBackgroundTaskOrigin,
   type ChatBackgroundTaskOrigin
 } from "./background-task-origin.js";
+import type { ChatBackgroundTaskHeartbeat } from "./background-tasks.js";
 import {
   normalizeTaskTreeReceiptRecords,
   type ChatTaskTreeReceiptOrigin,
@@ -164,6 +165,7 @@ export interface ChatSessionBackgroundTaskRecord {
   readonly startedAt: string;
   readonly carriedTurns: number;
   readonly completedAt?: string;
+  readonly heartbeat?: ChatBackgroundTaskHeartbeat;
   readonly result?: string;
   readonly error?: string;
   readonly executionReceipt?: BackgroundExecutionReceipt;
@@ -1309,6 +1311,7 @@ function normalizeBackgroundTaskRecords(
       startedAt: record.startedAt,
       carriedTurns: normalizeNonNegativeInt(record.carriedTurns),
       ...(record.completedAt !== undefined ? { completedAt: record.completedAt } : {}),
+      ...(record.heartbeat !== undefined ? { heartbeat: record.heartbeat } : {}),
       ...(record.result !== undefined ? { result: record.result } : {}),
       ...(record.error !== undefined ? { error: record.error } : {}),
       ...(executionReceipt !== undefined ? { executionReceipt } : {}),
@@ -1327,6 +1330,22 @@ function normalizeBackgroundTaskRecords(
   return normalized;
 }
 
+function parseBackgroundTaskHeartbeat(value: unknown): ChatBackgroundTaskHeartbeat | undefined {
+  const entry = objectRecord(value);
+  if (entry === undefined) return undefined;
+  const at = stringField(entry, "at");
+  if (at === undefined || !Number.isFinite(Date.parse(at))) return undefined;
+  const lastTool = stringField(entry, "lastTool");
+  const inputTokens = numberField(entry, "inputTokens");
+  const outputTokens = numberField(entry, "outputTokens");
+  return {
+    at,
+    ...(lastTool !== undefined ? { lastTool } : {}),
+    ...(inputTokens !== undefined ? { inputTokens } : {}),
+    ...(outputTokens !== undefined ? { outputTokens } : {}),
+  };
+}
+
 function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRecord | undefined {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     return undefined;
@@ -1339,6 +1358,7 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
   const startedAt = stringField(entry, "startedAt");
   const carriedTurns = numberField(entry, "carriedTurns");
   const completedAt = stringField(entry, "completedAt");
+  const heartbeat = parseBackgroundTaskHeartbeat(entry.heartbeat);
   const result = stringField(entry, "result");
   const error = stringField(entry, "error");
   const executionReceipt = parseBackgroundExecutionReceipt(entry.executionReceipt);
@@ -1367,6 +1387,7 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
     startedAt,
     carriedTurns: carriedTurns === undefined ? 0 : normalizeNonNegativeInt(carriedTurns),
     ...(completedAt !== undefined ? { completedAt } : {}),
+    ...(heartbeat !== undefined ? { heartbeat } : {}),
     ...(result !== undefined ? { result } : {}),
     ...(error !== undefined ? { error } : invalidOrigin
       ? { error: "Persisted task origin is invalid; completion and retry cannot be verified." } : {}),

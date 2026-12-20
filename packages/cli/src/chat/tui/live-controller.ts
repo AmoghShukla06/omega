@@ -3386,6 +3386,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     }
   });
   let backgroundRuntime: ChatBackgroundRuntime | undefined;
+  const notifiedStalledLanes = new Set<string>();
   // `stop()` must stay synchronous for Ink/terminal event handlers, while `shutdown()` lets normal
   // process exit await the runtime's bounded cancellation/checkpoint path. The startup deferred
   // covers a signal arriving while the asynchronous controller setup is still constructing the background runtime.
@@ -7663,7 +7664,20 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         };
         autonomyTools.attachBackgroundRuntime(background);
         buildProcessSnapshot = () => ({
-          backgroundTasks: background.tasks.map((t) => ({ id: t.id, label: t.task, state: t.status, startedAt: t.startedAt, detail: t.target })),
+          now: Date.now(),
+          backgroundTasks: background.tasks.map((t) => ({
+            id: t.id,
+            label: t.task,
+            state: t.status,
+            startedAt: t.startedAt,
+            detail: t.target,
+            ...(t.heartbeat !== undefined ? {
+              heartbeatAt: t.heartbeat.at,
+              ...(t.heartbeat.lastTool !== undefined ? { lastTool: t.heartbeat.lastTool } : {}),
+              ...(t.heartbeat.inputTokens !== undefined ? { inputTokens: t.heartbeat.inputTokens } : {}),
+              ...(t.heartbeat.outputTokens !== undefined ? { outputTokens: t.heartbeat.outputTokens } : {}),
+            } : {}),
+          })),
           // W2-05 — LIVE controller-owned shell children only. The process table can also include
           // detached test/runtime helpers, so it is not itself an ownership boundary.
           // f0000 — plus the shell work the controller itself knows is running (see liveShellJobs).
@@ -13926,7 +13940,23 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
 
     listProcesses(): readonly RunningProcess[] {
-      return buildProcessSnapshot !== undefined ? aggregateProcesses(buildProcessSnapshot()) : [];
+      if (buildProcessSnapshot === undefined) return [];
+      const processes = aggregateProcesses(buildProcessSnapshot());
+      for (const process of processes) {
+        if (process.kind !== "background-task") continue;
+        if (process.stalled === true && !notifiedStalledLanes.has(process.id)) {
+          notifiedStalledLanes.add(process.id);
+          notifyRouter({
+            kind: "lane-stalled",
+            laneId: process.id,
+            stalledForMs: process.stalledForMs ?? 0,
+            task: process.label,
+          });
+        } else if (process.stalled !== true) {
+          notifiedStalledLanes.delete(process.id);
+        }
+      }
+      return processes;
     },
 
     // R14 — deliberate user-facts only (overview chip / `/forget` selection). `/memory` uses

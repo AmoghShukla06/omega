@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   aggregateProcesses,
+  LANE_STALL_NOTICE_MS,
   mcpLifecycleStatus,
   normalizeStatus,
   processStatusGlyph,
@@ -237,6 +238,45 @@ describe("aggregateProcesses (normalize a mixed snapshot)", () => {
       ]
     };
     expect(aggregateProcesses(snap).map((p) => p.id)).toEqual(["a", "z"]); // id tiebreak
+  });
+});
+
+describe("background lane liveness", () => {
+  it("marks a running lane stalled after its heartbeat goes quiet and keeps its last tool", () => {
+    const now = Date.parse("2026-06-24T10:10:00Z");
+    const list = aggregateProcesses({
+      now,
+      backgroundTasks: [{
+        id: "bg-live",
+        label: "inspect the repo",
+        state: "running",
+        heartbeatAt: new Date(now - LANE_STALL_NOTICE_MS - 1_000).toISOString(),
+        lastTool: "read_file",
+        inputTokens: 120,
+        outputTokens: 80,
+      }],
+    });
+    expect(list[0]).toMatchObject({
+      id: "bg-live",
+      status: "running",
+      stalled: true,
+      lastActivityAt: now - LANE_STALL_NOTICE_MS - 1_000,
+      detail: "using read_file · ~200 tokens · no progress for 5m 01s",
+    });
+  });
+
+  it("does not call a recently heartbeating lane stalled", () => {
+    const now = Date.parse("2026-06-24T10:10:00Z");
+    const list = aggregateProcesses({
+      now,
+      backgroundTasks: [{
+        id: "bg-fresh",
+        label: "inspect the repo",
+        state: "running",
+        heartbeatAt: new Date(now - LANE_STALL_NOTICE_MS + 1_000).toISOString(),
+      }],
+    });
+    expect(list[0]?.stalled).toBeUndefined();
   });
 });
 
