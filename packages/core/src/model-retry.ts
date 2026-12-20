@@ -1190,9 +1190,8 @@ export interface ModelRetryOptions {
    * call whose model output started is not sent again.
    *
    * Connection-class resend n of a call (from 0) waits `floorMs * 2 ** n` plus a random share of up to half of that
-   * again (1-1.5 s, 2-3 s and 4-6 s with the default), except that the first reset resend uses `resetFirstMs`.
-   * Every wait is clamped to `maxDelayMs` and to what is left of `totalRetryBudgetMs`; a longer `Retry-After`, up to
-   * `maxRetryAfterMs`, is waited out instead. The request's abort
+   * again (1-1.5 s, 2-3 s and 4-6 s with the default), clamped to `maxDelayMs` and to what is left of
+   * `totalRetryBudgetMs`; a longer `Retry-After`, up to `maxRetryAfterMs`, is waited out instead. The request's abort
    * signal ends every wait. A call sends at most 3 of them, inside `maxRetries`: with `totalRetryBudgetMs` set and no
    * finite `maxRetries`, the cap of 3 decides; a lower `maxRetries` decides first, and it counts every retry of the call.
    * A refused or closed resend also counts against the per-call cap and the run budget
@@ -1218,13 +1217,6 @@ export interface ModelConnectionBackoffOptions {
    */
   readonly floorMs?: number;
   /**
-   * Wait floor for the first resend after a socket reset before any response, instead of `floorMs`. Later reset
-   * resends use the regular doubled schedule. Set this to `floorMs` or higher to opt out of the immediate resend.
-   *
-   * @default 0
-   */
-  readonly resetFirstMs?: number;
-  /**
    * Maximum connection-class resends per call (still bounded by `maxRetries`, `totalRetryBudgetMs`, and
    * `resendGatewayErrorRunBudget`). Useful when riding out 15–30 s proxy, tunnel, or load-balancer reconnects.
    *
@@ -1247,13 +1239,13 @@ const CONNECTION_RESENDS_PER_CALL = GATEWAY_ERROR_RESENDS_PER_CALL;
 const DEFAULT_CONNECTION_FLOOR_MS = 1_000;
 
 /** The connection-class backoff of one retrying provider. */
-interface ConnectionBackoff { readonly floorMs: number; readonly resetFirstMs: number; readonly maxResends: number }
+interface ConnectionBackoff { readonly floorMs: number; readonly maxResends: number }
 
 /** The connection-class resends one generate or stream invocation has sent. */
 interface ConnectionCall { resends: number }
 
-/** One connection-class resend: its class, its index in the call, and the first floors. */
-interface ConnectionResend { readonly connectionClass: ModelConnectionClass; readonly n: number; readonly floorMs: number; readonly resetFirstMs: number }
+/** One connection-class resend: its class, its index in the call, and the first floor. */
+interface ConnectionResend { readonly connectionClass: ModelConnectionClass; readonly n: number; readonly floorMs: number }
 
 function connectionBackoffOf(options: ModelRetryOptions): ConnectionBackoff | undefined {
   const given: unknown = options.connectionBackoff;
@@ -1263,15 +1255,11 @@ function connectionBackoffOf(options: ModelRetryOptions): ConnectionBackoff | un
   if (typeof floor !== "number" || !Number.isFinite(floor) || floor < 0) {
     throw new TypeError("Model retry connectionBackoff.floorMs must be a finite non-negative number.");
   }
-  const resetFirst: unknown = (given as ModelConnectionBackoffOptions).resetFirstMs ?? 0;
-  if (typeof resetFirst !== "number" || !Number.isFinite(resetFirst) || resetFirst < 0) {
-    throw new TypeError("Model retry connectionBackoff.resetFirstMs must be a finite non-negative number.");
-  }
   const maxResends: unknown = (given as ModelConnectionBackoffOptions).maxResends ?? CONNECTION_RESENDS_PER_CALL;
   if (typeof maxResends !== "number" || !Number.isInteger(maxResends) || maxResends < 1) {
     throw new TypeError("Model retry connectionBackoff.maxResends must be a positive integer.");
   }
-  return Object.freeze({ floorMs: floor, resetFirstMs: resetFirst, maxResends });
+  return Object.freeze({ floorMs: floor, maxResends });
 }
 
 function withInheritedConnectionBackoff(options: ModelRetryOptions, inherited: ConnectionBackoff | undefined): ModelRetryOptions {
@@ -1288,7 +1276,7 @@ function connectionResendOf(backoff: ConnectionBackoff | undefined, call: Connec
   const connectionClass: ModelConnectionClass | undefined = granted === "cut" ? "cut" : refused ? "refused" : reset ? "reset" : undefined;
   if (connectionClass === undefined) return undefined;
   if (call.resends >= backoff.maxResends) throw markModelTransportFinal(error, call.resends > 0);
-  return { connectionClass, n: call.resends, floorMs: backoff.floorMs, resetFirstMs: backoff.resetFirstMs };
+  return { connectionClass, n: call.resends, floorMs: backoff.floorMs };
 }
 
 /** What a resend takes from the refused-connect allowances: a refused connect, a closed socket of the connection class, or nothing. */
@@ -1298,9 +1286,7 @@ function connectionTicketKind(refused: boolean, connection: ConnectionResend | u
 
 /** The floor wait of a connection-class resend, clamped to `maxDelayMs` and the remaining budget. */
 function connectionWaitMs(connection: ConnectionResend, maxDelayMs: number, remaining: number | undefined, random: () => number): number {
-  const floor = connection.connectionClass === "reset" && connection.n === 0
-    ? connection.resetFirstMs
-    : connection.floorMs * 2 ** connection.n;
+  const floor = connection.floorMs * 2 ** connection.n;
   return Math.min(floor + random() * (floor / 2), maxDelayMs, remaining === undefined ? Number.POSITIVE_INFINITY : Math.floor(remaining));
 }
 
@@ -1347,7 +1333,7 @@ import { reportGenerateResend, type GenerateResendTraceEvent } from "./model-gat
 // The stream-stall resend's wait.
 /** The stream-stall resend's wait: the first connection-class floor plus up to half of it, clamped to `maxDelayMs` and the remaining budget. */
 function stallFloorWaitMs(backoff: ConnectionBackoff | undefined, maxDelayMs: number, remaining: number | undefined, random: () => number): number {
-  return connectionWaitMs({ connectionClass: "cut", n: 0, floorMs: backoff?.floorMs ?? DEFAULT_CONNECTION_FLOOR_MS, resetFirstMs: backoff?.resetFirstMs ?? 0 }, maxDelayMs, remaining, random);
+  return connectionWaitMs({ connectionClass: "cut", n: 0, floorMs: backoff?.floorMs ?? DEFAULT_CONNECTION_FLOOR_MS }, maxDelayMs, remaining, random);
 }
 
 function additionalReplaySafety(
