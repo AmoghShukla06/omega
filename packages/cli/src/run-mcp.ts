@@ -8,6 +8,7 @@ import {
 } from "@omega/core";
 import { createChatMcpClient, latchMcpCredentialAdmissionRefusal } from "./chat/mcp-bridge.js";
 import { evaluateManagedToolPolicy, loadManagedSettings } from "./chat/managed-settings.js";
+import { recordToolApprovalAudit } from "./chat/tool-approval-audit.js";
 import { userChatConfigPath } from "./chat/config.js";
 
 /** How `omega run` and `omega worker` treat the user-scope MCP servers: not at all (`--no-mcp`), when the spec needs them (default), or always (`--mcp config`). */
@@ -479,6 +480,7 @@ export function createRunMcpApprovalHandler(options: {
   readonly storePath: string;
   readonly waitMs?: number;
   readonly env?: NodeJS.ProcessEnv;
+  readonly workspace?: string;
   readonly json?: boolean;
   readonly stderr?: (text: string) => void;
   readonly pollIntervalMs?: number;
@@ -526,7 +528,7 @@ export function createRunMcpApprovalHandler(options: {
     };
   };
 
-  return async (approval: ToolApprovalRequest, context: RuntimeContext): Promise<ToolApprovalDecision> => {
+  const decide = async (approval: ToolApprovalRequest, context: RuntimeContext): Promise<ToolApprovalDecision> => {
     // `omega run --review` must use the same managed deny/ask policy as chat. Check it before
     // permission grants so an administrator's deny cannot be bypassed by a previously saved grant.
     const managed = loadManagedSettings(options.env ?? process.env);
@@ -618,6 +620,26 @@ export function createRunMcpApprovalHandler(options: {
       };
     }
 
+    return decision;
+  };
+
+  return async (approval: ToolApprovalRequest, context: RuntimeContext): Promise<ToolApprovalDecision> => {
+    const decision = await decide(approval, context);
+    try {
+      await recordToolApprovalAudit({
+        request: approval,
+        decision,
+        context,
+        workspace: options.workspace,
+        mode: "run-review",
+        asked: true
+      });
+    } catch {
+      return {
+        approved: false,
+        reason: "Tool approval could not be recorded in the local audit log; the call was refused."
+      };
+    }
     return decision;
   };
 }
