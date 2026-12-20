@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { existsSync } from "node:fs";
 import { hasControlPromptTransport, withConfirmSignal } from "./terminal-io.js";
 import {
   LocalSandbox,
@@ -592,12 +593,23 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     }
   };
 
+  // A checkout is removed only once its work is safe: a written recovery patch (an empty one when the
+  // lane changed nothing), or no checkout left on disk. When git could not export the diff (a timeout,
+  // an untracked file over the output cap), the checkout stays on the task record, and the sweep never
+  // removes a terminal lane's checkout that has no recovery patch.
+  const recoveryPatchSecured = async (task: ChatBackgroundTask): Promise<boolean> => {
+    await saveRecoveryPatch(task);
+    return task.recoveryPatch !== undefined || task.worktree === undefined || !existsSync(task.worktree.path);
+  };
+
   const releaseRegisteredWorktree = async (task: ChatBackgroundTask): Promise<void> => {
     if (task.worktree === undefined) {
       return;
     }
     try {
-      await saveRecoveryPatch(task);
+      if (!(await recoveryPatchSecured(task))) {
+        return;
+      }
       if (await removeBackgroundWorktree({ workspaceRoot: input.workspaceRoot, worktree: task.worktree })) {
         delete task.worktree;
       }
@@ -798,6 +810,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     delete record.completedAt;
     delete record.result;
     delete record.error;
+    // The checkout changes again from here, so an earlier attempt's patch no longer covers it.
+    delete record.recoveryPatch;
     delete record.artifact;
     if (worktree !== undefined) {
       record.worktree = worktree;
@@ -1040,8 +1054,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           record.worktree = completedWorktree;
           // A clean checkout has no merge payload. Release it immediately; the artifact below keeps
           // its branch and empty-diff evidence. Changed worktrees remain available for merge review.
-          if (backgroundWorktreeIsClean(completedWorktree)) {
-            await saveRecoveryPatch(record);
+          if (backgroundWorktreeIsClean(completedWorktree) && await recoveryPatchSecured(record)) {
             const released = await removeBackgroundWorktree({
               workspaceRoot: input.workspaceRoot,
               worktree: completedWorktree,
@@ -1354,11 +1367,13 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     // aborted child still holds the checkout), the worktree stays on the record so /tasks keeps
     // showing the path and the startup sweep gets another chance — never a false "released".
     let worktreeReleased = false;
-    await saveRecoveryPatch(task);
+    const patchSecured = await recoveryPatchSecured(task);
     // A continued lane's checkout holds the earlier attempts' finished work, which can still be
     // reviewed and merged by hand, so cancelling the follow-up keeps it on the record.
     const continuedLane = continuedLaneIds.has(task.id) || (task.executionReceipt?.attempts?.length ?? 0) > 1;
-    if (task.worktree !== undefined && !continuedLane) {
+    // No recovery patch could be written: removing the checkout would delete the lane's work.
+    const worktreeKeptForRecovery = task.worktree !== undefined && !continuedLane && !patchSecured;
+    if (task.worktree !== undefined && !continuedLane && patchSecured) {
       // P2 — `git worktree remove` and the recursive delete run off the event loop.
       worktreeReleased = await removeBackgroundWorktree({ workspaceRoot: input.workspaceRoot, worktree: task.worktree });
       if (worktreeReleased) {
@@ -1367,7 +1382,11 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     }
     await checkpointBackgroundTasks();
     emitTaskSettled(task, "cancelled");
-    return formatBackgroundCancelled(task, previousStatus, commandJson, { abortedInFlight, worktreeReleased });
+    return formatBackgroundCancelled(task, previousStatus, commandJson, {
+      abortedInFlight,
+      worktreeReleased,
+      ...(worktreeKeptForRecovery ? { worktreeKeptForRecovery: true } : {})
+    });
   };
 
   const recordTaskTreeNodeArtifact = async (
@@ -1463,8 +1482,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     task.result = receiptArtifact.result;
     // A no-change review leaves the source payload unmerged; keep it available for another review.
     // Only an applied receipt releases the checkout under the existing merge cleanup policy.
-    if (task.worktree !== undefined && receiptArtifact.mergeReceipts?.at(-1)?.status === "applied") {
-      await saveRecoveryPatch(task);
+    if (task.worktree !== undefined && receiptArtifact.mergeReceipts?.at(-1)?.status === "applied" &&
+      await recoveryPatchSecured(task)) {
       const released = await removeBackgroundWorktree({ workspaceRoot: input.workspaceRoot, worktree: task.worktree });
       if (released) {
         delete task.worktree;

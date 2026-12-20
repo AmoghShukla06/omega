@@ -860,6 +860,8 @@ export interface ChatBackgroundCancelOutcome {
   readonly abortedInFlight: boolean;
   /** True when the cancel released the lane's isolated worktree checkout. */
   readonly worktreeReleased: boolean;
+  /** True when the checkout was kept because its recovery patch could not be written. */
+  readonly worktreeKeptForRecovery?: boolean;
 }
 
 export function formatBackgroundCancelled(
@@ -883,6 +885,7 @@ export function formatBackgroundCancelled(
     runtimeAbortSupported: true,
     abortedInFlight: outcome.abortedInFlight,
     worktreeReleased: outcome.worktreeReleased,
+    ...(outcome.worktreeKeptForRecovery === true ? { worktreeKept: "recovery_patch_unavailable" } : {}),
     // A worktree still on the task means the release attempt FAILED (a released one is deleted
     // from the record) — surface the leaked checkout so the operator can find it.
     ...(task.worktree !== undefined ? { worktree: task.worktree } : {}),
@@ -902,7 +905,9 @@ export function formatBackgroundCancelled(
     : `✓ cancelled ${task.id} — no run was in flight; the durable record is closed.`;
   const worktreeNote = outcome.worktreeReleased
     ? " worktree released."
-    : task.worktree !== undefined
+    : outcome.worktreeKeptForRecovery === true && task.worktree !== undefined
+      ? " worktree kept — its recovery patch could not be written, so the checkout stays on disk with the lane's work."
+      : task.worktree !== undefined
       ? " worktree not released — checkout still on disk; the startup sweep retries."
       : "";
   return [
