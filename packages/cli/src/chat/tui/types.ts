@@ -12,7 +12,7 @@ import type { McpServerEntry } from "../../mcp-command.js";
 import type { McpAddProbeOutcome } from "../mcp-probe.js";
 import type { McpToolChecklistItem, McpToolSelectionConfig } from "../mcp-tool-selection.js";
 import type { ScheduledTask, ScheduleTrigger } from "../scheduler.js";
-import type { ChatSessionSummary } from "../session-controls.js";
+import type { ChatFailedTurnRecord, ChatSessionSummary } from "../session-controls.js";
 import type { ChatCompletionListPathEntries } from "../input-completion.js";
 import type { SocietyTree } from "../../society/contract.js";
 import type { RunningProcess } from "../process-registry.js";
@@ -65,6 +65,8 @@ export interface TuiMessage {
    * text exactly as the session store holds it. Painted as a muted system block, not as a user turn.
    */
   readonly compactionSummary?: TuiCompactionSummary;
+  /** A durable failed-turn card, with bounded evidence available to the pager/copy surface. */
+  readonly failedTurn?: ChatFailedTurnRecord;
   /** For a `tool` card: the tool that ran and its outcome (persisted into the transcript). */
   readonly tool?: TuiToolCard;
   /** Consecutive successful read-only tools, coalesced into one transcript entry. */
