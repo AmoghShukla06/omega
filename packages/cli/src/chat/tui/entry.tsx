@@ -49,6 +49,7 @@ import {
 } from "./terminal-background.js";
 import { DEFAULT_TUI_THEME_NAME, resolveTuiTheme, setAutoThemeBackground } from "./theme.js";
 import { consumeKeyboardEnhanceRestore, KEYBOARD_ENHANCE_DISABLE } from "./terminal-input.js";
+import { loadTuiLaunchPrerequisites } from "./startup-prerequisites.js";
 import type { ChatCommandIo } from "../types.js";
 import {
   resolveWorkspaceRuntimeForLaunch,
@@ -635,10 +636,15 @@ export async function prepareChatTuiLaunch(
   const managedDaemonConfigured = !demo && remoteWorkspace === undefined && hasManagedTuiDaemonConfiguration(args, managedEnv);
   const managedConfig = demo || remoteWorkspace !== undefined ? undefined : resolveManagedTuiDaemon(args, managedEnv);
   const managedBearer = managedConfig === undefined ? undefined : readManagedTuiBearer(managedEnv);
-  const managedClient = await createManagedTuiClientForHealthyEndpoint(
-    managedConfig,
-    managedBearer,
-    io.fetch !== undefined ? { fetchImpl: io.fetch } : {}
+  const { managedClient, connectConfig } = await loadTuiLaunchPrerequisites(
+    () => createManagedTuiClientForHealthyEndpoint(
+      managedConfig,
+      managedBearer,
+      io.fetch !== undefined ? { fetchImpl: io.fetch } : {}
+    ),
+    () => demo
+      ? Promise.resolve(undefined)
+      : profileConnectStore(managedEnv).load().catch(() => undefined),
   );
   // A prior machine-wide login (a usable stored credential in ~/.omega/connect.json) means the user is
   // already set up — used both to skip re-onboarding in fresh projects AND to launch directly on that
@@ -647,22 +653,17 @@ export async function prepareChatTuiLaunch(
   let globalCredentialStored = false;
   let storedDefaultVendor: ConnectVendor | undefined;
   let storedDefaultModel: string | undefined;
-  if (!demo) {
-    try {
-      const connectConfig = await profileConnectStore(managedEnv).load();
-      globalCredentialStored = hasUsableStoredCredential(connectConfig);
-      if (globalCredentialStored) {
-        const firstVendor = CONNECT_VENDORS.find((v) => {
-          const cred = connectConfig.credentials[v];
-          return cred !== undefined && !isUnusedClaudeToken(v, cred.authMode);
-        });
-        if (firstVendor !== undefined) {
-          storedDefaultVendor = firstVendor;
-          storedDefaultModel = defaultModelForVendor(firstVendor, connectConfig.credentials[firstVendor]?.authMode);
-        }
+  if (connectConfig !== undefined) {
+    globalCredentialStored = hasUsableStoredCredential(connectConfig);
+    if (globalCredentialStored) {
+      const firstVendor = CONNECT_VENDORS.find((v) => {
+        const cred = connectConfig.credentials[v];
+        return cred !== undefined && !isUnusedClaudeToken(v, cred.authMode);
+      });
+      if (firstVendor !== undefined) {
+        storedDefaultVendor = firstVendor;
+        storedDefaultModel = defaultModelForVendor(firstVendor, connectConfig.credentials[firstVendor]?.authMode);
       }
-    } catch {
-      globalCredentialStored = false;
     }
   }
   const hasExplicitOrAutoRoute =
