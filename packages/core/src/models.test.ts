@@ -3963,6 +3963,41 @@ describe("withModelProviderOperationDeadline", () => {
     }
   });
 
+  it("lets a streaming call continue past the former five-minute wall-clock cap", async () => {
+    vi.useFakeTimers();
+    try {
+      const provider: ModelProvider = {
+        id: "deadline-long-stream",
+        supports: ["text"],
+        async generate() {
+          return { content: "unused" };
+        },
+        async *stream() {
+          yield { kind: "model.stream.delta", content: "started" };
+          await new Promise<void>((resolve) => setTimeout(resolve, 300_001));
+          yield { kind: "model.stream.delta", content: "still healthy" };
+        }
+      };
+      const iterator = withModelProviderOperationDeadline(provider, 600_000)
+        .stream!(request())[Symbol.asyncIterator]();
+
+      await expect(iterator.next()).resolves.toMatchObject({
+        done: false,
+        value: { kind: "model.stream.delta", content: "started" }
+      });
+      const next = iterator.next();
+      await vi.advanceTimersByTimeAsync(300_001);
+      await expect(next).resolves.toMatchObject({
+        done: false,
+        value: { kind: "model.stream.delta", content: "still healthy" }
+      });
+      await expect(iterator.next()).resolves.toMatchObject({ done: true });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("preserves provider capability fields and symbols", () => {
     const customCapability = Symbol("custom-provider-capability");
     const spendBinding = {

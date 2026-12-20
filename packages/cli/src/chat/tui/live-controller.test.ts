@@ -5464,10 +5464,25 @@ describe("live TUI controller (real runtime turn)", () => {
     })).toBeUndefined();
   });
 
-  it("only removes the TUI provider deadline under the exact Terminal-Bench release contract", () => {
+  it("uses the configurable long-call deadline and preserves the exact Terminal-Bench release contract", () => {
     expect(resolveTuiProviderOperationDeadlinePolicy({})).toEqual({
-      providerOperationDeadlineMs: 300_000,
-      providerOperationDeadline: "300000ms"
+      providerOperationDeadlineMs: 600_000,
+      providerOperationDeadline: "600000ms",
+      providerOperationDeadlineLabel: "600000ms (default)"
+    });
+    expect(resolveTuiProviderOperationDeadlinePolicy({
+      OMEGA_MODEL_TOTAL_TIMEOUT_MS: "1200000"
+    })).toEqual({
+      providerOperationDeadlineMs: 1_200_000,
+      providerOperationDeadline: "configured",
+      providerOperationDeadlineLabel: "1200000ms (OMEGA_MODEL_TOTAL_TIMEOUT_MS)"
+    });
+    expect(resolveTuiProviderOperationDeadlinePolicy({
+      OMEGA_MODEL_TOTAL_TIMEOUT_MS: "0"
+    })).toEqual({
+      providerOperationDeadlineMs: undefined,
+      providerOperationDeadline: "disabled",
+      providerOperationDeadlineLabel: "off (OMEGA_MODEL_TOTAL_TIMEOUT_MS=0)"
     });
     expect(resolveTuiProviderOperationDeadlinePolicy({
       TUI_SIM_TERMINAL_BENCH_RELEASE_GATE: "1",
@@ -5476,24 +5491,12 @@ describe("live TUI controller (real runtime turn)", () => {
       OMEGA_TB_TOOL_TIMEOUT_MS: "0"
     })).toEqual({
       providerOperationDeadlineMs: undefined,
-      providerOperationDeadline: "none"
+      providerOperationDeadline: "none",
+      providerOperationDeadlineLabel: "off (Terminal-Bench release gate)"
     });
     expect(() => resolveTuiProviderOperationDeadlinePolicy({
       TUI_SIM_TERMINAL_BENCH_RELEASE_GATE: "1"
     })).toThrow("requires OMEGA_TB_LLM_CALL_TIMEOUT_MS=0");
-    expect(resolveTuiProviderOperationDeadlinePolicy({
-      OMEGA_TB_LLM_CALL_TIMEOUT_MS: "0"
-    })).toEqual({
-      providerOperationDeadlineMs: 300_000,
-      providerOperationDeadline: "300000ms"
-    });
-    expect(resolveTuiProviderOperationDeadlinePolicy({
-      TUI_SIM_TERMINAL_BENCH_RELEASE_GATE: "0",
-      OMEGA_TB_LLM_CALL_TIMEOUT_MS: "0"
-    })).toEqual({
-      providerOperationDeadlineMs: 300_000,
-      providerOperationDeadline: "300000ms"
-    });
   });
 
   it("rejects an injected provider before constructing or witnessing an exact-release runtime", async () => {

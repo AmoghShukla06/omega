@@ -232,7 +232,7 @@ export interface ModelStreamStallOptions {
    * The first-byte limit of a streaming call, in milliseconds: the call is aborted when no byte of the answer body
    * has arrived this long after the request was sent. 0 or less turns it off.
    *
-   * @default 180000
+   * @default 60000
    */
   readonly firstByteTimeoutMs?: number;
   /**

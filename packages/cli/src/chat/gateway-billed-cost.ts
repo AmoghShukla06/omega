@@ -475,10 +475,10 @@ export function resolveGatewayAnthropicBaseUrl(env: NodeJS.ProcessEnv): string {
   return raw.replace(/\/+$/, "").replace(/\/v1(?:\/messages)?$/, "");
 }
 
-function parseOptionalPositiveTimeoutMs(raw: string | undefined): number | undefined {
+function parseOptionalTimeoutMs(raw: string | undefined): number | undefined {
   if (raw === undefined || raw.trim() === "") return undefined;
   const parsed = Number(raw);
-  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : undefined;
+  return Number.isFinite(parsed) ? Math.floor(parsed) : undefined;
 }
 
 export function createGatewayChatProvider(
@@ -499,10 +499,12 @@ export function createGatewayChatProvider(
   let endpointId: string;
   if (anthropicNative) {
     const providerId = env.OMEGA_MODEL_PROVIDER_ID?.trim() || "gateway";
-    const timeoutMs =
-      parseOptionalPositiveTimeoutMs(env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS) ??
-      parseOptionalPositiveTimeoutMs(env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS);
-    const totalTimeoutMs = parseOptionalPositiveTimeoutMs(env.OMEGA_MODEL_TOTAL_TIMEOUT_MS);
+    const streamIdleTimeoutMs = parseOptionalTimeoutMs(env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS);
+    const firstByteTimeoutMs = parseOptionalTimeoutMs(env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS);
+    // Pass 0 through to the provider's general idle option as well. Otherwise the provider's
+    // built-in 300 s default wins even when the gateway explicitly disables its watchdogs.
+    const timeoutMs = streamIdleTimeoutMs ?? firstByteTimeoutMs;
+    const totalTimeoutMs = parseOptionalTimeoutMs(env.OMEGA_MODEL_TOTAL_TIMEOUT_MS);
     inner = new AnthropicMessagesProvider({
       id: providerId,
       model: modelId,
@@ -513,6 +515,8 @@ export function createGatewayChatProvider(
       promptCaching: true,
       fetch: recordingFetch,
       ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+      ...(firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs } : {}),
+      ...(streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs } : {}),
       ...(totalTimeoutMs !== undefined ? { totalTimeoutMs } : {})
     });
     endpointId = "messages";

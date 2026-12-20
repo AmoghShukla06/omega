@@ -1,6 +1,7 @@
 import { bindLiveTaskTreeTodoSource, createLiveTaskTreeTodoReader } from "./todo-feed.js";
 import { formatAutoModelTurnReceipt, selectAutoModelForTurn } from "../auto-model-selector.js";
 import { catalogModelsForVendor } from "./model-catalog.js";
+import { clientModelTotalTimeoutMs } from "../../model-total-timeout.js";
 import {
   recordEgressHostSource,
   snapshotEgressHostEntries,
@@ -1014,23 +1015,54 @@ const TUI_TERMINAL_BENCH_RELEASE_EFFORT = "xhigh" as const;
 const CANONICAL_TYPED_UNRESOLVED_ANSWER = "FINAL ANSWER: unresolved" as const;
 
 export interface TuiProviderOperationDeadlinePolicy {
-  /** Undefined means the release gate deliberately installs no TUI-side provider deadline wrapper. */
+  /** Undefined means the configured deadline is explicitly disabled (or the release gate is active). */
   readonly providerOperationDeadlineMs: number | undefined;
   /** Secret-free runtime receipt field. Only `none` is valid for a release attestation. */
-  readonly providerOperationDeadline: "none" | "300000ms";
+  readonly providerOperationDeadline: "none" | "600000ms" | "configured" | "disabled";
+  /** Human-readable limit and source shown in lifecycle/error HUD text. */
+  readonly providerOperationDeadlineLabel: string;
 }
 
 /**
- * Terminal-Bench may disable the TUI's normal provider deadline only under the exact child-process
- * contract installed by the release gate. A partial or malformed contract fails before a provider is built.
+ * The TUI uses the same configurable wall-clock bound as the other CLI model-call surfaces. The
+ * bound is intentionally much higher than the old five-minute wrapper, while each provider's
+ * byte-based idle watchdog continues to reset as healthy stream data arrives. Terminal-Bench may
+ * disable it only under the exact child-process contract installed by the release gate.
  */
 export function resolveTuiProviderOperationDeadlinePolicy(
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  configuredTimeoutMs?: number
 ): TuiProviderOperationDeadlinePolicy {
   const policy = resolveTerminalBenchReleasePolicy(env);
+  if (policy.releaseGate) {
+    return {
+      providerOperationDeadlineMs: undefined,
+      providerOperationDeadline: "none",
+      providerOperationDeadlineLabel: "off (Terminal-Bench release gate)"
+    };
+  }
+  const timeoutMs = clientModelTotalTimeoutMs(configuredTimeoutMs, env);
+  const configured = typeof configuredTimeoutMs === "number" && !Number.isNaN(configuredTimeoutMs);
+  const fromEnv = env.OMEGA_MODEL_TOTAL_TIMEOUT_MS?.trim();
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    return {
+      providerOperationDeadlineMs: undefined,
+      providerOperationDeadline: "disabled",
+      providerOperationDeadlineLabel: configured
+        ? "off (configured provider deadline)"
+        : "off (OMEGA_MODEL_TOTAL_TIMEOUT_MS=0)"
+    };
+  }
   return {
-    providerOperationDeadlineMs: policy.providerOperationDeadlineMs,
-    providerOperationDeadline: policy.providerOperationDeadline
+    providerOperationDeadlineMs: timeoutMs,
+    providerOperationDeadline: timeoutMs === 600_000 && !configured && (fromEnv === undefined || fromEnv === "")
+      ? "600000ms"
+      : "configured",
+    providerOperationDeadlineLabel: configured
+      ? `${timeoutMs}ms (configured provider deadline)`
+      : fromEnv !== undefined && fromEnv !== ""
+        ? `${timeoutMs}ms (OMEGA_MODEL_TOTAL_TIMEOUT_MS)`
+        : `${timeoutMs}ms (default)`
   };
 }
 
@@ -1306,7 +1338,7 @@ function writeStrictTaskToolCapWitness(options: {
 function writeTuiTerminalBenchRuntimeLimitsWitness(options: {
   readonly env: NodeJS.ProcessEnv;
   readonly runtimeUnboundedTurns: boolean;
-  readonly providerOperationDeadline: "none" | "300000ms";
+  readonly providerOperationDeadline: "none" | "600000ms" | "configured" | "disabled";
   readonly terminalToolTimeoutMs: number;
   readonly authRoute: TuiOpenAiAuthRoute;
   readonly backend: string;
@@ -1783,6 +1815,8 @@ export interface LiveControllerOptions {
   readonly headless?: boolean;
   /** Opt-in automatic per-turn model selection mode. */
   readonly autoModel?: boolean;
+  /** Optional wall-clock bound for one provider operation; 0 disables the TUI wrapper. */
+  readonly providerOperationDeadlineMs?: number;
 }
 
 /**
@@ -2786,13 +2820,20 @@ function runOutputWithRecoveredToolTrace(out: RunOutput, _toolResults: readonly 
   return out;
 }
 
-function providerRecoveryFailureText(error: unknown, completedToolResults: number): string {
+function providerRecoveryFailureText(
+  error: unknown,
+  completedToolResults: number,
+  deadlineLabel?: string,
+): string {
   const resultLabel = completedToolResults === 1 ? "tool result" : "tool results";
+  const deadline = isModelProviderOperationDeadlineError(error) && deadlineLabel !== undefined
+    ? ` [limit: ${deadlineLabel}]`
+    : "";
   return [
     PROVIDER_RECOVERY_FAILURE_HEADLINE,
     `Completed ${resultLabel} preserved in the turn receipt: ${completedToolResults}.`,
     "Fix: ask Omega to continue from the visible tool results, or resend after the provider connection is stable.",
-    `details: ${errorSummary(error) || "unknown provider failure"}`,
+    `details: ${errorSummary(error) || "unknown provider failure"}${deadline}`,
   ].join("\n");
 }
 
@@ -3153,7 +3194,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   };
   // Release authority is host-owned. An embedding caller may configure a normal TUI through
   // `io.env`, but it cannot remove deadlines or substitute transport/isolation dependencies.
-  const providerDeadlinePolicy = resolveTuiProviderOperationDeadlinePolicy(process.env);
+  const providerDeadlinePolicy = resolveTuiProviderOperationDeadlinePolicy(
+    process.env,
+    options.providerOperationDeadlineMs,
+  );
   // The exact release gate removes deadlines only for benchmark execution. It must also refuse
   // host-local agent command admission: process-group provenance is cleanup observation, not an
   // OS-enforced descendant boundary.
@@ -7042,7 +7086,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             taskResult: alphaParityTaskResult,
             runtime: {
               hardIsolationProven: toolRuntime.hardIsolationProven,
-              providerOperationDeadline: providerDeadlinePolicy.providerOperationDeadline,
+              providerOperationDeadline: providerDeadlinePolicy.providerOperationDeadline === "none"
+                ? "none"
+                : "300000ms",
               terminalToolTimeoutMs: toolRuntime.terminalToolTimeoutMs,
               runtimeTurnMode: providerDeadlinePolicy.providerOperationDeadline === "none"
                 ? "explicit-unbounded"
@@ -10631,8 +10677,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 role: "system",
                 text: isModelProviderOperationDeadlineError(recoveryError)
                   ? recoveryVisibleText.trim().length > 0
-                    ? "Provider operation reached its deadline after tools; continuing from completed tool results and the partial reply already shown."
-                    : "Provider operation reached its deadline after tools; continuing from completed tool results."
+                    ? `Provider operation reached its deadline (${providerDeadlinePolicy.providerOperationDeadlineLabel}) after tools; continuing from completed tool results and the partial reply already shown.`
+                    : `Provider operation reached its deadline (${providerDeadlinePolicy.providerOperationDeadlineLabel}) after tools; continuing from completed tool results.`
                   : recoveryVisibleText.trim().length > 0
                     ? "Provider connection dropped after tools; recovering from completed tool results and the partial reply already shown."
                     : "Provider connection dropped after tools; recovering from completed tool results.",
@@ -10675,7 +10721,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   recoveryError = nextError;
                   continue;
                 }
-                const recoveryFailureText = providerRecoveryFailureText(nextError, turnToolTraceResults.length);
+                const recoveryFailureText = providerRecoveryFailureText(
+                  nextError,
+                  turnToolTraceResults.length,
+                  providerDeadlinePolicy.providerOperationDeadlineLabel,
+                );
                 providerRecoveryFailed = true;
                 h.onMessage({
                   id: `provider-recovery-failed-${turn}-${createIdentifierSuffix()}`,
