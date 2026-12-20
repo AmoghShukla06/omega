@@ -1075,9 +1075,14 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       promise: Promise.resolve()
     };
     backgroundTasks.push(record);
-    const backgroundDescriptor = await launchBackgroundTask(record, parsed.agent, false, undefined, undefined, {
-      laneOptions: parsed.baseRef !== undefined ? { baseRef: parsed.baseRef } : undefined
-    });
+    const backgroundDescriptor = await launchBackgroundTask(
+      record,
+      parsed.agent,
+      false,
+      undefined,
+      undefined,
+      parsed.baseRef === undefined ? undefined : { laneOptions: { baseRef: parsed.baseRef } }
+    );
     if (backgroundDescriptor === undefined) {
       // A lane cancelled before its checkout landed keeps its record: its receipt already went out.
       if (record.status !== "cancelled") {
