@@ -1014,20 +1014,60 @@ function resolveWorkspaceId(workspaceRoot: string, fallback: string): string {
     if (!lstatSync(omegaDir).isDirectory()) {
       return fallback;
     }
-    writeFileSync(identityFile, `${fallback}\n`, { encoding: "utf8", flag: "wx", mode: 0o600 });
+    const legacyId = readLegacyWorkspaceId(omegaDir);
+    writeFileSync(identityFile, `${legacyId ?? fallback}\n`, { encoding: "utf8", flag: "wx", mode: 0o600 });
   } catch {
     // Read-only workspaces and concurrent first launches retain the legacy in-memory fallback.
   }
   return readWorkspaceId(identityFile) ?? fallback;
 }
 
+function readLegacyWorkspaceId(omegaDir: string): string | undefined {
+  const files = [
+    path.join(omegaDir, "chat-sessions.json"),
+    path.join(omegaDir, "chat-sessions.v2", "index.json")
+  ];
+  const ids = new Set<string>();
+  for (const file of files) {
+    try {
+      collectWorkspaceIds(JSON.parse(readFileSync(file, "utf8")) as unknown, ids);
+    } catch {
+      // A missing or corrupt store cannot safely establish an alias; use the current basename.
+    }
+  }
+  return ids.size === 1 ? [...ids][0] : undefined;
+}
+
+function collectWorkspaceIds(value: unknown, ids: Set<string>): void {
+  if (Array.isArray(value)) {
+    for (const entry of value) collectWorkspaceIds(entry, ids);
+    return;
+  }
+  if (value === null || typeof value !== "object") return;
+  const record = value as Record<string, unknown>;
+  for (const candidate of [
+    record.projectId,
+    (record.metadata as Record<string, unknown> | undefined)?.projectId,
+    (record.input as Record<string, unknown> | undefined)?.workspaceId
+  ]) {
+    if (typeof candidate === "string" && isWorkspaceId(candidate)) ids.add(candidate);
+  }
+  if (Array.isArray(record.entries)) {
+    for (const entry of record.entries) collectWorkspaceIds(entry, ids);
+  }
+}
+
 function readWorkspaceId(identityFile: string): string | undefined {
   try {
     const value = readFileSync(identityFile, "utf8").trim();
-    return value.length > 0 && value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value) ? value : undefined;
+    return isWorkspaceId(value) ? value : undefined;
   } catch {
     return undefined;
   }
+}
+
+function isWorkspaceId(value: string): boolean {
+  return value.length > 0 && value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value);
 }
 
 /** the chat's `--user` (alias `--user-id`), or undefined when absent; launch refuses a bad value first. */
