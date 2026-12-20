@@ -166,6 +166,8 @@ export interface AcpSessionRecord {
   readonly history: Array<{
     readonly role: "user" | "assistant";
     readonly text: string;
+    /** Structured user content is retained so ACP attachments can be re-sent on follow-up turns. */
+    readonly content?: string | ContentPart[];
     readonly timestamp: string;
   }>;
   readonly createdAt: string;
@@ -232,6 +234,38 @@ export function extractPromptText(blocks: readonly AcpPromptBlock[]): string {
     }
   }
   return parts.join("\n\n").trim();
+}
+
+/** Convert ACP prompt blocks to the multimodal content shape understood by model providers. */
+export function promptBlocksToContent(blocks: readonly AcpPromptBlock[]): string | ContentPart[] {
+  const textParts: string[] = [];
+  const images: ContentPart[] = [];
+  for (const block of blocks) {
+    if (block.type === "text") {
+      textParts.push(block.text);
+    } else if (block.type === "resource") {
+      const header = `[context: ${block.resource.uri}]`;
+      textParts.push(block.resource.text !== undefined ? `${header}\n${block.resource.text}` : header);
+    } else if (block.type === "resource_link") {
+      textParts.push(`[link: ${block.name ?? block.uri} (${block.uri})]`);
+    } else {
+      images.push({ type: "image", data: block.data, mimeType: block.mimeType });
+    }
+  }
+
+  const text = textParts.join("\n\n").trim();
+  if (images.length === 0) return text;
+  return [...(text.length > 0 ? [{ type: "text", text } satisfies ContentPart] : []), ...images];
+}
+
+function contentHasImage(content: string | ContentPart[]): boolean {
+  return Array.isArray(content) && content.some((part) => part.type === "image");
+}
+
+function withoutImages(content: string | ContentPart[]): string | ContentPart[] {
+  if (typeof content === "string") return content;
+  const remaining = content.filter((part) => part.type !== "image");
+  return remaining.length > 0 ? remaining : "";
 }
 
 export interface OmegaAcpBackendOptions {
@@ -431,12 +465,25 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
 
       const messages: Message[] = [{ role: "system", content: systemPrompt }];
       for (const turn of ctx.session.history) {
-        messages.push({ role: turn.role, content: turn.text });
+        messages.push({ role: turn.role, content: turn.content ?? turn.text });
       }
       if (messages.length === 1) {
-        const promptText = extractPromptText(ctx.prompt);
-        messages.push({ role: "user", content: promptText });
+        messages.push({ role: "user", content: promptBlocksToContent(ctx.prompt) });
       }
+
+      const hasImage = messages.some((message) => contentHasImage(message.content));
+      const supportsImages = provider.supports.includes("image");
+      if (hasImage && !supportsImages) {
+        ctx.emitUpdate({
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: "The current model does not support image attachments; continuing without the image data." }
+        });
+        for (let index = 0; index < messages.length; index += 1) {
+          const message = messages[index]!;
+          messages[index] = { ...message, content: withoutImages(message.content) };
+        }
+      }
+      const modalities: Array<"text" | "image"> = hasImage && supportsImages ? ["text", "image"] : ["text"];
 
       const acpAgentSpec: AgentSpec = {
         id: "omega-acp-agent",
@@ -444,14 +491,14 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
         model: provider.id,
         instructions: systemPrompt,
         tools: [],
-        modalities: ["text"]
+        modalities
       };
 
       const request: ModelRequest = {
         agent: acpAgentSpec,
         messages,
         tools: [],
-        modalities: ["text"],
+        modalities,
         signal: ctx.signal
       };
 
@@ -1122,7 +1169,12 @@ export class AcpServer {
       this.activeControllers.set(sessionId, controller);
 
       const userText = extractPromptText(prompt);
-      session.history.push({ role: "user", text: userText, timestamp: new Date().toISOString() });
+      session.history.push({
+        role: "user",
+        text: userText,
+        content: promptBlocksToContent(prompt),
+        timestamp: new Date().toISOString()
+      });
       const assistantChunks: string[] = [];
 
       try {
