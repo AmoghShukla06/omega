@@ -79,6 +79,7 @@ import { isHostedBackendUnavailableToken, renderUnknownSlashCommand } from "../c
 import type { ChatSessionCost, TurnUsageTokens } from "../turn-cost.js";
 import { addChatTurnCost, priceChatTurn } from "../turn-cost.js";
 import { createChatSessionSpend, formatSocietyBudgetStops, mergeTurnUsage, type ChatSessionSpend } from "../turn-cost.js";
+import { appendChatRequestMetric, outputTokensPerSecond, type ChatRequestMetric } from "../request-metrics.js";
 import { createChatOmegaRuntime, type ChatRuntimeCapabilityManifest } from "../omega-runtime.js";
 import type { ChatToolSurface } from "../tool-surface.js";
 import { chatOrganAwarenessFromManifest } from "../organ-awareness.js";
@@ -3967,6 +3968,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Cumulative real token usage across the session (B4) — emitted to the status bar after each turn.
   let sessionInputTokens = 0;
   let sessionOutputTokens = 0;
+  let requestMetrics: ChatRequestMetric[] = [];
   // W1-01 — the context ledger (pure; ./context-ledger.ts): per-segment chars/4 estimates
   // reconciled to provider-reported usage, feeding contextUsed/contextMax (the HUD pressure bar)
   // + the live background-lane count on every status frame, and owning the one-shot 80%/95%
@@ -4283,6 +4285,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // D1 — hoisted accessor: runTurn can't see the session-scoped `refreshSessionCost` const directly, so
   // startup binds this to it; a no-op until bound (the same pattern as modeFn/effortFn).
   let refreshSessionCostFn: (usage?: TurnUsageTokens) => void = () => {};
+  // Captures the first non-empty streamed answer chunk for the current foreground request.
+  let turnFirstTokenAtMs: number | undefined;
   let checkpointUsageFn: () => void = () => {};
   let currentUsageAccountingFn: () => ChatUsageAccounting | undefined = () => undefined;
   // SOC-S2 — hoisted accessor to the session-scoped spend accumulator (task-tree and background lanes add to it;
@@ -7435,6 +7439,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         let usageAccountingActive = session.restoredUsage !== undefined;
         sessionInputTokens = restoredUsage.inputTokens;
         sessionOutputTokens = restoredUsage.outputTokens;
+        requestMetrics = [];
         const sessionCost: ChatSessionCost = {
           outcomes,
           inputTokens: restoredUsage.inputTokens,
@@ -7442,7 +7447,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           usd: restoredUsage.usd,
           priced: restoredUsage.priced,
           unpricedTurns: restoredUsage.unpricedTurns,
-          unpricedReasons: [...restoredUsage.unpricedReasons]
+          unpricedReasons: [...restoredUsage.unpricedReasons],
+          requestMetrics
         };
         // D1 — keep `sessionCost` LIVE so /cost · /status · /recap · /health · /handoff report the real
         // spend instead of a frozen 0 while the HUD shows the true count on the same screen. Called after
@@ -8413,6 +8419,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               if (event.kind === "model.stream.delta") {
                 const delta = textOf(event.content);
                 if (delta.length > 0) {
+                  turnFirstTokenAtMs ??= Date.now();
                   provisionalStreamDraft.noteDelta(
                     turnAcc.length,
                     streamContext?.provisional === true,
@@ -9291,6 +9298,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       modelTurnActive = true;
       liveTurnPriorTrajectoriesHint = undefined;
       const turnStartedAtMs = Date.now();
+      turnFirstTokenAtMs = undefined;
       refreshSleepInhibitor(); // W4-09 — hold the machine awake for the duration of this turn
       turnAcc = "";
       candidateResolutionStreamBoundaryActive = false;
@@ -12454,6 +12462,22 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             strictTaskFinalityProven = !strictTaskToolCap || strictTaskToolCapWitnessWritten;
             emitLifecycle("turn.error", safeTuiLifecycleErrorDetail(settleError));
           } finally {
+            {
+              const durationMs = Math.max(0, Date.now() - turnStartedAtMs);
+              const requestOutputTokens = Math.max(0, out?.usage?.outputTokens ?? 0);
+              const requestInputTokens = Math.max(0, out?.usage?.inputTokens ?? 0);
+              const throughput = outputTokensPerSecond(requestOutputTokens, durationMs);
+              appendChatRequestMetric(requestMetrics, {
+                turn,
+                latencyMs: durationMs,
+                ...(turnFirstTokenAtMs !== undefined
+                  ? { timeToFirstTokenMs: Math.max(0, turnFirstTokenAtMs - turnStartedAtMs) }
+                  : {}),
+                inputTokens: requestInputTokens,
+                outputTokens: requestOutputTokens,
+                ...(throughput !== undefined ? { outputTokensPerSecond: throughput } : {})
+              });
+            }
             {
               const tuiTelEnv = options.io.env ?? process.env;
               const tuiTel = getTelemetryClient({ env: tuiTelEnv, workspaceRoot: options.workspaceRoot, isTty: true });
