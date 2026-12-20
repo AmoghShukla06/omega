@@ -1,5 +1,6 @@
 let currentProcessCommand: typeof import("@omega/studio").currentProcessCommand = studioProcessCommandNotLoaded; // set by loadStudioProcessCommand (#12848)
 import { SANDBOX_COMMAND_USAGE } from "./sandbox-command.js";
+import { readStdinBounded } from "./stdin-input.js";
 import { withOutputTruncationNotice } from "./output-truncation.js";
 import { commandOwnsProcess, markBinOwnsProcess } from "./bin-process.js";
 import { cliVersion } from "./cli-version.js";
@@ -9696,11 +9697,7 @@ function secretValueFromArgs(
 }
 
 async function readStdin(): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
-  }
-  return Buffer.concat(chunks).toString("utf8");
+  return readStdinBounded(process.stdin);
 }
 
 function valueAfter(args: string[], flag: string): string | undefined {

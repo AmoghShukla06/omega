@@ -22,6 +22,7 @@ import {
 } from "@omega/core";
 import { ownField } from "./own-fields.js";
 import { redactingSubagentSessionStore, subagentRedactionSecrets, subagentSandboxFromArgs } from "./subagent-env-policy.js";
+import { readStdinBounded } from "./stdin-input.js";
 
 export async function subagentCommand(args: string[]): Promise<number> {
   const command = args[0];
@@ -701,11 +702,7 @@ function hasFlag(args: string[], flag: string): boolean {
 }
 
 async function readStdin(): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
-  }
-  return Buffer.concat(chunks).toString("utf8");
+  return readStdinBounded(process.stdin);
 }
 
 function isJsonObject(value: unknown): value is JsonObject {

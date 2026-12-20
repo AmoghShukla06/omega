@@ -2913,11 +2913,7 @@ async function memoryConsolidationReceiptFromArgs(
 }
 
 async function readStdin(stdin: AsyncIterable<Buffer | string>): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of stdin) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
-  }
-  return Buffer.concat(chunks).toString("utf8");
+  return readStdinBounded(stdin);
 }
 
 function parseMemoryScope(value: string): MemoryScope {
@@ -3579,6 +3575,7 @@ function memoryReadTenancyFromArgs(args: readonly string[], command: "list" | "s
 import { memoryAuditGlobalCommand } from "./memory-audit-global-command.js";
 import { MEMORY_AUDIT_GLOBAL_USAGE } from "./memory-audit-global-usage.js";
 import { setOwn } from "./own-fields.js";
+import { readStdinBounded } from "./stdin-input.js";
 // `omega memory repair-tenant-ids` (S4c round 2): appended for the same reason.
 import { memoryRepairTenantIdsCommand } from "./memory-repair-tenant-ids-command.js";
 import { MEMORY_REPAIR_TENANT_IDS_USAGE } from "./memory-repair-tenant-ids-usage.js";

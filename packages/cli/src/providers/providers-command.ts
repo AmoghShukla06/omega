@@ -28,6 +28,7 @@ import { isLiveCheckRoute, liveCheckCustomModelsUrl, liveCheckHostMismatch, live
 import { chatProviderCatalogEntryForBackend } from "../chat/provider-catalog.js";
 import { catalogBackedRegistry } from "./catalog-registry.js";
 import { CONNECT_VENDORS, vendorEnvApiKey } from "../connect/backend.js";
+import { readStdinBounded } from "../stdin-input.js";
 
 export interface ProvidersCommandIo {
   readonly stdout: { write(chunk: string): unknown };
@@ -47,9 +48,7 @@ function valueAfter(args: readonly string[], flag: string): string | undefined {
 }
 
 async function readAllStdin(): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
-  return Buffer.concat(chunks).toString("utf8");
+  return readStdinBounded(process.stdin);
 }
 
 const PROVIDERS_USAGE = [
