@@ -51,6 +51,7 @@ import {
   parseBackgroundCommand,
   type ChatBackgroundArtifact,
   type ChatBackgroundMergeEditDelta,
+  type ChatBackgroundPendingFollowUp,
   type ChatBackgroundTask
 } from "./background-tasks.js";
 import {
@@ -403,7 +404,9 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   // own tool-result boundary (never by the main turn's or a society member's boundary).
   const laneSteers = createSteerRegistry();
   let laneSteerSeq = 0;
+  let pendingFollowUpSeq = 0;
   const laneSteerOwners = new Map<string, number>();
+  const steerFollowUpIds = new Map<number, string>();
   const externalLaneResumers = new Map<string, ChatBackgroundExternalLaneResumer>();
 
   /**
@@ -420,14 +423,9 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     launchGeneration += 1;
     for (const task of backgroundTasks) {
       if (task.status === "running") {
-        // a steer still waiting for this lane's tool boundary is reported with the command that
-        // sends it again, as a lane that settles first reports it, instead of being dropped without a word.
-        const owner = laneSteerOwners.get(task.id);
-        const undelivered = owner === undefined ? [] : laneSteers.flushOwner(owner);
-        for (const steer of undelivered) {
-          const line = `\n↪ ${task.id} was still running when the session ended — not delivered — /continue-task ${task.id} ${steer.text}\n`;
-          if (input.json) process.stderr.write(line); else writeOut(input.io, line);
-        }
+        // Follow-ups are checkpointed on the task as soon as they are queued. Leave them there:
+        // the next session resumes the lane and delivers them automatically instead of asking the
+        // operator to reconstruct a command from an exit notice.
         laneAborts.abort(task.id);
       }
     }
@@ -450,6 +448,24 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       input.sessionRecord.id,
       backgroundTasks.map((task) => backgroundTaskToRecord(task))
     );
+  };
+
+  const newPendingFollowUp = (message: string, source: ChatBackgroundContinueRequest["source"]): ChatBackgroundPendingFollowUp => ({
+    id: `follow-up-${Date.now()}-${++pendingFollowUpSeq}`,
+    message,
+    source,
+    queuedAt: new Date().toISOString()
+  });
+
+  const queueFollowUp = async (
+    task: ChatBackgroundTask,
+    message: string,
+    source: ChatBackgroundContinueRequest["source"]
+  ): Promise<ChatBackgroundPendingFollowUp> => {
+    const followUp = newPendingFollowUp(message, source);
+    task.pendingFollowUps = [...(task.pendingFollowUps ?? []), followUp];
+    await checkpointBackgroundTasks();
+    return followUp;
   };
 
   if (backgroundTasks.some((task) => task.status === "stale")) {
@@ -635,6 +651,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     extras?: ChatBackgroundLaunchExtras,
   ): Promise<ChatSubAgentDescriptor | undefined> => {
     const continuation = extras?.continuation;
+    const pendingFollowUps = [...(record.pendingFollowUps ?? [])];
     const laneOptions = extras === undefined ? undefined : ownField(extras, "laneOptions");
     const maxToolCalls = laneOptions === undefined ? undefined : ownField(laneOptions, "maxToolCalls");
     const carryHistory = laneOptions === undefined ? undefined : ownField(laneOptions, "carryHistory");
@@ -725,6 +742,9 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       : carryHistory === false ? [] : [...input.getHistory()];
     const transcriptAttempts = continuation !== undefined ? (ownTranscript?.attempts ?? 1) + 1 : 1;
     const priorReceipt = continuation !== undefined ? record.executionReceipt : undefined;
+    const followUpsForRun = pendingFollowUps.length > 0
+      ? pendingFollowUps
+      : continuation === undefined ? [] : [newPendingFollowUp(continuation.message, continuation.source)];
     record.status = "running";
     record.startedAt = new Date().toISOString();
     record.carriedTurns = carried.filter((message) => message.role === "user").length;
@@ -732,6 +752,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     delete record.completedAt;
     delete record.result;
     delete record.error;
+    delete record.pendingFollowUps;
     delete record.artifact;
     if (worktree !== undefined) {
       record.worktree = worktree;
@@ -783,13 +804,16 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
               "Return a concise reviewable artifact that can be inspected with /task and merged with /merge-task."
             ])
     ];
+    const followUpLines = followUpsForRun.flatMap((followUp) => [
+      followUp.source === "operator" ? "Follow-up from the operator:" : "Follow-up from the main chat agent:",
+      followUp.message,
+      ""
+    ]);
     const runInput: RunInput = {
       input: (continuation !== undefined
         ? [
             `Continue background ${descriptor.name} lane ${record.id}.`,
-            continuation.source === "operator" ? "Follow-up from the operator:" : "Follow-up from the main chat agent:",
-            continuation.message,
-            "",
+            ...followUpLines,
             ...laneContextLines()
           ]
         : [
@@ -798,7 +822,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
               : `Run this as a background ${descriptor.name} lane.`,
             `Task id: ${record.id}`,
             `Task: ${record.task}`,
-            "",
+            ...(followUpsForRun.length > 0 ? ["Pending follow-ups:", ...followUpLines] : [""]),
             ...laneContextLines()
           ]).join("\n"),
       sessionId: input.sessionId,
@@ -869,13 +893,28 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         laneSteerOwners.delete(record.id);
       }
       const undelivered = laneSteers.flushOwner(steerOwner);
-      if (undelivered.length === 0 || outcome === "cancelled") {
+      if (undelivered.length === 0) {
         return;
       }
-      // Judge scope cut: no auto-continue on settle. Report it with the command that sends it again.
+      // Keep each steer on the durable task record. A later /resume-task or /continue-task
+      // automatically delivers it; cancellation clears the record separately and reports the drop.
+      const pending = [...(record.pendingFollowUps ?? [])];
       for (const steer of undelivered) {
-        laneNotice(`↪ ${record.id} ${outcome} before your message reached a tool boundary — not delivered — /continue-task ${record.id} ${steer.text}`);
+        const followUpId = steerFollowUpIds.get(steer.id);
+        steerFollowUpIds.delete(steer.id);
+        if (followUpId !== undefined && !pending.some((followUp) => followUp.id === followUpId)) {
+          pending.push({
+            id: followUpId,
+            message: steer.text,
+            source: steer.target.kind === "lane" ? steer.target.source : "operator",
+            queuedAt: new Date().toISOString()
+          });
+        }
+        if (outcome !== "cancelled") {
+          laneNotice(`↪ ${record.id} ${outcome} before your message reached a tool boundary — saved for the next /resume-task or /continue-task`);
+        }
       }
+      record.pendingFollowUps = pending;
     };
     // An artifact-only lane runs on the CHAT's runtime and would inherit its interactive adversarial
     // verifier: re-drives and a caveat no one is watching (measured: 4 verifier calls per lane, then
@@ -922,6 +961,17 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
             const deliveries = laneSteers.deliverLaneBoundary(steerOwner, record.id);
             if (deliveries.length > 0) {
               executionRecorder.noteSteerDelivered(deliveries.length);
+              const deliveredIds = new Set(deliveries
+                .map((delivery) => steerFollowUpIds.get(delivery.steer.id))
+                .filter((id): id is string => id !== undefined));
+              for (const delivery of deliveries) steerFollowUpIds.delete(delivery.steer.id);
+              if (deliveredIds.size > 0) {
+                record.pendingFollowUps = (record.pendingFollowUps ?? [])
+                  .filter((followUp) => !deliveredIds.has(followUp.id));
+                // The message is already folded into the next model request. Persist the removal
+                // asynchronously so a later session cannot redeliver it after this boundary.
+                void checkpointBackgroundTasks();
+              }
             }
             record.executionReceipt = executionRecorder.snapshot();
             if (deliveries.length === 0) {
@@ -1014,9 +1064,9 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           : {})
       };
       await checkpointBackgroundArtifacts();
+      settleLaneSteers("done");
       await checkpointBackgroundTasks();
       emitTaskSettled(record, "done");
-      settleLaneSteers("done");
       void sweepOrphanedWorktrees(); // W2-00 — settle-time housekeeping; self-contained + non-fatal
     }).catch(async (error) => {
       laneAborts.release(record.id); // settled (incl. by abort) — drop the controller
@@ -1043,9 +1093,9 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         };
       }
       record.error = reducedDirectoryRunStop(error)?.message ?? (error instanceof Error ? error.message : String(error)).slice(0, 200); // a stop keeps its whole message: it names the way out
+      settleLaneSteers("failed");
       await checkpointBackgroundTasks();
       emitTaskSettled(record, "failed");
-      settleLaneSteers("failed");
       void sweepOrphanedWorktrees(); // W2-00 — settle-time housekeeping; self-contained + non-fatal
     });
     await checkpointBackgroundTasks();
@@ -1262,6 +1312,22 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     task.error = "cancelled by operator";
     delete task.result;
     delete task.artifact;
+    const droppedFollowUps = [...(task.pendingFollowUps ?? [])];
+    delete task.pendingFollowUps;
+    const owner = laneSteerOwners.get(task.id);
+    const flushedSteers = owner === undefined ? [] : laneSteers.flushOwner(owner);
+    for (const steer of flushedSteers) {
+      const followUpId = steerFollowUpIds.get(steer.id);
+      steerFollowUpIds.delete(steer.id);
+      if (followUpId !== undefined && !droppedFollowUps.some((followUp) => followUp.id === followUpId)) {
+        droppedFollowUps.push({
+          id: followUpId,
+          message: steer.text,
+          source: steer.target.kind === "lane" ? steer.target.source : "operator",
+          queuedAt: new Date().toISOString()
+        });
+      }
+    }
     const abortedInFlight = laneAborts.abort(task.id);
     // A stale lane has no run in this process, so nothing will ever settle its execution receipt: it is
     // final now. Settling it keeps a cancelled stale task-tree lane retryable. A lane with a live run
@@ -1286,7 +1352,11 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     }
     await checkpointBackgroundTasks();
     emitTaskSettled(task, "cancelled");
-    return formatBackgroundCancelled(task, previousStatus, commandJson, { abortedInFlight, worktreeReleased });
+    return formatBackgroundCancelled(task, previousStatus, commandJson, {
+      abortedInFlight,
+      worktreeReleased,
+      ...(droppedFollowUps.length > 0 ? { droppedFollowUps } : {})
+    });
   };
 
   const recordTaskTreeNodeArtifact = async (
@@ -1414,7 +1484,11 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       const ownerId = laneSteerOwners.get(task.id);
       if (ownerId === undefined) return refuse("background_runtime_shutdown");
       const target: SteerTarget = { kind: "lane", taskId: task.id, source: request.source };
-      laneSteers.register({ ownerId, text: message, target, nowMs: Date.now() });
+      const followUp = newPendingFollowUp(message, request.source);
+      const steer = laneSteers.register({ ownerId, text: message, target, nowMs: Date.now() });
+      task.pendingFollowUps = [...(task.pendingFollowUps ?? []), followUp];
+      steerFollowUpIds.set(steer.id, followUp.id);
+      await checkpointBackgroundTasks();
       const boundaryReachable = (task.executionReceipt?.observedResults ?? 0) > 0;
       return {
         ok: true, mode: "steered", id: task.id, status: "running", boundaryReachable,
@@ -1444,6 +1518,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     const attempt = (ownTranscript?.attempts ?? 1) + 1;
     const carriedMessages = (ownTranscript ?? legacyLaneTranscript(task)).messages.length;
     continuedLaneIds.add(task.id);
+    await queueFollowUp(task, message, request.source);
     const launched = await launchBackgroundTask(task, descriptor, false, capturedBudget, undefined, {
       continuation: { message, source: request.source }
     });

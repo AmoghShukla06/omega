@@ -250,4 +250,24 @@ describe("continueBackgroundTask", () => {
     expect(text).toContain("please finish");
     expect(fixture.runtime.tasks[0]).toMatchObject({ status: "done", result: "finished" });
   });
+
+  it("resumeBackgroundTask automatically delivers persisted pending follow-ups", async () => {
+    const { sessionStore, sessionRecord } = await seeded([{
+      id: "bg-1", target: "researcher", task: "inspect the fixture", status: "running",
+      startedAt: "2026-11-26T00:00:00.000Z", carriedTurns: 0,
+      pendingFollowUps: [{
+        id: "follow-up-old", message: "also inspect the footer", source: "operator",
+        queuedAt: "2026-11-26T00:00:30.000Z"
+      }]
+    } as ChatSessionBackgroundTaskRecord]);
+    const provider = new ScriptedProvider([reply("resumed")]);
+    const fixture = await createLaneFixture({ provider, sessionStore, sessionRecord });
+    expect(fixture.runtime.tasks[0]?.status).toBe("stale");
+    await expect(fixture.runtime.resumeBackgroundTask("bg-1", false)).resolves.toContain("resumed");
+    await settle(fixture.runtime);
+    const text = JSON.stringify(provider.requests[0]);
+    expect(text).toContain("Pending follow-ups:");
+    expect(text).toContain("also inspect the footer");
+    expect(fixture.runtime.tasks[0]?.pendingFollowUps).toHaveLength(0);
+  });
 });

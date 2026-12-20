@@ -62,8 +62,7 @@ describe("steering a running background lane", () => {
     expect(stdout.join("")).toContain("steer delivered to background lane bg-1");
   });
 
-  it("a steer that misses the last boundary is reported not delivered with the /continue-task command", async () => {
-    // Judge scope cut: no auto-continue on settle — the operator is told how to send it again.
+  it("persists a steer that misses the last boundary and delivers it on the next continue", async () => {
     const gate = deferred();
     let inFinalReply = false;
     const finalReply: ScriptStep = async () => {
@@ -71,7 +70,7 @@ describe("steering a running background lane", () => {
       await gate.promise;
       return { content: "final artifact" };
     };
-    const provider = new ScriptedProvider([finalReply]);
+    const provider = new ScriptedProvider([finalReply, reply("continued artifact")]);
     const stdout: string[] = [];
     const fixture = await createLaneFixture({ provider, stdout });
     await fixture.runtime.startBackgroundTaskFromTool({ agentId: "researcher", task: "inspect the fixture" });
@@ -79,13 +78,19 @@ describe("steering a running background lane", () => {
 
     const result = await fixture.runtime.continueBackgroundTask({ id: "bg-1", message: STEER, source: "chat-agent" });
     expect(result).toMatchObject({ ok: true, mode: "steered", boundaryReachable: false });
-    expect(result.ok && result.mode === "steered" ? result.receipt : "").toContain("/continue-task bg-1");
 
     gate.resolve();
     await settle(fixture.runtime);
     expect(fixture.runtime.tasks[0]).toMatchObject({ status: "done", result: "final artifact" });
-    expect(provider.requests).toHaveLength(1);
-    expect(stdout.join("")).toContain(`not delivered — /continue-task bg-1 ${STEER}`);
+    expect(fixture.runtime.tasks[0]?.pendingFollowUps).toHaveLength(1);
+    expect(stdout.join("")).toContain("saved for the next");
+
+    await fixture.runtime.continueBackgroundTask({ id: "bg-1", message: "please apply it", source: "operator" });
+    await settle(fixture.runtime);
+    const secondInput = JSON.stringify(provider.requests[1] ?? []);
+    expect(secondInput).toContain(STEER);
+    expect(secondInput).toContain("please apply it");
+    expect(fixture.runtime.tasks[0]?.pendingFollowUps).toHaveLength(0);
   });
 
   it("a cancelled lane drops its pending steers", async () => {
@@ -106,6 +111,7 @@ describe("steering a running background lane", () => {
     expect(JSON.stringify(provider.requests)).not.toContain(STEER);
     const out = stdout.join("");
     expect(out).not.toContain("steer delivered to background lane bg-1");
-    expect(out).not.toContain("not delivered");
+    expect(out).toContain("dropped follow-ups");
+    expect(out).toContain(STEER);
   });
 });

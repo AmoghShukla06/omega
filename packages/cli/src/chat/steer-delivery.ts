@@ -291,9 +291,9 @@ export function formatSteerRegisteredReceipt(target: SteerTarget, outlook?: Stee
     return `↪ steering ${target.role} in — lands at their next tool boundary, or runs as the next turn`;
   }
   if (target.kind === "lane") {
-    // A lane that settles before its next tool boundary does not auto-continue (judge scope cut):
-    // the undelivered message is reported, with the explicit follow-up command to send it again.
-    const fallback = `if the lane settles first it is not delivered — /continue-task ${target.taskId} <message>`;
+    // A lane that settles before its next tool boundary keeps the steer on its durable task record.
+    // The next resume/continue delivers it automatically, so no manual reconstruction is needed.
+    const fallback = `if the lane settles first it is saved for the next /resume-task or /continue-task`;
     if (outlook === undefined) {
       return `↪ steering background lane ${target.taskId} — lands at its next tool boundary; ${fallback}`;
     }

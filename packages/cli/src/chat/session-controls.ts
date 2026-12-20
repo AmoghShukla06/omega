@@ -48,6 +48,7 @@ import { backgroundArrayField, backgroundObjectField } from "./background-own-fi
 import { parseLaneTranscript, type ChatBackgroundLaneTranscript } from "./lane-transcript.js"; import { parseBackgroundWorkflowRunRef, type ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
 import { parseBackgroundScriptLaneRef, type ChatBackgroundScriptLaneRef } from "./background-script-lane.js";
 import type { ChatFailedTurnRecord } from "./turn-checkpoint.js";
+import type { ChatBackgroundPendingFollowUp } from "./background-tasks.js";
 export type { ChatFailedTurnRecord } from "./turn-checkpoint.js";
 
 /** The metadata key under which a chat session's `--session <id>` is stamped on its durable record. */
@@ -176,6 +177,8 @@ export interface ChatSessionBackgroundTaskRecord {
   readonly worktreeUnavailableReason?: string;
   /** The lane's own capped conversation (lane-transcript.ts); never the parent chat history. */
   readonly transcript?: ChatBackgroundLaneTranscript;
+  /** Follow-ups that missed a tool boundary and await the next resume/continue. */
+  readonly pendingFollowUps?: readonly ChatBackgroundPendingFollowUp[];
   /** A saved-workflow lane's run reference (background-workflow-ref.ts). */
   readonly workflowRun?: ChatBackgroundWorkflowRunRef;
   /** The script run and journal step that own this lane's answer. */
@@ -1299,6 +1302,7 @@ function normalizeBackgroundTaskRecords(
     const executionReceipt = parseBackgroundExecutionReceipt(record.executionReceipt);
     const worktree = parseBackgroundWorktree(ownField(record, "worktree"));
     const transcript = parseLaneTranscript(ownField(record, "transcript"));
+    const pendingFollowUps = parsePendingFollowUps(ownField(record, "pendingFollowUps"));
     const workflowRun = parseBackgroundWorkflowRunRef(ownField(record, "workflowRun"));
     const scriptLane = parseBackgroundScriptLaneRef(ownField(record, "scriptLane"));
     normalized.push({
@@ -1320,6 +1324,7 @@ function normalizeBackgroundTaskRecords(
         ? { worktreeUnavailableReason: record.worktreeUnavailableReason }
         : {}),
       ...(transcript !== undefined ? { transcript } : {}),
+      ...(pendingFollowUps !== undefined ? { pendingFollowUps } : {}),
       ...(workflowRun !== undefined ? { workflowRun } : {}),
       ...(scriptLane !== undefined ? { scriptLane } : {})
     });
@@ -1348,6 +1353,7 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
   const worktree = parseBackgroundWorktree(ownField(entry, "worktree"));
   const worktreeUnavailableReason = stringField(entry, "worktreeUnavailableReason");
   const transcript = parseLaneTranscript(ownField(entry, "transcript"));
+  const pendingFollowUps = parsePendingFollowUps(ownField(entry, "pendingFollowUps"));
   const workflowRun = parseBackgroundWorkflowRunRef(ownField(entry, "workflowRun"));
   const scriptLane = parseBackgroundScriptLaneRef(ownField(entry, "scriptLane"));
   if (
@@ -1377,9 +1383,27 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
     ...(booleanField(entry, "artifactOnly") === true ? { artifactOnly: true } : {}),
     ...(worktreeUnavailableReason !== undefined ? { worktreeUnavailableReason } : {}),
     ...(transcript !== undefined ? { transcript } : {}),
+    ...(pendingFollowUps !== undefined ? { pendingFollowUps } : {}),
     ...(workflowRun !== undefined ? { workflowRun } : {}),
     ...(scriptLane !== undefined ? { scriptLane } : {})
   };
+}
+
+function parsePendingFollowUps(value: unknown): ChatBackgroundPendingFollowUp[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const followUps: ChatBackgroundPendingFollowUp[] = [];
+  for (const item of value) {
+    if (item === null || typeof item !== "object" || Array.isArray(item)) continue;
+    const entry = item as Record<string, unknown>;
+    const id = stringField(entry, "id");
+    const message = stringField(entry, "message");
+    const source = entry.source === "operator" || entry.source === "chat-agent" ? entry.source : undefined;
+    const queuedAt = stringField(entry, "queuedAt");
+    if (id !== undefined && message !== undefined && source !== undefined && queuedAt !== undefined && message.trim().length > 0) {
+      followUps.push({ id, message, source, queuedAt });
+    }
+  }
+  return followUps;
 }
 
 function parseWorkflowReceipt(value: unknown): ChatWorkflowTurnReceipt | undefined {

@@ -24,6 +24,15 @@ export const BACKGROUND_LANE_PROTOCOL = "omega-chat-background-lane/v0";
 
 export type ChatBackgroundTaskStatus = "running" | "done" | "failed" | "stale" | "cancelled";
 
+export type ChatBackgroundFollowUpSource = "operator" | "chat-agent";
+
+export interface ChatBackgroundPendingFollowUp {
+  readonly id: string;
+  readonly message: string;
+  readonly source: ChatBackgroundFollowUpSource;
+  readonly queuedAt: string;
+}
+
 export interface ChatBackgroundArtifact {
   readonly id: string;
   readonly taskId: string;
@@ -184,6 +193,8 @@ export interface ChatBackgroundTask {
   worktreeUnavailableReason?: string;
   /** The lane's own conversation (prompt, turns, tool calls and results), persisted for /continue-task. */
   transcript?: import("./lane-transcript.js").ChatBackgroundLaneTranscript;
+  /** Follow-ups that missed a tool boundary and will be delivered by the next resume/continue. */
+  pendingFollowUps?: readonly ChatBackgroundPendingFollowUp[];
   /** Set on a saved-workflow lane: which workflow run it drives, and its step progress. */
   workflowRun?: import("./background-workflow-ref.js").ChatBackgroundWorkflowRunRef;
   /** Set on a lane an orchestration script started: its run and step (see background-script-lane.ts). */
@@ -491,6 +502,7 @@ export function backgroundTaskFromRecord(
   const transcript = backgroundObjectField(record, "transcript");
   const workflowRun = backgroundObjectField(record, "workflowRun");
   const scriptLane = backgroundObjectField(record, "scriptLane");
+  const pendingFollowUps = ownField(record, "pendingFollowUps");
   const task: ChatBackgroundTask = {
     id: record.id,
     target: record.target,
@@ -518,7 +530,8 @@ export function backgroundTaskFromRecord(
         : {}),
     ...(transcript !== undefined ? { transcript } : {}),
     ...(workflowRun !== undefined ? { workflowRun } : {}),
-    ...(scriptLane !== undefined ? { scriptLane } : {})
+    ...(scriptLane !== undefined ? { scriptLane } : {}),
+    ...(pendingFollowUps !== undefined ? { pendingFollowUps } : {})
   };
   return task;
 }
@@ -537,6 +550,7 @@ export function backgroundTaskToRecord(task: ChatBackgroundTask): ChatSessionBac
   const transcript = backgroundObjectField(task, "transcript");
   const workflowRun = backgroundObjectField(task, "workflowRun");
   const scriptLane = backgroundObjectField(task, "scriptLane");
+  const pendingFollowUps = ownField(task, "pendingFollowUps");
   return {
     id: task.id,
     target: task.target,
@@ -557,7 +571,8 @@ export function backgroundTaskToRecord(task: ChatBackgroundTask): ChatSessionBac
       : {}),
     ...(transcript !== undefined ? { transcript } : {}),
     ...(workflowRun !== undefined ? { workflowRun } : {}),
-    ...(scriptLane !== undefined ? { scriptLane } : {})
+    ...(scriptLane !== undefined ? { scriptLane } : {}),
+    ...(pendingFollowUps !== undefined ? { pendingFollowUps } : {})
   };
 }
 
@@ -812,6 +827,8 @@ export interface ChatBackgroundCancelOutcome {
   readonly abortedInFlight: boolean;
   /** True when the cancel released the lane's isolated worktree checkout. */
   readonly worktreeReleased: boolean;
+  /** Follow-ups removed by this cancellation, reported so they are not lost silently. */
+  readonly droppedFollowUps?: readonly ChatBackgroundPendingFollowUp[];
 }
 
 export function formatBackgroundCancelled(
@@ -835,6 +852,9 @@ export function formatBackgroundCancelled(
     runtimeAbortSupported: true,
     abortedInFlight: outcome.abortedInFlight,
     worktreeReleased: outcome.worktreeReleased,
+    ...(outcome.droppedFollowUps !== undefined && outcome.droppedFollowUps.length > 0
+      ? { droppedFollowUps: outcome.droppedFollowUps }
+      : {}),
     // A worktree still on the task means the release attempt FAILED (a released one is deleted
     // from the record) — surface the leaked checkout so the operator can find it.
     ...(task.worktree !== undefined ? { worktree: task.worktree } : {}),
@@ -862,6 +882,12 @@ export function formatBackgroundCancelled(
     `  ${headline}${worktreeNote}`,
     `    previous : ${previousStatus}`,
     `    reason   : ${receipt.reason}`,
+    ...(outcome.droppedFollowUps !== undefined && outcome.droppedFollowUps.length > 0
+      ? [
+          "    dropped follow-ups:",
+          ...outcome.droppedFollowUps.map((followUp) => `      - ${followUp.message}`)
+        ]
+      : []),
     `    inspect  : /tasks · /task ${task.id}`,
     ""
   ].join("\n");
