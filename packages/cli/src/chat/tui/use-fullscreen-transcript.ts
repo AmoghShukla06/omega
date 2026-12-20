@@ -27,6 +27,7 @@ type TranscriptLayoutSnapshot = {
   readonly rowsById: ReadonlyMap<string, number>;
   readonly viewportRows: number;
   readonly anchorIndex: number;
+  readonly scrollRows: number;
 };
 
 export interface FullscreenTranscriptInput {
@@ -124,16 +125,19 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
         const id = messageIds[index]!;
         contentDeltaBelowAnchor += (rowsById.get(id) ?? 0) - (previous.rowsById.get(id) ?? 0);
       }
+      // Leaving the newest row shows the "newer" hint, which takes a viewport row. That is the scroll
+      // itself, not the page shrinking under a reader, so it must not push the anchor further up.
+      const previousViewportRows = previous.scrollRows > 0 ? previous.viewportRows : nextViewportRows;
       const anchored = anchoredFullscreenScroll(
         scrollRows,
         0,
         contentDeltaBelowAnchor,
-        previous.viewportRows,
+        previousViewportRows,
         nextViewportRows,
       );
       if (anchored !== scrollRows) {
         setScrollRows((current) => current > 0
-          ? anchoredFullscreenScroll(current, 0, contentDeltaBelowAnchor, previous.viewportRows, nextViewportRows)
+          ? anchoredFullscreenScroll(current, 0, contentDeltaBelowAnchor, previousViewportRows, nextViewportRows)
           : current);
       }
     }
@@ -142,6 +146,7 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
       rowsById,
       viewportRows: nextViewportRows,
       anchorIndex: window.messagesAbove,
+      scrollRows,
     };
     if (!changed && measuredViewport === viewportRows) return;
     // The nested commits a layout effect's update triggers all run in this task; a microtask marks its end.

@@ -52,7 +52,8 @@ describe("external background lanes", () => {
         ctx.signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
       }),
     });
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    // The lane runs once it holds a host admission slot.
+    await vi.waitFor(() => expect(signal).toBeDefined());
     await fixture.runtime.cancelBackgroundTask("bg-1", false);
     expect(signal?.aborted).toBe(true);
     await settle(fixture.runtime);
