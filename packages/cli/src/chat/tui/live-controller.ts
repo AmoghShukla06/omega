@@ -646,6 +646,8 @@ import { assertChatSpendCapsUnset } from "../spend-cap-guard.js";
 import { CHAT_SUBAGENTS } from "../subagents.js";
 import {
   chatSessionSummaries,
+  countTurns,
+  createForkedSession,
   findChatSessionRecord,
   openChatSessionStore,
   persistPinnedContexts,
@@ -665,7 +667,7 @@ import {
   type ChatUsageAccounting
 } from "../session-controls.js";
 import { createSessionSearchTool } from "../session-search.js"; import { formatTuiRecallSourcesLine, sessionSearchRecall } from "../session-search-recall-line.js";
-import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "../session-switch.js";
+import { liveChatSessionRef, resolveLiveChatSessionRecordId, switchLiveChatSession } from "../session-switch.js";
 import { CHAT_TRACE_SINK_MAX_EVENTS, perTurnTraceSink } from "../turn-trace-sink.js";
 import {
   formatChatBackgroundMergeReceiptNotice,
@@ -698,7 +700,8 @@ import type {
   TuiOnboardingCompletion,
   TuiShutdownResult,
   TuiSocietyRoutingMode,
-  TuiStatus
+  TuiStatus,
+  TuiTranscriptEditResult
 } from "./types.js";
 import { safeTuiError, safeTuiErrorDetail, safeTuiHandlers, safeTuiText } from "./error-safety.js";
 import { applyTuiDisplayPreferences } from "./display-preferences.js";
@@ -12521,6 +12524,68 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
         }
       })();
+    },
+
+    async editTranscriptTurn(requestedTurn: number): Promise<TuiTranscriptEditResult> {
+      if (!Number.isSafeInteger(requestedTurn) || requestedTurn < 1) {
+        return { ok: false, reason: "that is not a valid conversation turn." };
+      }
+      if (stopped || modelTurnActive) {
+        return { ok: false, reason: "a turn is running — stop it first, then edit a prior message." };
+      }
+      const candidate = history
+        .map((message, index) => ({ message, index }))
+        .filter(({ message }) => {
+          if (message.role !== "user" || typeof message.content !== "string") return false;
+          const text = message.content;
+          return !text.startsWith("/")
+            && !text.startsWith("!")
+            && message.metadata?.omegaSyntheticTurn === undefined
+            && !isRuntimeSteeringText(text)
+            && !isCompactionSummaryMessage(message);
+        })[requestedTurn - 1];
+      if (candidate === undefined) {
+        return { ok: false, reason: `there is no user message at turn ${requestedTurn}.` };
+      }
+      const store = sessionStore;
+      const live = store === undefined ? undefined : liveChatSessionRef(store);
+      if (store === undefined || live === undefined || activeProjectId === undefined || agent === undefined) {
+        return { ok: false, reason: "editing an earlier message needs a saved local session." };
+      }
+      const fork = await createForkedSession(
+        store,
+        agent.spec,
+        live.sessionId,
+        activeProjectId,
+        history,
+        "",
+        userId,
+        currentUsageAccountingFn()
+      );
+      if (!fork.ok || fork.durableRunId === undefined) {
+        return { ok: false, reason: fork.reason ?? "couldn't preserve the original branch; the conversation was unchanged." };
+      }
+      const originalHistory = [...history];
+      const text = candidate.message.content as string;
+      history.splice(candidate.index);
+      historyCharCount.replace(history);
+      turn = countTurns(history);
+      const assistant = [...history].reverse().find((message) => message.role === "assistant");
+      lastAssistantMessage = assistant === undefined ? "" : textOf(assistant.content);
+      const persisted = await persistTranscriptToRecord(store, fork.durableRunId, history, currentUsageAccountingFn());
+      if (!persisted.saved) {
+        history.splice(0, history.length, ...originalHistory);
+        historyCharCount.replace(history);
+        turn = countTurns(history);
+        return { ok: false, reason: persisted.warning ?? "the edited branch could not be saved; the original branch is still intact." };
+      }
+      switchLiveChatSession(store, { sessionId: fork.sessionId, recordId: fork.durableRunId });
+      handlers?.onTranscriptLoad?.(history.flatMap((message, index) => {
+        if ((message.role !== "user" && message.role !== "assistant") || typeof message.content !== "string") return [];
+        return [{ id: `edited-${index}`, role: message.role, text: message.content }];
+      }));
+      handlers?.onStatus({ turn });
+      return { ok: true, text };
     },
 
     dispatchSlash(line: string) {

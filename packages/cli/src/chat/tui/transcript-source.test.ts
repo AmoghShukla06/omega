@@ -72,6 +72,16 @@ describe("buildTranscriptEntries — durable record + live view merge", () => {
     });
   });
 
+  it("numbers editable user turns while leaving slash commands unnumbered", () => {
+    const source = buildTranscriptEntries([
+      msg("user", "first question"),
+      msg("assistant", "first answer"),
+      msg("user", "/status"),
+      msg("user", "second question")
+    ], undefined);
+    expect(source.entries.map((entry) => entry.turn)).toEqual([1, undefined, undefined, 2]);
+  });
+
   it("overlays the durable record's EXPANDED payload onto a collapsed paste echo", () => {
     const live = [msg("user", "[pasted 3 lines — sent in full]"), msg("assistant", "got it")];
     const durable = [msg("user", "line1\nline2\nline3"), msg("assistant", "got it")];

@@ -40,6 +40,8 @@ export interface TranscriptEntry {
   readonly title: string;
   /** The exact copy source: durable record content where matched, else the live text/output. */
   readonly rawText: string;
+  /** 1-based conversation turn for user entries; absent for replies, tools and system rows. */
+  readonly turn?: number;
   /** "record" when the durable session record supplied the raw source; "live" otherwise. */
   readonly source: "record" | "live";
 }
@@ -117,11 +119,22 @@ export function buildTranscriptEntries(
   const older = durableRows.slice(0, firstAligned);
   const olderHasSummary = older.some((message) => message.compactionSummary !== undefined);
   const entries: TranscriptEntry[] = [];
+  let turn = 0;
+  const turnFor = (role: TuiRole, text: string): number | undefined => {
+    if (role !== "user" || text.startsWith("/") || text.startsWith("!")) {
+      return undefined;
+    }
+    turn += 1;
+    return turn;
+  };
   for (const message of older) {
     const summary = message.compactionSummary;
+    const rawText = summary !== undefined ? summary.text : message.text;
+    const role = summary !== undefined ? "system" : message.role;
+    const selectedTurn = turnFor(role, rawText);
     entries.push(summary !== undefined
-      ? { n: entries.length + 1, role: "system", title: summary.label, rawText: summary.text, source: "record" }
-      : { n: entries.length + 1, role: message.role, title: message.role, rawText: message.text, source: "record" });
+      ? { n: entries.length + 1, role: "system", title: summary.label, rawText, source: "record" }
+      : { n: entries.length + 1, role: message.role, title: message.role, rawText, ...(selectedTurn !== undefined ? { turn: selectedTurn } : {}), source: "record" });
   }
   for (let i = 0; i < live.length; i += 1) {
     const message = live[i]!;
@@ -150,11 +163,14 @@ export function buildTranscriptEntries(
       continue;
     }
     const raw = rawByLiveIdx.get(i);
+    const rawText = raw ?? message.text;
+    const selectedTurn = turnFor(message.role, rawText);
     entries.push({
       n: entries.length + 1,
       role: message.role,
       title: message.role,
-      rawText: raw ?? message.text,
+      rawText,
+      ...(selectedTurn !== undefined ? { turn: selectedTurn } : {}),
       source: raw !== undefined ? "record" : "live"
     });
   }
@@ -602,5 +618,5 @@ export function pagerPositionLine(top: number, viewport: number, totalLines: num
 }
 
 export function pagerFooterHint(): string {
-  return "j/k scroll · g/G ends · / search · n/N matches · r raw · /copy <n> copies · q close";
+  return "j/k · g/G · / search · n/N · e edit · r raw · /copy <n> · q";
 }

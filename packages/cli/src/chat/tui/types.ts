@@ -430,6 +430,12 @@ export type TuiControllerIdentity =
   | { readonly kind: "local" }
   | { readonly kind: "remote"; readonly origin: string };
 
+export interface TuiTranscriptEditResult {
+  readonly ok: boolean;
+  readonly text?: string;
+  readonly reason?: string;
+}
+
 /**
  * The backend bridge. The React app calls `start` once with handlers, then renders whatever flows in.
  * A real controller wraps the existing chat backend (agent runtime, slash registry, tools); a mock
@@ -485,6 +491,8 @@ export interface ChatTuiController {
    * `/…` commands here so stateful commands mutate the same session as turns.
    */
   dispatchSlash?(line: string): void;
+  /** Fork the current session, rewind through a selected user turn, and return its text for editing. */
+  editTranscriptTurn?(turn: number): Promise<TuiTranscriptEditResult>;
   /** Run a `!cmd` quick-shell through the governed sandbox, rendering output to the transcript. */
   runShell?(cmd: string): void;
   /** Pick a model from the model picker (vendor id). */
@@ -695,6 +703,8 @@ export interface TuiEventHandlers {
   /** Remote-controller hook for a matching approval resolved by another client or a server acknowledgement. */
   onApprovalResolved?(id: string): void;
   onModelOptions(options: readonly TuiModelOption[]): void;
+  /** Replace the visible transcript after a session edit or resume. */
+  onTranscriptLoad?(messages: readonly TuiMessage[]): void;
   /** Society live tree update (Phase F) — fired per event during a society turn; undefined when no tree. */
   onSocietyTree?(tree: SocietyTree | undefined): void;
   /**

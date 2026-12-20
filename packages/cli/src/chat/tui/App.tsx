@@ -258,6 +258,7 @@ import {
   resolveCodeBlockCopyTarget,
   resolveCopyTarget,
   type CopyDelivery,
+  type TranscriptEntry,
   type TranscriptSource,
 } from "./transcript-source.js";
 
@@ -1223,6 +1224,36 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         pagerLoadingRef.current = false;
       });
   };
+  const editTranscriptEntry = (entry: TranscriptEntry): void => {
+    if (state.status.busy) {
+      dispatch({ type: "system", text: "a turn is running — stop it first, then edit a prior message." });
+      return;
+    }
+    setPagerSource(undefined);
+    if (entry.turn === undefined) {
+      return;
+    }
+    const editTurn = controller.editTranscriptTurn;
+    if (editTurn === undefined) {
+      restoreRecalledPastes(entry.rawText);
+      setMessageDraft(undefined);
+      setInput(entry.rawText);
+      dispatch({ type: "system", text: `loaded turn ${entry.turn} into the composer; fork first if you need to keep the old branch.` });
+      return;
+    }
+    void editTurn(entry.turn)
+      .then((result) => {
+        if (!result.ok || result.text === undefined) {
+          dispatch({ type: "system", text: result.reason ?? "couldn't edit that turn — the conversation was unchanged." });
+          return;
+        }
+        restoreRecalledPastes(result.text);
+        setMessageDraft(undefined);
+        setInput(result.text);
+        dispatch({ type: "system", text: `forked before turn ${entry.turn}; edit it and press Enter to continue.` });
+      })
+      .catch(() => dispatch({ type: "system", text: "couldn't edit that turn — the conversation was unchanged." }));
+  };
   // Raw source → the terminal: the OSC-52 escape first (SSH/tmux-safe; skipped over its size cap),
   // then the OS clipboard bridges (pbcopy/xclip/…). Returns which delivery actually LANDED — the
   // receipt claims exactly that. Tests inject `copyToClipboard` so they never touch a real clipboard.
@@ -1680,6 +1711,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         approvalSubmission.clear(id);
       },
       onModelOptions: (options) => { flushStream(); dispatch({ type: "modelOptions", options }); },
+      onTranscriptLoad: (messages) => {
+        flushStream();
+        setTranscriptKey((key) => key + 1);
+        dispatch({ type: "loadTranscript", messages: messages.map(reserveMessageId) });
+      },
       onSocietyTree: (tree) => {
         flushStream();
         dispatch({ type: "societyTree", tree });
@@ -5598,6 +5634,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           rows={Math.max(6, rows - 8)}
           onClose={() => setPagerSource(undefined)}
           onToggleRaw={() => setRawSourceMode((v) => !v)}
+          onEdit={editTranscriptEntry}
         />
       ) : quickHelpOpen ? (
         // W2-13 — the `?`-on-empty-composer sheet: state-aware keys (busy vs idle) + the commands
