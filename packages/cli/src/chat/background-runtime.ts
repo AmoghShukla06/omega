@@ -55,6 +55,7 @@ import {
 } from "./background-tasks.js";
 import {
   backgroundMergeEventNames,
+  backgroundMergePathsOverlap,
   backgroundTaskSettlementEventNames,
   type ChatBackgroundMergedHandler,
   type ChatBackgroundTaskSettlementHandler,
@@ -1390,8 +1391,6 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       const mergedWorktree = task.worktree;
       const paths = [...new Set(receiptInput.deltas.map((delta) => delta.path).filter((path) => path.length > 0))];
       const commit = mergedWorktree.commit ?? mergedWorktree.baseRef;
-      const overlaps = (left: string, right: string): boolean =>
-        left === right || left.startsWith(`${right}/`) || right.startsWith(`${left}/`);
       const affectedTaskIds: string[] = [];
       const notification = `A different background lane merged ${mergedWorktree.branch} @ ${commit.slice(0, 12)} (${paths.length > 0 ? paths.join(", ") : "the merged changes"}). Rebase this lane onto the current workspace before continuing, or stop if its work is no longer needed.`;
       for (const other of backgroundTasks) {
@@ -1399,7 +1398,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         const refreshedWorktree = await summarizeBackgroundWorktree(other.worktree);
         other.worktree = refreshedWorktree;
         const otherPaths = refreshedWorktree.changedPaths ?? [];
-        const hasOverlap = paths.some((path) => otherPaths.some((otherPath) => overlaps(path, otherPath)));
+        const hasOverlap = paths.some((path) => otherPaths.some((otherPath) => backgroundMergePathsOverlap(path, otherPath)));
         other.baseBehind = {
           mergedLaneId: task.id,
           branch: mergedWorktree.branch,

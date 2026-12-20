@@ -27,6 +27,10 @@ export function backgroundMergeEventNames(task: ChatBackgroundTask): readonly st
   return [`background:merged`, `background:${task.id}:merged`];
 }
 
+export function backgroundMergePathsOverlap(left: string, right: string): boolean {
+  return left === right || left.startsWith(`${right}/`) || right.startsWith(`${left}/`);
+}
+
 export function backgroundTaskSettlementEventNames(
   task: ChatBackgroundTask,
   status: ChatBackgroundTaskSettlementStatus,
