@@ -247,6 +247,7 @@ import {
   usageTokenCount
 } from "./chat/stream-records.js";
 import { oneShotFailureContext, renderFailedTurnOutput, renderPostTurnActions, renderSuccessfulTurnOutput } from "./chat/turn-output.js";
+import { resolveChatInitiator } from "./chat/run-initiator.js";
 import { sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";
 import { openSocietyBrain } from "./society/brain-store.js";
 import type { SocietyBrain } from "./society/brain.js";
@@ -292,6 +293,7 @@ import type {
   ChatToolCallRecord,
   ChatTurnRecord
 } from "./chat/types.js";
+export type { ChatInitiator } from "./chat/run-initiator.js";
 
 export type {
   ChatAuditOpView,
@@ -1128,6 +1130,8 @@ async function runChatCommand(
   const toolWorkspaceId = resolveProjectId(args, workspaceRoot);
   // the one resolved `--user` value for every run, tool and session call of this chat.
   const userId = resolveChatUserId(args);
+  // Keep the trigger identity separate from the executing agent identity for audit consumers.
+  const initiator = resolveChatInitiator(args, io.env ?? process.env);
   let activeToolSessionId = "chat-session";
   const memoryTools = createChatMemoryTools({
     memory,
@@ -2790,6 +2794,7 @@ async function runChatCommand(
         eventStream = undefined;
       } else if (json) {
         const record: ChatTurnRecord = {
+          ...(initiator !== undefined ? { initiator } : {}),
           turn,
           input: line,
           events,
@@ -2886,7 +2891,7 @@ async function runChatCommand(
         turnApprovalsGranted = 0;
         turnApprovalsDenied = 0;
         if (reducedStop !== undefined) renderReducedRunStop({ io: legacyRecordIo, json, turn, line, stop: reducedStop });
-        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, message, attempt, maxAttempts, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
+        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, message, ...(initiator !== undefined ? { initiator } : {}), attempt, maxAttempts, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
         legacyTurnAwaitingRecord = undefined;
       }
       notifyLine({
@@ -3147,6 +3152,7 @@ async function runChatCommand(
       run,
       content,
       toolCalls,
+      ...(initiator !== undefined ? { initiator } : {}),
       ...(learned !== undefined ? { learned } : {}),
       ...(checkpoint.record !== undefined ? { chatMemoryWrites: [checkpoint.record] } : {}),
       ...([checkpoint.memoryWarning, learningMemoryWarning].filter((warning): warning is string => warning !== undefined).length > 0
@@ -3379,7 +3385,7 @@ async function runChatCommand(
     if (pending !== undefined) {
       const message = error instanceof Error ? error.message : String(error);
       try {
-        renderFailedTurnOutput({ io: legacyRecordIo, json: true, turn: pending.turn, line: pending.line, message, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, pending.sessionId, sessionRecord.id) } : {}) });
+        renderFailedTurnOutput({ io: legacyRecordIo, json: true, turn: pending.turn, line: pending.line, message, ...(initiator !== undefined ? { initiator } : {}), ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, pending.sessionId, sessionRecord.id) } : {}) });
       } catch { /* keep the original error */ }
     }
     throw error;

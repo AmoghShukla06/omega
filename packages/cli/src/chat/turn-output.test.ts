@@ -2,6 +2,7 @@ import type { JsonObject, MemoryRecord, RunOutput, ToolResult } from "@omega/cor
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { renderFailedTurnOutput, renderPostTurnActions, renderSuccessfulTurnOutput } from "./turn-output.js";
 import type { ChatLearnedRecord, ChatSentinelRecord, ChatToolCallRecord } from "./types.js";
+import type { ChatInitiator } from "./run-initiator.js";
 
 function capture(): { readonly stdout: { write(value: string): boolean }; readonly text: () => string } {
   const buffer: string[] = [];
@@ -57,6 +58,12 @@ function run(overrides: Partial<RunOutput> = {}): RunOutput {
 const toolCalls: ChatToolCallRecord[] = [
   { id: "call-1", name: "file_read", argumentKeys: ["path"] }
 ];
+
+const initiator: ChatInitiator = {
+  kind: "automation",
+  id: "github-actions",
+  source: "github-actions"
+};
 
 const learned: ChatLearnedRecord = {
   convention: "always run tests",
@@ -116,14 +123,16 @@ describe("successful turn output", () => {
       run: run({ toolResults: [toolResult({ id: "result-1", name: "file_read", content: { content: "hello\nworld" } })] }),
       content: "assistant reply",
       toolCalls,
+      initiator,
       learned,
       sentinelRecord: sentinel,
       attempt: 1,
       sessionCost: { priced: false, usd: 0 }
     });
 
-    const parsed = JSON.parse(out.text()) as { content: string; toolCalls: unknown[]; toolResults: Array<{ summary: string }>; learned?: unknown; sentinel?: unknown };
+    const parsed = JSON.parse(out.text()) as { content: string; toolCalls: unknown[]; toolResults: Array<{ summary: string }>; initiator?: unknown; learned?: unknown; sentinel?: unknown };
     expect(parsed.content).toBe("assistant reply");
+    expect(parsed.initiator).toEqual(initiator);
     expect(parsed.toolCalls).toEqual(toolCalls);
     expect(parsed.toolResults).toEqual([{ id: "result-1", name: "file_read", ok: true, summary: "read 2 lines" }]);
     expect(parsed.learned).toEqual(learned);

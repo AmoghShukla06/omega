@@ -11,6 +11,7 @@ import {
 import { OmegaAccountStore, type AccountSession } from "./account/session-store.js";
 import { fetchUsage, runAttached, watchRun, type AttachedRun, type UsageReport } from "./account/run-client.js";
 import { BILL_SETTLES_SENTENCE, INTERNAL_RATE_LABEL } from "./spend-labels.js";
+import { resolveChatInitiator } from "./chat/run-initiator.js";
 
 /**
  * `omega account` — sign the PERSON in to an Omega deployment and show what they are attached to.
@@ -243,6 +244,7 @@ async function runAttachedTurn(args: readonly string[], io: AccountCommandIo): P
   try {
     const attachment = await fetchAttachment(session.serverUrl, session.token, fetchImpl);
     const agentId = valueAfter(args, "--agent");
+    const initiator = resolveChatInitiator(args, io.env ?? process.env);
 
     write(io, `Running on ${session.serverUrl} as ${attachment.account.email}`);
     write(io, attachment.org !== undefined ? ` (${attachment.org.name}).\n` : ".\n");
@@ -254,7 +256,7 @@ async function runAttachedTurn(args: readonly string[], io: AccountCommandIo): P
     const run = await runAttached(
       session.serverUrl,
       session.token,
-      { prompt, ...(agentId !== undefined ? { agentId } : {}) },
+      { prompt, ...(agentId !== undefined ? { agentId } : {}), ...(initiator !== undefined ? { initiator } : {}) },
       fetchImpl,
       { onPhase: (phase) => write(io, `  … ${phase}\n`) }
     );
