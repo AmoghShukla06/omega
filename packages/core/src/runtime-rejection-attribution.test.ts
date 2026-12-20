@@ -70,7 +70,7 @@ describe("rejected tool results say who stopped the call", () => {
         async generate() {
           turn += 1;
           return turn === 1
-            ? { content: "", toolCalls: [{ id: "call-invalid", name: "shell", arguments: {} }] }
+            ? { content: "", toolCalls: [{ id: "call-invalid", name: "shell", arguments: {}, argumentsError: "not a JSON object" }] }
             : { content: "done" };
         }
       }),
