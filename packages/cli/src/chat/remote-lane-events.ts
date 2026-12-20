@@ -374,6 +374,11 @@ function safeOneLine(value: string): string {
   return sanitizeExternalTerminalText(value).replace(/[\r\n]+/gu, " ").replace(/ {2,}/gu, " ").trim();
 }
 
+function nonEmpty(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed === undefined || trimmed.length === 0 ? undefined : trimmed;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
