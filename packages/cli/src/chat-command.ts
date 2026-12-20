@@ -1454,6 +1454,7 @@ async function runChatCommand(
     model: activeProviderId,
     tools,
     // MCP servers are operator-enabled; Omega MCP v3.1 smart routing auto-defers >12 MCP tools behind tool_search unless opted out.
+    offlineMcpPrefixes: toolRuntime.offlineMcpPrefixes,
     oneShot,
     alwaysVisibleToolNames: [
       ...(toolRuntime.mcpSmartRouting?.active === true

@@ -301,6 +301,8 @@ export interface ChatMcpBridgeOptions {
   readonly startupTimeoutMs?: number;
   /** Omega MCP v3.1 — global deferLoading toggle (defaults to auto above 12 MCP tools unless false). */
   readonly deferLoading?: boolean;
+  /** Under OMEGA_OFFLINE=1, skip remote HTTP MCP servers without probing or spawning them. */
+  readonly offline?: boolean;
 }
 
 export interface ChatMcpBridgeResult {
@@ -556,11 +558,20 @@ export async function loadChatMcpTools(
     });
   }
   const activeServers = managedFiltered.allowed;
+  const offlineRemoteServers = options.offline === true
+    ? activeServers.filter((server) => ownField(server, "url") !== undefined)
+    : [];
+  const admittedServers = options.offline === true
+    ? activeServers.filter((server) => ownField(server, "url") === undefined)
+    : activeServers;
+  for (const server of offlineRemoteServers) {
+    notes.push(`  · ${server.name} disabled by OMEGA_OFFLINE=1 (remote MCP)`);
+  }
   // Config reloads, injected factories and disabled servers can bypass client creation. Admit all
   // inline values before any concurrent client or callback can persist them.
-  for (const server of activeServers) registerMcpEnvironmentValues(server.env ?? {});
+  for (const server of admittedServers) registerMcpEnvironmentValues(server.env ?? {});
   const storedSecretNamesCache: { value?: ReadonlySet<string> } = {};
-  const settled = await Promise.allSettled(activeServers.map((server) => bridgeChatMcpServer(
+  const settled = await Promise.allSettled(admittedServers.map((server) => bridgeChatMcpServer(
     server,
     io,
     options,
