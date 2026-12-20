@@ -25,6 +25,7 @@ import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync,
 import path from "node:path";
 import { promisify } from "node:util";
 import {
+  browserExecutableUnavailableNote,
   browserUnavailableNote,
   discoverPlatformAgentTools,
   type PlatformAgentTools
@@ -915,6 +916,9 @@ async function discoverBenchmarkPlatformTools(
 
   try {
     const mod = await import("@omega/browser-tools-provider");
+    if (!mod.chromiumExecutableAvailable()) {
+      return { tools: [...platform.tools], notes: [...platform.notes, browserExecutableUnavailableNote()] };
+    }
     const browserTools = mod.createOmegaBrowserTools({
       headless: true,
       // Benchmark research is headless and text-first. Visual tasks opt in per call with

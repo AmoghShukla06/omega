@@ -7,7 +7,8 @@ import { EchoModelProvider } from "@omega/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const browserProviderMocks = vi.hoisted(() => ({
-  createOmegaBrowserTools: vi.fn(() => [])
+  createOmegaBrowserTools: vi.fn(() => []),
+  chromiumExecutableAvailable: vi.fn(() => true)
 }));
 
 vi.mock("@omega/browser-tools-provider", () => browserProviderMocks);
@@ -255,6 +256,7 @@ describe("construction-only Docker spawn guard", () => {
 describe("benchmark browser discovery", () => {
   afterEach(() => {
     browserProviderMocks.createOmegaBrowserTools.mockClear();
+    browserProviderMocks.chromiumExecutableAvailable.mockReset().mockReturnValue(true);
   });
 
   it("forwards a screenshot-free default to the isolated headless browser", async () => withDockerConstructionFixture(async () => {
@@ -298,6 +300,54 @@ describe("benchmark browser discovery", () => {
         screenshot: false,
         allowedOrigins: origins
       });
+    } finally {
+      await runtime.dispose();
+    }
+  }));
+
+  it("omits isolated browser tools when Chromium is unavailable", async () => withDockerConstructionFixture(async () => {
+    browserProviderMocks.chromiumExecutableAvailable.mockReturnValue(false);
+    const root = await mkdtemp(path.join(os.tmpdir(), "omega-benchmark-browser-unavailable-"));
+    const workspaceRoot = path.join(root, "workspace");
+    await mkdir(workspaceRoot);
+    const origins = ["https://example.test"];
+    const runtime = await createChatToolRuntime({
+      provider: new EchoModelProvider(),
+      config: {},
+      workspaceRoot,
+      io: {
+        env: {
+          OMEGA_TUI_SIM_HARD_ISOLATION: "1",
+          OMEGA_TUI_SIM_SANDBOX_IMAGE: TEST_IMAGE_ID,
+          OMEGA_TUI_SIM_ALLOWED_TOOLS: JSON.stringify(["browser_open"]),
+          OMEGA_TUI_SIM_ALLOWED_BROWSER_ORIGINS: JSON.stringify(origins),
+          OMEGA_TUI_SIM_SANDBOX_ENV: "{}",
+          OMEGA_TUI_SIM_ISOLATION_RECEIPT: path.join(root, "isolation-receipt.json")
+        }
+      },
+      json: true,
+      isTty: false,
+      benchmarkIdentity: {
+        solo: true,
+        sharedBrain: false,
+        sessionId: "benchmark-session",
+        projectId: "benchmark-project"
+      },
+      hardIsolationPreflight: async () => ({
+        imageId: TEST_IMAGE_ID,
+        securityVerified: true
+      }),
+      buildBaseTools: () => [],
+      loadMcpTools: async () => ({ tools: [], notes: [], diagnostics: [] })
+    });
+
+    try {
+      expect(browserProviderMocks.chromiumExecutableAvailable).toHaveBeenCalled();
+      expect(browserProviderMocks.createOmegaBrowserTools).not.toHaveBeenCalled();
+      expect(runtime.baseTools.some((tool) => tool.name.startsWith("browser_"))).toBe(false);
+      expect(runtime.platformNotes).toContain(
+        "browser: unavailable (no Playwright Chromium or supported system Chrome/Chromium/Edge executable; run `npx -y playwright@1.65.1 install chromium`; `omega doctor` shows what is missing)"
+      );
     } finally {
       await runtime.dispose();
     }
