@@ -417,7 +417,8 @@ function safeProcessRow(process: RunningProcess): RunningProcess {
   return {
     ...process,
     label: safeTuiText(process.label),
-    ...(process.detail !== undefined ? { detail: safeTuiText(process.detail) } : {})
+    ...(process.detail !== undefined ? { detail: safeTuiText(process.detail) } : {}),
+    ...(process.output !== undefined ? { output: safeTuiText(process.output) } : {})
   };
 }
 

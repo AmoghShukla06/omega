@@ -1332,7 +1332,7 @@ export { runOutputFiles, runOutputFileListing, runOutputFileBytes, type RunOutpu
 // A provider of your own records the no-send evidence Core's HTTP providers record by wrapping its `fetch` (model-no-send.ts).
 export { trackModelFetch } from "./model-no-send.js";
 // Background shell jobs: `shell` with `background`, `shell_output` and `shell_kill`, one job table per run (shell-background-jobs.ts).
-export { RUN_SHELL_JOBS, SANDBOX_BACKGROUND_RUN, SHELL_JOB_SANDBOX_CAPTURE_BYTES, ShellJobError, backgroundRunnerFor, createRunShellJobs, createShellJobTools, shellCommandName, type RunShellJobs, type RunShellJobsOptions, type ShellJobErrorCode, type ShellJobReapReport, type ShellJobState, type ShellJobSummary, type ShellJobToolOptions } from "./shell-background-jobs.js";
+export { RUN_BLOCKING_SHELL_JOBS, RUN_SHELL_JOBS, SANDBOX_BACKGROUND_RUN, SHELL_JOB_SANDBOX_CAPTURE_BYTES, ShellJobError, backgroundRunnerFor, createRunShellJobs, createShellJobTools, shellCommandName, type RunShellJobs, type RunShellJobsOptions, type ShellJobErrorCode, type ShellJobPoll, type ShellJobReapReport, type ShellJobState, type ShellJobSummary, type ShellJobToolOptions } from "./shell-background-jobs.js";
 export { currentModelStreamForward, forwardedModelStreamNamespace, withModelStreamForward, type ModelStreamForward, type ModelStreamForwardSource } from "./model-stream-forward.js";
 // Members' own copies of a work directory: snapshot, copy, merge and remove, for a host that stages a team's work
 // outside the user's tree and applies it after approval (the CLI's opt-in member copies).

@@ -58,6 +58,8 @@ import {
   type RunInput,
   type RunOutput,
   type RuntimeToolCallBudget,
+  createRunShellJobs,
+  type RunShellJobs,
   type ToolDefinition,
   type ToolCall,
   type ToolResult,
@@ -5360,6 +5362,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let lastRecallSig = ""; let turnRecalledFactCount = 0; // active route chat S6: facts this turn's recall put in front of the model, for the turn-end recall line
   // Builds a live process snapshot (Phase U) from background tasks + society + MCP — set at startup.
   let buildProcessSnapshot: (() => ProcessSnapshot) | undefined;
+  // Background shell jobs belong to this chat session, not one model invocation. Their output cursor is a
+  // separate UI cursor so the model can still read its own shell_output stream independently.
+  const sessionShellJobs: RunShellJobs = createRunShellJobs({ persistent: true });
+  const sessionShellCursors = new Map<string, { stdout: number; stderr: number }>();
+  const sessionShellOutput = new Map<string, string>();
+  const rememberSessionShellOutput = (jobId: string, chunk: string): string => {
+    if (chunk.length > 0) {
+      const next = `${sessionShellOutput.get(jobId) ?? ""}${chunk}`;
+      sessionShellOutput.set(jobId, next.slice(-4_000));
+    }
+    return sessionShellOutput.get(jobId) ?? "";
+  };
   // R23 — per-process kill: set during start (the background runtime is start-scoped), so `/processes` can cancel a
   // specific background task by id (not just interrupt the active turn).
   let cancelBackgroundTaskImpl: ((id: string) => void) | undefined;
@@ -7668,7 +7682,38 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // W2-05 — LIVE controller-owned shell children only. The process table can also include
           // detached test/runtime helpers, so it is not itself an ownership boundary.
           // f0000 — plus the shell work the controller itself knows is running (see liveShellJobs).
-          shellJobs: liveShellJobs(ownedGovernedChildren(readProcessTable())),
+          shellJobs: (() => {
+            const governed = ownedGovernedChildren(readProcessTable());
+            const sessionJobs = sessionShellJobs.list();
+            const runningSessionJobs = sessionJobs.filter((job) => job.state === "running");
+            // Persistent jobs expose their spawned pid when the sandbox has one. Remove those exact
+            // process-table rows before adding the session-owned row, so `/ps` has one killable identity
+            // instead of a `job_` row plus a duplicate `pid-` row. The command match is a fallback for
+            // sandboxes that cannot expose a pid.
+            const sessionGoverned = governed.filter((row) => runningSessionJobs.some((job) =>
+              (job.pid !== undefined && job.pid === row.pid) ||
+              (job.pid === undefined && row.command.includes(job.commandLine ?? job.command))
+            ));
+            const visibleGoverned = governed.filter((row) => !sessionGoverned.includes(row));
+            return [
+              ...liveShellJobs(visibleGoverned),
+              ...sessionJobs.map((job): SnapshotShellJob => {
+                const previous = sessionShellCursors.get(job.jobId) ?? { stdout: 0, stderr: 0 };
+                const polled = sessionShellJobs.poll(job.jobId, previous);
+                sessionShellCursors.set(job.jobId, polled.cursor);
+                const output = rememberSessionShellOutput(job.jobId, `${polled.stdout}${polled.stderr}`);
+                return {
+                  id: job.jobId,
+                  command: job.commandLine ?? job.command,
+                  state: job.state === "exited" && job.exitCode === 0 ? "done" : job.state,
+                  ...(job.exitCode !== undefined ? { exitCode: job.exitCode } : {}),
+                  startedAt: job.startedAt,
+                  detail: "shell tool · chat session",
+                  ...(output.length > 0 ? { output } : {})
+                };
+              }),
+            ];
+          })(),
           societyActive: (foregroundSocietyEpoch === turnEpoch && modelTurnActive) || societyLaneTree.summary().running > 0,
           // W1-09 — per-SERVER bridge truth for `/processes`: one row per configured/bridged server
           // (imported + LIVE tool count, or unavailable + why), not one always-green row per tool.
@@ -8321,6 +8366,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // This also keeps read-only recovery passes from re-acquiring forge controls.
             strictToolAllowlist:
               recoveryReadOnly || toolCallBudgetExhaustedForRun || allowedToolNames !== undefined,
+            shellJobs: sessionShellJobs,
             onModelResponse: (response: ModelResponse, context: { readonly turn: number }) => {
               // Per-call usage is value-free accounting, so it reaches the context ledger even when the
               // runtime holds this call's stream (its completed event may never be published).
@@ -14348,6 +14394,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         return command !== undefined
           ? { ok: true, note: `stopping ! ${command.replace(/\s+/gu, " ").slice(0, 60)} — its output shows how it ended.` }
           : { ok: false, note: "that ! command has already finished — nothing to stop." };
+      }
+      // A persistent shell job belongs to this chat session and can outlive the turn that started it.
+      if (id.startsWith("job_")) {
+        try {
+          const stoppedJob = await sessionShellJobs.stop(id);
+          return { ok: true, note: `✓ stopped ${stoppedJob.commandLine ?? stoppedJob.command}` };
+        } catch {
+          return { ok: false, note: `shell job ${id} has already finished — nothing to stop.` };
+        }
       }
       // A shell tool call belongs to the running turn; Esc is its stop (it also kills what the turn spawned).
       if (id.startsWith("tool-")) {

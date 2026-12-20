@@ -90,15 +90,20 @@ function ProcessRow({
   // long label/detail then CLIPS at the row width instead of wrapping the fixed-width prefix columns onto a
   // second line and breaking the column alignment.
   return (
-    <Text wrap="truncate-end">
-      <Text color={selected ? theme.accentBright : theme.dim}>{selected ? "▸ " : "  "}</Text>
-      <Text color={statusColor(theme, proc.status)}>{`${statusGlyph(proc.status)} `}</Text>
-      <Text color={theme.muted}>{`[${kindTag(proc.kind)}] `}</Text>
-      <Text color={selected ? theme.accentBright : theme.text} bold={selected} inverse={selected}>
-        {proc.label.replace(/\s+/gu, " ").trim()}
+    <Box flexDirection="column">
+      <Text wrap="truncate-end">
+        <Text color={selected ? theme.accentBright : theme.dim}>{selected ? "▸ " : "  "}</Text>
+        <Text color={statusColor(theme, proc.status)}>{`${statusGlyph(proc.status)} `}</Text>
+        <Text color={theme.muted}>{`[${kindTag(proc.kind)}] `}</Text>
+        <Text color={selected ? theme.accentBright : theme.text} bold={selected} inverse={selected}>
+          {proc.label.replace(/\s+/gu, " ").trim()}
+        </Text>
+        {proc.detail !== undefined ? <Text color={theme.dim}>{`  · ${proc.detail.replace(/\s+/gu, " ").trim()}`}</Text> : null}
       </Text>
-      {proc.detail !== undefined ? <Text color={theme.dim}>{`  · ${proc.detail.replace(/\s+/gu, " ").trim()}`}</Text> : null}
-    </Text>
+      {selected && proc.output !== undefined && proc.output.trim().length > 0 ? (
+        <Text color={theme.dim} wrap="truncate-end">{`    ↳ ${proc.output.replace(/\s+/gu, " ").trim()}`}</Text>
+      ) : null}
+    </Box>
   );
 }
 
