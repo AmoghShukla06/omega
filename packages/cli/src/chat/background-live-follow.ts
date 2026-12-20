@@ -99,6 +99,11 @@ export function recordBackgroundUsage(
   }
 }
 
+export function formatBackgroundLiveNotFound(id: string, json: boolean): string {
+  if (json) return `${JSON.stringify({ follow: { protocol: BACKGROUND_LIVE_FOLLOW_PROTOCOL, type: "error", id, reason: "not_found" } })}\n`;
+  return `\n  No background task or artifact found for ${id}.\n`;
+}
+
 export function formatBackgroundLiveHeader(task: ChatBackgroundTask, json: boolean): string {
   const branch = task.worktree === undefined ? undefined : { branch: task.worktree.branch, path: task.worktree.path };
   const value = {

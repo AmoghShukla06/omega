@@ -58,6 +58,7 @@ import {
   createBackgroundLiveState,
   formatBackgroundLiveEvent,
   formatBackgroundLiveHeader,
+  formatBackgroundLiveNotFound,
   formatBackgroundLiveSummary,
   liveEventCursor,
   recordBackgroundModelEvent,
@@ -202,7 +203,7 @@ export interface ChatBackgroundRuntime {
   /** Bounded wait for one selected live lane; unrelated running lanes are never part of the wait. */
   readonly waitForBackgroundTask: (id: string, maxMs: number) => Promise<void>;
   /** Streams the selected lane's bounded live transcript until it settles. */
-  readonly followBackgroundTask: (id: string, json: boolean, io: ChatCommandIo) => Promise<void>;
+  readonly followBackgroundTask?: (id: string, json: boolean, io: ChatCommandIo) => Promise<void>;
   /**
    * Closes this runtime to new lane launches, aborts every live lane, releases registered
    * worktrees, and checkpoints the resulting terminal state. Safe to await more than once.
@@ -554,7 +555,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   const followBackgroundTask = async (id: string, json: boolean, io: ChatCommandIo): Promise<void> => {
     let task = findBackgroundTask(backgroundTasks, id);
     if (task === undefined) {
-      writeOut(io, formatBackgroundLiveSummary({ id, target: "", task: "", status: "failed", startedAt: new Date().toISOString(), carriedTurns: 0, promise: Promise.resolve(), error: "not_found" }, json));
+      writeOut(io, formatBackgroundLiveNotFound(id, json));
       return;
     }
     writeOut(io, formatBackgroundLiveHeader(task, json));
