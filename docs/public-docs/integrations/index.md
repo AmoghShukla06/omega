@@ -8,7 +8,7 @@ Connect Omega to model vendors, tool sources, memory databases, chat platforms, 
 - [Model providers](models/index.md): OpenAI, Anthropic, Gemini, Vertex AI, Azure OpenAI, Amazon Bedrock, Cohere, IBM watsonx.ai, SAP AI Core, Groq, OpenRouter, xAI, DeepSeek, Mistral, any OpenAI-compatible endpoint, and providers from the [models.dev catalog](models/models-dev.md), such as Together AI, Fireworks, Qwen and MiniMax.
 - [Tools and MCP](tools/index.md): MCP servers, your tools served over MCP, OpenAPI documents, the built-in toolkit, web search and page fetching, a browser, computer use on a desktop, skills and coding agents.
 - [Memory backends](memory/index.md): Postgres, SQLite, vector and graph databases, search engines and managed vector services.
-- [Channels](channels/gateway.md): Slack, WhatsApp, Telegram and signed webhooks through the messaging gateway, and [Gmail](channels/gmail.md) mailboxes on a deployed server.
+- [Channels](channels/gateway.md): Slack, WhatsApp, Telegram and signed webhooks through the messaging gateway, and [Gmail](channels/gmail.md) mailboxes on a deployed server. See the [channel capability matrix](channels/capabilities.md) for text, files and voice notes.
 - [Voice and realtime](realtime/voice.md): speech providers, voice turns and realtime rooms.
 - [Protocols and runtimes](protocols/a2a.md): A2A agents, runtime adapters and workflow runtime providers.
 - [Observability](observability/otlp.md): OTLP export to any collector, Langfuse and Future AGI; LangSmith and Arize Phoenix through the OpenTelemetry Collector.
