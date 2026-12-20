@@ -684,7 +684,7 @@ interface AgentTask {
     // (undocumented)
     readonly parentTaskId?: string;
     // (undocumented)
-    readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "commandDenylist">;
+    readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "trustedCommandLines" | "commandDenylist">;
     // (undocumented)
     readonly status: AgentTaskStatus;
     // (undocumented)
@@ -1012,6 +1012,7 @@ interface SandboxPolicy {
     readonly root?: string;
     readonly secretEnv?: string[];
     readonly timeoutMs?: number;
+    readonly trustedCommandLines?: string[];
 }
 
 // @public

@@ -2971,6 +2971,8 @@ export interface AgentContractSandbox {
     readonly secretEnv?: readonly string[] | undefined;
     // (undocumented)
     readonly timeoutMs?: number | undefined;
+    // (undocumented)
+    readonly trustedCommandLines?: readonly string[] | undefined;
 }
 
 // @public (undocumented)
@@ -8695,7 +8697,7 @@ export interface AgentTask {
     // (undocumented)
     readonly parentTaskId?: string;
     // (undocumented)
-    readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "commandDenylist">;
+    readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "trustedCommandLines" | "commandDenylist">;
     // (undocumented)
     readonly status: AgentTaskStatus;
     // (undocumented)
@@ -22346,7 +22348,7 @@ export interface CreateDelegatedWorkSessionInput {
     // (undocumented)
     readonly runtime?: Partial<DelegatedWorkRuntimeRef>;
     // (undocumented)
-    readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "commandDenylist">;
+    readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "trustedCommandLines" | "commandDenylist">;
     // (undocumented)
     readonly sessionId?: string;
     // (undocumented)
@@ -28485,7 +28487,7 @@ export interface DelegatedWorkSession {
     // (undocumented)
     readonly runtime: DelegatedWorkRuntimeRef;
     // (undocumented)
-    readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "commandDenylist">;
+    readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "trustedCommandLines" | "commandDenylist">;
     // (undocumented)
     readonly sessionId: string;
     // (undocumented)
@@ -58160,6 +58162,7 @@ export const omegaAgentSpecSchema: {
                 };
                 secretEnv: JsonObject;
                 commandAllowlist: JsonObject;
+                trustedCommandLines: JsonObject;
                 commandDenylist: JsonObject;
                 maxOutputBytes: {
                     type: string;
@@ -85724,6 +85727,7 @@ export interface SandboxPolicy {
     readonly root?: string;
     readonly secretEnv?: string[];
     readonly timeoutMs?: number;
+    readonly trustedCommandLines?: string[];
 }
 
 // @public
