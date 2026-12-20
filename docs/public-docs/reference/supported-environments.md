@@ -21,8 +21,8 @@ The version-policy workflow's `node-lines` job runs the version-policy tests and
 | Operating system | Status | CI jobs |
 | --- | --- | --- |
 | Linux x64 | Tested | `verify` and `docker-image` in `.github/workflows/ci.yml`, on `ubuntu-latest` |
-| Windows x64 | Partial | `subagents-windows`, on `windows-latest`: the core and CLI subagent suites only, and it does not gate merges |
-| macOS arm64 | Not tested | None |
+| Windows x64 | Tested | `subagents-windows`, on `windows-latest`: the blocking native platform smoke plus the core and CLI subagent suites |
+| macOS arm64 | Tested | `platform-macos`, on `macos-latest`: the blocking native platform smoke |
 | Linux arm64 | Not tested | None |
 
 ## TUI terminal compatibility
@@ -59,8 +59,8 @@ tested     Node 22  (.github/workflows/ci.yml#verify, .github/workflows/ci.yml#p
 not tested Node 24
 not tested Node 26
 tested     Linux x64  (.github/workflows/ci.yml#verify, .github/workflows/ci.yml#docker-image)
-partial    Windows x64  (.github/workflows/ci.yml#subagents-windows)
-not tested macOS arm64
+tested     Windows x64  (.github/workflows/ci.yml#subagents-windows)
+tested     macOS arm64  (.github/workflows/ci.yml#platform-macos)
 not tested Linux arm64
 tested     Docker image  (.github/workflows/ci.yml#docker-image)
 ```

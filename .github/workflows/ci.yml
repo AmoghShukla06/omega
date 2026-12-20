@@ -424,15 +424,13 @@ jobs:
       - name: Check the expected output shown in the docs
         run: pnpm docs:outputs
 
-  # Subagents on Windows: the core subagent runner and the `omega subagent` command, on a Windows runner.
-  # It runs on every pull request and keeps each suite's JSON result as the subagents-windows-results artifact.
-  # It reports without gating merges (continue-on-error) until it has passed there; then drop that line.
+  # Native platform smoke: these jobs are blocking. Keep the command list identical on Windows and macOS so
+  # a platform can only become tested after the same user-facing paths pass there.
   subagents-windows:
     runs-on: windows-latest
     permissions:
       contents: read
-    timeout-minutes: 60
-    continue-on-error: true
+    timeout-minutes: 90
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -451,11 +449,35 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      - name: Build the CLI's workspace dependencies
+      - name: Build the workspace
         env:
           # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
           NODE_OPTIONS: --max-old-space-size=6144
-        run: pnpm --filter "@omega/cli^..." build
+        run: pnpm build
+
+      - name: Build the standalone CLI bundle
+        run: node packages/cli/scripts/bundle.mjs
+
+      - name: Run the TUI start, type and exit smoke
+        run: pnpm --filter @omega/cli exec vitest run src/chat/tui/golive-g3-input.test.tsx src/chat/tui/golive-g3-exit.test.tsx
+
+      - name: Run the shell tool smoke
+        run: pnpm --filter @omega/core exec vitest run src/agent-toolkit.test.ts -t "FULL SHELL"
+
+      - name: Run the path containment smoke
+        run: pnpm --filter @omega/core exec vitest run src/sandbox-local-behaviour.test.ts -t "refuses ../"
+
+      - name: Run the output encoding smoke
+        run: pnpm --filter @omega/cli exec vitest run src/chat/tui/source-encoding.test.ts
+
+      - name: Run the MCP stdio smoke
+        run: pnpm --filter @omega/core exec vitest run src/mcp-stdio-deep.test.ts
+
+      - name: Run the update message smoke
+        run: pnpm --filter @omega/cli exec vitest run src/update/update.test.ts -t "start-notice helpers|cachedUpdateNotice"
+
+      - name: Run the installed CLI smoke
+        run: node scripts/platform-smoke.mjs
 
       - name: Run the core subagent tests
         run: pnpm --filter @omega/core exec vitest run src/subagents.test.ts --reporter=default --reporter=json "--outputFile.json=${{ runner.temp }}/subagents-windows-core.json"
@@ -477,6 +499,58 @@ jobs:
             ${{ runner.temp }}/subagents-windows-cli.json
           if-no-files-found: warn
           retention-days: 30
+
+  platform-macos:
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    timeout-minutes: 90
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22 >=22.15.0"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the workspace
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm build
+
+      - name: Build the standalone CLI bundle
+        run: node packages/cli/scripts/bundle.mjs
+
+      - name: Run the TUI start, type and exit smoke
+        run: pnpm --filter @omega/cli exec vitest run src/chat/tui/golive-g3-input.test.tsx src/chat/tui/golive-g3-exit.test.tsx
+
+      - name: Run the shell tool smoke
+        run: pnpm --filter @omega/core exec vitest run src/agent-toolkit.test.ts -t "FULL SHELL"
+
+      - name: Run the path containment smoke
+        run: pnpm --filter @omega/core exec vitest run src/sandbox-local-behaviour.test.ts -t "refuses ../"
+
+      - name: Run the output encoding smoke
+        run: pnpm --filter @omega/cli exec vitest run src/chat/tui/source-encoding.test.ts
+
+      - name: Run the MCP stdio smoke
+        run: pnpm --filter @omega/core exec vitest run src/mcp-stdio-deep.test.ts
+
+      - name: Run the update message smoke
+        run: pnpm --filter @omega/cli exec vitest run src/update/update.test.ts -t "start-notice helpers|cachedUpdateNotice"
+
+      - name: Run the installed CLI smoke
+        run: node scripts/platform-smoke.mjs
 
   # The PostgreSQL work-queue event store against a real server. The unit tests stand in for the client;
   # this job runs packages/core/src/harness-os-process-queue.postgres.integration.test.ts, which is

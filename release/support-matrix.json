@@ -45,17 +45,20 @@
     {
       "os": "Windows",
       "arch": "x64",
-      "status": "partial",
+      "status": "tested",
       "ci": [
-        { "workflow": ".github/workflows/ci.yml", "job": "subagents-windows", "runsOn": "windows-latest", "nodeVersion": "22", "continueOnError": true }
+        { "workflow": ".github/workflows/ci.yml", "job": "subagents-windows", "runsOn": "windows-latest", "nodeVersion": "22" }
       ],
-      "note": "One job runs the core and CLI subagent suites, and it does not gate merges. The rest of Omega is not tested on Windows."
+      "note": "The blocking native platform smoke covers the TUI, shell, path containment, encoding, MCP stdio, update message, standalone install, and subagent command."
     },
     {
       "os": "macOS",
       "arch": "arm64",
-      "status": "not tested",
-      "note": "No CI job runs on macOS."
+      "status": "tested",
+      "ci": [
+        { "workflow": ".github/workflows/ci.yml", "job": "platform-macos", "runsOn": "macos-latest", "nodeVersion": "22" }
+      ],
+      "note": "The blocking native platform smoke covers the TUI, shell, path containment, encoding, MCP stdio, update message, and standalone install."
     },
     {
       "os": "Linux",
