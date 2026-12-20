@@ -1254,7 +1254,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
             return createChatLifecycleHooksMiddleware({
               workspaceRoot: forgeWorkspace,
               env: options.io.env ?? process.env,
-              permissionMode: options.permissionMode,
+              ...(options.permissionMode !== undefined ? { permissionMode: options.permissionMode } : {}),
               excludedAgentIds: CHAT_INTERNAL_HELPER_AGENT_IDS,
               onAudit: (audit) => {
                 options.onLifecycleHookAudit?.(audit);
