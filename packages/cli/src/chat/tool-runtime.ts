@@ -1340,6 +1340,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       ...(options.io.fetch === undefined ? {} : { fetchImpl: options.io.fetch }),
       browserHeadless: !browserVisible,
       ...browserPolicyOptions(browserOriginPolicy),
+      uploadPersistenceRoot: path.join(options.workspaceRoot, ".omega", "artifacts"),
       browserConfirmConsequential: browserConsequentialConfirmer(() => options.browserConfirm?.())
     })
     : discoverBenchmarkPlatformTools(benchmarkIsolation, runtimeEnv, options.io.fetch));

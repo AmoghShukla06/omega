@@ -7972,7 +7972,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             failoverChain = parsed.entries;
             failoverChainText = next.chain;
           },
-          browserOriginPolicy: toolRuntime.browserOriginPolicy, provider: startupProvider,
+          browserOriginPolicy: toolRuntime.browserOriginPolicy,
+          ...(toolRuntime.uploadAttachments !== undefined ? { uploadAttachments: toolRuntime.uploadAttachments } : {}),
+          provider: startupProvider,
           ...(toolRuntime.getShellReadinessFailure !== undefined ? { getShellReadinessFailure: toolRuntime.getShellReadinessFailure } : {}),
           chatVendor: rt.chatVendor, app: omega.app, tools,
           mcpToolNames: toolRuntime.mcpToolNames, mcpNotes: toolRuntime.mcpNotes, mcpDiagnostics: toolRuntime.mcpDiagnostics,

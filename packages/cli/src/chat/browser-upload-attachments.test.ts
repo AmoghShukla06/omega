@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   CHAT_UPLOAD_ATTACHMENT_MAX_BYTES,
@@ -90,6 +93,30 @@ describe("chat upload attachment store (the cli's resolveUploadAttachment)", () 
     store.clear();
     expect(store.resolve(id, undefined)).toBeUndefined();
     expect(store.size).toBe(0);
+  });
+
+  it("keeps a validated upload library across store instances and queues a saved file", () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-upload-"));
+    try {
+      const first = createChatUploadAttachmentStore({ persistenceRoot: root });
+      first.add(PNG);
+      expect(first.listSaved?.()).toEqual([expect.objectContaining({ name: "shot.png", mimeType: "image/png", size: 3 })]);
+
+      const reopened = createChatUploadAttachmentStore({ persistenceRoot: root });
+      expect(reopened.listSaved?.()).toHaveLength(1);
+      expect(reopened.queueSaved?.("shot.png")).toBe(true);
+      const input = registerTurnUploadAttachments("reuse it", [], reopened);
+      const id = /att-[0-9a-f-]{36}/u.exec(input)?.[0];
+      expect(id).toBeDefined();
+      expect(reopened.resolve(id!, undefined)).toEqual({ name: "shot.png", mimeType: "image/png", bytes: new Uint8Array([1, 2, 3]) });
+      const opened = reopened.openSaved?.("shot.png");
+      expect(opened).toBeDefined();
+      expect(readFileSync(opened!)).toEqual(Buffer.from([1, 2, 3]));
+      expect(reopened.deleteSaved?.("shot.png")).toBe(true);
+      expect(reopened.listSaved?.()).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("names the ids for the model without any file name", () => {

@@ -1928,6 +1928,7 @@ async function runChatCommand(
     sessionId,
     config,
     browserOriginPolicy: toolRuntime.browserOriginPolicy,
+    ...(toolRuntime.uploadAttachments !== undefined ? { uploadAttachments: toolRuntime.uploadAttachments } : {}),
     provider: reasoningProvider,
     chatVendor,
     app,

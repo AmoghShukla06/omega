@@ -118,6 +118,7 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly queue: QueueSlashCommandInput;
   readonly turnActions: TurnActionsSlashCommandInput;
   readonly help: Omit<ChatHelpSlashCommandInput, "getPalette">;
+  readonly artifacts: ChatSlashCommand<Ctx>;
   /** Line-mode `/schedule` writes real tasks under this workspace root (the store the tick drains). */
   readonly scheduleWorkspaceRoot?: string;
   readonly projectInstructions: ProjectInstructionSlashCommandInput;
@@ -234,6 +235,7 @@ export function createBuiltinSlashCommands<Ctx>(
       ...(input.help.getSurfaceCommands !== undefined ? { getSurfaceCommands: input.help.getSurfaceCommands } : {}),
       getPalette: () => registry.palette()
     }),
+    input.artifacts,
     createQuickstartSlashCommand<Ctx>({
       io: input.help.io,
       json: input.help.json,

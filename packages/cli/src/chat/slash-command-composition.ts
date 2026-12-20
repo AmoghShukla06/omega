@@ -74,6 +74,8 @@ import {
 } from "./onboarding-wizard.js";
 import type { ChatBrowserOriginPolicy } from "./browser-origin-policy.js";
 import { createBrowserSlashCommands, type ChatBrowserTakeover } from "./browser-surface.js";
+import { createArtifactsSlashCommand } from "./artifact-surface.js";
+import type { ChatUploadAttachmentStore } from "./browser-upload-attachments.js";
 import { createContextSlashCommands } from "./context-surface.js";
 import { createOperatorControlSlashCommands } from "./operator-controls-surface.js";
 import { createSideQuestionSlashCommand, runSideQuestionTurn } from "./side-question-surface.js";
@@ -252,6 +254,8 @@ export interface ChatSlashCompositionInput {
   readonly livingMemory?: LivingMemoryCoordinator;
   /** DEFECT C — the live browser take-over handle, when this surface owns a browser provider. */
   readonly getBrowserTakeover?: () => ChatBrowserTakeover | undefined;
+  /** The browser upload store also owns the project-scoped `/artifacts` library. */
+  readonly uploadAttachments?: ChatUploadAttachmentStore;
   readonly mentionSandbox: LocalSandbox;
   readonly memory: MemoryStore;
   readonly operatorState: ChatOperatorState;
@@ -1487,6 +1491,7 @@ export function createChatSlashComposition(
       getLastWorkflowReceipt: input.getLastWorkflowReceipt,
       ...(input.surfaceCommands !== undefined ? { getSurfaceCommands: () => input.surfaceCommands ?? [] } : {})
     },
+    artifacts: createArtifactsSlashCommand<ChatSlashContext>({ io, json: input.json, ...(input.uploadAttachments !== undefined ? { store: input.uploadAttachments } : {}) }),
     scheduleWorkspaceRoot: input.workspaceRoot,
     projectInstructions: {
       io: io,
