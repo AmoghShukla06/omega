@@ -6,6 +6,7 @@ import {
   APPROVAL_RULES_STORE_RELATIVE_PATH,
   loadApprovalRules,
   revokeApprovalRule,
+  saveApprovalRule,
   type ApprovalRule
 } from "./approval-rules.js";
 import {
@@ -31,6 +32,8 @@ export interface SafetyControlSlashCommandInput {
   readonly json: boolean;
   readonly workspaceRoot: string;
   readonly state: ChatOperatorState;
+  /** The live session id is recorded for durable-rule audit receipts. */
+  readonly sessionId?: string;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
 }
 
@@ -74,7 +77,7 @@ export function createSafetyControlSlashCommands<Ctx>(
     },
     {
       name: "/approve",
-      summary: "manage shell command approvals for this session - /approve [list|revoke|clear|<command>]",
+      summary: "manage shell command approvals - /approve [list|revoke|clear|--save <prefix>|<command>]",
       acceptsArgs: true,
       source: "builtin",
       run: (line) => runApproveCommand(input, line)
@@ -112,7 +115,7 @@ export function createSafetyControlSlashCommands<Ctx>(
 const APPROVAL_RULES_RECEIPT_PROTOCOL = "omega-chat-approval-rules/v0";
 /** Stated on every rules receipt so the scope is never oversold. */
 const APPROVAL_RULES_SCOPE_NOTE =
-  "rules only skip the approval prompt — the sandbox denylist, destructive-shape escalation, and plan-mode blocks still apply";
+  "rules only skip the approval prompt — the sandbox denylist, destructive-shape escalation, and plan-mode blocks still apply; exact rules match one command and prefix rules match saved argv words";
 
 function runPermissionsRulesCommand(input: SafetyControlSlashCommandInput, line: string): void {
   const parsed = parseSafetyArgs(input, line);
@@ -146,7 +149,7 @@ function runPermissionsRulesCommand(input: SafetyControlSlashCommandInput, line:
   if (snapshot.rules.length === 0) {
     const corruptNote = snapshot.chainOk ? "" : "  (the store file failed verification and was ignored)\n";
     const quarantineNote = quarantineWarnings.length > 0 ? `${quarantineWarnings.join("\n")}\n` : "";
-    writeOut(input.io, `\n  approval rules: none saved — pick "always" on an approval to add one.\n${corruptNote}${quarantineNote}`);
+    writeOut(input.io, `\n  approval rules: none saved — pick "always" on an approval or use /approve --save <command prefix> to add one.\n${corruptNote}${quarantineNote}`);
     return;
   }
   const chainMark = snapshot.chainOk ? "chain ✓" : "chain ✗";
@@ -214,7 +217,7 @@ function runPermissionsRevokeCommand(input: SafetyControlSlashCommandInput, line
       "",
       `  ✗ revoke blocked — the rules store failed hash-chain verification, so nothing was rewritten.`,
       `  no saved rule auto-runs while the chain is broken (fail-closed). review: /permissions rules ·`,
-      `  answering "always" on a future approval quarantines the broken store and starts a fresh one.`,
+      `  answering "always" or using /approve --save on a future command quarantines the broken store and starts a fresh one.`,
       ""
     ].join("\n"));
     return;
@@ -263,6 +266,46 @@ function runApproveCommand(input: SafetyControlSlashCommandInput, line: string):
   const workflow = safetyWorkflowCockpit(input).workflow;
   if (value.length === 0 || /^list$/i.test(value)) {
     writeOut(input.io, formatApprovalList(input.state.approvedCommandPrefixes, parsed.json, workflow));
+    return;
+  }
+
+  const save = /^--save(?:\s+|$)(.*)$/iu.exec(value);
+  if (save !== null) {
+    const command = normalizeWhitespace(save[1] ?? "");
+    if (command.length === 0) {
+      writeOut(input.io, formatSafetyControlArgumentError(parsed, {
+        detail: "missing command prefix to save",
+        valid: ["/approve --save <command prefix>", "/approve list", "/permissions rules", "--json"],
+        examples: ["/approve --save npm test *", "/approve --save git status --json"]
+      }));
+      return;
+    }
+    if (isBroadCommandPrefix(command)) {
+      writeOut(input.io, formatSafetyControlArgumentError(parsed, {
+        detail: "saved command prefixes must contain at least two command words",
+        valid: ["/approve --save <command prefix>", "/approve list", "/permissions rules", "--json"],
+        examples: ["/approve --save npm test *", "/approve --save git status"]
+      }));
+      return;
+    }
+    const risk = classifyApprovalPrefixRisk(command);
+    try {
+      const saved = saveApprovalRule({
+        workspaceRoot: input.workspaceRoot,
+        pattern: command,
+        kind: "command-prefix",
+        sessionId: input.sessionId ?? "slash-command",
+        ...(input.io.env !== undefined ? { env: input.io.env } : {})
+      });
+      writeOut(input.io, formatSavedApprovalRule(saved.rule, saved.created, risk, parsed.json, workflow));
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "unable to save approval rule";
+      writeOut(input.io, formatSafetyControlArgumentError(parsed, {
+        detail,
+        valid: ["/approve --save <command prefix>", "/approve list", "/permissions rules", "--json"],
+        examples: ["/approve --save npm test *", "/approve --save git status"]
+      }));
+    }
     return;
   }
 
@@ -336,6 +379,38 @@ function formatApprovalList(
     return `\n  approve: no session command approvals.\n${workflowLine}`;
   }
   return `\n  approve: ${prefixes.length} session approval${prefixes.length === 1 ? "" : "s"}\n${workflowLine}${prefixes.map((prefix) => `    - ${prefix}`).join("\n")}\n`;
+}
+
+function formatSavedApprovalRule(
+  rule: ApprovalRule,
+  created: boolean,
+  risk: SafetyRiskMetadata,
+  json: boolean,
+  workflow: ChatWorkflowCockpitSummary | undefined
+): string {
+  const payload = {
+    protocol: APPROVAL_RULES_RECEIPT_PROTOCOL,
+    action: "save",
+    id: rule.id,
+    kind: rule.kind,
+    pattern: rule.pattern,
+    created,
+    scope: "project",
+    persistent: true,
+    store: APPROVAL_RULES_STORE_RELATIVE_PATH,
+    risk,
+    note: APPROVAL_RULES_SCOPE_NOTE,
+    ...(workflow !== undefined ? { workflow } : {})
+  };
+  if (json) {
+    return `${JSON.stringify({ approvalRule: payload })}\n`;
+  }
+  const status = created ? "saved" : "already saved";
+  const warning = risk.warnings.length > 0
+    ? `\n  warning: ${risk.warnings.map((item) => item.detail).join(" ")}`
+    : "";
+  const workflowLine = workflow !== undefined ? `\n  workflow: ${formatWorkflowCockpitSummary(workflow)}` : "";
+  return `\n  [${status}] project command-prefix rule #${rule.id}: ${JSON.stringify(rule.pattern)}${warning}\n  this rule skips only the approval prompt; /permissions rules lists it and /permissions revoke ${rule.id} removes it.${workflowLine}\n`;
 }
 
 function formatSafetyControlReceipt(
@@ -453,7 +528,8 @@ function classifyReadRootRisk(resolvedPath: string, workspaceRoot: string): Safe
 }
 
 function isBroadCommandPrefix(command: string): boolean {
-  return command.split(/\s+/).filter(Boolean).length === 1;
+  const prefix = command.replace(/\s+\*$/u, "");
+  return prefix.split(/\s+/u).filter(Boolean).length === 1;
 }
 
 function isDestructiveApprovalRisk(factors: readonly string[]): boolean {
@@ -500,8 +576,8 @@ function riskRank(level: OmegaCommandRiskLevel): number {
 function formatMissingApproveRevokeTarget(parsed: ParsedSafetyArgs): string {
   return formatSafetyControlArgumentError(parsed, {
     detail: "missing command prefix to revoke",
-    valid: ["/approve list", "/approve clear", "/approve revoke <command prefix>", "/approve <command prefix>", "--json"],
-    examples: ["/approve git status", "/approve revoke git status", "/approve list --json"]
+    valid: ["/approve list", "/approve clear", "/approve revoke <command prefix>", "/approve --save <command prefix>", "/approve <command prefix>", "--json"],
+    examples: ["/approve git status", "/approve --save npm test *", "/approve revoke git status", "/approve list --json"]
   });
 }
 

@@ -165,6 +165,34 @@ describe("durable approval rules store", () => {
     expect(matchApprovalRule(rules, "npm installx")).toBeUndefined();
   });
 
+  it("matches a saved command-prefix rule by argv words, including readable trailing wildcard syntax", () => {
+    const { rule } = saveApprovalRule({
+      workspaceRoot: dir,
+      pattern: "npm test *",
+      kind: "command-prefix",
+      sessionId: "s1",
+      now: NOW
+    });
+    expect(rule.kind).toBe("command-prefix");
+    expect(matchApprovalRule([rule], "npm test")?.id).toBe(1);
+    expect(matchApprovalRule([rule], "npm test --watch")?.id).toBe(1);
+    expect(matchApprovalRule([rule], "npm tester --watch")).toBeUndefined();
+    expect(matchApprovalRule([rule], "npm publish")).toBeUndefined();
+  });
+
+  it("keeps exact rules narrow when a command-prefix rule is also present", () => {
+    const exact = saveApprovalRule({ workspaceRoot: dir, pattern: "npm test", sessionId: "s1", now: NOW }).rule;
+    const prefix = saveApprovalRule({
+      workspaceRoot: dir,
+      pattern: "npm test *",
+      kind: "command-prefix",
+      sessionId: "s1",
+      now: NOW
+    }).rule;
+    expect(matchApprovalRule([prefix, exact], "npm test")?.kind).toBe("exact-command");
+    expect(matchApprovalRule([prefix], "npm test --watch")?.kind).toBe("command-prefix");
+  });
+
   it("fails chain verification when the file is hand-edited (fail-closed listing)", () => {
     saveApprovalRule({ workspaceRoot: dir, pattern: "pnpm test", sessionId: "s1", now: NOW });
     saveApprovalRule({ workspaceRoot: dir, pattern: "git status", sessionId: "s1", now: NOW });
@@ -307,6 +335,26 @@ describe("approval gate consults durable rules — rules ONLY skip the prompt", 
     expect(decision.approved).toBe(false);
   });
 
+  it("a saved command-prefix rule auto-approves matching extra arguments but not a sibling command", async () => {
+    saveApprovalRule({
+      workspaceRoot: dir,
+      pattern: "chmod 777 *",
+      kind: "command-prefix",
+      sessionId: "s1",
+      now: NOW
+    });
+    const matching = gateWith(dir);
+    const matchingDecision = await matching.approve(approval("terminal_exec", { command: "chmod", args: ["777", "perm.txt", "other.txt"] }));
+    expect(matchingDecision.approved).toBe(true);
+    expect(matching.calls.confirm).toBe(0);
+    expect(matchingDecision.reason).toContain("Saved approval rule #1");
+
+    const sibling = gateWith(dir);
+    const siblingDecision = await sibling.approve(approval("terminal_exec", { command: "find", args: [".", "-delete"] }));
+    expect(siblingDecision.approved).toBe(false);
+    expect(sibling.calls.confirm).toBe(1);
+  });
+
   it("a forged repo-shipped store never auto-approves — the prompt stands (fail-closed)", async () => {
     // Finding 4: clone an untrusted repo that ships .omega/approval-rules.json with recomputed hashes.
     forgeUnkeyedStore(dir, ["git push --force origin main"]);
@@ -374,7 +422,8 @@ describe("/permissions rules surface (list + revoke)", () => {
       io,
       json: false,
       workspaceRoot: dir,
-      state: createDefaultChatOperatorState()
+      state: createDefaultChatOperatorState(),
+      sessionId: "surface-session"
     }));
     return { out, registry };
   }
@@ -386,6 +435,27 @@ describe("/permissions rules surface (list + revoke)", () => {
     expect(registry.resolve("/permissions revoke 3")?.command.name).toBe("/permissions revoke");
     await expect(registry.dispatch("/permissions rules", undefined)).resolves.toBe(true);
     expect(out.text()).toContain("approval rules: none saved");
+  });
+
+  it("saves a project command-prefix rule from /approve --save and records its session", async () => {
+    const { out, registry } = surface();
+    await registry.dispatch("/approve --save npm test *", undefined);
+    expect(out.text()).toContain("[saved] project command-prefix rule #1");
+    expect(out.text()).toContain("/permissions revoke 1");
+    const snapshot = loadApprovalRules(dir);
+    expect(snapshot.chainOk).toBe(true);
+    expect(snapshot.rules[0]).toMatchObject({
+      kind: "command-prefix",
+      pattern: "npm test *",
+      sessionId: "surface-session"
+    });
+  });
+
+  it("rejects a one-word durable prefix to keep project rules narrow", async () => {
+    const { out, registry } = surface();
+    await registry.dispatch("/approve --save npm", undefined);
+    expect(out.text()).toContain("must contain at least two command words");
+    expect(loadApprovalRules(dir).rules).toHaveLength(0);
   });
 
   it("lists saved rules with id/kind/pattern/when/session and chain ✓, and states the prompt-only scope", async () => {
