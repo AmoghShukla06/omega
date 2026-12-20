@@ -1,4 +1,4 @@
-import { CONNECT_OAUTH_PROVIDERS, CONNECT_OAUTH_VENDORS } from "../../connect/providers.js";
+import { CONNECT_OAUTH_PROVIDERS, configuredOAuthProviderIds, configuredOAuthProviderLabel, oauthProviderVendors } from "../../connect/providers.js";
 import type { ConnectVendor } from "../../connect/store.js";
 import { VENDOR_PROFILES } from "../../connect/vendor-metadata.js";
 import type { ReusableLoginVendor } from "../reusable-login.js";
@@ -6,14 +6,24 @@ import type { ReusableLoginVendor } from "../reusable-login.js";
 /** OAuth / subscription provider selection actions emitted by the `/login` overlay. */
 export type OAuthProviderMethod =
   | "claude-code"
+  | "oauth-anthropic"
   | "oauth-openai"
+  | "oauth-openai-chatgpt"
   | "oauth-github-copilot"
   | "oauth-xai"
   | "oauth-opencode"
   | "oauth-huggingface"
+  | "oauth-qwen"
   | "oauth-moonshot"
   | "oauth-openrouter"
-  | "oauth-google";
+  | "oauth-google"
+  | "oauth-vertex"
+  | "oauth-azure"
+  | "oauth-gitlab"
+  | "oauth-snowflake-cortex"
+  | "oauth-digitalocean"
+  | "oauth-poe"
+  | `oauth-config:${string}`;
 
 /** Known actions in the `/login` overlay, including retained handlers. */
 export type AuthMethod =
@@ -26,36 +36,55 @@ export type AuthMethod =
   | OAuthProviderMethod;
 
 export type AuthMenuEntry = { readonly method: AuthMethod } | { readonly reuse: ReusableLoginVendor };
-const REUSABLE_LOGIN_ORDER: readonly ReusableLoginVendor[] = ["codex"];
+const REUSABLE_LOGIN_ORDER: readonly ReusableLoginVendor[] = ["codex", "claude-code", "github-copilot"];
 
 /**
  * Map an `AuthMethod` that starts a direct Connect OAuth sign-in to its Connect vendor id.
  * Returns `undefined` for non-OAuth actions (`apikey`, `browser-anthropic`, `claude-code`, `gateway`, `reuse`).
  */
 export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefined {
+  if (method === "oauth-anthropic") return "anthropic";
   if (method === "browser-openai" || method === "oauth-openai") return "openai";
+  if (method === "oauth-openai-chatgpt") return "openai-chatgpt";
   if (method === "oauth-github-copilot") return "github-copilot";
   if (method === "oauth-xai") return "xai";
   if (method === "oauth-opencode") return "opencode";
   if (method === "oauth-huggingface") return "huggingface";
+  if (method === "oauth-qwen") return "qwen";
   if (method === "oauth-moonshot") return "moonshot";
   if (method === "oauth-google") return "google";
+  if (method === "oauth-vertex") return "vertex";
   if (method === "oauth-openrouter") return "openrouter";
+  if (method === "oauth-azure") return "azure";
+  if (method === "oauth-gitlab") return "gitlab";
+  if (method === "oauth-snowflake-cortex") return "snowflake-cortex";
+  if (method === "oauth-digitalocean") return "digitalocean";
+  if (method === "oauth-poe") return "poe";
+  if (method.startsWith("oauth-config:")) return method.slice("oauth-config:".length) as ConnectVendor;
   return undefined;
 }
 
 /** Map an OAuth-capable Connect vendor id to its TUI `OAuthProviderMethod`. */
-export function vendorToOAuthMethod(vendor: ConnectVendor): OAuthProviderMethod | undefined {
+export function vendorToOAuthMethod(vendor: ConnectVendor, env: NodeJS.ProcessEnv = process.env): OAuthProviderMethod | undefined {
   switch (vendor) {
+    case "anthropic": return "oauth-anthropic";
     case "openai": return "oauth-openai";
+    case "openai-chatgpt": return "oauth-openai-chatgpt";
     case "github-copilot": return "oauth-github-copilot";
     case "xai": return "oauth-xai";
     case "opencode": return "oauth-opencode";
     case "huggingface": return "oauth-huggingface";
+    case "qwen": return "oauth-qwen";
     case "moonshot": return "oauth-moonshot";
     case "google": return "oauth-google";
+    case "vertex": return "oauth-vertex";
     case "openrouter": return "oauth-openrouter";
-    default: return undefined;
+    case "azure": return "oauth-azure";
+    case "gitlab": return "oauth-gitlab";
+    case "snowflake-cortex": return "oauth-snowflake-cortex";
+    case "digitalocean": return "oauth-digitalocean";
+    case "poe": return "oauth-poe";
+    default: return configuredOAuthProviderIds(env).includes(vendor) ? `oauth-config:${vendor}` : undefined;
   }
 }
 
@@ -75,16 +104,26 @@ export interface ProviderSignInMethod {
 export function providerSignInMethods(vendor: ConnectVendor): readonly ProviderSignInMethod[] {
   const methods: ProviderSignInMethod[] = [];
   const oauth = CONNECT_OAUTH_PROVIDERS[vendor];
-  if (oauth !== undefined) {
+  const configuredLabel = configuredOAuthProviderLabel(vendor);
+  if (oauth !== undefined || configuredLabel !== undefined) {
     methods.push({
       kind: "oauth",
-      label: oauth.planLabel ?? oauth.label ?? vendor,
-      command: `omega auth login --${vendor} --oauth`,
-      ...(oauth.termsNotice !== undefined ? { termsNotice: oauth.termsNotice } : {})
+      label: oauth?.planLabel ?? oauth?.label ?? configuredLabel ?? vendor,
+      command: vendor === "snowflake-cortex"
+        ? "omega auth login --snowflake-cortex --oauth --account <account>"
+        : `omega auth login ${oauth !== undefined ? `--${vendor}` : `--provider ${vendor}`} --oauth`,
+      ...(oauth?.termsNotice !== undefined ? { termsNotice: oauth.termsNotice } : {})
+    });
+  } else if (vendor === "azure") {
+    methods.push({
+      kind: "oauth",
+      label: "Microsoft Entra ID via Azure CLI",
+      command: "omega auth login --azure --reuse",
+      termsNotice: AZURE_CLI_SUBSCRIPTION_MENU_ENTRY.termsNotice
     });
   }
   const profile = VENDOR_PROFILES[vendor];
-  if (profile.keyless !== true) {
+  if (profile !== undefined && profile.keyless !== true && profile.authKind !== "adc") {
     methods.push({
       kind: "api-key",
       label: `${profile.label} API key`,
@@ -146,31 +185,52 @@ const CLAUDE_CODE_SUBSCRIPTION_MENU_ENTRY: OAuthProviderMenuEntry = {
   termsNotice: ""
 };
 
-export const OAUTH_PROVIDER_MENU_ENTRIES: readonly OAuthProviderMenuEntry[] = [
-  CLAUDE_CODE_SUBSCRIPTION_MENU_ENTRY,
-  ...CONNECT_OAUTH_VENDORS.flatMap((vendor) => {
+const AZURE_CLI_SUBSCRIPTION_MENU_ENTRY: OAuthProviderMenuEntry = {
+  vendor: "azure",
+  method: "oauth-azure",
+  label: "Azure OpenAI / AI Services (Azure CLI)",
+  planLabel: "Microsoft Entra ID via Azure CLI",
+  hint: "official Azure CLI token · run `az login` first · resource from AZURE_OPENAI_ENDPOINT or AZURE_OPENAI_RESOURCE",
+  coverage: {
+    connection: "via local Azure CLI",
+    works: "chat · tools · Azure deployments",
+    limits: "requires `az login` · your Azure resource"
+  },
+  termsNotice: "Azure CLI signs in with your Microsoft Entra ID session and sends a bearer token to your Azure OpenAI or AI Services resource. Usage follows your Azure subscription, resource configuration, and Microsoft terms."
+};
+
+export function oauthProviderMenuEntries(env: NodeJS.ProcessEnv = process.env): readonly OAuthProviderMenuEntry[] {
+  return [
+    CLAUDE_CODE_SUBSCRIPTION_MENU_ENTRY,
+    ...oauthProviderVendors(env).flatMap((vendor) => {
     const cfg = CONNECT_OAUTH_PROVIDERS[vendor];
-    const method = vendorToOAuthMethod(vendor);
-    if (cfg === undefined || method === undefined) return [];
-    const flowSummary =
-      cfg.headlessMode === "device-code"
+    const method = vendorToOAuthMethod(vendor, env);
+    if (cfg === undefined && configuredOAuthProviderLabel(vendor, env) === undefined) return [];
+    const flowSummary = cfg === undefined
+      ? "Browser PKCE / Device code"
+      : cfg.vendor === "vertex"
+        ? "gcloud ADC import"
+      : cfg.headlessMode === "device-code"
         ? cfg.defaultFlow === "device-code"
           ? "Device OAuth / Browser PKCE"
           : "Browser PKCE / Device code"
         : "Browser PKCE / Code paste";
-    const pilotTag = cfg.vendor === "google" ? " · Unpaid Services Terms (training)" : "";
+    const label = cfg?.label ?? configuredOAuthProviderLabel(vendor, env) ?? vendor;
+    const planLabel = cfg?.planLabel ?? label;
     return [
       {
         vendor,
-        method,
-        label: cfg.label ?? vendor,
-        planLabel: cfg.planLabel ?? cfg.label ?? vendor,
-        hint: `${cfg.planLabel ?? cfg.label ?? vendor} · ${flowSummary}${pilotTag} · or API key / Future AGI AI Gateway`,
+        method: method!,
+        label,
+        planLabel,
+        hint: `${planLabel} · ${flowSummary} · or API key / Future AGI AI Gateway`,
         coverage: {
-          connection: vendor === "openrouter"
+          connection: vendor === "openrouter" || vendor === "poe"
             ? "direct OAuth → user-owned API key"
-            : "direct OAuth",
-          works: `${vendor === "openrouter" ? "routed" : cfg.label ?? vendor} chat · tools · models`,
+            : cfg?.vendor === "vertex"
+              ? "gcloud ADC import"
+              : "direct OAuth",
+          works: `${vendor === "openrouter" ? "routed" : label} chat · tools · models`,
           limits: vendor === "openai"
             ? "ChatGPT plan limits and availability apply"
             : vendor === "github-copilot"
@@ -187,19 +247,23 @@ export const OAUTH_PROVIDER_MENU_ENTRIES: readonly OAuthProviderMenuEntry[] = [
                         ? "OpenRouter balance applies"
                         : "provider access and plan limits apply"
         },
-        termsNotice: cfg.termsNotice ?? ""
+        termsNotice: cfg?.termsNotice ?? ""
       }
     ];
-  })
-];
+    }),
+    AZURE_CLI_SUBSCRIPTION_MENU_ENTRY
+  ];
+}
+
+export const OAUTH_PROVIDER_MENU_ENTRIES: readonly OAuthProviderMenuEntry[] = oauthProviderMenuEntries();
 
 /**
  * Shared menu-offering rule for the full-screen `/login` menu and `/import agents` guidance.
- * Offers API key, Subscription / OAuth (Claude Code local CLI + 8 direct OAuth providers),
- * Anthropic Console, and Future AGI AI Gateway. Reuse stays hidden in the menu until proven end-to-end.
+ * Offers API key, Subscription / OAuth (native Anthropic OAuth, local Claude Code, and direct OAuth providers),
+ * Anthropic Console, Future AGI AI Gateway, and read-only reuse of an existing CLI or editor login.
  */
 export function authMenuOffers(entry: AuthMenuEntry): boolean {
-  if ("reuse" in entry) return entry.reuse !== "codex";
+  if ("reuse" in entry) return true;
   if (entry.method === "browser-openai") return false;
   return entry.method !== "reuse" || REUSABLE_LOGIN_ORDER.some((reuse) => authMenuOffers({ reuse }));
 }

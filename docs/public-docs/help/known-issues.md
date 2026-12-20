@@ -756,9 +756,9 @@ The live test is `packages/cli/src/code-worker-real-agent.live.test.ts`, and the
 
 </details>
 
-### Subagents are untested on Windows
+### Subagents have partial Windows coverage
 
-The `subagents-windows` CI job runs on every pull request, on `windows-latest`. It runs two test files, `packages/core/src/subagents.test.ts` and `packages/cli/src/subagent-command.test.ts`, and keeps each file's JSON result as the `subagents-windows-results` artifact for 30 days. The job is not merge-gating (`continue-on-error: true`), so a Windows failure does not block a merge, and no result has been recorded so far. The rest of the subagent tests, `omega subagent` against a real agent, and recipes that call `/bin/sh` or `git` are not run on Windows, and those recipes need the tools on the path. See [Subagents](../orchestration/subagents.md).
+The `subagents-windows` CI job runs on every pull request, on `windows-latest`, and gates merges. It runs a setup-and-one-shell smoke plus two test files, `packages/core/src/subagents.test.ts` and `packages/cli/src/subagent-command.test.ts`, and keeps each file's JSON result as the `subagents-windows-results` artifact for 30 days. The rest of the subagent tests, `omega subagent` against a real agent, and recipes that call `/bin/sh` or `git` are not run on Windows, and those recipes need the tools on the path. See [Subagents](../orchestration/subagents.md).
 
 ### Governed-deliberation records need the protocol on the workflow and every agent to run
 

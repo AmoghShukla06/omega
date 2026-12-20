@@ -76,6 +76,8 @@ export interface ChatCommandTurnRuntimeResult {
   readonly attempt: number;
   readonly events: readonly JsonObject[];
   readonly toolCalls: readonly ChatToolCallRecord[];
+  /** Raw results observed at the tool boundary, retained for failed-turn recovery. */
+  readonly toolResults: readonly ToolResult[];
   readonly streamed: string;
   readonly completedContent: string;
   readonly output?: RunOutput;
@@ -87,6 +89,7 @@ export async function runChatCommandTurnRuntime(
 ): Promise<ChatCommandTurnRuntimeResult> {
   const events: JsonObject[] = [];
   const toolCalls: ChatToolCallRecord[] = [];
+  const toolResults: ToolResult[] = [];
   let streamed = "";
   let completedContent = "";
   let output: RunOutput | undefined;
@@ -97,6 +100,9 @@ export async function runChatCommandTurnRuntime(
     attempt += 1;
     events.length = 0;
     toolCalls.length = 0;
+    // Keep every result observed before the terminal failure, including results from retry attempts.
+    // The final successful RunOutput remains the authoritative success receipt.
+    if (attempt === 1) toolResults.length = 0;
     streamed = "";
     completedContent = "";
     runError = undefined;
@@ -224,7 +230,11 @@ export async function runChatCommandTurnRuntime(
           }
         },
         onToolResult: (result) => {
-          if (!activeAttempt || input.controller.signal.aborted) {
+          if (!activeAttempt) {
+            return;
+          }
+          toolResults.push(result);
+          if (input.controller.signal.aborted) {
             return;
           }
           if (!input.json) {
@@ -276,6 +286,7 @@ export async function runChatCommandTurnRuntime(
     attempt,
     events,
     toolCalls,
+    toolResults,
     streamed,
     completedContent,
     ...(output !== undefined ? { output } : {}),

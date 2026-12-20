@@ -379,6 +379,8 @@ const EXPECTED_CLI_USER_ERROR_PATTERNS: readonly RegExp[] = [
   /\brequires\s+--[a-z0-9-]+/iu,
   /\b(?:file|spec|suite|plan|store|config)\s+not\s+found\b/iu,
   /\b(?:Invalid|Missing|Unknown)\s+(?:flag|option|argument|subcommand|provider|model|backend)\b/iu,
+  // code-worker's missing provider key refusal (code-worker-refusal-names.ts): "Missing NAME. Set it, pass --api-key-env, ..."
+  /^Missing (?:[A-Z_][A-Z0-9_]*|the environment variable --api-key-env names\b[^.]*)\. Set it, pass --api-key-env\b/u,
 ];
 
 /**

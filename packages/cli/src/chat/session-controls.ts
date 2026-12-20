@@ -49,11 +49,16 @@ import type { ChatCacheTurn } from "./turn-cost.js";
 import { parseLaneTranscript, type ChatBackgroundLaneTranscript } from "./lane-transcript.js"; import { parseBackgroundWorkflowRunRef, type ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
 import { parseBackgroundScriptLaneRef, type ChatBackgroundScriptLaneRef } from "./background-script-lane.js";
 import { zeroChatSessionUsage, type ChatSessionUsageBreakdown } from "./turn-cost.js";
+import type { ChatFailedTurnRecord } from "./turn-checkpoint.js";
+export type { ChatFailedTurnRecord } from "./turn-checkpoint.js";
 
 /** The metadata key under which a chat session's `--session <id>` is stamped on its durable record. */
 export const CHAT_SESSION_METADATA_KEY = "chatSessionId";
 /** The metadata key under which a chat session's ordered turn transcript is persisted (JSON array). */
 export const CHAT_TRANSCRIPT_METADATA_KEY = "transcript";
+export const CHAT_FAILED_TURN_METADATA_KEY = "omegaFailedTurn";
+export const CHAT_FAILED_TURN_PROTOCOL = "omega-chat-failed-turn/v1" as const;
+export const CHAT_FAILED_TURN_VERSION = 1 as const;
 /** Additive, versioned cumulative token/cost accounting for a chat session. */
 export const CHAT_USAGE_ACCOUNTING_METADATA_KEY = "chatUsageAccounting" as const;
 export const CHAT_USAGE_ACCOUNTING_PROTOCOL = "omega-chat-session-usage/v1" as const;
@@ -113,6 +118,7 @@ interface PersistedTranscriptMessage {
   readonly content: string;
   /** On a `/compact` summary row: the number of turns it folded (S7). */
   readonly compactedTurns?: number; readonly author?: string;
+  readonly failedTurn?: ChatFailedTurnRecord;
 }
 
 export interface ChatSessionBackgroundArtifact {
@@ -414,9 +420,10 @@ export function restoreTranscript(record: DurableRunRecord): Message[] {
     if ((role === "user" || role === "assistant") && typeof content === "string") {
       const message: Message = { role, content: role === "user" ? fenceRestoredCompactSummary(content) : content };
       const compactedTurns = validCompactedTurns(ownField(entryObj, "compactedTurns"));
+      const failedTurn = parseFailedTurn(ownField(entryObj, "failedTurn"));
       messages.push(restoreTranscriptMessage(
         message,
-        compactedTurns, ownField(entryObj, "author")));
+        compactedTurns, ownField(entryObj, "author"), failedTurn));
     }
   }
   return messages;
@@ -1857,15 +1864,21 @@ function validTurnAuthor(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-function restoreTranscriptMessage(message: Message, compactedTurns: number | undefined, rawAuthor: unknown): Message {
+function restoreTranscriptMessage(
+  message: Message,
+  compactedTurns: number | undefined,
+  rawAuthor: unknown,
+  failedTurn: ChatFailedTurnRecord | undefined
+): Message {
   const hasCompacted = compactedTurns !== undefined && isCompactionSummaryMessage(message);
   const author = validTurnAuthor(rawAuthor);
-  if (!hasCompacted && author === undefined) return message;
+  if (!hasCompacted && author === undefined && failedTurn === undefined) return message;
   return {
     ...message,
     metadata: {
       ...(hasCompacted ? { [COMPACTED_TURNS_METADATA_KEY]: compactedTurns } : {}),
-      ...(author !== undefined ? { [CHAT_TURN_AUTHOR_METADATA_KEY]: author } : {})
+      ...(author !== undefined ? { [CHAT_TURN_AUTHOR_METADATA_KEY]: author } : {}),
+      ...(failedTurn !== undefined ? { [CHAT_FAILED_TURN_METADATA_KEY]: failedTurn as unknown as JsonValue } : {})
     }
   };
 }
@@ -1875,10 +1888,38 @@ function persistedTranscriptMessage(
   compactedTurns: number | undefined
 ): PersistedTranscriptMessage {
   const author = chatTurnAuthorOf(message);
+  const failedTurn = chatFailedTurnOf(message);
   return {
     role: message.role,
     content: message.content,
     ...(compactedTurns !== undefined ? { compactedTurns } : {}),
-    ...(author !== undefined ? { author } : {})
+    ...(author !== undefined ? { author } : {}),
+    ...(failedTurn !== undefined ? { failedTurn } : {})
   };
+}
+
+export function chatFailedTurnOf(message: Message): ChatFailedTurnRecord | undefined {
+  const metadata = message.metadata;
+  if (metadata === undefined || metadata === null || typeof metadata !== "object" || Array.isArray(metadata)) return undefined;
+  return parseFailedTurn(ownField(metadata, CHAT_FAILED_TURN_METADATA_KEY));
+}
+
+function parseFailedTurn(value: unknown): ChatFailedTurnRecord | undefined {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  if (record.protocol !== CHAT_FAILED_TURN_PROTOCOL || record.version !== CHAT_FAILED_TURN_VERSION ||
+    typeof record.partialText !== "string" || record.partialText.length > 4_000 ||
+    typeof record.error !== "string" || record.error.length > 1_000 ||
+    (record.cause !== undefined && (typeof record.cause !== "string" || record.cause.length > 1_000)) ||
+    !Array.isArray(record.toolCalls) || record.toolCalls.length > 32 ||
+    !Array.isArray(record.toolResults) || record.toolResults.length > 32 ||
+    !Array.isArray(record.outputs) || record.outputs.length > 32) return undefined;
+  try {
+    // A session record may be edited or supplied by another process. Never let a malformed failure
+    // card bypass the producer's bounded evidence budget when it is restored into the pager.
+    if (JSON.stringify(value).length > 128_000) return undefined;
+  } catch {
+    return undefined;
+  }
+  return value as ChatFailedTurnRecord;
 }

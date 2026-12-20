@@ -4554,8 +4554,8 @@ function anthropicServerToolsSwitchedOff(env: Readonly<Record<string, string | u
  *
  * Two auth branches, and neither adds a client identity header or any system text:
  *  - `apiKey`  → header `x-api-key`.
- *  - `oauth`   → header `Authorization: Bearer`, NO `x-api-key`. No `anthropic-beta` OAuth header,
- *                no `claude-code/` user-agent and no Claude Code system block, in either branch.
+ *  - `oauth`   → header `Authorization: Bearer`, NO `x-api-key`. OAuth callers may provide the
+ *                provider-required `anthropic-beta` header; no `claude-code/` user-agent or system block is added.
  *
  * Refresh-on-401: on a 401 the provider invokes `onUnauthorized` (which rotates + re-resolves) and
  * retries the request exactly once; a second 401 fails closed. Error text is captured but the token
@@ -5229,8 +5229,8 @@ export class AnthropicMessagesProvider implements ModelProvider {
         headers: {
           ...base,
           ...(token.trim().length > 0 ? { authorization: `Bearer ${token}` } : {}),
-          // No `anthropic-beta` OAuth header and no `claude-code/` user-agent: the provider never
-          // presents itself as Claude Code.
+          // Any provider-required beta header is supplied through `betas`; no Claude Code
+          // user-agent or system block is added.
           ...this.extraHeaders()
         }
       };

@@ -86,8 +86,13 @@ test("the Windows job runs on every pull request and keeps a result artifact of 
   assert.match(upload, /subagents-windows-cli\.json/);
 });
 
-test("the Windows job reports without gating merges until it has passed on a Windows runner", () => {
-  assert.match(job("subagents-windows") ?? "", /^ {4}continue-on-error: true$/m);
+test("the Windows job gates merges and carries the setup and shell smoke", () => {
+  const windows = job("subagents-windows") ?? "";
+  assert.doesNotMatch(windows, /^ {4}continue-on-error: true$/m);
+  assert.match(windows, /name: Run the Windows setup and one-shell smoke/);
+  assert.match(windows, /node \$omega setup --answers/);
+  assert.match(windows, /if \(\$LASTEXITCODE -ne 0\) \{ throw "omega setup exited with \$LASTEXITCODE" \}/);
+  assert.match(windows, /if \(-not \(\(\$chat -join "`n"\) -match "OMEGA_WINDOWS_SETUP_SHELL_OK"\)\)/);
 });
 
 test("the main verify job still runs on Linux", () => {

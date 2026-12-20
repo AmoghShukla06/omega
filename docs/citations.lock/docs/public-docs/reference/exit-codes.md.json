@@ -12,7 +12,7 @@
       "packages/cli/src/backend-provider.ts:36": [{ "text": "if (missing !== undefined) return { ok: false, message: missing, exitCode: UNKNOWN_PROVIDER_EXIT_CODE }; // 2: no name after --backend", "sha": "51b6b8df5600" }],
       "packages/cli/src/backend-provider.ts:49-57": [{ "text": "if (/^unknown custom provider:/i.test(resolved.message) && chatProviderVendor(backend) === undefined) {", "sha": "008cb65986e7" }],
       "packages/cli/src/chat-command/startup.ts:130-138": [{ "text": "if (options.oneShot === true) {", "sha": "ba45a359b01f" }],
-      "packages/cli/src/chat-command/tui-routing.ts:226-235": [{ "text": "}", "sha": "cec30d146beb" }],
+      "packages/cli/src/chat-command/tui-routing.ts:209-217": [{ "text": "/**", "sha": "a304272081eb" }],
       "packages/cli/src/chat-command/unknown-backend-refusal.ts:27-59": [{ "text": "export function chatUnknownBackendText(args: readonly string[], io: ChatCommandIo): string | undefined {", "sha": "731372854b0e" }],
       "packages/cli/src/cli-main.ts:10846-10852": [{ "text": "--max-turns <n>         Runtime turn budget. Default: 12.", "sha": "859e18e2e121" }],
       "packages/cli/src/cli-main.ts:1545": [{ "text": "process.exitCode = await runGatedEval(evalArgs, () => evalSpec(evalArgs)); // --fail-on-regression: a thrown config error exits 2", "sha": "18d4528d15f1" }],
