@@ -1228,7 +1228,7 @@ export function createChatSlashComposition(
       ? { continueBackgroundTask: input.backgroundRuntime.continueBackgroundTask }
       : {}),
     followBackgroundTask: input.backgroundRuntime.followBackgroundTask,
-    getSignal: input.getSignal,
+    ...(input.getSignal !== undefined ? { getSignal: input.getSignal } : {}),
     ...(input.onBackgroundTaskFollowOutput !== undefined ? { onFollowOutput: input.onBackgroundTaskFollowOutput } : {}),
     routeMergeTask: (id) => {
       const routed = input.backgroundRuntime.prepareMergeTask(id);
