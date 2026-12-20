@@ -118,8 +118,8 @@ describe.each([local, docker])("$name commandAllowlist matches every program a c
       expect(await arm.refusal(base, { command: testCase.command, args: testCase.args }), testCase.line)
         .toMatch(/not in commandAllowlist.*trustedCommandLines/);
       expect(await arm.refusal({ ...base, trustedCommandLines: [testCase.line] }, testCase), testCase.line).toBeUndefined();
-      expect(await arm.refusal({ ...base, trustedCommandLines: [testCase.line], commandDenylist: ["printf"] }, testCase), testCase.line)
-        .toMatch(/denied by policy: printf/);
+      expect(await arm.refusal({ ...base, trustedCommandLines: [testCase.line], commandDenylist: ["echo"] }, testCase), testCase.line)
+        .toMatch(/denied by policy: echo/);
     }
   });
 
