@@ -551,15 +551,13 @@ describe("resolveSearchProvider", () => {
       expect(resolved.providerId).toBe(providerId);
       expect(resolved.port?.id).toBe(portId);
     }
-    expect(SEARCH_PROVIDER_AUTO_ORDER).toEqual(["parallel", "brave", "tavily", "exa", "firecrawl", "you", "perplexity", "serper", "serpapi", "google"]);
+    expect(SEARCH_PROVIDER_AUTO_ORDER).toEqual(["parallel", "brave", "tavily", "exa", "firecrawl", "you", "perplexity", "serper", "serpapi"]);
   });
 
-  it("tries google from both of its variables, and SearXNG from its URL, before the keyless fallback", () => {
-    const google = { GOOGLE_SEARCH_API_KEY: "k", GOOGLE_SEARCH_CX: "c" };
-    expect(resolveSearchProvider({ env: google, fetchImpl: stubFetch({}) }).providerId).toBe("google");
-    const searxng = { SEARXNG_URL: "https://searx.example.org" };
-    expect(resolveSearchProvider({ env: searxng, fetchImpl: stubFetch({}) }).providerId).toBe("searxng");
-    expect(firstKeyedSearchProvider(searxng)).toBeUndefined();
+  it("never picks google or searxng from their variables alone", () => {
+    const env = { GOOGLE_SEARCH_API_KEY: "k", GOOGLE_SEARCH_CX: "c", SEARXNG_URL: "https://searx.example.org" };
+    expect(resolveSearchProvider({ env, fetchImpl: stubFetch({}) }).providerId).toBe("duckduckgo");
+    expect(firstKeyedSearchProvider(env)).toBeUndefined();
   });
 
   it("picks searxng when SEARXNG_URL is set and searxng is preferred", () => {

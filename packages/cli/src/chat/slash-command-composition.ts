@@ -384,18 +384,17 @@ export function createChatSlashComposition(
     liveChatSessionRef(input.sessionStore)?.recordId ?? input.sessionRecord.id;
   const historyCharCount = input.historyCharCount ?? createHistoryCharCount(input.history);
   const refreshPlanContext = (): void => {
-    const before = input.history.length;
-    const plan = ensureChatPlanContext(input.history, liveSessionId(), input.workspaceRoot);
-    // No saved plan and nothing removed: the history is unchanged, so the context ledger stays valid.
-    if (!plan.loaded && input.history.length === before) return;
+    ensureChatPlanContext(input.history, liveSessionId(), input.workspaceRoot);
     historyCharCount.replace(input.history);
     input.invalidateContextLedger?.();
   };
   // Restore the saved plan as model context on every new process/session bind. It is a synthetic
   // history row, so it is not a user turn and is hidden from the TUI repaint. Best effort: a plan
   // file that cannot be read never stops the chat from composing its commands.
+  // No context ledger has been measured yet at startup, so only the history needs the plan row.
   try {
-    refreshPlanContext();
+    ensureChatPlanContext(input.history, liveSessionId(), input.workspaceRoot);
+    historyCharCount.replace(input.history);
   } catch {
     // The next /plan command reports the plan file's state.
   }

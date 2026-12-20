@@ -49,8 +49,8 @@ describe("chatCompletionFileCheck", () => {
         root,
         ["empty.md", "missing.md"],
       );
-      expect(check?.written).toEqual([]);
-      expect(check?.notice).toBeUndefined();
+      // Nothing was written, missing or unchecked, so the turn carries no file check at all.
+      expect(check).toBeUndefined();
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
