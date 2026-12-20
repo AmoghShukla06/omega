@@ -1444,7 +1444,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
         }, browserOptions?.signal);
         const rawText = typeof result["textPreview"] === "string" ? String(result["textPreview"]) : "";
         const maxChars = browserOptions?.maxChars ?? 8_000;
-        const openedUrl = typeof result["url"] === "string" ? String(result["url"]) : url;
+        const openedUrl = Object.hasOwn(result, "url") && typeof result["url"] === "string" ? String(result["url"]) : url;
         const title = typeof result["title"] === "string" ? String(result["title"]) : openedUrl;
         return {
           url: openedUrl,

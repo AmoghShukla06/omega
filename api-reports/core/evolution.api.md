@@ -3498,7 +3498,7 @@ export const OMEGA_VOICE_EVOLUTION_PROTOCOL: "omega-voice-evolution/v0";
 // @public
 const OMEGA_WAR_PRESSURE_PROTOCOL: "omega-war-pressure/v1";
 
-// @public (undocumented)
+// @public
 const OMEGA_WEB_FETCH_HINT_PROTOCOL: "omega-web-fetch-hint/v1";
 
 // @public (undocumented)
@@ -5859,7 +5859,7 @@ export interface VoiceScenario {
     readonly prompt: string;
 }
 
-// @public (undocumented)
+// @public
 interface WebFetchHint extends JsonObject {
     // (undocumented)
     readonly browserRecommended: true;

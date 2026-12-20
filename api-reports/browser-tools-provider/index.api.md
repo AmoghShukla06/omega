@@ -1838,7 +1838,7 @@ export interface OmegaBrowserTiming extends JsonObject {
     readonly slowestPhaseMs: number;
 }
 
-// @public (undocumented)
+// @public
 export type OmegaBrowserTimingPhase = "navigation" | "interaction" | "snapshot" | "screenshot" | "tab_settle";
 
 // @public (undocumented)

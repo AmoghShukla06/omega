@@ -317,7 +317,7 @@ function readChatWorktreeLock(file: string): { readonly pid: number; readonly to
   try {
     const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
-    const value = parsed as { pid?: unknown; token?: unknown };
+    const value = Object.assign(Object.create(null), parsed) as { pid?: unknown; token?: unknown };
     return typeof value.pid === "number" && Number.isInteger(value.pid) && typeof value.token === "string"
       ? { pid: value.pid, token: value.token }
       : undefined;

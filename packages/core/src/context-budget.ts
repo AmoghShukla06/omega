@@ -359,5 +359,5 @@ function contentPartChars(part: ContentPart, tokensPerChar = DEFAULT_TOKENS_PER_
     return visualTokens / tokensPerChar;
   }
   // binary/audio/file referenced by url or base64 — count a small fixed cost, not the bytes
-  return part.url ? part.url.length : 32;
+  return Object.hasOwn(part, "url") && part.url ? part.url.length : 32;
 }

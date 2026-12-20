@@ -6035,7 +6035,7 @@ export const OMEGA_TRANSFERABLE_ACTION_LESSON_PROTOCOL: "omega-transferable-acti
 // @public
 const OMEGA_WAR_PRESSURE_PROTOCOL: "omega-war-pressure/v1";
 
-// @public (undocumented)
+// @public
 const OMEGA_WEB_FETCH_HINT_PROTOCOL: "omega-web-fetch-hint/v1";
 
 // @public (undocumented)
@@ -10490,7 +10490,7 @@ export interface WarmTaskSandboxResult {
     readonly resumed: boolean;
 }
 
-// @public (undocumented)
+// @public
 interface WebFetchHint extends JsonObject {
     // (undocumented)
     readonly browserRecommended: true;

@@ -5712,7 +5712,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (output === undefined) return false;
       try {
         const receipt = JSON.parse(output.trim()) as { compact?: { status?: string } };
-        return receipt.compact?.status === "compacted";
+        return receipt.compact !== undefined && Object.hasOwn(receipt.compact, "status") && receipt.compact.status === "compacted";
       } catch {
         return false;
       }

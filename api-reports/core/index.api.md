@@ -56499,10 +56499,10 @@ export const OMEGA_WEAK_TASK_TRAINING_COHORT_PROTOCOL: "omega-weak-task-training
 // @public
 export const OMEGA_WEB_FETCH_ALLOW_CIDRS_ENV = "OMEGA_WEB_FETCH_ALLOW_CIDRS";
 
-// @public (undocumented)
+// @public
 export const OMEGA_WEB_FETCH_ARTIFACT_PROTOCOL: "omega-web-fetch-artifact/v1";
 
-// @public (undocumented)
+// @public
 export const OMEGA_WEB_FETCH_HINT_PROTOCOL: "omega-web-fetch-hint/v1";
 
 // @public
@@ -75978,7 +75978,7 @@ export function pruneTaskSubtree(nodes: readonly TaskNode[], id: string): string
 // @public
 export function pruneWorkflowThread(checkpointer: WorkflowCheckpointer, threadId: string, options: WorkflowThreadPruneQuery): Promise<WorkflowThreadLifecycleReceipt>;
 
-// @public (undocumented)
+// @public
 export const PUBLIC_URL_MAX_REDIRECTS = 5;
 
 // @public (undocumented)
@@ -81357,7 +81357,7 @@ interface ResolvedToolJournal {
     readonly source: OmegaToolJournalSource;
 }
 
-// @public (undocumented)
+// @public
 export interface ResolvedWebFetchProvider {
     // (undocumented)
     readonly fallback?: true;
@@ -103363,7 +103363,7 @@ export const WEB_FETCH_MAX_REDIRECTS = 5;
 // @public
 export const WEB_FETCH_PDF_MAX_BYTES: number;
 
-// @public (undocumented)
+// @public
 export const WEB_FETCH_PROVIDERS: readonly WebFetchProviderEntry[];
 
 // @public
@@ -103422,10 +103422,10 @@ interface WebFetchDnsAddress {
 // @public (undocumented)
 type WebFetchDnsLookup = (hostname: string) => Promise<readonly WebFetchDnsAddress[]>;
 
-// @public (undocumented)
+// @public
 export type WebFetchErrorCode = "invalid_url" | "invalid_query" | "invalid_batch" | "fetch_failed" | "structured_error_document";
 
-// @public (undocumented)
+// @public
 export interface WebFetchHint extends JsonObject {
     // (undocumented)
     readonly browserRecommended: true;
@@ -103455,10 +103455,10 @@ export interface WebFetchPort {
 // @public
 type WebFetchProviderBrowserOpen = NativeWebFetchOptions["browserOpen"];
 
-// @public (undocumented)
+// @public
 export function webFetchProviderById(id: string): WebFetchProviderEntry | undefined;
 
-// @public (undocumented)
+// @public
 export interface WebFetchProviderEntry {
     // (undocumented)
     readonly createPort: (options: {
@@ -103478,7 +103478,7 @@ export interface WebFetchProviderEntry {
     readonly needsKey: boolean;
 }
 
-// @public (undocumented)
+// @public
 export type WebFetchProviderFetch = NonNullable<NativeWebFetchOptions["fetchImpl"]>;
 
 // @public

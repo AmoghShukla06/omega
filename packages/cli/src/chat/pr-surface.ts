@@ -231,7 +231,10 @@ async function readExistingPullRequest(
   );
   if (result.ok) {
     try {
-      const value = JSON.parse(result.stdout) as Record<string, unknown>;
+      const value = Object.assign(Object.create(null), JSON.parse(result.stdout)) as Record<
+        string,
+        unknown
+      >;
       if (typeof value.url === "string") {
         return {
           url: value.url,
