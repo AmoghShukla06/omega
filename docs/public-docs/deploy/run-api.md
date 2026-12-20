@@ -35,6 +35,27 @@ Any other key is refused with 400 `invalid_run` and the key in `details.field`.
 
 See the [keyless HTTP example](../components/subagent-model.md#http-subagent-servets) for the request body or use the [Studio Graph walkthrough](../components/subagent-model.md#start-studio-and-post-a-fixed-choice) for copyable `omega dev` and `omega serve` commands. For variants, see [Allowed list over HTTP](../components/subagent-model.md#allowed-list-over-http) and [Inherit over HTTP](../components/subagent-model.md#inherit-over-http). Register the chosen model on the child app as well, including the parent's effective model when you send `inherit`. Use the [shared allow-list helper](../components/subagent-model.md#team-allow-list-subagent-team-policyts) to apply the same policy across HTTP, SDK and managed task inputs.
 
+## Rate limits and quotas
+
+`omega serve` bounds concurrent run-starting requests per replica. The default cap is twice the available CPU count, bounded to 4–32. Set `OMEGA_SERVE_MAX_CONCURRENT_RUNS` to a positive integer to choose a cap, or `0`, `off` or `false` to disable overload shedding. Set `OMEGA_SERVE_OVERLOAD_RETRY_AFTER_SECONDS` to the whole-second retry interval (1–3600; the default is 1).
+
+When the cap is full, run-starting requests are rejected before the request body is read with HTTP `429 Too Many Requests`:
+
+```http
+HTTP/1.1 429 Too Many Requests
+retry-after: 1
+ratelimit-limit: 8
+ratelimit-remaining: 0
+ratelimit-reset: 1
+content-type: application/json; charset=utf-8
+
+{"error":{"code":"server_overloaded","message":"This agent server is at maximum concurrent run capacity; retry after the Retry-After interval."}}
+```
+
+`Retry-After` and `RateLimit-Reset` are whole seconds. `RateLimit-Limit` is the configured concurrent-run cap, and `RateLimit-Remaining: 0` means that no additional run can be admitted at that instant. The server does not queue a rejected request. Retry after the advertised interval, preferably with exponential backoff and jitter. Read endpoints and `/health` are not subject to this run-start limit.
+
+The limit is an overload guard, not a billing or usage quota. It is per server replica; it does not report provider-token usage or remaining subscription credits.
+
 ## Wait for the result: 200
 
 Without a `Prefer` header the call waits for the run to stop, then answers 200 with the run record.

@@ -141,9 +141,9 @@ Loopback fixture tests verify these functions, the deployments client and parity
 
 ## If something goes wrong
 
-Catch `RemoteAgentError` and check `status`, `code` and `details` (`network_error` on unreachable server, `invalid_response` on bad JSON, `stream_failed` on `studio.error`). Error text masks the bearer token.
+Catch `RemoteAgentError` and check `status`, `code` and `details` (`network_error` on unreachable server, `invalid_response` on bad JSON, `stream_failed` on `studio.error`). Error text masks the bearer token. A `RateLimitError` has `status == 429` and `retry_after`, the parsed number of seconds from the response's `Retry-After` header (or `None` when the header is absent or invalid).
 
-Mutations are not retried automatically; use the saved upload ID to replay dataset batches, or pass `idempotency_key` on thread and run creates. `runs.cancel(run_id)` requests cancellation without confirming stop.
+Use `retry_after` when scheduling a retry, and add exponential backoff and jitter for repeated limits. Mutations are not replayed automatically because a timeout or disconnect can leave a write's dispatch state unknown; preserve the same `idempotency_key` when retrying a run, thread or dataset write. `runs.cancel(run_id)` requests cancellation without confirming stop.
 
 > **Limits:** Synchronous client requiring a compatible server and positive finite timeouts. Does not deploy agents or read environment proxy credentials (use `DeploymentClient` to deploy). Cancellation is best-effort if no run ID reached the client. Integrate the callable into your Python framework.
 
