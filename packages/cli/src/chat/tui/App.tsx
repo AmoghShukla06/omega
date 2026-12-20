@@ -648,11 +648,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
       // BUG-019: Recovering from a very narrow shrink (<64 cols, e.g. 40x14 -> 100x30) leaves the
       // static Welcome Banner permanently truncated/borderless on the visible screen. Redraw the
-      // visible viewport (ESC[2J ESC[H — NEVER ESC[3J so scrollback stays intact) and bump
-      // transcriptKey so the banner renders cleanly at the new width.
+      // visible viewport (ESC[2J ESC[H — NEVER ESC[3J so scrollback stays intact) and redraw only
+      // the width-sensitive header; remounting the transcript would re-emit every settled message.
       if (!fullscreen && stdout.isTTY === true && prevCols > 0 && prevCols < 64 && nextCols >= 64) {
         stdout.write("\x1b[2J\x1b[H");
-        setTranscriptKey((k) => k + 1);
+        setTranscriptHeaderKey((k) => k + 1);
       }
     };
     const onResize = (): void => { setTermCols(stdout.columns ?? 80); setTermRows(stdout.rows ?? 24); };
@@ -1124,8 +1124,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Session resume picker (SE1).
   const [sessionPickerOpen, setSessionPickerOpen] = useState(false);
   const [sessions, setSessions] = useState<readonly ChatSessionSummary[]>([]);
-  // Bumped to remount the transcript's <Static> (clear / resume reload, SE1b).
+  // Bumped to remount the transcript's message <Static> (clear / resume reload, SE1b).
   const [transcriptKey, setTranscriptKey] = useState(0);
+  // Narrow-to-wide resize redraws only the width-sensitive banner, not settled conversation history.
+  const [transcriptHeaderKey, setTranscriptHeaderKey] = useState(0);
   // Clear the terminal screen + scrollback (so /clear and resume actually redraw fresh, not just below).
   const ESC = String.fromCharCode(27);
   const clearScreen = (): void => { stdout?.write(ESC + "[2J" + ESC + "[3J" + ESC + "[H"); };
@@ -4674,6 +4676,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           messages={state.messages}
           columns={cols}
           resetKey={transcriptKey}
+          {...(stdout?.isTTY === true ? { headerResetKey: transcriptHeaderKey } : {})}
           progressGrouping={progressGrouping}
           {...(verbose ? { outputMax: 1000 } : {})}
           {...(plain ? { plain: true } : {})}
