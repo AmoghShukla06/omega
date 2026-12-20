@@ -123,6 +123,7 @@ import {
   CHAT_AGENT_ID,
   type ChatOperatingEnvironment,
 } from "../agent-runtime.js";
+import { localeReplyInstruction, resolveOmegaLocale } from "../locale.js";
 import { isTrivialChatPrompt } from "../trivial-turn.js";
 import { CHAT_SESSION_USER_METADATA_KEY } from "../chat-user-id.js";
 import {
@@ -4229,6 +4230,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       deployCliAvailable: true,
     };
   };
+  const replyLanguageInstruction = localeReplyInstruction(resolveOmegaLocale(options.io.env ?? process.env));
   const liveChatEnvironment = (
     modelId = model || activeProviderId,
     tuiSelfAwarenessDetail?: "compact" | "detailed",
@@ -4237,6 +4239,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     date: new Date().toISOString().slice(0, 10),
     model: modelId,
     permissionMode: permissionModeFn(),
+    ...(replyLanguageInstruction !== undefined ? { replyLanguageInstruction } : {}),
     browserAutonomy: browserAutonomyFn(),
     ...chatOrganAwarenessFromManifest(runtimeCapabilityManifest),
     ...(liveToolSurface !== undefined ? { toolSurface: liveToolSurface } : {}),
