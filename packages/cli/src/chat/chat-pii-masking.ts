@@ -1,7 +1,4 @@
-import {
-  piiRedactionMiddleware,
-  type RuntimeMiddleware,
-} from "@omega/core";
+import { piiRedactionMiddleware, type RuntimeMiddleware } from "@omega/core";
 
 /**
  * Keep the middleware installed for the lifetime of a chat runtime while the operator controls
@@ -16,9 +13,11 @@ export function createChatPiiMaskingMiddleware(isEnabled: () => boolean): Runtim
   });
   return {
     name: "chat-pii-masking-toggle",
-    beforeModel: (request, context) => isEnabled() ? pii.beforeModel?.(request, context) : undefined,
-    beforeTool: (call, context) => isEnabled() ? pii.beforeTool?.(call, context) : undefined,
-    afterTool: (result, context) => isEnabled() ? pii.afterTool?.(result, context) : undefined,
-    afterModel: (response, context) => isEnabled() ? pii.afterModel?.(response, context) : undefined,
+    beforeModel: (request, context) =>
+      isEnabled() ? pii.beforeModel?.(request, context) : undefined,
+    beforeTool: (call, context) => (isEnabled() ? pii.beforeTool?.(call, context) : undefined),
+    afterTool: (result, context) => (isEnabled() ? pii.afterTool?.(result, context) : undefined),
+    afterModel: (response, context) =>
+      isEnabled() ? pii.afterModel?.(response, context) : undefined,
   };
 }

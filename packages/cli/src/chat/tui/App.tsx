@@ -5730,7 +5730,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onType={(text) => setInput(text)}
         />
       ) : societyRoomOpen ? (
-        // OME-3285 — one operator room gathers live member state, the approval queue, session spend,
+        // One operator room gathers live member state, the approval queue, session spend,
         // and the real addressee seam. It is a focused slice of the larger room lifecycle surface.
         <Suspense fallback={null}><SocietyRoomOverlay
           theme={theme}

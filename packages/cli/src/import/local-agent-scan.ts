@@ -51,7 +51,7 @@ export function collectLocalAgentImportables(options: ScanLocalAgentsOptions = {
     safeRead(() => readCodexImportables({ home, fs, env, homeExplicit }), "codex", "Codex", `${home}/.codex`),
     safeRead(() => readGeminiImportables({ home, fs, env }), "gemini-cli", "Gemini CLI", `${home}/.gemini`),
     safeRead(() => readCursorImportables({ home, fs }), "cursor", "Cursor", `${home}/.cursor`),
-    safeRead(() => readAntigravityImportables({ home, workspace: options.workspace, fs }), "antigravity", "Antigravity", `${home}/.gemini/antigravity`)
+    safeRead(() => readAntigravityImportables({ home, ...(options.workspace !== undefined ? { workspace: options.workspace } : {}), fs }), "antigravity", "Antigravity", `${home}/.gemini/antigravity`)
   ];
 }
 

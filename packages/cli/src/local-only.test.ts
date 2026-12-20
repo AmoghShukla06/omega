@@ -17,11 +17,11 @@ describe("local-only mode", () => {
       { name: "web_fetch_many" },
       { name: "browser_open" },
       { name: "fetch_url" },
-      { name: "terminal_exec" }
+      { name: "terminal_exec" },
     ];
     expect(filterLocalOnlyTools(tools, { OMEGA_LOCAL_ONLY: "1" })).toEqual([
       { name: "file_read" },
-      { name: "terminal_exec" }
+      { name: "terminal_exec" },
     ]);
     expect(filterLocalOnlyTools(tools, {})).toEqual(tools);
   });

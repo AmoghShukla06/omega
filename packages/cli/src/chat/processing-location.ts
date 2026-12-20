@@ -1,7 +1,8 @@
 import { loadCustomProviders } from "./custom-providers/load.js";
 
 /** The non-secret location evidence available for the route serving the current model. */
-export type ChatProcessingLocationSource = "configured-region" | "endpoint-host" | "provider-default";
+export type ChatProcessingLocationSource =
+  "configured-region" | "endpoint-host" | "provider-default";
 
 export interface ChatProcessingLocation {
   readonly source: ChatProcessingLocationSource;
@@ -26,7 +27,9 @@ export interface ChatProcessingLocationInput {
  * routes instead disclose the configured host, because the host is the only route location Omega
  * can know without asking that service where it processes data.
  */
-export function resolveChatProcessingLocation(input: ChatProcessingLocationInput): ChatProcessingLocation {
+export function resolveChatProcessingLocation(
+  input: ChatProcessingLocationInput,
+): ChatProcessingLocation {
   const env = input.env ?? process.env;
   const backend = input.backend?.trim() ?? "";
   const provider = input.provider?.trim() || backend || "unknown";
@@ -38,7 +41,7 @@ export function resolveChatProcessingLocation(input: ChatProcessingLocationInput
       source: "configured-region",
       label: region,
       provider,
-      region
+      region,
     };
   }
 
@@ -48,14 +51,14 @@ export function resolveChatProcessingLocation(input: ChatProcessingLocationInput
       source: "endpoint-host",
       label: `endpoint host: ${endpointHost}`,
       provider,
-      endpointHost
+      endpointHost,
     };
   }
 
   return {
     source: "provider-default",
     label: "provider default (unknown region)",
-    provider
+    provider,
   };
 }
 
@@ -73,15 +76,25 @@ function regionForRoute(route: string, env: NodeJS.ProcessEnv): string | undefin
   return undefined;
 }
 
-function endpointHostForRoute(backend: string, provider: string, env: NodeJS.ProcessEnv): string | undefined {
+function endpointHostForRoute(
+  backend: string,
+  provider: string,
+  env: NodeJS.ProcessEnv,
+): string | undefined {
   const normalizedBackend = backend.toLowerCase();
   const normalizedProvider = provider.toLowerCase();
-  const isGateway = normalizedBackend === "gateway" || normalizedProvider === "gateway" || normalizedProvider === "future-agi";
+  const isGateway =
+    normalizedBackend === "gateway" ||
+    normalizedProvider === "gateway" ||
+    normalizedProvider === "future-agi";
   if (isGateway) {
     return firstEndpointHost(env.OMEGA_MODEL_BASE_URL, env.AGENTCC_BASE_URL, env.OMEGA_GATEWAY_URL);
   }
 
-  const custom = loadCustomProviders(env).find((entry) => entry.id.toLowerCase() === normalizedBackend || entry.id.toLowerCase() === normalizedProvider);
+  const custom = loadCustomProviders(env).find(
+    (entry) =>
+      entry.id.toLowerCase() === normalizedBackend || entry.id.toLowerCase() === normalizedProvider,
+  );
   if (custom?.baseUrl !== undefined) {
     return endpointHost(custom.baseUrl);
   }

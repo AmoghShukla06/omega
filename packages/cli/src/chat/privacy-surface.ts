@@ -323,7 +323,7 @@ function renderPosture(input: PrivacySlashCommandInput, snapshot: LocalDiagnosti
     localOnly
       ? `  Privacy posture — local-only: ON (set ${LOCAL_ONLY_ENV}=0 to turn it off).`
       : tracing === undefined
-        ? "  Privacy posture — local data stays on this machine; session egress is listed below."
+        ? "  Privacy posture — local data stays on this machine; session egress is listed below; anonymous analytics may be on."
         : "  Privacy posture — run traces go to Future AGI (FI_API_KEY and FI_SECRET_KEY are set); local data stays on this machine unless listed below.",
     ...(processingLocation === undefined
       ? [""]

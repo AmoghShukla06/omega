@@ -43,6 +43,7 @@ describe("privacy surface", () => {
     void command.run("/privacy", {});
     const text = out.text();
     expect(text).toContain("local data stays on this machine");
+    expect(text).toContain("anonymous analytics may be on");
     expect(text).not.toContain("everything stays on this machine");
     // Product telemetry is on by default, with the controls that turn it off.
     expect(text).toContain("are ON by default");

@@ -22,7 +22,9 @@ describe("turn failure bundles", () => {
         model: "gpt-test",
         endpoint: "chat-completions",
         env: { OMEGA_BASE_URL: "https://provider.example.test/v1" },
-        error: Object.assign(new Error("request failed"), { cause: new Error("401 api_key=another-secret") }),
+        error: Object.assign(new Error("request failed"), {
+          cause: new Error("401 api_key=another-secret"),
+        }),
         httpStatus: 401,
         totalMs: 1234,
         firstByteMs: 321,
@@ -30,17 +32,22 @@ describe("turn failure bundles", () => {
         runId: "run-123",
         traceId: "trace-456",
         sessionId: "session-789",
-        now: () => new Date("2026-12-21T00:00:00.000Z")
+        now: () => new Date("2026-12-21T00:00:00.000Z"),
       });
       expect(ref).toBeDefined();
       expect(ref?.bundle).toMatchObject({
         protocol: "omega-failure-bundle/v1",
         promptExcerpt: expect.not.stringContaining("secret-value"),
-        route: { provider: "openai", model: "gpt-test", endpoint: "chat-completions", baseUrlHost: "provider.example.test" },
+        route: {
+          provider: "openai",
+          model: "gpt-test",
+          endpoint: "chat-completions",
+          baseUrlHost: "provider.example.test",
+        },
         error: { httpStatus: 401 },
         timing: { queueMs: 0, firstByteMs: 321, totalMs: 1234 },
         retries: 2,
-        ids: { runId: "run-123", traceId: "trace-456", sessionId: "session-789" }
+        ids: { runId: "run-123", traceId: "trace-456", sessionId: "session-789" },
       });
       const raw = readFileSync(path.join(workspaceRoot, ref!.relativePath), "utf8");
       expect(raw).not.toContain("secret-value");
@@ -48,7 +55,9 @@ describe("turn failure bundles", () => {
       expect(readTurnFailureBundle(workspaceRoot, ref!.id)?.bundle).toEqual(ref?.bundle);
       expect(readLatestTurnFailureBundle(workspaceRoot)?.id).toBe(ref?.id);
       expect(formatTurnFailureDetails(ref!)).toContain(`id          : ${ref!.id}`);
-      expect(formatTurnFailureBugReport(ref!.bundle)).toContain("Timing: queue=0ms first-byte=321ms total=1234ms retries=2");
+      expect(formatTurnFailureBugReport(ref!.bundle)).toContain(
+        "Timing: queue=0ms first-byte=321ms total=1234ms retries=2",
+      );
       expect(formatTurnFailureBundleHint(ref!)).toContain(`/failure ${ref!.id} --copy`);
     } finally {
       rmSync(workspaceRoot, { recursive: true, force: true });

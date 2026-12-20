@@ -15,10 +15,16 @@ function logFileFor(name: string, env: NodeJS.ProcessEnv): string {
   return path.join(connectHomeDir(env), MCP_SERVER_LOG_DIR, `${digest}.log`);
 }
 
-function safeLogText(text: string, secretValues: readonly string[], env: NodeJS.ProcessEnv): string {
-  const withoutTerminalControls = text.replace(ANSI_ESCAPE, "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/gu, "");
+function safeLogText(
+  text: string,
+  secretValues: readonly string[],
+  env: NodeJS.ProcessEnv,
+): string {
+  const withoutTerminalControls = text
+    .replace(ANSI_ESCAPE, "")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/gu, "");
   return redactSecretsInText(withoutTerminalControls, {
-    values: [...environmentSecretValues(env), ...secretValues]
+    values: [...environmentSecretValues(env), ...secretValues],
   });
 }
 
@@ -33,7 +39,7 @@ export function appendMcpServerLog(
   name: string,
   text: string,
   env: NodeJS.ProcessEnv = process.env,
-  secretValues: readonly string[] = []
+  secretValues: readonly string[] = [],
 ): void {
   if (text.length === 0) return;
   try {
@@ -43,7 +49,11 @@ export function appendMcpServerLog(
     const safe = safeLogText(text, secretValues, env);
     const stamped = `[${new Date().toISOString()}] ${safe}`;
     let prior = "";
-    try { prior = readFileSync(file, "utf8"); } catch { /* first write */ }
+    try {
+      prior = readFileSync(file, "utf8");
+    } catch {
+      /* first write */
+    }
     writeFileSync(file, tailByBytes(prior + stamped, MCP_SERVER_LOG_MAX_BYTES), { mode: 0o600 });
     chmodSync(file, 0o600);
   } catch {
@@ -56,7 +66,7 @@ export function recordMcpServerFailure(
   name: string,
   error: string,
   env: NodeJS.ProcessEnv = process.env,
-  secretValues: readonly string[] = []
+  secretValues: readonly string[] = [],
 ): void {
   appendMcpServerLog(name, `bridge failure: ${error}\n`, env, secretValues);
 }

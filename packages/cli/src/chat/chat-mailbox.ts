@@ -59,11 +59,13 @@ export function createChatMailbox(options: CreateChatMailboxOptions): ChatMailbo
         await store.saveSession({
           id: CHAT_MAILBOX_SESSION_ID,
           objective: "Addressed messages between local Omega chat sessions.",
-          participants: [{ endpoint: { id: "omega-chat", kind: "system" }, role: "main", required: true }]
+          participants: [
+            { endpoint: { id: "omega-chat", kind: "system" }, role: "main", required: true },
+          ],
         });
       } catch (error) {
         // Another chat may have opened the shared bus between getSession and saveSession.
-        if (await store.getSession(CHAT_MAILBOX_SESSION_ID) === undefined) throw error;
+        if ((await store.getSession(CHAT_MAILBOX_SESSION_ID)) === undefined) throw error;
       }
     })().catch((error) => {
       ensurePromise = undefined;
@@ -81,7 +83,8 @@ export function createChatMailbox(options: CreateChatMailboxOptions): ChatMailbo
     if (from.length === 0) throw new Error("This chat does not have a session address yet.");
     if (recipient.length === 0) throw new Error("A recipient session is required.");
     if (content.length === 0) throw new Error("A message is required.");
-    if (content.length > CHAT_MAILBOX_MAX_TEXT) throw new Error(`Messages are limited to ${CHAT_MAILBOX_MAX_TEXT} characters.`);
+    if (content.length > CHAT_MAILBOX_MAX_TEXT)
+      throw new Error(`Messages are limited to ${CHAT_MAILBOX_MAX_TEXT} characters.`);
     await ensure();
     const delivery = await store.appendDelivery({
       sessionId: CHAT_MAILBOX_SESSION_ID,
@@ -97,7 +100,9 @@ export function createChatMailbox(options: CreateChatMailboxOptions): ChatMailbo
     return chatMailboxMessage(delivery);
   };
 
-  const poll = async (onMessage: (message: ChatMailboxMessage) => void | Promise<void>): Promise<void> => {
+  const poll = async (
+    onMessage: (message: ChatMailboxMessage) => void | Promise<void>,
+  ): Promise<void> => {
     if (polling) return;
     const recipient = currentAddress();
     if (recipient.length === 0) return;
@@ -166,7 +171,8 @@ export function formatChatMailboxMessage(message: ChatMailboxMessage): string {
 export function createChatMailboxTool(mailbox: ChatMailbox): ToolDefinition {
   return defineTool({
     name: "send_chat_message",
-    description: "Send a durable note to another live or resumable Omega chat session by session id.",
+    description:
+      "Send a durable note to another live or resumable Omega chat session by session id.",
     inputSchema: {
       type: "object",
       properties: {
@@ -183,7 +189,10 @@ export function createChatMailboxTool(mailbox: ChatMailbox): ToolDefinition {
       idempotent: false,
       openWorld: false,
       risk: "low",
-      approval: { mode: "never", reason: "Sending a local chat note is reversible and does not execute work." },
+      approval: {
+        mode: "never",
+        reason: "Sending a local chat note is reversible and does not execute work.",
+      },
       provenance: { kind: "local", source: "@omega/cli/chat/chat-mailbox" },
       repeatPolicy: "reuse-until-mutation",
     }),

@@ -16,9 +16,18 @@ const serverUrl = "https://omega.example.test";
 const auth = { enabled: true, headers: { authorization: "Bearer test-token" } };
 
 function transportHarness() {
-  const append = vi.fn(async (..._args: Parameters<RemoteLaneEventRelayTransport["append"]>) => ({}) as AgentMailboxDelivery);
-  const claim = vi.fn(async (..._args: Parameters<RemoteLaneEventRelayTransport["claim"]>) => undefined as AgentMailboxDelivery | undefined);
-  const acknowledge = vi.fn(async (..._args: Parameters<RemoteLaneEventRelayTransport["acknowledge"]>) => ({}) as AgentMailboxDelivery);
+  const append = vi.fn(
+    async (..._args: Parameters<RemoteLaneEventRelayTransport["append"]>) =>
+      ({}) as AgentMailboxDelivery,
+  );
+  const claim = vi.fn(
+    async (..._args: Parameters<RemoteLaneEventRelayTransport["claim"]>) =>
+      undefined as AgentMailboxDelivery | undefined,
+  );
+  const acknowledge = vi.fn(
+    async (..._args: Parameters<RemoteLaneEventRelayTransport["acknowledge"]>) =>
+      ({}) as AgentMailboxDelivery,
+  );
   const transport: RemoteLaneEventRelayTransport = {
     append: append as RemoteLaneEventRelayTransport["append"],
     claim: claim as RemoteLaneEventRelayTransport["claim"],
@@ -43,16 +52,19 @@ describe("remote lane event relay", () => {
   it("publishes a stable mailbox delivery and retries a transient append failure", async () => {
     const h = transportHarness();
     h.append.mockRejectedValueOnce(new Error("offline"));
-    const relay = createRemoteLaneEventRelay({
-      serverUrl,
-      auth,
-      mailboxSessionId: "mailbox-1",
-      parentId: "chat-parent",
-      workerId: "worker-1",
-      role: "worker",
-      sleep: async () => undefined,
-      retryDelayMs: 1,
-    }, h.transport);
+    const relay = createRemoteLaneEventRelay(
+      {
+        serverUrl,
+        auth,
+        mailboxSessionId: "mailbox-1",
+        parentId: "chat-parent",
+        workerId: "worker-1",
+        role: "worker",
+        sleep: async () => undefined,
+        retryDelayMs: 1,
+      },
+      h.transport,
+    );
 
     expect(await relay.publish(event())).toBe(true);
     expect(h.append).toHaveBeenCalledTimes(2);
@@ -65,14 +77,17 @@ describe("remote lane event relay", () => {
 
   it("does not publish from the parent role", async () => {
     const h = transportHarness();
-    const relay = createRemoteLaneEventRelay({
-      serverUrl,
-      auth,
-      mailboxSessionId: "mailbox-1",
-      parentId: "chat-parent",
-      workerId: "worker-1",
-      role: "parent",
-    }, h.transport);
+    const relay = createRemoteLaneEventRelay(
+      {
+        serverUrl,
+        auth,
+        mailboxSessionId: "mailbox-1",
+        parentId: "chat-parent",
+        workerId: "worker-1",
+        role: "parent",
+      },
+      h.transport,
+    );
     expect(await relay.publish(event())).toBe(false);
     expect(h.append).not.toHaveBeenCalled();
   });
@@ -88,29 +103,47 @@ describe("remote lane event relay", () => {
         content: event(),
       },
     } as unknown as AgentMailboxDelivery);
-    const relay = createRemoteLaneEventRelay({
-      serverUrl,
-      auth,
-      mailboxSessionId: "mailbox-1",
-      parentId: "chat-parent",
-      workerId: "parent-process",
-      role: "parent",
-    }, h.transport);
+    const relay = createRemoteLaneEventRelay(
+      {
+        serverUrl,
+        auth,
+        mailboxSessionId: "mailbox-1",
+        parentId: "chat-parent",
+        workerId: "parent-process",
+        role: "parent",
+      },
+      h.transport,
+    );
     const received: string[] = [];
 
-    await expect(relay.consume((receivedEvent) => {
-      received.push(receivedEvent.eventId);
-    })).resolves.toEqual(event());
+    await expect(
+      relay.consume((receivedEvent) => {
+        received.push(receivedEvent.eventId);
+      }),
+    ).resolves.toEqual(event());
     expect(received).toEqual([event().eventId]);
-    expect(h.claim).toHaveBeenCalledWith(serverUrl, auth, "mailbox-1", expect.objectContaining({
-      claimer: { id: "chat-parent", kind: "agent" },
-      toId: "chat-parent",
-      intent: "event",
-      availableOnly: true,
-    }));
-    expect(h.acknowledge).toHaveBeenCalledWith(serverUrl, auth, "delivery-1", expect.objectContaining({
-      acknowledgement: expect.objectContaining({ status: "handled", by: { id: "chat-parent", kind: "agent" } }),
-    }));
+    expect(h.claim).toHaveBeenCalledWith(
+      serverUrl,
+      auth,
+      "mailbox-1",
+      expect.objectContaining({
+        claimer: { id: "chat-parent", kind: "agent" },
+        toId: "chat-parent",
+        intent: "event",
+        availableOnly: true,
+      }),
+    );
+    expect(h.acknowledge).toHaveBeenCalledWith(
+      serverUrl,
+      auth,
+      "delivery-1",
+      expect.objectContaining({
+        acknowledgement: expect.objectContaining({
+          status: "handled",
+          by: { id: "chat-parent", kind: "agent" },
+        }),
+      }),
+    );
   });
 
   it("declines a delivery whose envelope targets a different parent", async () => {
@@ -124,33 +157,51 @@ describe("remote lane event relay", () => {
         content: { ...event(), parentId: "another-parent" },
       },
     } as unknown as AgentMailboxDelivery);
-    const relay = createRemoteLaneEventRelay({
-      serverUrl,
-      auth,
-      mailboxSessionId: "mailbox-1",
-      parentId: "chat-parent",
-      workerId: "parent-process",
-      role: "parent",
-    }, h.transport);
+    const relay = createRemoteLaneEventRelay(
+      {
+        serverUrl,
+        auth,
+        mailboxSessionId: "mailbox-1",
+        parentId: "chat-parent",
+        workerId: "parent-process",
+        role: "parent",
+      },
+      h.transport,
+    );
 
     await expect(relay.consume(() => undefined)).resolves.toBeUndefined();
-    expect(h.acknowledge).toHaveBeenCalledWith(serverUrl, auth, "delivery-bad", expect.objectContaining({
-      acknowledgement: expect.objectContaining({ status: "declined" }),
-    }));
+    expect(h.acknowledge).toHaveBeenCalledWith(
+      serverUrl,
+      auth,
+      "delivery-bad",
+      expect.objectContaining({
+        acknowledgement: expect.objectContaining({ status: "declined" }),
+      }),
+    );
   });
 });
 
 describe("remote lane event helpers", () => {
   it("marks quota and rate-limit failures as quota-stalled", () => {
     expect(isQuotaStallError(new Error("provider returned 429: rate limit"))).toBe(true);
-    expect(remoteLaneEventForSettlement({ laneId: "bg-1", task: "work", status: "failed", error: "quota exhausted" }, {
-      OMEGA_REMOTE_LANE_PARENT_ID: "parent",
-      OMEGA_REMOTE_LANE_WORKER_ID: "worker",
-    })?.status).toBe("quota-stalled");
-    expect(remoteLaneEventForSettlement({ laneId: "bg-1", task: "work", status: "failed", error: "bad input" }, {
-      OMEGA_REMOTE_LANE_PARENT_ID: "parent",
-      OMEGA_REMOTE_LANE_WORKER_ID: "worker",
-    })?.status).toBe("failed");
+    expect(
+      remoteLaneEventForSettlement(
+        { laneId: "bg-1", task: "work", status: "failed", error: "quota exhausted" },
+        {
+          OMEGA_REMOTE_LANE_PARENT_ID: "parent",
+          OMEGA_REMOTE_LANE_WORKER_ID: "worker",
+        },
+      )?.status,
+    ).toBe("quota-stalled");
+    expect(
+      remoteLaneEventForSettlement(
+        { laneId: "bg-1", task: "work", status: "failed", error: "bad input" },
+        {
+          OMEGA_REMOTE_LANE_PARENT_ID: "parent",
+          OMEGA_REMOTE_LANE_WORKER_ID: "worker",
+        },
+      )?.status,
+    ).toBe("failed");
   });
 
   it("maps remote events into the existing notification policy", () => {
@@ -166,11 +217,15 @@ describe("remote lane event helpers", () => {
       laneId: "bg-4",
       task: "run the long job",
     });
-    expect(decideTurnNotification(stalled)?.message).toBe("Omega — background bg-4 quota-stalled: run the long job");
+    expect(decideTurnNotification(stalled)?.message).toBe(
+      "Omega — background bg-4 quota-stalled: run the long job",
+    );
   });
 
   it("requires the mailbox, parent and server settings before enabling the relay", () => {
-    expect(createRemoteLaneEventRelayFromEnv({ OMEGA_REMOTE_LANE_PARENT_ID: "parent" })).toBeUndefined();
+    expect(
+      createRemoteLaneEventRelayFromEnv({ OMEGA_REMOTE_LANE_PARENT_ID: "parent" }),
+    ).toBeUndefined();
     const relay = createRemoteLaneEventRelayFromEnv({
       OMEGA_REMOTE_LANE_SERVER_URL: "https://omega.example.test/",
       OMEGA_REMOTE_LANE_MAILBOX_SESSION: "mailbox-1",

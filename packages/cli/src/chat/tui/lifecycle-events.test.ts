@@ -38,7 +38,9 @@ describe("TUI lifecycle event sink", () => {
         "approval.requested",
         "session.end",
       ]);
-      expect(records.every((record) => record.protocol === TUI_LIFECYCLE_EVENTS_PROTOCOL)).toBe(true);
+      expect(records.every((record) => record.protocol === TUI_LIFECYCLE_EVENTS_PROTOCOL)).toBe(
+        true,
+      );
       expect(records.map((record) => record.sequence)).toEqual([1, 2, 3, 4]);
       expect(records[0]).toMatchObject({ sessionId: "session-a", workspace: "/work/app" });
       expect(records[2]).toMatchObject({ sessionId: "session-b", detail: "run tests" });

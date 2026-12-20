@@ -10,7 +10,10 @@ import {
   recordBackgroundToolResult,
 } from "./background-live-follow.js";
 import type { ChatBackgroundTask } from "./background-tasks.js";
-import { createBackgroundLaneSlashCommands, type BackgroundLaneSlashContext } from "./background-lane-surface.js";
+import {
+  createBackgroundLaneSlashCommands,
+  type BackgroundLaneSlashContext,
+} from "./background-lane-surface.js";
 
 function task(): ChatBackgroundTask {
   return {
@@ -21,7 +24,12 @@ function task(): ChatBackgroundTask {
     startedAt: "2026-12-21T00:00:00.000Z",
     carriedTurns: 0,
     promise: Promise.resolve(),
-    worktree: { path: "/tmp/bg-1", branch: "omega/bg-1", baseRef: "main", createdAt: "2026-12-21T00:00:00.000Z" },
+    worktree: {
+      path: "/tmp/bg-1",
+      branch: "omega/bg-1",
+      baseRef: "main",
+      createdAt: "2026-12-21T00:00:00.000Z",
+    },
     live: createBackgroundLiveState("2026-12-21T00:00:00.000Z"),
   };
 }
@@ -30,17 +38,25 @@ describe("background lane live follow", () => {
   it("captures streamed narration, tool calls, tool results, and bounded event cursors", () => {
     const lane = task();
     appendBackgroundLiveEvent(lane, "status", "lane started", "2026-12-21T00:00:01.000Z");
-    recordBackgroundModelEvent(lane, { kind: "model.stream.delta", content: "Reading the parser" } satisfies ModelStreamEvent);
+    recordBackgroundModelEvent(lane, {
+      kind: "model.stream.delta",
+      content: "Reading the parser",
+    } satisfies ModelStreamEvent);
     recordBackgroundModelEvent(lane, {
       kind: "model.stream.tool_call",
       toolCall: { id: "call-1", name: "read_file", arguments: { path: "parser.ts" } },
     } satisfies ModelStreamEvent);
-    recordBackgroundToolResult(lane, { id: "call-1", name: "read_file", ok: true, content: "source" } satisfies ToolResult);
+    recordBackgroundToolResult(lane, {
+      id: "call-1",
+      name: "read_file",
+      ok: true,
+      content: "source",
+    } satisfies ToolResult);
 
     expect(lane.live?.events.map((event) => [event.kind, event.text])).toEqual([
       ["status", "lane started"],
       ["assistant", "Reading the parser"],
-      ["tool_call", "read_file({\"path\":\"parser.ts\"})"],
+      ["tool_call", 'read_file({"path":"parser.ts"})'],
       ["tool_result", "read_file ok"],
     ]);
     expect(lane.live?.nextSequence).toBe(4);
@@ -66,9 +82,19 @@ describe("background lane live follow", () => {
 
   it("emits machine-readable start, event and end records", () => {
     const lane = task();
-    const start = JSON.parse(formatBackgroundLiveHeader(lane, true)) as { follow: { type: string } };
-    const event = JSON.parse(formatBackgroundLiveEvent(lane.id, { sequence: 0, at: lane.startedAt, kind: "status", text: "started" }, true)) as { follow: { event: { text: string } } };
-    const end = JSON.parse(formatBackgroundLiveSummary(lane, true, Date.parse(lane.startedAt))) as { follow: { type: string } };
+    const start = JSON.parse(formatBackgroundLiveHeader(lane, true)) as {
+      follow: { type: string };
+    };
+    const event = JSON.parse(
+      formatBackgroundLiveEvent(
+        lane.id,
+        { sequence: 0, at: lane.startedAt, kind: "status", text: "started" },
+        true,
+      ),
+    ) as { follow: { event: { text: string } } };
+    const end = JSON.parse(formatBackgroundLiveSummary(lane, true, Date.parse(lane.startedAt))) as {
+      follow: { type: string };
+    };
     expect(start.follow.type).toBe("start");
     expect(event.follow.event.text).toBe("started");
     expect(end.follow.type).toBe("end");
@@ -79,7 +105,14 @@ describe("background lane live follow", () => {
     const output: string[] = [];
     let followed: { id: string; json: boolean } | undefined;
     const commands = createBackgroundLaneSlashCommands<BackgroundLaneSlashContext>({
-      io: { stdout: { write: (value: string) => { output.push(value); return true; } } },
+      io: {
+        stdout: {
+          write: (value: string) => {
+            output.push(value);
+            return true;
+          },
+        },
+      },
       json: false,
       getBackgroundTasks: () => [lane],
       waitForRunningBackgroundTasks: async () => undefined,
@@ -87,7 +120,9 @@ describe("background lane live follow", () => {
       resumeBackgroundTask: async () => "",
       cancelBackgroundTask: async () => "",
       routeMergeTask: () => ({ id: "bg-1" }),
-      followBackgroundTask: async (id, json) => { followed = { id, json }; },
+      followBackgroundTask: async (id, json) => {
+        followed = { id, json };
+      },
     });
     const command = commands.find((candidate) => candidate.name === "/task");
     expect(command).toBeDefined();

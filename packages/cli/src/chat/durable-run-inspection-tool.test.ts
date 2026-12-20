@@ -26,7 +26,11 @@ describe("inspect_durable_runs", () => {
     const workspaceRoot = await mkdtemp(path.join(tmpdir(), "omega-durable-run-inspection-"));
     try {
       const store = new FileDurableRunStore(path.join(workspaceRoot, ".omega", "runs.json"));
-      const finished = await store.create({ agent, input: { input: "finish the report" }, status: "queued" });
+      const finished = await store.create({
+        agent,
+        input: { input: "finish the report" },
+        status: "queued",
+      });
       await store.update(finished.id, {
         status: "succeeded",
         endedAt: "2026-12-21T00:00:02.000Z",

@@ -88,6 +88,7 @@ export function skippedReasonForState(state: ContinuationNodeTaskState): Continu
     case "stale":
       return "already_stale";
     case "running":
+    case "waiting":
       return "already_running";
   }
 }

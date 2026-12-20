@@ -42,7 +42,7 @@ export class FileA2ADeliveryLedger implements A2ADeliveryLedger {
       if (Object.hasOwn(state.claimed, key)) return false;
       const next: FileLedgerState = {
         version: 1,
-        claimed: { ...state.claimed, [key]: new Date().toISOString() }
+        claimed: { ...state.claimed, [key]: new Date().toISOString() },
       };
       await mkdir(path.dirname(this.filePath), { recursive: true, mode: 0o700 });
       const temporary = `${this.filePath}.${process.pid}.${Date.now()}.tmp`;
@@ -62,13 +62,20 @@ export class RedisA2ADeliveryLedger implements A2ADeliveryLedger {
   private readonly prefix: string;
   private readonly ttlSeconds: number | undefined;
 
-  constructor(options: { readonly client: RedisCommandClient; readonly prefix?: string; readonly ttlSeconds?: number }) {
+  constructor(options: {
+    readonly client: RedisCommandClient;
+    readonly prefix?: string;
+    readonly ttlSeconds?: number;
+  }) {
     this.client = options.client;
     this.prefix = options.prefix ?? "omega:{a2a-delivery}";
     if (!/^[A-Za-z0-9:_{}-]{1,128}$/.test(this.prefix)) {
       throw new RangeError("Invalid A2A delivery ledger prefix");
     }
-    if (options.ttlSeconds !== undefined && (!Number.isSafeInteger(options.ttlSeconds) || options.ttlSeconds < 1)) {
+    if (
+      options.ttlSeconds !== undefined &&
+      (!Number.isSafeInteger(options.ttlSeconds) || options.ttlSeconds < 1)
+    ) {
       throw new RangeError("A2A delivery ledger ttlSeconds must be a positive integer");
     }
     this.ttlSeconds = options.ttlSeconds;
@@ -79,8 +86,11 @@ export class RedisA2ADeliveryLedger implements A2ADeliveryLedger {
   async claim(taskId: string, deliveryId: string): Promise<boolean> {
     const key = `${this.prefix}:${ledgerKey(taskId, deliveryId)}`;
     const result = await this.client.command([
-      "SET", key, "1", "NX",
-      ...(this.ttlSeconds === undefined ? [] : ["EX", String(this.ttlSeconds)])
+      "SET",
+      key,
+      "1",
+      "NX",
+      ...(this.ttlSeconds === undefined ? [] : ["EX", String(this.ttlSeconds)]),
     ]);
     return result === "OK";
   }
@@ -90,7 +100,11 @@ function ledgerKey(taskId: string, deliveryId: string): string {
   if (taskId.length === 0 || deliveryId.length === 0) {
     throw new TypeError("A2A delivery ledger keys must be non-empty");
   }
-  return createHash("sha256").update(taskId, "utf8").update("\0", "utf8").update(deliveryId, "utf8").digest("hex");
+  return createHash("sha256")
+    .update(taskId, "utf8")
+    .update("\0", "utf8")
+    .update(deliveryId, "utf8")
+    .digest("hex");
 }
 
 async function readFileLedger(filePath: string): Promise<FileLedgerState> {
@@ -99,7 +113,11 @@ async function readFileLedger(filePath: string): Promise<FileLedgerState> {
     if (!isFileLedgerState(parsed)) throw new Error();
     return parsed;
   } catch (error) {
-    if (error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT") {
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      (error as NodeJS.ErrnoException).code === "ENOENT"
+    ) {
       return { version: 1, claimed: {} };
     }
     throw new Error("A2A delivery ledger is corrupt or unreadable.");
@@ -109,8 +127,15 @@ async function readFileLedger(filePath: string): Promise<FileLedgerState> {
 function isFileLedgerState(value: unknown): value is FileLedgerState {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;
-  if (record["version"] !== 1 || record["claimed"] === null || typeof record["claimed"] !== "object" || Array.isArray(record["claimed"])) {
+  if (
+    record["version"] !== 1 ||
+    record["claimed"] === null ||
+    typeof record["claimed"] !== "object" ||
+    Array.isArray(record["claimed"])
+  ) {
     return false;
   }
-  return Object.values(record["claimed"] as Record<string, unknown>).every((timestamp) => typeof timestamp === "string");
+  return Object.values(record["claimed"] as Record<string, unknown>).every(
+    (timestamp) => typeof timestamp === "string",
+  );
 }

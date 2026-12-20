@@ -67,11 +67,11 @@ export function createTuiLifecycleEventSink(input: {
     };
     try {
       mkdirSync(path.dirname(filePath), { recursive: true });
-      appendFileSync(
-        filePath,
-        `${JSON.stringify(maskKnownSecretValuesInJson(record, "mask"))}\n`,
-        { encoding: "utf8", mode: 0o600, flag: "a" },
-      );
+      appendFileSync(filePath, `${JSON.stringify(maskKnownSecretValuesInJson(record, "mask"))}\n`, {
+        encoding: "utf8",
+        mode: 0o600,
+        flag: "a",
+      });
     } catch {
       writable = false;
     }

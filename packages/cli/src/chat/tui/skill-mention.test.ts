@@ -5,7 +5,7 @@ describe("skill mention routing", () => {
   it("resolves a known @skill and preserves inline arguments", () => {
     expect(resolveSkillMention("@release-notes from the last release", ["release-notes"])).toEqual({
       name: "release-notes",
-      args: "from the last release"
+      args: "from the last release",
     });
   });
 

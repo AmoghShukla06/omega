@@ -1,8 +1,4 @@
-import type {
-  AgentMailboxDelivery,
-  JsonObject,
-  JsonValue,
-} from "@omega/core";
+import type { AgentMailboxDelivery, JsonObject, JsonValue } from "@omega/core";
 import {
   acknowledgeRemoteAgentMailboxDelivery,
   appendRemoteAgentMailboxDelivery,
@@ -56,8 +52,12 @@ export interface RemoteLaneEventRelay {
   /** Claim one event without acknowledging it; callers that render it should use consume instead. */
   readonly poll: () => Promise<RemoteLaneEvent | undefined>;
   /** Apply one event and acknowledge it. A failed callback leaves the delivery retryable. */
-  readonly consume: (onEvent: (event: RemoteLaneEvent) => void | Promise<void>) => Promise<RemoteLaneEvent | undefined>;
-  readonly start: (onEvent: (event: RemoteLaneEvent) => void | Promise<void>) => RemoteLaneEventRelayHandle;
+  readonly consume: (
+    onEvent: (event: RemoteLaneEvent) => void | Promise<void>,
+  ) => Promise<RemoteLaneEvent | undefined>;
+  readonly start: (
+    onEvent: (event: RemoteLaneEvent) => void | Promise<void>,
+  ) => RemoteLaneEventRelayHandle;
 }
 
 export interface RemoteLaneEventRelayHandle {
@@ -77,21 +77,28 @@ export function remoteLaneEventForSettlement(
     readonly error?: string;
   },
   env: NodeJS.ProcessEnv = process.env,
-  now: () => Date = () => new Date()
+  now: () => Date = () => new Date(),
 ): RemoteLaneEvent | undefined {
   const identity = remoteLaneEventIdentityFromEnv(env);
   if (identity === undefined) return undefined;
-  return createRemoteLaneEvent({
-    ...identity,
-    laneId: input.laneId,
-    task: input.task,
-    status: input.status === "failed" && isQuotaStallError(input.error) ? "quota-stalled" : input.status,
-  }, now);
+  return createRemoteLaneEvent(
+    {
+      ...identity,
+      laneId: input.laneId,
+      task: input.task,
+      status:
+        input.status === "failed" && isQuotaStallError(input.error)
+          ? "quota-stalled"
+          : input.status,
+    },
+    now,
+  );
 }
 
 export function createRemoteLaneEvent(
-  input: Omit<RemoteLaneEvent, "protocol" | "eventId" | "at"> & Partial<Pick<RemoteLaneEvent, "eventId" | "at">>,
-  now: () => Date = () => new Date()
+  input: Omit<RemoteLaneEvent, "protocol" | "eventId" | "at"> &
+    Partial<Pick<RemoteLaneEvent, "eventId" | "at">>,
+  now: () => Date = () => new Date(),
 ): RemoteLaneEvent {
   const at = input.at ?? now().toISOString();
   return {
@@ -131,8 +138,15 @@ export function formatRemoteLaneEvent(event: RemoteLaneEvent): string {
 
 /** A provider failure that should remain visible as a quota stall instead of a generic failure. */
 export function isQuotaStallError(error: unknown): boolean {
-  const text = error instanceof Error ? error.message : typeof error === "string" ? error : String(error ?? "");
-  return /\b(?:quota|rate[- ]?limit|too many requests|usage[- ]limit|429|credits? exhausted)\b/i.test(text);
+  const text =
+    error instanceof Error
+      ? error.message
+      : typeof error === "string"
+        ? error
+        : String(error ?? "");
+  return /\b(?:quota|rate[- ]?limit|too many requests|usage[- ]limit|429|credits? exhausted)\b/i.test(
+    text,
+  );
 }
 
 export function createRemoteLaneEventRelay(
@@ -141,17 +155,28 @@ export function createRemoteLaneEventRelay(
     append: appendRemoteAgentMailboxDelivery,
     claim: claimRemoteAgentMailboxDelivery,
     acknowledge: acknowledgeRemoteAgentMailboxDelivery,
-  }
+  },
 ): RemoteLaneEventRelay {
   const now = config.now ?? (() => new Date());
-  const sleep = config.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const sleep =
+    config.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const publishRetries = Math.max(0, Math.floor(config.publishRetries ?? DEFAULT_PUBLISH_RETRIES));
   const retryDelayMs = Math.max(1, Math.floor(config.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS));
-  const pollIntervalMs = Math.max(50, Math.floor(config.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS));
+  const pollIntervalMs = Math.max(
+    50,
+    Math.floor(config.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS),
+  );
   const handled = new Set<string>();
-  const pendingAcks = new Map<string, { readonly deliveryId: string; readonly event: RemoteLaneEvent }>();
+  const pendingAcks = new Map<
+    string,
+    { readonly deliveryId: string; readonly event: RemoteLaneEvent }
+  >();
 
-  const acknowledge = async (deliveryId: string, status: "handled" | "declined", summary: string): Promise<boolean> => {
+  const acknowledge = async (
+    deliveryId: string,
+    status: "handled" | "declined",
+    summary: string,
+  ): Promise<boolean> => {
     try {
       await transport.acknowledge(config.serverUrl, config.auth, deliveryId, {
         acknowledgement: {
@@ -181,7 +206,11 @@ export function createRemoteLaneEventRelay(
   const publish = async (event: RemoteLaneEvent): Promise<boolean> => {
     if (config.role !== "worker") return false;
     const normalized = parseRemoteLaneEvent(event);
-    if (normalized === undefined || normalized.workerId !== config.workerId || normalized.parentId !== config.parentId) {
+    if (
+      normalized === undefined ||
+      normalized.workerId !== config.workerId ||
+      normalized.parentId !== config.parentId
+    ) {
       return false;
     }
     const input: JsonObject = {
@@ -246,7 +275,9 @@ export function createRemoteLaneEventRelay(
     return event;
   };
 
-  const consume = async (onEvent: (event: RemoteLaneEvent) => void | Promise<void>): Promise<RemoteLaneEvent | undefined> => {
+  const consume = async (
+    onEvent: (event: RemoteLaneEvent) => void | Promise<void>,
+  ): Promise<RemoteLaneEvent | undefined> => {
     const event = await poll();
     if (event === undefined) return undefined;
     try {
@@ -256,14 +287,19 @@ export function createRemoteLaneEventRelay(
       return undefined;
     }
     const pending = pendingAcks.get(event.eventId);
-    if (pending !== undefined && await acknowledge(pending.deliveryId, "handled", "Remote lane event handled.")) {
+    if (
+      pending !== undefined &&
+      (await acknowledge(pending.deliveryId, "handled", "Remote lane event handled."))
+    ) {
       pendingAcks.delete(event.eventId);
       handled.add(event.eventId);
     }
     return event;
   };
 
-  const start = (onEvent: (event: RemoteLaneEvent) => void | Promise<void>): RemoteLaneEventRelayHandle => {
+  const start = (
+    onEvent: (event: RemoteLaneEvent) => void | Promise<void>,
+  ): RemoteLaneEventRelayHandle => {
     if (config.role !== "parent") return { stop: () => undefined };
     let stopped = false;
     let running = false;
@@ -279,12 +315,16 @@ export function createRemoteLaneEventRelay(
       } finally {
         running = false;
         if (!stopped) {
-          timer = setTimeout(() => { void tick(); }, pollIntervalMs);
+          timer = setTimeout(() => {
+            void tick();
+          }, pollIntervalMs);
           timer.unref?.();
         }
       }
     };
-    timer = setTimeout(() => { void tick(); }, 0);
+    timer = setTimeout(() => {
+      void tick();
+    }, 0);
     timer.unref?.();
     return {
       stop: () => {
@@ -298,34 +338,48 @@ export function createRemoteLaneEventRelay(
 }
 
 export function remoteLaneEventIdentityFromEnv(
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
 ): { readonly parentId: string; readonly workerId: string } | undefined {
   const parentId = nonEmpty(env.OMEGA_REMOTE_LANE_PARENT_ID ?? env.OMEGA_AGENT_MAILBOX_PARENT_ID);
   if (parentId === undefined) return undefined;
   return {
     parentId,
-    workerId: nonEmpty(env.OMEGA_REMOTE_LANE_WORKER_ID ?? env.OMEGA_AGENT_ID) ?? `omega-chat-${process.pid}`,
+    workerId:
+      nonEmpty(env.OMEGA_REMOTE_LANE_WORKER_ID ?? env.OMEGA_AGENT_ID) ??
+      `omega-chat-${process.pid}`,
   };
 }
 
 export function createRemoteLaneEventRelayFromEnv(
   env: NodeJS.ProcessEnv = process.env,
-  overrides: Partial<Pick<RemoteLaneEventRelayConfig, "role" | "now" | "sleep" | "publishRetries" | "retryDelayMs" | "pollIntervalMs">> = {}
+  overrides: Partial<
+    Pick<
+      RemoteLaneEventRelayConfig,
+      "role" | "now" | "sleep" | "publishRetries" | "retryDelayMs" | "pollIntervalMs"
+    >
+  > = {},
 ): RemoteLaneEventRelay | undefined {
   const serverUrl = nonEmpty(env.OMEGA_REMOTE_LANE_SERVER_URL ?? env.OMEGA_SERVER_URL);
-  const mailboxSessionId = nonEmpty(env.OMEGA_REMOTE_LANE_MAILBOX_SESSION ?? env.OMEGA_AGENT_MAILBOX_SESSION);
-  const identity = remoteLaneEventIdentityFromEnv(env);
-  if (serverUrl === undefined || mailboxSessionId === undefined || identity === undefined) return undefined;
-  const token = nonEmpty(
-    env.OMEGA_REMOTE_LANE_SERVER_TOKEN
-      ?? env.OMEGA_SERVER_TOKEN
-      ?? env.OMEGA_SERVER_API_KEY
-      ?? env.OMEGA_ACCOUNT_TOKEN
+  const mailboxSessionId = nonEmpty(
+    env.OMEGA_REMOTE_LANE_MAILBOX_SESSION ?? env.OMEGA_AGENT_MAILBOX_SESSION,
   );
-  const role = overrides.role ?? (nonEmpty(env.OMEGA_REMOTE_LANE_ROLE) === "worker" ? "worker" : "parent");
+  const identity = remoteLaneEventIdentityFromEnv(env);
+  if (serverUrl === undefined || mailboxSessionId === undefined || identity === undefined)
+    return undefined;
+  const token = nonEmpty(
+    env.OMEGA_REMOTE_LANE_SERVER_TOKEN ??
+      env.OMEGA_SERVER_TOKEN ??
+      env.OMEGA_SERVER_API_KEY ??
+      env.OMEGA_ACCOUNT_TOKEN,
+  );
+  const role =
+    overrides.role ?? (nonEmpty(env.OMEGA_REMOTE_LANE_ROLE) === "worker" ? "worker" : "parent");
   return createRemoteLaneEventRelay({
     serverUrl: serverUrl.replace(/\/+$/u, ""),
-    auth: { enabled: token !== undefined, headers: token === undefined ? {} : { authorization: `Bearer ${token}` } },
+    auth: {
+      enabled: token !== undefined,
+      headers: token === undefined ? {} : { authorization: `Bearer ${token}` },
+    },
     mailboxSessionId,
     parentId: identity.parentId,
     workerId: identity.workerId,
@@ -338,10 +392,17 @@ export function createRemoteLaneEventRelayFromEnv(
   });
 }
 
-function remoteLaneEventFromDelivery(delivery: AgentMailboxDelivery, parentId: string): RemoteLaneEvent | undefined {
+function remoteLaneEventFromDelivery(
+  delivery: AgentMailboxDelivery,
+  parentId: string,
+): RemoteLaneEvent | undefined {
   if (delivery.message.intent !== "event" || delivery.message.to.id !== parentId) return undefined;
   const event = parseRemoteLaneEvent(delivery.message.content);
-  return event !== undefined && event.parentId === parentId && event.workerId === delivery.message.from.id ? event : undefined;
+  return event !== undefined &&
+    event.parentId === parentId &&
+    event.workerId === delivery.message.from.id
+    ? event
+    : undefined;
 }
 
 function parseRemoteLaneEvent(value: unknown): RemoteLaneEvent | undefined {
@@ -354,24 +415,45 @@ function parseRemoteLaneEvent(value: unknown): RemoteLaneEvent | undefined {
   const at = boundedString(value.at);
   const status = value.status;
   if (
-    eventId === undefined || parentId === undefined || workerId === undefined || laneId === undefined ||
-    task === undefined || at === undefined ||
+    eventId === undefined ||
+    parentId === undefined ||
+    workerId === undefined ||
+    laneId === undefined ||
+    task === undefined ||
+    at === undefined ||
     (status !== "done" && status !== "failed" && status !== "quota-stalled")
   ) {
     return undefined;
   }
-  return { protocol: REMOTE_LANE_EVENT_PROTOCOL, eventId, parentId, workerId, laneId, status, task, at };
+  return {
+    protocol: REMOTE_LANE_EVENT_PROTOCOL,
+    eventId,
+    parentId,
+    workerId,
+    laneId,
+    status,
+    task,
+    at,
+  };
 }
 
 function boundedString(value: unknown, pattern?: RegExp, allowEmpty = false): string | undefined {
   if (typeof value !== "string") return undefined;
   const safe = sanitizeExternalTerminalText(value).trim();
-  if ((!allowEmpty && safe.length === 0) || safe.length > MAX_EVENT_TEXT || (pattern !== undefined && !pattern.test(safe))) return undefined;
+  if (
+    (!allowEmpty && safe.length === 0) ||
+    safe.length > MAX_EVENT_TEXT ||
+    (pattern !== undefined && !pattern.test(safe))
+  )
+    return undefined;
   return safe;
 }
 
 function safeOneLine(value: string): string {
-  return sanitizeExternalTerminalText(value).replace(/[\r\n]+/gu, " ").replace(/ {2,}/gu, " ").trim();
+  return sanitizeExternalTerminalText(value)
+    .replace(/[\r\n]+/gu, " ")
+    .replace(/ {2,}/gu, " ")
+    .trim();
 }
 
 function nonEmpty(value: string | undefined): string | undefined {

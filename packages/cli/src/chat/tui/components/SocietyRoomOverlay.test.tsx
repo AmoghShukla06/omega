@@ -8,27 +8,39 @@ function ledger(): SocietyWatchLedger {
   return {
     order: ["researcher", "coder"],
     members: new Map([
-      ["researcher", {
-        id: "researcher",
-        label: "researcher",
-        nodeId: "root",
-        subtask: "find the failing request",
-        status: "running",
-        startedAt: 1_000,
-        toolCount: 2,
-        lines: [{ kind: "delegated", text: "find the failing request" }, { kind: "activity", text: "reading logs" }],
-      }],
-      ["coder", {
-        id: "coder",
-        label: "coder",
-        nodeId: "root",
-        subtask: "prepare the fix",
-        status: "ok",
-        startedAt: 1_000,
-        endedAt: 2_000,
-        toolCount: 0,
-        lines: [{ kind: "delegated", text: "prepare the fix" }, { kind: "joined", text: "patch ready", ok: true }],
-      }],
+      [
+        "researcher",
+        {
+          id: "researcher",
+          label: "researcher",
+          nodeId: "root",
+          subtask: "find the failing request",
+          status: "running",
+          startedAt: 1_000,
+          toolCount: 2,
+          lines: [
+            { kind: "delegated", text: "find the failing request" },
+            { kind: "activity", text: "reading logs" },
+          ],
+        },
+      ],
+      [
+        "coder",
+        {
+          id: "coder",
+          label: "coder",
+          nodeId: "root",
+          subtask: "prepare the fix",
+          status: "ok",
+          startedAt: 1_000,
+          endedAt: 2_000,
+          toolCount: 0,
+          lines: [
+            { kind: "delegated", text: "prepare the fix" },
+            { kind: "joined", text: "patch ready", ok: true },
+          ],
+        },
+      ],
     ]),
   };
 }

@@ -14,9 +14,10 @@ export function isOmegaOffline(env: Readonly<Record<string, string | undefined>>
   return env.OMEGA_OFFLINE === "1";
 }
 
-export function filterOfflineNetworkTools(
-  tools: readonly ToolDefinition[],
-): { readonly tools: ToolDefinition[]; readonly removed: readonly string[] } {
+export function filterOfflineNetworkTools(tools: readonly ToolDefinition[]): {
+  readonly tools: ToolDefinition[];
+  readonly removed: readonly string[];
+} {
   const removed: string[] = [];
   const kept = tools.filter((tool) => {
     const blocked = OFFLINE_NETWORK_TOOL_NAMES.has(tool.name) || tool.name.startsWith("browser_");
@@ -31,7 +32,11 @@ export function offlineMcpToolPrefix(serverName: string): string {
 }
 
 function isBlockedOfflineTool(name: string, mcpPrefixes: readonly string[]): boolean {
-  return OFFLINE_NETWORK_TOOL_NAMES.has(name) || name.startsWith("browser_") || mcpPrefixes.some((prefix) => name.startsWith(prefix));
+  return (
+    OFFLINE_NETWORK_TOOL_NAMES.has(name) ||
+    name.startsWith("browser_") ||
+    mcpPrefixes.some((prefix) => name.startsWith(prefix))
+  );
 }
 
 export function createOfflineNetworkToolsMiddleware(

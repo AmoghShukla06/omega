@@ -23,8 +23,9 @@ describe("child status", () => {
 
   it("renders states as operator-facing labels while retaining machine-readable formatting", () => {
     expect(childStatusLabel("failed_early")).toBe("failed before starting");
-    expect(formatChildStatus({ state: "waiting_for_input", reasonCode: "approval_required" }))
-      .toBe("waiting for input [approval_required]");
+    expect(formatChildStatus({ state: "waiting_for_input", reasonCode: "approval_required" })).toBe(
+      "waiting for input [approval_required]",
+    );
     expect(childLifecycleState("retrying")).toBe("retrying");
   });
 });

@@ -1,6 +1,10 @@
 import type { ModelProvider, ModelResponse, ModelStreamEvent, ToolResult } from "@omega/core";
 import { priceChatTurn } from "./turn-cost.js";
-import type { ChatBackgroundLiveEvent, ChatBackgroundLiveState, ChatBackgroundTask } from "./background-tasks.js";
+import type {
+  ChatBackgroundLiveEvent,
+  ChatBackgroundLiveState,
+  ChatBackgroundTask,
+} from "./background-tasks.js";
 
 export const BACKGROUND_LIVE_FOLLOW_PROTOCOL = "omega-chat-background-follow/v1";
 const MAX_LIVE_EVENTS = 256;
@@ -25,7 +29,7 @@ function clip(text: string): string {
 function contentText(content: ModelStreamEvent["content"]): string {
   if (content === undefined) return "";
   if (typeof content === "string") return content;
-  return content.map((part) => part.type === "text" ? part.text : "").join("");
+  return content.map((part) => (part.type === "text" ? part.text : "")).join("");
 }
 
 export function appendBackgroundLiveEvent(
@@ -36,10 +40,14 @@ export function appendBackgroundLiveEvent(
 ): void {
   if (task.live === undefined || text.length === 0) return;
   task.live.events.push({ sequence: task.live.nextSequence++, at: now, kind, text: clip(text) });
-  if (task.live.events.length > MAX_LIVE_EVENTS) task.live.events.splice(0, task.live.events.length - MAX_LIVE_EVENTS);
+  if (task.live.events.length > MAX_LIVE_EVENTS)
+    task.live.events.splice(0, task.live.events.length - MAX_LIVE_EVENTS);
 }
 
-export function recordBackgroundModelEvent(task: ChatBackgroundTask, event: ModelStreamEvent): void {
+export function recordBackgroundModelEvent(
+  task: ChatBackgroundTask,
+  event: ModelStreamEvent,
+): void {
   switch (event.kind) {
     case "model.stream.started":
       appendBackgroundLiveEvent(task, "status", "model started");
@@ -58,7 +66,11 @@ export function recordBackgroundModelEvent(task: ChatBackgroundTask, event: Mode
       const call = event.toolCall;
       if (call !== undefined) {
         let args = "";
-        try { args = JSON.stringify(call.arguments); } catch { args = "{}"; }
+        try {
+          args = JSON.stringify(call.arguments);
+        } catch {
+          args = "{}";
+        }
         appendBackgroundLiveEvent(task, "tool_call", `${call.name}(${args})`);
       }
       return;
@@ -67,7 +79,11 @@ export function recordBackgroundModelEvent(task: ChatBackgroundTask, event: Mode
       appendBackgroundLiveEvent(task, "status", "model completed");
       return;
     case "model.stream.failed":
-      appendBackgroundLiveEvent(task, "status", `model failed${event.error === undefined ? "" : `: ${event.error}`}`);
+      appendBackgroundLiveEvent(
+        task,
+        "status",
+        `model failed${event.error === undefined ? "" : `: ${event.error}`}`,
+      );
       return;
     case "model.stream.truncated":
       appendBackgroundLiveEvent(task, "status", "model output truncated");
@@ -100,12 +116,16 @@ export function recordBackgroundUsage(
 }
 
 export function formatBackgroundLiveNotFound(id: string, json: boolean): string {
-  if (json) return `${JSON.stringify({ follow: { protocol: BACKGROUND_LIVE_FOLLOW_PROTOCOL, type: "error", id, reason: "not_found" } })}\n`;
+  if (json)
+    return `${JSON.stringify({ follow: { protocol: BACKGROUND_LIVE_FOLLOW_PROTOCOL, type: "error", id, reason: "not_found" } })}\n`;
   return `\n  No background task or artifact found for ${id}.\n`;
 }
 
 export function formatBackgroundLiveHeader(task: ChatBackgroundTask, json: boolean): string {
-  const branch = task.worktree === undefined ? undefined : { branch: task.worktree.branch, path: task.worktree.path };
+  const branch =
+    task.worktree === undefined
+      ? undefined
+      : { branch: task.worktree.branch, path: task.worktree.path };
   const value = {
     protocol: BACKGROUND_LIVE_FOLLOW_PROTOCOL,
     type: "start",
@@ -116,16 +136,24 @@ export function formatBackgroundLiveHeader(task: ChatBackgroundTask, json: boole
     ...(branch === undefined ? {} : { branch }),
   };
   if (json) return `${JSON.stringify({ follow: value })}\n`;
-  return [
-    "",
-    `  Following ${task.id} · ${task.target}`,
-    `    task      : ${task.task}`,
-    ...(branch === undefined ? [] : [`    branch    : ${branch.branch}`, `    worktree  : ${branch.path}`]),
-    "    live transcript:",
-  ].join("\n") + "\n";
+  return (
+    [
+      "",
+      `  Following ${task.id} · ${task.target}`,
+      `    task      : ${task.task}`,
+      ...(branch === undefined
+        ? []
+        : [`    branch    : ${branch.branch}`, `    worktree  : ${branch.path}`]),
+      "    live transcript:",
+    ].join("\n") + "\n"
+  );
 }
 
-export function formatBackgroundLiveEvent(taskId: string, event: ChatBackgroundLiveEvent, json: boolean): string {
+export function formatBackgroundLiveEvent(
+  taskId: string,
+  event: ChatBackgroundLiveEvent,
+  json: boolean,
+): string {
   if (json) {
     return `${JSON.stringify({ follow: { protocol: BACKGROUND_LIVE_FOLLOW_PROTOCOL, type: "event", id: taskId, event } })}\n`;
   }
@@ -136,17 +164,25 @@ export function formatBackgroundLiveEvent(taskId: string, event: ChatBackgroundL
 function elapsed(startedAt: string, completedAt?: string, now = Date.now()): string {
   const started = Date.parse(startedAt);
   const end = completedAt === undefined ? now : Date.parse(completedAt);
-  const seconds = Math.max(0, Math.floor((Number.isFinite(started) && Number.isFinite(end) ? end - started : 0) / 1000));
+  const seconds = Math.max(
+    0,
+    Math.floor((Number.isFinite(started) && Number.isFinite(end) ? end - started : 0) / 1000),
+  );
   return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`;
 }
 
-export function formatBackgroundLiveSummary(task: ChatBackgroundTask, json: boolean, now = Date.now()): string {
+export function formatBackgroundLiveSummary(
+  task: ChatBackgroundTask,
+  json: boolean,
+  now = Date.now(),
+): string {
   const live = task.live;
   const inputTokens = live?.inputTokens ?? 0;
   const outputTokens = live?.outputTokens ?? 0;
-  const cost = live?.costPriced === true
-    ? `$${(live.costUsd ?? 0).toFixed(4)}`
-    : `unpriced${live?.unpricedReason === undefined ? "" : ` (${live.unpricedReason})`}`;
+  const cost =
+    live?.costPriced === true
+      ? `$${(live.costUsd ?? 0).toFixed(4)}`
+      : `unpriced${live?.unpricedReason === undefined ? "" : ` (${live.unpricedReason})`}`;
   const value = {
     protocol: BACKGROUND_LIVE_FOLLOW_PROTOCOL,
     type: "end",

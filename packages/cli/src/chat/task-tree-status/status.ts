@@ -197,6 +197,7 @@ function reasonForEvidenceStatus(status: ChatBackgroundTaskStatus): string {
     case "done":
       return "evidence_done";
     case "running":
+    case "waiting":
       return "already_running";
     case "failed":
       return "already_failed";

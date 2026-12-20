@@ -54,36 +54,43 @@ export function buildChatActionReceipt(input: {
 export function parseChatActionReceipt(value: unknown): ChatActionReceipt | undefined {
   if (!isRecord(value) || value.protocol !== CHAT_ACTION_RECEIPT_PROTOCOL) return undefined;
   if (
-    typeof value.callId !== "string" || value.callId.length === 0
-    || typeof value.tool !== "string" || value.tool.length === 0
-    || typeof value.recordedAt !== "string"
-    || typeof value.effectiveInstructionsSha256 !== "string"
-    || !/^[0-9a-f]{64}$/u.test(value.effectiveInstructionsSha256)
-    || !isRecord(value.permission)
-    || typeof value.permission.mode !== "string"
-    || typeof value.permission.rule !== "string"
-    || typeof value.permission.allowed !== "boolean"
-  ) return undefined;
+    typeof value.callId !== "string" ||
+    value.callId.length === 0 ||
+    typeof value.tool !== "string" ||
+    value.tool.length === 0 ||
+    typeof value.recordedAt !== "string" ||
+    typeof value.effectiveInstructionsSha256 !== "string" ||
+    !/^[0-9a-f]{64}$/u.test(value.effectiveInstructionsSha256) ||
+    !isRecord(value.permission) ||
+    typeof value.permission.mode !== "string" ||
+    typeof value.permission.rule !== "string" ||
+    typeof value.permission.allowed !== "boolean"
+  )
+    return undefined;
   const skill = value.skill;
-  if (skill !== undefined && (
-    !isRecord(skill)
-    || typeof skill.name !== "string"
-    || (skill.version !== undefined && typeof skill.version !== "string")
-    || (skill.signature !== undefined && typeof skill.signature !== "string")
-  )) return undefined;
+  if (
+    skill !== undefined &&
+    (!isRecord(skill) ||
+      typeof skill.name !== "string" ||
+      (skill.version !== undefined && typeof skill.version !== "string") ||
+      (skill.signature !== undefined && typeof skill.signature !== "string"))
+  )
+    return undefined;
   return {
     protocol: CHAT_ACTION_RECEIPT_PROTOCOL,
     callId: value.callId,
     tool: value.tool,
     recordedAt: value.recordedAt,
     effectiveInstructionsSha256: value.effectiveInstructionsSha256,
-    ...(isRecord(skill) ? {
-      skill: {
-        name: skill.name as string,
-        ...(typeof skill.version === "string" ? { version: skill.version } : {}),
-        ...(typeof skill.signature === "string" ? { signature: skill.signature } : {}),
-      },
-    } : {}),
+    ...(isRecord(skill)
+      ? {
+          skill: {
+            name: skill.name as string,
+            ...(typeof skill.version === "string" ? { version: skill.version } : {}),
+            ...(typeof skill.signature === "string" ? { signature: skill.signature } : {}),
+          },
+        }
+      : {}),
     permission: {
       mode: value.permission.mode,
       rule: value.permission.rule,
@@ -94,9 +101,10 @@ export function parseChatActionReceipt(value: unknown): ChatActionReceipt | unde
 
 export function formatChatActionReceipt(receipt: ChatActionReceipt, verbose = false): string {
   if (verbose) return JSON.stringify(receipt);
-  const skill = receipt.skill === undefined
-    ? "none"
-    : `${receipt.skill.name}${receipt.skill.version !== undefined ? `@${receipt.skill.version}` : receipt.skill.signature !== undefined ? `#${receipt.skill.signature.slice(0, 12)}` : ""}`;
+  const skill =
+    receipt.skill === undefined
+      ? "none"
+      : `${receipt.skill.name}${receipt.skill.version !== undefined ? `@${receipt.skill.version}` : receipt.skill.signature !== undefined ? `#${receipt.skill.signature.slice(0, 12)}` : ""}`;
   return `receipt · instructions ${receipt.effectiveInstructionsSha256.slice(0, 12)} · skill ${skill} · permission ${receipt.permission.mode}/${receipt.permission.rule} · ${receipt.permission.allowed ? "allowed" : "blocked"}`;
 }
 

@@ -8,7 +8,7 @@ import {
   formatMcpServerLog,
   mcpServerLogPath,
   readMcpServerLog,
-  recordMcpServerFailure
+  recordMcpServerFailure,
 } from "./mcp-log-store.js";
 
 describe("MCP server log store", () => {
@@ -16,7 +16,9 @@ describe("MCP server log store", () => {
     const home = mkdtempSync(path.join(os.tmpdir(), "omega-mcp-logs-"));
     const env = { OMEGA_HOME: home, MCP_LOG_TOKEN: "super-secret-token-value" };
     try {
-      appendMcpServerLog("docs/search", "token=super-secret-token-value\n", env, [env.MCP_LOG_TOKEN]);
+      appendMcpServerLog("docs/search", "token=super-secret-token-value\n", env, [
+        env.MCP_LOG_TOKEN,
+      ]);
       appendMcpServerLog("docs/search", "x".repeat(MCP_SERVER_LOG_MAX_BYTES + 100), env);
 
       const log = readMcpServerLog("docs/search", env);

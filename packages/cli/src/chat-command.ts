@@ -1893,7 +1893,7 @@ async function runChatCommand(
     onLaneUsage: (usage) => sessionSpend.add(usage),
     onTaskSettled: (event) => {
       queueBackgroundSettlementPrompt(backgroundTaskSettlementPrompt(event.task, event.status));
-      if (event.status === "cancelled") return;
+      if (event.status === "cancelled" || event.status === "waiting") return;
       const remoteLaneEvent = remoteLaneEventForSettlement({
         laneId: event.task.id,
         task: event.task.task,

@@ -48,6 +48,7 @@ function statePriority(state: ContinuationNodeTaskState): number {
     case "done":
       return 5;
     case "running":
+    case "waiting":
       return 4;
     case "failed":
       return 3;

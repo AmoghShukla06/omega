@@ -85,7 +85,9 @@ function parseId(value: unknown): string | undefined {
 
 function invalidStatus(value: unknown): string | undefined {
   if (value === undefined) return undefined;
-  return typeof value === "string" && DURABLE_RUN_STATUS_SET.has(value) ? undefined : "invalid_status";
+  return typeof value === "string" && DURABLE_RUN_STATUS_SET.has(value)
+    ? undefined
+    : "invalid_status";
 }
 
 function runStorePath(options: CreateDurableRunInspectionToolOptions): string {
@@ -123,7 +125,10 @@ export function createDurableRunInspectionTool(
       idempotent: true,
       openWorld: false,
       risk: "low",
-      approval: { mode: "never", reason: "Read-only inspection of the workspace durable run store." },
+      approval: {
+        mode: "never",
+        reason: "Read-only inspection of the workspace durable run store.",
+      },
       provenance: { kind: "local", source: "@omega/cli/chat/durable-run-inspection-tool" },
     }),
     async execute(rawInput): Promise<JsonValue> {
@@ -141,45 +146,50 @@ export function createDurableRunInspectionTool(
       }
       const limit = parseLimit(rawInput.limit);
       try {
-        return await withDurableRunStore(runStorePath(options), async (store): Promise<JsonObject> => {
-          if (id !== undefined) {
-            const record = await store.get(id);
-            if (record === undefined) {
+        return await withDurableRunStore(
+          runStorePath(options),
+          async (store): Promise<JsonObject> => {
+            if (id !== undefined) {
+              const record = await store.get(id);
+              if (record === undefined) {
+                return {
+                  ok: false,
+                  protocol: CHAT_DURABLE_RUN_INSPECTION_PROTOCOL,
+                  readOnly: true,
+                  mode: "detail",
+                  id,
+                  reason: "not_found",
+                  nextActions: [
+                    "Call inspect_durable_runs without id to list recent durable runs.",
+                  ],
+                };
+              }
               return {
-                ok: false,
+                ok: true,
                 protocol: CHAT_DURABLE_RUN_INSPECTION_PROTOCOL,
                 readOnly: true,
                 mode: "detail",
-                id,
-                reason: "not_found",
-                nextActions: ["Call inspect_durable_runs without id to list recent durable runs."],
+                run: recordSnapshot(record),
               };
             }
+            const records = await store.list(status);
+            const runs = records.slice().reverse().slice(0, limit).map(recordSnapshot);
             return {
               ok: true,
               protocol: CHAT_DURABLE_RUN_INSPECTION_PROTOCOL,
               readOnly: true,
-              mode: "detail",
-              run: recordSnapshot(record),
+              mode: "list",
+              status: status ?? null,
+              limit,
+              count: runs.length,
+              runs,
+              nextActions: [
+                "Use id with inspect_durable_runs to inspect one run's result.",
+                "Use omega runs resume or omega runs cancel for operator state changes.",
+              ],
             };
-          }
-          const records = await store.list(status);
-          const runs = records.slice().reverse().slice(0, limit).map(recordSnapshot);
-          return {
-            ok: true,
-            protocol: CHAT_DURABLE_RUN_INSPECTION_PROTOCOL,
-            readOnly: true,
-            mode: "list",
-            status: status ?? null,
-            limit,
-            count: runs.length,
-            runs,
-            nextActions: [
-              "Use id with inspect_durable_runs to inspect one run's result.",
-              "Use omega runs resume or omega runs cancel for operator state changes.",
-            ],
-          };
-        });
+          },
+        );
       } catch {
         return {
           ok: false,

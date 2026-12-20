@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { InMemoryAgentMailboxStore } from "@omega/core";
-import { createChatMailbox, createChatMailboxTool, formatChatMailboxMessage } from "./chat-mailbox.js";
+import {
+  createChatMailbox,
+  createChatMailboxTool,
+  formatChatMailboxMessage,
+} from "./chat-mailbox.js";
 
 function pair() {
   const store = new InMemoryAgentMailboxStore();
@@ -26,7 +30,7 @@ describe("chat mailbox", () => {
 
     expect(sent.to).toBe("chat-b");
     expect(received).toEqual([
-      "Incoming message from chat-a (reply with /send chat-a <text>):\nPlease review the frontend change."
+      "Incoming message from chat-a (reply with /send chat-a <text>):\nPlease review the frontend change.",
     ]);
     await expect(b.poll(() => undefined)).resolves.toBeUndefined();
   });

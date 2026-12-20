@@ -12,7 +12,7 @@ export interface ManualSkillCommandContext {
 /** `/skill <name> [arguments]` reads the same admitted load_skill surface the model sees, then queues one turn. */
 export function createManualSkillSlashCommand<Ctx extends ManualSkillCommandContext>(
   input: { readonly json: boolean; readonly tools: readonly ToolDefinition[] },
-  io: ChatCommandIo
+  io: ChatCommandIo,
 ): ChatSlashCommand<Ctx> {
   return {
     name: "/skill",
@@ -31,32 +31,48 @@ export function createManualSkillSlashCommand<Ctx extends ManualSkillCommandCont
       }
       const tool = input.tools.find((candidate) => candidate.name === "load_skill");
       if (tool === undefined) {
-        writeOut(io, "Skill loading is unavailable in this session; /skills shows the available surfaces.\n");
+        writeOut(
+          io,
+          "Skill loading is unavailable in this session; /skills shows the available surfaces.\n",
+        );
         return;
       }
       try {
-        const loaded = await tool.execute({ name: requested }, {} as never) as { readonly text?: unknown; readonly kind?: unknown };
+        const loaded = (await tool.execute({ name: requested }, {} as never)) as {
+          readonly text?: unknown;
+          readonly kind?: unknown;
+        };
         const text = typeof loaded.text === "string" ? loaded.text : "";
         if (text.length === 0) {
           writeOut(io, `Skill "${requested}" did not provide instructions, so nothing was sent.\n`);
           return;
         }
         if (json) {
-          writeOut(io, `${JSON.stringify({
-            protocol: MANUAL_SKILL_PROTOCOL,
-            name: requested,
-            kind: loaded.kind ?? "unknown",
-            execution: { status: "loaded", modelTurn: false, nonJsonInvocationQueuesModelTurn: true },
-            next: args.length > 0 ? `/skill ${requested} ${args}` : `/skill ${requested}`
-          })}\n`);
+          writeOut(
+            io,
+            `${JSON.stringify({
+              protocol: MANUAL_SKILL_PROTOCOL,
+              name: requested,
+              kind: loaded.kind ?? "unknown",
+              execution: {
+                status: "loaded",
+                modelTurn: false,
+                nonJsonInvocationQueuesModelTurn: true,
+              },
+              next: args.length > 0 ? `/skill ${requested} ${args}` : `/skill ${requested}`,
+            })}\n`,
+          );
           return;
         }
-        writeOut(io, `✓ loaded skill "${requested}"${args.length > 0 ? " with arguments" : ""}; sending it to the model.\n`);
+        writeOut(
+          io,
+          `✓ loaded skill "${requested}"${args.length > 0 ? " with arguments" : ""}; sending it to the model.\n`,
+        );
         context.pendingTurnInput = args.length > 0 ? `${text}\n\n${args}` : text;
       } catch (error) {
         const reason = error instanceof Error ? error.message : "the skill could not be loaded";
         writeOut(io, `Could not load skill "${requested}": ${reason}\n`);
       }
-    }
+    },
   };
 }

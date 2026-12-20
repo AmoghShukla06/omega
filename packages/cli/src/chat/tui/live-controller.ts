@@ -7757,7 +7757,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // W2-15 — route the settled lane through the notification policy; done work parked in a
             // worktree ALSO raises merge-pending (its result hasn't landed — /merge-task reviews it).
             notifyRouter({ kind: "lane-settled", laneId: event.task.id, status: event.status, task: event.task.task });
-            const remoteLaneEvent = event.status === "cancelled" ? undefined : remoteLaneEventForSettlement({
+            const remoteLaneEvent = event.status === "cancelled" || event.status === "waiting" ? undefined : remoteLaneEventForSettlement({
               laneId: event.task.id,
               task: event.task.task,
               status: event.status,

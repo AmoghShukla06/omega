@@ -29,7 +29,11 @@ function statusGlyph(member: SocietyWatchMember): string {
 }
 
 function statusColor(theme: WithTheme["theme"], member: SocietyWatchMember): string {
-  return member.status === "ok" ? theme.success : member.status === "failed" ? theme.danger : theme.accent;
+  return member.status === "ok"
+    ? theme.success
+    : member.status === "failed"
+      ? theme.danger
+      : theme.accent;
 }
 
 function memberElapsedMs(member: SocietyWatchMember, now: number): number | undefined {
@@ -67,7 +71,8 @@ export function SocietyRoomOverlay({
   const [now, setNow] = useState(() => Date.now());
   const active = working > 0;
   useEffect(
-    () => subscribeMotion({ level: motion, baseMs: 1000, active, onTick: () => setNow(Date.now()) }),
+    () =>
+      subscribeMotion({ level: motion, baseMs: 1000, active, onTick: () => setNow(Date.now()) }),
     [motion, active],
   );
 
@@ -95,9 +100,18 @@ export function SocietyRoomOverlay({
       return;
     }
     if (key.ctrl || key.meta) return;
-    if (ch === "j" || key.downArrow) { selectRelative(1); return; }
-    if (ch === "k" || key.upArrow) { selectRelative(-1); return; }
-    if (key.return || key.rightArrow) { addressSelected(); return; }
+    if (ch === "j" || key.downArrow) {
+      selectRelative(1);
+      return;
+    }
+    if (ch === "k" || key.upArrow) {
+      selectRelative(-1);
+      return;
+    }
+    if (key.return || key.rightArrow) {
+      addressSelected();
+      return;
+    }
     if (ch === "r") {
       onAddress(undefined);
       onClose();
@@ -105,39 +119,74 @@ export function SocietyRoomOverlay({
   });
 
   return (
-    <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
+    <Box
+      borderStyle="round"
+      borderColor={theme.glow}
+      backgroundColor={theme.panel}
+      flexDirection="column"
+      paddingX={1}
+    >
       <Box>
-        <Text color={theme.highlight} bold>{"◈ agent room"}</Text>
-        <Text color={theme.muted}>{`   ${members.length} member${members.length === 1 ? "" : "s"} · `}</Text>
-        <Text color={working > 0 ? theme.accent : theme.success}>{working > 0 ? `${working} working` : "settled"}</Text>
+        <Text color={theme.highlight} bold>
+          {"◈ agent room"}
+        </Text>
+        <Text
+          color={theme.muted}
+        >{`   ${members.length} member${members.length === 1 ? "" : "s"} · `}</Text>
+        <Text color={working > 0 ? theme.accent : theme.success}>
+          {working > 0 ? `${working} working` : "settled"}
+        </Text>
       </Box>
       <Box flexDirection="column" marginTop={1}>
-        <Text color={theme.dim}>{`session spend ${spendLabel(sessionCostUsd)} · tokens ${(inputTokens ?? 0) + (outputTokens ?? 0)}`}</Text>
-        <Text color={pendingApprovals > 0 ? theme.warn : theme.dim}>{`approvals ${pendingApprovals}`}</Text>
-        <Text color={theme.dim}>{addressee === undefined ? "addressing the whole society" : `talking to ${addressee}`}</Text>
+        <Text
+          color={theme.dim}
+        >{`session spend ${spendLabel(sessionCostUsd)} · tokens ${(inputTokens ?? 0) + (outputTokens ?? 0)}`}</Text>
+        <Text
+          color={pendingApprovals > 0 ? theme.warn : theme.dim}
+        >{`approvals ${pendingApprovals}`}</Text>
+        <Text color={theme.dim}>
+          {addressee === undefined ? "addressing the whole society" : `talking to ${addressee}`}
+        </Text>
       </Box>
       <Box flexDirection="column" marginTop={1}>
         {members.length === 0 ? (
-          <Text color={theme.muted}>{"No live room members yet. Start a society turn with /society-mode on."}</Text>
-        ) : members.map((member, index) => {
-          const elapsed = memberElapsedMs(member, now);
-          return (
-            <Box key={member.id}>
-              <Text color={index === selected ? theme.accentBright : theme.dim}>{index === selected ? "▸ " : "  "}</Text>
-              <Text color={statusColor(theme, member)}>{`${statusGlyph(member)} `}</Text>
-              <Text color={index === selected ? theme.accentBright : theme.text} bold={index === selected}>{member.label}</Text>
-              <Text color={theme.dim}>{` · ${member.status}`}</Text>
-              {elapsed !== undefined ? <Text color={theme.dim}>{` · ${Math.round(elapsed / 1000)}s`}</Text> : null}
-              <Text color={theme.muted} wrap="truncate-end">{`  ${memberDetail(member)}`}</Text>
-              {member.toolCount > 0 ? <Text color={theme.dim}>{`  · ${member.toolCount} tools`}</Text> : null}
-            </Box>
-          );
-        })}
+          <Text color={theme.muted}>
+            {"No live room members yet. Start a society turn with /society-mode on."}
+          </Text>
+        ) : (
+          members.map((member, index) => {
+            const elapsed = memberElapsedMs(member, now);
+            return (
+              <Box key={member.id}>
+                <Text color={index === selected ? theme.accentBright : theme.dim}>
+                  {index === selected ? "▸ " : "  "}
+                </Text>
+                <Text color={statusColor(theme, member)}>{`${statusGlyph(member)} `}</Text>
+                <Text
+                  color={index === selected ? theme.accentBright : theme.text}
+                  bold={index === selected}
+                >
+                  {member.label}
+                </Text>
+                <Text color={theme.dim}>{` · ${member.status}`}</Text>
+                {elapsed !== undefined ? (
+                  <Text color={theme.dim}>{` · ${Math.round(elapsed / 1000)}s`}</Text>
+                ) : null}
+                <Text color={theme.muted} wrap="truncate-end">{`  ${memberDetail(member)}`}</Text>
+                {member.toolCount > 0 ? (
+                  <Text color={theme.dim}>{`  · ${member.toolCount} tools`}</Text>
+                ) : null}
+              </Box>
+            );
+          })
+        )}
       </Box>
       <Box marginTop={1}>
         <Text color={theme.dim}>{"↑/↓ select · enter talk to member · r everyone · q close"}</Text>
       </Box>
-      {startedAt === undefined ? null : <Text color={theme.dim}>{`room started ${new Date(startedAt).toISOString()}`}</Text>}
+      {startedAt === undefined ? null : (
+        <Text color={theme.dim}>{`room started ${new Date(startedAt).toISOString()}`}</Text>
+      )}
     </Box>
   );
 }

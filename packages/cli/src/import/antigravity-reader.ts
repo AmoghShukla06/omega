@@ -43,12 +43,22 @@ function readJsonMcp(fs: ScanFs, filePath: string): ImportedMcpServer[] {
   }
 }
 
-function addInstruction(out: ImportedInstruction[], fs: ScanFs, absPath: string, sourcePath: string): void {
+function addInstruction(
+  out: ImportedInstruction[],
+  fs: ScanFs,
+  absPath: string,
+  sourcePath: string,
+): void {
   const instruction = readInstructionFile(fs, absPath, sourcePath);
   if (instruction !== undefined) out.push(instruction);
 }
 
-function addMarkdownFiles(out: ImportedInstruction[], fs: ScanFs, dir: string, prefix: string): void {
+function addMarkdownFiles(
+  out: ImportedInstruction[],
+  fs: ScanFs,
+  dir: string,
+  prefix: string,
+): void {
   if (!fs.isDirectory(dir)) return;
   for (const name of [...fs.readDir(dir)].sort()) {
     if (!name.toLowerCase().endsWith(".md")) continue;
@@ -64,25 +74,37 @@ function addSkillFiles(out: ImportedInstruction[], fs: ScanFs, dir: string, pref
     else if (fs.isDirectory(path.join(dir, name))) {
       for (const version of [...fs.readDir(path.join(dir, name))].sort()) {
         const versioned = path.join(dir, name, version, "SKILL.md");
-        if (fs.isFile(versioned)) addInstruction(out, fs, versioned, path.join(prefix, name, version, "SKILL.md"));
+        if (fs.isFile(versioned))
+          addInstruction(out, fs, versioned, path.join(prefix, name, version, "SKILL.md"));
       }
     }
   }
 }
 
-function readAntigravityInstructions(fs: ScanFs, home: string, workspace?: string): ImportedInstruction[] {
+function readAntigravityInstructions(
+  fs: ScanFs,
+  home: string,
+  workspace?: string,
+): ImportedInstruction[] {
   const out: ImportedInstruction[] = [];
   const scopes: Array<{ root: string; prefix: string }> = [
     { root: path.join(home, ".gemini"), prefix: ".gemini" },
-    { root: path.join(home, ".gemini", "config"), prefix: path.join(".gemini", "config") }
+    { root: path.join(home, ".gemini", "config"), prefix: path.join(".gemini", "config") },
   ];
-  if (workspace !== undefined) scopes.push({ root: path.join(workspace, ".agents"), prefix: ".agents" });
+  if (workspace !== undefined)
+    scopes.push({ root: path.join(workspace, ".agents"), prefix: ".agents" });
 
   for (const { root, prefix } of scopes) {
-    for (const name of ["AGENTS.md", "GEMINI.md"]) addInstruction(out, fs, path.join(root, name), path.join(prefix, name));
+    for (const name of ["AGENTS.md", "GEMINI.md"])
+      addInstruction(out, fs, path.join(root, name), path.join(prefix, name));
     addMarkdownFiles(out, fs, path.join(root, "rules"), path.join(prefix, "rules"));
     addMarkdownFiles(out, fs, path.join(root, "workflows"), path.join(prefix, "workflows"));
-    addMarkdownFiles(out, fs, path.join(root, "global_workflows"), path.join(prefix, "global_workflows"));
+    addMarkdownFiles(
+      out,
+      fs,
+      path.join(root, "global_workflows"),
+      path.join(prefix, "global_workflows"),
+    );
     addSkillFiles(out, fs, path.join(root, "skills"), path.join(prefix, "skills"));
   }
   return out;
@@ -93,7 +115,8 @@ function readAntigravityMcp(fs: ScanFs, home: string, workspace?: string): Impor
   if (workspace !== undefined) paths.push(path.join(workspace, ".agents", "mcp_config.json"));
   const byName = new Map<string, ImportedMcpServer>();
   for (const filePath of paths) {
-    for (const server of readJsonMcp(fs, filePath)) if (!byName.has(server.name)) byName.set(server.name, server);
+    for (const server of readJsonMcp(fs, filePath))
+      if (!byName.has(server.name)) byName.set(server.name, server);
   }
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -106,8 +129,11 @@ export function readAntigravityImportables(options: AntigravityReadOptions): Age
   const workspace = options.workspace;
   const mcpServers = readAntigravityMcp(fs, home, workspace);
   const instructions = readAntigravityInstructions(fs, home, workspace);
-  const installed = fs.isDirectory(path.join(home, ".gemini", "antigravity")) ||
-    fs.isNonEmptyFile(path.join(configDir, "mcp_config.json")) || mcpServers.length > 0 || instructions.length > 0;
+  const installed =
+    fs.isDirectory(path.join(home, ".gemini", "antigravity")) ||
+    fs.isNonEmptyFile(path.join(configDir, "mcp_config.json")) ||
+    mcpServers.length > 0 ||
+    instructions.length > 0;
   return {
     id: "antigravity",
     displayName: "Antigravity",
@@ -117,6 +143,6 @@ export function readAntigravityImportables(options: AntigravityReadOptions): Age
     mcpServers,
     instructions,
     subagents: 0,
-    warnings: []
+    warnings: [],
   };
 }

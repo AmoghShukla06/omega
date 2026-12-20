@@ -17,7 +17,9 @@ describe("chat action receipts", () => {
       recordedAt: "2026-12-21T00:00:00.000Z",
     });
 
-    expect(receipt.effectiveInstructionsSha256).toBe(effectiveInstructionsSha256("Follow the repository instructions."));
+    expect(receipt.effectiveInstructionsSha256).toBe(
+      effectiveInstructionsSha256("Follow the repository instructions."),
+    );
     expect(formatChatActionReceipt(receipt)).toContain("skill release@2.4.0");
     expect(formatChatActionReceipt(receipt, true)).toContain('"effectiveInstructionsSha256"');
     expect(parseChatActionReceipt(receipt)).toEqual(receipt);
@@ -31,7 +33,11 @@ describe("chat action receipts", () => {
       permission: { mode: "plan", rule: "plan mode", allowed: false },
     });
 
-    expect(parseChatActionReceipt({ ...receipt, effectiveInstructionsSha256: "not-a-digest" })).toBeUndefined();
-    expect(parseChatActionReceipt({ ...receipt, permission: { ...receipt.permission, allowed: "yes" } })).toBeUndefined();
+    expect(
+      parseChatActionReceipt({ ...receipt, effectiveInstructionsSha256: "not-a-digest" }),
+    ).toBeUndefined();
+    expect(
+      parseChatActionReceipt({ ...receipt, permission: { ...receipt.permission, allowed: "yes" } }),
+    ).toBeUndefined();
   });
 });
