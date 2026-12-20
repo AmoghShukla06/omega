@@ -53,8 +53,11 @@ const LOCAL_PATH_RE = new RegExp(
   "gu",
 );
 const HTTP_URL_RE = /https?:\/\/[^\s)'"]+/giu;
-// Stop scanning a long run of local-part characters from every position when there is no "@".
+// An address starts where a run of local-part characters starts (EMAIL_RE) or exactly where the previous address ended
+// (EMAIL_AT_RE): "a@b.com%2Cc@d.org" holds two. No other start can match, and trying each one would rescan a long run
+// with no "@" from every position.
 const EMAIL_RE = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/gu;
+const EMAIL_AT_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/uy;
 const AUTH_HDR_RE = /\b(?:Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}\b/giu;
 const SECRET_TOK_RE =
   /\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|xox[bpas]-[A-Za-z0-9-]{8,}|phc_[A-Za-z0-9]{8,}|AIza[0-9A-Za-z_-]{16,}|AKIA[0-9A-Z]{16})\b/gu;
@@ -62,6 +65,23 @@ const KV_SECRET_RE =
   /\b(api[_-]?key|secret|token|password|passwd|authorization)\s*[:=]\s*['"]?[^\s'",;]{4,}['"]?/giu;
 const LINE_COL_RE = /:\d+:\d+/gu;
 const SAFE_ERR_NAME_RE = /^[A-Za-z0-9_.-]{1,64}$/u;
+
+/** Every address `/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g` would replace, in linear time. */
+function redactEmails(text: string): string {
+  let out = "";
+  let last = 0;
+  for (;;) {
+    EMAIL_AT_RE.lastIndex = last;
+    let match = regExpExec(EMAIL_AT_RE, text);
+    if (match === null) {
+      EMAIL_RE.lastIndex = last;
+      match = regExpExec(EMAIL_RE, text);
+    }
+    if (match === null) return out + text.slice(last);
+    out += `${text.slice(last, match.index)}<email>`;
+    last = match.index + match[0].length;
+  }
+}
 
 function replaceLiteralAll(input: string, needle: string, replacement: string): string {
   if (needle.length === 0) return input;
@@ -129,7 +149,7 @@ export function scrubCrashText(text: string, options: CrashScrubOptions = {}): s
   });
 
   out = regExpReplace(out, HTTP_URL_RE, "<url>");
-  out = regExpReplace(out, EMAIL_RE, "<email>");
+  out = redactEmails(out);
   out = regExpReplace(out, AUTH_HDR_RE, "[REDACTED_AUTH]");
   out = regExpReplace(out, SECRET_TOK_RE, "[REDACTED_SECRET]");
   out = regExpReplace(out, KV_SECRET_RE, "$1=[REDACTED]");

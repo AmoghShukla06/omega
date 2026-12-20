@@ -191,7 +191,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/privacy", "what Omega stores on this machine and where; toggle opt-in diagnostics (/privacy diagnostics on)"],
   ["/profiles", "named tenants — separate credentials, budget, memory (one local user; not a security boundary); /profiles [new|use|budget|connection|export]"],
   ["/offload", "hand this session to the personal service to run without a terminal — /offload <task> | confirm | list | review [id]"],
-  ["/cloud", "run this session in your hosted E2B or Daytona sandbox — /cloud <task>"],
+  ["/cloud", "queue this session for an E2B or Daytona sandbox; runs only when a runner is armed — /cloud <task>"],
   ["/delete", "clear this session transcript — requires /delete confirm"],
   ["/resume", "load another session transcript into this chat — /resume <n|session-id> · omega chat --continue reopens the last"],
   ["/title", "set or show the session title — /title <title|clear>"],

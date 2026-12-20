@@ -528,7 +528,7 @@ function createOffloadSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
   return {
     name: "/offload",
     aliases: ["/cloud"],
-    summary: "run this session in your hosted E2B or Daytona sandbox — /cloud <task> | /offload <task>",
+    summary: "queue this session to run without a terminal (/cloud: in an E2B or Daytona sandbox); runs only when a runner is armed — /offload <task> | /cloud <task> | confirm | list | review [id]",
     acceptsArgs: true,
     source: "builtin",
     match: (line) => slashToken(line) === "/offload" || slashToken(line) === "/cloud",
