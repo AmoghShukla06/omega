@@ -8,6 +8,7 @@ import {
   pasteQualifiesForCollapse,
   placeholderSpanAfter,
   placeholderSpanBefore,
+  restorePastedMentionProtection,
   splitPastePlaceholders,
   type CollapsedPaste,
 } from "./paste-collapse.js";
@@ -117,6 +118,14 @@ describe("expandPastePlaceholders (submit-time)", () => {
     const out = expandPastePlaceholders(`explain ${p.placeholder} please`, [p]);
     expect(out.text).toBe(`explain ${p.payload} please`);
     expect(out.expanded).toBe(1);
+  });
+
+  it("protects @ mentions inside a collapsed paste until resolution is complete", () => {
+    const p = paste("first @src/private.ts\nsecond line\nthird line\nfourth line\nfifth line\nsixth line\nseventh line\neighth line");
+    const protectedText = expandPastePlaceholders(`ask ${p.placeholder}`, [p], { protectPastedMentions: true }).text;
+
+    expect(protectedText).not.toMatch(/(?:^|\s)@[^\s@]+/u);
+    expect(restorePastedMentionProtection(protectedText)).toBe(`ask ${p.payload}`);
   });
 
   it("swaps multiple distinct tokens independently", () => {
