@@ -124,7 +124,7 @@ import {
   nthLatestAssistantMessageText,
   resolveMemoryStorePath
 } from "./agent-runtime.js";
-import { countTurns, resolveSessionStorePath, persistTaskTreeReceipts, persistTranscript, persistSessionTitle } from "./session-controls.js";
+import { countTurns, listChatSessionsEverywhere, resolveSessionStorePath, persistTaskTreeReceipts, persistTranscript, persistSessionTitle } from "./session-controls.js";
 import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
 import type { ChatTerminalInputLayer } from "./terminal-input-layer.js";
 import { resolveNewChatResetTarget, type NewChatResetTarget } from "./new-chat-reset-target.js";
@@ -616,6 +616,13 @@ export function createChatSlashComposition(
     ...(input.userId !== undefined ? { userId: input.userId } : {}),
     get sessionId() { return liveSessionId(); },
     listSessions: () => input.sessionStore.list(),
+    listSessionsEverywhere: () => listChatSessionsEverywhere({
+      currentProjectId: input.projectId,
+      currentSessionId: liveSessionId(),
+      currentWorkspaceRoot: input.workspaceRoot,
+      ...(input.userId !== undefined ? { userId: input.userId } : {}),
+      env: io.env ?? process.env
+    }),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     ...(io.env !== undefined ? { env: io.env } : {})
   });

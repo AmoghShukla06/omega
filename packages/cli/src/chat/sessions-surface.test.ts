@@ -4,7 +4,7 @@ import {
   type AgentSpec
 } from "@omega/core";
 import { createSessionsSlashCommand } from "./sessions-surface.js";
-import { persistSessionTitle, resolveSessionRecord } from "./session-controls.js";
+import { formatSessionListEverywhere, persistSessionTitle, resolveSessionRecord } from "./session-controls.js";
 import { createDefaultChatOperatorState } from "./operator-state.js";
 import { createTerminalPreferenceSlashCommands } from "./terminal-preferences-surface.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
@@ -31,6 +31,36 @@ function capture(): { readonly stdout: { write(value: string): boolean }; readon
 }
 
 describe("sessions surface", () => {
+  it("formats saved sessions from multiple projects grouped by folder", () => {
+    const text = formatSessionListEverywhere([
+      {
+        id: "tuesday-chat",
+        turns: 2,
+        createdAt: "2026-12-19T10:00:00.000Z",
+        updatedAt: "2026-12-19T11:00:00.000Z",
+        current: false,
+        projectId: "api",
+        workspaceRoot: "/work/api"
+      },
+      {
+        id: "current-chat",
+        turns: 1,
+        createdAt: "2026-12-20T10:00:00.000Z",
+        updatedAt: "2026-12-20T10:05:00.000Z",
+        current: true,
+        projectId: "web",
+        workspaceRoot: "/work/web"
+      }
+    ], true);
+    const parsed = JSON.parse(text) as { protocol: string; count: number; sessions: Array<{ id: string; project: string; folder: string }> };
+    expect(parsed.protocol).toBe("omega-chat-sessions-everywhere/v0");
+    expect(parsed.count).toBe(2);
+    expect(parsed.sessions).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "tuesday-chat", project: "api", folder: "/work/api" }),
+      expect.objectContaining({ id: "current-chat", project: "web", folder: "/work/web" })
+    ]));
+  });
+
   it("renders a picker-style JSON receipt without a model turn", async () => {
     const store = new InMemoryDurableRunStore();
     await seedSession(store, "current-session", "project-a", 2);
