@@ -32,6 +32,7 @@ export type { ServeStorePolicy } from "./auth/store-policy.js";
 import { serveCrons, type ServeCrons } from "./crons.js";
 import { configureDispatch } from "./dispatch-credential.js";
 import { startFrontServer, type FrontServer } from "./front-server.js";
+import { createRuntimeMetrics } from "./runtime-metrics.js";
 import { SERVE_MOUNTS } from "./mounts/index.js";
 import { threadPruneMount } from "./thread-prune.js"; import { presetDeleteMount } from "./preset-delete.js"; import { createLocalDeploymentsMount } from "./local-deployments.js";
 import { createCustomMount } from "./mounts/custom.js";
@@ -365,6 +366,11 @@ async function startWithProjectAuth(
   const storeMove = new AbortController(); // aborted when the dev store closes: the project Store move stops with it
   let devStore: StudioDevStore | undefined;
   let studio: StudioServerHandle | undefined; let telemetry: ReturnType<typeof createAgentServerTelemetryMount> | undefined;
+  const runtimeMetrics = createRuntimeMetrics({
+    env: options.env ?? process.env,
+    worker: () => ({ ...worker.info(), inFlight: worker.inFlight }),
+    activity: () => readServeActivity(worker, studio ?? { trackedRunCount: 0, waitingRunCount: 0 }) ?? { running: worker.inFlight, queued: 0 }
+  });
   let custom: Awaited<ReturnType<typeof createCustomMount>> | undefined;
   const slack: ReturnType<typeof createSlackChannelMount>[] = [];
   const gmail: ReturnType<typeof createGmailChannelMount>[] = [];
@@ -432,6 +438,7 @@ async function startWithProjectAuth(
     const runtime = managed?.identity ?? (stamp === null ? undefined : await devStore.revisionLedger.ownership.activeRuntime(stamp.name, stamp.revision));
     const telemetryOptions = Object.hasOwn(options, "telemetry") && options.telemetry !== undefined ? options.telemetry : undefined; telemetry = createAgentServerTelemetryMount({ env: options.env ?? process.env, ...(telemetryOptions === undefined ? {} : telemetryOptions) }); studio = await startStudioServer({ telemetry: { skipLifecycle: true, env: options.env ?? process.env, ...(telemetryOptions === undefined ? {} : telemetryOptions) },
       dev: worker, devStore, host: "127.0.0.1", port: 0, token: studioToken, trustedRunBodyBytes: CHANNEL_RUN_BODY_BYTES, ...(projectMemory === undefined ? {} : { projectMemory }), startStopped: stopped === "1" || stopped === "true",
+      onModelCall: runtimeMetrics.observeModelCall,
       outputTruncationBytes: outputTruncation, privateAskPrincipal: true,
       ...(runtime === undefined ? {} : { runtime }), ...(revisionDigest === undefined ? {} : { revisionDigest }),
       ...(external?.masks === undefined ? {} : { sharedMasks: external.masks }),
@@ -497,6 +504,7 @@ async function startWithProjectAuth(
     const maxConcurrentRuns = resolveServeMaxConcurrentRuns(Object.hasOwn(options, "maxConcurrentRuns") ? options.maxConcurrentRuns : undefined, startEnv);
     const overloadRetryAfterSeconds = resolveServeOverloadRetryAfterSeconds(Object.hasOwn(options, "overloadRetryAfterSeconds") ? options.overloadRetryAfterSeconds : undefined, startEnv);
     front = await startFrontServer({
+      runtimeMetrics,
       host: listenHost,
       ...(Object.hasOwn(options, "publicOrigin") && options.publicOrigin !== undefined ? { publicOrigin: options.publicOrigin } : {}),
       port: (Object.hasOwn(options, "port") ? options.port : undefined) ?? DEFAULT_SERVE_PORT, tokenDigest, ...(Object.hasOwn(options, "platformCredentialDigest") && options.platformCredentialDigest !== undefined ? { platformCredentialDigest: options.platformCredentialDigest } : {}),
