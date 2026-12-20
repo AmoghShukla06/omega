@@ -189,7 +189,7 @@ export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOption
     mode: "local",
     root,
     inheritEnv: containerFullAccess,
-    secretEnv: options.secretEnv ?? resolveChatSecretEnvNames(options.env),
+    secretEnv: [...(options.secretEnv ?? resolveChatSecretEnvNames(options.env))],
     // `git status` refreshes the stat cache in .git/index, which the .git mutation check reports as a
     // write, so `!git status` failed in a fresh checkout. Git's own switch for readers that must not
     // write turns that refresh off; commits, checkouts and other real writes are still refused.
