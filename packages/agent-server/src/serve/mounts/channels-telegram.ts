@@ -1,6 +1,6 @@
 import { setPresetDecision } from "../preset-decision.js";
 import { createHash } from "node:crypto";
-import { registerKnownSecretValuesSource, type ContentPart } from "@omega/core";
+import { registerKnownSecretValuesSource, type ContentPart, type OmegaSpeechProvider } from "@omega/core";
 import { createTelegramAdapter, formatChunks, parseTelegramUpdate, telegramPlainText, verifyTelegramSecretToken, type MessageEvent, type OutboundFile } from "@omega/gateway";
 import { findOperation } from "@omega/studio-protocol";
 import { StudioClient } from "@omega/studio-protocol/client";
@@ -17,6 +17,7 @@ import { isReservedCredentialEnvName } from "./channel-credential-env.js";
 import { createChannelStopHold } from "./channel-stop-hold.js";
 import { markChannelRunBody } from "./channel-run-body.js";
 import { MEDIA_REFUSAL, MediaRefusal, buildMediaParts, guardedFetch, mediaLimits, readCapped, readJson, type ChannelMediaOptions, type MediaFields, type MediaRef } from "./channel-media.js";
+import { ChannelSpeechRefusal, transcribeAudioParts } from "../../channels/channel-speech.js";
 import { createTelegramApprovals } from "./channels-telegram-approvals.js";
 import { createChannelRedrive } from "./channel-redrive.js";
 import { channelCancelledText, channelRunControl, createChannelRunControl, type ChannelRunControlSource } from "./channel-run-control.js";
@@ -86,6 +87,8 @@ interface TelegramChannelOptions {
   readonly fetch?: typeof fetch;
   /** Lower the inbound media limits (10 MiB per item, 4 items per message, 30 s per download); a higher value is ignored. */
   readonly media?: ChannelMediaOptions;
+  /** Host-held speech-to-text for inbound audio parts; when absent, audio goes to the model unchanged. */
+  readonly channelSpeechProvider?: Pick<OmegaSpeechProvider, "transcribe">;
 }
 const fault = () => new Error("Telegram channel operation failed");
 // Match only the fixed replies written before the inbox recorded the reply kind, not arbitrary text after a label.
@@ -471,9 +474,11 @@ function telegramMount(config: TelegramChannelConfig, botId: string, botToken: s
     const current = inbox.get(item);
     let input: string | ContentPart[] = event.text;
     if (event.media !== undefined && current !== undefined && current.runId === undefined && current.runAttempted !== true) {
-      try { input = await buildMediaParts({ media: event.media, caption: event.caption ?? "" }, limits, download, closing.signal); }
-      catch (error) {
-        if (!(error instanceof MediaRefusal) || closing.signal.aborted) throw fault(); // Shutdown leaves the admission to be retried.
+      try {
+        input = await buildMediaParts({ media: event.media, caption: event.caption ?? "" }, limits, download, closing.signal);
+        input = await transcribeAudioParts(input, options.channelSpeechProvider, closing.signal);
+      } catch (error) {
+        if (!(error instanceof MediaRefusal || error instanceof ChannelSpeechRefusal) || closing.signal.aborted) throw fault(); // Shutdown leaves the admission to be retried.
         await deliver(item, MEDIA_REFUSAL, true); return false;
       }
     }
