@@ -846,7 +846,7 @@ describe("session archive state", () => {
   it("bulk archives and restores only sessions in the current project", async () => {
     const store = new InMemoryDurableRunStore();
     const active = await store.create({ agent: { id: "omega-chat", name: "Omega Chat", instructions: "t", model: "fixture" }, input: { input: "", sessionId: "active", workspaceId: "project-a" }, metadata: { chatSessionId: "active", projectId: "project-a", transcript: [] } });
-    await store.create({ agent: AGENT, input: { input: "", sessionId: "other", workspaceId: "project-b" }, metadata: { chatSessionId: "other", projectId: "project-b", transcript: [] } });
+    await store.create({ agent: { id: "omega-chat", name: "Omega Chat", instructions: "t", model: "fixture" }, input: { input: "", sessionId: "other", workspaceId: "project-b" }, metadata: { chatSessionId: "other", projectId: "project-b", transcript: [] } });
     const result = await setChatSessionArchiveState(store, await store.list(), "project-a", ["active", "other"], true);
     expect(result.updated).toEqual(["active"]);
     expect(result.missing).toEqual(["other"]);
