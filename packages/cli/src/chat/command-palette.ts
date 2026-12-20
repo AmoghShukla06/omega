@@ -2696,7 +2696,7 @@ const CHAT_COMMAND_USAGE_BY_NAME: Partial<Record<string, string>> = {
   "/resume-task": "/resume-task <id> [--json]",
   "/continue-task": "/continue-task <id> <message> [--json]",
   "/workflow-approve": "/workflow-approve <task-id> [--reject] [--reason <why>] [--approval <id>] [--json]",
-  "/cancel-task": "/cancel-task <id> [--json]",
+  "/cancel-task": "/cancel-task <id|all> [--json]",
   "/merge-task": "/merge-task <id> [--json]",
   "/scripts": "/scripts [on|list|inspect <runId|row number|last>|cancel <runId>] [--json]",
   "/delegate": "/delegate <researcher|coder> <task> [--json]",
