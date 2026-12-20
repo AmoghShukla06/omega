@@ -697,6 +697,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     }
     const backgroundDescriptor: ChatSubAgentDescriptor = {
       ...descriptor,
+      ...(descriptor.model === undefined ? {} : { model: descriptor.model }),
       scope: worktree === undefined ? "read-only" : descriptor.scope,
       instructions: worktree === undefined
         ? `${descriptor.instructions}\n\nFor background lanes without an isolated worktree, produce a reviewable artifact only. Do not modify files, do not run mutating commands, and do not assume changes can merge automatically.`
@@ -704,9 +705,15 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           ? `${descriptor.instructions}\n\nThis read-only background lane runs on a checkout of the work it depends on. Read and check that work; do not modify files and do not merge. Produce a reviewable artifact with what you checked, the evidence, risks, and next steps.`
           : `${descriptor.instructions}\n\nThis background lane runs inside an isolated git worktree. Work only in that worktree, do not touch the main checkout, do not push, and do not merge. Produce a reviewable artifact with changed files, verification, risks, and next steps.`
     };
-    const provider = extras?.admittedModel?.provider ?? getProvider();
+    const laneBaseSpec = extras?.admittedModel?.base ?? {
+      ...input.getAgentSpec(),
+      ...(descriptor.model === undefined ? {} : { model: descriptor.model })
+    };
+    const provider = extras?.admittedModel?.provider ?? (descriptor.model === undefined
+      ? getProvider()
+      : input.app.runtime.providers.get(descriptor.model));
     // SEC-3: a lane's agent is not offered the lane-control tools (tool-surface.ts CHAT_LANE_WITHHELD_TOOL_NAMES).
-    const sub = buildChatSubAgent(backgroundDescriptor, extras?.admittedModel?.base ?? input.getAgentSpec(), chatLaneTools(input.tools));
+    const sub = buildChatSubAgent(backgroundDescriptor, laneBaseSpec, chatLaneTools(input.tools));
     const launchProvenance = {
       sessionId: input.sessionId,
       projectId: input.projectId,
@@ -1127,24 +1134,36 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     }
     if (!backgroundToolCallAllowanceAvailable(capturedBudget.lane)) return { ok: false, deferred: true, reason: "tool_budget_exhausted" };
     let admittedModel: ChatBackgroundLaunchExtras["admittedModel"];
-    if (input.orgPolicy !== undefined) {
-      // Workspace agent specs do not override the chat model. Check the session's effective
-      // route and use that same selection for the launch, even if a checkout awaits I/O.
-      const provider = getProvider();
+    if (input.orgPolicy !== undefined || descriptor.model !== undefined) {
+      // A workspace agent may select a different registered model, but it still goes through the
+      // same organization ceiling as the foreground route. Resolve it before any worktree I/O so a
+      // blocked or unknown model cannot leave a half-started lane behind.
       const base = input.getAgentSpec();
-      const model = base.model;
-      if (model !== provider.id) return { ok: false, reason: "model_blocked_by_policy: unresolved session route" };
+      const model = descriptor.model ?? base.model;
+      let provider: ModelProvider;
+      try {
+        provider = descriptor.model === undefined
+          ? getProvider()
+          : input.app.runtime.providers.get(descriptor.model);
+      } catch {
+        return { ok: false, reason: `unknown_model:${model}` };
+      }
+      if (descriptor.model === undefined && model !== provider.id) {
+        return { ok: false, reason: "model_blocked_by_policy: unresolved session route" };
+      }
       // Legacy provider ids can use vendor:model rather than declaring canonical route metadata.
       const legacy = /^([a-z][a-z0-9-]*):(.+)$/iu.exec(model);
       const ref = provider.route ?? { providerId: legacy?.[1]?.toLowerCase() ?? model, modelId: legacy?.[2] ?? model };
-      const selection = resolveSelection({
-        layers: [{ id: "conversation", policy: policyFromSelection({ ref }) }],
-        orgPolicy: input.orgPolicy
-      });
-      if (selection.kind !== "resolved") {
-        return { ok: false, reason: selection.kind === "blocked_by_policy"
-          ? `model_blocked_by_policy: ${selection.reason}`
-          : "model_blocked_by_policy: unresolved session model" };
+      if (input.orgPolicy !== undefined) {
+        const selection = resolveSelection({
+          layers: [{ id: "conversation", policy: policyFromSelection({ ref }) }],
+          orgPolicy: input.orgPolicy
+        });
+        if (selection.kind !== "resolved") {
+          return { ok: false, reason: selection.kind === "blocked_by_policy"
+            ? `model_blocked_by_policy: ${selection.reason}`
+            : "model_blocked_by_policy: unresolved session model" };
+        }
       }
       admittedModel = { provider, base: { ...base, model } };
     }

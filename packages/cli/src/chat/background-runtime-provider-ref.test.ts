@@ -152,6 +152,64 @@ describe("chat background runtime provider ref", () => {
     });
   });
 
+  it("runs a workspace lane on its configured provider instead of the chat provider", async () => {
+    const chatProvider = new RecordingProvider("provider-a");
+    const laneProvider = new RecordingProvider("provider-b");
+    const memory = new InMemoryMemoryStore();
+    const app = createOmega({ providers: [chatProvider, laneProvider], memory });
+    const sessionStore = new InMemoryDurableRunStore();
+    const agent: AgentSpec = {
+      id: "omega-chat",
+      name: "Omega Chat",
+      instructions: "fixture",
+      model: chatProvider.id,
+      tools: [],
+    };
+    const sessionRecord = await sessionStore.create({
+      agent,
+      input: { input: "", sessionId: "workspace-model-session", workspaceId: "workspace-model-project" },
+      metadata: { chatSessionId: "workspace-model-session", projectId: "workspace-model-project" },
+    });
+    const runtime = await createChatBackgroundRuntime({
+      browserOriginPolicy: browserOriginPolicyFromConfig({}),
+      app,
+      provider: chatProvider,
+      memory,
+      tools: [],
+      io: {},
+      isTty: false,
+      json: true,
+      sessionStore,
+      sessionRecord,
+      sessionId: "workspace-model-session",
+      projectId: "workspace-model-project",
+      workspaceRoot: process.cwd(),
+      getAgentSpec: () => agent,
+      getHistory: () => [],
+      approvedCommandPrefixes: () => [],
+      sleep: async () => {},
+      subagents: [{
+        id: "reviewer",
+        name: "Reviewer",
+        scope: "read-only",
+        instructions: "Inspect only.",
+        model: laneProvider.id,
+      }],
+    });
+
+    await expect(runtime.startBackgroundTaskFromTool({
+      agentId: "reviewer",
+      task: "inspect with the configured lane model",
+    })).resolves.toMatchObject({ ok: true, id: "bg-1" });
+    await Promise.allSettled(runtime.tasks.map((task) => task.promise));
+
+    expect(chatProvider.requests).toHaveLength(0);
+    expect(laneProvider.requests).toHaveLength(1);
+    expect(runtime.tasks[0]?.artifact?.provenance).toMatchObject({
+      producer: { providerId: "provider-b", model: "provider-b" },
+    });
+  });
+
   it("emits settlement events when a background lane finishes", async () => {
     const provider = new RecordingProvider("provider-a");
     const memory = new InMemoryMemoryStore();

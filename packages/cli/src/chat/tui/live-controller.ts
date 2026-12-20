@@ -653,7 +653,7 @@ import {
 } from "../stream-records.js";
 import { createFailedTurnRecord, failedTurnMessage } from "../turn-checkpoint.js";
 import { assertChatSpendCapsUnset } from "../spend-cap-guard.js";
-import { CHAT_SUBAGENTS } from "../subagents.js";
+import { chatSubagentsFor } from "../workspace-subagents.js";
 import {
   chatSessionSummaries,
   findChatSessionRecord,
@@ -3139,6 +3139,7 @@ function pendingCandidateResolutionReceipt(
 }
 
 export function createLiveTuiController(options: LiveControllerOptions): ChatTuiController {
+  const chatSubagents = () => chatSubagentsFor(options.workspaceRoot, { env: options.io.env ?? process.env });
   // GATE-CMP-018 — backstop for the surfaces that build a controller WITHOUT passing through
   // `chatCommand`'s launch validation: the gateway's `createChatTurnRunner` (gateway/chat-turn.ts)
   // hands this function the gateway command's own argv, and embedding callers construct it
@@ -6078,7 +6079,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           orchestrationScripts: {
             enabled: chatOrchestrationScriptsRequested(options.args, options.io.env ?? process.env),
             permissionMode: () => permissionModeFn(),
-            getSubagents: () => CHAT_SUBAGENTS,
+            getSubagents: chatSubagents,
             journalRoot: options.workspaceRoot,
             env: options.io.env ?? process.env, studioRecorder: createChatOrchestrationScriptStudioRecorder(options.args, options.io.env ?? process.env, (line) => h.onMessage({ id: `script-run-recording-${createIdentifierSuffix()}`, role: "system", text: line })),
           },
@@ -6372,7 +6373,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getMcpNotes: () => toolRuntime.mcpNotes,
           getMcpDiagnostics: liveMcpDiagnostics,
           getMcpSupervision: () => mcpSupervisor.verdicts(),
-          getSubagents: () => CHAT_SUBAGENTS,
+          getSubagents: chatSubagents,
           getLastWorkflowReceipt: () => lastWorkflowReceipt,
           getFlags: () => ({
             learningEnabled: resolveLearningEnabled(cfgArgs),
@@ -6388,7 +6389,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getModel: () => model,
           getProviderId: () => activeProviderId,
           getTools: () => liveTools,
-          getSubagents: () => CHAT_SUBAGENTS,
+          getSubagents: chatSubagents,
           getBrain: () => brain,
           getRouting: () => ({
             mode: resolveChatWorkflowRouteMode({
@@ -7608,7 +7609,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           projectId: session.projectId, workspaceRoot: options.workspaceRoot,
           ...(userId !== undefined ? { userId } : {}),
           getAgentSpec: () => agent!.spec, getHistory: () => history,
-          sleep, subagents: CHAT_SUBAGENTS,
+          sleep, getSubagents: chatSubagents,
           // GATE-CT-018 — a lane inherits the conversation's declines.
           declinedWritePaths: operatorState.declinedWritePaths,
           getToolCallBudget: () => activeTurnToolCallBudget,
