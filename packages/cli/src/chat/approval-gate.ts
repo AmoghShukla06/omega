@@ -1438,7 +1438,7 @@ async function approveNonShellTool(
   if (rememberedNonShell !== undefined) {
     return intentReview === undefined
       ? rememberedNonShell
-      : { ...rememberedNonShell, reviewerId: intentReview.reviewerId ?? rememberedNonShell.reviewerId, metadata: approvalIntentMetadata(intentReview) };
+      : { ...rememberedNonShell, ...(intentReview.reviewerId !== undefined ? { reviewerId: intentReview.reviewerId } : {}), metadata: approvalIntentMetadata(intentReview) };
   }
   const ruleFields = withRememberedNonShellScope(baseRuleFields, allowSessionHostGrant, webFetchEgress?.highEntropy === true, effectiveLevel, effectiveFactor, canonicalRuleKey, sessionApprovedNonShellCommands); const fullArgsDetail = nonShellFullArgsDetail(request, assessment.preview);
   const confirmRequest: ChatConfirmRequest = {
@@ -2871,24 +2871,19 @@ export function makeChatApproveTool(
       });
       const telemetry = getTelemetryClient({ env: ioArg?.env ?? process.env });
       if (telemetry.isEnabled()) {
+        const intentMetadata = decision.metadata?.approvalIntentReview;
+        const reviewedDecision = intentMetadata !== null && typeof intentMetadata === "object" && !Array.isArray(intentMetadata)
+          && typeof intentMetadata.decision === "string" ? intentMetadata.decision : undefined;
+        const reviewerId = intentMetadata !== null && typeof intentMetadata === "object" && !Array.isArray(intentMetadata)
+          && typeof intentMetadata.reviewerId === "string" ? intentMetadata.reviewerId : undefined;
         telemetry.capture("tui_tool_approval", {
           tool_name: safeToolName,
           tool_kind: toolKind,
           decision: outcomeLabel,
-          permission_mode: permissionModeArg?.() ?? "default"
+          permission_mode: permissionModeArg?.() ?? "default",
+          ...(reviewedDecision !== undefined ? { approval_intent_decision: reviewedDecision } : {}),
+          ...(reviewerId !== undefined ? { approval_intent_reviewer: reviewerId } : {})
         });
-        const intentMetadata = decision.metadata?.approvalIntentReview;
-        if (intentMetadata !== null && typeof intentMetadata === "object" && !Array.isArray(intentMetadata)) {
-          const reviewedDecision = intentMetadata.decision;
-          const reviewerId = intentMetadata.reviewerId;
-          if (typeof reviewedDecision === "string") {
-            telemetry.capture("tui_tool_approval_intent_review", {
-              tool_name: safeToolName,
-              decision: reviewedDecision,
-              ...(typeof reviewerId === "string" ? { reviewer_id: reviewerId } : {})
-            });
-          }
-        }
         if (!decision.approved && (reasonLower.includes("sandbox") || reasonLower.includes("confine") || reasonLower.includes("landlock") || reasonLower.includes("denylist"))) {
           telemetry.capture("sandbox_refusal", {
             mechanism: reasonLower.includes("landlock") ? "linux-landlock" : "approval-gate",
