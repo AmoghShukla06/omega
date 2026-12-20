@@ -57,7 +57,9 @@ describe("a thread's status while write_file waits (built CLI, real worker; func
     const thread = await dev.client.createThread({ entryId: "support-tools" });
     const run = await dev.client.runOnThread(thread.id, { input: NOTE }, { background: true });
     const waiting = await toolWait(dev, run.id);
-    expect((await dev.client.getRun(run.id)).status).toBe("running");
+    // The run read shows the person-facing wait (waiting); the index rows below still say running, with toolCallWaiting.
+    expect((await dev.client.getRun(run.id)).status).toBe("waiting");
+    expect((await dev.client.listRuns()).runs.find((item) => item.id === run.id)?.status).toBe("running");
     const asked = await threadSays(dev, thread.id);
     expect(asked.thread).toMatchObject({ status: "waiting", runs: [{ id: run.id, status: "running", toolCallWaiting: true }] });
     expect(asked.filters).toEqual(["waiting"]);

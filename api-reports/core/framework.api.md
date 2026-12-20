@@ -5284,6 +5284,7 @@ export interface OmegaAppOptions extends Omit<OmegaRuntimeOptions, "providers" |
     readonly controller?: OmegaAppControllerOptions;
     readonly defaultAgent?: AgentId;
     readonly providers?: ProviderRegistry | readonly ModelProvider[];
+    readonly threadHistoryMode?: "summary" | "full";
     readonly threadMutations?: boolean;
     readonly threadStore?: ThreadStore;
     readonly tools?: ToolRegistry | readonly ToolDefinition[] | LiveToolSource;

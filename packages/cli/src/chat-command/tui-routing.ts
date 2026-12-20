@@ -62,6 +62,7 @@ export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
   // the chat's user inside the project (chat/chat-user-id.ts).
   ...CHAT_USER_FLAGS, "--verify-gate", // the headless verify gate (chat/headless-verify-gate.ts)
   "--permission-profile", "--sandbox-network", "--sandbox-egress-allowlist", "--org",
+  "--atif-path", "--effort", "--reasoning-effort", "--context-window", "--max-output-tokens",
 ];
 
 const ORCHESTRATION_TOGGLE_FLAGS: readonly string[] = ["--orchestration-scripts", "--no-orchestration-scripts"];
@@ -103,7 +104,8 @@ export function unknownChatTuiFlags(args: readonly string[], env?: NodeJS.Proces
   const found: string[] = [];
   for (let i = 0; i < args.length; i += 1) {
     const token = args[i]!;
-    if (!token.startsWith("--") || token === "--") continue;
+    if (token === "--") break;
+    if (!token.startsWith("--")) continue;
     if (valuedOrchestrationToggle(token) !== undefined) {
       if (!found.includes(token)) found.push(token);
       continue;
@@ -305,6 +307,7 @@ function missingChatLaunchValues(args: readonly string[]): string[] {
   const missing: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
     const token = args[index]!;
+    if (token === "--") break;
     const separator = token.indexOf("=");
     const flag = separator < 0 ? token : token.slice(0, separator);
     if (!chatLaunchFlagTakesValue(flag, CHAT_TUI_VALUE_FLAGS) || flag === "--continue") continue;

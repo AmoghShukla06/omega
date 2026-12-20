@@ -10,10 +10,10 @@
       "packages/core/src/runtime.ts:10461-10477": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }],
       "packages/core/src/runtime.ts:11226-11259": [{ "text": "reason: \"output_limit_stop\", error: outputLimitTurnToolCallError(stop),", "sha": "6f8656c6525b" }],
       "packages/core/src/runtime.ts:11252-11256": [{ "text": "if (handoff === undefined || handoff === null) {", "sha": "60083f11347f" }],
-      "packages/core/src/runtime.ts:2399": [{ "text": "/**", "sha": "8d64a30d9de1" }],
-      "packages/core/src/runtime.ts:7605-7609": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
-      "packages/core/src/runtime.ts:7621-7632": [{ "text": "toolResultMediaNonReplayable: true,", "sha": "c432ad01391b" }],
-      "packages/core/src/runtime.ts:8613-8634": [{ "text": "// Physical failure is host-visible, never model-visible. Diagnostics must not replace it.", "sha": "ec925655386c" }],
+      "packages/core/src/runtime.ts:2400": [{ "text": "/**", "sha": "8d64a30d9de1" }],
+      "packages/core/src/runtime.ts:7676-7680": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
+      "packages/core/src/runtime.ts:7692-7703": [{ "text": "toolResultMediaNonReplayable: true,", "sha": "c432ad01391b" }],
+      "packages/core/src/runtime.ts:8684-8705": [{ "text": "// Physical failure is host-visible, never model-visible. Diagnostics must not replace it.", "sha": "ec925655386c" }],
       "packages/core/src/tool-dispatch.ts:34-48": [{ "text": "export async function dispatchToolCalls<C, R>(", "sha": "3313ee82fc24" }]
     }
   }

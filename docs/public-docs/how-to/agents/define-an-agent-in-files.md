@@ -127,7 +127,7 @@ Result: passed (2/2 cases, score 1.000)
 
 <details><summary>Source</summary>
 
-`omega validate` prints the schema verdict on standard output and unresolved tools and skills on standard error, and exits 1 for an invalid spec (`packages/cli/src/cli-main.ts:1693-1729`). `omega run` registers `echo` and, with `--backend`, sets the run's model to the backend provider's id (`packages/cli/src/cli-main.ts:1464-1479`). `omega eval` exits 1 unless the suite passed (`packages/cli/src/cli-main.ts:6134`, `packages/cli/src/eval-ci-gate.ts:46`). The four fields a spec must have (`packages/core/src/schema.ts:1388-1391`). A case runs the suite's judges and then its own (`packages/core/src/evals.ts:410`); `trace.max_turns` counts `model.requested` events (`packages/core/src/evals.ts:1206-1214`); `output.contains` scores the share of fragments found, against a pass threshold of 1 by default (`packages/core/src/evals.ts:1096-1100`, `packages/core/src/evals.ts:452-453`).
+`omega validate` prints the schema verdict on standard output and unresolved tools and skills on standard error, and exits 1 for an invalid spec (`packages/cli/src/cli-main.ts:1703-1739`). `omega run` registers `echo` and, with `--backend`, sets the run's model to the backend provider's id (`packages/cli/src/cli-main.ts:1474-1489`). `omega eval` exits 1 unless the suite passed (`packages/cli/src/cli-main.ts:6144`, `packages/cli/src/eval-ci-gate.ts:46`). The four fields a spec must have (`packages/core/src/schema.ts:1388-1391`). A case runs the suite's judges and then its own (`packages/core/src/evals.ts:410`); `trace.max_turns` counts `model.requested` events (`packages/core/src/evals.ts:1206-1214`); `output.contains` scores the share of fragments found, against a pass threshold of 1 by default (`packages/core/src/evals.ts:1096-1100`, `packages/core/src/evals.ts:452-453`).
 
 </details>
 
@@ -162,7 +162,7 @@ The first gate is this page's spec. `contract` passes it under the release polic
 
 <details><summary>Source</summary>
 
-`omega contract` exits 1 when the agent is not runnable under the policy (`packages/cli/src/cli-main.ts:1978`). The release policy allows only `local` and `docker` sandboxes (`packages/core/src/agent-contract.ts:282`).
+`omega contract` exits 1 when the agent is not runnable under the policy (`packages/cli/src/cli-main.ts:1988`). The release policy allows only `local` and `docker` sandboxes (`packages/core/src/agent-contract.ts:282`).
 
 </details>
 
@@ -220,7 +220,7 @@ The project comes from `GOOGLE_CLOUD_PROJECT`, or else from the key file, and th
 
 <details><summary>Source</summary>
 
-Provider selection and id defaults (`packages/cli/src/cli-main.ts:7722-7780`); `omega eval` registers only the selected provider (`packages/cli/src/cli-main.ts:6151-6152`). A case with no judges at either level scores 1 when its run completes and passes the default threshold (`packages/core/src/evals.ts:410`, `packages/core/src/evals.ts:451-453`, `packages/core/src/evals.ts:1470-1473`). The suite and case judge-key checks run before any case (`packages/core/src/evals.ts:345-346`, `packages/core/src/evals.ts:905`, `packages/core/src/evals.ts:935`, `packages/core/src/eval-suite-keys.ts:4-49`).
+Provider selection and id defaults (`packages/cli/src/cli-main.ts:7732-7790`); `omega eval` registers only the selected provider (`packages/cli/src/cli-main.ts:6161-6162`). A case with no judges at either level scores 1 when its run completes and passes the default threshold (`packages/core/src/evals.ts:410`, `packages/core/src/evals.ts:451-453`, `packages/core/src/evals.ts:1470-1473`). The suite and case judge-key checks run before any case (`packages/core/src/evals.ts:345-346`, `packages/core/src/evals.ts:905`, `packages/core/src/evals.ts:935`, `packages/core/src/eval-suite-keys.ts:4-49`).
 
 </details>
 

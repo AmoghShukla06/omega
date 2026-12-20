@@ -163,7 +163,7 @@ The sandbox is not the approval gate. [Approvals](approvals-and-hitl.md) decide 
 
 <details><summary>Source</summary>
 
-`OmegaRuntime` builds the sandbox with `sandboxFactory`, or with `createSandbox(agent.sandbox)` when there is none (`packages/core/src/runtime.ts:2388-2392`, `packages/core/src/runtime.ts:1739-1743`). A tool's thrown error becomes a failed result (`packages/core/src/types.ts:2124-2128`).
+`OmegaRuntime` builds the sandbox with `sandboxFactory`, or with `createSandbox(agent.sandbox)` when there is none (`packages/core/src/runtime.ts:2389-2393`, `packages/core/src/runtime.ts:1740-1744`). A tool's thrown error becomes a failed result (`packages/core/src/types.ts:2124-2128`).
 
 </details>
 
@@ -243,7 +243,7 @@ The read reached the `LocalSandbox`, so its root and protected paths still appli
 
 <details><summary>Source</summary>
 
-The interface (`packages/core/src/types.ts:2423-2500`). Which members each class implements (`packages/core/src/sandbox.ts:509-537`, `packages/core/src/sandbox.ts:893`, `packages/core/src/sandbox.ts:1338-1642`, `packages/core/src/sandbox.ts:2472-2554`). The runtime disposes the sandbox after a run when asked (`packages/core/src/runtime.ts:9810-9836`).
+The interface (`packages/core/src/types.ts:2423-2500`). Which members each class implements (`packages/core/src/sandbox.ts:509-537`, `packages/core/src/sandbox.ts:893`, `packages/core/src/sandbox.ts:1338-1642`, `packages/core/src/sandbox.ts:2472-2554`). The runtime disposes the sandbox after a run when asked (`packages/core/src/runtime.ts:9895-9921`).
 
 </details>
 
@@ -289,7 +289,7 @@ file: buy milk
 
 <details><summary>Source</summary>
 
-`createSandbox` (`packages/core/src/sandbox.ts:6347-6377`); `NoopSandbox` (`packages/core/src/sandbox.ts:505-537`); the `mode` values (`packages/core/src/types.ts:1350-1357`); the `agent()` default (`packages/core/src/framework.ts:7640`).
+`createSandbox` (`packages/core/src/sandbox.ts:6347-6377`); `NoopSandbox` (`packages/core/src/sandbox.ts:505-537`); the `mode` values (`packages/core/src/types.ts:1350-1357`); the `agent()` default (`packages/core/src/framework.ts:7668`).
 
 </details>
 
@@ -714,7 +714,7 @@ The messages are thrown in `packages/core/src/sandbox.ts:1646-1687`, `packages/c
 
 > [!WARNING]
 > **Limits.**
-> - `LocalSandbox` confines writes on macOS and Linux (Landlock), and secret reads on macOS only. See [Known issues](../help/known-issues.md#localsandbox-confines-shell-reads-only-of-secrets-and-only-on-macos).
+> - `LocalSandbox` confines writes on macOS and Linux (Landlock), and secret reads on macOS only. See [Known issues](../help/known-issues.md#localsandbox-confines-shell-writes-on-macos-and-linux-and-secret-reads-only-on-macos).
 > - Where neither Landlock nor Seatbelt is active, the shell-line guard is the only check of the denylist and protected paths, and a child process can reach what the line does not name.
 > - A line the guard cannot resolve runs in a bare `LocalSandbox` without a `commandAllowlist`; only a gate that calls `inspectCommand` asks first.
 > - `.env` and `secrets/` are readable by a command that does not name them.

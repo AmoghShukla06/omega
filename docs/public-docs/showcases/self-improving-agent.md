@@ -384,7 +384,7 @@ Each question shows a different organ at work:
 
 <details><summary>Source</summary>
 
-The runtime synchronizes tools already held by the forge before the first request and synchronizes again after each tool-bearing turn (`packages/core/src/runtime.ts:4464-4466`, `packages/core/src/runtime.ts:8850-8859`). The registry receives forge-backed tool handles; conflicting names and refused registrations are not added to the forge offer (`packages/core/src/forge-run-offer.ts:58-111`). Automatic extension of an explicit tool list is disabled when `strictToolAllowlist` is true (`packages/core/src/runtime.ts:4740-4754`). A refused governed adoption unregisters its tool; successful admission reloads the persisted records (`packages/core/src/runtime-tool-forge.ts:1259-1307`). A forge built with a store registers saved tools that are not retired and can be restored (`packages/core/src/runtime-tool-forge.ts:1015-1026`). When empty-result detection is enabled and `flagEmptyResults` is not false, a successful structurally empty result produces `empty_result_consumed` unless the earlier output-schema check reports `shape_mismatch` (`packages/core/src/context-rot.ts:136-178`).
+The runtime synchronizes tools already held by the forge before the first request and synchronizes again after each tool-bearing turn (`packages/core/src/runtime.ts:4465-4467`, `packages/core/src/runtime.ts:8921-8930`). The registry receives forge-backed tool handles; conflicting names and refused registrations are not added to the forge offer (`packages/core/src/forge-run-offer.ts:58-111`). Automatic extension of an explicit tool list is disabled when `strictToolAllowlist` is true (`packages/core/src/runtime.ts:4745-4759`). A refused governed adoption unregisters its tool; successful admission reloads the persisted records (`packages/core/src/runtime-tool-forge.ts:1259-1307`). A forge built with a store registers saved tools that are not retired and can be restored (`packages/core/src/runtime-tool-forge.ts:1015-1026`). When empty-result detection is enabled and `flagEmptyResults` is not false, a successful structurally empty result produces `empty_result_consumed` unless the earlier output-schema check reports `shape_mismatch` (`packages/core/src/context-rot.ts:136-178`).
 
 </details>
 
@@ -607,7 +607,7 @@ At this point the ledger holds three decisions in one hash chain: the tool the a
 
 <details><summary>Source</summary>
 
-A contract refuses a receipt whose verifier kind or trust tier it does not allow (`packages/memory/src/contracts.ts:732-741`). The gate builds the new spec only on promote (`packages/core/src/agent-self-modification.ts:570-621`), with the edits `candidateOf` mirrors (`packages/core/src/agent-self-modification.ts:693-725`). The rules for a failed receipt and a self-graded one (`packages/core/src/harness-os/promotion/rules.ts:176-185`, `packages/core/src/harness-os/promotion/rules.ts:344-362`). A fail-fast tool stops the run at its first failed result (`packages/core/src/runtime.ts:9011-9049`).
+A contract refuses a receipt whose verifier kind or trust tier it does not allow (`packages/memory/src/contracts.ts:732-741`). The gate builds the new spec only on promote (`packages/core/src/agent-self-modification.ts:570-621`), with the edits `candidateOf` mirrors (`packages/core/src/agent-self-modification.ts:693-725`). The rules for a failed receipt and a self-graded one (`packages/core/src/harness-os/promotion/rules.ts:176-185`, `packages/core/src/harness-os/promotion/rules.ts:344-362`). A fail-fast tool stops the run at its first failed result (`packages/core/src/runtime.ts:9082-9120`).
 
 </details>
 
@@ -708,7 +708,6 @@ context.fresh_start               attempt 1
 curiosity.observed                hint for the next request
 pressure.observed                 freeze-break
 tool_skill.recalled               nothing yet
-runtime.tool_guidance
 model.requested                   turn 2, 2 tools offered
 tool.finished                     fetch_latency ok
 context.reviewed                  continue, confidence 0.500 from proxy

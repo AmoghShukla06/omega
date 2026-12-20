@@ -79,7 +79,10 @@ test("variation: runAgent takes the turn cap and forces the answer after 3 tool 
   const { result, requests } = await withReplay({ exchanges }, () => turnCapOnly());
   assert.equal(result.content, ANSWER);
   assert.equal(requests.length, 4);
-  // The last two tool turns carry the runtime's budget notice in the system prompt.
-  assert.deepEqual(requests.map((r) => r.view.system.includes("[BUDGET]")), [false, true, true, false]);
-  assert.ok(requests[3]!.view.system.includes("[FINAL RESPONSE REQUIRED]"));
+  // The last two tool turns each add the runtime's budget notice, a developer message on this route
+  // that stays in the later requests; the final-response request adds its own notice.
+  const notices = (index: number) => requests[index]!.view.messages.filter((m) => m.role === "developer").map((m) => m.text);
+  const added = requests.map((_, index) => notices(index).slice(index > 0 ? notices(index - 1).length : 0));
+  assert.deepEqual(added.map((texts) => texts.some((text) => text.startsWith("[BUDGET]"))), [false, true, true, false]);
+  assert.ok(added[3]!.some((text) => text.startsWith("[FINAL RESPONSE REQUIRED]")));
 });

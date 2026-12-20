@@ -5,11 +5,11 @@
 
 Product-neutral code worker adapter helpers and admission kit for Omega delegated-work lanes.
 
-Publication receipt: `@future-agi/omega-code-worker-adapter@1.5.0` at `https://registry.npmjs.org/` (2026-12-17T12:36:26.420Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-code-worker-adapter@1.8.2` at `https://registry.npmjs.org/` (2026-12-20T09:44:35.486Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-code-worker-adapter@1.5.0
+npm install @future-agi/omega-code-worker-adapter@1.8.2
 ```
 
 ## Entry points

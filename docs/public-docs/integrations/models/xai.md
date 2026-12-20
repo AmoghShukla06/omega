@@ -43,7 +43,7 @@ Run agents on xAI's Grok models by writing `xai:<model>`, or its alias `grok:<mo
 
 <details><summary>Source</summary>
 
-The route and its key variable: `packages/core/src/models.ts:6866-6881`. The `grok` alias: `packages/core/src/models.ts:6877-6878`. The provider the prefix builds: `packages/core/src/models.ts:7140-7159`. What the provider supports and how it bills: `packages/core/src/models.ts:1068-1077`. Tool names: `packages/core/src/models.ts:8111-8131`. Images: `packages/core/src/models.ts:7703-7712`. Declines: `packages/core/src/models.ts:1255-1262`, `packages/core/src/models.ts:8966-8975`. Usage: `packages/core/src/models.ts:8660-8728`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5416-5438`; `runJson` checks the reply, `packages/core/src/framework.ts:5244-5265`; the request body has a `response_format` only from a provider built with `nativeStructuredOutput`, which the prefix leaves off, `packages/core/src/models.ts:1566-1622`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
+The route and its key variable: `packages/core/src/models.ts:6917-6932`. The `grok` alias: `packages/core/src/models.ts:6928-6929`. The provider the prefix builds: `packages/core/src/models.ts:7191-7210`. What the provider supports and how it bills: `packages/core/src/models.ts:1112-1121`. Tool names: `packages/core/src/models.ts:8162-8182`. Images: `packages/core/src/models.ts:7754-7763`. Declines: `packages/core/src/models.ts:1299-1306`, `packages/core/src/models.ts:9051-9060`. Usage: `packages/core/src/models.ts:8711-8779`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5444-5466`; `runJson` checks the reply, `packages/core/src/framework.ts:5272-5293`; the request body has a `response_format` only from a provider built with `nativeStructuredOutput`, which the prefix leaves off, `packages/core/src/models.ts:1617-1673`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
 
 </details>
 
@@ -99,7 +99,7 @@ stand-in saw: POST /v1/chat/completions, model grok-4, the key as a bearer token
 
 <details><summary>Source</summary>
 
-The key is read when the provider is built, and no header is sent without one: `packages/core/src/models.ts:7121-7122`, `packages/core/src/models.ts:1193-1198`. `runAgent` builds the provider: `packages/core/src/framework.ts:2961-2967`. The smoke command's Chat Completions provider and exit code: `packages/cli/src/model-command.ts:977-1003`, `packages/cli/src/model-smoke-exit-code.ts:18-40`.
+The key is read when the provider is built, and no header is sent without one: `packages/core/src/models.ts:7172-7173`, `packages/core/src/models.ts:1237-1242`. `runAgent` builds the provider: `packages/core/src/framework.ts:2989-2995`. The smoke command's Chat Completions provider and exit code: `packages/cli/src/model-command.ts:977-1003`, `packages/cli/src/model-smoke-exit-code.ts:18-40`.
 
 </details>
 
@@ -221,7 +221,7 @@ XAI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/model
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7193-7207`, `packages/core/src/models.ts:1548-1549`, `packages/core/src/models.ts:7143-7159`.
+`packages/core/src/models.ts:7244-7258`, `packages/core/src/models.ts:1599-1600`, `packages/core/src/models.ts:7194-7210`.
 
 </details>
 
@@ -268,7 +268,7 @@ The test checks the `Authorization` header of each request: the vault key over t
 
 <details><summary>Source</summary>
 
-The options and where the key is read: `packages/core/src/models.ts:6901-6997`, `packages/core/src/models.ts:6866-6881`, `packages/core/src/models.ts:7121-7122`. Only `runAgent` builds a provider from the model string: `packages/core/src/framework.ts:2961-2967`. The provider keeps the `fetch` it was built with: `packages/core/src/models.ts:1092-1109`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10070-10116`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
+The options and where the key is read: `packages/core/src/models.ts:6952-7048`, `packages/core/src/models.ts:6917-6932`, `packages/core/src/models.ts:7172-7173`. Only `runAgent` builds a provider from the model string: `packages/core/src/framework.ts:2989-2995`. The provider keeps the `fetch` it was built with: `packages/core/src/models.ts:1136-1153`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10155-10201`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
 
 </details>
 
@@ -332,7 +332,7 @@ The test checks that `temperature: 0.2` and `max_tokens: 512` are in the request
 
 <details><summary>Source</summary>
 
-`chatCompletionsModel` passes its options to the same provider and reads no variable: `packages/core/src/framework.ts:4326-4336`. The request body: `packages/core/src/models.ts:1566-1622`. Temperature comes from the spec, and the output cap only from a spend budget: `packages/core/src/runtime.ts:5262-5300`. The idle limit and the wall clock: `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:76-323`. A provider with no price refuses the call: `packages/core/src/spend-budget.ts:1017-1025`.
+`chatCompletionsModel` passes its options to the same provider and reads no variable: `packages/core/src/framework.ts:4354-4364`. The request body: `packages/core/src/models.ts:1617-1673`. Temperature comes from the spec, and the output cap only from a spend budget: `packages/core/src/runtime.ts:5269-5307`. The idle limit and the wall clock: `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:76-323`. A provider with no price refuses the call: `packages/core/src/spend-budget.ts:1017-1025`.
 
 </details>
 
@@ -351,7 +351,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-The HTTP error: `packages/core/src/models.ts:1233-1235`, `packages/core/src/models.ts:1349-1351`. The retry: `packages/core/src/models.ts:7041`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:68`. The idle limit and the wall clock: `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:76-323`. The decline: `packages/core/src/models.ts:1255-1262`, `packages/core/src/models.ts:8966-8975`. The budget: `packages/core/src/spend-budget.ts:1017-1025`. The modality check: `packages/core/src/runtime.ts:9989-9992`. What `isTransientModelError` counts as worth another attempt: `packages/core/src/model-retry.ts:98-99`, `packages/core/src/model-retry.ts:323-341`. Every row but the first is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130` or `examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86`; no test asserts the retry in the first row.
+The HTTP error: `packages/core/src/models.ts:1277-1279`, `packages/core/src/models.ts:1397-1399`. The retry: `packages/core/src/models.ts:7092`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:68`. The idle limit and the wall clock: `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:76-323`. The decline: `packages/core/src/models.ts:1299-1306`, `packages/core/src/models.ts:9051-9060`. The budget: `packages/core/src/spend-budget.ts:1017-1025`. The modality check: `packages/core/src/runtime.ts:9989-9992`. What `isTransientModelError` counts as worth another attempt: `packages/core/src/model-retry.ts:109-110`, `packages/core/src/model-retry.ts:334-356`. Every row but the first is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130` or `examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86`; no test asserts the retry in the first row.
 
 </details>
 
@@ -370,7 +370,7 @@ The HTTP error: `packages/core/src/models.ts:1233-1235`, `packages/core/src/mode
 
 <details><summary>Source</summary>
 
-The body fields the provider can send: `packages/core/src/models.ts:1566-1622`. What it reads from a reply: `packages/core/src/models.ts:1245-1299`, `packages/core/src/models.ts:8845-8917`. The error: `packages/core/src/models.ts:1233-1235`.
+The body fields the provider can send: `packages/core/src/models.ts:1617-1673`. What it reads from a reply: `packages/core/src/models.ts:1289-1347`, `packages/core/src/models.ts:8896-9002`. The error: `packages/core/src/models.ts:1277-1279`.
 
 </details>
 

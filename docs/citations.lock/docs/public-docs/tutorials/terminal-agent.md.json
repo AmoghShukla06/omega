@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/tutorials/terminal-agent.md": {
-      "packages/cli/src/chat-command.ts:2689-2704": [{ "text": "// An interrupt is detected by OUR controller being aborted (not by parsing the error string):", "sha": "013c36f0bdec" }],
-      "packages/cli/src/chat-command.ts:581-591": [{ "text": "const promptArgument = chatPromptArgument(args);", "sha": "9a67f27945af" }],
+      "packages/cli/src/chat-command.ts:2779-2795": [{ "text": "// An interrupt is detected by OUR controller being aborted (not by parsing the error string):", "sha": "6001d84e97b6" }],
+      "packages/cli/src/chat-command.ts:587-597": [{ "text": "const promptArgument = chatPromptArgument(args);", "sha": "9a67f27945af" }],
       "packages/cli/src/chat/approval-gate.ts:206-242": [{ "text": "async function approveFileEdit(", "sha": "88192bce8da0" }],
       "packages/cli/src/chat/approval-gate.ts:2303-2346": [{ "text": "/** {@link requestChatConfirmation}, keeping why a \"no\" was a \"no\" (the operator's deny vs no answer). */", "sha": "e8f19aff316c" }],
       "packages/cli/src/chat/approval-gate.ts:445-452": [{ "text": "if (consent.trusted && (consent.requested || consent.session.approved)) {", "sha": "baf046c086a8" }],
@@ -30,7 +30,7 @@
       "packages/cli/src/chat/learning-workflow.ts:57-84": [{ "text": "export async function learnConvention(input: LearnConventionInput): Promise<ChatLearnedRecord | undefined> {", "sha": "c90f40db47d7" }],
       "packages/cli/src/chat/memory-tools.ts:179-217": [{ "text": "return [", "sha": "0156ad117752" }],
       "packages/cli/src/chat/memory-tools.ts:456-481": [{ "text": "async function ownReplacedFacts(deps: ChatMemoryToolsDeps, input: unknown): Promise<string[] | undefined> {", "sha": "151cefbfc87a" }],
-      "packages/cli/src/chat/operator-state.ts:80-83": [{ "text": "case \"default\": return \"default (ask) — high-risk actions prompt, except read-only browser steps (/browser) and approvals you already granted\";", "sha": "f654894d0e26" }],
+      "packages/cli/src/chat/operator-state.ts:81-84": [{ "text": "case \"default\": return \"default (ask) — high-risk actions prompt, except read-only browser steps (/browser) and approvals you already granted\";", "sha": "f654894d0e26" }],
       "packages/cli/src/chat/session-store-v2.ts:1-15": [{ "text": "/**", "sha": "2c8924f9c1f6" }],
       "packages/cli/src/chat/subagents.ts:32-50": [{ "text": "export const CHAT_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [", "sha": "a952bc3305b4" }],
       "packages/cli/src/chat/subagents.ts:80-89": [{ "text": "const named = descriptor.toolNames === undefined ? tools : tools.filter((tool) => descriptor.toolNames!.includes(tool.name));", "sha": "12e3dc8935a1" }],
@@ -46,7 +46,7 @@
       "packages/cli/src/chat/tui/entry.tsx:686-730": [{ "text": "// W3-05 — the directory trust ceremony: FIRST RUN PER DIRECTORY, gate before the first turn. It", "sha": "a6a30dab0cb5" }],
       "packages/cli/src/chat/tui/keybindings.ts:55-56": [{ "text": "// CALM-B — the App's global handler opens the Society Watch drill-in, but only while a society runs.", "sha": "89c1c2da33ec" }],
       "packages/cli/src/chat/tui/live-controller.ts:12878-12883": [{ "text": "// asynchronous catch sees the retired transaction and cannot emit a duplicate receipt.", "sha": "eb86ef92f623" }],
-      "packages/cli/src/chat/tui/live-controller.ts:6695": [{ "text": "...(request.decisionIdentity !== undefined ? { decisionIdentity: request.decisionIdentity } : {}),", "sha": "3d4c4554ac02" }],
+      "packages/cli/src/chat/tui/live-controller.ts:6708": [{ "text": "...(request.decisionIdentity !== undefined ? { decisionIdentity: request.decisionIdentity } : {}),", "sha": "3d4c4554ac02" }],
       "packages/cli/src/chat/turn-checkpoint.ts:101-106": [{ "text": "const entry: Parameters<MemoryStore[\"put\"]>[0] = {", "sha": "239f4fef0c52" }],
       "packages/cli/src/chat/turn-checkpoint.ts:71-81": [{ "text": "export async function checkpointInterruptedTurn(input: InterruptedTurnCheckpointInput): Promise<void> {", "sha": "35aef78c0185" }],
       "packages/cli/src/chat/workflow-organism-entry-provider.ts:218-254": [{ "text": "const args: JsonObject = {", "sha": "08dd0eba98a1" }],

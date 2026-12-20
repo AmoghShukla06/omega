@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/memory/stores.md": {
       "packages/cli/src/model-resolver.ts:170-182": [{ "text": "export function installDefaultMemoryEmbedder(options: ResolveDefaultEmbedderOptions = {}): void {", "sha": "7267a465e518" }],
-      "packages/core/src/runtime.ts:2362": [{ "text": "readonly syscallPrincipal: OmegaPrincipal | undefined;", "sha": "2961572c4e62" }],
+      "packages/core/src/runtime.ts:2363": [{ "text": "readonly syscallPrincipal: OmegaPrincipal | undefined;", "sha": "2961572c4e62" }],
       "packages/core/src/sqlite-memory-legs.ts:19-24": [{ "text": "/**", "sha": "1664577e0966" }],
       "packages/core/src/sqlite-memory-legs.ts:58-73": [{ "text": "/** Resolve the options into the store's legs, each through the same resolver the other stores use. */", "sha": "14e02fbc6a4c" }],
       "packages/core/src/sqlite.ts:1868-1882": [{ "text": "private constructor(", "sha": "ab2f2995f889" }],

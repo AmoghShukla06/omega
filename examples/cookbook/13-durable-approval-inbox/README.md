@@ -92,7 +92,7 @@ The first run uses the live model with one tool turn (`maxTurns: 1`) and at most
 
 <details><summary>Source</summary>
 
-The CLI's default store path: `packages/cli/src/permissions-command.ts:63`. Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6115-6127`).
+The CLI's default store path: `packages/cli/src/permissions-command.ts:63`. Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6132-6144`).
 
 </details>
 
@@ -252,7 +252,7 @@ The agent gets an explicit `id` because grants match on it. Without one, `agent(
 
 <details><summary>Source</summary>
 
-An agent's id defaults from its name: `packages/core/src/framework.ts:3264`.
+An agent's id defaults from its name: `packages/core/src/framework.ts:3292`.
 
 </details>
 

@@ -5,7 +5,7 @@
     "docs/public-docs/integrations/memory/opensearch.md": {
       "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
       "packages/core/src/runtime.ts:10628-10631": [{ "text": "/**", "sha": "97b3cba5c54a" }],
-      "packages/core/src/runtime.ts:9568-9644": [{ "text": "messages.push(...freshStartReseedMessages(messages, review.freshStartMessages));", "sha": "b45a4072d7af" }],
+      "packages/core/src/runtime.ts:9653-9729": [{ "text": "messages.push(...freshStartReseedMessages(messages, review.freshStartMessages));", "sha": "b45a4072d7af" }],
       "packages/memory/src/backends/memory-elastic.ts:115-123": [{ "text": "return {", "sha": "79042c283e6d" }],
       "packages/memory/src/backends/memory-elastic.ts:380-382": [{ "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }, { "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }],
       "packages/memory/src/backends/memory-elastic.ts:386-394": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "f74b81749fd1" }],

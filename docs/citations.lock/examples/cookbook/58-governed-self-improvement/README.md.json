@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/58-governed-self-improvement/README.md": {
-      "packages/cli/src/cli-main.ts:2200-2225": [{ "text": "/** The object-shape checks `assertAgentWorkflow` makes before it validates the graph, plus each node's and edge's (workflowElementShapeIssues), as issues. */", "sha": "6f80cdcb8cda" }],
-      "packages/cli/src/cli-main.ts:2230-2234": [{ "text": "issues,", "sha": "f187dbb07ef9" }],
-      "packages/cli/src/cli-main.ts:6108-6112": [{ "text": "runtime,", "sha": "8368c050aecb" }],
-      "packages/cli/src/cli-main.ts:6159-6163": [{ "text": "* the first empty poll (timeout 0), and `--watch` keeps polling until `--max-runs` is reached or the", "sha": "a48b162fcbdf" }],
-      "packages/cli/src/cli-main.ts:6210-6214": [{ "text": "", "sha": "0b0676533715" }],
+      "packages/cli/src/cli-main.ts:2210-2235": [{ "text": "/** The object-shape checks `assertAgentWorkflow` makes before it validates the graph, plus each node's and edge's (workflowElementShapeIssues), as issues. */", "sha": "6f80cdcb8cda" }],
+      "packages/cli/src/cli-main.ts:2240-2244": [{ "text": "issues,", "sha": "f187dbb07ef9" }],
+      "packages/cli/src/cli-main.ts:6118-6122": [{ "text": "runtime,", "sha": "8368c050aecb" }],
+      "packages/cli/src/cli-main.ts:6169-6173": [{ "text": "* the first empty poll (timeout 0), and `--watch` keeps polling until `--max-runs` is reached or the", "sha": "a48b162fcbdf" }],
+      "packages/cli/src/cli-main.ts:6220-6224": [{ "text": "", "sha": "0b0676533715" }],
       "packages/cli/src/eval-registry-store.ts:55-69": [{ "text": "if (!args.includes(\"--record-run\")) {", "sha": "8867d7196784" }],
       "packages/cli/src/learn-command.ts:151-193": [{ "text": "async function readResultsFile(filePath: string, io: LearnCommandIo): Promise<Record<string, OmegaHoldoutResult> | undefined> {", "sha": "c8b0322a7133" }],
       "packages/cli/src/learn-command.ts:42-65": [{ "text": "if (command === \"gate\") {", "sha": "ff2ed4c8b5bd" }],
@@ -21,7 +21,7 @@
       "packages/core/src/agent-self-modification.ts:58-190": [{ "text": "export interface AgentSpecModificationSignals {", "sha": "2031af3005b4" }],
       "packages/core/src/agent-self-modification.ts:668-679": [{ "text": "export function rollbackAgentSpecModification(applied: AppliedAgentSpecModification): AgentSpec {", "sha": "a8a6a9f8fa4f" }],
       "packages/core/src/eval-registry.ts:880": [{ "text": "async recordRun(input: EvalRunRecordInput): Promise<EvalRunRecord> {", "sha": "dc71bd782abf" }],
-      "packages/core/src/framework.ts:2950-2955": [{ "text": "*   name: \"get_weather\",", "sha": "a7556ee26bab" }],
+      "packages/core/src/framework.ts:2978-2983": [{ "text": "*   name: \"get_weather\",", "sha": "a7556ee26bab" }],
       "packages/core/src/framework.ts:456-458": [{ "text": "/** Where the check runs: `input` and `output` when absent; list `tool_call` and `tool_result` to opt in. An empty list throws. With `builtin` (and no `check`), these are the policy stages of the built-in check. */", "sha": "042bdb654289" }],
       "packages/core/src/learning.ts:3679-3692": [{ "text": "if (options.saveWithoutReview !== true) {", "sha": "2eeadd331d44" }],
       "packages/core/src/learning.ts:3753-3760": [{ "text": "if (options.saveWithoutReview !== true) {", "sha": "60b73cafd4b6" }],
@@ -30,7 +30,7 @@
       "packages/core/src/learning.ts:6030-6041": [{ "text": "if (event.kind === \"tool.finished\") {", "sha": "3fc6f540be02" }],
       "packages/core/src/learning.ts:6748-6758": [{ "text": "function learningArtifactGates(item: LearningItem, risk: LearningArtifactRisk, evidenceRefs: readonly string[]): string[] {", "sha": "2700d64e1916" }],
       "packages/core/src/runtime-tool-result-screen.ts:56-61": [{ "text": "*/", "sha": "b0265f63cdc8" }],
-      "packages/core/src/runtime.ts:8476-8486": [{ "text": "};", "sha": "13cc0f424f2b" }]
+      "packages/core/src/runtime.ts:8547-8557": [{ "text": "};", "sha": "13cc0f424f2b" }]
     }
   }
 }

@@ -3,15 +3,15 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/developer-guide/01-quickstart.md": {
-      "packages/core/src/framework.ts:1682": [{ "text": "readonly id?: string;", "sha": "3a148697ec1a" }],
-      "packages/core/src/framework.ts:1699": [{ "text": "const clearThread = Symbol(\"clearThread\");", "sha": "a057c749efbd" }],
-      "packages/core/src/framework.ts:1701-1711": [{ "text": "/**", "sha": "10177190288c" }],
-      "packages/core/src/framework.ts:1709-1715": [{ "text": "export class OmegaApp {", "sha": "b977034a50b7" }],
-      "packages/core/src/framework.ts:1767-1771": [{ "text": "organProfileId: controllerLabel(controller, \"organProfileId\") ?? OMEGA_CANONICAL_AGENT_CONTROLLER_DEFAULT_ORGAN_PROFILE_ID,", "sha": "36949a5e54bd" }],
-      "packages/core/src/framework.ts:1819-1830": [{ "text": "}", "sha": "e04be9183ba0" }],
-      "packages/core/src/framework.ts:1874-1877": [{ "text": "* Reduced (`last`/`none`) routes use a chain-derived journal epoch so omitted tool history cannot", "sha": "f61d37e113b7" }],
-      "packages/core/src/framework.ts:2719": [{ "text": "readonly userId: string | undefined;", "sha": "c3c0153b53d4" }],
-      "packages/core/src/runtime.ts:2519": [{ "text": "* priority registered provider; otherwise the agent's model id is used as-is.", "sha": "f7ba70c1776d" }],
+      "packages/core/src/framework.ts:1690": [{ "text": "readonly id?: string;", "sha": "3a148697ec1a" }],
+      "packages/core/src/framework.ts:1707": [{ "text": "const clearThread = Symbol(\"clearThread\");", "sha": "a057c749efbd" }],
+      "packages/core/src/framework.ts:1709-1719": [{ "text": "/**", "sha": "10177190288c" }],
+      "packages/core/src/framework.ts:1717-1723": [{ "text": "export class OmegaApp {", "sha": "b977034a50b7" }],
+      "packages/core/src/framework.ts:1778-1782": [{ "text": "organProfileId: controllerLabel(controller, \"organProfileId\") ?? OMEGA_CANONICAL_AGENT_CONTROLLER_DEFAULT_ORGAN_PROFILE_ID,", "sha": "36949a5e54bd" }],
+      "packages/core/src/framework.ts:1830-1841": [{ "text": "}", "sha": "e04be9183ba0" }],
+      "packages/core/src/framework.ts:1885-1888": [{ "text": "* Reduced (`last`/`none`) routes use a chain-derived journal epoch so omitted tool history cannot", "sha": "f61d37e113b7" }],
+      "packages/core/src/framework.ts:2747": [{ "text": "readonly userId: string | undefined;", "sha": "c3c0153b53d4" }],
+      "packages/core/src/runtime.ts:2520": [{ "text": "* priority registered provider; otherwise the agent's model id is used as-is.", "sha": "f7ba70c1776d" }],
       "packages/core/src/types.ts:1478-1517": [{ "text": "export interface RunInput {", "sha": "8811fa4f6cce" }],
       "packages/core/src/types.ts:1575": [{ "text": "export interface RunOutput {", "sha": "863fefafe74a" }]
     }

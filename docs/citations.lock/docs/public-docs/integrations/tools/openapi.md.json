@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/tools/openapi.md": {
-      "packages/core/src/framework.ts:3439-3441": [{ "text": "}", "sha": "285577568ac3" }],
+      "packages/core/src/framework.ts:3467-3469": [{ "text": "}", "sha": "285577568ac3" }],
       "packages/core/src/openapi.ts:1022-1039": [{ "text": "function credentialWithPrefix(", "sha": "4a2975ed49ee" }],
       "packages/core/src/openapi.ts:1041-1064": [{ "text": "function parameterInfo(context: OpenApiImportContext, value: JsonValue): ParameterInfo[] {", "sha": "0e243644e9a5" }],
       "packages/core/src/openapi.ts:1047-1051": [{ "text": "const location = stringValue(parameter.in);", "sha": "b058a926679b" }],
@@ -51,7 +51,7 @@
       "packages/core/src/openapi.ts:926-965": [{ "text": "function applyAuthCredential(", "sha": "6e938676d273" }, { "text": "function applyAuthCredential(", "sha": "6e938676d273" }, { "text": "function applyAuthCredential(", "sha": "6e938676d273" }],
       "packages/core/src/openapi.ts:967-986": [{ "text": "function credentialValue(", "sha": "34a6dd024fbe" }],
       "packages/core/src/openapi.ts:988-1020": [{ "text": "function runtimeCredentialBindings(executionContext: ToolExecutionContext): Readonly<Record<string, OpenApiCredentialBinding>> {", "sha": "f65cc68d562c" }],
-      "packages/core/src/runtime.ts:439-464": [{ "text": "}", "sha": "41360a9fa537" }]
+      "packages/core/src/runtime.ts:440-465": [{ "text": "}", "sha": "41360a9fa537" }]
     }
   }
 }

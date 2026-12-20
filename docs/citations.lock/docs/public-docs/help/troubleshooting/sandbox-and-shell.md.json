@@ -6,7 +6,7 @@
       "packages/core/src/harness-os/sandbox/local-provider.ts:139": [{ "text": "* directory let one workspace's commands read and replace another's temp files.", "sha": "47bc88108d4a" }],
       "packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:48-66": [{ "text": "export async function resolveLocalWorkspaceBase(", "sha": "31d3722e33ec" }],
       "packages/core/src/personal-tools.ts:1235-1238": [{ "text": "const plan = planTerminalExecCommand(requested, optionalStringArray(input, \"args\") ?? []);", "sha": "ccc29bb97ec9" }],
-      "packages/core/src/runtime.ts:2388-2392": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
+      "packages/core/src/runtime.ts:2389-2393": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
       "packages/core/src/sandbox-network-confinement.ts:167-282": [{ "text": "export function probeSandboxNetworkNamespace(): SandboxNetworkNamespaceProbe {", "sha": "d5b1b75b5e73" }],
       "packages/core/src/sandbox-network-confinement.ts:323-326": [{ "text": "export function sandboxNetworkRefusedError(plan: SandboxNetworkConfinement): Error {", "sha": "0117b3fea27f" }],
       "packages/core/src/sandbox-network-fix.ts:48-225": [{ "text": "/**", "sha": "df058b32f5ee" }],

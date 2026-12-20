@@ -3,14 +3,14 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/get-started/ways-to-run.md": {
-      "packages/core/src/framework.ts:1839-1844": [{ "text": "}", "sha": "7ebd030ac535" }],
-      "packages/core/src/framework.ts:2856": [{ "text": "*", "sha": "684888c0ebb1" }],
-      "packages/core/src/framework.ts:2954-2974": [{ "text": "* });", "sha": "1e06935a3268" }],
+      "packages/core/src/framework.ts:1850-1855": [{ "text": "}", "sha": "7ebd030ac535" }],
+      "packages/core/src/framework.ts:2884": [{ "text": "*", "sha": "684888c0ebb1" }],
+      "packages/core/src/framework.ts:2982-3002": [{ "text": "* });", "sha": "1e06935a3268" }],
       "packages/core/src/harness-os/sdk/define-agent-process.ts:82": [{ "text": "* Internal; use `HarnessHandle.defineAgentProcess(definition)` on the handle that", "sha": "32b17ce61520" }],
       "packages/core/src/harness-os/sdk/types.ts:284-289": [{ "text": "/**", "sha": "4d69d17c7587" }],
-      "packages/core/src/runtime.ts:1692-1700": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
-      "packages/core/src/runtime.ts:1781-1790": [{ "text": "* How much tool media (screenshots, images) a run keeps in the model's view: at most `maxParts`", "sha": "d881e765153f" }],
-      "packages/core/src/runtime.ts:2101-2112": [{ "text": "*", "sha": "b91144dfd763" }]
+      "packages/core/src/runtime.ts:1693-1701": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
+      "packages/core/src/runtime.ts:1782-1791": [{ "text": "* How much tool media (screenshots, images) a run keeps in the model's view: at most `maxParts`", "sha": "d881e765153f" }],
+      "packages/core/src/runtime.ts:2102-2113": [{ "text": "*", "sha": "b91144dfd763" }]
     }
   }
 }

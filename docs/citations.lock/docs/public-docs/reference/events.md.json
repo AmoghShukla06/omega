@@ -4,10 +4,10 @@
   "docs": {
     "docs/public-docs/reference/events.md": {
       "packages/core/src/default-trace-sink.ts:271-300": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "1e8e5ccd1051" }],
-      "packages/core/src/framework.ts:656": [{ "text": "/**", "sha": "8d64a30d9de1" }],
-      "packages/core/src/framework.ts:765": [{ "text": "*/", "sha": "ed9623369ff0" }],
+      "packages/core/src/framework.ts:664": [{ "text": "/**", "sha": "8d64a30d9de1" }],
+      "packages/core/src/framework.ts:773": [{ "text": "*/", "sha": "ed9623369ff0" }],
       "packages/core/src/otel-egress.ts:1095-1103": [{ "text": "export function resolveOtelEgressFromEnv(", "sha": "629af3007d47" }],
-      "packages/core/src/runtime.ts:2373-2376": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "16393b55828c" }],
+      "packages/core/src/runtime.ts:2374-2377": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "16393b55828c" }],
       "packages/core/src/types.ts:2686-2693": [{ "text": "| \"context.escalated\"", "sha": "89132df87e3b" }],
       "packages/core/src/types.ts:2695-2697": [{ "text": "readonly traceId: string;", "sha": "4644cb38ef39" }],
       "packages/core/src/types.ts:729": [{ "text": "export type ModelStreamEventKind =", "sha": "b2a3cc5590bc" }],

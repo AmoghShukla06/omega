@@ -79,7 +79,7 @@ It evaluates only `status-question`, with `maxTurns: 1` and a three-call cap. It
 
 <details><summary>Source</summary>
 
-The source dependencies and local tools (`examples/cookbook/55-regression-and-trajectory-evals/index.mjs:15-74`); live selection (`packages/core/src/testing/live-model.ts:42-57`) and call cap (`packages/core/src/testing/live-model.ts:185-190`); tracing opt-out (`packages/core/src/futureagi-tracing.ts:61-72`, `packages/core/src/default-trace-sink.ts:271-274`). Final-response turns refuse tools (`packages/core/src/runtime.ts:6115-6174`).
+The source dependencies and local tools (`examples/cookbook/55-regression-and-trajectory-evals/index.mjs:15-74`); live selection (`packages/core/src/testing/live-model.ts:42-57`) and call cap (`packages/core/src/testing/live-model.ts:185-190`); tracing opt-out (`packages/core/src/futureagi-tracing.ts:61-72`, `packages/core/src/default-trace-sink.ts:271-274`). Final-response turns refuse tools (`packages/core/src/runtime.ts:6132-6196`).
 
 </details>
 
@@ -213,7 +213,7 @@ export async function runSuite({ suite = loadSuite(), model = createModel(), tra
 
 <details><summary>Source</summary>
 
-`evaluate` (`packages/core/src/framework.ts:2447-2455`) and one run per case, with its trace read back (`packages/core/src/evals.ts:407-426`).
+`evaluate` (`packages/core/src/framework.ts:2475-2483`) and one run per case, with its trace read back (`packages/core/src/evals.ts:407-426`).
 
 </details>
 
@@ -308,7 +308,7 @@ The demo branches (`examples/cookbook/55-regression-and-trajectory-evals/index.m
 
 <details><summary>Source</summary>
 
-Trace-reading judges without a listable sink (`packages/core/src/eval-judge-checks.ts:33-70`, `packages/core/src/eval-judge-checks.ts:76-85`), the same in workflow evals and simulations (`packages/core/src/workflow-evals.ts:358-365`, `packages/core/src/simulation.ts:287-293`); the sequence mode check (`packages/core/src/eval-judge-validation.ts:68-76`); no failed cases (`packages/core/src/regression.ts:173-175`); the plain-object refusal (`packages/core/src/framework.ts:5570-5586`).
+Trace-reading judges without a listable sink (`packages/core/src/eval-judge-checks.ts:33-70`, `packages/core/src/eval-judge-checks.ts:76-85`), the same in workflow evals and simulations (`packages/core/src/workflow-evals.ts:358-365`, `packages/core/src/simulation.ts:287-293`); the sequence mode check (`packages/core/src/eval-judge-validation.ts:68-76`); no failed cases (`packages/core/src/regression.ts:173-175`); the plain-object refusal (`packages/core/src/framework.ts:5598-5614`).
 
 </details>
 

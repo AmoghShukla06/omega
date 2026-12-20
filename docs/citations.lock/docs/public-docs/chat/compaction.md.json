@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/compaction.md": {
-      "packages/cli/src/chat-command.ts:2750-2787": [{ "text": "toolCount: tools.length,", "sha": "0d8d87c91016" }],
+      "packages/cli/src/chat-command.ts:2841-2879": [{ "text": "toolCount: tools.length,", "sha": "06780d6877da" }],
       "packages/cli/src/chat/auto-compaction.ts:104-156": [{ "text": "/** No file means no preference. An unreadable file may contain an opt-out. */", "sha": "3dc4ebd84722" }],
       "packages/cli/src/chat/auto-compaction.ts:167-199": [{ "text": "/**", "sha": "93a96fda1e0c" }],
       "packages/cli/src/chat/auto-compaction.ts:39-65": [{ "text": "export interface AutoCompactionPressure {", "sha": "0d999fa03a19" }],
@@ -11,7 +11,7 @@
       "packages/cli/src/chat/compact-surface.ts:678-758": [{ "text": "export function buildCompactPrompt(", "sha": "b63aff8f6825" }],
       "packages/cli/src/chat/slash-command-composition.ts:1651-1661": [{ "text": "get sessionId() { return liveSessionId(); },", "sha": "268eef8d5d4c" }],
       "packages/cli/src/chat/slash-command-composition.ts:1653-1806": [{ "text": "usingReadline: input.usingReadline,", "sha": "b6bdb07e0769" }],
-      "packages/cli/src/chat/tui/live-controller.ts:3978-4005": [{ "text": "const postTurnFold = createPostTurnFoldTracker();", "sha": "8b5f763b5ddf" }],
+      "packages/cli/src/chat/tui/live-controller.ts:3979-4006": [{ "text": "const postTurnFold = createPostTurnFoldTracker();", "sha": "8b5f763b5ddf" }],
       "packages/core/src/summarizer-transcript-mask.ts:21-49": [{ "text": "const PROTECTED_ROLES: ReadonlySet<unknown> = new Set([\"tool\", \"system\", \"developer\"]);", "sha": "5c1eab116150" }]
     }
   }

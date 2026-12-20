@@ -6,11 +6,11 @@
       "packages/core/src/contexts.ts:181-255": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "5f0b10111179" }],
       "packages/core/src/contexts.ts:250": [{ "text": "...(ownField(request.input, \"userId\") !== undefined ? { ownerId: ownField(request.input, \"userId\")! } : {}), // the run's ids, never Object.prototype's (P-POLL PP-48)", "sha": "3e02123c1304" }],
       "packages/core/src/runtime-memory-write-screen.ts:24-35": [{ "text": "export function resolveRuntimeMemoryWriteGate(option: RuntimeMemoryWriteGateOption | undefined): MemoryWriteGate | undefined {", "sha": "47ef7941354f" }],
-      "packages/core/src/runtime.ts:10393-10412": [{ "text": "}", "sha": "ebaa11d2d002" }],
-      "packages/core/src/runtime.ts:10717": [{ "text": "try { generated = withGatewayErrorResendRun(context, () => withGenerateResendTrace((resend) => trace.record(traceEvent(context.traceId, context.runId, \"model.generate.resent\", { turn, model: providerRequest.agent.model, ...resend })), () => provider.generate(approvedRequest))); }", "sha": "83638b6421fb" }],
-      "packages/core/src/runtime.ts:8145-8202": [{ "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "6d1392d37146" }, { "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "6d1392d37146" }],
-      "packages/core/src/runtime.ts:9655-9712": [{ "text": "// Reset run-level turn trackers so the fresh attempt starts clean.", "sha": "ccb2351032cb" }],
-      "packages/core/src/runtime.ts:9716-9730": [{ "text": "}));", "sha": "7f2051998c1f" }],
+      "packages/core/src/runtime.ts:10394-10413": [{ "text": "}", "sha": "ebaa11d2d002" }],
+      "packages/core/src/runtime.ts:10718": [{ "text": "try { generated = withGatewayErrorResendRun(context, () => withGenerateResendTrace((resend) => trace.record(traceEvent(context.traceId, context.runId, \"model.generate.resent\", { turn, model: providerRequest.agent.model, ...resend })), () => provider.generate(approvedRequest))); }", "sha": "83638b6421fb" }],
+      "packages/core/src/runtime.ts:8146-8203": [{ "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "6d1392d37146" }, { "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "6d1392d37146" }],
+      "packages/core/src/runtime.ts:9656-9713": [{ "text": "// Reset run-level turn trackers so the fresh attempt starts clean.", "sha": "ccb2351032cb" }],
+      "packages/core/src/runtime.ts:9717-9731": [{ "text": "}));", "sha": "7f2051998c1f" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:294-315": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "ecc41403451f" }],
       "packages/memory/src/guards/gate.ts:119-139": [{ "text": "/** Run one detector fail-closed: a crash becomes a `detector-error` finding, never a clean pass. */", "sha": "627ca74716ac" }],
       "packages/memory/src/guards/gate.ts:245-252": [{ "text": "export function createMemoryWriteGate(options: MemoryWriteGateOptions = {}): MemoryWriteGate {", "sha": "6df329de9b76" }],
@@ -23,13 +23,13 @@
       "packages/memory/src/memory-store-conformance.ts:142-155": [{ "text": "export async function seedMemoryStoreExact(store: MemoryStore, bundle: MemorySnapshotBundle): Promise<void> {", "sha": "bab7623ce0de" }],
       "packages/memory/src/memory-store-conformance.ts:386-646": [{ "text": "export async function runMemoryStoreConformance(", "sha": "5d9e8eae7314" }],
       "packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101": [{ "text": "export function erasureCouldOwn(erased: ErasureIdentity, other: ErasureIdentity): boolean {", "sha": "344769a72a42" }],
-      "packages/memory/src/stores/memory.ts:11780-11812": [{ "text": "policy = Object.defineProperties(Object.create(Object.getPrototypeOf(policy)), descriptors) as MemoryRetrievalPolicy;", "sha": "7485632bb520" }],
-      "packages/memory/src/stores/memory.ts:13153-13154": [{ "text": "memoryTenantFilterIds(identity, \"list\", false); return records.filter((record) => memoryRecordVisibleToScopeIdentity(record, identity)); // S4c round 2: the identity's ids through the one boundary", "sha": "274975a4f173" }],
-      "packages/memory/src/stores/memory.ts:13172-13182": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "ada36efe792f" }],
-      "packages/memory/src/stores/memory.ts:3057-3059": [{ "text": "export interface SupportsMemoryOperationRedaction {", "sha": "ae50bc232c2c" }],
-      "packages/memory/src/stores/memory.ts:4348": [{ "text": "this.records.set(saved.id, saved);", "sha": "5f66f890092e" }],
-      "packages/memory/src/stores/memory.ts:4383-4385": [{ "text": "const plan = resolveMemoryRetrievalPlan(query);", "sha": "f3ffefe3f2e9" }],
-      "packages/memory/src/stores/memory.ts:4477-4487": [{ "text": "async list(scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]> {", "sha": "f287fa3c2992" }]
+      "packages/memory/src/stores/memory.ts:11816-11848": [{ "text": "policy = Object.defineProperties(Object.create(Object.getPrototypeOf(policy)), descriptors) as MemoryRetrievalPolicy;", "sha": "7485632bb520" }],
+      "packages/memory/src/stores/memory.ts:13189-13190": [{ "text": "memoryTenantFilterIds(identity, \"list\", false); return records.filter((record) => memoryRecordVisibleToScopeIdentity(record, identity)); // S4c round 2: the identity's ids through the one boundary", "sha": "274975a4f173" }],
+      "packages/memory/src/stores/memory.ts:13208-13218": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "ada36efe792f" }],
+      "packages/memory/src/stores/memory.ts:3075-3077": [{ "text": "export interface SupportsMemoryOperationRedaction {", "sha": "ae50bc232c2c" }],
+      "packages/memory/src/stores/memory.ts:4384": [{ "text": "this.records.set(saved.id, saved);", "sha": "5f66f890092e" }],
+      "packages/memory/src/stores/memory.ts:4419-4421": [{ "text": "const plan = resolveMemoryRetrievalPlan(query);", "sha": "f3ffefe3f2e9" }],
+      "packages/memory/src/stores/memory.ts:4513-4523": [{ "text": "async list(scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]> {", "sha": "f287fa3c2992" }]
     }
   }
 }

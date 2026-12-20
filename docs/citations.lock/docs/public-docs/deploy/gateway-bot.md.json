@@ -5,7 +5,7 @@
     "docs/public-docs/deploy/gateway-bot.md": {
       "examples/cookbook/64-telegram-dm-bot/index.test.mjs:107-116": [{ "text": "const dirs = Object.keys(restarted.userMemory).sort();", "sha": "f2591d642fe4" }],
       "examples/cookbook/64-telegram-dm-bot/index.test.mjs:83-85": [{ "text": "const refusal = \"Slash commands are turned off on this bot because it answers more than one user. Send your request as a plain message.\";", "sha": "53afc8cdb315" }],
-      "packages/cli/src/chat/agent-runtime.ts:978-994": [{ "text": "export function resolveProjectId(args: readonly string[], workspaceRoot: string): string {", "sha": "824cb377ba85" }],
+      "packages/cli/src/chat/agent-runtime.ts:986-1002": [{ "text": "export function resolveProjectId(args: readonly string[], workspaceRoot: string): string {", "sha": "824cb377ba85" }],
       "packages/cli/src/chat/backend-resolution.ts:367-380": [{ "text": "const houseFallback = backend === undefined && vertexCredentialPresent(io.env ?? process.env);", "sha": "b523bc916d00" }],
       "packages/cli/src/chat/vertex-backend.ts:69-84": [{ "text": "const raw = resolveVertexCredentialsPath(env);", "sha": "504abefe78e5" }],
       "packages/cli/src/gateway/chat-turn.ts:70": [{ "text": "onApproval: (req) => { controller.resolveApproval(req.id, \"deny\"); }, // G3: no interactive prompt in a DM", "sha": "99cd500525e4" }],

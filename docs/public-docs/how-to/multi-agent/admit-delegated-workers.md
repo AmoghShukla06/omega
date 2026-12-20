@@ -79,7 +79,7 @@ node -e 'process.exit(require("./kit.json").ready ? 0 : 1)' &&
 
 <details><summary>Source</summary>
 
-A manifest without a `protocol` is completed with the code-worker defaults (`packages/cli/src/cli-main.ts:4849-4864`, `packages/code-worker-adapter/src/index.ts:261-285`). The admission command: the adapter, the mailbox delivery and the run (`packages/cli/src/delegated-work-code-worker-admit-command.ts:126-224`), the score and the kit (`packages/cli/src/delegated-work-code-worker-admit-command.ts:297-344`), and its exit code (`packages/cli/src/delegated-work-code-worker-admit-command.ts:370`). The seven gates and `ready` (`packages/code-worker-adapter/src/index.ts:533-559`). `delegated-work run` takes any `--command` (`packages/cli/src/delegated-work-run-command.ts:404-412`) and captures the patch against `HEAD` (`packages/cli/src/delegated-work-run-command.ts:432-442`).
+A manifest without a `protocol` is completed with the code-worker defaults (`packages/cli/src/cli-main.ts:4859-4874`, `packages/code-worker-adapter/src/index.ts:261-285`). The admission command: the adapter, the mailbox delivery and the run (`packages/cli/src/delegated-work-code-worker-admit-command.ts:126-224`), the score and the kit (`packages/cli/src/delegated-work-code-worker-admit-command.ts:297-344`), and its exit code (`packages/cli/src/delegated-work-code-worker-admit-command.ts:370`). The seven gates and `ready` (`packages/code-worker-adapter/src/index.ts:533-559`). `delegated-work run` takes any `--command` (`packages/cli/src/delegated-work-run-command.ts:404-412`) and captures the patch against `HEAD` (`packages/cli/src/delegated-work-run-command.ts:432-442`).
 
 </details>
 

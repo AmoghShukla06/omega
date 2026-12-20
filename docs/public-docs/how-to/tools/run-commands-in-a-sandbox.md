@@ -179,7 +179,7 @@ Each `run` creates a container from `image`, with the root mounted and the netwo
 
 > [!WARNING]
 > **Limits.**
-> - Commands can read any file your user can (except secrets under macOS confinement); only file tools stay inside `root` ([Known issues](../../help/known-issues.md#localsandbox-confines-shell-reads-only-of-secrets-and-only-on-macos)).
+> - Commands can read any file your user can (except secrets under macOS confinement); only file tools stay inside `root` ([Known issues](../../help/known-issues.md#localsandbox-confines-shell-writes-on-macos-and-linux-and-secret-reads-only-on-macos)).
 > - Off macOS, writes are unconfined: `commandApproval` inspects command lines, not child process behavior.
 > - `inheritEnv: true` exposes your full environment; otherwise commands receive `PATH`, `HOME`, temp variables, `env` and `secretEnv`.
 > - `commandApproval` refuses commands above threshold without prompting.
@@ -194,7 +194,7 @@ Each `run` creates a container from `image`, with the root mounted and the netwo
 
 <details><summary>Source</summary>
 
-The risk check comes before the `allow` rules (`packages/core/src/worker-command-approval.ts:310-329`). A run with no `sandboxFactory` and no `sandbox` policy gets a `NoopSandbox`, whose `run` throws that message (`packages/core/src/runtime.ts:2388-2392`, `packages/core/src/sandbox.ts:514-516`).
+The risk check comes before the `allow` rules (`packages/core/src/worker-command-approval.ts:310-329`). A run with no `sandboxFactory` and no `sandbox` policy gets a `NoopSandbox`, whose `run` throws that message (`packages/core/src/runtime.ts:2389-2393`, `packages/core/src/sandbox.ts:514-516`).
 
 </details>
 

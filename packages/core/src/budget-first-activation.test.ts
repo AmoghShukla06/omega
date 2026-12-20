@@ -25,7 +25,7 @@ describe("budget-first assembly activation", () => {
     const pack = key === "contextBudget"
       ? await assemble(Object.assign(Object.create(inherited), configured))
       : await assemble({ ...configured, contextBudget: 1800 }, Object.create(inherited));
-    expect(search.mock.calls[0]![0].limit).toBe(10); // Inactive, no retrieval policy: RUNTIME_DEFAULT_RECALL's limit.
+    expect(search.mock.calls[0]![0].limit).toBe(12); // Inactive, no retrieval policy: RUNTIME_DEFAULT_RECALL's limit.
     expect(pack.tokenBudget).toBe(1200); // Keep the inactive packer's ordinary property read.
   });
 
@@ -36,7 +36,7 @@ describe("budget-first assembly activation", () => {
     const pack = key === "contextBudget"
       ? await assemble(Object.defineProperty(configured, key, { get }))
       : await assemble({ ...configured, contextBudget: 2400 }, Object.defineProperty({}, key, { get }));
-    expect(search.mock.calls[0]![0].limit).toBe(10); // Inactive, no retrieval policy: RUNTIME_DEFAULT_RECALL's limit.
+    expect(search.mock.calls[0]![0].limit).toBe(12); // Inactive, no retrieval policy: RUNTIME_DEFAULT_RECALL's limit.
     expect(get).toHaveBeenCalledTimes(1);
     expect(pack.tokenBudget).toBe(1200);
   });

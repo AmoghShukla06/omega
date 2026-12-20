@@ -50,7 +50,7 @@ export async function settle(client: StudioClient, runId: string, signal: AbortS
     for (let failures = 0; ;) {
       try {
         const run = await client.getRun(runId);
-        if (watching.aborted || run?.id !== runId || (run.status !== "running" && run.status !== "queued")) return;
+        if (watching.aborted || run?.id !== runId || !["running", "queued", "waiting"].includes(run.status)) return;
         const interrupts = await pendingInterrupts(client, run);
         if (watching.aborted) return;
         if (interrupts?.every((row) => row.kind === "tool")) { found = { run, interrupts }; hooks.stopJoin(); return; }

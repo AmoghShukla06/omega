@@ -11,9 +11,9 @@
       "packages/core/src/model-registry/models-dev-routes.ts:14-19": [{ "text": "/**", "sha": "b1ab9de350d9" }],
       "packages/core/src/model-registry/models-dev-routes.ts:21-27": [{ "text": "/**", "sha": "ad845b45d4a2" }],
       "packages/core/src/model-registry/models-dev-routes.ts:76-101": [{ "text": "/** Omega's own chat-completions endpoint for a catalog id: same provider id, or a provider whose catalog id it is. */", "sha": "13de448a0862" }],
-      "packages/core/src/models.ts:7105-7119": [{ "text": "* only for a model string with a colon, so `runAgent` with `model: \"gpt-4o-mini\"` and no `providers`", "sha": "7482415f2d00" }],
-      "packages/core/src/models.ts:9919-9974": [{ "text": "headers: Readonly<Record<string, string>>,", "sha": "7c11a2ed8182" }],
-      "packages/core/src/models.ts:9994-10002": [{ "text": "if (typeof error?.message === \"string\") {", "sha": "28ec8928e6f7" }]
+      "packages/core/src/models.ts:10004-10059": [{ "text": "headers: Readonly<Record<string, string>>,", "sha": "7c11a2ed8182" }],
+      "packages/core/src/models.ts:10079-10087": [{ "text": "if (typeof error?.message === \"string\") {", "sha": "28ec8928e6f7" }],
+      "packages/core/src/models.ts:7156-7170": [{ "text": "* only for a model string with a colon, so `runAgent` with `model: \"gpt-4o-mini\"` and no `providers`", "sha": "7482415f2d00" }]
     }
   }
 }

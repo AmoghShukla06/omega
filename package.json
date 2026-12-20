@@ -1,6 +1,6 @@
 {
   "name": "@future-agi/omega-workspace",
-  "version": "1.6.0",
+  "version": "1.8.2",
   "private": true,
   "description": "Open agent runtime, Society, RSI, harness, benchmarks, providers, SDK, and TUI for Omega.",
   "type": "module",
@@ -53,7 +53,7 @@
     "docs:site": "node docs/public-docs/site/build.mjs --out \"${TMPDIR:-/tmp}/omega-docs-site\"",
     "docs:site-test": "node --test docs/public-docs/site/build.test.mjs",
     "docs:copy-test": "node --test docs/public-docs/site/browser/copy.test.mjs",
-    "docs:check": "node --test scripts/check-public-docs.test.mjs scripts/docs/source-install-steps.test.mjs scripts/docs/heal-citations.test.mjs scripts/docs/public-claims-docs-a.test.mjs scripts/docs/current-version-claims.test.mjs scripts/check-benchmark-claims.test.mjs scripts/docs/channel-docs-citations.test.mjs scripts/docs/studio-known-issues.test.mjs scripts/docs/studio-stale-claims.test.mjs scripts/docs/fi-traces-url-collector.test.mjs scripts/docs/deploy-platform-origin.test.mjs scripts/docs/deploy-runnable-blocks.test.mjs scripts/codemods/examples-use-testing-api.test.mjs scripts/codemods/merge-testing-imports.test.mjs && node scripts/codemods/merge-testing-imports.mjs && pnpm --filter @omega/core exec vitest run src/prompt-templates.test.ts src/answer-correctness-evaluators.test.ts src/event-workflow-retry.test.ts src/event-workflow.test.ts && node scripts/check-public-docs.mjs --cli-families",
+    "docs:check": "node --test scripts/check-public-docs.test.mjs scripts/docs/source-install-steps.test.mjs scripts/docs/heal-citations.test.mjs scripts/docs/public-claims-docs-a.test.mjs scripts/docs/current-version-claims.test.mjs scripts/check-benchmark-claims.test.mjs scripts/docs/channel-docs-citations.test.mjs scripts/docs/studio-known-issues.test.mjs scripts/docs/studio-stale-claims.test.mjs scripts/docs/sandbox-confinement-claims.test.mjs scripts/docs/fi-traces-url-collector.test.mjs scripts/docs/deploy-platform-origin.test.mjs scripts/docs/deploy-runnable-blocks.test.mjs scripts/codemods/examples-use-testing-api.test.mjs scripts/codemods/merge-testing-imports.test.mjs && node scripts/codemods/merge-testing-imports.mjs && pnpm --filter @omega/core exec vitest run src/prompt-templates.test.ts src/answer-correctness-evaluators.test.ts src/event-workflow-retry.test.ts src/event-workflow.test.ts && node scripts/check-public-docs.mjs --cli-families",
     "docs:sync-snippets": "node scripts/check-public-docs.mjs --fix --only include",
     "docs:cookbooks": "node examples/cookbook/run-all.mjs",
     "test:demo-rsi-b": "node --import tsx --test examples/demos/rsi-b/demo.test.ts",

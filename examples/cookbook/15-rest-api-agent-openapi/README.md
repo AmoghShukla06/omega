@@ -57,7 +57,7 @@ The live run gives the model up to three tool turns (`maxTurns: 3`) and stops at
 
 <details><summary>Source</summary>
 
-Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:5659-5668`).
+Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:5672-5684`).
 
 </details>
 
@@ -190,7 +190,7 @@ The key goes into the HTTP request only, not the tool's schema or its result, so
 
 <details><summary>Source</summary>
 
-`apiTools` is `importOpenApiTools`: `packages/core/src/framework.ts:3439-3441`, `packages/core/src/openapi.ts:306`. Annotations from the method and `x-omega-risk`: `packages/core/src/openapi.ts:2065-2089`. Credential bindings: `packages/core/src/openapi.ts:113`; how each scheme is applied: `packages/core/src/openapi.ts:926`.
+`apiTools` is `importOpenApiTools`: `packages/core/src/framework.ts:3467-3469`, `packages/core/src/openapi.ts:306`. Annotations from the method and `x-omega-risk`: `packages/core/src/openapi.ts:2065-2089`. Credential bindings: `packages/core/src/openapi.ts:113`; how each scheme is applied: `packages/core/src/openapi.ts:926`.
 
 </details>
 
@@ -290,7 +290,7 @@ The result object and header redaction: `packages/core/src/openapi.ts:589-616`. 
 
 <details><summary>Source</summary>
 
-The timeout default: `packages/core/src/openapi.ts:319-321`. Retry defaults, one attempt and the retried methods: `packages/core/src/openapi.ts:2003`. Reserved header names: `packages/core/src/openapi.ts:1889`. A per-run key can also come from run metadata (`packages/core/src/openapi.ts:988-996`), and the model request's metadata drops it (`packages/core/src/runtime.ts:446-464`).
+The timeout default: `packages/core/src/openapi.ts:319-321`. Retry defaults, one attempt and the retried methods: `packages/core/src/openapi.ts:2003`. Reserved header names: `packages/core/src/openapi.ts:1889`. A per-run key can also come from run metadata (`packages/core/src/openapi.ts:988-996`), and the model request's metadata drops it (`packages/core/src/runtime.ts:447-465`).
 
 </details>
 

@@ -325,10 +325,12 @@ describe.runIf(LINUX)("linux mount socket census scale and caching", () => {
       await mkdir(keptNonOwned);
       await chmod(keptNonOwned, 0o111);
       setLinuxSocketCensusDirOwnerOverrideForTests({ [nonOwnedChild]: 0, [keptNonOwned]: 0 });
+      // network "full", as in the other refusal cases: network "none" needs an unprivileged network namespace,
+      // which a host with kernel.apparmor_restrict_unprivileged_userns=1 (Ubuntu 24.04) refuses before the census runs.
       const sandbox = new LocalSandbox({
         mode: "local",
         root: workspace,
-        network: "none",
+        network: "full",
         confineShell: "auto",
         extraWritablePaths: [keptTmpDir]
       });

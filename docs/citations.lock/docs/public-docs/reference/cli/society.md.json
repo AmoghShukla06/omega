@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/reference/cli/society.md": {
       "packages/cli/src/chat/config.ts:747-767": [{ "text": "export function augmentArgsWithConfig(args: readonly string[], config: ChatConfig): string[] {", "sha": "557f4991192b" }],
-      "packages/cli/src/chat/startup-runtime.ts:439-450": [{ "text": "export async function resolveChatStartupRuntime(", "sha": "e55970326504" }],
+      "packages/cli/src/chat/startup-runtime.ts:439-450": [{ "text": "export async function resolveChatStartupRuntime(", "sha": "241da168c70e" }],
       "packages/cli/src/chat/turn-cost.ts:129-163": [{ "text": "/**", "sha": "da3bc1460de7" }],
       "packages/cli/src/chat/turn-cost.ts:399-409": [{ "text": "// Imports for the session accumulator above, kept at the end so the lines the docs cite keep their numbers.", "sha": "3493f34fb252" }],
       "packages/cli/src/cli-subcommand-help.ts:29-41": [{ "text": "/**", "sha": "e0d6df871800" }],
@@ -34,8 +34,8 @@
       "packages/cli/src/society/run-society.ts:450-460": [{ "text": "const treeOptions: RunSocietyTreeOptions = {", "sha": "c36ed6693674" }],
       "packages/cli/src/society/society-turn.ts:366-377": [{ "text": "const maxWallClockMs = input.maxWallClockMs ?? resolveSocietyTurnMaxWallClockMs() ?? DEFAULT_SOCIETY_WORKER_MAX_WALL_CLOCK_MS;", "sha": "7bed014524d3" }],
       "packages/cli/src/society/society-turn.ts:76": [{ "text": "readonly maxWallClockMs?: number;", "sha": "1e021cc11137" }],
-      "packages/core/src/society-default-bidder.ts:159-218": [{ "text": "export function createModelBidderProvider(model: ModelProvider, roster: ModelBidderRoster): ModelProvider {", "sha": "75d6c59e56af" }],
-      "packages/core/src/society-default-bidder.ts:64-77": [{ "text": "export function scoreCapabilityFit(role: { name: string; description?: string }, candidate: { id: string; name: string; capabilities: string }): CapabilityScore {", "sha": "75b197965f4d" }],
+      "packages/core/src/society-default-bidder.ts:163-222": [{ "text": "export function createModelBidderProvider(model: ModelProvider, roster: ModelBidderRoster): ModelProvider {", "sha": "75d6c59e56af" }],
+      "packages/core/src/society-default-bidder.ts:68-81": [{ "text": "export function scoreCapabilityFit(role: { name: string; description?: string }, candidate: { id: string; name: string; capabilities: string }): CapabilityScore {", "sha": "75b197965f4d" }],
       "packages/core/src/society-emergence.ts:353-407": [{ "text": "const assignments: EmergenceRoleAssignment[] = [];", "sha": "b808ce4d71b2" }],
       "packages/core/src/society-tree.ts:2066-2080": [{ "text": "// When neither is set: 30 minutes with a worker (a 60 s tree could never give one member its 180 s", "sha": "bff6d21b6abe" }],
       "packages/core/src/society-tree.ts:2081-2095": [{ "text": "const spanOfControl = treeSpanLimit(options);", "sha": "951551e043c8" }],

@@ -163,7 +163,7 @@ The test behind this Checkpoint also checks what the model was shown: the three 
 
 <details><summary>Source</summary>
 
-Annotation-based approval can skip the policy check, require a decision for every call, or require one at or above the run's threshold; without an explicit policy, `destructive` or a risk at the threshold requires approval (`packages/core/src/runtime.ts:11365-11384`). The application's `approvalRequired` hook can still require a decision when the annotation check returns none (`packages/core/src/runtime.ts:10269`). The threshold defaults to `high` (`packages/core/src/runtime.ts:2400`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
+Annotation-based approval can skip the policy check, require a decision for every call, or require one at or above the run's threshold; without an explicit policy, `destructive` or a risk at the threshold requires approval (`packages/core/src/runtime.ts:11366-11385`). The application's `approvalRequired` hook can still require a decision when the annotation check returns none (`packages/core/src/runtime.ts:10270`). The threshold defaults to `high` (`packages/core/src/runtime.ts:2400`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
 
 </details>
 
@@ -253,7 +253,7 @@ The test checks that the model was offered `decision` with exactly the three val
 
 <details><summary>Source</summary>
 
-The runtime validates a call against the tool's input schema before approval and before `execute` (`packages/core/src/runtime.ts:7247-7305`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
+The runtime validates a call against the tool's input schema before approval and before `execute` (`packages/core/src/runtime.ts:7248-7306`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
 
 </details>
 
@@ -419,7 +419,7 @@ The test checks that the run made two model calls before it stopped and one afte
 
 <details><summary>Source</summary>
 
-The runtime builds the approval request with the model's call id and arguments (`packages/core/src/runtime.ts:10508-10516`), and with no handler the decision is a refusal (`packages/core/src/runtime.ts:10586-10602`). When the handler throws, the turn goes to `onToolApprovalPending` before the error propagates (`packages/core/src/runtime.ts:7681-7687`). A resumed run starts from the saved messages (`packages/core/src/runtime.ts:3909-3911`) and skips the model call for the saved turn (`packages/core/src/runtime.ts:5641-5656`). `requestFromToolApproval` queues the request (`packages/core/src/permissions.ts:649-670`). The CLI's list prints no argument values (`packages/cli/src/permissions-command.ts:250-259`), and `--json` adds only their names (`packages/core/src/permissions.ts:948-979`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
+The runtime builds the approval request with the model's call id and arguments (`packages/core/src/runtime.ts:10509-10517`), and with no handler the decision is a refusal (`packages/core/src/runtime.ts:10587-10603`). When the handler throws, the turn goes to `onToolApprovalPending` before the error propagates (`packages/core/src/runtime.ts:7682-7688`). A resumed run starts from the saved messages (`packages/core/src/runtime.ts:3909-3911`) and skips the model call for the saved turn (`packages/core/src/runtime.ts:5641-5656`). `requestFromToolApproval` queues the request (`packages/core/src/permissions.ts:649-670`). The CLI's list prints no argument values (`packages/cli/src/permissions-command.ts:250-259`), and `--json` adds only their names (`packages/core/src/permissions.ts:948-979`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
 
 </details>
 
@@ -427,7 +427,7 @@ Why not let a grant cover the next run, as [Keep approvals across restarts](../h
 
 <details><summary>Source</summary>
 
-A grant with the default `exact` scope covers only a call with its arguments (`packages/core/src/permissions.ts:1916-1923`). Grant durations: a per-call grant needs the same run and call id, and a grant that ends only on revocation covers every call its scope allows (`packages/core/src/permissions.ts:1186-1195`). Every run gets a new id (`packages/core/src/runtime.ts:2751`). A reviewer's `--arguments` are stored as `approvedArguments` (`packages/core/src/permissions.ts:696`), and an approval's `arguments` replace the call's (`packages/core/src/runtime.ts:7763`).
+A grant with the default `exact` scope covers only a call with its arguments (`packages/core/src/permissions.ts:1916-1923`). Grant durations: a per-call grant needs the same run and call id, and a grant that ends only on revocation covers every call its scope allows (`packages/core/src/permissions.ts:1186-1195`). Every run gets a new id (`packages/core/src/runtime.ts:2751`). A reviewer's `--arguments` are stored as `approvedArguments` (`packages/core/src/permissions.ts:696`), and an approval's `arguments` replace the call's (`packages/core/src/runtime.ts:7764`).
 
 </details>
 

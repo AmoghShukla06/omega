@@ -62,7 +62,7 @@ The live run gives the model up to three tool turns (`maxTurns: 3`) and stops at
 
 <details><summary>Source</summary>
 
-Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6115-6174`).
+Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6132-6196`).
 
 </details>
 
@@ -122,7 +122,7 @@ export function createSupportTools(actions = []) {
 
 <details><summary>Source</summary>
 
-A tool with no annotations needs no approval unless the runtime sets `unannotatedTools: "ask"` (`packages/core/src/runtime.ts:11233-11238`). The authorizer is asked for every call that reaches it, annotated or not (`packages/core/src/runtime.ts:7713-7722`).
+A tool with no annotations needs no approval unless the runtime sets `unannotatedTools: "ask"` (`packages/core/src/runtime.ts:11233-11238`). The authorizer is asked for every call that reaches it, annotated or not (`packages/core/src/runtime.ts:7784-7793`).
 
 </details>
 
@@ -158,7 +158,7 @@ export function supportPolicy({ refundLimitUsd = 50 } = {}) {
 
 <details><summary>Source</summary>
 
-The three steps, the default lease id and the default-deny reason: `packages/core/src/pre-action-authorization.ts:80`. What `authorize` receives: `OmegaPreActionAuthorizationInput`, `packages/core/src/pre-action-authorization.ts:18`. Validation runs before the authorizer (`packages/core/src/runtime.ts:7155-7173`).
+The three steps, the default lease id and the default-deny reason: `packages/core/src/pre-action-authorization.ts:80`. What `authorize` receives: `OmegaPreActionAuthorizationInput`, `packages/core/src/pre-action-authorization.ts:18`. Validation runs before the authorizer (`packages/core/src/runtime.ts:7226-7244`).
 
 </details>
 
@@ -240,7 +240,7 @@ For each call, the runtime asks the firewall and records a `tool.preaction.autho
 
 <details><summary>Source</summary>
 
-Composition, first deny wins, and the joined allow: `packages/core/src/pre-action-authorization.ts:134`, with the fields left out when empty at `packages/core/src/pre-action-authorization.ts:159-163`. The trace event and the blocked result: `packages/core/src/runtime.ts:7691-7748`.
+Composition, first deny wins, and the joined allow: `packages/core/src/pre-action-authorization.ts:134`, with the fields left out when empty at `packages/core/src/pre-action-authorization.ts:159-163`. The trace event and the blocked result: `packages/core/src/runtime.ts:7762-7819`.
 
 </details>
 
@@ -259,7 +259,7 @@ Each call passes these checks in order, and the first that refuses it stops it. 
 
 <details><summary>Source</summary>
 
-The allowlist check (`packages/core/src/runtime.ts:6890-6920`), validation (`packages/core/src/runtime.ts:7155-7198`), approval (`packages/core/src/runtime.ts:7605-7609`), the authorizer (`packages/core/src/runtime.ts:7691`) and the syscall table (`packages/core/src/runtime.ts:7775`).
+The allowlist check (`packages/core/src/runtime.ts:6961-6991`), validation (`packages/core/src/runtime.ts:7226-7269`), approval (`packages/core/src/runtime.ts:7676-7680`), the authorizer (`packages/core/src/runtime.ts:7762`) and the syscall table (`packages/core/src/runtime.ts:7846`).
 
 </details>
 

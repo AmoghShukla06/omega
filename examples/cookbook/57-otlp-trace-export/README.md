@@ -82,7 +82,7 @@ The collector stays local, and the CLI and outage parts stay on the echo and scr
 
 <details><summary>Source</summary>
 
-The three-call cap on the live model (`packages/core/src/testing/live-model.ts:185-190`); the refused tool call on an answer turn and its one retry (`packages/core/src/runtime.ts:5659-5719`).
+The three-call cap on the live model (`packages/core/src/testing/live-model.ts:185-190`); the refused tool call on an answer turn and its one retry (`packages/core/src/runtime.ts:5672-5736`).
 
 </details>
 
@@ -124,7 +124,7 @@ The composition matters. Evals, workflow evals and simulations read a run's trac
 
 <details><summary>Source</summary>
 
-The variables and their defaults (`packages/core/src/otel-egress.ts:1095-1138`, `packages/core/src/otel-egress.ts:323-327`); the `/v1/traces` rule (`packages/core/src/otel-egress.ts:385-388`); per-trace sampling (`packages/core/src/otel-egress.ts:401-410`); the runtime's default sink (`packages/core/src/runtime.ts:2373-2375`) and the composite it builds (`packages/core/src/default-trace-sink.ts:271-309`).
+The variables and their defaults (`packages/core/src/otel-egress.ts:1095-1138`, `packages/core/src/otel-egress.ts:323-327`); the `/v1/traces` rule (`packages/core/src/otel-egress.ts:385-388`); per-trace sampling (`packages/core/src/otel-egress.ts:401-410`); the runtime's default sink (`packages/core/src/runtime.ts:2374-2376`) and the composite it builds (`packages/core/src/default-trace-sink.ts:271-309`).
 
 </details>
 
@@ -173,7 +173,7 @@ Omega's own ids (`trace_…`, `span_…`) are rewritten into the 32- and 16-hex-
 
 <details><summary>Source</summary>
 
-A terminal event can trigger delivery when no calls remain open (`packages/core/src/otel-egress.ts:581-587`); delivery and span batching are at `packages/core/src/otel-egress.ts:877-923`, with retries at `packages/core/src/otel-egress.ts:925-943`. The span mapping is at `packages/core/src/otel-genai-spans.ts:45-62` and `packages/core/src/otel-export.ts:134-136`. A root span with a `run.failed` event has `ERROR` status and uses that event's error message (`packages/core/src/otel-genai-spans.ts:153-164`). The runtime uses different public messages for execution, sandbox-construction and cleanup failures (`packages/core/src/runtime.ts:839-845`, `packages/core/src/runtime.ts:9841-9855`). The OTLP ids are normalized at `packages/core/src/otel-egress.ts:372-377`; `flush` is at `packages/core/src/otel-egress.ts:715-732`, `close` at `packages/core/src/otel-egress.ts:795-816`, and the `beforeExit` hook at `packages/core/src/otel-egress.ts:510-519`.
+A terminal event can trigger delivery when no calls remain open (`packages/core/src/otel-egress.ts:581-587`); delivery and span batching are at `packages/core/src/otel-egress.ts:877-923`, with retries at `packages/core/src/otel-egress.ts:925-943`. The span mapping is at `packages/core/src/otel-genai-spans.ts:45-62` and `packages/core/src/otel-export.ts:134-136`. A root span with a `run.failed` event has `ERROR` status and uses that event's error message (`packages/core/src/otel-genai-spans.ts:153-164`). The runtime uses different public messages for execution, sandbox-construction and cleanup failures (`packages/core/src/runtime.ts:840-846`, `packages/core/src/runtime.ts:9926-9940`). The OTLP ids are normalized at `packages/core/src/otel-egress.ts:372-377`; `flush` is at `packages/core/src/otel-egress.ts:715-732`, `close` at `packages/core/src/otel-egress.ts:795-816`, and the `beforeExit` hook at `packages/core/src/otel-egress.ts:510-519`.
 
 </details>
 
@@ -236,7 +236,7 @@ export async function runCliWithOtel({ endpoint, input = QUESTION }) {
 
 <details><summary>Source</summary>
 
-`teeWithDefaultTraceEgress` (`packages/core/src/default-trace-sink.ts:407-422`) and its use by `omega run` (`packages/cli/src/cli-main.ts:1516`).
+`teeWithDefaultTraceEgress` (`packages/core/src/default-trace-sink.ts:407-422`) and its use by `omega run` (`packages/cli/src/cli-main.ts:1526`).
 
 </details>
 

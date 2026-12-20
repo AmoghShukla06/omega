@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/models/use-vertex-ai.md": {
-      "packages/core/src/models.ts:1195-1198": [{ "text": "? CHAT_COMPLETIONS_BRIDGED_TOOL_RESULT_MEDIA", "sha": "ba7ceb73ec80" }],
-      "packages/core/src/runtime.ts:5239": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/core/src/models.ts:1239-1242": [{ "text": "? CHAT_COMPLETIONS_BRIDGED_TOOL_RESULT_MEDIA", "sha": "ba7ceb73ec80" }],
+      "packages/core/src/runtime.ts:5246": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/spend-budget.ts:109-127": [{ "text": "/**", "sha": "51ee521d710b" }, { "text": "/**", "sha": "51ee521d710b" }],
       "packages/core/src/vertex-auth.ts:146-158": [{ "text": "const source = async (): Promise<string> => {", "sha": "d0418f0f03a3" }],
       "packages/core/src/vertex-auth.ts:182-194": [{ "text": "/**", "sha": "c75b73f09a44" }],

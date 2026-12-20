@@ -1,4 +1,4 @@
-import { createId } from "@omega/core";
+import { createId } from "@omega/core/leaf-utilities";
 import { STUDIO_ANNOTATION_QUEUE_PROTOCOL } from "../annotation-queue.js";
 import type { StudioShapeCall } from "./shape-runs.js";
 

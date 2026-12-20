@@ -33,7 +33,7 @@ uses it.
 
 Input validation and its failed result: `packages/core/src/tools.ts:631-653`.
 
-Validation default: for tool arrays and live tool sources, `createOmega` creates a registry with validation enabled unless `validateToolInput` is `false`; an existing `ToolRegistry` keeps its own setting (`packages/core/src/framework.ts:1729-1750`, `packages/core/src/framework.ts:5487-5499`).
+Validation default: for tool arrays and live tool sources, `createOmega` creates a registry with validation enabled unless `validateToolInput` is `false`; an existing `ToolRegistry` keeps its own setting (`packages/core/src/framework.ts:1738-1761`, `packages/core/src/framework.ts:5515-5527`).
 
 </details>
 
@@ -119,7 +119,7 @@ The refusal is a failed tool result with `metadata.runtimeToolDenied: true`; `ex
 
 <details><summary>Source</summary>
 
-The refusal is built at `packages/core/src/runtime.ts:7066-7074`.
+The refusal is built at `packages/core/src/runtime.ts:7137-7145`.
 
 </details>
 

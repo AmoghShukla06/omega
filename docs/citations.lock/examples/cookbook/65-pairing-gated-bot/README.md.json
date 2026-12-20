@@ -3,12 +3,12 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/65-pairing-gated-bot/README.md": {
-      "packages/cli/src/gateway/gateway-manage.ts:136-156": [{ "text": "if (subcommand === \"approve\") {", "sha": "af1561704768" }],
-      "packages/cli/src/gateway/gateway-manage.ts:162": [{ "text": "const pending = listPendingGatewayPairings(env);", "sha": "41fc7e4a82f4" }],
-      "packages/cli/src/gateway/gateway-manage.ts:29": [{ "text": "export const GATEWAY_SUBCOMMANDS = [\"connect\", \"disconnect\", \"approve\", \"status\", \"list\"] as const;", "sha": "f748858e6793" }],
-      "packages/cli/src/gateway/gateway-manage.ts:33": [{ "text": "export const GATEWAY_DEFAULT_ACCOUNT = \"owner\";", "sha": "339465880be2" }],
-      "packages/cli/src/gateway/gateway-manage.ts:51-61": [{ "text": "function firstPositionalArg(args: readonly string[]): string | undefined {", "sha": "9597b7f5a625" }],
-      "packages/cli/src/gateway/gateway-manage.ts:66": [{ "text": "\"omega gateway <connect|approve|status|disconnect> — configure the gateway SERVER (hosted).\",", "sha": "ebf01d4c5227" }],
+      "packages/cli/src/gateway/gateway-manage.ts:157-177": [{ "text": "if (subcommand === \"approve\") {", "sha": "af1561704768" }],
+      "packages/cli/src/gateway/gateway-manage.ts:183": [{ "text": "const pending = listPendingGatewayPairings(env);", "sha": "41fc7e4a82f4" }],
+      "packages/cli/src/gateway/gateway-manage.ts:30": [{ "text": "export const GATEWAY_SUBCOMMANDS = [\"connect\", \"disconnect\", \"approve\", \"status\", \"list\", \"unpair\"] as const;", "sha": "6f0db0f885b9" }],
+      "packages/cli/src/gateway/gateway-manage.ts:34": [{ "text": "export const GATEWAY_DEFAULT_ACCOUNT = \"owner\";", "sha": "339465880be2" }],
+      "packages/cli/src/gateway/gateway-manage.ts:52-69": [{ "text": "function positionalArgs(args: readonly string[]): string[] {", "sha": "11591663c331" }],
+      "packages/cli/src/gateway/gateway-manage.ts:72": [{ "text": "\"omega gateway <connect|approve|status|disconnect|unpair> — configure the gateway SERVER (hosted).\",", "sha": "7fa252f119e3" }],
       "packages/gateway/src/adapters/telegram.ts:69-71": [{ "text": "export function verifyTelegramSecretToken(secret: string, _rawBody: string, header: HeaderAccessor): boolean {", "sha": "bac07daf6eb7" }],
       "packages/gateway/src/delivery.ts:76": [{ "text": "const startTyping = (): void => { void Promise.resolve(adapter.typing?.(chatId)).catch(() => undefined); };", "sha": "ce5ef2fb5826" }],
       "packages/gateway/src/fs-stores.ts:114-127": [{ "text": "export function gatewayPairingSalt(env: NodeJS.ProcessEnv = process.env): string {", "sha": "a64bd9aeb17e" }],

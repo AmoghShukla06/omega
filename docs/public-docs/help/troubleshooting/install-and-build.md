@@ -69,7 +69,7 @@ A current checkout should not print `WARN Failed to create bin at … ENOENT` on
 
 <details><summary>Source</summary>
 
-`packages/cli/package.json:27-29`, `packages/cli/bin/omega.mjs:1-17`.
+`packages/cli/package.json:27-29`, `packages/cli/bin/omega.mjs:1-20`.
 
 </details>
 

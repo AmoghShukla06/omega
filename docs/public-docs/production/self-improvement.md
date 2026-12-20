@@ -141,7 +141,7 @@ Open-source Omega schedules no learning steps. Call each function or command fro
 
 <details><summary>Source</summary>
 
-Capture during a run and the default mode (`packages/core/src/runtime.ts:3825-3860`, `packages/core/src/runtime.ts:9415-9416`, `packages/core/src/learning.ts:1561-1796`, `packages/core/src/learning.ts:1881-1889`). Items from traces are marked review-required and not promotable (`packages/core/src/learning.ts:1891-1925`, `packages/core/src/learning.ts:6691-6699`). What materializing saves and what it drafts (`packages/core/src/learning.ts:3668-3735`, `packages/core/src/learning.ts:3737-3769`). Apply needs an approved review (`packages/core/src/learning.ts:4450-4452`).
+Capture during a run and the default mode (`packages/core/src/runtime.ts:3826-3861`, `packages/core/src/runtime.ts:9500-9501`, `packages/core/src/learning.ts:1561-1796`, `packages/core/src/learning.ts:1881-1889`). Items from traces are marked review-required and not promotable (`packages/core/src/learning.ts:1891-1925`, `packages/core/src/learning.ts:6691-6699`). What materializing saves and what it drafts (`packages/core/src/learning.ts:3668-3735`, `packages/core/src/learning.ts:3737-3769`). Apply needs an approved review (`packages/core/src/learning.ts:4450-4452`).
 
 </details>
 
@@ -611,7 +611,7 @@ generatedAt         2026-09-25T06:00:00.000Z
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/framework.ts:947-963`, `packages/core/src/learning.ts:410-468`). Resolving the traces and `maxEvents` (`packages/core/src/framework.ts:3109-3145`); the agent and its engine (`packages/core/src/framework.ts:2640-2694`). The events that become signals (`packages/core/src/learning.ts:6017-6238`) and their labels (`packages/core/src/learning.ts:2148-2206`). Trends, grouping and severity (`packages/core/src/learning.ts:2208-2285`, `packages/core/src/learning.ts:6240-6267`, `packages/core/src/learning.ts:6331-6343`). A trace id is read through the sink's `list` (`packages/core/src/framework.ts:3179-3191`).
+The options (`packages/core/src/framework.ts:955-971`, `packages/core/src/learning.ts:410-468`). Resolving the traces and `maxEvents` (`packages/core/src/framework.ts:3137-3173`); the agent and its engine (`packages/core/src/framework.ts:2668-2722`). The events that become signals (`packages/core/src/learning.ts:6017-6238`) and their labels (`packages/core/src/learning.ts:2148-2206`). Trends, grouping and severity (`packages/core/src/learning.ts:2208-2285`, `packages/core/src/learning.ts:6240-6267`, `packages/core/src/learning.ts:6331-6343`). A trace id is read through the sink's `list` (`packages/core/src/framework.ts:3207-3219`).
 
 </details>
 
@@ -1674,7 +1674,7 @@ A dataset path that does not exist exits 2.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/learn-command.ts:67-128`, `packages/core/src/weak-task-training-cohort.ts:196-270`, `packages/core/src/weak-task-training-cohort.ts:356-384`, `packages/cli/src/cli-main.ts:1238-1246`.
+`packages/cli/src/learn-command.ts:67-128`, `packages/core/src/weak-task-training-cohort.ts:196-270`, `packages/core/src/weak-task-training-cohort.ts:356-384`, `packages/cli/src/cli-main.ts:1248-1256`.
 
 </details>
 
@@ -1724,7 +1724,7 @@ For benchmark-scale runs, evidence is imported and gated in separate steps:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:7112-7149`, `packages/cli/src/cli-main.ts:6786-6821`, `packages/cli/src/cli-main.ts:10173-10178`, `packages/cli/src/cli-main.ts:10665-10667`.
+`packages/cli/src/cli-main.ts:7122-7159`, `packages/cli/src/cli-main.ts:6796-6831`, `packages/cli/src/cli-main.ts:10185-10190`, `packages/cli/src/cli-main.ts:10677-10679`.
 
 </details>
 
@@ -2000,7 +2000,7 @@ Measure fitness on held-out tasks. `evolveChatPopulation` and `createChatFitness
 
 <details><summary>Source</summary>
 
-`packages/core/src/adaptation-promotion-gate.ts:67-103`, `packages/core/src/agent-self-modification.ts:570-578`, `packages/core/src/agent-self-modification.ts:668-679`, `packages/core/src/learning.ts:1846-1851`, `packages/core/src/framework.ts:3135-3137`, `packages/core/src/learning.ts:4450-4452`, `packages/core/src/rsi-pr-gate.ts:118-124`, `packages/core/src/local-rsi.ts:39`, `packages/core/src/evolutionary-branch-population.ts:121-123`, `packages/core/src/evolutionary-branch-population.ts:164`.
+`packages/core/src/adaptation-promotion-gate.ts:67-103`, `packages/core/src/agent-self-modification.ts:570-578`, `packages/core/src/agent-self-modification.ts:668-679`, `packages/core/src/learning.ts:1846-1851`, `packages/core/src/framework.ts:3163-3165`, `packages/core/src/learning.ts:4450-4452`, `packages/core/src/rsi-pr-gate.ts:118-124`, `packages/core/src/local-rsi.ts:39`, `packages/core/src/evolutionary-branch-population.ts:121-123`, `packages/core/src/evolutionary-branch-population.ts:164`.
 
 </details>
 

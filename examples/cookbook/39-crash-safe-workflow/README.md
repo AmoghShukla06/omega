@@ -137,7 +137,7 @@ With no `edges`, `defineWorkflow` connects the steps in order, so each step runs
 
 <details><summary>Source</summary>
 
-`defineWorkflow` connects the steps in order when `edges` is missing at `packages/core/src/framework.ts:3867-3869`. A tool step's output is built by `toolResultToJson` at `packages/core/src/workflow.ts:3897-3906`, and templates are rendered by `renderTemplate` at `packages/core/src/workflow.ts:4914-4922`. A thrown tool error comes back as `ok: false` at `packages/core/src/tools.ts:941-971`, and a tool step fails on it unless `failOnError` is `false` at `packages/core/src/workflow.ts:2866-2869`. The retry loop and its event are at `packages/core/src/workflow.ts:2292-2329`, and the clamps at `packages/core/src/workflow.ts:4244-4251`.
+`defineWorkflow` connects the steps in order when `edges` is missing at `packages/core/src/framework.ts:3895-3897`. A tool step's output is built by `toolResultToJson` at `packages/core/src/workflow.ts:3897-3906`, and templates are rendered by `renderTemplate` at `packages/core/src/workflow.ts:4914-4922`. A thrown tool error comes back as `ok: false` at `packages/core/src/tools.ts:941-971`, and a tool step fails on it unless `failOnError` is `false` at `packages/core/src/workflow.ts:2866-2869`. The retry loop and its event are at `packages/core/src/workflow.ts:2292-2329`, and the clamps at `packages/core/src/workflow.ts:4244-4251`.
 
 </details>
 
@@ -160,7 +160,7 @@ With `tools: []`, the runner runs the step under the runtime's strict tool allow
 
 <details><summary>Source</summary>
 
-The runner switches on the strict allowlist for an empty `tools` list at `packages/core/src/workflow.ts:2650-2658`, when the runtime has no tool forge engine, as here. The runtime refuses a call outside the allowlist at `packages/core/src/runtime.ts:7066-7093`.
+The runner switches on the strict allowlist for an empty `tools` list at `packages/core/src/workflow.ts:2650-2658`, when the runtime has no tool forge engine, as here. The runtime refuses a call outside the allowlist at `packages/core/src/runtime.ts:7137-7164`.
 
 </details>
 
@@ -199,7 +199,7 @@ The runner does not store checkpoints: its trace records each checkpoint's ids a
 
 <details><summary>Source</summary>
 
-The `after_superstep` checkpoint is taken and emitted at `packages/core/src/workflow.ts:1938-1950`, and `emit` awaits `onEvent` at `packages/core/src/workflow.ts:3329-3338`. A checkpoint's contents are built at `packages/core/src/workflow.ts:4714-4735`, and its trace record at `packages/core/src/workflow.ts:4737-4757` carries ids and step lists. A throw inside the run returns a `failed` run at `packages/core/src/workflow.ts:2029-2067`. `runWorkflow` hands `onEvent` to its runner at `packages/core/src/framework.ts:2414-2425`.
+The `after_superstep` checkpoint is taken and emitted at `packages/core/src/workflow.ts:1938-1950`, and `emit` awaits `onEvent` at `packages/core/src/workflow.ts:3329-3338`. A checkpoint's contents are built at `packages/core/src/workflow.ts:4714-4735`, and its trace record at `packages/core/src/workflow.ts:4737-4757` carries ids and step lists. A throw inside the run returns a `failed` run at `packages/core/src/workflow.ts:2029-2067`. `runWorkflow` hands `onEvent` to its runner at `packages/core/src/framework.ts:2442-2453`.
 
 </details>
 
@@ -292,7 +292,7 @@ A `failed` checkpoint lists no next steps. Resuming from one re-runs the steps t
 
 <details><summary>Source</summary>
 
-The steps of a superstep run under one `Promise.all` (a bounded pool when `maxConcurrency` is set) at `packages/core/src/workflow.ts:1528-1530`. `config.timeoutMs` feeds a budget hint at `packages/core/src/workflow.ts:4967`, and `maxSupersteps` defaults to 64 at `packages/core/src/workflow.ts:904`. `omega workflow run` saves the record after `runner.run` returns at `packages/cli/src/cli-main.ts:2111-2128`.
+The steps of a superstep run under one `Promise.all` (a bounded pool when `maxConcurrency` is set) at `packages/core/src/workflow.ts:1528-1530`. `config.timeoutMs` feeds a budget hint at `packages/core/src/workflow.ts:4967`, and `maxSupersteps` defaults to 64 at `packages/core/src/workflow.ts:904`. `omega workflow run` saves the record after `runner.run` returns at `packages/cli/src/cli-main.ts:2121-2138`.
 
 </details>
 

@@ -43,7 +43,7 @@ describe("budget-first recall", () => {
     expect(byPolicy.query.limit).toBe(20); // floor(1259 / 60), not the default eight
     expect(selected(byPolicy.pack)).toEqual(citations(ranked.slice(0, 20)));
     expect((await recall({ ...policy, ...on, contextBudget: 1259 }, {})).query.limit).toBe(20);
-    expect((await recall({ ...policy, ...on, contextBudget: 1259 }, { budgetFirstRecall: false })).query.limit).toBe(10); // no retrieval policy: RTL2's 10
+    expect((await recall({ ...policy, ...on, contextBudget: 1259 }, { budgetFirstRecall: false })).query.limit).toBe(12); // no retrieval policy: RTL2's 12
     expect((await recall({ ...policy, contextBudget: 1259 }, { ...on, tokenBudget: 18000 })).query.limit).toBe(200);
     expect((await recall({ ...policy, topK: 23 }, { ...on, tokenBudget: 120 })).query.limit).toBe(23);
   });
@@ -51,7 +51,7 @@ describe("budget-first recall", () => {
   it("BFR-R4-BUDGET-HAS-TRAP: own 60-token override wins over the has trap", async () => {
     const options = new Proxy({ ...on, tokenBudget: 60 }, { has: (target, key) => key !== "tokenBudget" && Reflect.has(target, key) });
     const { query, pack } = await recall({ ...policy, contextBudget: 1200 }, options);
-    expect(query.limit).toBe(10); // max(RTL2 default 10 with no retrieval policy, floor(60 / 60))
+    expect(query.limit).toBe(12); // max(RTL2 default 12 with no retrieval policy, floor(60 / 60))
     expect(pack.tokenBudget).toBe(60);
   });
 

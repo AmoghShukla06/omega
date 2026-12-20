@@ -159,7 +159,7 @@ export async function main(file = "order-status.skill.json") {
 
 <details><summary>Source</summary>
 
-`permissionManifestFromSkill` takes the declared tool names (`packages/core/src/skill-artifact.ts:93-99`). The signer signs a canonical SHA-256 fingerprint of the skill and permissions (`packages/core/src/skill-signing.ts:49-51`, `packages/core/src/skill-signing.ts:116-129`), and the verifier recomputes it before the HMAC check (`packages/core/src/skill-signing.ts:151-173`). Verification refuses a missing signature, a failed check and a failed scan (`packages/core/src/skill-artifact.ts:122-127`). The authorizer allows only `allowedTools` (`packages/core/src/skill-artifact.ts:131-165`), and the runtime asks it before each call (`packages/core/src/runtime.ts:7691-7748`).
+`permissionManifestFromSkill` takes the declared tool names (`packages/core/src/skill-artifact.ts:93-99`). The signer signs a canonical SHA-256 fingerprint of the skill and permissions (`packages/core/src/skill-signing.ts:49-51`, `packages/core/src/skill-signing.ts:116-129`), and the verifier recomputes it before the HMAC check (`packages/core/src/skill-signing.ts:151-173`). Verification refuses a missing signature, a failed check and a failed scan (`packages/core/src/skill-artifact.ts:122-127`). The authorizer allows only `allowedTools` (`packages/core/src/skill-artifact.ts:131-165`), and the runtime asks it before each call (`packages/core/src/runtime.ts:7762-7819`).
 
 </details>
 

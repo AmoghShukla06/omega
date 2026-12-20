@@ -3,12 +3,12 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/in-agents-options.md": {
-      "packages/core/src/contexts.ts:181-271": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "2ffe5c25f6db" }],
+      "packages/core/src/contexts.ts:181-271": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "e36cc0deeee6" }],
       "packages/core/src/contexts.ts:701-729": [{ "text": "", "sha": "dc07b5be857d" }],
-      "packages/core/src/framework.ts:7570-7597": [{ "text": "}", "sha": "3c79c941b5cb" }],
+      "packages/core/src/framework.ts:7598-7625": [{ "text": "}", "sha": "3c79c941b5cb" }],
       "packages/core/src/runtime.ts:10553-10603": [{ "text": "traceEvent(context.traceId, context.runId, \"model.stream.failed\", { turn, timeToFirstChunkMs: streamTiming.firstChunkMs,", "sha": "c261dece0c7d" }],
       "packages/core/src/runtime.ts:11090-11102": [{ "text": "},", "sha": "7dfa0493befc" }],
-      "packages/core/src/runtime.ts:8773-8848": [{ "text": ").catch(raiseToolFailure);", "sha": "de3fb7717f42" }],
+      "packages/core/src/runtime.ts:8844-8919": [{ "text": ").catch(raiseToolFailure);", "sha": "de3fb7717f42" }],
       "packages/core/src/semantic-goal.ts:124-130": [{ "text": "finish() {", "sha": "9d119397d0cf" }],
       "packages/core/src/semantic-goal.ts:3-6": [{ "text": "const DEFAULT_MAX_CHARACTERS = 12_000;", "sha": "9f6198e2adbb" }],
       "packages/memory/src/stores/memory.ts:11698-11720": [{ "text": "", "sha": "ce0846327ea7" }],

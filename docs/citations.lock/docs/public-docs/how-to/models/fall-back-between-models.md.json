@@ -3,24 +3,24 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/models/fall-back-between-models.md": {
-      "packages/core/src/framework.ts:1527-1543": [{ "text": "readonly apiKey?: string;", "sha": "3408c8388e29" }],
-      "packages/core/src/framework.ts:1555-1559": [{ "text": "export type OmegaModelRouterPolicyPreset =", "sha": "5e4f644d2d5b" }],
-      "packages/core/src/framework.ts:4472-4478": [{ "text": "/**", "sha": "b1657eefdbfd" }],
-      "packages/core/src/framework.ts:4485-4488": [{ "text": "try { allowed = fallbackOnError(error, { routeId, attempt }) === true; } catch { /* Selector failures veto fallback. */ }", "sha": "4ddbe4c2eb6e" }],
-      "packages/core/src/framework.ts:4485-4512": [{ "text": "try { allowed = fallbackOnError(error, { routeId, attempt }) === true; } catch { /* Selector failures veto fallback. */ }", "sha": "bdef5471f606" }],
-      "packages/core/src/framework.ts:4505-4507": [{ "text": "...options,", "sha": "8cb636943675" }],
-      "packages/core/src/framework.ts:4513-4516": [{ "text": "},", "sha": "034ece872422" }],
-      "packages/core/src/framework.ts:4525-4565": [{ "text": ");", "sha": "26b1aeebbf1b" }],
-      "packages/core/src/framework.ts:4566-4587": [{ "text": "for (const held of heldFailures.splice(0)) {", "sha": "2bfa9229a030" }],
-      "packages/core/src/framework.ts:4717-4719": [{ "text": "quality: finiteNumber(item.quality),", "sha": "627db42de080" }],
-      "packages/core/src/framework.ts:4836-4857": [{ "text": "const selectedIndex = selectedId === undefined ? 0 : ranked.findIndex((route) => route.provider.id === selectedId);", "sha": "f4b65ce96d99" }],
-      "packages/core/src/framework.ts:4859-4882": [{ "text": "policy.latencyWeight * (route.latencyMs ?? 0) +", "sha": "37f28b3423c8" }],
-      "packages/core/src/framework.ts:4926-4938": [{ "text": ": {}),", "sha": "457610cfcafa" }],
-      "packages/core/src/framework.ts:4940-4942": [{ "text": "const prior: unknown = receipt && Object.hasOwn(receipt, \"value\") ? receipt.value : undefined;", "sha": "ba217e10e441" }],
+      "packages/core/src/framework.ts:1535-1551": [{ "text": "readonly apiKey?: string;", "sha": "3408c8388e29" }],
+      "packages/core/src/framework.ts:1563-1567": [{ "text": "export type OmegaModelRouterPolicyPreset =", "sha": "5e4f644d2d5b" }],
+      "packages/core/src/framework.ts:4500-4506": [{ "text": "/**", "sha": "b1657eefdbfd" }],
+      "packages/core/src/framework.ts:4513-4516": [{ "text": "try { allowed = fallbackOnError(error, { routeId, attempt }) === true; } catch { /* Selector failures veto fallback. */ }", "sha": "4ddbe4c2eb6e" }],
+      "packages/core/src/framework.ts:4513-4540": [{ "text": "try { allowed = fallbackOnError(error, { routeId, attempt }) === true; } catch { /* Selector failures veto fallback. */ }", "sha": "bdef5471f606" }],
+      "packages/core/src/framework.ts:4533-4535": [{ "text": "...options,", "sha": "8cb636943675" }],
+      "packages/core/src/framework.ts:4541-4544": [{ "text": "},", "sha": "034ece872422" }],
+      "packages/core/src/framework.ts:4553-4593": [{ "text": ");", "sha": "26b1aeebbf1b" }],
+      "packages/core/src/framework.ts:4594-4615": [{ "text": "for (const held of heldFailures.splice(0)) {", "sha": "2bfa9229a030" }],
+      "packages/core/src/framework.ts:4745-4747": [{ "text": "quality: finiteNumber(item.quality),", "sha": "627db42de080" }],
+      "packages/core/src/framework.ts:4864-4885": [{ "text": "const selectedIndex = selectedId === undefined ? 0 : ranked.findIndex((route) => route.provider.id === selectedId);", "sha": "f4b65ce96d99" }],
+      "packages/core/src/framework.ts:4887-4910": [{ "text": "policy.latencyWeight * (route.latencyMs ?? 0) +", "sha": "37f28b3423c8" }],
+      "packages/core/src/framework.ts:4954-4966": [{ "text": ": {}),", "sha": "457610cfcafa" }],
+      "packages/core/src/framework.ts:4968-4970": [{ "text": "const prior: unknown = receipt && Object.hasOwn(receipt, \"value\") ? receipt.value : undefined;", "sha": "ba217e10e441" }],
       "packages/core/src/model-retry.ts:41-46": [{ "text": "export const DEFAULT_MODEL_TRANSPORT_RETRY_POLICY = {", "sha": "97e2f702b690" }],
-      "packages/core/src/models.ts:7121-7122": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }],
+      "packages/core/src/models.ts:7172-7173": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }],
       "packages/core/src/runtime.ts:11370-11414": [{ "text": "*/", "sha": "48c0fc684f55" }],
-      "packages/core/src/runtime.ts:5996": [{ "text": "// (400, 402, 413, 415) while it carried image, audio, video or file blocks inside tool results. The turn is", "sha": "4edfb18f6666" }]
+      "packages/core/src/runtime.ts:6013": [{ "text": "// (400, 402, 413, 415) while it carried image, audio, video or file blocks inside tool results. The turn is", "sha": "4edfb18f6666" }]
     }
   }
 }

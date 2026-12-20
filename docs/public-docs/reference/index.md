@@ -74,7 +74,7 @@ Entry points and bins are each `packages/<name>/package.json`'s `exports` and `b
 
 These parts call a server that is not in this repository:
 
-- `@omega/cli`: `omega os`, `omega realtime`, `omega runtime-session`, `omega account`, `omega personal start|supervise|service`, `omega permissions watch`, `omega gateway connect|approve|status|disconnect`, `omega worker --server` and `omega release --release-server` ([CLI reference](cli.md)).
+- `@omega/cli`: `omega os`, `omega realtime`, `omega runtime-session`, `omega account`, `omega personal start|supervise|service`, `omega permissions watch`, `omega gateway connect|approve|status|disconnect|unpair`, `omega worker --server` and `omega release --release-server` ([CLI reference](cli.md)).
 - `packages/agent-server`: the control-plane client, behind `omega deploy --control-plane <url>`.
 
 Everything else in the table runs locally.

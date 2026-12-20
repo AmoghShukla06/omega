@@ -5,7 +5,7 @@
     "docs/public-docs/integrations/memory/redis.md": {
       "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
       "packages/core/src/runtime.ts:10549": [{ "text": "}).catch(async (error: unknown) => {", "sha": "89f99bef169a" }],
-      "packages/core/src/runtime.ts:9579-9627": [{ "text": "cmEpisodes.length = 0; // the abandoned attempt's episodes die with it", "sha": "f83b602ec3f6" }],
+      "packages/core/src/runtime.ts:9664-9712": [{ "text": "cmEpisodes.length = 0; // the abandoned attempt's episodes die with it", "sha": "f83b602ec3f6" }],
       "packages/memory/src/backends/memory-redis-client.ts:264-340": [{ "text": "const connect = (): Promise<Socket> => {", "sha": "6552818059f6" }],
       "packages/memory/src/backends/memory-redis-client.ts:28-31": [{ "text": "* What this deliberately is NOT: RESP3, pub/sub, cluster redirects, reconnection. A dropped", "sha": "86de5d96de60" }],
       "packages/memory/src/backends/memory-redis-client.ts:34-41": [{ "text": "/** What a Redis reply parses to. Error replies REJECT the command's promise; they never appear here. */", "sha": "e56aa674fcb8" }],

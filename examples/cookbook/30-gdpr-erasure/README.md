@@ -137,7 +137,7 @@ The check after the erasure asks again in the same session, `chat-1`, where an u
 
 <details><summary>Source</summary>
 
-With memory and `writeUserMessages` enabled, the runtime submits the user's semantic goal as a `session` record (`packages/core/src/runtime.ts:9631-9644`); screening or persistence can skip the write (`packages/core/src/runtime.ts:9596-9624`). A session-scoped record requires the same session id and equal owners, with both owners absent counting as equal (`packages/memory/src/stores/memory.ts:13201-13211`).
+With memory and `writeUserMessages` enabled, the runtime submits the user's semantic goal as a `session` record (`packages/core/src/runtime.ts:9716-9729`); screening or persistence can skip the write (`packages/core/src/runtime.ts:9681-9709`). A session-scoped record requires the same session id and equal owners, with both owners absent counting as equal (`packages/memory/src/stores/memory.ts:13201-13211`).
 
 </details>
 

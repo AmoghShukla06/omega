@@ -5,7 +5,7 @@
     "docs/public-docs/integrations/memory/sqlite-vector.md": {
       "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
       "packages/core/src/runtime.ts:10628-10629": [{ "text": "/**", "sha": "e1e42afb4411" }],
-      "packages/core/src/runtime.ts:9596-9624": [{ "text": "receiptCarry.harvest(messages, review.compactedMessages);", "sha": "ae1b06e8f2c6" }],
+      "packages/core/src/runtime.ts:9681-9709": [{ "text": "receiptCarry.harvest(messages, review.compactedMessages);", "sha": "ae1b06e8f2c6" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:117-124": [{ "text": "/** Validate a table prefix as the SQL IDENTIFIER it is. Nothing here is ever interpolated into SQL", "sha": "0f7538ffa63f" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:129-148": [{ "text": "export async function openSqliteVectorDatabase(databasePath: string, options: { readonly timeoutMs?: number } = {}): Promise<SqliteVectorDatabase> {", "sha": "42125857d3aa" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:174-198": [{ "text": "private constructor(db: SqliteVectorDatabase, private readonly options: SqliteVectorStoreOptions, ownsDatabase: boolean, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "309e549dd8eb" }],

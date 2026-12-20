@@ -1064,6 +1064,50 @@ function chatCompletionsPostUrl(baseUrl: string): string {
 }
 
 /**
+ * Recursively ensures every JSON Schema `type: "array"` node declares `items` before sending
+ * function tool definitions to OpenAI-compatible Chat Completions endpoints (many providers either
+ * reject missing `items` with HTTP 400 or constrain array arguments to `[]`).
+ */
+export function normalizeChatToolParameterSchema(schema: JsonObject): JsonObject {
+  const visit = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(visit);
+    if (node === null || typeof node !== "object") return node;
+    const obj = node as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (k === "properties" && v !== null && typeof v === "object" && !Array.isArray(v)) {
+        const props: Record<string, unknown> = {};
+        for (const [pk, pv] of Object.entries(v as Record<string, unknown>)) {
+          props[pk] = visit(pv);
+        }
+        out[k] = props;
+      } else if (k === "$defs" || k === "definitions") {
+        if (v !== null && typeof v === "object" && !Array.isArray(v)) {
+          const defs: Record<string, unknown> = {};
+          for (const [dk, dv] of Object.entries(v as Record<string, unknown>)) {
+            defs[dk] = visit(dv);
+          }
+          out[k] = defs;
+        } else {
+          out[k] = v;
+        }
+      } else if (k === "items" || k === "prefixItems" || k === "anyOf" || k === "oneOf" || k === "allOf" || k === "additionalProperties") {
+        out[k] = visit(v);
+      } else {
+        out[k] = v;
+      }
+    }
+    const t = out.type;
+    const isArrayType = t === "array" || (Array.isArray(t) && t.includes("array"));
+    if (isArrayType && out.items === undefined && out.prefixItems === undefined) {
+      out.items = {};
+    }
+    return out;
+  };
+  return visit(schema) as JsonObject;
+}
+
+/**
  * A provider for any OpenAI-compatible `/chat/completions` endpoint (OpenAI, Groq, OpenRouter, xAI,
  * DeepSeek, Mistral, local servers). Supports text and images, tool calls and streaming.
  * `chatCompletionsModel` and `createProviderFromModel` build one.
@@ -1292,10 +1336,14 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
           ...(isObject(message) && typeof ownField(message, "reasoning_content") === "string" ? { reasoningContent: ownField(message, "reasoning_content") as string } : {})
         }), this.reasoningOrigin())
         : toolCalls,
-      ...((reasoningText: unknown) => typedContentFields(
-        typeof reasoningText === "string" && reasoningText.length > 0 ? [{ text: reasoningText }] : [],
+      ...((reasoningText: string) => typedContentFields(
+        reasoningText.length > 0 ? [{ text: reasoningText }] : [],
         []
-      ))(isObject(message) ? ownField(message, "reasoning_content") : undefined),
+      ))(isObject(message) ? extractChatCompletionsReasoningText(
+        ownField(message, "reasoning_content"),
+        ownField(message, "reasoning"),
+        ownField(message, "reasoning_details")
+      ) : ""),
       ...(logprobs !== undefined ? { logprobs } : {}),
       ...(usage !== undefined ? { usage } : {}),
       ...(decline !== undefined ? { decline } : {}),
@@ -1429,7 +1477,10 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       response: {
         content: this.withImageOutput(state.content, state.images),
         ...(toolCalls.length ? { toolCalls } : {}),
-        ...typedContentFields(state.reasoning.length > 0 ? [{ text: state.reasoning }] : [], []),
+        ...((reasoningText: string) => typedContentFields(
+          reasoningText.length > 0 ? [{ text: reasoningText }] : [],
+          []
+        ))(extractChatCompletionsReasoningText(state.reasoning, state.reasoningText, state.sawReasoningDetails ? state.reasoningDetails : undefined)),
         ...(state.logprobs !== undefined ? { logprobs: state.logprobs } : {}),
         ...(usage !== undefined ? { usage } : {}),
         ...(decline !== undefined ? { decline } : {}),
@@ -1595,7 +1646,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
                 // and map back on the response so the runtime still resolves the real tool.
                 name: toolNameForward?.get(tool.name) ?? sanitizeChatToolName(tool.name),
                 description: tool.description,
-                parameters: tool.inputSchema,
+                parameters: normalizeChatToolParameterSchema(tool.inputSchema),
                 ...(this.options.strictTools === undefined || this.options.strictTools === null ? {} : { strict: this.options.strictTools })
               }
             })), ...serverTools]
@@ -7217,7 +7268,7 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
       ...(openAiApiRefusesTemperature(model) ? { supportsTemperature: false } : {}),
       ...(apiKey !== undefined ? { apiKey } : {}),
       ...native,
-      ...deadlines,
+      ...deadlines, keepsTurnHints: true, // A turn hint stays in `input` where it was shown, so the cached `instructions` prefix holds.
       ...responsesOnlyOptionsSet(options),
       ...reasoning,
       ...providerDefaultsFor(options, ["serviceTier", "reasoningSummary"]),
@@ -8851,7 +8902,41 @@ interface PartialToolCall {
   custom?: boolean;
 }
 
-/** True when a Chat Completions message or delta carries non-empty reasoning in any of the three vendor fields. */
+/**
+ * Extract display/telemetry reasoning text from any OpenAI-compatible Chat Completions reasoning
+ * payload (`reasoning_content`, `reasoning`, or `reasoning_details` blocks) without mutating the
+ * raw replay structure.
+ */
+function extractChatCompletionsReasoningText(
+  reasoningContent: unknown,
+  reasoningText: unknown,
+  reasoningDetails: unknown
+): string {
+  if (typeof reasoningContent === "string" && reasoningContent.trim().length > 0) {
+    return reasoningContent;
+  }
+  if (typeof reasoningText === "string" && reasoningText.trim().length > 0) {
+    return reasoningText;
+  }
+  if (Array.isArray(reasoningDetails)) {
+    const parts: string[] = [];
+    for (const item of reasoningDetails) {
+      if (!isObject(item)) continue;
+      const text = ownField(item, "text");
+      if (typeof text === "string" && text.trim().length > 0) {
+        parts.push(text.trim());
+        continue;
+      }
+      const summary = ownField(item, "summary");
+      if (typeof summary === "string" && summary.trim().length > 0) {
+        parts.push(summary.trim());
+      }
+    }
+    if (parts.length > 0) return parts.join("\n");
+  }
+  return "";
+}
+
 function chatCompletionsHasReasoning(message: JsonObject | undefined): boolean {
   if (message === undefined) return false;
   return (typeof message.reasoning_content === "string" && message.reasoning_content.trim().length > 0)

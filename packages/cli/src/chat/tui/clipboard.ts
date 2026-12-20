@@ -10,9 +10,14 @@ import { join } from "node:path";
  * already attaches as a real file (I4's `resolveFileMentions`) — so a screenshot genuinely reaches
  * the model, not just a label.
  *
- * ASYNCHRONOUS, AND BOUNDED. Clipboard owners can hang, so every helper runs through `execFile`
- * under {@link CLIPBOARD_READ_TIMEOUT_MS}; a slow clipboard costs one empty paste instead of
- * blocking the TUI event loop.
+ * ASYNCHRONOUS, AND BOUNDED. This runs on the keypress path. It used `spawnSync`, so a pasteboard
+ * owner that hung (a stuck app holding the clipboard) blocked the Node event loop outright: no
+ * repaint, no input, no streaming, with no way out but killing the process. Every helper now runs
+ * through `execFile` under {@link CLIPBOARD_READ_TIMEOUT_MS}; a slow clipboard costs one empty paste.
+ *
+ * Linux reads the clipboard through whichever of `wl-paste` (Wayland), `xclip` or `xsel` is installed,
+ * in that order. Windows uses PowerShell's built-in `Get-Clipboard`, so the TUI also works in native
+ * Windows consoles that do not emit bracketed paste sequences.
  */
 export type TuiClipboardEmptyReason = "missing-pngpaste" | "unavailable";
 
@@ -26,6 +31,9 @@ export type TuiClipboardReader = () => TuiClipboardContent | Promise<TuiClipboar
 
 /** How long one clipboard helper may run before the paste gives up (ms). */
 export const CLIPBOARD_READ_TIMEOUT_MS = 1_500;
+
+const WINDOWS_CLIPBOARD_COMMAND =
+  "[Console]::Out.Write([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string](Get-Clipboard -Raw))))";
 
 /** The outcome of running one clipboard helper. Binary clipboard output is kept as a Buffer. */
 export interface ClipboardCommandResult {
@@ -112,6 +120,9 @@ export function clipboardTextCommands(
 ): readonly (readonly [string, readonly string[]])[] {
   if (platform === "darwin") {
     return [["pbpaste", []]];
+  }
+  if (platform === "win32") {
+    return [["powershell", ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_CLIPBOARD_COMMAND]]];
   }
   if (platform === "linux" || platform === "freebsd" || platform === "openbsd") {
     const wayland = typeof env.WAYLAND_DISPLAY === "string" && env.WAYLAND_DISPLAY.length > 0
@@ -217,8 +228,12 @@ export async function readSystemClipboard(deps: ReadSystemClipboardDeps = {}): P
     const text = await run(command, args, CLIPBOARD_READ_TIMEOUT_MS);
     textHelperAvailable ||= !isMissingCommand(text);
     if (text.ok) {
-      return outputText(text).length > 0
-        ? { kind: "text", text: outputText(text) }
+      const output = outputText(text);
+      const clipboardText = platform === "win32"
+        ? Buffer.from(output.trim(), "base64").toString("utf8")
+        : output;
+      return clipboardText.length > 0
+        ? { kind: "text", text: clipboardText }
         : missingImageHelper
           ? { kind: "empty", reason: "missing-pngpaste" }
           : { kind: "empty" };

@@ -91,7 +91,7 @@ Some kinds carry text, such as a memory query, so read a file before you share i
 
 <details><summary>Source</summary>
 
-The execution duration and trace details: `packages/core/src/tools.ts:900-911`, `packages/core/src/runtime.ts:8476-8486`, and `packages/core/src/trace-detail.ts:82-98`. The tool output that the model receives is checked in `examples/docs/get-started/hello.test.ts:38`. See the source in the [withdrawal runbook](../../help/troubleshooting/tools-and-mcp.md#if-a-tool-call-returns-tool-withdrawn) for the refusal fields.
+The execution duration and trace details: `packages/core/src/tools.ts:900-911`, `packages/core/src/runtime.ts:8547-8557`, and `packages/core/src/trace-detail.ts:82-98`. The tool output that the model receives is checked in `examples/docs/get-started/hello.test.ts:38`. See the source in the [withdrawal runbook](../../help/troubleshooting/tools-and-mcp.md#if-a-tool-call-returns-tool-withdrawn) for the refusal fields.
 
 </details>
 

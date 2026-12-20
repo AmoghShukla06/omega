@@ -168,7 +168,7 @@ The model called `getOrder` with `{ "path": { "id": "A-2" } }`. It is a `GET`, s
 
 <details><summary>Source</summary>
 
-`apiTools` calls `importOpenApiTools` (`packages/core/src/framework.ts:3439-3441`), which reads the document's first server when there is no `baseUrl` (`packages/core/src/openapi.ts:306-327`, `packages/core/src/openapi.ts:1967-1993`) and makes one tool per operation (`packages/core/src/openapi.ts:329-367`). A call builds the request and returns `{ status, ok, headers, body }` (`packages/core/src/openapi.ts:514-615`).
+`apiTools` calls `importOpenApiTools` (`packages/core/src/framework.ts:3467-3469`), which reads the document's first server when there is no `baseUrl` (`packages/core/src/openapi.ts:306-327`, `packages/core/src/openapi.ts:1967-1993`) and makes one tool per operation (`packages/core/src/openapi.ts:329-367`). A call builds the request and returns `{ status, ok, headers, body }` (`packages/core/src/openapi.ts:514-615`).
 
 </details>
 
@@ -380,7 +380,7 @@ An operation that lists several security alternatives uses the first one whose c
 
 <details><summary>Source</summary>
 
-The server URL and its variables are resolved at `packages/core/src/openapi.ts:1967-1993`, and the absolute-URL check is `packages/core/src/openapi.ts:1498-1504`. Default headers come first, then header parameters, then credentials (`packages/core/src/openapi.ts:548-570`). Credentials are resolved at `packages/core/src/openapi.ts:868-924` and `packages/core/src/openapi.ts:967-986`, applied per scheme type at `packages/core/src/openapi.ts:926-965` with the prefix rule at `packages/core/src/openapi.ts:1022-1039`, and read from the run's metadata at `packages/core/src/openapi.ts:988-1020`, which the runtime passes to tools and not to the provider (`packages/core/src/runtime.ts:439-464`).
+The server URL and its variables are resolved at `packages/core/src/openapi.ts:1967-1993`, and the absolute-URL check is `packages/core/src/openapi.ts:1498-1504`. Default headers come first, then header parameters, then credentials (`packages/core/src/openapi.ts:548-570`). Credentials are resolved at `packages/core/src/openapi.ts:868-924` and `packages/core/src/openapi.ts:967-986`, applied per scheme type at `packages/core/src/openapi.ts:926-965` with the prefix rule at `packages/core/src/openapi.ts:1022-1039`, and read from the run's metadata at `packages/core/src/openapi.ts:988-1020`, which the runtime passes to tools and not to the provider (`packages/core/src/runtime.ts:440-465`).
 
 </details>
 

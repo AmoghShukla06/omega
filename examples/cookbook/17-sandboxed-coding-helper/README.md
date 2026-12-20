@@ -66,7 +66,7 @@ The live run gives the model up to five tool turns (`maxTurns: 5`), in which it 
 
 <details><summary>Source</summary>
 
-Seatbelt (macOS) and Landlock (Linux) are the kernel confinement mechanisms, and elsewhere the report says `none` (`packages/core/src/sandbox-shell-confinement.ts:487`). Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:5659-5672`).
+Seatbelt (macOS) and Landlock (Linux) are the kernel confinement mechanisms, and elsewhere the report says `none` (`packages/core/src/sandbox-shell-confinement.ts:487`). Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:5672-5688`).
 
 </details>
 
@@ -253,7 +253,7 @@ The order matters. The approver is asked first, with the model's arguments, so i
 
 <details><summary>Source</summary>
 
-The default factory: `packages/core/src/runtime.ts:2388-2392`. `SandboxPolicy`: `packages/core/src/types.ts:1350`.
+The default factory: `packages/core/src/runtime.ts:2389-2393`. `SandboxPolicy`: `packages/core/src/types.ts:1350`.
 
 </details>
 
@@ -272,7 +272,7 @@ The default factory: `packages/core/src/runtime.ts:2388-2392`. `SandboxPolicy`: 
 
 > [!WARNING]
 > **Limits.**
-> - Shell reads are not confined: a command can read any file your OS user can read ([known issue](../../../docs/public-docs/help/known-issues.md#localsandbox-confines-shell-reads-only-of-secrets-and-only-on-macos)). On macOS, paths you name as secrets in `antiLeak` are the exception, as [kernel rules](../../../docs/public-docs/components/sandbox.md#kernel-rules-what-no-spawned-program-can-do) explains; this recipe names none.
+> - Shell reads are not confined: a command can read any file your OS user can read ([known issue](../../../docs/public-docs/help/known-issues.md#localsandbox-confines-shell-writes-on-macos-and-linux-and-secret-reads-only-on-macos)). On macOS, paths you name as secrets in `antiLeak` are the exception, as [kernel rules](../../../docs/public-docs/components/sandbox.md#kernel-rules-what-no-spawned-program-can-do) explains; this recipe names none.
 > - Shell-write confinement runs on macOS (Seatbelt) and Linux (Landlock). It admits the root and the sandbox's own temp directory, so a workspace under the OS temp directory, like this recipe's, is safe from its neighbours' confined commands, and they from it; a command that writes `/tmp` itself fails.
 > - The denylist reads the names a shell line spells out. It cannot see a program that another program starts, such as an npm script, `python3 -c` or `node -e` ([the shell-line guard](../../../docs/public-docs/components/sandbox.md#the-shell-line-guard)).
 > - `inheritEnv: true` would give every command your whole environment; this recipe sets `inheritEnv: false`, the default, so a command sees `PATH`, `HOME`, the temp-directory variables and what `env` and `secretEnv` name.

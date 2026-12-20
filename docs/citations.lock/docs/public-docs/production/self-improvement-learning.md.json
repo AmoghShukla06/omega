@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/production/self-improvement-learning.md": {
-      "packages/cli/src/chat-command.ts:1249": [{ "text": "const realtimeTools = [createRealtimeStatusTool({", "sha": "4c4f20d7f4b4" }],
+      "packages/cli/src/chat-command.ts:1282": [{ "text": "const realtimeTools = [createRealtimeStatusTool({", "sha": "4c4f20d7f4b4" }],
       "packages/cli/src/chat/approval-gate.ts:1455-1456": [{ "text": "const command = typeof args[\"command\"] === \"string\" ? args[\"command\"] : undefined;", "sha": "a663eea48c3c" }],
       "packages/cli/src/chat/approval-gate.ts:329-340": [{ "text": "const unknownRun = card.runId !== undefined ? orchestrationRunNotFound(card.runId, workspaceRoot, owner?.sessionId) : undefined;", "sha": "277bbfeffa46" }],
       "packages/cli/src/chat/approval-gate.ts:415-425": [{ "text": "reason: consoleApprover === undefined", "sha": "520d0c8d2c0f" }],
@@ -11,7 +11,7 @@
       "packages/cli/src/chat/learned-skills-loader.ts:127-232": [{ "text": "export async function loadLearnedSkillSet(options: LoadLearnedSkillsOptions): Promise<LearnedSkillSet> {", "sha": "f6b825116396" }],
       "packages/cli/src/chat/learned-skills-loader.ts:416-644": [{ "text": "export function learnedSkillIndexText(entries: readonly LearnedSkillEntry[]): string {", "sha": "2b5dbecba335" }],
       "packages/cli/src/chat/learned-skills-loader.ts:660-697": [{ "text": "export async function applyLearnedSkillsToRunSpec(agent: AgentSpec, tools: ToolRegistry, options: RunSpecLearnedSkillsOptions): Promise<AgentSpec> {", "sha": "01563860ef8f" }],
-      "packages/cli/src/chat/tui/live-controller.ts:5878": [{ "text": "provider: \"openai\",", "sha": "29f67481e174" }],
+      "packages/cli/src/chat/tui/live-controller.ts:5891": [{ "text": "provider: \"openai\",", "sha": "29f67481e174" }],
       "packages/cli/src/cli-main.ts:1458": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/cli/src/learn-loop-command.ts:179-246": [{ "text": "function evaluationPlanFromFlags(flags: ParsedFlags): LearnLoopEvaluationPlan | { readonly error: string } {", "sha": "417f7495b7a8" }],
       "packages/cli/src/learn-loop-command.ts:89-167": [{ "text": "if (args.includes(\"--dry-run\")) {", "sha": "8ba45fdfba41" }],

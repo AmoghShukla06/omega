@@ -3,13 +3,13 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/multi-agent/hand-off-between-agents.md": {
-      "packages/core/src/framework.ts:1893-2052": [{ "text": "return withSessionRun(sessionRunGate(this.threadMutations, this.threadStore, plan.input), ownField(plan.input, \"sessionId\"), async () => {", "sha": "3573b3d696d4" }],
-      "packages/core/src/framework.ts:2759-2765": [{ "text": "clear(): Promise<void> { return this.app[clearThread](this.id, this.editActor()); } private editActor(): JsonObject { return { ...(this.userId !== undefined ? { userId: this.userId } : {}), ...(this.orgId !== undefined ? { orgId: this.orgId } : {}), ...(this.workspaceId !== undefined ? { workspaceId: this.workspaceId } : {}) }; }", "sha": "31ff326344bb" }],
-      "packages/core/src/framework.ts:2972-2977": [{ "text": "// provider from the model string (the provider id IS the model string, so it routes correctly).", "sha": "cabed977fdb2" }],
-      "packages/core/src/framework.ts:5207-5228": [{ "text": "", "sha": "c1c91622ec1f" }],
+      "packages/core/src/framework.ts:1904-2063": [{ "text": "return withSessionRun(sessionRunGate(this.threadMutations, this.threadStore, plan.input), ownField(plan.input, \"sessionId\"), async () => {", "sha": "3573b3d696d4" }],
+      "packages/core/src/framework.ts:2787-2793": [{ "text": "clear(): Promise<void> { return this.app[clearThread](this.id, this.editActor()); } private editActor(): JsonObject { return { ...(this.userId !== undefined ? { userId: this.userId } : {}), ...(this.orgId !== undefined ? { orgId: this.orgId } : {}), ...(this.workspaceId !== undefined ? { workspaceId: this.workspaceId } : {}) }; }", "sha": "31ff326344bb" }],
+      "packages/core/src/framework.ts:3000-3005": [{ "text": "// provider from the model string (the provider id IS the model string, so it routes correctly).", "sha": "cabed977fdb2" }],
+      "packages/core/src/framework.ts:5235-5256": [{ "text": "", "sha": "c1c91622ec1f" }],
       "packages/core/src/runtime.ts:10701-10728": [{ "text": "private async screenModelBoundToolResult(value: JsonValue, call: ToolCall, traceId: string, runId: string, noteForModel = false): Promise<JsonValue> {", "sha": "6d2f8c2768b4" }],
-      "packages/core/src/runtime.ts:4822-4831": [{ "text": "...[...adoptedForgedToolNames].filter((n) => this.tools.get(n) !== undefined)", "sha": "805046305e75" }],
-      "packages/core/src/runtime.ts:9051-9065": [{ "text": "const error = \"not run: a sibling tool failed under the fail_fast reliability policy\";", "sha": "ecb110003cc5" }]
+      "packages/core/src/runtime.ts:4829-4838": [{ "text": "...[...adoptedForgedToolNames].filter((n) => this.tools.get(n) !== undefined)", "sha": "805046305e75" }],
+      "packages/core/src/runtime.ts:9122-9136": [{ "text": "const error = \"not run: a sibling tool failed under the fail_fast reliability policy\";", "sha": "ecb110003cc5" }]
     }
   }
 }
