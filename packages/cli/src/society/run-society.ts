@@ -651,19 +651,25 @@ function memberCopiesTreeOptionsOf(opts: SocietyRunOptions): Partial<RunSocietyT
  * message ends with the status line that says what stayed (`memberCopies` on the error has the outcome).
  */
 async function runSocietyWithMemberCopies(task: SocietyTask, opts: SocietyRunOptions, emit: (event: SocietyEvent) => void): Promise<SocietyResult> {
+  const review = opts.reviewMemberCopies;
   const copies = await startSocietyMemberCopies({
     workspaceRoot: opts.workspaceRoot ?? process.cwd(),
     ...(opts.memberCopiesRunId !== undefined ? { runId: opts.memberCopiesRunId } : {}),
+    ...(review !== undefined ? { review } : {}),
   }).catch((error: unknown) => {
     throw new Error(`member copies could not copy the workspace, so the society did not run and nothing changed: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   });
   let tree: SocietyTreeResult | undefined;
-  const events: SocietyEvent[] = [];
+  // A review reads only each member's end, checks and rollup; narration (agent.delta) is never kept.
+  const reviewEvents: SocietyEvent[] = [];
   const inner: SocietyRunOptions = { ...opts };
   memberCopiesBindings.set(inner, { copies, observe: (result) => { tree = result; } });
   let result: SocietyResult;
   try {
-    result = await runSociety(task, inner, (event) => { events.push(event); emit(event); });
+    result = await runSociety(task, inner, (event) => {
+      if (review !== undefined && (event.kind === "agent.end" || event.kind === "check" || event.kind === "rollup")) reviewEvents.push(event);
+      emit(event);
+    });
   } catch (error) {
     const outcome = await copies.abandon(error);
     if (error instanceof Error) {
@@ -676,9 +682,8 @@ async function runSocietyWithMemberCopies(task: SocietyTask, opts: SocietyRunOpt
   try {
     outcome = await copies.settle({
       reports: tree !== undefined ? societyTreeWorkDirectoryReports(tree.rootResult) : [],
-      events,
+      ...(review !== undefined ? { events: reviewEvents } : {}),
       ...(opts.confirmMemberCopies !== undefined ? { confirm: opts.confirmMemberCopies } : {}),
-      ...(opts.reviewMemberCopies !== undefined ? { review: opts.reviewMemberCopies } : {}),
     });
   } catch (error) {
     // The diff or the apply failed (the staged copy over core's copy limits, for example): nothing more is applied, and
