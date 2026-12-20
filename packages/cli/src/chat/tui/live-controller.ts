@@ -9079,13 +9079,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
         }
         h.onStatus({ busy: false, statusLabel: "ready", sessionReady: true, autoModel: autoModelMode, model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens, ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields() });
-        if (session.compositionDrift !== undefined) {
-          h.onMessage({
-            id: `sys-composition-drift-${createIdentifierSuffix()}`,
-            role: "system",
-            text: `session conditions changed since it was created (${session.compositionDrift.changed.join(", ")}); continuing with the current environment`
-          });
-        }
         // X-8 — paint what was resumed, so a resumed session does not look like an empty one. Bounded:
         // a long session's full replay would push the composer off a scrollback and bury the very thing
         // the operator came back for, so the tail is shown and the rest is named, not silently dropped.
