@@ -40,10 +40,10 @@ describe("Claude Code worker launcher", () => {
     }
   });
 
-  it("runs print mode with a JSON result in Claude Code's default permission mode; model and turn limit are passed through", () => {
+  it("runs print mode with a JSON result in Claude Code's default permission mode; model, turn limit and resume session are passed through", () => {
     expect(claudeCodeWorkerArgs()).toEqual(["-p", "--output-format", "json", "--permission-mode", "default"]);
-    expect(claudeCodeWorkerArgs({ model: "sonnet", maxTurns: 4, permissionMode: "plan" })).toEqual([
-      "-p", "--output-format", "json", "--permission-mode", "plan", "--model", "sonnet", "--max-turns", "4"
+    expect(claudeCodeWorkerArgs({ model: "sonnet", maxTurns: 4, resumeSessionId: "s-1", permissionMode: "plan" })).toEqual([
+      "-p", "--output-format", "json", "--permission-mode", "plan", "--model", "sonnet", "--max-turns", "4", "--resume", "s-1"
     ]);
   });
 
@@ -51,11 +51,37 @@ describe("Claude Code worker launcher", () => {
     expect(claudeCodeWorkerEnv({ PATH: "/bin", HOME: "/h", ANTHROPIC_API_KEY: "k", ANTHROPIC_AUTH_TOKEN: "t" })).toEqual({ PATH: "/bin", HOME: "/h" });
   });
 
-  it("reads Claude Code's JSON result: success, an error result, and output that is not a result", () => {
-    expect(parseClaudeCodeResult(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "done", num_turns: 2, session_id: "s", total_cost_usd: 0.01 })))
-      .toEqual({ subtype: "success", isError: false, result: "done", numTurns: 2, sessionId: "s", totalCostUsd: 0.01 });
+  it("reads Claude Code's JSON result: success, an error result, usage, a limit reset and output that is not a result", () => {
+    expect(parseClaudeCodeResult(JSON.stringify({
+      type: "result",
+      subtype: "success",
+      is_error: false,
+      result: "done",
+      num_turns: 2,
+      session_id: "s",
+      total_cost_usd: 0.01,
+      usage: { input_tokens: 1200, output_tokens: 300, cache_read_input_tokens: 800 }
+    }))).toEqual({
+      subtype: "success",
+      isError: false,
+      result: "done",
+      numTurns: 2,
+      sessionId: "s",
+      totalCostUsd: 0.01,
+      usage: { inputTokens: 1200, outputTokens: 300, cacheReadInputTokens: 800 }
+    });
     expect(parseClaudeCodeResult(JSON.stringify({ type: "result", subtype: "error_max_turns", is_error: true })))
       .toEqual({ subtype: "error_max_turns", isError: true });
+    expect(parseClaudeCodeResult(JSON.stringify({
+      type: "result",
+      subtype: "error_usage_limit",
+      is_error: true,
+      result: "You've hit your plan usage limit; resets in 2 hours.",
+      session_id: "s-limit"
+    }))).toMatchObject({
+      subtype: "error_usage_limit",
+      usageLimit: { resetAt: "in 2 hours", message: "You've hit your plan usage limit; resets in 2 hours." }
+    });
     expect(parseClaudeCodeResult("Invalid API key · Please run /login")).toBeUndefined();
   });
 });
