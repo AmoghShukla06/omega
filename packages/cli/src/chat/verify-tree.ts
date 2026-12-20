@@ -145,6 +145,39 @@ export interface VerifyTreeAcceptanceCheck {
   readonly run?: () => Promise<VerifyTreeCheckExecutionResult> | VerifyTreeCheckExecutionResult;
 }
 
+/**
+ * Turn the user's trusted chat-config commands into executable acceptance gates.
+ * Commands are intentionally kept as commands (rather than inferred package scripts):
+ * the user decides exactly which test, lint, typecheck, or other quality checks matter.
+ */
+export function configuredVerifyTreeAcceptanceChecks(
+  config: Pick<ChatConfig, "setup"> | undefined
+): readonly VerifyTreeAcceptanceCheck[] {
+  const setup = config?.setup;
+  if (setup === undefined) return [];
+  const entries: Array<readonly [string, string]> = [
+    ["test", setup.commands?.test ?? ""],
+    ["lint", setup.commands?.lint ?? ""],
+    ["build", setup.commands?.build ?? ""],
+    ...(setup.verificationCommands ?? []).map((command, index) => [`gate-${index + 1}`, command] as const)
+  ];
+  const seen = new Set<string>();
+  const checks: VerifyTreeAcceptanceCheck[] = [];
+  for (const [name, rawCommand] of entries) {
+    const command = rawCommand.trim();
+    if (command.length === 0 || seen.has(command)) continue;
+    seen.add(command);
+    checks.push({
+      id: `config:${name}`,
+      description: name.startsWith("gate-")
+        ? `configured acceptance gate ${name.slice("gate-".length)}`
+        : `configured ${name} gate`,
+      command
+    });
+  }
+  return checks;
+}
+
 export interface VerifyTreeCheckExecutionResult {
   readonly passed: boolean;
   readonly exitCode?: number;
@@ -1290,6 +1323,20 @@ export async function runDeepVerifyTree(input: RunDeepVerifyTreeInput): Promise<
   // Run fast diff-budget & hygiene baseline first.
   const fastBaseline = await runFastVerifyGate({ ...input, mode: "fast" });
   const findings: VerifyTreeFinding[] = [...fastBaseline.findings];
+  if (fastBaseline.verdict === "skipped" && fastBaseline.reason === "no file mutations detected") {
+    return finalizeReceipt({
+      id,
+      mode: "deep",
+      verdict: "skipped",
+      reason: "no file mutations detected",
+      startedAt,
+      securityRefusalShortCircuit: false,
+      findings,
+      checks: [],
+      rounds: [],
+      rollbacksPerformed: 0
+    });
+  }
 
   const checkpoints: VerifyTreeCheckpointDriver | undefined = input.checkpoints
     ?? (input.rewindStore !== undefined ? createRewindCheckpointDriver(input.rewindStore) : undefined);
@@ -1588,6 +1635,8 @@ export function createVerifyTreeController(options: {
   readonly initialMode?: VerifyTreeMode;
   readonly env?: NodeJS.ProcessEnv;
   readonly persistToUserConfig?: boolean;
+  /** Explicit user-declared gates. When present, deep verification runs exactly these checks. */
+  readonly acceptanceChecks?: readonly VerifyTreeAcceptanceCheck[];
 } = {}): VerifyTreeController {
   let mode: VerifyTreeMode = options.initialMode ?? "fast";
   let lastReceipt: VerifyTreeReceipt | undefined;
@@ -1621,8 +1670,12 @@ export function createVerifyTreeController(options: {
       }
     },
     async evaluateTurn(input: Omit<RunDeepVerifyTreeInput, "mode">): Promise<VerifyTreeReceipt> {
-      const receipt = mode === "deep"
-        ? await runDeepVerifyTree({ ...input, mode: "deep" })
+      const receipt = mode === "deep" || options.acceptanceChecks !== undefined
+        ? await runDeepVerifyTree({
+            ...input,
+            ...(options.acceptanceChecks !== undefined ? { acceptanceChecks: options.acceptanceChecks } : {}),
+            mode: "deep"
+          })
         : await runFastVerifyGate({ ...input, mode });
       if (receipt.verdict !== "skipped" || receipt.securityRefusalShortCircuit) {
         lastReceipt = receipt;

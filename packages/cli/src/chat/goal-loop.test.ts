@@ -455,6 +455,27 @@ describe("current correlated goal acceptance", () => {
     expect(loop.isActive()).toBe(false);
   });
 
+  it("keeps looping when a configured gate rejects the model's completion claim", () => {
+    const loop = start();
+    const result = loop.recordSettledIteration({
+      ...input({ id: "gate-failed" }),
+      verificationPassed: false
+    });
+    expect(result?.iteration.outcome).toBe("continue");
+    expect(result?.action).toBe("continue");
+    expect(loop.isActive()).toBe(true);
+  });
+
+  it("lets a passing configured gate certify the correlated completion", () => {
+    const loop = start();
+    const result = loop.recordSettledIteration({
+      ...input({ id: "gate-passed" }),
+      verificationPassed: true
+    });
+    expect(result?.iteration.outcome).toBe("met");
+    expect(result?.stop?.stopReason).toBe("objective-met");
+  });
+
   it("failed turn takes precedence over a blocked claim", () => {
     expect(decideGoalStop({
       outcome: "blocked", turnFailed: true, iterationsCompleted: 1, maxIterations: 3, tokensSpent: 0

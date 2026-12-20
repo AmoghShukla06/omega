@@ -178,6 +178,21 @@ describe("chat config setup policy fields", () => {
     });
   });
 
+  it("keeps user-declared verification commands and drops non-string entries", () => {
+    const picked = pickChatConfig({
+      chat: {
+        setup: {
+          commands: { test: "pnpm test", lint: "pnpm lint" },
+          verificationCommands: ["pnpm typecheck", 7, ""]
+        }
+      }
+    });
+    expect(picked.setup).toMatchObject({
+      commands: { test: "pnpm test", lint: "pnpm lint" },
+      verificationCommands: ["pnpm typecheck"]
+    });
+  });
+
   it("round-trips realtime, notification, and smoke setup policies through project config writes", () => {
     const workspace = makeWorkspace();
     writeProjectChatConfig(workspace, {
