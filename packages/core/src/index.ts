@@ -473,6 +473,7 @@ export * from "./connectors.js";
 export * from "./runs.js";
 export * from "./streaming.js";
 export * from "./sandbox.js";
+export * from "./path-containment.js";
 export * from "./sandbox-remote.js";
 export * from "./wsl.js";
 export * from "./sandbox-shell-confinement.js";
