@@ -189,6 +189,30 @@ describe.each(stores)("agent mailbox peer-edge policy is enforced (%s store)", (
       .resolves.toMatchObject({ status: "acknowledged" });
   });
 
+  it("authenticates inbox reads as the recipient and fences other participants", async () => {
+    const store = await makeStore();
+    const session = await open(store, peerPolicy);
+    await store.appendDelivery({
+      id: "inbox-read",
+      sessionId: session.id,
+      message: { from: lead, to: worker, intent: "delegation", content: "private work" }
+    }, { caller: lead });
+
+    await expect(store.listDeliveries({ sessionId: session.id })).rejects.toMatchObject({ code: "agent_mailbox_caller_required" });
+    await expect(store.getDelivery("inbox-read")).rejects.toMatchObject({ code: "agent_mailbox_caller_required" });
+    await expect(store.listDeliveries({ sessionId: session.id }, { caller: lead }))
+      .rejects.toMatchObject({ code: "agent_mailbox_caller_mismatch" });
+    await expect(store.getDelivery("inbox-read", { caller: lead }))
+      .rejects.toMatchObject({ code: "agent_mailbox_caller_mismatch" });
+
+    await expect(store.listDeliveries({ sessionId: session.id }, { caller: worker }))
+      .resolves.toMatchObject([{ id: "inbox-read" }]);
+    await expect(store.getDelivery("inbox-read", { caller: worker }))
+      .resolves.toMatchObject({ id: "inbox-read", message: { to: { id: worker.id } } });
+    await expect(store.snapshot(session.id, { caller: worker }))
+      .resolves.toMatchObject({ deliveries: [{ id: "inbox-read" }] });
+  });
+
   it("accepts only fresh queued records when appending to a protected session", async () => {
     const store = await makeStore();
     const session = await open(store, peerPolicy);

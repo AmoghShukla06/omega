@@ -27,8 +27,8 @@ import type { JsonObject } from "./types.js";
  *   `requiresAck` is still queued or claimed and unexpired (`agent_mailbox_acknowledgements_owed`).
  *   Pausing and reopening are not.
  * - `allowedPeerEdges`: when set, only the listed directed sender-to-recipient routes are admitted. The built-in stores
- *   also require a caller identity for send, claim and acknowledgement; message `from` and acknowledgement `by`
- *   fields are claims, not authentication.
+ *   also require a caller identity for send, claim, acknowledgement and inbox reads; message `from`, `to` and
+ *   acknowledgement `by` fields are claims, not authentication.
  *
  * A session without a policy, or a field left unset, keeps the store's plain behaviour. A stored number out of range is refused on load.
  */
@@ -91,7 +91,7 @@ export function agentMailboxSessionRequiresCaller(session: AgentMailboxSession):
 export function assertAgentMailboxCallerMatches(
   expectedId: string,
   caller: AgentReference | AgentEndpoint | undefined,
-  action: "send" | "claim" | "acknowledge",
+  action: "send" | "claim" | "acknowledge" | "read",
   required: boolean
 ): void {
   if (caller === undefined) {
@@ -143,6 +143,48 @@ export function assertAgentMailboxPeerAuthorization(
   if (!agentMailboxSessionRequiresCaller(session)) return;
   assertAgentMailboxCallerMatches(fromId, caller, "send", true);
   assertAgentMailboxPeerEdgeAllowed(session, fromId, toId);
+}
+
+/**
+ * Protects inbox reads in a peer-policy session. A message's `to` field is a
+ * routing claim, so the caller must authenticate as that recipient before the
+ * delivery can be returned.
+ */
+export function assertAgentMailboxInboxReadAuthorized(
+  session: AgentMailboxSession,
+  recipientId: string,
+  caller: AgentReference | AgentEndpoint | undefined
+): void {
+  if (!agentMailboxSessionRequiresCaller(session)) return;
+  assertAgentMailboxCallerMatches(recipientId, caller, "read", true);
+  if (!session.participants.some((participant) => participant.endpoint.id === recipientId)) {
+    throw new AgentMailboxGuardError(
+      "agent_mailbox_peer_not_allowed",
+      `Agent mailbox session ${session.id} does not list ${recipientId} as a participant.`,
+      { sessionId: session.id, participantId: recipientId, action: "read" }
+    );
+  }
+}
+
+/** Refuses an unscoped or cross-participant inbox filter in a protected session. */
+export function assertAgentMailboxInboxReadFilterAuthorized(
+  session: AgentMailboxSession,
+  filter: { readonly toId?: string; readonly participantId?: string },
+  caller: AgentReference | AgentEndpoint | undefined
+): void {
+  if (!agentMailboxSessionRequiresCaller(session)) return;
+  const callerId = caller?.id;
+  if (callerId === undefined) {
+    assertAgentMailboxCallerMatches(filter.toId ?? session.id, caller, "read", true);
+    return;
+  }
+  if (filter.toId !== undefined && filter.toId !== callerId) {
+    assertAgentMailboxCallerMatches(filter.toId, caller, "read", true);
+  }
+  if (filter.participantId !== undefined && filter.participantId !== callerId) {
+    assertAgentMailboxCallerMatches(filter.participantId, caller, "read", true);
+  }
+  assertAgentMailboxInboxReadAuthorized(session, callerId, caller);
 }
 
 /**

@@ -82,7 +82,11 @@ async function agentMailboxOpen(args: string[]): Promise<number> {
     evidenceRefs: valuesAfter(args, "--evidence-ref"),
     ...(metadata !== undefined ? { metadata } : {})
   });
-  const openedSnapshot = await store.snapshot(session.id);
+  const openedSnapshot = await store.snapshot(session.id, {
+    ...(valueAfter(args, "--caller") !== undefined
+      ? { caller: agentMailboxReference(valueAfter(args, "--caller")!, valueAfter(args, "--caller-kind")) }
+      : {})
+  });
   printAgentMailboxSession({ storePath, session, deliveries: openedSnapshot.deliveries, json: hasFlag(args, "--json") });
   return 0;
 }
@@ -105,7 +109,11 @@ async function agentMailboxListSessions(args: string[]): Promise<number> {
 async function agentMailboxGet(args: string[]): Promise<number> {
   const storePath = agentMailboxStorePath(args);
   const sessionId = agentMailboxSessionIdFromArgs(args, AGENT_MAILBOX_GET_VALUE_FLAGS);
-  const snapshot = await new FileAgentMailboxStore(storePath).snapshot(sessionId);
+  const snapshot = await new FileAgentMailboxStore(storePath).snapshot(sessionId, {
+    ...(valueAfter(args, "--caller") !== undefined
+      ? { caller: agentMailboxReference(valueAfter(args, "--caller")!, valueAfter(args, "--caller-kind")) }
+      : {})
+  });
   if (hasFlag(args, "--json")) {
     writeJson({ storePath, snapshot: agentMailboxSnapshotToJson(snapshot) });
   } else {
@@ -163,6 +171,10 @@ async function agentMailboxListDeliveries(args: string[]): Promise<number> {
     ...(hasFlag(args, "--include-expired") ? { includeExpired: true } : {}),
     ...(valueAfter(args, "--now") !== undefined ? { now: valueAfter(args, "--now")! } : {}),
     ...(optionalInt(args, "--limit") !== undefined ? { limit: optionalInt(args, "--limit")! } : {})
+  }, {
+    ...(valueAfter(args, "--caller") !== undefined
+      ? { caller: agentMailboxReference(valueAfter(args, "--caller")!, valueAfter(args, "--caller-kind")) }
+      : {})
   });
   printAgentMailboxDeliveryList({ storePath, deliveries, json: hasFlag(args, "--json") });
   return 0;
@@ -176,7 +188,11 @@ async function agentMailboxGetDelivery(args: string[]): Promise<number> {
   if (deliveryId === undefined) {
     throw new Error("Usage: omega agent-mailbox delivery <deliveryId> [--store .omega/agent-mailboxes.json] [--json]");
   }
-  const delivery = await new FileAgentMailboxStore(storePath).getDelivery(deliveryId);
+  const delivery = await new FileAgentMailboxStore(storePath).getDelivery(deliveryId, {
+    ...(valueAfter(args, "--caller") !== undefined
+      ? { caller: agentMailboxReference(valueAfter(args, "--caller")!, valueAfter(args, "--caller-kind")) }
+      : {})
+  });
   if (delivery === undefined) {
     throw new Error(`Agent mailbox delivery not found: ${deliveryId}`);
   }
@@ -278,7 +294,11 @@ async function agentMailboxClose(command: string, args: string[]): Promise<numbe
   });
   // A transition receipt must summarize the deliveries that are actually stored.
   // Printing the session alone summarized an empty array and reported 0/0/0.
-  const snapshot = await store.snapshot(session.id);
+  const snapshot = await store.snapshot(session.id, {
+    ...(valueAfter(args, "--caller") !== undefined
+      ? { caller: agentMailboxReference(valueAfter(args, "--caller")!, valueAfter(args, "--caller-kind")) }
+      : {})
+  });
   printAgentMailboxSession({ storePath, session, deliveries: snapshot.deliveries, json: hasFlag(args, "--json") });
   return 0;
 }
@@ -308,14 +328,18 @@ const AGENT_MAILBOX_OPEN_VALUE_FLAGS = [
   "--evidence-ref",
   "--metadata-json",
   "--policy-metadata-json",
-  "--peer-edge"
+  "--peer-edge",
+  "--caller",
+  "--caller-kind"
 ] as const;
 
 const AGENT_MAILBOX_GET_VALUE_FLAGS = [
   "--store",
   "--mailbox-store",
   "--session-id",
-  "--id"
+  "--id",
+  "--caller",
+  "--caller-kind"
 ] as const;
 
 const AGENT_MAILBOX_SEND_VALUE_FLAGS = [
@@ -361,7 +385,9 @@ const AGENT_MAILBOX_DELIVERY_GET_VALUE_FLAGS = [
   "--store",
   "--mailbox-store",
   "--delivery-id",
-  "--id"
+  "--id",
+  "--caller",
+  "--caller-kind"
 ] as const;
 
 const AGENT_MAILBOX_CLAIM_VALUE_FLAGS = [
@@ -414,7 +440,9 @@ const AGENT_MAILBOX_CLOSE_VALUE_FLAGS = [
   "--status",
   "--updated-at",
   "--evidence-ref",
-  "--metadata-json"
+  "--metadata-json",
+  "--caller",
+  "--caller-kind"
 ] as const;
 
 function agentMailboxStorePath(args: string[]): string {

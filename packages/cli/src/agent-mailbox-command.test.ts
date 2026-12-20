@@ -179,7 +179,7 @@ describe("agent-mailbox CLI commands", () => {
       const opened = await runAgentMailboxCommand([
         "open", "--session-id", "peer-policy-session", "--objective", "Least privilege mailbox",
         "--participant", "main:agent:main", "--participant", "worker:agent:worker",
-        "--peer-edge", "agent:main->agent:worker", ...store
+        "--peer-edge", "agent:main->agent:worker", "--caller", "agent:worker", ...store
       ]);
       const sid = opened.session.id;
 
@@ -207,6 +207,14 @@ describe("agent-mailbox CLI commands", () => {
       await expect(runAgentMailboxCommand([
         "ack", claimed.delivery.id, "--by", "agent:worker", "--caller", "agent:worker", ...store
       ])).resolves.toMatchObject({ delivery: { status: "acknowledged" } });
+      await expect(runAgentMailboxCommand(["deliveries", "--session-id", sid, ...store]))
+        .rejects.toMatchObject({ code: "agent_mailbox_caller_required" });
+      await expect(runAgentMailboxCommand(["delivery", claimed.delivery.id, "--caller", "agent:main", ...store]))
+        .rejects.toMatchObject({ code: "agent_mailbox_caller_mismatch" });
+      await expect(runAgentMailboxCommand(["delivery", claimed.delivery.id, "--caller", "agent:worker", ...store]))
+        .resolves.toMatchObject({ delivery: { id: claimed.delivery.id, message: { to: { id: "agent:worker" } } } });
+      await expect(runAgentMailboxCommand(["deliveries", "--session-id", sid, "--caller", "agent:worker", ...store]))
+        .resolves.toMatchObject({ deliveries: [{ id: claimed.delivery.id }] });
     } finally {
       await rm(tmp, { recursive: true, force: true });
     }
