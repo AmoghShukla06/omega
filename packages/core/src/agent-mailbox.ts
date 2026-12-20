@@ -1,5 +1,16 @@
 import { createHash } from "node:crypto";
 import { ownField } from "./own-fields.js";
+// Enforcement of the session policy (agent-mailbox-policy.ts).
+import {
+  DEFAULT_AGENT_MAILBOX_CLAIM_LEASE_MS,
+  agentMailboxClaimOptionsWithPolicy,
+  agentMailboxDeliveryAttemptsExhausted,
+  assertAgentMailboxPolicyAdmitsDelivery,
+  assertAgentMailboxSessionMayClose,
+  assertStoredAgentMailboxSessionPolicy,
+  assertValidAgentMailboxSessionPolicy,
+  deadLetterAgentMailboxDelivery
+} from "./agent-mailbox-policy.js";
 import { claimNextFromMailboxState, getMailboxCacheState, persistMailboxMutations, sessionActiveDeliveriesFromState, sessionDeliveriesFromState, syncMailboxForRead, syncMailboxForWrite, type MailboxCodec, type MailboxFileState, type MailboxStoreSnapshotPayload } from "./agent-mailbox-wal.js";
 import { withFileStoreLock } from "./file-store-lock.js";
 import { createId } from "./id.js";
@@ -1332,15 +1343,3 @@ function cleanObject<T = JsonObject>(value: unknown): T {
 function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
-
-// Enforcement of the session policy (agent-mailbox-policy.ts).
-import {
-  DEFAULT_AGENT_MAILBOX_CLAIM_LEASE_MS,
-  agentMailboxClaimOptionsWithPolicy,
-  agentMailboxDeliveryAttemptsExhausted,
-  assertAgentMailboxPolicyAdmitsDelivery,
-  assertAgentMailboxSessionMayClose,
-  assertStoredAgentMailboxSessionPolicy,
-  assertValidAgentMailboxSessionPolicy,
-  deadLetterAgentMailboxDelivery
-} from "./agent-mailbox-policy.js";
