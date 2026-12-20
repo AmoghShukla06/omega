@@ -3072,9 +3072,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (failureCommand !== null) {
       dispatch({ type: "localEcho", text: line });
       const failureId = failureCommand[1] ?? "last";
+      const failureWorkspaceRoot = workspaceRoot ?? process.cwd();
       const ref = failureId === "last"
-        ? readLatestTurnFailureBundle(workspaceRoot)
-        : readTurnFailureBundle(workspaceRoot, failureId);
+        ? readLatestTurnFailureBundle(failureWorkspaceRoot)
+        : readTurnFailureBundle(failureWorkspaceRoot, failureId);
       if (ref === undefined) {
         dispatch({ type: "system", text: "No failure bundle found. Usage: /failure [last|failure-id] [--copy]." });
       } else if (failureCommand[2] === "--copy") {
