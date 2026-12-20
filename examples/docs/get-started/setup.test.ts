@@ -237,17 +237,16 @@ test("Installation's npm-prefix steps put a global pnpm on PATH for a user who o
   assert.equal(run.stdout.trim(), "10.12.1");
 });
 
-test("Installation documents the Termux install path and its no-sandbox boundary", () => {
-  const page = readFileSync(new URL("../../../docs/public-docs/get-started/installation.md", import.meta.url), "utf8");
-  const start = page.indexOf("## Android/Termux (best effort)");
-  assert.notEqual(start, -1, "the installation page has a Termux section");
-  const next = page.indexOf("\n## ", start + 1);
-  const section = page.slice(start, next === -1 ? undefined : next);
-  assert.match(section, /pkg update/);
-  assert.match(section, /pkg install nodejs/);
-  assert.match(section, /npm install --global @future-agi\/omega/);
-  assert.match(section, /omega doctor sandbox/);
-  assert.match(section, /omega init --sandbox none/);
-  assert.match(section, /not tested in CI/);
-  assert.match(section, /untrusted code/);
+test("Installation links the Termux path and its no-sandbox boundary", () => {
+  const installation = readFileSync(new URL("../../../docs/public-docs/get-started/installation.md", import.meta.url), "utf8");
+  assert.match(installation, /\[Termux install steps\]\(termux\.md\)/);
+
+  const termux = readFileSync(new URL("../../../docs/public-docs/get-started/termux.md", import.meta.url), "utf8");
+  assert.match(termux, /pkg update/);
+  assert.match(termux, /pkg install nodejs/);
+  assert.match(termux, /npm install --global @future-agi\/omega/);
+  assert.match(termux, /omega doctor sandbox/);
+  assert.match(termux, /omega init --sandbox none/);
+  assert.match(termux, /not tested in CI/);
+  assert.match(termux, /untrusted code/);
 });
