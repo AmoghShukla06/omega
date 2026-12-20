@@ -3,6 +3,7 @@ import { hasFlag, writeOut } from "../chat/utils.js";
 import { chatHelpText } from "../chat/help-text.js";
 import { formatWorkspaceLaunchRefusal, launchFlagValue, workspaceLaunchFlagProblems, workspaceLaunchTransport } from "../chat/workspace-launch-flags.js";
 import { CHAT_USER_FLAGS, chatUserIdLaunchRefusal, formatChatRefusal, type ChatRefusal } from "../chat/chat-user-id.js";
+import { CHAT_INITIATOR_FLAGS, chatInitiatorLaunchRefusal } from "../chat/run-initiator.js";
 import { CHAT_TUI_HARNESS_VALUE_FLAGS, chatHarnessFlagsAllowed, chatLaunchFlagRedirect, chatLaunchFlagTakesValue } from "./launch-flag-redirects.js";
 import { hasEmptyChatPromptArgument } from "./launch-args.js";
 import { loadWithProductionReact } from "../chat/tui/react-production-load.js";
@@ -61,7 +62,7 @@ export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
   // fail-closed launch validator aligned with the resolver it fronts.
   "--organs", "--context-repair-policy-record-store", "--context-store", // the last two: run-context-repair-policies.ts
   // the chat's user inside the project (chat/chat-user-id.ts).
-  ...CHAT_USER_FLAGS, "--verify-gate", // the headless verify gate (chat/headless-verify-gate.ts)
+  ...CHAT_USER_FLAGS, ...CHAT_INITIATOR_FLAGS, "--verify-gate", // the headless verify gate (chat/headless-verify-gate.ts)
   "--permission-profile", "--sandbox-network", "--sandbox-egress-allowlist", "--org",
   "--atif-path", "--effort", "--reasoning-effort", "--context-window", "--max-output-tokens",
 ];
@@ -224,10 +225,16 @@ export function chatLaunchError(
   if (hasFlag(args, "--events") && !json) {
     return { message: "omega chat did not start: --events requires --json.\n", exitCode: 2 };
   }
-  // a bare, empty or malformed --user is a usage refusal (exit 2), checked before the missing-value usage.
+  // A bare, empty or malformed --user/--initiator is a usage refusal (exit 2), checked before the missing-value usage.
   const userRefusal = unknownChatTuiFlags(args, env).length === 0 ? chatUserIdLaunchRefusal(args) : undefined;
   if (userRefusal !== undefined) {
     return { message: formatChatRefusal(userRefusal, json), exitCode: 2, refusal: userRefusal, ...(json ? { stdout: true as const } : {}) };
+  }
+  if (unknownChatTuiFlags(args, env).length === 0) {
+    const initiatorRefusal = chatInitiatorLaunchRefusal(args);
+    if (initiatorRefusal !== undefined) {
+      return { message: json ? `${JSON.stringify({ ok: false, error: initiatorRefusal.trim() })}\n` : initiatorRefusal, exitCode: 2, ...(json ? { stdout: true as const } : {}) };
+    }
   }
   const message = otherChatLaunchRefusal(args, env);
   if (message !== undefined) {

@@ -48,6 +48,7 @@ export function chatHelpText(): string {
     ...helpOption("--worktree <name>", "Start in the git worktree <repo>/.omega/worktrees/<name> (made on first use)."),
     ...helpOption("--project <id>", "Project id for memory (default: the folder's name). Alias: --workspace-id."),
     ...helpOption("--user <id>", "User for memory and saved sessions in this project. Alias: --user-id."),
+    ...helpOption("--initiator <id>", "Identity that triggered the run; defaults to OMEGA_INITIATOR or a supported CI actor."),
     ...helpOption("--memory-store <p>", "Memory store file (default: <workspace>/.omega/chat-memory.json)."), ...helpOption("--no-memory-blocks", "Send no project memory block to the model."),
     ...helpOption("--session-store <p>", "Transcript store file (default: <workspace>/.omega/chat-sessions.json)."),
     ...helpOption("--mcp <name>", "Select a configured MCP server by name for this chat session."),
@@ -122,7 +123,7 @@ export function chatHelpText(): string {
 export const CHAT_HELP_MAX_LINE = 100;
 
 /** The approved help line budget, shared by unit and PTY help checks. It grew from 85 when every accepted flag got its line (121: `--user`). */
-export const CHAT_HELP_MAX_LINES = 143; // 137: `--worktree <name>` (+1). 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
+export const CHAT_HELP_MAX_LINES = 144; // 143: `--initiator <id>` (+1) on top of 137: `--worktree <name>` (+1).
 
 /** Option text starts in this column; a longer flag keeps its text on the same line, two spaces after it. */
 const CHAT_HELP_OPTION_INDENT = " ".repeat(23);
