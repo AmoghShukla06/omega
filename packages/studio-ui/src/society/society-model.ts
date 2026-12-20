@@ -25,6 +25,11 @@ interface BoardCheckpoint {
 
 const SNAPSHOT_EVERY = 256;
 const MAX_SNAPSHOTS = 64;
+/**
+ * Board checkpoints kept for the scrubber. Each holds every member, so at 5,000 members a checkpoint is megabytes: a
+ * full set thins to every other one and doubles the interval, so a few checkpoints always span the whole log.
+ */
+const MAX_BOARD_CHECKPOINTS = 8;
 
 /** Incremental frame state for the Studio board and its historical scrubber. */
 export class SocietyScreenModel {
@@ -38,7 +43,10 @@ export class SocietyScreenModel {
   private applied = 0;
   private society: string | null = null;
   private board: SocietyBoardModel;
+  /** Whether the current society has ended: a settled run is judged at its own last event, never at today. */
+  private ended = false;
   private checkpoints: BoardCheckpoint[] = [];
+  private checkpointEvery = SNAPSHOT_EVERY;
   /** The last state read, so a re-render with no new frame does not clone every member again. */
   private lastRead: { readonly position: number; readonly state: SocietyScreenState } | undefined;
 
@@ -63,7 +71,7 @@ export class SocietyScreenModel {
     for (let index = this.applied; index < items.length; index += 1) {
       this.apply(items[index]!);
       this.applied = index + 1;
-      if (this.applied % SNAPSHOT_EVERY === 0) this.saveCheckpoint();
+      if (this.applied % this.checkpointEvery === 0) this.saveCheckpoint();
     }
     return this;
   }
@@ -87,7 +95,7 @@ export class SocietyScreenModel {
   } {
     if (position === this.applied)
       return {
-        view: this.board.view({ rows: 40, now: this.wallClock() }),
+        view: this.board.view({ rows: 40, ...(this.ended ? {} : { now: this.wallClock() }) }),
         members: this.board.members,
       };
     const checkpoint = [...this.checkpoints].reverse().find((entry) => entry.position <= position);
@@ -112,7 +120,9 @@ export class SocietyScreenModel {
     if (frame.society !== this.society) {
       this.society = frame.society;
       this.board = new SocietyBoardModel(this.boardOptions);
+      this.ended = false;
     }
+    if (frame.type === "end") this.ended = true;
     applyFrame(this.board, frame);
   }
 
@@ -122,8 +132,10 @@ export class SocietyScreenModel {
       society: this.society,
       snapshot: this.board.snapshot(),
     });
-    if (this.checkpoints.length > MAX_SNAPSHOTS)
-      this.checkpoints.splice(0, this.checkpoints.length - MAX_SNAPSHOTS);
+    if (this.checkpoints.length > MAX_BOARD_CHECKPOINTS) {
+      this.checkpoints = this.checkpoints.filter((_, index) => index % 2 === 1);
+      this.checkpointEvery *= 2;
+    }
   }
 
   private reset(): void {
@@ -132,7 +144,9 @@ export class SocietyScreenModel {
     this.applied = 0;
     this.society = null;
     this.board = new SocietyBoardModel(this.boardOptions);
+    this.ended = false;
     this.checkpoints = [];
+    this.checkpointEvery = SNAPSHOT_EVERY;
   }
 }
 
