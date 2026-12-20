@@ -134,7 +134,9 @@ export async function runPlanCommand(
     throw error;
   }
 
-  const planFile = input.getSessionId !== undefined && input.workspaceRoot !== undefined ? saveChatPlanFile(plan, input.getSessionId(), input.workspaceRoot) : undefined;
+  const planFile = input.getSessionId !== undefined && input.workspaceRoot !== undefined
+    ? await saveChatPlanFile(plan, input.getSessionId(), input.workspaceRoot)
+    : undefined;
   if (planFile !== undefined) await input.refreshPlanContext?.();
   if (planJson) {
     writeOut(
@@ -226,7 +228,7 @@ async function executeReviewedPlan(
   };
   const execution = await executeChatPlan(plan, executorIo);
   if (input.getSessionId !== undefined && input.workspaceRoot !== undefined) {
-    saveChatPlanFile({ ...plan, checkpoint: { aborted: execution.aborted, steps: execution.steps } }, input.getSessionId(), input.workspaceRoot);
+    await saveChatPlanFile({ ...plan, checkpoint: { aborted: execution.aborted, steps: execution.steps } }, input.getSessionId(), input.workspaceRoot);
   }
   await input.persistTranscript(input.getHistory());
   if (planJson) {
@@ -284,7 +286,7 @@ async function runSavedPlanCommand(
     const sourceSessionId = adoptSessionId?.trim() ?? "";
     const result = input.adoptPlan !== undefined
       ? await input.adoptPlan(sourceSessionId)
-      : adoptChatPlanFile(sourceSessionId, sessionId, workspaceRoot);
+      : await adoptChatPlanFile(sourceSessionId, sessionId, workspaceRoot);
     if (result.ok) await input.refreshPlanContext?.();
     const human = result.ok
       ? `\n  Adopted the plan from session ${result.sourceSessionId}: ${result.file}\n`

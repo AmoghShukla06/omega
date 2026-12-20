@@ -11901,7 +11901,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const terminalCandidateMemoryAuthority = workflowReceipt?.execution.candidateResolution;
           if (finalText.length > 0) {
             if (operatorState.permissionMode === "plan") {
-              const planFile = saveChatPlanProposal(finalText, routeText, currentSessionId(), options.workspaceRoot);
+              const planFile = await saveChatPlanProposal(finalText, routeText, currentSessionId(), options.workspaceRoot);
               if (planFile !== undefined) ensureChatPlanContext(history, currentSessionId(), options.workspaceRoot);
             }
             // The truncation notice is presentation only: subsequent turns and /copy must retain

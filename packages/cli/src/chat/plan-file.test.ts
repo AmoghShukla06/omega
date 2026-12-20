@@ -67,10 +67,10 @@ describe("plan file", () => {
     expect(parseChatPlanMarkdown(renderChatPlanMarkdown(withDependencies))).toEqual(withDependencies);
   });
 
-  it("saves in the workspace's .omega folder per session and opens the editor on it", () => {
+  it("saves in the workspace's .omega folder per session and opens the editor on it", async () => {
     const e = env();
     const ws = e.HOME!;
-    const file = saveChatPlanFile(plan, "chat/1", ws);
+    const file = await saveChatPlanFile(plan, "chat/1", ws);
     expect(file).toBe(chatPlanFilePath("chat/1", ws));
     expect(file!.startsWith(path.join(ws, ".omega", "plans"))).toBe(true);
     expect(loadChatPlanFile("chat/1", ws)).toMatchObject({ ok: true, plan });
@@ -84,16 +84,16 @@ describe("plan file", () => {
     expect(openChatPlanInEditor(file!, { HOME: e.HOME })).toEqual({ ok: false, reason: expect.stringContaining("set $VISUAL or $EDITOR") });
   });
 
-  it("reloads a saved plan into model context and adopts it for a new session", () => {
+  it("reloads a saved plan into model context and adopts it for a new session", async () => {
     const e = env();
     const ws = e.HOME!;
-    expect(saveChatPlanFile(plan, "old-session", ws)).toBeDefined();
+    expect(await saveChatPlanFile(plan, "old-session", ws)).toBeDefined();
     const history = [{ role: "user", content: "old request" }] as Message[];
     expect(ensureChatPlanContext(history, "old-session", ws).loaded).toBe(true);
     expect(history.filter(isChatPlanContextMessage)).toHaveLength(1);
     expect(history.at(-1)?.content).toContain("rename the retry budget");
 
-    const adopted = adoptChatPlanFile("old-session", "new-session", ws);
+    const adopted = await adoptChatPlanFile("old-session", "new-session", ws);
     expect(adopted).toMatchObject({ ok: true, sourceSessionId: "old-session", targetSessionId: "new-session" });
     const newHistory = [chatPlanContextMessage(plan, "new-session", ws)] as Message[];
     expect(ensureChatPlanContext(newHistory, "new-session", ws).loaded).toBe(true);

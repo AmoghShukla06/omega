@@ -8,10 +8,10 @@
  * is approved. A file that no longer parses runs nothing and says why.
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { CHAT_PLAN_KIND, ChatPlanParseError, isChatPlanRisk, type ChatPlan, type ChatPlanCheckpoint, type ChatPlanRisk, type ChatPlanStep, type ChatPlanStepResult } from "../chat-plan.js";
-import type { Message } from "@omega/core";
+import { withFileStoreLock, type Message } from "@omega/core";
 import { splitEditorCommand } from "./input-source.js";
 import { ownField } from "../own-fields.js";
 
@@ -204,15 +204,21 @@ export function parseChatPlanMarkdown(text: string): ChatPlan {
   };
 }
 
-/** Save the plan as the session's current plan file; returns its path, or undefined when it could not be written. */
-export function saveChatPlanFile(plan: ChatPlan, sessionId: string, workspaceRoot: string): string | undefined {
+/** Save the plan as the session's current plan file under the shared cross-process file lock. */
+export async function saveChatPlanFile(plan: ChatPlan, sessionId: string, workspaceRoot: string): Promise<string | undefined> {
   const file = chatPlanFilePath(sessionId, workspaceRoot);
   try {
-    mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-    const temp = `${file}.${process.pid}.tmp`;
-    writeFileSync(temp, renderChatPlanMarkdown(plan), { mode: 0o600 });
-    renameSync(temp, file);
-    return file;
+    return await withFileStoreLock(file, "chat plan", async () => {
+      mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+      const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
+      try {
+        writeFileSync(temp, renderChatPlanMarkdown(plan), { mode: 0o600 });
+        renameSync(temp, file);
+        return file;
+      } finally {
+        rmSync(temp, { force: true });
+      }
+    });
   } catch {
     return undefined;
   }
@@ -274,12 +280,12 @@ export interface ChatPlanAdoptionResult {
 
 /** Copy a valid plan from one session id to another, without copying conversation history. */
 /** Persist a read-only mode proposal as a reviewable one-step plan. */
-export function saveChatPlanProposal(
+export async function saveChatPlanProposal(
   proposal: string,
   goal: string,
   sessionId: string,
   workspaceRoot: string
-): string | undefined {
+): Promise<string | undefined> {
   const text = proposal.trim();
   if (text.length === 0) return undefined;
   return saveChatPlanFile({
@@ -297,17 +303,17 @@ export function saveChatPlanProposal(
   }, sessionId, workspaceRoot);
 }
 
-export function adoptChatPlanFile(
+export async function adoptChatPlanFile(
   sourceSessionId: string,
   targetSessionId: string,
   workspaceRoot: string
-): ChatPlanAdoptionResult {
+): Promise<ChatPlanAdoptionResult> {
   const source = loadChatPlanFile(sourceSessionId, workspaceRoot);
   const targetFile = chatPlanFilePath(targetSessionId, workspaceRoot);
   if (!source.ok) {
     return { ok: false, sourceSessionId, targetSessionId, file: targetFile, reason: source.reason };
   }
-  const file = saveChatPlanFile(source.plan, targetSessionId, workspaceRoot);
+  const file = await saveChatPlanFile(source.plan, targetSessionId, workspaceRoot);
   return file === undefined
     ? { ok: false, sourceSessionId, targetSessionId, file: targetFile, reason: "could not save the adopted plan" }
     : { ok: true, sourceSessionId, targetSessionId, file };
