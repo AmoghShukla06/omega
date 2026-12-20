@@ -76,13 +76,14 @@ export function withConfiguredChatStateDirectory<T extends { readonly env?: Node
   workspaceRoot: string,
   configuredStateDir?: string
 ): T {
-  if (nonEmpty(io.env?.[CHAT_STATE_DIR_ENV]) !== undefined
-    || nonEmpty(io.env?.[LEGACY_CHAT_STATE_DIR_ENV]) !== undefined
-    || nonEmpty(io.env?.XDG_STATE_HOME) !== undefined
+  const baseEnv = io.env ?? process.env;
+  if (nonEmpty(baseEnv[CHAT_STATE_DIR_ENV]) !== undefined
+    || nonEmpty(baseEnv[LEGACY_CHAT_STATE_DIR_ENV]) !== undefined
+    || nonEmpty(baseEnv.XDG_STATE_HOME) !== undefined
     || nonEmpty(configuredStateDir) === undefined) {
     return io;
   }
-  const environment = { ...(io.env ?? process.env), [LEGACY_CHAT_STATE_DIR_ENV]: resolveChatStateDirectory(workspaceRoot, {}, configuredStateDir) };
+  const environment = { ...baseEnv, [LEGACY_CHAT_STATE_DIR_ENV]: resolveChatStateDirectory(workspaceRoot, {}, configuredStateDir) };
   return { ...io, env: environment };
 }
 
