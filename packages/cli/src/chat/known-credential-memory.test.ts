@@ -4,13 +4,15 @@ import path from "node:path";
 import * as ts from "typescript";
 import {
   FileMemoryStore,
+  InMemoryMemoryStore,
   InMemoryTraceSink,
   persistAutomaticConversationMemoryRecord,
   type MemoryStore
 } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { rememberVerifiedUserFact } from "./memory-operator.js";
-import { createChatMemoryTools } from "./memory-tools.js";
+import { createChatMemoryTools, withIncognitoMemoryWrites } from "./memory-tools.js";
+import { createRoutedChatMemoryStore } from "./routed-memory-store.js";
 
 const credentials = vi.hoisted(() => ({ values: [] as string[] }));
 vi.mock("../connect/known-secret-values.js", async (importOriginal) => {
@@ -43,7 +45,7 @@ async function composedStore(surface: "line" | "tui"): Promise<FileMemoryStore> 
   const matches: ts.Expression[] = [];
   function visit(node: ts.Node): void {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === name &&
-        node.initializer !== undefined && node.initializer.getText(source).includes("new FileMemoryStore(")) {
+        node.initializer !== undefined && /new FileMemoryStore\(|createRoutedChatMemoryStore\(/u.test(node.initializer.getText(source))) {
       matches.push(node.initializer);
     }
     ts.forEachChild(node, visit);
@@ -52,7 +54,8 @@ async function composedStore(surface: "line" | "tui"): Promise<FileMemoryStore> 
   expect(matches).toHaveLength(1);
   const io = { env: {} };
   const bindings: Record<string, unknown> = {
-    FileMemoryStore, io, args: [], workspaceRoot: directory,
+    FileMemoryStore, InMemoryMemoryStore, createRoutedChatMemoryStore, withIncognitoMemoryWrites,
+    incognito: false, config: {}, io, args: [], workspaceRoot: directory,
     options: { io, args: [], workspaceRoot: directory },
     resolveMemoryStorePath: () => path.join(directory, "chat-memory.json"),
     resolvedChatMemoryPath: path.join(directory, "chat-memory.json")
