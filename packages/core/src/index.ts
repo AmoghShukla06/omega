@@ -1,4 +1,5 @@
 export * from "./types.js";
+export * from "./user-message-sanitizer.js";
 export * from "./agent-team-builder.js";
 export * from "./crew-tasks.js";
 export * from "./swarm-session.js";

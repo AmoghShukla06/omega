@@ -15,7 +15,9 @@ import {
 } from "./governed-process-baseline.js";
 import {
   FileMemoryStore,
+  formatUserMessageSanitizationNotice,
   InMemoryTraceSink,
+  sanitizeUserMessageText,
   computedResultFidelityGate,
   computedResultFidelityGateReceipt,
   computedResultFidelityRevisionInstruction,
@@ -8980,6 +8982,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
     submit(text: string) {
       if (stopped) { return; }
+      const sanitized = sanitizeUserMessageText(text);
+      text = sanitized.text;
+      if (sanitized.changed) {
+        const notice = formatUserMessageSanitizationNotice(sanitized);
+        if (notice !== undefined) handlers?.onMessage({ id: `sys-sanitize-${history.length}`, role: "system", text: notice });
+      }
       resetNotifiedTitle(); // W1-04 — user input: a "done" notification title is stale now
       const h = handlers;
       if (h === undefined) { return; }

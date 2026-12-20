@@ -1,4 +1,5 @@
 import { limitCompactionTraceEvent, routeRequestBodyLimitBytes, unstatedLimitRefusal } from "./request-size-limit.js";
+import { sanitizeUserMessageContent, sanitizeUserMessages } from "./user-message-sanitizer.js";
 import { createHmac, randomBytes } from "node:crypto"; import { isStartedTransitionConflictError, OmegaRunInProgressError } from "./run-in-progress.js"; import { isJournalStepOwnedByOtherActiveRun, registerActiveJournalRun, RUNTIME_OWNER_HOST } from "./run-in-progress-internal.js";
 import { blockEditsAdmitted, memoryBlockTools, workingMemoryUpdateTool } from "./memory-block-tools.js";
 import { blockField, blockMemoryEnabled, effectiveWorkingMemory, sharedBlockEditorsEnabled } from "./working-memory-policy.js";
@@ -2570,6 +2571,17 @@ export class OmegaRuntime {
    * Caller session ids starting with `workflow_child_session_` throw `ReservedSessionIdError` before memory access.
    */
   async run(agent: AgentSpec, input: RunInput, options: OmegaRuntimeRunOptions = {}): Promise<RunOutput> {
+    // Sanitize at the public SDK boundary too: callers other than chat (HTTP, scripts, and embedded SDKs)
+    // must not be able to put NUL/control bytes into a provider request or the runtime's conversation.
+    const sanitizedInput = sanitizeUserMessageContent(input.input);
+    const sanitizedHistory = input.history === undefined ? undefined : sanitizeUserMessages(input.history);
+    if (sanitizedInput.changed || sanitizedHistory?.changed === true) {
+      input = {
+        ...input,
+        input: sanitizedInput.content,
+        ...(sanitizedHistory?.changed === true ? { history: sanitizedHistory.messages } : {}),
+      };
+    }
     // A remoteA2aAgent spec is answered by its remote peer, not a model (remote-a2a-agent.ts), under the same
     // agent middleware and declared guardrails as a local run.
     // Checked at the public entry, before agent middleware or any memory access, for local and remote runs alike

@@ -2950,7 +2950,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (liveSlashAnswer() !== undefined) return;
     // Restore the held part before any command (including synchronous /paste and exit) runs.
     const submittedDraft = composerDraft.take(text);
-    const line = submittedDraft.trim();
+    const sanitizedDraft = sanitizeUserMessageText(submittedDraft);
+    const line = sanitizedDraft.text.trim();
+    if (sanitizedDraft.changed) {
+      const notice = formatUserMessageSanitizationNotice(sanitizedDraft);
+      if (notice !== undefined) dispatch({ type: "system", text: notice });
+    }
     if (messageDraft === undefined) {
       unknownSlashRestoreConsumedRef.current = false;
     }
@@ -5773,7 +5778,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
 // NT03: render a value-free command outcome plus the registry-owned refusal, never its cause.
 // Kept below the component so the unrelated model-picker hunk keeps its citation lines.
-import { isMcpCredentialAdmissionError } from "@omega/core";
+import { formatUserMessageSanitizationNotice, isMcpCredentialAdmissionError, sanitizeUserMessageText } from "@omega/core";
 import { assertHeldSecretAdmission } from "../../connect/known-secret-values.js";
 
 function mcpCommandFailureText(error: unknown, code: string, action: string): string {

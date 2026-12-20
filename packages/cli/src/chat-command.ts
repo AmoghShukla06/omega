@@ -21,6 +21,8 @@ import {
   estimateContextTokens,
   estimatePromptOverheadTokens,
   FileMemoryStore,
+  formatUserMessageSanitizationNotice,
+  sanitizeUserMessageText,
   InMemoryOmegaDurableTaskJournalStore,
   InMemoryTraceSink,
   teeWithDefaultTraceEgress,
@@ -2191,6 +2193,15 @@ async function runChatCommand(
       }
       line = parsedJsonl.text;
       jsonlTypedMessage = true;
+    }
+    const sanitizedLine = sanitizeUserMessageText(line);
+    if (sanitizedLine.changed) {
+      line = sanitizedLine.text;
+      const notice = formatUserMessageSanitizationNotice(sanitizedLine);
+      if (notice !== undefined) {
+        if (json) process.stderr.write(`${notice}\n`);
+        else writeOut(io, `  ${notice}\n`);
+      }
     }
     if (operatorInput && !jsonlTypedMessage) {
       activeTurnCommands.noteLineDequeued(line);
