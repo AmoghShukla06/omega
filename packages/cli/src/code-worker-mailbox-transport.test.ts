@@ -42,7 +42,8 @@ describe("code-worker mailbox transport", () => {
         participants: [
           { endpoint: mainRef(), role: "main", required: true },
           { endpoint: workerRef(), role: "worker", required: true }
-        ]
+        ],
+        policy: { allowedPeerEdges: [{ fromId: mainRef().id, toId: workerRef().id }] }
       });
       await mailboxStore.appendDelivery({
         id: "delivery-1",
@@ -54,7 +55,7 @@ describe("code-worker mailbox transport", () => {
           content: "Implement the transport wrapper.",
           timestamp: "2026-06-05T00:00:00.000Z"
         }
-      });
+      }, { caller: mainRef() });
 
       const transport: CodeWorkerMailboxTransport = {
         kind: "file",
@@ -67,7 +68,8 @@ describe("code-worker mailbox transport", () => {
       }, workerRef(), {
         leaseMs: 1000,
         now: "2026-06-05T00:01:00.000Z",
-        metadata: { source: "test" }
+        metadata: { source: "test" },
+        caller: workerRef()
       });
 
       expect(claimed).toMatchObject({
@@ -86,7 +88,7 @@ describe("code-worker mailbox transport", () => {
         evidenceRefs: ["omega://code-worker-runs/run-1"],
         artifactRefs: ["omega://code-worker-runs/run-1"],
         metadata: { source: "test" }
-      });
+      }, { caller: workerRef() });
 
       expect(acknowledged).toMatchObject({
         id: "delivery-1",
@@ -99,7 +101,7 @@ describe("code-worker mailbox transport", () => {
           metadata: { source: "test" }
         })
       });
-      await expect(codeWorkerMailboxSnapshot(transport, "session-1")).resolves.toMatchObject({
+      await expect(codeWorkerMailboxSnapshot(transport, "session-1", { caller: workerRef() })).resolves.toMatchObject({
         session: expect.objectContaining({ id: "session-1" }),
         summary: expect.objectContaining({
           acknowledgedCount: 1,
