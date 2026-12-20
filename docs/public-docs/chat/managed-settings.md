@@ -37,7 +37,7 @@ Every supported top-level key in `managed-settings.json`:
 | --- | --- | --- |
 | `disableHooks` | `boolean` | When `true`, disables all lifecycle hooks (workspace and managed). |
 | `allowManagedHooksOnly` | `boolean` | When `true`, ignores `.omega/hooks.json` in repositories and runs only hooks defined under managed `hooks`. |
-| `hooks` | `object` | Declarative lifecycle hooks (`PreToolUse`, `PostToolUse`, `Stop`, `Notification`) merged ahead of workspace hooks with highest precedence. |
+| `hooks` | `object` | Declarative lifecycle hooks (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `FileChanged`, `Stop`, `Notification`) merged ahead of workspace hooks with highest precedence. |
 | `tools.deny` | `string[]` | Glob patterns (`toolName` or `toolName:commandPrefix`) unconditionally denied before any mode or approval rule, including `full-access`. |
 | `tools.ask` | `string[]` | Glob patterns that always require interactive approval (never auto-approved by `full-access`, `auto-edit`, or saved rules). |
 | `tools.allow` | `string[]` | Glob patterns explicitly allowed within sandbox boundaries (never bypasses sandbox denylists or `tools.deny`). |

@@ -13,7 +13,7 @@ import {
 } from "./chat/auto-compaction.js";
 import { contextWindowForModel } from "./chat/tui/context-ledger.js"; import { overlaySessionVendor } from "./connect/model-registry-overlay.js";
 import { withKnownCredentialMemoryWrites } from "./chat/known-credential-memory.js";
-import { durableTurnRunId } from "./chat/durable-turn.js"; import { createLifecycleHookConfigWarner } from "./chat/lifecycle-hooks.js"; import { chatNobodyCanAnswer, chatReducedRunStopOption, dispatchHoldingReducedRunStop, reducedDirectoryRunStop, refusedToolNames, renderReducedRunStop, reportReducedRunRefusals, takeReducedRunRefusals } from "./chat/reduced-run-stop.js";
+import { durableTurnRunId } from "./chat/durable-turn.js"; import { createLifecycleHookConfigWarner, runWorkspaceLifecycleHooks } from "./chat/lifecycle-hooks.js"; import { chatNobodyCanAnswer, chatReducedRunStopOption, dispatchHoldingReducedRunStop, reducedDirectoryRunStop, refusedToolNames, renderReducedRunStop, reportReducedRunRefusals, takeReducedRunRefusals } from "./chat/reduced-run-stop.js";
 import { drainDueScheduledTaskStore, scheduledLineRefusal, scheduledPromptRefusal } from "./chat/scheduler.js";
 import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "./chat/scheduler-store.js";
 import { createScheduleSurfaceBeaconWriter } from "./schedule-daemon.js";
@@ -723,6 +723,17 @@ async function runChatCommand(
     getControlPromptSignal
   });
   const chatEnv = io.env ?? process.env;
+  // Notification hooks are runtime events, not terminal-only effects. Keep line mode and headless
+  // sessions observable by invoking the same declarative hook runner used by the TUI router.
+  const emitLineModeNotification = async (reason: string, message: string): Promise<void> => {
+    await runWorkspaceLifecycleHooks({
+      workspaceRoot,
+      env: chatEnv,
+      event: "Notification",
+      reason,
+      message
+    }).catch(() => undefined);
+  };
   const emitManagedStartupRefusal = (reason: string): number => {
     if (json) {
       writeOut(io, `${JSON.stringify({ ok: false, blockedByManagedSettings: true, error: reason })}\n`);
@@ -2852,6 +2863,7 @@ async function runChatCommand(
         readiness: "blocked"
       });
       lastTurnFailed = true;
+      await emitLineModeNotification("turn-failed", reducedStop?.message ?? message);
       oneShotFailed = oneShot || reducedStop !== undefined; if (json && !(io.stdinIsTty ?? (io.stdin !== undefined ? isTty : process.stdin.isTTY === true))) pipedJsonTurnFailed = true; // A prompt given as an argument is one turn, and a reduced-directory stop ends the run: chat ends here and exits 1. A failed turn of piped --json input lets the later lines run, then exits 1.
       await activeTurnCommands.drain();
       if (exitAfterActiveTurnCommand || oneShotFailed) {
@@ -3069,6 +3081,7 @@ async function runChatCommand(
         ? { trajectDbWarning: `TrajectDB turn span dropped (${trajectDbBridge.getStatus().lastRemoteError ?? "ingest failed"})` }
         : {})
     });
+    await emitLineModeNotification("turn-complete", content);
     legacyTurnAwaitingRecord = undefined;
     {
       const inTok = settledTurn.usage?.inputTokens ?? 0;

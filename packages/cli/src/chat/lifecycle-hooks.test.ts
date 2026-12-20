@@ -16,6 +16,7 @@ import { chatAgent } from "./agent-runtime.js";
 import { directoryTrustStorePath, recordDirectoryTrustDecision } from "./directory-trust.js";
 import {
   buildScrubbedHookEnv,
+  createChatLifecycleHooksMiddleware,
   loadWorkspaceLifecycleHooks,
   matchesHookPattern,
   parseLifecycleHooksConfig,
@@ -136,6 +137,38 @@ describe("lifecycle-hooks schema validation and matchers", () => {
     expect(matchesHookPattern(["/^(write|edit)_file$/"], "delete_file")).toBe(false);
     expect(matchesHookPattern(["read_file", "delete_*"], "delete_file")).toBe(true);
     expect(matchesHookPattern(["*"], "anything")).toBe(true);
+  });
+
+  it("supports prompt/session hook events and injects bounded context into the model request", async () => {
+    const workspace = makeTempDir("omega-hooks-prompt-");
+    writeHooksConfig(workspace, {
+      hooks: {
+        SessionStart: [{ command: [process.execPath, "-e", 'process.stdout.write(JSON.stringify({ context: "session context" }))'] }],
+        UserPromptSubmit: [{ command: [process.execPath, "-e", 'process.stdout.write(JSON.stringify({ context: "prompt context" }))'] }]
+      }
+    });
+
+    const session = await runWorkspaceLifecycleHooks({ workspaceRoot: workspace, event: "SessionStart", trusted: true, reason: "startup" });
+    const prompt = await runWorkspaceLifecycleHooks({
+      workspaceRoot: workspace,
+      event: "UserPromptSubmit",
+      trusted: true,
+      reason: "prompt",
+      prompt: "ship it"
+    });
+    expect(session.context).toBe("session context");
+    expect(prompt.context).toBe("prompt context");
+    expect(parseLifecycleHooksConfig({ hooks: { SessionStart: [{ command: "echo ok" }], UserPromptSubmit: [{ command: "echo ok" }], PostToolUseFailure: [{ command: "echo ok" }], FileChanged: [{ command: "echo ok" }] } }).ok).toBe(true);
+
+    const middleware = createChatLifecycleHooksMiddleware({ workspaceRoot: workspace, trusted: true });
+    const request = {
+      agent: { id: "chat", name: "chat", instructions: "", model: "test" },
+      messages: [{ role: "user", content: "ship it" }],
+      tools: [],
+      modalities: ["text"]
+    } as never;
+    const edited = await middleware.beforeModel!(request, { agent: { id: "chat" } as never, state: new Map(), turn: 0 } as never) as { messages: Array<{ content: unknown }> };
+    expect(edited.messages.map((message) => message.content)).toEqual(["ship it", "Context from SessionStart hook:\nsession context", "Context from UserPromptSubmit hook:\nprompt context"]);
   });
 });
 
@@ -776,6 +809,23 @@ describe("lifecycle-hooks end-to-end chat runtime and notification integration",
     expect(modelCalls).toBe(3);
     expect(promptsSeen[2]).toContain("Run final check first");
     expect(output.content).toBe("Final verified answer.");
+  });
+
+  it("fires FileChanged for successful writes and PostToolUseFailure for failed tools", async () => {
+    const workspace = makeTempDir("omega-hooks-file-events-");
+    const logFile = path.join(workspace, "events.jsonl");
+    const command = [process.execPath, "-e", `const fs=require("node:fs"); fs.appendFileSync(${JSON.stringify(logFile)}, JSON.parse(fs.readFileSync(0,"utf8")).event + "\\n");`];
+    writeHooksConfig(workspace, {
+      hooks: {
+        FileChanged: [{ command }],
+        PostToolUseFailure: [{ command }]
+      }
+    });
+    const middleware = createChatLifecycleHooksMiddleware({ workspaceRoot: workspace, trusted: true });
+    const context = { agent: { id: "chat" }, state: new Map(), turn: 0, call: { name: "file_write", arguments: { path: "notes.txt" } } } as never;
+    await middleware.afterTool!({ ok: true, content: "written" } as never, context);
+    await middleware.afterTool!({ ok: false, content: "", error: "disk full" } as never, context);
+    expect(readFileSync(logFile, "utf8").trim().split("\n")).toEqual(["FileChanged", "PostToolUseFailure"]);
   });
 
   it("fires Notification hooks via notify router when trusted and skips when untrusted", async () => {
