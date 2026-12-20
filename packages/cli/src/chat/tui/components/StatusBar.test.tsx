@@ -10,7 +10,7 @@ const savedForceColor = vi.hoisted(() => {
 
 import { render } from "ink-testing-library";
 import { DESIGNER_TUI_THEMES } from "../themes.js";
-import { StatusBar, resolveStatusBarSurface, fmtTokens, fmtCost, permissionModeChipLabel } from "./StatusBar.js";
+import { StatusBar, resolveStatusBarSurface, fmtTokens, fmtCost, permissionModeChipLabel, shortWorkspacePath, workspaceStatusLabel } from "./StatusBar.js";
 import { defaultTuiTheme } from "../theme.js";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
 import type { TuiStatus } from "../types.js";
@@ -202,6 +202,39 @@ describe("StatusBar (Ink HUD) — CALM DEFAULT essential-only line", () => {
     ).lastFrame() ?? "");
     expect(withCounts).not.toContain("agents working");
     expect(withCounts).not.toContain("society");
+  });
+});
+
+describe("StatusBar — workspace identity", () => {
+  it("keeps the short path and branch visible after launch", () => {
+    const home = process.env.HOME ?? "/Users/alice";
+    const frame = plain(render(
+      <StatusBar
+        theme={defaultTuiTheme}
+        status={baseStatus({ workspacePath: `${home}/projects/omega`, branch: "feature/login" })}
+        columns={120}
+      />
+    ).lastFrame() ?? "");
+    expect(shortWorkspacePath(`${home}/projects/omega`, home)).toBe("~/projects/omega");
+    expect(frame).toContain("⌂ ~/projects/omega");
+    expect(frame).toContain("⑂ feature/login");
+    expect(frame).toContain("opus-4-8");
+  });
+
+  it("marks running lanes that are editing isolated worktrees elsewhere", () => {
+    expect(workspaceStatusLabel({ workspacePath: "/work/omega", branch: "main", backgroundWorktrees: 2 }))
+      .toBe("⌂ /work/omega ⑂ main · +2 lanes elsewhere");
+    const frame = plain(render(
+      <StatusBar theme={defaultTuiTheme} status={baseStatus({ workspacePath: "/work/omega", branch: "main", backgroundWorktrees: 1 })} columns={120} />
+    ).lastFrame() ?? "");
+    expect(frame).toContain("+1 lane elsewhere");
+  });
+
+  it("names a managed worktree without leaking the absolute home directory", () => {
+    const home = process.env.HOME ?? "/Users/alice";
+    expect(workspaceStatusLabel({ workspacePath: `${home}/.omega/worktrees/fix-auth`, branch: "omega/worktree/fix-auth" }))
+      .toBe("⌂ ~/.omega/worktrees/fix-auth ⑂ omega/worktree/fix-auth wt:fix-auth");
+    expect(shortWorkspacePath("/Users/alice/a-very-long-project-name-that-needs-clipping", "/Users/alice")).toBe("…ct-name-that-needs-clipping");
   });
 });
 

@@ -163,6 +163,8 @@ export interface ChatBackgroundRuntimeInput {
   readonly getSubagents?: () => readonly ChatSubAgentDescriptor[];
   /** Session model ceiling applied to the effective model of a tool-started lane. */
   readonly orgPolicy?: OrgModelPolicy;
+  /** Called after a lane has been assigned its worktree and entered the running state. */
+  readonly onTaskStarted?: (task: ChatBackgroundTask) => void;
   readonly onTaskSettled?: ChatBackgroundTaskSettlementHandler;
   /**
    * SOC-S2 — told the usage of each model response a lane's run gets (every attempt, also one that later fails or
@@ -745,6 +747,11 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       } else {
         delete record.worktreeUnavailableReason;
       }
+    }
+    try {
+      input.onTaskStarted?.(record);
+    } catch {
+      // HUD observers are best-effort and must never prevent a lane from running.
     }
     const laneSignal = laneAborts.register(record.id);
     // Capture once, while the spawning tool still owns its outer turn. A later turn replaces the

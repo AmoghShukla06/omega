@@ -732,6 +732,7 @@ export async function prepareChatTuiLaunch(
   const branch = currentGitBranch(workspaceRoot);
   const initialStatus: TuiStatus = {
     model: managedDaemonConfigured ? "managed" : model,
+    workspacePath: path.resolve(workspaceRoot),
     // First-frame honesty: nothing requested a backend and the placeholder model is echo → this is the
     // implicit keyless fallback ("offline echo — /login"), not a real "echo" run. The live controller
     // re-derives and corrects this once startup resolves.
