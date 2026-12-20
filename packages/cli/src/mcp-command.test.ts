@@ -141,6 +141,30 @@ describe("omega mcp command", () => {
     expect(written.mcpServers[0]).toEqual({ name: "remote", url: "https://new.example/mcp", enabled: false, disabledTools: ["write"], headers: { Authorization: "Bearer token" } });
   });
 
+  it("lists and updates one server's per-tool selection without changing its transport config", async () => {
+    await mcpCommand(["add", "demo", "demo-mcp", "--scope", "project"], io());
+    out.length = 0;
+    const code = await mcpCommand(["tools", "demo", "--disable", "read", "--scope", "project", "--json"], {
+      ...io(),
+      mcpClientFactory: () => ({
+        listTools: async () => [
+          { name: "read", description: "read data", inputSchema: { type: "object" as const } },
+          { name: "write", description: "write data", inputSchema: { type: "object" as const } }
+        ],
+        callTool: async () => ({ content: [] })
+      })
+    });
+    expect(code).toBe(0);
+    const receipt = JSON.parse(out.join(""));
+    expect(receipt).toMatchObject({ protocol: "omega-mcp-tools/v1", status: "updated", server: "demo", selection: { disabledTools: ["read"] } });
+    expect(receipt.tools).toEqual([
+      { name: "read", grade: "read-only", enabled: false },
+      { name: "write", grade: "mutating", enabled: true }
+    ]);
+    const written = JSON.parse(await readFile(cfg(), "utf8"));
+    expect(written.mcpServers[0]).toEqual({ name: "demo", command: "demo-mcp", disabledTools: ["read"] });
+  });
+
   it("lead ruling 183 (Q14): where trust is granted, one sentence says what it changes for the read-only tools", async () => {
     const sentence = "Tools it marks read-only and not destructive run without an approval card in the default, auto-edit and full-access modes, and /mode plan refuses them.";
     const said = async (args: string[]): Promise<string> => {

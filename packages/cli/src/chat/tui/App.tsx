@@ -24,6 +24,7 @@ import { InsufficientCreditsCard, type InsufficientCreditsInfo } from "./compone
 const GatewayCreditsCard = lazy(() => import("./components/GatewayCreditsCard.js").then((m) => ({ default: m.GatewayCreditsCard })));
 const GatewayModelPicker = lazy(() => import("./components/GatewayModelPicker.js").then((m) => ({ default: m.GatewayModelPicker })));
 const ToolsExplorerOverlay = lazy(() => import("./components/ToolsExplorerOverlay.js").then((m) => ({ default: m.ToolsExplorerOverlay })));
+const McpToolsChecklistOverlay = lazy(() => import("./components/McpToolsChecklistOverlay.js").then((m) => ({ default: m.McpToolsChecklistOverlay })));
 const MigrateWizardOverlay = lazy(() => import("./components/MigrateWizardOverlay.js").then((m) => ({ default: m.MigrateWizardOverlay })));
 const SubscribeCardOverlay = lazy(() => import("./components/SubscribeCardOverlay.js").then((m) => ({ default: m.SubscribeCardOverlay })));
 const AuthProvidersOverlay = lazy(() => import("./components/AuthProvidersOverlay.js").then((m) => ({ default: m.AuthProvidersOverlay })));
@@ -86,6 +87,7 @@ import { TERMS_DECLINED_LINE, type SubscriptionTermsRequest } from "./oauth-logi
 import { createStreamEventBatcher, isLabelOnlyStatusPatch } from "./stream-event-batcher.js";
 import { ApiKeyOverlay } from "./components/ApiKeyOverlay.js";
 import { McpSecretOverlay } from "./components/McpSecretOverlay.js";
+import { selectionFromMcpChecklist, toggleMcpChecklistItem, type McpToolChecklistItem, type McpToolSelectionConfig } from "../mcp-tool-selection.js";
 import { Configurator, type ConfiguratorOption } from "./components/Configurator.js";
 import { ElicitationForm } from "./components/ElicitationForm.js";
 import { tuiElicitationOf, acceptElicitation, declineElicitation, cancelElicitation, type ElicitationRequest, type ElicitationResult } from "../elicitation.js";
@@ -907,6 +909,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     readonly total: number;
     readonly loading: boolean;
     readonly initialQuery?: string;
+  } | undefined>(undefined);
+  const [mcpToolsChecklist, setMcpToolsChecklist] = useState<{
+    readonly server: string;
+    readonly items: readonly McpToolChecklistItem[];
   } | undefined>(undefined);
   const [insufficientCredits, setInsufficientCredits] = useState<InsufficientCreditsInfo | undefined>(undefined);
   const [migrateOverlay, setMigrateOverlay] = useState<{
@@ -2083,7 +2089,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
 
-  const overlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || apiKeyOverlayOpen || mcpSecretEnvVar !== undefined || activeApproval !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
+  const overlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || apiKeyOverlayOpen || mcpSecretEnvVar !== undefined || mcpToolsChecklist !== undefined || activeApproval !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
   // The escape hatch under every handler (terminal-input-guard.ts): escape sequences that crash Ink's
   // key parser are dropped (a colored paste used to kill the process), a key handler that throws
   // costs one key instead of the session, and a second Ctrl-C inside the window exits from ANY
@@ -4330,6 +4336,23 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         const res = controller.addMcpServer(parsed.entry);
         dispatch({ type: "system", text: safeTuiText(res.note ?? (res.ok ? "MCP server added." : "could not add MCP server.")) });
       },
+      mcpTools: (target) => {
+        dispatch({ type: "localEcho", text: `/mcp tools ${target}` });
+        if (controller.mcpToolSelection === undefined) {
+          dispatch({ type: "system", text: "MCP tool selection isn't available yet (still starting up)." });
+          return;
+        }
+        dispatch({ type: "system", text: `loading tools for "${target}"…` });
+        void controller.mcpToolSelection(target)
+          .then((result) => {
+            if (!result.ok || result.server === undefined || result.items === undefined) {
+              dispatch({ type: "system", text: safeTuiText(result.note) });
+              return;
+            }
+            setMcpToolsChecklist({ server: result.server, items: result.items });
+          })
+          .catch((error: unknown) => { dispatch({ type: "system", text: mcpCommandFailureText(error, "TUI-MCP-007", "MCP tool selection") }); });
+      },
       mcpReconnect: (target) => {
         // MCP.4 — `/mcp reconnect [name]`: a REAL in-session re-bridge via the controller (no restart). Async
         // because it connects to the server + imports tools; echo the command, show a pending line, then the note.
@@ -5127,6 +5150,29 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             });
           }}
           onClose={() => setAuthProvidersOverlay(undefined)}
+        /></Suspense>
+      ) : mcpToolsChecklist !== undefined ? (
+        <Suspense fallback={null}><McpToolsChecklistOverlay
+          theme={theme}
+          server={mcpToolsChecklist.server}
+          items={mcpToolsChecklist.items}
+          columns={cols}
+          onToggle={(index) => setMcpToolsChecklist((current) => current === undefined ? current : { ...current, items: toggleMcpChecklistItem(current.items, index) })}
+          onSave={() => {
+            const current = mcpToolsChecklist;
+            if (current === undefined) return;
+            const selection: McpToolSelectionConfig = selectionFromMcpChecklist(current.items);
+            setMcpToolsChecklist(undefined);
+            if (controller.setMcpToolSelection === undefined) {
+              dispatch({ type: "system", text: "MCP tool selection cannot be saved in this session." });
+              return;
+            }
+            dispatch({ type: "system", text: `saving "${current.server}" tool selection…` });
+            void controller.setMcpToolSelection(current.server, selection)
+              .then((result) => { dispatch({ type: "system", text: safeTuiText(result.note) }); })
+              .catch((error: unknown) => { dispatch({ type: "system", text: mcpCommandFailureText(error, "TUI-MCP-008", "MCP tool selection save") }); });
+          }}
+          onClose={() => setMcpToolsChecklist(undefined)}
         /></Suspense>
       ) : toolsExplorer !== undefined ? (
         <Suspense fallback={null}><ToolsExplorerOverlay

@@ -226,6 +226,7 @@ import * as heldValueRegistry from "../../connect/known-secret-values.js";
 import { formatMcpReauthNote } from "../mcp-oauth.js";
 import { McpProcessSupervisor, ingestMcpBridgeOutcomes } from "../mcp-supervisor.js";
 import { formatMcpAddProbeNote, probeMcpServer, type McpAddProbeOutcome } from "../mcp-probe.js";
+import { buildMcpToolChecklist, type McpToolSelectionConfig } from "../mcp-tool-selection.js";
 import { computeReviewDiff, parseReviewScope } from "../git-diff.js";
 import { formatReviewDiffFailure } from "../git-diff-failure.js";
 import { execFileSync, spawn } from "node:child_process";
@@ -14218,6 +14219,34 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return applyMcpReconnect === undefined
         ? { ok: false, note: "the chat session is still starting — try again in a moment" }
         : applyMcpReconnect(target);
+    },
+
+    // OME-2995 — probe one configured server and return a risk-graded checklist for the TUI.
+    async mcpToolSelection(target: string) {
+      const cmdIo = { env: options.io.env ?? process.env, cwd: options.workspaceRoot };
+      const server = configuredServers("user", cmdIo).find((candidate) => candidate.name.toLowerCase() === target.trim().toLowerCase());
+      if (server === undefined) return { ok: false, note: `no configured MCP server named "${target}" — /mcp list shows what's configured` };
+      const probe = await probeMcpServer(server, {
+        env: options.io.env ?? process.env,
+        ...(options.io.mcpClientFactory !== undefined ? { mcpClientFactory: options.io.mcpClientFactory } : {})
+      });
+      if (!probe.connected) return { ok: false, note: probe.headline, server: server.name };
+      const selection: McpToolSelectionConfig = {
+        ...(server.enabledTools !== undefined ? { enabledTools: server.enabledTools } : {}),
+        ...(server.disabledTools !== undefined ? { disabledTools: server.disabledTools } : {})
+      };
+      return { ok: true, note: `loaded ${probe.toolCount} tools from "${server.name}"`, server: server.name, items: buildMcpToolChecklist(probe.toolNames, selection), selection };
+    },
+
+    // OME-2995 — persist only the per-tool fields and immediately re-bridge the named server.
+    async setMcpToolSelection(target: string, selection: McpToolSelectionConfig) {
+      const cmdIo = { env: options.io.env ?? process.env, cwd: options.workspaceRoot };
+      const { setMcpServerToolSelection } = await import("../../mcp-command.js");
+      const saved = setMcpServerToolSelection(target, selection, "user", cmdIo);
+      if (!saved.found) return { ok: false, note: `no configured MCP server named "${target}" — /mcp list shows what's configured` };
+      if (applyMcpReconnect === undefined) return { ok: true, note: `saved "${saved.name}" tool selection; it applies on the next chat start` };
+      const reconnected = await applyMcpReconnect(saved.name);
+      return { ok: reconnected.ok, note: reconnected.ok ? `✓ saved "${saved.name}" tool selection. ${reconnected.note}` : `saved "${saved.name}" tool selection, but live re-bridge failed: ${reconnected.note}` };
     },
 
     async listSessions() {

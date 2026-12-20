@@ -79,6 +79,7 @@ export type TuiSlashAction =
   | { readonly kind: "tools"; readonly query?: string }
   | { readonly kind: "mcpAdd"; readonly argv: readonly string[] }
   | { readonly kind: "mcpReconnect"; readonly target?: string }
+  | { readonly kind: "mcpTools"; readonly target: string }
   | { readonly kind: "mcpToggle"; readonly enable: boolean; readonly target: string }
   | { readonly kind: "mcpKey"; readonly envVar: string }
   | { readonly kind: "schedule"; readonly argv: readonly string[] }
@@ -971,6 +972,12 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
       if (parts[1]?.toLowerCase() === "key" && parts[2] !== undefined && parts[2].length > 0) {
         return { kind: "mcpKey", envVar: parts[2] };
       }
+      // OME-2995 — `/mcp tools <name>` opens the live per-tool checklist. JSON stays on the
+      // receipt-only backend surface; a missing name is likewise left for its usage response.
+      if (parts[1]?.toLowerCase() === "tools" && !hasReceiptFlag(trimmed)) {
+        const target = parts.slice(2).find((part) => !part.startsWith("--"))?.trim();
+        if (target !== undefined && target.length > 0) return { kind: "mcpTools", target };
+      }
       // `/mcp reconnect [name]` — MCP.4: load a configured server's tools into THIS session (no restart). A real
       // in-session re-bridge via controller.reconnectMcp (was: receipt-only). No name = every not-yet-loaded server.
       if (parts[1]?.toLowerCase() === "reconnect") {
@@ -1140,6 +1147,8 @@ export interface TuiSubmitHandlers {
   readonly mcpAdd: (argv: readonly string[]) => void;
   /** MCP.4 — `/mcp reconnect [name]`: load a configured server's tools into THIS session (no restart). */
   readonly mcpReconnect: (target: string | undefined) => void;
+  /** OME-2995 — open the per-tool MCP selection checklist for one configured server. */
+  readonly mcpTools?: (target: string) => void;
   /**
    * W1-08 — `/mcp enable|disable <name>`: flip the server's `enabled` config flag (kept, never removed)
    * and apply it to THIS session (disable unloads its tools live; enable hot re-bridges). Optional like
@@ -1228,6 +1237,7 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "modelRegistry": if (handlers.modelRegistry !== undefined) { handlers.modelRegistry(action.argv); } else { handlers.backendSlash(`/${action.argv[0] === "models" ? "model" : "provider"} ${action.argv.slice(1).join(" ")}`); } return "modelRegistry";
     case "mcpAdd": handlers.mcpAdd(action.argv); return "mcpAdd";
     case "mcpReconnect": handlers.mcpReconnect(action.target); return "mcpReconnect";
+    case "mcpTools": if (handlers.mcpTools !== undefined) handlers.mcpTools(action.target); else handlers.backendSlash(`/mcp tools ${action.target}`); return "mcpTools";
     case "mcpToggle": handlers.mcpToggle?.(action.enable, action.target); return "mcpToggle";
     case "mcpKey": handlers.mcpKey(action.envVar); return "mcpKey";
     case "schedule": handlers.schedule(action.argv); return "schedule";
@@ -1535,7 +1545,7 @@ function tuiNativeUsage(name: string): string {
     case "/hardware-cursor":
       return "/ime on | off | status";
     case "/mcp":
-      return "/mcp add <name> <command...> | /mcp key <ENV_VAR> | /mcp reconnect [name] | /mcp enable|disable <name>";
+      return "/mcp add <name> <command...> | /mcp tools <name> | /mcp key <ENV_VAR> | /mcp reconnect [name] | /mcp enable|disable <name>";
     case "/schedule":
       return "/schedule in 5m <prompt> | every 1h <prompt> | list | cancel <id>";
     case "/import":

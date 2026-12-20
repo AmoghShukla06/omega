@@ -6,6 +6,7 @@ import type { McpProbeTarget } from "./chat/mcp-probe.js";
 import { connectHomeDir } from "./connect/store.js";
 import { defaultOpenBrowser } from "./auth-command.js";
 import { mergePluginMcpServers } from "./chat/plugin-mcp-servers.js";
+import { applyMcpToolToggle, buildMcpToolChecklist, type McpToolSelectionConfig } from "./chat/mcp-tool-selection.js";
 import { ownField } from "./own-fields.js";
 import {
   McpOAuthError,
@@ -57,8 +58,9 @@ export interface McpServerEntry {
   trusted?: boolean;
   /** W1-08 — when false, chat skips this server at startup (config kept). Toggle: `omega mcp enable|disable <name>`. */
   enabled?: boolean;
-  /** W2-07 — optional per-tool routing filters. */
+  /** W2-07 — per-tool allowlist: when present, only these raw server-reported tool names bridge. */
   enabledTools?: readonly string[];
+  /** W2-07 — per-tool blocklist: these raw tool names never bridge (wins over enabledTools). */
   disabledTools?: readonly string[];
   /** Omega MCP v3.1 — keep this server eager when smart loading is enabled. */
   deferLoading?: boolean | readonly string[];
@@ -117,6 +119,8 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
           envKeys: Object.keys(s.env ?? {}).sort(),
           headerNames: Object.keys(s.headers ?? {}).sort(),
           ...(s.authTokenEnv !== undefined ? { authTokenEnv: s.authTokenEnv } : {}),
+          ...(s.enabledTools !== undefined ? { enabledTools: s.enabledTools } : {}),
+          ...(s.disabledTools !== undefined ? { disabledTools: s.disabledTools } : {}),
           trusted: s.trusted === true,
           enabled: s.enabled !== false,
           ...(s.pluginId !== undefined ? { pluginId: s.pluginId } : {})
@@ -141,7 +145,9 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
         s.trusted ? "trusted" : "gated",
         ...(s.pluginId !== undefined ? [`plugin:${s.pluginId}`] : []),
         ...(s.env ? [`${Object.keys(s.env).length} env`] : []),
-        ...(s.authTokenEnv ? [`auth:${s.authTokenEnv}`] : [])
+        ...(s.authTokenEnv ? [`auth:${s.authTokenEnv}`] : []),
+        ...(s.enabledTools !== undefined ? [`${s.enabledTools.length} allowed`] : []),
+        ...(s.disabledTools !== undefined ? [`${s.disabledTools.length} blocked`] : [])
       ].join(", ");
       out(`  • ${s.name}  →  ${target}${s.cwd ? ` (cwd: ${s.cwd})` : ""}   [${flags}]\n`);
     }
@@ -378,6 +384,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       ...(pluginEntry.headers !== undefined ? { headers: { ...pluginEntry.headers } } : {}),
       ...(pluginEntry.trusted !== undefined ? { trusted: pluginEntry.trusted } : {}),
       ...(pluginEntry.enabled !== undefined ? { enabled: pluginEntry.enabled } : {}),
+      ...(pluginEntry.enabledTools !== undefined ? { enabledTools: [...pluginEntry.enabledTools] } : {}),
       ...(pluginEntry.pluginId !== undefined ? { pluginId: pluginEntry.pluginId } : {})
     });
     if (!entry) {
@@ -436,6 +443,83 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       out(`Enabled '${result.name}'. Tools load on the next 'omega chat' — or /mcp enable ${result.name} inside the chat TUI loads them now.\n`);
     }
     return 0;
+  }
+
+  // OME-2995 — inspect and update one server's per-tool selection. The probe is read-only; only
+  // the selection arrays are written, so command/env/auth settings remain untouched.
+  if (sub === "tools") {
+    const unknown = unknownFlags(rest, MCP_TOOLS_FLAGS);
+    if (unknown.length > 0) {
+      out(unknownFlagError("omega mcp tools", unknown, MCP_TOOLS_FLAGS, "changed"));
+      return 2;
+    }
+    const json = rest.includes("--json");
+    const name = positionals(rest)[0];
+    if (!name) {
+      out(`usage: omega mcp tools <server> [--enable a,b] [--disable c] [--scope user|project] [--json]\n`);
+      return 2;
+    }
+    const entry = readServers(file).find((server) => server.name.toLowerCase() === name.toLowerCase());
+    if (entry === undefined) {
+      if (json) {
+        out(`${JSON.stringify({ protocol: "omega-mcp-tools/v1", scope, name: maskEchoedField(name), found: false })}\n`);
+      } else {
+        out(`No MCP server '${maskEchoedField(name)}' in ${maskEchoedSpan(scope)} scope.\n`);
+      }
+      return 1;
+    }
+    const enabledValues = valuesFor(rest, "--enable");
+    const disabledValues = valuesFor(rest, "--disable");
+    if ((rest.includes("--enable") && enabledValues.length === 0) || (rest.includes("--disable") && disabledValues.length === 0)) {
+      out(`usage: omega mcp tools <server> [--enable a,b] [--disable c] [--scope user|project] [--json]\n`);
+      return 2;
+    }
+    const splitNames = (values: readonly string[]): string[] => values.flatMap((value) => value.split(",").map((tool) => tool.trim()).filter(Boolean));
+    const enabledNames = splitNames(enabledValues);
+    const disabledNames = splitNames(disabledValues);
+    const current: McpToolSelectionConfig = {
+      ...(entry.enabledTools !== undefined ? { enabledTools: [...entry.enabledTools] } : {}),
+      ...(entry.disabledTools !== undefined ? { disabledTools: [...entry.disabledTools] } : {})
+    };
+    let selection = current;
+    for (const tool of enabledNames) selection = applyMcpToolToggle(selection, tool, true).selection;
+    for (const tool of disabledNames) selection = applyMcpToolToggle(selection, tool, false).selection;
+    const changed = JSON.stringify(selection) !== JSON.stringify(current);
+    if (changed) setMcpServerToolSelection(entry.name, selection, scope, io);
+
+    const { probeMcpServer } = await import("./chat/mcp-probe.js");
+    const probe = await probeMcpServer(entry, {
+      env: io.env ?? process.env,
+      ...(io.mcpClientFactory !== undefined ? { mcpClientFactory: io.mcpClientFactory } : {}),
+      surface: "line"
+    });
+    const tools = buildMcpToolChecklist(probe.connected ? probe.toolNames : [], selection).map((item) => ({
+      name: item.tool,
+      grade: item.grade,
+      enabled: item.checked
+    }));
+    const status = probe.connected ? (changed ? "updated" : "listed") : "unavailable";
+    if (json) {
+      out(`${JSON.stringify({
+        protocol: "omega-mcp-tools/v1",
+        scope,
+        server: entry.name,
+        status,
+        connected: probe.connected,
+        selection,
+        tools,
+        ...(probe.connected ? {} : { error: probe.headline })
+      })}\n`);
+    } else {
+      out(`MCP tools "${entry.name}" (${scope} scope)${changed ? " — selection saved" : ""}:\n`);
+      if (tools.length === 0) {
+        out(`  ${probe.connected ? "No tools reported." : `Unavailable: ${probe.headline}`}\n`);
+      } else {
+        for (const tool of tools) out(`  ${tool.enabled ? "✓" : "○"} ${tool.name} [${tool.grade}]\n`);
+      }
+      out(`Use --enable a,b or --disable c to change selection.\n`);
+    }
+    return probe.connected ? 0 : 1;
   }
 
   // W2-06 — `omega mcp test <name>`: live probe of ONE configured server (connect → list tools →
@@ -598,7 +682,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
   }
 
   {
-    const mcpSubs = ["list", "add", "add-json", "get", "edit", "update", "enable", "disable", "test", "login", "logout", "remove", "serve"] as const;
+    const mcpSubs = ["list", "add", "add-json", "get", "edit", "update", "tools", "enable", "disable", "test", "login", "logout", "remove", "serve"] as const;
     const target = sub.toLowerCase();
     let best: string | undefined;
     let bestDist = 3;
@@ -634,6 +718,7 @@ function mcpHelpText(): string {
       `  omega mcp add-json <name> '{"command":"…"|"url":"…",…}' [--scope …]\n` +
       `  omega mcp get <name> [--scope …] [--json]\n` +
       `  omega mcp edit <name> --set key=value [--set key=value …] [--scope …] [--json]\n` +
+      `  omega mcp tools <name> [--enable a,b] [--disable c] [--scope …] [--json]\n` +
       `  omega mcp enable <name> [--scope …]\n` +
       `  omega mcp disable <name> [--scope …]   (config kept; chat skips it until enabled)\n` +
       `  omega mcp test <name> [--scope …] [--json]   (live probe: transport/auth/latency/tool count)\n` +
@@ -717,6 +802,27 @@ export function setMcpServerEnabled(
   }
   writeServers(file, servers);
   return { found: true, changed: true, name: target.name };
+}
+
+/** OME-2995 — save only a server's per-tool selection, preserving transport and credentials. */
+export function setMcpServerToolSelection(
+  name: string,
+  selection: McpToolSelectionConfig,
+  scope: Scope,
+  io: McpCommandIo = {}
+): { readonly found: boolean; readonly changed: boolean; readonly name: string } {
+  const file = scopeFile(scope, io);
+  const servers = readServers(file);
+  const target = servers.find((server) => server.name.toLowerCase() === name.toLowerCase());
+  if (target === undefined) return { found: false, changed: false, name };
+  const before = JSON.stringify({ enabledTools: target.enabledTools, disabledTools: target.disabledTools });
+  if (selection.enabledTools === undefined) delete target.enabledTools;
+  else target.enabledTools = [...selection.enabledTools];
+  if (selection.disabledTools === undefined) delete target.disabledTools;
+  else target.disabledTools = [...selection.disabledTools];
+  const after = JSON.stringify({ enabledTools: target.enabledTools, disabledTools: target.disabledTools });
+  if (before !== after) writeServers(file, servers);
+  return { found: true, changed: before !== after, name: target.name };
 }
 
 /** The mask `get` prints in place of an env or header value. */
@@ -972,7 +1078,7 @@ function applyMcpEdits(server: McpServerEntry, edits: readonly string[]): McpSer
 /** W3-01 — the OAuth-provider flags `omega mcp add` accepts on an http server (for `omega mcp login`). */
 const MCP_OAUTH_FLAGS: readonly string[] = ["--oauth-authorize", "--oauth-token", "--oauth-client-id", "--oauth-scope", "--oauth-redirect", "--oauth-resource"];
 /** Flags that consume the next argv token as their value. */
-const VALUE_FLAGS = new Set(["--env", "--scope", "--url", "--name", "--auth", "--transport", "--header", "--auth-token-env", "--set", "--cwd", ...MCP_OAUTH_FLAGS]);
+const VALUE_FLAGS = new Set(["--env", "--scope", "--url", "--name", "--auth", "--transport", "--header", "--auth-token-env", "--set", "--cwd", "--enable", "--disable", ...MCP_OAUTH_FLAGS]);
 const MCP_CONNECT_FLAGS: readonly string[] = ["--scope", "--url", "--name", "--auth", "--auth-token-env", "--transport", "--header", "--trusted", "--json", ...MCP_OAUTH_FLAGS];
 /** Every flag `omega mcp add` understands; anything else fails closed (QA #6). */
 const MCP_ADD_FLAGS: readonly string[] = ["--scope", "--env", "--cwd", "--trusted", "--url", "--transport", "--auth-token-env", "--header", ...MCP_OAUTH_FLAGS];
@@ -987,6 +1093,8 @@ const MCP_REMOVE_FLAGS: readonly string[] = ["--scope", "--json"];
 const MCP_TOGGLE_FLAGS: readonly string[] = ["--scope"];
 /** W2-06 — `omega mcp test` probes read-only; it takes the same read-verb flag set. */
 const MCP_TEST_FLAGS: readonly string[] = ["--scope", "--json"];
+/** OME-2995 — inspect and update one server's raw per-tool selection. */
+const MCP_TOOLS_FLAGS: readonly string[] = ["--scope", "--json", "--enable", "--disable"];
 /** W3-01 — `omega mcp login` (PKCE loopback or `--paste`); logout takes `--json` too. */
 const MCP_LOGIN_FLAGS: readonly string[] = ["--scope", "--url", "--name", "--paste", "--json", ...MCP_OAUTH_FLAGS];
 const MCP_LOGOUT_FLAGS: readonly string[] = ["--scope", "--json"];

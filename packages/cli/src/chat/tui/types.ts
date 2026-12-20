@@ -10,6 +10,7 @@ import type { rememberVerifiedUserFact } from "../memory-operator.js";
 import type { ConnectorStatus } from "../connectors.js";
 import type { McpServerEntry } from "../../mcp-command.js";
 import type { McpAddProbeOutcome } from "../mcp-probe.js";
+import type { McpToolChecklistItem, McpToolSelectionConfig } from "../mcp-tool-selection.js";
 import type { ScheduledTask, ScheduleTrigger } from "../scheduler.js";
 import type { ChatSessionSummary } from "../session-controls.js";
 import type { ChatCompletionListPathEntries } from "../input-completion.js";
@@ -557,6 +558,16 @@ export interface ChatTuiController {
   probeAddMcpServer?(entry: McpServerEntry): Promise<McpAddProbeOutcome>;
   /** MCP.4 — hot-reconnect: load a configured server's tools into THIS session (no restart). Omit target = all not-yet-loaded. */
   reconnectMcp?(target?: string): Promise<{ readonly ok: boolean; readonly note: string }>;
+  /** OME-2995 — list and persist one server's per-tool selection, then re-bridge live. */
+  mcpToolSelection?(target: string): Promise<{
+    readonly ok: boolean;
+    readonly note: string;
+    readonly server?: string;
+    readonly items?: readonly McpToolChecklistItem[];
+    readonly selection?: McpToolSelectionConfig;
+  }>;
+  /** OME-2995 — apply a checklist selection to one server and re-bridge it live. */
+  setMcpToolSelection?(target: string, selection: McpToolSelectionConfig): Promise<{ readonly ok: boolean; readonly note: string }>;
   /** Phase MCP 3b — store a server secret (by env var) to the governed 0600 store; injected at next start. */
   storeMcpSecret?(envVarName: string, value: string): void;
   /** Phase IMPORT.2 — copy provider keys from another CLI (hermes/openclaw) into the connect store (no echo). */
