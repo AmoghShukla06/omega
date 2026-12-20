@@ -6122,7 +6122,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           json: false,
           isTty: true,
           getExtraReadDirs: () => extraReadDirsFn(),
-          sandboxPolicyOptions: tuiLaunchPolicy.sandboxPolicyOptions,
+          sandboxPolicyOptions: {
+            ...tuiLaunchPolicy.sandboxPolicyOptions,
+            ...(rt.config.setup?.shellEnvironment !== undefined ? { shellEnvironment: rt.config.setup.shellEnvironment } : {})
+          },
           delegateSociety: delegateSocietyWiring,
           benchmarkIdentity: {
             solo: hasFlag(options.args, "--solo"),

@@ -57,6 +57,16 @@ export interface ChatTrajectDbConfig {
   readonly storePath?: string;
 }
 
+/** A project-selected shell environment for commands run by chat. */
+export type ChatShellEnvironmentKind = "venv" | "conda" | "bash-env";
+
+export interface ChatShellEnvironmentConfig {
+  /** `venv`/`conda` prepend the environment's bin directory; `bash-env` sources this file for every bash command. */
+  readonly kind: ChatShellEnvironmentKind;
+  /** Environment directory for `venv`/`conda`, or a shell file for `bash-env`; relative paths use the workspace root. */
+  readonly path?: string;
+}
+
 export interface ChatSetupConfig {
   readonly completedAt?: string;
   readonly projectId?: string;
@@ -71,6 +81,7 @@ export interface ChatSetupConfig {
   readonly realtimePolicy?: string;
   readonly notificationPolicy?: string;
   readonly smokePreference?: string;
+  readonly shellEnvironment?: ChatShellEnvironmentConfig;
   readonly sandboxRoots?: readonly string[];
   readonly verification?: readonly string[];
 }
@@ -141,11 +152,12 @@ export type ChatConfigDiagnosticCode = "invalid-json" | "invalid-shape" | "safet
  * `/instructions`, `sandboxRoots` widens the sandbox's read roots, `commands` are the build, test and lint commands
  * setup checks name, and the rest change what the session does too: `completedAt` decides whether the setup wizard
  * opens, `smokePreference` and `verification` which setup checks run, `projectId` and the policy labels what setup and
- * status report. Outside a trusted directory the user's own values (`~/.omega/config.json`) apply.
+ * status report. `shellEnvironment` controls the environment used for shell commands. Outside a trusted directory the
+ * user's own values (`~/.omega/config.json`) apply.
  */
 export const TRUST_GATED_PROJECT_SETUP_FIELDS = [
   "completedAt", "projectId", "projectInstructions", "commands", "mcpPolicy", "subagentPolicy", "realtimePolicy",
-  "notificationPolicy", "smokePreference", "sandboxRoots", "verification"
+  "notificationPolicy", "smokePreference", "shellEnvironment", "sandboxRoots", "verification"
 ] as const;
 export type ChatConfigDiagnosticSource = "user" | "project";
 
@@ -1081,6 +1093,19 @@ function pickChatTerminalPreferencesConfig(raw: unknown): ChatTerminalPreference
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+function pickChatShellEnvironmentConfig(raw: unknown): ChatShellEnvironmentConfig | undefined {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const input = raw as Record<string, unknown>;
+  const kind = input.kind;
+  if (kind !== "venv" && kind !== "conda" && kind !== "bash-env") return undefined;
+  const configuredPath = typeof input.path === "string" ? input.path.trim() : "";
+  if ((kind === "conda" || kind === "bash-env") && configuredPath.length === 0) return undefined;
+  return {
+    kind,
+    ...(configuredPath.length > 0 ? { path: configuredPath } : {})
+  };
+}
+
 function pickChatSetupConfig(raw: unknown): ChatSetupConfig | undefined {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
     return undefined;
@@ -1096,6 +1121,7 @@ function pickChatSetupConfig(raw: unknown): ChatSetupConfig | undefined {
     realtimePolicy?: string;
     notificationPolicy?: string;
     smokePreference?: string;
+    shellEnvironment?: ChatShellEnvironmentConfig;
     sandboxRoots?: readonly string[];
     verification?: readonly string[];
   } = {};
@@ -1117,6 +1143,8 @@ function pickChatSetupConfig(raw: unknown): ChatSetupConfig | undefined {
   if (typeof input.realtimePolicy === "string") out.realtimePolicy = input.realtimePolicy;
   if (typeof input.notificationPolicy === "string") out.notificationPolicy = input.notificationPolicy;
   if (typeof input.smokePreference === "string") out.smokePreference = input.smokePreference;
+  const shellEnvironment = pickChatShellEnvironmentConfig(input.shellEnvironment);
+  if (shellEnvironment !== undefined) out.shellEnvironment = shellEnvironment;
   if (Array.isArray(input.sandboxRoots)) {
     out.sandboxRoots = input.sandboxRoots.filter((value): value is string => typeof value === "string");
   }
