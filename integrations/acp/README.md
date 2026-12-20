@@ -41,7 +41,7 @@ Load `integrations/acp/neovim-acp.lua` in your ACP plugin configuration (`codeco
 
 ### JetBrains IDEs
 
-Point your ACP agent plugin at `integrations/acp/jetbrains-acp.json` (stdio command: `node /path/to/omega/integrations/acp/omega-acp.mjs`).
+Copy `integrations/acp/jetbrains-acp.json` to `~/.jetbrains/acp.json`, or paste its contents into the file created by **AI Chat > Add Custom Agent**. Make sure the `omega` CLI is on the `PATH` inherited by the IDE; JetBrains starts it as `omega acp`.
 
 ### Emacs
 

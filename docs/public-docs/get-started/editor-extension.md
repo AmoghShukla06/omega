@@ -41,6 +41,24 @@ The extension starts a workspace loopback bridge and writes `.omega/ide-bridge.j
 
 Editors with native Agent Client Protocol (ACP) support (Zed, Neovim, JetBrains, Emacs) can spawn Omega's bundled ACP stdio server directly from the `@future-agi/omega` CLI package without the extension by running `omega acp`.
 
+### Connect a JetBrains IDE
+
+JetBrains AI Assistant reads custom ACP agents from `~/.jetbrains/acp.json`. Install the `@future-agi/omega` CLI first, then make sure `omega` is available on the `PATH` inherited by your IDE. Add this entry to `acp.json`:
+
+```json
+{
+  "default_mcp_settings": {},
+  "agent_servers": {
+    "Omega": {
+      "command": "omega",
+      "args": ["acp"]
+    }
+  }
+}
+```
+
+Open **AI Chat**, choose **Add Custom Agent**, and save the file when JetBrains opens it. Select **Omega** in the agent picker to start an ACP session. The same configuration is available in [`integrations/acp/jetbrains-acp.json`](https://github.com/future-agi/omega/blob/main/integrations/acp/jetbrains-acp.json).
+
 Inside a source checkout (`integrations/acp`), see `omega ide acp [--echo-test]`.
 
 ## Settings
