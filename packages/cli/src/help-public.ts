@@ -65,6 +65,7 @@ export const PUBLIC_HELP_GROUPS: readonly PublicHelpGroup[] = [
     title: "Build and run agents",
     families: [
       every("init"),
+      every("project"),
       every("export"),
       every("evaluators"),
       every("datasets"),
