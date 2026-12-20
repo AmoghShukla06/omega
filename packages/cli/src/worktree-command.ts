@@ -22,7 +22,7 @@ export interface WorktreeCommandIo {
 
 interface RegisteredWorktree {
   readonly path: string;
-  readonly branch?: string;
+  readonly branch?: string | undefined;
 }
 
 interface RepositoryWorktrees {
@@ -170,7 +170,7 @@ function parseArgs(args: readonly string[], action: string): {
   readonly force: boolean;
   readonly all: boolean;
   readonly names: readonly string[];
-  readonly workspace?: string;
+  readonly workspace?: string | undefined;
   readonly error?: string;
 } {
   let help = false;

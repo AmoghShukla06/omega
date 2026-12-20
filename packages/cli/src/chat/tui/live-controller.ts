@@ -11915,7 +11915,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           const terminalCandidateMemoryAuthority = workflowReceipt?.execution.candidateResolution;
           if (finalText.length > 0) {
-            if (operatorState.permissionMode === "plan") {
+            if (permissionModeFn() === "plan") {
               const planFile = await saveChatPlanProposal(finalText, routeText, currentSessionId(), options.workspaceRoot);
               if (planFile !== undefined) ensureChatPlanContext(history, currentSessionId(), options.workspaceRoot);
             }
