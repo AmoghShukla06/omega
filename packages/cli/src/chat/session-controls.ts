@@ -35,7 +35,6 @@ import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "./session-sw
 import { ChatSessionStoreV2, type ChatSessionRecordLookup } from "./session-store-v2.js";
 import { boundIdentifier, createBoundedPrefixedIdentifier } from "../identifiers.js";
 import { ownField } from "../own-fields.js";
-import { parseBackgroundLaneLease, type BackgroundLaneLease } from "./background-lane-lease.js";
 import {
   COMPACTED_TURNS_METADATA_KEY,
   compactedTurnsOf,
@@ -282,8 +281,6 @@ export interface ChatSessionBackgroundTaskRecord {
   readonly result?: string;
   readonly error?: string;
   readonly executionReceipt?: BackgroundExecutionReceipt;
-  /** Process ownership for a live lane; an unexpired lease prevents another process from resuming it. */
-  readonly laneLease?: BackgroundLaneLease;
   readonly artifactId?: string;
   readonly origin?: ChatBackgroundTaskOrigin;
   readonly worktree?: ChatSessionBackgroundWorktree;
@@ -1502,7 +1499,6 @@ function normalizeBackgroundTaskRecords(
       ? sanitizeBackgroundTaskOrigin(record.origin)
       : undefined;
     const executionReceipt = parseBackgroundExecutionReceipt(record.executionReceipt);
-    const laneLease = parseBackgroundLaneLease(ownField(record, "laneLease"));
     const worktree = parseBackgroundWorktree(ownField(record, "worktree"));
     const transcript = parseLaneTranscript(ownField(record, "transcript"));
     const workflowRun = parseBackgroundWorkflowRunRef(ownField(record, "workflowRun"));
@@ -1521,7 +1517,6 @@ function normalizeBackgroundTaskRecords(
       ...(record.result !== undefined ? { result: record.result } : {}),
       ...(record.error !== undefined ? { error: record.error } : {}),
       ...(executionReceipt !== undefined ? { executionReceipt } : {}),
-      ...(laneLease !== undefined ? { laneLease } : {}),
       ...(record.artifactId !== undefined ? { artifactId: record.artifactId } : {}),
       ...(origin !== undefined ? { origin } : {}),
       ...(worktree !== undefined ? { worktree } : {}),
@@ -1552,7 +1547,6 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
   const result = stringField(entry, "result");
   const error = stringField(entry, "error");
   const executionReceipt = parseBackgroundExecutionReceipt(entry.executionReceipt);
-  const laneLease = parseBackgroundLaneLease(ownField(entry, "laneLease"));
   const artifactId = stringField(entry, "artifactId");
   const origin = parseBackgroundTaskOrigin(entry.origin);
   const invalidOrigin = entry.origin !== undefined && origin === undefined;
@@ -1585,7 +1579,6 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
     ...(error !== undefined ? { error } : invalidOrigin
       ? { error: "Persisted task origin is invalid; completion and retry cannot be verified." } : {}),
     ...(executionReceipt !== undefined ? { executionReceipt } : {}),
-    ...(laneLease !== undefined ? { laneLease } : {}),
     ...(artifactId !== undefined ? { artifactId } : {}),
     ...(origin !== undefined ? { origin } : {}),
     ...(worktree !== undefined ? { worktree } : {}),
