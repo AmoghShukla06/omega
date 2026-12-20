@@ -1043,8 +1043,8 @@ export interface TuiSubmitHandlers {
   readonly verbosityStatus?: () => void;
   /** Open the session resume picker. */
   readonly sessions: () => void;
-  /** Open the common resource manager. */
-  readonly manage: () => void;
+  /** Open the common resource manager. Optional for older hosts that do not expose it. */
+  readonly manage?: () => void;
   /**
    * Typed `/resume <n|session-id>` / `/continue <id>`: resolve the target and resume it through the
    * picker's path (switch + transcript reload). Optional: absent ⇒ the line goes to `backendSlash`.
@@ -1177,7 +1177,7 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "verbosity": handlers.verbosity(action.mode); return "verbosity";
     case "verbosityStatus": handlers.verbosityStatus?.(); return "verbosityStatus";
     case "sessions": handlers.sessions(); return "sessions";
-    case "manage": handlers.manage(); return "manage";
+    case "manage": handlers.manage?.(); return "manage";
     case "resumeSession": {
       if (handlers.resumeSession === undefined) {
         handlers.backendSlash(`/resume ${action.target}${action.json === true ? " --json" : ""}`);

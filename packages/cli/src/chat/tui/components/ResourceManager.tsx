@@ -1,4 +1,4 @@
-import { Box, Text, useInput, useStdout, type Key } from "ink";
+import { Box, Text, useInput, useStdout } from "ink";
 import { useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import { truncateText } from "../../utils.js";
@@ -50,6 +50,21 @@ export function filterResourceManagerItems(
 }
 
 /** The non-text actions owned by the manager (pure, shared by the component tests). */
+export type ResourceManagerKey = {
+  readonly upArrow?: boolean;
+  readonly downArrow?: boolean;
+  readonly return?: boolean;
+  readonly escape?: boolean;
+  readonly ctrl?: boolean;
+  readonly meta?: boolean;
+  readonly tab?: boolean;
+  readonly shift?: boolean;
+  readonly leftArrow?: boolean;
+  readonly rightArrow?: boolean;
+  readonly backspace?: boolean;
+  readonly delete?: boolean;
+};
+
 export type ResourceManagerKeyAction =
   | { readonly kind: "cancel" }
   | { readonly kind: "open" }
@@ -58,7 +73,7 @@ export type ResourceManagerKeyAction =
   | { readonly kind: "tab"; readonly delta: number }
   | { readonly kind: "noop" };
 
-export function resourceManagerKeyAction(input: string, key: Key): ResourceManagerKeyAction {
+export function resourceManagerKeyAction(input: string, key: ResourceManagerKey): ResourceManagerKeyAction {
   if (key.escape || (key.ctrl && input === "c") || input === "q") return { kind: "cancel" };
   if (key.return || input === "o") return { kind: "open" };
   if (input === "d") return { kind: "delete" };
