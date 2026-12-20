@@ -8,6 +8,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { buildTurnInput, createWebChatServer, webCommand, webRequestForbiddenReason, type WebChatServerHandle } from "./web-command.js";
 
+vi.mock("node:https", async () => {
+  const actual = await vi.importActual<typeof import("node:https")>("node:https");
+  return { ...actual, createServer: vi.fn(actual.createServer) };
+});
+
 /**
  * A vision-capable fixture provider that records the content parts of the last user message.
  *
