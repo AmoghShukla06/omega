@@ -78,9 +78,17 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
   if (/(?:^|_)(?:terminal_exec|bash|shell|exec|run|sh)$/.test(n)) {
     if (isObj(content)) {
       const code = numField(content, ["exitCode", "code", "status"]);
+      const termination = content.cancelled === true
+        ? "cancelled"
+        : typeof content.signal === "string"
+          ? `killed by ${content.signal}`
+          : content.timedOut === true ? "timed out" : undefined;
       const stdout = typeof content.stdout === "string" ? content.stdout : typeof content.output === "string" ? content.output : "";
       const head = stdout.length > 0 ? firstLine(stdout, 40) : "";
-      if (code !== undefined && (ok || code !== 0)) return head.length > 0 ? `exit ${code} · ${head}` : `exit ${code}`;
+      if (code !== undefined && (ok || code !== 0)) {
+        const detail = termination ?? head;
+        return detail.length > 0 ? `exit ${code} · ${detail}` : `exit ${code}`;
+      }
       if (ok && head.length > 0) return head;
     }
     if (ok && typeof content === "string" && content.length > 0) return firstLine(content, 50);

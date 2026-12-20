@@ -23,6 +23,8 @@ describe("summarizeToolResult", () => {
     expect(summarizeToolResult("terminal_exec", { exitCode: 0, stdout: "Build complete\nmore" })).toBe("exit 0 · Build complete");
     expect(summarizeToolResult("bash", { exitCode: 1 })).toBe("exit 1");
     expect(summarizeToolResult("terminal_exec", { exitCode: 7, stderr: "failed" }, false)).toBe("exit 7");
+    expect(summarizeToolResult("terminal_exec", { exitCode: 1, signal: "SIGKILL" })).toBe("exit 1 · killed by SIGKILL");
+    expect(summarizeToolResult("shell", { exitCode: 130, cancelled: true })).toBe("exit 130 · cancelled");
     expect(summarizeToolResult("terminal_exec", { exitCode: 0 }, false)).toBe("failed");
   });
 

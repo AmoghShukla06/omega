@@ -284,7 +284,10 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         });
         return {
           exitCode: r.exitCode,
-          timedOut: r.timedOut, ...(r.timedOut ? { timeoutHint: `Command timed out after ${effectiveTimeoutMs}ms. For slow builds/downloads/runs, re-run with a larger timeoutMs (e.g. 300000) or background: true.` } : {}),
+          timedOut: r.timedOut,
+          ...(r.signal !== undefined ? { signal: r.signal } : {}),
+          ...(r.cancelled === true ? { cancelled: true } : {}),
+          ...(r.timedOut ? { timeoutHint: `Command timed out after ${effectiveTimeoutMs}ms. For slow builds/downloads/runs, re-run with a larger timeoutMs (e.g. 300000) or background: true.` } : {}),
           stdout: stdout.text,
           stderr: stderr.text,
           ...(networkIsolation !== undefined ? { networkIsolation } : {}),

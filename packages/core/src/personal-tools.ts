@@ -1276,6 +1276,8 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         return {
           exitCode: result.exitCode,
           timedOut: result.timedOut,
+          ...(result.signal !== undefined ? { signal: result.signal } : {}),
+          ...(result.cancelled === true ? { cancelled: true } : {}),
           stdout: stdout.text,
           stderr: stderr.text,
           ...(networkIsolation !== undefined ? { networkIsolation } : {}),
