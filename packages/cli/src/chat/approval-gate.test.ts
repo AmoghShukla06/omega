@@ -1124,7 +1124,7 @@ describe("declarative argument approval validators", () => {
   });
 
   it("does not block a valid argument", async () => {
-    const approve = makeChatApproveTool({ toolValidators: [validator] }, false, fakeSandbox(), true, () => []);
+    const approve = makeChatApproveTool({ toolValidators: [validator], confirm: async () => true }, false, fakeSandbox(), true, () => []);
     expect((await approve(approval("deploy", { replicas: 10 }))).approved).toBe(true);
   });
 });
