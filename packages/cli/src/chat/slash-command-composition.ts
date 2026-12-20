@@ -1228,10 +1228,31 @@ export function createChatSlashComposition(
     routeMergeTask: (id) => {
       const routed = input.backgroundRuntime.prepareMergeTask(id);
       if ("prompt" in routed) {
-        input.setPendingBackgroundMerge({ taskId: routed.taskId, artifactId: routed.artifactId, editStackStart: input.getEditStackSize?.() ?? input.editUndoStack.length });
+        input.setPendingBackgroundMerge({
+          taskId: routed.taskId,
+          artifactId: routed.artifactId,
+          ...(routed.merges !== undefined ? { merges: routed.merges } : {}),
+          editStackStart: input.getEditStackSize?.() ?? input.editUndoStack.length
+        });
       }
       return routed;
     },
+    ...(input.backgroundRuntime.prepareMergeTaskBatch !== undefined
+      ? {
+          routeMergeTaskBatch: async () => {
+            const routed = await input.backgroundRuntime.prepareMergeTaskBatch!();
+            if ("prompt" in routed) {
+              input.setPendingBackgroundMerge({
+                taskId: routed.taskId,
+                artifactId: routed.artifactId,
+                ...(routed.merges !== undefined ? { merges: routed.merges } : {}),
+                editStackStart: input.getEditStackSize?.() ?? input.editUndoStack.length
+              });
+            }
+            return routed;
+          }
+        }
+      : {}),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const taskTreeSlashCommand = createTaskTreeSlashCommand<ChatSlashContext>({

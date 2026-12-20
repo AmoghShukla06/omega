@@ -678,7 +678,7 @@ import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "../session-s
 import { CHAT_TRACE_SINK_MAX_EVENTS, perTurnTraceSink } from "../turn-trace-sink.js";
 import {
   formatChatBackgroundMergeReceiptNotice,
-  recordChatBackgroundMergeReceipt,
+  recordChatBackgroundMergeReceipts,
   type ChatPendingBackgroundMerge
 } from "../background-merge-receipt.js";
 import {
@@ -12293,15 +12293,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               postTurnSteps.push({
                 name: "the background-merge receipt",
                 run: async () => {
-                  const receiptArtifact = await recordChatBackgroundMergeReceipt({
+                  const receiptArtifacts = await recordChatBackgroundMergeReceipts({
                     runtime: mergeRuntime,
                     merge: completedBackgroundMerge,
                     turn: mergeTurn,
                     deltas: mergeDeltas
                   });
-                  const notice = formatChatBackgroundMergeReceiptNotice(receiptArtifact);
-                  if (notice !== undefined && !stopped) {
-                    h.onMessage({ id: `merge-${createIdentifierSuffix()}`, role: "system", text: notice });
+                  if (!stopped) {
+                    for (const receiptArtifact of receiptArtifacts) {
+                      const notice = formatChatBackgroundMergeReceiptNotice(receiptArtifact);
+                      if (notice !== undefined) {
+                        h.onMessage({ id: `merge-${createIdentifierSuffix()}`, role: "system", text: notice });
+                      }
+                    }
                   }
                 },
               });

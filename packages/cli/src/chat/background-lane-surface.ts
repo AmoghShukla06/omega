@@ -26,6 +26,19 @@ export interface BackgroundMergeRoute {
   readonly taskId: string;
   readonly artifactId: string;
   readonly prompt: string;
+  readonly merges?: readonly {
+    readonly taskId: string;
+    readonly artifactId: string;
+    readonly paths: readonly string[];
+  }[];
+  readonly preview?: readonly {
+    readonly taskId: string;
+    readonly artifactId: string;
+    readonly status: "clean" | "conflict" | "unavailable";
+    readonly paths: readonly string[];
+    readonly conflicts?: readonly string[];
+    readonly reason?: string;
+  }[];
 }
 
 export interface BackgroundMergeUnavailable {
@@ -44,6 +57,8 @@ export interface BackgroundLaneSlashCommandsInput {
   readonly resumeBackgroundTask: (id: string, json: boolean) => Promise<string>;
   readonly cancelBackgroundTask: (id: string, json: boolean) => Promise<string>;
   readonly routeMergeTask: (id: string) => BackgroundMergeRoute | BackgroundMergeUnavailable;
+  /** `/merge-task all` previews and routes every completed coder lane in one governed turn. */
+  readonly routeMergeTaskBatch?: () => Promise<BackgroundMergeRoute | BackgroundMergeUnavailable>;
   /**
    * The chat's workspace. From a subfolder of the repository, `/merge-task` tells the merge turn how the lane's
    * paths read here and names the changes outside the subfolder, with the redo from the repository root.
@@ -159,7 +174,9 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
           return;
         }
         await input.waitForRunningBackgroundTasks(1000);
-        const routed = input.routeMergeTask(parsed.id);
+        const routed = parsed.id === "all" && input.routeMergeTaskBatch !== undefined
+          ? await input.routeMergeTaskBatch()
+          : input.routeMergeTask(parsed.id);
         if ("prompt" in routed) {
           const task = findBackgroundTask(input.getBackgroundTasks(), routed.taskId);
           const note = input.workspaceRoot !== undefined && task !== undefined
@@ -170,8 +187,10 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
             ? { outsideWorkspace: { repositoryRoot: note.repositoryRoot, paths: note.outside, continueCommand: note.continueCommand } }
             : {};
           writeOut(input.io, parsed.json
-            ? `${JSON.stringify({ mergeTask: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, artifactId: routed.artifactId, taskId: routed.taskId, mode: "main_governed_turn", ...outside } })}\n`
-            : `\n  Routing ${routed.artifactId} from ${routed.taskId} through the main governed turn. Existing approval/diff gates still apply.\n${note !== undefined ? formatBackgroundMergeOutsideLines(routed.taskId, note) : ""}`);
+            ? `${JSON.stringify({ mergeTask: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, artifactId: routed.artifactId, taskId: routed.taskId, mode: "main_governed_turn", ...(routed.preview !== undefined ? { preview: routed.preview } : {}), ...outside } })}\n`
+            : routed.preview !== undefined
+              ? formatBackgroundMergeBatchPreview(routed, note)
+              : `\n  Routing ${routed.artifactId} from ${routed.taskId} through the main governed turn. Existing approval/diff gates still apply.\n${note !== undefined ? formatBackgroundMergeOutsideLines(routed.taskId, note) : ""}`);
           return;
         }
         writeOut(input.io, formatBackgroundMergeUnavailable(routed.id, routed.task, parsed.json));
@@ -323,6 +342,26 @@ export function formatBackgroundContinueReceipt(result: BackgroundContinueReceip
     "",
     `  Continuing ${result.id} (attempt ${result.attempt}) ${where} with ${result.carriedMessages} transcript message${result.carriedMessages === 1 ? "" : "s"} carried.`,
     `  Inspect: /task ${result.id} | Cancel: /cancel-task ${result.id}`,
+    ""
+  ].join("\n");
+}
+
+function formatBackgroundMergeBatchPreview(
+  routed: BackgroundMergeRoute,
+  note: Awaited<ReturnType<typeof backgroundMergeWorkspaceNote>>
+): string {
+  const rows = routed.preview ?? [];
+  const clean = rows.filter((row) => row.status === "clean");
+  const conflicts = rows.filter((row) => row.status === "conflict");
+  const unavailable = rows.filter((row) => row.status === "unavailable");
+  return [
+    "",
+    `  Previewing ${rows.length} coder lane${rows.length === 1 ? "" : "s"} through one governed turn.`,
+    ...(clean.length > 0 ? [`  clean      ${clean.map((row) => row.taskId).join(", ")}`] : []),
+    ...(conflicts.length > 0 ? [`  conflicts  ${conflicts.map((row) => `${row.taskId}${row.conflicts?.length ? ` (${row.conflicts.join(", ")})` : ""}`).join(", ")}`] : []),
+    ...(unavailable.length > 0 ? [`  unavailable ${unavailable.map((row) => `${row.taskId} (${row.reason ?? "unknown"})`).join(", ")}`] : []),
+    "  Clean lanes will be applied in listed order; conflicts and unavailable lanes remain for a later /merge-task <id> review.",
+    ...(note !== undefined ? [formatBackgroundMergeOutsideLines(routed.taskId, note).trimEnd()] : []),
     ""
   ].join("\n");
 }

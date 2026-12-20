@@ -7,6 +7,11 @@ import type {
 export interface ChatPendingBackgroundMerge {
   readonly taskId: string;
   readonly artifactId: string;
+  readonly merges?: readonly {
+    readonly taskId: string;
+    readonly artifactId: string;
+    readonly paths: readonly string[];
+  }[];
   readonly editStackStart: number;
 }
 
@@ -17,18 +22,37 @@ export interface ChatBackgroundMergeReceiptRecordInput {
   readonly deltas: readonly ChatBackgroundMergeEditDelta[];
 }
 
+export async function recordChatBackgroundMergeReceipts(
+  input: ChatBackgroundMergeReceiptRecordInput
+): Promise<readonly ChatBackgroundArtifact[]> {
+  if (input.runtime === undefined || input.merge === undefined) {
+    return [];
+  }
+  const entries = input.merge.merges ?? [{
+    taskId: input.merge.taskId,
+    artifactId: input.merge.artifactId,
+    paths: []
+  }];
+  const artifacts: ChatBackgroundArtifact[] = [];
+  for (const entry of entries) {
+    const deltas = entry.paths.length === 0
+      ? input.deltas
+      : input.deltas.filter((delta) => entry.paths.includes(delta.path));
+    const artifact = await input.runtime.recordMergeReceipt({
+      taskId: entry.taskId,
+      artifactId: entry.artifactId,
+      turn: input.turn,
+      deltas
+    });
+    if (artifact !== undefined) artifacts.push(artifact);
+  }
+  return artifacts;
+}
+
 export async function recordChatBackgroundMergeReceipt(
   input: ChatBackgroundMergeReceiptRecordInput
 ): Promise<ChatBackgroundArtifact | undefined> {
-  if (input.runtime === undefined || input.merge === undefined) {
-    return undefined;
-  }
-  return input.runtime.recordMergeReceipt({
-    taskId: input.merge.taskId,
-    artifactId: input.merge.artifactId,
-    turn: input.turn,
-    deltas: input.deltas
-  });
+  return (await recordChatBackgroundMergeReceipts(input))[0];
 }
 
 export function formatChatBackgroundMergeReceiptNotice(

@@ -63,7 +63,13 @@ import {
   removeBackgroundWorktree,
   summarizeBackgroundWorktree
 } from "./background-worktrees.js";
-import { commitTaskTreeLaneBase, taskTreeLaneAgentId, taskTreeLaneBaseFor } from "./background-worktree-base.js";
+import {
+  commitTaskTreeLaneBase,
+  previewBackgroundMergeBatch,
+  taskTreeLaneAgentId,
+  taskTreeLaneBaseFor,
+  type BackgroundMergeBatchPreview
+} from "./background-worktree-base.js";
 import {
   createWorktreeSweepFsIo,
   resolveWorktreeSweepMaxAgeMs,
@@ -177,6 +183,14 @@ export interface ChatBackgroundMergeRoute {
   readonly taskId: string;
   readonly artifactId: string;
   readonly prompt: string;
+  /** Batch entries are the clean lanes whose edits should be attributed separately after the turn. */
+  readonly merges?: readonly {
+    readonly taskId: string;
+    readonly artifactId: string;
+    readonly paths: readonly string[];
+  }[];
+  /** The complete preview, including conflicting and unavailable lanes left for a later review. */
+  readonly preview?: readonly BackgroundMergeBatchPreview[];
 }
 
 export interface ChatBackgroundMergeUnavailable {
@@ -216,6 +230,8 @@ export interface ChatBackgroundRuntime {
   readonly startBackgroundTaskFromTool: (spec: BackgroundTaskToolStartSpec) => Promise<BackgroundTaskToolStartResult>;
   readonly recordTaskTreeNodeArtifact: (artifact: TaskTreeNodeArtifactInput) => Promise<TaskTreeNodeArtifactResult>;
   readonly prepareMergeTask: (id: string) => ChatBackgroundMergeRoute | ChatBackgroundMergeUnavailable;
+  /** Async only because the batch preview performs a disposable three-way merge check. */
+  readonly prepareMergeTaskBatch?: () => Promise<ChatBackgroundMergeRoute | ChatBackgroundMergeUnavailable>;
   readonly recordMergeReceipt: (input: ChatBackgroundMergeReceiptInput) => Promise<ChatBackgroundArtifact | undefined>;
   readonly checkpointBackgroundArtifacts: () => Promise<void>;
   readonly checkpointBackgroundTasks: () => Promise<void>;
@@ -1369,6 +1385,34 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     };
   };
 
+  const prepareMergeTaskBatch = async (): Promise<ChatBackgroundMergeRoute | ChatBackgroundMergeUnavailable> => {
+    const candidates = backgroundTasks.filter((task) => task.status === "done" && task.target === "coder" && task.artifact !== undefined);
+    if (candidates.length === 0) return { id: "all" };
+    const preview = await previewBackgroundMergeBatch({ workspaceRoot: input.workspaceRoot, tasks: candidates });
+    const clean = preview.filter((row) => row.status === "clean");
+    const prompt = [
+      "Review these completed coder background-lane artifacts as one ordered merge batch.",
+      "",
+      "Rules:",
+      "- Treat every artifact as advisory evidence, not as already-merged work.",
+      "- Apply only the lanes marked clean by the preview, in the listed order; inspect the current workspace before each change.",
+      "- Do not apply lanes marked conflict or unavailable. Leave those lanes for a separate /merge-task <id> review and report why.",
+      "- Use the normal governed tools; existing sandbox, shell approval, and file diff gates still apply.",
+      "- Finish by answering each lane's original request in this same turn; a merge receipt is not an answer.",
+      `Preview: ${preview.map((row) => `${row.taskId}=${row.status}${row.conflicts?.length ? `(${row.conflicts.join(", ")})` : row.reason ? `(${row.reason})` : ""}`).join(", ")}`,
+      `Clean lanes to apply: ${clean.length > 0 ? clean.map((row) => row.taskId).join(", ") : "none"}`,
+      "",
+      ...candidates.map((task) => buildMergeBackgroundArtifactPrompt(task.artifact!))
+    ].join("\\n");
+    return {
+      taskId: "all",
+      artifactId: "background-merge-batch",
+      prompt,
+      merges: clean.map((row) => ({ taskId: row.taskId, artifactId: row.artifactId, paths: row.paths })),
+      preview
+    };
+  };
+
   const recordMergeReceipt = async (
     receiptInput: ChatBackgroundMergeReceiptInput
   ): Promise<ChatBackgroundArtifact | undefined> => {
@@ -1572,6 +1616,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     resumeBackgroundTask,
     cancelBackgroundTask,
     prepareMergeTask,
+    prepareMergeTaskBatch,
     recordMergeReceipt,
     checkpointBackgroundArtifacts,
     checkpointBackgroundTasks

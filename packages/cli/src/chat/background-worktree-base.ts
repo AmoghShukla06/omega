@@ -336,6 +336,104 @@ export interface BackgroundMergeWorkspaceNote {
   readonly continueCommand?: string;
 }
 
+export interface BackgroundMergeBatchPreview {
+  readonly taskId: string;
+  readonly artifactId: string;
+  readonly status: "clean" | "conflict" | "unavailable";
+  readonly paths: readonly string[];
+  readonly conflicts?: readonly string[];
+  readonly reason?: string;
+}
+
+/**
+ * Preview several completed worktree lanes against the current workspace, in order, without changing either
+ * checkout. `git merge-tree --write-tree` gives the same three-way conflict check a real merge would use while
+ * keeping the preview disposable. A clean lane becomes the base for the next lane; a conflicted lane is skipped.
+ */
+export async function previewBackgroundMergeBatch(input: {
+  readonly workspaceRoot: string;
+  readonly tasks: readonly ChatBackgroundTask[];
+}): Promise<readonly BackgroundMergeBatchPreview[]> {
+  const scope = await taskTreeWorkspaceScope(input.workspaceRoot);
+  if (scope === undefined) {
+    return input.tasks.map((task) => ({
+      taskId: task.id,
+      artifactId: task.artifact?.id ?? `artifact-${task.id}`,
+      status: "unavailable" as const,
+      paths: [],
+      reason: "not_git_workspace"
+    }));
+  }
+  let combined: string;
+  try {
+    combined = await snapshotCheckout(scope.topLevel, "omega: background merge batch preview");
+  } catch (error) {
+    return input.tasks.map((task) => ({
+      taskId: task.id,
+      artifactId: task.artifact?.id ?? `artifact-${task.id}`,
+      status: "unavailable" as const,
+      paths: [],
+      reason: `workspace_snapshot_failed:${errorSummary(error)}`
+    }));
+  }
+  const previews: BackgroundMergeBatchPreview[] = [];
+  for (const task of input.tasks) {
+    const artifact = backgroundObjectField(task, "artifact");
+    const artifactId = typeof artifact?.id === "string" ? artifact.id : `artifact-${task.id}`;
+    const liveWorktree = backgroundObjectField(task, "worktree");
+    const summary = backgroundObjectField(artifact, "worktree") ?? liveWorktree;
+    const worktreePath = typeof liveWorktree?.path === "string" ? liveWorktree.path : undefined;
+    const paths = statusPaths(typeof summary?.status === "string" ? summary.status : "");
+    if (worktreePath === undefined || !existsSync(worktreePath)) {
+      previews.push({
+        taskId: task.id,
+        artifactId,
+        status: "unavailable",
+        paths,
+        reason: "worktree_released"
+      });
+      continue;
+    }
+    let lane: string;
+    try {
+      lane = await snapshotCheckout(worktreePath, `omega: background merge preview ${task.id}`);
+    } catch (error) {
+      previews.push({
+        taskId: task.id,
+        artifactId,
+        status: "unavailable",
+        paths,
+        reason: `lane_snapshot_failed:${errorSummary(error)}`
+      });
+      continue;
+    }
+    try {
+      const tree = (await gitText(scope.topLevel, ["merge-tree", "--write-tree", combined, lane], GIT_SNAPSHOT_TIMEOUT_MS)).split("\\n")[0]?.trim();
+      if (tree === undefined || tree.length === 0) {
+        previews.push({ taskId: task.id, artifactId, status: "unavailable", paths, reason: "merge_preview_empty" });
+        continue;
+      }
+      combined = await gitText(scope.topLevel, [
+        ...LANE_BASE_IDENTITY, "commit-tree", tree, "-p", combined, "-p", lane,
+        "-m", `omega: background merge batch preview through ${task.id}`
+      ]);
+      previews.push({ taskId: task.id, artifactId, status: "clean", paths });
+    } catch (error) {
+      const stderr = error instanceof Error && "stderr" in error && typeof error.stderr === "string" ? error.stderr : "";
+      const conflicts = [...stderr.matchAll(/merge conflict in (.+)$/gim)].map((match) => match[1]!.trim());
+      previews.push({
+        taskId: task.id,
+        artifactId,
+        status: "conflict",
+        paths,
+        ...(conflicts.length > 0 ? { conflicts } : {}),
+        ...(conflicts.length === 0 ? { reason: errorSummary(error) } : {})
+      });
+    }
+  }
+  return previews;
+}
+
 /**
  * `/merge-task` from a subfolder of the repository: the merge turn's file tools write only inside the subfolder, so
  * it cannot apply what the lane changed outside it. The note maps the artifact's paths (from the repository root) to
