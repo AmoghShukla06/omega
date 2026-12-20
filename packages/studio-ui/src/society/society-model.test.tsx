@@ -105,4 +105,23 @@ describe("SocietyScreenModel", () => {
     expect(markup.match(/data-testid="society-member-row"/g) ?? []).toHaveLength(40);
     expect(markup).toContain("Showing 1–40 of 5000");
   });
+
+  it("never shows a member of an old log as stalled at a scrubbed position", () => {
+    frame = 0;
+    sequence = -1;
+    const frames: StudioSocietyFrame[] = [
+      event("agent.task.delegated", "root", { memberId: "ada", objective: "Build" }),
+      event("agent.task.progress", "root", { memberId: "ada", text: "working" }),
+      event("agent.task.completed", "root", { memberId: "ada", ok: true, summary: "done" }),
+    ];
+    const weekLater = 7 * 24 * 60 * 60 * 1_000;
+    const model = new SocietyScreenModel({ clock: () => weekLater });
+    model.setItems(frames);
+
+    const middle = model.at(2);
+    expect(middle.board.rows[0]?.status).toBe("running");
+    expect(middle.board.needsYou).toEqual([]);
+    expect(middle.board.swarmAlarm).toBeNull();
+    expect(model.at(3).board.needsYou).toEqual([]);
+  });
 });

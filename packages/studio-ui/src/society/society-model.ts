@@ -39,6 +39,8 @@ export class SocietyScreenModel {
   private society: string | null = null;
   private board: SocietyBoardModel;
   private checkpoints: BoardCheckpoint[] = [];
+  /** The last state read, so a re-render with no new frame does not clone every member again. */
+  private lastRead: { readonly position: number; readonly state: SocietyScreenState } | undefined;
 
   public constructor(options: SocietyBoardModelOptions = {}) {
     // Every board here replays frames, so its watchdog runs on event time: a member running at a scrubbed position is
@@ -55,6 +57,7 @@ export class SocietyScreenModel {
         items[0] !== this.items[0] ||
         items[this.applied - 1] !== this.items[this.applied - 1]);
     if (changedPrefix) this.reset();
+    if (changedPrefix || items.length !== this.applied) this.lastRead = undefined;
     this.items = items;
     this.foldModel.setItems(items);
     for (let index = this.applied; index < items.length; index += 1) {
@@ -67,8 +70,11 @@ export class SocietyScreenModel {
 
   public at(position: number): SocietyScreenState {
     const target = Math.max(0, Math.min(this.applied, Math.floor(position)));
+    if (this.lastRead?.position === target) return this.lastRead.state;
     const board = this.boardAt(target);
-    return { fold: this.foldModel.at(target), board: board.view, boardMembers: board.members };
+    const state = { fold: this.foldModel.at(target), board: board.view, boardMembers: board.members };
+    this.lastRead = { position: target, state };
+    return state;
   }
 
   private boardAt(position: number): {
@@ -114,6 +120,7 @@ export class SocietyScreenModel {
   }
 
   private reset(): void {
+    this.lastRead = undefined;
     this.items = [];
     this.applied = 0;
     this.society = null;
