@@ -259,7 +259,11 @@ function installExitHook(): void {
   if (exitHookInstalled) return;
   exitHookInstalled = true;
   process.once("exit", () => {
-    for (const table of liveTables) table.terminateAll();
+    // Persistent host-owned jobs deliberately outlive the CLI process; the detached sandbox process group is not
+    // killed during a CLI restart. Run-scoped tables still receive the normal exit cleanup.
+    for (const table of liveTables) {
+      if (!table.persistent) table.terminateAll();
+    }
   });
 }
 
