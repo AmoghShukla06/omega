@@ -678,6 +678,11 @@ describe("chat approval gate", () => {
     ["shell", "command noglob touch P14"],
     ["shell", "printf '%d' 'HOME[$(touch P15)]'"],
     ["shell", "alias l='touch P16'\nl"],
+    // With files named `-t` and `HOME[$(touch P18)]` in the directory, zsh globs these into `[ -t … ]`.
+    ["shell", "[ -? H* ]"],
+    ["shell", "test -? H* && echo ok"],
+    ["shell", "[ -? H* ] || ls"],
+    ["shell", "[ ?t H* ]"],
     ["terminal_exec", "ls *(e[touch P17]) | head"]
   ])("asks before %s runs %j under zsh", async (tool, command) => {
     vi.stubEnv("OMEGA_SHELL", "zsh");

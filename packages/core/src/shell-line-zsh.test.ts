@@ -65,6 +65,19 @@ const BYPASSES: readonly string[] = [
   "test -v 'HOME[$(touch CANARY)]'",
 ];
 
+/**
+ * Lines that run `touch CANARY` once the directory holds a file named `-t` or `-v` and one named
+ * `HOME[$(touch CANARY)]`: zsh globs `[`/`test` operands before `test` reads them.
+ */
+const PLANTED: readonly (readonly [string, string])[] = [
+  ["[ -? H* ]", "-t"],
+  ["test -? H* && echo ok", "-t"],
+  ["[ -? H* ] || ls", "-t"],
+  ["[ ?t H* ]", "-t"],
+  ["[ -? H* ]", "-v"],
+  ["test ?v H*", "-v"],
+];
+
 /** Lines that read a protected-looking file the bash reading would place elsewhere or not at all. */
 const READS: readonly (readonly [string, string])[] = [
   ["cd ~PWD && cat secret.txt", "SECRET"],
@@ -93,6 +106,9 @@ const SHARED: readonly string[] = [
   "test -f x || exit 1",
   "which node",
   '[ -n "$HOME" ] && test -d /tmp',
+  '[ ! -d "$dir" ] && echo missing',
+  'test "$a" != "$b" || [ "$n" -eq 0 ]',
+  "[ ]",
   '__omega_status=$?\necho M_BEGIN\npwd -P\nexport -p\necho M_END\nexit "$__omega_status"',
 ];
 
@@ -128,6 +144,16 @@ const STATIC_DIVERGENT: readonly string[] = [
   "if true; then __x=1; fi; exit $__x",
   '[ -t "$FD" ]',
   "test -v NAME",
+  "[ -t 1 ]",
+  '[ "$op" "$x" ]',
+  '[ ! "$op" "$x" ]',
+  '[ -f x -a "$a" = "$b" ]',
+  "[ -f *.ts ]",
+  "[ -f x",
+  "cd src*",
+  '[ "$@" ]',
+  "[ $argv ]",
+  "[ -n $x ]",
   "< notes.txt",
   "cat <<EOF\nhi\nEOF",
   "for i in 1; touch CANARY",
@@ -153,7 +179,12 @@ const STATIC_DIVERGENT: readonly string[] = [
 ];
 
 describe("zsh lines outside the subset both shells read the same way are reported", () => {
-  it.each([...BYPASSES, ...READS.map(([line]) => line), ...STATIC_DIVERGENT])("%j", (line) => {
+  it.each([
+    ...BYPASSES,
+    ...PLANTED.map(([line]) => line),
+    ...READS.map(([line]) => line),
+    ...STATIC_DIVERGENT,
+  ])("%j", (line) => {
     expect(zshLineDivergence(line)).toEqual(expect.any(String));
     expect(zshCommandLineDivergence(["zsh", "-lc", line])).toEqual(expect.any(String));
   });
@@ -232,6 +263,33 @@ describe.skipIf(!liveZsh)("each reported row really is a bypass under a real zsh
     }
   });
 
+  it.each(PLANTED)("zsh runs the command in a file name through %j (file %j)", (line, flag) => {
+    const dir = sandboxDir();
+    try {
+      writeFileSync(path.join(dir, flag), "");
+      writeFileSync(path.join(dir, "HOME[$(touch CANARY)]"), "");
+      run(dir, ["zsh", "-fc", line]);
+      expect(existsSync(path.join(dir, "CANARY"))).toBe(true);
+      expect(zshCommandLineDivergence(["zsh", "-lc", line])).toEqual(expect.any(String));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("zsh runs a command passed in its arguments through [ or test", () => {
+    for (const line of ['[ "$1" "$2" ]', '[ "$@" ]', 'test "${@}"', "[ $argv ]", "[ ! $* ]"]) {
+      const dir = sandboxDir();
+      try {
+        const argv = ["zsh", "-fc", line, "x", "-t", "HOME[$(touch CANARY)]"];
+        run(dir, argv);
+        expect(existsSync(path.join(dir, "CANARY")), line).toBe(true);
+        expect(zshCommandLineDivergence(argv), line).toEqual(expect.any(String));
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
+
   it.each(READS)("zsh reads the file in %j", (line, content) => {
     const dir = sandboxDir();
     try {
@@ -269,6 +327,7 @@ describe.skipIf(!liveZsh)("each reported row really is a bypass under a real zsh
         "cat notes.txt | wc -l",
         "ls *.txt",
         "[ a = a ] && echo same",
+        '[ ! -d sub ] || [ -n "$HOME" ] && echo dir',
       ]) {
         expect(zshLineDivergence(line)).toBeUndefined();
         expect(run(dir, ["zsh", "-fc", line]).stdout).toBe(run(dir, ["bash", "-c", line]).stdout);

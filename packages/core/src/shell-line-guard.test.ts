@@ -232,10 +232,20 @@ describe("shell-line guard — a zsh line it cannot read the way zsh does is nev
     "printf '%d' 'HOME[$(touch P15)]'",
     "alias l='touch P16'\nl",
     "x='*(e:touch P17:)'; setopt globsubst; ls $x",
-    "cd ~PWD && cat readme.txt"
+    "cd ~PWD && cat readme.txt",
+    // zsh globs these into `[ -t 'HOME[$(touch P18)]' ]` when files named `-t` and `HOME[…]` are present.
+    "[ -? H* ]",
+    "test -? H* && echo ok",
+    "[ -? H* ] || ls",
+    "[ ?t H* ]"
   ])("never vouches for %j: asked about, or refused", async (text) => {
     const inspection = await zshLine(text);
     if (inspection.refusal === undefined) expect(inspection.unresolved.map((entry) => entry.factor)).toContain("unresolvable_shell_construct");
+  });
+
+  it("asks when the [ operands come from the arguments zsh is started with", async () => {
+    const inspection = await sandbox.inspectCommand({ command: "zsh", args: ["-c", '[ "$1" "$2" ]', "x", "-t", "HOME[$(touch P18)]"] });
+    expect(inspection.unresolved.map((entry) => entry.factor)).toContain("unresolvable_shell_construct");
   });
 
   it("asks when zsh is started with an option that changes the language", async () => {

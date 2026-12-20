@@ -207,6 +207,18 @@ const SHARED_BUILTINS: ReadonlySet<string> = new Set([
   ":",
 ]);
 
+/**
+ * `[`/`test` operators that only compare strings, files or numbers (zsh's `test` reads `-eq` operands with
+ * `strtol`, not arithmetic). `-t` and `-v` are left out: zsh evaluates their operand as arithmetic or a
+ * subscript.
+ */
+const UNARY_TESTS: ReadonlySet<string> = new Set(
+  "-b -c -d -e -f -g -h -k -L -n -p -r -s -S -u -w -x -z".split(" "),
+);
+const BINARY_TESTS: ReadonlySet<string> = new Set(
+  "= != -eq -ne -lt -le -gt -ge -nt -ot -ef".split(" "),
+);
+
 /** Builtins zsh reads a number from with arithmetic evaluation (which can run `$(…)` in a subscript). */
 const NUMERIC_OPERAND_BUILTINS: ReadonlySet<string> = new Set([
   "exit",
@@ -233,6 +245,46 @@ function literalWord(word: ShellWord): string | undefined {
     text += part.text;
   }
   return text;
+}
+
+/** Whether the word has an unquoted `*`, `?` or `[`: zsh globs it into words the line does not show. */
+function hasUnquotedGlob(word: ShellWord): boolean {
+  return word.parts.some((part) => part.kind === "text" && !part.quoted && /[*?[]/.test(part.text));
+}
+
+/**
+ * Whether zsh passes the word as exactly one word whatever the values: no unquoted glob, and every
+ * expansion double-quoted and not `"$@"` (an unquoted `$x` is dropped when empty, and `$argv`, `$*`
+ * and `"$@"` become several words).
+ */
+function isOneWord(word: ShellWord): boolean {
+  return word.parts.every((part) =>
+    part.kind === "text"
+      ? part.quoted || !/[*?[]/.test(part.text)
+      : part.kind === "param" && part.quoted && part.name !== "@",
+  );
+}
+
+/**
+ * Whether zsh's `test` reads `operands` only with the operators above. zsh expands the words before
+ * `test` sees them, so each operand must stay one word (a file named `-t` makes `[ -? H* ]` the
+ * arithmetic `[ -t 'HOME[$(cmd)]' ]`, and so do arguments `-t` and `HOME[…]` in `[ "$@" ]`), and an
+ * operator must be written literally where `test` looks for one. A value elsewhere is only compared.
+ */
+function isPlainTest(operands: readonly ShellWord[]): boolean {
+  if (!operands.every(isOneWord)) return false;
+  const [first = "", second = ""] = operands.slice(0, 2).map((word) => literalWord(word) ?? "");
+  switch (operands.length) {
+    case 0:
+    case 1:
+      return true;
+    case 2:
+      return first === "!" || UNARY_TESTS.has(first);
+    case 3:
+      return BINARY_TESTS.has(second) || (first === "!" && UNARY_TESTS.has(second));
+    default:
+      return false;
+  }
 }
 
 /** `NAME=` followed by nothing, digits or `$?` (the word's text after `prefix` characters). */
@@ -450,11 +502,7 @@ function commandDivergence(text: string): string | undefined {
     const program = literalWord(token);
     if (program === undefined)
       return "a program name built at run time (zsh does not split or glob it the way bash does)";
-    if (
-      program !== "[" &&
-      token.parts.some((part) => part.kind === "text" && !part.quoted && /[*?[]/.test(part.text))
-    )
-      return "a glob in the program name";
+    if (program !== "[" && hasUnquotedGlob(token)) return "a glob in the program name";
     if (UNCHECKED_COMMANDS.has(program))
       return `\`${program}\` (a zsh builtin or reserved word whose effect the guard does not model)`;
     commandPosition = false;
@@ -492,17 +540,15 @@ function commandDivergence(text: string): string | undefined {
       ) {
         return `${program} with an operand holding [ (zsh may evaluate it as arithmetic with a subscript)`;
       }
-      // `test -t FD` and `test -v NAME` read their operand as arithmetic or a parameter name.
-      if (
-        (program === "[" || program === "test") &&
-        operands.some((operand) => operand === "-t" || operand === "-v")
-      ) {
-        return `${program} -t or -v (zsh evaluates the operand as arithmetic)`;
+      const unclosed = program === "[" && checked === words;
+      if ((program === "[" || program === "test") && (unclosed || !isPlainTest(checked))) {
+        return `${program} with a glob, -t, -v or operators it may not read as written (zsh may evaluate an operand as arithmetic)`;
       }
     }
     if (program === "cd") {
       if (
         operands.length > 1 ||
+        words.some(hasUnquotedGlob) ||
         operands.some(
           (operand) => operand === undefined || operand.startsWith("-") || operand.startsWith("+"),
         )
