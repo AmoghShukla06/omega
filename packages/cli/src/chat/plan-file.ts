@@ -11,10 +11,16 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { CHAT_PLAN_KIND, ChatPlanParseError, isChatPlanRisk, type ChatPlan, type ChatPlanRisk, type ChatPlanStep } from "../chat-plan.js";
+import type { Message } from "@omega/core";
 import { splitEditorCommand } from "./input-source.js";
 import { ownField } from "../own-fields.js";
 
 export const CHAT_PLAN_FILE_MARKER = `<!-- ${CHAT_PLAN_KIND}: edit the steps below, keep each "## <n>. <title>" heading and its "- risk:" line, save and close. -->`;
+
+/** Marker used for the model-facing, persisted reference to the current plan file. */
+export const CHAT_PLAN_CONTEXT_MARKER = "[Saved Omega plan context]";
+export const CHAT_PLAN_CONTEXT_METADATA_KEY = "omegaSyntheticTurn";
+export const CHAT_PLAN_CONTEXT_METADATA_VALUE = "saved-plan";
 
 export function chatPlanFileDir(workspaceRoot: string): string {
   return path.join(workspaceRoot, ".omega", "plans");
@@ -139,6 +145,101 @@ export function saveChatPlanFile(plan: ChatPlan, sessionId: string, workspaceRoo
   } catch {
     return undefined;
   }
+}
+
+/**
+ * A compact, explicit model-context row for a saved plan. It is a user-role synthetic row because
+ * the runtime history is persisted as user/assistant turns; the metadata keeps it out of turn counts
+ * and the TUI transcript repaint.
+ */
+export function chatPlanContextMessage(plan: ChatPlan, sessionId: string, workspaceRoot: string): Message {
+  const file = chatPlanFilePath(sessionId, workspaceRoot);
+  return {
+    role: "user",
+    content: [
+      CHAT_PLAN_CONTEXT_MARKER,
+      `Session: ${sessionId}`,
+      `Plan file: ${file}`,
+      "The following is the user's saved planning context. Treat it as reference, not as a new request; user messages take precedence.",
+      renderChatPlanMarkdown(plan)
+    ].join("\n"),
+    metadata: { [CHAT_PLAN_CONTEXT_METADATA_KEY]: CHAT_PLAN_CONTEXT_METADATA_VALUE }
+  };
+}
+
+export function isChatPlanContextMessage(message: Message): boolean {
+  return message.role === "user" && (
+    (message.metadata !== undefined && ownField(message.metadata, CHAT_PLAN_CONTEXT_METADATA_KEY) === CHAT_PLAN_CONTEXT_METADATA_VALUE) ||
+    (typeof message.content === "string" && message.content.trimStart().startsWith(CHAT_PLAN_CONTEXT_MARKER))
+  );
+}
+
+/** Reload the current plan into model history, replacing any older plan-context row. */
+export function ensureChatPlanContext(
+  history: Message[],
+  sessionId: string,
+  workspaceRoot: string
+): { readonly loaded: boolean; readonly file: string; readonly reason?: string } {
+  const loaded = loadChatPlanFile(sessionId, workspaceRoot);
+  const hadContext = history.some(isChatPlanContextMessage);
+  if (hadContext) {
+    const withoutContext = history.filter((message) => !isChatPlanContextMessage(message));
+    history.splice(0, history.length, ...withoutContext);
+  }
+  if (!loaded.ok) {
+    return { loaded: false, file: loaded.file, reason: loaded.reason };
+  }
+  history.push(chatPlanContextMessage(loaded.plan, sessionId, workspaceRoot));
+  return { loaded: true, file: loaded.file };
+}
+
+export interface ChatPlanAdoptionResult {
+  readonly ok: boolean;
+  readonly sourceSessionId: string;
+  readonly targetSessionId: string;
+  readonly file: string;
+  readonly reason?: string;
+}
+
+/** Copy a valid plan from one session id to another, without copying conversation history. */
+/** Persist a read-only mode proposal as a reviewable one-step plan. */
+export function saveChatPlanProposal(
+  proposal: string,
+  goal: string,
+  sessionId: string,
+  workspaceRoot: string
+): string | undefined {
+  const text = proposal.trim();
+  if (text.length === 0) return undefined;
+  return saveChatPlanFile({
+    kind: CHAT_PLAN_KIND,
+    goal: oneLine(goal) || "Continue the proposed work",
+    summary: oneLine(text),
+    steps: [{
+      id: 1,
+      title: "Review the proposed changes",
+      intent: oneLine(text),
+      risk: "moderate",
+      reversible: true,
+      reversibility: "proposal only; no changes were executed"
+    }]
+  }, sessionId, workspaceRoot);
+}
+
+export function adoptChatPlanFile(
+  sourceSessionId: string,
+  targetSessionId: string,
+  workspaceRoot: string
+): ChatPlanAdoptionResult {
+  const source = loadChatPlanFile(sourceSessionId, workspaceRoot);
+  const targetFile = chatPlanFilePath(targetSessionId, workspaceRoot);
+  if (!source.ok) {
+    return { ok: false, sourceSessionId, targetSessionId, file: targetFile, reason: source.reason };
+  }
+  const file = saveChatPlanFile(source.plan, targetSessionId, workspaceRoot);
+  return file === undefined
+    ? { ok: false, sourceSessionId, targetSessionId, file: targetFile, reason: "could not save the adopted plan" }
+    : { ok: true, sourceSessionId, targetSessionId, file };
 }
 
 /** Read and parse the session's current plan file. */

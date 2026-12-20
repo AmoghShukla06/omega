@@ -15,7 +15,7 @@ import {
 } from "../chat-plan.js";
 import type { ChatPlan } from "../chat-plan.js";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
-import { loadChatPlanFile, openChatPlanInEditor, saveChatPlanFile, type ChatPlanEditorOutcome } from "./plan-file.js";
+import { adoptChatPlanFile, loadChatPlanFile, openChatPlanInEditor, saveChatPlanFile, type ChatPlanAdoptionResult, type ChatPlanEditorOutcome } from "./plan-file.js";
 import type { ChatCommandIo } from "./types.js";
 import { contentToText, writeOut } from "./utils.js";
 import {
@@ -49,6 +49,10 @@ export interface PlanSlashCommandInput {
   readonly confirmPlanRun?: (plan: ChatPlan, json: boolean) => Promise<boolean>;
   /** Test seam for the editor round-trip. */
   readonly openEditor?: (file: string) => ChatPlanEditorOutcome;
+  /** Adopt a plan file from another session into the current session. */
+  readonly adoptPlan?: (sourceSessionId: string) => Promise<ChatPlanAdoptionResult> | ChatPlanAdoptionResult;
+  /** Refresh the model-facing saved-plan context after a plan is written or adopted. */
+  readonly refreshPlanContext?: () => Promise<void> | void;
 }
 
 interface ParsedPlanCommand {
@@ -56,8 +60,9 @@ interface ParsedPlanCommand {
   readonly goal: string;
   /** `/plan <goal> --draft`: draft and save the plan file, run nothing. */
   readonly draft?: boolean;
-  /** Exact `/plan edit`, `/plan run` or `/plan show` (anything after the word makes it a goal). */
-  readonly subcommand?: "edit" | "run" | "show";
+  /** Exact `/plan edit`, `/plan run`, `/plan show` or `/plan adopt <session>`. */
+  readonly subcommand?: "edit" | "run" | "show" | "adopt";
+  readonly adoptSessionId?: string;
 }
 
 export function createPlanSlashCommand<Ctx>(
@@ -71,7 +76,7 @@ export function createPlanSlashCommand<Ctx>(
     run: async (line) => {
       const parsed = parsePlanCommand(input, line);
       if (parsed.subcommand !== undefined && input.getSessionId !== undefined && input.workspaceRoot !== undefined) {
-        await runSavedPlanCommand(input, parsed.subcommand, parsed.json);
+        await runSavedPlanCommand(input, parsed.subcommand, parsed.json, parsed.adoptSessionId);
         return;
       }
       if (parsed.goal.length === 0) {
@@ -129,6 +134,7 @@ export async function runPlanCommand(
   }
 
   const planFile = input.getSessionId !== undefined && input.workspaceRoot !== undefined ? saveChatPlanFile(plan, input.getSessionId(), input.workspaceRoot) : undefined;
+  if (planFile !== undefined) await input.refreshPlanContext?.();
   if (planJson) {
     writeOut(
       input.io,
@@ -238,19 +244,37 @@ function parsePlanCommand(input: Pick<PlanSlashCommandInput, "json">, line: stri
   const draft = control.bodyArgs.length > 1 && control.bodyArgs.at(-1) === "--draft";
   const body = draft ? control.bodyArgs.slice(0, -1) : control.bodyArgs;
   const only = body.length === 1 ? body[0]!.toLowerCase() : undefined;
-  const subcommand = !draft && (only === "edit" || only === "run" || only === "show") ? only : undefined;
+  const adopt = body[0]?.toLowerCase() === "adopt" && body.length === 2 ? body[1] : undefined;
+  const subcommand = !draft
+    ? only === "edit" || only === "run" || only === "show" ? only : adopt !== undefined ? "adopt" : undefined
+    : undefined;
   return {
     json: input.json || control.json,
     goal: body.join(" ").trim(),
     ...(draft ? { draft: true } : {}),
-    ...(subcommand !== undefined ? { subcommand } : {})
+    ...(subcommand !== undefined ? { subcommand } : {}),
+    ...(adopt !== undefined ? { adoptSessionId: adopt } : {})
   };
 }
 
 /** `/plan edit`, `/plan run` and `/plan show`: the session's saved plan file. */
-async function runSavedPlanCommand(input: PlanSlashCommandInput, subcommand: "edit" | "run" | "show", planJson: boolean): Promise<void> {
+async function runSavedPlanCommand(input: PlanSlashCommandInput, subcommand: "edit" | "run" | "show" | "adopt", planJson: boolean, adoptSessionId?: string): Promise<void> {
   const sessionId = input.getSessionId!();
   const workspaceRoot = input.workspaceRoot!;
+  if (subcommand === "adopt") {
+    const sourceSessionId = adoptSessionId?.trim() ?? "";
+    const result = input.adoptPlan !== undefined
+      ? await input.adoptPlan(sourceSessionId)
+      : adoptChatPlanFile(sourceSessionId, sessionId, workspaceRoot);
+    if (result.ok) await input.refreshPlanContext?.();
+    const human = result.ok
+      ? `\n  Adopted the plan from session ${result.sourceSessionId}: ${result.file}\n`
+      : `\n  Could not adopt the plan from session ${result.sourceSessionId || "(missing session id)"}: ${result.reason}\n`;
+    writeOut(input.io, planJson
+      ? `${JSON.stringify({ planFile: { action: subcommand, ...result } })}\n`
+      : human);
+    return;
+  }
   const env = input.env;
   const workflow = planWorkflowCockpit(input);
   const report = (payload: Record<string, unknown>, human: string): void => {
@@ -281,6 +305,7 @@ async function runSavedPlanCommand(input: PlanSlashCommandInput, subcommand: "ed
     return;
   }
   const plan = loaded.plan;
+  await input.refreshPlanContext?.();
   if (subcommand === "show") {
     report({ ok: true, file: loaded.file, plan }, `${renderChatPlanCard(plan)}  plan file: ${loaded.file}\n`);
     return;
@@ -318,7 +343,7 @@ function parseJsonControlArgs(args: readonly string[]): { readonly json: boolean
 function formatPlanMissingArgumentError(line: string, parsed: ParsedPlanCommand): string {
   const input = line.trim();
   const args = input.split(/\s+/).slice(1).join(" ");
-  const valid = ["/plan <goal>", "/plan <goal> --json", "/plan <goal> --draft", "/plan edit", "/plan run", "/plan show"];
+  const valid = ["/plan <goal>", "/plan <goal> --json", "/plan <goal> --draft", "/plan edit", "/plan run", "/plan show", "/plan adopt <session-id>"];
   const examples = ["/plan rename the retry budget across the chat module --json"];
   if (parsed.json) {
     return `${JSON.stringify({

@@ -110,6 +110,7 @@ import { createOrchestrationScriptSlashCommands } from "./orchestration-script-s
 import { createTaskTreeSlashCommand } from "./task-tree-surface.js";
 import { createPrefixedIdentifier } from "../identifiers.js";
 import { createPlanSlashCommand } from "./plan-surface.js";
+import { adoptChatPlanFile, ensureChatPlanContext } from "./plan-file.js";
 import { createWhySlashCommand } from "./why-surface.js";
 import { COMPACT_HELPER_INSTRUCTIONS, COMPACT_KEPT_TURNS, COMPACT_TOO_SHORT_REASON, COMPACT_TRANSCRIPT_HEADER, buildCompactPrompt, buildCompactReceipt, compactArgsForModel, compactFoldedTurnsText, compactKeepRecentMessages, compactSpanTooShort, compactTooShortReceipt, estimateCompactionOnLiveHistory, landCompactionOnLiveHistory } from "./compact-surface.js";
 // W2-01 — anti-stale summary framing + the persisted auto-compaction opt-in behind `/compact --auto`.
@@ -377,6 +378,14 @@ export function createChatSlashComposition(
   const liveSessionRecordId = (): string =>
     liveChatSessionRef(input.sessionStore)?.recordId ?? input.sessionRecord.id;
   const historyCharCount = input.historyCharCount ?? createHistoryCharCount(input.history);
+  const refreshPlanContext = (): void => {
+    ensureChatPlanContext(input.history, liveSessionId(), input.workspaceRoot);
+    historyCharCount.replace(input.history);
+    input.invalidateContextLedger?.();
+  };
+  // Restore the saved plan as model context on every new process/session bind. It is a synthetic
+  // history row, so it is not a user turn and is hidden from the TUI repaint.
+  refreshPlanContext();
   // one reading of the live route for every diagnostic. A live `/model` switch rebinds the route in the
   // surface that owns it; the startup `--backend` in `cfgArgs` is only the fallback for a surface with no live route.
   const liveRouteBackend = (): string | undefined => {
@@ -901,6 +910,8 @@ export function createChatSlashComposition(
     resetChat: resetChatContext,
     getHistory: () => input.history,
     getSessionId: liveSessionId,
+    adoptPlan: (sourceSessionId) => adoptChatPlanFile(sourceSessionId, liveSessionId(), input.workspaceRoot),
+    refreshPlanContext,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const pruneRewoundSessionMemory = async (removedTurns: number, historyEmpty: boolean): Promise<void> => {
@@ -1093,7 +1104,7 @@ export function createChatSlashComposition(
       input.setTurn(0);
     },
     afterResume: async (turns) => {
-      input.invalidateContextLedger?.();
+      refreshPlanContext();
       historyCharCount.replace(input.history);
       input.setLastAssistantMessage(latestAssistantMessageText(input.history));
       input.setLastRunOutput(undefined);
@@ -1325,7 +1336,9 @@ export function createChatSlashComposition(
         writeOut(io, "  Run the edited plan now? Steps that need approval still ask one by one. [y/N] \u203a ");
       })).catch(() => undefined);
       return /^(y|yes)$/i.test(answer?.trim() ?? "");
-    }
+    },
+    adoptPlan: (sourceSessionId) => adoptChatPlanFile(sourceSessionId, liveSessionId(), input.workspaceRoot),
+    refreshPlanContext
   });
   const whySlashCommand = createWhySlashCommand<ChatSlashContext>({
     io: io,
@@ -1812,8 +1825,8 @@ export function createChatSlashComposition(
         if (adoption === "stale") {
           return foldedNothing("refused", "the conversation changed while the summary was being written — run /compact again");
         }
+        refreshPlanContext();
         const messagesAfter = input.history.length;
-        input.invalidateContextLedger?.();
         const { estTokensBefore, estTokensAfter } = adoption;
         await persistTranscript(input.sessionStore, liveSessionRecordId(), input.history);
         // Telemetry is best effort: an exporter failure cannot turn an adopted fold into a refusal.

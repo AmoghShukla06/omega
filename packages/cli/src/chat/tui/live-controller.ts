@@ -502,6 +502,7 @@ import {
 import { createChatBackgroundRuntime, permissionModeForChatRun } from "../background-runtime.js";
 import { createChatHealthRuntime } from "../health-runtime.js";
 import { createChatSlashComposition } from "../slash-command-composition.js";
+import { ensureChatPlanContext, saveChatPlanProposal } from "../plan-file.js";
 import { createHistoryCharCount } from "./history-char-count.js";
 import { liveHistoryContext } from "./history-window.js";
 import { refreshInstructionSpec, restoreInstructionSpec, trackMemberInstructionFiles } from "../instruction-prompt-refresh.js";
@@ -11821,6 +11822,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           const terminalCandidateMemoryAuthority = workflowReceipt?.execution.candidateResolution;
           if (finalText.length > 0) {
+            if (operatorState.permissionMode === "plan") {
+              const planFile = saveChatPlanProposal(finalText, routeText, currentSessionId(), options.workspaceRoot);
+              if (planFile !== undefined) ensureChatPlanContext(history, currentSessionId(), options.workspaceRoot);
+            }
             // The truncation notice is presentation only: subsequent turns and /copy must retain
             // the model's answer, while the workflow receipt retains the structured outcome.
             appendHistory({ role: "assistant", content: finalText });

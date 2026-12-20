@@ -4,7 +4,7 @@ import path from "node:path";
 import type { Message, RunOutput } from "@omega/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { CHAT_PLAN_KIND, ChatPlanParseError, type ChatPlan } from "../chat-plan.js";
-import { chatPlanFilePath, loadChatPlanFile, openChatPlanInEditor, parseChatPlanMarkdown, renderChatPlanMarkdown, saveChatPlanFile } from "./plan-file.js";
+import { adoptChatPlanFile, chatPlanContextMessage, chatPlanFilePath, ensureChatPlanContext, isChatPlanContextMessage, loadChatPlanFile, openChatPlanInEditor, parseChatPlanMarkdown, renderChatPlanMarkdown, saveChatPlanFile } from "./plan-file.js";
 import { createPlanSlashCommand, type PlanSlashCommandInput } from "./plan-surface.js";
 import type { ChatCommandIo } from "./types.js";
 
@@ -64,6 +64,23 @@ describe("plan file", () => {
     expect(outcome).toEqual({ ok: true });
     expect(spawned).toEqual([["code", ["--wait", file], "inherit"]]);
     expect(openChatPlanInEditor(file!, { HOME: e.HOME })).toEqual({ ok: false, reason: expect.stringContaining("set $VISUAL or $EDITOR") });
+  });
+
+  it("reloads a saved plan into model context and adopts it for a new session", () => {
+    const e = env();
+    const ws = e.HOME!;
+    expect(saveChatPlanFile(plan, "old-session", ws)).toBeDefined();
+    const history = [{ role: "user", content: "old request" }] as Message[];
+    expect(ensureChatPlanContext(history, "old-session", ws).loaded).toBe(true);
+    expect(history.filter(isChatPlanContextMessage)).toHaveLength(1);
+    expect(history.at(-1)?.content).toContain("rename the retry budget");
+
+    const adopted = adoptChatPlanFile("old-session", "new-session", ws);
+    expect(adopted).toMatchObject({ ok: true, sourceSessionId: "old-session", targetSessionId: "new-session" });
+    const newHistory = [chatPlanContextMessage(plan, "new-session", ws)] as Message[];
+    expect(ensureChatPlanContext(newHistory, "new-session", ws).loaded).toBe(true);
+    expect(newHistory.filter(isChatPlanContextMessage)).toHaveLength(1);
+    expect(newHistory[0]?.content).toContain("Session: new-session");
   });
 });
 

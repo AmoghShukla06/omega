@@ -7,6 +7,7 @@ import {
   type EgressHostSource
 } from "./chat/status-formatters.js";
 import { canFoldDefaultHistory } from "./chat/compact-surface.js"; import { debugReceiptLinesEnabled, verifyTreeReceiptLineForChat, withDebugReceiptFilter } from "./chat/debug-receipt-lines.js";
+import { ensureChatPlanContext, saveChatPlanProposal } from "./chat/plan-file.js";
 import {
   autoCompactOptInFilePath, autoCompactSavedOptIn, autoCompactionThresholdsFor, chatAutoCompactEnabled, compactionKeepRecentTurnsFor, createAutoCompactionMonitor, formatAutoCompactAutoRunIntro,
   formatAutoCompactConsentPrompt, formatAutoCompactFailedNote, formatAutoCompactForecastIntro
@@ -2894,6 +2895,10 @@ async function runChatCommand(
     );
     if (content.length > 0) {
       lastAssistantMessage = content;
+    }
+    if (operatorState.permissionMode === "plan" && content.length > 0) {
+      const planFile = saveChatPlanProposal(content, line, liveSessionId, workspaceRoot);
+      if (planFile !== undefined) ensureChatPlanContext(history, liveSessionId, workspaceRoot);
     }
 
     // S5 Glass Mind — update lastRunOutput for /why (item 2+3). Updated only on success so /why
