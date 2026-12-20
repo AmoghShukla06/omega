@@ -469,6 +469,59 @@ describe("resolveOtelEgressFromEnv", () => {
   });
 });
 
+describe("OTLP structured logs", () => {
+  it("exports redacted event records with severity and run/trace/session correlation", async () => {
+    const { fetch, urls, inits } = recordingFetch();
+    const sink = resolveOtelEgressFromEnv({
+      OTEL_LOGS_EXPORTER: "otlp",
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://collector:4318",
+      OTEL_SERVICE_NAME: "omega-test"
+    }, { fetch, flushOnExit: false });
+    expect(sink).toBeDefined();
+    sink?.record(event({
+      traceId: "trace-log", runId: "run-log", kind: "run.failed",
+      data: { sessionId: "session-log", error: "Authorization: Bearer sk-test-secret", message: "prompt-derived text" }
+    }));
+    await sink?.flush();
+    const index = urls.indexOf("http://collector:4318/v1/logs");
+    expect(index).toBeGreaterThanOrEqual(0);
+    const body = JSON.parse(String(inits[index]?.body)) as {
+      resourceLogs: Array<{ scopeLogs: Array<{ logRecords: Array<{ body: { stringValue: string }; severityText: string; attributes: Array<{ key: string; value: { stringValue?: string } }> }> }> }>;
+    };
+    const record = body.resourceLogs[0]!.scopeLogs[0]!.logRecords[0]!;
+    const attributes = Object.fromEntries(record.attributes.map((attribute) => [attribute.key, attribute.value.stringValue]));
+    expect(record.severityText).toBe("ERROR");
+    expect(record.body.stringValue).toBe("run.failed");
+    expect(attributes).toMatchObject({ "omega.run.id": "run-log", "omega.trace.id": "trace-log", "omega.event.kind": "run.failed", "session.id": "session-log" });
+    expect(JSON.stringify(body)).not.toContain("sk-test-secret");
+    expect(sink?.stats().logsExported).toBe(1);
+    sink?.close();
+  });
+
+  it("keeps logs enabled when trace sampling is off", async () => {
+    const { fetch, urls } = recordingFetch();
+    const sink = resolveOtelEgressFromEnv({
+      OTEL_LOGS_EXPORTER: "otlp", OTEL_EXPORTER_OTLP_ENDPOINT: "http://collector:4318",
+      OTEL_TRACES_SAMPLER: "always_off"
+    }, { fetch, flushOnExit: false });
+    sink?.record(event({ traceId: "trace-log-off", runId: "run-log-off", kind: "run.finished" }));
+    await sink?.flush();
+    expect(urls).toEqual(["http://collector:4318/v1/logs"]);
+    sink?.close();
+  });
+
+  it("counts records dropped when the logs collector fails", async () => {
+    const fetch = (async () => ({ ok: false, status: 503 }) as Response) as typeof globalThis.fetch;
+    const sink = resolveOtelEgressFromEnv({
+      OTEL_LOGS_EXPORTER: "otlp", OTEL_EXPORTER_OTLP_ENDPOINT: "http://collector:4318"
+    }, { fetch, flushOnExit: false, retry: { maxAttempts: 1, backoffMs: 0, retryOn: "any" } });
+    sink?.record(event({ traceId: "trace-log-fail", runId: "run-log-fail", kind: "run.finished" }));
+    await sink?.flush();
+    expect(sink?.stats().logsDropped).toBe(1);
+    sink?.close();
+  });
+});
+
 describe("resolveDefaultTraceSinkDetail — the unconfigured path is unchanged", () => {
   it("is an InMemoryTraceSink with no transports when nothing is set", () => {
     const resolution = resolveDefaultTraceSinkDetail({});
