@@ -59,6 +59,7 @@ export type TuiSlashAction =
   | TuiWorkflowSlashAction
   | { readonly kind: "societyMode"; readonly mode: "toggle" | "on" | "off" | "auto" | "elastic" }
   | { readonly kind: "talk"; readonly target?: string }
+  | { readonly kind: "room" }
   | { readonly kind: "processes" }
   | { readonly kind: "memory" }
   | { readonly kind: "memorySearch"; readonly query?: string }
@@ -138,6 +139,7 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/workflow", summary: "choose how tasks run — quick answer or a team of agents", aliases: ["/workflow-mode", "/route", "/routing"] },
   { name: "/society-mode", summary: "have a team of agents work on each reply — on, off, or auto", aliases: ["/societymode", "/society_mode"] },
   { name: "/talk", summary: "talk to one agent on the team — /talk researcher", aliases: ["/address"] },
+  { name: "/room", summary: "open one live room for member state, approvals, spend, and routing" },
   { name: "/processes", summary: "show and manage running work (also /ps)", aliases: ["/ps"] },
   { name: "/memory", summary: "project memory — facts, conventions, session notes — /memory search <q>", aliases: ["/memories"] },
   { name: "/recall", summary: "list project memory, or /recall <query> to search" },
@@ -215,6 +217,7 @@ const REMOTE_LOCAL_UI_COMMANDS = new Set([
   "/q",
   "/stop",
   "/cancel",
+  "/room",
   "/sessions",
   "/resume",
   "/theme",
@@ -803,6 +806,8 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
       const target = slashArgTail(trimmed);
       return target.length > 0 ? { kind: "talk", target } : { kind: "talk" };
     }
+    case "/room":
+      return slashArgWords(trimmed).length === 0 ? { kind: "room" } : usageAction("/room", trimmed);
     case "/processes":
     case "/ps":
       return { kind: "processes" };
@@ -1085,6 +1090,8 @@ export interface TuiSubmitHandlers {
   readonly societyMode: (mode: "toggle" | "on" | "off" | "auto" | "elastic") => void;
   /** Address a solver (or list/clear) — routes society turns to a role; still 1-in/1-out. */
   readonly talk: (target?: string) => void;
+  /** Open the unified live agent-room view. */
+  readonly room: () => void;
   /** Open the running-process / task manager (Phase U). */
   readonly processes: () => void;
   /** Show what Omega remembers about the user (R14) — the governed-memory differentiator, made inspectable. */
@@ -1201,6 +1208,7 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "workflowMode": handlers.workflowMode(action.mode); return "workflowMode";
     case "societyMode": handlers.societyMode(action.mode); return "societyMode";
     case "talk": handlers.talk(action.target); return "talk";
+    case "room": handlers.room(); return "room";
     case "mode": handlers.mode(action.target); return "mode";
     case "browserMode": handlers.browserMode(action.target); return "browserMode";
     case "login": if (action.requested !== undefined) { handlers.login(action.requested); } else { handlers.login(); } return "login";
@@ -1451,7 +1459,7 @@ function tuiNativeCommandCategory(name: string): ChatCommandCategory {
   if (["/onboard", "/login", "/logout", "/credits"].includes(name)) {
     return "setup";
   }
-  if (["/workflow", "/society-mode", "/talk", "/society-config", "/processes", "/schedule", "/import", "/diff", "/undo", "/redo"].includes(name)) {
+  if (["/workflow", "/society-mode", "/talk", "/room", "/society-config", "/processes", "/schedule", "/import", "/diff", "/undo", "/redo"].includes(name)) {
     return "workflow";
   }
   if (["/memory", "/recall", "/remember", "/forget", "/dream", "/evolve", "/trajectdb", "/skills"].includes(name)) {
@@ -1493,6 +1501,8 @@ function tuiNativeUsage(name: string): string {
       return "/society-mode elastic|on|auto|off";
     case "/talk":
       return "/talk [role|all]";
+    case "/room":
+      return "/room";
     case "/memory":
       return "/memory | /memory search <query>";
     case "/recall":
