@@ -171,6 +171,7 @@ import {
   operatorSnapshot
 } from "./operator-state.js";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
+import { checkManagedModePolicy, loadManagedSettings, resolveManagedMode } from "./managed-settings.js";
 import type { ChatProjectInstructionStatus } from "./project-instructions.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
 import type { ChatHealthRuntime } from "./health-runtime.js";
@@ -2484,6 +2485,11 @@ function createPermissionModeSlashCommand<Ctx>(
   state: ChatOperatorState
 ): ChatSlashCommand<Ctx> {
   const validModes = CHAT_PERMISSION_MODES.join("|");
+  const syncEffectiveMode = () => {
+    const resolved = resolveManagedMode(loadManagedSettings(io.env ?? process.env).settings, state.permissionMode);
+    state.permissionMode = resolved.mode;
+    return resolved;
+  };
   return {
     name: "/mode",
     aliases: ["/permission-mode"],
@@ -2497,12 +2503,13 @@ function createPermissionModeSlashCommand<Ctx>(
       const receipt = (payload: Record<string, unknown>): string =>
         `${JSON.stringify({ mode: { protocol: CHAT_PERMISSION_MODE_PROTOCOL, ...payload } })}\n`;
       if (values.length === 0) {
-        // Show the current mode and how to change it.
+        // Show the effective mode, re-reading managed policy so this cannot drift from the gate.
+        const effective = syncEffectiveMode().mode;
         writeOut(io, json
-          ? receipt({ mode: state.permissionMode, description: describePermissionMode(state.permissionMode), valid: CHAT_PERMISSION_MODES, changed: false })
+          ? receipt({ mode: effective, description: describePermissionMode(effective), valid: CHAT_PERMISSION_MODES, changed: false })
           : [
               "",
-              `  mode: ${describePermissionMode(state.permissionMode)}`,
+              `  mode: ${describePermissionMode(effective)}`,
               `  Change it: /mode ${validModes}`,
               ""
             ].join("\n"));
@@ -2527,6 +2534,16 @@ function createPermissionModeSlashCommand<Ctx>(
               `  Try: /mode ${validModes}`,
               ""
             ].join("\n"));
+        return;
+      }
+      const managed = loadManagedSettings(io.env ?? process.env);
+      const modeCheck = checkManagedModePolicy(managed.settings, normalized);
+      if (!modeCheck.allowed) {
+        const effective = syncEffectiveMode().mode;
+        const reason = modeCheck.reason ?? "managed policy refused this permission mode.";
+        writeOut(io, json
+          ? receipt({ ok: false, reason: "managed-mode-policy", requested: normalized, mode: effective, message: reason, valid: CHAT_PERMISSION_MODES, changed: false })
+          : `\n  Mode not changed: ${reason}\n`);
         return;
       }
       state.permissionMode = normalized;

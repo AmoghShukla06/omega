@@ -26,6 +26,12 @@ import type { DiffSummary } from "./markdown-format.js";
 
 export type TuiRole = "user" | "assistant" | "system" | "tool";
 
+export interface TuiPermissionModeChange {
+  readonly mode: ChatPermissionMode;
+  readonly changed: boolean;
+  readonly reason?: string;
+}
+
 /** A settled tool outcome, persisted either as one card or as part of an exploration group. */
 export interface TuiToolCard {
   readonly name: string;
@@ -688,7 +694,7 @@ export interface ChatTuiController {
   /** The current named permission mode (Phase Y): default | auto-edit | plan | full-access. */
   permissionMode?(): ChatPermissionMode;
   /** Set the named permission mode (Phase Y) — drives the approval-gate policy + HUD tag. */
-  setPermissionMode?(mode: ChatPermissionMode): void;
+  setPermissionMode?(mode: ChatPermissionMode): TuiPermissionModeChange | void;
   /** Cycle the permission mode (Phase W, Shift+Tab) through default→auto-edit→plan; returns the new mode. */
   cyclePermissionMode?(): ChatPermissionMode;
   /** Current browser-autonomy posture. */

@@ -55,7 +55,7 @@ import { commandApprovalPrefix, commandMatchesApprovedPrefix, DEFAULT_CHAT_BROWS
 import type { ApprovalIntentReview, ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest } from "./types.js";
 import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js";
 import { safeTuiText } from "./tui/error-safety.js";
-import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js";
+import { evaluateManagedToolPolicy, loadManagedSettings, resolveManagedMode } from "./managed-settings.js";
 import { validateToolArguments } from "./tool-argument-validators.js";
 import { getTelemetryClient } from "../telemetry/index.js";
 import { recordToolApprovalAudit } from "./tool-approval-audit.js";
@@ -740,10 +740,7 @@ function makeChatApproveToolBase(
     if (managedToolDecision.decision === "deny") {
       return { approved: false, reason: `Blocked by managed settings: ${managedToolDecision.reason}` };
     }
-    const modeCheck = checkManagedModePolicy(managedSettings, requestedMode);
-    const mode: ChatPermissionMode = modeCheck.allowed
-      ? requestedMode
-      : (checkManagedModePolicy(managedSettings, "default").allowed ? "default" : "plan");
+    const mode = resolveManagedMode(managedSettings, requestedMode).mode;
     const activeProfile = io.getPermissionProfile?.();
     const profileToolDecision = activeProfile?.tools !== undefined
       ? evaluateManagedToolPolicy(activeProfile.tools, request.toolName, toolTargetLine)

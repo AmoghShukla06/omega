@@ -1247,3 +1247,14 @@ export function checkManagedModePolicy(
   }
   return { allowed: true };
 }
+
+/** Resolve a requested mode to the same fallback used by the approval gate when policy changes. */
+export function resolveManagedMode(
+  settings: ManagedSettings,
+  requestedMode: ChatPermissionMode,
+): { readonly mode: ChatPermissionMode; readonly allowed: boolean; readonly reason?: string } {
+  const check = checkManagedModePolicy(settings, requestedMode);
+  if (check.allowed) return { mode: requestedMode, allowed: true };
+  const fallback = checkManagedModePolicy(settings, "default").allowed ? "default" : "plan";
+  return { mode: fallback, allowed: false, ...(check.reason !== undefined ? { reason: check.reason } : {}) };
+}

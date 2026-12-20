@@ -4285,8 +4285,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           dispatch({ type: "system", text: offlineSlashRefusal("/mode") ?? "permission mode requires an active session." });
           return;
         }
-        controller.setPermissionMode?.(resolved.mode);
-        dispatch({ type: "system", text: `permission mode → ${describePermissionMode(resolved.mode)}` });
+        const change = controller.setPermissionMode?.(resolved.mode);
+        if (change !== undefined && "changed" in change && change.changed === false && change.reason !== undefined) {
+          dispatch({ type: "system", text: `permission mode unchanged: ${change.reason}` });
+        } else {
+          const effectiveMode = change !== undefined && "mode" in change ? change.mode : resolved.mode;
+          dispatch({ type: "system", text: `permission mode → ${describePermissionMode(effectiveMode)}` });
+        }
       },
       browserMode: (target) => {
         // OMEGA-QA-014 — every `/browser` now leaves an echo of what was typed, so scrollback shows

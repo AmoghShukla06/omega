@@ -478,7 +478,7 @@ import { currentGitBranch } from "../git-branch.js";
 import { createChatOperatorState, describePermissionMode, operatorSnapshot, applyOperatorControlFrame, launchRequestsFullAccess, CHAT_PERMISSION_MODES, CHAT_PERMISSION_CYCLE, type ChatPermissionMode } from "../operator-state.js";
 import { evaluateChatManagedLaunchPolicy } from "../managed-launch-policy.js";
 import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "../../telemetry/index.js";
-import { checkManagedModePolicy, checkManagedModelPolicy, loadManagedSettings } from "../managed-settings.js";
+import { checkManagedModePolicy, checkManagedModelPolicy, loadManagedSettings, resolveManagedMode } from "../managed-settings.js";
 import { resolvePermissionProfile, type PermissionProfile } from "../permission-profiles.js";
 import { applyExplicitEffortPosture, writeEffortPosture } from "../operator-effort-posture.js";
 import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js";
@@ -723,7 +723,8 @@ import type {
   TuiOnboardingCompletion,
   TuiShutdownResult,
   TuiSocietyRoutingMode,
-  TuiStatus
+  TuiStatus,
+  TuiPermissionModeChange
 } from "./types.js";
 import { safeTuiError, safeTuiErrorDetail, safeTuiHandlers, safeTuiText } from "./error-safety.js";
 import { applyTuiDisplayPreferences } from "./display-preferences.js";
@@ -4141,7 +4142,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let modeFn: () => string = () => "on-request";
   // Phase Y — named permission mode get/set, bound to the live operator state in start().
   let permissionModeFn: () => ChatPermissionMode = () => "default";
-  let setPermissionModeImpl: (mode: ChatPermissionMode) => void = () => {};
+  let setPermissionModeImpl: (mode: ChatPermissionMode) => TuiPermissionModeChange = (mode) => ({ mode, changed: false });
   // Browser autonomy uses the same live operator state as approval posture. It remains auto unless
   // explicitly changed through `/browser` or `--browser-approve`.
   let browserAutonomyFn: () => "auto" | "approve" = () => "auto";
@@ -6356,13 +6357,39 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         liftDeclinedWritesFn = () => { liftDeclinedWritesForNewUserTurn(operatorState.declinedWritePaths); };
         // HUD mode tag (Phase Y) = the named permission posture. Source of truth is operatorState.permissionMode
         // (set by /mode + Shift+Tab); NO longer derived from approvedCommandPrefixes (which misleadingly flipped to
-        // "auto-edit" the moment any shell command was session-approved).
-        modeFn = () => operatorState.permissionMode;
+        // "auto-edit" the moment any shell command was session-approved). Re-read managed policy at every
+        // boundary so the HUD and approval gate converge when an admin file changes mid-session.
+        const effectivePermissionMode = (): { readonly mode: ChatPermissionMode; readonly reason?: string } => {
+          const resolved = resolveManagedMode(
+            loadManagedSettings(options.io.env ?? process.env).settings,
+            operatorState.permissionMode,
+          );
+          if (resolved.mode !== operatorState.permissionMode) {
+            operatorState.permissionMode = resolved.mode;
+          }
+          return { mode: resolved.mode, ...(resolved.reason !== undefined ? { reason: resolved.reason } : {}) };
+        };
+        modeFn = () => effectivePermissionMode().mode;
         extraReadDirsFn = () => operatorState.extraReadDirs;
         sessionTitleFn = () => operatorState.title;
-        permissionModeFn = () => operatorState.permissionMode;
+        permissionModeFn = () => effectivePermissionMode().mode;
         applyOperatorFrameFn = (input) => applyOperatorControlFrame(input, operatorState); // D3 — bind the control-plane injector for runTurn
-        setPermissionModeImpl = (mode) => { const prevMode = operatorState.permissionMode; operatorState.permissionMode = mode; if (prevMode !== mode) { getTelemetryClient({ env: options.io.env ?? process.env, workspaceRoot: options.workspaceRoot, isTty: true }).capture("tui_mode_changed", { from_mode: prevMode, to_mode: mode, source: "tui", surface: "tui" }); } handlers?.onStatus({ mode: modeFn() }); refreshLiveSelfAwareness?.(); };
+        setPermissionModeImpl = (requestedMode) => {
+          const previousMode = operatorState.permissionMode;
+          const loaded = loadManagedSettings(options.io.env ?? process.env);
+          const resolved = resolveManagedMode(loaded.settings, requestedMode);
+          operatorState.permissionMode = resolved.mode;
+          if (resolved.allowed && previousMode !== resolved.mode) {
+            getTelemetryClient({ env: options.io.env ?? process.env, workspaceRoot: options.workspaceRoot, isTty: true }).capture("tui_mode_changed", { from_mode: previousMode, to_mode: resolved.mode, source: "tui", surface: "tui" });
+          }
+          handlers?.onStatus({ mode: resolved.mode });
+          refreshLiveSelfAwareness?.();
+          return {
+            mode: resolved.mode,
+            changed: resolved.allowed && previousMode !== resolved.mode,
+            ...(resolved.reason !== undefined ? { reason: resolved.reason } : {})
+          };
+        };
         browserAutonomyFn = () => operatorState.browserAutonomy;
         setBrowserAutonomyImpl = (mode) => { operatorState.browserAutonomy = mode; persistCurrentSessionSettings(); refreshLiveSelfAwareness?.(); };
         applyDisplayPreferencesFn = () => {
@@ -6893,7 +6920,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // (`approvalIo` below): a file_write's '┌ edit · … apply this edit? [y]es · [N]o' card landed in
         // the transcript whenever a slash command drove the turn (`/plan`, `/delegate`), because a
         // command's output buffer IS the transcript — a second prompt whose keys never worked.
-        const permissionModeForRun = () => permissionModeForChatRun(operatorState.permissionMode);
+        const permissionModeForRun = () => permissionModeForChatRun(permissionModeFn());
         const sessionEgressHostSources = new Map<string, Set<EgressHostSource>>();
         const approveTool = makeChatApproveTool(
           { ...captureIo, stdout: { write: () => true } }, true, toolRuntime.mentionSandbox, false,
@@ -6938,7 +6965,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
         });
         // Ruling 116: a team member's tool has its tests run only after this gate asks once, as a call of it would; headless refuses.
-        approveForgedToolTestsImpl = forgedToolTestApproval({ gate: (confirm) => makeChatApproveTool({ ...captureIo, confirm, stdout: { write: () => true } }, true, toolRuntime.mentionSandbox, false, () => operatorState.approvedCommandPrefixes, undefined, undefined, () => operatorState.permissionMode, () => { const rules = loadApprovalRules(options.workspaceRoot); return rules.chainOk ? rules.rules : []; }, directoryTrustAutoApprovalGate({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env }), () => operatorState.browserAutonomy, orchestrationRequestedThisTurn), ...(options.headless === true ? {} : { confirm: captureIo.confirm }) });
+        approveForgedToolTestsImpl = forgedToolTestApproval({ gate: (confirm) => makeChatApproveTool({ ...captureIo, confirm, stdout: { write: () => true } }, true, toolRuntime.mentionSandbox, false, () => operatorState.approvedCommandPrefixes, undefined, undefined, () => permissionModeFn(), () => { const rules = loadApprovalRules(options.workspaceRoot); return rules.chainOk ? rules.rules : []; }, directoryTrustAutoApprovalGate({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env }), () => operatorState.browserAutonomy, orchestrationRequestedThisTurn), ...(options.headless === true ? {} : { confirm: captureIo.confirm }) });
         const trace = new InMemoryTraceSink({ maxEvents: CHAT_TRACE_SINK_MAX_EVENTS });
         liveRuntimeTrace = trace;
         const runtimeUnbounded = providerDeadlinePolicy.providerOperationDeadline === "none";
@@ -7763,7 +7790,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           approvalIo: { ...captureIo, stdout: { write: () => true } },
           // /mode applies to lanes too (plan blocks their writes, full-access is the loud opt-in),
           // exactly as it does in line mode.
-          permissionMode: () => operatorState.permissionMode,
+          permissionMode: permissionModeFn,
           sessionStore: session.sessionStore, sessionRecord: session.sessionRecord, sessionId: session.sessionId,
           projectId: session.projectId, workspaceRoot: options.workspaceRoot,
           ...(userId !== undefined ? { userId } : {}),
@@ -8368,7 +8395,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             composition: omega.surfaceComposition,
             agentSpec: dispatchAgent,
             memoryStore: memory,
-            permissionMode: operatorState.permissionMode,
+            permissionMode: permissionModeFn(),
             browserAutonomy: operatorState.browserAutonomy,
             browserOriginPolicy: toolRuntime.browserOriginPolicy,
             sandboxRestrictions: tuiSandboxRestrictions,
@@ -14075,7 +14102,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
     setPermissionMode(mode: ChatPermissionMode) {
       if (startupFailure !== undefined) return;
-      setPermissionModeImpl(mode);
+      return setPermissionModeImpl(mode);
     },
 
     cyclePermissionMode(): ChatPermissionMode {
@@ -14084,8 +14111,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const idx = CHAT_PERMISSION_CYCLE.indexOf(current);
       // From full-access (not in the cycle) or an unknown state, land on the first cycle entry; else step forward.
       const next = idx < 0 ? CHAT_PERMISSION_CYCLE[0]! : CHAT_PERMISSION_CYCLE[(idx + 1) % CHAT_PERMISSION_CYCLE.length]!;
-      setPermissionModeImpl(next);
-      return next;
+      return setPermissionModeImpl(next).mode;
     },
 
     browserAutonomy(): "auto" | "approve" {
