@@ -33,6 +33,8 @@ describe("resolveTuiSlash", () => {
     expect(resolveTuiSlash(":q").kind).toBe("exit");
     expect(resolveTuiSlash("/stop").kind).toBe("interrupt");
     expect(resolveTuiSlash("/cancel").kind).toBe("interrupt");
+    expect(resolveTuiSlash("/manage")).toEqual({ kind: "manage" });
+    expect(resolveTuiSlash("/manage schedules").kind).toBe("usage");
   });
 
   it("passes a plain task through verbatim", () => {

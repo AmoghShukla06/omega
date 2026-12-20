@@ -70,6 +70,7 @@ import { TrustPrompt, trustCardFooterKeysForWidth, trustCardOpensOn, trustComman
 import { CommandPalette } from "./components/CommandPalette.js";
 import { WorkingIndicator } from "./components/WorkingIndicator.js";
 import { SessionPicker } from "./components/SessionPicker.js";
+import { ResourceManager, type ResourceManagerItem, type ResourceManagerTab, type ResourceManagerTabId } from "./components/ResourceManager.js";
 import { SocietyTreePanel } from "./components/SocietyTreePanel.js";
 import { SocietyActivityPanel } from "./components/SocietyActivityPanel.js";
 import { SocietySummaryLine } from "./components/SocietySummaryLine.js";
@@ -1159,6 +1160,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Session resume picker (SE1).
   const [sessionPickerOpen, setSessionPickerOpen] = useState(false);
   const [sessions, setSessions] = useState<readonly ChatSessionSummary[]>([]);
+  // OME-3060 — one browse surface for the resources that used to each require a different command.
+  const [resourceManagerOpen, setResourceManagerOpen] = useState(false);
+  const [resourceManagerTabs, setResourceManagerTabs] = useState<readonly ResourceManagerTab[]>([]);
   // Bumped to remount the transcript's <Static> (clear / resume reload, SE1b).
   const [transcriptKey, setTranscriptKey] = useState(0);
   // Clear the terminal screen + scrollback (so /clear and resume actually redraw fresh, not just below).
@@ -1450,6 +1454,152 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       clearTimeout(note);
       sessionListLoadingRef.current = false;
     });
+  };
+
+  const updateResourceManagerTab = (id: ResourceManagerTabId, patch: Partial<ResourceManagerTab>): void => {
+    setResourceManagerTabs((current) => current.map((tab) => tab.id === id ? { ...tab, ...patch } : tab));
+  };
+
+  const resourceManagerItemsFromMemory = (text: string): readonly ResourceManagerItem[] => {
+    const lines = text.split(/\r?\n/u).map((line) => line.trim()).filter((line) => line.length > 0);
+    return lines.map((line, index) => {
+      const clean = safeTuiText(line.replace(/^[•*-]\s*/u, ""));
+      return { id: `memory-${index}`, label: clean.length > 80 ? `${clean.slice(0, 77)}…` : clean, detail: clean };
+    });
+  };
+
+  const openResourceManager = (): void => {
+    const schedules = (controller.listScheduledTasks?.() ?? [])
+      .filter((task) => task.status === "pending" || task.status === "recurring" || task.status === "monitoring" || task.status === "waiting")
+      .map((task) => ({ id: task.id, label: task.id, detail: describeScheduledTask(task), status: task.status }));
+    const forged = controller.listForgedSkills?.() ?? [];
+    const learned = controller.listLearnedSkills?.() ?? [];
+    const skills: ResourceManagerItem[] = [
+      ...forged.map((skill) => ({ id: `forged:${skill.name}`, label: skill.name, detail: skill.description, status: "stored" })),
+      ...learned.map((skill, index) => ({ id: `learned:${index}`, label: skill, status: "learned" })),
+    ];
+    setResourceManagerTabs([
+      {
+        id: "agents",
+        label: "agents",
+        items: SOCIETY_ROLES.map((role) => ({ id: role, label: role, detail: "standing Society role" })),
+        canCreate: true,
+        canEdit: true,
+        emptyLabel: "no agents are available in this session",
+      },
+      {
+        id: "skills",
+        label: "skills",
+        items: skills,
+        canCreate: true,
+        canEdit: true,
+        emptyLabel: "no stored or learned skills yet — use /skills to inspect the full receipt",
+      },
+      {
+        id: "memory",
+        label: "memory",
+        items: [],
+        canCreate: true,
+        canEdit: true,
+        loading: controller.inspectProjectMemory !== undefined || controller.recallUserFacts !== undefined,
+        emptyLabel: "no project memory yet — use /remember <fact> to add one",
+      },
+      {
+        id: "schedules",
+        label: "schedules",
+        items: schedules,
+        canCreate: true,
+        canEdit: true,
+        canDelete: controller.cancelScheduledTask !== undefined,
+        emptyLabel: "no active schedules — use /schedule to create one",
+      },
+      {
+        id: "sessions",
+        label: "sessions",
+        items: [],
+        canCreate: true,
+        canEdit: true,
+        canDelete: true,
+        loading: controller.listSessions !== undefined,
+        emptyLabel: "no saved sessions yet — they appear as you chat",
+      },
+    ]);
+    setResourceManagerOpen(true);
+
+    if (controller.listSessions !== undefined) {
+      void withDeadline(controller.listSessions(), SESSION_LIST_TIMEOUT_MS).then((list) => {
+        const next = list ?? [];
+        setSessions(next);
+        updateResourceManagerTab("sessions", {
+          loading: false,
+          items: next.map((session) => ({
+            id: session.id,
+            label: session.title ?? session.firstMessage ?? session.id,
+            detail: `${session.turns} turn${session.turns === 1 ? "" : "s"}`,
+            ...(session.current ? { status: "current" } : {}),
+          })),
+        });
+      }).catch(() => updateResourceManagerTab("sessions", { loading: false, emptyLabel: "couldn't load sessions — try /sessions" }));
+    }
+
+    const inspect = controller.inspectProjectMemory?.();
+    if (inspect !== undefined) {
+      void inspect.then((text) => updateResourceManagerTab("memory", { loading: false, items: resourceManagerItemsFromMemory(text) }))
+        .catch(() => updateResourceManagerTab("memory", { loading: false, emptyLabel: "couldn't read memory — try /memory" }));
+    } else if (controller.recallUserFacts !== undefined) {
+      void controller.recallUserFacts().then((facts) => updateResourceManagerTab("memory", {
+        loading: false,
+        items: facts.map((fact, index) => ({ id: `fact-${index}`, label: fact, status: "saved fact" })),
+      })).catch(() => updateResourceManagerTab("memory", { loading: false, emptyLabel: "couldn't read memory — try /memory" }));
+    } else {
+      updateResourceManagerTab("memory", { loading: false });
+    }
+  };
+
+  const handleResourceManagerAction = (tab: ResourceManagerTabId, item: ResourceManagerItem, action: "open" | "create" | "edit" | "delete"): void => {
+    setResourceManagerOpen(false);
+    const commandFor = (command: string): void => {
+      setInput(command);
+      dispatch({ type: "system", text: `manager → ${command}  · press enter to run` });
+    };
+    if (action === "delete") {
+      if (tab === "schedules" && controller.cancelScheduledTask !== undefined) {
+        const cancelled = controller.cancelScheduledTask(item.id);
+        dispatch({ type: "system", text: cancelled ? `cancelled ${item.id}.` : `no scheduled task "${item.id}".` });
+      } else if (tab === "sessions") {
+        commandFor("/delete confirm");
+      } else {
+        dispatch({ type: "system", text: `${tab} items are managed by their existing command surface; nothing was deleted.` });
+      }
+      return;
+    }
+    if (action === "create") {
+      const createCommands: Record<ResourceManagerTabId, string> = {
+        agents: "/talk ",
+        skills: "/skills",
+        memory: "/remember ",
+        schedules: "/schedule in ",
+        sessions: "/new",
+      };
+      commandFor(createCommands[tab]);
+      return;
+    }
+    if (action === "edit") {
+      const editCommands: Record<ResourceManagerTabId, string> = {
+        agents: "/talk ",
+        skills: "/skills",
+        memory: "/remember ",
+        schedules: "/schedule in ",
+        sessions: "/title ",
+      };
+      commandFor(editCommands[tab]);
+      return;
+    }
+    if (tab === "sessions") {
+      resumeSessionInTui(item.id);
+      return;
+    }
+    dispatch({ type: "system", text: `${tab} · ${item.label}${item.detail !== undefined ? ` — ${item.detail}` : ""}` });
   };
 
   // Load native/backend commands plus trusted project commands. Project metadata is re-read so edits and
@@ -2122,7 +2272,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
 
-  const overlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || apiKeyOverlayOpen || mcpSecretEnvVar !== undefined || activeApproval !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
+  const overlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || resourceManagerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || apiKeyOverlayOpen || mcpSecretEnvVar !== undefined || activeApproval !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
   // The escape hatch under every handler (terminal-input-guard.ts): escape sequences that crash Ink's
   // key parser are dropped (a colored paste used to kill the process), a key handler that throws
   // costs one key instead of the session, and a second Ctrl-C inside the window exits from ANY
@@ -3459,6 +3609,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "system", text: `output mode: ${next ? "verbose (full tool output + thinking)" : "compact (truncated)"}${savedSuffix(saveOk)}` });
       },
       sessions: () => openSessionPicker(),
+      manage: () => {
+        dispatch({ type: "localEcho", text: line });
+        openResourceManager();
+      },
       resumeSession: (target, json) => {
         dispatch({ type: "localEcho", text: line });
         resumeTypedSession(target, json, `/resume ${target}${json ? " --json" : ""}`);
@@ -5267,6 +5421,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             dispatch({ type: "showModelPicker", show: false });
             dispatch({ type: "system", text: modelKeptLine(state.status, state.status.model) });
           }}
+        />
+      ) : resourceManagerOpen ? (
+        <ResourceManager
+          theme={theme}
+          tabs={resourceManagerTabs}
+          columns={cols}
+          rows={rows}
+          onAction={handleResourceManagerAction}
+          onClose={() => setResourceManagerOpen(false)}
         />
       ) : sessionPickerOpen ? (
         <SessionPicker
