@@ -1,4 +1,5 @@
 import type { ClthFusionTelemetry, JsonObject, MemoryRecord, RunOutput } from "@omega/core";
+import type { ChatCompletionFileCheck } from "./completion-contract-surface.js";
 import { outputTruncationNotice } from "../output-truncation.js";
 import { renderAssistant, renderCostCard, renderWeaveCard } from "../chat-render.js";
 import { formatSocietyBudgetStops } from "./turn-cost.js";
@@ -129,6 +130,7 @@ export interface RenderSuccessfulTurnOutputInput {
   readonly events: readonly JsonObject[];
   readonly run: RunOutput;
   readonly content: string;
+  readonly completionFileCheck?: ChatCompletionFileCheck;
   readonly toolCalls: readonly ChatToolCallRecord[];
   readonly learned?: ChatLearnedRecord;
   /**
@@ -309,6 +311,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       input: input.line,
       events: input.events,
       content: input.content,
+      ...(input.completionFileCheck !== undefined ? { completionFileCheck: input.completionFileCheck } : {}),
       ...(input.run.outputTruncation !== undefined ? { outputTruncation: input.run.outputTruncation } : {}),
       ...(input.run.verifyGate !== undefined ? { verifyGate: input.run.verifyGate } : {}),
       runId: input.run.id,
@@ -330,6 +333,9 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
   }
 
   renderAssistantReply(input);
+  if (input.completionFileCheck?.notice !== undefined) {
+    for (const line of input.completionFileCheck.notice.split("\n")) writeOut(input.io, `  ${line}\n`);
+  }
   const truncationNotice = outputTruncationNotice(input.run);
   if (truncationNotice) writeOut(input.io, `\n${truncationNotice}\n`);
   if (input.refused !== undefined && input.refused.length > 0) writeOut(input.io, reducedRunRefusalLine(input.refused));

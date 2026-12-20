@@ -398,6 +398,7 @@ import { dispatchBackendSlashCommand, offlineSlashRefusal } from "./backend-brid
 import { terminalClipboardCopyText } from "../clipboard-delivery.js";
 import { formatTuiStartupException } from "./turn-error-copy.js";
 import { chatSkepticJudgedRun, foregroundTurnReview, formatVerificationCaveat, reconcileTurnVerdict } from "../interactive-verification.js";
+import { chatCompletionFileCheck } from "../completion-contract-surface.js";
 import { readWorkspaceBaseRevision, readWorkspaceDiff, workspaceDiffReviewable } from "./workspace-diff.js";
 import {
   exactAnswerWithheldError, formatTuiTurnFailure,
@@ -8315,6 +8316,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // until the verdict. Mutating evidence and output-stage checks keep the runtime hold.
             // Headless consumers keep held-stream delivery through the accepted assistant message.
             streamReadOnlyVerificationTurns: options.headless !== true,
+            // Core checks every final answer's claimed files, including in --lean. The TUI owns
+            // the user-facing absolute-path receipt after the run settles.
+            completionContract: { checkClaimedFiles: true, maxContinuations: 0 },
             ...(suppressAutomaticConversationWrites
               ? {
                   suppressEmbodimentEpisodeWrites: true,
@@ -11888,6 +11892,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // unresolved pre-tool stream in the reducer, and the following `onStreamEnd` therefore
             // cannot accidentally promote narration or a draft response into the final answer.
             h.onMessage({ id: `a-final-${turn}-${createIdentifierSuffix()}`, role: "assistant", text: withOutputTruncationNotice(finalText, out || undefined) });
+            if (out !== undefined) {
+              const completionFileReceipt = chatCompletionFileCheck(
+                out,
+                options.workspaceRoot,
+                extractChangedFilesFromToolResults(out.toolResults, options.workspaceRoot),
+              );
+              if (completionFileReceipt?.notice !== undefined) {
+                for (const line of completionFileReceipt.notice.split("\n")) {
+                  h.onMessage({ id: `completion-file-check-${turn}-${createIdentifierSuffix()}`, role: "system", text: line });
+                }
+              }
+            }
             showEvidence(finalText, [...(out?.toolResults ?? []), ...memberToolResults]);
             // M10K-012 — once the final answer lands in scrollback, switch away from "thinking" so
             // post-turn verify/trajectdb/memory hooks do not flash `⠋ thinking 0s · esc to interrupt`.
