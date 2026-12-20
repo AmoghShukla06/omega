@@ -94,6 +94,18 @@ describe("work queue checkpoint and shard persistence", () => {
     expect(restarted.listEvents().map((event) => event.type)).toEqual(["checkpoint", "enqueued"]);
   });
 
+  it("gives a takeover a fresh grace window for a lease past its old deadline", () => {
+    const root = mkdtempSync(join(tmpdir(), "omega-work-queue-takeover-"));
+    const filePath = join(root, "events.jsonl");
+    const first = createWorkQueue({ filePath, now: () => 0, leaseVisibilityMs: 10, shardEpoch: "epoch-a" });
+    first.enqueue({ idempotencyKey: "held", kind: "job", payload: {} }, { now: 0 });
+    const lease = first.lease("worker", { now: 1 })!;
+
+    const takeover = createWorkQueue({ filePath, now: () => 20, leaseVisibilityMs: 10, shardEpoch: "epoch-b" });
+    expect(takeover.get(lease.item.id)?.leaseExpiresAt).toBe(30);
+    expect(takeover.complete(lease.leaseId, { now: 21 }).state).toBe("done");
+  });
+
   it("uses one transactional batch for simultaneous expiry and preserves stale versus unknown leases", () => {
     const store = new BatchRecordingStore();
     const queue = createWorkQueue({

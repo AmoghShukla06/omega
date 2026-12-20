@@ -314,6 +314,18 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
     }
   }
 
+  /** A takeover gets a fresh in-memory grace window for leases that were already past their old deadline. */
+  function giveTakeoverGrace(): void {
+    const takeoverAt = clock();
+    if (typeof takeoverAt !== "number" || !Number.isFinite(takeoverAt)) return;
+    for (const id of [...itemsByState.leased]) {
+      const item = items.get(id);
+      if (item === undefined || item.leaseExpiresAt === undefined || takeoverAt <= item.leaseExpiresAt) continue;
+      applyItem({ ...item, leaseExpiresAt: takeoverAt + leaseVisibilityMs });
+    }
+  }
+  giveTakeoverGrace();
+
   /**
    * The fairness ledger the scheduler sees at `at`: the lifetime ledger, or, with `fairnessWindowMs`,
    * each tenant's lease count within `(at - fairnessWindowMs, at]`. `lastServedAt` is kept as is.
