@@ -945,13 +945,15 @@ export function evaluateManagedToolPolicy(
     commandLine !== undefined && commandLine.trim().length > 0
       ? [toolName, `${toolName}:${commandLine.trim()}`, commandLine.trim()]
       : [toolName];
+  const segments = commandLine === undefined ? [] : omegaShellCommandSegments(commandLine);
+  const pathArgument = commandLine !== undefined && /(?:^|[_:-])(file|path|read|write|delete|edit)/i.test(toolName)
+    ? [`path:${commandLine.trim()}`]
+    : [];
+  const riskCandidates = commandLine === undefined ? [] : [`risk:${classifyOmegaCommandRisk(commandLine).level}`];
+  const scopedCandidates = [...targets, ...commandOperationCandidates(toolName, commandLine), ...commandPathCandidates(commandLine), ...pathArgument, ...riskCandidates];
   const matchesAny = (patterns: readonly string[] | undefined): string | undefined => {
     if (patterns === undefined || patterns.length === 0) return undefined;
-    const pathArgument = commandLine !== undefined && /(?:^|[_:-])(file|path|read|write|delete|edit)/i.test(toolName)
-      ? [`path:${commandLine.trim()}`]
-      : [];
-    const riskCandidates = commandLine === undefined ? [] : [`risk:${classifyOmegaCommandRisk(commandLine).level}`];
-    const candidates = [...targets, ...commandOperationCandidates(toolName, commandLine), ...commandPathCandidates(commandLine), ...pathArgument, ...riskCandidates];
+    const candidates = [...scopedCandidates, ...segments];
     for (const pattern of patterns) {
       if (candidates.some((target) => matchesCommandPolicyPattern(pattern, target))) {
         return pattern;
@@ -959,7 +961,13 @@ export function evaluateManagedToolPolicy(
     }
     return undefined;
   };
-  const segments = commandLine === undefined ? [] : omegaShellCommandSegments(commandLine);
+  const matchesAllow = (patterns: readonly string[] | undefined): string | undefined => {
+    if (patterns === undefined || patterns.length === 0) return undefined;
+    if (segments.length === 0) return matchesAny(patterns);
+    const segmentRules = segments.map((segment) => patterns.find((pattern) => matchesCommandPolicyPattern(pattern, segment)));
+    if (segmentRules.every((rule): rule is string => rule !== undefined)) return segmentRules[0];
+    return patterns.find((pattern) => scopedCandidates.some((target) => matchesCommandPolicyPattern(pattern, target)));
+  };
   const denied = matchesAny(policy.deny);
   if (denied !== undefined) {
     return {
@@ -974,10 +982,7 @@ export function evaluateManagedToolPolicy(
       reason: `Tool "${toolName}" requires approval by managed policy rule "${asked}".`,
     };
   }
-  const allowed = matchesAny(policy.allow) ?? policy.allow?.find((pattern) => {
-    if (segments.length === 0) return false;
-    return segments.every((segment) => matchesCommandPolicyPattern(pattern, segment));
-  });
+  const allowed = matchesAllow(policy.allow);
   if (allowed !== undefined) {
     return {
       decision: "allow",
