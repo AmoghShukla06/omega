@@ -394,7 +394,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6716,
+      "valueCount": 6717,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -5187,6 +5187,7 @@
         "listAgentProcessChildren",
         "listAgentProcessDescendants",
         "listAgentProcessRoots",
+        "listAlwaysKindRecords",
         "listBuiltInPersonalTools",
         "listBuiltInPromotionRules",
         "listLearnedStandingRules",
@@ -7245,9 +7246,9 @@
     {
       "importPath": "@omega/core/contexts",
       "source": "packages/core/src/contexts.ts",
-      "summary": "No module comment. Values include `ASSEMBLY_ONLY_KEYS`, `FileContextRepairPolicyStore`, `FileContextVersionRegistry`, `FileContextVersionRepairPolicyApplicationStore`, `InMemoryContextRepairPolicyStore` and 72 more.",
+      "summary": "No module comment. Values include `ASSEMBLY_ONLY_KEYS`, `FileContextRepairPolicyStore`, `FileContextVersionRegistry`, `FileContextVersionRepairPolicyApplicationStore`, `InMemoryContextRepairPolicyStore` and 73 more.",
       "summaryKind": "value names",
-      "valueCount": 77,
+      "valueCount": 78,
       "values": [
         "ASSEMBLY_ONLY_KEYS",
         "FileContextRepairPolicyStore",
@@ -7305,6 +7306,7 @@
         "formatContextVersionRepairOptimizationPlan",
         "formatContextVersionRepairPolicyApplication",
         "formatContextVersionRepairRehearsal",
+        "listAlwaysKindRecords",
         "listLearnedStandingRules",
         "maybeRunMemoryConsolidation",
         "memoryImperativeTurn",
