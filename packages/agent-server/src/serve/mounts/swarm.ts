@@ -121,9 +121,7 @@ interface SwarmMeta {
   readonly labels: Readonly<Record<string, string>>;
 }
 
-interface EncodedPayload extends JsonObject {
-  readonly [SWARM_META]: SwarmMeta;
-}
+type EncodedPayload = JsonObject & { readonly [SWARM_META]: JsonObject };
 
 function own<T extends object, K extends keyof T>(value: T, key: K): T[K] | undefined {
   const descriptor = Object.getOwnPropertyDescriptor(value, key);
@@ -177,7 +175,7 @@ function idempotencyKey(input: SwarmDispatchInput): string {
 
 function encodePayload(input: SwarmDispatchInput, labels: Readonly<Record<string, string>>): EncodedPayload {
   if (Object.hasOwn(input.payload, SWARM_META)) throw new SwarmHubError("invalid_request", 400, "payload uses a reserved swarm field.");
-  return { ...input.payload, [SWARM_META]: { swarmId: input.swarmId, nodeId: input.nodeId, subtaskId: input.subtaskId, labels } };
+  return { ...input.payload, [SWARM_META]: { swarmId: input.swarmId, nodeId: input.nodeId, subtaskId: input.subtaskId, labels } as unknown as JsonObject };
 }
 
 function decodeItem(item: WorkQueueItem): { readonly meta: SwarmMeta; readonly payload: JsonObject } {
@@ -507,7 +505,7 @@ async function handleSwarm(context: ServeMountContext, hub: SwarmHub, operatorTo
     if (context.pathname === "/swarm/v1/swarms" && context.method === "POST") {
       if (context.principal?.kind !== "token" && bearer(context.req) !== operatorToken) throw new SwarmHubError("unauthorized", 401, "A hub operator credential is required.");
       const body = await readJson(context.req);
-      const created = hub.createSwarm(body.swarmId, typeof body.token === "string" ? body.token : undefined);
+      const created = hub.createSwarm(body.swarmId as string, typeof body.token === "string" ? body.token : undefined);
       jsonResponse(context, 201, created);
       return;
     }
