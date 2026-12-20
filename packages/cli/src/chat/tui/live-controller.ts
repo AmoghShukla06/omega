@@ -5804,15 +5804,20 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let queuePersistenceRecordId: string | undefined;
   let queuePersistenceStore: DurableRunStore | undefined;
   let queuePersistenceWrite: Promise<void> = Promise.resolve();
+  let queuePersisted = false;
   const persistTurnQueue = (): void => {
     if (queuePersistenceStore === undefined || queuePersistenceRecordId === undefined) return;
-    queuePersistenceWrite = persistTuiTurnQueue(queuePersistenceStore, queuePersistenceRecordId, turnQueue.persistedState());
+    const state = turnQueue.persistedState();
+    if (!queuePersisted && state.items.length === 0) return;
+    queuePersisted = true;
+    queuePersistenceWrite = persistTuiTurnQueue(queuePersistenceStore, queuePersistenceRecordId, state);
   };
   const restorePersistedTurnQueue = (value: unknown): number => {
     const live = queuePersistenceStore === undefined ? undefined : liveChatSessionRef(queuePersistenceStore);
     if (live !== undefined) queuePersistenceRecordId = live.recordId;
     const restored = turnQueue.restore(value);
-    if (value !== undefined) persistTurnQueue();
+    if (value !== undefined) queuePersisted = true;
+    persistTurnQueue();
     return restored;
   };
   turnQueue.onChanged(() => persistTurnQueue());

@@ -637,5 +637,5 @@ export function pagerPositionLine(top: number, viewport: number, totalLines: num
 }
 
 export function pagerFooterHint(): string {
-  return "j/k · g/G · / search · n/N · e edit · r raw · /copy <n> · q";
+  return "j/k · g/G · / search · n/N · e edit · r raw · /copy <n> · q close";
 }

@@ -2195,8 +2195,8 @@ async function runChatCommand(
       line = parsedJsonl.text;
       jsonlTypedMessage = true;
     }
-    const sanitizedLine = sanitizeUserMessageText(line);
-    if (sanitizedLine.changed) {
+    const sanitizedLine = operatorInput ? sanitizeUserMessageText(line) : undefined;
+    if (sanitizedLine?.changed === true) {
       line = sanitizedLine.text;
       const notice = formatUserMessageSanitizationNotice(sanitizedLine);
       if (notice !== undefined) {

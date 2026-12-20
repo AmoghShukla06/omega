@@ -81,7 +81,7 @@ const SGR_MOUSE_EVENT = /^\u001b\[<\d+;\d+;\d+[Mm]$/;
  */
 const WIN32_INPUT_RECORD = /^(?:\u001b)?\[([0-9]*(?:;[0-9]*){0,5})_$/;
 const WIN32_INPUT_MODE = /^\u001b\[\?9001[hl]$/;
-const WIN32_INPUT_PARTIAL = /^(?:\u001b)?\[[0-9;]*$/;
+const WIN32_INPUT_PARTIAL = /^(?:\u001b)?\[[0-9;]+$/;
 const WIN32_INPUT_PREFIX = /^(?:\u001b)?\[[0-9;]+/;
 const WIN32_SHIFT = 0x10;
 const WIN32_LEFT_ALT = 0x02;
