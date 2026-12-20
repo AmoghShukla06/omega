@@ -987,12 +987,11 @@ export function terminalCommandEscalation(
   command: string,
   options: TerminalCommandEscalationOptions = {}
 ): TerminalCommandEscalation | undefined {
-  // SAFETY NET (the heuristic-classifier follow-up, UX §6 "unknown destructive → gate"): the core
-  // classifier is pattern-based and provably misses some clearly-destructive shapes — e.g.
-  // `find . -delete`, `find … -exec rm`, `dd of=…`, `shred`, `truncate -s 0`, `git clean -fd` all
-  // classify as low/moderate and would otherwise auto-run. When a command the classifier rated
-  // low/moderate matches a conservative destructive-shape pattern, we ESCALATE it to the gate rather
-  // than auto-approving. Benign commands (cat/ls/echo/npm test) match no pattern and still auto-run.
+  // SAFETY NET (the heuristic-classifier follow-up, UX §6 "unknown destructive → gate"): core has
+  // explicit rules for known destructive shapes, and this conservative backstop stays in place for
+  // alternate approval surfaces and future rule regressions. A low/moderate command matching one of
+  // these shapes still reaches the gate rather than auto-approving. Benign commands (cat/ls/echo/npm
+  // test) match no pattern and still auto-run.
   const scannable = stripQuotedDataHeredocBodies(command);
   if (looksUnclassifiedDestructive(scannable)) return "unknown_destructive_shape";
   if (looksUntrustedArtifactExecution(scannable, options.cwd)) return "untrusted_artifact_execution";
