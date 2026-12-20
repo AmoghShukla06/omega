@@ -48,7 +48,7 @@ describe("settings bundle", () => {
     expect(text).not.toContain("secret-value");
     expect(text).not.toContain("/old/laptop/studio.token");
     expect(text).toContain("example-plugin");
-    expect((bundle.scopes as Record<string, Record<string, unknown>>).default.config).toEqual({
+    expect((bundle.scopes as Record<string, Record<string, unknown>>)["default"]!.config).toEqual({
       chat: { backend: "openai", mcpServers: [{ name: "linear", url: "https://mcp.example" }] },
     });
   });
