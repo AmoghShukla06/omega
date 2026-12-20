@@ -303,6 +303,7 @@ export type {
   ChatLearnedView,
   ChatMemoryRecordView,
   ChatResumeRecord,
+  ChatResultRecord,
   ChatSentinelRecord,
   ChatToolCallRecord,
   ChatToolResultRecord,
@@ -1073,7 +1074,7 @@ async function runChatCommand(
     signalShutdown = Promise.race([Promise.allSettled([finalWrite, toolRuntime.dispose(), closeScriptApprovals()]), shutdownDeadline()])
       .then(() => process.exit(code));
     try {
-      eventStream?.finish("interrupted", undefined, undefined, writeFinal);
+      eventStream?.finish("interrupted", undefined, undefined, writeFinal, code);
     } catch {
       // A failed final write keeps the signal's exit code; the shutdown above proceeds.
     } finally {
@@ -2794,10 +2795,16 @@ async function runChatCommand(
           input: line,
           events,
           content: streamed,
+          protocol: "omega-headless-result/v1",
+          scope: "turn",
+          status: "interrupted",
+          exitCode: 130,
           runId: output?.id ?? "",
           traceId: output?.traceId ?? "",
           toolCalls,
           toolResults: output ? output.toolResults.map(toToolResultRecord) : [],
+          changedFiles: output ? extractChangedFilesFromToolResults(output.toolResults, workspaceRoot) : [],
+          ...(output?.usage !== undefined ? { usage: output.usage } : {}),
           interrupted: true, ...takeReducedRunRefusals(reducedRunStop) // a refusal before the interrupt is in this turn's record
         };
         const recordLine = `${JSON.stringify(record)}\n`;
@@ -3156,6 +3163,7 @@ async function runChatCommand(
       ...(settledTurn.usage !== undefined ? { turnUsage: settledTurn.usage } : {}),
       ...(settledTurn.societyStops !== undefined ? { societyStops: settledTurn.societyStops } : {}),
       sessionCost, ...takeReducedRunRefusals(reducedRunStop), traceEvents: turnTraceEvents,
+      changedFiles: turnFilesChanged,
       ...(clthFusionTelemetry !== undefined ? { fusion: clthFusionTelemetry } : {}),
       ...(!echoBackendOnly && trajectDbBridge.getStatus().droppedRemoteRecords > trajectDroppedBefore
         ? { trajectDbWarning: `TrajectDB turn span dropped (${trajectDbBridge.getStatus().lastRemoteError ?? "ingest failed"})` }

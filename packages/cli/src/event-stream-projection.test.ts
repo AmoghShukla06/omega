@@ -91,7 +91,18 @@ describe("event stream projection", () => {
     stream.close(); stream.finish("interrupted"); stream.finish("interrupted");
     expect(records.map(r => r.type)).toEqual(["run.started", "run.finished"]);
     expect(records[0]).not.toHaveProperty("run_id");
-    expect(records[1]).toMatchObject({ status: "interrupted" });
+    expect(records[1]).toMatchObject({
+      status: "interrupted",
+      result: {
+        protocol: "omega-headless-result/v1",
+        scope: "run",
+        status: "interrupted",
+        exitCode: 1,
+        toolCalls: [],
+        toolResults: [],
+        changedFiles: []
+      }
+    });
   });
 
   it("only an explicit retry can bind a new root after settlement", () => {
@@ -110,6 +121,22 @@ describe("event stream projection", () => {
     trace("run.finished", { outputTruncation: { reason: "byte_limit", limitBytes: 8, keptBytes: 7, originalBytes: 9, raw: "private" } });
     stream.close(); stream.finish("completed", "partial");
     expect(records.at(-1)).toHaveProperty("outputTruncation", { reason: "byte_limit", limitBytes: 8, keptBytes: 7, originalBytes: 9 });
+  });
+
+  it("puts the complete final result in run.finished", () => {
+    const { stream, trace, records } = capture();
+    trace("tool.started", { callId: "call-1", name: "file_write" });
+    trace("tool.finished", { callId: "call-1", name: "file_write", ok: true, result: { path: "src/a.ts" } });
+    stream.turn({ inputTokens: 4, outputTokens: 2, totalTokens: 6 }, 0.002);
+    stream.finish("completed", "done");
+    expect(records.at(-1)).toMatchObject({
+      result: {
+        protocol: "omega-headless-result/v1", scope: "run", status: "completed", exitCode: 0,
+        content: "done", changedFiles: ["src/a.ts"], usage: { inputTokens: 4, outputTokens: 2, totalTokens: 6 }, costUsd: 0.002,
+        toolCalls: [{ id: "call-1", name: "file_write" }],
+        toolResults: [{ id: "call-1", name: "file_write", ok: true }]
+      }
+    });
   });
 
   it("preserves numeric usage and cost on turn.completed", () => {

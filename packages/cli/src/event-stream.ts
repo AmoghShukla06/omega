@@ -102,7 +102,15 @@ const maxPending = 64 * 1024;
 
 export function createEventStream(write: (line: string) => void, options: { approvals?: boolean; recordArguments?: boolean; refusalReason?: RefusalReason } = {}) {
   let root: string | undefined, traceId: string | undefined, started = false, finished = false;
+  let lastRoot: string | undefined, lastTraceId: string | undefined;
   let canBindRoot = true, completedBeforeTrace = false, respondedAt: string | undefined;
+  let finalUsage: ModelUsage | undefined, finalCostUsd: number | undefined;
+  const changedFiles = new Set<string>();
+  const finalToolCalls: JsonObject[] = [], finalToolResults: JsonObject[] = [];
+  const addChangedFile = (value: unknown): void => {
+    if (typeof value !== "string" || value.length === 0 || value.startsWith("/")) return;
+    changedFiles.add(value.replace(/\\/gu, "/"));
+  };
   let outputTruncation: JsonObject | undefined;
   let unregister: (() => void) | undefined;
   const starts = new Map<string, number>();
@@ -186,6 +194,7 @@ export function createEventStream(write: (line: string) => void, options: { appr
         root = event.runId; traceId = event.traceId;
         unregister = registerTraceEventDetailConsumer(e => e.runId === root && e.traceId === traceId &&
           (e.kind === "tool.finished" || (e.kind === "tool.started" && options.recordArguments !== false)));
+        lastRoot = root; lastTraceId = traceId;
         if (!started) emit("run.started", { run_id: screen(root), trace_id: screen(traceId) }, event.timestamp);
         started = true;
       }
@@ -210,6 +219,10 @@ export function createEventStream(write: (line: string) => void, options: { appr
             const detail = options.recordArguments !== false ? traceEventDetail(event) : undefined;
             const args = detail && Object.hasOwn(detail, "arguments") ? detail.arguments : undefined;
             if (args !== undefined) fields.input = screen(args);
+            if (typeof call === "string" && name !== undefined) {
+              const argumentKeys = args !== null && typeof args === "object" && !Array.isArray(args) ? Object.keys(args) : [];
+              finalToolCalls.push({ id: screen(call) as string, name, argumentKeys, ...(args !== undefined ? { arguments: screen(args) } : {}) });
+            }
           } else {
             const d = traceEventDetail(event), ok = field("ok"), ms = field("durationMs");
             if (typeof ok === "boolean") fields.ok = ok; const reason = approvalRefusalReason(data, options.refusalReason); if (reason !== undefined) fields.reason = screen(reason);
@@ -229,6 +242,22 @@ export function createEventStream(write: (line: string) => void, options: { appr
             if (typeof error === "string") {
               const screenedError = String(screen(error));
               fields.error = screenedError.length > 512 ? `${screenedError.slice(0, 512)}...` : screenedError;
+            }
+            const okValue = typeof ok === "boolean" ? ok : error === undefined;
+            if (typeof call === "string" && name !== undefined) {
+              finalToolResults.push({
+                id: screen(call) as string,
+                name,
+                ok: okValue,
+                summary: okValue ? "completed" : "failed",
+                ...(typeof error === "string" ? { error: String(screen(error)) } : {})
+              });
+            }
+            if (okValue && d !== undefined && typeof d === "object" && !Array.isArray(d)) {
+              for (const key of ["path", "filePath", "file", "targetPath", "destination", "changedFiles", "modifiedFiles", "createdFiles"] as const) {
+                const value = (d as Record<string, unknown>)[key];
+                if (Array.isArray(value)) value.forEach(addChangedFile); else addChangedFile(value);
+              }
             }
           }
           emit(kind, fields, timestamp); break;
@@ -286,6 +315,8 @@ export function createEventStream(write: (line: string) => void, options: { appr
     },
     turn(usage?: ModelUsage, costUsd?: number): void {
       if (!started) return;
+      finalUsage = usage;
+      finalCostUsd = costUsd;
       const counts: JsonObject = {};
       if (usage) for (const key of ["inputTokens", "outputTokens", "totalTokens", "reasoningTokens", "cacheReadInputTokens", "cacheWriteInputTokens", "cacheWrite1hInputTokens", "compactionOutputTokens"] as const) {
         const n = Object.hasOwn(usage, key) ? usage[key] : undefined;
@@ -296,10 +327,30 @@ export function createEventStream(write: (line: string) => void, options: { appr
         ...(typeof costUsd === "number" && Number.isFinite(costUsd) ? { cost_usd: screen(costUsd) } : {})
       });
     },
-    finish(status: "completed" | "failed" | "interrupted", output?: string, error?: string, writeFinal?: (line: string) => void): void {
+    finish(status: "completed" | "failed" | "interrupted", output?: string, error?: string, writeFinal?: (line: string) => void, exitCode?: number): void {
       if (finished) return;
       ensureStarted(); close();
-      emit("run.finished", { status, ...(status === "completed" && outputTruncation !== undefined ? { outputTruncation } : {}), ...(output !== undefined ? { output: screen(output) } : {}), ...(error !== undefined ? { error: screen(error) } : {}) }, undefined, writeFinal);
+      emit("run.finished", {
+        status,
+        ...(status === "completed" && outputTruncation !== undefined ? { outputTruncation } : {}),
+        ...(output !== undefined ? { output: screen(output) } : {}),
+        ...(error !== undefined ? { error: screen(error) } : {}),
+        result: {
+          protocol: "omega-headless-result/v1",
+          scope: "run",
+          status,
+          exitCode: exitCode ?? (status === "completed" ? 0 : 1),
+          ...(lastRoot !== undefined ? { runId: screen(lastRoot) } : {}),
+          ...(lastTraceId !== undefined ? { traceId: screen(lastTraceId) } : {}),
+          ...(output !== undefined ? { content: screen(output) } : {}),
+          toolCalls: finalToolCalls,
+          toolResults: finalToolResults,
+          changedFiles: [...changedFiles],
+          ...(finalUsage !== undefined ? { usage: finalUsage } : {}),
+          ...(finalCostUsd !== undefined ? { costUsd: finalCostUsd } : {}),
+          ...(error !== undefined ? { error: screen(error) } : {})
+        }
+      }, undefined, writeFinal);
       finished = true;
     },
     close
