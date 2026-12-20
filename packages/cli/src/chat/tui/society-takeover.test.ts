@@ -10,7 +10,17 @@ describe("society role takeover", () => {
     expect(takeover.heldSocietyRole()).toBe("researcher");
     expect(takeover.submitSocietyRole("Use the primary source").ok).toBe(true);
     await expect(takeover.waitForSocietyRole("researcher")).resolves.toBe("Use the primary source");
+    expect(takeover.consumeSocietyRoleOutput("researcher")).toBeUndefined();
     expect(takeover.lastSocietyRoleOutput("researcher")).toBe("Use the primary source");
+  });
+
+  it("can replace a member result when the operator submits during its model call", () => {
+    const takeover = createSocietyRoleTakeover();
+    takeover.takeSocietyRole("researcher");
+    takeover.submitSocietyRole("Use the primary source");
+
+    expect(takeover.consumeSocietyRoleOutput("researcher")).toBe("Use the primary source");
+    expect(takeover.consumeSocietyRoleOutput("researcher")).toBeUndefined();
   });
 
   it("hands the role back and keeps the last operator output as continuation context", async () => {

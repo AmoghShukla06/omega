@@ -511,7 +511,8 @@ export function createToolCapableSocietyMemberRunner(
         });
       },
     }));
-    return contentToText(run.content);
+    const operatorOutput = options.roleTakeover?.consumeSocietyRoleOutput(role);
+    return operatorOutput ?? contentToText(run.content);
   };
 }
 

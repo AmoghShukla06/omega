@@ -639,6 +639,8 @@ export interface ChatTuiController {
   heldSocietyRole?(): string | undefined;
   /** Internal society runner seam for a held role. */
   waitForSocietyRole?(role: string, signal?: AbortSignal): Promise<string | undefined>;
+  /** Consume text submitted during the current member call, if the operator still holds the role. */
+  consumeSocietyRoleOutput?(role: string): string | undefined;
   /** Internal society runner seam for resuming an agent after a handoff. */
   lastSocietyRoleOutput?(role: string): string | undefined;
   /** List running processes/tasks for the `/processes` manager (Phase U). */

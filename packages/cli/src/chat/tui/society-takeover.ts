@@ -17,6 +17,7 @@ export interface TuiSocietyTakeoverController {
   readonly submitSocietyRole: (text: string) => SocietyTakeoverResult;
   readonly heldSocietyRole: () => string | undefined;
   readonly waitForSocietyRole: (role: string, signal?: AbortSignal) => Promise<string | undefined>;
+  readonly consumeSocietyRoleOutput: (role: string) => string | undefined;
   readonly lastSocietyRoleOutput: (role: string) => string | undefined;
 }
 
@@ -29,6 +30,7 @@ export function tuiSocietyTakeoverOf(controller: unknown): TuiSocietyTakeoverCon
     && typeof candidate.submitSocietyRole === "function"
     && typeof candidate.heldSocietyRole === "function"
     && typeof candidate.waitForSocietyRole === "function"
+    && typeof candidate.consumeSocietyRoleOutput === "function"
     && typeof candidate.lastSocietyRoleOutput === "function"
     ? controller as TuiSocietyTakeoverController
     : undefined;
@@ -141,6 +143,13 @@ export function createSocietyRoleTakeover(): TuiSocietyTakeoverController {
     submitSocietyRole,
     heldSocietyRole: () => heldRole,
     waitForSocietyRole,
+    consumeSocietyRoleOutput: (role) => {
+      const normalized = normalizeRole(role);
+      if (heldRole !== normalized) return undefined;
+      const output = queuedOutput.get(normalized);
+      queuedOutput.delete(normalized);
+      return output;
+    },
     lastSocietyRoleOutput: (role) => lastOutput.get(normalizeRole(role)),
   };
 }
