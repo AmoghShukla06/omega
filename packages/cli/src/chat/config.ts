@@ -99,6 +99,12 @@ export interface ChatGatewayConfig {
   readonly contextWindow?: number;
 }
 
+/** Provider failover policy. The chain is a comma-separated `provider:model` list. */
+export interface ChatFailoverConfig {
+  readonly enabled?: boolean;
+  readonly chain?: string;
+}
+
 export interface ChatConfig {
   readonly model?: string;
   readonly backend?: string;
@@ -127,6 +133,7 @@ export interface ChatConfig {
   readonly mcpServers?: readonly ChatMcpServerConfig[];
   readonly browser?: ChatBrowserConfig;
   readonly gateway?: ChatGatewayConfig;
+  readonly failover?: ChatFailoverConfig;
   readonly instructions?: {
     readonly maxFileChars?: number;
     readonly maxTotalChars?: number;
@@ -281,6 +288,15 @@ function pickChatGatewayConfig(raw: unknown): ChatGatewayConfig | undefined {
   return undefined;
 }
 
+function pickChatFailoverConfig(raw: unknown): ChatFailoverConfig | undefined {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const record = raw as Record<string, unknown>;
+  const out: { enabled?: boolean; chain?: string } = {};
+  if (typeof record.enabled === "boolean") out.enabled = record.enabled;
+  if (typeof record.chain === "string") out.chain = record.chain.trim();
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatConfig {
   if (raw === undefined) {
     return {};
@@ -350,6 +366,10 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   const gateway = Object.hasOwn(chat, "gateway") ? pickChatGatewayConfig(chat.gateway) : undefined;
   if (gateway !== undefined) {
     out.gateway = gateway;
+  }
+  const failover = Object.hasOwn(chat, "failover") ? pickChatFailoverConfig(chat.failover) : undefined;
+  if (failover !== undefined) {
+    out.failover = failover;
   }
   if (Array.isArray(chat.mcpServers)) {
     const servers: ChatMcpServerConfig[] = [];
@@ -889,6 +909,11 @@ export function writeProjectChatConfig(workspaceRoot: string, config: ChatConfig
   // Setup does not edit caps. Leave the project block alone unless caps were explicitly supplied;
   // reconstructing it from the effective config would copy user-scope defaults into the project.
   if (config.instructions !== undefined) target.instructions = pickInstructionCaps(config.instructions);
+  if (config.failover !== undefined) {
+    target.failover = config.failover;
+  } else {
+    delete target.failover;
+  }
   target.setup = config.setup;
   writeChatConfigFileAtomically(file, raw);
   // Record the change (fail-soft; only appended when a tracked key actually changed).

@@ -147,6 +147,7 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly status: StatusSlashCommandInput;
   readonly sessions: ChatSlashCommand<Ctx>;
   readonly configSafety: readonly ChatSlashCommand<Ctx>[];
+  readonly failover: ChatSlashCommand<Ctx>;
   readonly setup: ChatSetupSlashCommandInput;
   readonly readiness: ReadinessSlashCommandInput<Ctx>;
   readonly workflowGuide: WorkflowGuideSlashCommandInput;
@@ -277,6 +278,7 @@ export function createBuiltinSlashCommands<Ctx>(
     input.health.debug,
     input.capability.skills,
     ...input.configSafety,
+    input.failover,
     createSetupSlashCommand<Ctx>(input.setup),
     createM1ReleaseSlashCommand<Ctx>(readinessInput),
     createM1ReleaseNotesSlashCommand<Ctx>(readinessInput),

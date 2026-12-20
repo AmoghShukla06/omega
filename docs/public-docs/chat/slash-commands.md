@@ -70,7 +70,7 @@ Matching and its order are `filterSlashEntries` (`packages/cli/src/chat/tui/comp
 - **Safety:** `/mode`, `/permissions`, `/approve`, `/sandbox`. See [Approvals and safety](approvals-and-safety.md).
 - **A team of agents:** `/agents`, `/delegate`, `/background`, `/tasks`, `/merge-task`, `/task-tree`, `/route`, `/society`. See [Background tasks and task trees](background-tasks.md).
 - **Memory:** `/memory`, `/learned`, `/correct`, `/why`.
-- **Tools and settings:** `/mcp`, `/tools`, `/skills`, `/theme`, `/notifications`, [`/schedule`](background-tasks.md#scheduled-tasks-run-prompt-text-only). See [MCP servers, plugins and skills](mcp-plugins-and-skills.md) and [Customize the terminal agent](customize.md).
+- **Tools and settings:** `/mcp`, `/tools`, `/skills`, `/theme`, `/notifications`, `/failover`, [`/schedule`](background-tasks.md#scheduled-tasks-run-prompt-text-only). See [MCP servers, plugins and skills](mcp-plugins-and-skills.md) and [Customize the terminal agent](customize.md).
 
 ## Script the chat
 
@@ -292,6 +292,7 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 | Command | Aliases | What it does | Effect |
 | --- | --- | --- | --- |
 | `/config` |  | show effective non-secret chat config | instant |
+| `/failover` |  | show or change provider failover — `/failover [on\|off\|chain=<provider:model,...>]` | instant |
 | `/settings` |  | show effective settings (alias of `/config`) | instant |
 | `/debug-config` |  | structured config/debug settings snapshot | instant |
 | `/permissions` | `/allowed-tools` | what Omega may do without asking — sandbox, approvals, and granted tools | instant |

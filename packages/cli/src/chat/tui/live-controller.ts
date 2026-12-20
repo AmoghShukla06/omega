@@ -507,6 +507,7 @@ import {
 import { createChatBackgroundRuntime, permissionModeForChatRun } from "../background-runtime.js";
 import { createChatHealthRuntime } from "../health-runtime.js";
 import { createChatSlashComposition } from "../slash-command-composition.js";
+import type { ChatFailoverRuntimeState } from "../failover-surface.js";
 import { createHistoryCharCount } from "./history-char-count.js";
 import { liveHistoryContext } from "./history-window.js";
 import { refreshInstructionSpec, restoreInstructionSpec, trackMemberInstructionFiles } from "../instruction-prompt-refresh.js";
@@ -3293,7 +3294,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   if (!benchFailoverChainParse.ok) {
     throw new Error(benchFailoverChainParse.reason);
   }
-  const benchFailoverChain = benchFailoverChainParse.entries;
+  let failoverChain = benchFailoverChainParse.entries;
+  let failoverChainText = controllerEnv[OMEGA_BENCH_FAILOVER_ENV] ?? "";
+  let failoverEnabled = true;
   const toolRepetitionGuardMode = resolveToolRepetitionGuardMode(
     controllerEnv.OMEGA_TOOL_REPETITION_GUARD,
   );
@@ -5928,6 +5931,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           return;
         }
         const rt = startup.runtime;
+        // Config is the user-facing policy; keep the benchmark variable as a backwards-compatible
+        // override for existing harnesses. The slash command updates these live values below.
+        const configuredFailoverChain = controllerEnv[OMEGA_BENCH_FAILOVER_ENV] ?? rt.config.failover?.chain;
+        const configuredFailoverChainParse = parseProviderFailoverChain(configuredFailoverChain);
+        if (!configuredFailoverChainParse.ok) {
+          throw new Error(configuredFailoverChain === rt.config.failover?.chain
+            ? `invalid failover.chain: ${configuredFailoverChainParse.reason.replace(OMEGA_BENCH_FAILOVER_ENV, "failover.chain")}`
+            : configuredFailoverChainParse.reason);
+        }
+        failoverChain = configuredFailoverChainParse.entries;
+        failoverChainText = configuredFailoverChain ?? "";
+        failoverEnabled = rt.config.failover?.enabled !== false;
         const tuiLaunchPolicy = evaluateChatManagedLaunchPolicy({
           args: activeBootArgs,
           workspaceRoot: options.workspaceRoot,
@@ -7821,7 +7836,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           surfaceCommands: tuiNativeHelpCommands(),
           workspaceRoot: options.workspaceRoot, projectId: session.projectId, sessionId: session.sessionId,
           ...(userId !== undefined ? { userId } : {}),
-          config: rt.config, browserOriginPolicy: toolRuntime.browserOriginPolicy, provider: startupProvider,
+          config: rt.config,
+          getFailoverConfig: (): ChatFailoverRuntimeState => ({ enabled: failoverEnabled, chain: failoverChainText }),
+          setFailoverConfig: (next: ChatFailoverRuntimeState): void => {
+            const parsed = parseProviderFailoverChain(next.chain);
+            if (!parsed.ok) return;
+            failoverEnabled = next.enabled;
+            failoverChain = parsed.entries;
+            failoverChainText = next.chain;
+          },
+          browserOriginPolicy: toolRuntime.browserOriginPolicy, provider: startupProvider,
           ...(toolRuntime.getShellReadinessFailure !== undefined ? { getShellReadinessFailure: toolRuntime.getShellReadinessFailure } : {}),
           chatVendor: rt.chatVendor, app: omega.app, tools,
           mcpToolNames: toolRuntime.mcpToolNames, mcpNotes: toolRuntime.mcpNotes, mcpDiagnostics: toolRuntime.mcpDiagnostics,
@@ -10291,10 +10315,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   }
                   // OMEGA_BENCH_FAILOVER chain first (ordered provider:model pairs); when the
                   // chain is unset or exhausted, the registry pick keeps its existing behavior.
-                  const chainCandidate = benchFailoverChain.length === 0
+                  const chainCandidate = !failoverEnabled || failoverChain.length === 0
                     ? undefined
                     : pickFailoverChainCandidate({
-                        chain: benchFailoverChain,
+                        chain: failoverChain,
                         options: modelOptions(),
                         currentVendor: activeProvider,
                         currentModel: model,
@@ -10312,14 +10336,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                         configured: true,
                         via: "env",
                       };
-                  const failoverProvider = chainOption ?? pickFailoverProvider({
-                    options: modelOptions(),
-                    currentVendor: activeProvider,
-                    tried: new Set([
-                      ...failoverTriedVendors,
-                      ...quarantinedAutomaticFailoverVendors,
-                    ]),
-                  });
+                  const failoverProvider = !failoverEnabled
+                    ? undefined
+                    : chainOption ?? pickFailoverProvider({
+                        options: modelOptions(),
+                        currentVendor: activeProvider,
+                        tried: new Set([
+                          ...failoverTriedVendors,
+                          ...quarantinedAutomaticFailoverVendors,
+                        ]),
+                      });
                   const decision = decideTurnRecovery({
                     error,
                     // A vendor brownout (incl. quota/usage-limit exhaustion) is failover-eligible

@@ -3,6 +3,27 @@
 
 Which setting wins (flags, environment, spec, defaults), the `.omega/` layout, and every file the runtime reads or writes.
 
+## Chat provider failover
+
+The TUI can move a clean-window turn to another configured provider after a provider brownout. A clean window has no visible assistant text and no started tool, so automatic retry does not duplicate work. Failover is still bounded by the normal retry budget; a turn that already streamed text or started a tool remains failed rather than being replayed unsafely.
+
+Set the policy in the `chat` object of `~/.omega/config.json` or a project `.omega/chat.config.json`:
+
+```json
+{
+  "chat": {
+    "failover": {
+      "enabled": true,
+      "chain": "anthropic:claude-opus-4-8,openrouter:openai/gpt-5.5"
+    }
+  }
+}
+```
+
+`chain` is an ordered, comma-separated list of `provider:model` pairs. Each provider must already be configured; the first eligible entry is used, then the existing configured-provider fallback. Set `enabled` to `false` to keep same-provider retry while disabling provider failover. The legacy `OMEGA_BENCH_FAILOVER` environment variable remains supported and overrides the configured chain for that process.
+
+During a TUI session, `/failover` shows the active policy, `/failover on` or `/failover off` toggles it, `/failover chain=<provider:model,...>` changes the order, and `/failover clear` returns to configured-provider order. These changes apply to subsequent turns and do not make a running turn replay unsafe.
+
 ## omega serve project settings
 
 In `omega.studio.json`, `threads: { ttlMinutes: 60, sweepMinutes: 5 }` enables idle-thread cleanup for `omega serve`, not `omega dev`. Both values are positive safe integers; `sweepMinutes` defaults to 5, and omitting `ttlMinutes` disables cleanup. Expiry uses the API's effective `updatedAt`, including the latest linked run, and rechecks activity atomically before deletion. Threads refreshed since selection survive. Cleanup runs as the operator through standard deletion, removing runs and idempotency records while retaining threads with nonterminal or unknown runs. Sweeps run serially, log failures for retry, and stop on drain or close. Set an individual thread's override with `ttl: { strategy: "delete", ttlMinutes: 60 }` on `POST /studio/v1/threads` or `PATCH /studio/v1/threads/{id}`; minutes must be an integer from 1 through 525600. Responses expose the persisted override. PATCH replaces it, `ttl: null` clears it, and omitting `ttl` preserves it. Invalid TTL returns `400 invalid_request` without changing the thread. A thread override takes precedence over the server default and is swept even without a server TTL; with neither configured, the thread is retained. Each sweep sends at most 100 expired threads to DELETE and the next sweep resumes after the last one tried. A Python `langgraph.json` imported project can set the same server default with [`checkpointer.ttl`](../deploy/langgraph-json.md#thread-expiry-checkpointerttl), which applies only to threads created after it took effect; setting it together with `ttlMinutes` is refused.

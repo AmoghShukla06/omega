@@ -158,6 +158,21 @@ describe("chat config setup policy fields", () => {
     });
   });
 
+  it("round-trips the provider failover policy from chat config", () => {
+    const picked = pickChatConfig({
+      chat: { failover: { enabled: false, chain: " openrouter:openai/gpt-5.5, anthropic:claude-opus-4-8 " } }
+    });
+    expect(picked.failover).toEqual({ enabled: false, chain: "openrouter:openai/gpt-5.5, anthropic:claude-opus-4-8" });
+
+    const workspace = makeWorkspace();
+    writeProjectChatConfig(workspace, {
+      backend: "echo",
+      model: "echo",
+      failover: { enabled: false, chain: picked.failover!.chain! }
+    });
+    expect(pickChatConfig(readJsonFileSafely(projectChatConfigPath(workspace))).failover).toEqual(picked.failover);
+  });
+
   it("picks bounded terminal preferences from nested chat config", () => {
     const picked = pickChatConfig({
       chat: {
