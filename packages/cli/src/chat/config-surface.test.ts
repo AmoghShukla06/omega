@@ -131,7 +131,7 @@ describe("config and permissions chat surface", () => {
       const context: PendingTurnProbeContext = { pendingTurnInput: undefined };
 
       await expect(surface.registry.dispatch("/config --help --json", context)).resolves.toBe(true);
-      await expect(surface.registry.dispatch("/config theme=plain statusline=false thinking=false title=Focus --json", context)).resolves.toBe(true);
+      await expect(surface.registry.dispatch("/config theme=plain statusline=false thinking=false title=Focus background-verify=on --json", context)).resolves.toBe(true);
       await expect(surface.registry.dispatch("/settings verbose=true raw=true effort=high --json", context)).resolves.toBe(true);
       await expect(surface.registry.dispatch("/config unknown=value --json", context)).resolves.toBe(true);
       // OT-FIX-TUI-2: line mode has no vim editing, so vim= and keymap= are refused and change nothing.
@@ -157,7 +157,7 @@ describe("config and permissions chat surface", () => {
       expect(lines[1]).toEqual({
         configSet: expect.objectContaining({
           protocol: "omega-chat-config-set/v0",
-          command: "/config theme=plain statusline=false thinking=false title=Focus --json",
+          command: "/config theme=plain statusline=false thinking=false title=Focus background-verify=on --json",
           invokedAs: "/config",
           ok: true,
           applied: expect.objectContaining({
@@ -166,7 +166,8 @@ describe("config and permissions chat surface", () => {
             thinking: false,
             fastMode: true,
             effort: "low",
-            title: "Focus"
+            title: "Focus",
+            backgroundLaneVerify: true
           }),
           richRendering: false,
           safety: expect.objectContaining({ modelTurn: false, commandExecution: false })
@@ -209,6 +210,7 @@ describe("config and permissions chat surface", () => {
       expect(surface.state.vimMode).toBe(false);
       expect(surface.state.verboseMode).toBe(true);
       expect(surface.state.rawMode).toBe(true);
+      expect(surface.state.backgroundLaneVerify).toBe(true);
       expect(surface.state.effort).toBe("high");
       expect(context.pendingTurnInput).toBeUndefined();
     } finally {

@@ -55,6 +55,7 @@ describe("background execution receipt attempts", () => {
       observedResults: 1,
       truncatedResults: 0,
       settled: true,
+      verified: false,
     });
   });
 

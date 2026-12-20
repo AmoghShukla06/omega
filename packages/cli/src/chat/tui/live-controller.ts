@@ -6231,6 +6231,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         workspaceId = resolveProjectId(options.args, options.workspaceRoot);
         userId = resolveChatUserId(options.args);
         const operatorState = createChatOperatorState(rt.config.terminalPreferences);
+        // Keep the legacy environment opt-in visible in the session setting; `/config background-verify=off` can disable it.
+        if ((options.io.env ?? process.env).OMEGA_BACKGROUND_LANE_VERIFY === "1") operatorState.backgroundLaneVerify = true;
         if (activeTuiProfileCache !== undefined) {
           operatorState.permissionProfile = activeTuiProfileCache.name;
           operatorState.permissionMode = activeTuiProfileCache.mode;
@@ -7603,6 +7605,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // /mode applies to lanes too (plan blocks their writes, full-access is the loud opt-in),
           // exactly as it does in line mode.
           permissionMode: () => operatorState.permissionMode,
+          backgroundLaneVerify: () => operatorState.backgroundLaneVerify === true,
           sessionStore: session.sessionStore, sessionRecord: session.sessionRecord, sessionId: session.sessionId,
           projectId: session.projectId, workspaceRoot: options.workspaceRoot,
           ...(userId !== undefined ? { userId } : {}),

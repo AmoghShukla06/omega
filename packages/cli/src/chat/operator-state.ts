@@ -190,6 +190,8 @@ export interface ChatOperatorState extends MutableChatEffortPosture {
   fastSteering?: boolean;
   /** Active reusable named permission profile, if any. */
   permissionProfile: string | undefined;
+  /** Whether newly launched background lanes run the adversarial completion-claim verifier. */
+  backgroundLaneVerify?: boolean;
 }
 
 export interface ChatOperatorSnapshot {
@@ -215,6 +217,7 @@ export interface ChatOperatorSnapshot {
   // Optional on the snapshot VIEW (real `operatorSnapshot()` always sets it); kept optional so the many
   // hand-built test/status fixtures of this view don't all have to specify it.
   readonly permissionMode?: ChatPermissionMode;
+  readonly backgroundLaneVerify?: boolean;
 }
 
 export interface ChatOperatorDefaults {
@@ -250,7 +253,8 @@ export function createDefaultChatOperatorState(): ChatOperatorState {
     archivedAt: undefined,
     permissionMode: "default",
     browserAutonomy: DEFAULT_CHAT_BROWSER_AUTONOMY,
-    permissionProfile: undefined
+    permissionProfile: undefined,
+    backgroundLaneVerify: false
   };
 }
 
@@ -305,7 +309,8 @@ export function operatorSnapshot(state: ChatOperatorState): ChatOperatorSnapshot
     approvedCommands: [...state.approvedCommandPrefixes],
     extraReadDirs: [...state.extraReadDirs],
     archivedAt: state.archivedAt,
-    permissionMode: state.permissionMode
+    permissionMode: state.permissionMode,
+    backgroundLaneVerify: state.backgroundLaneVerify === true
   };
 }
 
@@ -351,6 +356,7 @@ export function formatOperatorOneLine(snapshot: ChatOperatorSnapshot): string {
     `effort=${effectiveEffort}`,
     `raw=${snapshot.rawMode ? "on" : "off"}`,
     `verbose=${snapshot.verboseMode ? "on" : "off"}`,
+    `lane-verify=${snapshot.backgroundLaneVerify === true ? "on" : "off"}`,
     `theme=${snapshot.theme}`,
     `keymap=${snapshot.keymap}`
   ];

@@ -150,6 +150,8 @@ export interface ChatBackgroundRuntimeInput {
   /** The session mode; a lane can use `auto-edit` only if it was active at launch. */
   readonly permissionMode?: () => ChatPermissionMode;
   readonly browserAutonomy?: () => ChatBrowserAutonomy;
+  /** Whether newly launched lanes run adversarial completion verification. */
+  readonly backgroundLaneVerify?: () => boolean;
   /** The origin policy the session's browser tools run with; each lane attests it. Required: an omission is a type error, never `unrestricted`. */
   readonly browserOriginPolicy: ChatBrowserOriginPolicy;
   readonly maxRetries?: number;
@@ -751,10 +753,13 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     // controller pointer but cannot mutate this object, so the running lane is never replenished.
     const capturedTurnBudget = capturedBudget !== undefined ? capturedBudget.turn : input.getToolCallBudget?.();
     const laneToolCallBudget = capturedBudget !== undefined ? capturedBudget.lane : backgroundToolCallBudget(capturedTurnBudget);
+    const laneVerifies = input.backgroundLaneVerify?.()
+      ?? (input.io.env ?? process.env).OMEGA_BACKGROUND_LANE_VERIFY === "1";
     const executionRecorder = createBackgroundExecutionRecorder({
       availableTools: sub.spec.tools ?? [],
       knownTools: input.tools.map((tool) => String(tool.name)),
       budgetSnapshot: () => capturedTurnBudget?.snapshot(),
+      verified: laneVerifies,
       ...(continuation !== undefined && priorReceipt !== undefined ? { prior: priorReceipt, attemptKind: "continue" as const } : {})
     });
     record.executionReceipt = executionRecorder.snapshot();
@@ -877,11 +882,6 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         laneNotice(`↪ ${record.id} ${outcome} before your message reached a tool boundary — not delivered — /continue-task ${record.id} ${steer.text}`);
       }
     };
-    // An artifact-only lane runs on the CHAT's runtime and would inherit its interactive adversarial
-    // verifier: re-drives and a caveat no one is watching (measured: 4 verifier calls per lane, then
-    // a failed lane). Lanes run without it — the isolated-worktree lane already wires none — unless
-    // the operator opts in with OMEGA_BACKGROUND_LANE_VERIFY=1.
-    const laneVerifies = (input.io.env ?? process.env).OMEGA_BACKGROUND_LANE_VERIFY === "1";
     // Both lane types label requests from shared tools; the worktree gate keeps its own grant policy.
     const laneConfirm = createdLane === undefined
       ? laneScopeAtChatGate(input, record.id, sub.spec.name, laneSignal)
