@@ -27,7 +27,7 @@ export const ACTIVITY_SHOW_AFTER_MS = 400;
 export const ACTIVITY_LINGER_MIN_MS = 1_000;
 
 export type TrayKind = "task" | "shell" | "mcp" | "activity";
-export type TrayStatus = "running" | "done" | "failed" | "stale" | "stalled";
+export type TrayStatus = "running" | "waiting" | "done" | "failed" | "stale" | "stalled";
 
 export interface TrayEntry {
   readonly id: string;
@@ -53,7 +53,7 @@ export const EMPTY_TRAY: TrayState = { entries: [] };
 const MCP_CONNECTING = /^(starting|restarting)\b/u;
 
 function isLive(status: TrayStatus): boolean {
-  return status === "running" || status === "stalled";
+  return status === "running" || status === "waiting" || status === "stalled";
 }
 
 function startedAt(iso: string | undefined, fallback: number): number {
@@ -77,7 +77,7 @@ export function trayEntriesFromProcesses(
       out.push({
         id: `task:${p.id}`,
         kind: "task",
-        label: p.label,
+        label: p.status === "waiting" ? `${p.label} · waiting for reply` : p.label,
         ...(p.detail !== undefined ? { detail: p.detail } : {}),
         since: startedAt(p.startedAt, now),
         status: p.stalled === true ? "stalled" : p.status,
@@ -138,7 +138,7 @@ export function advanceTray(
   for (const earlier of prev.entries) {
     if (seen.has(earlier.id)) continue;
     if (isLive(earlier.status)) {
-      // It vanished while running: it finished (a shell exits, an MCP server finishes connecting).
+      // It vanished while live: it finished (a shell exits, an MCP server finishes connecting).
       next.push({ ...earlier, status: "done", endedAt: now });
     } else if (earlier.endedAt !== undefined && now - earlier.endedAt < TRAY_LINGER_MS) {
       next.push(earlier);
@@ -184,7 +184,7 @@ function sameTray(a: readonly TrayEntry[], b: readonly TrayEntry[]): boolean {
 export interface TrayRowView {
   readonly id: string;
   readonly glyph: string;
-  readonly tone: "running" | "done" | "failed" | "stale" | "stalled";
+  readonly tone: "running" | "waiting" | "done" | "failed" | "stale" | "stalled";
   readonly tag: string;
   readonly text: string;
   readonly time: string;
@@ -229,11 +229,13 @@ export function trayView(state: TrayState, now: number, columns: number): TrayVi
   const width = Math.max(20, Math.floor(columns) - 1);
   const rows = shown.map((e): TrayRowView => {
     const time =
-      isLive(e.status)
-        ? e.status === "stalled"
+      e.status === "waiting"
+        ? "waiting for reply"
+        : e.status === "stalled"
           ? `stalled ${formatActivityElapsed(e.stalledForMs ?? now - e.since)}`
-          : formatActivityElapsed(now - e.since)
-        : `${e.status === "done" ? "done" : e.status === "stale" ? "stopped, resumable" : "failed"} after ${formatActivityElapsed((e.endedAt ?? now) - e.since)}`;
+          : e.status === "running"
+            ? formatActivityElapsed(now - e.since)
+            : `${e.status === "done" ? "done" : e.status === "stale" ? "stopped, resumable" : "failed"} after ${formatActivityElapsed((e.endedAt ?? now) - e.since)}`;
     const tag = TAGS[e.kind];
     const reason = e.status === "failed" && e.reason !== undefined ? ` — ${e.reason}` : "";
     const free = width - 2 - (tag.trim().length > 0 ? tag.length + 1 : 0) - time.length - 3;
@@ -252,7 +254,7 @@ export function trayView(state: TrayState, now: number, columns: number): TrayVi
   const footer =
     running.length === 0
       ? undefined
-      : `${stalled > 0 ? `${stalled} stalled · ` : ""}${activeCount} running in background${stoppable ? " · /ps to see or stop (k)" : ""}`;
+      : `${stalled > 0 ? `${stalled} stalled · ` : ""}${activeCount} ${running.some((e) => e.status === "waiting") ? "active" : "running"} in background${stoppable ? " · /ps to see or stop (k)" : ""}`;
   // The footer is painted under a two-cell indent.
   return {
     rows,

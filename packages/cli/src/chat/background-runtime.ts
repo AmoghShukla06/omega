@@ -324,7 +324,7 @@ export interface ChatBackgroundExternalLaneContext {
 }
 
 export interface ChatBackgroundExternalLaneOutcome {
-  readonly status: "done" | "failed";
+  readonly status: "done" | "waiting" | "failed";
   readonly result?: string;
   readonly error?: string;
   readonly workflowRun?: ChatBackgroundWorkflowRunRef;
@@ -1382,7 +1382,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       return formatBackgroundCancelledAll({ cancelled }, commandJson);
     }
     const task = findBackgroundTask(backgroundTasks, id);
-    if (task === undefined || (task.status !== "running" && task.status !== "stale")) {
+    if (task === undefined || (task.status !== "running" && task.status !== "waiting" && task.status !== "stale")) {
       return formatBackgroundCancelUnavailable(id, task, commandJson);
     }
     const previousStatus = task.status;
@@ -1650,6 +1650,14 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           return;
         }
         record.status = outcome.status;
+        if (outcome.status === "waiting") {
+          delete record.completedAt;
+          delete record.error;
+          if (outcome.result !== undefined) record.result = outcome.result; else delete record.result;
+          await checkpointBackgroundTasks();
+          emitTaskSettled(record, "waiting");
+          return;
+        }
         record.completedAt = new Date().toISOString();
         if (outcome.status === "done") {
           record.result = outcome.result ?? "";

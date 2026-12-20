@@ -65,6 +65,11 @@ export function renderChatTurnStatusline(input: RenderChatTurnStatuslineInput): 
         writeOut(input.io, `  ${running} background task${running === 1 ? "" : "s"} running · /status for details\n`);
         return true;
       }
+      const waiting = input.backgroundTasks.filter((task) => task.status === "waiting").length;
+      if (waiting > 0) {
+        writeOut(input.io, `  ${waiting} background task${waiting === 1 ? "" : "s"} waiting for a reply · /status for details\n`);
+        return true;
+      }
     }
     return false;
   }

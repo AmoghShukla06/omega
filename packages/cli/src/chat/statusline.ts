@@ -115,7 +115,7 @@ function summarizeBackgroundTasks(tasks: readonly ChatStatuslineBackgroundTask[]
   for (const task of tasks) {
     counts.set(task.status, (counts.get(task.status) ?? 0) + 1);
   }
-  return (["running", "done", "failed", "stale", "cancelled"] as const)
+  return (["running", "waiting", "done", "failed", "stale", "cancelled"] as const)
     .flatMap((status) => {
       const count = counts.get(status) ?? 0;
       return count > 0 ? [`${status}:${count}`] : [];

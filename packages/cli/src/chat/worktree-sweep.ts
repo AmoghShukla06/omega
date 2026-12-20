@@ -29,7 +29,7 @@ export interface WorktreeSweepCandidate {
   readonly mtimeMs: number;
 }
 
-export type WorktreeSweepLaneStatus = "running" | "done" | "failed" | "stale" | "cancelled";
+export type WorktreeSweepLaneStatus = "running" | "waiting" | "done" | "failed" | "stale" | "cancelled";
 
 /** The sweep-relevant projection of a durable background-lane record. */
 export interface WorktreeSweepLaneRecord {
@@ -65,7 +65,7 @@ export function selectOrphanedWorktrees(input: {
     if (record.worktreePath === undefined) {
       continue;
     }
-    if (record.status !== "running" && record.status !== "stale") {
+    if (record.status !== "running" && record.status !== "waiting" && record.status !== "stale") {
       continue; // settled lanes (done/failed/cancelled) no longer hold their checkout
     }
     heldPaths.push(path.resolve(record.worktreePath));

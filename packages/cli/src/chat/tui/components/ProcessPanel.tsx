@@ -60,7 +60,9 @@ function statusColor(theme: WithTheme["theme"], status: ProcessStatus): string {
       ? theme.danger
       : status === "stale"
         ? theme.warn // W2-05 — resumable + attention-worthy, NOT an error
-        : theme.accent;
+        : status === "waiting"
+          ? theme.warn
+          : theme.accent;
 }
 
 /** A short, fixed-width kind tag so rows align (`[task ] [agent] [shell] …`). */
