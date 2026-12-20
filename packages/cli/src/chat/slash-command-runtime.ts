@@ -189,16 +189,17 @@ export function registerChatSlashExtensions<Ctx extends ChatSlashRuntimeContext>
 ): void {
   // `.omega/slash-commands` is repository content: in a folder that is not trusted it is not read, so none of its
   // commands is listed or run (`workspaceOmegaStoresTrusted`, the same gate as scheduled tasks and forged tools).
-  if (!workspaceOmegaStoresTrusted({ workspaceRoot: input.workspaceRoot, env: input.io.env ?? process.env })) {
-    if (!input.json && existsSync(path.join(input.workspaceRoot, ".omega", "slash-commands"))) {
-      writeOut(input.io, "  This folder has slash commands under .omega/slash-commands. Omega does not load them in a folder you have not trusted; trust it (/trust, or omega chat --trust-directory trusted) to load them.\n");
-    }
-    return;
+  const trustedAtStartup = workspaceOmegaStoresTrusted({ workspaceRoot: input.workspaceRoot, env: input.io.env ?? process.env });
+  if (!trustedAtStartup && !input.json && existsSync(path.join(input.workspaceRoot, ".omega", "slash-commands"))) {
+    writeOut(input.io, "  This folder has slash commands under .omega/slash-commands. Omega does not load them in a folder you have not trusted; trust it (/trust, or omega chat --trust-directory trusted) to load them.\n");
   }
   const discoverExtensions = input.discoverExtensions ?? discoverExtensionCommands;
-  const extension = discoverExtensions(input.workspaceRoot, registry.reservedNames());
-  for (const ext of extension.accepted) {
-    const extCommand: ChatSlashCommand<Ctx> = {
+  const buildCommands = (): readonly ChatSlashCommand<Ctx>[] => {
+    if (!workspaceOmegaStoresTrusted({ workspaceRoot: input.workspaceRoot, env: input.io.env ?? process.env })) {
+      return [];
+    }
+    const extension = discoverExtensions(input.workspaceRoot, registry.reservedNames());
+    return extension.accepted.map((ext): ChatSlashCommand<Ctx> => ({
       name: ext.name,
       summary: ext.summary,
       acceptsArgs: true,
@@ -214,12 +215,16 @@ export function registerChatSlashExtensions<Ctx extends ChatSlashRuntimeContext>
           ? `${ext.effect.prompt}\n\n${parsed.args}`
           : ext.effect.prompt;
       }
-    };
-    registry.register(extCommand);
-  }
-
+    }));
+  };
+  // The workspace extension point is mutable and trust can change during a TUI session. Keep these commands
+  // dynamic so a manifest edit or `/trust` decision is reflected in routing, completion, and palette metadata.
+  registry.registerDynamic(buildCommands);
+  const extension = workspaceOmegaStoresTrusted({ workspaceRoot: input.workspaceRoot, env: input.io.env ?? process.env })
+    ? discoverExtensions(input.workspaceRoot, registry.reservedNames())
+    : undefined;
   if (!input.json) {
-    for (const note of extension.notes) {
+    for (const note of extension?.notes ?? []) {
       writeOut(input.io, `  ${note.message}\n`);
     }
   }
