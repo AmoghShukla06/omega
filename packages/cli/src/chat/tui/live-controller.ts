@@ -673,6 +673,7 @@ import {
 } from "../session-controls.js";
 import { createSessionSearchTool } from "../session-search.js"; import { formatTuiRecallSourcesLine, sessionSearchRecall } from "../session-search-recall-line.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "../session-switch.js";
+import { backgroundTaskSessionNotice } from "../background-task-events.js";
 import { CHAT_TRACE_SINK_MAX_EVENTS, perTurnTraceSink } from "../turn-trace-sink.js";
 import {
   formatChatBackgroundMergeReceiptNotice,
@@ -7611,13 +7612,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // W4-09 — a lane settled: release the sleep hold once the last running lane drains (and,
             // if a turn is still active, this is a no-op — the turn keeps the hold).
             refreshSleepInhibitor();
+            // A lane belongs to the conversation visible when it started. If /resume changed the
+            // view while it ran, keep the result in the source record and only leave a short pointer here.
+            const sourceNotice = backgroundTaskSessionNotice(event.task, liveChatSessionRef(session.sessionStore));
+            if (sourceNotice !== undefined) {
+              handlers?.onMessage({ id: `bg-session-${event.task.id}-${createIdentifierSuffix()}`, role: "system", text: sourceNotice });
+            }
             // W2-15 — route the settled lane through the notification policy; done work parked in a
             // worktree ALSO raises merge-pending (its result hasn't landed — /merge-task reviews it).
             notifyRouter({ kind: "lane-settled", laneId: event.task.id, status: event.status, task: event.task.task });
             if (event.status === "done" && event.task.worktree !== undefined) {
               notifyRouter({ kind: "merge-pending", taskId: event.task.id });
             }
-            const scheduler = schedulerService;
+            // Event-chained prompts are conversation-scoped too; never run an old lane's
+            // continuation in the resumed chat.
+            const scheduler = sourceNotice === undefined ? schedulerService : undefined;
             if (scheduler === undefined) {
               return;
             }
