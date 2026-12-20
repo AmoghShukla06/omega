@@ -28,6 +28,7 @@ import {
   teeWithDefaultTraceEgress,
   type AgentSpec,
   type ContentPart,
+  type JsonObject,
   type MemoryStore,
   type ModelProvider,
   type RunInput,
@@ -2566,6 +2567,7 @@ async function runChatCommand(
         )
       : undefined;
     const phase1StartedAtMs = Date.now();
+    let structuredOutputRepairs = 0;
     try {
       // Phase 3B recovery plus stream/tool rendering lives in chat-command/run-turn.ts so the
       // command loop only owns session policy, checkpoints, and post-run receipts.
@@ -2591,14 +2593,33 @@ async function runChatCommand(
         ? { ...baseTurnAgentSpec, instructions: `${baseTurnAgentSpec.instructions}\n\n${preTurnTrajectHint}` }
         : baseTurnAgentSpec;
       if (outputSchemaFlag.schema !== undefined) {
+        const outputMetadata = typeof outputSchemaFlag.schema === "object"
+          ? {
+              schema: outputSchemaFlag.schema as JsonObject,
+              description: "The answer returned by omega chat --output-schema."
+            }
+          : undefined;
+        const priorOmega = turnAgentSpec.metadata?.omega;
+        const omega = priorOmega !== null && typeof priorOmega === "object" && !Array.isArray(priorOmega)
+          ? priorOmega as JsonObject
+          : {};
+        const framework = omega.framework !== null && typeof omega.framework === "object" && !Array.isArray(omega.framework)
+          ? omega.framework as JsonObject
+          : {};
         turnAgentSpec = {
           ...turnAgentSpec,
-          instructions: `${turnAgentSpec.instructions}\n\n${formatOutputSchemaPromptInstruction(outputSchemaFlag.schema)}`
+          instructions: `${turnAgentSpec.instructions}\n\n${formatOutputSchemaPromptInstruction(outputSchemaFlag.schema)}`,
+          ...(outputMetadata !== undefined
+            ? { metadata: { ...(turnAgentSpec.metadata ?? {}), omega: { ...omega, framework: { ...framework, output: outputMetadata } } } }
+            : {})
         };
       }
       if (json && eventsOutput === undefined) legacyTurnAwaitingRecord = { turn, line, sessionId: liveSessionId };
       turnRuntime = await runChatCommandTurnRuntime({
-        run: (hooks) => turnActivityTrace.run(hooks.onTraceEvent, () => app.runtime.run(turnAgentSpec, runInput, {
+        run: async (hooks) => {
+          let currentRunInput = runInput;
+          for (;;) {
+            const output = await turnActivityTrace.run(hooks.onTraceEvent, () => app.runtime.run(turnAgentSpec, currentRunInput, {
           // One stable run id per turn: when the turn is re-run after a transient model failure, the
           // journal replays every tool that already succeeded instead of firing it a second time.
           journal: { store: turnToolJournal, runId: durableTurnRunId({ sessionId: liveSessionId, turn }) },
@@ -2627,7 +2648,29 @@ async function runChatCommand(
               runId: `${result.name}:${result.id}`,
             });
           },
-        })),
+            }));
+            if (outputSchemaFlag.schema === undefined) return output;
+            const check = validateJsonAgainstOutputSchema(contentToText(output.content), outputSchemaFlag.schema);
+            if (check.ok || structuredOutputRepairs >= 1) return output;
+            structuredOutputRepairs += 1;
+            const priorOmega = currentRunInput.metadata?.omega;
+            const omega = priorOmega !== null && typeof priorOmega === "object" && !Array.isArray(priorOmega)
+              ? priorOmega as JsonObject
+              : {};
+            currentRunInput = {
+              ...currentRunInput,
+              input: [
+                `Your last reply was rejected: Output failed --output-schema validation: ${check.errors.join("; ")}`,
+                "Reply again with only the corrected JSON that matches the JSON Schema in your instructions. Do not wrap it in Markdown."
+              ].join("\n"),
+              history: output.messages[0]?.role === "system" ? output.messages.slice(1) : [...output.messages],
+              metadata: {
+                ...(currentRunInput.metadata ?? {}),
+                omega: { ...omega, structuredOutputRepair: structuredOutputRepairs }
+              }
+            };
+          }
+        },
         controller,
         activity,
         io,
@@ -3059,7 +3102,10 @@ async function runChatCommand(
         structuredIoExitCode = 2;
         const schemaMsg = `Output failed --output-schema validation: ${check.errors.join("; ")}`;
         if (eventStream !== undefined) {
-          eventStream.finish("failed", undefined, schemaMsg);
+          eventStream.finish("failed", undefined, schemaMsg, undefined, {
+            mode: typeof outputSchemaFlag.schema === "object" ? "native" : "prompt",
+            repairs: structuredOutputRepairs
+          });
           eventStream = undefined;
         } else if (json) {
           writeOut(io, `${JSON.stringify({
@@ -3068,7 +3114,11 @@ async function runChatCommand(
             error: schemaMsg,
             schemaErrors: check.errors,
             turn,
-            output: content
+            output: content,
+            structuredOutput: {
+              mode: typeof outputSchemaFlag.schema === "object" ? "native" : "prompt",
+              repairs: structuredOutputRepairs
+            }
           })}\n`);
         } else {
           writeOut(io, `\n  ${schemaMsg}\n`);
@@ -3242,7 +3292,10 @@ async function runChatCommand(
     renderPostTurnActions(io, { json, isTty });
     if (eventStream !== undefined) {
       eventStream.turn(settledTurn.usage, turnCostUsd);
-      eventStream.finish("completed", content);
+      eventStream.finish("completed", content, undefined, undefined, outputSchemaFlag.schema === undefined ? undefined : {
+        mode: typeof outputSchemaFlag.schema === "object" ? "native" : "prompt",
+        repairs: structuredOutputRepairs
+      });
       eventStream = undefined;
     }
     const settledHead = history[0];

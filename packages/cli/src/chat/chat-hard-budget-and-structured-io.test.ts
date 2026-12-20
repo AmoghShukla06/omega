@@ -648,4 +648,70 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
     expect(proseCode).toBe(2);
     expect(proseOut.text()).toContain("OMEGA_OUTPUT_SCHEMA_MISMATCH");
   }, 15_000);
+
+  it("uses native structured output metadata and repairs one invalid answer", async () => {
+    const dir = makeTempDir();
+    const schemaPath = path.join(dir, "answer.schema.json");
+    const schema = {
+      type: "object",
+      required: ["status", "count"],
+      additionalProperties: false,
+      properties: {
+        status: { type: "string", enum: ["ok", "fail"] },
+        count: { type: "integer", minimum: 0 },
+      },
+    };
+    writeFileSync(schemaPath, JSON.stringify(schema), "utf8");
+
+    let calls = 0;
+    const responseFormats: ModelRequest["responseFormat"][] = [];
+    const provider: ModelProvider = {
+      id: "schema-repair-mock",
+      supports: ["text"],
+      async generate(request: ModelRequest): Promise<ModelResponse> {
+        calls += 1;
+        responseFormats.push(request.responseFormat);
+        return {
+          content: JSON.stringify(calls === 1
+            ? { status: "ok", count: "not-an-int" }
+            : { status: "ok", count: 7 }),
+        };
+      },
+    };
+    const out = captureOutput();
+    const code = await chatCommand(
+      [
+        "--model",
+        "schema-repair-mock",
+        "--output-schema",
+        schemaPath,
+        "--no-tui",
+        "--lean",
+        "--json",
+        "--events",
+        "--workspace",
+        dir,
+        "--no-learning",
+        "return status",
+      ],
+      {
+        stdout: out.stdout,
+        provider,
+        env: { ...process.env, OMEGA_HOME: dir },
+      },
+    );
+
+    expect(code).toBe(0);
+    expect(calls).toBe(2);
+    expect(responseFormats).toHaveLength(2);
+    expect(responseFormats[0]).toMatchObject({
+      type: "json_schema",
+      schema,
+    });
+    expect(responseFormats[1]).toMatchObject({
+      type: "json_schema",
+      schema,
+    });
+    expect(out.text()).toContain('"structured_output":{"mode":"native","repairs":1}');
+  }, 15_000);
 });
