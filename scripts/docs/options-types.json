@@ -500,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1723,
-    "fields": 13800
+    "types": 1724,
+    "fields": 13851
   },
   "types": [
     {
@@ -1306,7 +1306,10 @@
       "declaredIn": "packages/core/src/agent-mailbox-guards.ts",
       "reachedFrom": "new FileAgentMailboxStore().acknowledgeDelivery(options) (@omega/core API imported by a docs example)",
       "fields": [
-        "takeover"
+        "takeover",
+        "caller",
+        "requireCaller",
+        "requireRecipientMatch"
       ]
     },
     {
@@ -1318,7 +1321,8 @@
       "fields": [
         "leaseMs",
         "now",
-        "metadata"
+        "metadata",
+        "caller"
       ]
     },
     {
@@ -1359,6 +1363,16 @@
       ]
     },
     {
+      "id": "AgentMailboxDeliveryOptions",
+      "name": "AgentMailboxDeliveryOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/agent-mailbox.ts",
+      "reachedFrom": "new FileAgentMailboxStore().appendDelivery(options) (@omega/core API imported by a docs example)",
+      "fields": [
+        "caller"
+      ]
+    },
+    {
       "id": "AgentMailboxSessionFilter",
       "name": "AgentMailboxSessionFilter",
       "module": "@omega/core",
@@ -1386,6 +1400,7 @@
         "defaultClaimLeaseMs",
         "maxDeliveryAttempts",
         "allowedIntentKinds",
+        "allowedPeerEdges",
         "metadata"
       ]
     },
