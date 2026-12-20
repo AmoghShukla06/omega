@@ -172,7 +172,7 @@ describe("schedule daemon tick", () => {
     expect(fired).toMatchObject({ kind: "schedule-fired", taskId: "a", runId: "run-a", status: "completed", at: T0 });
   });
 
-  it("keeps a recurring task on its original cadence and leaves not-due tasks untouched", async () => {
+  it("re-arms a recurring task to now + interval and leaves not-due tasks untouched", async () => {
     const h = harness({
       tasks: [
         task({ id: "every", trigger: { kind: "every", intervalMs: 60_000, nextAt: T0 - 5 } }),
@@ -185,7 +185,7 @@ describe("schedule daemon tick", () => {
     const persisted = h.store.load();
     const every = persisted.find((t) => t.id === "every")!;
     expect(every.status).toBe("recurring");
-    expect(every.trigger).toEqual({ kind: "every", intervalMs: 60_000, nextAt: T0 + 59_995 });
+    expect(every.trigger).toEqual({ kind: "every", intervalMs: 60_000, nextAt: T0 + 60_000 });
     const later = persisted.find((t) => t.id === "later")!;
     expect(later.status).toBe("pending");
     expect(later.fireCount).toBe(0);
