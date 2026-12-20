@@ -162,6 +162,60 @@ describe("tool-result media provider projection", () => {
     expect(JSON.stringify(projected)).not.toContain("MIME_METADATA_SECRET");
     expect(JSON.stringify(projected)).not.toContain("PAYLOAD_SECRET");
   });
+
+  it("projects historical user and assistant images for a text-only provider", () => {
+    const provider: ModelProvider = {
+      id: "resumed-text-only",
+      supports: ["text"],
+      async generate() { return { content: "unused" }; }
+    };
+    const request: ModelRequest = {
+      agent,
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: "Continue this session." },
+            { type: "image", mimeType: "image/png", data: "OLD_USER_IMAGE" }
+          ]
+        },
+        {
+          role: "assistant",
+          content: [
+            { type: "text", text: "Earlier answer." },
+            { type: "image", mimeType: "image/png", data: "OLD_ASSISTANT_IMAGE" }
+          ]
+        }
+      ],
+      tools: [],
+      modalities: ["text", "image"]
+    };
+
+    const projected = projectModelRequestForProviderToolResultMedia(provider, request);
+
+    expect(projected.messages).toEqual([
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "Continue this session." },
+          { type: "text", text: "[image:image/png omitted: unsupported transport]" }
+        ]
+      },
+      {
+        role: "assistant",
+        content: [
+          { type: "text", text: "Earlier answer." },
+          { type: "text", text: "[image:image/png omitted: unsupported transport]" }
+        ]
+      }
+    ]);
+    expect(request.messages[0]?.content).toEqual([
+      { type: "text", text: "Continue this session." },
+      { type: "image", mimeType: "image/png", data: "OLD_USER_IMAGE" }
+    ]);
+    expect(JSON.stringify(projected)).not.toContain("OLD_USER_IMAGE");
+    expect(JSON.stringify(projected)).not.toContain("OLD_ASSISTANT_IMAGE");
+  });
 });
 
 describe("EchoModelProvider hard output cap", () => {

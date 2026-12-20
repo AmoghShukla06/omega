@@ -24,10 +24,10 @@ export function providerSupportsToolResultMedia(
 }
 
 /**
- * Project a request immediately before provider egress. Unsupported binary tool results become
- * explicit text placeholders while assistant tool calls and tool-result ids remain untouched.
- * The persistent runtime transcript and caller-owned request are never mutated, so switching back
- * to a capable provider can still replay the original pixels.
+ * Project a request immediately before provider egress. Unsupported content becomes explicit text
+ * placeholders while assistant tool calls and tool-result ids remain untouched. The persistent
+ * runtime transcript and caller-owned request are never mutated, so switching back to a capable
+ * provider can still replay the original pixels.
  */
 export function projectModelRequestForProviderToolResultMedia(
   provider: ModelProvider,
@@ -35,22 +35,24 @@ export function projectModelRequestForProviderToolResultMedia(
 ): ModelRequest {
   let messagesChanged = false;
   const messages = request.messages.map((message) => {
-    if (message.role !== "tool" || typeof message.content === "string") return message;
+    if (typeof message.content === "string" ||
+      (message.role !== "tool" && message.role !== "user" && message.role !== "assistant")) return message;
 
-    const unsupported = message.content.some(
-      (part) => part.type !== "text" && !providerSupportsToolResultMedia(provider, [part.type])
-    );
+    const supportsPart = message.role === "tool"
+      ? (part: ContentPart) => part.type === "text" || providerSupportsToolResultMedia(provider, [part.type])
+      : (part: ContentPart) => part.type === "text" || part.type === "search_result" || provider.supports.includes(part.type);
+    const unsupported = message.content.some((part) => !supportsPart(part));
     if (!unsupported) return message;
 
     messagesChanged = true;
     const hasSupportedStructuredPart = message.content.some(
-      (part) => part.type !== "text" && providerSupportsToolResultMedia(provider, [part.type])
+      (part) => part.type !== "text" && supportsPart(part)
     );
-    if (!hasSupportedStructuredPart) {
+    if (message.role === "tool" && !hasSupportedStructuredPart) {
       return {
         ...message,
         content: composeProviderText(message, message.content
-          .map((part) => part.type === "text" ? part.text : toolResultPartText(part))
+          .map((part) => part.type === "text" ? part.text : projectedPartText(part))
           , "\n")
       };
     }
@@ -58,9 +60,7 @@ export function projectModelRequestForProviderToolResultMedia(
     return {
       ...message,
       content: message.content.map((part): ContentPart =>
-        part.type === "text" || providerSupportsToolResultMedia(provider, [part.type])
-          ? part
-          : { type: "text", text: toolResultPartText(part) }
+        part.type === "text" || supportsPart(part) ? part : { type: "text", text: projectedPartText(part) }
       )
     };
   });
@@ -80,13 +80,17 @@ export function projectModelRequestForProviderToolResultMedia(
 }
 
 /**
- * What a provider that cannot carry a tool-result part receives in its place: a `search_result` is text, so it goes
- * as its text blocks; any other part goes as the media placeholder.
+ * What a provider that cannot carry a part receives in its place: a `search_result` is text, so it goes
+ * as its text blocks; any other part goes as the media placeholder. This preserves the existing
+ * one-line notice for tool results and applies the same safe marker to historical user/assistant media.
  */
-function toolResultPartText(part: Exclude<ContentPart, { readonly type: "text" }>): string {
-  return part.type === "search_result"
-    ? composeProviderText(part, [part.content.map((block) => block.text).join("\n")])
-    : toolResultMediaPlaceholder(part);
+function projectedPartText(
+  part: Exclude<ContentPart, { readonly type: "text" }>
+): string {
+  if (part.type === "search_result") {
+    return composeProviderText(part, [part.content.map((block) => block.text).join("\n")]);
+  }
+  return toolResultMediaPlaceholder(part);
 }
 
 export function toolResultMediaPlaceholder(part: Exclude<ContentPart, { readonly type: "text" }>, why = "unsupported transport"): string {
@@ -154,7 +158,7 @@ function isToolResultMediaPart(part: ContentPart): part is Exclude<ContentPart, 
 export function toolResultMessageToSafeText(message: Message): string {
   if (typeof message.content === "string") return composeProviderText(message, [message.content]);
   return composeProviderText(message, message.content
-    .map((part) => part.type === "text" ? part.text : toolResultPartText(part))
+    .map((part) => part.type === "text" ? part.text : projectedPartText(part))
     , "\n");
 }
 
