@@ -73,6 +73,7 @@ import { SocietyTreePanel } from "./components/SocietyTreePanel.js";
 import { SocietyActivityPanel } from "./components/SocietyActivityPanel.js";
 import { SocietySummaryLine } from "./components/SocietySummaryLine.js";
 const SocietyWatchOverlay = lazy(() => import("./components/SocietyWatchOverlay.js").then((m) => ({ default: m.SocietyWatchOverlay })));
+const SocietyRoomOverlay = lazy(() => import("./components/SocietyRoomOverlay.js").then((m) => ({ default: m.SocietyRoomOverlay })));
 import { EMPTY_WATCH_LEDGER, foldSocietyWatch, type SocietyWatchLedger } from "./society-watch-ledger.js";
 import { CrewStrip } from "./components/CrewStrip.js";
 import { buildCrewStrip } from "./crew-strip.js";
@@ -1169,16 +1170,47 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // folding EACH throttled society-tree snapshot (a lone snapshot only holds a member's LATEST line);
   // it resets when the run clears. Mounted like every overlay.
   const [societyWatchOpen, setSocietyWatchOpen] = useState(false);
+  const [societyRoomOpen, setSocietyRoomOpen] = useState(false);
   const [societyWatch, setSocietyWatch] = useState<SocietyWatchLedger>(EMPTY_WATCH_LEDGER);
   useEffect(() => {
     const tree = state.societyTree;
     if (tree?.rootId === undefined) {
       setSocietyWatch(EMPTY_WATCH_LEDGER);
       setSocietyWatchOpen(false);
+      setSocietyRoomOpen(false);
       return;
     }
     setSocietyWatch((prev) => foldSocietyWatch(prev, tree));
   }, [state.societyTree]);
+  // The room view reuses the same addressee seam as `/talk`, so selecting a member is a real routing
+  // change rather than a copyable label. It deliberately reports the same honest fallback when a
+  // managed/remote controller cannot route to a named member.
+  const addressRoomMember = (target?: string): void => {
+    const normalized = target?.trim().toLowerCase();
+    if (normalized === undefined || ["all", "off", "none", "everyone", "clear"].includes(normalized)) {
+      setAddresseeState(undefined);
+      controller.setAddressee?.(undefined);
+      dispatch({ type: "system", text: "↩ addressing the whole society again (1 input, 1 answer)." });
+      return;
+    }
+    if (controller.setAddressee === undefined || controller.setSocietyMode === undefined) {
+      dispatch({ type: "system", text: "targeted Society routing is unavailable in this session; managed runs select autonomous delegation per task." });
+      return;
+    }
+    setAddresseeState(normalized);
+    controller.setAddressee(normalized);
+    let note = `✓ talking to ${normalized} — your next messages route to the ${normalized} (the society still returns one answer).`;
+    if (!societyMode) {
+      setSocietyMode(true);
+      setSocietyAuto(false);
+      controller.setSocietyMode(true);
+      note += " (society mode ON.)";
+    }
+    if (!SOCIETY_ROLES.includes(normalized)) {
+      note += `\nnote: "${normalized}" isn't a standing role (${SOCIETY_ROLES.join(", ")}) — it'll be used as a hint.`;
+    }
+    dispatch({ type: "system", text: note });
+  };
   // W3-02 — the open MCP elicitation, if any. Mounted like every overlay (local state, not the
   // reducer). The controller both durably queues the request and surfaces it here; answering in the
   // form and answering out-of-band via `omega permissions` are two doors onto one queue record.
@@ -2056,7 +2088,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
 
-  const overlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || apiKeyOverlayOpen || mcpSecretEnvVar !== undefined || activeApproval !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
+  const overlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || apiKeyOverlayOpen || mcpSecretEnvVar !== undefined || activeApproval !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || societyRoomOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
   // The escape hatch under every handler (terminal-input-guard.ts): escape sequences that crash Ink's
   // key parser are dropped (a colored paste used to kill the process), a key handler that throws
   // costs one key instead of the session, and a second Ctrl-C inside the window exits from ANY
@@ -2151,7 +2183,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // barrier that spends the first non-text key on handing the keys over.
   const approvalOverOtherOverlay = approvalShown && (state.showCommandPalette || state.showModelPicker || sessionPickerOpen
     || processPanelOpen || configurator !== undefined || authOverlayOpen || termsCard !== undefined || elicitation !== undefined || pagerOpen
-    || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined));
+    || quickHelpOpen || societyWatchOpen || societyRoomOpen || (trustCeremonyOpen && trustCeremony !== undefined));
   // Only the FIRST card of a takeover is behind the barrier. The overlay underneath stays open (so it
   // comes back after the cards), and without this every card queued behind the first also opened
   // behind the barrier and ate the first key the person aimed at IT — Ctrl-C included, so stopping
@@ -2192,7 +2224,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // close (dependency flips false) and unmount, guaranteeing the disable sequence is always emitted.
   // P2 — an approval that preempts the pager/pickers turns the pointer OFF: left on, wheel reports reached
   // the card as `[<65;10;5M` text and landed in the draft that is sent to the model.
-  const mouseOverlayActive = !approvalShown && (pagerOpen || sessionPickerOpen || state.showModelPicker || processPanelOpen || societyWatchOpen || fullscreenWheel);
+  const mouseOverlayActive = !approvalShown && (pagerOpen || sessionPickerOpen || state.showModelPicker || processPanelOpen || societyWatchOpen || societyRoomOpen || fullscreenWheel);
   mouseOverlayActiveRef.current = mouseOverlayActive;
   useEffect(() => {
     // Write the mode-set sequences straight to process.stdout (the same channel entry.tsx uses for the
@@ -3706,6 +3738,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           note += `\nnote: "${t}" isn't a standing role (${SOCIETY_ROLES.join(", ")}) — it'll be used as a hint.`;
         }
         dispatch({ type: "system", text: note });
+      },
+      room: () => {
+        dispatch({ type: "localEcho", text: line });
+        setSocietyRoomOpen(true);
       },
       processes: () => {
         selectProcessRow(refreshProcesses()[0]?.id); // the first row on open, as before
@@ -5666,6 +5702,22 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // The sheet opens only over an EMPTY composer, so what was typed becomes the draft.
           onType={(text) => setInput(text)}
         />
+      ) : societyRoomOpen ? (
+        // OME-3285 — one operator room gathers live member state, the approval queue, session spend,
+        // and the real addressee seam. It is a focused slice of the larger room lifecycle surface.
+        <Suspense fallback={null}><SocietyRoomOverlay
+          theme={theme}
+          ledger={societyWatch}
+          {...(state.societyTree?.startedAt !== undefined ? { startedAt: state.societyTree.startedAt } : {})}
+          sessionCostUsd={state.status.costUsd}
+          inputTokens={state.status.inputTokens}
+          outputTokens={state.status.outputTokens}
+          pendingApprovals={state.approvals.length}
+          {...(addressee !== undefined ? { addressee } : {})}
+          motion={motionLevel}
+          onClose={() => setSocietyRoomOpen(false)}
+          onAddress={addressRoomMember}
+        /></Suspense>
       ) : societyWatchOpen ? (
         // CALM-B — the ⌃A Society Watch drill-in: per-member subtask · tools · narration · join markers,
         // from the accumulated ledger. Same overlay grammar as the pager (bordered card, ↑↓/jk, q/Esc/⌃A).
