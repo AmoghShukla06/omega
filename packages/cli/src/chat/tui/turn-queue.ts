@@ -278,12 +278,15 @@ export function createTuiTurnQueue(): TuiTurnQueue {
     persistedState() {
       return {
         protocol: TUI_TURN_QUEUE_PERSISTENCE_PROTOCOL,
-        items: items.map((item) => ({
-          id: item.id,
-          input: item.input,
-          ...(displays.has(item.id) ? { display: displays.get(item.id) } : {}),
-          ...(suppressDrainEcho.has(item.id) ? { echoOnDrain: false as const } : {})
-        }))
+        items: items.map((item) => {
+          const display = displays.get(item.id);
+          return {
+            id: item.id,
+            input: item.input,
+            ...(display === undefined ? {} : { display }),
+            ...(suppressDrainEcho.has(item.id) ? { echoOnDrain: false as const } : {})
+          };
+        })
       };
     },
     restore(value) {
