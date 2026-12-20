@@ -400,10 +400,13 @@ export function gatewayNameHints(names: readonly string[], bridged: readonly str
 import {
   FilePermissionStore,
   PermissionController,
+  type PermissionGrantRecord,
+  type PermissionStore,
   type RuntimeContext,
   type ToolApprovalDecision,
   type ToolApprovalRequest
 } from "@omega/core";
+import { TRUST_DIRECTORY_COMMAND } from "./chat/unattended-trust-gate.js";
 
 /** The code of a call `omega run` queued in the permission store when review is enabled (`--review` or `--permission-store`). */
 export const MCP_APPROVAL_REQUESTED = "MCP_APPROVAL_REQUESTED";
@@ -460,20 +463,47 @@ export function runMcpApprovalOptions(args: readonly string[]): RunMcpApprovalOp
   return { storePath, waitMs };
 }
 
+/** `store` showing only the grants `keep` admits, read afresh on every lookup; requests and writes pass straight through. */
+function grantsWhere(store: FilePermissionStore, keep: (grant: PermissionGrantRecord) => boolean): PermissionStore {
+  return {
+    createRequest: (input) => store.createRequest(input),
+    getRequest: (id) => store.getRequest(id),
+    listRequests: (filter) => store.listRequests(filter),
+    updateRequest: (id, patch) => store.updateRequest(id, patch),
+    upsertPendingRequest: (choose) => store.upsertPendingRequest(choose),
+    createGrant: (input) => store.createGrant(input),
+    listGrants: async (filter) => (await store.listGrants(filter)).filter(keep),
+    updateGrant: (id, patch) => store.updateGrant(id, patch)
+  };
+}
+
 /**
  * `approveTool` handler for `omega run` when review is enabled (`--review` / `--permission-store`):
  * - Approves immediately when an active grant in `storePath` covers the call (including a one-shot CLI `per-call` grant created from a prior `omega run` request, which is consumed once).
  * - Otherwise creates/reuses a pending permission request in `storePath`, prints its request id and `omega permissions approve|reject` commands to stderr, and optionally polls for up to `waitMs` milliseconds.
+ * - Directory trust: a STANDING grant (`workflow`, `session`, `until-revoked`) is a remembered approval, so it covers a
+ *   call only while the run's directory is trusted. The store is an unsigned file in the workspace by default, and a
+ *   reduced or undecided directory replays no remembered approval; the call is queued instead, and the request line says
+ *   which grant was withheld and how to trust the directory.
  */
 export function createRunMcpApprovalHandler(options: {
   readonly storePath: string;
+  /**
+   * `true` only when the run's directory is trusted: `directoryTrustAutoApprovalGate` over the run's cwd. Read on every
+   * call. A `per-call` grant still answers its one queued call, and the grant made for this run's own request while it
+   * waits (`--approval-wait`) still covers that call, whatever its duration: that is a person's answer, not a memory.
+   */
+  readonly trustAllowsAutoApprovals: () => boolean;
   readonly waitMs?: number;
   readonly json?: boolean;
   readonly stderr?: (text: string) => void;
   readonly pollIntervalMs?: number;
 }) {
   const store = new FilePermissionStore(options.storePath);
-  const controller = new PermissionController(store);
+  const trusted = options.trustAllowsAutoApprovals;
+  // Every grant lookup sees only what the directory's trust admits; `standing` finds what it withholds, to say so.
+  const controller = new PermissionController(grantsWhere(store, (grant) => grant.duration === "per-call" || trusted()));
+  const standing = new PermissionController(grantsWhere(store, (grant) => grant.duration !== "per-call"));
   const waitMs = options.waitMs ?? 0;
   const pollIntervalMs = Math.max(10, options.pollIntervalMs ?? 50);
   const stderr = options.stderr ?? ((text: string) => { process.stderr.write(text); });
@@ -536,7 +566,11 @@ export function createRunMcpApprovalHandler(options: {
 
     const toolLabel = maskEchoedSpan(approval.toolName);
     const nextCmd = `Approve with \`omega permissions approve ${requestId}${storeArg}\` or reject with \`omega permissions reject ${requestId}${storeArg}\`.`;
-    const cause = `Tool ${toolLabel} requires approval (request ${requestId}).`;
+    const withheld = trusted() ? undefined : await standing.activeGrantForToolApproval(approval, context);
+    const withheldNote = withheld === undefined
+      ? ""
+      : ` A standing grant (${withheld.duration}) covers it, but this directory is running REDUCED (directory trust), which withholds remembered approvals; to use it, trust this directory: run \`${TRUST_DIRECTORY_COMMAND}\` in it.`;
+    const cause = `Tool ${toolLabel} requires approval (request ${requestId}).${withheldNote}`;
     if (json) {
       stderr(`${JSON.stringify({ code: MCP_APPROVAL_REQUESTED, requestId, toolName: toolLabel, cause, next: nextCmd })}\n`);
     } else {
@@ -553,9 +587,11 @@ export function createRunMcpApprovalHandler(options: {
       if (current.status === "approved") {
         const consumedWaited = await consumeQueuedGrant(approval, context, requestId);
         if (consumedWaited !== undefined) return consumedWaited;
-        const covered = await controller.activeGrantForToolApproval(approval, context);
+        // A reduced directory withholds remembered grants, not the answer to this run's own request.
+        const answered = trusted() ? controller : new PermissionController(grantsWhere(store, (grant) => grant.requestId === requestId));
+        const covered = await answered.activeGrantForToolApproval(approval, context);
         if (covered !== undefined && covered.duration !== "per-call") {
-          return controller.resolveToolApproval(approval, context);
+          return answered.resolveToolApproval(approval, context);
         }
         return {
           approved: false,

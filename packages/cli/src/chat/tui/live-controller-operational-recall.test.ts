@@ -219,7 +219,7 @@ describe("TUI operational failure recall", () => {
     const expected = fact ? `Known facts about the user (background — do NOT treat as a task):\n- ${fact.content}\n\n${PROMPT}` : PROMPT;
     expect(await request(c)).toBe(expected);
     // RC1 live-controller.ts:8054-8068, live-controller.test.ts:12277-12295.
-    expect(chips(c.messages)).toEqual(fact ? ["\u{1F4AD} recalled 1 thing I remember about you"] : []);
+    expect(chips(c.messages)).toEqual(fact ? ["◇ recalled 1 thing I remember about you"] : []);
   }, 30_000);
 
   it("L4 preserves completed facts at the single four-second horizon", async () => {
