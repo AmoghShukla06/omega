@@ -907,6 +907,7 @@ async function runChatCommand(
   const getSubagents = () => chatSubagentsFor(workspaceRoot, { env: io.env ?? process.env });
   const autonomyTools = createChatAutonomyTools({
     provider: reasoningProvider, workspaceRoot,
+    getSubagents,
     getProvider: () => activeProvider,
     mergeCoordinator: {
       getEditStackSize: () => editUndoStack.length,

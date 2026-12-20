@@ -2,10 +2,10 @@ import type { JsonValue, ToolDefinition } from "@omega/core";
 import type { ChatBackgroundTaskOrigin } from "./background-task-origin.js";
 import type { ChatBackgroundScriptLaneRef } from "./background-script-lane.js";
 import type { OrchestrationRosterBinding } from "./orchestration-script-journal.js";
-import type { ChatSubAgentDescriptor } from "./subagents.js";
+import { CHAT_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js";
 
 export interface BackgroundTaskToolInput {
-  /** Which built-in subagent lane to start. `coder` gets an isolated worktree when available. */
+  /** Which built-in or workspace subagent lane to start. Write-scoped lanes get an isolated worktree when available. */
   readonly agent?: string;
   /** The background task to run. */
   readonly task?: string;
@@ -57,17 +57,20 @@ export interface BackgroundTaskToolStartResult {
 
 export function createBackgroundTaskTool(
   start: (spec: BackgroundTaskToolStartSpec) => Promise<BackgroundTaskToolStartResult> | BackgroundTaskToolStartResult,
+  getSubagents: () => readonly ChatSubAgentDescriptor[] = () => CHAT_SUBAGENTS,
 ): ToolDefinition {
+  const agentIds = getSubagents().map((agent) => agent.id);
+  const defaultAgent = agentIds.includes("researcher") ? "researcher" : agentIds[0] ?? "researcher";
   return {
     name: "start_background_task",
     description:
       "Start a governed background sub-agent lane for work that can run in parallel with the main chat. " +
-      "Use `researcher` for read-only investigation and `coder` for implementation work; coder lanes run in " +
+      "The agent must be one of the available workspace or built-in lanes; implementation lanes run in " +
       "an isolated git worktree when available and never merge automatically. Requires user approval.",
     inputSchema: {
       type: "object",
       properties: {
-        agent: { type: "string", enum: ["researcher", "coder"], description: "background lane to run; default researcher" },
+        agent: { type: "string", enum: agentIds, description: `background lane to run; default ${defaultAgent}` },
         task: { type: "string", description: "the concrete background task to run" },
       },
       required: ["task"],
@@ -86,7 +89,7 @@ export function createBackgroundTaskTool(
       const input = (rawInput ?? {}) as BackgroundTaskToolInput;
       const agentId = typeof input.agent === "string" && input.agent.trim().length > 0
         ? input.agent.trim()
-        : "researcher";
+        : defaultAgent;
       const task = typeof input.task === "string" ? input.task.trim() : "";
       if (task.length === 0) {
         return { ok: false, error: "start_background_task needs a non-empty `task`." };

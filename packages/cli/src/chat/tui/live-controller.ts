@@ -6157,6 +6157,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         delegateSocietyWiring.attachTaskTreeHooks(() => societyLaneTreeHooks);
         const autonomyTools = createChatAutonomyTools({
           provider: startupProvider, workspaceRoot: options.workspaceRoot,
+          getSubagents: chatSubagents,
           getProvider: () => committedLiveProvider ?? startupProvider,
           mergeCoordinator: {
             getEditStackSize: structuredEditUndoCursor,
