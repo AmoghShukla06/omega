@@ -349,10 +349,105 @@ describe("chat approval gate", () => {
     });
   });
 
+  it("offers session and always choices for shell lines", async () => {
+    const prompts: ChatConfirmRequest[] = [];
+    const approve = makeChatApproveTool(
+      { confirm: async (request) => { prompts.push(promptOf(request)); return false; } },
+      false,
+      fakeSandbox(),
+      true,
+      () => [],
+      undefined,
+      () => undefined,
+      undefined,
+      undefined,
+      trustedDirectory
+    );
+
+    await approve(approval("shell", { command: "chmod 777 perm.txt" }));
+
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]?.command).toBe("chmod 777 perm.txt");
+    expect(prompts[0]?.grants).toBeUndefined();
+    expect(prompts[0]?.onApprovalScope).toEqual(expect.any(Function));
+  });
+
+  it("replays a session approval for the identical shell line", async () => {
+    const prefixes: string[] = [];
+    const input = scriptedLines(["s"]);
+    const approve = makeChatApproveTool(
+      { stdin: input, stdout: { write: () => true }, workspace: "/workspace/project" },
+      true,
+      fakeSandbox(),
+      false,
+      () => prefixes,
+      undefined,
+      (prefix) => { prefixes.push(prefix); },
+      undefined,
+      undefined,
+      trustedDirectory
+    );
+    const command = approval("shell", { command: "chmod 777 perm.txt" });
+
+    await expect(approve(command)).resolves.toMatchObject({ approved: true });
+    await expect(approve(command)).resolves.toMatchObject({
+      approved: true,
+      reason: expect.stringContaining("Session approval matched")
+    });
+    expect(prefixes).toEqual(["bash -lc 'chmod 777 perm.txt'"]);
+  });
+
   // Directory-trust: an EXPLICITLY reduced (untrusted) directory withholds the two REMEMBERED terminal
   // auto-approvals (session prefix + durable rule) — the fix that makes "run reduced" actually bite.
   const rule = (pattern: string): ApprovalRule =>
     ({ id: 1, kind: "exact-command", pattern, createdAt: "t", sessionId: "s", prevHash: "", hash: "" });
+
+  it("replays an exact durable approval for the identical shell line", async () => {
+    let confirmCalls = 0;
+    const approve = makeChatApproveTool(
+      { confirm: async () => { confirmCalls += 1; return false; } },
+      false,
+      fakeSandbox(),
+      true,
+      () => [],
+      undefined,
+      undefined,
+      undefined,
+      () => [rule("chmod 777 perm.txt")],
+      trustedDirectory
+    );
+
+    const decision = await approve(approval("shell", { command: "chmod 777 perm.txt" }));
+
+    expect(confirmCalls).toBe(0);
+    expect(decision).toMatchObject({
+      approved: true,
+      reason: expect.stringContaining("Saved approval rule #1 matched 'chmod 777 perm.txt'")
+    });
+  });
+
+  it("does not let a durable shell rule bypass a redirect safety escalation", async () => {
+    let confirmCalls = 0;
+    const prompts: ChatConfirmRequest[] = [];
+    const approve = makeChatApproveTool(
+      { confirm: async (request) => { confirmCalls += 1; prompts.push(promptOf(request)); return false; } },
+      false,
+      fakeSandbox(),
+      true,
+      () => [],
+      undefined,
+      undefined,
+      undefined,
+      () => [rule("echo hi > notes.txt")],
+      trustedDirectory
+    );
+
+    const decision = await approve(approval("shell", { command: "echo hi > notes.txt" }));
+
+    expect(decision.approved).toBe(false);
+    expect(confirmCalls).toBe(1);
+    expect(prompts[0]).toMatchObject({ factor: "writes_workspace_file", grants: [] });
+  });
 
   it("REDUCED directory re-prompts a session-prefix-approved command instead of auto-approving", async () => {
     let confirmCalls = 0;

@@ -599,9 +599,9 @@ function makeChatApproveToolBase(
    * W1-05 durable approval rules ("always"): read fresh per approval so a `/permissions revoke`
    * applies immediately. Callers must return NOTHING for a store that fails keyed chain
    * verification (fail-closed). A rule matches the EXACT saved command only (whitespace-normalized
-   * equality — the overlay's "this exact command" promise) and ONLY skips the terminal_exec prompt
-   * below — plan mode blocks before the terminal branch, the destructive/opaque-shape escalation
-   * refuses the skip, and the sandbox denylist/anti-leak still governs at execution time.
+   * equality — the overlay's "this exact command" promise) for structured terminal_exec and shell
+   * lines — plan mode blocks before either branch, the destructive/opaque-shape escalation refuses
+   * the skip, and the sandbox denylist/anti-leak still governs at execution time.
    */
   durableApprovalRules?: () => readonly ApprovalRule[],
   /**
@@ -828,14 +828,12 @@ function makeChatApproveToolBase(
     // `shell` fell through to `approveNonShellTool`, which trusts the tool's STATIC `risk: "high"`
     // annotation and therefore gated EVERY shell command regardless of what it actually did — verified
     // live: `ls -la` via `terminal_exec` auto-ran while the textually-identical-risk `pwd` via `shell`
-    // sat prompting for 3m45s on the same screen (RELEASE-READINESS-200.md BLOCKER 4). Only
-    // `terminal_exec` gets to consult the REMEMBERED approvals (session prefixes, durable "always"
-    // rules) though: it is a structured binary+argv call the sandbox execs directly (no shell
-    // evaluation), so a prefix/rule earned there is narrow by construction. `shell` runs `bash -lc
-    // <command>` — it can pipe, redirect, and chain — so an approval earned by one must never silently
-    // authorize the other (see the isolation test "does not let session command prefixes approve
-    // non-terminal tools" in approval-gate.test.ts, which this change keeps green by construction: the
-    // shell-like branch below never touches approvedCommandPrefixes/durableApprovalRules at all).
+    // sat prompting for 3m45s on the same screen (RELEASE-READINESS-200.md BLOCKER 4). Both tools now
+    // offer session and exact-command durable approvals when the safety checks allow them. Session
+    // prefixes remain executor-specific because the shell's canonical argv starts with `bash -lc`, while
+    // saved rules intentionally match the displayed exact command so a trusted operator can use the same
+    // command on either surface. Shell syntax still goes through the shell-specific escalation net, so
+    // command substitution, redirects and uncheckable payloads cannot borrow a remembered grant.
     // F7 — a terminal_exec whose `command` is a whole shell line (`npm test && curl … | sh`) runs through
     // bash (`chatTools` in agent-runtime.ts sets `terminalExecShellLines: "shell"`), so it is NOT the
     // structured call this branch trusts: it falls through to the shell-like branch below, where a
@@ -883,10 +881,11 @@ function makeChatApproveToolBase(
         lane === undefined ? durableApprovalRules : undefined, trustAllowsAutoApprovals, { escalateFileWrites: true });
     }
     if (SHELL_LIKE_TOOL_NAMES.has(builtIn)) {
-      return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, undefined, undefined, trustAllowsAutoApprovals, {
-        honorRememberedApprovals: false,
-        ...SHELL_LINE_ESCALATIONS
-      });
+      return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, addApprovedCommandPrefix,
+        lane === undefined ? durableApprovalRules : undefined, trustAllowsAutoApprovals, {
+          honorRememberedApprovals: true,
+          ...SHELL_LINE_ESCALATIONS
+        });
     }
     return builtIn === ""
       ? approveToolNotOmegas(request, io, isTty, sandbox, trustAllowsAutoApprovals, lane === undefined ? sessionApprovedNonShellCommands : undefined, lane === undefined ? durableApprovalRules : undefined)
@@ -1038,12 +1037,10 @@ export function quickShellEscalation(command: string, evaluatedByShell: boolean)
   return looksUnclassifiedDestructive(command) ? "unknown_destructive_shape" : undefined;
 }
 
-/** Extra gating behavior for {@link approveTerminalCommand}'s shared classifier — see the dispatcher's
- *  B4 comment for why `shell` gets a narrower set of these than `terminal_exec`. */
+/** Extra gating behavior for {@link approveTerminalCommand}'s shared classifier. */
 interface TerminalCommandApprovalOptions extends TerminalCommandEscalationOptions {
-  /** Consult session-approved prefixes and saved durable "always" rules. Default true (terminal_exec's
-   *  historical behavior); false withholds BOTH — required for any tool that isn't the structured,
-   *  no-shell-evaluation `terminal_exec`. */
+  /** Consult session-approved prefixes and saved durable "always" rules. Default true for the
+   *  structured and shell-line command paths; false withholds BOTH for once-or-deny callers. */
   readonly honorRememberedApprovals?: boolean;
 }
 
@@ -1151,6 +1148,20 @@ async function approveTerminalCommand(
       ?? (outsidePath !== undefined ? "outside_workspace_path" : undefined)
       ?? unresolved?.factor
     : undefined;
+  // Remembered grants are offered only when the same static safety checks that guard a replay have
+  // passed. In particular, a session or durable grant never skips a shell redirect, command
+  // substitution, opaque payload, uncheckable sandbox shape, hidden input, or outside-workspace path.
+  const canRememberApproval = honorRememberedApprovals
+    && !hiddenInput
+    && !stdinEscalated
+    && !untrustedArtifactEscalated
+    && !looksUnclassifiedDestructive(command)
+    && !looksOpaqueOrEgressCapable(command)
+    && outsidePath === undefined
+    && unresolved === undefined
+    && confinedDelete === undefined
+    && escalation === undefined
+    && !shellUnconfined;
   // §6.1 auto-run tiers: a low command runs without a confirmation prompt UNLESS the safety net flagged it, or
   // the directory is REDUCED, where no command runs unasked. The sandbox denylist/anti-leak still
   // governs at execution time (1B), so auto-approve is not a free pass.
@@ -1166,17 +1177,11 @@ async function approveTerminalCommand(
   // getter handed in) the two REMEMBERED auto-approvals below are withheld — a `/approve <prefix>` session
   // entry and a saved durable rule re-prompt instead of silently matching, so an approval granted in a
   // trusted context can't be replayed by a prompt-injected agent here. Only a trusted directory honors them.
-  // `honorRememberedApprovals === false` (the shell-like path) skips this ENTIRE block: those two
-  // mechanisms are scoped to the structured, no-shell-evaluation `terminal_exec` tool only.
-  // Interpreter stdin payloads and outside-workspace path/symlink reads also withhold remembered grants
-  // because prefix/exact-command matching never covers stdin contents or mutated symlinks.
-  if (honorRememberedApprovals && !hiddenInput && !stdinEscalated && !untrustedArtifactEscalated && outsidePath === undefined) {
+  if (canRememberApproval) {
     const autoApprovalsAllowed = trustAllowsAutoApprovals?.() === true;
     const approvedPrefix = canonicalArgv === undefined ? undefined
       : approvedCommandPrefixes().find((prefix) => commandMatchesApprovedPrefix(canonicalArgv, prefix));
-    // A session grant, like a saved rule below, never covers a call the sandbox guard could not check in
-    // advance: `/approve nice` must not let a later structured `nice sh -c <anything>` skip the card.
-    if (autoApprovalsAllowed && approvedPrefix !== undefined && unresolved === undefined) {
+    if (autoApprovalsAllowed && approvedPrefix !== undefined) {
       return {
         approved: true,
         reason: `Session approval matched '${approvedPrefix}' (risk ${level}${factor !== undefined ? `, ${factor}` : ""}).`,
@@ -1186,10 +1191,9 @@ async function approveTerminalCommand(
     // W1-05 durable approval rules: a saved "always" rule (keyed hash-chain at .omega/approval-rules.json)
     // skips ONLY this prompt, and only for the EXACT saved command (normalized equality — extra
     // arguments prompt again). It never lifts the floors: plan mode already blocked terminal_exec before
-    // this branch, a destructive/opaque command shape refuses the skip right here (the command keeps
-    // prompting even with a matching rule), the sandbox denylist/anti-leak still governs at execution time
-    // (1B), and outside a trusted directory it is withheld entirely — a rule is not a free pass.
-    if (autoApprovalsAllowed && durableApprovalRules !== undefined && unresolved === undefined && !looksUnclassifiedDestructive(command) && !looksOpaqueOrEgressCapable(command)) {
+    // this branch, the sandbox denylist/anti-leak still governs at execution time (1B), and outside a
+    // trusted directory it is withheld entirely — a rule is not a free pass.
+    if (autoApprovalsAllowed && durableApprovalRules !== undefined) {
       const rule = matchApprovalRule(durableApprovalRules(), command);
       if (rule !== undefined) {
         return {
@@ -1210,16 +1214,13 @@ async function approveTerminalCommand(
     // approvedCommandPrefixes and auto-approves — the same store `/approve` writes to. "always"
     // additionally persists a durable rule (W1-05) at the caller's site (the TUI approval overlay),
     // which the durableApprovalRules getter above consults on the NEXT session. Registering the full
-    // command (not a broad prefix) keeps the auto-approval as narrow as possible. Withheld entirely
-    // when `addApprovedCommandPrefix` is undefined (the shell-like path) — nothing this approval
-    // decides should land in the prefix list the structured tool consults.
-    ...(honorRememberedApprovals && addApprovedCommandPrefix !== undefined && confinedDelete === undefined && !untrustedArtifactEscalated && !shellUnconfined
+    // command (not a broad prefix) keeps the auto-approval as narrow as possible.
+    ...(canRememberApproval && addApprovedCommandPrefix !== undefined
       ? { onApprovalScope: laneLocalApprovalGrant(() => addApprovedCommandPrefix(grantCommand)) }
       : {}),
-    // A confined delete, untrusted artifact execution, or shell-like call (where remembered grants are intentionally never honored)
-    // is once-or-deny: never advertise `2 session` / `3 always` choices that would silently no-op (SC-003). so is a
-    // command on a host that gives chat's shell no mount namespace, where session grants and saved rules are withheld.
-    ...(confinedDelete !== undefined || !honorRememberedApprovals || untrustedArtifactEscalated || shellUnconfined ? { grants: [] } : {})
+    // A command whose safety checks cannot support replay is once-or-deny: never advertise `2 session`
+    // / `3 always` choices that would silently no-op or skip a safety floor.
+    ...(!canRememberApproval ? { grants: [] } : {})
   };
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, confirmRequest);
   if (approved) {

@@ -218,14 +218,14 @@ Two kinds of approval outlive one card. `/approve <prefix>`, or "for this sessio
 
 
 
-- They cover the structured `terminal_exec` tool only. A `shell` line runs through bash, where it can chain and redirect, so a remembered approval does not cover it.
-- A saved rule matches the exact command: `npm install` does not cover `npm install other-pkg`.
+- They cover structured `terminal_exec` calls and `shell` lines when the safety checks allow replay. A shell line still runs through bash, so redirects, command substitution and other uncheckable payloads remain once-only.
+- A saved rule matches the exact command: `npm install` does not cover `npm install other-pkg`. Session grants for shell lines are tied to their `bash -lc` executor shape; a structured command's session grant does not silently transfer to a shell invocation.
 - Neither covers a line the sandbox could not check in advance, and neither lifts `plan`, the sandbox or the destructive-shape checks.
 - A rules file is HMAC-chained with a key under your Omega home, not in the workspace. A rules file committed to a repository does not validate, so it cannot unlock anything on your machine.
 
 <details><summary>Source</summary>
 
-Session prefixes and saved rules, and why only `terminal_exec` consults them: `packages/cli/src/chat/approval-gate.ts:533-591` and `:752-781`. The rule store, its key and its fail-closed checks: `packages/cli/src/chat/approval-rules.ts:8-25`.
+Session prefixes and saved rules, including shell-line replay and its safety floors: `packages/cli/src/chat/approval-gate.ts:533-591` and `:752-781`. The rule store, its key and its fail-closed checks: `packages/cli/src/chat/approval-rules.ts:8-25`.
 
 </details>
 

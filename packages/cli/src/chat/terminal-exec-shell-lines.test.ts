@@ -120,7 +120,8 @@ describe("F7 — chat terminal_exec with a whole command line (seatbelt executor
     expect(chained.approved).toBe(false);
     expect(chained.reason).not.toContain("Session approval matched");
     expect(prompts).toHaveLength(1);
-    // Graded as a shell line: no session/always scope is offered for a shell-evaluated command.
+    // The opaque chained payload cannot be safely replayed, so it remains once-or-deny even though
+    // ordinary shell lines can offer session/always scopes.
     expect(prompts[0]!.onApprovalScope).toBeUndefined();
 
     // A redirect in a shell-evaluated line is a write, exactly as it is for the `shell` tool.
