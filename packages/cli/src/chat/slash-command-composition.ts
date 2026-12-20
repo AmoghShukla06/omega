@@ -56,6 +56,7 @@ import { createConfigSafetySlashCommands } from "./config-surface.js";
 import { createSessionsSlashCommand } from "./sessions-surface.js";
 import { createClearSlashCommand } from "./clear-surface.js";
 import { createDiffSlashCommand } from "./diff-surface.js";
+import { createRunSummarySlashCommand } from "./run-summary-surface.js";
 import { createCopySlashCommand } from "./copy-surface.js";
 import { createPasteSlashCommand, type ChatClipboardReader } from "./paste-surface.js";
 import { createLastResponseSlashCommand } from "./last-response-surface.js";
@@ -689,6 +690,15 @@ export function createChatSlashComposition(
     json: input.json,
     getDeltas: () => input.editUndoStack,
     getColor: () => io.color ?? (input.isTty && process.env.NO_COLOR === undefined),
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+  });
+  const runSummarySlashCommand = createRunSummarySlashCommand<ChatSlashContext>({
+    io: io,
+    json: input.json,
+    workspaceRoot: input.workspaceRoot,
+    getDeltas: () => input.editUndoStack,
+    getBackgroundTasks: () => input.backgroundTasks,
+    getSessionStartedAt: () => input.sessionRecord.startedAt ?? input.sessionRecord.createdAt,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const copySlashCommand = createCopySlashCommand<ChatSlashContext>({
@@ -1997,6 +2007,7 @@ export function createChatSlashComposition(
     localWorkflow: localWorkflowSlashCommands,
     promptWorkflow: promptWorkflowSlashCommands,
     diff: diffSlashCommand,
+    runSummary: runSummarySlashCommand,
     copy: copySlashCommand,
     paste: pasteSlashCommand,
     lastResponse: lastResponseSlashCommand,

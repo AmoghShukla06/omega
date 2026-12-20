@@ -154,6 +154,7 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly localWorkflow: readonly ChatSlashCommand<Ctx>[];
   readonly promptWorkflow: readonly ChatSlashCommand<Ctx>[];
   readonly diff: ChatSlashCommand<Ctx>;
+  readonly runSummary: ChatSlashCommand<Ctx>;
   readonly copy: ChatSlashCommand<Ctx>;
   readonly paste: ChatSlashCommand<Ctx>;
   readonly lastResponse: ChatSlashCommand<Ctx>;
@@ -291,6 +292,7 @@ export function createBuiltinSlashCommands<Ctx>(
     ...input.localWorkflow,
     ...input.promptWorkflow,
     input.diff,
+    input.runSummary,
     input.copy,
     input.paste,
     input.lastResponse,
