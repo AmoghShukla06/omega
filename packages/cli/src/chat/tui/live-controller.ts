@@ -120,6 +120,7 @@ import {
 } from "@omega/core";
 import {
   chatAgent,
+  chatMemoryPolicy,
   chatMemberBaseAgentSpec,
   createChatViewImageTool,
   resolveMemoryStorePath,
@@ -342,7 +343,7 @@ import {
   type ChatWorkflowTurnReceipt,
 } from "../workflow-turn-receipt.js";
 import { detectImportSources, mapProviderCredentials, readEnv, importEnvPath } from "../import-config.js";
-import { loadChatConfig, persistDefaultUserChatBackend, type ChatMcpServerConfig } from "../config.js";
+import { loadChatConfig, persistDefaultUserChatBackend, type ChatMemoryPolicy, type ChatMcpServerConfig } from "../config.js";
 import {
   CLAUDE_CODE_BACKEND,
   CLAUDE_CODE_DEFAULT_MODEL,
@@ -4181,6 +4182,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let liveToolSurface: ChatToolSurface | undefined;
   // the chat's `--user`, resolved once at startup beside `workspaceId`; absent names no user.
   let userId: string | undefined;
+  let liveConfiguredMemoryPolicy: ChatMemoryPolicy | undefined;
   let liveRegisteredSlashCommandsFn: () => readonly string[] = () =>
     TUI_NATIVE_COMMANDS.map((command) => command.name);
   let liveSelfAwarenessMcpFn: () => {
@@ -4287,6 +4289,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     browserAutonomy: browserAutonomyFn(),
     ...chatOrganAwarenessFromManifest(runtimeCapabilityManifest),
     ...(liveToolSurface !== undefined ? { toolSurface: liveToolSurface } : {}),
+    memoryPolicy: chatMemoryPolicy("off", undefined, userId, liveConfiguredMemoryPolicy),
     ...(userId !== undefined ? { userId } : {}),
     tuiSelfAwareness: liveSelfAwarenessSnapshot(modelId),
     ...(tuiSelfAwarenessDetail !== undefined ? { tuiSelfAwarenessDetail } : {}),
@@ -6044,6 +6047,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             text: formatChatProjectPrerequisites(rt.projectPrerequisites)
           });
         }
+        liveConfiguredMemoryPolicy = rt.config.memoryPolicy === undefined
+          ? undefined
+          : rt.config.memoryPolicy;
         const tuiLaunchPolicy = evaluateChatManagedLaunchPolicy({
           args: activeBootArgs,
           workspaceRoot: options.workspaceRoot,
@@ -6459,6 +6465,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ...(brain !== undefined ? { brain } : {}),
           workspaceId,
           ...(userId !== undefined ? { userId } : {}),
+          ...(liveConfiguredMemoryPolicy !== undefined ? { memoryPolicy: liveConfiguredMemoryPolicy } : {}),
           agentId: CHAT_AGENT_ID,
           getSessionId: () => currentSessionId(),
           isIncognito: () => incognito,

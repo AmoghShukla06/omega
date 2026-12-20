@@ -160,6 +160,7 @@ import {
 import {
   CHAT_AGENT_ID,
   chatAgent,
+  chatMemoryPolicy,
   chatMemberBaseAgentSpec,
   resolveMemoryStorePath,
   resolveChatUserId,
@@ -1150,6 +1151,7 @@ async function runChatCommand(
     ...(sharedSocietyBrain !== undefined ? { brain: sharedSocietyBrain } : {}),
     workspaceId: toolWorkspaceId,
     ...(userId !== undefined ? { userId } : {}),
+    ...(config.memoryPolicy !== undefined ? { memoryPolicy: config.memoryPolicy } : {}),
     agentId: CHAT_AGENT_ID,
     getSessionId: () => activeToolSessionId,
     isIncognito: () => incognito,
@@ -1554,6 +1556,7 @@ async function runChatCommand(
       permissionMode: operatorState.permissionMode,
       browserAutonomy: operatorState.browserAutonomy,
       toolSurface,
+      memoryPolicy: chatMemoryPolicy("off", undefined, userId, config.memoryPolicy),
       ...(userId !== undefined ? { userId } : {})
     };
     if (oneShot || io.oneShot === true || toolSurface.mode === "lean") {

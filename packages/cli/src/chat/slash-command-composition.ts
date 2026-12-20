@@ -1197,6 +1197,7 @@ export function createChatSlashComposition(
     get sessionId() { return liveSessionId(); },
     agentId: input.getAgent().spec.id,
     ...(input.userId !== undefined ? { userId: input.userId } : {}),
+    ...(input.config.memoryPolicy !== undefined ? { memoryPolicy: input.config.memoryPolicy } : {}),
     json: input.json,
     io: io,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,

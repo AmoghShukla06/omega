@@ -943,13 +943,17 @@ export function resolveChatMemoryProfile(value: string | undefined): ChatMemoryP
 export function chatMemoryPolicy(
   profile: ChatMemoryProfile = "off",
   answerFromRecalledEvidence?: boolean,
-  userId?: string
+  userId?: string,
+  overrides?: Partial<Pick<MemoryPolicy, "scopes" | "kinds">>
 ): MemoryPolicy {
   const conversation = profile === "conversational-fixed50" || profile === "conversational-model100";
   return {
     enabled: true,
     // session stays first, so automatic writes stay session scope with the run's owner (runtime.ts:10499).
-    scopes: userId !== undefined && userId.length > 0 ? ["session", "user", "workspace"] : ["session", "workspace"],
+    scopes: overrides?.scopes !== undefined
+      ? [...overrides.scopes]
+      : userId !== undefined && userId.length > 0 ? ["session", "user", "workspace"] : ["session", "workspace"],
+    ...(overrides?.kinds !== undefined ? { kinds: [...overrides.kinds] } : {}),
     topK: conversation ? 10 : 8,
     ...(conversation ? { contextBudget: 2048 } : {}),
     ...(conversation || answerFromRecalledEvidence !== undefined ? {

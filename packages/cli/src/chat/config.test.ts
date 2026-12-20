@@ -27,6 +27,24 @@ describe("chat config setup policy fields", () => {
     }
   });
 
+  it("loads and safely narrows chat memory policy scopes and kinds", () => {
+    const picked = pickChatConfig({
+      chat: {
+        memoryPolicy: {
+          scopes: ["workspace", "user", "not-a-scope"],
+          kinds: ["semantic", "preference", "not-a-kind"]
+        }
+      }
+    });
+    expect(picked.memoryPolicy).toEqual({ scopes: ["workspace", "user"], kinds: ["semantic", "preference"] });
+
+    const merged = mergeChatConfigs(
+      { memoryPolicy: { scopes: ["workspace", "user"], kinds: ["semantic", "preference"] } },
+      { memoryPolicy: { scopes: ["workspace", "session"], kinds: ["semantic", "episodic"] } }
+    );
+    expect(merged.config.memoryPolicy).toEqual({ scopes: ["workspace"], kinds: ["semantic"] });
+  });
+
   it.each([undefined, 4])("uses only home instruction limits (%s) in reduced mode", (maxFileChars) => {
     const workspaceRoot = makeWorkspace();
     const homeDir = makeWorkspace();

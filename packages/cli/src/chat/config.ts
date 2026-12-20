@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, type MemoryKind, type MemoryScope } from "@omega/core";
+import type { MemoryKind, MemoryPolicy, MemoryScope } from "@omega/core";
+import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { chatProviderBackendId, chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { connectHomeDir } from "../connect/store.js";
@@ -127,12 +128,20 @@ export interface ChatFailoverConfig {
   readonly chain?: string;
 }
 
+/** User-controlled recall visibility for the chat memory surfaces. */
+export type ChatMemoryPolicy = Partial<Pick<MemoryPolicy, "scopes" | "kinds">>;
+
+const CHAT_MEMORY_POLICY_SCOPES = ["session", "user", "workspace"] as const satisfies readonly MemoryScope[];
+
 export interface ChatConfig {
   readonly model?: string;
   readonly backend?: string;
   readonly maxRetries?: number;
   readonly plain?: boolean;
-  readonly learning?: boolean; /** false keeps the project memory blocks out of each turn (`--no-memory-blocks`). */ readonly memoryBlocks?: boolean; /** "off" turns off the verify gate of a one-shot run (`--verify-gate off`, chat/headless-verify-gate.ts). */ readonly verifyGate?: "on" | "off";
+  readonly learning?: boolean; /** false keeps the project memory blocks out of each turn (`--no-memory-blocks`). */ readonly memoryBlocks?: boolean;
+  /** Restrict which chat memory scopes and kinds are eligible for recall. */
+  readonly memoryPolicy?: ChatMemoryPolicy;
+  /** "off" turns off the verify gate of a one-shot run (`--verify-gate off`, chat/headless-verify-gate.ts). */ readonly verifyGate?: "on" | "off";
   /** OMEGA-VERIFY-TREE mode ("off" | "fast" | "deep"); defaults to "fast" for file-mutating turns. */
   readonly verifyMode?: ChatVerifyMode;
   /** Omega MCP v3.1 smart tool routing (auto-defers >12 MCP tools behind tool_search unless false). */
@@ -380,6 +389,22 @@ function pickChatMemoryConfig(raw: unknown): ChatMemoryConfig | undefined {
   return backends.length > 0 ? { backends } : undefined;
 }
 
+function pickChatMemoryPolicy(raw: unknown): ChatMemoryPolicy | undefined {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const record = raw as Record<string, unknown>;
+  const policy: { scopes?: MemoryScope[]; kinds?: MemoryKind[] } = {};
+  if (Object.hasOwn(record, "scopes") && Array.isArray(record.scopes)) {
+    policy.scopes = [...new Set(record.scopes.filter((scope): scope is (typeof CHAT_MEMORY_POLICY_SCOPES)[number] =>
+      typeof scope === "string" && (CHAT_MEMORY_POLICY_SCOPES as readonly string[]).includes(scope)))];
+  }
+  if (Object.hasOwn(record, "kinds") && Array.isArray(record.kinds)) {
+    const kinds = [...new Set(record.kinds.filter((kind): kind is (typeof CHAT_MEMORY_KINDS)[number] =>
+      typeof kind === "string" && (CHAT_MEMORY_KINDS as readonly string[]).includes(kind)))];
+    if (kinds.length > 0) policy.kinds = kinds;
+  }
+  return Object.keys(policy).length > 0 ? policy : undefined;
+}
+
 export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatConfig {
   if (raw === undefined) {
     return {};
@@ -396,7 +421,11 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
     out.maxRetries = Math.floor(chat.maxRetries);
   }
   if (typeof chat.plain === "boolean") out.plain = chat.plain;
-  if (typeof chat.learning === "boolean") out.learning = chat.learning; if (typeof chat.memoryBlocks === "boolean") out.memoryBlocks = chat.memoryBlocks; if (chat.verifyGate === "on" || chat.verifyGate === "off") out.verifyGate = chat.verifyGate; // verifyGate: chat/headless-verify-gate.ts
+  if (typeof chat.learning === "boolean") out.learning = chat.learning;
+  if (typeof chat.memoryBlocks === "boolean") out.memoryBlocks = chat.memoryBlocks;
+  const memoryPolicy = Object.hasOwn(chat, "memoryPolicy") ? pickChatMemoryPolicy(chat.memoryPolicy) : undefined;
+  if (memoryPolicy !== undefined) out.memoryPolicy = memoryPolicy;
+  if (chat.verifyGate === "on" || chat.verifyGate === "off") out.verifyGate = chat.verifyGate; // verifyGate: chat/headless-verify-gate.ts
   if (Object.hasOwn(chat, "verifyMode") && (chat.verifyMode === "off" || chat.verifyMode === "fast" || chat.verifyMode === "deep")) {
     out.verifyMode = chat.verifyMode;
   }
@@ -1044,6 +1073,9 @@ export function writeProjectChatConfig(workspaceRoot: string, config: ChatConfig
   } else {
     delete target.costBudgetUsd;
   }
+  if (config.memoryPolicy !== undefined) {
+    target.memoryPolicy = config.memoryPolicy;
+  }
   if (config.terminalPreferences !== undefined) {
     target.terminalPreferences = config.terminalPreferences;
   } else {
@@ -1124,8 +1156,24 @@ function mergeBrowserConfig(
   };
 }
 
-function mergeNestedConfig(user: ChatConfig, project: ChatConfig): Pick<ChatConfig, "terminalPreferences" | "setup" | "instructions" | "gateway" | "memory"> {
-  const out: Pick<MutableChatConfig, "terminalPreferences" | "setup" | "instructions" | "gateway" | "memory"> = {};
+function mergeMemoryPolicy(user: ChatMemoryPolicy | undefined, project: ChatMemoryPolicy | undefined): ChatMemoryPolicy | undefined {
+  if (user === undefined && project === undefined) return undefined;
+  const scopes = user?.scopes !== undefined && project?.scopes !== undefined
+    ? project.scopes.filter((scope) => user.scopes!.includes(scope))
+    : user?.scopes ?? project?.scopes;
+  const kinds = user?.kinds !== undefined && project?.kinds !== undefined
+    ? project.kinds.filter((kind) => user.kinds!.includes(kind))
+    : user?.kinds ?? project?.kinds;
+  return {
+    ...(scopes !== undefined ? { scopes: [...scopes] } : {}),
+    ...(kinds !== undefined ? { kinds: [...kinds] } : {})
+  };
+}
+
+function mergeNestedConfig(user: ChatConfig, project: ChatConfig): Pick<ChatConfig, "terminalPreferences" | "setup" | "instructions" | "gateway" | "memory" | "memoryPolicy"> {
+  const out: Pick<MutableChatConfig, "terminalPreferences" | "setup" | "instructions" | "gateway" | "memory" | "memoryPolicy"> = {};
+  const memoryPolicy = mergeMemoryPolicy(user.memoryPolicy, project.memoryPolicy);
+  if (memoryPolicy !== undefined) out.memoryPolicy = memoryPolicy;
   const instructions = mergeOptionalRecord(user.instructions, project.instructions);
   if (instructions !== undefined) out.instructions = instructions;
   const terminalPreferences = mergeOptionalRecord(user.terminalPreferences, project.terminalPreferences);

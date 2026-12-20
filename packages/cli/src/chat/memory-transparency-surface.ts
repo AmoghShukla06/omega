@@ -28,6 +28,7 @@ import {
   userScopedQuery,
   type MemoryProjectScope
 } from "./memory-operator.js";
+import type { ChatMemoryPolicy } from "./config.js";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import type {
   ChatAuditView,
@@ -84,6 +85,8 @@ export interface MemoryTransparencySlashCommandInput {
   readonly agentId: string;
   /** the chat's `--user`. */
   readonly userId?: string;
+  /** The effective chat-config recall filter, if one was configured. */
+  readonly memoryPolicy?: ChatMemoryPolicy;
   readonly json: boolean;
   readonly io: ChatCommandIo;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
@@ -101,8 +104,8 @@ export interface ChatMemoryTransparencyStatusInput {
 }
 
 type TransparencyContext = MemoryTransparencySlashCommandInput;
-type TransparencyCommandName = "memory" | "memory-search" | "memory-ops" | "memory-conflicts" | "memory-conflict-policy" | "learned" | "audit" | "rollback" | "remember" | "recall" | "forget";
-type MemorySubcommand = "search" | "ops" | "conflicts" | "conflict-policy";
+type TransparencyCommandName = "memory" | "memory-search" | "memory-ops" | "memory-conflicts" | "memory-conflict-policy" | "memory-policy" | "learned" | "audit" | "rollback" | "remember" | "recall" | "forget";
+type MemorySubcommand = "search" | "ops" | "conflicts" | "conflict-policy" | "policy";
 
 export interface MemoryScopeStatus {
   readonly visible: readonly ["workspace", "session"];
@@ -212,6 +215,10 @@ async function handleTransparencyCommand(line: string, ctx: TransparencyContext,
         await handleMemoryConflictPolicy(parsed.input, commandCtx, parseMemoryConflictPolicyOptions(parsed.valueArgs));
         return;
       }
+      if (parsed.subcommand === "policy") {
+        await handleMemoryPolicy(parsed.input, commandCtx);
+        return;
+      }
       await handleMemoryInspect(parsed.input, commandCtx);
       return;
     case "/learned":
@@ -282,6 +289,9 @@ function parseMemorySubcommand(token: string, valueArgs: readonly string[]): Mem
   if (head === "conflict" && valueArgs[1]?.toLowerCase() === "policy") {
     return "conflict-policy";
   }
+  if (head === "policy") {
+    return "policy";
+  }
   return undefined;
 }
 
@@ -313,6 +323,9 @@ function parseUnexpectedTransparencyArgs(
     }
     if (subcommand === "conflict-policy") {
       return validMemoryConflictPolicyArgs(valueArgs) ? undefined : args.join(" ");
+    }
+    if (subcommand === "policy") {
+      return valueArgs.length === 1 ? undefined : args.join(" ");
     }
     return valueArgs.length > 0 ? args.join(" ") : undefined;
   }
@@ -435,6 +448,33 @@ async function handleMemoryInspect(input: string, ctx: TransparencyContext): Pro
     ...(livingMemory !== undefined ? { livingMemory } : {}),
     ...(workflow !== undefined ? { workflow } : {})
   }));
+}
+
+async function handleMemoryPolicy(input: string, ctx: TransparencyContext): Promise<void> {
+  const scopes = ctx.memoryPolicy?.scopes ?? [
+    "workspace" as const,
+    ...(ctx.userId !== undefined ? ["user" as const] : []),
+    "session" as const
+  ];
+  const kinds = ctx.memoryPolicy?.kinds ?? ["working", "episodic", "semantic", "procedural", "preference"] as const;
+  const body = {
+    configured: ctx.memoryPolicy !== undefined,
+    policy: {
+      scopes: [...scopes],
+      kinds: [...kinds]
+    },
+    source: ctx.memoryPolicy === undefined ? "chat defaults" : "chat config"
+  };
+  if (ctx.json) {
+    writeOut(ctx.io, formatMemoryTransparencyReceipt("memory-policy", input, ctx, body, false));
+    return;
+  }
+  writeOut(ctx.io,
+    `\n  Memory policy · ${body.source}\n` +
+    `  scopes: ${body.policy.scopes.length > 0 ? body.policy.scopes.join(", ") : "none"}\n` +
+    `  kinds : ${body.policy.kinds.length > 0 ? body.policy.kinds.join(", ") : "none"}\n` +
+    "  Edit `memoryPolicy` in chat.config.json; this policy only narrows recall.\n"
+  );
 }
 
 async function handleRemember(fact: string, input: string, ctx: TransparencyContext): Promise<void> {

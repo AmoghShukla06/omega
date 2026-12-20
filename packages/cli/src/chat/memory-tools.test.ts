@@ -143,6 +143,36 @@ describe("chat memory tools", () => {
     expect(result.memories[0]).toContain("Neovim");
   });
 
+  it("applies the configured recall policy to scopes and memory kinds", async () => {
+    const memory = new InMemoryMemoryStore();
+    await memory.put({
+      scope: "workspace",
+      workspaceId: WS,
+      kind: "semantic",
+      content: "confirmed editor is Neovim",
+      tags: ["preference"],
+      importance: 0.9
+    });
+    await memory.put({
+      scope: "workspace",
+      workspaceId: WS,
+      kind: "episodic",
+      content: "conversation mentioned Neovim yesterday",
+      tags: ["conversation"],
+      importance: 0.9
+    });
+    const recall = createChatMemoryTools({
+      memory,
+      workspaceId: WS,
+      agentId: AGENT,
+      memoryPolicy: { scopes: ["workspace"], kinds: ["semantic"] }
+    }).find((tool) => tool.name === "recall")!;
+
+    const result = (await recall.execute({ query: "Neovim" }, {} as never)) as { memories: string[] };
+
+    expect(result.memories).toEqual(["confirmed editor is Neovim"]);
+  });
+
   it("binds session recall to the active session and follows session switches", async () => {
     const memory = new InMemoryMemoryStore();
     await memory.put({

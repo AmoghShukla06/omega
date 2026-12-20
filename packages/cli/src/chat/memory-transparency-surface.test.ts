@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { InMemoryMemoryStore, type MemoryStore } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
+import type { ChatMemoryPolicy } from "./config.js";
 import { createMemoryTransparencySlashCommand } from "./memory-transparency-surface.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
@@ -57,6 +58,7 @@ function memorySurface(input: {
   readonly memory?: MemoryStore;
   readonly json?: boolean;
   readonly color?: boolean;
+  readonly memoryPolicy?: ChatMemoryPolicy;
   readonly lastWorkflowReceipt?: ChatWorkflowTurnReceipt;
 } = {}) {
   const out = capture();
@@ -68,6 +70,7 @@ function memorySurface(input: {
       projectId: PROJECT_ID,
       sessionId: SESSION_ID,
       agentId: AGENT_ID,
+      ...(input.memoryPolicy !== undefined ? { memoryPolicy: input.memoryPolicy } : {}),
       json: input.json ?? false,
       io: { stdout: out.stdout, env, ...(input.color !== undefined ? { color: input.color } : {}) },
       ...(input.lastWorkflowReceipt !== undefined ? { getLastWorkflowReceipt: () => input.lastWorkflowReceipt } : {})
@@ -208,6 +211,21 @@ describe("memory transparency chat surface", () => {
       "/recall",
       "/forget"
     ]));
+  });
+
+  it("shows the active recall policy through /memory policy", async () => {
+    const surface = memorySurface({
+      json: true,
+      memoryPolicy: { scopes: ["workspace"], kinds: ["semantic", "preference"] }
+    });
+
+    expect(await surface.registry.dispatch("/memory policy --json", undefined)).toBe(true);
+    const json = parseJsonOutput(surface.out) as { command: string; policy: { scopes: string[]; kinds: string[] }; configured: boolean };
+    expect(json).toMatchObject({
+      command: "memory-policy",
+      configured: true,
+      policy: { scopes: ["workspace"], kinds: ["semantic", "preference"] }
+    });
   });
 
   it("adds release status metadata to /memory --json without probing optional memory APIs", async () => {
