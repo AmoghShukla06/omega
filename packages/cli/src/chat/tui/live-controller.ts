@@ -14144,7 +14144,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       } catch {
         return [];
       }
-    }, listLearnedSkills: () => learnedSkillRows(liveLearnedSkills),
+    },
+    listLearnedSkills: () => learnedSkillRows(liveLearnedSkills),
+    listLoadedSkills: () => liveLearnedSkills?.entries.map((entry) => entry.name) ?? [],
 
     // R15 — first-class VERIFIABLE forget (`/forget <query>`): erase the user-facts matching the query and return a
     // proof (SHA-256 of the erased content, re-read-confirmed absent). Capped so a fuzzy query can't wipe the store.

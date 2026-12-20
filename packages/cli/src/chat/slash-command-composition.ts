@@ -178,6 +178,7 @@ import { createCdSlashCommand } from "./cd-surface.js";
 import { createShareSlashCommand } from "./share-surface.js";
 import { confirmAddressed, withControlPrompt } from "./terminal-io.js";
 import { chatEffortRouteFor, isEchoEffortRoute, type ChatEffortRoute } from "./model-effort-profile.js";
+import { createManualSkillSlashCommand } from "./manual-skill-command.js";
 
 export type ChatSlashContext = ChatSlashRuntimeContext;
 
@@ -2117,6 +2118,7 @@ export function createChatSlashComposition(
       }
     }
   });
+  runtime.registry.register(createManualSkillSlashCommand<ChatSlashContext>(input, io));
   return {
     ...runtime,
     emptyLineWizardCommand: () =>
@@ -2124,6 +2126,9 @@ export function createChatSlashComposition(
   };
 }
 
+const MANUAL_SKILL_PROTOCOL = "omega-manual-skill/v1" as const;
+
+/** `/skill <name> [arguments]` reads the same admitted load_skill surface the model sees, then queues one turn. */
 /** The composed slash runtime plus loop affordances the plain registry cannot express. */
 export interface ChatSlashCompositionRuntime extends ChatSlashRuntime<ChatSlashContext> {
   /** The command a bare Enter should dispatch (a /getstarted wizard is mid-flight), or undefined to ignore it. */

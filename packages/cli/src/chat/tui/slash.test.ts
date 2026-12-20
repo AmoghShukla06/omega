@@ -40,6 +40,12 @@ describe("resolveTuiSlash", () => {
     expect(a).toEqual({ kind: "passthrough", text: "fix the bug in foo.ts" });
   });
 
+  it("routes /skills lifecycle operations to the backend while keeping bare /skills local", () => {
+    expect(resolveTuiSlash("/skills")).toEqual({ kind: "skills" });
+    expect(resolveTuiSlash("/skills activate release-notes")).toEqual({ kind: "passthrough", text: "/skills activate release-notes" });
+    expect(resolveTuiSlash("/skills rollback --json")).toEqual({ kind: "passthrough", text: "/skills rollback --json" });
+  });
+
   it("passes an unknown backend slash command through (to be routed to the registry)", () => {
     const a = resolveTuiSlash("/review --uncommitted");
     expect(a).toEqual({ kind: "passthrough", text: "/review --uncommitted" });

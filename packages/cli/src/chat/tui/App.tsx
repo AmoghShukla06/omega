@@ -64,6 +64,7 @@ import { approvalReleaseReason, useApprovalSubmission } from "./useApprovalSubmi
 import { ModelPicker } from "./components/ModelPicker.js";
 import { OnboardingWizard, type WizardState } from "./components/OnboardingWizard.js";
 import { answerLinks } from "./answer-links.js";
+import { resolveSkillMention } from "./skill-mention.js";
 import { TrustPrompt, trustCardFooterKeysForWidth, trustCardOpensOn, trustCommandCard, type TrustCommandCard, type TrustPromptChoice } from "./components/TrustPrompt.js";
 import { CommandPalette } from "./components/CommandPalette.js";
 import { WorkingIndicator } from "./components/WorkingIndicator.js";
@@ -3050,6 +3051,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // sentence, so it bypasses every slash route below.
     if (options.asMessage === true) {
       sendAsMessage(line, protectedFull);
+      return;
+    }
+    // A known loaded skill can be invoked without remembering the slash spelling. File-shaped @mentions
+    // remain ordinary prompt context; only a bare @name whose name is in the live skill index dispatches.
+    const mentionedSkill = resolveSkillMention(line, controller.listLoadedSkills?.() ?? []);
+    if (mentionedSkill !== undefined && controller.dispatchSlash !== undefined) {
+      dispatch({ type: "localEcho", text: line });
+      controller.dispatchSlash(`/skill ${mentionedSkill.name}${mentionedSkill.args !== undefined ? ` ${mentionedSkill.args}` : ""}`);
       return;
     }
     // `!cmd` quick-shell (Gemini CLI / Claude Code parity): run through the governed sandbox.

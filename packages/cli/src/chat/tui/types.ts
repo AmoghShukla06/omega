@@ -652,6 +652,8 @@ export interface ChatTuiController {
   listForgedSkills?(): readonly { readonly name: string; readonly description: string }[];
   /** SW-TOOLS-11: the `/skills` rows of the learned skills and runbooks this session loaded (each marked LEARNED, with its source and admission), and those a store holds that did not load. */
   listLearnedSkills?(): readonly string[];
+  /** Names available to the deterministic `@skill` shorthand (learned, SKILL.md and signed entries). */
+  listLoadedSkills?(): readonly string[];
   /** The current named permission mode (Phase Y): default | auto-edit | plan | full-access. */
   permissionMode?(): ChatPermissionMode;
   /** Set the named permission mode (Phase Y) — drives the approval-gate policy + HUD tag. */
