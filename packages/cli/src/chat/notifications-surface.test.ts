@@ -412,7 +412,7 @@ describe("notifications surface", () => {
     expect(text).toContain("This terminal: on — updates appear right here in the chat");
     expect(text).toContain("Background tasks: none yet — updates will appear here when Omega works in the background");
     // W2-15 — the delivery posture: per-event toggles + hook + Telegram sink, defaults all-on/off.
-    expect(text).toContain("Events: turn-complete on · turn-failed on · approval on · lane-settled on · schedule-fired on · merge-pending on");
+    expect(text).toContain("Events: turn-complete on · turn-failed on · approval on · lane-settled on · lane-stalled on · schedule-fired on · merge-pending on");
     expect(text).toContain("Hook: none — /notifications command <program …> runs one per delivered notification");
     expect(text).toContain("Telegram: off — /notifications telegram <chat-id> (needs TELEGRAM_BOT_TOKEN to send)");
     expect(text).toContain("Phone / email / other apps: not set up. Omega can prepare a message for you to paste yourself (/copy-context).");
@@ -786,7 +786,7 @@ describe("notifications surface", () => {
     await expect(registry.dispatch("/notifications off made-up-event", undefined)).resolves.toBe(true);
 
     expect(out.text()).toContain("didn't understand");
-    expect(out.text()).toContain("Events: turn-complete, turn-failed, approval, lane-settled, schedule-fired, merge-pending");
+    expect(out.text()).toContain("Events: turn-complete, turn-failed, approval, lane-settled, lane-stalled, schedule-fired, merge-pending");
   });
 
   describe("W2-15 settings verbs", () => {

@@ -83,6 +83,12 @@ export interface ChatStatusBackgroundTask {
   readonly startedAt: string;
   readonly carriedTurns: number;
   readonly completedAt?: string;
+  readonly heartbeat?: {
+    readonly at: string;
+    readonly lastTool?: string;
+    readonly inputTokens?: number;
+    readonly outputTokens?: number;
+  };
   readonly result?: string;
   readonly error?: string;
   readonly executionReceipt?: BackgroundExecutionReceipt;
@@ -4186,6 +4192,7 @@ export function taskSnapshot(task: ChatStatusBackgroundTask): JsonObject {
     startedAt: task.startedAt,
     carriedTurns: task.carriedTurns,
     ...(task.completedAt !== undefined ? { completedAt: task.completedAt } : {}),
+    ...(task.heartbeat !== undefined ? { heartbeat: task.heartbeat as unknown as JsonObject } : {}),
     ...(task.result !== undefined ? { result: task.result } : {}),
     ...(task.error !== undefined ? { error: task.error } : {}),
     ...(task.executionReceipt !== undefined ? { executionReceipt: task.executionReceipt as unknown as JsonObject } : {}),

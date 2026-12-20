@@ -62,7 +62,7 @@ export function BackgroundTray({
                 ? theme.success
                 : row.tone === "failed"
                   ? theme.danger
-                  : row.tone === "stale"
+                  : row.tone === "stale" || row.tone === "stalled"
                     ? theme.warn
                     : theme.accent
             }

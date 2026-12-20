@@ -28,6 +28,9 @@ export type McpLifecycleState = "starting" | "ready" | "degraded" | "restarting"
  */
 export type ProcessStatus = "running" | "done" | "stale" | "failed";
 
+/** A live lane with no observable event for this long is called stalled, not failed. */
+export const LANE_STALL_NOTICE_MS = 5 * 60 * 1_000;
+
 /** One normalized row in the process panel. */
 export interface RunningProcess {
   readonly id: string;
@@ -38,6 +41,12 @@ export interface RunningProcess {
   readonly startedAt?: string;
   /** A short one-line detail (e.g. the agent target, the command, the server transport). */
   readonly detail?: string;
+  /** Last observable event for a background lane, in epoch milliseconds. */
+  readonly lastActivityAt?: number;
+  /** True when a live lane has crossed {@link LANE_STALL_NOTICE_MS} without an event. */
+  readonly stalled?: boolean;
+  /** Elapsed time since the last heartbeat, when the lane is stalled. */
+  readonly stalledForMs?: number;
 }
 
 /** A background task as it appears in a snapshot (decoupled from the runtime's `ChatBackgroundTask`). */
@@ -48,6 +57,11 @@ export interface SnapshotBackgroundTask {
   readonly state: string;
   readonly startedAt?: string;
   readonly detail?: string;
+  /** Last model/tool event observed by the lane. */
+  readonly heartbeatAt?: string;
+  readonly lastTool?: string;
+  readonly inputTokens?: number;
+  readonly outputTokens?: number;
 }
 
 /** A governed `!cmd` / shell job in a snapshot. */
@@ -99,6 +113,8 @@ export interface SnapshotMcpServer {
  * (no background work, society off, no MCP) produces an empty list rather than throwing.
  */
 export interface ProcessSnapshot {
+  /** Observation time used to derive live stalled state; defaults to the current clock. */
+  readonly now?: number;
   readonly backgroundTasks?: readonly SnapshotBackgroundTask[];
   readonly shellJobs?: readonly SnapshotShellJob[];
   /** True while a society turn is in flight (Phase F). */
@@ -212,6 +228,25 @@ function kindRank(kind: ProcessKind): number {
   return i === -1 ? PROCESS_KIND_ORDER.length : i;
 }
 
+function heartbeatAt(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const at = Date.parse(value);
+  return Number.isFinite(at) ? at : undefined;
+}
+
+function formatElapsed(ms: number): string {
+  const seconds = Math.floor(Math.max(0, ms) / 1_000);
+  if (seconds < 60) return `${seconds}s`;
+  if (seconds < 3_600) return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`;
+  return `${Math.floor(seconds / 3_600)}h ${String(Math.floor((seconds % 3_600) / 60)).padStart(2, "0")}m`;
+}
+
+function formatTokens(inputTokens: number | undefined, outputTokens: number | undefined): string | undefined {
+  const total = (inputTokens ?? 0) + (outputTokens ?? 0);
+  if (!Number.isFinite(total) || total <= 0) return undefined;
+  return `~${total < 1_000 ? total : total < 10_000 ? `${(total / 1_000).toFixed(1)}k` : `${Math.round(total / 1_000)}k`} tokens`;
+}
+
 /**
  * Normalize a heterogeneous snapshot into one sorted `RunningProcess[]`. Deterministic and total: rows sort
  * by status (running → done → failed), then by kind (per `PROCESS_KIND_ORDER`), then by id, so the same
@@ -219,21 +254,32 @@ function kindRank(kind: ProcessKind): number {
  */
 export function aggregateProcesses(snapshot: ProcessSnapshot): RunningProcess[] {
   const out: RunningProcess[] = [];
+  const now = snapshot.now ?? Date.now();
 
   for (const task of snapshot.backgroundTasks ?? []) {
     const status = normalizeStatus(task.state);
+    const lastActivityAt = heartbeatAt(task.heartbeatAt);
+    const stalledForMs = status === "running" && lastActivityAt !== undefined
+      ? Math.max(0, now - lastActivityAt)
+      : undefined;
+    const stalled = stalledForMs !== undefined && stalledForMs >= LANE_STALL_NOTICE_MS;
     // W2-05 — a stale lane is resumable, and the row says so (the real command: /resume-task <id>).
     const resumeHint = status === "stale" ? `resumable — /resume-task ${task.id}` : undefined;
-    const detail = task.detail !== undefined
-      ? resumeHint !== undefined ? `${task.detail} · ${resumeHint}` : task.detail
-      : resumeHint;
+    const tokens = formatTokens(task.inputTokens, task.outputTokens);
+    const activity = status === "running" && task.lastTool !== undefined ? `using ${task.lastTool}` : undefined;
+    const stalledHint = stalled ? `no progress for ${formatElapsed(stalledForMs!)}` : undefined;
+    const detail = [task.detail, activity, tokens, stalledHint, resumeHint].filter(
+      (part): part is string => part !== undefined && part.length > 0,
+    ).join(" · ");
     out.push({
       id: task.id,
       kind: "background-task",
       label: task.label,
       status,
       ...(task.startedAt !== undefined ? { startedAt: task.startedAt } : {}),
-      ...(detail !== undefined ? { detail } : {})
+      ...(detail.length > 0 ? { detail } : {}),
+      ...(lastActivityAt !== undefined ? { lastActivityAt } : {}),
+      ...(stalled ? { stalled: true, stalledForMs: stalledForMs! } : {}),
     });
   }
 
