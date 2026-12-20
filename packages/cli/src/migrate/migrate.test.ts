@@ -175,6 +175,30 @@ describe("Wave-11 1-Command Zero-Friction Migrations (`omega migrate` / `/migrat
     expect(parsed.mcpServers.fs?.args).toEqual(["-y", "fs-server"]);
   });
 
+  it("detects Antigravity MCP, rules, workflows and workspace instructions without modifying sources", () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-antigravity-migrate-test-"));
+    dirs.push(root);
+    const workspace = path.join(root, "workspace");
+    const home = path.join(root, "home");
+    mkdirSync(path.join(workspace, ".agents", "rules"), { recursive: true });
+    mkdirSync(path.join(workspace, ".agents", "workflows"), { recursive: true });
+    mkdirSync(path.join(home, ".gemini", "config"), { recursive: true });
+    const mcpPath = path.join(home, ".gemini", "config", "mcp_config.json");
+    writeFileSync(mcpPath, JSON.stringify({ mcpServers: { docs: { command: "docs-mcp" } } }));
+    writeFileSync(path.join(workspace, ".agents", "rules", "security.md"), "Keep secrets out of logs.");
+    writeFileSync(path.join(workspace, ".agents", "workflows", "review.md"), "Run the review checklist.");
+    writeFileSync(path.join(workspace, ".agents", "AGENTS.md"), "Prefer small changes.");
+    const before = readFileSync(mcpPath, "utf8");
+
+    const report = detectMigrationSources({ workspaceRoot: workspace, homeDir: home });
+    const source = report.sources.find((candidate) => candidate.id === "antigravity");
+    expect(source?.detected).toBe(true);
+    expect(source?.mcpServers.map((server) => server.name)).toEqual(["docs"]);
+    expect(source?.instructions.map((instruction) => instruction.displayPath)).toContain(".agents/AGENTS.md");
+    expect(source?.rulesAndHooks.map((item) => item.name)).toEqual(["security", "/review"]);
+    expect(readFileSync(mcpPath, "utf8")).toBe(before);
+  });
+
   it("auto-detects all 9 setups, masks secrets in preview, keeps source files strictly read-only, and rolls back atomically", () => {
     const { workspace, home, sourceHashes } = setupFixtureEnv();
 

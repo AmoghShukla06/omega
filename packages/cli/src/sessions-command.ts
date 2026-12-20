@@ -21,7 +21,7 @@ import {
 } from "./chat/session-import.js";
 
 export const SESSIONS_COMMAND_USAGE = [
-  "omega sessions import --from claude-code|codex [--all] [--dry-run] [--home <dir>] [--workspace <dir>] [--json]",
+  "omega sessions import --from claude-code|codex|antigravity [--all] [--dry-run] [--home <dir>] [--workspace <dir>] [--json]",
   "omega sessions --live [--json]"
 ];
 
@@ -33,7 +33,7 @@ export interface SessionsCommandIo {
   readonly home?: string;
 }
 
-const SOURCE_LABELS: Readonly<Record<SessionImportSource, string>> = { "claude-code": "Claude Code", codex: "Codex" };
+const SOURCE_LABELS: Readonly<Record<SessionImportSource, string>> = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity" };
 
 export function sessionsHelpText(): string {
   return [
@@ -45,7 +45,7 @@ export function sessionsHelpText(): string {
     "import  Reads the other CLI's local session files (never changes them) and saves each conversation as an",
     "        Omega chat session in this folder. By default only sessions that ran in this folder are imported;",
     "        --all imports every session. --dry-run shows what would be imported. Re-running is safe: imported",
-    "        sessions are skipped, and a session you continued in Omega is never overwritten.",
+    "        sessions are skipped, and a session you continued in Omega is never overwritten. Antigravity reads readable CLI transcripts only.",
     "        Open an imported session with omega chat --session <id>, or /sessions then /resume <n> in chat.",
     "--live  Lists the omega chat sessions running on this machine: state, cost so far, pending approvals,",
     "        session id and folder. In chat, /sessions live shows the same list.",

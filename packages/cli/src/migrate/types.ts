@@ -2,7 +2,7 @@
  * 1-Command Zero-Friction Migrations (`omega migrate` / `/migrate`).
  *
  * Strictly read-only on all source competitor config files (Claude Code, OpenCode, Codex CLI,
- * Cursor, Windsurf, LangGraph, CrewAI, Mem0, Composio). All target writes are atomic with a
+ * Cursor, Windsurf, Antigravity, LangGraph, CrewAI, Mem0, Composio). All target writes are atomic with a
  * timestamped backup under `.omega/backups/` for 1-click rollback.
  */
 
@@ -12,6 +12,7 @@ export type MigrationSourceId =
   | "codex"
   | "cursor"
   | "windsurf"
+  | "antigravity"
   | "langgraph"
   | "crewai"
   | "mem0"
@@ -23,6 +24,7 @@ export const ALL_MIGRATION_SOURCES: readonly MigrationSourceId[] = [
   "codex",
   "cursor",
   "windsurf",
+  "antigravity",
   "langgraph",
   "crewai",
   "mem0",

@@ -11,7 +11,7 @@
  */
 
 /** The agent CLIs this track knows how to scan and import from. */
-export type LocalAgentId = "claude-code" | "codex" | "gemini-cli" | "cursor";
+export type LocalAgentId = "claude-code" | "codex" | "gemini-cli" | "cursor" | "antigravity";
 
 /** Whether a reusable model credential store was DETECTED (existence only — never its value). */
 export type CredentialPresence = "present" | "none";
