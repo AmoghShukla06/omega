@@ -447,10 +447,20 @@ describe("augmentArgsWithConfig — a saved model belongs to its saved backend",
     expect(modelAt === -1 || out[modelAt + 1] !== "gpt-5.6-sol").toBe(true);
   });
 
+  it("uses the backend model env setting before the saved model", () => {
+    const out = augmentArgsWithConfig([], saved, { OMEGA_OPENAI_MODEL: "gpt-env" });
+    expect(out[out.indexOf("--model") + 1]).toBe("gpt-env");
+  });
+
   it("still applies the saved model when the caller stays on the saved backend", () => {
     const out = augmentArgsWithConfig(["--backend", "openai"], saved);
     expect(out).toContain("--model");
     expect(out[out.indexOf("--model") + 1]).toBe("gpt-5.6-sol");
+  });
+
+  it("does not let a saved backend override a provider-qualified model", () => {
+    const out = augmentArgsWithConfig(["--model", "anthropic/claude-opus-5-5"], saved, {});
+    expect(out).toEqual(["--model", "anthropic/claude-opus-5-5"]);
   });
 
   it("still applies the saved model when no backend is named at all", () => {

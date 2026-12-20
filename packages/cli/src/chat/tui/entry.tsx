@@ -617,7 +617,7 @@ export async function prepareChatTuiLaunch(
   // than flashing the offline "echo" default before async startup catches up. The live controller resolves
   // this again internally; doing it here keeps the very first status frame honest. Demo stays offline.
   const config = demo ? undefined : loadChatConfig(workspaceRoot, io.env);
-  const cfgArgs = config !== undefined ? [...augmentArgsWithConfig(args, config)] : [...args];
+  const cfgArgs = config !== undefined ? [...augmentArgsWithConfig(args, config, io.env)] : [...args];
   const remoteWorkspace = demo ? undefined : resolveWorkspaceTuiControllerSelection(args, io.env ?? process.env, io.fetch);
   let model = remoteWorkspace !== undefined ? "workspace" : valueAfter(cfgArgs, "--model") ?? "echo";
   let backend = remoteWorkspace !== undefined ? "workspace" : valueAfter(cfgArgs, "--backend");

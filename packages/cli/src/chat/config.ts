@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } fro
 import path from "node:path";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
-import { chatProviderBackendId } from "./provider-catalog.js";
+import { chatProviderBackendId, chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { connectHomeDir } from "../connect/store.js";
 import { applyConfigMigrations } from "./config-migrations.js";
 import { appendConfigHistory, recordConfigWrite } from "./config-forensics.js";
@@ -744,9 +744,25 @@ export function formatChatConfigDiagnostics(
   ].join("\n");
 }
 
-export function augmentArgsWithConfig(args: readonly string[], config: ChatConfig): string[] {
+export function augmentArgsWithConfig(
+  args: readonly string[],
+  config: ChatConfig,
+  env: NodeJS.ProcessEnv = process.env
+): string[] {
   const out = [...args];
-  if (config.backend !== undefined && valueAfter(args, "--backend") === undefined) {
+  const explicitBackend = valueAfter(args, "--backend");
+  const explicitModel = valueAfter(args, "--model");
+  // A provider-qualified model is a complete route. It must not inherit a saved backend, because
+  // that backend would make the resolver treat the model's provider prefix as a model id instead.
+  const modelRoute = explicitModel?.trim().match(/^([^/:]+)[/:]/u)?.[1];
+  const savedBackendApplies =
+    config.backend === undefined
+    || ((explicitBackend === undefined
+      || chatProviderBackendId(explicitBackend) === chatProviderBackendId(config.backend))
+      && (modelRoute === undefined
+        || chatProviderBackendId(modelRoute) === chatProviderBackendId(config.backend)));
+  const backend = explicitBackend ?? (config.backend !== undefined && savedBackendApplies ? config.backend : undefined);
+  if (config.backend !== undefined && explicitBackend === undefined && savedBackendApplies) {
     out.push("--backend", config.backend);
   }
   // A STORED MODEL BELONGS TO THE STORED BACKEND. Carrying it across an explicit `--backend` override is
@@ -755,15 +771,14 @@ export function augmentArgsWithConfig(args: readonly string[], config: ChatConfi
   // `404 Publisher model 'gpt-5.6-sol' was not found`. The backend resolved; the model made no sense for
   // it. Nothing about this is Vertex-specific: any saved pair plus a different `--backend` hits it.
   //
-  // So the saved model is injected only while the caller is still on the saved backend. Override the
-  // backend and the model falls through to that backend's own default, which the provider catalog already
-  // knows. An explicit `--model` always wins, as before.
-  const savedBackendStillInForce =
-    config.backend === undefined
-    || valueAfter(args, "--backend") === undefined
-    || chatProviderBackendId(valueAfter(args, "--backend")) === chatProviderBackendId(config.backend);
-  if (config.model !== undefined && valueAfter(args, "--model") === undefined && savedBackendStillInForce) {
-    out.push("--model", config.model);
+  // Environment model settings are the per-launch layer above project/user config. Read the setting for
+  // the effective backend before falling back to the saved model, so `OMEGA_<VENDOR>_MODEL` is not hidden
+  // by a model persisted by an earlier `/model` choice.
+  const modelEnv = backend === undefined ? undefined : chatProviderCatalogEntryForBackend(backend)?.modelEnv;
+  const envModel = modelEnv === undefined ? undefined : env[modelEnv]?.trim() || undefined;
+  if (explicitModel === undefined) {
+    const model = envModel ?? (savedBackendApplies ? config.model : undefined);
+    if (model !== undefined) out.push("--model", model);
   }
   if (config.maxRetries !== undefined && valueAfter(args, "--max-retries") === undefined) {
     out.push("--max-retries", String(config.maxRetries));
