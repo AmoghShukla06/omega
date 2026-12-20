@@ -375,6 +375,31 @@ function gitIgnoredPaths(root: string): string[] {
   }
 }
 
+/** Return a root-relative path when Git's ignore rules match an existing or future path. */
+function gitIgnoredPath(root: string, resolved: string): string | undefined {
+  if (!isPathInsideRoot(root, resolved) || resolved === root) return undefined;
+  const relative = path.relative(root, resolved);
+  if (!relative || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return undefined;
+  try {
+    const result = spawnSync("git", [
+      "-C", root,
+      "-c", "core.fsmonitor=false",
+      "-c", "core.pager=cat",
+      "-c", "protocol.ext.allow=never",
+      "--no-optional-locks",
+      "check-ignore", "-q", "--no-index", "--", relative
+    ], {
+      cwd: root,
+      env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_OPTIONAL_LOCKS: "0" },
+      stdio: "ignore",
+      timeout: 2_000
+    });
+    return result.status === 0 ? relative : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Thrown by `LocalSandbox.run` and `DockerSandbox.run` when a command changed a protected path that
  * only the after-the-fact check could see (no kernel rule or read-only mount held it). The command
@@ -1761,13 +1786,17 @@ export class LocalSandbox implements Sandbox {
     }
     if (operation === "write" || operation === "exec") {
       const readOnly = await matchAntiLeakPath(this.root, resolved, ownFieldOf(this.antiLeak, "readOnlyPaths"), includeDescendants);
-      if (readOnly !== undefined) {
+      const ignored = readOnly === undefined && ownFieldOf(this.antiLeak, "protectIgnoredPaths") === true
+        ? gitIgnoredPath(this.root, resolved)
+        : undefined;
+      const readOnlyMatch = readOnly ?? ignored;
+      if (readOnlyMatch !== undefined) {
         this.raiseAntiLeakViolation({
           operation,
           rule: "read-only-write",
           requested,
-          matched: readOnly,
-          message: `Sandbox anti-leak policy forbids ${operation} of read-only path: ${readOnly}`
+          matched: readOnlyMatch,
+          message: `Sandbox anti-leak policy forbids ${operation} of read-only path: ${readOnlyMatch}`
         }, notify);
       }
     }
@@ -1848,6 +1877,18 @@ export class LocalSandbox implements Sandbox {
           matched: forbidden,
           message: `Sandbox anti-leak policy forbids command referencing protected path: ${forbidden}`
         }, notify);
+      }
+      if (ownFieldOf(this.antiLeak, "protectIgnoredPaths") === true) {
+        const ignored = gitIgnoredPath(this.root, resolved);
+        if (ignored !== undefined) {
+          this.raiseAntiLeakViolation({
+            operation: "exec",
+            rule: "read-only-write",
+            requested: haystack,
+            matched: ignored,
+            message: `Sandbox anti-leak policy forbids command referencing read-only path: ${ignored}`
+          }, notify);
+        }
       }
     }
   }

@@ -38,8 +38,8 @@ describe("ignored path protection", () => {
     const sandbox = make({ antiLeak: { protectIgnoredPaths: true } });
 
     await expect(sandbox.writeFile("ignored-dir/existing.txt", "changed")).rejects.toThrow("read-only path");
-    await expect(sandbox.run(sh("printf changed > ignored-dir/existing.txt"))).rejects.toThrow("command mutation");
-    await expect(sandbox.run(sh("printf changed > new.log"))).rejects.toThrow("command mutation");
+    await expect(sandbox.run(sh("printf changed > ignored-dir/existing.txt"))).rejects.toThrow("read-only path");
+    await expect(sandbox.run(sh("printf changed > new.log"))).rejects.toThrow("read-only path");
     expect(await readFile(path.join(root, "ignored-dir", "existing.txt"), "utf8")).toBe("before");
   });
 
