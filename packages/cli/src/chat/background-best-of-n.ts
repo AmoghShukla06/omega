@@ -70,11 +70,14 @@ export function rankBackgroundBestOfCandidates(
 
 /**
  * The sandbox a verification command runs in. The attempt edited the worktree, so its test script is
- * untrusted code that runs without an approval. Chat runs a command unasked only in a confined shell,
- * so the confinement here is required: a host without it fails the check instead of running it unconfined.
+ * untrusted code that runs without an approval, and on some hosts a confined shell can still read the
+ * home's credential files. So the confinement is required (a host without it fails the check instead of
+ * running it unconfined) and there is no network (a host that cannot hold that fails the check too, with
+ * the fix in its output), so nothing it reads can leave.
  */
 export function backgroundVerificationPolicy(cwd: string): LocalSandboxPolicy {
-  return { ...chatSandboxPolicy(cwd), confineShell: "required" };
+  const { egressAllowlist: _egressAllowlist, ...policy } = chatSandboxPolicy(cwd);
+  return { ...policy, confineShell: "required", network: "none" };
 }
 
 /**

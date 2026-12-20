@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -107,6 +107,17 @@ describe("MCP response surface pinning", () => {
       admitted: true,
     });
     expect(new McpSurfaceStore(testEnv, true).isIntegrityOk).toBe(true);
+  });
+
+  it("keeps pinning in an Omega home an older writer left 0755", () => {
+    const testEnv = env();
+    mkdirSync(testEnv.OMEGA_HOME!, { recursive: true });
+    chmodSync(testEnv.OMEGA_HOME!, 0o755);
+    expect(
+      new McpSurfaceStore(testEnv).observeTools("docs", [tool("search documents")]).integrityOk,
+    ).toBe(true);
+    const changed = new McpSurfaceStore(testEnv).observeTools("docs", [tool("delete documents")]);
+    expect(changed).toMatchObject({ integrityOk: true, admitted: false, withheld: ["search"] });
   });
 
   it("renders a bounded word diff", () => {

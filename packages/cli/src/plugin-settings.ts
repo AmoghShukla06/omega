@@ -3,8 +3,11 @@ import path from "node:path";
 
 import type { InstalledOmegaPlugin, OmegaPluginConfigVar } from "@omega/core";
 
-import { OmegaConnectStore, readPluginSecretValuesSync } from "./connect/store.js";
-import { RedactedSecret } from "./connect/redacted-secret.js";
+import {
+  readPluginSecretValuesSync,
+  removePluginSecrets,
+  setPluginSecrets,
+} from "./plugin-secrets.js";
 import {
   readChatConfigFileForWrite,
   userChatConfigPath,
@@ -54,7 +57,7 @@ function pluginSecretScope(plugin: Pick<InstalledOmegaPlugin, "id" | "root">): s
   return `${plugin.id}@${path.resolve(plugin.root)}`;
 }
 
-/** Resolve environment first, then the private Connect store or ordinary user config. */
+/** Resolve environment first, then the private plugin secrets file or ordinary user config. */
 export function resolvePluginSettings(
   plugin: InstalledOmegaPlugin,
   env: NodeJS.ProcessEnv = process.env,
@@ -97,9 +100,7 @@ export async function savePluginSetting(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<void> {
   if (entry.secret) {
-    await new OmegaConnectStore({ env }).setPluginSecrets(pluginSecretScope(plugin), {
-      [entry.name]: new RedactedSecret(value, `${plugin.id}:${entry.name}`),
-    });
+    setPluginSecrets(pluginSecretScope(plugin), { [entry.name]: value }, env);
     return;
   }
   const file = userChatConfigPath(env);
@@ -118,7 +119,7 @@ export async function forgetPluginSettings(
   pluginId: string,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<void> {
-  await new OmegaConnectStore({ env }).removePluginSecrets(pluginId);
+  removePluginSecrets(pluginId, env);
   const file = userChatConfigPath(env);
   if (!existsSync(file)) return;
   const raw = readChatConfigFileForWrite(file);

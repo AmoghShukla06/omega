@@ -61,7 +61,7 @@ describe("background best-of-N", () => {
     expect(ranked.map((candidate) => candidate.id)).toEqual(["bg-4", "bg-2", "bg-3"]);
   });
 
-  it("runs the verification command without the host's provider keys", async () => {
+  it("runs the verification command without the host's provider keys", async (context) => {
     const worktree = mkdtempSync(path.join(tmpdir(), "omega-best-of-verify-"));
     const previous = process.env.ANTHROPIC_API_KEY;
     process.env.ANTHROPIC_API_KEY = "sk-ant-visible-to-verify";
@@ -70,6 +70,10 @@ describe("background best-of-N", () => {
         command: "env; echo verified",
         cwd: worktree,
       });
+      // A host that cannot hold network "none" (for example Ubuntu with unprivileged user namespaces
+      // restricted) fails the check closed, with the fix in its output, instead of running it with network.
+      if (!result.passed && /network 'none' cannot be enforced/u.test(result.output ?? ""))
+        context.skip();
       expect(result.passed).toBe(true);
       expect(result.output).toContain("verified");
       expect(result.output).not.toContain("sk-ant-visible-to-verify");
@@ -79,12 +83,14 @@ describe("background best-of-N", () => {
       rmSync(worktree, { recursive: true, force: true });
     }
   });
-  it("verifies attempts only in a confined shell, never falling back to an unconfined one", () => {
+  it("verifies attempts only in a confined shell with no network, never falling back", () => {
     const previous = process.env.OMEGA_SHELL_CONFINEMENT;
     process.env.OMEGA_SHELL_CONFINEMENT = "off";
     try {
       const policy = backgroundVerificationPolicy(tmpdir());
       expect(policy.confineShell).toBe("required");
+      expect(policy.network).toBe("none");
+      expect(policy.egressAllowlist).toBeUndefined();
       expect(policy.inheritEnv).toBe(false);
     } finally {
       if (previous === undefined) delete process.env.OMEGA_SHELL_CONFINEMENT;

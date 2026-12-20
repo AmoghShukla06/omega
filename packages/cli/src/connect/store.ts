@@ -1,4 +1,4 @@
-import { constants, lstatSync, readFileSync } from "node:fs";
+import { constants } from "node:fs";
 import { chmod, lstat, mkdir, open, rename, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -124,8 +124,6 @@ export interface ConnectConfig {
   readonly tosAcknowledgedVendors?: Partial<Record<ConnectVendor, string>>;
   /** Per-vendor credentials. */
   readonly credentials: Partial<Record<ConnectVendor, ConnectCredential>>;
-  /** Secret plugin settings. Values are wrapped in memory and only revealed while writing the store. */
-  readonly pluginSecrets?: Readonly<Record<string, Readonly<Record<string, RedactedSecret>>>>;
 }
 
 const STORE_FILE = "connect.json";
@@ -283,36 +281,6 @@ export class OmegaConnectStore {
       };
       await this.saveUnlocked(next);
       return true;
-    });
-  }
-
-  /** Persist secret settings for one plugin in the existing private Connect store. */
-  async setPluginSecrets(pluginId: string, values: Readonly<Record<string, RedactedSecret>>): Promise<ConnectConfig> {
-    return await this.withLock(async () => {
-      const config = await this.load();
-      const existing = config.pluginSecrets?.[pluginId] ?? {};
-      const next: ConnectConfig = {
-        ...config,
-        pluginSecrets: {
-          ...(config.pluginSecrets ?? {}),
-          [pluginId]: { ...existing, ...values }
-        }
-      };
-      await this.saveUnlocked(next);
-      return next;
-    });
-  }
-
-  /** Forget every secret stored for one plugin id, whichever installed root it was bound to. */
-  async removePluginSecrets(pluginId: string): Promise<void> {
-    await this.withLock(async () => {
-      const config = await this.load();
-      const kept = Object.fromEntries(
-        Object.entries(config.pluginSecrets ?? {}).filter(([key]) => key !== pluginId && !key.startsWith(`${pluginId}@`))
-      );
-      if (Object.keys(kept).length === Object.keys(config.pluginSecrets ?? {}).length) return;
-      const { pluginSecrets: _removed, ...rest } = config;
-      await this.saveUnlocked(Object.keys(kept).length > 0 ? { ...rest, pluginSecrets: kept } : rest);
     });
   }
 
@@ -480,32 +448,6 @@ function emptyConfig(): ConnectConfig {
   return { version: 1, tosAcknowledged: false, credentials: {} };
 }
 
-/** Read plugin secrets for synchronous chat startup. Failure is fail-closed: a plugin stays needs-config. */
-export function readPluginSecretValuesSync(
-  env: NodeJS.ProcessEnv = process.env
-): Record<string, Record<string, string>> {
-  const file = connectStorePath(env);
-  try {
-    const info = lstatSync(file);
-    if (info.isSymbolicLink() || !info.isFile()) return {};
-    if (process.platform !== "win32" && (info.mode & 0o077) !== 0) return {};
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as { pluginSecrets?: unknown };
-    if (parsed.pluginSecrets === null || typeof parsed.pluginSecrets !== "object" || Array.isArray(parsed.pluginSecrets)) return {};
-    const result: Record<string, Record<string, string>> = {};
-    for (const [pluginId, rawValues] of Object.entries(parsed.pluginSecrets as Record<string, unknown>)) {
-      if (rawValues === null || typeof rawValues !== "object" || Array.isArray(rawValues)) continue;
-      const values: Record<string, string> = {};
-      for (const [name, value] of Object.entries(rawValues as Record<string, unknown>)) {
-        if (typeof value === "string") values[name] = value;
-      }
-      if (Object.keys(values).length > 0) result[pluginId] = values;
-    }
-    return result;
-  } catch {
-    return {};
-  }
-}
-
 /** Serialize, turning RedactedSecret fields back into their raw values for on-disk persistence. */
 function serializeConfig(config: ConnectConfig): string {
   const credentials: Record<string, unknown> = {};
@@ -523,11 +465,6 @@ function serializeConfig(config: ConnectConfig): string {
       ...(cred.meta !== undefined ? { meta: cred.meta } : {})
     };
   }
-  const pluginSecrets: Record<string, Record<string, string>> = {};
-  for (const [pluginId, values] of Object.entries(config.pluginSecrets ?? {})) {
-    pluginSecrets[pluginId] = {};
-    for (const [name, value] of Object.entries(values)) pluginSecrets[pluginId]![name] = value.reveal();
-  }
   return `${JSON.stringify({
     version: 1,
     tosAcknowledged: config.tosAcknowledged,
@@ -535,8 +472,7 @@ function serializeConfig(config: ConnectConfig): string {
     ...(config.tosAcknowledgedVendors !== undefined && Object.keys(config.tosAcknowledgedVendors).length > 0
       ? { tosAcknowledgedVendors: config.tosAcknowledgedVendors }
       : {}),
-    credentials,
-    ...(Object.keys(pluginSecrets).length > 0 ? { pluginSecrets } : {})
+    credentials
   }, null, 2)}\n`;
 }
 
@@ -548,18 +484,8 @@ function parseConfig(raw: string): ConnectConfig {
     tosAcknowledgedAt?: string;
     tosAcknowledgedVendors?: Record<string, unknown>;
     credentials?: Record<string, Record<string, unknown>>;
-    pluginSecrets?: Record<string, Record<string, unknown>>;
   };
   const credentials: Partial<Record<ConnectVendor, ConnectCredential>> = {};
-  const pluginSecrets: Record<string, Record<string, RedactedSecret>> = {};
-  for (const [pluginId, values] of Object.entries(parsed.pluginSecrets ?? {})) {
-    if (values === null || typeof values !== "object") continue;
-    const secrets: Record<string, RedactedSecret> = {};
-    for (const [name, value] of Object.entries(values)) {
-      if (typeof value === "string") secrets[name] = new RedactedSecret(value, `${pluginId}:${name}`);
-    }
-    if (Object.keys(secrets).length > 0) pluginSecrets[pluginId] = secrets;
-  }
   for (const [vendor, value] of Object.entries(parsed.credentials ?? {})) {
     if (!isStoredVendorKey(vendor)) {
       continue;
@@ -602,8 +528,7 @@ function parseConfig(raw: string): ConnectConfig {
     tosAcknowledged: parsed.tosAcknowledged === true || tosAcknowledgedVendors !== undefined,
     ...(typeof parsed.tosAcknowledgedAt === "string" ? { tosAcknowledgedAt: parsed.tosAcknowledgedAt } : {}),
     ...(tosAcknowledgedVendors !== undefined ? { tosAcknowledgedVendors } : {}),
-    credentials,
-    ...(Object.keys(pluginSecrets).length > 0 ? { pluginSecrets } : {})
+    credentials
   };
 }
 

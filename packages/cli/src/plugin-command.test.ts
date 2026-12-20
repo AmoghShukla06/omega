@@ -344,7 +344,7 @@ describe("omega plugins enable / disable / remove", () => {
       prompt: async () => secret
     })).toBe(0);
     expect(readPluginRegistry(h.env).plugins[0]?.enabled).toBe(true);
-    expect(readFileSync(path.join(h.home, "connect.json"), "utf8")).toContain(secret);
+    expect(readFileSync(path.join(h.home, "plugin-secrets.json"), "utf8")).toContain(secret);
 
     let json = "";
     await pluginCommand(["inspect", "acme.wordcount", "--json"], { ...h.io, stdout: (chunk: string) => { json += chunk; } });
@@ -366,7 +366,7 @@ describe("omega plugins enable / disable / remove", () => {
     expect(await pluginCommand(["enable", "acme.wordcount"], { ...h.io, prompt: async () => "my-project" })).toBe(0);
     expect(readFileSync(path.join(h.home, "config.json"), "utf8")).toContain("my-project");
     expect(readFileSync(path.join(h.home, "config.json"), "utf8")).toContain("ACME_PROJECT");
-    expect(existsSync(path.join(h.home, "connect.json"))).toBe(false);
+    expect(existsSync(path.join(h.home, "plugin-secrets.json"))).toBe(false);
   });
 
   it("prefers an environment value over a stored plugin value", async () => {
@@ -413,9 +413,9 @@ describe("omega plugins enable / disable / remove", () => {
     const h = harness();
     await pluginCommand(["add", writePlugin(), "--yes", "--disabled"], h.io);
     await pluginCommand(["enable", "acme.wordcount"], { ...h.io, prompt: async () => "removed-plugin-secret-value" });
-    expect(readFileSync(path.join(h.home, "connect.json"), "utf8")).toContain("removed-plugin-secret-value");
+    expect(readFileSync(path.join(h.home, "plugin-secrets.json"), "utf8")).toContain("removed-plugin-secret-value");
     expect(await pluginCommand(["remove", "acme.wordcount"], h.io)).toBe(0);
-    expect(readFileSync(path.join(h.home, "connect.json"), "utf8")).not.toContain("removed-plugin-secret-value");
+    expect(readFileSync(path.join(h.home, "plugin-secrets.json"), "utf8")).not.toContain("removed-plugin-secret-value");
   });
 
   it("reports an unknown id rather than silently succeeding", async () => {

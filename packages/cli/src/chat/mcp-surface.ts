@@ -10,6 +10,7 @@ import {
   type McpTool,
 } from "@omega/core";
 import { connectHomeDir } from "../connect/store.js";
+import { prepareSecretsHome } from "./mcp-secrets.js";
 import { readPrivateFile } from "./private-file-write.js";
 import { ownField } from "../own-fields.js";
 
@@ -274,6 +275,8 @@ export class McpSurfaceStore {
   ) {
     let parsed: unknown;
     try {
+      // An Omega home an older writer left 0755 is repaired first, so it does not read as a tampered ledger.
+      prepareSecretsHome(mcpSurfacePath(env));
       const raw = readPrivateFile(mcpSurfacePath(env));
       parsed = raw === undefined ? undefined : (JSON.parse(raw) as unknown);
     } catch {
