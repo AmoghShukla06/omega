@@ -26,10 +26,15 @@ describe("answer links", () => {
 
     const [link] = answerLinks("Inspect src.ts:42:7", workspace, [lane]);
 
-    expect(link).toMatchObject({ label: "src.ts:42:7", filePath: path.join(lane, "src.ts"), line: 42, column: 7 });
+    expect(link).toMatchObject({
+      label: "src.ts:42:7",
+      filePath: path.join(lane, "src.ts"),
+      line: 42,
+      column: 7,
+    });
     expect(answerLinks("Inspect only-main.ts:8", workspace, [lane])[0]).toMatchObject({
       filePath: path.join(workspace, "only-main.ts"),
-      line: 8
+      line: 8,
     });
   });
 
@@ -40,10 +45,14 @@ describe("answer links", () => {
       href: "file:///repo/src/app.ts",
       filePath: "/repo/src/app.ts",
       line: 42,
-      column: 7
+      column: 7,
     };
 
-    expect(openAnswerLink(link, { editorCommand: "code -g", spawn })).toMatchObject({ ok: true, command: "code", args: ["-g", "/repo/src/app.ts:42:7"] });
+    expect(openAnswerLink(link, { editorCommand: "code -g", spawn })).toMatchObject({
+      ok: true,
+      command: "code",
+      args: ["-g", "/repo/src/app.ts:42:7"],
+    });
     expect(spawn).toHaveBeenCalledWith("code", ["-g", "/repo/src/app.ts:42:7"]);
   });
 
@@ -51,7 +60,7 @@ describe("answer links", () => {
     const spawn = vi.fn(() => ({ status: 0 }));
     expect(openAnswerLink({ label: "docs", href: "https://example.com" }, { spawn })).toEqual({
       ok: false,
-      reason: "only workspace file references can be opened in an editor"
+      reason: "only workspace file references can be opened in an editor",
     });
     expect(spawn).not.toHaveBeenCalled();
   });

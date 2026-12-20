@@ -13,15 +13,40 @@ export interface FocusViewProps extends WithTheme {
 }
 
 /** A live, answer-first projection for long sessions. Ctrl-T remains the unfiltered transcript. */
-export const FocusView = memo(function FocusView({ theme, messages, columns, outputMax, plain = false, progressGrouping = true }: FocusViewProps) {
+export const FocusView = memo(function FocusView({
+  theme,
+  messages,
+  columns,
+  outputMax,
+  plain = false,
+  progressGrouping = true,
+}: FocusViewProps) {
   const items = buildFocusItems(messages);
   return (
     <Box flexDirection="column" flexGrow={1} flexShrink={1} overflow="hidden">
-      <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} paddingX={1} flexDirection="column" flexShrink={0}>
-        <Text color={theme.accent} bold>focus · latest turn</Text>
-        <Text color={theme.dim}>Earlier turns are collapsed · failures and edits stay visible · /focus off restores the full transcript</Text>
+      <Box
+        borderStyle="round"
+        borderColor={theme.glow}
+        backgroundColor={theme.panel}
+        paddingX={1}
+        flexDirection="column"
+        flexShrink={0}
+      >
+        <Text color={theme.accent} bold>
+          focus · latest turn
+        </Text>
+        <Text color={theme.dim}>
+          Earlier turns are collapsed · failures and edits stay visible · /focus off restores the
+          full transcript
+        </Text>
       </Box>
-      <Box flexDirection="column" flexGrow={1} flexShrink={1} overflow="hidden" justifyContent="flex-end">
+      <Box
+        flexDirection="column"
+        flexGrow={1}
+        flexShrink={1}
+        overflow="hidden"
+        justifyContent="flex-end"
+      >
         {items.length === 0 ? (
           <Text color={theme.muted}>nothing here yet — say something first.</Text>
         ) : (
@@ -42,7 +67,10 @@ export const FocusView = memo(function FocusView({ theme, messages, columns, out
   );
 });
 
-function FocusItemView({ item, ...props }: { readonly item: FocusItem } & Omit<FocusViewProps, "messages">): ReactElement {
+function FocusItemView({
+  item,
+  ...props
+}: { readonly item: FocusItem } & Omit<FocusViewProps, "messages">): ReactElement {
   if (item.kind === "collapsed") {
     return (
       <Box paddingLeft={2} flexShrink={0}>
@@ -52,9 +80,20 @@ function FocusItemView({ item, ...props }: { readonly item: FocusItem } & Omit<F
   }
   if (item.kind === "files") {
     return (
-      <Box borderStyle="round" borderColor={props.theme.glow} paddingX={1} marginTop={1} flexDirection="column" flexShrink={0}>
-        <Text color={props.theme.accent} bold>files edited</Text>
-        {item.files.map((file) => <Text key={file} color={props.theme.muted} wrap="truncate-end">{`• ${file}`}</Text>)}
+      <Box
+        borderStyle="round"
+        borderColor={props.theme.glow}
+        paddingX={1}
+        marginTop={1}
+        flexDirection="column"
+        flexShrink={0}
+      >
+        <Text color={props.theme.accent} bold>
+          files edited
+        </Text>
+        {item.files.map((file) => (
+          <Text key={file} color={props.theme.muted} wrap="truncate-end">{`• ${file}`}</Text>
+        ))}
       </Box>
     );
   }

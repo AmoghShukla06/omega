@@ -23,7 +23,7 @@ export class StdinInputTooLargeError extends Error {
   constructor(bytes: number, limit: number) {
     super(
       `input too large (${megabytes(bytes)} MB, limit ${megabytes(limit)} MB); ` +
-      `pass a file path or set ${STDIN_MAX_BYTES_ENV} to raise it.`
+        `pass a file path or set ${STDIN_MAX_BYTES_ENV} to raise it.`,
     );
     this.name = "StdinInputTooLargeError";
     this.bytes = bytes;

@@ -10,9 +10,10 @@ describe("loadTuiLaunchPrerequisites", () => {
     let connectStarted = false;
 
     const prerequisites = loadTuiLaunchPrerequisites(
-      () => new Promise<ManagedTuiClient>((resolve) => {
-        releaseManaged = resolve;
-      }),
+      () =>
+        new Promise<ManagedTuiClient>((resolve) => {
+          releaseManaged = resolve;
+        }),
       () => {
         connectStarted = true;
         return new Promise<undefined>((resolve) => {

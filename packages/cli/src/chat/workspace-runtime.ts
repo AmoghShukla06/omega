@@ -10,8 +10,7 @@ export const CHAT_WORKSPACE_RUNTIME_METADATA_KEY = "workspaceRuntime" as const;
 export const CHAT_WORKSPACE_RUNTIME_PROTOCOL = "omega-chat-workspace-runtime/v1" as const;
 
 export type WorkspaceRuntime =
-  | { readonly kind: "native" }
-  | { readonly kind: "wsl"; readonly distro: string };
+  { readonly kind: "native" } | { readonly kind: "wsl"; readonly distro: string };
 
 export interface WorkspaceRuntimeMetadata {
   readonly protocol: typeof CHAT_WORKSPACE_RUNTIME_PROTOCOL;
@@ -22,7 +21,7 @@ export interface WorkspaceRuntimeMetadata {
 type ExecFile = (
   file: string,
   args: readonly string[],
-  options: { readonly encoding: "utf8" }
+  options: { readonly encoding: "utf8" },
 ) => Promise<{ readonly stdout: string; readonly stderr: string }>;
 
 const execFile = promisify(nodeExecFile) as unknown as ExecFile;
@@ -82,13 +81,21 @@ export async function resolveWorkspaceRuntimeValue(
   if (runtime.kind === "native") return runtime;
   const platform = options.platform ?? process.platform;
   if (platform !== "win32") {
-    throw new Error("WSL runtimes are available only on Windows; use --workspace-runtime native here.");
+    throw new Error(
+      "WSL runtimes are available only on Windows; use --workspace-runtime native here.",
+    );
   }
-  const distributions = await (options.listDistributions ?? (() => listWslDistributions(platform)))();
-  const selected = distributions.find((name) => name.toLowerCase() === runtime.distro.toLowerCase());
+  const distributions = await (
+    options.listDistributions ?? (() => listWslDistributions(platform))
+  )();
+  const selected = distributions.find(
+    (name) => name.toLowerCase() === runtime.distro.toLowerCase(),
+  );
   if (selected === undefined) {
     const available = distributions.length > 0 ? distributions.join(", ") : "none detected";
-    throw new Error(`WSL distribution "${runtime.distro}" was not found. Available distributions: ${available}.`);
+    throw new Error(
+      `WSL distribution "${runtime.distro}" was not found. Available distributions: ${available}.`,
+    );
   }
   return { kind: "wsl", distro: selected };
 }
@@ -103,11 +110,19 @@ export function workspaceRuntimeMetadata(runtime: WorkspaceRuntime): WorkspaceRu
 
 export function restoreWorkspaceRuntime(value: unknown): WorkspaceRuntime | undefined {
   if (typeof value === "string") {
-    try { return parseWorkspaceRuntimeValue(value); } catch { return undefined; }
+    try {
+      return parseWorkspaceRuntimeValue(value);
+    } catch {
+      return undefined;
+    }
   }
   if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
   const record = value as Record<string, unknown>;
-  if (record.protocol !== CHAT_WORKSPACE_RUNTIME_PROTOCOL || (record.kind !== "native" && record.kind !== "wsl")) return undefined;
+  if (
+    record.protocol !== CHAT_WORKSPACE_RUNTIME_PROTOCOL ||
+    (record.kind !== "native" && record.kind !== "wsl")
+  )
+    return undefined;
   if (record.kind === "native") return { kind: "native" };
   return typeof record.distro === "string" && record.distro.trim().length > 0
     ? { kind: "wsl", distro: record.distro.trim() }
@@ -120,7 +135,11 @@ export async function persistWorkspaceRuntime(
   runtime: WorkspaceRuntime,
 ): Promise<void> {
   await store.update(recordId, {
-    metadata: { [CHAT_WORKSPACE_RUNTIME_METADATA_KEY]: workspaceRuntimeMetadata(runtime) as unknown as JsonValue },
+    metadata: {
+      [CHAT_WORKSPACE_RUNTIME_METADATA_KEY]: workspaceRuntimeMetadata(
+        runtime,
+      ) as unknown as JsonValue,
+    },
   });
 }
 
@@ -142,10 +161,12 @@ export async function resolveWorkspaceRuntimeForLaunch(
   let restored: WorkspaceRuntime | undefined;
   try {
     const projectId = resolveProjectId(args, workspaceRoot);
-    const record = (await store.list()).filter((candidate) => {
-      const metadata = candidate.metadata;
-      return metadata?.chatSessionId === sessionId && metadata?.projectId === projectId;
-    }).sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0];
+    const record = (await store.list())
+      .filter((candidate) => {
+        const metadata = candidate.metadata;
+        return metadata?.chatSessionId === sessionId && metadata?.projectId === projectId;
+      })
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0];
     restored = restoreWorkspaceRuntime(record?.metadata?.[CHAT_WORKSPACE_RUNTIME_METADATA_KEY]);
   } catch {
     return { kind: "native" };
@@ -181,15 +202,20 @@ export function workspaceRuntimeCommand(
 ): SandboxRunCommand {
   if (runtime.kind === "native") return command;
   if (platform !== "win32") throw new Error("WSL runtimes are available only on Windows.");
-  const hostCwd = command.cwd === undefined
-    ? workspaceRoot
-    : (platform === "win32" ? path.win32.resolve(workspaceRoot, command.cwd) : path.resolve(workspaceRoot, command.cwd));
+  const hostCwd =
+    command.cwd === undefined
+      ? workspaceRoot
+      : platform === "win32"
+        ? path.win32.resolve(workspaceRoot, command.cwd)
+        : path.resolve(workspaceRoot, command.cwd);
   return {
     ...command,
     command: "wsl.exe",
     args: [
-      "--distribution", runtime.distro,
-      "--cd", windowsPathToWsl(hostCwd),
+      "--distribution",
+      runtime.distro,
+      "--cd",
+      windowsPathToWsl(hostCwd),
       "--",
       command.command,
       ...(command.args ?? []),
@@ -207,6 +233,7 @@ export function wrapSandboxForWorkspaceRuntime<T extends LocalSandbox>(
 ): T {
   if (runtime.kind === "native") return sandbox;
   const run = sandbox.run.bind(sandbox);
-  sandbox.run = ((command: SandboxRunCommand) => run(workspaceRuntimeCommand(command, runtime, workspaceRoot, platform))) as T["run"];
+  sandbox.run = ((command: SandboxRunCommand) =>
+    run(workspaceRuntimeCommand(command, runtime, workspaceRoot, platform))) as T["run"];
   return sandbox;
 }

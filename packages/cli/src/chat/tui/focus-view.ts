@@ -7,7 +7,11 @@ export type FocusItem =
 
 /** The latest human turn: slash-command echoes are controls, not conversation turns. */
 function isConversationUserMessage(message: TuiMessage): boolean {
-  return message.role === "user" && !message.text.trimStart().startsWith("/") && !message.text.trimStart().startsWith("!");
+  return (
+    message.role === "user" &&
+    !message.text.trimStart().startsWith("/") &&
+    !message.text.trimStart().startsWith("!")
+  );
 }
 
 function oneLine(text: string, max = 180): string {
@@ -15,7 +19,10 @@ function oneLine(text: string, max = 180): string {
   return compact.length > max ? `${compact.slice(0, max - 1)}…` : compact;
 }
 
-function lastIndexWhere(messages: readonly TuiMessage[], predicate: (message: TuiMessage) => boolean): number {
+function lastIndexWhere(
+  messages: readonly TuiMessage[],
+  predicate: (message: TuiMessage) => boolean,
+): number {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     if (predicate(messages[index]!)) return index;
   }
@@ -66,9 +73,16 @@ function previousTurnSummary(messages: readonly TuiMessage[], turn: number): str
  */
 export function buildFocusItems(messages: readonly TuiMessage[]): readonly FocusItem[] {
   const latestUserIndex = lastIndexWhere(messages, isConversationUserMessage);
-  const latestStart = latestUserIndex >= 0
-    ? latestUserIndex
-    : Math.max(0, lastIndexWhere(messages, (message) => message.role === "assistant" || message.role === "tool"));
+  const latestStart =
+    latestUserIndex >= 0
+      ? latestUserIndex
+      : Math.max(
+          0,
+          lastIndexWhere(
+            messages,
+            (message) => message.role === "assistant" || message.role === "tool",
+          ),
+        );
   const beforeLatest = messages.slice(0, latestStart);
   const priorTurns: TuiMessage[][] = [];
   let current: TuiMessage[] = [];
@@ -92,10 +106,11 @@ export function buildFocusItems(messages: readonly TuiMessage[]): readonly Focus
     return items;
   }
   const latestAnswer = [...latest].reverse().find((message) => message.role === "assistant");
-  const selected = latest.filter((message) =>
-    (message.role === "user" && isConversationUserMessage(message)) ||
-    failedTools(message).length > 0 ||
-    message === latestAnswer,
+  const selected = latest.filter(
+    (message) =>
+      (message.role === "user" && isConversationUserMessage(message)) ||
+      failedTools(message).length > 0 ||
+      message === latestAnswer,
   );
   for (const message of selected) {
     if (message.role === "tool") {
@@ -119,10 +134,12 @@ export function focusMessages(messages: readonly TuiMessage[]): readonly TuiMess
     if (item.kind === "collapsed") {
       return [{ id: item.id, role: "system" as const, text: item.text }];
     }
-    return [{
-      id: item.id,
-      role: "system" as const,
-      text: `files edited:\n${item.files.map((file) => `• ${file}`).join("\n")}`,
-    }];
+    return [
+      {
+        id: item.id,
+        role: "system" as const,
+        text: `files edited:\n${item.files.map((file) => `• ${file}`).join("\n")}`,
+      },
+    ];
   });
 }

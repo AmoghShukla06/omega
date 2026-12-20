@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Sandbox } from "./types.js";
-import { inspectWslSearch, parseWslMountInfo, readFileBytesWithCancellation, takeWslWorkspaceNotice, WSL_WORKSPACE_NOTICE } from "./wsl-mounts.js";
+import {
+  inspectWslSearch,
+  parseWslMountInfo,
+  readFileBytesWithCancellation,
+  takeWslWorkspaceNotice,
+  WSL_WORKSPACE_NOTICE,
+} from "./wsl-mounts.js";
 
 const mountInfo = [
   "24 21 0:22 / / rw,relatime - ext4 /dev/sda rw",
@@ -60,7 +66,12 @@ describe("WSL Windows-mount safeguards", () => {
   it("returns promptly with the abort reason when a mounted read never resolves", async () => {
     const controller = new AbortController();
     const pending = vi.fn(() => new Promise<Uint8Array>(() => undefined));
-    const operation = readFileBytesWithCancellation(sandbox(pending), "slow.txt", 10, controller.signal);
+    const operation = readFileBytesWithCancellation(
+      sandbox(pending),
+      "slow.txt",
+      10,
+      controller.signal,
+    );
     controller.abort();
     await expect(operation).rejects.toMatchObject({ name: "AbortError" });
     expect(pending).toHaveBeenCalledWith("slow.txt", 10);

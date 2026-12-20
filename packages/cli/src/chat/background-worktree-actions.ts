@@ -60,24 +60,30 @@ export async function openBackgroundWorktreeAction(
     return { ok: false, action, reason: "worktree_released" };
   }
   const path = worktree.path;
-  return action === "open"
-    ? openInEditor(path, env)
-    : openInShell(path, env, platform);
+  return action === "open" ? openInEditor(path, env) : openInShell(path, env, platform);
 }
 
-function openInEditor(path: string, env: NodeJS.ProcessEnv): Promise<BackgroundWorktreeActionResult> {
+function openInEditor(
+  path: string,
+  env: NodeJS.ProcessEnv,
+): Promise<BackgroundWorktreeActionResult> {
   const configured = firstNonBlank(env.VISUAL, env.EDITOR);
   if (configured === undefined) {
     return Promise.resolve({
       ok: false,
       action: "open",
       path,
-      reason: "no editor is set: set $VISUAL or $EDITOR (for example export EDITOR=\"code --wait\")",
+      reason: 'no editor is set: set $VISUAL or $EDITOR (for example export EDITOR="code --wait")',
     });
   }
   const [executable, ...args] = splitEditorCommand(configured);
   if (executable === undefined) {
-    return Promise.resolve({ ok: false, action: "open", path, reason: "the editor command is empty" });
+    return Promise.resolve({
+      ok: false,
+      action: "open",
+      path,
+      reason: "the editor command is empty",
+    });
   }
   return spawnDetached(executable, [...args, path], { cwd: path, env }).then((result) =>
     result.ok
@@ -91,7 +97,9 @@ function openInShell(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform,
 ): Promise<BackgroundWorktreeActionResult> {
-  const shell = firstNonBlank(env.SHELL, platform === "win32" ? env.ComSpec : undefined) ?? (platform === "win32" ? "cmd.exe" : "/bin/sh");
+  const shell =
+    firstNonBlank(env.SHELL, platform === "win32" ? env.ComSpec : undefined) ??
+    (platform === "win32" ? "cmd.exe" : "/bin/sh");
   if (env.TMUX !== undefined && env.TMUX.trim().length > 0) {
     return spawnDetached("tmux", ["new-window", "-c", path, shell, "-l"], { env }).then((result) =>
       result.ok
@@ -109,10 +117,16 @@ function openInShell(
     );
   }
   if (platform === "win32") {
-    return spawnDetached("wt.exe", ["-d", path, shell, "-l"], { env, windowsHide: true }).then((result) =>
-      result.ok
-        ? { ok: true, action: "shell" as const, path, launcher: "Windows Terminal" }
-        : { ok: false, action: "shell" as const, path, reason: `Windows Terminal: ${result.reason}` },
+    return spawnDetached("wt.exe", ["-d", path, shell, "-l"], { env, windowsHide: true }).then(
+      (result) =>
+        result.ok
+          ? { ok: true, action: "shell" as const, path, launcher: "Windows Terminal" }
+          : {
+              ok: false,
+              action: "shell" as const,
+              path,
+              reason: `Windows Terminal: ${result.reason}`,
+            },
     );
   }
 
@@ -123,7 +137,12 @@ function openInShell(
       return spawnDetached(executable, args, { cwd: path, env }).then((result) =>
         result.ok
           ? { ok: true, action: "shell" as const, path, launcher: configuredTerminal }
-          : { ok: false, action: "shell" as const, path, reason: `${configuredTerminal}: ${result.reason}` },
+          : {
+              ok: false,
+              action: "shell" as const,
+              path,
+              reason: `${configuredTerminal}: ${result.reason}`,
+            },
       );
     }
   }

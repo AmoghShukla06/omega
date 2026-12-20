@@ -45,7 +45,7 @@ function sampleNow(root: string): ResourceSample {
     atMs: Date.now(),
     cpuMicros: usage.userCPUTime + usage.systemCPUTime,
     rssBytes: process.memoryUsage().rss,
-    ...diskSample(root)
+    ...diskSample(root),
   };
 }
 
@@ -58,15 +58,16 @@ export function createHostResourceSampler(): (root?: string) => HostResourceUsag
   return (root = process.cwd()): HostResourceUsage => {
     const current = sampleNow(root);
     const cpuElapsedMicros = previous === undefined ? 0 : (current.atMs - previous.atMs) * 1_000;
-    const cpuPercent = previous !== undefined && cpuElapsedMicros > 0
-      ? Math.max(0, ((current.cpuMicros - previous.cpuMicros) / cpuElapsedMicros) * 100)
-      : undefined;
+    const cpuPercent =
+      previous !== undefined && cpuElapsedMicros > 0
+        ? Math.max(0, ((current.cpuMicros - previous.cpuMicros) / cpuElapsedMicros) * 100)
+        : undefined;
     previous = current;
     return {
       ...(cpuPercent !== undefined ? { cpuPercent } : {}),
       rssBytes: current.rssBytes,
       ...(current.diskUsedBytes !== undefined ? { diskUsedBytes: current.diskUsedBytes } : {}),
-      ...(current.diskTotalBytes !== undefined ? { diskTotalBytes: current.diskTotalBytes } : {})
+      ...(current.diskTotalBytes !== undefined ? { diskTotalBytes: current.diskTotalBytes } : {}),
     };
   };
 }
@@ -85,12 +86,18 @@ export function formatResourceBytes(bytes: number): string {
 
 /** Compact, stable copy for the process panel header. */
 export function formatHostResourceUsage(resources: HostResourceUsage): string {
-  const cpu = resources.cpuPercent === undefined || !Number.isFinite(resources.cpuPercent)
-    ? "CPU —"
-    : `CPU ${resources.cpuPercent.toFixed(1)}%`;
-  const rss = resources.rssBytes === undefined ? "RSS —" : `RSS ${formatResourceBytes(resources.rssBytes)}`;
+  const cpu =
+    resources.cpuPercent === undefined || !Number.isFinite(resources.cpuPercent)
+      ? "CPU —"
+      : `CPU ${resources.cpuPercent.toFixed(1)}%`;
+  const rss =
+    resources.rssBytes === undefined ? "RSS —" : `RSS ${formatResourceBytes(resources.rssBytes)}`;
   let disk = "disk —";
-  if (resources.diskUsedBytes !== undefined && resources.diskTotalBytes !== undefined && resources.diskTotalBytes > 0) {
+  if (
+    resources.diskUsedBytes !== undefined &&
+    resources.diskTotalBytes !== undefined &&
+    resources.diskTotalBytes > 0
+  ) {
     const percent = (resources.diskUsedBytes / resources.diskTotalBytes) * 100;
     disk = `disk ${percent.toFixed(1)}% (${formatResourceBytes(resources.diskUsedBytes)}/${formatResourceBytes(resources.diskTotalBytes)})`;
   }

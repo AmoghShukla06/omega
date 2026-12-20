@@ -24,8 +24,17 @@ const healthyMetrics = () => ({ parallelism: 4, load1: 0, freeMemoryRatio: 0.8 }
 describe("createHostResourceAdmission", () => {
   it("queues work at the shared active-lane cap and releases it", async () => {
     const lock = lockPath();
-    const first = createHostResourceAdmission({ lockPath: lock, maxConcurrent: 1, metrics: healthyMetrics });
-    const second = createHostResourceAdmission({ lockPath: lock, maxConcurrent: 1, metrics: healthyMetrics, pollMs: 25 });
+    const first = createHostResourceAdmission({
+      lockPath: lock,
+      maxConcurrent: 1,
+      metrics: healthyMetrics,
+    });
+    const second = createHostResourceAdmission({
+      lockPath: lock,
+      maxConcurrent: 1,
+      metrics: healthyMetrics,
+      pollMs: 25,
+    });
     const firstLease = await first.acquire("background-lane");
     expect(firstLease).toBeDefined();
 
@@ -65,7 +74,11 @@ describe("createHostResourceAdmission", () => {
   it("cancels a queued request without taking a lease", async () => {
     const lock = lockPath();
     const controller = new AbortController();
-    const admission = createHostResourceAdmission({ lockPath: lock, maxConcurrent: 1, metrics: healthyMetrics });
+    const admission = createHostResourceAdmission({
+      lockPath: lock,
+      maxConcurrent: 1,
+      metrics: healthyMetrics,
+    });
     const lease = await admission.acquire("background-lane");
     const pending = admission.acquire("society-member", { signal: controller.signal });
     controller.abort();

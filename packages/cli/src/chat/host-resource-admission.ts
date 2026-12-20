@@ -91,7 +91,10 @@ function hostParallelism(): number {
   return Math.max(1, Math.floor(value));
 }
 
-function defaultLockPath(userId: string | undefined, env: Readonly<Record<string, string | undefined>>): string {
+function defaultLockPath(
+  userId: string | undefined,
+  env: Readonly<Record<string, string | undefined>>,
+): string {
   const uid = typeof process.getuid === "function" ? String(process.getuid()) : undefined;
   const owner = userId ?? env.USER ?? env.USERNAME ?? uid ?? "default";
   const safeOwner = encodeURIComponent(owner).replace(/%/gu, "_");
@@ -119,7 +122,13 @@ function isAlreadyExists(error: unknown): boolean {
 async function readState(lockPath: string): Promise<AdmissionState> {
   try {
     const raw = JSON.parse(await readFile(lockPath, "utf8")) as unknown;
-    if (raw === null || typeof raw !== "object" || !("leases" in raw) || raw.leases === null || typeof raw.leases !== "object") {
+    if (
+      raw === null ||
+      typeof raw !== "object" ||
+      !("leases" in raw) ||
+      raw.leases === null ||
+      typeof raw.leases !== "object"
+    ) {
       return { leases: {} };
     }
     return { leases: raw.leases as Record<string, AdmissionLeaseRecord> };
@@ -180,10 +189,15 @@ function processIsAlive(pid: number): boolean {
 }
 
 function pruneLeases(state: AdmissionState, now: number): AdmissionState {
-  const leases = Object.fromEntries(Object.entries(state.leases).filter(([, lease]) =>
-    lease !== null && typeof lease === "object" &&
-    now - lease.startedAt < LEASE_STALE_MS && processIsAlive(lease.pid)
-  ));
+  const leases = Object.fromEntries(
+    Object.entries(state.leases).filter(
+      ([, lease]) =>
+        lease !== null &&
+        typeof lease === "object" &&
+        now - lease.startedAt < LEASE_STALE_MS &&
+        processIsAlive(lease.pid),
+    ),
+  );
   return { leases };
 }
 
@@ -208,15 +222,31 @@ export function createHostResourceAdmission(
   const initialMetrics = metrics();
   const maxConcurrent = Math.max(
     1,
-    options.maxConcurrent ?? positiveInt(env.OMEGA_HOST_MAX_LANES) ?? Math.floor(initialMetrics.parallelism * 0.75),
+    options.maxConcurrent ??
+      positiveInt(env.OMEGA_HOST_MAX_LANES) ??
+      Math.floor(initialMetrics.parallelism * 0.75),
   );
   const minFreeMemoryRatio = Math.max(
     0,
-    Math.min(0.95, options.minFreeMemoryRatio ?? ratio(env.OMEGA_HOST_MIN_FREE_MEMORY) ?? DEFAULT_MIN_FREE_MEMORY_RATIO),
+    Math.min(
+      0.95,
+      options.minFreeMemoryRatio ??
+        ratio(env.OMEGA_HOST_MIN_FREE_MEMORY) ??
+        DEFAULT_MIN_FREE_MEMORY_RATIO,
+    ),
   );
-  const maxLoadPerCore = Math.max(0.1, options.maxLoadPerCore ?? finitePositive(env.OMEGA_HOST_MAX_LOAD_PER_CORE) ?? DEFAULT_MAX_LOAD_PER_CORE);
-  const pollMs = Math.max(25, options.pollMs ?? positiveInt(env.OMEGA_HOST_ADMISSION_POLL_MS) ?? DEFAULT_POLL_MS);
-  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const maxLoadPerCore = Math.max(
+    0.1,
+    options.maxLoadPerCore ??
+      finitePositive(env.OMEGA_HOST_MAX_LOAD_PER_CORE) ??
+      DEFAULT_MAX_LOAD_PER_CORE,
+  );
+  const pollMs = Math.max(
+    25,
+    options.pollMs ?? positiveInt(env.OMEGA_HOST_ADMISSION_POLL_MS) ?? DEFAULT_POLL_MS,
+  );
+  const sleep =
+    options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const lockPath = options.lockPath ?? defaultLockPath(options.userId, env);
 
   const acquire = async (
@@ -231,7 +261,13 @@ export function createHostResourceAdmission(
       const decision = await withStateLock(lockPath, async () => {
         const state = pruneLeases(await readState(lockPath), Date.now());
         const active = Object.keys(state.leases).length;
-        const reason = waitReason(active, maxConcurrent, currentMetrics, minFreeMemoryRatio, maxLoadPerCore);
+        const reason = waitReason(
+          active,
+          maxConcurrent,
+          currentMetrics,
+          minFreeMemoryRatio,
+          maxLoadPerCore,
+        );
         if (reason !== undefined) {
           await writeState(lockPath, state);
           return { admitted: false as const, reason, active };

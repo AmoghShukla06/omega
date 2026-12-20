@@ -22,7 +22,11 @@ describe("classifyChatTaskEffort", () => {
   });
 
   it("keeps multi-area and research requests on the normal deep path", () => {
-    expect(classifyChatTaskEffort("Review the auth flow, compare providers, then update packages/cli/src/a.ts and packages/core/src/b.ts")).toMatchObject({
+    expect(
+      classifyChatTaskEffort(
+        "Review the auth flow, compare providers, then update packages/cli/src/a.ts and packages/core/src/b.ts",
+      ),
+    ).toMatchObject({
       tier: "deep",
       planning: "normal",
       maxAutomaticAuditCalls: 2,
@@ -30,12 +34,18 @@ describe("classifyChatTaskEffort", () => {
   });
 
   it("does not override an explicit effort choice", () => {
-    expect(classifyChatTaskEffort("Fix packages/cli/src/chat/foo.ts", { explicitEffort: true })).toMatchObject({
+    expect(
+      classifyChatTaskEffort("Fix packages/cli/src/chat/foo.ts", { explicitEffort: true }),
+    ).toMatchObject({
       tier: "manual",
       planning: "normal",
       maxAutomaticAuditCalls: 2,
     });
-    expect(classifyChatTaskEffort("Use a task tree to fix packages/cli/src/chat/foo.ts", { explicitOrchestration: true })).toMatchObject({
+    expect(
+      classifyChatTaskEffort("Use a task tree to fix packages/cli/src/chat/foo.ts", {
+        explicitOrchestration: true,
+      }),
+    ).toMatchObject({
       tier: "deep",
       planning: "normal",
       maxAutomaticAuditCalls: 2,

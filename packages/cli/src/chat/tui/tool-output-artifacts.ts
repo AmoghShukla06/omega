@@ -77,9 +77,13 @@ function artifactFromJson(value: unknown): StoredToolOutputArtifact | undefined 
   if (
     typeof row.artifactId !== "string" ||
     typeof row.name !== "string" ||
-    (row.state !== "ok" && row.state !== "failed" && row.state !== "queued" && row.state !== "running") ||
+    (row.state !== "ok" &&
+      row.state !== "failed" &&
+      row.state !== "queued" &&
+      row.state !== "running") ||
     typeof row.outputPath !== "string"
-  ) return undefined;
+  )
+    return undefined;
   const output = typeof row.output === "string" ? capCardText(row.output) : undefined;
   const raw = typeof row.raw === "string" ? capCardText(row.raw) : undefined;
   return {
@@ -92,18 +96,24 @@ function artifactFromJson(value: unknown): StoredToolOutputArtifact | undefined 
     ...(raw !== undefined ? { raw } : {}),
     ...(typeof row.summary === "string" ? { summary: row.summary } : {}),
     ...(typeof row.elapsedMs === "number" ? { elapsedMs: row.elapsedMs } : {}),
-    ...(typeof row.turn === "number" ? { turn: row.turn } : {})
+    ...(typeof row.turn === "number" ? { turn: row.turn } : {}),
   };
 }
 
-export function restoreToolOutputArtifacts(record: { readonly metadata?: Record<string, unknown> }): StoredToolOutputArtifact[] {
+export function restoreToolOutputArtifacts(record: {
+  readonly metadata?: Record<string, unknown>;
+}): StoredToolOutputArtifact[] {
   const raw = record.metadata?.[CHAT_TOOL_OUTPUTS_METADATA_KEY];
   if (!Array.isArray(raw)) return [];
-  return raw.map(artifactFromJson).filter((artifact): artifact is StoredToolOutputArtifact => artifact !== undefined);
+  return raw
+    .map(artifactFromJson)
+    .filter((artifact): artifact is StoredToolOutputArtifact => artifact !== undefined);
 }
 
 /** Repaint saved long-output cards after a session resume; the pager lazily reads their full files. */
-export function restoredToolOutputMessages(record: { readonly metadata?: Record<string, unknown> }): TuiMessage[] {
+export function restoredToolOutputMessages(record: {
+  readonly metadata?: Record<string, unknown>;
+}): TuiMessage[] {
   return restoreToolOutputArtifacts(record).map((artifact): TuiMessage => {
     const tool: TuiToolCard = {
       name: artifact.name,
@@ -113,13 +123,13 @@ export function restoredToolOutputMessages(record: { readonly metadata?: Record<
       ...(artifact.output !== undefined ? { output: artifact.output } : {}),
       ...(artifact.raw !== undefined ? { raw: artifact.raw } : {}),
       ...(artifact.summary !== undefined ? { summary: artifact.summary } : {}),
-      ...(artifact.elapsedMs !== undefined ? { elapsedMs: artifact.elapsedMs } : {})
+      ...(artifact.elapsedMs !== undefined ? { elapsedMs: artifact.elapsedMs } : {}),
     };
     return {
       id: `tool-output-${artifact.artifactId}`,
       role: "tool",
       text: artifact.detail ?? "",
-      tool
+      tool,
     };
   });
 }
@@ -138,17 +148,20 @@ export function persistToolOutputArtifact(
     persistenceQueues.set(store, byRecord);
   }
   const previous = byRecord.get(recordId) ?? Promise.resolve();
-  const next = previous.catch(() => undefined).then(async () => {
-    const record = await store.get(recordId);
-    if (record === undefined) return;
-    const existing = restoreToolOutputArtifacts(record);
-    if (existing.some((row) => row.artifactId === artifact.artifactId)) return;
-    await store.update(recordId, {
-      metadata: {
-        [CHAT_TOOL_OUTPUTS_METADATA_KEY]: [...existing, artifact] as unknown as JsonValue
-      }
-    });
-  }).catch(() => undefined);
+  const next = previous
+    .catch(() => undefined)
+    .then(async () => {
+      const record = await store.get(recordId);
+      if (record === undefined) return;
+      const existing = restoreToolOutputArtifacts(record);
+      if (existing.some((row) => row.artifactId === artifact.artifactId)) return;
+      await store.update(recordId, {
+        metadata: {
+          [CHAT_TOOL_OUTPUTS_METADATA_KEY]: [...existing, artifact] as unknown as JsonValue,
+        },
+      });
+    })
+    .catch(() => undefined);
   byRecord.set(recordId, next);
   void next.finally(() => {
     if (byRecord?.get(recordId) === next) byRecord.delete(recordId);

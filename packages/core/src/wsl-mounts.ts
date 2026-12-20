@@ -17,7 +17,9 @@ export interface WslMountStatus {
 }
 
 function decodeMountInfoPath(value: string): string {
-  return value.replace(/\\([0-7]{3})/gu, (_match, octal: string) => String.fromCharCode(Number.parseInt(octal, 8)));
+  return value.replace(/\\([0-7]{3})/gu, (_match, octal: string) =>
+    String.fromCharCode(Number.parseInt(octal, 8)),
+  );
 }
 
 /** Parse Linux mountinfo and retain WSL drive mounts such as /mnt/c. */
@@ -31,8 +33,10 @@ export function parseWslMountInfo(mountInfo: string): string[] {
     const mountPoint = decodeMountInfoPath(before[4] ?? "");
     const filesystem = after[0] ?? "";
     const source = after[1] ?? "";
-    if (WINDOWS_MOUNT_PATH.test(mountPoint) &&
-        (WINDOWS_MOUNT_FILESYSTEMS.has(filesystem) || /^[A-Za-z]:/u.test(source))) {
+    if (
+      WINDOWS_MOUNT_PATH.test(mountPoint) &&
+      (WINDOWS_MOUNT_FILESYSTEMS.has(filesystem) || /^[A-Za-z]:/u.test(source))
+    ) {
       mounts.add(path.normalize(mountPoint));
     }
   }
@@ -41,7 +45,10 @@ export function parseWslMountInfo(mountInfo: string): string[] {
 
 function isInside(parent: string, candidate: string): boolean {
   const relative = path.relative(parent, candidate);
-  return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+  return (
+    relative === "" ||
+    (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
+  );
 }
 
 function readMountInfo(): string {
@@ -69,13 +76,19 @@ export function inspectWslSearch(options: {
     return { active: false, mounts: [], skippedMounts: [] };
   }
   const mounts = parseWslMountInfo(options.mountInfo ?? readMountInfo());
-  const workspaceRoot = options.workspaceRoot === undefined ? undefined : path.resolve(options.workspaceRoot);
+  const workspaceRoot =
+    options.workspaceRoot === undefined ? undefined : path.resolve(options.workspaceRoot);
   const searchPath = absoluteSandboxPath(options.workspaceRoot, options.searchPath);
-  const workspaceMount = workspaceRoot === undefined ? undefined : mounts.find((mount) => isInside(mount, workspaceRoot));
-  const searchMount = searchPath === undefined ? undefined : mounts.find((mount) => isInside(mount, searchPath));
-  const skippedMounts = workspaceMount === undefined && searchPath !== undefined
-    ? mounts.filter((mount) => isInside(searchPath, mount))
-    : [];
+  const workspaceMount =
+    workspaceRoot === undefined
+      ? undefined
+      : mounts.find((mount) => isInside(mount, workspaceRoot));
+  const searchMount =
+    searchPath === undefined ? undefined : mounts.find((mount) => isInside(mount, searchPath));
+  const skippedMounts =
+    workspaceMount === undefined && searchPath !== undefined
+      ? mounts.filter((mount) => isInside(searchPath, mount))
+      : [];
   return {
     active: true,
     mounts,
@@ -88,13 +101,21 @@ export function inspectWslSearch(options: {
 const warnedSandboxes = new WeakSet<object>();
 
 /** Return a once-per-sandbox notice when the workspace itself is on a WSL drive mount. */
-export function takeWslWorkspaceNotice(sandbox: Sandbox, status: WslMountStatus): string | undefined {
-  if (status.workspaceMount === undefined || warnedSandboxes.has(sandbox as object)) return undefined;
+export function takeWslWorkspaceNotice(
+  sandbox: Sandbox,
+  status: WslMountStatus,
+): string | undefined {
+  if (status.workspaceMount === undefined || warnedSandboxes.has(sandbox as object))
+    return undefined;
   warnedSandboxes.add(sandbox as object);
   return WSL_WORKSPACE_NOTICE;
 }
 
-export function wslSearchGlob(searchPath: string, mount: string, workspaceRoot?: string): string | undefined {
+export function wslSearchGlob(
+  searchPath: string,
+  mount: string,
+  workspaceRoot?: string,
+): string | undefined {
   if (workspaceRoot !== undefined && isInside(mount, path.resolve(workspaceRoot))) return undefined;
   const absoluteSearchPath = absoluteSandboxPath(workspaceRoot, searchPath);
   if (absoluteSearchPath === undefined || !isInside(absoluteSearchPath, mount)) return undefined;
@@ -132,14 +153,15 @@ export async function readFileBytesWithCancellation(
       cleanup();
       callback();
     };
-    const onAbort = () => finish(() => {
-      try {
-        signal.throwIfAborted();
-        reject(new Error("File read aborted."));
-      } catch (error) {
-        reject(error);
-      }
-    });
+    const onAbort = () =>
+      finish(() => {
+        try {
+          signal.throwIfAborted();
+          reject(new Error("File read aborted."));
+        } catch (error) {
+          reject(error);
+        }
+      });
     signal.addEventListener("abort", onAbort, { once: true });
     void operation.then(
       (bytes) => finish(() => resolve(bytes)),

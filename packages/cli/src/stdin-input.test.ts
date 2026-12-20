@@ -5,7 +5,7 @@ import {
   StdinInputTooLargeError,
   readStdinBounded,
   readStdinLinesBounded,
-  resolveStdinMaxBytes
+  resolveStdinMaxBytes,
 } from "./stdin-input.js";
 
 async function* chunks(...values: (Buffer | string)[]): AsyncIterable<Buffer | string> {
@@ -41,7 +41,9 @@ describe("bounded stdin input", () => {
   it("uses the default and an explicit environment override", () => {
     expect(resolveStdinMaxBytes({})).toBe(DEFAULT_STDIN_MAX_BYTES);
     expect(resolveStdinMaxBytes({ [STDIN_MAX_BYTES_ENV]: "4096" })).toBe(4096);
-    expect(() => resolveStdinMaxBytes({ [STDIN_MAX_BYTES_ENV]: "nope" })).toThrow(STDIN_MAX_BYTES_ENV);
+    expect(() => resolveStdinMaxBytes({ [STDIN_MAX_BYTES_ENV]: "nope" })).toThrow(
+      STDIN_MAX_BYTES_ENV,
+    );
   });
 
   it("does not retain a chunk after the limit is crossed", async () => {
@@ -56,7 +58,7 @@ describe("bounded stdin input", () => {
       once: (event: string, listener: (...args: any[]) => void) => {
         listeners.set(event, listener);
       },
-      destroy
+      destroy,
     };
     const result = readStdinBounded(input, 3);
     listeners.get("data")!("abcd");
