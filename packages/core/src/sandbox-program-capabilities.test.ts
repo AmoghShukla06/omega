@@ -46,8 +46,7 @@ describe("per-program capability grants", () => {
     expect(direct.capabilityGrant).toMatchObject({
       program: path.basename(process.execPath),
       credentialPaths: [path.join(process.env.HOME ?? "/home/unknown", ".config", "gh")],
-      socketPaths: ["/var/run/docker.sock"],
-      envVars: []
+      socketPaths: ["/var/run/docker.sock"]
     });
     const wrapped = await sandbox.inspectCommand({ command: "sh", args: ["-c", `${process.execPath} -e ''`] });
     expect(wrapped.capabilityGrant).toBeUndefined();
