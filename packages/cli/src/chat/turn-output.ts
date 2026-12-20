@@ -312,6 +312,8 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
   const effectiveMemoryWarning = input.memoryWarning ?? (failedProjectWrites.length > 0 ? `not saved to project memory: ${failedWriteReason(failedProjectWrites)}` : undefined);
   const sessionMemoryWarning = failedSessionWrites.length > 0 ? `not saved to session memory: ${failedWriteReason(failedSessionWrites)}` : undefined;
   const effectiveSessionWarning = [input.sessionWarning, sessionMemoryWarning].filter((text) => text !== undefined).join("; ") || undefined;
+  const resultUsage = input.turnUsage ?? input.run.usage;
+  const resultCostUsd = input.turnCostUsd ?? input.run.usage?.costUsd;
   if (input.json) {
     const record: ChatTurnRecord = {
       turn: input.turn,
@@ -329,8 +331,8 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       toolCalls: input.toolCalls,
       toolResults: input.run.toolResults.map(toToolResultRecord),
       changedFiles: input.changedFiles ?? [],
-      ...(input.turnUsage !== undefined ? { usage: input.turnUsage } : input.run.usage !== undefined ? { usage: input.run.usage } : {}),
-      ...((input.turnCostUsd ?? input.run.usage?.costUsd) !== undefined ? { costUsd: input.turnCostUsd ?? input.run.usage?.costUsd } : {}),
+      ...(resultUsage !== undefined ? { usage: resultUsage } : {}),
+      ...(resultCostUsd !== undefined ? { costUsd: resultCostUsd } : {}),
       ...(input.sentinelRecord !== undefined ? { sentinel: input.sentinelRecord } : {}),
       ...(input.learned !== undefined ? { learned: input.learned } : {}),
       ...(input.workflowReceipt !== undefined ? { workflow: input.workflowReceipt } : {}),

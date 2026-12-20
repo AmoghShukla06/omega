@@ -257,7 +257,7 @@ export function createEventStream(write: (line: string) => void, options: { appr
             const evidence = d ?? (resultEvidence !== null && typeof resultEvidence === "object" && !Array.isArray(resultEvidence) ? resultEvidence as JsonObject : undefined);
             if (okValue && evidence !== undefined) {
               for (const key of ["path", "filePath", "file", "targetPath", "destination", "changedFiles", "modifiedFiles", "createdFiles"] as const) {
-                const value = evidence[key];
+                const value = (evidence as Record<string, unknown>)[key];
                 if (Array.isArray(value)) value.forEach(addChangedFile); else addChangedFile(value);
               }
             }
@@ -351,7 +351,7 @@ export function createEventStream(write: (line: string) => void, options: { appr
           ...(finalUsage !== undefined ? { usage: finalUsage } : {}),
           ...(finalCostUsd !== undefined ? { costUsd: finalCostUsd } : {}),
           ...(error !== undefined ? { error: screen(error) } : {})
-        }
+        } as JsonObject
       }, undefined, writeFinal);
       finished = true;
     },
