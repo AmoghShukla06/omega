@@ -491,7 +491,7 @@ export function backgroundTaskFromRecord(
     ? candidateArtifact : undefined;
   const worktree = backgroundObjectField(record, "worktree");
   const transcript = backgroundObjectField(record, "transcript");
-  const pendingSteers = backgroundObjectField(record, "pendingSteers");
+  const pendingSteers = ownField(record, "pendingSteers");
   const workflowRun = backgroundObjectField(record, "workflowRun");
   const scriptLane = backgroundObjectField(record, "scriptLane");
   const task: ChatBackgroundTask = {
