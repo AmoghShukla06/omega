@@ -166,6 +166,8 @@ export interface ClaudeCodeWorkerArgsOptions extends ClaudeCodePermissionOptions
   readonly model?: string;
   /** Passed as `--max-turns`. */
   readonly maxTurns?: number;
+  /** Passed as `--resume` to continue a prior Claude Code session. */
+  readonly resumeSessionId?: string;
 }
 
 /**
@@ -183,7 +185,8 @@ export function claudeCodeWorkerArgs(options: ClaudeCodeWorkerArgsOptions = {}):
     "--permission-mode",
     options.permissionMode ?? CLAUDE_CODE_DEFAULT_PERMISSION_MODE,
     ...(options.model !== undefined ? ["--model", options.model] : []),
-    ...(options.maxTurns !== undefined ? ["--max-turns", String(options.maxTurns)] : [])
+    ...(options.maxTurns !== undefined ? ["--max-turns", String(options.maxTurns)] : []),
+    ...(options.resumeSessionId !== undefined ? ["--resume", options.resumeSessionId] : [])
   ];
 }
 
@@ -205,6 +208,22 @@ export interface ClaudeCodePermissionDenial {
   readonly target?: string;
 }
 
+/** Token counters Claude Code reports for the completed session. */
+export interface ClaudeCodeUsage {
+  readonly inputTokens?: number;
+  readonly outputTokens?: number;
+  readonly cacheCreationInputTokens?: number;
+  readonly cacheReadInputTokens?: number;
+}
+
+/** A provider usage limit that can be retried after its reset window. */
+export interface ClaudeCodeUsageLimit {
+  /** The reset value reported by Claude Code, such as an ISO timestamp or `in 2 hours`. */
+  readonly resetAt?: string;
+  /** The provider's message, kept so a receipt explains why the run stopped. */
+  readonly message: string;
+}
+
 /** The fields Omega reads from Claude Code's JSON result. */
 export interface ClaudeCodeResult {
   readonly subtype: string;
@@ -213,6 +232,10 @@ export interface ClaudeCodeResult {
   readonly numTurns?: number;
   readonly sessionId?: string;
   readonly totalCostUsd?: number;
+  /** Context and output token counters from Claude Code, when present. */
+  readonly usage?: ClaudeCodeUsage;
+  /** A limit response that can be resumed after its reset window. */
+  readonly usageLimit?: ClaudeCodeUsageLimit;
   /** The tool calls Claude Code refused under the run's permission mode; absent when there were none. */
   readonly permissionDenials?: readonly ClaudeCodePermissionDenial[];
 }
@@ -237,6 +260,56 @@ function denialFromObject(value: unknown): ClaudeCodePermissionDenial | undefine
   };
 }
 
+function objectField(value: unknown, ...names: readonly string[]): unknown {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  return names.map((name) => record[name]).find((item) => item !== undefined);
+}
+
+function numberField(value: unknown, ...names: readonly string[]): number | undefined {
+  const raw = objectField(value, ...names);
+  return typeof raw === "number" && Number.isFinite(raw) ? raw : undefined;
+}
+
+function usageFromObject(value: unknown): ClaudeCodeUsage | undefined {
+  const usage = {
+    ...(numberField(value, "input_tokens", "inputTokens") !== undefined
+      ? { inputTokens: numberField(value, "input_tokens", "inputTokens") }
+      : {}),
+    ...(numberField(value, "output_tokens", "outputTokens") !== undefined
+      ? { outputTokens: numberField(value, "output_tokens", "outputTokens") }
+      : {}),
+    ...(numberField(value, "cache_creation_input_tokens", "cacheCreationInputTokens") !== undefined
+      ? { cacheCreationInputTokens: numberField(value, "cache_creation_input_tokens", "cacheCreationInputTokens") }
+      : {}),
+    ...(numberField(value, "cache_read_input_tokens", "cacheReadInputTokens") !== undefined
+      ? { cacheReadInputTokens: numberField(value, "cache_read_input_tokens", "cacheReadInputTokens") }
+      : {})
+  } satisfies ClaudeCodeUsage;
+  return Object.keys(usage).length > 0 ? usage : undefined;
+}
+
+function usageLimitFromObject(record: Record<string, unknown>, resultText: string | undefined): ClaudeCodeUsageLimit | undefined {
+  const error = record.error;
+  const errorMessage = typeof objectField(error, "message", "detail") === "string"
+    ? objectField(error, "message", "detail") as string
+    : undefined;
+  const message = [resultText, errorMessage].filter((item): item is string => item !== undefined && item.trim() !== "").join(" ");
+  const lower = message.toLowerCase();
+  const explicit = record.usage_limit_reached === true || record.usageLimitReached === true ||
+    record.rate_limit_reached === true || record.rateLimitReached === true;
+  const indicated = explicit || /(?:you(?:'ve| have)\s+hit|usage\s+limit|rate\s+limit|plan\s+limit|limit\s+(?:reached|exceeded)|too\s+many\s+requests|\b429\b)/u.test(lower);
+  if (!indicated) return undefined;
+  const limitMessage = message === "" ? "Claude Code reported a usage limit." : message;
+  const rawReset = objectField(record, "reset_at", "resetAt", "rate_limit_reset_at", "rateLimitResetAt", "retry_after", "retryAfter");
+  const resetFromField = typeof rawReset === "string" || typeof rawReset === "number" ? String(rawReset) : undefined;
+  const resetFromMessage = /\b(?:resets?|reset(?:s)?\s+at|retry(?:ing)?\s+after)\s+([^.!?\n]+)/iu.exec(limitMessage)?.[1]?.trim().replace(/^at\s+/iu, "");
+  return {
+    message: limitMessage,
+    ...(resetFromField !== undefined ? { resetAt: resetFromField } : resetFromMessage !== undefined ? { resetAt: resetFromMessage } : {})
+  };
+}
+
 function resultFromObject(value: unknown): ClaudeCodeResult | undefined {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
   const record = value as Record<string, unknown>;
@@ -244,13 +317,18 @@ function resultFromObject(value: unknown): ClaudeCodeResult | undefined {
   const denials = Array.isArray(record.permission_denials)
     ? record.permission_denials.map(denialFromObject).filter((item): item is ClaudeCodePermissionDenial => item !== undefined)
     : [];
+  const resultText = typeof record.result === "string" ? record.result : undefined;
+  const usage = usageFromObject(record.usage);
+  const usageLimit = usageLimitFromObject(record, resultText);
   return {
     subtype: record.subtype,
     isError: record.is_error === true,
-    ...(typeof record.result === "string" ? { result: record.result } : {}),
+    ...(resultText !== undefined ? { result: resultText } : {}),
     ...(typeof record.num_turns === "number" ? { numTurns: record.num_turns } : {}),
     ...(typeof record.session_id === "string" ? { sessionId: record.session_id } : {}),
     ...(typeof record.total_cost_usd === "number" ? { totalCostUsd: record.total_cost_usd } : {}),
+    ...(usage !== undefined ? { usage } : {}),
+    ...(usageLimit !== undefined ? { usageLimit } : {}),
     ...(denials.length > 0 ? { permissionDenials: denials } : {})
   };
 }
@@ -315,9 +393,19 @@ export interface ClaudeCodeRefusal {
   readonly optIn?: string;
 }
 
+/** The last observable state of the external Claude Code process. */
+export type ClaudeCodeHealthState = "running" | "stalled" | "limit-reached" | "exited";
+
+export interface ClaudeCodeHealth {
+  readonly state: ClaudeCodeHealthState;
+  readonly detail?: string;
+}
+
 /** What {@link runClaudeCodeWorker} reports: the command it ran, Claude Code's exit code and its result. */
 export interface ClaudeCodeWorkerRun {
   readonly protocol: typeof OMEGA_CLAUDE_CODE_WORKER_RUN_PROTOCOL;
+  /** Health state captured at process completion; `running` is used while constructing a run snapshot. */
+  readonly health: ClaudeCodeHealth;
   /** How the run ended ({@link ClaudeCodeWorkerRunStatus}). */
   readonly status: ClaudeCodeWorkerRunStatus;
   /** True only when {@link ClaudeCodeWorkerRun.status} is `success`. */
@@ -408,6 +496,7 @@ export function runClaudeCodeWorker(input: RunClaudeCodeWorkerInput): Promise<Cl
   if (problem !== undefined) {
     return Promise.resolve({
       protocol: OMEGA_CLAUDE_CODE_WORKER_RUN_PROTOCOL,
+      health: { state: "exited", detail: "Claude Code was not started." },
       status: "failed",
       ok: false,
       binary: input.binary,
@@ -419,7 +508,14 @@ export function runClaudeCodeWorker(input: RunClaudeCodeWorkerInput): Promise<Cl
     });
   }
   const args = claudeCodeWorkerArgs(input);
-  const base = { protocol: OMEGA_CLAUDE_CODE_WORKER_RUN_PROTOCOL, binary: input.binary, args, cwd: input.cwd, permissionMode } as const;
+  const base = {
+    protocol: OMEGA_CLAUDE_CODE_WORKER_RUN_PROTOCOL,
+    health: { state: "running" as const },
+    binary: input.binary,
+    args,
+    cwd: input.cwd,
+    permissionMode
+  } as const;
   return new Promise((resolve) => {
     let stdout = "";
     let stdoutBytes = 0;
@@ -449,14 +545,16 @@ export function runClaudeCodeWorker(input: RunClaudeCodeWorkerInput): Promise<Cl
       stderr = `${stderr}${chunk}`.slice(-STDERR_TAIL_CHARS);
     });
     child.on("error", (error: NodeJS.ErrnoException) => {
+      const reason = error.code === "ENOENT" || error.code === "EACCES"
+        ? claudeCodeNotFoundMessage(`${input.binary}: ${error.code}`)
+        : `Claude Code could not start: ${error.message}`;
       finish({
         ...base,
+        health: { state: "exited", detail: reason },
         status: "failed",
         ok: false,
         exitCode: null,
-        reason: error.code === "ENOENT" || error.code === "EACCES"
-          ? claudeCodeNotFoundMessage(`${input.binary}: ${error.code}`)
-          : `Claude Code could not start: ${error.message}`
+        reason
       });
     });
     child.on("close", (code, signal) => {
@@ -465,19 +563,28 @@ export function runClaudeCodeWorker(input: RunClaudeCodeWorkerInput): Promise<Cl
       const refusals = (result?.permissionDenials ?? []).map((denial) => claudeCodeRefusalOf(denial, permissionMode, input.cwd));
       const succeeded = code === 0 && result !== undefined && result.subtype === "success" && !result.isError;
       const status: ClaudeCodeWorkerRunStatus = refusals.length > 0 ? "refused" : succeeded ? "success" : "failed";
-      const failure = signal !== null
-        ? `Claude Code was stopped by ${signal}.`
-        : result === undefined
-          ? `Claude Code exited ${code ?? "without a code"} and printed no JSON result.` +
-            " If it is not signed in, run `claude` once and sign in, then retry."
-          : `Claude Code reported ${result.subtype}${result.result !== undefined ? `: ${result.result}` : "."}`;
+      const usageLimit = result?.usageLimit;
+      const failure = usageLimit !== undefined
+        ? `Claude Code reached its usage limit${usageLimit.resetAt !== undefined ? `; it resets ${usageLimit.resetAt}` : ""}.`
+        : signal !== null
+          ? `Claude Code was stopped by ${signal}.`
+          : result === undefined
+            ? `Claude Code exited ${code ?? "without a code"} and printed no JSON result.` +
+              " If it is not signed in, run `claude` once and sign in, then retry."
+            : `Claude Code reported ${result.subtype}${result.result !== undefined ? `: ${result.result}` : "."}`;
       const reason = status === "success"
         ? undefined
         : status === "refused"
           ? `${refusalReason(refusals, permissionMode)}${succeeded ? "" : ` ${failure}`}`
           : failure;
+      const health: ClaudeCodeHealth = usageLimit !== undefined
+        ? { state: "limit-reached", detail: failure }
+        : signal !== null
+          ? { state: "stalled", detail: failure }
+          : { state: "exited", detail: status === "success" ? "Claude Code completed the task." : failure };
       finish({
         ...base,
+        health,
         status,
         ok: status === "success",
         exitCode: code,
