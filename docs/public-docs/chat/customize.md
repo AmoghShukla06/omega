@@ -342,11 +342,28 @@ The keys of `~/.omega/config.json` and `.omega/chat.config.json`. Either file ma
 | `terminalPreferences.statusline` | boolean | `true` | The status line after each reply |
 | `terminalPreferences.keymap`, `terminalPreferences.vimMode` | `default` or `vim`; boolean | `default`; `false` | `vim` or `true` starts the full-screen composer with vim keys while no `/vim` choice is saved in `tui-preferences.json`; a saved choice wins, and `vimMode` wins over `keymap`. `/status`, `/vim` and `/keymap` show it. Line mode has no vim editing |
 | `terminalPreferences.title` | string | none | The title a new session starts with, as `/title`; up to 120 characters |
+| `worktree.root` | string | `.omega/worktrees` | Destination for `omega chat --worktree <name>`, relative to the repository or an absolute path on another drive |
+| `worktree.allowedRoots` | list of strings | repository default root | Required boundary for a configured `worktree.root`; each entry is relative to the repository or absolute |
 | `setup` | object | none | What `omega setup` recorded; see [Set up and log in](setup-and-login.md). In a directory that is not trusted, the project file's `setup` is not used, and yours applies ([Directory trust](sandbox-and-safety-trust.md#directory-trust)) |
 | `mcpServers` | list | none | MCP servers; read from your own file only. See [MCP servers, plugins and skills](mcp-plugins-and-skills.md) |
 | `browser.allowedOrigins` | list of origins | any http(s) origin, private and loopback hosts included | The exact origins the chat's browser may reach; every other request is refused. A project file can narrow your list and cannot widen it |
 | `browser.deniedOrigins` | list of origins | none | Origins the browser may not reach, even when allowed: exact origins such as `https://ads.example.com` and `*.tracker.example` patterns for every subdomain. A project file adds to your list |
 | `browser.blockIpLiterals` | boolean | `false` | Refuse every request whose host is an IP literal, IPv4 or IPv6, in any spelling; a project cannot turn it off. See [Browser options](../integrations/tools/browser-options.md#network-boundary) |
+
+To keep named worktrees beside a repository, configure both the destination and its boundary in `~/.omega/config.json`:
+
+```json
+{
+  "chat": {
+    "worktree": {
+      "root": "../omega-worktrees",
+      "allowedRoots": [".."]
+    }
+  }
+}
+```
+
+`root` may also be an absolute path on another drive. Existing worktrees remain where they are; the setting applies when a name is first created.
 
 `~/.omega/notify-settings.json`, written by `/notifications`:
 

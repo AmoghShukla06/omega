@@ -205,7 +205,7 @@ import {
   checkpointFailedTurn,
   checkpointInterruptedTurn
 } from "./chat/turn-checkpoint.js";
-import { formatChatConfigDiagnostics, loadChatConfig } from "./chat/config.js";
+import { formatChatConfigDiagnostics, loadChatConfig, loadChatConfigWithDiagnostics } from "./chat/config.js";
 import {
   createChatSlashComposition,
   type ChatSlashContext
@@ -3544,7 +3544,12 @@ async function applyChatWorktreeLaunch(
   };
   if (flag.value === undefined) return fail("--worktree needs a name, for example omega chat --worktree fix-login");
   const base = path.resolve(io.workspace ?? valueAfter(args, "--workspace") ?? process.cwd());
-  const prepared = await prepareChatWorktree({ workspaceRoot: base, name: flag.value });
+  const worktree = loadChatConfigWithDiagnostics(base, io.env ?? process.env, { migrate: false }).config.worktree;
+  const prepared = await prepareChatWorktree({
+    workspaceRoot: base,
+    name: flag.value,
+    ...(worktree !== undefined ? { location: worktree } : {})
+  });
   if (!prepared.ok) return fail(prepared.reason);
   if (!json) writeOut(io, formatChatWorktreeNotice(prepared));
   return { args: [...withoutWorktreeAndWorkspaceArgs(args), "--workspace", prepared.path], io: { ...io, workspace: prepared.path } };

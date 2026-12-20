@@ -20,6 +20,46 @@ import { buildChatSetupApply, runChatSetupWizard } from "./setup-wizard.js";
 
 const workspaces: string[] = [];
 
+describe("chat worktree location config", () => {
+  it("reads a root and its allowed roots from either config shape", () => {
+    expect(pickChatConfig({ worktree: { root: "../trees", allowedRoots: ["..", 42, ""] } }).worktree).toEqual({
+      root: "../trees",
+      allowedRoots: [".."]
+    });
+    expect(pickChatConfig({ chat: { worktree: { root: "/Volumes/trees" } } }).worktree).toEqual({ root: "/Volumes/trees" });
+  });
+
+  it("merges user and project worktree fields without dropping either", () => {
+    expect(mergeChatConfigs(
+      { worktree: { root: "/Volumes/trees", allowedRoots: ["/Volumes"] } },
+      { worktree: { root: "./trees" } }
+    ).config.worktree).toEqual({ root: "./trees", allowedRoots: ["/Volumes"] });
+  });
+
+  it("keeps user worktree boundaries when a project asks for a wider one", () => {
+    const merged = mergeChatConfigs(
+      { worktree: { root: "/Volumes/trees", allowedRoots: ["/Volumes/safe"] } },
+      { worktree: { root: "/Volumes/other", allowedRoots: ["/Volumes/other"] } }
+    );
+    expect(merged.config.worktree?.allowedRoots).toEqual(["/Volumes/safe"]);
+    expect(merged.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({ path: "worktree.allowedRoots" })]));
+  });
+
+  it("withholds a project worktree location outside a trusted directory", () => {
+    const workspace = makeWorkspace();
+    mkdirSync(path.join(workspace, ".omega"), { recursive: true });
+    writeFileSync(path.join(workspace, ".omega", "chat.config.json"), JSON.stringify({ worktree: { root: "../trees", allowedRoots: [".."] } }));
+    const trust = vi.spyOn(directoryTrust, "directoryTrustAllowsRelaxations").mockReturnValue(false);
+    try {
+      const loaded = loadChatConfigWithDiagnostics(workspace, { OMEGA_HOME: makeWorkspace() }, { migrate: false });
+      expect(loaded.config.worktree).toBeUndefined();
+      expect(loaded.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({ path: "worktree" })]));
+    } finally {
+      trust.mockRestore();
+    }
+  });
+});
+
 describe("chat config setup policy fields", () => {
   afterEach(() => {
     for (const workspace of workspaces.splice(0)) {
