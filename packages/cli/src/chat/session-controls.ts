@@ -150,6 +150,14 @@ export interface ChatSessionBackgroundArtifactProvenance {
   };
 }
 
+export interface ChatSessionBackgroundBaseBehind {
+  readonly mergedLaneId: string;
+  readonly branch: string;
+  readonly commit: string;
+  readonly paths: readonly string[];
+  readonly overlaps: boolean;
+}
+
 export interface ChatSessionBackgroundTaskRecord {
   readonly id: string;
   readonly target: string;
@@ -164,6 +172,7 @@ export interface ChatSessionBackgroundTaskRecord {
   readonly artifactId?: string;
   readonly origin?: ChatBackgroundTaskOrigin;
   readonly worktree?: ChatSessionBackgroundWorktree;
+  readonly baseBehind?: ChatSessionBackgroundBaseBehind;
   /** True when the lane ran without an isolated worktree and could only propose changes. */
   readonly artifactOnly?: boolean;
   /** Environmental reason a write-scoped lane had no worktree (e.g. `not_git_workspace`). */
@@ -184,6 +193,8 @@ export interface ChatSessionBackgroundWorktree {
   readonly status?: string;
   readonly diffStat?: string;
   readonly diffSummary?: string;
+  readonly commit?: string;
+  readonly changedPaths?: readonly string[];
   /** The dependency work the checkout started from (F-TREE-08); absent when it started from `HEAD`. */
   readonly baseFrom?: string;
 }
@@ -1291,6 +1302,7 @@ function normalizeBackgroundTaskRecords(
       : undefined;
     const executionReceipt = parseBackgroundExecutionReceipt(record.executionReceipt);
     const worktree = parseBackgroundWorktree(ownField(record, "worktree"));
+    const baseBehind = parseBackgroundBaseBehind(ownField(record, "baseBehind"));
     const transcript = parseLaneTranscript(ownField(record, "transcript"));
     const workflowRun = parseBackgroundWorkflowRunRef(ownField(record, "workflowRun"));
     const scriptLane = parseBackgroundScriptLaneRef(ownField(record, "scriptLane"));
@@ -1308,6 +1320,7 @@ function normalizeBackgroundTaskRecords(
       ...(record.artifactId !== undefined ? { artifactId: record.artifactId } : {}),
       ...(origin !== undefined ? { origin } : {}),
       ...(worktree !== undefined ? { worktree } : {}),
+      ...(baseBehind !== undefined ? { baseBehind } : {}),
       ...(record.artifactOnly === true ? { artifactOnly: true } : {}),
       ...(record.worktreeUnavailableReason !== undefined
         ? { worktreeUnavailableReason: record.worktreeUnavailableReason }
@@ -1339,6 +1352,7 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
   const origin = parseBackgroundTaskOrigin(entry.origin);
   const invalidOrigin = entry.origin !== undefined && origin === undefined;
   const worktree = parseBackgroundWorktree(ownField(entry, "worktree"));
+  const baseBehind = parseBackgroundBaseBehind(ownField(entry, "baseBehind"));
   const worktreeUnavailableReason = stringField(entry, "worktreeUnavailableReason");
   const transcript = parseLaneTranscript(ownField(entry, "transcript"));
   const workflowRun = parseBackgroundWorkflowRunRef(ownField(entry, "workflowRun"));
@@ -1367,6 +1381,7 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
     ...(artifactId !== undefined ? { artifactId } : {}),
     ...(origin !== undefined ? { origin } : {}),
     ...(worktree !== undefined ? { worktree } : {}),
+    ...(baseBehind !== undefined ? { baseBehind } : {}),
     ...(booleanField(entry, "artifactOnly") === true ? { artifactOnly: true } : {}),
     ...(worktreeUnavailableReason !== undefined ? { worktreeUnavailableReason } : {}),
     ...(transcript !== undefined ? { transcript } : {}),
@@ -1436,6 +1451,18 @@ function parseRealtimeAttachment(value: unknown): ChatSessionRealtimeAttachment 
   };
 }
 
+function parseBackgroundBaseBehind(value: unknown): ChatSessionBackgroundBaseBehind | undefined {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const entry = value as Record<string, unknown>;
+  const mergedLaneId = backgroundStringField(entry, "mergedLaneId");
+  const branch = backgroundStringField(entry, "branch");
+  const commit = backgroundStringField(entry, "commit");
+  const paths = backgroundStringArrayField(entry, "paths");
+  const overlaps = booleanField(entry, "overlaps");
+  if (mergedLaneId === undefined || branch === undefined || commit === undefined || paths === undefined || overlaps === undefined) return undefined;
+  return { mergedLaneId, branch, commit, paths, overlaps };
+}
+
 function parseBackgroundWorktree(value: unknown): ChatSessionBackgroundWorktree | undefined {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     return undefined;
@@ -1451,6 +1478,8 @@ function parseBackgroundWorktree(value: unknown): ChatSessionBackgroundWorktree 
   const status = backgroundStringField(entry, "status");
   const diffStat = backgroundStringField(entry, "diffStat");
   const diffSummary = backgroundStringField(entry, "diffSummary");
+  const commit = backgroundStringField(entry, "commit");
+  const changedPaths = backgroundStringArrayField(entry, "changedPaths");
   const baseFrom = backgroundStringField(entry, "baseFrom");
   return {
     path: worktreePath,
@@ -1460,6 +1489,8 @@ function parseBackgroundWorktree(value: unknown): ChatSessionBackgroundWorktree 
     ...(status !== undefined ? { status } : {}),
     ...(diffStat !== undefined ? { diffStat } : {}),
     ...(diffSummary !== undefined ? { diffSummary } : {}),
+    ...(commit !== undefined ? { commit } : {}),
+    ...(changedPaths !== undefined ? { changedPaths } : {}),
     ...(baseFrom !== undefined ? { baseFrom } : {})
   };
 }
@@ -1544,6 +1575,12 @@ function normalizeNonNegativeInt(value: number): number {
 function backgroundStringField(entry: object, key: string): string | undefined {
   const value = ownField(entry, key);
   return typeof value === "string" ? value : undefined;
+}
+
+function backgroundStringArrayField(entry: object, key: string): readonly string[] | undefined {
+  const value = ownField(entry, key);
+  if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) return undefined;
+  return value as string[];
 }
 
 function stringField(entry: Record<string, unknown>, key: string): string | undefined {

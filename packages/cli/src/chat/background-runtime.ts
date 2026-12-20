@@ -54,7 +54,9 @@ import {
   type ChatBackgroundTask
 } from "./background-tasks.js";
 import {
+  backgroundMergeEventNames,
   backgroundTaskSettlementEventNames,
+  type ChatBackgroundMergedHandler,
   type ChatBackgroundTaskSettlementHandler,
   type ChatBackgroundTaskSettlementStatus,
 } from "./background-task-events.js";
@@ -164,6 +166,7 @@ export interface ChatBackgroundRuntimeInput {
   /** Session model ceiling applied to the effective model of a tool-started lane. */
   readonly orgPolicy?: OrgModelPolicy;
   readonly onTaskSettled?: ChatBackgroundTaskSettlementHandler;
+  readonly onBackgroundMerged?: ChatBackgroundMergedHandler;
   /**
    * SOC-S2 — told the usage of each model response a lane's run gets (every attempt, also one that later fails or
    * is cancelled), so the chat's `/cost`, `/tokens` and budget sentinel count background and task-tree lanes.
@@ -1382,11 +1385,57 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     task.result = receiptArtifact.result;
     // A no-change review leaves the source payload unmerged; keep it available for another review.
     // Only an applied receipt releases the checkout under the existing merge cleanup policy.
-    if (task.worktree !== undefined && receiptArtifact.mergeReceipts?.at(-1)?.status === "applied") {
-      const released = await removeBackgroundWorktree({ workspaceRoot: input.workspaceRoot, worktree: task.worktree });
+    const applied = receiptArtifact.mergeReceipts?.at(-1)?.status === "applied";
+    if (task.worktree !== undefined && applied) {
+      const mergedWorktree = task.worktree;
+      const paths = [...new Set(receiptInput.deltas.map((delta) => delta.path).filter((path) => path.length > 0))];
+      const commit = mergedWorktree.commit ?? mergedWorktree.baseRef;
+      const overlaps = (left: string, right: string): boolean =>
+        left === right || left.startsWith(`${right}/`) || right.startsWith(`${left}/`);
+      const affectedTaskIds: string[] = [];
+      const notification = `A different background lane merged ${mergedWorktree.branch} @ ${commit.slice(0, 12)} (${paths.length > 0 ? paths.join(", ") : "the merged changes"}). Rebase this lane onto the current workspace before continuing, or stop if its work is no longer needed.`;
+      for (const other of backgroundTasks) {
+        if (other.id === task.id || other.status !== "running" || other.worktree === undefined) continue;
+        const refreshedWorktree = await summarizeBackgroundWorktree(other.worktree);
+        other.worktree = refreshedWorktree;
+        const otherPaths = refreshedWorktree.changedPaths ?? [];
+        const hasOverlap = paths.some((path) => otherPaths.some((otherPath) => overlaps(path, otherPath)));
+        other.baseBehind = {
+          mergedLaneId: task.id,
+          branch: mergedWorktree.branch,
+          commit,
+          paths,
+          overlaps: hasOverlap,
+        };
+        if (!hasOverlap) continue;
+        const ownerId = laneSteerOwners.get(other.id);
+        if (ownerId !== undefined) {
+          laneSteers.register({
+            ownerId,
+            text: notification,
+            target: { kind: "lane", taskId: other.id, source: "chat-agent" },
+            nowMs: Date.now(),
+          });
+        }
+        affectedTaskIds.push(other.id);
+      }
+      try {
+        input.onBackgroundMerged?.({
+          task,
+          branch: mergedWorktree.branch,
+          commit,
+          paths,
+          affectedTaskIds,
+          eventNames: backgroundMergeEventNames(task),
+        });
+      } catch {
+        // Merge notifications are advisory and must never block cleanup or receipt durability.
+      }
+      const released = await removeBackgroundWorktree({ workspaceRoot: input.workspaceRoot, worktree: mergedWorktree });
       if (released) {
         delete task.worktree;
       }
+      await checkpointBackgroundTasks();
     }
     await checkpointBackgroundArtifacts();
     return receiptArtifact;

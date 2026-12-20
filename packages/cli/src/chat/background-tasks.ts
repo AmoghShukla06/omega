@@ -58,6 +58,9 @@ export interface ChatBackgroundWorktreeArtifact {
   readonly status?: string;
   readonly diffStat?: string;
   readonly diffSummary?: string;
+  /** The branch tip and paths captured when the lane settled, for merge coordination. */
+  readonly commit?: string;
+  readonly changedPaths?: readonly string[];
   /** The dependency work the checkout started from (F-TREE-08), e.g. `bg-1 (draft)`; absent when it started from `HEAD`. */
   readonly baseFrom?: string;
 }
@@ -83,6 +86,14 @@ export interface ChatBackgroundMergeEditDelta {
   readonly path: string;
   readonly before: string | null;
   readonly after: string;
+}
+
+export interface ChatBackgroundBaseBehind {
+  readonly mergedLaneId: string;
+  readonly branch: string;
+  readonly commit: string;
+  readonly paths: readonly string[];
+  readonly overlaps: boolean;
 }
 
 export interface ChatTeamProtocol {
@@ -169,6 +180,8 @@ export interface ChatBackgroundTask {
   error?: string;
   executionReceipt?: BackgroundExecutionReceipt;
   worktree?: ChatBackgroundWorktreeArtifact;
+  /** Set when a merge lands after this lane's checkout was created. */
+  baseBehind?: ChatBackgroundBaseBehind;
   artifact?: ChatBackgroundArtifact;
   origin?: ChatBackgroundTaskOrigin;
   /**
@@ -354,12 +367,15 @@ export function formatBackgroundTasks(
             `\n      resume  : ${scriptLaneRetryHint(task) ?? `/resume-task ${task.id}`}` +
             `\n      cancel  : /cancel-task ${task.id}`
           : `\n      cancel  : /cancel-task ${task.id}`;
+    const baseBehind = task.baseBehind === undefined
+      ? ""
+      : `\n      base    : behind ${task.baseBehind.branch} @ ${task.baseBehind.commit.slice(0, 12)}${task.baseBehind.overlaps ? " · overlapping paths — rebase or stop" : " · rebase or stop"}`;
     const scriptLane = backgroundObjectField(task, "scriptLane");
     const source = scriptLane === undefined ? "" : `\n      source  : ${formatScriptLaneOrigin(scriptLane)}`;
     const execution = backgroundObjectField(task, "executionReceipt")
       ?? backgroundObjectField(backgroundObjectField(task, "workflowRun"), "executionReceipt");
     const receipt = execution !== undefined ? `\n      execution: ${executionReceiptSummary(execution)}` : "";
-    return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}${tail}${source}${receipt}${workflowLaneRows(task)}`;
+    return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}${tail}${baseBehind}${source}${receipt}${workflowLaneRows(task)}`;
   }).join("\n");
   return `\n  background tasks: ${counts.running} running · ${counts.done} done · ${counts.failed} failed · ${counts.stale} stale · ${counts.cancelled} cancelled\n${workflowLine}${rows}\n`;
 }
@@ -509,6 +525,7 @@ export function backgroundTaskFromRecord(
     ...(record.executionReceipt !== undefined ? { executionReceipt: record.executionReceipt } : {}),
     ...(record.origin !== undefined ? { origin: record.origin } : artifact?.origin !== undefined ? { origin: artifact.origin } : {}),
     ...(worktree !== undefined ? { worktree } : {}),
+    ...(record.baseBehind !== undefined ? { baseBehind: record.baseBehind } : {}),
     ...(artifact !== undefined ? { artifact, result: artifact.result, completedAt: artifact.createdAt } : {}),
     ...(record.artifactOnly === true || artifact?.artifactOnly === true ? { artifactOnly: true } : {}),
     ...(record.worktreeUnavailableReason !== undefined
@@ -551,6 +568,7 @@ export function backgroundTaskToRecord(task: ChatBackgroundTask): ChatSessionBac
     ...(artifact !== undefined ? { artifactId: artifact.id } : {}),
     ...(task.origin !== undefined ? { origin: task.origin } : {}),
     ...(worktree !== undefined ? { worktree } : {}),
+    ...(task.baseBehind !== undefined ? { baseBehind: task.baseBehind } : {}),
     ...(task.artifactOnly === true ? { artifactOnly: true } : {}),
     ...(task.worktreeUnavailableReason !== undefined
       ? { worktreeUnavailableReason: task.worktreeUnavailableReason }

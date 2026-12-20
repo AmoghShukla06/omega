@@ -87,6 +87,13 @@ export interface ChatStatusBackgroundTask {
   readonly error?: string;
   readonly executionReceipt?: BackgroundExecutionReceipt;
   readonly origin?: ChatBackgroundTaskOrigin;
+  readonly baseBehind?: {
+    readonly mergedLaneId: string;
+    readonly branch: string;
+    readonly commit: string;
+    readonly paths: readonly string[];
+    readonly overlaps: boolean;
+  };
   /** Only its size reaches `/tasks --json`; the transcript itself never does. */
   readonly transcript?: { readonly messages: readonly unknown[] };
   readonly workflowRun?: import("./background-workflow-ref.js").ChatBackgroundWorkflowRunRef;
@@ -4190,6 +4197,7 @@ export function taskSnapshot(task: ChatStatusBackgroundTask): JsonObject {
     ...(task.error !== undefined ? { error: task.error } : {}),
     ...(task.executionReceipt !== undefined ? { executionReceipt: task.executionReceipt as unknown as JsonObject } : {}),
     ...(task.origin !== undefined ? { origin: task.origin as unknown as JsonObject } : {}),
+    ...(task.baseBehind !== undefined ? { baseBehind: task.baseBehind as unknown as JsonObject } : {}),
     ...(task.artifact !== undefined ? { artifact: task.artifact as unknown as JsonObject } : {}),
     ...(task.transcript !== undefined ? { transcriptMessages: task.transcript.messages.length } : {}),
     ...(task.workflowRun !== undefined ? { workflowRun: workflowRunSnapshot(task.workflowRun) } : {})

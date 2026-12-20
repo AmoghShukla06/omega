@@ -26,6 +26,9 @@ export interface ChatBackgroundWorktree {
   readonly status?: string;
   readonly diffStat?: string;
   readonly diffSummary?: string;
+  /** The branch tip and paths captured when the lane settled, for merge coordination. */
+  readonly commit?: string;
+  readonly changedPaths?: readonly string[];
   /**
    * F-TREE-08 — the dependency work this checkout started from (e.g. `bg-1 (draft)`), when it was added
    * from a commit of that work rather than from `HEAD`. Its diff is then this lane's change on top of it.
@@ -186,17 +189,26 @@ export async function sweepStaleBackgroundWorktrees(input: {
 }
 
 export async function summarizeBackgroundWorktree(worktree: ChatBackgroundWorktree): Promise<ChatBackgroundWorktree> {
-  const [status, diffStat, diff] = await Promise.all([
+  const [status, diffStat, diff, commit, changed, untracked] = await Promise.all([
     gitOutput(worktree.path, ["status", "--short", "--untracked-files=normal"]),
     gitOutput(worktree.path, ["diff", "--stat", "HEAD"], GIT_DIFF_TIMEOUT_MS),
-    gitOutput(worktree.path, ["diff", "--color=never", "HEAD"], GIT_DIFF_TIMEOUT_MS)
+    gitOutput(worktree.path, ["diff", "--color=never", "HEAD"], GIT_DIFF_TIMEOUT_MS),
+    gitOutput(worktree.path, ["rev-parse", "HEAD"]),
+    gitOutput(worktree.path, ["diff", "--name-only", "HEAD"], GIT_DIFF_TIMEOUT_MS),
+    gitOutput(worktree.path, ["ls-files", "--others", "--exclude-standard"])
   ]);
   return {
     ...worktree,
     status: status ?? "",
     diffStat: diffStat ?? "",
-    diffSummary: truncate(diff ?? "", 6000)
+    diffSummary: truncate(diff ?? "", 6000),
+    ...(commit !== undefined ? { commit } : {}),
+    changedPaths: uniquePaths([changed, untracked])
   };
+}
+
+function uniquePaths(values: readonly (string | undefined)[]): readonly string[] {
+  return [...new Set(values.flatMap((value) => value === undefined ? [] : value.split("\\n").map((line) => line.trim()).filter(Boolean)))];
 }
 
 async function gitOutput(
