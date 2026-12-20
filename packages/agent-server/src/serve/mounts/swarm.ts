@@ -11,7 +11,7 @@ import {
   type TenantLeaseStore,
   type WorkQueue,
   type WorkQueueItem,
-  type WorkQueueItemPriority
+  type WorkQueueItemPriority,
 } from "@omega/core";
 import type { ServeMount, ServeMountContext } from "./types.js";
 
@@ -87,11 +87,27 @@ export interface SwarmHubOptions {
 export interface SwarmHub {
   readonly shardCount: number;
   readonly ownerId: string;
-  createSwarm(swarmId: string, token?: string): { readonly swarmId: string; readonly token: string };
-  enqueue(input: SwarmDispatchInput): { readonly item: SwarmWorkItem; readonly deduped: boolean; readonly shard: number };
+  createSwarm(
+    swarmId: string,
+    token?: string,
+  ): { readonly swarmId: string; readonly token: string };
+  enqueue(input: SwarmDispatchInput): {
+    readonly item: SwarmWorkItem;
+    readonly deduped: boolean;
+    readonly shard: number;
+  };
   lease(request: SwarmLeaseRequest): Promise<SwarmLease | undefined>;
-  renew(input: { readonly swarmId: string; readonly leaseId: string; readonly fence: number }): WorkQueueItem;
-  complete(input: { readonly swarmId: string; readonly leaseId: string; readonly fence: number; readonly result?: JsonObject }): WorkQueueItem;
+  renew(input: {
+    readonly swarmId: string;
+    readonly leaseId: string;
+    readonly fence: number;
+  }): WorkQueueItem;
+  complete(input: {
+    readonly swarmId: string;
+    readonly leaseId: string;
+    readonly fence: number;
+    readonly result?: JsonObject;
+  }): WorkQueueItem;
   fail(input: {
     readonly swarmId: string;
     readonly leaseId: string;
@@ -100,7 +116,11 @@ export interface SwarmHub {
     readonly retryable?: boolean;
     readonly retryInMs?: number;
   }): WorkQueueItem;
-  heartbeat(input: { readonly swarmId: string; readonly workerId: string; readonly leases: readonly { readonly leaseId: string; readonly fence: number }[] }): { readonly renewed: number; readonly lost: number };
+  heartbeat(input: {
+    readonly swarmId: string;
+    readonly workerId: string;
+    readonly leases: readonly { readonly leaseId: string; readonly fence: number }[];
+  }): { readonly renewed: number; readonly lost: number };
   results(swarmId: string, after?: number): readonly SwarmResult[];
   authorize(swarmId: string, token: string | undefined): boolean;
   owns(swarmId: string, shard: number, fence?: number): boolean;
@@ -108,7 +128,11 @@ export interface SwarmHub {
 }
 
 class SwarmHubError extends Error {
-  constructor(readonly code: string, readonly status: number, message: string) {
+  constructor(
+    readonly code: string,
+    readonly status: number,
+    message: string,
+  ) {
     super(message);
     this.name = "SwarmHubError";
   }
@@ -125,11 +149,18 @@ type EncodedPayload = JsonObject & { readonly [SWARM_META]: JsonObject };
 
 function own<T extends object, K extends keyof T>(value: T, key: K): T[K] | undefined {
   const descriptor = Object.getOwnPropertyDescriptor(value, key);
-  return descriptor !== undefined && Object.hasOwn(descriptor, "value") ? descriptor.value : undefined;
+  return descriptor !== undefined && Object.hasOwn(descriptor, "value")
+    ? descriptor.value
+    : undefined;
 }
 
 function text(value: unknown, field: string, max = 256): string {
-  if (typeof value !== "string" || value.trim().length === 0 || value.length > max || /[\u0000-\u001f\u007f]/u.test(value)) {
+  if (
+    typeof value !== "string" ||
+    value.trim().length === 0 ||
+    value.length > max ||
+    /[\u0000-\u001f\u007f]/u.test(value)
+  ) {
     throw new SwarmHubError("invalid_request", 400, `Invalid ${field}.`);
   }
   return value.trim();
@@ -137,7 +168,8 @@ function text(value: unknown, field: string, max = 256): string {
 
 function swarmId(value: unknown): string {
   const id = text(value, "swarmId", 128);
-  if (!/^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(id)) throw new SwarmHubError("invalid_request", 400, "Invalid swarmId.");
+  if (!/^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(id))
+    throw new SwarmHubError("invalid_request", 400, "Invalid swarmId.");
   return id;
 }
 
@@ -150,10 +182,16 @@ function shardOf(value: unknown, shardCount: number): number {
 
 function labelsOf(value: unknown): Readonly<Record<string, string>> {
   if (value === undefined) return {};
-  if (value === null || typeof value !== "object" || Array.isArray(value)) throw new SwarmHubError("invalid_request", 400, "labels must be an object.");
+  if (value === null || typeof value !== "object" || Array.isArray(value))
+    throw new SwarmHubError("invalid_request", 400, "labels must be an object.");
   const labels: Record<string, string> = {};
   for (const [key, raw] of Object.entries(value)) {
-    if (!/^[A-Za-z0-9_.-]{1,64}$/u.test(key) || typeof raw !== "string" || raw.length > 256 || /[\u0000-\u001f\u007f]/u.test(raw)) {
+    if (
+      !/^[A-Za-z0-9_.-]{1,64}$/u.test(key) ||
+      typeof raw !== "string" ||
+      raw.length > 256 ||
+      /[\u0000-\u001f\u007f]/u.test(raw)
+    ) {
       throw new SwarmHubError("invalid_request", 400, "Invalid labels.");
     }
     labels[key] = raw;
@@ -161,7 +199,10 @@ function labelsOf(value: unknown): Readonly<Record<string, string>> {
   return labels;
 }
 
-function labelsMatch(actual: Readonly<Record<string, string>>, wanted: Readonly<Record<string, string>>): boolean {
+function labelsMatch(
+  actual: Readonly<Record<string, string>>,
+  wanted: Readonly<Record<string, string>>,
+): boolean {
   return Object.entries(wanted).every(([key, value]) => actual[key] === value);
 }
 
@@ -173,21 +214,50 @@ function idempotencyKey(input: SwarmDispatchInput): string {
   return `${input.swarmId}/${input.nodeId}/${input.subtaskId}`;
 }
 
-function encodePayload(input: SwarmDispatchInput, labels: Readonly<Record<string, string>>): EncodedPayload {
-  if (Object.hasOwn(input.payload, SWARM_META)) throw new SwarmHubError("invalid_request", 400, "payload uses a reserved swarm field.");
-  return { ...input.payload, [SWARM_META]: { swarmId: input.swarmId, nodeId: input.nodeId, subtaskId: input.subtaskId, labels } as unknown as JsonObject };
+function encodePayload(
+  input: SwarmDispatchInput,
+  labels: Readonly<Record<string, string>>,
+): EncodedPayload {
+  if (Object.hasOwn(input.payload, SWARM_META))
+    throw new SwarmHubError("invalid_request", 400, "payload uses a reserved swarm field.");
+  return {
+    ...input.payload,
+    [SWARM_META]: {
+      swarmId: input.swarmId,
+      nodeId: input.nodeId,
+      subtaskId: input.subtaskId,
+      labels,
+    } as unknown as JsonObject,
+  };
 }
 
-function decodeItem(item: WorkQueueItem): { readonly meta: SwarmMeta; readonly payload: JsonObject } {
+function decodeItem(item: WorkQueueItem): {
+  readonly meta: SwarmMeta;
+  readonly payload: JsonObject;
+} {
   const raw = item.payload[SWARM_META];
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) throw new SwarmHubError("corrupt_item", 500, "Swarm work item metadata is invalid.");
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw))
+    throw new SwarmHubError("corrupt_item", 500, "Swarm work item metadata is invalid.");
   const meta = raw as Partial<SwarmMeta>;
-  if (typeof meta.swarmId !== "string" || typeof meta.nodeId !== "string" || typeof meta.subtaskId !== "string" || meta.labels === undefined) {
+  if (
+    typeof meta.swarmId !== "string" ||
+    typeof meta.nodeId !== "string" ||
+    typeof meta.subtaskId !== "string" ||
+    meta.labels === undefined
+  ) {
     throw new SwarmHubError("corrupt_item", 500, "Swarm work item metadata is invalid.");
   }
   const payload = { ...item.payload };
   delete payload[SWARM_META];
-  return { meta: { swarmId: meta.swarmId, nodeId: meta.nodeId, subtaskId: meta.subtaskId, labels: labelsOf(meta.labels) }, payload };
+  return {
+    meta: {
+      swarmId: meta.swarmId,
+      nodeId: meta.nodeId,
+      subtaskId: meta.subtaskId,
+      labels: labelsOf(meta.labels),
+    },
+    payload,
+  };
 }
 
 function publicItem(item: WorkQueueItem): SwarmWorkItem {
@@ -203,7 +273,7 @@ function publicItem(item: WorkQueueItem): SwarmWorkItem {
     labels: meta.labels,
     attempts: item.attempts,
     maxAttempts: item.maxAttempts,
-    state: item.state
+    state: item.state,
   };
 }
 
@@ -220,7 +290,8 @@ async function readJson(req: IncomingMessage): Promise<JsonObject> {
   for await (const chunk of req) {
     const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += bytes.length;
-    if (size > MAX_BODY_BYTES) throw new SwarmHubError("body_too_large", 413, "Request body is too large.");
+    if (size > MAX_BODY_BYTES)
+      throw new SwarmHubError("body_too_large", 413, "Request body is too large.");
     chunks.push(bytes);
   }
   if (size === 0) return {};
@@ -230,12 +301,13 @@ async function readJson(req: IncomingMessage): Promise<JsonObject> {
   } catch {
     throw new SwarmHubError("invalid_request", 400, "Request body is not valid JSON.");
   }
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new SwarmHubError("invalid_request", 400, "Request body must be an object.");
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
+    throw new SwarmHubError("invalid_request", 400, "Request body must be an object.");
   return parsed as JsonObject;
 }
 
 function wait(ms: number): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, ms));
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function resultFromItem(item: WorkQueueItem, sequence: number, at: number): SwarmResult {
@@ -247,7 +319,7 @@ function resultFromItem(item: WorkQueueItem, sequence: number, at: number): Swar
     status: item.state === "done" ? "done" : item.state === "dead" ? "dead" : "failed",
     at,
     ...(item.result === undefined ? {} : { result: item.result }),
-    ...(item.lastError === undefined ? {} : { error: item.lastError })
+    ...(item.lastError === undefined ? {} : { error: item.lastError }),
   };
 }
 
@@ -256,10 +328,23 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
   const now = options.now ?? Date.now;
   const ownerId = text(options.ownerId ?? `omega-serve-${process.pid}`, "ownerId");
   const databasePath = options.databasePath;
-  const queueStore = options.queue === undefined && databasePath !== undefined ? createWorkQueueSqliteEventStore({ databasePath }) : undefined;
-  const leaseStore = options.leaseStore ?? (databasePath === undefined ? createTenantLeaseSqliteStore({ databasePath: ":memory:" }) : createTenantLeaseSqliteStore({ databasePath }));
-  const queue = options.queue ?? createWorkQueue({ ...(queueStore === undefined ? {} : { eventStore: queueStore }) });
-  const manager: TenantLeaseManager = createTenantLeaseManager({ store: leaseStore, ownerId, clock: now });
+  const queueStore =
+    options.queue === undefined && databasePath !== undefined
+      ? createWorkQueueSqliteEventStore({ databasePath })
+      : undefined;
+  const leaseStore =
+    options.leaseStore ??
+    (databasePath === undefined
+      ? createTenantLeaseSqliteStore({ databasePath: ":memory:" })
+      : createTenantLeaseSqliteStore({ databasePath }));
+  const queue =
+    options.queue ??
+    createWorkQueue({ ...(queueStore === undefined ? {} : { eventStore: queueStore }) });
+  const manager: TenantLeaseManager = createTenantLeaseManager({
+    store: leaseStore,
+    ownerId,
+    clock: now,
+  });
   const tokens = new Map<string, string>();
   const resultWaiters = new Map<string, Set<() => void>>();
   const resultSequences = new Map<string, number>();
@@ -271,15 +356,18 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
   };
   const assertOwned = (swarm: string, shard: number, fence?: number): number => {
     const current = leaseStore.read(shardKey(swarm, shard));
-    if (current?.ownerId !== ownerId) throw new SwarmHubError("shard_not_owned", 409, "This server does not own the swarm shard.");
-    if (fence !== undefined && current.token !== fence) throw new SwarmHubError("stale_fence", 409, "The swarm shard fence is stale.");
+    if (current?.ownerId !== ownerId)
+      throw new SwarmHubError("shard_not_owned", 409, "This server does not own the swarm shard.");
+    if (fence !== undefined && current.token !== fence)
+      throw new SwarmHubError("stale_fence", 409, "The swarm shard fence is stale.");
     return current.token;
   };
   const ensureOwnership = (swarm: string, shard: number): number => {
     const key = shardKey(swarm, shard);
     const current = leaseStore.read(key);
     if (current?.ownerId === ownerId) return current.token;
-    if (manager.tryAcquire(key) === undefined) throw new SwarmHubError("shard_not_owned", 409, "This server does not own the swarm shard.");
+    if (manager.tryAcquire(key) === undefined)
+      throw new SwarmHubError("shard_not_owned", 409, "This server does not own the swarm shard.");
     return assertOwned(swarm, shard);
   };
   const wake = (swarm: string): void => {
@@ -290,7 +378,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
   };
   const waitForWork = (swarm: string, timeoutMs: number): Promise<void> => {
     if (timeoutMs <= 0) return Promise.resolve();
-    return new Promise(resolve => {
+    return new Promise((resolve) => {
       const waiters = resultWaiters.get(swarm) ?? new Set<() => void>();
       waiters.add(resolve);
       resultWaiters.set(swarm, waiters);
@@ -301,14 +389,23 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       });
     });
   };
-  const findCandidate = (request: SwarmLeaseRequest, shards: readonly number[]): { readonly item: WorkQueueItem; readonly shard: number; readonly fence: number } | undefined => {
+  const findCandidate = (
+    request: SwarmLeaseRequest,
+    shards: readonly number[],
+  ):
+    | { readonly item: WorkQueueItem; readonly shard: number; readonly fence: number }
+    | undefined => {
     for (const shard of shards) {
       const fence = assertOwned(request.swarmId, shard);
-      const candidates = queue.list({ tenantId: shardKey(request.swarmId, shard), ...(request.kind === undefined ? {} : { kind: request.kind }) });
+      const candidates = queue.list({
+        tenantId: shardKey(request.swarmId, shard),
+        ...(request.kind === undefined ? {} : { kind: request.kind }),
+      });
       for (const item of candidates) {
         if (item.state !== "queued") continue;
         const { meta } = decodeItem(item);
-        if (meta.swarmId !== request.swarmId || !labelsMatch(meta.labels, request.labels ?? {})) continue;
+        if (meta.swarmId !== request.swarmId || !labelsMatch(meta.labels, request.labels ?? {}))
+          continue;
         return { item, shard, fence };
       }
     }
@@ -327,29 +424,47 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
 
     createSwarm(inputSwarmId, inputToken): { readonly swarmId: string; readonly token: string } {
       const id = swarmId(inputSwarmId);
-      const token = inputToken === undefined ? randomBytes(24).toString("base64url") : text(inputToken, "token", 512);
+      const token =
+        inputToken === undefined
+          ? randomBytes(24).toString("base64url")
+          : text(inputToken, "token", 512);
       tokens.set(id, token);
       for (let shard = 0; shard < shardCount; shard += 1) manager.tryAcquire(shardKey(id, shard));
       return { swarmId: id, token };
     },
 
-    enqueue(input): { readonly item: SwarmWorkItem; readonly deduped: boolean; readonly shard: number } {
+    enqueue(input): {
+      readonly item: SwarmWorkItem;
+      readonly deduped: boolean;
+      readonly shard: number;
+    } {
       const id = swarmId(input.swarmId);
       const nodeId = text(input.nodeId, "nodeId");
       const subtaskId = text(input.subtaskId, "subtaskId");
       const kind = text(input.kind, "kind");
-      if (input.payload === null || typeof input.payload !== "object" || Array.isArray(input.payload)) throw new SwarmHubError("invalid_request", 400, "payload must be an object.");
+      if (
+        input.payload === null ||
+        typeof input.payload !== "object" ||
+        Array.isArray(input.payload)
+      )
+        throw new SwarmHubError("invalid_request", 400, "payload must be an object.");
       const labels = labelsOf(input.labels);
       const shard = shardForKey(nodeId, shardCount);
       const fence = ensureOwnership(id, shard);
-      const result = queue.enqueue({
-        idempotencyKey: `${id}/${nodeId}/${subtaskId}`,
-        kind,
-        payload: encodePayload({ ...input, swarmId: id, nodeId, subtaskId, kind, payload: input.payload }, labels),
-        tenantId: shardKey(id, shard),
-        ...(input.priority === undefined ? {} : { priority: input.priority }),
-        ...(input.maxAttempts === undefined ? {} : { maxAttempts: input.maxAttempts })
-      }, { now: now() });
+      const result = queue.enqueue(
+        {
+          idempotencyKey: `${id}/${nodeId}/${subtaskId}`,
+          kind,
+          payload: encodePayload(
+            { ...input, swarmId: id, nodeId, subtaskId, kind, payload: input.payload },
+            labels,
+          ),
+          tenantId: shardKey(id, shard),
+          ...(input.priority === undefined ? {} : { priority: input.priority }),
+          ...(input.maxAttempts === undefined ? {} : { maxAttempts: input.maxAttempts }),
+        },
+        { now: now() },
+      );
       // Verify after the append as well: a takeover cannot make a stale writer appear authoritative.
       assertOwned(id, shard, fence);
       wake(id);
@@ -359,8 +474,16 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     async lease(request): Promise<SwarmLease | undefined> {
       const id = swarmId(request.swarmId);
       const workerId = text(request.workerId, "workerId");
-      const wantedShards = request.shard === undefined ? Array.from({ length: shardCount }, (_, index) => index) : [shardOf(request.shard, shardCount)];
-      const deadline = now() + Math.min(SWARM_LEASE_WAIT_MS, Math.max(0, Math.floor(request.waitMs ?? SWARM_LEASE_WAIT_MS)));
+      const wantedShards =
+        request.shard === undefined
+          ? Array.from({ length: shardCount }, (_, index) => index)
+          : [shardOf(request.shard, shardCount)];
+      const deadline =
+        now() +
+        Math.min(
+          SWARM_LEASE_WAIT_MS,
+          Math.max(0, Math.floor(request.waitMs ?? SWARM_LEASE_WAIT_MS)),
+        );
       while (true) {
         const candidate = findCandidate({ ...request, swarmId: id, workerId }, wantedShards);
         if (candidate !== undefined) {
@@ -369,10 +492,16 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
             ...(request.kind === undefined ? {} : { kind: request.kind }),
             idempotencyKey: candidate.item.idempotencyKey,
             now: now(),
-            fenceFor: () => ({ epoch: candidate.fence, shard: candidate.shard })
+            fenceFor: () => ({ epoch: candidate.fence, shard: candidate.shard }),
           });
           if (lease !== undefined) {
-            return { item: publicItem(lease.item), leaseId: lease.leaseId, leaseExpiresAt: lease.item.leaseExpiresAt!, fence: candidate.fence, shard: candidate.shard };
+            return {
+              item: publicItem(lease.item),
+              leaseId: lease.leaseId,
+              leaseExpiresAt: lease.item.leaseExpiresAt!,
+              fence: candidate.fence,
+              shard: candidate.shard,
+            };
           }
           continue;
         }
@@ -385,10 +514,14 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     renew(input): WorkQueueItem {
       const id = swarmId(input.swarmId);
       // The shard is recovered from the leased item, so a caller never has to send an untrusted shard id.
-      const leased = queue.list({ state: "leased" }).find(candidate => candidate.leaseId === input.leaseId);
-      if (leased === undefined) throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
+      const leased = queue
+        .list({ state: "leased" })
+        .find((candidate) => candidate.leaseId === input.leaseId);
+      if (leased === undefined)
+        throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
       const { meta } = decodeItem(leased);
-      if (meta.swarmId !== id) throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
+      if (meta.swarmId !== id)
+        throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
       const shard = shardForKey(meta.nodeId, shardCount);
       assertOwned(id, shard, input.fence);
       return queue.renewLease(input.leaseId, { now: now() });
@@ -396,13 +529,20 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
 
     complete(input): WorkQueueItem {
       const id = swarmId(input.swarmId);
-      const leased = queue.list({ state: "leased" }).find(candidate => candidate.leaseId === input.leaseId);
-      if (leased === undefined) throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
+      const leased = queue
+        .list({ state: "leased" })
+        .find((candidate) => candidate.leaseId === input.leaseId);
+      if (leased === undefined)
+        throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
       const { meta } = decodeItem(leased);
-      if (meta.swarmId !== id) throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
+      if (meta.swarmId !== id)
+        throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
       const shard = shardForKey(meta.nodeId, shardCount);
       assertOwned(id, shard, input.fence);
-      const done = queue.complete(input.leaseId, { now: now(), ...(input.result === undefined ? {} : { result: input.result }) });
+      const done = queue.complete(input.leaseId, {
+        now: now(),
+        ...(input.result === undefined ? {} : { result: input.result }),
+      });
       wake(id);
       return done;
     },
@@ -410,14 +550,24 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     fail(input): WorkQueueItem {
       const id = swarmId(input.swarmId);
       const error = text(input.error, "error", 4096);
-      const leased = queue.list({ state: "leased" }).find(candidate => candidate.leaseId === input.leaseId);
-      if (leased === undefined) throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
+      const leased = queue
+        .list({ state: "leased" })
+        .find((candidate) => candidate.leaseId === input.leaseId);
+      if (leased === undefined)
+        throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
       const { meta } = decodeItem(leased);
-      if (meta.swarmId !== id) throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
+      if (meta.swarmId !== id)
+        throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
       const shard = shardForKey(meta.nodeId, shardCount);
       assertOwned(id, shard, input.fence);
-      const retryable = input.retryable === true && ["lease_expired", "worker_lost", "worker_revoked"].some(reason => error.includes(reason));
-      const failed = queue.fail(input.leaseId, error, { now: now(), retryable, ...(input.retryInMs === undefined ? {} : { retryInMs: input.retryInMs }) });
+      const retryable =
+        input.retryable === true &&
+        ["lease_expired", "worker_lost", "worker_revoked"].some((reason) => error.includes(reason));
+      const failed = queue.fail(input.leaseId, error, {
+        now: now(),
+        retryable,
+        ...(input.retryInMs === undefined ? {} : { retryInMs: input.retryInMs }),
+      });
       wake(id);
       return failed;
     },
@@ -429,7 +579,9 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       let lost = 0;
       for (const lease of input.leases) {
         try {
-          const item = queue.list({ state: "leased" }).find(candidate => candidate.leaseId === lease.leaseId);
+          const item = queue
+            .list({ state: "leased" })
+            .find((candidate) => candidate.leaseId === lease.leaseId);
           if (item === undefined) {
             lost += 1;
             continue;
@@ -483,7 +635,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       manager.close();
       if (options.queue === undefined) queue.close?.();
       if (options.leaseStore === undefined) leaseStore.close();
-    }
+    },
   };
 }
 
@@ -493,67 +645,128 @@ function jsonResponse(context: ServeMountContext, status: number, value: unknown
 
 function errorResponse(context: ServeMountContext, error: unknown): void {
   if (error instanceof SwarmHubError) {
-    context.sendError(error.status, error.code, error.message, { ...context.cors, "cache-control": "no-store" });
+    context.sendError(error.status, error.code, error.message, {
+      ...context.cors,
+      "cache-control": "no-store",
+    });
     return;
   }
-  context.sendError(500, "server_error", "Swarm operation failed.", { ...context.cors, "cache-control": "no-store" });
+  context.sendError(500, "server_error", "Swarm operation failed.", {
+    ...context.cors,
+    "cache-control": "no-store",
+  });
 }
 
-async function handleSwarm(context: ServeMountContext, hub: SwarmHub, operatorToken: string | undefined): Promise<void> {
+async function handleSwarm(
+  context: ServeMountContext,
+  hub: SwarmHub,
+  operatorToken: string | undefined,
+): Promise<void> {
   const headers = { ...context.cors, "cache-control": "no-store" };
   try {
     if (context.pathname === "/swarm/v1/swarms" && context.method === "POST") {
-      if (context.principal?.kind !== "token" && bearer(context.req) !== operatorToken) throw new SwarmHubError("unauthorized", 401, "A hub operator credential is required.");
+      if (context.principal?.kind !== "token" && bearer(context.req) !== operatorToken)
+        throw new SwarmHubError("unauthorized", 401, "A hub operator credential is required.");
       const body = await readJson(context.req);
-      const created = hub.createSwarm(body.swarmId as string, typeof body.token === "string" ? body.token : undefined);
+      const created = hub.createSwarm(
+        body.swarmId as string,
+        typeof body.token === "string" ? body.token : undefined,
+      );
       jsonResponse(context, 201, created);
       return;
     }
     const match = /^\/swarm\/v1\/swarms\/([^/]+)\/results$/u.exec(context.pathname);
     if (match !== null && context.method === "GET") {
       const id = decodeURIComponent(match[1]!);
-      if (!hub.authorize(id, bearer(context.req))) throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
+      if (!hub.authorize(id, bearer(context.req)))
+        throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
       context.req.resume();
-      const results = hub.results(id, Number(new URLSearchParams(context.search ?? "").get("after") ?? "-1"));
-      if (context.res.headersSent === false) context.res.writeHead(200, { ...headers, "content-type": "text/event-stream", connection: "keep-alive" });
-      for (const result of results) context.res.write(`id: ${result.sequence}\nevent: result\ndata: ${JSON.stringify(result)}\n\n`);
+      const results = hub.results(
+        id,
+        Number(new URLSearchParams(context.search ?? "").get("after") ?? "-1"),
+      );
+      if (context.res.headersSent === false)
+        context.res.writeHead(200, {
+          ...headers,
+          "content-type": "text/event-stream",
+          connection: "keep-alive",
+        });
+      for (const result of results)
+        context.res.write(
+          `id: ${result.sequence}\nevent: result\ndata: ${JSON.stringify(result)}\n\n`,
+        );
       context.res.end();
       return;
     }
     if (!context.pathname.startsWith(`${SWARM_PREFIX}/`)) {
       const body = await readJson(context.req);
       const worker = typeof body.workerId === "string" ? body.workerId : "compat-worker";
-      if (context.principal?.kind !== "token") throw new SwarmHubError("unauthorized", 401, "The serve credential is required.");
-      const claimed = await hub.lease({ swarmId: typeof body.swarmId === "string" ? body.swarmId : "default", workerId: worker, waitMs: typeof body.waitMs === "number" ? body.waitMs : 0 });
+      if (context.principal?.kind !== "token")
+        throw new SwarmHubError("unauthorized", 401, "The serve credential is required.");
+      const claimed = await hub.lease({
+        swarmId: typeof body.swarmId === "string" ? body.swarmId : "default",
+        workerId: worker,
+        waitMs: typeof body.waitMs === "number" ? body.waitMs : 0,
+      });
       jsonResponse(context, 200, { record: claimed === undefined ? null : claimed.item.payload });
       return;
     }
     const body = await readJson(context.req);
     const inputSwarm = body.swarmId;
-    if (typeof inputSwarm !== "string" || !hub.authorize(inputSwarm, bearer(context.req))) throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
+    if (typeof inputSwarm !== "string" || !hub.authorize(inputSwarm, bearer(context.req)))
+      throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
     if (context.pathname === "/swarm/v1/lease" && context.method === "POST") {
-      const lease = await hub.lease({ swarmId: inputSwarm, workerId: body.workerId as string, ...(body.shard === undefined ? {} : { shard: body.shard as number }), ...(body.kind === undefined ? {} : { kind: body.kind as string }), ...(body.labels === undefined ? {} : { labels: labelsOf(body.labels) }), ...(body.waitMs === undefined ? {} : { waitMs: body.waitMs as number }) });
-      jsonResponse(context, 200, { lease: lease === undefined ? null : { ...lease, item: { ...lease.item } } });
+      const lease = await hub.lease({
+        swarmId: inputSwarm,
+        workerId: body.workerId as string,
+        ...(body.shard === undefined ? {} : { shard: body.shard as number }),
+        ...(body.kind === undefined ? {} : { kind: body.kind as string }),
+        ...(body.labels === undefined ? {} : { labels: labelsOf(body.labels) }),
+        ...(body.waitMs === undefined ? {} : { waitMs: body.waitMs as number }),
+      });
+      jsonResponse(context, 200, {
+        lease: lease === undefined ? null : { ...lease, item: { ...lease.item } },
+      });
       return;
     }
     if (context.pathname === "/swarm/v1/renew" && context.method === "POST") {
-      const item = hub.renew({ swarmId: inputSwarm, leaseId: body.leaseId as string, fence: body.fence as number });
+      const item = hub.renew({
+        swarmId: inputSwarm,
+        leaseId: body.leaseId as string,
+        fence: body.fence as number,
+      });
       jsonResponse(context, 200, { item: publicItem(item) });
       return;
     }
     if (context.pathname === "/swarm/v1/complete" && context.method === "POST") {
-      const item = hub.complete({ swarmId: inputSwarm, leaseId: body.leaseId as string, fence: body.fence as number, ...(body.result === undefined ? {} : { result: body.result as JsonObject }) });
+      const item = hub.complete({
+        swarmId: inputSwarm,
+        leaseId: body.leaseId as string,
+        fence: body.fence as number,
+        ...(body.result === undefined ? {} : { result: body.result as JsonObject }),
+      });
       jsonResponse(context, 200, { item: publicItem(item) });
       return;
     }
     if (context.pathname === "/swarm/v1/fail" && context.method === "POST") {
-      const item = hub.fail({ swarmId: inputSwarm, leaseId: body.leaseId as string, fence: body.fence as number, error: body.error as string, ...(body.retryable === undefined ? {} : { retryable: body.retryable as boolean }), ...(body.retryInMs === undefined ? {} : { retryInMs: body.retryInMs as number }) });
+      const item = hub.fail({
+        swarmId: inputSwarm,
+        leaseId: body.leaseId as string,
+        fence: body.fence as number,
+        error: body.error as string,
+        ...(body.retryable === undefined ? {} : { retryable: body.retryable as boolean }),
+        ...(body.retryInMs === undefined ? {} : { retryInMs: body.retryInMs as number }),
+      });
       jsonResponse(context, 200, { item: publicItem(item) });
       return;
     }
     if (context.pathname === "/swarm/v1/heartbeat" && context.method === "POST") {
       const leases = Array.isArray(body.leases) ? body.leases : [];
-      const heartbeat = hub.heartbeat({ swarmId: inputSwarm, workerId: body.workerId as string, leases: leases as { readonly leaseId: string; readonly fence: number }[] });
+      const heartbeat = hub.heartbeat({
+        swarmId: inputSwarm,
+        workerId: body.workerId as string,
+        leases: leases as { readonly leaseId: string; readonly fence: number }[],
+      });
       jsonResponse(context, 200, heartbeat);
       return;
     }
@@ -568,13 +781,19 @@ export interface SwarmMountOptions extends SwarmHubOptions {
   readonly operatorToken?: string;
 }
 
-export function createSwarmMount(options: SwarmMountOptions = {}): { readonly mount: ServeMount; readonly hub: SwarmHub; close(): void } {
+export function createSwarmMount(options: SwarmMountOptions = {}): {
+  readonly mount: ServeMount;
+  readonly hub: SwarmHub;
+  close(): void;
+} {
   const hub = createSwarmHub(options);
   const mount: ServeMount = {
     name: "swarm",
-    matches: ({ method, pathname }) => pathname.startsWith(`${SWARM_PREFIX}/`) || (method === "POST" && pathname === "/runs/claim-next"),
-    access: ({ pathname }) => pathname === "/runs/claim-next" ? "token" : "open",
-    handle: context => handleSwarm(context, hub, options.operatorToken)
+    matches: ({ method, pathname }) =>
+      pathname.startsWith(`${SWARM_PREFIX}/`) ||
+      (method === "POST" && pathname === "/runs/claim-next"),
+    access: ({ pathname }) => (pathname === "/runs/claim-next" ? "token" : "open"),
+    handle: (context) => handleSwarm(context, hub, options.operatorToken),
   };
   return { mount, hub, close: () => hub.close() };
 }
