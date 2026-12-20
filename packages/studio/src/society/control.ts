@@ -70,7 +70,7 @@ async function controlSociety(context: StudioRouteContext, target: ControlTarget
 
   // The same thread scope as /runs/{id}/steer: a run outside the caller's scope is not found.
   const scope = studioThreadScope(context);
-  if (scope !== undefined && !await runInThreadScopeOnSeam(context.state, runId, scope))
+  if (scope !== undefined && !(await runInThreadScopeOnSeam(context.state, runId, scope)))
     throw new StudioProtocolError("not_found", `run ${runId} was not found`, 404);
   const view = await readRunView(context.state, runId);
   if (SETTLED.has(view.status)) throw notSettled(view.status);

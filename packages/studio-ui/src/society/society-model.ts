@@ -72,7 +72,11 @@ export class SocietyScreenModel {
     const target = Math.max(0, Math.min(this.applied, Math.floor(position)));
     if (this.lastRead?.position === target) return this.lastRead.state;
     const board = this.boardAt(target);
-    const state = { fold: this.foldModel.at(target), board: board.view, boardMembers: board.members };
+    const state = {
+      fold: this.foldModel.at(target),
+      board: board.view,
+      boardMembers: board.members,
+    };
     this.lastRead = { position: target, state };
     return state;
   }
@@ -82,7 +86,10 @@ export class SocietyScreenModel {
     readonly members: ReadonlyMap<string, SocietyBoardMember>;
   } {
     if (position === this.applied)
-      return { view: this.board.view({ rows: 40, now: this.wallClock() }), members: this.board.members };
+      return {
+        view: this.board.view({ rows: 40, now: this.wallClock() }),
+        members: this.board.members,
+      };
     const checkpoint = [...this.checkpoints].reverse().find((entry) => entry.position <= position);
     let board =
       checkpoint === undefined

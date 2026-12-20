@@ -77,7 +77,10 @@ describe("Studio society review queue", () => {
   });
 
   it("bounds the rail and counts the rest", () => {
-    const many = Array.from({ length: 100 }, (_, index) => ({ ...fold.members[1]!, memberId: `member-${index}` }));
+    const many = Array.from({ length: 100 }, (_, index) => ({
+      ...fold.members[1]!,
+      memberId: `member-${index}`,
+    }));
     const html = renderToStaticMarkup(<SocietyReviewQueue fold={{ ...fold, members: many }} />);
     expect(html.match(/data-testid="society-review-entry"/g)).toHaveLength(40);
     expect(html).toContain("+60 more");

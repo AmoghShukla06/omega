@@ -196,13 +196,23 @@ describe("SocietyBoardModel", () => {
     expect(fingerprint({ command: "ls" })).not.toBe(fingerprint({ command: "ls", cwd: "/" }));
     expect(fingerprint({ path: "/workspace/a" })).not.toBe(fingerprint({ path: "/etc/x" }));
     expect(fingerprint({ path: "/workspace/a" })).toBe(fingerprint({ path: "/workspace/a" }));
-    expect(fingerprint({ path: "/workspace/a" }, "low")).not.toBe(fingerprint({ path: "/workspace/a" }));
-    // The display shape still reduces values to their types.
-    expect(societyApprovalFingerprint({ toolName: "bash", arguments: { command: "ls" } }).shape).toBe(
-      '{"command":"<string>"}',
+    expect(fingerprint({ path: "/workspace/a" }, "low")).not.toBe(
+      fingerprint({ path: "/workspace/a" }),
     );
+    // The display shape still reduces values to their types.
+    expect(
+      societyApprovalFingerprint({ toolName: "bash", arguments: { command: "ls" } }).shape,
+    ).toBe('{"command":"<string>"}');
     const digest = (text: string) => createHash("sha256").update(text).digest("hex");
-    for (const text of ["", "abc", "x".repeat(53), "x".repeat(54), "x".repeat(62), "x".repeat(119), "ünïcode ✓".repeat(40)]) {
+    for (const text of [
+      "",
+      "abc",
+      "x".repeat(53),
+      "x".repeat(54),
+      "x".repeat(62),
+      "x".repeat(119),
+      "ünïcode ✓".repeat(40),
+    ]) {
       expect(fingerprint(text).split("\u0000")[2]).toBe(digest(JSON.stringify(text)));
     }
 

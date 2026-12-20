@@ -14,7 +14,9 @@ vi.mock("../threads/run-views.js", () => ({
   readRunView: vi.fn(async () => runView),
   runInThreadScopeOnSeam: vi.fn(async () => threadScope.inScope),
 }));
-vi.mock("../threads/thread-stamp.js", () => ({ studioThreadScope: vi.fn(() => threadScope.scope) }));
+vi.mock("../threads/thread-stamp.js", () => ({
+  studioThreadScope: vi.fn(() => threadScope.scope),
+}));
 
 const memberRoute = societyControlRoutes[0]!;
 const swarmRoute = societyControlRoutes[1]!;

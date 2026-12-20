@@ -585,7 +585,8 @@ export class SocietyBoardModel {
     const metadata = event.metadata;
     const time = eventTime(event, this.clock());
     if (this.startedAt === null || time.ms < Date.parse(this.startedAt)) this.startedAt = time.iso;
-    if (this.latestEventAtMs === null || time.ms > this.latestEventAtMs) this.latestEventAtMs = time.ms;
+    if (this.latestEventAtMs === null || time.ms > this.latestEventAtMs)
+      this.latestEventAtMs = time.ms;
     if (this.lastProgressAtMs === null) this.lastProgressAtMs = time.ms;
     if (isProgressEvent(event.kind)) {
       this.lastProgressAtMs = time.ms;
@@ -1172,10 +1173,24 @@ function sha256Hex(value: string): string {
         w[t - 7]! +
         (rotr(late, 17) ^ rotr(late, 19) ^ (late >>> 10));
     }
-    let [a, b, c, d, e, f, g, h] = hash as unknown as [number, number, number, number, number, number, number, number];
+    let [a, b, c, d, e, f, g, h] = hash as unknown as [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+    ];
     for (let t = 0; t < 64; t += 1) {
       const t1 =
-        (h + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + SHA256_K[t]! + w[t]!) | 0;
+        (h +
+          (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) +
+          ((e & f) ^ (~e & g)) +
+          SHA256_K[t]! +
+          w[t]!) |
+        0;
       const t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
       h = g;
       g = f;

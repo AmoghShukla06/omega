@@ -185,7 +185,10 @@ function ReviewQueueBody({
         </ol>
       )}
       {entries.length > shown.length && (
-        <p className="muted" data-testid="society-review-more">{`+${entries.length - shown.length} more`}</p>
+        <p
+          className="muted"
+          data-testid="society-review-more"
+        >{`+${entries.length - shown.length} more`}</p>
       )}
     </section>
   );
