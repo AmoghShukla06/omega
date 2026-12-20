@@ -849,7 +849,9 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         record.transcript = captureLaneTranscript({
           messages,
           // A continued run's history IS the prior transcript, so the capture keeps all of it.
-          prompt: transcriptContinuation ? contentToText(carried[0]?.content ?? "") : runInput.input,
+          prompt: transcriptContinuation
+            ? typeof carried[0]?.content === "string" ? carried[0].content : ""
+            : runInput.input,
           carriedCount: transcriptContinuation ? 0 : carried.length,
           attempts: transcriptAttempts
         });
