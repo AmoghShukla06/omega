@@ -48,6 +48,35 @@ describe("formatRecentEditDiffs — themed /diff layout (Phase 7 scale-out)", ()
     expect(() => JSON.parse(j1.trim())).not.toThrow();
   });
 
+  it("lists every edit instead of silently dropping files after the fifth", () => {
+    const many = [
+      ...deltas,
+      ...["c.ts", "d.ts", "e.ts", "f.ts"].map((file) => ({ path: file, before: "old", after: "new" }))
+    ];
+    const receipt = JSON.parse(formatRecentEditDiffs(many, true, false).trim()) as {
+      count: number;
+      diff: Array<{ path: string }>;
+    };
+
+    expect(receipt.count).toBe(6);
+    expect(receipt.diff.map((row) => row.path)).toEqual(many.map((delta) => delta.path));
+  });
+
+  it("focuses `/diff <path>` on one edit and accepts the path through the command", () => {
+    const out = capture();
+    const command = createDiffSlashCommand({
+      io: { stdout: out.stdout },
+      json: false,
+      getDeltas: () => deltas,
+      getColor: () => false
+    });
+
+    command.run("/diff src/new.ts --json", undefined as never);
+
+    const receipt = JSON.parse(out.text()) as { path: string; count: number; diff: Array<{ path: string }> };
+    expect(receipt).toMatchObject({ path: "src/new.ts", count: 1, diff: [{ path: "src/new.ts" }] });
+  });
+
   it("the no-edits branch is also themed and shear-free", () => {
     const plain = formatRecentEditDiffs([], false, false);
     const colored = formatRecentEditDiffs([], false, true);

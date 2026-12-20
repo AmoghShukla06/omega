@@ -58,6 +58,23 @@ describe("computeReviewDiff", () => {
     expect(result.command).toBe("git diff HEAD");
     expect(result.stat).toEqual({ files: 1, insertions: 1, deletions: 0 });
   });
+
+  it("adds untracked files to the uncommitted review diff", async () => {
+    const run: GitRunner = vi.fn().mockImplementation((args: readonly string[]) => {
+      if (args[0] === "diff" && args[1] === "HEAD") return "diff --git a/tracked.ts b/tracked.ts\n+tracked\n";
+      if (args[0] === "ls-files") return "new.ts\0";
+      if (args[1] === "--no-index") return "diff --git a/dev/null b/new.ts\n+new\n";
+      throw new Error(`unexpected git call: ${args.join(" ")}`);
+    });
+
+    const result = await computeReviewDiff("/repo", { mode: "uncommitted", rest: "" }, run);
+
+    expect(result.ok).toBe(true);
+    expect(result.diff).toContain("+tracked");
+    expect(result.diff).toContain("+new");
+    expect(result.stat).toEqual({ files: 2, insertions: 2, deletions: 0 });
+    expect(run).toHaveBeenCalledWith(["diff", "--no-index", "--no-ext-diff", "--", "/dev/null", "new.ts"], "/repo");
+  });
   it("runs `git diff --cached` for --staged", async () => {
     const run: GitRunner = vi.fn().mockReturnValue("");
     await computeReviewDiff("/repo", { mode: "staged", rest: "" }, run);
@@ -110,12 +127,14 @@ describe("computeReviewDiff", () => {
     execFileSync("git", ["init", "-q"], { cwd: repo });
     writeFileSync(path.join(repo, "hello.txt"), "hello world\n");
     execFileSync("git", ["add", "hello.txt"], { cwd: repo });
+    writeFileSync(path.join(repo, "untracked.txt"), "untracked\n");
 
     const result = await computeReviewDiff(repo, parseReviewScope("--uncommitted --json"));
     expect(result.ok).toBe(true);
     expect(result.command).toBe("git diff 4b825dc642cb6eb9a060e54bf8d69288fbee4904");
     expect(result.diff).toContain("+hello world");
-    expect(result.stat).toEqual({ files: 1, insertions: 1, deletions: 0 });
+    expect(result.diff).toContain("+untracked");
+    expect(result.stat).toEqual({ files: 2, insertions: 2, deletions: 0 });
   });
 });
 

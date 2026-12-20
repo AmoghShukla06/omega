@@ -45,16 +45,12 @@ export interface ChatDiffReviewGuidance {
 export function createDiffSlashCommand<Ctx>(input: DiffSlashCommandInput): ChatSlashCommand<Ctx> {
   return {
     name: "/diff",
-    summary: "show recent agent edits from this session",
+    summary: "show changed files or focus one agent edit",
     source: "builtin",
     match: (line) => slashToken(line) === "/diff",
     run: (line) => {
-      const parsed = parseJsonOnlyDiffArgs(line, input.json);
-      if (!parsed.ok) {
-        writeOut(input.io, formatDiffArgumentError(line, parsed.args, parsed.json));
-        return;
-      }
-      writeOut(input.io, formatRecentEditDiffs(input.getDeltas(), parsed.json, input.getColor(), diffWorkflow(input)));
+      const parsed = parseDiffArgs(line, input.json);
+      writeOut(input.io, formatRecentEditDiffs(input.getDeltas(), parsed.json, input.getColor(), diffWorkflow(input), parsed.path));
     }
   };
 }
@@ -63,9 +59,17 @@ export function formatRecentEditDiffs(
   deltas: readonly ChatEditDelta[],
   json: boolean,
   color: boolean,
-  workflow?: ChatWorkflowCockpitSummary
+  workflow?: ChatWorkflowCockpitSummary,
+  requestedPath?: string
 ): string {
-  const recent = deltas.slice(-5);
+  const normalizedRequestedPath = requestedPath === undefined ? undefined : normalizeDiffPath(requestedPath);
+  const changedFiles = [...new Map(deltas.map((delta) => [normalizeDiffPath(delta.path), delta])).values()];
+  const recent = normalizedRequestedPath === undefined
+    ? changedFiles
+    : changedFiles.filter((delta) => normalizeDiffPath(delta.path) === normalizedRequestedPath);
+  if (normalizedRequestedPath !== undefined && recent.length === 0) {
+    return formatMissingDiffPath(deltas, requestedPath ?? normalizedRequestedPath, json, color);
+  }
   const rows = recent.map((delta) => {
     const diff = computeLineDiff(delta.before ?? "", delta.after);
     return {
@@ -80,7 +84,7 @@ export function formatRecentEditDiffs(
       protocol: DIFF_PROTOCOL,
       generatedAt: new Date().toISOString(),
       count: rows.length,
-      max: 5,
+      ...(requestedPath !== undefined ? { path: requestedPath } : {}),
       diff: rows,
       review: buildDiffReviewGuidance(rows.length),
       ...(workflow !== undefined ? { workflow } : {}),
@@ -112,6 +116,7 @@ export function formatRecentEditDiffs(
   return [
     "",
     `  ${sectionRule(`recent agent edits · ${recent.length}`, 60, s)}${rendered}`,
+    `  ${s.muted(requestedPath === undefined ? "Focus a file with: /diff <path>" : `Focused file: ${requestedPath}`)}`,
     "",
     `  ${s.muted("review loop:")}`,
     ...(workflow !== undefined ? [`    ${s.muted("workflow")} ${formatWorkflowCockpitSummary(workflow)}`] : []),
@@ -147,42 +152,46 @@ function diffWorkflow(input: DiffSlashCommandInput): ChatWorkflowCockpitSummary 
   return receipt !== undefined ? buildWorkflowCockpitSummary(receipt) : undefined;
 }
 
-function parseJsonOnlyDiffArgs(
+function parseDiffArgs(
   line: string,
   globalJson: boolean
-): { readonly ok: true; readonly json: boolean } | { readonly ok: false; readonly json: boolean; readonly args: string } {
+): { readonly json: boolean; readonly path?: string } {
   const args = line.trim().split(/\s+/).slice(1);
   const json = globalJson || args.includes("--json");
-  const extras = args.filter((arg) => arg !== "--json");
-  if (extras.length === 0) {
-    return { ok: true, json };
-  }
-  return {
-    ok: false,
-    json,
-    args: args.join(" ")
-  };
+  const path = args.filter((arg) => arg !== "--json").join(" ").trim();
+  return path.length > 0 ? { json, path } : { json };
 }
 
-function formatDiffArgumentError(line: string, args: string, json: boolean): string {
-  const error = {
-    protocol: "omega-chat-command-error/v0",
-    input: line.trim(),
-    token: "/diff",
-    reason: "unexpected-arguments",
-    args,
-    valid: ["--json"],
-    examples: ["/diff --json"]
-  };
+function normalizeDiffPath(value: string): string {
+  return value.replaceAll("\\", "/").replace(/^\.\/+/, "");
+}
+
+function formatMissingDiffPath(
+  deltas: readonly ChatEditDelta[],
+  requestedPath: string,
+  json: boolean,
+  color: boolean
+): string {
+  const paths = [...new Set(deltas.map((delta) => delta.path))];
   if (json) {
-    return `${JSON.stringify({ commandError: error })}\n`;
+    return `${JSON.stringify({
+      commandError: {
+        protocol: "omega-chat-command-error/v0",
+        token: "/diff",
+        reason: "path-not-found",
+        path: requestedPath,
+        available: paths
+      }
+    })}\n`;
   }
+  const s = chatStyle(color);
   return [
     "",
-    "  Command not run: /diff only accepts --json.",
-    `  Extra arguments: ${args}`,
-    "  Try: /diff --json",
-    "  Search: /help diff",
+    `  ${s.muted(`No agent edit recorded for ${requestedPath}.`)}`,
+    paths.length > 0
+      ? `  ${s.muted(`Changed files: ${paths.join(", ")}`)}`
+      : `  ${s.muted("No agent edits in this session yet.")}`,
+    `  ${s.muted("Try: /diff <path> or /diff")}`,
     ""
   ].join("\n");
 }

@@ -22,6 +22,8 @@ export interface GitExecOptions {
   readonly maxBufferBytes?: number;
   /** Extra environment for this git call only, such as `GIT_INDEX_FILE` for a scratch index. */
   readonly env?: Readonly<Record<string, string>>;
+  /** Exit codes that still return stdout, such as `git diff --no-index` returning 1 for differences. */
+  readonly allowedExitCodes?: readonly number[];
 }
 
 export class GitExecError extends Error {
@@ -95,7 +97,7 @@ export function execGit(args: readonly string[], options: GitExecOptions): Promi
     });
     child.on("error", (error) => settle(error));
     child.on("close", (code, signal) => {
-      if (code === 0) {
+      if (code === 0 || (code !== null && options.allowedExitCodes?.includes(code) === true)) {
         settle(undefined);
         return;
       }
