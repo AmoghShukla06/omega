@@ -51,11 +51,11 @@ const writeProject = (doc: unknown) =>
 describe("catalog hook (TUI picker)", () => {
   it("adds overlay models, drops hidden ones and lets an overlay price win", () => {
     const before = catalogModelsForVendor("openai");
-    expect(before).toContain("gpt-5.5");
+    expect(before).toContain("gpt-4o");
     writeGlobal({
       models: [
         { id: "gpt-9-preview", provider: "openai", pricing: { input: 2, output: 8 } },
-        { id: "gpt-5.5", provider: "openai", pricing: { input: 1, output: 1 } },
+        { id: "gpt-4o", provider: "openai", pricing: { input: 1, output: 1 } },
       ],
       hide: ["openai/gpt-4o-mini*"],
     });
@@ -71,7 +71,7 @@ describe("catalog hook (TUI picker)", () => {
       provisional: false,
     });
     // The overlay's price wins over the vendor list price and models.dev.
-    expect(rates["gpt-5.5"]).toEqual({ inputPer1MUsd: 1, outputPer1MUsd: 1, provisional: false });
+    expect(rates["gpt-4o"]).toEqual({ inputPer1MUsd: 1, outputPer1MUsd: 1, provisional: false });
   });
 
   it("lists a custom provider's overlay models in the picker", () => {

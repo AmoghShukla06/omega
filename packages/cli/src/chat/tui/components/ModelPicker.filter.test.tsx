@@ -75,11 +75,11 @@ describe("ModelPicker model-list filter", () => {
 describe("ModelPicker model-list filter with cost-aware picking", () => {
   it("an expensive pick under a filter still suggests a cheaper model the filter hides", async () => {
     const googleOptions: readonly TuiModelOption[] = [
-      { vendor: "google", label: "Google", defaultModel: "gemini-3.6-flash", configured: true, via: "connect" }
+      { vendor: "google", label: "Google", defaultModel: "gemini-2.5-flash", configured: true, via: "connect" }
     ];
     const rates: ModelRateTable = {
-      "gemini-3.6-flash": { inputPer1MUsd: 0.15, outputPer1MUsd: 0.6, provisional: true },
-      "gemini-3-pro-preview": { inputPer1MUsd: 1.25, outputPer1MUsd: 5.0, provisional: true }
+      "gemini-2.5-flash": { inputPer1MUsd: 0.15, outputPer1MUsd: 0.6, provisional: true },
+      "gemini-2.5-pro": { inputPer1MUsd: 1.25, outputPer1MUsd: 5.0, provisional: true }
     };
     const onSelectModel = vi.fn();
     const { stdin, lastFrame } = render(
@@ -97,17 +97,17 @@ describe("ModelPicker model-list filter with cost-aware picking", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
     stdin.write("/");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: ▏"));
-    stdin.write("gemini-3-pro-prev");
+    stdin.write("2.5-pro");
     await vi.waitFor(() => {
       const f = lastFrame() ?? "";
-      expect(f).toContain("filter: gemini-3-pro-prev▏");
-      expect(f).not.toContain("gemini-3.6-flash");
+      expect(f).toContain("filter: 2.5-pro▏");
+      expect(f).not.toContain("gemini-2.5-flash");
     });
-    stdin.write("\r"); // gemini-3-pro-preview is expensive → confirm
+    stdin.write("\r"); // gemini-2.5-pro is expensive → confirm
     await vi.waitFor(() => {
       const f = lastFrame() ?? "";
       expect(f).toContain("confirm model switch");
-      expect(f).toContain("cheaper: gemini-3.6-flash");
+      expect(f).toContain("cheaper: gemini-2.5-flash");
     });
     expect(onSelectModel).not.toHaveBeenCalled();
   });
