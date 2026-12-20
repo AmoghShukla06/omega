@@ -216,7 +216,7 @@ A stale call refused for withdrawal displays `Tool <name>: tool withdrawn. Check
 
 <details><summary>Source</summary>
 
-Outage row: `packages/cli/src/chat/status-formatters.ts:141-143`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:189-207` and `packages/cli/src/chat/tui/tool-output-preview.ts:65-67`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7094-7099`, `packages/cli/src/chat/tui/live-controller.ts:7107-7115`, `packages/cli/src/chat/tui/live-controller.ts:7131-7139`, and `packages/cli/src/chat/tui/error-safety.ts:75-78`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:6710`.
+Outage row: `packages/cli/src/chat/status-formatters.ts:141-143`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:189-207` and `packages/cli/src/chat/tui/tool-output-preview.ts:373-375`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7094-7099`, `packages/cli/src/chat/tui/live-controller.ts:7107-7115`, `packages/cli/src/chat/tui/live-controller.ts:7131-7139`, and `packages/cli/src/chat/tui/error-safety.ts:75-78`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:6710`.
 
 </details>
 
