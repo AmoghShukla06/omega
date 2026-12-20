@@ -1222,10 +1222,13 @@ function withBrowserTiming<T extends JsonObject>(toolName: string, result: T, du
   const remainder = Math.max(0, durationMs - nestedDuration);
   const phase = browserTimingPhase(toolName);
   phases[phase] = (phases[phase] ?? 0) + remainder;
+  // Timing goes first: a content scan that reads fields in order then sees the small timing object
+  // before a large text field, so a bounded scan of the text still completes.
+  const { timing: _previous, ...rest } = result;
   return {
-    ...result,
     timing: browserTimingFromPhases(durationMs, phases),
-  } as T;
+    ...rest,
+  } as unknown as T;
 }
 
 async function timedBrowserOperation<T extends JsonObject>(toolName: string, operation: () => Promise<T>): Promise<T> {
