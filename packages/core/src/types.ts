@@ -1351,6 +1351,18 @@ export interface LearningItem {
  * working directory, not the spawned process, which can read the whole host filesystem. Use `docker`
  * when commands are untrusted; `LocalSandbox`'s `confineShell` confines writes only.
  */
+/** A narrow operator-declared exception for one directly executed program. */
+export interface SandboxProgramCapabilityGrant {
+  /** Command name or absolute executable path this grant matches. */
+  readonly program: string;
+  /** Home credential stores this program may read; they remain read-only. */
+  readonly credentialPaths?: readonly string[];
+  /** Host Unix sockets this program may connect to instead of the default socket deny. */
+  readonly socketPaths?: readonly string[];
+  /** Host environment variable names forwarded only to this program. */
+  readonly envVars?: readonly string[];
+}
+
 export interface SandboxPolicy {
   /**
    * `none` gives a sandbox on which every file or command operation throws. `local` runs on the host,
@@ -2253,6 +2265,8 @@ export interface SandboxCommandUnresolved {
 export interface SandboxCommandInspection {
   /** The error `run` would throw before spawning, verbatim; absent when `run` would start it. */
   readonly refusal?: string;
+  /** The directly executed program grant, if one was selected. Paths are names of granted capabilities, never values. */
+  readonly capabilityGrant?: SandboxProgramCapabilityGrant;
   /** For a command `run` would start: what it could not check statically. Gates must ask about these. */
   readonly unresolved: readonly SandboxCommandUnresolved[];
   /** Present when `run` would start the command only after the run's approval gate says yes (a policy with `commandApproval.ask: "approveTool"`, inside a tool call): why. */

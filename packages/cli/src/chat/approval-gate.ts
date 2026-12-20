@@ -1108,14 +1108,6 @@ async function approveTerminalCommand(
   const outsidePath = outsideWorkspacePathForCommand(request, sandbox, io);
   const stdinEscalated = looksInterpreterWithStdin(command, stdin);
   const untrustedArtifactEscalated = looksUntrustedArtifactExecution(stripQuotedDataHeredocBodies(command), cwd);
-  // Keep original input in detail: the card's existing sanitizer and whole-request
-  // pager handle it, and its review ledger withholds grants until every row is shown.
-  // Do not fold, trim or clip stdin before that completeness check.
-  const detail = [
-    ...(cwd !== undefined ? [`cwd: ${cwd}`] : []),
-    ...(outsidePath !== undefined ? [`outside workspace: ${outsidePath}`] : []), ...(summarizeShellHeredocs(command) !== undefined ? [summarizeShellHeredocs(command)!] : []),
-    ...(stdin !== undefined ? [`stdin:\n${stdin}`] : [])
-  ].join("\n");
   const grantArgv = honorRememberedApprovals ? sandboxSpawnForRequest(request) : undefined;
   const canonicalArgv = grantArgv === undefined ? undefined : [grantArgv.command, ...(grantArgv.args ?? [])];
   const grantCommand = canonicalArgv === undefined ? rawCommand : commandApprovalPrefix(canonicalArgv);
@@ -1150,6 +1142,21 @@ async function approveTerminalCommand(
   // whatever anyone answered), so it is never put to the operator as a question. `posture` marks it
   // as policy, not a person declining, so the declined-write ledger does not record it.
   const inspection = await inspectBeforeApproval(sandbox, request);
+  const capabilityGrant = inspection?.capabilityGrant;
+  // Keep original input in detail: the card's existing sanitizer and whole-request pager handle it,
+  // and its review ledger withholds grants until every row is shown.
+  const detail = [
+    ...(cwd !== undefined ? [`cwd: ${cwd}`] : []),
+    ...(outsidePath !== undefined ? [`outside workspace: ${outsidePath}`] : []),
+    ...(capabilityGrant === undefined ? [] : [
+      `capability grant: ${capabilityGrant.program}`,
+      ...(capabilityGrant.credentialPaths?.length ? [`credentials: ${capabilityGrant.credentialPaths.join(", ")}`] : []),
+      ...(capabilityGrant.socketPaths?.length ? [`sockets: ${capabilityGrant.socketPaths.join(", ")}`] : []),
+      ...(capabilityGrant.envVars?.length ? [`environment: ${capabilityGrant.envVars.join(", ")}`] : [])
+    ]),
+    ...(summarizeShellHeredocs(command) !== undefined ? [summarizeShellHeredocs(command)!] : []),
+    ...(stdin !== undefined ? [`stdin:\n${stdin}`] : [])
+  ].join("\n");
   if (inspection?.refusal !== undefined) {
     // Said as what it is: a POLICY refusal before any prompt — never "the approval gate refused it"
     // (persona sim cautious-delete: the answer blamed a prompt the operator never saw).
