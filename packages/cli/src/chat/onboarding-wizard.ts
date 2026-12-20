@@ -6,6 +6,7 @@ import type { ConnectVendor } from "../connect/store.js";
 import { resolveVertexServiceAccount } from "../connect/vertex-service-account.js";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { connectorExampleLabels, joinExampleLabels } from "./connector-examples.js";
+import { gettingStartedChecklist } from "./getting-started-checklist.js";
 import { CLAUDE_CODE_BACKEND, CLAUDE_CODE_DEFAULT_MODEL, claudeCodeBinaryPresent } from "./claude-code-backend.js";
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import {
@@ -576,15 +577,18 @@ function renderStep(
       `  ${s.muted("Native hosted chat is live for Telegram, Slack & WhatsApp (omega gateway); others ride MCP bridges.")}`,
       `  ${s.muted("In the full-screen chat, /getstarted lists every catalog connector (Space adds one); from a shell: omega mcp add <id> <command>.")}`
     );
-  } else if (anyConfigured) {
-    lines.push(
-      `  ${s.bold("You're set.")}`,
-      `  ${s.muted("/help for everything · /tour for a feature tour · or just type a task.")}`
-    );
   } else {
     lines.push(
-      `  ${s.bold("Almost there — no AI model is connected yet.")}`,
-      `  ${s.muted("Connect one:")} ${s.accent("omega login <vendor> --api-key")} ${s.muted("· or pick one: /getstarted 3")}`
+      `  ${s.bold(anyConfigured ? "You're set." : "Almost there — no AI model is connected yet.")}`,
+      ...(anyConfigured
+        ? [`  ${s.muted("/help for everything · /tour for a feature tour · or just type a task.")}`]
+        : [`  ${s.muted("Connect one:")} ${s.accent("omega login <vendor> --api-key")} ${s.muted("· or pick one: /getstarted 3")}`]),
+      "",
+      `  ${s.bold("Getting started")}`,
+      ...gettingStartedChecklist(anyConfigured).map((item) =>
+        `  ${item.complete ? s.success("✓") : s.muted("○")} ${s.muted(item.label)} ${s.dim("—")} ${s.accent(item.command)}`
+      ),
+      `  ${s.dim("Dismiss with /getstarted skip · revisit the path with /tour.")}`
     );
   }
   lines.push("", `  ${s.muted(nav)}`, "");

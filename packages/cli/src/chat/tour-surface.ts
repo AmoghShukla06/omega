@@ -66,12 +66,28 @@ const TOUR_STEPS: readonly TourStep[] = [
     tryIt: "/review --uncommitted"
   },
   {
-    title: "Inspect project memory",
+    title: "Carry lessons forward",
     body: [
-      "Use /memory to inspect stored project records and /recall to search for a specific fact,",
-      "and /correct: line mode can save; capture defaults to on.\n  --no-learning turns capture off.\n  Full-screen sends a message; no convention capture."
+      "Use /memory to inspect project records and /recall to find a fact you want to reuse,",
+      "then /correct to save a convention for the next project. Capture is on by default; use --no-learning to turn it off."
     ],
     tryIt: "/memory        ·  /correct <convention text>"
+  },
+  {
+    title: "Work with a team",
+    body: [
+      "Choose a repeatable team route with /workflow, or hand a focused task to a specialist with /delegate.",
+      "A team can research, implement, and report back while you keep the overall goal in view."
+    ],
+    tryIt: "/workflow     ·  /delegate coder implement the fix"
+  },
+  {
+    title: "Finish a unit of work",
+    body: [
+      "Before you call a task done, review the actual diff and package the result for the next person or session.",
+      "That makes the handoff explicit instead of leaving the work stranded in chat history."
+    ],
+    tryIt: "/review --uncommitted   ·  /handoff"
   },
   {
     title: "Sessions & evals",
