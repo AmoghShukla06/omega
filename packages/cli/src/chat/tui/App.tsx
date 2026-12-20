@@ -489,6 +489,7 @@ const LiveStreamingRegion = memo(function LiveStreamingRegion({
   columns,
   maxRows,
   fullscreen,
+  transcriptScrolled,
   progressGrouping,
   activityLine,
 }: {
@@ -503,6 +504,8 @@ const LiveStreamingRegion = memo(function LiveStreamingRegion({
   readonly columns: number;
   readonly maxRows: number;
   readonly fullscreen: boolean;
+  /** When reading history, let the live block shrink before the transcript loses its viewport. */
+  readonly transcriptScrolled: boolean;
   readonly progressGrouping: boolean;
   readonly activityLine: boolean;
 }) {
@@ -511,7 +514,7 @@ const LiveStreamingRegion = memo(function LiveStreamingRegion({
   const streamingActive = live.streaming.length > 0 || tools.length > 0 || settledRun.length > 0 || thinkingActive;
   if (!streamingActive) return null;
   return (
-    <Box ref={liveRef} flexDirection="column" flexShrink={fullscreen ? 0 : 1} overflowY="hidden" justifyContent="flex-end">
+    <Box ref={liveRef} flexDirection="column" flexShrink={fullscreen && !transcriptScrolled ? 0 : 1} overflowY="hidden" justifyContent="flex-end">
       <Box flexDirection="column" flexShrink={0}>
         <StreamingAssistant
           theme={theme}
@@ -570,6 +573,8 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
     />
   );
 });
+
+const EMPTY_LIVE_LAYOUT_SNAPSHOT = { streaming: "", thinking: undefined, statusLabel: undefined } as const;
 
 export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride, onRenderCrash }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
@@ -718,6 +723,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     liveStreamStoreRef.current = createLiveStreamStore();
   }
   const liveStreamStore = liveStreamStoreRef.current;
+  // Fullscreen scrolling must remeasure when the live block grows: it is an external store, so the
+  // memoized live region can otherwise relayout without rerunning the transcript's layout effect.
+  useSyncExternalStore(
+    liveStreamStore.subscribe,
+    fullscreen ? liveStreamStore.getSnapshot : () => EMPTY_LIVE_LAYOUT_SNAPSHOT,
+  );
   // F2 — a `/word …` line the registry did not know, put back in the composer; while the draft is
   // still exactly this text, the Composer offers (and Enter performs) "send it as a message".
   const [messageDraft, setMessageDraft] = useState<string | undefined>(undefined);
@@ -2614,6 +2625,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
     // R3 — full-screen transcript scroll (no native scrollback in the alt-screen). PageUp pages toward older
     // history, PageDown back toward the newest; clamped. (Scrollback mode uses the terminal's own scroll.)
+    if (fullscreen && key.end) {
+      fsTranscript.toLatest();
+      return;
+    }
     if (fullscreen && (key.pageUp || key.pageDown)) {
       fsTranscript.page(key.pageUp ? "up" : "down");
       return;
@@ -4725,6 +4740,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         columns={cols}
         maxRows={liveBudget.maxRows}
         fullscreen={fullscreen}
+        transcriptScrolled={fullscreen && fsTranscript.window.offset > 0}
         progressGrouping={progressGrouping}
         activityLine={activityLineShown}
       />
