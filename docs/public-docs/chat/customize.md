@@ -366,7 +366,7 @@ The keys of `~/.omega/config.json` and `.omega/chat.config.json`. Either file ma
 | `skin` | a `/skin` name | `default` | Branding |
 | `indicator` | an `/indicator` name | `braille` | The busy spinner |
 | `motion` | `full`, `reduced`, `off` | `full` | Animation; `off` is what `/access on` sets |
-| `hardwareCursor` | boolean | `false` | Keep the terminal's cursor at the composer's insertion point; `/access on` sets it |
+| `hardwareCursor` | boolean | `true` | Keep the terminal's cursor at the composer's insertion point so Japanese, Chinese, Korean and other IME candidate windows follow the caret; `/ime on\|off` controls it independently, and `/access on` also enables it |
 | `backgrounds` | map of terminal to `light` or `dark` | none | The background measured for each terminal program, used when a later start gets no answer from the terminal and no `COLORFGBG` |
 | `vim`, `verbose` | boolean | `false` | Vim keys in the composer (with no `vim` saved, the chat config's `terminalPreferences` decides); full tool output and thinking |
 

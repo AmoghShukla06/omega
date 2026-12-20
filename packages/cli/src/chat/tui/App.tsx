@@ -611,7 +611,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // threaded to the animated components below so `/access on` (and a saved `motion`) yields a still surface.
   const [motionLevel, setMotionLevel] = useState<MotionLevel>(motionOverride ?? seeded.motionLevel);
   // The hardware cursor option (durable): the terminal's own cursor stays at the composer's insertion
-  // point for screen magnifiers. `/access on` turns it on; `/access off` restores the earlier value.
+  // point so IME candidate windows follow the caret. It is on by default; `/ime` controls it independently,
+  // while `/access` still snapshots and restores it with the accessibility profile.
   const [hardwareCursor, setHardwareCursor] = useState<boolean>(seeded.hardwareCursor);
   // W2-12 — the notify-settings store `/access` narrows to "focus-only". Same file the live controller's
   // notify router reads per event (so the mute is immediate); file store on real launches, memory on bare
@@ -3489,6 +3490,21 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "system", text: next
           ? `vim mode ON — Esc = NORMAL (h l w b 0 $ · x D dd dw · i a A I o O), i = INSERT, /vim off to turn off${savedSuffix(saveOk)}`
           : `vim mode off${savedSuffix(saveOk)}` });
+      },
+      hardwareCursor: (mode) => {
+        dispatch({ type: "localEcho", text: line });
+        if (mode === "status") {
+          dispatch({ type: "system", text: `IME cursor ${hardwareCursor ? "on" : "off"} — /ime on · /ime off` });
+          return;
+        }
+        const next = mode === "toggle" ? !hardwareCursor : mode === "on";
+        if (next === hardwareCursor && mode !== "toggle") {
+          dispatch({ type: "system", text: `IME cursor is already ${next ? "on" : "off"}.` });
+          return;
+        }
+        setHardwareCursor(next);
+        const saveOk = persistPreference({ hardwareCursor: next });
+        dispatch({ type: "system", text: `✓ IME cursor ${next ? "on — candidate windows follow the input caret" : "off"}${savedSuffix(saveOk)}` });
       },
       motion: (level) => {
         // W2-12 / SC-015 — set the animation motion level (durable, like /indicator). No arg → show current + options.

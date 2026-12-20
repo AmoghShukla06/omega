@@ -66,6 +66,16 @@ describe("resolveTuiSlash", () => {
     expect(resolveTuiSlash("/accessibility off")).toEqual({ kind: "access", on: false });
   });
 
+  it("maps /ime to the independent hardware cursor switch", () => {
+    expect(resolveTuiSlash("/ime")).toEqual({ kind: "hardwareCursor", mode: "toggle" });
+    expect(resolveTuiSlash("/ime on")).toEqual({ kind: "hardwareCursor", mode: "on" });
+    expect(resolveTuiSlash("/ime off")).toEqual({ kind: "hardwareCursor", mode: "off" });
+    expect(resolveTuiSlash("/ime status")).toEqual({ kind: "hardwareCursor", mode: "status" });
+    expect(resolveTuiSlash("/config hardwareCursor=on")).toEqual({ kind: "hardwareCursor", mode: "on" });
+    expect(resolveTuiSlash("/settings ime=off")).toEqual({ kind: "hardwareCursor", mode: "off" });
+    expect(routeChatSubmit("/ime on", { ...spyHandlers(), hardwareCursor: () => {} })).toBe("hardwareCursor");
+  });
+
   it("maps /society-mode to the societyMode toggle (on|off|toggle)", () => {
     expect(resolveTuiSlash("/society-mode")).toEqual({ kind: "societyMode", mode: "toggle" });
     expect(resolveTuiSlash("/society-mode on")).toEqual({ kind: "societyMode", mode: "on" });

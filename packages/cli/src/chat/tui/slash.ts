@@ -52,6 +52,7 @@ export type TuiSlashAction =
   | { readonly kind: "indicator"; readonly name?: string }
   | { readonly kind: "keys" }
   | { readonly kind: "vim"; readonly mode: TuiSwitchCommandMode }
+  | { readonly kind: "hardwareCursor"; readonly mode: TuiSwitchCommandMode }
   | { readonly kind: "motion"; readonly level?: string }
   | { readonly kind: "access"; readonly on: boolean }
   | { readonly kind: "accessStatus" }
@@ -133,6 +134,7 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/motion", summary: "animation motion — full · reduced · off (calmer / still)", aliases: ["/animation"] },
   { name: "/keys", summary: "show keyboard shortcuts (also /keymap)", aliases: ["/keybindings"] },
   { name: "/vim", summary: "vim editing mode in the composer — /vim on · off · status (bare toggles)" },
+  { name: "/ime", summary: "keep IME candidates at the input caret — /ime on · off · status", aliases: ["/hardware-cursor"] },
   { name: "/access", summary: "accessibility profile — calm & quiet: no motion, plain high-contrast, quiet notifications — /access on|off", aliases: ["/accessibility"] },
   { name: "/keymap", summary: "rebind keys — /keymap list · set <action> <key> · reset [action]; /keymap vim|default turns vim keys on or off" },
   { name: "/workflow", summary: "choose how tasks run — quick answer or a team of agents", aliases: ["/workflow-mode", "/route", "/routing"] },
@@ -225,6 +227,8 @@ const REMOTE_LOCAL_UI_COMMANDS = new Set([
   "/animation",
   "/access",
   "/accessibility",
+  "/ime",
+  "/hardware-cursor",
   "/keys",
   "/keybindings",
   "/keymap",
@@ -246,11 +250,11 @@ export function shouldDispatchSlashToRemoteController(line: string): boolean {
   return !REMOTE_LOCAL_UI_COMMANDS.has(token) && !isLocalVimConfigLine(token, normalized.trim());
 }
 
-/** Keep this terminal's vim/keymap assignments local, including mixed-assignment refusals. */
+/** Keep this terminal's display assignments local, including mixed-assignment refusals. */
 function isLocalVimConfigLine(token: string, line: string): boolean {
   if (token !== "/config" && token !== "/settings") return false;
   if (resolveTuiConfigAssignment(line) === undefined) return false;
-  return slashArgWords(line).some((word) => /^(vim|keymap)=/i.test(word));
+  return slashArgWords(line).some((word) => /^(vim|keymap|ime|hardwarecursor)=/i.test(word));
 }
 
 /**
@@ -421,7 +425,7 @@ function parseSwitchArgument(trimmed: string): TuiSwitchCommandMode | undefined 
  * The backend `/config k=v` writes them to `operatorState`, which the TUI never reads — the receipt
  * claimed a change that did not happen, and `/status` then contradicted the screen.
  */
-const TUI_OWNED_CONFIG_KEYS: ReadonlySet<string> = new Set(["theme", "vim", "keymap", "verbose", "raw"]);
+const TUI_OWNED_CONFIG_KEYS: ReadonlySet<string> = new Set(["theme", "vim", "keymap", "verbose", "raw", "hardwarecursor", "ime"]);
 
 /**
  * `/config k=v` for a display key → the native command that really changes it; every other key keeps
@@ -441,7 +445,7 @@ function resolveTuiConfigAssignment(trimmed: string): TuiSlashAction | undefined
     return undefined;
   }
   const command = trimmed.split(/\s+/)[0]!.toLowerCase();
-  const hint = `${command}: theme · vim · keymap · verbose · raw are display settings this screen owns — set them one at a time (${command} theme=<name> · /vim on|off · /verbose compact|verbose · /raw on|off). Nothing was changed.`;
+  const hint = `${command}: theme · vim · keymap · verbose · raw · hardwareCursor · ime are display settings this screen owns — set them one at a time (${command} theme=<name> · /vim on|off · /verbose compact|verbose · /raw on|off · /ime on|off). Nothing was changed.`;
   if (assignments.length > 1) {
     return { kind: "usage", command, text: hint };
   }
@@ -457,6 +461,9 @@ function resolveTuiConfigAssignment(trimmed: string): TuiSlashAction | undefined
       return lower === "vim" ? { kind: "vim", mode: "on" } : lower === "default" ? { kind: "vim", mode: "off" } : { kind: "usage", command, text: hint };
     case "verbose":
       return onOff !== undefined ? { kind: "verbosity", mode: onOff === "on" ? "verbose" : "compact" } : { kind: "usage", command, text: hint };
+    case "hardwarecursor":
+    case "ime":
+      return onOff !== undefined ? { kind: "hardwareCursor", mode: onOff } : { kind: "usage", command, text: hint };
     default:
       return { kind: "usage", command, text: `${command}: raw takes on or off — ${command} raw=on · /raw on · /raw off. Nothing was changed.` }; // on/off: the App's /raw parser (transcript-source parsePagerCommand) runs them first
   }
@@ -480,6 +487,7 @@ const TUI_ARGUMENT_HINTS: Readonly<Record<string, string>> = {
   "/society-mode": "/society-mode [elastic|on|auto|off|status|last]",
   "/verbose": "/verbose [compact|verbose|status]",
   "/access": "/access [on|off|status]",
+  "/ime": "/ime [on|off|status]",
   "/society-config": "/society-config [depth <0-4>|agents <n>]",
   "/memory": "/memory [search <query>|ops <id>|conflicts|conflict policy]",
 };
@@ -741,6 +749,11 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     case "/vim": {
       const mode = parseSwitchArgument(trimmed);
       return mode !== undefined ? { kind: "vim", mode } : usageAction("/vim", trimmed);
+    }
+    case "/ime":
+    case "/hardware-cursor": {
+      const mode = parseSwitchArgument(trimmed);
+      return mode !== undefined ? { kind: "hardwareCursor", mode } : usageAction("/ime", trimmed);
     }
     case "/motion":
     case "/animation": {
@@ -1069,6 +1082,8 @@ export interface TuiSubmitHandlers {
   readonly vim?: (mode: TuiSwitchCommandMode) => void;
   /** W2-12 — `/motion [full|reduced|off]`: set the animation motion level (no arg shows current + options). */
   readonly motion?: (level?: string) => void;
+  /** `/ime [on|off|status]`: keep the terminal cursor at the composer caret for IME candidates; default is on. */
+  readonly hardwareCursor?: (mode: TuiSwitchCommandMode) => void;
   /**
    * W2-12 — `/access on|off`: atomically set (on) / restore (off) the accessibility profile — motion,
    * theme, skin, spinner, and notification narrowing — persisted with one `(saved)` receipt. Optional
@@ -1194,6 +1209,7 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "indicator": handlers.indicator(action.name); return "indicator";
     case "keys": handlers.keys(); return "keys";
     case "vim": handlers.vim?.(action.mode); return "vim";
+    case "hardwareCursor": handlers.hardwareCursor?.(action.mode); return "hardwareCursor";
     case "motion": handlers.motion?.(action.level); return "motion";
     case "access": handlers.access?.(action.on); return "access";
     case "accessStatus": handlers.accessStatus?.(); return "accessStatus";
@@ -1460,7 +1476,7 @@ function tuiNativeCommandCategory(name: string): ChatCommandCategory {
   if (["/sessions", "/resume", "/continue", "/new", "/clear", "/overview", "/exit"].includes(name)) {
     return "session";
   }
-  if (["/theme", "/skin", "/indicator", "/keys", "/vim", "/keymap", "/mode", "/verbose", "/motion", "/access", "/features"].includes(name)) {
+  if (["/theme", "/skin", "/indicator", "/keys", "/vim", "/ime", "/hardware-cursor", "/keymap", "/mode", "/verbose", "/motion", "/access", "/features"].includes(name)) {
     return "operator";
   }
   if (name === "/mcp" || name === "/tools") {
@@ -1515,6 +1531,9 @@ function tuiNativeUsage(name: string): string {
       return `/motion ${MOTION_LEVELS.join("|")}`;
     case "/access":
       return "/access on | off";
+    case "/ime":
+    case "/hardware-cursor":
+      return "/ime on | off | status";
     case "/mcp":
       return "/mcp add <name> <command...> | /mcp key <ENV_VAR> | /mcp reconnect [name] | /mcp enable|disable <name>";
     case "/schedule":
