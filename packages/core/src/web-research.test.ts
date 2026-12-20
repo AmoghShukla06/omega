@@ -11,6 +11,8 @@ import {
   createYouSearchPort,
   createWebFetchManyTool,
   createWebFetchTool,
+  diagnoseWebFetchPage,
+  OMEGA_WEB_FETCH_HINT_PROTOCOL,
   createWebSearchTool,
   isSuccessfulForage,
   OMEGA_WEB_FETCH_ARTIFACT_PROTOCOL,
@@ -230,6 +232,63 @@ describe("web-research — web_fetch tool", () => {
     const out = (await tool.execute({ url: "https://docs.example.com/x" }, CTX)) as JsonObject;
     expect(out["ok"]).toBe(true);
     expect(out["text"]).toBe("page body");
+  });
+
+  it.each([
+    ["javascript-shell", { contentType: "text/html", rawBody: '<html><body><div id="app"></div><script src="/app.js"></script></body></html>', text: "", title: "App" }],
+    ["consent-wall", { contentType: "text/html", rawBody: '<html><body><div role="dialog">Cookie settings <button>Reject non-essential</button></div></body></html>', text: "Cookie settings Reject non-essential", title: "Privacy" }],
+    ["anti-bot-challenge", { contentType: "text/html", rawBody: "<html><body><h1>Checking your browser</h1><p>Verify you are human</p></body></html>", text: "Checking your browser Verify you are human", title: "Security check" }],
+  ] as const)("diagnoses %s with a structured browser hint", (kind, page) => {
+    expect(diagnoseWebFetchPage(page)).toMatchObject({
+      protocol: OMEGA_WEB_FETCH_HINT_PROTOCOL,
+      kind,
+      browserRecommended: true,
+    });
+  });
+
+  it("automatically re-reads a diagnosed page with the browser when available", async () => {
+    const browserReads: string[] = [];
+    const body = '<html><body><div id="app"></div><script src="/app.js"></script></body></html>';
+    const response = new Response(body, { headers: { "content-type": "text/html" } });
+    const port = createHttpWebFetchPort({
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        headers: response.headers,
+        body: response.body,
+        async json() { return {}; },
+        async text() { return body; },
+      }),
+      browserOpen: async (url, options) => {
+        browserReads.push(`${url}:${options?.maxChars ?? 0}`);
+        return { url, title: "Rendered app", text: "The loaded answer", truncated: false };
+      },
+    });
+
+    const page = await port.fetchPage("https://app.example.test/report", { maxChars: 1_000 });
+    expect(browserReads).toEqual(["https://app.example.test/report:1000"]);
+    expect(page).toMatchObject({ retrievalPath: "browser", title: "Rendered app", text: "The loaded answer" });
+    expect(page.hint).toMatchObject({ kind: "javascript-shell", browserRecommended: true });
+  });
+
+  it("keeps the programmatic preview and hint when browser fallback fails", async () => {
+    const body = '<html><body><div role="dialog">Cookie settings <button>Reject non-essential</button></div></body></html>';
+    const response = new Response(body, { headers: { "content-type": "text/html" } });
+    const port = createHttpWebFetchPort({
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        headers: response.headers,
+        body: response.body,
+        async json() { return {}; },
+        async text() { return body; },
+      }),
+      browserOpen: async () => { throw new Error("browser unavailable"); },
+    });
+
+    const page = await port.fetchPage("https://app.example.test/report");
+    expect(page.retrievalPath).toBe("programmatic");
+    expect(page.hint).toMatchObject({ kind: "consent-wall", browserRecommended: true });
   });
 
   it("serializes structured API query values exactly once and returns the request receipt", async () => {

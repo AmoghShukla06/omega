@@ -932,7 +932,9 @@ async function runChatCommand(
   const toolRuntime = await (async () => {
     try {
       return await createChatToolRuntime({
-        provider: reasoningProvider, browserConfirm: () => (request) => requestChatConfirmation(promptIo, isTty && !json, request), // read when asked: the prompt is built after the runtime
+        provider: reasoningProvider,
+        browserDismissConsent: ["1", "true", "yes", "on"].includes((io.env ?? process.env).OMEGA_BROWSER_DISMISS_CONSENT?.trim().toLowerCase() ?? ""),
+        browserConfirm: () => (request) => requestChatConfirmation(promptIo, isTty && !json, request), // read when asked: the prompt is built after the runtime
         config,
         workspaceRoot,
         io,

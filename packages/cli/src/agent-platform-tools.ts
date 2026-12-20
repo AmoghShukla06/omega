@@ -15,7 +15,7 @@
  * `search_connectors` is always attached: it searches bundled public metadata offline, with no key or binary.
  * The result is task-agnostic ToolDefinitions plus human-readable notes describing what was enabled/skipped.
  */
-import type { SearchFetch, ToolDefinition } from "@omega/core";
+import type { JsonObject, SearchFetch, ToolDefinition } from "@omega/core";
 import { SEARCH_PROVIDER_AUTO_ORDER, createWebSearchTool, firstKeyedSearchProvider, resolveSearchProvider, searchProviderById } from "@omega/core";
 import { createSearchConnectorsTool } from "./chat/search-connectors-tool.js";
 import type { ChatBrowserProfileStore } from "./chat/browser-profile.js";
@@ -64,6 +64,8 @@ export interface PlatformAgentTools {
 
 /** The provider surface the CLI actually uses (teardown + human take-over). */
 export interface PlatformBrowserProvider {
+  /** Optional on older/test providers; web_fetch only enables its fallback when present. */
+  open?(input: JsonObject & { readonly url: string }, signal?: AbortSignal): Promise<JsonObject>;
   close(): Promise<void>;
   lockAgentInput(): void;
   unlockAgentInput(): void;

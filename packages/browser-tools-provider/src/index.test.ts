@@ -920,6 +920,20 @@ describe("@omega/browser-tools-provider", () => {
     }
   });
 
+  it.runIf(process.env.OMEGA_BROWSER_TOOLS_REAL === "1")("rejects a common cookie wall only when dismissConsent is opted in", async () => {
+    const provider = createOmegaPlaywrightBrowserToolsProvider({ screenshot: false });
+    try {
+      const result = await provider.open({
+        url: "data:text/html,<title>Consent</title><div role=dialog>Cookie settings<button id=reject onclick=\"this.parentElement.remove()\">Reject non-essential</button></div><main>Article body</main>",
+        dismissConsent: true,
+      });
+      expect(result.textPreview).toContain("Article body");
+      expect(result.textPreview).not.toContain("Cookie settings");
+    } finally {
+      await provider.close();
+    }
+  });
+
   it.runIf(process.env.OMEGA_BROWSER_TOOLS_REAL === "1")("really executes scroll/press_key/hover/select/wait/navigate against a live page", async () => {
     const provider = createOmegaPlaywrightBrowserToolsProvider({ screenshot: false });
     try {

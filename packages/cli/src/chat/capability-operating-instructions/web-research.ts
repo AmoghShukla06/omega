@@ -31,7 +31,9 @@ export function webResearchCapabilityInstructions(
     lines.push(hasBrowser
       ? `Use \`${fetchTool}\` first for ordinary read-only web pages, documents, and PDFs. ` +
         "Use the interactive browser only when programmatic reading fails or is incomplete, or when the task " +
-        "actually needs JavaScript-rendered state, authentication, or interaction. A failed or blocked candidate " +
+        "actually needs JavaScript-rendered state, authentication, or interaction. When `web_fetch` returns a " +
+        "structured browser hint, follow its `nextAction` and inspect the browser result; the fetch may already " +
+        "have switched to the browser automatically. A failed or blocked candidate " +
         "justifies one alternate candidate, not an open-ended search-and-browser loop."
       : `Use \`${fetchTool}\` for ordinary read-only web pages, documents, and PDFs. ` +
         "A failed or blocked candidate justifies one alternate programmatic candidate or source; if that also fails, " +

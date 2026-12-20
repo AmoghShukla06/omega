@@ -41,6 +41,7 @@ import { DEFAULT_WEB_SEARCH_RETRIES, DEFAULT_WEB_SEARCH_RETRY_DELAY_MS, searchWi
 
 export const OMEGA_WEB_RESEARCH_PROTOCOL = "omega-web-research/v0" as const;
 export const OMEGA_WEB_FETCH_ARTIFACT_PROTOCOL = "omega-web-fetch-artifact/v1" as const;
+export const OMEGA_WEB_FETCH_HINT_PROTOCOL = "omega-web-fetch-hint/v1" as const;
 /** Encoded artifacts above this on-disk bound stay preview-only instead of consuming workspace disk. */
 export const WEB_FETCH_ARTIFACT_MAX_BYTES = 8 * 1024 * 1024;
 /** No HTTP response body may cross this source-byte boundary. */
@@ -72,6 +73,27 @@ export interface WebSearchResult {
   readonly age?: string;
 }
 
+/** Why a programmatic read is incomplete and should be continued in the interactive browser. */
+export type WebFetchHintKind = "javascript-shell" | "consent-wall" | "anti-bot-challenge";
+
+export interface WebFetchHint extends JsonObject {
+  readonly protocol: typeof OMEGA_WEB_FETCH_HINT_PROTOCOL;
+  readonly kind: WebFetchHintKind;
+  readonly browserRecommended: true;
+  readonly reason: string;
+  readonly nextAction: string;
+}
+
+/** Options passed to an optional browser fallback for a diagnosed interactive page. */
+export interface WebFetchBrowserOpenOptions {
+  readonly maxChars?: number;
+  readonly signal?: AbortSignal;
+  readonly hintKind?: WebFetchHintKind;
+}
+
+/** Browser result seam kept structural so core does not depend on the optional browser package. */
+export type WebFetchBrowserOpen = (url: string, options?: WebFetchBrowserOpenOptions) => Promise<WebPage>;
+
 /** A fetched page reduced to text the agent can read ("reading the related work"). */
 export interface WebPage {
   readonly url: string;
@@ -81,6 +103,10 @@ export interface WebPage {
   readonly truncated: boolean;
   /** Transport media type, when the server supplied one. */
   readonly contentType?: string;
+  /** How the text was obtained; absent on older/custom ports. */
+  readonly retrievalPath?: "programmatic" | "browser";
+  /** A programmatic read diagnosed a page that needs browser state or interaction. */
+  readonly hint?: WebFetchHint;
   /** Page accounting for extracted PDFs. Omitted for ordinary text/HTML responses. */
   readonly pageCount?: number;
   readonly droppedPageCount?: number;
@@ -455,6 +481,68 @@ export function htmlToText(html: string): string {
     .trim();
 }
 
+const WEB_FETCH_CONSENT_MARKER = /(?:cookie\s+(?:consent|policy|settings?)|privacy\s+(?:preferences?|choices?)|accept\s+(?:all|cookies?)|reject\s+(?:all|non[- ]essential)|manage\s+(?:cookies?|consent)|onetrust|cookiebot|didomi|quantcast|usercentrics|trustarc|iubenda)/iu;
+const WEB_FETCH_CHALLENGE_MARKER = /(?:captcha|recaptcha|hcaptcha|verify\s+(?:you(?:'re| are)\s+)?human|checking\s+your\s+browser|unusual\s+traffic|access\s+denied|enable\s+(?:javascript|cookies)\s+to\s+continue|cf[-_]?challenge|challenge[-_]?platform)/iu;
+const WEB_FETCH_APP_SHELL_MARKER = /<(?:div|main|body)[^>]*(?:id|class)=["'][^"']*(?:app|root|next|svelte)[^"']*["'][^>]*>/iu;
+
+function webFetchHint(
+  kind: WebFetchHintKind,
+  reason: string,
+  nextAction: string,
+): WebFetchHint {
+  return {
+    protocol: OMEGA_WEB_FETCH_HINT_PROTOCOL,
+    kind,
+    browserRecommended: true,
+    reason,
+    nextAction,
+  };
+}
+
+/** Diagnose a successful HTTP response that did not contain the page the user asked to read. */
+export function diagnoseWebFetchPage(page: Pick<WebPage, "contentType" | "rawBody" | "text" | "title">): WebFetchHint | undefined {
+  const contentType = String(page.contentType ?? "").toLowerCase();
+  const rawBody = page.rawBody ?? "";
+  const text = page.text.trim();
+  const visibleSource = `${page.title}\n${text}`;
+  const html = contentType.includes("html") || /<html\b|<body\b|<script\b/iu.test(rawBody);
+
+  if (html && WEB_FETCH_CHALLENGE_MARKER.test(visibleSource) && text.length <= 4_000) {
+    return webFetchHint(
+      "anti-bot-challenge",
+      "The response looks like an anti-bot or CAPTCHA interstitial rather than the requested page.",
+      "Use another authoritative source. The interactive browser may settle a managed challenge, but never bypass a CAPTCHA or unusual-traffic check.",
+    );
+  }
+
+  const consentFramework = WEB_FETCH_CONSENT_MARKER.test(visibleSource) ||
+    /(?:onetrust|didomi|quantcast|cookiebot|usercentrics|trustarc|iubenda)/iu.test(rawBody);
+  const consentWall = consentFramework && (
+    text.length <= 2_000 ||
+    /(?:role=["']dialog|aria-modal=["']true|(?:cookie|consent|privacy)[-_](?:banner|modal|dialog))/iu.test(rawBody)
+  );
+  if (html && consentWall) {
+    return webFetchHint(
+      "consent-wall",
+      "The response is dominated by a cookie or privacy-consent wall, so the page content may be hidden until a choice is made.",
+      "Use the interactive browser, inspect the consent dialog, and choose Reject non-essential or Manage preferences when available. Do not accept optional tracking unless the user asked.",
+    );
+  }
+
+  const scriptShell = html && rawBody.length > 0 &&
+    /<script\b[^>]*\bsrc\s*=/iu.test(rawBody) &&
+    (text.length <= 160 || WEB_FETCH_APP_SHELL_MARKER.test(rawBody) && text.length <= 500);
+  if (scriptShell) {
+    return webFetchHint(
+      "javascript-shell",
+      "The response is an application shell with little or no rendered page text; JavaScript is required to load the content.",
+      "Re-read the URL with the interactive browser so JavaScript can render the page, then inspect the resulting text and controls.",
+    );
+  }
+
+  return undefined;
+}
+
 /**
  * The page-reading half of foraging, over plain HTTP.
  *
@@ -492,6 +580,8 @@ export function createHttpWebFetchPort(options: {
   readonly dnsLookupImpl?: WebFetchDnsLookup;
   /** @internal Trusted test seam for proving the selected address is the connection address. */
   readonly nativeRequestImpl?: NativeWebFetchRequest;
+  /** Optional interactive-browser fallback for JavaScript, consent, or challenge pages. */
+  readonly browserOpen?: WebFetchBrowserOpen;
 } = {}): WebFetchPort {
   const userAgent = options.userAgent ?? "OmegaBot/1.0 (+https://docs.futureagi.com/)";
   const headers = {
@@ -572,6 +662,7 @@ export function createHttpWebFetchPort(options: {
           text: preview.text,
           truncated: preview.truncated,
           contentType: contentType ?? "application/pdf",
+          retrievalPath: "programmatic",
           pageCount: parsed.segments.length + parsed.dropped.length,
           droppedPageCount: parsed.dropped.length,
           rawBytes: bytes
@@ -584,14 +675,26 @@ export function createHttpWebFetchPort(options: {
       }
       const body = new TextDecoder().decode(bytes);
       const text = htmlToText(body);
-      return {
+      const title = extractTitle(body, responseUrl);
+      const page: WebPage = {
         url: responseUrl,
-        title: extractTitle(body, responseUrl),
+        title,
         text: text.slice(0, maxChars),
         truncated: text.length > maxChars,
+        retrievalPath: "programmatic",
         ...(contentType !== undefined ? { contentType } : {}),
         rawBody: body
       };
+      const hint = diagnoseWebFetchPage(page);
+      if (hint !== undefined && options.browserOpen !== undefined) {
+        try {
+          const browserPage = await options.browserOpen(responseUrl, { maxChars, signal: requestSignal, hintKind: hint.kind });
+          return { ...browserPage, retrievalPath: "browser", ...(browserPage.hint === undefined ? { hint } : {}) };
+        } catch {
+          // Keep the diagnostic programmatic result when the optional browser fallback is unavailable.
+        }
+      }
+      return { ...page, ...(hint !== undefined ? { hint } : {}) };
     }
   };
 }
@@ -1356,6 +1459,8 @@ async function executeWebFetchRequest(options: {
         title: page.title,
         truncated: page.truncated,
         text: page.text,
+        ...(page.retrievalPath !== undefined ? { retrievalPath: page.retrievalPath } : {}),
+        ...(page.hint !== undefined ? { hint: page.hint } : {}),
         ...(page.contentType !== undefined ? { contentType: page.contentType } : {}),
         ...(artifact !== undefined ? { artifact } : {}),
       };
@@ -1368,6 +1473,8 @@ async function executeWebFetchRequest(options: {
       title: page.title,
       truncated: page.truncated,
       text: page.text,
+      ...(page.retrievalPath !== undefined ? { retrievalPath: page.retrievalPath } : {}),
+      ...(page.hint !== undefined ? { hint: page.hint } : {}),
       ...(page.contentType !== undefined ? { contentType: page.contentType } : {}),
       ...(page.pageCount !== undefined ? { pageCount: page.pageCount } : {}),
       ...(page.droppedPageCount !== undefined ? { droppedPageCount: page.droppedPageCount } : {}),
@@ -1396,7 +1503,8 @@ export function createWebFetchTool(port: WebFetchPort, opts?: WebFetchToolOption
     description:
       "Fetch and read a web page or text-based PDF (after web_search picks a promising result, or for a known URL). " +
       "Returns readable text, with page markers for PDFs, so you can extract the specific fact you were missing. If the page answers with " +
-      "an anti-bot wall instead of content, do not retry the same URL repeatedly. Treat search snippets only as routing metadata, " +
+      "an anti-bot wall instead of content, do not retry the same URL repeatedly. When a JavaScript shell, consent wall, or challenge is detected, " +
+      "the result includes a structured browser hint and automatically uses the interactive browser when this surface provides one. Treat search snippets only as routing metadata, " +
       "then open one different candidate or source before using its content as evidence. web_fetch also saves the complete response in a " +
       "content-addressed workspace artifact and returns its path (binary artifacts are base64 as labeled); analyze that file locally " +
       "instead of fetching the same endpoint again. For parameterized APIs, pass the base URL plus the structured `query` object so the host " +

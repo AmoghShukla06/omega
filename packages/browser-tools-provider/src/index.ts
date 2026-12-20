@@ -731,6 +731,8 @@ export type OmegaBrowserOpenInput = JsonObject & {
   readonly waitUntil?: OmegaBrowserWaitUntil;
   readonly timeoutMs?: number;
   readonly includeScreenshot?: boolean;
+  /** Opt in to choosing a non-tracking consent option when a common cookie wall is present. */
+  readonly dismissConsent?: boolean;
 };
 
 export type OmegaBrowserClickInput = JsonObject & {
@@ -1651,6 +1653,9 @@ export class OmegaPlaywrightBrowserToolsProvider {
     // search engine's 418 "Unexpected error" page reads like an ordinary outage). It is available here and
     // nowhere later, so it is carried into the snapshot rather than re-derived.
     this.lastNavigationStatus = typeof response?.status === "function" ? response.status() : undefined;
+    if (input.dismissConsent === true && this.currentNativeDialog() === undefined) {
+      await this.dismissCommonConsent(page);
+    }
     if (this.currentNativeDialog() === undefined) await this.raceNativeDialog(this.settleAntiBotChallenge(page, this.lastNavigationStatus));
     this.pendingRepetitionNotice = openRepetitionNotice;
     this.releaseContentHolds(replaced);
@@ -1665,6 +1670,36 @@ export class OmegaPlaywrightBrowserToolsProvider {
     const status = this.lastNavigationStatus;
     this.lastNavigationStatus = undefined;
     return status;
+  }
+
+  /**
+   * Dismiss only common non-essential consent controls when the caller explicitly opts in.
+   * No accept/allow-all control is ever selected, and an unrecognized wall is left for the
+   * model or operator to inspect rather than guessed at.
+   */
+  private async dismissCommonConsent(page: Page): Promise<void> {
+    const roots = [
+      '[role="dialog"]',
+      '[aria-modal="true"]',
+      '[id*="cookie" i]',
+      '[class*="cookie" i]',
+      '[id*="consent" i]',
+      '[class*="consent" i]',
+      '[id*="privacy" i]',
+      '[class*="privacy" i]',
+    ];
+    const labels = ["Reject non-essential", "Reject all", "Only necessary", "Necessary only"];
+    const selectors = roots.flatMap((root) => labels.flatMap((label) => [
+      `${root} button:has-text("${label}")`,
+      `${root} [role="button"]:has-text("${label}")`,
+      `${root} a:has-text("${label}")`,
+    ]));
+    for (const selector of selectors) {
+      const target = page.locator(selector).first();
+      if (!(await target.isVisible({ timeout: 500 }).catch(() => false))) continue;
+      await target.click({ timeout: 1_000 }).catch(() => undefined);
+      return;
+    }
   }
 
   /**

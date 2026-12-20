@@ -109,7 +109,11 @@ export interface CreateChatToolRuntimeOptions {
   readonly workspaceRoot: string;
   readonly io: Pick<ChatCommandIo, "env" | "fetch" | "mcpClientFactory" | "stdout" | "isTty" | "confirm">;
   readonly json: boolean;
-  readonly isTty: boolean; /** Where a consequential browser call (submit, pay, send, delete, a password or card form) is put to the person: the surface's confirmation prompt, read when asked. Absent or `undefined`: the call is refused. */ readonly browserConfirm?: () => ((request: ChatConfirmRequest) => Promise<boolean>) | undefined;
+  readonly isTty: boolean;
+  /** Opt in to rejecting non-essential cookies when web_fetch falls back to the browser. */
+  readonly browserDismissConsent?: boolean;
+  /** Where a consequential browser call (submit, pay, send, delete, a password or card form) is put to the person: the surface's confirmation prompt, read when asked. Absent or `undefined`: the call is refused. */
+  readonly browserConfirm?: () => ((request: ChatConfirmRequest) => Promise<boolean>) | undefined;
   readonly loadMcpTools?: typeof loadChatMcpTools;
   /**
    * REVIEW-33 — which chat surface prints the MCP failure hints. The TUI (default) advertises its
@@ -1422,9 +1426,31 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     // Production deliberately stays on the DNS-pinned native transport. An explicit host adapter
     // is a trusted embedding/test seam and must be forwarded; silently discarding it made the TUI
     // attempt real network traffic even when its caller supplied a controlled fetch implementation.
-    const webFetchPort = createHttpWebFetchPort(
-      options.io.fetch === undefined ? {} : { fetchImpl: options.io.fetch }
-    );
+    const browserOpen = platform.browserProvider?.open === undefined
+      ? undefined
+      : async (url: string, browserOptions?: { readonly maxChars?: number; readonly signal?: AbortSignal; readonly hintKind?: "javascript-shell" | "consent-wall" | "anti-bot-challenge" }) => {
+        const result = await platform.browserProvider!.open!({
+          url,
+          includeScreenshot: false,
+          ...(browserOptions?.maxChars !== undefined ? { maxTextChars: browserOptions.maxChars } : {}),
+          ...(browserOptions?.hintKind === "consent-wall" && options.browserDismissConsent === true ? { dismissConsent: true } : {}),
+        }, browserOptions?.signal);
+        const rawText = typeof result["textPreview"] === "string" ? String(result["textPreview"]) : "";
+        const maxChars = browserOptions?.maxChars ?? 8_000;
+        const openedUrl = typeof result["url"] === "string" ? String(result["url"]) : url;
+        const title = typeof result["title"] === "string" ? String(result["title"]) : openedUrl;
+        return {
+          url: openedUrl,
+          title,
+          text: rawText.slice(0, maxChars),
+          truncated: rawText.length > maxChars,
+          retrievalPath: "browser" as const,
+        };
+      };
+    const webFetchPort = createHttpWebFetchPort({
+      ...(options.io.fetch === undefined ? {} : { fetchImpl: options.io.fetch }),
+      ...(browserOpen !== undefined ? { browserOpen } : {}),
+    });
     // gate web_fetch workspace artifact writes through chat's write-approval policy so
     // remote response bodies never land in `.omega-artifacts/web-fetch/` without explicit consent.
     const approveArtifactWrite = async (info: { readonly path: string; readonly bytes: number; readonly contentType?: string; readonly url: string }): Promise<boolean> => {
