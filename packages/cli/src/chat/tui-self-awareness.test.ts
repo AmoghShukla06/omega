@@ -138,6 +138,26 @@ describe("Omega TUI Self-Awareness renderer", () => {
     expect(detailed).toContain("unavailable in this session");
   });
 
+  it("reports the configured sandboxed desktop instead of calling it an MCP integration", () => {
+    const input: OmegaTuiSelfAwarenessInput = {
+      surface: "tui",
+      registeredSlashCommands: ["/status", "/computer"],
+      activeTools: ["computer_screenshot", "computer_click"],
+      model: "fixture",
+      computerUse: {
+        enabled: true,
+        desktop: "DockerDesktop",
+        image: "omega-computer-use:local",
+        running: false,
+        takeover: "agent",
+        toolCount: 13,
+      },
+    };
+    const text = renderOmegaTuiSelfAwareness(input, { detail: "detailed" });
+    expect(text).toContain("configured (DockerDesktop, omega-computer-use:local; ready on first use; control=agent; 13 tools)");
+    expect(text).not.toContain("unconfigured in this session");
+  });
+
   it("updates dynamically when MCP servers, skills, hooks, tools, sandbox, and browser state change", () => {
     const before: OmegaTuiSelfAwarenessInput = {
       surface: "tui",

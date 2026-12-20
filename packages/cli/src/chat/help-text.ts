@@ -76,6 +76,7 @@ export function chatHelpText(): string {
     "  --permission-profile <name>, --org <id>  Select named permission profile and policy org.",
     "  --sandbox-network <full|allowlist|off>  Shell net policy (--sandbox-egress-allowlist <h>).",
     ...helpOption("--browser-approve", "Ask for every browser action, reads included. No terminal: decline; full access: approve."),
+    ...helpOption("--computer-use", "Enable the sandboxed Docker desktop and computer_* tools; actions still use the normal approval gate."),
     ...helpOption("--json", "Print one structured turn record per line instead of terminal text."),
     ...helpOption("--events", "with --json: one JSON line per event as it happens (model text, tool calls, approvals, turns) instead of one per turn"),
     ...helpOption("--input-format <fmt>", "Piped input format: text (default) or jsonl (one JSON message object or string per line)."),

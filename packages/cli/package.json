@@ -45,6 +45,7 @@
     "@omega/bench": "workspace:*",
     "@omega/browser-tools-provider": "workspace:*",
     "@omega/code-worker-adapter": "workspace:*",
+    "@omega/computer-use-provider": "workspace:*",
     "@omega/core": "workspace:*",
     "@omega/gateway": "workspace:*",
     "@omega/hub": "workspace:*",
@@ -60,7 +61,6 @@
     "wrap-ansi": "9.0.2"
   },
   "devDependencies": {
-    "@omega/computer-use-provider": "workspace:*",
     "@types/react": "^19.2.17",
     "@xterm/headless": "5.5.0",
     "esbuild": "^0.28.2",

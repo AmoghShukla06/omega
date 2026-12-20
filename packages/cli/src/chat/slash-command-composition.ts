@@ -169,6 +169,7 @@ import { chatProviderBackendId } from "./provider-catalog.js";
 import { inspectSetupStoredCredentials } from "./setup-credentials.js";
 import { createChatSlashRuntime, type ChatSlashRuntime, type ChatSlashRuntimeContext } from "./slash-command-runtime.js";
 import type { ChatBuiltinSlashCommandRegistrationInput } from "./slash-command-registration.js";
+import type { ChatComputerUseRuntime } from "./computer-use-runtime.js";
 import type { ChatCommandIo, ChatEditDelta } from "./types.js";
 import { contentToText, valueAfter, writeOut } from "./utils.js";
 import { hasInteractiveApprovalInput, quickShellEscalation, requestChatConfirmation } from "./approval-gate.js";
@@ -244,6 +245,7 @@ export interface ChatSlashCompositionInput {
   readonly livingMemory?: LivingMemoryCoordinator;
   /** DEFECT C — the live browser take-over handle, when this surface owns a browser provider. */
   readonly getBrowserTakeover?: () => ChatBrowserTakeover | undefined;
+  readonly computerUse?: ChatComputerUseRuntime;
   readonly mentionSandbox: LocalSandbox;
   readonly memory: MemoryStore;
   readonly operatorState: ChatOperatorState;
@@ -1875,7 +1877,8 @@ export function createChatSlashComposition(
             };
           })() : {}),
           ...(lmTelemetry !== undefined ? { livingMemory: lmTelemetry } : {}),
-          ...(smartRouting?.active === true ? { mcpSmartRouting: smartRouting } : {})
+          ...(smartRouting?.active === true ? { mcpSmartRouting: smartRouting } : {}),
+          ...(input.computerUse !== undefined ? { computerUse: input.computerUse.status() } : {})
         };
       },
       ...(input.getActiveTurnQueueSnapshot !== undefined ? { getQueueSnapshot: input.getActiveTurnQueueSnapshot } : {}),
@@ -2036,7 +2039,14 @@ export function createChatSlashComposition(
     forge: forgeSlashCommands,
     tour: tourSlashCommands,
     getstarted: onboardingSlashCommands,
-    browser: browserSlashCommands
+    browser: browserSlashCommands,
+    ...(input.computerUse !== undefined ? {
+      computerUse: {
+        io,
+        json: input.json,
+        getRuntime: () => input.computerUse
+      }
+    } : {})
   };
 
   runtime = createChatSlashRuntime<ChatSlashContext>({

@@ -98,6 +98,7 @@ import {
 } from "./readiness-surface.js";
 import type { ChatCapabilitySlashCommands } from "./capability-surface.js";
 import type { ChatHealthSlashCommands } from "./health-surface.js";
+import { createComputerUseSlashCommand, type ComputerUseSlashCommandInput } from "./computer-use-surface.js";
 
 export interface ChatModelSlashCommands<Ctx> {
   readonly model: ChatSlashCommand<Ctx>;
@@ -182,6 +183,7 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly tour: readonly ChatSlashCommand<Ctx>[];
   readonly getstarted: readonly ChatSlashCommand<Ctx>[];
   readonly browser: readonly ChatSlashCommand<Ctx>[];
+  readonly computerUse?: ComputerUseSlashCommandInput;
 }
 
 export function registerBuiltinSlashCommands<Ctx>(
@@ -320,6 +322,7 @@ export function createBuiltinSlashCommands<Ctx>(
     ...input.forge,
     ...input.tour,
     ...input.getstarted,
-    ...input.browser
+    ...input.browser,
+    ...(input.computerUse !== undefined ? [createComputerUseSlashCommand<Ctx>(input.computerUse)] : [])
   ];
 }

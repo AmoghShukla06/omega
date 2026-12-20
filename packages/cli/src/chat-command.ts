@@ -945,6 +945,7 @@ async function runChatCommand(
         // REVIEW-33 — this runtime only serves classic/line-mode chat (the TUI returned above),
         // where `/mcp key` / `/mcp reconnect` don't exist: failure hints get the shell/restart fixes.
         mcpHintSurface: "line",
+        computerUse: args.includes("--computer-use") || (io.env ?? process.env).OMEGA_COMPUTER_USE === "1",
         getExtraReadDirs: () => operatorState.extraReadDirs,
         beforeStatusWrite: () => startupActivity.stop(),
         extraTools: autonomyTools.tools, delegateSociety: memberToolBridge.delegateSociety,
@@ -1613,6 +1614,7 @@ async function runChatCommand(
         available: tools.some((tool) => tool.name === "browser_open"),
         autonomy: operatorState.browserAutonomy
       },
+      ...(toolRuntime.computerUse !== undefined ? { computerUse: toolRuntime.computerUse.status() } : {}),
       deployCliAvailable: true
     };
     return {
@@ -1920,6 +1922,7 @@ async function runChatCommand(
     verifyTree: verifyTreeController,
     trajectDb: trajectDbBridge,
     livingMemory: livingMemoryCoordinator,
+    ...(toolRuntime.computerUse !== undefined ? { computerUse: toolRuntime.computerUse } : {}),
     mentionSandbox,
     memory,
     operatorState,

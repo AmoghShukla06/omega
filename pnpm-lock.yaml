@@ -208,6 +208,9 @@ importers:
       '@omega/code-worker-adapter':
         specifier: workspace:*
         version: link:../code-worker-adapter
+      '@omega/computer-use-provider':
+        specifier: workspace:*
+        version: link:../computer-use-provider
       '@omega/core':
         specifier: workspace:*
         version: link:../core
@@ -248,9 +251,6 @@ importers:
         specifier: 9.0.2
         version: 9.0.2
     devDependencies:
-      '@omega/computer-use-provider':
-        specifier: workspace:*
-        version: link:../computer-use-provider
       '@types/react':
         specifier: ^19.2.17
         version: 19.2.17
