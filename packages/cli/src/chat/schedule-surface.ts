@@ -10,7 +10,6 @@
 
 import { randomBytes } from "node:crypto";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
-import { CHAT_AGENT_ID } from "./agent-runtime.js";
 import { parseScheduleCommand, type ScheduledTask, type ScheduledTaskOwner } from "./scheduler.js";
 import { workspaceScheduledTaskStore } from "./scheduler-store.js";
 import type { ChatCommandIo } from "./types.js";
@@ -56,13 +55,15 @@ function describeTask(task: ScheduledTask): string {
  * `/schedule <args>` against the workspace's store (the on-disk file in a trusted folder; this session's own
  * schedules in any other folder, see `workspaceScheduledTaskStore`). Returns the text to print.
  */
+const DEFAULT_SCHEDULE_OWNER: ScheduledTaskOwner = { kind: "agent", id: "omega-chat" };
+
 export function runLineModeSchedule(
   workspaceRoot: string,
   line: string,
   json: boolean,
   now: number,
   env?: NodeJS.ProcessEnv,
-  owner: ScheduledTaskOwner = { kind: "agent", id: CHAT_AGENT_ID },
+  owner: ScheduledTaskOwner = DEFAULT_SCHEDULE_OWNER,
   permissionState = "default"
 ): string {
   const store = workspaceScheduledTaskStore(workspaceRoot, env);
