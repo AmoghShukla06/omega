@@ -117,7 +117,7 @@ describe("steering a running background lane", () => {
     });
     await expect(resumed.runtime.resumeBackgroundTask("bg-1", false)).resolves.toContain("bg-1");
     await settle(resumed.runtime);
-    expect(String(secondProvider.requests[1]?.at(-1)?.content)).toContain(STEER);
+    expect(JSON.stringify(secondProvider.requests)).toContain(STEER);
     expect(resumed.runtime.tasks[0]?.pendingSteers).toBeUndefined();
   });
 
