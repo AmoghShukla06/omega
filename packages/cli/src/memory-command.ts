@@ -1162,6 +1162,10 @@ async function memoryOperations(args: string[], io: MemoryCommandIo): Promise<vo
 
 /** Rebuild the store's retrieval index through the same concrete-store API used by the SDK. */
 async function memoryReindex(args: string[], io: MemoryCommandIo): Promise<number> {
+  if (hasFlag(args, "--help", "-h")) {
+    io.stdout.write("omega memory reindex [--store <path>] [--dry-run] [--json]\n");
+    return 0;
+  }
   const store = memoryStoreFromArgs(args);
   const totalRecords = (await store.list()).length;
   const dryRun = hasFlag(args, "--dry-run");
