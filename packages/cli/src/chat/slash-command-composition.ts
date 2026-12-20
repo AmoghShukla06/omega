@@ -49,6 +49,7 @@ import { runFeaturesCommand } from "../features/feature-slash.js";
 import { registerChatWorkflowRuntimeProvider } from "./workflow-runtime-provider.js";
 import type { ChatToolSurface } from "./tool-surface.js";
 import type { ChatSurfaceCommand } from "./command-palette.js";
+import { resolveChatLocale } from "./locale.js";
 import { createWorkflowRouteSlashCommand } from "./workflow-route-surface.js";
 import type { ChatWorkflowRouteOverride } from "./workflow-route-override.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
@@ -892,6 +893,7 @@ export function createChatSlashComposition(
     projectId: input.projectId,
     getModel: input.getModel,
     getProviderId: input.getActiveProviderId,
+    getLocale: () => resolveChatLocale(input.operatorState.locale, io.env ?? process.env),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const agentControlSlashCommand = createAgentControlSlashCommand<ChatSlashContext>({

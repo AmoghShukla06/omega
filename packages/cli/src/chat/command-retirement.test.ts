@@ -29,6 +29,15 @@ describe("retired commands answer in one line with the real way", () => {
     }
   });
 
+  it("uses the shared locale catalog for human guidance while keeping the command token stable", () => {
+    expect(formatRetiredChatCommandLine("/yolo", "/yolo", "es")).toBe(
+      "  /yolo → /mode full-access permite que Omega actúe sin preguntar; o inicia omega chat --yolo\n"
+    );
+    expect(formatRetiredChatCommandLine("/yolo", "/yolo", "fr")).toBe(
+      "  /yolo → /mode full-access lets Omega act without asking; or start it with omega chat --yolo\n"
+    );
+  });
+
   it("every command a pointer names is one the menus offer, and every launch flag is in omega chat --help", async () => {
     const entries = await allSlashCommandEntries();
     const canonical = entries.filter((entry) => entry.isAlias !== true);

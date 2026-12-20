@@ -11,6 +11,7 @@ import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
 export { ensurePrivateOmegaDir };
 import { getProfile, profileHome, resolveActiveProfileName, type ProfileBudget } from "./profiles.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
+import { normalizeChatLocale, type ChatLocale } from "./locale.js";
 
 export interface ChatMcpServerConfig {
   readonly name: string;
@@ -81,6 +82,8 @@ export interface ChatTerminalPreferencesConfig {
   readonly statusline?: boolean;
   readonly keymap?: "default" | "vim";
   readonly vimMode?: boolean;
+  /** `auto` follows the operating-system locale at startup. */
+  readonly locale?: ChatLocale;
 }
 
 /** Which sites the interactive chat's browser may reach; see `browser-origin-policy.ts`. */
@@ -1177,6 +1180,7 @@ function pickChatTerminalPreferencesConfig(raw: unknown): ChatTerminalPreference
     statusline?: boolean;
     keymap?: "default" | "vim";
     vimMode?: boolean;
+    locale?: ChatLocale;
   } = {};
   if (typeof input.title === "string" && input.title.trim().length > 0) {
     out.title = input.title.trim().slice(0, 120);
@@ -1192,6 +1196,10 @@ function pickChatTerminalPreferencesConfig(raw: unknown): ChatTerminalPreference
   }
   if (typeof input.vimMode === "boolean") {
     out.vimMode = input.vimMode;
+  }
+  if (typeof input.locale === "string") {
+    const locale = normalizeChatLocale(input.locale);
+    if (locale !== undefined) out.locale = locale;
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }
