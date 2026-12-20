@@ -428,6 +428,12 @@ import { slashSilentReceiptFor, type ChatSlashResultChannel } from "./slash-resu
 import { createSlashQuestionChannel, isSlashQuestionCancelled } from "../slash-question-channel.js";
 import { createControlPromptSerializer, createWithControlPrompt, type WithControlPrompt } from "../terminal-io.js";
 import { createNotifyRouter, fileNotifySettingsStore, notifySettingsFilePath } from "../notify-sinks.js";
+import {
+  createRemoteLaneEventRelayFromEnv,
+  formatRemoteLaneEvent,
+  remoteLaneEventForSettlement,
+  remoteLaneEventToNotifyEvent,
+} from "../remote-lane-events.js";
 import { createLifecycleHookConfigWarner, runWorkspaceLifecycleHooks } from "../lifecycle-hooks.js";
 import {
   applyTuiProviderRebind,
@@ -3381,7 +3387,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // by the durable per-event toggles (`/notifications on|off <event>`), fanned out to the terminal,
   // the operator's notifyCommand argv hook (JSON payload), and the optional Telegram sink.
   // Settings are re-read per event, so a toggle flipped mid-session applies immediately.
+  // Remote lane events use the same policy after a mailbox claim, so a parent chat cannot miss a
+  // worker that completed or stopped on a provider quota on another machine.
   const notifySettingsStore = fileNotifySettingsStore(notifySettingsFilePath(options.io.env ?? process.env));
+  const remoteLaneEventRelay = createRemoteLaneEventRelayFromEnv(options.io.env ?? process.env);
   const notifyRouter = createNotifyRouter({
     loadSettings: () => notifySettingsStore.load(),
     env: options.io.env ?? process.env,
@@ -3395,6 +3404,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         message: payload.message
       }).catch(() => undefined);
     }
+  });
+  const remoteLaneEventRelayHandle = remoteLaneEventRelay?.start((event) => {
+    notifyRouter(remoteLaneEventToNotifyEvent(event));
+    handlers?.onMessage({
+      id: `remote-lane-${event.eventId}`,
+      role: "system",
+      text: formatRemoteLaneEvent(event),
+    });
   });
   let backgroundRuntime: ChatBackgroundRuntime | undefined;
   const notifiedStalledLanes = new Set<string>();
@@ -7736,6 +7753,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // W2-15 — route the settled lane through the notification policy; done work parked in a
             // worktree ALSO raises merge-pending (its result hasn't landed — /merge-task reviews it).
             notifyRouter({ kind: "lane-settled", laneId: event.task.id, status: event.status, task: event.task.task });
+            const remoteLaneEvent = event.status === "cancelled" ? undefined : remoteLaneEventForSettlement({
+              laneId: event.task.id,
+              task: event.task.task,
+              status: event.status,
+              ...(event.task.error !== undefined ? { error: event.task.error } : {}),
+            }, options.io.env ?? process.env);
+            if (remoteLaneEvent !== undefined) void remoteLaneEventRelay?.publish(remoteLaneEvent);
             if (event.status === "done" && event.task.worktree !== undefined) {
               notifyRouter({ kind: "merge-pending", taskId: event.task.id });
             }
@@ -14508,6 +14532,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       void closeBrowser();
       void startGovernedChildShutdown();
       sleepInhibitor.release(); // W4-09 — teardown must never leave a caffeinate/systemd-inhibit child alive
+      remoteLaneEventRelayHandle?.stop();
       if (schedulerTimer !== undefined) { clearInterval(schedulerTimer); schedulerTimer = undefined; }
       if (elicitationPollTimer !== undefined) { clearInterval(elicitationPollTimer); elicitationPollTimer = undefined; }
       handlers?.onExit();
