@@ -1,0 +1,193 @@
+import type { DurableRunRecord, DurableRunStore } from "@omega/core";
+import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
+
+export const CHAT_SESSION_RETENTION_PROTOCOL = "omega-chat-session-retention/v1" as const;
+export const CHAT_SESSION_TITLE_METADATA_KEY = "sessionTitle" as const;
+export const CHAT_SESSION_PINNED_METADATA_KEY = "sessionPinned" as const;
+
+/** The default guardrails apply to a project's resumable sessions, not to the active transcript. */
+export const DEFAULT_CHAT_SESSION_RETENTION_POLICY = {
+  maxAgeDays: 90,
+  maxCount: 100,
+  maxBytes: 50 * 1024 * 1024,
+  warningBytes: 40 * 1024 * 1024
+} as const;
+
+export interface ChatSessionRetentionPolicy {
+  readonly maxAgeDays?: number;
+  readonly maxCount?: number;
+  readonly maxBytes?: number;
+  readonly warningBytes?: number;
+}
+
+export interface ChatSessionRetentionStore {
+  /** Remove durable records and their derived index rows atomically. */
+  removeSessionRecords(ids: readonly string[]): Promise<number>;
+}
+
+export interface ChatSessionRetentionPlan {
+  readonly protocol: typeof CHAT_SESSION_RETENTION_PROTOCOL;
+  readonly projectId: string;
+  readonly totalSessions: number;
+  readonly protectedSessions: number;
+  readonly totalBytes: number;
+  readonly candidateIds: readonly string[];
+  readonly candidateBytes: number;
+  readonly policy: Required<ChatSessionRetentionPolicy>;
+  readonly warning: boolean;
+}
+
+export interface ChatSessionRetentionResult extends ChatSessionRetentionPlan {
+  readonly dryRun: boolean;
+  readonly applied: boolean;
+  readonly removed: number;
+  readonly unsupported: boolean;
+}
+
+export function chatSessionRetentionPolicy(env: NodeJS.ProcessEnv = process.env): Required<ChatSessionRetentionPolicy> {
+  const defaults = DEFAULT_CHAT_SESSION_RETENTION_POLICY;
+  return {
+    maxAgeDays: positiveSetting(env.OMEGA_CHAT_SESSION_MAX_AGE_DAYS, defaults.maxAgeDays),
+    maxCount: positiveSetting(env.OMEGA_CHAT_SESSION_MAX_COUNT, defaults.maxCount),
+    maxBytes: positiveSetting(env.OMEGA_CHAT_SESSION_MAX_BYTES, defaults.maxBytes),
+    warningBytes: positiveSetting(env.OMEGA_CHAT_SESSION_WARNING_BYTES, defaults.warningBytes)
+  };
+}
+
+/** Build a deterministic preview. The oldest unprotected records are the only deletion targets. */
+export function planChatSessionRetention(
+  records: readonly DurableRunRecord[],
+  projectId: string,
+  currentSessionId: string | undefined,
+  userId: string | undefined,
+  policy: Required<ChatSessionRetentionPolicy> = DEFAULT_CHAT_SESSION_RETENTION_POLICY,
+  now = new Date()
+): ChatSessionRetentionPlan {
+  const scoped = records.filter((record) => isProjectSession(record, projectId, userId));
+  const newestFirst = [...scoped].sort((left, right) => activity(right).localeCompare(activity(left)));
+  const protectedIds = new Set(
+    scoped.filter((record) => isProtectedSession(record, currentSessionId)).map((record) => record.id)
+  );
+  const sizes = new Map(scoped.map((record) => [record.id, recordSizeBytes(record)]));
+  const selected = new Set<string>();
+  const select = (record: DurableRunRecord): void => {
+    if (!protectedIds.has(record.id)) selected.add(record.id);
+  };
+
+  if (policy.maxCount !== undefined && newestFirst.length > policy.maxCount) {
+    let excess = newestFirst.length - policy.maxCount;
+    for (const record of [...newestFirst].reverse()) {
+      if (excess === 0) break;
+      if (!protectedIds.has(record.id)) {
+        select(record);
+        excess -= 1;
+      }
+    }
+  }
+
+  if (policy.maxAgeDays !== undefined) {
+    const cutoff = now.getTime() - policy.maxAgeDays * 24 * 60 * 60 * 1000;
+    for (const record of scoped) {
+      const timestamp = Date.parse(activity(record));
+      if (Number.isFinite(timestamp) && timestamp < cutoff) select(record);
+    }
+  }
+
+  const totalBytes = [...sizes.values()].reduce((sum, value) => sum + value, 0);
+  if (policy.maxBytes !== undefined && totalBytes > policy.maxBytes) {
+    let remainingBytes = totalBytes;
+    for (const record of [...scoped].sort((left, right) => activity(left).localeCompare(activity(right)))) {
+      if (remainingBytes <= policy.maxBytes) break;
+      if (protectedIds.has(record.id)) continue;
+      if (!selected.has(record.id)) {
+        selected.add(record.id);
+        remainingBytes -= sizes.get(record.id) ?? 0;
+      }
+    }
+  }
+
+  const candidateIds = [...selected];
+  const candidateBytes = candidateIds.reduce((sum, id) => sum + (sizes.get(id) ?? 0), 0);
+  return {
+    protocol: CHAT_SESSION_RETENTION_PROTOCOL,
+    projectId,
+    totalSessions: scoped.length,
+    protectedSessions: protectedIds.size,
+    totalBytes,
+    candidateIds,
+    candidateBytes,
+    policy,
+    warning: totalBytes > policy.warningBytes
+  };
+}
+
+export async function pruneChatSessions(
+  store: DurableRunStore,
+  projectId: string,
+  currentSessionId: string | undefined,
+  userId: string | undefined,
+  options: {
+    readonly dryRun?: boolean;
+    readonly env?: NodeJS.ProcessEnv;
+    readonly policy?: Required<ChatSessionRetentionPolicy>;
+    readonly now?: Date;
+    readonly records?: readonly DurableRunRecord[];
+  } = {}
+): Promise<ChatSessionRetentionResult> {
+  const records = options.records ?? await store.list();
+  const policy = options.policy ?? chatSessionRetentionPolicy(options.env ?? process.env);
+  const plan = planChatSessionRetention(records, projectId, currentSessionId, userId, policy, options.now);
+  const maintenance = store as Partial<ChatSessionRetentionStore>;
+  const unsupported = typeof maintenance.removeSessionRecords !== "function";
+  if (options.dryRun === true || plan.candidateIds.length === 0 || unsupported) {
+    return { ...plan, dryRun: options.dryRun === true, applied: false, removed: 0, unsupported };
+  }
+  const removed = await maintenance.removeSessionRecords!(plan.candidateIds);
+  return { ...plan, dryRun: false, applied: true, removed, unsupported: false };
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+}
+
+export function sessionRetentionWarning(plan: ChatSessionRetentionPlan): string | undefined {
+  if (!plan.warning) return undefined;
+  return `  ⚠ saved sessions use about ${formatBytes(plan.totalBytes)}; retention is above the ${formatBytes(plan.policy.warningBytes)} warning threshold. Run /sessions prune --dry-run to preview cleanup.\n`;
+}
+
+function isProjectSession(record: DurableRunRecord, projectId: string, userId: string | undefined): boolean {
+  const metadata = record.metadata;
+  return typeof metadata?.projectId === "string" && metadata.projectId === projectId &&
+    typeof metadata.chatSessionId === "string" && sessionUserMatches(
+      typeof metadata[CHAT_SESSION_USER_METADATA_KEY] === "string" ? metadata[CHAT_SESSION_USER_METADATA_KEY] : undefined,
+      userId
+    );
+}
+
+function isProtectedSession(record: DurableRunRecord, currentSessionId: string | undefined): boolean {
+  const metadata = record.metadata ?? {};
+  const title = metadata[CHAT_SESSION_TITLE_METADATA_KEY];
+  return metadata.chatSessionId === currentSessionId ||
+    (typeof title === "string" && title.trim().length > 0) ||
+    metadata[CHAT_SESSION_PINNED_METADATA_KEY] === true;
+}
+
+function activity(record: DurableRunRecord): string {
+  return validTimestamp(record.updatedAt) ?? validTimestamp(record.createdAt) ?? "1970-01-01T00:00:00.000Z";
+}
+
+function validTimestamp(value: string | undefined): string | undefined {
+  return value !== undefined && Number.isFinite(Date.parse(value)) ? value : undefined;
+}
+
+function recordSizeBytes(record: DurableRunRecord): number {
+  return Buffer.byteLength(JSON.stringify(record), "utf8");
+}
+
+function positiveSetting(raw: string | undefined, fallback: number): number {
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value > 0 ? value : fallback;
+}

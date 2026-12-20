@@ -635,6 +635,7 @@ export function createChatSlashComposition(
       ...(input.userId !== undefined ? { userId: input.userId } : {}),
       env: io.env ?? process.env
     }),
+    sessionStore: input.sessionStore,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     ...(io.env !== undefined ? { env: io.env } : {})
   });

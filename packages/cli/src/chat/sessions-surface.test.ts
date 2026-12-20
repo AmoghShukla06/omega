@@ -245,6 +245,53 @@ describe("sessions surface", () => {
     expect((full.text().match(/sess-\d{2}/g) ?? []).length).toBe(25);
   });
 
+  it("previews and applies /sessions prune without touching the current session", async () => {
+    const store = new InMemoryDurableRunStore();
+    await seedSession(store, "current-session", "project-a", 1);
+    await seedSession(store, "older-session", "project-a", 1);
+    const removed: string[] = [];
+    const maintenanceStore = store as InMemoryDurableRunStore & {
+      removeSessionRecords(ids: readonly string[]): Promise<number>;
+    };
+    maintenanceStore.removeSessionRecords = async (ids) => {
+      removed.push(...ids);
+      return ids.length;
+    };
+    const env = { OMEGA_CHAT_SESSION_MAX_BYTES: "1" };
+    const previewOut = capture();
+    const preview = createSessionsSlashCommand({
+      io: { stdout: previewOut.stdout },
+      json: false,
+      projectId: "project-a",
+      sessionId: "current-session",
+      listSessions: () => store.list(),
+      sessionStore: maintenanceStore,
+      env
+    });
+
+    await preview.run("/sessions prune --dry-run", undefined as never);
+
+    expect(previewOut.text()).toContain("Session retention preview: 1 candidate");
+    expect(previewOut.text()).toContain("Nothing changed");
+    expect(removed).toEqual([]);
+
+    const appliedOut = capture();
+    const applied = createSessionsSlashCommand({
+      io: { stdout: appliedOut.stdout },
+      json: false,
+      projectId: "project-a",
+      sessionId: "current-session",
+      listSessions: () => store.list(),
+      sessionStore: maintenanceStore,
+      env
+    });
+    await applied.run("/sessions prune", undefined as never);
+
+    expect(appliedOut.text()).toContain("Removed 1 session record");
+    expect(removed).toEqual([expect.any(String)]);
+    expect(removed).not.toContain("current-session");
+  });
+
   it("shows a /title set in a previous process (QA #9 acceptance: set -> new process -> /sessions)", async () => {
     const store = new InMemoryDurableRunStore();
     // "Process 1": resolve the session record and set a title through the real /title command,

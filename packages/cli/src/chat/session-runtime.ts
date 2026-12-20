@@ -149,7 +149,7 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
   const backingSessionStore: DurableRunStore = options.incognito === true
     ? new InMemoryDurableRunStore()
     : options.io.sessionStore ?? openChatSessionStore(options.args, options.workspaceRoot);
-  const sessionRecord = await resolveSessionRecord(backingSessionStore, options.agent, sessionId, projectId, userId);
+  const sessionRecord = await resolveSessionRecord(backingSessionStore, options.agent, sessionId, projectId, userId, options.io.env ?? process.env);
   const sessionStore = withIncognitoSessionWrites(
     backingSessionStore,
     options.isIncognito ?? (() => options.incognito === true)

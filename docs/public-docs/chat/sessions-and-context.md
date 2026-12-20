@@ -113,15 +113,17 @@ Sessions belong to the workspace: two directories keep two separate histories, a
 
 A session record keeps your messages and replies, including personal data as typed. On save, the session store masks known credential patterns and selected credential values of at least eight characters from its environment and connect store. Unknown credentials can remain as typed.
 
-The memory write gate does not screen session records, so a masked-memory notice does not mean a session record was redacted. Records have no size or age limit. `/delete confirm` permanently removes the current session record and its prompts from input history. In the picker, press `d` twice on a saved session to remove it, or run `omega sessions rm <session-id> --confirm`.
+The memory write gate does not screen session records, so a masked-memory notice does not mean a session record was redacted. Saved sessions use automatic retention: by default, records older than 90 days, beyond 100 sessions, or beyond 50 MiB are pruned at chat launch. The current, titled (`/title`) and pinned records are protected. Use `/sessions prune --dry-run` to preview candidates and `/sessions prune` to remove them. Override the defaults with `OMEGA_CHAT_SESSION_MAX_AGE_DAYS`, `OMEGA_CHAT_SESSION_MAX_COUNT`, `OMEGA_CHAT_SESSION_MAX_BYTES`, or `OMEGA_CHAT_SESSION_WARNING_BYTES`.
 
-If the workspace was upgraded from an earlier Omega, deletion removes the matching row from the older `.omega/chat-sessions.json` copy too.
+`/delete confirm` permanently removes the current session record and its prompts from input history. In the picker, press `d` twice on a saved session to remove it, or run `omega sessions rm <session-id> --confirm`. A deleted or pruned session record is removed from the v2 store and its derived index; an older `.omega/chat-sessions.json` copy is removed too when present.
 
-If you started chat with `--session-store <path>`, the records are beside that file, in the same name with `.v2/records/` in place of `.json` (for `s.json`, `s.v2/records/`), and `<path>` itself holds only the older copy. There is no setting to turn session saving off, and no memory screening on save, in this release.
+If the workspace was upgraded from an earlier Omega, an older copy of any record not yet selected for pruning stays in `.omega/chat-sessions.json`.
+
+If you started chat with `--session-store <path>`, the records are beside that file, in the same name with `.v2/records/` in place of `.json` (for `s.json`, `s.v2/records/`), and `<path>` itself holds only the older copy. There is no setting to turn session saving off, and no memory screening on save, in this release. `/sessions` reports a warning when the project's saved-session data is above the configured warning threshold.
 
 <details><summary>Source</summary>
 
-The store layout, atomic 0600 writes, quarantine and lock: `packages/cli/src/chat/session-store-v2.ts:1-15`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:722-723`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and connect store, at `packages/cli/src/chat/session-store-v2.ts:376-386` and `packages/cli/src/connect/known-secret-values.ts:14-32`. Session deletion removes the record and index row through `packages/cli/src/chat/session-store-v2.ts` and `/delete` wires it at `packages/cli/src/chat/slash-command-composition.ts`.
+The store layout, atomic 0600 writes, quarantine, lock, deletion and retention deletion: `packages/cli/src/chat/session-store-v2.ts`. The policy and protected-record rules are in `packages/cli/src/chat/session-retention.ts`; `/sessions prune` is in `packages/cli/src/chat/sessions-surface.ts`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:722-723`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and connect store, at `packages/cli/src/chat/session-store-v2.ts` and `packages/cli/src/connect/known-secret-values.ts:14-32`. `/delete` wires session deletion at `packages/cli/src/chat/slash-command-composition.ts`.
 
 </details>
 
