@@ -2743,7 +2743,7 @@ async function runChatCommand(
       signalTurnController = undefined;
       turnSignalOwned = false;
     }
-    let { output, attempt, events, toolCalls, streamed, completedContent } = turnRuntime; let runError = reducedRunStop.stopped ?? turnRuntime.runError; // a stop a nested run caught still ends the turn
+    let { output, attempt, events, toolCalls, toolResults, streamed, completedContent } = turnRuntime; let runError = reducedRunStop.stopped ?? turnRuntime.runError; // a stop a nested run caught still ends the turn
     const phase1ElapsedMs = Math.max(0, Date.now() - phase1StartedAtMs);
     let clthFusionTelemetry: ClthFusionTelemetry | undefined;
     if (
@@ -2952,6 +2952,11 @@ async function runChatCommand(
         sessionRecordId: sessionRecord.id,
         userContent: prompt,
         reuseExistingUser: slashTurnReplacesLatestTurn,
+        assistantContent: streamed.length > 0 ? streamed : completedContent,
+        error: runError,
+        cause: reducedStop?.message ?? message,
+        toolCalls,
+        toolResults,
         ...(userId !== undefined ? { userId } : {})
       });
       if (!echoBackendOnly) {
