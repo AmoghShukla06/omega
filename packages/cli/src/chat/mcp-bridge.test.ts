@@ -108,6 +108,64 @@ describe("chat MCP bridge", () => {
     ]);
   });
 
+  it("offers live MCP resource and prompt context tools to the model", async () => {
+    let resourceLists = 0;
+    let promptLists = 0;
+    const client: McpClient = {
+      async listTools() {
+        return [{ name: "echo", inputSchema: { type: "object" as const } }];
+      },
+      async callTool() {
+        return {};
+      },
+      async listResources() {
+        resourceLists += 1;
+        return [{ uri: `memo://today-${resourceLists}`, name: "today" }];
+      },
+      async listResourceTemplates() {
+        return [{ uriTemplate: "memo://{day}", name: "daily" }];
+      },
+      async readResource(uri) {
+        return { contents: [{ uri, text: "ship it" }] };
+      },
+      async listPrompts() {
+        promptLists += 1;
+        return [{ name: "review", description: "Review a change" }];
+      },
+      async getPrompt(name, args) {
+        return { description: name, messages: [{ role: "user", content: { args: args ?? {} } }] };
+      }
+    };
+    const result = await loadChatMcpTools([{ name: "demo", command: "demo-mcp" }], {
+      mcpClientFactory: () => client
+    });
+
+    const resources = result.tools.find((tool) => tool.name === "demo_mcp_resources");
+    const prompts = result.tools.find((tool) => tool.name === "demo_mcp_prompts");
+    expect(resources).toBeDefined();
+    expect(prompts).toBeDefined();
+    expect(await resources!.execute({ action: "list" }, undefined as never)).toEqual({
+      resources: [{ uri: "memo://today-1", name: "today" }],
+      resourceTemplates: [{ uriTemplate: "memo://{day}", name: "daily" }]
+    });
+    expect(await resources!.execute({ action: "list" }, undefined as never)).toEqual({
+      resources: [{ uri: "memo://today-2", name: "today" }],
+      resourceTemplates: [{ uriTemplate: "memo://{day}", name: "daily" }]
+    });
+    expect(await resources!.execute({ action: "read", uri: "memo://today-2" }, undefined as never)).toEqual({
+      contents: [{ uri: "memo://today-2", text: "ship it" }]
+    });
+    expect(await prompts!.execute({ action: "list" }, undefined as never)).toEqual({
+      prompts: [{ name: "review", description: "Review a change" }]
+    });
+    expect(await prompts!.execute({ action: "get", name: "review", arguments: { tone: "brief" } }, undefined as never)).toEqual({
+      description: "review",
+      messages: [{ role: "user", content: { args: { tone: "brief" } } }]
+    });
+    expect(resourceLists).toBe(2);
+    expect(promptLists).toBe(1);
+  });
+
   it("reports a failing server and keeps bridging later servers", async () => {
     const calls: string[] = [];
     const result = await loadChatMcpTools([

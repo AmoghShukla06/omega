@@ -15,7 +15,7 @@ Give an agent the tools of a Model Context Protocol (MCP) server, local or remot
 | A catalog of servers to connect by id | yes | [`MCP_SERVER_CATALOG`](#the-server-catalog): servers their vendor, the MCP project or Future AGI publishes; not a community package ([who publishes](../../reference/connector-catalog.md#who-publishes-the-servers)) |
 | Several servers in one agent | yes | One `ToolRegistry`, a namespace per server |
 | Approval before an untrusted call | yes | Imported tools are `high` risk unless you trust the server |
-| Resources and prompts | yes | Read by your code; the agent is not offered them |
+| Resources and prompts | yes | `omega chat` offers live per-server list/read and list/render tools |
 | OAuth sign-in | partial | `omega mcp login`, for servers that `omega chat` loads |
 | Serve your Omega tools as an MCP server | yes | [Serve tools over MCP](mcp-server.md): stdio or Streamable HTTP, and `omega mcp serve` |
 
@@ -26,7 +26,7 @@ Give an agent the tools of a Model Context Protocol (MCP) server, local or remot
 
 <details><summary>Source</summary>
 
-`McpStdioClient` runs the server as a child process and speaks JSON-RPC over its standard streams (`packages/core/src/mcp.ts:1346-1354`, `packages/core/src/mcp.ts:1650-1690`), with an environment built from a fixed list plus `env` (`packages/core/src/mcp.ts:1031-1056`). `McpHttpClient` posts each request and reads a JSON body or an event stream, keeping the session id (`packages/core/src/mcp.ts:2280-2291`, `packages/core/src/mcp.ts:3073-3129`). `importMcpTools` reads only the tool list (`packages/core/src/mcp.ts:3474-3479`).
+`McpStdioClient` runs the server as a child process and speaks JSON-RPC over its standard streams (`packages/core/src/mcp.ts:1346-1354`, `packages/core/src/mcp.ts:1650-1690`), with an environment built from a fixed list plus `env` (`packages/core/src/mcp.ts:1031-1056`). `McpHttpClient` posts each request and reads a JSON body or an event stream, keeping the session id (`packages/core/src/mcp.ts:2280-2291`, `packages/core/src/mcp.ts:3073-3129`). `importMcpTools` reads the tool list (`packages/core/src/mcp.ts:3474-3479`); `omega chat` also offers live resource and prompt context tools, and wires list-change/resource-update notifications through the same client.
 
 </details>
 
@@ -60,6 +60,15 @@ Omega ignores server read-only and destructive labels unless `trustedServer: tru
 
 `high` risk calls require `approveTool`; otherwise the runtime refuses them ([Which calls need approval](../../components/approvals-and-hitl.md#which-calls-need-approval)).
 <!-- /steps -->
+
+## Resources and prompts in `omega chat`
+
+Configured MCP servers expose two read-only, model-facing context tools in chat:
+
+- `<server>_mcp_resources` lists current resources and templates, or reads a resource by URI.
+- `<server>_mcp_prompts` lists current prompts, or renders a prompt with arguments.
+
+The tools call the server for each list operation rather than keeping a stale startup snapshot. Chat also wires `notifications/resources/list_changed`, `notifications/prompts/list_changed`, `notifications/tools/list_changed`, and subscribed `notifications/resources/updated` events through the MCP client. Slash commands such as `/resources` and `/prompts` remain available for human review.
 
 ## Questions the server asks during a call
 

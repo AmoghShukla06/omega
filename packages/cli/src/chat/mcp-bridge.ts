@@ -1,4 +1,5 @@
 import {
+  defineTool,
   describeMcpError,
   importMcpTools,
   isSensitiveSecretFieldName,
@@ -7,6 +8,7 @@ import {
   McpHttpClient,
   createMcpRemoteClient,
   McpStdioClient,
+  type JsonObject,
   type JsonValue,
   type McpClient,
   type ToolDefinition
@@ -281,6 +283,144 @@ function wrapMcpReauth(serverName: string, tool: ToolDefinition): ToolDefinition
   };
 }
 
+const MCP_CONTEXT_RESOURCE_TOOL_SUFFIX = "mcp_resources";
+const MCP_CONTEXT_PROMPT_TOOL_SUFFIX = "mcp_prompts";
+
+function uniqueMcpContextToolName(base: string, usedNames: ReadonlySet<string>): string {
+  if (!usedNames.has(base)) return base;
+  for (let suffix = 2; ; suffix += 1) {
+    const candidate = `${base}_${suffix}`;
+    if (!usedNames.has(candidate)) return candidate;
+  }
+}
+
+function mcpContextObjectArg(input: JsonObject, key: string): JsonObject | undefined {
+  const value = input[key];
+  if (value === undefined) return undefined;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new TypeError(`MCP ${key} must be an object when provided.`);
+  }
+  return value as JsonObject;
+}
+
+function mcpContextStringArg(input: JsonObject, key: string): string {
+  const value = input[key];
+  if (typeof value !== "string" || value.length === 0) throw new TypeError(`MCP ${key} must be a non-empty string.`);
+  return value;
+}
+
+/**
+ * Give chat's model a live, read-only MCP context surface. Lists are deliberately fetched on every call:
+ * servers may change resources or prompts after initialization, and the model should never need a slash
+ * command just to discover the current list. The returned content is still screened by the normal tool
+ * result path, like every other MCP response.
+ */
+function createMcpContextTools(
+  serverName: string,
+  client: McpClient,
+  usedNames: ReadonlySet<string>
+): ToolDefinition[] {
+  const prefix = mcpServerToolPrefix(serverName);
+  const tools: ToolDefinition[] = [];
+  const subscribedResourceUris = new Set<string>();
+  const annotations = (operationId: string) => ({
+    title: `MCP ${operationId}`,
+    readOnly: true,
+    destructive: false,
+    idempotent: true,
+    openWorld: true,
+    risk: "low" as const,
+    approval: { mode: "never" as const, reason: "MCP context reads do not mutate server state." },
+    provenance: { kind: "mcp" as const, source: serverName, operationId }
+  });
+
+  if (typeof client.listResources === "function" || typeof client.readResource === "function") {
+    const name = uniqueMcpContextToolName(`${prefix}${MCP_CONTEXT_RESOURCE_TOOL_SUFFIX}`, usedNames);
+    tools.push(defineTool({
+      name,
+      description: `List or read live resources exposed by the MCP server '${serverName}'. Use list first when you need a resource URI.`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          action: { type: "string", enum: ["list", "read"], description: "List resources or read one resource." },
+          uri: { type: "string", description: "Resource URI, required for read." }
+        },
+        required: ["action"],
+        additionalProperties: false
+      },
+      annotations: annotations("resources"),
+      async execute(input) {
+        const action = input.action;
+        if (action === "list") {
+          if (typeof client.listResources !== "function") throw new Error(`MCP server '${serverName}' does not expose resources/list.`);
+          const resources = await client.listResources();
+          const resourceTemplates = typeof client.listResourceTemplates === "function"
+            ? await client.listResourceTemplates()
+            : [];
+          return { resources, resourceTemplates } as unknown as JsonValue;
+        }
+        if (action === "read") {
+          if (typeof client.readResource !== "function") throw new Error(`MCP server '${serverName}' does not expose resources/read.`);
+          const uri = mcpContextStringArg(input, "uri");
+          const result = await client.readResource(uri);
+          // A read is the model's explicit interest in this URI. Subscribe when the server supports it so
+          // later resources/updated notifications can reach the chat bridge without a second slash command.
+          if (client.subscribeResource !== undefined && !subscribedResourceUris.has(uri)) {
+            try {
+              await client.subscribeResource(uri);
+              subscribedResourceUris.add(uri);
+            } catch {
+              // Subscription is optional in MCP; the read remains useful when the server declines it.
+            }
+          }
+          return result as unknown as JsonValue;
+        }
+        throw new TypeError("MCP resources action must be 'list' or 'read'.");
+      }
+    }));
+  }
+
+  if (typeof client.listPrompts === "function" || typeof client.getPrompt === "function") {
+    const name = uniqueMcpContextToolName(`${prefix}${MCP_CONTEXT_PROMPT_TOOL_SUFFIX}`, new Set([...usedNames, ...tools.map((tool) => tool.name)]));
+    tools.push(defineTool({
+      name,
+      description: `List or render live prompts exposed by the MCP server '${serverName}'. Use list first when you need a prompt name.`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          action: { type: "string", enum: ["list", "get"], description: "List prompts or render one prompt." },
+          name: { type: "string", description: "Prompt name, required for get." },
+          arguments: { type: "object", description: "Optional prompt arguments." }
+        },
+        required: ["action"],
+        additionalProperties: false
+      },
+      annotations: annotations("prompts"),
+      async execute(input) {
+        const action = input.action;
+        if (action === "list") {
+          if (typeof client.listPrompts !== "function") throw new Error(`MCP server '${serverName}' does not expose prompts/list.`);
+          return { prompts: await client.listPrompts() } as unknown as JsonValue;
+        }
+        if (action === "get") {
+          if (typeof client.getPrompt !== "function") throw new Error(`MCP server '${serverName}' does not expose prompts/get.`);
+          const args = mcpContextObjectArg(input, "arguments");
+          return await client.getPrompt(mcpContextStringArg(input, "name"), args) as unknown as JsonValue;
+        }
+        throw new TypeError("MCP prompts action must be 'list' or 'get'.");
+      }
+    }));
+  }
+
+  return tools;
+}
+
+/** Notification hooks wired through to the core MCP transport. */
+export interface ChatMcpClientCallbacks {
+  readonly onListChanged?: (kind: "tools" | "resources" | "prompts") => void;
+  readonly onResourceUpdated?: (uri: string) => void;
+}
+
 /** Bridge-time options beyond the io seam (REVIEW-33: which surface prints the failure hints). */
 export interface ChatMcpBridgeOptions {
   readonly hintSurface?: McpFailureHintSurface;
@@ -297,6 +437,9 @@ export interface ChatMcpBridgeOptions {
    * the child's pipes holding the event loop open.
    */
   readonly onClient?: (client: McpClient) => void;
+  /** Receives MCP list/resource notifications; context tools fetch fresh data on their next call. */
+  readonly onListChanged?: (serverName: string, kind: "tools" | "resources" | "prompts") => void;
+  readonly onResourceUpdated?: (serverName: string, uri: string) => void;
   /** Omega MCP v3.1 — global deferLoading toggle (defaults to auto above 12 MCP tools unless false). */
   readonly deferLoading?: boolean;
 }
@@ -414,7 +557,16 @@ export async function loadChatMcpTools(
     }
     try {
       options.supervisor?.observeAttempt(server.name);
-      const client: McpClient = io.mcpClientFactory?.(server) ?? createChatMcpClient(server, io.env ?? process.env);
+      const clientCallbacks: ChatMcpClientCallbacks = {
+        ...(options.onListChanged !== undefined
+          ? { onListChanged: (kind) => options.onListChanged!(server.name, kind) }
+          : {}),
+        ...(options.onResourceUpdated !== undefined
+          ? { onResourceUpdated: (uri) => options.onResourceUpdated!(server.name, uri) }
+          : {})
+      };
+      const client: McpClient = io.mcpClientFactory?.(server)
+        ?? createChatMcpClient(server, io.env ?? process.env, clientCallbacks);
       openedClients.push(client);
       options.onClient?.(client);
       const imported = await importMcpTools(client, {
@@ -450,6 +602,12 @@ export async function loadChatMcpTools(
         deselectedMcpToolsLive.delete(mcpToolLiveKey(tool.name));
       }
       tools.push(...selected.map((tool) => guardBridgedMcpTool(server.name, wrapMcpReauth(server.name, tool))));
+      const contextTools = createMcpContextTools(
+        server.name,
+        client,
+        new Set(tools.map((tool) => tool.name))
+      ).map((tool) => guardBridgedMcpTool(server.name, wrapMcpReauth(server.name, tool)));
+      tools.push(...contextTools);
       // Receipt truth: with a selection active the note carries the count delta AND the estimated
       // (~, chars/4) prompt tokens the deselected schemas would have cost every turn.
       const offTokens = deselected.reduce((acc, tool) => acc + estimateMcpToolSchemaTokens(tool), 0);
@@ -543,7 +701,11 @@ function registerMcpEnvironmentValues(env: Readonly<Record<string, string>>): vo
   }
 }
 
-export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.ProcessEnv): McpClient {
+export function createChatMcpClient(
+  server: ChatMcpServerConfig,
+  env: NodeJS.ProcessEnv,
+  callbacks: ChatMcpClientCallbacks = {}
+): McpClient {
   if (!isValidMcpQueryAuth(server)) throw new TypeError("MCP HTTP query authentication is invalid.");
   if (!isValidMcpRemoteTransport(server)) throw new TypeError(`MCP query authentication needs the Streamable HTTP transport, not "sse" or "auto".`);
   if (!isValidMcpNonSecretHeaders(server)) throw new TypeError("MCP HTTP non-secret header declarations are invalid.");
@@ -565,7 +727,7 @@ export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.Pro
       const queryUrl = Object.hasOwn(server, "url") ? server.url : undefined;
       if (!queryUrl) throw new TypeError("MCP HTTP query authentication needs a URL.");
       return new McpHttpClient({ url: queryUrl, headers, ...ordinaryHeaders, authQueryParam: server.authQueryParam,
-        ...(authToken ? { authToken, redact: [authToken, encoded!] } : {}) });
+        ...(authToken ? { authToken, redact: [authToken, encoded!] } : {}), ...callbacks });
     }
     let auth: { headers?: Record<string, string>; authToken?: string; authTokenProvider?: McpHttpAuthTokenProvider; redact?: string[] };
     if (server.authHeader !== undefined) {
@@ -581,7 +743,7 @@ export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.Pro
       auth = mcpHttpBearerAuth(server, env, authToken); // an OAuth bearer refreshes; any other stays static
     }
     const transport = Object.hasOwn(server, "transport") ? server.transport : undefined;
-    return createMcpRemoteClient({ url: server.url, ...auth, ...ordinaryHeaders, ...(transport === "sse" || transport === "auto" ? { transport } : {}) });
+    return createMcpRemoteClient({ url: server.url, ...auth, ...ordinaryHeaders, ...(transport === "sse" || transport === "auto" ? { transport } : {}), ...callbacks });
   }
   // Phase MCP slice 3a — make the "set the env var" auth path work for stdio servers. The spawn gives the server only
   // a minimal host env (PATH, HOME, TMPDIR, LANG, …) plus `server.env` (core mcp.ts `buildMcpStdioEnvironment`), so a
@@ -591,7 +753,8 @@ export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.Pro
   return new McpStdioClient({
     command: server.command ?? "",
     ...(server.args ? { args: server.args } : {}),
-    ...(resolvedEnv && Object.keys(resolvedEnv).length > 0 ? { env: resolvedEnv } : {})
+    ...(resolvedEnv && Object.keys(resolvedEnv).length > 0 ? { env: resolvedEnv } : {}),
+    ...callbacks
   });
 }
 
