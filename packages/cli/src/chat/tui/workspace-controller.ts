@@ -861,7 +861,7 @@ class WorkspaceBackedTuiController implements ChatTuiController {
       for (const tuiEvent of this.#adapter.apply(parsed)) {
         emitWorkspaceTuiEventToHandlers(tuiEvent, handlers);
       }
-      if (parsed.type === "transcript_rewrite" && parsed.seq > previousDurableSeq && this.#adapter.snapshot().lastDurableSeq === parsed.seq) {
+      if ((parsed.type === "transcript_rewrite" || parsed.type === "transcript_rewritten") && parsed.seq > previousDurableSeq && this.#adapter.snapshot().lastDurableSeq === parsed.seq) {
         void this.#reloadTranscript(conversationId, generation);
       }
     }

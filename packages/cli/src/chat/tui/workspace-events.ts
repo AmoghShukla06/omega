@@ -57,7 +57,7 @@ export type WorkspaceTuiEvent =
   | (WorkspaceTuiEventBase & { readonly type: "message_delta"; readonly messageId: string; readonly role: "agent"; readonly delta: string })
   | (WorkspaceTuiEventBase & { readonly type: "message_complete"; readonly message: WorkspaceTuiMessage })
   /** Durable notification that another client rewrote the saved transcript. */
-  | (WorkspaceTuiEventBase & { readonly type: "transcript_rewrite" })
+  | (WorkspaceTuiEventBase & { readonly type: "transcript_rewrite" | "transcript_rewritten" })
   | (WorkspaceTuiEventBase & { readonly type: "activity"; readonly step: WorkspaceTuiActivityStep })
   | (WorkspaceTuiEventBase & {
       readonly type: "activity_output";
@@ -133,6 +133,7 @@ class DefaultWorkspaceTuiEventAdapter implements WorkspaceTuiEventAdapter {
       case "message_complete":
         return [{ type: "message", message: workspaceMessageToTui(event.message) }];
       case "transcript_rewrite":
+      case "transcript_rewritten":
         return [];
       case "activity":
         return this.#activityEvent(event.step);
