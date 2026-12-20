@@ -20,7 +20,7 @@ import { SPINNER_STYLE_NAMES, TUI_THEME_NAMES } from "./theme.js";
 import { SKIN_NAMES } from "./skin.js";
 import { MOTION_LEVELS } from "./motion.js";
 import { sessionMutatingBackendSlash } from "./busy-input-policy.js";
-import { discoverExtensionCommands, type ExtensionCommandSpec } from "../chat-slash-registry.js";
+import { discoverExtensionCommands, type ExtensionCommandSpec } from "../../chat-slash-registry.js";
 import { workspaceOmegaStoresTrusted } from "../scheduler-store.js";
 
 export type TuiSlashAction =
