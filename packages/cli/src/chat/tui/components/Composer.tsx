@@ -67,6 +67,7 @@ import {
 import { createKillRing, kill, yankLatest, type KillRing } from "../kill-ring.js";
 import { isWordDeleteChord, isWordLeftChord, isWordRightChord, wordLeft, wordRight } from "../composer-word-motion.js";
 import { createComposerHistory, record, undo, redo, type ComposerHistory } from "../composer-history.js";
+import { bidiCursorLogicalOffset, bidiCursorVisualOffset, bidiLayout, moveBidiCursor } from "../bidi.js";
 
 // The `/model` id source the App hands back as `argumentChoices` (re-exported so the App reaches it through
 // the composer it configures).
@@ -190,6 +191,18 @@ function indexAtDisplayCol(line: string, col: number): number {
   return line.length;
 }
 
+function bidiDisplayColAtIndex(line: string, index: number): number {
+  const layout = bidiLayout(line);
+  const visualIndex = bidiCursorVisualOffset(layout, index);
+  return displayWidth(layout.text.slice(0, visualIndex));
+}
+
+function indexAtBidiDisplayCol(line: string, col: number): number {
+  const layout = bidiLayout(line);
+  const visualIndex = indexAtDisplayCol(layout.text, col);
+  return bidiCursorLogicalOffset(layout, visualIndex);
+}
+
 function wrapByDisplayWidth(line: string, width: number): string[] {
   if (!Number.isFinite(width)) return [line];
   if (line.length === 0) return [""];
@@ -254,7 +267,12 @@ export function composerVisualLines(value: string, cursor: number, width: number
         }
       }
     }
-    chunks.forEach((text, ci) => out.push(ci === cursorChunk ? { text, cursorCol: cursorColInChunk } : { text }));
+    chunks.forEach((logicalText, ci) => {
+      const layout = bidiLayout(logicalText);
+      const visualText = layout.text;
+      const visualCursor = ci === cursorChunk ? bidiCursorVisualOffset(layout, cursorColInChunk) : undefined;
+      out.push(visualCursor === undefined ? { text: visualText } : { text: visualText, cursorCol: visualCursor });
+    });
     offset += line.length + 1; // +1 for the consumed "\n"
   }
   return out;
@@ -555,7 +573,7 @@ function cursorOnPreviousLine(v: string, c: number): number {
   if (c === lineEnd(v, c)) return prevEnd;
   const thisLine = v.slice(start, lineEnd(v, c));
   const prevLine = v.slice(prevStart, prevEnd);
-  return prevStart + indexAtDisplayCol(prevLine, displayColAtIndex(thisLine, c - start));
+  return prevStart + indexAtBidiDisplayCol(prevLine, bidiDisplayColAtIndex(thisLine, c - start));
 }
 
 /** Same visual column on the next logical line, clamped to that line's display width. */
@@ -568,7 +586,7 @@ function cursorOnNextLine(v: string, c: number): number {
   if (c === end) return nextEnd;
   const thisLine = v.slice(start, end);
   const nextLine = v.slice(nextStart, nextEnd);
-  return nextStart + indexAtDisplayCol(nextLine, displayColAtIndex(thisLine, c - start));
+  return nextStart + indexAtBidiDisplayCol(nextLine, bidiDisplayColAtIndex(thisLine, c - start));
 }
 
 function hasNonAscii(input: string): boolean {
@@ -583,14 +601,6 @@ function graphemeBefore(v: string, c: number): number {
     prev = seg.index;
   }
   return prev;
-}
-/** End index of the grapheme containing (or starting at) `c` — the ← of the next cluster boundary. */
-function graphemeAfter(v: string, c: number): number {
-  for (const seg of GRAPHEMES.segment(v)) {
-    const end = seg.index + seg.segment.length;
-    if (end > c) return end;
-  }
-  return v.length;
 }
 
 /**
@@ -891,11 +901,11 @@ function applyComposerKeyStep(
   // W1-13: a paste token is one step too — the cursor never lands inside it).
   if (key.leftArrow) {
     const tokenSpan = placeholderSpanBefore(value, cursor);
-    return { value, historyIndex, cursor: tokenSpan !== undefined ? tokenSpan.start : cursor === 0 ? 0 : graphemeBefore(value, cursor) };
+    return { value, historyIndex, cursor: tokenSpan !== undefined ? tokenSpan.start : moveBidiCursor(value, cursor, -1) };
   }
   if (key.rightArrow) {
     const tokenSpan = placeholderSpanAfter(value, cursor);
-    return { value, historyIndex, cursor: tokenSpan !== undefined ? tokenSpan.end : cursor >= value.length ? value.length : graphemeAfter(value, cursor) };
+    return { value, historyIndex, cursor: tokenSpan !== undefined ? tokenSpan.end : moveBidiCursor(value, cursor, 1) };
   }
 
   // Multiline first, history second — including a RECALLED multiline history entry. ↑ used to
