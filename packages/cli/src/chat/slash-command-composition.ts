@@ -128,6 +128,7 @@ import { resolveNewChatResetTarget, type NewChatResetTarget } from "./new-chat-r
 import type { ChatSessionRealtimeAttachment } from "./session-controls.js";
 import type { ChatBackgroundRuntime } from "./background-runtime.js";
 import type { ChatBackgroundTask } from "./background-tasks.js";
+import { openBackgroundWorktreeAction } from "./background-worktree-actions.js";
 import {
   appendTaskTreeReceiptsFromToolResults,
   type ChatTaskTreeReceiptRecord,
@@ -1232,6 +1233,7 @@ export function createChatSlashComposition(
       }
       return routed;
     },
+    openWorktree: (task, action) => openBackgroundWorktreeAction(task.worktree, action, io.env ?? process.env),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const taskTreeSlashCommand = createTaskTreeSlashCommand<ChatSlashContext>({

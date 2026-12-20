@@ -387,7 +387,7 @@ describe("background lane slash surface", () => {
 
   it("rejects missing task ids with typed errors before downstream side effects", async () => {
     for (const { line, token, valid } of [
-      { line: "/task --json", token: "/task", valid: ["/task <id>", "/task <id> --json"] },
+      { line: "/task --json", token: "/task", valid: ["/task <id>", "/task <id> --json", "/task <id> shell", "/task <id> open"] },
       { line: "/resume-task --json", token: "/resume-task", valid: ["/resume-task <id>", "/resume-task <id> --json"] },
       { line: "/cancel-task --json", token: "/cancel-task", valid: ["/cancel-task <id>", "/cancel-task <id> --json"] },
       { line: "/merge-task --json", token: "/merge-task", valid: ["/merge-task <id>", "/merge-task <id> --json"] }
@@ -432,6 +432,66 @@ describe("background lane slash surface", () => {
       id: "bg-1",
       artifact: expect.objectContaining({ id: "art-bg-1" })
     }));
+  });
+
+  it("opens a lane worktree in a shell or editor without losing the exact path", async () => {
+    const out = capture();
+    const ctx: BackgroundLaneSlashContext = { pendingTurnInput: undefined };
+    const task = {
+      ...doneTask(),
+      worktree: {
+        path: "/tmp/lane with spaces",
+        branch: "omega/bg-1",
+        baseRef: "HEAD",
+        createdAt: "2026-06-19T00:00:00.000Z",
+      },
+    } satisfies ChatBackgroundTask;
+    const actions: Array<{ readonly id: string; readonly action: "shell" | "open"; readonly path: string }> = [];
+    const commands = createBackgroundLaneSlashCommands<BackgroundLaneSlashContext>({
+      io: { stdout: out.stdout },
+      json: false,
+      getBackgroundTasks: () => [task],
+      waitForRunningBackgroundTasks: async () => undefined,
+      startBackgroundTask: async () => undefined,
+      resumeBackgroundTask: async () => "",
+      cancelBackgroundTask: async () => "",
+      routeMergeTask: () => ({ taskId: task.id, artifactId: task.artifact!.id, prompt: "merge" }),
+      openWorktree: async (selected, action) => {
+        actions.push({ id: selected.id, action, path: selected.worktree!.path });
+        return { ok: true, action, path: selected.worktree!.path, launcher: action === "shell" ? "tmux new-window" : "code --wait" };
+      },
+    });
+
+    await commands.find((command) => command.name === "/task")!.run("/task bg-1 shell --json", ctx);
+    await commands.find((command) => command.name === "/task")!.run("/task bg-1 open", ctx);
+
+    expect(actions).toEqual([
+      { id: "bg-1", action: "shell", path: "/tmp/lane with spaces" },
+      { id: "bg-1", action: "open", path: "/tmp/lane with spaces" },
+    ]);
+    expect(jsonLines(out.text())[0]?.task).toEqual({
+      protocol: BACKGROUND_LANE_PROTOCOL,
+      ok: true,
+      id: "bg-1",
+      action: "shell",
+      path: "/tmp/lane with spaces",
+      launcher: "tmux new-window",
+    });
+    expect(out.text()).toContain("Opened open for bg-1 in /tmp/lane with spaces.");
+  });
+
+  it("refuses worktree actions after a lane has been released", async () => {
+    const h = createHarness();
+
+    await h.run("/task bg-1 shell --json");
+
+    expect(jsonLines(h.out.text())[0]?.task).toEqual({
+      protocol: BACKGROUND_LANE_PROTOCOL,
+      ok: false,
+      id: "bg-1",
+      action: "shell",
+      reason: "worktree_released",
+    });
   });
 
   it("routes mergeable artifacts through the governed main turn with a versioned JSON receipt", async () => {
