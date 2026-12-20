@@ -78,7 +78,7 @@ describe("ui-truth (W1-07) — every advertised option round-trips through the r
   });
 
   it("/effort picker == the native reasoning efforts and each value parses", () => {
-    expect(values("/effort")).toEqual([...CHAT_NATIVE_REASONING_EFFORTS]);
+    expect(values("/effort")).toEqual(["off", ...CHAT_NATIVE_REASONING_EFFORTS]);
     for (const name of values("/effort")) {
       expect(isEffortMode(name), `isEffortMode(${name})`).toBe(true);
     }

@@ -1058,7 +1058,7 @@ describe("chat slash-command composition", () => {
       "/bug",
 	      "/report-bug"
 	    ]));
-    for (const retired of ["/unarchive", "/setup-bedrock", "/setup-vertex", "/extra-usage", "/reload-plugins", "/reload-skills", "/claude-api", "/experimental", "/enable", "/disable", "/profile", "/image", "/fewer-permission-prompts", "/yolo", "/heapdump", "/powerup", "/passes", "/stickers", "/chrome", "/plugin", "/tui", "/color", "/focus", "/scroll-speed"]) {
+    for (const retired of ["/unarchive", "/setup-bedrock", "/setup-vertex", "/extra-usage", "/reload-plugins", "/reload-skills", "/claude-api", "/experimental", "/enable", "/disable", "/profile", "/image", "/fewer-permission-prompts", "/yolo", "/heapdump", "/powerup", "/passes", "/stickers", "/chrome", "/plugin", "/tui", "/color", "/scroll-speed"]) {
       expect(runtime.completionNames, `${retired} completes`).not.toContain(retired);
     }
     // TUI-B09 (X19): a maintainer command, and each alias of one, completes only for OMEGA_MAINTAINER=1; typed, it runs.

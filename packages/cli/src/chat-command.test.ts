@@ -8495,7 +8495,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
           theme: "plain",
           statusline: false,
           thinking: false,
-          effort: "low"
+          effort: "off"
         }),
         safety: expect.objectContaining({ modelTurn: false })
       })

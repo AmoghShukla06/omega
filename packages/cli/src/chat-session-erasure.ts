@@ -154,6 +154,8 @@ export async function eraseChatSessions(
       const kept = rows.filter((row) => !(typeof row["id"] === "string" && ids.has(row["id"])));
       if (kept.length !== rows.length) await writeJsonAtomic(indexPath, { protocol: CHAT_SESSION_INDEX_PROTOCOL, updatedAt: new Date().toISOString(), entries: kept });
     }
+    // The derived search index names record ids: drop it, and the store rebuilds it from the remaining records.
+    await rm(path.join(root, "search-index.json"), { force: true });
     // The single-file store an older chat wrote: its rows of these records go, the rest stay as they were.
     const legacy = await readJson(storePath);
     if (Array.isArray(legacy)) {
