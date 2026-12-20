@@ -13,6 +13,13 @@ import {
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
 const PROJECT_INSTRUCTION_PROTOCOL = "omega-chat-project-instructions/v0";
+const GUIDANCE_PROTOCOL = "omega-chat-guidance/v0";
+const GUIDANCE_PRECEDENCE = [
+  "system/developer instructions",
+  "setup and user instructions",
+  "project files and scoped rules",
+  "loaded skills and runbooks (guidance only)"
+] as const;
 const MAX_SOURCE_CHARS = 8_000;
 const MAX_TOTAL_CHARS = 24_000;
 const PREVIEW_CHARS = 360;
@@ -60,6 +67,8 @@ export interface ProjectInstructionSlashCommandInput {
   readonly json: boolean;
   readonly getStatus: () => ChatProjectInstructionStatus;
   readonly reload?: () => ChatProjectInstructionStatus;
+  /** Rows for the learned skills and runbooks visible in this session's guidance index. */
+  readonly getLearnedSkillRows?: () => readonly string[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
 }
 
@@ -68,18 +77,27 @@ export function createProjectInstructionSlashCommand<Ctx>(
 ): ChatSlashCommand<Ctx> {
   return {
     name: "/instructions",
-    aliases: ["/project-instructions", "/rules"],
+    aliases: ["/project-instructions", "/rules", "/guidance"],
     summary: "show or reload project instructions applied to the chat agent",
     acceptsArgs: true,
     source: "builtin",
     run: (line) => {
       const parsed = parseProjectInstructionArgs(line, input.json);
       const workflow = projectInstructionWorkflowCockpit(input);
+      const guidance = slashToken(line)?.toLowerCase() === "/guidance";
       if (!parsed.ok) {
         writeOut(input.io, formatProjectInstructionArgumentError(line, parsed.token, parsed.args, parsed.json, workflow));
         return;
       }
       const status = parsed.reload && input.reload !== undefined ? input.reload() : input.getStatus();
+      if (guidance) {
+        writeOut(input.io, formatGuidanceStatus(status, parsed.json, {
+          reloaded: parsed.reload,
+          skillRows: input.getLearnedSkillRows?.() ?? [],
+          ...(workflow !== undefined ? { workflow } : {})
+        }));
+        return;
+      }
       writeOut(input.io, formatProjectInstructionStatus(status, parsed.json, {
         reloaded: parsed.reload,
         ...(workflow !== undefined ? { workflow } : {})
@@ -239,6 +257,78 @@ export function formatProjectInstructionStatus(
     `    next          : ${status.next.join(" · ")}`,
     ""
   ].join("\n");
+}
+
+export interface ChatGuidanceFormatOptions {
+  readonly reloaded?: boolean;
+  readonly skillRows: readonly string[];
+  readonly workflow?: ChatWorkflowCockpitSummary;
+}
+
+/** Render the one-turn guidance inventory without changing the existing /instructions contract. */
+export function formatGuidanceStatus(
+  status: ChatProjectInstructionStatus,
+  json: boolean,
+  options: ChatGuidanceFormatOptions
+): string {
+  const skills = options.skillRows.map(sanitizeGuidanceRow);
+  const projectInstructions = {
+    protocol: status.protocol,
+    status: status.status,
+    appliedChars: status.appliedChars,
+    sources: status.sources.map((source) => ({
+      kind: source.kind,
+      title: source.title,
+      ...(source.layer !== undefined ? { layer: source.layer } : {}),
+      ...(source.path !== undefined ? { path: source.path } : {}),
+      chars: source.chars,
+      included: source.included,
+      ...(source.truncated === true ? { truncated: true } : {}),
+      ...(source.omittedReason !== undefined ? { omittedReason: source.omittedReason } : {}),
+      preview: source.preview
+    })),
+    next: status.next
+  };
+  const active = status.status === "active" || skills.length > 0;
+  if (json) {
+    return `${JSON.stringify({
+      guidance: {
+        protocol: GUIDANCE_PROTOCOL,
+        ...(options.reloaded === true ? { reloaded: true } : {}),
+        status: active ? "active" : "none",
+        scope: "current turn",
+        precedence: GUIDANCE_PRECEDENCE,
+        projectInstructions,
+        skills,
+        ...(options.workflow !== undefined ? { workflow: options.workflow } : {})
+      }
+    })}\n`;
+  }
+  const instructionRows = status.sources.length > 0
+    ? status.sources.map((source) => {
+      const marker = source.included ? "applied" : "skipped";
+      const truncated = source.truncated === true ? " · truncated" : "";
+      const reason = source.omittedReason !== undefined ? ` · ${source.omittedReason}` : "";
+      const location = source.path !== undefined ? ` · ${source.path}` : "";
+      return `    ${marker.padEnd(7)} ${source.layer ?? source.title}${location} · ${source.chars} chars${truncated}${reason}`;
+    })
+    : ["    none"];
+  return [
+    "",
+    `  guidance${options.reloaded === true ? " reloaded" : ""}: ${active ? "active" : "none"} · current turn`,
+    `    precedence : ${GUIDANCE_PRECEDENCE.join(" > ")}`,
+    "    instructions:",
+    ...instructionRows,
+    "    skills and runbooks:",
+    ...(skills.length > 0 ? skills.map((row) => `    ${row}`) : ["    none loaded"]),
+    ...(options.workflow !== undefined ? [`    workflow      : ${formatWorkflowCockpitSummary(options.workflow)}`] : []),
+    "    /guidance --json shows the same inventory as structured data",
+    ""
+  ].join("\n");
+}
+
+function sanitizeGuidanceRow(row: string): string {
+  return row.replace(/[\u0000-\u001f\u007f-\u009f]/g, (c) => `\\x${c.charCodeAt(0).toString(16).padStart(2, "0")}`);
 }
 
 /**

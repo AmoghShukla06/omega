@@ -7921,7 +7921,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // GATE-CMP-008 — these were hardcoded `undefined`, so `/config` reported "budgets: none
           // configured" to a user who had just launched with `--cost-budget-usd 5`.
           sentinelTokenBudget, sentinelCostBudgetUsd,
-          maxRetries: resolveMaxRetries(cfgArgs), learningEnabled: resolveLearningEnabled(cfgArgs),
+          maxRetries: resolveMaxRetries(cfgArgs), learningEnabled: resolveLearningEnabled(cfgArgs), learnedSkillRows: () => learnedSkillRows(liveLearnedSkills),
           rsiEnabled: liveRsiEnabled, flagshipOrgans: omega.flagshipOrgans, forgeEnabled: omega.forgeEnabled, forgeTools: omega.forgeTools,
           preactionDeny: omega.preactionDeny, editUndoStack: structuredEditUndoStack, editRedoStack: structuredEditRedoStack,
           getEditStackSize: structuredEditUndoCursor,

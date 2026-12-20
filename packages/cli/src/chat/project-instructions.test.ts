@@ -57,6 +57,47 @@ function capture(): { readonly stdout: { write(value: string): boolean }; readon
 }
 
 describe("project instructions surface", () => {
+  it("/guidance combines current-turn instruction precedence with loaded skill sources", async () => {
+    const out = capture();
+    const registry = new ChatSlashRegistry<undefined>();
+    registry.register(createProjectInstructionSlashCommand({
+      io: { stdout: out.stdout },
+      json: false,
+      getStatus: projectInstructionStatus,
+      getLearnedSkillRows: () => [
+        "◇ Stored skills loaded this session (1; the model reads one with load_skill; none grants a permission):",
+        "  • release-notes — summarize releases  [learned skill · .omega/learning-skills.json (r1)]"
+      ]
+    }));
+
+    await expect(registry.dispatch("/guidance", undefined)).resolves.toBe(true);
+    expect(out.text()).toContain("guidance: active · current turn");
+    expect(out.text()).toContain("setup and user instructions > project files and scoped rules");
+    expect(out.text()).toContain("release-notes — summarize releases");
+
+    await expect(registry.dispatch("/guidance --json", undefined)).resolves.toBe(true);
+    const line = out.text().split("\n").find((value) => value.startsWith("{\"guidance\":"));
+    const parsed = JSON.parse(line!) as {
+      guidance: {
+        protocol: string;
+        scope: string;
+        precedence: string[];
+        projectInstructions: { sources: unknown[] };
+        skills: string[];
+      };
+    };
+    expect(parsed.guidance).toMatchObject({
+      protocol: "omega-chat-guidance/v0",
+      scope: "current turn",
+      projectInstructions: { sources: [{ title: "AGENTS.md" }] },
+      skills: [
+        "◇ Stored skills loaded this session (1; the model reads one with load_skill; none grants a permission):",
+        "  • release-notes — summarize releases  [learned skill · .omega/learning-skills.json (r1)]"
+      ]
+    });
+    expect(parsed.guidance.precedence).toContain("loaded skills and runbooks (guidance only)");
+  });
+
   it("threads latest workflow cockpit evidence through instruction receipts and argument errors", async () => {
     const workflowReceipt = projectInstructionWorkflowReceipt();
     const out = capture();
