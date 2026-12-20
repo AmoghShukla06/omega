@@ -80,6 +80,7 @@ export type TuiSlashAction =
   | { readonly kind: "mcpReconnect"; readonly target?: string }
   | { readonly kind: "mcpToggle"; readonly enable: boolean; readonly target: string }
   | { readonly kind: "mcpKey"; readonly envVar: string }
+  | { readonly kind: "secret"; readonly envVar: string }
   | { readonly kind: "schedule"; readonly argv: readonly string[] }
   | { readonly kind: "import"; readonly tool?: string }
   | { readonly kind: "diff"; readonly argv: readonly string[] }
@@ -162,6 +163,7 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/subscribe", summary: "view Future AGI Pricing V2 plans (Developer $0 · Team $29/mo ($312/yr) · Business $150/mo ($1,620/yr) · Enterprise from $30K/yr), 0% model markup, active vCPU-only billing, and top-up URL" },
   { name: "/migrate", summary: "1-command migration from Claude Code, OpenCode, Codex, Cursor, Windsurf, or LangGraph/CrewAI/Mem0/Composio (read-only source + 1-click rollback)" },
   { name: "/tools", summary: "search across Gateway's 2,000+ tools and active MCP/local tools — /tools [query]" },
+  { name: "/secret", summary: "give the shell one named secret without inheriting your whole environment — /secret <ENV_VAR>", acceptsArgs: true },
   // TUI-B08 — the same words as the catalog line TUI-B09 adds for /trust (CHAT_TRUST_COMMAND_PALETTE_ENTRY).
   { name: "/trust", summary: "trust this folder so Omega reads its AGENTS.md — /trust reset forgets a saved trust", usage: "/trust [reset]", acceptsArgs: true },
   { name: "/exit", summary: "leave the chat (also /quit)", aliases: ["/quit", "/q", ":q"] }
@@ -946,6 +948,10 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
       if (intent.kind === "set") return { kind: "browserMode", target: intent.autonomy };
       return { kind: "browserMode", target: intent.kind === "toggle" ? "toggle" : "status" };
     }
+    case "/secret": {
+      const envVar = trimmed.split(/\s+/u)[1];
+      return envVar !== undefined && envVar.length > 0 ? { kind: "secret", envVar } : { kind: "passthrough", text: trimmed };
+    }
     case "/mcp": {
       // ONLY `/mcp add …` is TUI-native (a REAL config write via controller.addMcpServer). Every other
       // `/mcp …` (list/get/reconnect/enable/disable) is receipt-only and keeps routing to the backend
@@ -1133,6 +1139,8 @@ export interface TuiSubmitHandlers {
   readonly mcpToggle?: (enable: boolean, target: string) => void;
   /** Phase MCP 3b — `/mcp key <ENV_VAR>`: open the masked overlay to store a server secret. */
   readonly mcpKey: (envVar: string) => void;
+  /** `/secret <ENV_VAR>`: open the masked overlay and make the named value available to this chat's shell. */
+  readonly secret?: (envVar: string) => void;
   /** Phase V — `/schedule …`: create/list/cancel a locally-scheduled prompt. */
   readonly schedule: (argv: readonly string[]) => void;
   /** Phase IMPORT — `/import [hermes|openclaw]`: preview importable config from another agent CLI. */
@@ -1214,6 +1222,7 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "mcpReconnect": handlers.mcpReconnect(action.target); return "mcpReconnect";
     case "mcpToggle": handlers.mcpToggle?.(action.enable, action.target); return "mcpToggle";
     case "mcpKey": handlers.mcpKey(action.envVar); return "mcpKey";
+    case "secret": handlers.secret?.(action.envVar); return "secret";
     case "schedule": handlers.schedule(action.argv); return "schedule";
     case "import": handlers.importConfig(action.tool); return "import";
     case "diff": handlers.diff(action.argv); return "diff";
@@ -1463,7 +1472,7 @@ function tuiNativeCommandCategory(name: string): ChatCommandCategory {
   if (["/theme", "/skin", "/indicator", "/keys", "/vim", "/keymap", "/mode", "/verbose", "/motion", "/access", "/features"].includes(name)) {
     return "operator";
   }
-  if (name === "/mcp" || name === "/tools") {
+  if (name === "/mcp" || name === "/tools" || name === "/secret") {
     return "capabilities";
   }
   return "core";
@@ -1517,6 +1526,8 @@ function tuiNativeUsage(name: string): string {
       return "/access on | off";
     case "/mcp":
       return "/mcp add <name> <command...> | /mcp key <ENV_VAR> | /mcp reconnect [name] | /mcp enable|disable <name>";
+    case "/secret":
+      return "/secret <ENV_VAR>";
     case "/schedule":
       return "/schedule in 5m <prompt> | every 1h <prompt> | list | cancel <id>";
     case "/import":
@@ -1552,6 +1563,7 @@ function tuiNativeAcceptsArgs(name: string): boolean {
     "/motion",
     "/access",
     "/mcp",
+    "/secret",
     "/schedule",
     "/import",
     "/diff",

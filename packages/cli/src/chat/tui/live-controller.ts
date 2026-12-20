@@ -14332,6 +14332,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     storeMcpSecret(envVarName: string, value: string) {
       setMcpSecret(envVarName, value, options.io.env ?? process.env);
     },
+    addChatSecret(envVarName: string, value: string) {
+      toolRuntime.addChatSecret?.(envVarName, value);
+    },
     onScheduledFire(cb: (prompt: string, origin: "scheduled") => void) {
       scheduledFireHandler = cb;
     }

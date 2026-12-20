@@ -545,6 +545,8 @@ export interface ChatTuiController {
   reconnectMcp?(target?: string): Promise<{ readonly ok: boolean; readonly note: string }>;
   /** Phase MCP 3b — store a server secret (by env var) to the governed 0600 store; injected at next start. */
   storeMcpSecret?(envVarName: string, value: string): void;
+  /** Add a named `/secret` value to this session's shell environment after storing it. */
+  addChatSecret?(envVarName: string, value: string): void;
   /** Phase IMPORT.2 — copy provider keys from another CLI (hermes/openclaw) into the connect store (no echo). */
   importProviderKeys?(tool: string): Promise<{ readonly imported: readonly string[]; readonly note?: string }>;
   /**

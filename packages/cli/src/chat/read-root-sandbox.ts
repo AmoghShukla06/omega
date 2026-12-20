@@ -7,6 +7,7 @@ import {
   type SandboxDirectoryEntry,
   type SandboxListEntriesOptions
 } from "@omega/core";
+import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { chatSandboxPolicy, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
 
 export interface ReadRootSandboxOptions {
@@ -14,12 +15,15 @@ export interface ReadRootSandboxOptions {
   readonly getExtraReadDirs?: () => readonly string[];
   readonly containerFullAccess?: boolean;
   readonly policyOptions?: ChatSandboxPolicyOptions;
+  /** Named values selected for this chat session. Values never come from project files. */
+  readonly chatSecretEnv?: Readonly<Record<string, string>>;
 }
 
 export class ReadRootSandbox extends LocalSandbox {
   private readonly primaryRoot: string;
   private readonly containerFullAccess: boolean;
   private readonly getExtraReadDirs: () => readonly string[];
+  private readonly chatSecretEnv = new Map<string, string>();
 
   constructor(options: ReadRootSandboxOptions) {
     const primaryRoot = path.resolve(options.primaryRoot);
@@ -30,6 +34,21 @@ export class ReadRootSandbox extends LocalSandbox {
     this.primaryRoot = primaryRoot;
     this.containerFullAccess = options.containerFullAccess === true;
     this.getExtraReadDirs = options.getExtraReadDirs ?? (() => []);
+    for (const [name, value] of Object.entries(options.chatSecretEnv ?? {})) {
+      this.chatSecretEnv.set(name, value);
+      registerHeldSecretValues([value]);
+    }
+  }
+
+  /** Add one approved named secret to this session's shell environment. */
+  setChatSecret(name: string, value: string): void {
+    this.chatSecretEnv.set(name, value);
+    registerHeldSecretValues([value]);
+  }
+
+  override async run(command: Parameters<LocalSandbox["run"]>[0]): ReturnType<LocalSandbox["run"]> {
+    const selected = Object.fromEntries(this.chatSecretEnv);
+    return super.run({ ...command, env: { ...selected, ...(command.env ?? {}) } });
   }
 
   /**

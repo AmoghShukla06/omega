@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { LocalSandbox, SANDBOX_DEFAULT_HOME_SECRET_PATHS } from "@omega/core";
-import { CHAT_HOME_SECRET_DIRS, chatSandboxPolicy, ignoredChatKernelReadablePaths, isIsolatedLinuxContainer } from "./sandbox-policy.js";
+import { CHAT_HOME_SECRET_DIRS, chatSandboxPolicy, ignoredChatKernelReadablePaths, isIsolatedLinuxContainer, resolveChatSecretEnvNames } from "./sandbox-policy.js";
 
 const roots: string[] = [];
 
@@ -184,6 +184,28 @@ describe("the home credential stores and the operator-only reopen knob", () => {
       if (previous === undefined) delete process.env.OMEGA_SHELL_KERNEL_READABLE;
       else process.env.OMEGA_SHELL_KERNEL_READABLE = previous;
     }
+  });
+});
+
+describe("chat shell named secrets", () => {
+  it("passes only selected names and can add one after the session starts", async () => {
+    const root = await workspace();
+    const { createReadRootSandbox } = await import("./read-root-sandbox.js");
+    const sandbox = createReadRootSandbox({
+      primaryRoot: root,
+      policyOptions: { confineShell: "off", secretEnv: ["DEPLOY_TOKEN"] },
+      chatSecretEnv: { DEPLOY_TOKEN: "fixture-deploy-secret", OTHER_TOKEN: "not-selected" }
+    });
+    const probe = ["process.stdout.write(`${process.env.DEPLOY_TOKEN ?? \"missing\"}|${process.env.OTHER_TOKEN ?? \"missing\"}`)"];
+    await expect(sandbox.run({ command: process.execPath, args: ["-e", ...probe] }))
+      .resolves.toMatchObject({ stdout: "fixture-deploy-secret|missing" });
+    sandbox.setChatSecret("OTHER_TOKEN", "fixture-other-secret");
+    await expect(sandbox.run({ command: process.execPath, args: ["-e", "process.stdout.write(`${process.env.DEPLOY_TOKEN}|${process.env.OTHER_TOKEN}`)"] }))
+      .resolves.toMatchObject({ stdout: "fixture-deploy-secret|fixture-other-secret" });
+  });
+
+  it("parses the launch setting as names only", () => {
+    expect(resolveChatSecretEnvNames({ OMEGA_CHAT_SECRET_ENV: "DEPLOY_TOKEN, OTHER_TOKEN bad-name" })).toEqual(["DEPLOY_TOKEN", "OTHER_TOKEN"]);
   });
 });
 

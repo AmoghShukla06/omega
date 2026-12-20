@@ -103,6 +103,21 @@ export const CHAT_SHELL_CONFINEMENT_ENV_VAR = "OMEGA_SHELL_CONFINEMENT";
  */
 export const CHAT_SHELL_KERNEL_READABLE_ENV_VAR = "OMEGA_SHELL_KERNEL_READABLE";
 
+/** Comma- or space-separated names of credentials the chat shell may receive. Values come from the
+ * launch environment or the governed 0600 secret store; no other host variables are forwarded. */
+export const CHAT_SHELL_SECRET_ENV_VAR = "OMEGA_CHAT_SECRET_ENV";
+
+const CHAT_ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;
+
+export function resolveChatSecretEnvNames(
+  env: Record<string, string | undefined> = process.env
+): readonly string[] {
+  return [...new Set((env[CHAT_SHELL_SECRET_ENV_VAR] ?? "")
+    .split(/[,\s]+/u)
+    .map((entry) => entry.trim())
+    .filter((entry) => CHAT_ENV_NAME.test(entry)))];
+}
+
 export function resolveChatShellConfinement(
   env: Record<string, string | undefined> = process.env
 ): SandboxShellConfinementMode {
@@ -144,6 +159,8 @@ export interface ChatSandboxPolicyOptions {
   readonly extraWritablePaths?: readonly string[];
   /** Secret protected paths to downgrade to write-only (reads restored). */
   readonly kernelReadableProtectedPaths?: readonly string[];
+  /** Explicit credential names to pass to chat shell commands. */
+  readonly secretEnv?: readonly string[];
 }
 
 export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOptions = {}): LocalSandboxPolicy {
@@ -172,6 +189,7 @@ export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOption
     mode: "local",
     root,
     inheritEnv: containerFullAccess,
+    secretEnv: options.secretEnv ?? resolveChatSecretEnvNames(options.env),
     // `git status` refreshes the stat cache in .git/index, which the .git mutation check reports as a
     // write, so `!git status` failed in a fresh checkout. Git's own switch for readers that must not
     // write turns that refresh off; commits, checkouts and other real writes are still refused.
