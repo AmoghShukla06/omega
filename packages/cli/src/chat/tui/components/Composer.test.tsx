@@ -64,6 +64,13 @@ describe("composerVisualLines (S10 — width-aware wrap + hanging indent)", () =
     expect(withCursor).toBe(1);
     expect(lines[1]!.cursorCol).toBe(0);
   });
+  it("renders mixed RTL text visually while preserving the logical cursor", () => {
+    vi.stubEnv("OMEGA_TUI_BIDI", "on");
+    const lines = composerVisualLines("ab שלום cd", 3, 0);
+    expect(lines[0]!.text).toBe("ab םולש cd");
+    expect(lines[0]!.cursorCol).toBe(7);
+    vi.unstubAllEnvs();
+  });
 });
 
 describe("applyComposerKey (pure reducer)", () => {
@@ -649,6 +656,13 @@ describe("applyComposerKey — cursor & line editing (I8)", () => {
     expect(applyComposerKey({ value: "abc", historyIndex: 0, cursor: 0 }, "", k({ leftArrow: true }), []).cursor).toBe(0);
     expect(applyComposerKey({ value: "abc", historyIndex: 0, cursor: 1 }, "", k({ rightArrow: true }), []).cursor).toBe(2);
     expect(applyComposerKey({ value: "abc", historyIndex: 0, cursor: 3 }, "", k({ rightArrow: true }), []).cursor).toBe(3);
+  });
+
+  it("moves across mixed RTL text by visual order", () => {
+    vi.stubEnv("OMEGA_TUI_BIDI", "on");
+    expect(applyComposerKey({ value: "ab שלום cd", historyIndex: 0, cursor: 3 }, "", k({ rightArrow: true }), []).cursor).toBe(8);
+    expect(applyComposerKey({ value: "ab שלום cd", historyIndex: 0, cursor: 8 }, "", k({ leftArrow: true }), []).cursor).toBe(3);
+    vi.unstubAllEnvs();
   });
 
   it("typing inserts at the cursor (not the end)", () => {
