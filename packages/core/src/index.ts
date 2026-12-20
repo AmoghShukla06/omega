@@ -211,7 +211,7 @@ export {
   type VersionGateReceipt,
   type VersionGateReceiptKind
 } from "./version-evaluation-gate.js";
-export { withFileLock, type FileLockOptions } from "./file-lock.js";
+export { withFileLock, withFileLockSync, type FileLockOptions } from "./file-lock.js";
 export * from "./capability-pack-journal-anchor.js";
 export * from "./audit-chain-anchor-offsite-witness.js";
 export * from "./capability-packs.js";

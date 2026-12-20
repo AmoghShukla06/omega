@@ -11,6 +11,7 @@
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
+import { resolveGitRoot } from "./directory-trust.js";
 import { ownField } from "../own-fields.js";
 
 export const LIVE_SESSION_PROTOCOL = "omega-live-session/v1";
@@ -188,6 +189,36 @@ export function listLiveSessions(options: {
     out.push(entry);
   }
   return out.sort((left, right) => right.startedAt.localeCompare(left.startedAt));
+}
+
+/**
+ * Find live chats in the same checkout, excluding the process asking the question. Worktrees have
+ * different absolute workspace paths, so they do not trigger the shared-checkout warning.
+ */
+export function listConcurrentLiveSessions(
+  workspace: string,
+  options: {
+    readonly env?: NodeJS.ProcessEnv;
+    readonly pid?: number;
+    readonly isAlive?: (pid: number) => boolean;
+    readonly prune?: boolean;
+  } = {}
+): LiveSessionEntry[] {
+  const { pid = process.pid, ...listOptions } = options;
+  const resolvedWorkspace = path.resolve(workspace);
+  if (isNamedOmegaWorktree(resolvedWorkspace)) return [];
+  const workspaceKey = checkoutKey(resolvedWorkspace);
+  return listLiveSessions(listOptions).filter((entry) =>
+    entry.pid !== pid && entry.worktree === undefined && checkoutKey(entry.workspace) === workspaceKey
+  );
+}
+
+function isNamedOmegaWorktree(workspace: string): boolean {
+  return /[\\/]\.omega[\\/]worktrees[\\/][^\\/]+$/u.test(workspace);
+}
+
+function checkoutKey(workspace: string): string {
+  return path.resolve(resolveGitRoot(workspace) ?? workspace);
 }
 
 function readEntry(file: string): LiveSessionEntry | undefined {

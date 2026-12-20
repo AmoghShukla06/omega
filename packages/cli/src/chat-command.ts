@@ -633,6 +633,8 @@ async function runChatCommand(
     }
   }
 
+  warnAboutConcurrentChatSessions(args, io);
+
   // Full-screen Ink TUI (the premium chat surface). DEFAULT for a real interactive human launch; opt out
   // with --classic / --no-tui. Never auto-selected when io is injected (tests/automation), when --json is
   // set, or when stdin is not a real TTY — those keep the line-based path. Dynamically imported so the
@@ -3436,9 +3438,19 @@ function createCapturingTraceSink(
 }
 
 // (appended so no line above moves): `omega chat --worktree <name>`, the live session view and the `/cd` relaunch.
-import { registerLiveSession } from "./chat/live-sessions.js";
+import { listConcurrentLiveSessions, registerLiveSession } from "./chat/live-sessions.js";
 import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js";
 import { chatWorktreeArg, formatChatWorktreeNotice, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";
+
+function warnAboutConcurrentChatSessions(args: readonly string[], io: ChatCommandIo): void {
+  const workspace = chatWorkspaceRoot(args, io);
+  const conflicts = listConcurrentLiveSessions(workspace, { env: io.env ?? process.env });
+  if (conflicts.length === 0) return;
+  const pids = conflicts.map((entry) => String(entry.pid)).join(", ");
+  const warning = `another Omega chat session is already running in this checkout (PID${conflicts.length === 1 ? "" : "s"} ${pids}); shared settings and files can conflict — use a separate worktree or close the other session.`;
+  if (hasFlag(args, "--json")) process.stderr.write(`omega chat: warning: ${warning}\n`);
+  else writeOut(io, `\nwarning: ${warning}\n`);
+}
 
 /**
  * After a chat ended for `/cd`: when this process owns the terminal (the bin, no injected io), run the chat again in

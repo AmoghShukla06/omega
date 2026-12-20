@@ -30,7 +30,8 @@ import {
   projectChatConfigPath,
   readChatConfigFileForWrite,
   userChatConfigPath,
-  writeChatConfigFileAtomically,
+  withChatConfigFileLock,
+  writeChatConfigFileAtomicallyWhileLocked,
   writeProjectChatConfig,
   type ChatConfig
 } from "./chat/config.js";
@@ -326,18 +327,20 @@ async function saveLocalServerChoice(
   const file = userChatConfigPath(env);
   let defaultUpdated = false;
   try {
-    const raw = readChatConfigFileForWrite(file);
-    const target = Object.hasOwn(raw, "chat") && raw.chat !== undefined && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
-      ? raw.chat as Record<string, unknown>
-      : raw;
-    const existingBackend = Object.hasOwn(target, "backend") && typeof target.backend === "string" ? target.backend.trim() : "";
-    const sameBackend = existingBackend.toLowerCase() === vendor.toLowerCase();
-    if (makeDefault || existingBackend.length === 0 || sameBackend) {
-      target.backend = vendor;
-      target.model = choice.model;
-      writeChatConfigFileAtomically(file, raw);
-      defaultUpdated = true;
-    }
+    withChatConfigFileLock(file, () => {
+      const raw = readChatConfigFileForWrite(file);
+      const target = Object.hasOwn(raw, "chat") && raw.chat !== undefined && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
+        ? raw.chat as Record<string, unknown>
+        : raw;
+      const existingBackend = Object.hasOwn(target, "backend") && typeof target.backend === "string" ? target.backend.trim() : "";
+      const sameBackend = existingBackend.toLowerCase() === vendor.toLowerCase();
+      if (makeDefault || existingBackend.length === 0 || sameBackend) {
+        target.backend = vendor;
+        target.model = choice.model;
+        writeChatConfigFileAtomicallyWhileLocked(file, raw);
+        defaultUpdated = true;
+      }
+    });
   } catch (error) {
     writeOut(io, `Could not save the choice: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
     return 1;

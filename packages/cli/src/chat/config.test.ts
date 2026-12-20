@@ -1,6 +1,8 @@
+import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as directoryTrust from "./directory-trust.js";
 import {
@@ -462,4 +464,41 @@ describe("augmentArgsWithConfig — a saved model belongs to its saved backend",
     const out = augmentArgsWithConfig(["--backend", "vertex", "--model", "gemini-3.5-flash"], saved);
     expect(out).not.toContain("gpt-5.6-sol");
   });
+});
+
+describe("chat config cross-process read-modify-write locking", () => {
+  it("serializes two writers across the full read, mutation, backup, and rename", async () => {
+    const workspace = makeWorkspace();
+    const file = projectChatConfigPath(workspace);
+    const configModule = pathToFileURL(path.resolve(path.dirname(new URL(import.meta.url).pathname), "config.ts")).href;
+    const script = `
+      import { existsSync, readFileSync } from "node:fs";
+      import { withChatConfigFileLock, writeChatConfigFileAtomicallyWhileLocked } from ${JSON.stringify(configModule)};
+      const file = ${JSON.stringify(file)};
+      const key = process.argv[1];
+      withChatConfigFileLock(file, () => {
+        const raw = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+        raw.chat = { ...(raw.chat ?? {}), [key]: true };
+        if (key === "first") Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150);
+        writeChatConfigFileAtomicallyWhileLocked(file, raw);
+      });
+    `;
+    const runWriter = (key: string): Promise<void> => new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script, key], {
+        cwd: path.resolve(path.dirname(new URL(import.meta.url).pathname), "../../../../"),
+        stdio: ["ignore", "ignore", "pipe"]
+      });
+      let stderr = "";
+      child.stderr?.on("data", (chunk: Buffer) => { stderr += chunk.toString(); });
+      child.once("error", reject);
+      child.once("exit", (code) => code === 0 ? resolve() : reject(new Error(`${key} exited ${code}: ${stderr}`)));
+    });
+
+    const first = runWriter("first");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await Promise.all([first, runWriter("second")]);
+
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ chat: { first: true, second: true } });
+    expect(JSON.parse(readFileSync(`${file}.bak`, "utf8"))).toEqual({ chat: { first: true } });
+  }, 10_000);
 });
