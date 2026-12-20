@@ -82,7 +82,7 @@ describe("plain omega doctor reports this host's sandbox when it is not enforced
     expect(code).toBe(0);
     const report = JSON.parse(out) as { ok: boolean; summary: Record<string, number>; checks: Array<Record<string, unknown>> };
     expect(report.ok).toBe(true);
-    expect(report.summary).toEqual({ ok: 10, warn: 2, fail: 0 });
+    expect(report.summary).toEqual({ ok: 11, warn: 2, fail: 0 });
     expect(report.checks.map((check) => check.id)).toEqual([...DOCTOR_CHECK_IDS, DOCTOR_HOST_SANDBOX_ID]);
     const row = report.checks.at(-1)!;
     expect(row).toMatchObject({ id: DOCTOR_HOST_SANDBOX_ID, group: "core", label: "shell sandbox", status: "warn", fixHint: SYSCTL_FIX });
