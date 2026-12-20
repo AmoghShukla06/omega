@@ -318,8 +318,8 @@ describe("chat agent runtime helpers", () => {
 
     expect(tool.name).toBe("create_visualization");
     expect(tool.inputSchema.required).toEqual(["prompt"]);
+    expect(tool.mutating).toBe(true);
     expect(tool.annotations).toMatchObject({
-      mutating: undefined,
       approval: { mode: "always" },
     });
     expect(chatTools(provider).filter((candidate) => candidate.name === tool.name)).toHaveLength(1);
