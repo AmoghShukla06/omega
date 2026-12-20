@@ -934,6 +934,11 @@ async function runChatCommand(
   process.stderr.write(chatReducedTrustNotice({ workspaceRoot, env: io.env ?? process.env, fullAccess: operatorState.permissionMode === "full-access", nobodyCanAnswer: chatNobodyCanAnswer(io, isTty) })); // ruling 92: one line, in a reduced directory
   startupActivity.setLabel("loading chat tools", "MCP, browser, and local tool inventory");
   startupActivity.start();
+  let chatMailboxAddress = "";
+  const chatMailbox = createChatMailbox({
+    env: io.env ?? process.env,
+    getCurrentAddress: () => chatMailboxAddress,
+  });
   // X9/X20: built-in tools + society delegation + MCP/platform tools, wrapped with `tool_search`, plus the governed sandbox handles.
   const toolRuntime = await (async () => {
     try {
@@ -950,6 +955,7 @@ async function runChatCommand(
         getExtraReadDirs: () => operatorState.extraReadDirs,
         beforeStatusWrite: () => startupActivity.stop(),
         extraTools: autonomyTools.tools, delegateSociety: memberToolBridge.delegateSociety,
+        chatMailbox,
         fullAccess: operatorState.permissionMode === "full-access",
         sandboxPolicyOptions: launchSandboxPolicyOptions
       });
@@ -1680,6 +1686,7 @@ async function runChatCommand(
     restoredTurns: liveRestoredTurns, restoredTurnCount,
     restoredInputHistory
   } = sessionRuntime; const restoredTurns = liveRestoredTurns + restoredTurnCount.summarized + restoredTurnCount.uncountedSummaries; // a resumed fold counts its summary
+  chatMailboxAddress = sessionId;
   instructionFileEvents.restore(sessionId, sessionRecord, sessionStore, workspaceRoot);
   activeElasticSessionId = sessionId;
   activeToolSessionId = sessionId;
@@ -1770,7 +1777,13 @@ async function runChatCommand(
   let turn = 0;
   // X6: session cost/token accumulation. Per-turn usage flows on RunOutput.usage; we sum it and (when
   // the model's price is known) a USD estimate, surfaced as a per-turn card + the `/cost` command.
-  const sessionCost: ChatSessionCost = { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, unpricedTurns: 0, unpricedReasons: [] }; const liveSessionEntry = !ownsProcessSignals || oneShot || json ? undefined : registerLiveSession({ sessionId, workspace: workspaceRoot, surface: "line", env: io.env ?? process.env, approvalsTracked: false }); const liveSessionTimer = liveSessionEntry === undefined ? undefined : setInterval(() => liveSessionEntry.update({ sessionId: liveChatSessionRef(sessionStore)?.sessionId ?? sessionId, state: turnInFlight ? "working" : "idle", costUsd: sessionCost.usd, costPriced: sessionCost.priced }), 1000); liveSessionTimer?.unref?.(); // the live view (`omega sessions --live`)
+  const sessionCost: ChatSessionCost = { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, unpricedTurns: 0, unpricedReasons: [] }; const liveSessionEntry = !ownsProcessSignals || oneShot || json ? undefined : registerLiveSession({ sessionId, workspace: workspaceRoot, surface: "line", env: io.env ?? process.env, mailboxAddress: sessionId, approvalsTracked: false }); const liveSessionTimer = liveSessionEntry === undefined ? undefined : setInterval(() => liveSessionEntry.update({ sessionId: liveChatSessionRef(sessionStore)?.sessionId ?? sessionId, mailboxAddress: liveChatSessionRef(sessionStore)?.sessionId ?? sessionId, state: turnInFlight ? "working" : "idle", costUsd: sessionCost.usd, costPriced: sessionCost.priced }), 1000); liveSessionTimer?.unref?.(); // the live view (`omega sessions --live`)
+  let stopChatMailboxPolling: (() => void) | undefined;
+  if (!oneShot && !json) {
+    stopChatMailboxPolling = chatMailbox.start((message) => {
+      if (!stopping) writeOut(io, `\n${formatChatMailboxMessage(message)}\n`);
+    });
+  }
   // The full-screen controller already routes these events. Classic line mode and one-shot/headless
   // launches use the same router, while JSON keeps OSC-9/title bytes off stdout.
   const lineNotifySettingsStore = fileNotifySettingsStore(notifySettingsFilePath(io.env ?? process.env));
@@ -1922,6 +1935,7 @@ async function runChatCommand(
     projectId,
     ...(userId !== undefined ? { userId } : {}),
     sessionId,
+    mailbox: chatMailbox,
     config,
     browserOriginPolicy: toolRuntime.browserOriginPolicy,
     provider: reasoningProvider,
@@ -3438,6 +3452,7 @@ async function runChatCommand(
     }
     throw error;
   } finally {
+    stopChatMailboxPolling?.();
     inputCoordinator.close(); if (liveSessionTimer !== undefined) clearInterval(liveSessionTimer); liveSessionEntry?.close();
     finishLegacySignalTurn?.();
     // Society hang-on-exit (2026-08-05 live audit case 2f): background society lanes outlive the
@@ -3577,6 +3592,7 @@ function createCapturingTraceSink(
 
 // (appended so no line above moves): `omega chat --worktree <name>`, the live session view and the `/cd` relaunch.
 import { registerLiveSession } from "./chat/live-sessions.js";
+import { createChatMailbox, formatChatMailboxMessage } from "./chat/chat-mailbox.js";
 import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js";
 import { chatWorktreeArg, formatChatWorktreeNotice, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";
 

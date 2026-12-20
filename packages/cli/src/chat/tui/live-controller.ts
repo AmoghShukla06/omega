@@ -125,6 +125,7 @@ import {
   CHAT_AGENT_ID,
   type ChatOperatingEnvironment,
 } from "../agent-runtime.js";
+import { createChatMailbox, formatChatMailboxMessage, type ChatMailbox } from "../chat-mailbox.js";
 import { isTrivialChatPrompt } from "../trivial-turn.js";
 import { CHAT_SESSION_USER_METADATA_KEY } from "../chat-user-id.js";
 import {
@@ -5283,6 +5284,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
    */
   const currentSessionId = (): string =>
     (sessionStore === undefined ? undefined : liveChatSessionRef(sessionStore)?.sessionId) ?? activeSessionId;
+  const chatMailbox: ChatMailbox = createChatMailbox({
+    env: options.io.env ?? process.env,
+    getCurrentAddress: currentSessionId,
+  });
+  let stopChatMailboxPolling: (() => void) | undefined;
   // W3-07 — captured so `/import` can land foreign chats as records IN the current project namespace.
   let activeProjectId: string | undefined;
   let createElasticMemberRunner: ((hooks?: {
@@ -6145,6 +6151,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getExtraReadDirs: () => extraReadDirsFn(),
           sandboxPolicyOptions: tuiLaunchPolicy.sandboxPolicyOptions,
           delegateSociety: delegateSocietyWiring,
+          chatMailbox,
           benchmarkIdentity: {
             solo: hasFlag(options.args, "--solo"),
             sharedBrain: brain?.shared ?? true,
@@ -7882,7 +7889,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           usingReadline: false, inputLayer: "ink" as const, rich: true, activityIndicatorEnabled: false,
           // `/help all` and `/help <name>` list this view's own commands, in this view's words.
           surfaceCommands: tuiNativeHelpCommands(),
-          workspaceRoot: options.workspaceRoot, projectId: session.projectId, sessionId: session.sessionId,
+          workspaceRoot: options.workspaceRoot, projectId: session.projectId, sessionId: session.sessionId, mailbox: chatMailbox,
           ...(userId !== undefined ? { userId } : {}),
           config: rt.config, browserOriginPolicy: toolRuntime.browserOriginPolicy, provider: startupProvider,
           ...(toolRuntime.getShellReadinessFailure !== undefined ? { getShellReadinessFailure: toolRuntime.getShellReadinessFailure } : {}),
@@ -8032,6 +8039,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             const scope = commandScopes.current();
             if (scope !== undefined) { scope.pendingTurnInput = next; }
           },
+        });
+        stopChatMailboxPolling?.();
+        stopChatMailboxPolling = chatMailbox.start((message) => {
+          if (!stopped) h.onMessage({ id: `chat-mailbox-${createIdentifierSuffix()}`, role: "system", text: formatChatMailboxMessage(message) });
         });
         dispatchSlashImpl = async (line: string, autoCompactionSignal?: AbortSignal) => {
           const slashToken = line.trim().startsWith("/") ? line.trim().split(/\s+/u)[0]!.toLowerCase() : undefined;
@@ -14334,6 +14345,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     stop() {
       if (stopped) { return; }
       stopped = true;
+      stopChatMailboxPolling?.();
+      stopChatMailboxPolling = undefined;
       controlPrompts.close();
       rollbackActiveAutomaticFailover(false);
       settleOutstandingForegroundToolCalls(

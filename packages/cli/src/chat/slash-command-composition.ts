@@ -31,6 +31,7 @@ import type { ChatMemoryBlockSendSetting } from "./memory-block-send.js";
 import type { CognitionClassification } from "../chat-cognition-header.js";
 import type { ChatSentinel } from "../chat-sentinel.js";
 import { buildHandoffReceipt } from "./handoff-surface.js";
+import type { ChatMailbox } from "./chat-mailbox.js";
 import {
   inspectChatM1ReleasePackageProofArtifact,
   inspectChatM1ReleaseRunArtifact,
@@ -208,6 +209,7 @@ export interface ChatSlashCompositionInput {
   /** The chat user (`--user`); absent names no user. */
   readonly userId?: string;
   readonly sessionId: string;
+  readonly mailbox: ChatMailbox;
   readonly config: ChatConfig;
   /** The policy the tool runtime resolved once; `/browser` shows this object, never a re-read of `config`. */
   readonly browserOriginPolicy: ChatBrowserOriginPolicy;
@@ -1451,6 +1453,11 @@ export function createChatSlashComposition(
       getStatus: input.getProjectInstructionStatus,
       reload: input.reloadProjectInstructions,
       getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    },
+    mailbox: {
+      io: io,
+      json: input.json,
+      mailbox: input.mailbox
     },
     handoff: {
       io: io,

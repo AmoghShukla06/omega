@@ -21,6 +21,8 @@ export interface LiveSessionEntry {
   readonly protocol: typeof LIVE_SESSION_PROTOCOL;
   readonly pid: number;
   readonly sessionId: string;
+  /** Address used by the durable local chat mailbox; normally the current session id. */
+  readonly mailboxAddress: string;
   readonly workspace: string;
   readonly surface: "line" | "fullscreen";
   readonly startedAt: string;
@@ -38,6 +40,7 @@ export interface LiveSessionEntry {
 
 export interface LiveSessionUpdate {
   readonly sessionId?: string;
+  readonly mailboxAddress?: string;
   readonly state?: LiveSessionState;
   readonly costUsd?: number;
   readonly costPriced?: boolean;
@@ -65,6 +68,7 @@ export interface RegisterLiveSessionInput {
   readonly pid?: number;
   readonly now?: () => Date;
   readonly model?: string;
+  readonly mailboxAddress?: string;
   readonly worktree?: string;
   readonly approvalsTracked?: boolean;
 }
@@ -85,6 +89,7 @@ export function registerLiveSession(input: RegisterLiveSessionInput): LiveSessio
     protocol: LIVE_SESSION_PROTOCOL,
     pid,
     sessionId: input.sessionId,
+    mailboxAddress: input.mailboxAddress ?? input.sessionId,
     workspace: path.resolve(input.workspace),
     surface: input.surface,
     startedAt,
@@ -114,6 +119,7 @@ export function registerLiveSession(input: RegisterLiveSessionInput): LiveSessio
     const next: LiveSessionEntry = {
       ...entry,
       ...(changedSessionId !== undefined ? { sessionId: changedSessionId } : {}),
+      mailboxAddress: change.mailboxAddress ?? (changedSessionId ?? entry.mailboxAddress),
       ...(change.state !== undefined ? { state: change.state } : {}),
       ...(change.costUsd !== undefined && Number.isFinite(change.costUsd) ? { costUsd: change.costUsd } : {}),
       ...(change.costPriced !== undefined ? { costPriced: change.costPriced } : {}),
@@ -142,7 +148,7 @@ export function registerLiveSession(input: RegisterLiveSessionInput): LiveSessio
 }
 
 function sameEntry(left: LiveSessionEntry, right: LiveSessionEntry): boolean {
-  return left.sessionId === right.sessionId && left.state === right.state && left.costUsd === right.costUsd &&
+  return left.sessionId === right.sessionId && left.mailboxAddress === right.mailboxAddress && left.state === right.state && left.costUsd === right.costUsd &&
     left.costPriced === right.costPriced && left.pendingApprovals === right.pendingApprovals && left.model === right.model;
 }
 
@@ -203,6 +209,7 @@ function readEntry(file: string): LiveSessionEntry | undefined {
       protocol: LIVE_SESSION_PROTOCOL,
       pid: parsed.pid,
       sessionId,
+      mailboxAddress: typeof parsed.mailboxAddress === "string" ? parsed.mailboxAddress : sessionId,
       workspace: parsed.workspace,
       surface: ownField(parsed, "surface") === "fullscreen" ? "fullscreen" : "line",
       startedAt: typeof parsed.startedAt === "string" ? parsed.startedAt : "",
@@ -234,7 +241,8 @@ export function formatLiveSessions(entries: readonly LiveSessionEntry[], options
     const cost = entry.costPriced ? `$${entry.costUsd.toFixed(entry.costUsd < 1 ? 4 : 2)}` : entry.costUsd > 0 ? `$${entry.costUsd.toFixed(4)}` : "—";
     const approvals = entry.approvalsTracked === false ? "inline" : entry.pendingApprovals > 0 ? `${entry.pendingApprovals} waiting` : "none";
     const mark = entry.pid === options.currentPid ? "*" : " ";
-    return `${mark} ${String(entry.pid).padEnd(7)} ${entry.state.padEnd(16)} ${cost.padEnd(9)} ${approvals.padEnd(10)} ${since(entry.startedAt, now).padEnd(8)} ${entry.sessionId}  ${entry.workspace}${entry.worktree !== undefined ? ` (worktree ${entry.worktree})` : ""}`;
+    const address = entry.mailboxAddress === entry.sessionId ? entry.sessionId : `${entry.sessionId} [${entry.mailboxAddress}]`;
+    return `${mark} ${String(entry.pid).padEnd(7)} ${entry.state.padEnd(16)} ${cost.padEnd(9)} ${approvals.padEnd(10)} ${since(entry.startedAt, now).padEnd(8)} ${address}  ${entry.workspace}${entry.worktree !== undefined ? ` (worktree ${entry.worktree})` : ""}`;
   });
   return [
     `Running chat sessions on this machine (${entries.length}):`,
