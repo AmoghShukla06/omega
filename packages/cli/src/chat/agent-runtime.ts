@@ -984,14 +984,14 @@ export function resolveMemoryStorePath(
   if (override !== undefined) {
     return path.resolve(workspaceRoot, override);
   }
+  const chatStateDir = env.OMEGA_CHAT_STATE_DIR?.trim();
+  if (chatStateDir !== undefined && chatStateDir.length > 0) {
+    return path.join(path.resolve(chatStateDir), "chat-memory.json");
+  }
   const userId = resolveChatUserId(args);
   if (userId !== undefined) {
     const userHash = createHash("sha256").update(userId).digest("hex").slice(0, 24);
     return path.join(connectHomeDir(env), "memory", `chat-user-${userHash}.json`);
-  }
-  const chatStateDir = env.OMEGA_CHAT_STATE_DIR?.trim();
-  if (chatStateDir !== undefined && chatStateDir.length > 0) {
-    return path.join(path.resolve(chatStateDir), "chat-memory.json");
   }
   return path.join(workspaceRoot, ".omega", "chat-memory.json");
 }
