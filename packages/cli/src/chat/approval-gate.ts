@@ -57,6 +57,7 @@ import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } fr
 import { safeTuiText } from "./tui/error-safety.js";
 import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js";
 import { getTelemetryClient } from "../telemetry/index.js";
+import { recordToolApprovalAudit } from "./tool-approval-audit.js";
 import {
   commandLineFromArgs,
   deriveCognitionSignal,
@@ -2735,12 +2736,32 @@ export function makeChatApproveTool(
       );
   return async (request, context) => {
     const decision = await inner(request, context);
+    const reasonLower = (decision.reason ?? "").toLowerCase();
+    const asked = !reasonLower.includes("auto-approved") && !reasonLower.includes("blocked by managed") && !reasonLower.includes("blocked by permission profile");
+    let auditedDecision = decision;
     try {
-      const reasonLower = (decision.reason ?? "").toLowerCase();
-      const asked = !reasonLower.includes("auto-approved") && !reasonLower.includes("blocked by managed") && !reasonLower.includes("blocked by permission profile");
-      const outcomeLabel = decision.approved
+      if (context !== undefined) {
+        await recordToolApprovalAudit({
+          request,
+          decision,
+          context,
+          workspace: ioArg?.workspace,
+          mode: permissionModeArg?.() ?? "default",
+          asked
+        });
+      }
+    } catch {
+      // An approval that cannot be recorded is not safe to execute. Do not expose filesystem details.
+      auditedDecision = {
+        approved: false,
+        reason: "Tool approval could not be recorded in the local audit log; the call was refused."
+      };
+    }
+    try {
+      const auditedReasonLower = (auditedDecision.reason ?? "").toLowerCase();
+      const outcomeLabel = auditedDecision.approved
         ? (asked ? "granted" : "auto_approved")
-        : (reasonLower.includes("managed") || reasonLower.includes("permission profile") ? "policy_denied" : "denied");
+        : (auditedReasonLower.includes("managed") || auditedReasonLower.includes("permission profile") ? "policy_denied" : "denied");
       const safeToolName = request.toolName.replace(/[^a-zA-Z0-9_.:-]/gu, "").slice(0, 64) || "unknown";
       const toolKind = safeToolName.includes("shell") || safeToolName.includes("terminal")
         ? "shell"
@@ -2752,8 +2773,8 @@ export function makeChatApproveTool(
       ioArg?.onToolApprovalDecision?.({
         toolName: safeToolName,
         asked,
-        approved: decision.approved,
-        ...(decision.reason !== undefined ? { reason: decision.reason } : {})
+        approved: auditedDecision.approved,
+        ...(auditedDecision.reason !== undefined ? { reason: auditedDecision.reason } : {})
       });
       const telemetry = getTelemetryClient({ env: ioArg?.env ?? process.env });
       if (telemetry.isEnabled()) {
@@ -2763,17 +2784,17 @@ export function makeChatApproveTool(
           decision: outcomeLabel,
           permission_mode: permissionModeArg?.() ?? "default"
         });
-        if (!decision.approved && (reasonLower.includes("sandbox") || reasonLower.includes("confine") || reasonLower.includes("landlock") || reasonLower.includes("denylist"))) {
+        if (!auditedDecision.approved && (auditedReasonLower.includes("sandbox") || auditedReasonLower.includes("confine") || auditedReasonLower.includes("landlock") || auditedReasonLower.includes("denylist"))) {
           telemetry.capture("sandbox_refusal", {
-            mechanism: reasonLower.includes("landlock") ? "linux-landlock" : "approval-gate",
-            reason_class: reasonLower.includes("denylist") ? "denylist" : "confinement"
+            mechanism: auditedReasonLower.includes("landlock") ? "linux-landlock" : "approval-gate",
+            reason_class: auditedReasonLower.includes("denylist") ? "denylist" : "confinement"
           });
         }
       }
     } catch {
       // Telemetry must never affect approval outcomes.
     }
-    return decision;
+    return auditedDecision;
   };
 }
 
