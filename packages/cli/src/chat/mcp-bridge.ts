@@ -34,7 +34,7 @@ import {
   isMcpToolSelected,
   type McpSmartRoutingPlan
 } from "./mcp-tool-selection.js";
-import { canonicalMcpResource, getMcpBearerToken, getMcpToken, type McpTokenBinding } from "./mcp-token-store.js";
+import { canonicalMcpResource, getMcpBearerToken, getMcpToken, mcpTokenStorePath, type McpTokenBinding } from "./mcp-token-store.js";
 import { buildMcpNeedsReauthResult, classifyMcpReauth, McpOAuthError, refreshMcpServerToken, resolveMcpServerBinding, type McpOAuthServerEntry } from "./mcp-oauth.js";
 import type { McpSupervisorSink } from "./mcp-supervisor.js";
 
@@ -785,6 +785,17 @@ function currentMcpOAuthEntry(server: ChatMcpServerConfig, env: NodeJS.ProcessEn
   return { ...direct, ...(match.oauth !== undefined ? { oauth: match.oauth } : {}) };
 }
 
+/** A credential-store read failed before the server could be authenticated. */
+export class McpCredentialStoreError extends Error {
+  readonly path: string;
+
+  constructor(file: string) {
+    super(`MCP credential store is unreadable at ${JSON.stringify(file)}; fix its permissions or remove the file, then sign in again.`);
+    this.name = "McpCredentialStoreError";
+    this.path = file;
+  }
+}
+
 /** OAuth disclosure is always bound; an explicitly configured environment bearer is a separate path. */
 export function resolveMcpHttpAuthToken(
   server: ChatMcpServerConfig,
@@ -795,17 +806,20 @@ export function resolveMcpHttpAuthToken(
   const binding = resolveMcpServerBinding(entry);
   const oauthToken = getMcpBearerToken(server.name, env, binding);
   if (oauthToken !== undefined && oauthToken.length > 0) return oauthToken;
-  let requiresReauth = entry.oauth !== undefined;
+  let storedTokenPresent = false;
   try {
     // A decoded record without a usable bound bearer requires re-login, not fallback.
     // This includes legacy records; their presence is not evidence of a valid login.
-    requiresReauth ||= getMcpToken(server.name, env) !== undefined;
+    storedTokenPresent = getMcpToken(server.name, env) !== undefined;
   } catch (error) {
-    // The Windows reader refuses before checking for a store. That typed refusal
-    // proves no stored login; preserve explicit non-OAuth env/public transports.
-    // Other unreadable stores still fail closed, as do all configured OAuth entries.
-    if (process.platform !== "win32" || !(error instanceof PrivateFileUnsafePathError)) requiresReauth = true;
+    // Windows has no supported private credential store yet; preserve the explicit
+    // env/public transport fallback there. Every other read failure needs a useful
+    // repair instruction instead of being misreported as a remote 401.
+    if (process.platform !== "win32" || !(error instanceof PrivateFileUnsafePathError)) {
+      throw new McpCredentialStoreError(mcpTokenStorePath(env));
+    }
   }
+  const requiresReauth = entry.oauth !== undefined || storedTokenPresent;
   if (requiresReauth) {
     // Reuse the existing transport authorization-required signal, without a new copy surface.
     throw new McpOAuthError("Unauthorized", 401);

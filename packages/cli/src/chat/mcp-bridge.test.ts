@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { McpHttpClient, type McpClient } from "@omega/core";
@@ -7,6 +7,7 @@ import {
   createChatMcpClient,
   isMcpTransportError,
   loadChatMcpTools,
+  McpCredentialStoreError,
   markMcpServerDisabledLive,
   mcpServerToolPrefix,
   resetMcpLiveGateForTests,
@@ -551,6 +552,33 @@ describe("W3-01 — resolveMcpHttpAuthToken (stored OAuth token is the restart-s
       () => undefined
     );
     expect(token).toBe("ENV-TOK");
+  });
+
+  it("reports an unreadable token store with a repair hint instead of 401", () => {
+    setMcpToken(
+      {
+        server: "notion",
+        accessToken: new RedactedSecret("OAUTH-TOK", "t"),
+        tokenUrl: "https://a/t",
+        clientId: "c",
+        updatedAt: new Date(0).toISOString(),
+        source: "login"
+      },
+      env
+    );
+    const store = path.join(home, "mcp-tokens.json");
+    chmodSync(store, 0o644);
+
+    let error: unknown;
+    try {
+      resolveMcpHttpAuthToken({ name: "notion", url: "https://mcp/" }, env, () => undefined);
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(McpCredentialStoreError);
+    expect((error as Error).message).toContain(store);
+    expect((error as Error).message).toContain("fix its permissions or remove the file");
+    expect((error as Error).message).not.toContain("401");
   });
 
   it("is undefined when neither a stored token nor an env token exists", () => {
