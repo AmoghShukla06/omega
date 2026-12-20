@@ -1042,7 +1042,7 @@ function toTeamTask(task: ChatBackgroundTask): ChatTeamTask {
     commands: {
       inspect: `/task ${task.id}`,
       ...(task.status === "done" && task.artifact !== undefined ? { merge: `/merge-task ${task.id}` } : {}),
-      ...(task.status === "running" || task.status === "stale" ? { cancel: `/cancel-task ${task.id}` } : {}),
+      ...(task.status === "running" || task.status === "waiting" || task.status === "stale" ? { cancel: `/cancel-task ${task.id}` } : {}),
       ...(retry !== undefined ? { retry } : task.status === "stale" || task.status === "failed" ? { resume: `/resume-task ${task.id}` } : {})
     }
   };
