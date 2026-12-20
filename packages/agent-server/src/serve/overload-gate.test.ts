@@ -214,6 +214,11 @@ describe("C1272 / C1192: front-server HTTP overload protection under concurrent 
       expect(shed.retryAfter).toBe("2");
       expect(shed.body.error?.code).toBe("server_overloaded");
     }
+    for (const response of shedResponses) {
+      expect(response.headers.get("ratelimit-limit")).toBe("4");
+      expect(response.headers.get("ratelimit-remaining")).toBe("0");
+      expect(response.headers.get("ratelimit-reset")).toBe("2");
+    }
 
     // /health stayed 100% 200 OK during full saturation!
     expect(healthResponses).toHaveLength(10);
