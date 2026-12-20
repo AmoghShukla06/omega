@@ -2167,6 +2167,7 @@ export function formatConfigStatus(input: ChatConfigStatusInput): string {
     costBudgetUsd: input.config.costBudgetUsd,
     terminalPreferences: input.config.terminalPreferences,
     setupCompletedAt: input.config.setup?.completedAt,
+    shellEnvironment: input.config.setup?.shellEnvironment,
     mcpServers: (input.config.mcpServers ?? []).map((server) => ({
       name: server.name,
       transport: server.url !== undefined ? (server.transport === "sse" || server.transport === "auto" ? server.transport : "http") : "stdio",
@@ -2211,6 +2212,9 @@ export function formatConfigStatus(input: ChatConfigStatusInput): string {
     input.config.costBudgetUsd !== undefined ? `    config USD budget  : ${input.config.costBudgetUsd}` : undefined,
     input.config.terminalPreferences !== undefined ? `    config terminal    : ${formatTerminalPreferencesOneLine(input.config.terminalPreferences)}` : undefined,
     input.config.setup?.completedAt !== undefined ? `    config setup       : completed ${input.config.setup.completedAt}` : undefined,
+    input.config.setup?.shellEnvironment !== undefined
+      ? `    config shell env  : ${input.config.setup.shellEnvironment.kind}${input.config.setup.shellEnvironment.path !== undefined ? ` (${input.config.setup.shellEnvironment.path})` : ""}`
+      : undefined,
     input.mcpServerCount > 0 ? `    config MCP servers : ${input.mcpServerCount}` : undefined
   ].filter((line): line is string => line !== undefined);
   return [
