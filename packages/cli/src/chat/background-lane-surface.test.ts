@@ -593,6 +593,39 @@ describe("background lane slash surface", () => {
   });
 });
 
+describe("/merge-task all", () => {
+  it("routes the clean preview as one governed turn and reports lanes left behind", async () => {
+    const out = capture();
+    const ctx: BackgroundLaneSlashContext = { pendingTurnInput: undefined };
+    const commands = createBackgroundLaneSlashCommands<BackgroundLaneSlashContext>({
+      io: { stdout: out.stdout },
+      json: false,
+      getBackgroundTasks: () => [],
+      waitForRunningBackgroundTasks: async () => undefined,
+      startBackgroundTask: async () => undefined,
+      resumeBackgroundTask: async () => "",
+      cancelBackgroundTask: async () => "",
+      routeMergeTask: () => ({ id: "unexpected" }),
+      routeMergeTaskBatch: async () => ({
+        taskId: "all",
+        artifactId: "background-merge-batch",
+        prompt: "merge all clean lanes",
+        merges: [{ taskId: "bg-1", artifactId: "art-bg-1", paths: ["a.ts"] }],
+        preview: [
+          { taskId: "bg-1", artifactId: "art-bg-1", status: "clean", paths: ["a.ts"] },
+          { taskId: "bg-2", artifactId: "art-bg-2", status: "conflict", paths: ["a.ts"], conflicts: ["a.ts"] },
+          { taskId: "bg-3", artifactId: "art-bg-3", status: "unavailable", paths: [], reason: "worktree_released" }
+        ]
+      })
+    });
+    await commands.find((command) => command.name === "/merge-task")!.run("/merge-task all", ctx);
+    expect(ctx.pendingTurnInput).toBe("merge all clean lanes");
+    expect(out.text()).toContain("clean      bg-1");
+    expect(out.text()).toContain("conflicts  bg-2 (a.ts)");
+    expect(out.text()).toContain("unavailable bg-3 (worktree_released)");
+  });
+});
+
 // Lead ruling 255: /merge-task from a subfolder of the repository. Its merge turn's file tools write only inside the
 // subfolder, so a change the lane made outside it cannot land; the command says so and names the redo from the root.
 describe("/merge-task from a subfolder workspace", () => {
