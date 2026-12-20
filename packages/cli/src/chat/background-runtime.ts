@@ -637,6 +637,12 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     const settling: Promise<void>[] = [];
     for (const task of backgroundTasks) {
       if (task.status === "running") {
+        // `detachForExit()` has already aborted the transport and deliberately left this record
+        // running so the next session restores it as stale. Keep that resume contract through the
+        // awaited shutdown instead of turning a normal TUI quit into an unrecoverable cancellation.
+        if (detachedForExit) {
+          continue;
+        }
         task.status = "cancelled";
         task.completedAt = new Date().toISOString();
         task.error = "cancelled during background runtime shutdown";
@@ -660,8 +666,11 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         ]);
       }
       for (const task of backgroundTasks) {
-        // A completed/stale/failed task can still hold a registered checkout. Shutdown is terminal
-        // for this runtime, so no task retains a branch or worktree after the controller exits.
+        // Detached lanes retain their checkout so `/resume-task` can relaunch in the same worktree;
+        // every other task is terminal when this runtime closes and must release its checkout.
+        if (detachedForExit && task.status === "running") {
+          continue;
+        }
         await releaseRegisteredWorktree(task);
       }
       await checkpointShutdownState();
@@ -677,6 +686,9 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       // A just-aborted child can briefly hold its checkout. Retry after the bounded settlement
       // window, then checkpoint the exact terminal record one final time.
       for (const task of backgroundTasks) {
+        if (detachedForExit && task.status === "running") {
+          continue;
+        }
         await releaseRegisteredWorktree(task);
       }
       await checkpointShutdownState();

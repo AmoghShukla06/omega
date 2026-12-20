@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -13,6 +14,13 @@ import {
 } from "@omega/core";
 import { createChatBackgroundRuntime } from "./background-runtime.js";
 import { browserOriginPolicyFromConfig } from "./browser-origin-policy.js";
+
+function git(cwd: string, args: readonly string[]): string {
+  return execFileSync("git", ["-C", cwd, ...args], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
+}
 
 class HangingCoderProvider implements ModelProvider {
   readonly id = "hanging-coder";
@@ -123,6 +131,103 @@ describe("background runtime detach-for-exit", () => {
         task: "must not launch after detach",
       })).resolves.toEqual({ ok: false, reason: "background_runtime_shutdown" });
     } finally {
+      rmSync(workspaceRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps detached lanes resumable through shutdown and preserves their worktree", async () => {
+    const workspaceRoot = mkdtempSync(path.join(tmpdir(), "omega-runtime-detach-worktree-"));
+    git(workspaceRoot, ["init", "--quiet"]);
+    git(workspaceRoot, ["config", "user.email", "runtime-detach@example.invalid"]);
+    git(workspaceRoot, ["config", "user.name", "Runtime detach test"]);
+    git(workspaceRoot, ["commit", "--allow-empty", "--quiet", "-m", "fixture"]);
+
+    const provider = new HangingCoderProvider();
+    const memory = new InMemoryMemoryStore();
+    const app = createOmega({ providers: [provider], memory });
+    const sessionStore = new InMemoryDurableRunStore();
+    const agent: AgentSpec = {
+      id: "omega-chat",
+      name: "Omega Chat",
+      instructions: "fixture",
+      model: provider.id,
+      tools: [],
+    };
+    const sessionRecord = await sessionStore.create({
+      agent,
+      input: { input: "", sessionId: "detach-worktree-session", workspaceId: "detach-worktree-project" },
+      metadata: { chatSessionId: "detach-worktree-session", projectId: "detach-worktree-project" },
+    });
+    const runtime = await createChatBackgroundRuntime({
+      browserOriginPolicy: browserOriginPolicyFromConfig({}),
+      app,
+      provider,
+      memory,
+      tools: [],
+      io: {},
+      isTty: false,
+      json: true,
+      sessionStore,
+      sessionRecord,
+      sessionId: "detach-worktree-session",
+      projectId: "detach-worktree-project",
+      workspaceRoot,
+      getAgentSpec: () => agent,
+      getHistory: () => [],
+      approvedCommandPrefixes: () => [],
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, Math.min(ms, 10))),
+      subagents: [{
+        id: "coder",
+        name: "Coder",
+        scope: "all",
+        instructions: "Hold the lane until exit.",
+      }],
+    });
+
+    let worktreePath: string | undefined;
+    let branch: string | undefined;
+    try {
+      const started = await runtime.startBackgroundTaskFromTool({
+        agentId: "coder",
+        task: "hold this lane until exit",
+      });
+      expect(started).toMatchObject({ ok: true, id: "bg-1" });
+      if (!started.ok || started.worktree === undefined) {
+        throw new Error("expected a write-scoped lane worktree");
+      }
+      worktreePath = started.worktree.path;
+      branch = started.worktree.branch;
+      await provider.started;
+
+      runtime.detachForExit();
+      await runtime.shutdown();
+
+      expect(provider.sawAbort).toBe(true);
+      expect(runtime.tasks).toMatchObject([{ id: "bg-1", status: "running", worktree: { path: worktreePath } }]);
+      expect(git(workspaceRoot, ["worktree", "list", "--porcelain"])).toContain(worktreePath);
+      const persisted = (await sessionStore.list()).find((record) => record.id === sessionRecord.id);
+      expect(persisted).toBeDefined();
+      if (persisted === undefined) {
+        throw new Error("expected the detached task checkpoint");
+      }
+      const persistedTasks = persisted.metadata?.backgroundTasks as readonly { status?: string; worktree?: { path?: string } }[] | undefined;
+      expect(persistedTasks?.[0]).toMatchObject({ status: "running", worktree: { path: worktreePath } });
+    } finally {
+      await runtime.shutdown();
+      if (worktreePath !== undefined) {
+        try {
+          git(workspaceRoot, ["worktree", "remove", "--force", worktreePath]);
+        } catch {
+          // The runtime may already have removed the checkout after a failed setup.
+        }
+      }
+      if (branch !== undefined) {
+        try {
+          git(workspaceRoot, ["branch", "-D", branch]);
+        } catch {
+          // The branch may not have been created if checkout setup failed.
+        }
+      }
       rmSync(workspaceRoot, { recursive: true, force: true });
     }
   });
