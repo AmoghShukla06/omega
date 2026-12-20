@@ -705,11 +705,7 @@
     },
     "CONTEXT_DEV_API_KEY": {
       "group": "Web search",
-      "description": "API key for Context.dev web search. `CONTEXT_API_KEY` and `OMEGA_CONTEXT_API_KEY` also work, checked in that order."
-    },
-    "CONTEXT_API_KEY": {
-      "group": "Web search",
-      "description": "Alternative name for `CONTEXT_DEV_API_KEY`."
+      "description": "API key for Context.dev web search. `OMEGA_CONTEXT_API_KEY` also works."
     },
     "OMEGA_CONTEXT_API_KEY": {
       "group": "Web search",

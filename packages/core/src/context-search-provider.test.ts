@@ -41,7 +41,7 @@ describe("Context.dev web search provider", () => {
     };
 
     const resolved = resolveSearchProvider({
-      env: { CONTEXT_API_KEY: "ctxt-test-key" },
+      env: { CONTEXT_DEV_API_KEY: "ctxt-test-key" },
       preferred: "context",
       fetchImpl,
     });
@@ -50,7 +50,7 @@ describe("Context.dev web search provider", () => {
     expect(resolved.fallback).toBeUndefined();
 
     const tool = createDefaultWebSearchTool({
-      env: { CONTEXT_API_KEY: "ctxt-test-key" },
+      env: { CONTEXT_DEV_API_KEY: "ctxt-test-key" },
       preferred: "context",
       fetchImpl,
     });
@@ -106,6 +106,11 @@ describe("Context.dev web search provider", () => {
     }).port!;
     await provider.search("query", { count: 1000 });
     expect(JSON.parse(seenBody)).toMatchObject({ limit: 100 });
+  });
+
+  it("never auto-selects Context.dev from the generic CONTEXT_API_KEY of another service", () => {
+    const resolved = resolveSearchProvider({ env: { CONTEXT_API_KEY: "other-service-secret" } });
+    expect(resolved.providerId).not.toBe("context");
   });
 
   it("falls back with a key hint when context is preferred without a key", () => {

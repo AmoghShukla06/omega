@@ -648,9 +648,9 @@ export const SEARCH_PROVIDERS: readonly SearchProviderEntry[] = [
     id: "context",
     label: "Context.dev Search",
     needsKey: true,
-    keyEnvVars: ["CONTEXT_DEV_API_KEY", "CONTEXT_API_KEY", "OMEGA_CONTEXT_API_KEY"],
+    keyEnvVars: ["CONTEXT_DEV_API_KEY", "OMEGA_CONTEXT_API_KEY"],
     createPort({ env, fetchImpl }) {
-      const apiKey = readEnvKey(env, ["CONTEXT_DEV_API_KEY", "CONTEXT_API_KEY", "OMEGA_CONTEXT_API_KEY"]);
+      const apiKey = readEnvKey(env, ["CONTEXT_DEV_API_KEY", "OMEGA_CONTEXT_API_KEY"]);
       if (apiKey.length === 0) return null;
       return createContextSearchPort({ apiKey, ...(fetchImpl ? { fetchImpl } : {}) });
     }

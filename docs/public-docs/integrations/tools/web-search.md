@@ -46,7 +46,7 @@ Give an agent a `web_search` tool backed by eleven search providers. `createDefa
 | Exa | `EXA_API_KEY`, `OMEGA_EXA_API_KEY` |
 | Firecrawl | `FIRECRAWL_API_KEY`, `OMEGA_FIRECRAWL_API_KEY` |
 | You.com | `YOUCOM_API_KEY`, `YOU_API_KEY`, `OMEGA_YOU_API_KEY` |
-| Context.dev | `CONTEXT_DEV_API_KEY`, `CONTEXT_API_KEY`, `OMEGA_CONTEXT_API_KEY` |
+| Context.dev | `CONTEXT_DEV_API_KEY`, `OMEGA_CONTEXT_API_KEY` |
 | Perplexity | `PERPLEXITY_API_KEY` |
 | Google | `GOOGLE_SEARCH_API_KEY` and `GOOGLE_SEARCH_CX`, both required; name it with `OMEGA_SEARCH_PROVIDER=google` or `preferred` |
 | SearXNG | `SEARXNG_URL`; name it with `OMEGA_SEARCH_PROVIDER=searxng` or `preferred` |
