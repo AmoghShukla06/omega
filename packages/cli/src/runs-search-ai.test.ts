@@ -52,7 +52,7 @@ describe("omega runs search --ai (stub provider, no network)", () => {
     expect(ownField(data(result.text), "plan")).toEqual(expected);
     expect(stubs.generate).toHaveBeenCalledTimes(1); expect(list).toHaveBeenCalledTimes(1);
     expect(stubs.load).toHaveBeenCalledWith(process.cwd(), process.env);
-    expect(stubs.augment).toHaveBeenCalledWith([], { backend: "fixture", model: "saved-model" });
+    expect(stubs.augment).toHaveBeenCalledWith([], { backend: "fixture", model: "saved-model" }, process.env);
     expect(stubs.resolve).toHaveBeenCalledWith({ env: process.env }, ["--backend", "fixture", "--model", "saved-model"], { config: { backend: "fixture", model: "saved-model" } });
   });
 
