@@ -21,7 +21,6 @@ import { createScheduleSurfaceBeaconWriter } from "./schedule-daemon.js";
 import {
   estimateContextTokens,
   estimatePromptOverheadTokens,
-  FileMemoryStore,
   formatUserMessageSanitizationNotice,
   sanitizeUserMessageText,
   InMemoryOmegaDurableTaskJournalStore,
@@ -184,6 +183,7 @@ import { createRequire } from "node:module";
 import { CHAT_ALPHA_PARITY_COST_OPTIONS, createChatOmegaRuntime } from "./chat/omega-runtime.js";
 import { formatVerificationCaveat } from "./chat/interactive-verification.js";
 import { createChatMemoryTools } from "./chat/memory-tools.js";
+import { createChatMemoryStore, withChatMemoryWritePolicy } from "./chat/chat-memory-policy.js";
 import { createMemoryStatusTool } from "./chat/memory-status-tool.js";
 import { createToolingStatusTool } from "./chat/tooling-status-tool.js";
 import { createSocietyStatusTool } from "./chat/society-status-tool.js";
@@ -1141,7 +1141,7 @@ async function runChatCommand(
     });
   }
   const memory: MemoryStore = withKnownCredentialMemoryWrites(
-    io.memory ?? new FileMemoryStore(resolvedChatMemoryPath, { graph: true }),
+    io.memory === undefined ? createChatMemoryStore(resolvedChatMemoryPath) : withChatMemoryWritePolicy(io.memory),
     io.env ?? process.env
   );
   sharedSocietyBrain = openSocietyBrain(args, { workspaceRoot, env: io.env ?? process.env });
@@ -3065,6 +3065,7 @@ async function runChatCommand(
     // With learning OFF (the control), `correction` is still detected but `learnConvention` is never
     // called, so nothing is stored and later sessions recall nothing.
     let learned: ChatLearnedRecord | undefined;
+    let learningMemoryWarning: string | undefined;
     if (correction !== undefined && learningEnabled) {
       learned = await learnConvention({
         memory,
@@ -3072,7 +3073,8 @@ async function runChatCommand(
         projectId,
         sessionId: liveSessionId,
         runId: run.id,
-        correction
+        correction,
+        onRefusal: (message) => { learningMemoryWarning = message; }
       });
     }
 
@@ -3237,7 +3239,9 @@ async function runChatCommand(
       toolCalls,
       ...(learned !== undefined ? { learned } : {}),
       ...(checkpoint.record !== undefined ? { chatMemoryWrites: [checkpoint.record] } : {}),
-      ...(checkpoint.memoryWarning !== undefined ? { memoryWarning: checkpoint.memoryWarning } : {}),
+      ...([checkpoint.memoryWarning, learningMemoryWarning].filter((warning): warning is string => warning !== undefined).length > 0
+        ? { memoryWarning: [checkpoint.memoryWarning, learningMemoryWarning].filter((warning): warning is string => warning !== undefined).join("; ") }
+        : {}),
       ...(checkpoint.sessionWarning !== undefined ? { sessionWarning: checkpoint.sessionWarning } : {}),
       ...(sentinelRecord !== undefined ? { sentinelRecord } : {}),
       workflowReceipt,

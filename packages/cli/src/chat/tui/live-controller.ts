@@ -14,7 +14,6 @@ import {
   type CompactedGovernedProcessBaseline,
 } from "./governed-process-baseline.js";
 import {
-  FileMemoryStore,
   formatUserMessageSanitizationNotice,
   InMemoryTraceSink,
   sanitizeUserMessageText,
@@ -156,6 +155,7 @@ import {
 } from "../turn-tool-call-budget.js";
 import { loadTuiSimFixtureTools } from "../tui-sim-fixture-tools.js";
 import { createChatMemoryTools } from "../memory-tools.js";
+import { createChatMemoryStore, withChatMemoryWritePolicy } from "../chat-memory-policy.js";
 import { KnownCredentialMemoryWriteRefusedError, withKnownCredentialMemoryWrites } from "../known-credential-memory.js";
 import { clearRestoredToolFailureLessons, recallWithOperationalLessons } from "./operational-lesson-recall.js";
 import {
@@ -2151,6 +2151,14 @@ function dispatchMemoryForTurn(
     };
   }
   return next;
+}
+
+/** A write gate can refuse automatic promotion without making an already-presented turn fail. */
+function isSkippableAcceptedMemoryWriteError(error: unknown): boolean {
+  return error instanceof KnownCredentialMemoryWriteRefusedError
+    || (error !== null
+      && (typeof error === "object" || typeof error === "function")
+      && (error as { readonly code?: unknown }).code === "MEMORY_WRITE_BLOCKED");
 }
 
 /** Promote only the host-accepted presentation after provisional high-risk passes have settled. */
@@ -6296,7 +6304,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // relations, so a question whose answer is split across two remembered facts can be answered by
         // connecting them. Additive — it can only re-rank records the scope filter already admitted.
         const rawMemory: MemoryStore = withKnownCredentialMemoryWrites(
-          options.io.memory ?? new FileMemoryStore(resolveMemoryStorePath(options.args, options.workspaceRoot), { graph: true }),
+          options.io.memory === undefined
+            ? createChatMemoryStore(resolveMemoryStorePath(options.args, options.workspaceRoot))
+            : withChatMemoryWritePolicy(options.io.memory),
           options.io.env ?? process.env
         );
         const memory: MemoryStore = createProvenanceStampingMemoryStore(rawMemory, { source: "conversation", writerAgentId: CHAT_AGENT_ID });
@@ -12041,9 +12051,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 isCurrent: () => !signal.aborted && ownsTurn(),
               });
             } catch (error) {
-              // A held credential is never promoted to memory; the answer was already delivered, so the
-              // turn stays successful and only the automatic memory write is skipped.
-              if (!(error instanceof KnownCredentialMemoryWriteRefusedError)) throw error;
+              // A held credential or refused memory-gate write is never promoted to memory; the answer
+              // was already delivered, so the turn stays successful and only the automatic write is skipped.
+              if (!isSkippableAcceptedMemoryWriteError(error)) throw error;
               acceptedMemories = [];
             }
             if (signal.aborted || !ownsTurn()) {
