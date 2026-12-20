@@ -97,6 +97,29 @@ describe("shell background start", () => {
   });
 });
 
+describe("persistent shell background jobs", () => {
+  it("keeps a job alive when the owning turn aborts, then lets the host stop it", async () => {
+    const tools = toolsOf();
+    const jobs = table({ persistent: true });
+    const controller = new AbortController();
+    const context = contextOf(local(), jobs, { signal: controller.signal });
+    const { jobId } = await call(tools, "shell", { command: "sleep 30", background: true }, context);
+    controller.abort();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(await call(tools, "shell_output", { jobId }, context)).toMatchObject({ state: "running" });
+    expect((await jobs.stop(String(jobId))).state).toBe("killed");
+  });
+
+  it("returns a redacted command line and a host-side output poll", async () => {
+    const jobs = table({ persistent: true });
+    const context = contextOf(local(), jobs);
+    const { jobId } = await call(toolsOf(), "shell", { command: "printf persisted", background: true }, context);
+    const poll = await eventuallyAsync(async () => jobs.poll(String(jobId)).stdout === "persisted");
+    expect(poll).toBe(true);
+    expect(jobs.list()[0]).toMatchObject({ jobId, command: "printf", commandLine: "printf persisted" });
+  });
+});
+
 describe("shell background isolation and limits", () => {
   it("6: run B cannot list, read or kill run A's job on a shared sandbox", async () => {
     const tools = toolsOf(), sandbox = local();
