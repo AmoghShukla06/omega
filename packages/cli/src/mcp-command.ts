@@ -874,18 +874,36 @@ function writeServers(file: string, servers: McpServerEntry[]): void {
   writeFileSync(file, JSON.stringify(raw, null, 2) + "\n", { mode: 0o600 });
 }
 
+function mergeMcpServerEntry(existing: McpServerEntry, incoming: McpServerEntry): McpServerEntry {
+  return {
+    ...existing,
+    ...incoming,
+    // Flags are partial edits. Keep values the caller did not repeat, while allowing a repeated
+    // key to update just that key instead of discarding the rest of the configured headers/env.
+    ...(existing.env !== undefined || incoming.env !== undefined
+      ? { env: { ...existing.env, ...incoming.env } }
+      : {}),
+    ...(existing.headers !== undefined || incoming.headers !== undefined
+      ? { headers: { ...existing.headers, ...incoming.headers } }
+      : {}),
+    ...(existing.oauth !== undefined || incoming.oauth !== undefined
+      ? { oauth: { ...existing.oauth, ...incoming.oauth } }
+      : {})
+  };
+}
+
 function upsert(file: string, entry: McpServerEntry): void {
   const servers = readServers(file);
   const index = servers.findIndex((server) => server.name === entry.name);
   if (index === -1) {
     servers.push(entry);
   } else {
-    const previous = servers[index]!;
-    const merged: McpServerEntry = { ...previous, ...entry };
+    const merged = mergeMcpServerEntry(servers[index]!, entry);
     // Switching transport is explicit: do not leave stale stdio or HTTP-only fields behind.
     if (entry.url !== undefined) {
       delete merged.command;
       delete merged.args;
+      delete merged.cwd;
     } else if (entry.command !== undefined) {
       delete merged.url;
       delete merged.transport;

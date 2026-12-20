@@ -101,6 +101,53 @@ describe("omega mcp command", () => {
     expect(written.mcpServers[0].command).toBeUndefined(); // remote => no command
   });
 
+  it("re-adding a server merges partial edits without dropping auth or tool selection", async () => {
+    await mcpCommand(
+      [
+        "add", "web", "--url", "https://mcp.example/mcp", "--auth-token-env", "WEB_MCP_TOKEN",
+        "--header", "X-Old=keep", "--oauth-authorize", "https://auth.example/authorize",
+        "--oauth-token", "https://auth.example/token", "--oauth-client-id", "client-1",
+        "--oauth-scope", "read", "--trusted", "--scope", "project"
+      ],
+      io()
+    );
+    const { writeFile } = await import("node:fs/promises");
+    const initial = JSON.parse(await readFile(cfg(), "utf8")) as {
+      mcpServers: Array<Record<string, unknown>>;
+    };
+    const initialServer = initial.mcpServers.at(0);
+    if (initialServer === undefined) throw new Error("expected the first MCP server");
+    Object.assign(initialServer, {
+      enabled: false,
+      enabledTools: ["read"],
+      disabledTools: ["write"]
+    });
+    await writeFile(cfg(), JSON.stringify(initial), "utf8");
+
+    await mcpCommand(
+      ["add", "web", "--url", "https://mcp.example/v2", "--header", "X-New=added", "--scope", "project"],
+      io()
+    );
+
+    const updated = JSON.parse(await readFile(cfg(), "utf8")) as { mcpServers: Array<Record<string, unknown>> };
+    expect(updated.mcpServers).toEqual([{
+      name: "web",
+      url: "https://mcp.example/v2",
+      authTokenEnv: "WEB_MCP_TOKEN",
+      headers: { "X-Old": "keep", "X-New": "added" },
+      oauth: {
+        authorizeUrl: "https://auth.example/authorize",
+        tokenUrl: "https://auth.example/token",
+        clientId: "client-1",
+        scopes: ["read"]
+      },
+      trusted: true,
+      enabled: false,
+      enabledTools: ["read"],
+      disabledTools: ["write"]
+    }]);
+  });
+
   it("add-json accepts stdio and remote manifest shapes", async () => {
     const code = await mcpCommand(
       ["add-json", "local", '{"command":"node","args":["server.js"],"trusted":true}', "--scope", "project"],
