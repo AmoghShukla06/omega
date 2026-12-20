@@ -40,9 +40,9 @@ const STOP_VETO_REASON_KEY = "omega.lifecycle-hooks.stop-veto-reason";
 
 const FORBIDDEN_JSON_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const ALLOWED_ROOT_META_KEYS = new Set(["hooks", "version", "$schema"]);
-const ALLOWED_RULE_KEYS = new Set(["matcher", "type", "command", "args", "timeoutMs", "timeout", "enabled", "hooks"]);
-const ALLOWED_FLAT_RULE_KEYS = new Set(["event", "matcher", "type", "command", "args", "timeoutMs", "timeout", "enabled", "hooks"]);
-const ALLOWED_INNER_HOOK_KEYS = new Set(["type", "command", "args", "timeoutMs", "timeout", "enabled"]);
+const ALLOWED_RULE_KEYS = new Set(["matcher", "type", "command", "args", "timeoutMs", "timeout", "enabled", "failOpen", "hooks"]);
+const ALLOWED_FLAT_RULE_KEYS = new Set(["event", "matcher", "type", "command", "args", "timeoutMs", "timeout", "enabled", "failOpen", "hooks"]);
+const ALLOWED_INNER_HOOK_KEYS = new Set(["type", "command", "args", "timeoutMs", "timeout", "enabled", "failOpen"]);
 const REGEX_LITERAL_PATTERN = /^\/(.+)\/([imsu]*)$/u;
 const REGEX_FLAG_CHAR_PATTERN = /^[imsu]*$/u;
 const GLOB_ESCAPE_PATTERN = /[.+^${}()|[\]\\]/gu;
@@ -83,6 +83,8 @@ export interface ParsedLifecycleHook {
   readonly args?: readonly string[];
   readonly timeoutMs: number;
   readonly enabled: boolean;
+  /** Keep the historical fail-open behavior for this hook's operational failures. */
+  readonly failOpen: boolean;
 }
 
 export type ParseLifecycleHooksConfigResult =
@@ -347,6 +349,16 @@ function parseTimeoutMs(record: Record<string, unknown>, label: string, errors: 
   return Math.trunc(raw);
 }
 
+function parseFailOpen(record: Record<string, unknown>, label: string, errors: string[]): boolean | undefined {
+  const raw = ownKeyValue(record, "failOpen");
+  if (raw === undefined) return false;
+  if (typeof raw !== "boolean") {
+    errors.push(`${label}.failOpen must be a boolean.`);
+    return undefined;
+  }
+  return raw;
+}
+
 function parseCommandSpec(
   record: Record<string, unknown>,
   label: string,
@@ -432,6 +444,7 @@ function parseRuleListForEvent(
       continue;
     }
     const outerEnabled = outerEnabledRaw !== false;
+    const outerFailOpen = parseFailOpen(entry, entryLabel, errors);
 
     const nestedHooks = ownKeyValue(entry, "hooks");
     if (nestedHooks !== undefined) {
@@ -462,6 +475,7 @@ function parseRuleListForEvent(
           errors.push(`${subLabel}.enabled must be a boolean.`);
           continue;
         }
+        const innerFailOpen = parseFailOpen(sub, subLabel, errors);
         const cmd = parseCommandSpec(sub, subLabel, errors);
         const timeoutMs = parseTimeoutMs(sub, subLabel, errors);
         if (outerValid && errors.length === subErrorStart && matchers !== undefined && cmd !== undefined && timeoutMs !== undefined) {
@@ -471,7 +485,8 @@ function parseRuleListForEvent(
             command: cmd.command,
             ...(cmd.args !== undefined ? { args: cmd.args } : {}),
             timeoutMs,
-            enabled: outerEnabled && innerEnabledRaw !== false
+            enabled: outerEnabled && innerEnabledRaw !== false,
+            failOpen: outerFailOpen === true || innerFailOpen === true
           });
         }
       }
@@ -487,7 +502,8 @@ function parseRuleListForEvent(
         command: cmd.command,
         ...(cmd.args !== undefined ? { args: cmd.args } : {}),
         timeoutMs,
-        enabled: outerEnabled
+        enabled: outerEnabled,
+        failOpen: outerFailOpen === true
       });
     }
   }
@@ -1266,6 +1282,10 @@ function matcherTargetForEvent(input: RunWorkspaceLifecycleHooksInput): string {
   }
 }
 
+function lifecycleHookLabel(hook: ParsedLifecycleHook): string {
+  return Array.isArray(hook.command) ? (hook.command[0] ?? "unknown command") : hook.command;
+}
+
 /**
  * Evaluate and execute matching workspace `.omega/hooks.json` lifecycle hooks for one event.
  * Enforces the folder trust gate, symlink confinement, secret-scrubbed env/stdin, bounded
@@ -1304,6 +1324,10 @@ export async function runWorkspaceLifecycleHooks(
 
   if (loaded.skipped !== undefined || loaded.hooksByEvent === undefined) {
     const skip = loaded.skipped ?? "not_configured";
+    const malformedPreToolUse = input.event === "PreToolUse" && skip === "invalid_config";
+    const blockReason = malformedPreToolUse
+      ? `Refused ${input.toolName ?? "tool"} because .omega/hooks.json is invalid${loaded.errors?.[0] === undefined ? "." : `: ${loaded.errors[0]}`}`
+      : undefined;
     const audit: LifecycleHookAuditRecord = {
       protocol: LIFECYCLE_HOOKS_PROTOCOL,
       event: input.event,
@@ -1311,7 +1335,8 @@ export async function runWorkspaceLifecycleHooks(
       skipped: skip,
       hooksEvaluated: 0,
       hooksExecuted: 0,
-      blocked: false,
+      blocked: malformedPreToolUse,
+      ...(blockReason !== undefined ? { blockReason } : {}),
       ...(loaded.errors !== undefined ? { errors: loaded.errors } : {})
     };
     input.onAudit?.(audit);
@@ -1319,7 +1344,8 @@ export async function runWorkspaceLifecycleHooks(
       event: input.event,
       trusted: true,
       skipped: skip,
-      blocked: false,
+      blocked: malformedPreToolUse,
+      ...(blockReason !== undefined ? { blockReason } : {}),
       outcomes: [],
       audit
     };
@@ -1384,6 +1410,32 @@ export async function runWorkspaceLifecycleHooks(
 
     if (outcome.outcome === "blocked") {
       const blockReason = outcome.reason ?? `Blocked by ${input.event} hook.`;
+      const audit: LifecycleHookAuditRecord = {
+        protocol: LIFECYCLE_HOOKS_PROTOCOL,
+        event: input.event,
+        trusted: true,
+        hooksEvaluated: eventHooks.length,
+        hooksExecuted: outcomes.length,
+        blocked: true,
+        blockReason,
+        ...auditConfigErrors
+      };
+      input.onAudit?.(audit);
+      return {
+        event: input.event,
+        trusted: true,
+        blocked: true,
+        blockReason,
+        ...(lastMessage !== undefined ? { message: lastMessage } : {}),
+        ...(updatedInput !== undefined ? { updatedInput } : {}),
+        outcomes,
+        audit
+      };
+    }
+
+    if (input.event === "PreToolUse" && !hook.failOpen && (outcome.outcome === "error" || outcome.outcome === "timeout")) {
+      const failure = outcome.error ?? `Hook ${outcome.outcome}.`;
+      const blockReason = `PreToolUse hook "${lifecycleHookLabel(hook)}" failed closed: ${failure}`;
       const audit: LifecycleHookAuditRecord = {
         protocol: LIFECYCLE_HOOKS_PROTOCOL,
         event: input.event,
