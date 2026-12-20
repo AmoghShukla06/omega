@@ -1,5 +1,5 @@
 import { lstatSync, readFileSync } from "node:fs";
-import { resolveOneKeyGateway } from "@omega/core";
+import { resolveOneKeyGateway, type SandboxNetworkNoneHostInput } from "@omega/core";
 import { gatewayCompletionsBaseUrl } from "./gateway-auth-store.js";
 import { createInterface } from "node:readline";
 import { defaultOpenBrowser } from "./open-browser.js";
@@ -92,6 +92,8 @@ export interface AuthCommandIo {
   readonly execGcloud?: (args: readonly string[]) => Promise<string>;
   /** Project/workspace root for setup flows that need chat config parity. */
   readonly workspaceRoot?: string;
+  /** Test seam: the host probe behind setup's project sandbox readiness gate. */
+  readonly sandboxNetworkHost?: SandboxNetworkNoneHostInput;
   readonly autoCallback?: (authorizeUrl: string, redirectUri: string) => { code?: string; state?: string; clientId?: string };
   /** Codex credential reader override (tests inject fixtures instead of the real file). */
   readonly readCodex?: typeof readCodexCredential;
