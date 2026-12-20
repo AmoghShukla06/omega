@@ -3,8 +3,13 @@ import type { ChatCommandIo } from "./types.js";
 
 export function valueAfter(args: readonly string[], flag: string): string | undefined {
   const index = args.indexOf(flag);
-  const value = index >= 0 ? args[index + 1] : undefined;
-  return value !== undefined && !value.startsWith("--") ? value : undefined;
+  if (index >= 0) {
+    const value = args[index + 1];
+    return value !== undefined && !value.startsWith("--") ? value : undefined;
+  }
+  const inline = args.find((arg) => arg.startsWith(`${flag}=`));
+  const inlineValue = inline?.slice(flag.length + 1);
+  return inlineValue !== undefined && !inlineValue.startsWith("--") ? inlineValue : undefined;
 }
 
 export function numericValueAfter(args: readonly string[], flag: string): number | undefined {

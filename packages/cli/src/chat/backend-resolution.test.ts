@@ -558,6 +558,17 @@ describe("an explicit --backend is the only vendor contacted", () => {
     }
   });
 
+  it("reads --backend= and --model= as explicit selections", async () => {
+    const home = homeWith({ "openrouter.key": "sk-or-test" });
+    const resolved = await resolveChatBackend({ env: { OMEGA_HOME: home } as NodeJS.ProcessEnv }, [
+      "--backend=openrouter", "--model=openai/gpt-4o-mini"
+    ]);
+    expect(resolved.ok).toBe(true);
+    if (resolved.ok) {
+      expect(resolved.model).toBe("openai/gpt-4o-mini");
+    }
+  });
+
   it("leaves canonical resolution untouched when no --backend is named", async () => {
     const home = homeWith({ "openrouter.key": "sk-or-test" });
     const resolved = await resolveChatBackend({ env: { OMEGA_HOME: home } as NodeJS.ProcessEnv }, [
