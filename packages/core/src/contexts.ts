@@ -156,12 +156,12 @@ export interface ContextAssemblyRequest {
  * `conversationFactValidity: "auto"`, `episodicContext: true` and `sessionGroupedContext: true` included; the held rows (`selectionRerank`, `includeDiagnostics`)
  * are set explicitly and stay off. Weights, pools, anchors and other numeric parameters keep their own defaults.
  * An agent opts out of the whole profile by setting any own `memory.retrieval` ranking policy (it then replaces the
- * profile, as before; set `minScore` to choose a different relevance floor), or of one assembly-only key (`answerFromRecalledEvidence`, `reasonOverMemories`, `derivedNotes`,
+ * profile, as before), or of one assembly-only key (`answerFromRecalledEvidence`, `reasonOverMemories`, `derivedNotes`,
  * `preferenceProfile`, `jointAnswerSupport`, `preferenceAnswerContract`, `budgetFirstRecall`, `sessionGroupedContext`) by an own data `false`. A policy whose other keys are `ingestSeqTieBreak` / `ingestSeqRecency` keeps the profile, and their own data values are added on top of it (`PROFILE_LAYER_KEYS`).
  * The assembly-only keys are consumed by context assembly and never copied into a store query.
  */
 export const RUNTIME_DEFAULT_RECALL = Object.freeze({
-  mode: "hybrid", gistRescue: true, minScore: 0.25, limit: 12,
+  mode: "hybrid", gistRescue: true, limit: 12,
   answerFromRecalledEvidence: true, derivedNotes: true, preferenceProfile: true, jointAnswerSupport: true, sessionGroupedContext: true,
   preferenceAnswerContract: true, budgetFirstRecall: true, preferenceIntent: true, predicatePairRecall: true,
   eventRangeExecute: true, termSpecificity: true, rankResolution: true, joinCompletion: false, replyPromotion: true,
