@@ -39,6 +39,17 @@ export async function memoryStatusReceipt(input: MemoryStatusReceiptInput): Prom
         sessionId: status.scopes.sessionId,
         isolation: status.scopes.isolation,
       },
+      ...(status.backends !== undefined
+        ? {
+            backends: status.backends.map((backend) => ({
+              type: backend.type,
+              path: backend.path,
+              scopes: [...backend.scopes],
+              kinds: [...backend.kinds],
+              embedder: backend.embedder,
+            })),
+          }
+        : {}),
       capabilities: {
         searchSupported: status.capabilities.searchSupported,
         opsSupported: status.capabilities.opsSupported,

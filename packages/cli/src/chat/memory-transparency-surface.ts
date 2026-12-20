@@ -48,6 +48,7 @@ import {
   type LivingMemoryTelemetry
 } from "./living-memory-bridge.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import { chatMemoryBackendStatuses, type ChatMemoryBackendStatus } from "./routed-memory-store.js";
 
 const TRANSPARENCY_COMMANDS = new Set([
   "/memory",
@@ -138,6 +139,8 @@ export interface MemoryStatus {
   readonly learnedCount: number;
   readonly scopes: MemoryScopeStatus;
   readonly capabilities: MemoryCapabilityStatus;
+  /** Present when chat is using configured per-scope or per-kind backends. */
+  readonly backends?: readonly ChatMemoryBackendStatus[];
 }
 
 export interface ChatMemoryTransparencyStatusSnapshot {
@@ -1059,12 +1062,14 @@ function memoryStatus(records: readonly MemoryRecord[], ctx: ChatMemoryTranspare
     sessionId: ctx.sessionId,
     isolation: "fail-closed"
   };
+  const backends = chatMemoryBackendStatuses(ctx.memory);
   return {
     summary: renderMemoryStatusSummary(records.length, learnedCount, scopes, capabilities),
     recordCount: records.length,
     learnedCount,
     scopes,
-    capabilities
+    capabilities,
+    ...(backends.length > 0 ? { backends } : {})
   };
 }
 
@@ -1087,11 +1092,14 @@ function renderMemoryStatusSummary(
 }
 
 function renderMemoryStatusLines(status: MemoryStatus, style: ChatStyle): string {
+  const backendLine = status.backends === undefined
+    ? ""
+    : `\n  ${style.muted(`backends: ${status.backends.map((backend) => `${backend.path || "default"} [${backend.embedder}]`).join(" · ")}`)}`;
   return (
     `  ${style.muted(`status : ${countLabel(status.recordCount, "record")} (${countLabel(status.learnedCount, "convention")}) ` +
       `\u00b7 scopes project ${status.scopes.counts.workspace} / session ${status.scopes.counts.session}`)}\n` +
     `  ${style.muted(`support: search ${supportLabel(status.capabilities.searchSupported)} \u00b7 ops ${supportLabel(status.capabilities.opsSupported)} ` +
-      `\u00b7 rollback ${supportLabel(status.capabilities.rollbackSupported)} \u00b7 no secret reads \u00b7 no model turn \u00b7 no network`)}`
+      `\u00b7 rollback ${supportLabel(status.capabilities.rollbackSupported)} \u00b7 no secret reads \u00b7 no model turn \u00b7 no network`)}${backendLine}`
   );
 }
 
