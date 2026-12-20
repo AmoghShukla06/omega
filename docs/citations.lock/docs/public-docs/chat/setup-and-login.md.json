@@ -7,7 +7,7 @@
       "packages/agent-harness/src/agent/profiles.ts:433-442": [{ "text": "export function alphaParityProfile(): HarnessProfile {", "sha": "7078c6e0be04" }],
       "packages/cli/src/auth-claude-routes.ts:204-233": [{ "text": "/** The command that removes only a Claude subscription token an earlier version stored. */", "sha": "6aaaff0f661c" }],
       "packages/cli/src/auth-claude-routes.ts:241-308": [{ "text": "/**", "sha": "c0eb6d0487ea" }],
-      "packages/cli/src/auth-claude-routes.ts:310-358": [{ "text": "/**", "sha": "253e4c991521" }],
+      "packages/cli/src/auth-claude-routes.ts:294-342": [{ "text": "/**", "sha": "253e4c991521" }],
       "packages/cli/src/auth-claude-routes.ts:70-96": [{ "text": "export async function readAnthropicConsoleKey(context: ClaudeRouteContext): Promise<string | undefined> {", "sha": "639ea50e842f" }],
       "packages/cli/src/auth-claude-routes.ts:82-98": [{ "text": "\"Sign in there with your Anthropic account (Omega never sees that sign-in), create a key, and paste it here.\\n\" +", "sha": "bad9be97665c" }, { "text": "\"Sign in there with your Anthropic account (Omega never sees that sign-in), create a key, and paste it here.\\n\" +", "sha": "bad9be97665c" }],
       "packages/cli/src/auth-command.ts:370-481": [{ "text": "*   omega login claude | anthropic      → Anthropic Console sign-in in the browser, then paste a key", "sha": "2022867e92b6" }],

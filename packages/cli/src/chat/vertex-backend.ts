@@ -6,6 +6,8 @@ import {
   type ModelProvider
 } from "@omega/core";
 import { resolveVertexServiceAccount, vertexCredentialValueLabel } from "../connect/vertex-service-account.js";
+import { OmegaConnectStore } from "../connect/store.js";
+import { resolveConnectBackend } from "../connect/backend.js";
 
 /**
  * `--backend vertex` — the house model (`gemini-3.5-flash` on Google Vertex AI, service-account auth)
@@ -65,6 +67,25 @@ export async function resolveVertexChatBackend(
 ): Promise<VertexChatBackendResolution> {
   const env = options.env;
   const model = options.model?.trim() || env[VERTEX_MODEL_ENV]?.trim() || VERTEX_DEFAULT_MODEL;
+
+  // `omega auth login --vertex --adc` stores the imported ADC token in Connect. Reuse that
+  // credential here so the built-in `--backend vertex` route and the Connect route share refresh.
+  try {
+    const stored = await new OmegaConnectStore({ env }).load();
+    if (stored.credentials.vertex?.authMode === "oauth") {
+      const connected = await resolveConnectBackend({
+        vendor: "vertex",
+        model,
+        env,
+        store: new OmegaConnectStore({ env }),
+        ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+        ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {})
+      });
+      if (connected.ok) return { ok: true, provider: connected.provider, model: connected.model };
+    }
+  } catch {
+    // Fall through to the legacy service-account environment path.
+  }
 
   const raw = resolveVertexCredentialsPath(env);
   if (raw === undefined) {

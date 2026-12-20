@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import {
   CODEX_LAST_REFRESH_META,
+  readClaudeCodeCredential,
   readCodexCredential,
   type ForeignCredentialResult
 } from "./foreign-readers.js";
@@ -97,7 +98,7 @@ function isSynchronizable(
     tosAcknowledged &&
     credential?.source === "reuse" &&
     credential.authMode === "oauth" &&
-    credential.vendor === "openai"
+    (credential.vendor === "openai" || credential.vendor === "anthropic")
   );
 }
 
@@ -105,20 +106,23 @@ async function readForeignCredential(
   vendor: ConnectVendor,
   env: NodeJS.ProcessEnv | undefined
 ): Promise<ForeignCredentialResult> {
-  if (vendor !== "openai") {
-    return { ok: false, reason: "No automatic foreign credential synchronization is available for this vendor." };
-  }
   if (env === undefined) {
-    return await readCodexCredential();
+    return vendor === "openai" ? await readCodexCredential() : await readClaudeCodeCredential();
   }
 
-  const codexHome = env.CODEX_HOME?.trim();
   const home = env.HOME?.trim() || env.USERPROFILE?.trim();
-  if (!codexHome && !home) {
-    return { ok: false, reason: "No Codex credential location is available in this environment." };
+  if (vendor === "openai") {
+    const codexHome = env.CODEX_HOME?.trim();
+    if (!codexHome && !home) {
+      return { ok: false, reason: "No Codex credential location is available in this environment." };
+    }
+    const authDirectory = codexHome || path.join(home!, ".codex");
+    return await readCodexCredential({ authPath: path.join(authDirectory, "auth.json") });
   }
-  const authDirectory = codexHome || path.join(home!, ".codex");
-  return await readCodexCredential({ authPath: path.join(authDirectory, "auth.json") });
+  if (!home && !env.CLAUDE_CONFIG_DIR?.trim()) {
+    return { ok: false, reason: "No Claude Code credential location is available in this environment." };
+  }
+  return await readClaudeCodeCredential({ env });
 }
 
 function withObservedSourceMetadata(
