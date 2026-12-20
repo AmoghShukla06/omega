@@ -3,19 +3,20 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import { ensurePrivateOmegaDir } from "./config.js";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
-import { normalizeWhitespace } from "./operator-state.js";
+import { commandMatchesApprovedPrefix, normalizeWhitespace } from "./operator-state.js";
 
 /**
  * W1-05 durable approval rules — the disk store that makes the approval overlay's "always" choice
- * real across sessions. One concern: persist / verify / match exact-command rules at
+ * real across sessions. Persist / verify / match exact-command and command-prefix rules at
  * `<workspace>/.omega/approval-rules.json` (written atomically, 0600, HMAC-chained with a
  * machine-local key so a file shipped inside a cloned repo can never self-validate).
  *
  * Scope contract (stated everywhere a rule is consulted): a rule ONLY skips the confirmation
- * prompt, and only for the EXACT command the operator approved (whitespace-normalized equality —
- * `npm install` never covers `npm install other-pkg`). It never lifts the safety floors — the
- * sandbox denylist/anti-leak still governs at execution time, the destructive-shape/opaque-payload
- * escalation refuses the skip, and plan mode blocks mutation tools before rules are even consulted.
+ * prompt. Exact rules match one command; prefix rules match commands beginning with the saved
+ * argv words (an optional trailing `*` makes that intent explicit). It never lifts the safety
+ * floors — the sandbox denylist/anti-leak still governs at execution time, the destructive-shape/
+ * opaque-payload escalation refuses the skip, and plan mode blocks mutation tools before rules are
+ * even consulted.
  *
  * Integrity model: every entry's hash is HMAC-SHA256 over its fields + the previous hash, keyed by
  * a 0600 secret at `<omega home>/approval-rules.key` (generated on first save; NEVER inside the
@@ -35,8 +36,8 @@ const GENESIS_HASH = "genesis";
 
 /**
  * `exact-command` is what "always" saves today (whitespace-normalized full-command equality).
- * `command-prefix` is the pre-exact legacy kind: still parseable/listable, matched exactly too
- * (tightening), but legacy stores predate the keyed chain so they never verify or auto-run.
+ * `command-prefix` is the explicit persistent equivalent of `/approve <prefix>`: it matches a
+ * complete argv prefix, not a substring. A trailing `*` is accepted as readable prefix syntax.
  */
 export type ApprovalRuleKind = "exact-command" | "command-prefix";
 
@@ -165,15 +166,26 @@ function chainApprovalRules(key: Buffer, entries: readonly Omit<ApprovalRule, "p
   return chained;
 }
 
+/** Remove the optional readable wildcard from a command-prefix rule before argv matching. */
+function commandPrefixPattern(pattern: string): string {
+  return normalizeWhitespace(pattern).replace(/\s+\*$/u, "");
+}
+
 /**
- * The rule matching `command`, if any — EXACT full-command equality after whitespace
- * normalization, matching the overlay's "always allow this exact command" promise. A saved
- * `npm install` never covers `npm install other-pkg`. Legacy `command-prefix` rules are matched
- * exactly too (tightening only).
+ * The rule matching `command`, if any. Exact rules use full-command equality after whitespace
+ * normalization. Prefix rules use the same lossless argv-prefix matcher as the session `/approve`
+ * grant, so `npm test *` covers `npm test --watch` but not `npm tester` or `npm publish`.
+ * Exact rules are checked first so a narrower saved rule wins when both kinds exist.
  */
 export function matchApprovalRule(rules: readonly ApprovalRule[], command: string): ApprovalRule | undefined {
   const normalized = normalizeWhitespace(command);
-  return rules.find((rule) => normalizeWhitespace(rule.pattern) === normalized);
+  const exact = rules.find((rule) => rule.kind === "exact-command" && normalizeWhitespace(rule.pattern) === normalized);
+  if (exact !== undefined) {
+    return exact;
+  }
+  return rules.find((rule) => (
+    rule.kind === "command-prefix" && commandMatchesApprovedPrefix(command, commandPrefixPattern(rule.pattern))
+  ));
 }
 
 /**
@@ -243,6 +255,8 @@ export interface SaveApprovalRuleInput {
   readonly workspaceRoot: string;
   readonly pattern: string;
   readonly sessionId: string;
+  /** Defaults to the exact-command rule created by the approval overlay's "always" choice. */
+  readonly kind?: ApprovalRuleKind;
   readonly now?: () => Date;
   readonly env?: NodeJS.ProcessEnv;
 }
@@ -260,22 +274,23 @@ export interface SaveApprovalRuleResult {
 }
 
 /**
- * Append a rule for the exact `pattern` (whitespace-normalized) and write the store atomically
- * (tmp + rename, 0600). FAIL-CLOSED on tamper: a store whose chain does not verify is never
- * appended to — the file is QUARANTINED to `approval-rules.json.corrupt-<ts>` (its untrusted
- * entries were already ignored for auto-approval) rather than laundered into a fresh valid chain,
- * and the new rule starts a clean store carrying a visible quarantine notice.
+ * Append a rule for the normalized `pattern` and write the store atomically (tmp + rename, 0600).
+ * FAIL-CLOSED on tamper: a store whose chain does not verify is never appended to — the file is
+ * QUARANTINED to `approval-rules.json.corrupt-<ts>` (its untrusted entries were already ignored
+ * for auto-approval) rather than laundered into a fresh valid chain, and the new rule starts a
+ * clean store carrying a visible quarantine notice.
  */
 export function saveApprovalRule(input: SaveApprovalRuleInput): SaveApprovalRuleResult {
   const pattern = normalizeWhitespace(input.pattern);
   if (pattern.length === 0) {
     throw new Error("approval rule pattern is empty");
   }
+  const kind = input.kind ?? "exact-command";
   const env = input.env ?? process.env;
   const now = input.now ?? (() => new Date());
   const snapshot = loadApprovalRules(input.workspaceRoot, env);
   const base = snapshot.chainOk ? [...snapshot.rules] : [];
-  const existing = base.find((rule) => rule.pattern === pattern);
+  const existing = base.find((rule) => rule.kind === kind && rule.pattern === pattern);
   if (existing !== undefined) {
     return { rule: existing, created: false };
   }
@@ -289,7 +304,7 @@ export function saveApprovalRule(input: SaveApprovalRuleInput): SaveApprovalRule
   const id = base.reduce((max, rule) => Math.max(max, rule.id), 0) + 1;
   const unhashed = {
     id,
-    kind: "exact-command" as const,
+    kind,
     pattern,
     createdAt: now().toISOString(),
     sessionId: input.sessionId,
