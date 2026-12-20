@@ -1943,7 +1943,8 @@ export function createChatSlashComposition(
             };
           })() : {}),
           ...(lmTelemetry !== undefined ? { livingMemory: lmTelemetry } : {}),
-          ...(smartRouting?.active === true ? { mcpSmartRouting: smartRouting } : {})
+          ...(smartRouting?.active === true ? { mcpSmartRouting: smartRouting } : {}),
+          sandbox: input.mentionSandbox.describeConfinement()
         };
       },
       ...(input.getActiveTurnQueueSnapshot !== undefined ? { getQueueSnapshot: input.getActiveTurnQueueSnapshot } : {}),

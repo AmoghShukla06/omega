@@ -5984,6 +5984,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           h.onStatus({ busy: false, statusLabel: "blocked by managed settings" });
           return;
         }
+        const tuiSandboxPolicyOptions = {
+          ...tuiLaunchPolicy.sandboxPolicyOptions,
+          ...(rt.config.sandbox?.protectIgnoredPaths === true ? { protectIgnoredPaths: true } : {})
+        };
         let activeTuiProfileCache: PermissionProfile | undefined = tuiLaunchPolicy.profile;
         // f0000 — the configured MCP servers as they are NOW. `rt.config` is the startup snapshot, but
         // `/mcp add|enable|disable` write the user config mid-session (addMcpServer / the enable
@@ -6152,7 +6156,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           isTty: true,
           getExtraReadDirs: () => extraReadDirsFn(),
           getExtraWritableDirs: () => extraWritableDirsFn(),
-          sandboxPolicyOptions: tuiLaunchPolicy.sandboxPolicyOptions,
+          sandboxPolicyOptions: tuiSandboxPolicyOptions,
           delegateSociety: delegateSocietyWiring,
           benchmarkIdentity: {
             solo: hasFlag(options.args, "--solo"),

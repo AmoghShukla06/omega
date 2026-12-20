@@ -58,7 +58,7 @@
  */
 import { createRemoteSandbox, type RemoteSandboxLinePreflightOptions, type RemoteSandboxLinePreflightResult } from "./sandbox-remote.js";
 import { isProviderCredentialEnvName, stripProviderCredentialEnv } from "./child-env-scrub.js";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   accessSync,
   constants as fsConstants,
@@ -306,6 +306,12 @@ export interface SandboxAntiLeakPolicy {
    */
   readonly readOnlyPaths?: readonly string[];
   /**
+   * Add the paths Git currently reports as ignored to `readOnlyPaths`, so neither
+   * file tools nor shell commands can write them. This is opt-in because the
+   * ignored set can include ordinary build output and dependency caches.
+   */
+  readonly protectIgnoredPaths?: boolean;
+  /**
    * Best-effort substring tokens scanned in `run` command strings/args (defense
    * in depth on top of the path guards). A match denies execution. Optional.
    */
@@ -337,6 +343,62 @@ export interface SandboxAntiLeakPolicy {
 }
 
 export type SandboxAntiLeakOperation = "read" | "write" | "exec" | "list";
+
+/**
+ * Git's current ignored paths, represented as root-relative paths. Directory
+ * entries are retained so descendants created later remain protected too.
+ * Failure is fail-open only for this optional convenience: the caller still
+ * has every explicitly configured anti-leak rule.
+ */
+function gitIgnoredPaths(root: string): string[] {
+  try {
+    const result = spawnSync("git", [
+      "-C", root,
+      "-c", "core.fsmonitor=false",
+      "-c", "core.pager=cat",
+      "-c", "protocol.ext.allow=never",
+      "--no-optional-locks",
+      "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", "--"
+    ], {
+      cwd: root,
+      env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_OPTIONAL_LOCKS: "0" },
+      encoding: "buffer",
+      timeout: 2_000,
+      maxBuffer: 4 * 1024 * 1024
+    });
+    if (result.status !== 0 || !Buffer.isBuffer(result.stdout)) return [];
+    return result.stdout.toString("utf8")
+      .split("\0")
+      .filter((entry) => entry.length > 0 && !entry.startsWith("../") && !path.isAbsolute(entry));
+  } catch {
+    return [];
+  }
+}
+
+/** Return a root-relative path when Git's ignore rules match an existing or future path. */
+function gitIgnoredPath(root: string, resolved: string): string | undefined {
+  if (!isPathInsideRoot(root, resolved) || resolved === root) return undefined;
+  const relative = path.relative(root, resolved);
+  if (!relative || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return undefined;
+  try {
+    const result = spawnSync("git", [
+      "-C", root,
+      "-c", "core.fsmonitor=false",
+      "-c", "core.pager=cat",
+      "-c", "protocol.ext.allow=never",
+      "--no-optional-locks",
+      "check-ignore", "-q", "--no-index", "--", relative
+    ], {
+      cwd: root,
+      env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_OPTIONAL_LOCKS: "0" },
+      stdio: "ignore",
+      timeout: 2_000
+    });
+    return result.status === 0 ? relative : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Thrown by `LocalSandbox.run` and `DockerSandbox.run` when a command changed a protected path that
@@ -591,7 +653,16 @@ export class LocalSandbox implements Sandbox {
           .filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0 && path.isAbsolute(entry))
           .map((entry) => path.resolve(entry)))]
       : [];
-    this.antiLeak = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "antiLeak");
+    const configuredAntiLeak = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "antiLeak");
+    this.antiLeak = configuredAntiLeak?.protectIgnoredPaths === true
+      ? {
+          ...configuredAntiLeak,
+          readOnlyPaths: [
+            ...(configuredAntiLeak.readOnlyPaths ?? []),
+            ...gitIgnoredPaths(this.root)
+          ]
+        }
+      : configuredAntiLeak;
     this.commandApproval = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "commandApproval");
     effectiveSandboxMaxOutputBytes(undefined, ownField(this.policy, "maxOutputBytes"));
     // Made in `os.tmpdir()` read now. With confinement, a command may write this directory and not
@@ -1715,13 +1786,17 @@ export class LocalSandbox implements Sandbox {
     }
     if (operation === "write" || operation === "exec") {
       const readOnly = await matchAntiLeakPath(this.root, resolved, ownFieldOf(this.antiLeak, "readOnlyPaths"), includeDescendants);
-      if (readOnly !== undefined) {
+      const ignored = readOnly === undefined && ownFieldOf(this.antiLeak, "protectIgnoredPaths") === true
+        ? gitIgnoredPath(this.root, resolved)
+        : undefined;
+      const readOnlyMatch = readOnly ?? ignored;
+      if (readOnlyMatch !== undefined) {
         this.raiseAntiLeakViolation({
           operation,
           rule: "read-only-write",
           requested,
-          matched: readOnly,
-          message: `Sandbox anti-leak policy forbids ${operation} of read-only path: ${readOnly}`
+          matched: readOnlyMatch,
+          message: `Sandbox anti-leak policy forbids ${operation} of read-only path: ${readOnlyMatch}`
         }, notify);
       }
     }
@@ -1802,6 +1877,18 @@ export class LocalSandbox implements Sandbox {
           matched: forbidden,
           message: `Sandbox anti-leak policy forbids command referencing protected path: ${forbidden}`
         }, notify);
+      }
+      if (ownFieldOf(this.antiLeak, "protectIgnoredPaths") === true) {
+        const ignored = gitIgnoredPath(this.root, resolved);
+        if (ignored !== undefined) {
+          this.raiseAntiLeakViolation({
+            operation: "exec",
+            rule: "read-only-write",
+            requested: haystack,
+            matched: ignored,
+            message: `Sandbox anti-leak policy forbids command referencing read-only path: ${ignored}`
+          }, notify);
+        }
       }
     }
   }

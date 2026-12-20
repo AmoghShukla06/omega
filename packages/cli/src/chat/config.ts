@@ -99,6 +99,11 @@ export interface ChatGatewayConfig {
   readonly contextWindow?: number;
 }
 
+export interface ChatSandboxConfig {
+  /** Protect paths Git currently ignores from file-tool and shell writes. */
+  readonly protectIgnoredPaths?: boolean;
+}
+
 export interface ChatConfig {
   readonly model?: string;
   readonly backend?: string;
@@ -127,6 +132,7 @@ export interface ChatConfig {
   readonly mcpServers?: readonly ChatMcpServerConfig[];
   readonly browser?: ChatBrowserConfig;
   readonly gateway?: ChatGatewayConfig;
+  readonly sandbox?: ChatSandboxConfig;
   readonly instructions?: {
     readonly maxFileChars?: number;
     readonly maxTotalChars?: number;
@@ -281,6 +287,13 @@ function pickChatGatewayConfig(raw: unknown): ChatGatewayConfig | undefined {
   return undefined;
 }
 
+function pickChatSandboxConfig(raw: unknown): ChatSandboxConfig | undefined {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const record = raw as Record<string, unknown>;
+  if (typeof record.protectIgnoredPaths !== "boolean") return undefined;
+  return { protectIgnoredPaths: record.protectIgnoredPaths };
+}
+
 export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatConfig {
   if (raw === undefined) {
     return {};
@@ -350,6 +363,10 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   const gateway = Object.hasOwn(chat, "gateway") ? pickChatGatewayConfig(chat.gateway) : undefined;
   if (gateway !== undefined) {
     out.gateway = gateway;
+  }
+  const sandbox = Object.hasOwn(chat, "sandbox") ? pickChatSandboxConfig(chat.sandbox) : undefined;
+  if (sandbox !== undefined) {
+    out.sandbox = sandbox;
   }
   if (Array.isArray(chat.mcpServers)) {
     const servers: ChatMcpServerConfig[] = [];
@@ -967,8 +984,8 @@ function mergeBrowserConfig(
   };
 }
 
-function mergeNestedConfig(user: ChatConfig, project: ChatConfig): Pick<ChatConfig, "terminalPreferences" | "setup" | "instructions" | "gateway"> {
-  const out: Pick<MutableChatConfig, "terminalPreferences" | "setup" | "instructions" | "gateway"> = {};
+function mergeNestedConfig(user: ChatConfig, project: ChatConfig): Pick<ChatConfig, "terminalPreferences" | "setup" | "instructions" | "gateway" | "sandbox"> {
+  const out: Pick<MutableChatConfig, "terminalPreferences" | "setup" | "instructions" | "gateway" | "sandbox"> = {};
   const instructions = mergeOptionalRecord(user.instructions, project.instructions);
   if (instructions !== undefined) out.instructions = instructions;
   const terminalPreferences = mergeOptionalRecord(user.terminalPreferences, project.terminalPreferences);
@@ -978,6 +995,10 @@ function mergeNestedConfig(user: ChatConfig, project: ChatConfig): Pick<ChatConf
   const gateway = mergeOptionalRecord(user.gateway, project.gateway);
   if (gateway !== undefined) {
     out.gateway = gateway;
+  }
+  const sandbox = mergeOptionalRecord(user.sandbox, project.sandbox);
+  if (sandbox !== undefined) {
+    out.sandbox = sandbox;
   }
   const setup = mergeSetupConfig(user.setup, project.setup);
   if (setup !== undefined) {

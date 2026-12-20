@@ -850,7 +850,10 @@ async function runChatCommand(
       getContext: () => ({ providerId: activeProviderId, model, route: activeProvider.route })
     });
   }
-  const launchSandboxPolicyOptions: ChatSandboxPolicyOptions = launchPolicy.sandboxPolicyOptions;
+  const launchSandboxPolicyOptions: ChatSandboxPolicyOptions = {
+    ...launchPolicy.sandboxPolicyOptions,
+    ...(config.sandbox?.protectIgnoredPaths === true ? { protectIgnoredPaths: true } : {})
+  };
   // The route the session's model is served on, for the model-aware effort and speed tier: the same route the
   // `/effort` and `/fast` commands describe, so what they say is what the next request carries.
   // The OpenAI auth route (an API key, or the subscription backend) is read off the provider in use, the route

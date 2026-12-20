@@ -1,4 +1,4 @@
-import { describeKernelRules, type JsonObject, type MemoryBlock, type Message, type SandboxNetworkNoneHostInput, type ToolDefinition } from "@omega/core";
+import { describeKernelRules, type JsonObject, type MemoryBlock, type Message, type SandboxConfinementReport, type SandboxNetworkNoneHostInput, type ToolDefinition } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import type { BackgroundExecutionReceipt } from "./background-execution-receipt.js";
 import { outcomeLine, type TurnOutcomes } from "./turn-outcomes.js";
@@ -1958,6 +1958,8 @@ export interface ChatSessionStatus {
   readonly verifyTree?: { readonly mode: VerifyTreeMode; readonly lastVerdict?: string; readonly totalRuns?: number; readonly totalRollbacks?: number };
   readonly trajectDb?: Pick<TrajectDbBridgeStatus, "mode" | "connected" | "url" | "recallEnabled" | "totalTrajectories">;
   readonly livingMemory?: LivingMemoryTelemetry;
+  /** Live shell/file-tool enforcement, so /status names unavailable shell confinement. */
+  readonly sandbox?: SandboxConfinementReport;
 }
 
 export interface ChatStatusOperatorLoop {
@@ -2079,6 +2081,7 @@ export function formatSessionStatus(
         ...(status.verifyTree !== undefined ? { verifyTree: status.verifyTree } : {}),
         ...(status.trajectDb !== undefined ? { trajectDb: status.trajectDb } : {}),
         ...(status.livingMemory !== undefined ? { livingMemory: status.livingMemory } : {}),
+        ...(status.sandbox !== undefined ? { sandbox: status.sandbox } : {}),
         ...(status.mcpSmartRouting?.active === true ? { mcpSmartRouting: status.mcpSmartRouting } : {}),
         operatorLoop,
         liveTerminalUx
@@ -2105,6 +2108,9 @@ export function formatSessionStatus(
       : []),
     ...(status.livingMemory !== undefined
       ? [`  ${formatLivingMemoryStatusLine(status.livingMemory)}`]
+      : []),
+    ...(status.sandbox !== undefined
+      ? [`  sandbox: ${status.sandbox.shell.writeConfinement === "enforced" ? `shell writes confined by ${status.sandbox.shell.mechanism}` : "shell confinement unavailable — shell reads and writes can leave the workspace"}; shell reads not confined`]
       : []),
     ...(status.mcpSmartRouting?.active === true
       ? [`  mcp routing: ${status.mcpSmartRouting.receipt}`]
