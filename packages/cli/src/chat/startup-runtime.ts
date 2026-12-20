@@ -43,7 +43,6 @@ import { isRichChatMode } from "./terminal-io.js";
 // The startup runtime names the session's model and the name typed for it; its consumers read the label helpers here.
 export { chatRequestedModel, formatChatModelLabel, requestedModelName, type ChatRequestedModel } from "./session-model-label.js";
 import type { ChatCommandIo } from "./types.js";
-import { resolveWorkspaceRoot } from "./workspace-root.js";
 import { hasFlag, valueAfter } from "./utils.js";
 
 export const CHAT_STARTUP_LIVE_TERMINAL_UX_PROTOCOL = "omega-chat-startup-live-terminal-ux/v0";
@@ -440,9 +439,9 @@ export function chatHelpRequested(args: readonly string[]): boolean {
   return hasFlag(args, "--help") || hasFlag(args, "-h") || args[0] === "help";
 }
 
-/** The directory a chat session runs in: an explicit workspace, the repository root, or a saved Omega store. */
+/** The directory a chat session runs in: the injected workspace, `--workspace`, or the current directory. */
 export function chatWorkspaceRoot(args: readonly string[], io: Pick<ChatCommandIo, "workspace">): string {
-  return resolveWorkspaceRoot(process.cwd(), io.workspace ?? valueAfter(args, "--workspace"));
+  return path.resolve(io.workspace ?? valueAfter(args, "--workspace") ?? process.cwd());
 }
 
 const PROJECT_COMMAND_WRAPPERS = new Set(["env", "command", "exec", "sudo", "nice", "timeout"]);

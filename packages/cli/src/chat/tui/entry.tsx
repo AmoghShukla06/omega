@@ -34,7 +34,6 @@ import {
 } from "../directory-trust.js";
 import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "../directory-trust-argv.js";
 import { ciEnvironment } from "../directory-trust-line-card.js";
-import { resolveWorkspaceRoot } from "../workspace-root.js";
 import { detectProviders } from "../onboarding-wizard.js";
 import { profileConnectStore } from "../profiles.js";
 import { vertexCredentialPresent } from "../vertex-backend.js";
@@ -586,9 +585,13 @@ function valueAfter(args: readonly string[], flag: string): string | undefined {
     : undefined;
 }
 
-/** Resolve the TUI workspace with the same repository/store discovery as classic chat. */
+/**
+ * Resolve the TUI's workspace root the SAME way line-mode does: an explicit `io.workspace`, else the
+ * `--workspace <dir>` CLI arg, else the process cwd. Pure + exported so the flag wiring is tested without
+ * mounting Ink. (Before this, the TUI ignored `--workspace` and silently used cwd — QA-confirmed.)
+ */
 export function resolveTuiWorkspaceRoot(args: readonly string[], workspace?: string): string {
-  return resolveWorkspaceRoot(process.cwd(), workspace ?? valueAfter(args, "--workspace"));
+  return workspace ?? valueAfter(args, "--workspace") ?? process.cwd();
 }
 
 /**
