@@ -30,7 +30,7 @@ test("defaults: config is required and secret; unknown contribution keys are rec
     version: "1.2.0",
     description: "Saves notes.",
     config: [{ name: "NOTES_FILE" }],
-    contributes: { mcpServers: [{ name: "notes", url: "http://127.0.0.1:9/mcp" }], hooks: {}, commands: [] }
+    contributes: { mcpServers: [{ name: "notes", url: "http://127.0.0.1:9/mcp" }], hooks: {}, commands: ["notes"] }
   });
   assert.equal(parsed.ok, true);
   if (!parsed.ok) return;

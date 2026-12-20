@@ -44,6 +44,14 @@ describe("restoreRecordedOmegaPluginManifest", () => {
       .toEqual(["hooks", "providers"]);
   });
 
+  it("keeps a recorded list of command names, which loads no prompt command", () => {
+    const installed = parseOk({ ...declaring, contributes: { ...declaring.contributes, commands: ["hello"] } });
+    expect(installed.unsupportedContributions).toEqual(["commands", "hooks", "providers"]);
+    const stored = roundTrip(installed);
+    expect(restoreRecordedOmegaPluginManifest(parseOk(stored), stored).unsupportedContributions)
+      .toEqual(["commands", "hooks", "providers"]);
+  });
+
   it("ignores a record that names a SUPPORTED contribution point as unsupported", () => {
     const stored = { ...(roundTrip(parseOk(declaring)) as object), unsupportedContributions: ["mcpServers"] };
     expect(restoreRecordedOmegaPluginManifest(parseOk(stored), stored).unsupportedContributions).toEqual([]);

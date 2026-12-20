@@ -171,9 +171,12 @@ export function selectionFromMcpChecklist(
 
 /** True when two selections bridge the same tools in the same mode (list order aside). */
 export function sameMcpToolSelection(a: McpToolSelectionConfig, b: McpToolSelectionConfig): boolean {
-  const key = (selection: McpToolSelectionConfig): string =>
-    JSON.stringify([selection.enabledTools && sortTools(selection.enabledTools), selection.disabledTools && sortTools(selection.disabledTools)]);
-  return key(a) === key(b);
+  const same = (x: readonly string[] | undefined, y: readonly string[] | undefined): boolean => {
+    if (x === undefined || y === undefined) return x === y;
+    const left = sortTools(x), right = sortTools(y);
+    return left.length === right.length && left.every((tool, index) => tool === right[index]);
+  };
+  return same(a.enabledTools, b.enabledTools) && same(a.disabledTools, b.disabledTools);
 }
 
 /** A parsed `server:tool` reference (`notion:create-page`). */

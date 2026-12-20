@@ -138,7 +138,7 @@ Chat names a server's tools `<server>_<tool>`. When one of those names is a name
 
 <details><summary>Source</summary>
 
-Servers added in chat are forced to untrusted: `packages/cli/src/chat/mcp-add.ts:1-13`. A read-only sub-agent keeps only tools annotated read-only from a source whose claim counts, a trusted server among them: `packages/cli/src/chat/subagents.ts:80-82` and `countsAsReadOnlyTool`, `packages/core/src/tool-source.ts:51-91`. The line `omega mcp add --trusted` prints: `packages/cli/src/mcp-command.ts:1215-1225`. The gate does not take an MCP tool's own hints: `packages/core/src/tool-source.ts:1-49`.
+Servers added in chat are forced to untrusted: `packages/cli/src/chat/mcp-add.ts:1-13`. A read-only sub-agent keeps only tools annotated read-only from a source whose claim counts, a trusted server among them: `packages/cli/src/chat/subagents.ts:80-82` and `countsAsReadOnlyTool`, `packages/core/src/tool-source.ts:51-91`. The line `omega mcp add --trusted` prints: `packages/cli/src/mcp-command.ts:1217-1227`. The gate does not take an MCP tool's own hints: `packages/core/src/tool-source.ts:1-49`.
 
 </details>
 

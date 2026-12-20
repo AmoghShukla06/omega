@@ -6202,10 +6202,11 @@ export class McpWebSocketClient implements McpClient {
     const ordinaryHeaders = new Set((options.nonSecretHeaders ?? []).map((name) => name.toLowerCase()));
     const failureHeaderValues: string[] = [];
     headers.forEach((value, name) => { if (value.length > 0 && !ordinaryHeaders.has(name)) failureHeaderValues.push(value); });
-    if (options.authToken !== undefined && !headers.has("authorization")) headers.set("authorization", `Bearer ${options.authToken}`);
+    const authToken = Object.hasOwn(options, "authToken") ? options.authToken : undefined;
+    if (authToken !== undefined && !headers.has("authorization")) headers.set("authorization", `Bearer ${authToken}`);
     this.failureHeaderValues = failureHeaderValues;
     this.baseHeaders = headers;
-    collectMcpHttpSecrets(headers, options.authToken, this.secretValues);
+    collectMcpHttpSecrets(headers, authToken, this.secretValues);
     for (const value of options.redact ?? []) if (value.length > 0) this.secretValues.add(value);
     mcpLogLevelOption(options.logLevel);
     mcpRemoteHandshakes.set(this, async () => { await this.connect(); });

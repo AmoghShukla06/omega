@@ -42,12 +42,19 @@ describe("/mcp tools checklist", () => {
       mcpToolSelection: (target: string) =>
         new Promise((resolve) => {
           probes.set(target, (server) =>
-            resolve({ ok: true, note: "", server, items: [{ tool: `${server}_tool`, grade: "read-only", checked: false }] }),
+            resolve({
+              ok: true,
+              note: "",
+              server,
+              items: [{ tool: `${server}_tool`, grade: "read-only", checked: false }],
+            }),
           );
         }),
       setMcpToolSelection,
     } as unknown as ChatTuiController;
-    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={100} />,
+    );
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("opus"));
 
     for (const server of ["alpha", "beta"]) {

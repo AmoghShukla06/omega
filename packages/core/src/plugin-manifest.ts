@@ -14,7 +14,7 @@
  * Everything here is pure: parse / normalize / validate / digest. Filesystem work lives in the CLI.
  */
 
-import { createHash } from "node:crypto";
+import { createHash } from "node:crypto"; import { regExpTest } from "./own-fields.js";
 
 export const OMEGA_PLUGIN_MANIFEST_PROTOCOL = "omega-plugin/v1" as const;
 export const OMEGA_PLUGIN_MANIFEST_FILE = "omega.plugin.json" as const;
@@ -329,8 +329,9 @@ function parseMcpServers(
 }
 
 /**
- * Entries with a `prompt` are prompt commands. A `commands` list with none, such as the list of names
- * manifests declared before prompt commands existed, is recorded as declared and not loaded, as it was.
+ * Entries with a `prompt` are prompt commands. A non-empty `commands` list with none, such as the list
+ * of names manifests declared before prompt commands existed, is recorded as declared and not loaded,
+ * as it was; an empty list, the shape the registry stores, declares nothing.
  */
 function declaresPromptCommands(raw: unknown): boolean {
   return Array.isArray(raw) && raw.some((entry) => isRecord(entry) && entry["prompt"] !== undefined);
@@ -351,7 +352,7 @@ function parseCommands(raw: unknown, errors: string[]): OmegaPluginCommandContri
       continue;
     }
     const name = str(entry["name"]);
-    if (name === undefined || !COMMAND_NAME.test(name)) {
+    if (name === undefined || !regExpTest(COMMAND_NAME, name)) {
       errors.push(`${label}.name must match ${COMMAND_NAME.source} (without a slash or namespace)`);
       continue;
     }
@@ -428,10 +429,12 @@ export function parseOmegaPluginManifest(value: unknown): OmegaPluginManifestPar
       errors.push("contributes must be an object");
     } else {
       mcpServers = parseMcpServers(contributesRaw["mcpServers"], declaredConfig, errors);
-      const promptCommands = declaresPromptCommands(contributesRaw["commands"]);
-      if (promptCommands) commands = parseCommands(contributesRaw["commands"], errors);
+      const commandsRaw = contributesRaw["commands"];
+      const promptCommands = declaresPromptCommands(commandsRaw);
+      if (promptCommands) commands = parseCommands(commandsRaw, errors);
+      const commandNamesOnly = !promptCommands && !(Array.isArray(commandsRaw) && commandsRaw.length === 0);
       for (const key of Object.keys(contributesRaw)) {
-        if (!OMEGA_PLUGIN_SUPPORTED_CONTRIBUTIONS.includes(key) || (key === "commands" && !promptCommands)) unsupported.push(key);
+        if (!OMEGA_PLUGIN_SUPPORTED_CONTRIBUTIONS.includes(key) || (key === "commands" && commandNamesOnly)) unsupported.push(key);
       }
     }
   }

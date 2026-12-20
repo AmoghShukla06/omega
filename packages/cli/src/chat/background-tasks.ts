@@ -381,7 +381,8 @@ export function formatBackgroundTasks(
     const source = sanitizeExternalTerminalText(task.sourceId);
     const status = sanitizeExternalTerminalText(task.status);
     const title = sanitizeExternalTerminalText(truncateOneLine(task.title, 76));
-    const url = task.url === undefined ? "" : `\n      url     : ${sanitizeExternalTerminalText(task.url)}`;
+    const taskUrl = ownField(task, "url");
+    const url = taskUrl === undefined ? "" : `\n      url     : ${sanitizeExternalTerminalText(taskUrl)}`;
     return `    ${id.padEnd(18)} ${status.padEnd(11)} ${source.padEnd(12)} ${title}${url}`;
   }).join("\n");
   const sourceErrors = taskSourceErrors.map((error) =>

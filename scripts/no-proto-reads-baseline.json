@@ -13549,7 +13549,7 @@
     },
     {
       "file": "packages/cli/src/web-command.ts",
-      "fn": "createWebChatServer.<anonymous>",
+      "fn": "createWebChatServer.requestHandler",
       "category": "proto-read",
       "field": "url",
       "site": "req.url",
@@ -13558,7 +13558,7 @@
     },
     {
       "file": "packages/cli/src/web-command.ts",
-      "fn": "createWebChatServer.<anonymous>",
+      "fn": "createWebChatServer.requestHandler",
       "category": "proto-read",
       "field": "host",
       "site": "req.headers.host",

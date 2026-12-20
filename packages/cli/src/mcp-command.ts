@@ -885,8 +885,10 @@ function mcpUrlOrigin(url: string | undefined): string | undefined {
 
 /** The same server: one URL origin for remote servers, one command line (and directory) for stdio servers. */
 function sameMcpTarget(existing: McpServerEntry, incoming: McpServerEntry): boolean {
-  if (incoming.url !== undefined || existing.url !== undefined) {
-    return incoming.url !== undefined && existing.url !== undefined && mcpUrlOrigin(existing.url) === mcpUrlOrigin(incoming.url);
+  const existingUrl = ownField(existing, "url");
+  const incomingUrl = ownField(incoming, "url");
+  if (incomingUrl !== undefined || existingUrl !== undefined) {
+    return incomingUrl !== undefined && existingUrl !== undefined && mcpUrlOrigin(existingUrl) === mcpUrlOrigin(incomingUrl);
   }
   return existing.command === incoming.command && existing.cwd === incoming.cwd &&
     JSON.stringify(existing.args ?? []) === JSON.stringify(incoming.args ?? []);
@@ -969,7 +971,7 @@ function normalizeMcpJsonEntry(name: string, raw: unknown): McpServerEntry | und
   const config = asMcpRecord(raw);
   if (config === undefined || name.trim().length === 0) return undefined;
   const command = typeof config.command === "string" && config.command.length > 0 ? config.command : undefined;
-  const urlValue = config.url ?? config.serverUrl ?? config.server_url ?? config.endpoint;
+  const urlValue = ownField(config, "url") ?? ownField(config, "serverUrl") ?? ownField(config, "server_url") ?? ownField(config, "endpoint");
   const url = typeof urlValue === "string" && urlValue.length > 0 ? urlValue : undefined;
   if (command === undefined && url === undefined) return undefined;
   if (command !== undefined && url !== undefined) return undefined;
@@ -1114,7 +1116,7 @@ function applyMcpEditsTo(server: McpServerEntry, edits: readonly string[]): McpS
     delete next.headers;
     delete next.oauth;
   }
-  if ((next.command === undefined) === (next.url === undefined)) return undefined;
+  if ((next.command === undefined) === (ownField(next, "url") === undefined)) return undefined;
   return next;
 }
 

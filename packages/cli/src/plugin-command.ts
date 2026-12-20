@@ -112,7 +112,7 @@ async function registryContext(io: PluginCommandIo, registryFlag: string | undef
   const registry = resolveRegistry(registryFlag, env).url;
   const token = resolveToken({ registry, chosen: registry, env, cwd });
   return {
-    client: new RegistryClient(registry, io.fetch ?? fetch, undefined, "token" in token ? token.token : undefined),
+    client: new RegistryClient(registry, io.fetch ?? fetch, undefined, Object.hasOwn(token, "token") ? (token as { token: string }).token : undefined),
     env,
     cwd
   };

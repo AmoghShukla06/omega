@@ -21,7 +21,7 @@
       "packages/cli/src/chat/background-runtime.ts:867-878": [{ "text": "const settleLaneSteers = (outcome: \"done\" | \"failed\" | \"cancelled\"): void => {", "sha": "77507f9c6af5" }],
       "packages/cli/src/chat/background-runtime.ts:880-913": [{ "text": "// An artifact-only lane runs on the CHAT's runtime and would inherit its interactive adversarial", "sha": "76bf12ef65be" }],
       "packages/cli/src/chat/background-runtime.ts:891": [{ "text": "run: () => laneAutoEditAtLaunch.run(allowsAutoEdit, () => askingAsLane(laneConfirm, () => laneGate.throughFirstModelCall(laneSignal, (leftProvider) => { // each attempt waits its turn before `run` assembles context", "sha": "b41e1db2fd27" }],
-      "packages/cli/src/chat/background-tasks.ts:989-1006": [{ "text": "export function buildMergeBackgroundArtifactPrompt(artifact: ChatBackgroundArtifact): string {", "sha": "8fd3d223a58d" }],
+      "packages/cli/src/chat/background-tasks.ts:990-1007": [{ "text": "export function buildMergeBackgroundArtifactPrompt(artifact: ChatBackgroundArtifact): string {", "sha": "8fd3d223a58d" }],
       "packages/cli/src/chat/background-worktree-base.ts:129-133": [{ "text": "const status = ownField(summary, \"status\");", "sha": "3827a3c85f54" }],
       "packages/cli/src/chat/background-worktree-base.ts:161-168": [{ "text": "export function taskTreeNewFilesMissingReason(missing: readonly TaskTreeMissingNewFiles[]): string {", "sha": "fe0a8ef0b39f" }],
       "packages/cli/src/chat/background-worktree-base.ts:186-189": [{ "text": "export function taskTreeWorkspacePath(file: string, prefix: string): string | undefined {", "sha": "f4956bef807a" }],

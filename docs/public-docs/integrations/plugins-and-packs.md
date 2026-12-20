@@ -27,7 +27,7 @@ Add work other people wrote to Omega after you have read what it will do. A plug
 
 <details><summary>Source</summary>
 
-The manifest parser and its rules (`packages/core/src/plugin-manifest.ts:19-23`, `packages/core/src/plugin-manifest.ts:380-454`); the registry path and file mode (`packages/cli/src/plugin-store.ts:95-98`, `packages/cli/src/plugin-store.ts:558-572`, `packages/cli/src/connect/store.ts:167-197`); servers resolved as untrusted (`packages/core/src/plugin-registry.ts:215-323`, `packages/core/src/mcp.ts:1675-1690`); chat's use of it (`packages/cli/src/chat/plugin-mcp-servers.ts:72-78`); the pack store defaults (`packages/cli/src/capability-packs-command.ts:922-928`).
+The manifest parser and its rules (`packages/core/src/plugin-manifest.ts:19-23`, `packages/core/src/plugin-manifest.ts:381-457`); the registry path and file mode (`packages/cli/src/plugin-store.ts:95-98`, `packages/cli/src/plugin-store.ts:558-572`, `packages/cli/src/connect/store.ts:167-197`); servers resolved as untrusted (`packages/core/src/plugin-registry.ts:215-323`, `packages/core/src/mcp.ts:1675-1690`); chat's use of it (`packages/cli/src/chat/plugin-mcp-servers.ts:72-78`); the pack store defaults (`packages/cli/src/capability-packs-command.ts:922-928`).
 
 </details>
 
@@ -123,7 +123,7 @@ disable: exit 0; remove: exit 0
 
 <details><summary>Source</summary>
 
-`add`, `list`, `inspect`, `verify`, `enable`, `disable` and `remove` (`packages/cli/src/plugin-command.ts:256-769`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:500-516`); availability, in order: disabled, drifted or unreadable, engine mismatch, missing configuration (`packages/core/src/plugin-registry.ts:97-119`); the fingerprint (`packages/core/src/plugin-manifest.ts:521-542`, `packages/cli/src/plugin-store.ts:113-354`).
+`add`, `list`, `inspect`, `verify`, `enable`, `disable` and `remove` (`packages/cli/src/plugin-command.ts:256-769`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:500-516`); availability, in order: disabled, drifted or unreadable, engine mismatch, missing configuration (`packages/core/src/plugin-registry.ts:97-119`); the fingerprint (`packages/core/src/plugin-manifest.ts:524-545`, `packages/cli/src/plugin-store.ts:113-354`).
 
 </details>
 
@@ -392,7 +392,7 @@ engines.omega ^1.0.0 on 0.0.1: false
 
 <details><summary>Source</summary>
 
-Every rule above (`packages/core/src/plugin-manifest.ts:131-137`, `packages/core/src/plugin-manifest.ts:169-330`, `packages/core/src/plugin-manifest.ts:380-454`); engine ranges (`packages/core/src/plugin-manifest.ts:467-492`); the command-exists check at install (`packages/cli/src/plugin-store.ts:392-408`).
+Every rule above (`packages/core/src/plugin-manifest.ts:131-137`, `packages/core/src/plugin-manifest.ts:169-330`, `packages/core/src/plugin-manifest.ts:381-457`); engine ranges (`packages/core/src/plugin-manifest.ts:470-495`); the command-exists check at install (`packages/cli/src/plugin-store.ts:392-408`).
 
 </details>
 
@@ -477,7 +477,7 @@ files changed  not started: drifted
 
 <details><summary>Source</summary>
 
-The options and the resolution (`packages/core/src/plugin-registry.ts:74-119`, `packages/core/src/plugin-registry.ts:199-323`); placeholders (`packages/core/src/plugin-manifest.ts:544-552`).
+The options and the resolution (`packages/core/src/plugin-registry.ts:74-119`, `packages/core/src/plugin-registry.ts:199-323`); placeholders (`packages/core/src/plugin-manifest.ts:547-555`).
 
 </details>
 

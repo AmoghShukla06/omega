@@ -6,5 +6,8 @@ import { pickChatConfig, readJsonFileSafely } from "../../../../packages/cli/dis
 
 test("the chat's config parser reads the page's worktree block", () => {
   const raw = readJsonFileSafely(fileURLToPath(new URL("./config/worktree.json", import.meta.url)));
-  assert.deepEqual(pickChatConfig(raw).worktree, { root: "../omega-worktrees", allowedRoots: [".."] });
+  assert.deepEqual(pickChatConfig(raw).worktree, {
+    root: "../omega-worktrees",
+    allowedRoots: [".."],
+  });
 });

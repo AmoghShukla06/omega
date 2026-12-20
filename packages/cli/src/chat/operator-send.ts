@@ -36,20 +36,17 @@ export async function chatSendCommand(
     return sendUsageError(err, parsed.error);
   }
   const env = io.env ?? process.env;
-  const live = listLiveSessions({ env }).filter((entry) => entry.sessionId === parsed.sessionId);
+  const sessionId = Object.hasOwn(parsed, "sessionId") ? parsed.sessionId : undefined;
+  const live = listLiveSessions({ env }).filter((entry) => entry.sessionId === sessionId);
   if (live.length === 0) {
     return sendFailure(
       io,
       json,
-      `no running Omega chat session has id "${parsed.sessionId}" (see: omega sessions --live)`,
+      `no running Omega chat session has id "${sessionId}" (see: omega sessions --live)`,
     );
   }
   if (live.length > 1) {
-    return sendFailure(
-      io,
-      json,
-      `more than one running Omega chat session has id "${parsed.sessionId}"`,
-    );
+    return sendFailure(io, json, `more than one running Omega chat session has id "${sessionId}"`);
   }
   const entry = live[0]!;
   const prompt = parsed.prompt;
@@ -63,7 +60,8 @@ export async function chatSendCommand(
   }
   const receipt = {
     ok: true,
-    sessionId: response.sessionId ?? entry.sessionId,
+    sessionId:
+      (Object.hasOwn(response, "sessionId") ? response.sessionId : undefined) ?? entry.sessionId,
     ...(response.turnId !== undefined ? { turnId: response.turnId } : {}),
   };
   if (json) {

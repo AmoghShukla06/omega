@@ -1,4 +1,5 @@
 import type { JsonObject, JsonValue, ToolDefinition, ToolExecutionContext } from "@omega/core";
+import { ownField } from "../own-fields.js";
 
 /** Stable protocol for task providers exposed through the chat task surfaces. */
 export const CHAT_TASK_SOURCE_PROTOCOL = "omega-chat-task-source/v0" as const;
@@ -117,7 +118,7 @@ export function issueTrackerItems(
   if (!Array.isArray(rows)) return [];
   return rows.flatMap((row): ChatTaskSourceItem[] => {
     if (typeof row !== "object" || row === null || Array.isArray(row)) return [];
-    const value = row as JsonObject;
+    const value = Object.assign(Object.create(null), row) as JsonObject; // a tracker's row: own fields only
     const id =
       typeof value["identifier"] === "string"
         ? value["identifier"]
@@ -162,10 +163,14 @@ export function issueTrackerItems(
  * tool whose trusted server marks it read-only). A tool from a gated server is never called here.
  */
 function runsWithoutApproval(tool: ToolDefinition): boolean {
+  const annotations = ownField(tool, "annotations");
+  const approval = annotations === undefined ? undefined : ownField(annotations, "approval");
   return (
-    tool.annotations?.readOnly === true &&
-    tool.annotations.destructive !== true &&
-    tool.annotations.approval?.mode === "never"
+    annotations !== undefined &&
+    ownField(annotations, "readOnly") === true &&
+    ownField(annotations, "destructive") !== true &&
+    approval !== undefined &&
+    ownField(approval, "mode") === "never"
   );
 }
 
@@ -267,12 +272,13 @@ export function taskSourceItemId(task: Pick<ChatTaskSourceItem, "sourceId" | "id
 }
 
 export function taskSourceItemSnapshot(task: ChatTaskSourceItem): JsonObject {
+  const url = ownField(task, "url");
   return {
     id: taskSourceItemId(task),
     sourceId: task.sourceId,
     title: task.title,
     status: task.status,
-    ...(task.url !== undefined ? { url: task.url } : {}),
+    ...(url !== undefined ? { url } : {}),
     ...(task.description !== undefined ? { description: task.description } : {}),
     ...(task.updatedAt !== undefined ? { updatedAt: task.updatedAt } : {}),
   };

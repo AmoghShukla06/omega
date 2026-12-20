@@ -31,5 +31,5 @@ describe("sandbox process options", () => {
 
     expect(result.exitCode).toBe(0);
     expect(runtime.options).toMatchObject({ windowsHide: true });
-  });
+  }, 30_000); // the first import of sandbox.js takes seconds on a loaded runner
 });

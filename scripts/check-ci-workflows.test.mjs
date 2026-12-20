@@ -61,15 +61,15 @@ test("Windows is a required platform job whose gating build is the one it has pa
   assert.match(windows, /vitest run src\/subagents\.test\.ts/);
   assert.match(windows, /vitest run src\/subagent-command\.test\.ts/);
   const all = steps(windows).map((text) => ({ name: (text.match(/name: (.+)/) ?? [])[1], text }));
-  const gatingBuild = all.find((step) => /^ {8}run: pnpm --filter "@omega\/cli\^\.\.\." build$/m.test(step.text));
-  assert.ok(gatingBuild, "subagents-windows builds the CLI's workspace dependencies");
+  const gatingBuild = all.find((step) => /^ {8}run: pnpm --filter "@omega\/cli\.\.\." build$/m.test(step.text));
+  assert.ok(gatingBuild, "subagents-windows builds the CLI and its workspace dependencies");
   assert.doesNotMatch(gatingBuild.text, /continue-on-error/, "the filtered build gates");
   const fullBuild = all.find((step) => /^ {8}run: pnpm build$/m.test(step.text));
   assert.ok(fullBuild, "subagents-windows runs the full build");
   assert.match(fullBuild.text, /^ {8}continue-on-error: true$/m, "the full Windows build has never passed there, so it reports without gating");
-  // Every smoke step reports without gating until it has passed once on windows-latest; only the build of the
-  // CLI's dependencies and the two subagent suites gate.
-  const smoke = all.filter((item) => / smoke$| bundle$/.test(item.name ?? ""));
+  // Every native smoke step reports without gating until it has passed once on windows-latest; only the build of
+  // the CLI and its dependencies, the setup-and-one-shell smoke and the two subagent suites gate.
+  const smoke = all.filter((item) => / smoke$| bundle$/.test(item.name ?? "") && item.name !== "Run the Windows setup and one-shell smoke");
   assert.ok(smoke.length >= 8);
   for (const step of [fullBuild, ...smoke]) {
     assert.match(step.text, /^ {8}continue-on-error: true$/m, `${step.name ?? "the full build"} reports without gating on Windows`);
