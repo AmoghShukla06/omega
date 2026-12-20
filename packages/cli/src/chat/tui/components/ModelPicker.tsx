@@ -117,12 +117,12 @@ export interface ModelPickerProps extends WithTheme {
   readonly maxRows?: number;
   readonly currentVendor?: string;
   readonly currentModel?: string;
-  readonly onSelect: (vendor: string) => void;
+  readonly onSelect: (vendor: string, sessionOnly?: boolean) => void;
   /**
    * When provided, the picker is TWO-LEVEL: Enter on a vendor opens its model list; Enter on a model
    * calls this with (vendor, modelId). Without it, the picker stays single-level (Enter → onSelect).
    */
-  readonly onSelectModel?: (vendor: string, modelId: string) => void;
+  readonly onSelectModel?: (vendor: string, modelId: string, sessionOnly?: boolean) => void;
   /**
    * When provided, the picker shows a final "＋ connect another provider" row (Hermes-style): selecting it opens
    * the login menu, so a user can add a provider (or, with none configured, connect a first one) without leaving chat.
@@ -189,6 +189,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
   const [vendorForModels, setVendorForModels] = useState<TuiModelOption | undefined>(undefined);
   const [modelSel, setModelSel] = useState(0);
   const [confirm, setConfirm] = useState<ExpensiveConfirm | undefined>(undefined);
+  const [sessionOnly, setSessionOnly] = useState(false);
   // `/` opens a type-to-filter over the model list (undefined = not filtering), so a large
   // catalog (OpenRouter lists hundreds of ids) stays reachable without scrolling through all of it.
   const [modelFilter, setModelFilter] = useState<string | undefined>(undefined);
@@ -241,6 +242,16 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
    * Route a level-2 pick: the CURRENT model is a keep (F31 — never a switch, never a cost confirm); an
    * expensive model opens the confirm; everything else switches immediately.
    */
+  function selectPickedModel(vendor: string, modelId: string): void {
+    if (sessionOnly) onSelectModel?.(vendor, modelId, true);
+    else onSelectModel?.(vendor, modelId);
+  }
+
+  function selectPickedVendor(vendor: string): void {
+    if (sessionOnly) onSelect(vendor, true);
+    else onSelect(vendor);
+  }
+
   function pickModel(vendor: string, modelId: string): void {
     const policyBlocked = allModelRows.find((row) => row.id === modelId)?.managedPolicyReason;
     if (policyBlocked !== undefined) return;
@@ -248,7 +259,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       if (onKeep !== undefined) { onKeep(vendor, modelId); } else { onCancel?.(); }
       return;
     }
-    if (isCustomModelEntry(modelId)) { onSelectModel?.(vendor, modelId); return; }
+    if (isCustomModelEntry(modelId)) { selectPickedModel(vendor, modelId); return; }
     const assessment = assessModelSwitchCost({
       targetModelId: modelId,
       currentModelId: currentModel,
@@ -259,7 +270,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       rates: modelRates
     });
     if (assessment.expensive) { setConfirm({ modelId, assessment }); return; }
-    onSelectModel?.(vendor, modelId);
+    selectPickedModel(vendor, modelId);
   }
 
   // Ink re-subscribes useInput in a passive effect, so a key that lands right after a render (text typed just
@@ -296,7 +307,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
           const picked = options[sel];
           if (picked) {
             if (onSelectModel !== undefined) { openVendor(picked); }
-            else { onSelect(picked.vendor); }
+            else { selectPickedVendor(picked.vendor); }
           }
         }
       }
@@ -306,12 +317,12 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       // Expensive-pick confirm: enter/y proceeds, c switches to the cheaper suggestion, esc/n backs out.
       if (key.escape || ch === "n" || ch === "N") { setConfirm(undefined); return; }
       if (key.return || ch === "y" || ch === "Y") {
-        onSelectModel?.(vendorForModels.vendor, confirm.modelId);
+        selectPickedModel(vendorForModels.vendor, confirm.modelId);
         setConfirm(undefined);
         return;
       }
       if (!key.ctrl && !key.meta && (ch === "c" || ch === "C") && confirm.assessment.cheaper !== undefined) {
-        onSelectModel?.(vendorForModels.vendor, confirm.assessment.cheaper.modelId);
+        selectPickedModel(vendorForModels.vendor, confirm.assessment.cheaper.modelId);
         setConfirm(undefined);
         return;
       }
@@ -319,6 +330,10 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     }
     if (vendorForModels !== undefined) {
       // Level 2 — model list for the chosen vendor.
+      if (modelFilter === undefined && !key.ctrl && !key.meta && ch.toLowerCase() === "s") {
+        setSessionOnly((current) => !current);
+        return;
+      }
       if (modelFilter !== undefined) {
         // Filter mode: printable characters edit the query; arrows / Enter still drive the list;
         // Esc clears the filter (a second Esc backs out to the vendor list).
@@ -354,6 +369,10 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       onSelectAuto();
       return;
     }
+    if (!key.ctrl && !key.meta && ch.toLowerCase() === "s") {
+      setSessionOnly((current) => !current);
+      return;
+    }
     // Level 1 — vendor list (+ optional trailing login row).
     const action = modelPickerAction(ch, key, sel, level1Count);
     if (action.kind === "select") {
@@ -362,7 +381,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       const picked = options[action.index];
       if (picked) {
         if (onSelectModel !== undefined) { openVendor(picked); }
-        else { onSelect(picked.vendor); }
+        else { selectPickedVendor(picked.vendor); }
       }
     } else if (action.kind === "move") {
       setSel((s) => Math.min(Math.max(0, s + action.delta), level1Count - 1));
@@ -370,6 +389,8 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       onCancel?.();
     }
   };
+
+  const scopeLabel = sessionOnly ? "session only" : "project default";
 
   if (vendorForModels !== undefined && confirm !== undefined) {
     // W3-10 — expensive-pick confirm: quote the operator's own projected $/day + a cheaper option.
@@ -395,8 +416,8 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
         <Text bold color={theme.accent} wrap={modelWindow.windowed ? "truncate-end" : "wrap"}>
           {modelFilter !== undefined
-            ? `${vendorForModels.label} — pick a model · showing ${shownCount} of ${catalogCount}`
-            : `${vendorForModels.label} — pick a model · ${catalogCount} ${catalogCount === 1 ? "model" : "models"}`}
+            ? `${vendorForModels.label} — pick a model · showing ${shownCount} of ${catalogCount} · ${scopeLabel}`
+            : `${vendorForModels.label} — pick a model · ${catalogCount} ${catalogCount === 1 ? "model" : "models"} · ${scopeLabel}`}
         </Text>
         <Box flexDirection="column" marginTop={1}>
           {modelRows.slice(modelWindow.start, modelWindow.start + modelWindow.count).map((row, offset) => {
@@ -425,7 +446,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
           {modelFilter !== undefined ? (
             <Text color={theme.dim}>{`filter: ${modelFilter}▏ · ↑/↓ select · enter use · esc clear filter`}</Text>
           ) : (
-            <Text color={theme.dim}>{"↑/↓ select · 1-9 quick · / filter · enter use · esc back"}</Text>
+            <Text color={theme.dim}>{`↑/↓ select · 1-9 quick · / filter · enter use · s ${scopeLabel} · esc back`}</Text>
           )}
           {anyProvisional ? (
             <Text color={theme.dim}>{"≈ = projected at your last-7-day volume · provisional rates"}</Text>
@@ -480,7 +501,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       ) : null}
       <Box marginTop={1}>
         {/* S24: with no rows at all, don't advertise nav actions that do nothing — only Esc is live. */}
-        <Text color={theme.dim}>{level1Count === 0 ? "esc cancel" : `${onSelectModel !== undefined ? "↑/↓ select · enter ▶ models · 1-9 quick" : "↑/↓ select · enter switch · 1-9 quick"}${onSelectAuto !== undefined ? " · a auto" : ""} · esc cancel`}</Text>
+        <Text color={theme.dim}>{level1Count === 0 ? "esc cancel" : `${onSelectModel !== undefined ? "↑/↓ select · enter ▶ models · 1-9 quick" : "↑/↓ select · enter switch · 1-9 quick"}${onSelectAuto !== undefined ? " · a auto" : ""} · s ${scopeLabel} · esc cancel`}</Text>
       </Box>
     </Box>
   );

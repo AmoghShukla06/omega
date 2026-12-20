@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { assessModelSwitchCost, startTuiModelSwitch, typedModelName } from "./model-switch-action.js";
+import { assessModelSwitchCost, parseTuiModelPickerQuery, startTuiModelSwitch, typedModelName } from "./model-switch-action.js";
 import type { UsageVolume } from "../model-cost.js";
 
 describe("startTuiModelSwitch", () => {
@@ -45,6 +45,17 @@ describe("startTuiModelSwitch", () => {
     expect(switchModel).toHaveBeenCalledWith("anthropic", "claude-fable-5-1", "fable");
     startTuiModelSwitch({ switchModel }, "anthropic", "claude-fable-5-1");
     expect(switchModel).toHaveBeenLastCalledWith("anthropic", "claude-fable-5-1");
+  });
+});
+
+describe("parseTuiModelPickerQuery", () => {
+  it("removes the session-only flag while preserving a qualified model target", () => {
+    expect(parseTuiModelPickerQuery("openai gpt-4o --session")).toEqual({ target: "openai gpt-4o", sessionOnly: true });
+  });
+
+  it("leaves an ordinary model query project-scoped", () => {
+    expect(parseTuiModelPickerQuery("gpt-4o")).toEqual({ target: "gpt-4o", sessionOnly: false });
+    expect(parseTuiModelPickerQuery("--session")).toEqual({ sessionOnly: true });
   });
 });
 
@@ -108,6 +119,21 @@ describe("startTuiModelSwitch — durable project model choice (W1-06)", () => {
       const outcome = await action.result;
       expect(outcome.ok).toBe(true);
       expect(outcome.savedForProject).toBeUndefined();
+      expect(outcome.scope).toBe("session");
+    }
+    expect(persistModelChoice).not.toHaveBeenCalled();
+  });
+
+  it("honors an explicit session-only switch even when a workspace is available", async () => {
+    const persistModelChoice = vi.fn();
+    const action = startTuiModelSwitch({ switchModel: okSwitch }, "openai", "gpt-4o", {
+      workspaceRoot: "/ws/project",
+      sessionOnly: true,
+      persistModelChoice,
+    });
+
+    if (action.kind === "controller-switch") {
+      await expect(action.result).resolves.toMatchObject({ ok: true, scope: "session" });
     }
     expect(persistModelChoice).not.toHaveBeenCalled();
   });
