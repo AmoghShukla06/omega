@@ -21,17 +21,16 @@ const FUNCTION_MARKER = /^<function=[^>\r\n]{1,128}>$/u;
 export const CONTROL_PROTOCOL_ARGUMENTS_ERROR =
   "arguments contain chat-template or tool-protocol control text; re-send the call without protocol markers";
 
-// These fields are the payload a user is asking Omega to write, find, replace, or run. A protocol token is
-// data there, not evidence that the model escaped its tool-call envelope. Keys are compared without case,
-// "_" or "-", so oldText, old_text and old-text are one key.
-const CONTENT_ARGUMENT_KEYS = new Set([
-  "content", "contents", "body", "text", "note", "notes", "patch", "code", "command", "cmd", "stdin", "args", "html", "template",
-  "oldstring", "newstring", "oldstr", "newstr", "oldtext", "newtext", "filetext", "inserttext", "find", "replace",
-  "pattern", "glob", "query", "q", "search", "searchtext", "sql", "soql", "sosl", "jql", "cql", "hogql", "filterbyformula"
-]);
+// A leaked tool-call envelope lands where the model names something: a tool, a function, a file, a record.
+// Every other string is the user's data (a comment, a description, a prompt, a file's content, a search), and
+// a chat-template token there is something to write or find, not a sign the model escaped its envelope. So
+// only identifier-like fields are checked, by the last word of their key: path, file_path, filePath and
+// toolPaths all end in an identifier word. Free-text keys never need listing, for any tool, first-party or not.
+const IDENTIFIER_KEY_WORDS = new Set(["name", "title", "path", "file", "id", "tool", "function", "role", "recipient"]);
 
-function isContentArgumentKey(key: string): boolean {
-  return CONTENT_ARGUMENT_KEYS.has(key.toLowerCase().replace(/[_-]/gu, ""));
+function isIdentifierKey(key: string): boolean {
+  const word = key.replace(/([a-z0-9])([A-Z])/gu, "$1_$2").split(/[^A-Za-z0-9]+/u).filter(Boolean).pop()?.toLowerCase() ?? "";
+  return IDENTIFIER_KEY_WORDS.has(word) || (word.endsWith("s") && IDENTIFIER_KEY_WORDS.has(word.slice(0, -1)));
 }
 
 function isStructuralProtocolSuffix(value: string): boolean {
@@ -53,26 +52,25 @@ function looksLikeControlProtocolText(value: string): boolean {
   return FUNCTION_MARKER.test(text);
 }
 
-function containsControlProtocolMarker(value: unknown): boolean {
+function containsControlProtocolMarker(value: JsonObject): boolean {
   // Provider objects are normally JSON, but native adapters can hand us shared or cyclic objects. Keep
   // this traversal iterative so a deeply nested provider response cannot exhaust the JavaScript stack.
-  const pending: unknown[] = [value];
-  const seen = new Set<object>();
+  // Each string is judged by its nearest property key; array items take the key of their array.
+  const pending: [string, unknown][] = Object.entries(value);
+  const seen = new Set<object>([value]);
   while (pending.length > 0) {
-    const current = pending.pop();
+    const [key, current] = pending.pop()!;
     if (typeof current === "string") {
-      if (looksLikeControlProtocolText(current)) return true;
+      if (isIdentifierKey(key) && looksLikeControlProtocolText(current)) return true;
       continue;
     }
     if (current === null || typeof current !== "object" || seen.has(current)) continue;
     seen.add(current);
     if (Array.isArray(current)) {
-      for (const item of current) pending.push(item);
+      for (const item of current) pending.push([key, item]);
       continue;
     }
-    for (const [key, child] of Object.entries(current)) {
-      if (!isContentArgumentKey(key)) pending.push(child);
-    }
+    for (const entry of Object.entries(current)) pending.push(entry);
   }
   return false;
 }
@@ -85,7 +83,8 @@ function safeArguments(value: JsonObject): { arguments: JsonObject; argumentsErr
 
 /**
  * A tool call's arguments as a JSON object, plus `argumentsError` when the provider sent text that is not
- * one or when an otherwise-valid object contains leaked chat-template/tool-protocol text. An object
+ * one or when an identifier-like field (a name, title, path, id, tool or function) starts with a leaked
+ * chat-template/tool-protocol envelope; free-text fields are kept as they are. An object
  * (Ollama's native API sends one) is kept as it is when it is safe. Empty or whitespace-only text means no
  * arguments and is not an error. The runtime answers a call that carries `argumentsError` with a tool error
  * naming the problem, so the model can re-issue the call; running the tool with `{}` instead used to surface
