@@ -49,7 +49,7 @@ describe("readSystemClipboard (I6)", () => {
     const clipboard = "from Windows — 中文 😀\r\nsecond line";
     const powershellOutput = Buffer.from(clipboard, "utf8").toString("base64");
     const run = runner({ powershell: { ok: true, stdout: powershellOutput } });
-    expect(await readSystemClipboard({ run, platform: "win32" })).toEqual({ kind: "text", text: clipboard });
+    expect(await readSystemClipboard({ run, platform: "win32", env: {} })).toEqual({ kind: "text", text: clipboard });
     const command = [
       "powershell",
       [

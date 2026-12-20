@@ -5663,13 +5663,8 @@ async function personalService(args: string[]): Promise<number> {
     return 1;
   }
 
-  const entry = process.argv[1];
-  if (entry === undefined || entry.length === 0) {
-    throw new Error("This process was not started from a script, so omega cannot locate its personal service artifact.");
-  }
-  const plan = createPersonalServicePlan(commandArgs, {
-    nodePath: process.execPath,
-    cliPath: path.resolve(entry),
+  await loadStudioProcessCommand(); const plan = createPersonalServicePlan(commandArgs, { // after help and unknown: they never load @omega/studio
+    ...omegaProcess(),
     cwd: process.cwd(),
     homeDir: homedir(),
     platform: process.platform,
