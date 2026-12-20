@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
-import { discoverPlatformAgentTools } from "./agent-platform-tools.js";
+import { browserUnavailableNote, discoverPlatformAgentTools } from "./agent-platform-tools.js";
 
 const browserProviderMocks = vi.hoisted(() => {
   const provider = {
@@ -110,6 +110,14 @@ describe("discoverPlatformAgentTools (graceful platform capabilities)", () => {
     const { notes } = await discoverPlatformAgentTools({ braveApiKey: "", enableBrowser: false });
     expect(browserProviderMocks.createOmegaPlaywrightBrowserToolsProvider).not.toHaveBeenCalled();
     expect(notes.some((n) => n.startsWith("browser:"))).toBe(false);
+  });
+
+  it("uses the bundled Playwright version in the missing-package install hint", () => {
+    const error = Object.assign(new Error("Cannot find package 'playwright' imported from /app/index.js"), {
+      code: "ERR_MODULE_NOT_FOUND"
+    });
+    expect(browserUnavailableNote(error)).toContain("playwright@1.65.1");
+    expect(browserUnavailableNote(error)).not.toContain("playwright@1.60.0");
   });
 });
 

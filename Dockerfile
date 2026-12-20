@@ -53,7 +53,11 @@ LABEL org.opencontainers.image.title="omega-cli" \
 RUN mkdir -p /app && chown node:node /app
 WORKDIR /app
 ENV NODE_ENV=production
+# Keep the browser cache in a shared, readable location so the unprivileged runtime user can launch it.
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 COPY --from=build --chown=node:node /runtime ./
+RUN npx --yes playwright@1.65.1 install --with-deps chromium \
+ && chmod -R a+rX /ms-playwright
 USER node
 # An absolute path, so `-w` can make a mounted directory the working directory.
 ENTRYPOINT ["node", "--", "/app/packages/cli/dist/index.js"]
