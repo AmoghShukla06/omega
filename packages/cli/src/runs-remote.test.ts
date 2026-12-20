@@ -203,6 +203,15 @@ describe("runs remote", () => {
       expect((await f.remote("list")).code).toBe(1);
     } finally { if (previous) Object.defineProperty(Object.prototype, "workflowId", previous); else Reflect.deleteProperty(Object.prototype, "workflowId"); }
   });
+  it("exports Studio runs as streamed JSONL or CSV", async () => {
+    const f = await fixture();
+    const result = await f.remote("export", "--format", "csv");
+    expect(result.code).toBe(0);
+    expect(result.text).toContain("source,id,status");
+    expect(result.text).toContain(",run-1,succeeded,");
+    expect(f.seen[0]?.url).toBe("/studio/v1/runs?limit=1000&offset=0");
+  });
+
   it("keeps local fallback for an unknown profile and token-only environment", async () => {
     const f = await fixture(); vi.stubEnv("OMEGA_PROFILE", "unknown"); vi.stubEnv("OMEGA_RUNS_TOKEN_FILE", join(f.dir, "absent"));
     const file = join(f.dir, "empty.json");
@@ -291,7 +300,7 @@ describe("runs remote", () => {
     expect(regExpTest(/repeat|duplicate|only once/i, result.err)).toBe(true);
   });
   // A search with --server is a server search (runs-search-remote.test.ts); the other local actions refuse remote flags.
-  const localActions = ["export", "search", "pause", "resume", "cancel"] as const;
+  const localActions = ["search", "pause", "resume", "cancel"] as const;
   it.each(localActions.filter((action) => action !== "search"))("refuses each explicit remote flag on local-only %s before store or network I/O", async (action) => {
     const f = await fixture(), request = refuseFetch(), open = vi.spyOn(runStores, "withDurableRunStore").mockRejectedValue(new Error("unexpected store access"));
     for (const flags of [["--server", flagOrigin], ["--token-file", f.tokenFile]]) {
@@ -519,12 +528,6 @@ describe("runs remote", () => {
     const result = await f.remote(...args);
     expect(result.code).toBe(code); expect(result.text).toBe("");
     expect(result.err.startsWith("error: ") && result.err.endsWith("\n")).toBe(true);
-  });
-  it("routes the local-only remote-flag refusal to stderr for default JSONL export", async () => {
-    const f = await fixture(), open = vi.spyOn(runStores, "withDurableRunStore").mockRejectedValue(new Error("unexpected store access"));
-    const result = await f.invoke("export", "--server", flagOrigin);
-    expect(result.code).toBe(2); expect(result.text).toBe(""); expect(regExpTest(/local.only/i, result.err)).toBe(true);
-    expect(open.mock.calls.length).toBe(0);
   });
   it.each([
     ["total below rows", { runs: [row, { ...row, id: "run-2" }], total: 1, nextOffset: null }],
