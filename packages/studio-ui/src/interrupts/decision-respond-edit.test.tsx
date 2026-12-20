@@ -160,21 +160,31 @@ describe("U3: Approve all approves only rows that take a plain approve", () => {
     expect((sent[0]!.body as { resolutions: { interruptId: string }[] }).resolutions.map((item) => item.interruptId)).toEqual(["a", "b"]);
   });
 
-  it("returns one fingerprint group and leaves a different argument shape untouched", () => {
-    const same = (id: string, input: unknown) => row(id, { input });
-    const items = [same("a", { path: "/workspace/a" }), same("b", { path: "/workspace/b" }), same("different", { path: "/workspace/a", recursive: true })];
-    expect(approvable(items).map((item) => item.id)).toEqual(["a", "b"]);
+  it("groups across runs only identical requests: a different command or path never joins", () => {
+    const bash = (risk: string) => ({ toolName: "bash", risk });
+    const member = (id: string, runId: string, input: unknown, risk = "high") => row(id, { runId, input, tool: bash(risk) });
+    const items = [
+      member("a", "member-run-a", { command: "ls" }),
+      member("b", "member-run-b", { command: "rm -rf ~" }),
+      member("c", "member-run-c", { command: "ls" }),
+      member("d", "member-run-d", { path: "/workspace/a" }),
+      member("e", "member-run-e", { command: "ls" }, "low"),
+    ];
+    expect(approvable(items).map((item) => item.id)).toEqual(["a", "c"]);
+    const unknown = [member("u1", "member-run-a", { command: "ls" }, "unknown"), member("u2", "member-run-b", { command: "ls" }, "unknown")];
+    expect(approvable(unknown).map((item) => item.id)).toEqual(["u1"]);
   });
 
-  it("approves a fingerprint group across member runs without touching another group", async () => {
+  it("approves identical requests across member runs without touching a different one", async () => {
     const Page = ({ items }: { items: readonly StudioInterrupt[] }) => {
       const all = useDecideAll();
       return createElement("button", { "data-testid": "all", onClick: () => all.approveAll(items, () => undefined) });
     };
+    const writeFile = { toolName: "write_file", risk: "high" };
     const items = [
-      row("a", { runId: "member-run-a", input: { path: "/workspace/a" } }),
-      row("b", { runId: "member-run-b", input: { path: "/workspace/b" } }),
-      row("different", { runId: "member-run-c", input: { path: "/workspace/a", recursive: true } }),
+      row("a", { runId: "member-run-a", tool: writeFile, input: { path: "/workspace/a" } }),
+      row("b", { runId: "member-run-b", tool: writeFile, input: { path: "/workspace/a" } }),
+      row("different", { runId: "member-run-c", tool: writeFile, input: { path: "/workspace/b" } }),
     ];
     host = new ActionHost(() => createElement(Page, { items }));
     click(host, "all");

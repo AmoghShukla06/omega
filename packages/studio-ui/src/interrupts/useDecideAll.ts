@@ -20,21 +20,24 @@ import { notTakenWords } from "./useDecide.js";
 const APPROVE: StudioInterruptDecision = "approve";
 
 /**
- * The approvals Approve group decides the first fingerprint group in arrival order. Same-run rows use the existing
- * atomic batch; independent member runs are decided separately. Tool calls, waits and breakpoints stay per item.
+ * The fingerprint of an identical request: tool, risk and the exact arguments. A request of unknown risk has none, so it
+ * never joins approvals from another run. Tool calls, waits and breakpoints stay per item.
  */
-function approvalFingerprint(item: StudioInterrupt): string {
-  // Tool, argument shape and risk: the step's label is not part of the request, so it does not split a group.
-  return societyApprovalFingerprint({ toolName: item.tool?.toolName ?? item.kind, arguments: item.input, risk: item.tool?.risk }).fingerprint;
+function approvalFingerprint(item: StudioInterrupt): string | undefined {
+  const approval = societyApprovalFingerprint({ toolName: item.tool?.toolName ?? item.kind, arguments: item.input, risk: item.tool?.risk });
+  return approval.risk === "unknown" ? undefined : approval.fingerprint;
 }
 
-/** The first fingerprint group in arrival order. A different request is never pulled into the group. */
+/**
+ * The approvals Approve all decides, in the order they wait: those of the first approval's run (the server batches one
+ * run's waiting checkpoint), and from other runs only a request identical to the first one.
+ */
 export function approvable(pending: readonly StudioInterrupt[]): readonly StudioInterrupt[] {
   const approvals = pending.filter((item) => item.status === "pending" && item.resolution === null && item.kind === "approval" && offersReviewDecision(item, "approve") && takesPlainApprove(item));
   const first = approvals[0];
   if (first === undefined) return [];
   const fingerprint = approvalFingerprint(first);
-  return approvals.filter((item) => approvalFingerprint(item) === fingerprint);
+  return approvals.filter((item) => item.runId === first.runId || (fingerprint !== undefined && approvalFingerprint(item) === fingerprint));
 }
 
 export interface DecideAllState {
@@ -50,8 +53,8 @@ export function useDecideAll(): DecideAllState {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
   const approveAll = useCallback((handed: readonly StudioInterrupt[], onDecided: () => void) => {
-    // The caller may hand us all visible rows. Keep only the first fingerprint group, so a group decision
-    // can never cross a tool, argument shape or risk tier.
+    // The caller may hand us all visible rows. Keep only the first run's rows and identical requests, so a decision
+    // across runs never approves a different command or path.
     const items = approvable(handed);
     if (busy || items.length < 2) return;
     setBusy(true); setProblem(undefined);
@@ -85,7 +88,7 @@ export function useDecideAll(): DecideAllState {
       return;
     }
 
-    // A run's old resolve-many endpoint intentionally accepts one checkpoint. A swarm fingerprint may span
+    // A run's old resolve-many endpoint intentionally accepts one checkpoint. An identical request may span
     // independent member runs, so decide those rows one by one while retaining one confirmation in the UI.
     Promise.allSettled(items.map((item) => connection.call((api) => resolveInterrupt(api, item.id, { decision: APPROVE }, { background: true }))))
       .then((results) => {

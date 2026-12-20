@@ -225,16 +225,16 @@ function normalizedRisk(value: unknown): SocietyBoardApprovalRisk {
   return "unknown";
 }
 
-function normalizedCommand(value: unknown, keepStrings = false): unknown {
-  if (typeof value === "string")
-    return keepStrings ? value.trim().replace(/\s+/g, " ") : "<string>";
-  if (Array.isArray(value)) return value.map((item) => normalizedCommand(item, keepStrings));
+/** The display shape of a request: every value reduced to its type. */
+function normalizedShape(value: unknown): unknown {
+  if (typeof value === "string") return "<string>";
+  if (Array.isArray(value)) return value.map(normalizedShape);
   const object = record(value);
   if (object !== undefined) {
     return Object.fromEntries(
       Object.keys(object)
         .sort()
-        .map((key) => [key, normalizedCommand(object[key])]),
+        .map((key) => [key, normalizedShape(object[key])]),
     );
   }
   if (value === null) return null;
@@ -269,8 +269,8 @@ function approvalSource(value: unknown): Record<string, unknown> {
 }
 
 /**
- * A stable, privacy-preserving approval key. Values in argument objects are reduced to their types, while command
- * strings keep their normalized text; this groups repeated calls without putting a member's path or prompt in the key.
+ * A stable approval key: the tool, the risk tier and the sha256 of the exact canonical arguments, so only identical
+ * requests share a group. `shape` reduces argument values to their types and is for display only; it never groups.
  */
 export function societyApprovalFingerprint(value: unknown): SocietyBoardApproval {
   const root = record(value) ?? {};
@@ -293,20 +293,14 @@ export function societyApprovalFingerprint(value: unknown): SocietyBoardApproval
   const argvValue = source.argv ?? root.argv;
   const argumentsValue =
     source.arguments ?? source.args ?? source.input ?? root.arguments ?? root.args ?? root.input;
-  const shape = stableJson(
-    commandValue !== undefined
-      ? normalizedCommand(commandValue, true)
-      : argvValue !== undefined
-        ? normalizedCommand(argvValue, true)
-        : normalizedCommand(argumentsValue),
-  );
+  const requested = commandValue ?? argvValue ?? argumentsValue ?? null;
   return {
     id: text(root.approvalId) ?? text(root.interruptId) ?? text(root.id) ?? "",
     memberId: text(root.memberId) ?? text(root.agentId) ?? text(root.taskId) ?? "",
     tool,
-    shape,
+    shape: stableJson(normalizedShape(requested)),
     risk,
-    fingerprint: `${tool}\u0000${risk}\u0000${shape}`,
+    fingerprint: `${tool}\u0000${risk}\u0000${sha256Hex(stableJson(requested))}`,
   };
 }
 
@@ -523,10 +517,15 @@ export class SocietyBoardModel {
   public get approvalGroups(): readonly SocietyBoardApprovalGroup[] {
     const groups = new Map<string, SocietyBoardApprovalGroup>();
     for (const approval of this.approvalsById.values()) {
-      const current = groups.get(approval.fingerprint);
+      // A request of unknown risk is never grouped: it stays its own row.
+      const key =
+        approval.risk === "unknown"
+          ? `${approval.fingerprint}\u0000${approval.id}`
+          : approval.fingerprint;
+      const current = groups.get(key);
       if (current === undefined) {
-        groups.set(approval.fingerprint, {
-          fingerprint: approval.fingerprint,
+        groups.set(key, {
+          fingerprint: key,
           tool: approval.tool,
           shape: approval.shape,
           risk: approval.risk,
@@ -535,7 +534,7 @@ export class SocietyBoardModel {
           count: 1,
         });
       } else {
-        groups.set(approval.fingerprint, {
+        groups.set(key, {
           ...current,
           approvalIds: [...current.approvalIds, approval.id],
           memberIds: current.memberIds.includes(approval.memberId)
@@ -1101,4 +1100,74 @@ export class SocietyBoardModel {
       members: this.membersById.size,
     };
   }
+}
+
+// A small synchronous sha256: this module is browser-safe, so it can use neither node:crypto nor the async
+// crypto.subtle digest.
+const SHA256_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+
+function rotr(value: number, bits: number): number {
+  return (value >>> bits) | (value << (32 - bits));
+}
+
+/** Lowercase hex sha256 of the UTF-8 bytes of `value`. */
+function sha256Hex(value: string): string {
+  const bytes = new TextEncoder().encode(value);
+  const words = new Uint32Array(((bytes.length + 72) >>> 6) << 4);
+  for (let index = 0; index < bytes.length; index += 1)
+    words[index >>> 2] = words[index >>> 2]! | (bytes[index]! << (24 - (index % 4) * 8));
+  words[bytes.length >>> 2] = words[bytes.length >>> 2]! | (0x80 << (24 - (bytes.length % 4) * 8));
+  words[words.length - 2] = Math.floor(bytes.length / 0x20000000);
+  words[words.length - 1] = bytes.length * 8;
+  const hash = new Uint32Array([
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+  ]);
+  const w = new Uint32Array(64);
+  for (let block = 0; block < words.length; block += 16) {
+    for (let t = 0; t < 64; t += 1) {
+      if (t < 16) {
+        w[t] = words[block + t]!;
+        continue;
+      }
+      const early = w[t - 15]!;
+      const late = w[t - 2]!;
+      w[t] =
+        w[t - 16]! +
+        (rotr(early, 7) ^ rotr(early, 18) ^ (early >>> 3)) +
+        w[t - 7]! +
+        (rotr(late, 17) ^ rotr(late, 19) ^ (late >>> 10));
+    }
+    let [a, b, c, d, e, f, g, h] = hash as unknown as [number, number, number, number, number, number, number, number];
+    for (let t = 0; t < 64; t += 1) {
+      const t1 =
+        (h + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + SHA256_K[t]! + w[t]!) | 0;
+      const t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+      h = g;
+      g = f;
+      f = e;
+      e = (d + t1) | 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (t1 + t2) | 0;
+    }
+    hash[0] = hash[0]! + a;
+    hash[1] = hash[1]! + b;
+    hash[2] = hash[2]! + c;
+    hash[3] = hash[3]! + d;
+    hash[4] = hash[4]! + e;
+    hash[5] = hash[5]! + f;
+    hash[6] = hash[6]! + g;
+    hash[7] = hash[7]! + h;
+  }
+  return [...hash].map((word) => word.toString(16).padStart(8, "0")).join("");
 }

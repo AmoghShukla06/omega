@@ -1,6 +1,11 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createSocietyTreeControl } from "@omega/core";
-import { SocietyBoardModel, type SocietyBoardEvent } from "./society-board.js";
+import {
+  SocietyBoardModel,
+  societyApprovalFingerprint,
+  type SocietyBoardEvent,
+} from "./society-board.js";
 
 const protocol = "omega-society-tree-event/v0" as const;
 
@@ -182,6 +187,40 @@ describe("SocietyBoardModel", () => {
     expect(remaining[0]!.fingerprint).not.toBe(firstFingerprint);
     expect(model.members.get("different")?.status).toBe("awaiting_approval");
     expect(model.members.get("member-0")?.status).toBe("running");
+  });
+
+  it("never groups requests whose command or path differ", () => {
+    const fingerprint = (input: unknown, risk = "high") =>
+      societyApprovalFingerprint({ toolName: "bash", arguments: input, risk }).fingerprint;
+    expect(fingerprint({ command: "ls" })).not.toBe(fingerprint({ command: "rm -rf ~" }));
+    expect(fingerprint({ command: "ls" })).not.toBe(fingerprint({ command: "ls", cwd: "/" }));
+    expect(fingerprint({ path: "/workspace/a" })).not.toBe(fingerprint({ path: "/etc/x" }));
+    expect(fingerprint({ path: "/workspace/a" })).toBe(fingerprint({ path: "/workspace/a" }));
+    expect(fingerprint({ path: "/workspace/a" }, "low")).not.toBe(fingerprint({ path: "/workspace/a" }));
+    // The display shape still reduces values to their types.
+    expect(societyApprovalFingerprint({ toolName: "bash", arguments: { command: "ls" } }).shape).toBe(
+      '{"command":"<string>"}',
+    );
+    const digest = (text: string) => createHash("sha256").update(text).digest("hex");
+    for (const text of ["", "abc", "x".repeat(53), "x".repeat(54), "x".repeat(62), "x".repeat(119), "ünïcode ✓".repeat(40)]) {
+      expect(fingerprint(text).split("\u0000")[2]).toBe(digest(JSON.stringify(text)));
+    }
+
+    const model = new SocietyBoardModel({ clock: () => 10_000 });
+    const request = (sequence: number, memberId: string, command: string, risk = "high") =>
+      event(sequence, "agent.approval.requested", memberId, {
+        approvalId: `approval-${memberId}`,
+        toolName: "bash",
+        command,
+        risk,
+      });
+    model.apply(request(0, "a", "ls"));
+    model.apply(request(1, "b", "rm -rf ~"));
+    model.apply(request(2, "c", "ls"));
+    model.apply(request(3, "d", "ls", "unknown"));
+    model.apply(request(4, "e", "ls", "unknown"));
+    const groups = model.view({ rows: 0 }).approvalGroups;
+    expect(groups.map((group) => group.memberIds)).toEqual([["a", "c"], ["b"], ["d"], ["e"]]);
   });
 
   it("raises one swarm alarm after ten minutes without progress and auto-holds admission", () => {
