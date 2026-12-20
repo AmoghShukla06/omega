@@ -567,6 +567,23 @@ describe("ModelPicker — refresh model list row and new-model marks", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/gpt-live-unpriced {2}new {2}price unknown/u));
   });
 
+  it("marks an authenticated-list omission and does not switch to it", async () => {
+    setProviderListedModels({ openai: ["gpt-5.5-pro"] }, {});
+    const onSelectModel = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ModelPicker theme={defaultTuiTheme} options={options} currentVendor="openai" onSelect={() => {}} onSelectModel={onSelectModel} />
+    );
+    stdin.write("\r");
+    await vi.waitFor(() => {
+      const frame = lastFrame() ?? "";
+      expect(frame).toContain("OpenAI — pick a model");
+      expect(frame).toContain("not available on this account");
+    });
+    stdin.write("\r");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onSelectModel).not.toHaveBeenCalled();
+  });
+
   it("modelRowNote: 'new' for a new row, 'price unknown' only where a price would be shown", () => {
     expect(modelRowNote({ isNew: true, priceUnknown: true }, false)).toBe("  new  price unknown");
     expect(modelRowNote({ priceUnknown: true }, false)).toBe("");

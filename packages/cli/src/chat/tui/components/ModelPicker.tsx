@@ -198,7 +198,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
   // repeatedly reload the registry while a picker is open.
   const allModelRows = useMemo(() => vendorForModels === undefined
     ? []
-    : modelRowsForVendor(vendorForModels.vendor, vendorForModels.defaultModel, usageVolume, modelRates, vendorForModels.authMode, env),
+    : modelRowsForVendor(vendorForModels.vendor, vendorForModels.defaultModel, usageVolume, modelRates, vendorForModels.authMode, env, vendorForModels.configured),
   [vendorForModels, usageVolume, modelRates, env]);
   const modelRows = filterModelRows(allModelRows, modelFilter);
   const catalogCount = allModelRows.filter((r) => !r.custom).length;
@@ -219,7 +219,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
    * Another vendor's list, or a current model the list does not carry, opens on row 1 as before.
    */
   function openVendor(picked: TuiModelOption): void {
-    const rows = modelRowsForVendor(picked.vendor, picked.defaultModel, usageVolume, modelRates, picked.authMode, env);
+    const rows = modelRowsForVendor(picked.vendor, picked.defaultModel, usageVolume, modelRates, picked.authMode, env, picked.configured);
     setVendorForModels(picked);
     setModelFilter(undefined);
     setModelSel(Math.max(0, rows.findIndex((row) => isCurrentModel(picked.vendor, row.id))));
@@ -242,8 +242,8 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
    * expensive model opens the confirm; everything else switches immediately.
    */
   function pickModel(vendor: string, modelId: string): void {
-    const policyBlocked = allModelRows.find((row) => row.id === modelId)?.managedPolicyReason;
-    if (policyBlocked !== undefined) return;
+    const row = allModelRows.find((candidate) => candidate.id === modelId);
+    if (row?.managedPolicyReason !== undefined || row?.unavailableReason !== undefined) return;
     if (isCurrentModel(vendor, modelId)) {
       if (onKeep !== undefined) { onKeep(vendor, modelId); } else { onCancel?.(); }
       return;
@@ -416,6 +416,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
                 {row.isNew === true ? <Text color={theme.accent}>{"  new"}</Text> : null}
                 {row.priceUnknown === true && (row.isNew === true || usageVolume !== undefined) ? <Text color={theme.dim}>{"  price unknown"}</Text> : null}
                 {row.managedPolicyReason !== undefined ? <Text color={theme.warn}>{`  blocked: ${row.managedPolicyReason}`}</Text> : null}
+                {row.unavailableReason !== undefined ? <Text color={theme.warn}>{`  ${row.unavailableReason}`}</Text> : null}
                 {isCurrent ? <Text color={theme.success}>{"  ● current"}</Text> : null}
               </Text>
             );
@@ -499,6 +500,6 @@ export function connectProviderRowLabel(options: readonly TuiModelOption[]): str
  * "price unknown" when no rate is known and a price would otherwise be expected (a new row, or any row while
  * costs are shown). Never a guessed figure.
  */
-export function modelRowNote(row: { readonly isNew?: boolean; readonly priceUnknown?: boolean; readonly managedPolicyReason?: string }, showingCosts: boolean): string {
-  return `${row.isNew === true ? "  new" : ""}${row.priceUnknown === true && (row.isNew === true || showingCosts) ? "  price unknown" : ""}${row.managedPolicyReason !== undefined ? `  blocked: ${row.managedPolicyReason}` : ""}`;
+export function modelRowNote(row: { readonly isNew?: boolean; readonly priceUnknown?: boolean; readonly managedPolicyReason?: string; readonly unavailableReason?: string }, showingCosts: boolean): string {
+  return `${row.isNew === true ? "  new" : ""}${row.priceUnknown === true && (row.isNew === true || showingCosts) ? "  price unknown" : ""}${row.managedPolicyReason !== undefined ? `  blocked: ${row.managedPolicyReason}` : ""}${row.unavailableReason !== undefined ? `  ${row.unavailableReason}` : ""}`;
 }

@@ -6,6 +6,7 @@ import { forgetLocalServerProbes, probeLocalServer } from "../../connect/local-s
 import { CONNECT_VENDORS, VENDOR_PROFILES } from "../../connect/backend.js";
 import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-aliases.js";
 import { catalogModelsForVendor, modelsForVendor, modelRowsForVendor, isCustomModelEntry, CUSTOM_MODEL_ENTRY } from "./model-catalog.js";
+import { resetProviderListedModels, setProviderListedModels } from "../../connect/models-dev.js";
 import type { UsageVolume } from "../model-cost.js";
 
 describe("modelsForVendor (derived from the connect tables — no hand-written list)", () => {
@@ -96,6 +97,21 @@ describe("catalogModelsForVendor (agreement with /model by construction)", () =>
 
   it("returns nothing for a vendor Connect doesn't know", () => {
     expect(catalogModelsForVendor("acme-ai")).toEqual([]);
+  });
+});
+
+describe("modelRowsForVendor (provider entitlement)", () => {
+  afterEach(() => resetProviderListedModels());
+
+  it("marks models missing from an authenticated provider list, but not from a public list", () => {
+    setProviderListedModels({ openai: ["gpt-5.5"] }, {});
+
+    const openai = modelRowsForVendor("openai", "gpt-5.5");
+    expect(openai.find((row) => row.id === "gpt-5.5")?.unavailableReason).toBeUndefined();
+    expect(openai.find((row) => row.id === "gpt-5.5-pro")?.unavailableReason).toBe("not available on this account");
+
+    const openrouter = modelRowsForVendor("openrouter", "openai/gpt-4o");
+    expect(openrouter[0]?.unavailableReason).toBeUndefined();
   });
 });
 

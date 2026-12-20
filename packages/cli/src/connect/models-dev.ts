@@ -289,6 +289,8 @@ let providerListedModels: Partial<Record<ConnectVendor, readonly string[]>> = {}
 let newModelFirstSeen: Partial<Record<ConnectVendor, Readonly<Record<string, number>>>> = {};
 /** False until a refresh or the disk cache has filled the two maps above in this process. */
 let providerListsLoaded = false;
+/** Providers whose authenticated model list is an entitlement signal, rather than a public catalog. */
+const ACCOUNT_ENTITLEMENT_VENDORS = new Set<ConnectVendor>(["openai", "google", "anthropic"]);
 
 /** Replace the provider-listed ids and new-model marks the sync accessors read. */
 export function setProviderListedModels(
@@ -307,10 +309,32 @@ export function setProviderListedModels(
  * disk is left alone (tests load it explicitly), as the network tier is.
  */
 export function providerListedModelIds(vendor: string): readonly string[] {
+  ensureProviderListsLoaded();
+  return isConnectVendorKey(vendor) ? (providerListedModels[vendor] ?? []) : [];
+}
+
+/**
+ * Whether the provider's authenticated listing says this exact model is callable. `undefined` means
+ * there is no entitlement-aware listing for this vendor yet (or the vendor's list is public).
+ */
+export function providerModelAvailability(
+  vendor: string,
+  modelId: string,
+  authMode?: "oauth" | "apiKey",
+): boolean | undefined {
+  ensureProviderListsLoaded();
+  // ChatGPT OAuth uses Codex's separate allowlist; an API-key list from an earlier session must not
+  // annotate this narrower backend's rows.
+  if (vendor === "openai" && authMode === "oauth") return undefined;
+  if (!isConnectVendorKey(vendor) || !ACCOUNT_ENTITLEMENT_VENDORS.has(vendor)) return undefined;
+  if (!Object.hasOwn(providerListedModels, vendor)) return undefined;
+  return providerListedModels[vendor]?.includes(modelId) === true;
+}
+
+function ensureProviderListsLoaded(): void {
   if (!providerListsLoaded && process.env.VITEST === undefined) {
     loadProviderListsFromDisk();
   }
-  return isConnectVendorKey(vendor) ? (providerListedModels[vendor] ?? []) : [];
 }
 
 /** True when a refresh added `modelId` to `vendor`'s list less than {@link NEW_MODEL_MARK_MS} ago. */

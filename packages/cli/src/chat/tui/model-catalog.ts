@@ -12,7 +12,12 @@
 import { VENDOR_PROFILES, isCodexBackend } from "../../connect/backend.js";
 import { codexSupportedModels } from "../../connect/codex-models.js";
 import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-aliases.js";
-import { catalogModelIdsForVendor, catalogRatesForVendor, isNewCatalogModel } from "../../connect/models-dev.js";
+import {
+  catalogModelIdsForVendor,
+  catalogRatesForVendor,
+  isNewCatalogModel,
+  providerModelAvailability,
+} from "../../connect/models-dev.js";
 import { rememberedLocalServerModels } from "../../connect/local-server-probe.js";
 import { checkManagedModelPolicy, loadManagedSettings } from "../managed-settings.js";
 import {
@@ -157,6 +162,8 @@ export interface ModelCatalogRow {
   readonly priceUnknown?: true;
   /** Present when managed settings make this row unavailable; the row stays visible so the reason is clear. */
   readonly managedPolicyReason?: string;
+  /** Present when the provider's authenticated model list excludes this row; the row stays visible so the reason is clear. */
+  readonly unavailableReason?: string;
 }
 
 /**
@@ -171,6 +178,8 @@ export function modelRowsForVendor(
   rates?: ModelRateTable,
   authMode?: "oauth" | "apiKey",
   env?: NodeJS.ProcessEnv,
+  /** Whether the picker is showing a configured provider; unconfigured rows have no account list to apply. */
+  providerConfigured = true,
 ): readonly ModelCatalogRow[] {
   // Default the rate table to the vendor's models.dev-backed rates so a cost estimate can appear for
   // any priced model, not only the two hand-priced house entries. An explicit `rates` (e.g. the
@@ -189,6 +198,7 @@ export function modelRowsForVendor(
       return { id, custom: true };
     }
     const cost = estimateModelDailyCost(id, usageVolume, rateTable);
+    const availability = providerConfigured ? providerModelAvailability(vendor, id, authMode) : undefined;
     // A rate is known only when the table carries this exact id; there is no family or prefix guess.
     const priced = Object.hasOwn(rateTable, id);
     return {
@@ -197,7 +207,8 @@ export function modelRowsForVendor(
       ...(cost !== undefined ? { cost } : {}),
       ...(isNewCatalogModel(vendor, id, now) ? { isNew: true as const } : {}),
       ...(priced ? {} : { priceUnknown: true as const }),
-      ...(policyReason !== undefined ? { managedPolicyReason: policyReason } : {})
+      ...(policyReason !== undefined ? { managedPolicyReason: policyReason } : {}),
+      ...(availability === false ? { unavailableReason: "not available on this account" } : {})
     };
   });
 }
