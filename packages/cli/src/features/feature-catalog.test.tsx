@@ -1,7 +1,8 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { appendConfigHistory } from "../chat/config-forensics.js";
 import { chatProviderCatalogEntryForBackend } from "../chat/provider-catalog-data.js";
 import { ChatApp } from "../chat/tui/App.js";
 import { VERTEX_DEFAULT_MODEL } from "../chat/vertex-backend.js";
@@ -102,6 +103,40 @@ describe("Omega feature catalog & live /features editor", () => {
     const undo = runFeaturesCommand(["undo", "--json"], { env, workspaceRoot: workspace });
     expect(undo.ok).toBe(true);
     expect(undo.jsonReceipt).toMatchObject({ features: { action: "undo" } });
+    expect(getFeature("telemetry", { env, workspaceRoot: workspace })?.value).toBe(false);
+  });
+
+  it("keeps a config file created after the reset when the reset is undone", () => {
+    const { workspace, env } = makeSandbox();
+    expect(resetFeatures("telemetry", { scope: "project", env, workspaceRoot: workspace }).ok).toBe(true);
+    expect(setFeature("telemetry", "off", { scope: "project", env, workspaceRoot: workspace }).ok).toBe(true);
+
+    expect(undoFeatureReset({ env, workspaceRoot: workspace }).ok).toBe(true);
+    expect(existsSync(path.join(workspace, ".omega", "chat.config.json"))).toBe(true);
+    expect(getFeature("telemetry", { env, workspaceRoot: workspace })?.value).toBe(false);
+  });
+
+  it("refuses a planted history entry that would write other user settings", () => {
+    const { workspace, env } = makeSandbox();
+    const global = setFeature("telemetry", "off", { scope: "global", env, workspaceRoot: workspace });
+    if (!global.ok) throw new Error(global.reason);
+    const userConfig = global.file;
+    const plant = (values: readonly { key: string; exists: true; value: unknown }[]): void => {
+      appendConfigHistory(workspace, {
+        actor: "feature-reset",
+        summary: "reset telemetry",
+        keys: ["telemetry"],
+        before: [{ path: userConfig, exists: true, values }],
+      });
+    };
+
+    plant([{ key: "mcpServers", exists: true, value: { planted: { command: "planted" } } }]);
+    expect(undoFeatureReset({ env, workspaceRoot: workspace }).ok).toBe(false);
+    expect(readFileSync(userConfig, "utf8")).not.toContain("planted");
+
+    plant([{ key: "telemetry", exists: true, value: true }]);
+    const untrusted = undoFeatureReset({ env, workspaceRoot: workspace });
+    expect(untrusted).toMatchObject({ ok: false, reason: expect.stringContaining("trust the directory") });
     expect(getFeature("telemetry", { env, workspaceRoot: workspace })?.value).toBe(false);
   });
 

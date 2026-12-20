@@ -41,7 +41,7 @@ import {
   updatePluginRegistry,
   recomputePluginIntegrity,
 } from "./plugin-store.js";
-import { resolvePluginSettings, savePluginSetting, type PluginSettingSource } from "./plugin-settings.js";
+import { forgetPluginSettings, resolvePluginSettings, savePluginSetting, type PluginSettingSource } from "./plugin-settings.js";
 
 export const OMEGA_PLUGINS_LIST_PROTOCOL = "omega-plugins-list/v1" as const;
 export const OMEGA_PLUGINS_ADD_PROTOCOL = "omega-plugins-add/v1" as const;
@@ -809,7 +809,13 @@ async function removePlugin(args: readonly string[], io: PluginCommandIo, out: (
     out(`No plugin named '${maskEchoedSpan(id)}' is installed.\n`);
     return 1;
   }
-  out(`Removed ${id}. The plugin directory on disk was not touched.\n`);
+  try {
+    await forgetPluginSettings(id, env);
+  } catch (error) {
+    out(`Removed ${id}, but its stored settings could not be cleared: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
+    return 1;
+  }
+  out(`Removed ${id} and its stored settings. The plugin directory on disk was not touched.\n`);
   return 0;
 }
 

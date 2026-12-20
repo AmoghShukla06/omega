@@ -21,7 +21,7 @@ import {
   type ToolDefinition
 } from "@omega/core";
 import { ownField } from "../own-fields.js";
-import { chatApprovalRequirement, createUntrustedTurnReadTracker, makeChatApproveTool } from "./approval-gate.js"; import { chatNobodyCanAnswer, insideBackgroundLane, outsideBackgroundLane, reducedDirectoryRunStop, runAsBackgroundLane, stopReducedCallsNobodyCanAnswer } from "./reduced-run-stop.js";
+import { chatApprovalRequirement, createUntrustedTurnReadTracker, makeChatApproveTool, trifectaEgressApprovalRequirement, withTrifectaEgressReason } from "./approval-gate.js"; import { chatNobodyCanAnswer, insideBackgroundLane, outsideBackgroundLane, reducedDirectoryRunStop, runAsBackgroundLane, stopReducedCallsNobodyCanAnswer } from "./reduced-run-stop.js";
 import { enforceDeclinedWrites } from "./declined-write-gate.js";
 import { directoryTrustAutoApprovalGate } from "./directory-trust.js";
 import { attestBackgroundLaneSurface } from "./background-surface-attestation.js";
@@ -150,7 +150,7 @@ export interface ChatBackgroundRuntimeInput {
   readonly userId?: string;
   readonly workspaceRoot: string;
   /** A project-owned test/verification command gates best-of-N coding attempts. */
-  readonly verificationCommand?: string;
+  readonly verificationCommand?: string | undefined;
   readonly getAgentSpec: () => AgentSpec;
   readonly getHistory: () => readonly Message[];
   /** @deprecated Lane gates do not read the foreground session's command prefixes. */
@@ -1178,9 +1178,10 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       writeOut(input.io, formatBackgroundUsage(subagents, commandJson, parsed.reason));
       return;
     }
-    const verifyCommand = input.verificationCommand?.trim();
-    if (parsed.tries > 1 && (verifyCommand === undefined || verifyCommand.length === 0)) {
-      writeOut(input.io, formatBackgroundUsage(subagents, commandJson, "best_of_requires_verification_command"));
+    const verifyCommand = input.verificationCommand?.trim(); // runs code the attempts edited, so best-of also needs a trusted directory
+    const bestOfRefusal = parsed.tries === 1 ? undefined : verifyCommand === undefined || verifyCommand.length === 0 ? "best_of_requires_verification_command" : directoryTrustAutoApprovalGate({ workspaceRoot: input.workspaceRoot, env: input.io.env ?? process.env })() ? undefined : "best_of_requires_trusted_directory";
+    if (bestOfRefusal !== undefined) {
+      writeOut(input.io, formatBackgroundUsage(subagents, commandJson, bestOfRefusal));
       return;
     }
     if (parsed.tries === 1) {
@@ -2017,14 +2018,15 @@ function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackground
     disposeSandboxAfterRun: true,
     middleware: [untrustedTurnRead.middleware],
     memory: input.memory,
-    approveTool: laneNobodyCanAnswer === undefined
+    // Core reads a shell tool's own approval policy before approvalRequired, so the gate gets the trifecta reason here.
+    approveTool: withTrifectaEgressReason(laneNobodyCanAnswer === undefined
       ? backgroundApproveTool
       : stopReducedCallsNobodyCanAnswer(backgroundApproveTool, {
         trustAllowsAutoApprovals: input.trustAllowsAutoApprovals,
         directory: input.workspaceRoot ?? input.sandboxRoot,
         why: `a background lane: ${laneNobodyCanAnswer}`,
         ...(permissionMode !== undefined ? { fullAccess: () => permissionMode() === "full-access" } : {})
-      }),
+      }), trifectaEgressApprovalRequirement(permissionMode ?? (() => "default"), untrustedTurnRead.hasUntrustedTurnRead, untrustedTurnRead.hasSensitiveTurnRead, untrustedTurnRead.turnReadEvidence)),
     approvalRiskThreshold: "high",
     // Plan mode routes writers to the lane gate; reduced directory trust routes network tools there.
     approvalRequired: chatApprovalRequirement(input.permissionMode ?? (() => "default"), input.trustAllowsAutoApprovals, {

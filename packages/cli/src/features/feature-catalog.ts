@@ -15,6 +15,7 @@ import {
   type ConfigHistoryFileSnapshot,
   type ConfigHistoryValueSnapshot,
 } from "../chat/config-forensics.js";
+import { directoryTrustAllowsRelaxations } from "../chat/directory-trust.js";
 import { ensurePrivateOmegaDir } from "../chat/omega-dir.js";
 import { ensureOmegaDirGitignoreFor } from "../chat/omega-dir-gitignore.js";
 import { connectHomeDir } from "../connect/store.js";
@@ -659,12 +660,35 @@ export function resetFeature(
   return { ok: true, feature, file: result.files[0] ?? feature.storageFile };
 }
 
+/** The config keys a reset of `featureKeys` could have changed in one file; undefined for an unknown feature. */
+function resetKeysFor(featureKeys: readonly string[], prefsFile: boolean): Set<string> | undefined {
+  const keys = new Set<string>();
+  for (const featureKey of featureKeys) {
+    const def = resolveFeatureDefinition(featureKey);
+    if (def === undefined) return undefined;
+    if (prefsFile) {
+      if (def.storage === "tui-prefs") keys.add(def.configPath);
+      continue;
+    }
+    if (def.storage !== "chat-config") continue;
+    for (const key of def.key === "memory" ? [def.configPath, "learning"] : [def.configPath]) {
+      keys.add(key);
+      keys.add(`chat.${key}`);
+    }
+  }
+  return keys;
+}
+
 /** Restore the most recent feature reset from the hash-chained config history. */
 export function undoFeatureReset(
   options: FeatureIoOptions = {},
 ): FeatureUndoResult | FeatureErrorResult {
   const workspaceRoot = options.workspaceRoot ?? process.cwd();
-  const history = loadConfigHistory(workspaceRoot).entries;
+  const loaded = loadConfigHistory(workspaceRoot);
+  if (!loaded.chainOk) {
+    return { ok: false, reason: "Nothing was undone: the config history in this workspace does not verify." };
+  }
+  const history = loaded.entries;
   let resetIndex = -1;
   for (let index = history.length - 1; index >= 0; index -= 1) {
     if (history[index]!.actor === "feature-reset" && history[index]!.before !== undefined) {
@@ -678,11 +702,24 @@ export function undoFeatureReset(
     return { ok: false, reason: "Nothing to undo: the latest feature reset is already undone." };
   }
   const env = options.env ?? process.env;
-  const allowed = new Set([
-    userConfigPath(env),
-    projectConfigPath(workspaceRoot),
-    prefsFilePath(env),
-  ]);
+  const projectPath = projectConfigPath(workspaceRoot);
+  const prefsPath = prefsFilePath(env);
+  const allowed = new Set([userConfigPath(env), projectPath, prefsPath]);
+  // The history lives in the workspace, so a cloned repo can ship one. Only the reset's own feature
+  // keys may come back, and settings outside the workspace come back only in a trusted directory.
+  for (const snapshot of entry.before!) {
+    const keys = resetKeysFor(entry.keys, snapshot.path === prefsPath);
+    if (keys === undefined || snapshot.values.some((value) => !keys.has(value.key))) {
+      return { ok: false, reason: "Nothing was undone: the recorded reset names settings a feature reset never changes." };
+    }
+  }
+  const outsideWorkspace = entry.before!.some((snapshot) => snapshot.exists && snapshot.path !== projectPath);
+  if (outsideWorkspace && !directoryTrustAllowsRelaxations({ workspaceRoot, env: env as NodeJS.ProcessEnv })) {
+    return {
+      ok: false,
+      reason: "Nothing was undone: this reset restores user settings from this workspace's history; trust the directory first.",
+    };
+  }
   if (!restoreConfigHistoryFiles(entry.before!, allowed)) {
     return { ok: false, reason: "Could not restore the files captured by the latest feature reset." };
   }

@@ -283,6 +283,8 @@ export function formatBackgroundUsage(
   }
   const detail = reason === "best_of_requires_verification_command"
     ? "Best-of-N coding needs a configured project test command; set setup.commands.test first."
+    : reason === "best_of_requires_trusted_directory"
+    ? "Best-of-N coding runs the project's test command on each attempt's edits; trust this directory first (/trust)."
     : reason.startsWith("tries_") ? "Best-of-N is limited to coder lanes with 1–3 attempts." : "";
   return `\n  ${usage} — start a background lane. ${detail}${detail.length > 0 ? " " : ""}Then use /tasks to inspect results.\n`;
 }

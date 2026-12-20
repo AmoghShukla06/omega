@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
   canonicalJson,
@@ -166,7 +166,7 @@ function loadOrCreateKey(env: NodeJS.ProcessEnv): Buffer {
 }
 
 function verifyEntries(entries: readonly McpSurfaceEntry[], key: Buffer | undefined): boolean {
-  if (entries.length === 0) return key === undefined;
+  if (entries.length === 0) return true;
   if (key === undefined) return false;
   let previous = GENESIS_HASH;
   let sequence = 0;
@@ -261,9 +261,10 @@ export class McpSurfaceStore {
     }
     let entries: McpSurfaceEntry[] = [];
     if (parsed === undefined) {
+      // No ledger yet. A key without one (a crash between the two first writes) is a fresh start too.
       this.key = readKey(env);
       this.entries = [];
-      this.integrityOk = this.key === undefined;
+      this.integrityOk = true;
       return;
     }
     const rawEntries =
@@ -504,4 +505,10 @@ export function formatMcpSurfaceChange(change: McpSurfaceChange): string {
 
 export function trustMcpSurface(server: string, env: NodeJS.ProcessEnv = process.env): number {
   return new McpSurfaceStore(env).trustServer(server);
+}
+
+/** `/mcp trust --reset`: drop the ledger and its key, so every server's current surface is pinned afresh. */
+export function resetMcpSurface(env: NodeJS.ProcessEnv = process.env): void {
+  rmSync(mcpSurfacePath(env), { force: true });
+  rmSync(mcpSurfaceKeyPath(env), { force: true });
 }

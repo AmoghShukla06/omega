@@ -6,12 +6,15 @@
  * is rewritten when one of those changes and removed when the chat exits. A reader lists the files and drops
  * any whose process is gone (a crash leaves its file behind; the next listing deletes it).
  *
- * Local machine only: nothing here is sent anywhere. The live entry keeps a bounded copy of the
- * latest prompt and reply so another local chat can inspect recent output without copying terminals.
+ * Local machine only: nothing here is sent anywhere. Only a chat that opted in to messaging
+ * (`--session-messaging`) also keeps a bounded, secret-redacted copy of its latest prompt and reply, and only
+ * `omega sessions inspect` from the same workspace shows it; the listings leave it out.
  */
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { redactSecretsInText } from "@omega/core";
+import { environmentSecretValues } from "../connect/known-secret-values.js";
 import { connectHomeDir } from "../connect/store.js";
 import { ownField } from "../own-fields.js";
 
@@ -215,8 +218,13 @@ export function registerLiveSession(input: RegisterLiveSessionInput): LiveSessio
       // The live view is a convenience: a failed write never affects the chat.
     }
   };
+  // Prompt and reply text is kept only for a chat that opted in to messaging, with secrets masked.
+  const liveText = (text: string | undefined): string | undefined =>
+    text === undefined || entry.messaging !== true ? undefined : boundedLiveText(redactSecretsInText(text, { values: environmentSecretValues(env) }));
   const apply = (change: LiveSessionUpdate): void => {
     const changedSessionId = ownField(change, "sessionId");
+    const lastPrompt = liveText(change.lastPrompt);
+    const lastReply = liveText(change.lastReply);
     const next: LiveSessionEntry = {
       ...entry,
       ...(changedSessionId !== undefined ? { sessionId: changedSessionId } : {}),
@@ -225,8 +233,8 @@ export function registerLiveSession(input: RegisterLiveSessionInput): LiveSessio
       ...(change.costPriced !== undefined ? { costPriced: change.costPriced } : {}),
       ...(change.pendingApprovals !== undefined ? { pendingApprovals: Math.max(0, change.pendingApprovals) } : {}),
       ...(change.model !== undefined ? { model: change.model } : {}),
-      ...(change.lastPrompt !== undefined ? { lastPrompt: boundedLiveText(change.lastPrompt) } : {}),
-      ...(change.lastReply !== undefined ? { lastReply: boundedLiveText(change.lastReply) } : {})
+      ...(lastPrompt !== undefined ? { lastPrompt } : {}),
+      ...(lastReply !== undefined ? { lastReply } : {})
     };
     const effectiveState: LiveSessionState = next.pendingApprovals > 0 ? "waiting-approval" : next.state === "waiting-approval" ? "working" : next.state;
     const candidate = { ...next, state: effectiveState };
@@ -349,6 +357,12 @@ function readEntry(file: string): LiveSessionEntry | undefined {
 
 function isState(value: unknown): value is LiveSessionState {
   return value === "starting" || value === "idle" || value === "working" || value === "waiting-approval";
+}
+
+/** An entry as the listings show it: without the latest prompt and reply, which only `inspect` returns. */
+export function liveSessionListing(entry: LiveSessionEntry): LiveSessionEntry {
+  const { lastPrompt: _lastPrompt, lastReply: _lastReply, ...listed } = entry;
+  return listed;
 }
 
 /** The table `omega sessions --live` and `/sessions live` print. */

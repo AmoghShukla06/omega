@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 
 import type { InstalledOmegaPlugin, OmegaPluginConfigVar } from "@omega/core";
 
@@ -45,12 +46,20 @@ export function readPluginConfigValues(
   }
 }
 
+/**
+ * Secrets are stored for one plugin id AT one root: a different tree that claims the same id (a later
+ * install from elsewhere, or a `--plugin-dir` dev plugin) never receives the values entered for this one.
+ */
+function pluginSecretScope(plugin: Pick<InstalledOmegaPlugin, "id" | "root">): string {
+  return `${plugin.id}@${path.resolve(plugin.root)}`;
+}
+
 /** Resolve environment first, then the private Connect store or ordinary user config. */
 export function resolvePluginSettings(
   plugin: InstalledOmegaPlugin,
   env: NodeJS.ProcessEnv = process.env,
 ): ResolvedPluginSettings {
-  const secrets = readPluginSecretValuesSync(env)[plugin.id] ?? {};
+  const secrets = readPluginSecretValuesSync(env)[pluginSecretScope(plugin)] ?? {};
   const config = readPluginConfigValues(env)[plugin.id] ?? {};
   const values: Record<string, string | undefined> = {};
   const sources: Record<string, PluginSettingSource> = {};
@@ -88,7 +97,7 @@ export async function savePluginSetting(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<void> {
   if (entry.secret) {
-    await new OmegaConnectStore({ env }).setPluginSecrets(plugin.id, {
+    await new OmegaConnectStore({ env }).setPluginSecrets(pluginSecretScope(plugin), {
       [entry.name]: new RedactedSecret(value, `${plugin.id}:${entry.name}`),
     });
     return;
@@ -100,6 +109,21 @@ export async function savePluginSetting(
   const values: Record<string, unknown> = isRecord(existing) ? { ...existing } : {};
   values[entry.name] = value;
   plugins[plugin.id] = values;
+  raw.plugins = plugins;
+  writeChatConfigFileAtomically(file, raw);
+}
+
+/** `omega plugins remove`: forget the plugin's stored secrets and its settings in user config. */
+export async function forgetPluginSettings(
+  pluginId: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<void> {
+  await new OmegaConnectStore({ env }).removePluginSecrets(pluginId);
+  const file = userChatConfigPath(env);
+  if (!existsSync(file)) return;
+  const raw = readChatConfigFileForWrite(file);
+  if (!isRecord(raw.plugins) || !Object.hasOwn(raw.plugins, pluginId)) return;
+  const { [pluginId]: _removed, ...plugins } = raw.plugins;
   raw.plugins = plugins;
   writeChatConfigFileAtomically(file, raw);
 }

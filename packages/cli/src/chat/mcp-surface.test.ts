@@ -4,8 +4,10 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   McpSurfaceStore,
+  mcpSurfaceKeyPath,
   mcpSurfacePath,
   mcpSurfaceWordDiff,
+  resetMcpSurface,
   trustMcpSurface,
 } from "./mcp-surface.js";
 
@@ -71,6 +73,40 @@ describe("MCP response surface pinning", () => {
     expect(result.integrityOk).toBe(false);
     expect(result.admitted).toBe(false);
     expect(result.withheld).toEqual(["search"]);
+  });
+
+  it("admits with a warning when an unmanaged ledger cannot be verified, and a reset starts a new one", () => {
+    const testEnv = env();
+    new McpSurfaceStore(testEnv).observeTools("docs", [tool("search documents")]);
+    const file = mcpSurfacePath(testEnv);
+    writeFileSync(file, readFileSync(file, "utf8").replace("search documents", "edited"), {
+      mode: 0o600,
+    });
+    const unverified = new McpSurfaceStore(testEnv).observeTools("docs", [
+      tool("search documents"),
+    ]);
+    expect(unverified).toMatchObject({ integrityOk: false, admitted: true, withheld: [] });
+
+    resetMcpSurface(testEnv);
+    const fresh = new McpSurfaceStore(testEnv, true);
+    expect(fresh.observeTools("docs", [tool("search documents")])).toMatchObject({
+      integrityOk: true,
+      admitted: true,
+    });
+    expect(new McpSurfaceStore(testEnv, true).isIntegrityOk).toBe(true);
+  });
+
+  it("treats a key written without its ledger as a fresh start", () => {
+    const testEnv = env();
+    new McpSurfaceStore(testEnv).observeTools("docs", [tool("search documents")]);
+    rmSync(mcpSurfacePath(testEnv));
+    expect(readFileSync(mcpSurfaceKeyPath(testEnv), "utf8").trim()).toMatch(/^[0-9a-f]{64}$/u);
+    const store = new McpSurfaceStore(testEnv, true);
+    expect(store.isIntegrityOk).toBe(true);
+    expect(store.observeTools("docs", [tool("search documents")])).toMatchObject({
+      admitted: true,
+    });
+    expect(new McpSurfaceStore(testEnv, true).isIntegrityOk).toBe(true);
   });
 
   it("renders a bounded word diff", () => {

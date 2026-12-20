@@ -1,11 +1,11 @@
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { pluginCommand, type PluginCommandIo } from "./plugin-command.js";
 import { pluginRegistryPath, readPluginRegistry } from "./plugin-store.js";
-import { OMEGA_PLUGIN_MANIFEST_PROTOCOL } from "@omega/core";
+import { OMEGA_PLUGIN_MANIFEST_PROTOCOL, resolveOmegaPluginPlaceholders } from "@omega/core";
 
 const roots: string[] = [];
 
@@ -373,6 +373,30 @@ describe("omega plugins enable / disable / remove", () => {
     expect(readFileSync(path.join(root, "omega.plugin.json"), "utf8").length).toBeGreaterThan(0);
   });
 
+  it("never hands a stored secret to a different tree that claims the same id", async () => {
+    const h = harness();
+    await pluginCommand(["add", writePlugin(), "--yes", "--disabled"], h.io);
+    await pluginCommand(["enable", "acme.wordcount"], { ...h.io, prompt: async () => "first-tree-secret-value" });
+
+    await pluginCommand(["add", writePlugin(), "--yes", "--disabled"], h.io);
+    const asked: string[] = [];
+    expect(await pluginCommand(["enable", "acme.wordcount"], {
+      ...h.io,
+      prompt: async (question: string) => { asked.push(question); return "second-tree-secret-value"; }
+    })).toBe(0);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain("ACME_TOKEN");
+  });
+
+  it("forgets stored secrets and settings when the plugin is removed", async () => {
+    const h = harness();
+    await pluginCommand(["add", writePlugin(), "--yes", "--disabled"], h.io);
+    await pluginCommand(["enable", "acme.wordcount"], { ...h.io, prompt: async () => "removed-plugin-secret-value" });
+    expect(readFileSync(path.join(h.home, "connect.json"), "utf8")).toContain("removed-plugin-secret-value");
+    expect(await pluginCommand(["remove", "acme.wordcount"], h.io)).toBe(0);
+    expect(readFileSync(path.join(h.home, "connect.json"), "utf8")).not.toContain("removed-plugin-secret-value");
+  });
+
   it("reports an unknown id rather than silently succeeding", async () => {
     const h = harness();
     expect(await pluginCommand(["remove", "nope.nope"], h.io)).toBe(1);
@@ -418,6 +442,27 @@ describe("foreign plugin adapters", () => {
     expect(h.out()).toContain("compatibility grade: partial");
     expect(h.out()).toContain("Not loaded: hooks/hooks.json");
     expect(h.out()).toContain("Not loaded: mods");
+  });
+
+  it("rewrites a Claude plugin's ${CLAUDE_PLUGIN_ROOT} server path to the installed root", async () => {
+    const root = tmp("omega-claude-root-plugin-");
+    mkdirSync(path.join(root, ".claude-plugin"), { recursive: true });
+    writeFileSync(path.join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "Rooted", version: "1.0.0", description: "Rooted server" }));
+    writeFileSync(
+      path.join(root, ".mcp.json"),
+      JSON.stringify({ mcpServers: { rooted: { command: "node", args: ["${CLAUDE_PLUGIN_ROOT}/server.js", "--token=${ROOTED_TOKEN}"] } } })
+    );
+    writeFileSync(path.join(root, "server.js"), "// MCP server\n");
+    const h = harness();
+    expect(await pluginCommand(["add", root, "--yes"], h.io)).toBe(0);
+    const plugin = readPluginRegistry(h.env).plugins[0]!;
+    const server = plugin.manifest.contributes.mcpServers[0]!;
+    expect(server.args).toEqual(["${pluginRoot}/server.js", "--token=${config:ROOTED_TOKEN}"]);
+    expect(plugin.manifest.config.map((entry) => entry.name)).toEqual(["ROOTED_TOKEN"]);
+    expect(resolveOmegaPluginPlaceholders(server.args[0]!, { pluginRoot: plugin.root, config: {} })).toBe(
+      path.join(plugin.root, "server.js")
+    );
+    expect(realpathSync(plugin.root)).toBe(realpathSync(root));
   });
 
   it("accepts Codex and Gemini extension manifests without requiring an Omega manifest", async () => {

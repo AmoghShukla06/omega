@@ -1,7 +1,5 @@
-import { exec } from "node:child_process";
-import { promisify } from "node:util";
-
-const execAsync = promisify(exec);
+import { LocalSandbox } from "@omega/core";
+import { chatSandboxPolicy } from "./sandbox-policy.js";
 
 export const BACKGROUND_BEST_OF_MAX_TRIES = 3;
 const VERIFICATION_TIMEOUT_MS = 10 * 60 * 1000;
@@ -70,41 +68,42 @@ export function rankBackgroundBestOfCandidates(
   });
 }
 
+/**
+ * Run the project's verification command in the attempt's worktree through the same local sandbox a
+ * lane's shell command uses: the worktree is the root, and host variables (provider keys included)
+ * do not reach it. The attempt edited that worktree, so its test script is untrusted code.
+ */
 export async function runBackgroundVerification(input: {
   readonly command: string;
   readonly cwd: string;
 }): Promise<BackgroundVerification> {
   const started = Date.now();
+  const sandbox = new LocalSandbox(chatSandboxPolicy(input.cwd));
   try {
-    const result = await execAsync(input.command, {
-      cwd: input.cwd,
-      timeout: VERIFICATION_TIMEOUT_MS,
-      maxBuffer: 1 * 1024 * 1024,
-      shell: "/bin/sh",
+    const result = await sandbox.run({
+      command: "bash",
+      args: ["-c", input.command],
+      timeoutMs: VERIFICATION_TIMEOUT_MS,
     });
     const output = verificationOutput(result.stdout, result.stderr);
     return {
       command: input.command,
-      passed: true,
-      exitCode: 0,
+      passed: result.exitCode === 0,
+      exitCode: result.exitCode,
       ...(output !== undefined ? { output } : {}),
       durationMs: Date.now() - started,
     };
   } catch (error) {
-    const record =
-      error !== null && typeof error === "object" ? (error as Record<string, unknown>) : undefined;
-    const code = record?.code;
-    const exitCode = typeof code === "number" ? code : null;
-    const stdout = typeof record?.stdout === "string" ? record.stdout : "";
-    const stderr = typeof record?.stderr === "string" ? record.stderr : "";
-    const output = verificationOutput(stdout, stderr);
+    const output = error instanceof Error ? verificationOutput("", error.message) : undefined;
     return {
       command: input.command,
       passed: false,
-      exitCode,
+      exitCode: null,
       ...(output !== undefined ? { output } : {}),
       durationMs: Date.now() - started,
     };
+  } finally {
+    await sandbox.dispose().catch(() => undefined);
   }
 }
 

@@ -9,7 +9,7 @@
 import { homedir } from "node:os";
 import path from "node:path";
 import { resolveChatUserId, resolveProjectId } from "./chat/agent-runtime.js";
-import { formatLiveSessions, listLiveSessions, sendLiveSessionMessage, type LiveSessionEntry } from "./chat/live-sessions.js";
+import { formatLiveSessions, listLiveSessions, liveSessionListing, sendLiveSessionMessage, type LiveSessionEntry } from "./chat/live-sessions.js";
 import { openChatSessionStore } from "./chat/session-controls.js";
 import {
   SESSION_IMPORT_SOURCES,
@@ -74,7 +74,7 @@ export async function sessionsCommand(args: readonly string[], io: SessionsComma
       return usageError(err, `omega sessions --live takes only --json (got ${extras.join(" ")}).`);
     }
     const entries = listLiveSessions({ env });
-    out.write(json ? `${JSON.stringify({ liveSessions: entries })}\n` : formatLiveSessions(entries));
+    out.write(json ? `${JSON.stringify({ liveSessions: entries.map(liveSessionListing) })}\n` : formatLiveSessions(entries));
     return 0;
   }
   if (first === "import") {

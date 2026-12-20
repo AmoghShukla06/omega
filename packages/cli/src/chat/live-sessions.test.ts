@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { sessionsCommand } from "../sessions-command.js";
 import { LIVE_SESSION_PROTOCOL, formatLiveSessions, listLiveSessions, liveSessionsDir, registerLiveSession, sendLiveSessionMessage } from "./live-sessions.js";
 
 const roots: string[] = [];
@@ -54,6 +55,24 @@ describe("live sessions registry", () => {
     expect(listLiveSessions({ env: e })[0]).toMatchObject({ lastPrompt: expect.stringContaining("[truncated]"), lastReply: expect.stringContaining("[truncated]") });
     sender.close();
     receiver.close();
+  });
+
+  it("keeps prompt and reply text only for an opted-in chat, masked, and out of the --live listing", async () => {
+    const e = { ...env(), ANTHROPIC_API_KEY: "sk-ant-live-session-held-value" };
+    const quiet = registerLiveSession({ sessionId: "quiet", workspace: "/work/q", surface: "line", env: e, pid: process.pid });
+    quiet.update({ lastPrompt: "private prompt text", lastReply: "private reply text" });
+    expect(readFileSync(quiet.file, "utf8")).not.toContain("private");
+    quiet.close();
+
+    const open = registerLiveSession({ sessionId: "open", workspace: "/work/q", surface: "line", env: e, pid: process.pid, messaging: true });
+    open.update({ lastPrompt: "use sk-ant-live-session-held-value here", lastReply: "shared reply text" });
+    expect(listLiveSessions({ env: e })[0]?.lastPrompt).not.toContain("sk-ant-live-session-held-value");
+    expect(listLiveSessions({ env: e })[0]?.lastReply).toBe("shared reply text");
+    let out = "";
+    expect(await sessionsCommand(["--live", "--json"], { env: e, stdout: { write: (text: string) => { out += text; return true; } } })).toBe(0);
+    expect(out).toContain("\"open\"");
+    expect(out).not.toContain("shared reply text");
+    open.close();
   });
 
   it("rejects messages to a chat that did not opt in or lives in another workspace", () => {

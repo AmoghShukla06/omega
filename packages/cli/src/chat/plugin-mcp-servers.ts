@@ -39,9 +39,13 @@ export function pluginMcpSandboxStatePath(pluginId: string, serverName: string, 
   return path.join(connectHomeDir(env), "mcp-state", pluginSandboxStateName(qualifiedName));
 }
 
-/** Stable receipt path used by chat and `omega plugins inspect`. */
+/**
+ * Stable receipt path used by chat and `omega plugins inspect`. It sits outside the state directory, which is
+ * the confined server's writable root, so the server cannot forge its own receipt or plant a link there.
+ */
 export function pluginMcpSandboxReceiptPath(pluginId: string, serverName: string, env: NodeJS.ProcessEnv = process.env): string {
-  return path.join(pluginMcpSandboxStatePath(pluginId, serverName, env), "receipt.json");
+  const qualifiedName = serverName.startsWith(`${pluginId}.`) ? serverName : `${pluginId}.${serverName}`;
+  return path.join(connectHomeDir(env), "mcp-receipts", `${pluginSandboxStateName(qualifiedName)}.json`);
 }
 
 export interface PluginMcpServersOptions {

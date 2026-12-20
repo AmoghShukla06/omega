@@ -108,6 +108,23 @@ function configName(server: string, key: string): string {
   return `OMEGA_PLUGIN_${safeToken(server, "SERVER").replace(/-/gu, "_").toUpperCase()}_${safeToken(key, "VALUE").replace(/-/gu, "_").toUpperCase()}`;
 }
 
+/** Foreign spellings of "this plugin's directory"; Omega resolves `${pluginRoot}`. */
+const ROOT_PLACEHOLDERS = new Set(["CLAUDE_PLUGIN_ROOT", "CODEX_PLUGIN_ROOT", "extensionPath"]);
+
+/**
+ * Rewrite a foreign `${...}` reference into one Omega resolves: plugin-root spellings become
+ * `${pluginRoot}`, a path separator becomes `/`, and any other variable becomes a declared
+ * secret config var the operator is asked for.
+ */
+function adaptPlaceholders(value: string, declare: (variable: string) => string): string {
+  return value.replace(/\$\{([^}]*)\}/gu, (_whole, token: string) => {
+    if (token === "pluginRoot" || ROOT_PLACEHOLDERS.has(token)) return `\${pluginRoot}`;
+    if (token === "/" || token === "pathSeparator") return "/";
+    if (token.startsWith("config:")) return `\${config:${declare(token.slice("config:".length))}}`;
+    return `\${config:${declare(token.split(":-")[0]!.trim())}}`;
+  });
+}
+
 function adaptMcpServers(
   source: ExternalPluginSource,
   root: string,
@@ -121,18 +138,7 @@ function adaptMcpServers(
   for (const [rawName, rawValue] of Object.entries(mcpEntries(source, root))) {
     if (!isRecord(rawValue)) continue;
     const name = safeToken(rawName, "server").replace(/-/gu, "_");
-    const command = nonEmptyString(rawValue.command);
-    const url =
-      nonEmptyString(rawValue.url) ??
-      nonEmptyString(rawValue.httpUrl) ??
-      nonEmptyString(rawValue.serverUrl);
-    if ((command === undefined) === (url === undefined)) continue;
-    const args = Array.isArray(rawValue.args)
-      ? rawValue.args.filter((value): value is string => typeof value === "string")
-      : [];
-    const rawEnv = stringRecord(rawValue.env);
-    const env: Record<string, string> = {};
-    for (const key of Object.keys(rawEnv).sort()) {
+    const declare = (key: string): string => {
       const variable = /^[A-Z][A-Z0-9_]*$/u.test(key) ? key : configName(name, key);
       if (!seenConfig.has(variable)) {
         config.push({
@@ -143,8 +149,25 @@ function adaptMcpServers(
         });
         seenConfig.add(variable);
       }
-      env[key] = `\${config:${variable}}`;
-    }
+      return variable;
+    };
+    const adapt = (value: string | undefined): string | undefined =>
+      value === undefined ? undefined : adaptPlaceholders(value, declare);
+    const command = adapt(nonEmptyString(rawValue.command));
+    const url = adapt(
+      nonEmptyString(rawValue.url) ??
+        nonEmptyString(rawValue.httpUrl) ??
+        nonEmptyString(rawValue.serverUrl),
+    );
+    if ((command === undefined) === (url === undefined)) continue;
+    const args = Array.isArray(rawValue.args)
+      ? rawValue.args
+          .filter((value): value is string => typeof value === "string")
+          .map((value) => adaptPlaceholders(value, declare))
+      : [];
+    const rawEnv = stringRecord(rawValue.env);
+    const env: Record<string, string> = {};
+    for (const key of Object.keys(rawEnv).sort()) env[key] = `\${config:${declare(key)}}`;
     const headers = stringRecord(rawValue.headers);
     const safeHeaders: Record<string, string> = {};
     for (const key of Object.keys(headers).sort()) {

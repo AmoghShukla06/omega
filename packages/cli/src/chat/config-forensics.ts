@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { ensurePrivateOmegaDir } from "./config.js";
 import path from "node:path";
 import type { ChatConfig } from "./config.js";
@@ -225,10 +225,8 @@ export function restoreConfigHistoryFiles(
   try {
     if (allowedPaths !== undefined && snapshots.some((snapshot) => !allowedPaths.has(snapshot.path))) return false;
     for (const snapshot of snapshots) {
-      if (!snapshot.exists) {
-        if (existsSync(snapshot.path)) unlinkSync(snapshot.path);
-        continue;
-      }
+      // A file that did not exist at reset time was not touched by the reset; anything there now is newer.
+      if (!snapshot.exists) continue;
       let current: Record<string, unknown> = {};
       try {
         const parsed = JSON.parse(readFileSync(snapshot.path, "utf8")) as unknown;

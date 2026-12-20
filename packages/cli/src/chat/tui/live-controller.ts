@@ -217,7 +217,7 @@ import { listConnectors, connectorById, addConnectorWithPrompt } from "../connec
 import { addMcpServer, configuredServerNames, configuredServers, setMcpServerEnabled as writeMcpServerEnabled, type McpServerEntry } from "../../mcp-command.js";
 import { formatMcpDisabledNote, formatMcpEnabledNote, rebuildToolSearchIndex, unloadMcpServerTools } from "./mcp-toggle.js";
 import { loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, setMcpSurfaceChangeListener, type ChatMcpBridgeDiagnostic } from "../mcp-bridge.js";
-import { formatMcpSurfaceChange, trustMcpSurface as trustPinnedMcpSurface } from "../mcp-surface.js";
+import { formatMcpSurfaceChange, resetMcpSurface as resetPinnedMcpSurface, trustMcpSurface as trustPinnedMcpSurface } from "../mcp-surface.js";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelStreamStallStatusOf } from "@omega/core";
 import { registerHeldSecretValues } from "../../connect/known-secret-values.js";
 import * as heldValueRegistry from "../../connect/known-secret-values.js";
@@ -7190,7 +7190,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         };
         applyMcpTrust = async (serverName) => {
           const name = serverName.trim();
-          if (name.length === 0) return { ok: false, note: "a server name is required" };
+          if (name.length === 0) return { ok: false, note: "a server name is required" }; if (name === "--reset") { resetPinnedMcpSurface(options.io.env ?? process.env); const reconnected = await applyMcpReconnect!(undefined); return { ok: reconnected.ok, note: `started a new MCP surface ledger; current tools are pinned again — ${reconnected.note}` }; }
           const accepted = trustPinnedMcpSurface(name, options.io.env ?? process.env);
           if (accepted === 0) return { ok: false, note: `no changed MCP surface is waiting for "${name}" (or its ledger could not be verified)` };
           const reconnected = await applyMcpReconnect!(name);
@@ -7594,7 +7594,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // exactly as it does in line mode.
           permissionMode: () => operatorState.permissionMode,
           sessionStore: session.sessionStore, sessionRecord: session.sessionRecord, sessionId: session.sessionId,
-          projectId: session.projectId, workspaceRoot: options.workspaceRoot,
+          projectId: session.projectId, workspaceRoot: options.workspaceRoot, verificationCommand: backgroundVerificationCommand(rt.config, options.workspaceRoot),
           ...(userId !== undefined ? { userId } : {}),
           getAgentSpec: () => agent!.spec, getHistory: () => history,
           sleep, subagents: CHAT_SUBAGENTS,
@@ -14440,3 +14440,6 @@ import {
   formatFailoverSkippedReceipt,
   type FailoverFailureReason,
 } from "../durable-turn.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { backgroundVerificationCommand } from "../package-scripts.js";

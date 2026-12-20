@@ -3233,3 +3233,19 @@ export function createUntrustedTurnReadTracker(
     }
   };
 }
+
+/**
+ * Add the trifecta egress reason to an approval request before the gate reads it. Core resolves a call's
+ * reason from the tool's own approval policy first, so a shell call (which always asks) never reaches
+ * `approvalRequired`, and the gate would otherwise keep auto-approval and remembered grants for it.
+ */
+export function withTrifectaEgressReason<Rest extends unknown[], Result>(
+  approve: (request: ToolApprovalRequest, ...rest: Rest) => Result,
+  requirement: (tool: ToolDefinition | undefined, call: ToolCall) => string | undefined
+): (request: ToolApprovalRequest, ...rest: Rest) => Result {
+  return (request, ...rest) => {
+    if (request.reason.includes(TRIFECTA_EGRESS_REASON_PREFIX)) return approve(request, ...rest);
+    const trifecta = requirement(undefined, { id: request.callId, name: request.toolName, arguments: request.arguments });
+    return approve(trifecta === undefined ? request : { ...request, reason: `${request.reason} ${trifecta}` }, ...rest);
+  };
+}

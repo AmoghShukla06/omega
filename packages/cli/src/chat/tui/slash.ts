@@ -1524,7 +1524,7 @@ function tuiNativeUsage(name: string): string {
     case "/access":
       return "/access on | off";
     case "/mcp":
-      return "/mcp add <name> <command...> | /mcp key <ENV_VAR> | /mcp reconnect [name] | /mcp trust <name> | /mcp enable|disable <name>";
+      return "/mcp add <name> <command...> | /mcp key <ENV_VAR> | /mcp reconnect [name] | /mcp trust <name>|--reset | /mcp enable|disable <name>";
     case "/schedule":
       return "/schedule in 5m <prompt> | every 1h <prompt> | list | cancel <id>";
     case "/import":

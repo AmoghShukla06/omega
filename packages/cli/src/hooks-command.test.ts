@@ -115,11 +115,101 @@ describe("Claude Code hook import", () => {
       },
     });
 
-    expect(preview.commands).toEqual(['PreToolUse matcher="Bash": ./check.sh']);
+    expect(preview.commands).toEqual(['PreToolUse matcher=["shell","terminal_exec"]: ./check.sh']);
     expect(preview.config.hooks.PreToolUse).toEqual([
-      { matcher: "Bash", type: "command", command: "./check.sh" },
+      { matcher: ["shell", "terminal_exec"], type: "command", command: "./check.sh" },
     ]);
     expect(preview.unsupported).toEqual(["SessionStart: event is not supported by Omega"]);
+  });
+
+  it("translates Claude tool-name matchers and leaves out the ones Omega cannot match", () => {
+    const preview = convertClaudeCodeHooks({
+      hooks: {
+        PreToolUse: [
+          { matcher: "Edit|Write", hooks: [{ type: "command", command: "./edit.sh" }] },
+          { matcher: "", hooks: [{ type: "command", command: "./all.sh" }] },
+          { matcher: "mcp__.*", hooks: [{ type: "command", command: "./mcp.sh" }] },
+        ],
+      },
+    });
+
+    expect(preview.config.hooks.PreToolUse).toEqual([
+      { matcher: ["edit_file", "file_write"], type: "command", command: "./edit.sh" },
+      { type: "command", command: "./all.sh" },
+    ]);
+    expect(preview.unsupported).toEqual([
+      'PreToolUse[2]: matcher "mcp__.*" has no Omega tool equivalent; hook not imported',
+    ]);
+  });
+
+  it("imports Claude's timeout in seconds as timeoutMs and clamps it to Omega's limit", () => {
+    const preview = convertClaudeCodeHooks({
+      hooks: {
+        PreToolUse: [
+          { matcher: "Bash", hooks: [{ type: "command", command: "./guard.sh", timeout: 10 }] },
+        ],
+        Stop: [{ hooks: [{ type: "command", command: "./stop.sh", timeout: 60 }] }],
+      },
+    });
+
+    expect(preview.config.hooks.PreToolUse?.[0]).toMatchObject({ timeoutMs: 10_000 });
+    expect(preview.config.hooks.PreToolUse?.[0]).not.toHaveProperty("timeout");
+    expect(preview.config.hooks.Stop?.[0]).toMatchObject({ timeoutMs: 30_000 });
+    expect(preview.unsupported).toEqual([
+      "Stop[0]: timeout 60000ms is over Omega's limit; imported as 30000ms",
+    ]);
+  });
+
+  it("an imported Bash guard blocks Omega's shell tool", async () => {
+    const project = tempProject();
+    writeFileSync(
+      path.join(project, "settings.json"),
+      JSON.stringify({
+        hooks: {
+          PreToolUse: [
+            {
+              matcher: "Bash",
+              hooks: [
+                {
+                  type: "command",
+                  command: `printf '%s' '{"decision":"block","reason":"guarded"}'`,
+                  timeout: 10,
+                },
+              ],
+            },
+          ],
+        },
+      }),
+      "utf8",
+    );
+    const imported = capture();
+    expect(
+      await hooksCommand(["import", "settings.json", "--yes"], {
+        ...imported.io,
+        workspace: project,
+      }),
+    ).toBe(0);
+    const env = {
+      PATH: process.env.PATH ?? "",
+      HOME: process.env.HOME ?? project,
+      OMEGA_HOME: path.join(project, ".omega-home"),
+    };
+    recordDirectoryTrustDecision({
+      workspaceRoot: project,
+      decision: "trusted",
+      sessionId: "hooks-import-test",
+      env,
+    });
+
+    const tested = capture();
+    expect(
+      await hooksCommand(["test", "PreToolUse", "--tool", "shell", "--json"], {
+        ...tested.io,
+        workspace: project,
+        env,
+      }),
+    ).toBe(0);
+    expect(JSON.parse(tested.out())).toMatchObject({ blocked: true, decision: "block" });
   });
 
   it("prints exact commands before trusting and writes .omega/hooks.json only after approval", async () => {

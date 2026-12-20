@@ -4,6 +4,7 @@ import { createInterface } from "node:readline/promises";
 import path from "node:path";
 import {
   LIFECYCLE_HOOK_EVENTS,
+  MAX_HOOK_TIMEOUT_MS,
   runWorkspaceLifecycleHooks,
   type LifecycleHookEvent,
 } from "./chat/lifecycle-hooks.js";
@@ -188,12 +189,11 @@ interface ClaudeHookRule {
 }
 
 interface ConvertedHook {
-  readonly matcher?: unknown;
+  readonly matcher?: string | readonly string[];
   readonly type: "command";
   readonly command: string | readonly string[];
   readonly args?: readonly string[];
   readonly timeoutMs?: number;
-  readonly timeout?: number;
 }
 
 export interface ClaudeHooksImportPreview {
@@ -220,7 +220,70 @@ function commandDisplay(command: string | readonly string[], args?: readonly str
   return args === undefined || args.length === 0 ? command : `${command} ${args.join(" ")}`;
 }
 
-function normalizeCommand(rule: ClaudeHookRule): ConvertedHook[] {
+/** Claude Code tool names and the Omega tools that do the same job. */
+const CLAUDE_TOOL_NAMES: Readonly<Record<string, readonly string[]>> = {
+  Bash: ["shell", "terminal_exec"],
+  Edit: ["edit_file"],
+  MultiEdit: ["edit_file"],
+  Write: ["file_write"],
+  Read: ["file_read"],
+  Glob: ["find_files"],
+  Grep: ["grep"],
+  LS: ["file_list"],
+  WebFetch: ["web_fetch", "web_fetch_many"],
+  WebSearch: ["web_search"],
+};
+
+/**
+ * Claude matchers are tool-name regexes (`Bash`, `Edit|Write`); Omega matches its own tool names.
+ * Returns undefined for a match-everything matcher and null when the matcher cannot be translated.
+ */
+function translateMatcher(matcher: unknown): string | readonly string[] | undefined | null {
+  if (matcher === undefined || matcher === "" || matcher === "*" || matcher === ".*")
+    return undefined;
+  if (typeof matcher !== "string") return null;
+  const names: string[] = [];
+  for (const part of matcher.split("|")) {
+    const claudeName = part.trim();
+    if (!Object.hasOwn(CLAUDE_TOOL_NAMES, claudeName)) return null;
+    for (const name of CLAUDE_TOOL_NAMES[claudeName]!) if (!names.includes(name)) names.push(name);
+  }
+  return names.length === 1 ? names[0]! : names;
+}
+
+/** Claude's `timeout` is in seconds; Omega's `timeoutMs` is capped at MAX_HOOK_TIMEOUT_MS. */
+function importedTimeoutMs(
+  source: ClaudeHookRule,
+  label: string,
+  unsupported: string[],
+): number | undefined {
+  const wanted =
+    typeof source.timeoutMs === "number" &&
+    Number.isFinite(source.timeoutMs) &&
+    source.timeoutMs > 0
+      ? Math.round(source.timeoutMs)
+      : typeof source.timeout === "number" && Number.isFinite(source.timeout) && source.timeout > 0
+        ? Math.round(source.timeout * 1000)
+        : undefined;
+  if (wanted === undefined || wanted <= MAX_HOOK_TIMEOUT_MS) return wanted;
+  unsupported.push(
+    `${label}: timeout ${wanted}ms is over Omega's limit; imported as ${MAX_HOOK_TIMEOUT_MS}ms`,
+  );
+  return MAX_HOOK_TIMEOUT_MS;
+}
+
+function normalizeCommand(
+  rule: ClaudeHookRule,
+  label: string,
+  unsupported: string[],
+): ConvertedHook[] {
+  const matcher = translateMatcher(rule.matcher);
+  if (matcher === null) {
+    unsupported.push(
+      `${label}: matcher ${JSON.stringify(rule.matcher)} has no Omega tool equivalent; hook not imported`,
+    );
+    return [];
+  }
   const nested = asRuleList(rule.hooks);
   const sources = nested.length > 0 ? nested : [rule];
   const converted: ConvertedHook[] = [];
@@ -236,15 +299,13 @@ function normalizeCommand(rule: ClaudeHookRule): ConvertedHook[] {
     const command = Array.isArray(source.command)
       ? (source.command as string[])
       : (source.command as string);
-    const timeoutMs = typeof source.timeoutMs === "number" ? source.timeoutMs : undefined;
-    const timeout = typeof source.timeout === "number" ? source.timeout : undefined;
+    const timeoutMs = importedTimeoutMs(source, label, unsupported);
     converted.push({
-      ...(rule.matcher !== undefined ? { matcher: rule.matcher } : {}),
+      ...(matcher !== undefined ? { matcher } : {}),
       type: "command",
       command,
       ...(args !== undefined ? { args } : {}),
       ...(timeoutMs !== undefined ? { timeoutMs } : {}),
-      ...(timeout !== undefined ? { timeout } : {}),
     });
   }
   return converted;
@@ -270,9 +331,11 @@ export function convertClaudeCodeHooks(raw: unknown): ClaudeHooksImportPreview {
     }
     const converted: ConvertedHook[] = [];
     for (const [index, rule] of asRuleList(value).entries()) {
-      const rules = normalizeCommand(rule);
+      const before = unsupported.length;
+      const rules = normalizeCommand(rule, `${event}[${index}]`, unsupported);
       if (rules.length === 0) {
-        unsupported.push(`${event}[${index}]: no command hook found`);
+        if (unsupported.length === before)
+          unsupported.push(`${event}[${index}]: no command hook found`);
         continue;
       }
       converted.push(...rules);

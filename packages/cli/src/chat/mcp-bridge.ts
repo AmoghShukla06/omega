@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
   describeMcpError,
@@ -403,13 +404,13 @@ export async function loadChatMcpTools(
   const env = io.env ?? process.env;
   const managed = loadManagedSettings(env);
   // Injected clients are pure test seams and must not write the operator's ledger unless the
-  // caller explicitly opts into pinning. Real clients always pin; managed pinSurface additionally
-  // makes an unreadable/tampered ledger fail closed.
+  // caller explicitly opts into pinning. Real clients always pin; only pinSurface (the option or managed
+  // policy) makes an unreadable/tampered ledger fail closed. Otherwise it warns and admits.
   const pinSurface = options.pinSurface === true || managed.settings.mcp?.pinSurface === true;
   const surfaceEnabled = pinSurface || io.mcpClientFactory === undefined;
-  const surface = new McpSurfaceStore(env, surfaceEnabled);
+  const surface = new McpSurfaceStore(env, pinSurface);
   if (surfaceEnabled && !surface.isIntegrityOk) {
-    notes.push("  ⚠ MCP surface ledger could not be verified — managed pinSurface is fail-closed; all discovered tools stay withheld until the ledger is repaired.");
+    notes.push(`  ⚠ MCP surface ledger could not be verified — ${pinSurface ? "pinSurface is on, so discovered tools stay withheld" : "tools are admitted without surface pinning"}; /mcp trust --reset starts a new ledger.`);
   }
   const managedFiltered = filterMcpServersByManagedPolicy(managed.settings, servers);
   const serverByName = new Map(servers.map((s) => [s.name, s]));
@@ -630,7 +631,7 @@ function registerMcpEnvironmentValues(env: Readonly<Record<string, string>>): vo
 
 const PLUGIN_MCP_SANDBOX_RECEIPT_PROTOCOL = "omega-plugin-mcp-sandbox/v1" as const;
 
-interface PluginMcpSandboxReceipt {
+export interface PluginMcpSandboxReceipt {
   readonly protocol: typeof PLUGIN_MCP_SANDBOX_RECEIPT_PROTOCOL;
   readonly server: string;
   readonly confined: boolean;
@@ -641,8 +642,9 @@ interface PluginMcpSandboxReceipt {
   readonly updatedAt: string;
 }
 
-function readPluginMcpSandboxReceipt(receiptPath: string): PluginMcpSandboxReceipt | undefined {
+export function readPluginMcpSandboxReceipt(receiptPath: string): PluginMcpSandboxReceipt | undefined {
   try {
+    if (!lstatSync(receiptPath).isFile()) return undefined;
     const value: unknown = JSON.parse(readFileSync(receiptPath, "utf8"));
     if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
     const record = value as Record<string, unknown>;
@@ -653,9 +655,12 @@ function readPluginMcpSandboxReceipt(receiptPath: string): PluginMcpSandboxRecei
   }
 }
 
-function writePluginMcpSandboxReceipt(receiptPath: string, receipt: PluginMcpSandboxReceipt): void {
+/** A new file renamed into place: neither step follows a link planted at the receipt path. */
+export function writePluginMcpSandboxReceipt(receiptPath: string, receipt: PluginMcpSandboxReceipt): void {
   mkdirSync(path.dirname(receiptPath), { recursive: true, mode: 0o700 });
-  writeFileSync(receiptPath, `${JSON.stringify(receipt)}\n`, { mode: 0o600 });
+  const temporary = `${receiptPath}.${process.pid}.${randomUUID()}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify(receipt)}\n`, { mode: 0o600, flag: "wx" });
+  renameSync(temporary, receiptPath);
 }
 
 function recordPluginMcpSandboxDecision(receiptPath: string, decision: SandboxEgressDecision): void {

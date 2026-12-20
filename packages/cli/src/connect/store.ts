@@ -297,6 +297,19 @@ export class OmegaConnectStore {
     });
   }
 
+  /** Forget every secret stored for one plugin id, whichever installed root it was bound to. */
+  async removePluginSecrets(pluginId: string): Promise<void> {
+    await this.withLock(async () => {
+      const config = await this.load();
+      const kept = Object.fromEntries(
+        Object.entries(config.pluginSecrets ?? {}).filter(([key]) => key !== pluginId && !key.startsWith(`${pluginId}@`))
+      );
+      if (Object.keys(kept).length === Object.keys(config.pluginSecrets ?? {}).length) return;
+      const { pluginSecrets: _removed, ...rest } = config;
+      await this.saveUnlocked(Object.keys(kept).length > 0 ? { ...rest, pluginSecrets: kept } : rest);
+    });
+  }
+
   /** Remove one vendor's credential (logout) and persist. */
   async clearCredential(vendor: ConnectVendor): Promise<ConnectConfig> {
     return await this.withLock(async () => {

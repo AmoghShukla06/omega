@@ -1,5 +1,12 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { diffSizeFromStat, rankBackgroundBestOfCandidates } from "./background-best-of-n.js";
+import {
+  diffSizeFromStat,
+  rankBackgroundBestOfCandidates,
+  runBackgroundVerification,
+} from "./background-best-of-n.js";
 import { parseBackgroundCommand } from "./background-tasks.js";
 
 const agents = [
@@ -51,5 +58,24 @@ describe("background best-of-N", () => {
       },
     ]);
     expect(ranked.map((candidate) => candidate.id)).toEqual(["bg-4", "bg-2", "bg-3"]);
+  });
+
+  it("runs the verification command without the host's provider keys", async () => {
+    const worktree = mkdtempSync(path.join(tmpdir(), "omega-best-of-verify-"));
+    const previous = process.env.ANTHROPIC_API_KEY;
+    process.env.ANTHROPIC_API_KEY = "sk-ant-visible-to-verify";
+    try {
+      const result = await runBackgroundVerification({
+        command: "env; echo verified",
+        cwd: worktree,
+      });
+      expect(result.passed).toBe(true);
+      expect(result.output).toContain("verified");
+      expect(result.output).not.toContain("sk-ant-visible-to-verify");
+    } finally {
+      if (previous === undefined) delete process.env.ANTHROPIC_API_KEY;
+      else process.env.ANTHROPIC_API_KEY = previous;
+      rmSync(worktree, { recursive: true, force: true });
+    }
   });
 });

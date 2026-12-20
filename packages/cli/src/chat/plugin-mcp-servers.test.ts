@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -13,7 +13,8 @@ import {
 } from "@omega/core";
 
 import { installedPluginRecord, loadPluginFromDirectory } from "../plugin-store.js";
-import { mergePluginMcpServers, pluginMcpServers, pluginMcpSkipNotes } from "./plugin-mcp-servers.js";
+import { readPluginMcpSandboxReceipt, writePluginMcpSandboxReceipt } from "./mcp-bridge.js";
+import { mergePluginMcpServers, pluginMcpSandboxReceiptPath, pluginMcpServers, pluginMcpSkipNotes } from "./plugin-mcp-servers.js";
 
 function installed(overrides: Record<string, unknown> = {}, record: Partial<InstalledOmegaPlugin> = {}): InstalledOmegaPlugin {
   const parsed = parseOmegaPluginManifest({
@@ -147,8 +148,37 @@ describe("mergePluginMcpServers", () => {
     expect(result.servers[0]?.pluginSandbox).toMatchObject({
       network: ["api.example.com"],
       confine: false,
-      root: "/omega-home/mcp-state/acme.wordcount.wordcount"
+      root: "/omega-home/mcp-state/acme.wordcount.wordcount",
+      receiptPath: "/omega-home/mcp-receipts/acme.wordcount.wordcount.json"
     });
+  });
+
+  it("writes a receipt by replacing a planted link, never through it", () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-plugin-receipt-"));
+    try {
+      const receiptPath = pluginMcpSandboxReceiptPath("acme.wordcount", "wordcount", { OMEGA_HOME: home } as NodeJS.ProcessEnv);
+      const victim = path.join(home, "victim.txt");
+      writeFileSync(victim, "keep me\n");
+      mkdirSync(path.dirname(receiptPath), { recursive: true });
+      symlinkSync(victim, receiptPath);
+      expect(readPluginMcpSandboxReceipt(receiptPath)).toBeUndefined();
+      const receipt = {
+        protocol: "omega-plugin-mcp-sandbox/v1" as const,
+        server: "acme.wordcount.wordcount",
+        confined: true,
+        optOut: false,
+        managedForced: false,
+        network: [],
+        egressDenials: [],
+        updatedAt: new Date(0).toISOString()
+      };
+      writePluginMcpSandboxReceipt(receiptPath, receipt);
+      expect(readFileSync(victim, "utf8")).toBe("keep me\n");
+      expect(lstatSync(receiptPath).isSymbolicLink()).toBe(false);
+      expect(readPluginMcpSandboxReceipt(receiptPath)).toEqual(receipt);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });
 
