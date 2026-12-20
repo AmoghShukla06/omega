@@ -581,6 +581,26 @@ function detectCursorOrWindsurf(
   };
 }
 
+function listAntigravitySkillFiles(dirPath: string, allowedRoots: readonly string[]): string[] {
+  try {
+    const out: string[] = [];
+    if (!existsSync(dirPath) || !isConfinedNonSymlinkPath(dirPath, allowedRoots)) return out;
+    for (const name of readdirSync(dirPath).sort()) {
+      const packageDir = path.join(dirPath, name);
+      if (!isConfinedNonSymlinkPath(packageDir, allowedRoots) || !statSync(packageDir).isDirectory()) continue;
+      const direct = path.join(packageDir, "SKILL.md");
+      if (isConfinedNonSymlinkPath(direct, allowedRoots) && statSync(direct).isFile()) out.push(direct);
+      for (const version of readdirSync(packageDir).sort()) {
+        const versioned = path.join(packageDir, version, "SKILL.md");
+        if (isConfinedNonSymlinkPath(versioned, allowedRoots) && statSync(versioned).isFile()) out.push(versioned);
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 function detectAntigravity(workspaceRoot: string, homeDir: string): DetectedMigrationSource {
   const files: string[] = [];
   const instructions: DetectedInstruction[] = [];
@@ -616,7 +636,7 @@ function detectAntigravity(workspaceRoot: string, homeDir: string): DetectedMigr
         instructions.push(makeInstruction("antigravity", filePath, `${prefix} ${name}`, text, workspaceRoot, homeDir));
       }
     }
-    for (const sub of ["rules", "workflows", "skills"]) {
+    for (const sub of ["rules", "workflows", "global_workflows"]) {
       for (const filePath of listFilesWithExt(path.join(root, sub), ".md", [allowedRoot])) {
         const text = readTextSafe(filePath, [allowedRoot]);
         if (text === undefined || text.trim().length === 0) continue;
@@ -626,11 +646,24 @@ function detectAntigravity(workspaceRoot: string, homeDir: string): DetectedMigr
           sourceId: "antigravity",
           sourcePath: filePath,
           kind: sub === "rules" ? "rule" : "command",
-          name: sub === "workflows" ? `/${base}` : base,
+          name: sub.endsWith("workflows") ? `/${base}` : base,
           summary: `Antigravity ${sub} definition`,
           payload: { sub, name: base, body: text.trim() }
         });
       }
+    }
+    for (const filePath of listAntigravitySkillFiles(path.join(root, "skills"), [allowedRoot])) {
+      const text = readTextSafe(filePath, [allowedRoot]);
+      if (text === undefined || text.trim().length === 0) continue;
+      files.push(filePath);
+      rulesAndHooks.push({
+        sourceId: "antigravity",
+        sourcePath: filePath,
+        kind: "rule",
+        name: path.basename(path.dirname(filePath)),
+        summary: "Antigravity skill definition",
+        payload: { sub: "skills", body: text.trim() }
+      });
     }
   }
 

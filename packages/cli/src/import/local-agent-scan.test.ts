@@ -109,6 +109,19 @@ describe("scanLocalAgents (real tmp fixtures)", () => {
     expect(cursor.importable.credentials).toBeUndefined(); // cursor is not a reusable-credential source
   });
 
+  it("finds Antigravity workspace MCP and skills through the aggregate scan", () => {
+    const workspace = path.join(home, "project");
+    mkdirSync(path.join(home, ".gemini", "config"), { recursive: true });
+    mkdirSync(path.join(workspace, ".agents", "skills", "ship"), { recursive: true });
+    writeFileSync(path.join(home, ".gemini", "config", "mcp_config.json"), JSON.stringify({ mcpServers: { docs: { serverUrl: "https://mcp.example.test" } } }));
+    writeFileSync(path.join(workspace, ".agents", "skills", "ship", "SKILL.md"), "Ship safely.");
+
+    const antigravity = scanLocalAgents({ home, workspace, env: {} }).agents.find((agent) => agent.id === "antigravity")!;
+    expect(antigravity.installed).toBe(true);
+    expect(antigravity.importable.mcpServerNames).toEqual(["docs"]);
+    expect(antigravity.importable.instructions).toEqual([".agents/skills/ship/SKILL.md"]);
+  });
+
   it("NEVER surfaces a secret VALUE anywhere in the serialized scan output", () => {
     const scan = scanLocalAgents({ home, env: {} });
     const serialized = `${JSON.stringify(scan)}\n${inspect(scan, { depth: 8 })}`;

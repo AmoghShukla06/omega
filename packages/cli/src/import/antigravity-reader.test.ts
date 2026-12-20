@@ -20,7 +20,7 @@ describe("readAntigravityImportables", () => {
         mcpServers: { local: { command: "workspace-mcp" }, docs: { command: "other-docs" } }
       }),
       "workspace/.agents/AGENTS.md": "Prefer small changes.",
-      "workspace/.agents/skills/ship.md": "Ship only after verification."
+      "workspace/.agents/skills/ship/SKILL.md": "Ship only after verification."
     });
 
     const bundle = readAntigravityImportables({ home, workspace, fs });
@@ -35,7 +35,7 @@ describe("readAntigravityImportables", () => {
       pathJoin(".gemini", "config", "rules", "security.md"),
       pathJoin(".gemini", "config", "workflows", "review.md"),
       ".agents/AGENTS.md",
-      pathJoin(".agents", "skills", "ship.md")
+      pathJoin(".agents", "skills", "ship", "SKILL.md")
     ]);
   });
 

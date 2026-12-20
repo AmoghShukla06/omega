@@ -34,7 +34,7 @@ function readJsonMcp(fs: ScanFs, filePath: string): ImportedMcpServer[] {
     // normal JSON readers retain their stricter contracts.
     const json = raw
       .replace(/^\s*\/\/.*$/gm, "")
-      .replace(/\/\*[\\s\\S]*?\*\//g, "")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/,\s*([}\]])/g, "$1");
     const doc = asRecord(JSON.parse(json));
     return doc === undefined ? [] : normalizeMcpServerMap(doc.mcpServers);
@@ -56,6 +56,20 @@ function addMarkdownFiles(out: ImportedInstruction[], fs: ScanFs, dir: string, p
   }
 }
 
+function addSkillFiles(out: ImportedInstruction[], fs: ScanFs, dir: string, prefix: string): void {
+  if (!fs.isDirectory(dir)) return;
+  for (const name of [...fs.readDir(dir)].sort()) {
+    const skill = path.join(dir, name, "SKILL.md");
+    if (fs.isFile(skill)) addInstruction(out, fs, skill, path.join(prefix, name, "SKILL.md"));
+    else if (fs.isDirectory(path.join(dir, name))) {
+      for (const version of [...fs.readDir(path.join(dir, name))].sort()) {
+        const versioned = path.join(dir, name, version, "SKILL.md");
+        if (fs.isFile(versioned)) addInstruction(out, fs, versioned, path.join(prefix, name, version, "SKILL.md"));
+      }
+    }
+  }
+}
+
 function readAntigravityInstructions(fs: ScanFs, home: string, workspace?: string): ImportedInstruction[] {
   const out: ImportedInstruction[] = [];
   const scopes: Array<{ root: string; prefix: string }> = [
@@ -68,7 +82,8 @@ function readAntigravityInstructions(fs: ScanFs, home: string, workspace?: strin
     for (const name of ["AGENTS.md", "GEMINI.md"]) addInstruction(out, fs, path.join(root, name), path.join(prefix, name));
     addMarkdownFiles(out, fs, path.join(root, "rules"), path.join(prefix, "rules"));
     addMarkdownFiles(out, fs, path.join(root, "workflows"), path.join(prefix, "workflows"));
-    addMarkdownFiles(out, fs, path.join(root, "skills"), path.join(prefix, "skills"));
+    addMarkdownFiles(out, fs, path.join(root, "global_workflows"), path.join(prefix, "global_workflows"));
+    addSkillFiles(out, fs, path.join(root, "skills"), path.join(prefix, "skills"));
   }
   return out;
 }
