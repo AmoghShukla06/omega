@@ -267,9 +267,14 @@ describe("Wave-11 1-Command Zero-Friction Migrations (`omega migrate` / `/migrat
     expect(migrateWizardAction("a", { meta: true }, true)).toBe("noop");
     expect(migrateWizardAction("a", {}, true)).toBe("apply");
     expect(migrateWizardAction("", { escape: true }, false)).toBe("close");
+    expect(migrateWizardAction("", { return: true }, false)).toBe("noop");
+    expect(migrateWizardAction("", { return: true }, true)).toBe("apply");
+    expect(migrateWizardAction("r", {}, false)).toBe("noop");
+    expect(migrateWizardAction("r", {}, true)).toBe("rollback");
+    expect(migrateWizardAction("d", {}, false)).toBe("dry-run");
   });
 
-  it("does not apply for Esc+a or an a typed as the wizard appears", async () => {
+  it("does not apply for Esc+a, an a or an Enter typed as the wizard appears", async () => {
     const { workspace, home } = setupFixtureEnv();
     const plan = buildMigrationPlan(detectMigrationSources({ workspaceRoot: workspace, homeDir: home }));
     const onApply = vi.fn();
@@ -282,6 +287,7 @@ describe("Wave-11 1-Command Zero-Friction Migrations (`omega migrate` / `/migrat
     );
     mounted.stdin.write("\u001ba");
     mounted.stdin.write("a");
+    mounted.stdin.write("\r"); // the Enter that ran `/migrate`, repeated as the card appears
     await new Promise((resolve) => setTimeout(resolve, 25));
     expect(onApply).not.toHaveBeenCalled();
     await new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 25));

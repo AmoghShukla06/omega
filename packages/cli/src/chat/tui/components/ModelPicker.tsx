@@ -75,7 +75,8 @@ export function expensiveConfirmAction(
   if (key.escape === true) { return "cancel"; }
   if (key.ctrl === true && ch === "c") { return "cancel"; }
   if (key.ctrl === true || key.meta === true) { return "noop"; }
-  if (key.return === true) { return "accept"; }
+  // Enter picked the row that opened this card; a held or doubled Enter must not also accept it.
+  if (key.return === true) { return armed ? "accept" : "noop"; }
   if (ch === "n" || ch === "N") { return "cancel"; }
   if (armed && (ch === "y" || ch === "Y")) { return "accept"; }
   if (armed && hasCheaper && (ch === "c" || ch === "C")) { return "cheaper"; }

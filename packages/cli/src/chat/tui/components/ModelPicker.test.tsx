@@ -56,6 +56,8 @@ describe("expensive model confirmation key safety", () => {
     expect(expensiveConfirmAction("y", { meta: true }, true, true)).toBe("noop");
     expect(expensiveConfirmAction("c", { meta: true }, true, true)).toBe("noop");
     expect(expensiveConfirmAction("y", {}, true, true)).toBe("accept");
+    expect(expensiveConfirmAction("", { return: true }, false, true)).toBe("noop");
+    expect(expensiveConfirmAction("", { return: true }, true, true)).toBe("accept");
   });
 
   it("keeps explicit safe exits available before the card is armed", () => {
@@ -348,6 +350,31 @@ describe("ModelPicker cost-aware picking (W3-10)", () => {
     expect(onSelectModel).not.toHaveBeenCalled();
     await waitForConsentArm();
     stdin.write("y");
+    await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("google", "gemini-2.5-pro"));
+  });
+
+  it("a held or doubled Enter cannot accept the expensive confirm before it is armed", async () => {
+    const onSelectModel = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ModelPicker
+        theme={defaultTuiTheme}
+        options={costOptions}
+        currentVendor="google"
+        onSelect={() => {}}
+        onSelectModel={onSelectModel}
+        usageVolume={usageVolume}
+        modelRates={rates}
+      />
+    );
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
+    stdin.write(proRow);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("confirm model switch"));
+    stdin.write("\r"); // the repeated Enter lands as the card appears
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(onSelectModel).not.toHaveBeenCalled();
+    await waitForConsentArm();
+    stdin.write("\r");
     await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("google", "gemini-2.5-pro"));
   });
 

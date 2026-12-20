@@ -36,11 +36,10 @@ export type MigrateWizardAction = "apply" | "dry-run" | "rollback" | "close" | "
 export function migrateWizardAction(ch: string, key: WizardKey, armed: boolean): MigrateWizardAction {
   if (key.escape === true || (key.ctrl === true && ch === "c")) { return "close"; }
   if (key.ctrl === true || key.meta === true) { return "noop"; }
-  if (key.return === true) { return "apply"; }
-  if (!armed && (ch === "a" || ch === "A")) { return "noop"; }
-  if (ch === "a" || ch === "A") { return "apply"; }
+  // `/migrate` opens on Enter, so Enter, `a` and `r` (all of which write files) wait for the arming delay.
+  if (key.return === true || ch === "a" || ch === "A") { return armed ? "apply" : "noop"; }
+  if (ch === "r" || ch === "R") { return armed ? "rollback" : "noop"; }
   if (ch === "d" || ch === "D") { return "dry-run"; }
-  if (ch === "r" || ch === "R") { return "rollback"; }
   return "noop";
 }
 
