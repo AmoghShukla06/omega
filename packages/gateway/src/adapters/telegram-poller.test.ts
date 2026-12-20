@@ -108,6 +108,50 @@ describe("telegram long-poll ingress: long runs", () => {
     expect(api.polls.at(-1)).toBeGreaterThan(2);
   });
 
+  it("logs a refused chunk and tells the user the reply is incomplete", async () => {
+    const pending = [dm("long", 1)];
+    const attempts: string[] = [];
+    const accepted: string[] = [];
+    const errors: Array<{ message: string; text: string }> = [];
+    let sendCount = 0;
+    const fetch = (async (url: string, init?: RequestInit) => {
+      const u = String(url);
+      if (u.includes("getMe")) { return { json: async () => ({ ok: true }) }; }
+      if (u.includes("getUpdates")) {
+        const offset = Number(new URL(u).searchParams.get("offset"));
+        if (offset > 1) { pending.length = 0; }
+        await wait(1);
+        return { json: async () => ({ ok: true, result: [...pending] }) };
+      }
+      if (u.includes("sendMessage")) {
+        const text = String((JSON.parse(String(init?.body)) as { text: string }).text);
+        attempts.push(text);
+        sendCount += 1;
+        if (sendCount === 2) {
+          return { status: 400, headers: new Headers(), json: async () => ({ ok: false, error_code: 400, description: "middle chunk refused" }) };
+        }
+        accepted.push(text);
+      }
+      return { json: async () => ({ ok: true, result: { message_id: 1 } }) };
+    }) as unknown as typeof fetch;
+    const brain: GatewayBrain = { async runTurn() { return "x".repeat(9000); } };
+    const poller = createTelegramPoller({
+      botToken: BOT,
+      runner: createGatewayRunner({ brain, authorize: () => true }),
+      fetch,
+      timeoutSec: 0,
+      sleep: () => wait(1),
+      onDeliveryError: (error, context) => { errors.push({ message: error instanceof Error ? error.message : String(error), text: context.event.text }); }
+    });
+    await poller.start();
+    await wait(40);
+    poller.stop();
+    expect(attempts[0]).toHaveLength(4096);
+    expect(attempts).toHaveLength(3);
+    expect(accepted).toEqual(["x".repeat(4096), "Reply incomplete: some messages could not be delivered."]);
+    expect(errors).toEqual([{ message: "middle chunk refused", text: "long" }]);
+  });
+
   it("stop() ends the loop: no further getUpdates after the in-flight cycle", async () => {
     const api = botApi([]);
     const brain: GatewayBrain = { async runTurn() { return "x"; } };
