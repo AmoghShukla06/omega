@@ -223,6 +223,33 @@ describe("runIndependentReview", () => {
     expect(result.receipt.blockingCount).toBe(0);
   });
 
+  it("times out a stalled delegate, aborts it, and offers a retry without inventing a verdict", async () => {
+    let signal: AbortSignal | undefined;
+    const delegate: IndependentReviewDelegate = {
+      review(request) {
+        signal = request.signal;
+        return new Promise<IndependentReviewDelegateOutput>(() => {});
+      }
+    };
+
+    const result = await runIndependentReview({
+      request: request({ timeoutMs: 20 }),
+      delegate,
+      reviewer: { label: "delegate", freshContext: true }
+    });
+
+    expect(signal?.aborted).toBe(true);
+    expect(result.receipt.status).toBe("timed_out");
+    expect(result.receipt.verdict).toBeUndefined();
+    expect(result.receipt.passed).toBe(false);
+    expect(result.receipt.elapsedMs).toBeGreaterThanOrEqual(20);
+    expect(result.receipt.timeoutMs).toBe(20);
+    expect(result.receipt.retryCommand).toBe("/review --independent uncommitted");
+    expect(result.receipt.summary).toBe("Review timed out after 20 ms.");
+    expect(result.human).toContain("timed out after 20 ms");
+    expect(result.human).toContain("retry: /review --independent uncommitted");
+  });
+
   it("does not claim fresh context when the caller says the delegate was not fresh", async () => {
     const { delegate } = delegateReturning({ text: "VERDICT: pass" });
     const result = await runIndependentReview({

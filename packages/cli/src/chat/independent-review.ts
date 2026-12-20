@@ -16,8 +16,11 @@ export const INDEPENDENT_REVIEW_RECEIPT_PROTOCOL = "omega-independent-review-rec
 
 /** Default cap on the diff embedded in the delegate prompt so a huge diff cannot blow its context. */
 export const INDEPENDENT_REVIEW_DIFF_CHAR_CAP = 24_000;
+/** Default deadline for a fresh-context reviewer. */
+export const INDEPENDENT_REVIEW_DEFAULT_TIMEOUT_MS = 120_000;
 
 export type IndependentReviewVerdict = "pass" | "fail";
+export type IndependentReviewStatus = "completed" | "timed_out";
 export type IndependentReviewFindingSeverity = "blocking" | "warning" | "info";
 
 export interface IndependentReviewFinding {
@@ -72,7 +75,11 @@ export interface IndependentReviewReceipt {
     readonly reviewedChars: number;
     readonly truncated: boolean;
   };
-  readonly verdict: IndependentReviewVerdict;
+  readonly status: IndependentReviewStatus;
+  readonly elapsedMs: number;
+  readonly timeoutMs: number;
+  readonly retryCommand: string;
+  readonly verdict?: IndependentReviewVerdict;
   readonly passed: boolean;
   readonly findings: readonly IndependentReviewFinding[];
   readonly findingCount: number;
@@ -90,6 +97,8 @@ export interface IndependentReviewRequest {
   readonly stat: IndependentReviewStat;
   /** Cap on the diff shown to the delegate; the hash still covers the full diff. */
   readonly promptCharCap?: number;
+  /** Maximum time to wait for the delegate. Falls back to the default when omitted. */
+  readonly timeoutMs?: number;
 }
 
 export interface IndependentReviewDelegateRequest {
@@ -101,6 +110,8 @@ export interface IndependentReviewDelegateRequest {
   readonly focus?: string;
   readonly stat: IndependentReviewStat;
   readonly truncated: boolean;
+  /** Aborted when the review deadline expires; delegates should pass it to their model call. */
+  readonly signal?: AbortSignal;
 }
 
 export interface IndependentReviewDelegateOutput {
@@ -144,6 +155,8 @@ export interface RunIndependentReviewInput {
   readonly delegate: IndependentReviewDelegate;
   readonly reviewer: IndependentReviewReviewer;
   readonly artifactSink?: IndependentReviewArtifactSink;
+  /** Optional execution-level override for the request deadline. */
+  readonly timeoutMs?: number;
   readonly now?: () => Date;
 }
 
@@ -232,7 +245,11 @@ export interface BuildIndependentReviewReceiptInput {
   readonly scope: string;
   readonly focus?: string;
   readonly reviewer: IndependentReviewReviewer;
-  readonly verdict: IndependentReviewVerdict;
+  readonly status?: IndependentReviewStatus;
+  readonly elapsedMs?: number;
+  readonly timeoutMs?: number;
+  readonly retryCommand?: string;
+  readonly verdict?: IndependentReviewVerdict;
   readonly findings: readonly IndependentReviewFinding[];
   readonly summary: string;
   readonly reviewedAt: string;
@@ -243,6 +260,8 @@ export interface BuildIndependentReviewReceiptInput {
 export function buildIndependentReviewReceipt(input: BuildIndependentReviewReceiptInput): IndependentReviewReceipt {
   const findings = normalizeFindings(input.findings);
   const blockingCount = findings.filter((finding) => finding.severity === "blocking").length;
+  const status = input.status ?? "completed";
+  const timeoutMs = input.timeoutMs ?? INDEPENDENT_REVIEW_DEFAULT_TIMEOUT_MS;
   return {
     protocol: INDEPENDENT_REVIEW_RECEIPT_PROTOCOL,
     receiptId: `independent-review-${input.diffHash.slice(0, 16)}`,
@@ -265,7 +284,11 @@ export function buildIndependentReviewReceipt(input: BuildIndependentReviewRecei
       reviewedChars: input.reviewedChars,
       truncated: input.truncated
     },
-    verdict: input.verdict,
+    status,
+    elapsedMs: input.elapsedMs ?? 0,
+    timeoutMs,
+    retryCommand: input.retryCommand ?? buildRetryCommand(input.scope),
+    ...(input.verdict !== undefined ? { verdict: input.verdict } : {}),
     passed: input.verdict === "pass",
     findings,
     findingCount: findings.length,
@@ -278,34 +301,83 @@ export function buildIndependentReviewReceipt(input: BuildIndependentReviewRecei
 /**
  * Orchestrate an independent review: hash the full diff, hand a capped copy to the fresh-context
  * delegate, derive a typed verdict, persist it as an artifact (best-effort, honestly recorded), and
- * return the receipt in both machine and human forms.
+ * return the receipt in both machine and human forms. The delegate gets an abort signal and a local
+ * deadline so a stalled model cannot leave the review awaiting forever.
  */
 export async function runIndependentReview(input: RunIndependentReviewInput): Promise<IndependentReviewRunResult> {
   const now = input.now ?? (() => new Date());
   const reviewedAt = now().toISOString();
+  const startedAtMs = Date.now();
   const fullDiff = input.request.diff;
   const diffHash = computeDiffHash(fullDiff);
   const cap = input.request.promptCharCap ?? INDEPENDENT_REVIEW_DIFF_CHAR_CAP;
   const reviewedDiff = fullDiff.length > cap ? fullDiff.slice(0, cap) : fullDiff;
   const truncated = reviewedDiff.length < fullDiff.length;
+  const timeoutMs = resolveReviewTimeout(input.timeoutMs ?? input.request.timeoutMs);
+  const controller = new AbortController();
+  let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+  let outcome: { readonly kind: "completed"; readonly output: IndependentReviewDelegateOutput }
+    | { readonly kind: "timed_out" };
 
-  const output = await input.delegate.review({
-    diff: reviewedDiff,
-    diffHash,
-    scope: input.request.scope,
-    ...(input.request.focus !== undefined ? { focus: input.request.focus } : {}),
-    stat: input.request.stat,
-    truncated
-  });
+  try {
+    const delegateReview = input.delegate.review({
+      diff: reviewedDiff,
+      diffHash,
+      scope: input.request.scope,
+      ...(input.request.focus !== undefined ? { focus: input.request.focus } : {}),
+      stat: input.request.stat,
+      truncated,
+      signal: controller.signal
+    });
+    const timeout = new Promise<{ readonly kind: "timed_out" }>((resolve) => {
+      timeoutHandle = setTimeout(() => {
+        controller.abort();
+        resolve({ kind: "timed_out" });
+      }, timeoutMs);
+    });
+    outcome = await Promise.race([
+      delegateReview.then((output) => ({ kind: "completed" as const, output })),
+      timeout
+    ]);
+  } finally {
+    if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
+  }
 
-  const { verdict, findings, summary } = deriveIndependentReviewVerdict(output);
-  const resolvedModel = output.model ?? input.reviewer.model;
+  const elapsedMs = Math.max(0, Date.now() - startedAtMs);
+  const resolvedModel = outcome.kind === "completed" ? outcome.output.model ?? input.reviewer.model : input.reviewer.model;
   const reviewer: IndependentReviewReviewer = {
     label: input.reviewer.label,
     freshContext: input.reviewer.freshContext,
     ...(resolvedModel !== undefined ? { model: resolvedModel } : {})
   };
 
+  if (outcome.kind === "timed_out") {
+    const summary = `Review timed out after ${formatReviewDuration(timeoutMs)}.`;
+    const receipt = buildIndependentReviewReceipt({
+      diffHash,
+      stat: input.request.stat,
+      diffChars: fullDiff.length,
+      reviewedChars: reviewedDiff.length,
+      truncated,
+      scope: input.request.scope,
+      ...(input.request.focus !== undefined ? { focus: input.request.focus } : {}),
+      reviewer,
+      status: "timed_out",
+      elapsedMs,
+      timeoutMs,
+      findings: [],
+      summary,
+      reviewedAt,
+      artifact: { stored: false, error: "review timed out before a verdict was produced" }
+    });
+    return {
+      receipt,
+      json: `${JSON.stringify({ independentReview: receipt })}\n`,
+      human: formatIndependentReviewReceipt(receipt)
+    };
+  }
+
+  const { verdict, findings, summary } = deriveIndependentReviewVerdict(outcome.output);
   const artifact = await storeVerdict(input.artifactSink, {
     diffHash,
     scope: input.request.scope,
@@ -326,6 +398,9 @@ export async function runIndependentReview(input: RunIndependentReviewInput): Pr
     scope: input.request.scope,
     ...(input.request.focus !== undefined ? { focus: input.request.focus } : {}),
     reviewer,
+    status: "completed",
+    elapsedMs,
+    timeoutMs,
     verdict,
     findings,
     summary,
@@ -338,6 +413,22 @@ export async function runIndependentReview(input: RunIndependentReviewInput): Pr
     json: `${JSON.stringify({ independentReview: receipt })}\n`,
     human: formatIndependentReviewReceipt(receipt)
   };
+}
+
+function resolveReviewTimeout(timeoutMs: number | undefined): number {
+  const resolved = timeoutMs ?? INDEPENDENT_REVIEW_DEFAULT_TIMEOUT_MS;
+  if (!Number.isFinite(resolved) || resolved <= 0) {
+    throw new RangeError("Independent review timeoutMs must be a finite number greater than zero");
+  }
+  return resolved;
+}
+
+function buildRetryCommand(scope: string): string {
+  return scope.length > 0 ? `/review --independent ${scope}` : "/review --independent";
+}
+
+function formatReviewDuration(milliseconds: number): string {
+  return milliseconds % 1_000 === 0 ? `${milliseconds / 1_000} s` : `${milliseconds} ms`;
 }
 
 async function storeVerdict(
@@ -363,13 +454,15 @@ async function storeVerdict(
 
 /** Human render for the non-JSON surface. */
 export function formatIndependentReviewReceipt(receipt: IndependentReviewReceipt): string {
-  const glyph = receipt.passed ? "✓" : "✗";
-  const verdictWord = receipt.passed ? "pass" : "changes requested";
   const context = receipt.reviewer.freshContext ? "fresh-context" : "shared-context";
+  const statusLine = receipt.status === "timed_out"
+    ? `  ! independent review: timed out after ${formatReviewDuration(receipt.timeoutMs)} · ${context} society delegate`
+    : `  ${receipt.passed ? "✓" : "✗"} independent review: ${receipt.passed ? "pass" : "changes requested"} · ${context} society delegate`;
   const lines: string[] = [
     "",
-    `  ${glyph} independent review: ${verdictWord} · ${context} society delegate`,
+    statusLine,
     `  diff: sha256 ${receipt.diff.hash.slice(0, 12)} · ${receipt.diff.files} file${receipt.diff.files === 1 ? "" : "s"}, +${receipt.diff.insertions}/-${receipt.diff.deletions} (${receipt.scope})`,
+    `  elapsed: ${formatReviewDuration(receipt.elapsedMs)}`,
     `  summary: ${receipt.summary}`
   ];
   if (receipt.findings.length > 0) {
@@ -385,6 +478,9 @@ export function formatIndependentReviewReceipt(receipt: IndependentReviewReceipt
     }
   } else {
     lines.push("  findings: none");
+  }
+  if (receipt.status === "timed_out") {
+    lines.push(`  retry: ${receipt.retryCommand}`);
   }
   lines.push(
     receipt.artifact.stored
