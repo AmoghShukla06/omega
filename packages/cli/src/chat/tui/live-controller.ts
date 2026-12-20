@@ -670,6 +670,7 @@ import {
   restoreRealtimeAttachment,
   restoreTaskTreeReceipts,
   restoreWorkflowReceipt,
+  restoreTranscript,
   restoreTranscriptWithInterruptedTurn,
   zeroChatUsageAccounting,
   type ChatInFlightTurn,

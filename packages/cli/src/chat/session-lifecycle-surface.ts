@@ -278,9 +278,14 @@ async function runDeleteAll(
     }
     return;
   }
+  const currentRecordId = liveSessionRecordId(input);
+  const prompts = input.history
+    .filter((message): message is Message & { readonly content: string } => message.role === "user" && typeof message.content === "string")
+    .map((message) => message.content)
+    .filter((content) => content.length > 0);
   const removedMessages = input.history.length;
   input.history.length = 0;
-  await input.afterDelete();
+  const currentDeleted = (await input.afterDelete({ sessionId: currentSessionId, prompts })) === true;
   let memoryDeleted = 0;
   if (input.memory !== undefined) {
     for (const record of memoryRecords) {
@@ -289,6 +294,10 @@ async function runDeleteAll(
   }
   let sessionsCleared = 0;
   for (const record of records) {
+    if (currentDeleted && record.id === currentRecordId) {
+      sessionsCleared += 1;
+      continue;
+    }
     try {
       const persisted = await persistTranscript(input.sessionStore, record.id, []);
       if (!persisted.saved) continue;

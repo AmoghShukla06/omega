@@ -522,7 +522,7 @@ export interface ChatTuiController {
   /** Refuse every menu sign-in before opening a browser, reading credentials or showing key entry. */
   readonly signInRefusal?: string;
   /** Label used when the App settles its own backend work; absent means the ordinary ready label. */
-  readonly idleStatusLabel?: string;
+  readonly idleStatusLabel?: string | undefined;
   /**
    * Open the Anthropic Console's API-keys page in the system browser, so the user can create a key to
    * paste (F-L04-03: Omega has no Claude plan sign-in). Returns the page's address.
