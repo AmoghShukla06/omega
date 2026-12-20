@@ -13,15 +13,20 @@ import {
   savedWorkflowLaneSpec,
 } from "./saved-workflow-lane.js";
 import type { SavedWorkflowDescriptor } from "./saved-workflows.js";
-import { CHAT_LANE_WITHHELD_TOOL_NAMES } from "./tool-surface.js";
+import { CHAT_LANE_WITHHELD_TOOL_NAMES, chatLaneTools } from "./tool-surface.js";
 
-const foregroundOnly = ["schedule_task", "delegate_to_society"];
+const foregroundOnly = ["schedule_task"];
 
-it("classifies scheduling and society delegation as foreground-only tool names", () => {
+it("keeps scheduling foreground-only while admitting bounded society delegation to lanes", () => {
   expect(CHAT_LANE_WITHHELD_TOOL_NAMES).toEqual(expect.arrayContaining(foregroundOnly));
+  expect(CHAT_LANE_WITHHELD_TOOL_NAMES).not.toContain("delegate_to_society");
+  expect(chatLaneTools([
+    { name: "schedule_task" },
+    { name: "delegate_to_society" },
+  ])).toEqual([{ name: "delegate_to_society" }]);
 });
 
-it("withholds scheduling and society delegation in the saved workflow before and after its approval pause", async () => {
+it("withholds scheduling in the saved workflow before and after its approval pause", async () => {
   const workspaceRoot = await mkdtemp(path.join(tmpdir(), "omega-workflow-inventory-"));
   const offered: string[][] = [];
   const capture = () => (request: Parameters<ScriptedProvider["generate"]>[0]) => {

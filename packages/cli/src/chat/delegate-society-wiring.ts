@@ -47,7 +47,6 @@ import type { SocietyLaneTreeHooks } from "./society-lane-tree.js";
 import type { TurnToolCallBudget } from "./turn-tool-call-budget.js";
 import { delegatedToolCallBudget } from "./delegated-tool-call-budget.js";
 import { DELEGATE_SOCIETY_TOOL_PROVENANCE_SOURCE } from "./approval-orchestration.js";
-import { insideBackgroundLane } from "./reduced-run-stop.js";
 
 /**
  * Bounded parallel wave execution for the direct delegate tool. The default and the ceiling are
@@ -308,13 +307,11 @@ export function createCooperativeDelegateSocietyTool(
   return {
     ...identity,
     async execute(input, context) {
-      if (insideBackgroundLane()) {
-        return {
-          ok: false,
-          reason: "inside_background_lane",
-          error: "delegate_to_society is refused inside a background lane: it uses foreground chat bindings.",
-        };
-      }
+      // Background lanes may invoke this tool as their one nested orchestration primitive. The lane
+      // surface withholds every tool that can launch/steer/retry another lane, while memberSafeTools
+      // keeps society members read-only, so this remains a single bounded nesting edge rather than a
+      // recursive lane launcher. The core delegate contract still enforces approval, depth, fan-out,
+      // concurrency, and the caller's tool/spend budget.
       const wiring = options.wiring;
       const sink = wiring?.societyTreeSink();
       const rawTask = (input as Record<string, JsonValue> | null | undefined)?.["task"];
