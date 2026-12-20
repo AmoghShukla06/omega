@@ -226,6 +226,7 @@ import * as heldValueRegistry from "../../connect/known-secret-values.js";
 import { formatMcpReauthNote } from "../mcp-oauth.js";
 import { McpProcessSupervisor, ingestMcpBridgeOutcomes } from "../mcp-supervisor.js";
 import { formatMcpAddProbeNote, probeMcpServer, type McpAddProbeOutcome } from "../mcp-probe.js";
+import { formatMcpServerLog } from "../mcp-log-store.js";
 import { computeReviewDiff, parseReviewScope } from "../git-diff.js";
 import { formatReviewDiffFailure } from "../git-diff-failure.js";
 import { execFileSync, spawn } from "node:child_process";
@@ -14243,6 +14244,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // MCP.4 — load a configured-but-not-yet-bridged server's tools into THIS running session (no restart). With no
     // target, connects every configured server not yet loaded. Returns an honest note (added N tools / already
     // connected / unavailable). The actual re-bridge runs in `applyMcpReconnect`, assigned once the session is ready.
+    showMcpLogs(target: string): string {
+      const configured = configuredServers("user", { env: options.io.env ?? process.env, cwd: options.workspaceRoot })
+        .find((server) => server.name.toLowerCase() === target.trim().toLowerCase());
+      return formatMcpServerLog(configured?.name ?? target.trim(), options.io.env ?? process.env);
+    },
+
     async reconnectMcp(target?: string): Promise<{ readonly ok: boolean; readonly note: string }> {
       return applyMcpReconnect === undefined
         ? { ok: false, note: "the chat session is still starting — try again in a moment" }

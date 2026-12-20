@@ -20,6 +20,7 @@ import {
   type McpFailureKind
 } from "./mcp-failure-hints.js";
 import { getMcpSecret, mcpSecretNames } from "./mcp-secrets.js";
+import { recordMcpServerFailure } from "./mcp-log-store.js";
 
 /** The slice of a configured server the probe needs — structurally `McpServerEntry`/`ChatMcpServerConfig`. */
 export interface McpProbeTarget {
@@ -122,6 +123,8 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
       throw error;
     }
     const raw = error instanceof Error ? error.message : String(error);
+    const persistDiagnostics = io.mcpClientFactory === undefined;
+    if (persistDiagnostics) recordMcpServerFailure(server.name, raw, env, Object.values(server.env ?? {}));
     const hint = classifyMcpFailure(
       {
         name: server.name,
@@ -134,7 +137,9 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
       env,
       mcpFailureCatalogHintFor(server.name),
       new Set(mcpSecretNames(env)),
-      io.surface ?? "interactive"
+      io.surface ?? "interactive",
+      raw,
+      persistDiagnostics ? (io.surface === "line" ? `omega mcp logs ${server.name}` : `/mcp logs ${server.name}`) : undefined
     );
     return {
       connected: false,
