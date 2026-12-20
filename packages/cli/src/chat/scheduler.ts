@@ -58,14 +58,35 @@ export type ScheduleTrigger =
 
 export type ScheduledTaskStatus = "pending" | "recurring" | "monitoring" | "waiting" | "fired" | "cancelled";
 
+/** The durable identity that is allowed to keep a task alive. */
+export interface ScheduledTaskOwner {
+  readonly kind: "agent" | "workflow";
+  readonly id: string;
+}
+
 export interface ScheduledTask {
   readonly id: string;
   readonly prompt: string;
   readonly trigger: ScheduleTrigger;
   readonly status: ScheduledTaskStatus;
   readonly createdAt: number;
+  /** The agent or workflow that created this task. Absent only on pre-owner tasks. */
+  readonly owner?: ScheduledTaskOwner;
+  /** Permission posture captured when the task was created. */
+  readonly permissionState?: string;
   readonly lastFiredAt?: number;
   readonly fireCount: number;
+}
+
+export type ScheduledTaskOwnerDecision = boolean | { readonly allowed: boolean; readonly reason?: string };
+
+/** Compare permission postures by how much autonomy they grant. Unknown postures fail closed. */
+export function scheduledPermissionStateAllows(created: string | undefined, current: string): boolean {
+  if (created === undefined || created === current) return true;
+  const rank: Readonly<Record<string, number>> = { plan: 0, default: 1, "auto-edit": 2, "full-access": 3 };
+  const createdRank = rank[created];
+  const currentRank = rank[current];
+  return createdRank !== undefined && currentRank !== undefined && currentRank >= createdRank;
 }
 
 export type ScheduleCommand =
@@ -266,9 +287,22 @@ export function scheduledPromptRefusal(prompt: string): string | undefined {
   return undefined;
 }
 
+function ownerDecision(task: ScheduledTask, check: (task: ScheduledTask) => ScheduledTaskOwnerDecision): { readonly allowed: boolean; readonly reason?: string } {
+  try {
+    const result = check(task);
+    return typeof result === "boolean" ? { allowed: result } : result;
+  } catch {
+    return { allowed: false, reason: "its owner could not be verified" };
+  }
+}
+
 export async function drainDueScheduledTaskStore(options: {
   readonly store: ScheduledTaskStore;
   readonly now: number;
+  /** Check that a task's owner still exists and retains enough permission to run it. */
+  readonly ownerAllowed?: (task: ScheduledTask) => ScheduledTaskOwnerDecision;
+  /** A task whose owner disappeared or lost permission is cancelled and reported here. */
+  readonly onOwnerRevoked?: (task: ScheduledTask, reason: string) => void;
   /** Allow a due task to run. A refusal advances its schedule but does not emit a completion event. */
   readonly admit?: (task: ScheduledTask) => boolean;
   readonly fire: (task: ScheduledTask) => void | Promise<void>;
@@ -283,6 +317,15 @@ export async function drainDueScheduledTaskStore(options: {
     if (handledIds.has(id)) continue;
     const task = byId.get(id);
     if (task === undefined) continue;
+    const owner = task.owner === undefined || options.ownerAllowed === undefined
+      ? { allowed: true as const }
+      : ownerDecision(task, options.ownerAllowed);
+    if (!owner.allowed) {
+      handledIds.add(id);
+      byId.set(id, { ...task, status: "cancelled" as const });
+      try { options.onOwnerRevoked?.(task, owner.reason ?? "its owner no longer exists or is not allowed"); } catch { /* reporting must not break the drain */ }
+      continue;
+    }
     let admitted: boolean;
     try {
       admitted = options.admit?.(task) !== false;
@@ -315,6 +358,10 @@ export async function drainDueScheduledTaskStore(options: {
 export interface SchedulerServiceDeps {
   /** Wall-clock injection (epoch ms). */
   readonly now: () => number;
+  /** Check that a task's owner still exists and retains enough permission to run it. */
+  readonly ownerAllowed?: (task: ScheduledTask) => ScheduledTaskOwnerDecision;
+  /** A task whose owner disappeared or lost permission is cancelled and reported here. */
+  readonly onOwnerRevoked?: (task: ScheduledTask, reason: string) => void;
   /** Allow a due task to run. A refusal advances its schedule but does not emit a completion event. */
   readonly admit?: (task: ScheduledTask) => boolean;
   /** Fire a due task — wired to the real turn machinery in the live controller. */
@@ -349,7 +396,12 @@ export class SchedulerService {
     return [...this.tasks];
   }
 
-  add(spec: { readonly prompt: string; readonly trigger: ScheduleTrigger }): ScheduledTask {
+  add(spec: {
+    readonly prompt: string;
+    readonly trigger: ScheduleTrigger;
+    readonly owner?: ScheduledTaskOwner;
+    readonly permissionState?: string;
+  }): ScheduledTask {
     const status: ScheduledTaskStatus =
       spec.trigger.kind === "every" ? "recurring"
         : spec.trigger.kind === "monitor" ? "monitoring"
@@ -361,6 +413,8 @@ export class SchedulerService {
       trigger: spec.trigger,
       status,
       createdAt: this.deps.now(),
+      ...(spec.owner !== undefined ? { owner: spec.owner } : {}),
+      ...(spec.permissionState !== undefined ? { permissionState: spec.permissionState } : {}),
       fireCount: 0
     };
     this.tasks = [...this.tasks, task];
@@ -378,6 +432,7 @@ export class SchedulerService {
 
   /** Fire every task due at `now` (+ any downstream event-chained tasks), advance/expire, persist. */
   tick(): readonly ScheduledTask[] {
+    this.cancelRevokedOwners();
     const due = dueTasks(this.tasks, this.deps.now());
     return this.fireWithChaining(due);
   }
@@ -387,6 +442,7 @@ export class SchedulerService {
    * fired (transitively). Idempotent w.r.t. already-fired tasks (they don't re-fire).
    */
   fireEvent(name: string): readonly ScheduledTask[] {
+    this.cancelRevokedOwners();
     const waiting = this.tasks.filter(
       (t) => t.trigger.kind === "event" && t.status === "waiting" && t.trigger.event === name
     );
@@ -416,6 +472,7 @@ export class SchedulerService {
    * Async + separate from the sync time-trigger `tick()` so monitor I/O never blocks/changes the clock path.
    */
   async tickMonitors(): Promise<readonly ScheduledTask[]> {
+    this.cancelRevokedOwners();
     const evaluate = this.deps.evaluateMonitor;
     if (evaluate === undefined) return [];
     // Re-entrancy guard: a slow probe (e.g. a command monitor running a build) must not pile up across ticks.
@@ -447,6 +504,25 @@ export class SchedulerService {
       return this.fireWithChaining(met);
     } finally {
       this.monitorTickInFlight = false;
+    }
+  }
+
+  /** Cancel owner-bound tasks before any clock, event, or monitor work can run them. */
+  private cancelRevokedOwners(): void {
+    if (this.deps.ownerAllowed === undefined) return;
+    const revoked: Array<readonly [ScheduledTask, string]> = [];
+    const next = this.tasks.map((task) => {
+      if (task.owner === undefined || task.status === "fired" || task.status === "cancelled") return task;
+      const decision = ownerDecision(task, this.deps.ownerAllowed!);
+      if (decision.allowed) return task;
+      revoked.push([task, decision.reason ?? "its owner no longer exists or is not allowed"]);
+      return { ...task, status: "cancelled" as const };
+    });
+    if (revoked.length === 0) return;
+    this.tasks = next;
+    this.persist();
+    for (const [task, reason] of revoked) {
+      try { this.deps.onOwnerRevoked?.(task, reason); } catch { /* reporting must not break scheduling */ }
     }
   }
 

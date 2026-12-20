@@ -372,6 +372,7 @@ interface AppBridgeTicket {
 /** A one-line human summary of a scheduled task (Phase V) — trigger + next-fire/condition + the prompt. */
 function describeScheduledTask(task: ScheduledTask): string {
   const prompt = task.prompt.length > 60 ? task.prompt.slice(0, 57) + "…" : task.prompt;
+  const owner = task.owner === undefined ? "owner unknown" : `owner ${task.owner.kind}:${task.owner.id}`;
   if (task.trigger.kind === "monitor") {
     const check = task.trigger.check;
     const cond = check.kind === "file-exists"
@@ -379,15 +380,15 @@ function describeScheduledTask(task: ScheduledTask): string {
       : check.kind === "command"
         ? `when \`${check.command}\` succeeds`
         : `when ${check.url} is reachable`;
-    return `${cond} · "${prompt}"`;
+    return `${owner} · ${cond} · "${prompt}"`;
   }
   if (task.trigger.kind === "event") {
-    return `on event "${task.trigger.event}" · "${prompt}"`;
+    return `${owner} · on event "${task.trigger.event}" · "${prompt}"`;
   }
   const next = nextFireOf(task);
   const when = next !== undefined ? new Date(next).toLocaleString() : task.status;
   const cadence = task.trigger.kind === "every" ? "every " + Math.round(task.trigger.intervalMs / 1000) + "s · " : "";
-  return `${cadence}next ${when} · "${prompt}"`;
+  return `${cadence}${owner} · next ${when} · "${prompt}"`;
 }
 
 /**
