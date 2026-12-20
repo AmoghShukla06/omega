@@ -812,8 +812,8 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     case "/give": {
       const role = slashArgTail(trimmed);
       return role.length > 0
-        ? { kind: command.slice(1) as "take" | "give", role }
-        : { kind: command.slice(1) as "take" | "give" };
+        ? { kind: token.slice(1) as "take" | "give", role }
+        : { kind: token.slice(1) as "take" | "give" };
     }
     case "/processes":
     case "/ps":
