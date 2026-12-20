@@ -155,6 +155,34 @@ describe("previewToolResult — never a raw JSON wall", () => {
     })).toBe(false);
   });
 
+  it("keeps a short nested object and later lines after a long string in an array", () => {
+    const lines = Array.from({ length: 60 }, (_, index) => `line-${index}-${"y".repeat(905)}`);
+    const content = { items: ["x".repeat(80_000), { exitCode: 1 }, ...lines] };
+    const preview = previewToolResult(toolResult("mcp_result", content));
+
+    expect(preview.raw?.length ?? 0).toBeGreaterThan(60_000);
+    expect(preview.raw?.length ?? 0).toBeLessThanOrEqual(64_000);
+    const receipt = JSON.parse(preview.raw ?? "") as { items?: unknown[] };
+    expect(receipt.items?.[0]).toEqual(expect.stringContaining("…(truncated)"));
+    expect(receipt.items?.[1]).toEqual({ exitCode: 1 });
+    expect(receipt.items?.slice(2)).toEqual(lines);
+  });
+
+  it("keeps a short nested object and later properties after a long string", () => {
+    const files = Object.fromEntries(
+      Array.from({ length: 100 }, (_, index) => [`/workspace/src/module-${index}/file.ts`, `modified ${"z".repeat(126)}`]),
+    );
+    const content = { stdout: "x".repeat(80_000), meta: { exitCode: 1 }, ...files };
+    const preview = previewToolResult(toolResult("mcp_result", content));
+
+    expect(preview.raw?.length ?? 0).toBeGreaterThan(60_000);
+    expect(preview.raw?.length ?? 0).toBeLessThanOrEqual(64_000);
+    const receipt = JSON.parse(preview.raw ?? "") as Record<string, unknown>;
+    expect(receipt.stdout).toEqual(expect.stringContaining("…(truncated)"));
+    expect(receipt.meta).toEqual({ exitCode: 1 });
+    expect(receipt).toMatchObject(files);
+  });
+
   it("condenses a large non-status receipt instead of dumping the envelope", () => {
     const results = Array.from({ length: 40 }, (_, i) => ({
       title: `Result number ${i} about the thing you searched for`,

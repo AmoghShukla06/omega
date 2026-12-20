@@ -37,7 +37,8 @@ const BOUNDED_JSON_MAX_STRING_CHARS = 60_000;
 const BOUNDED_JSON_TRUNCATION = "…(truncated)";
 
 type JsonPreviewMark = { readonly parts: number; readonly chars: number };
-type JsonPreviewEntry = { readonly key: string; readonly value: unknown };
+/** An array item (no key) or an object property, in the order the writer prints them. */
+type JsonPreviewEntry = { readonly key?: string; readonly value: unknown };
 
 /** A writer that refuses to build anything beyond the raw receipt budget. */
 class BoundedJsonWriter {
@@ -89,46 +90,126 @@ function isOmittedJsonProperty(value: unknown): boolean {
 
 const JSON_TRUNCATED_VALUE = JSON.stringify(BOUNDED_JSON_TRUNCATION);
 const JSON_TRUNCATED_PROPERTY = `${JSON.stringify("…")}: ${JSON_TRUNCATED_VALUE}`;
+const JSON_CIRCULAR = JSON.stringify("[Circular]");
+/** Later siblings this short are reserved whole, so an `exitCode` after a long stdout survives. */
+const SMALL_JSON_MAX_CHARS = 1_024;
 
-function minimumJsonValueLength(value: unknown, depth: number, arrayElement = false): number {
-  if (value === null) return 4;
-  if (typeof value === "string") {
-    return value.length <= 1_024 ? JSON.stringify(value).length : JSON_TRUNCATED_VALUE.length;
+/** The items or printable own properties of a container; one entry past the cap means "more". */
+function jsonPreviewEntries(value: object): JsonPreviewEntry[] {
+  const entries: JsonPreviewEntry[] = [];
+  if (Array.isArray(value)) {
+    for (let index = 0; index < Math.min(value.length, BOUNDED_JSON_MAX_ARRAY_ITEMS + 1); index += 1) {
+      entries.push({ value: value[index] });
+    }
+    return entries;
   }
-  if (typeof value === "number") return Number.isFinite(value) ? String(value).length : 4;
-  if (typeof value === "boolean") return value ? 4 : 5;
-  if (typeof value === "bigint") {
+  const record = value as Record<string, unknown>;
+  for (const key in record) {
+    if (!Object.hasOwn(record, key)) continue;
+    const propertyValue = record[key];
+    if (isOmittedJsonProperty(propertyValue)) continue;
+    entries.push({ key, value: propertyValue });
+    if (entries.length > BOUNDED_JSON_MAX_PROPERTIES) break;
+  }
+  return entries;
+}
+
+function jsonEntryCap(value: object): number {
+  return Array.isArray(value) ? BOUNDED_JSON_MAX_ARRAY_ITEMS : BOUNDED_JSON_MAX_PROPERTIES;
+}
+
+function jsonPropertyKey(entry: JsonPreviewEntry): string {
+  return entry.key === undefined ? "" : `${JSON.stringify(boundedJsonText(entry.key, 512))}: `;
+}
+
+/**
+ * The writer's complete text for a value that needs no truncation and fits in `maxChars`, else undefined.
+ * Its length is what a later sibling reserves, and the writer prints exactly this text when given that much.
+ */
+function smallJsonText(
+  value: unknown,
+  depth: number,
+  active: WeakSet<object>,
+  arrayElement: boolean,
+  maxChars = SMALL_JSON_MAX_CHARS,
+): string | undefined {
+  let text: string | undefined;
+  if (value === null) text = "null";
+  else if (typeof value === "number") text = Number.isFinite(value) ? String(value) : "null";
+  else if (typeof value === "boolean") text = String(value);
+  else if (typeof value === "string" || typeof value === "bigint") {
+    const stringValue = String(value);
+    text = stringValue.length <= maxChars ? JSON.stringify(stringValue) : undefined;
+  }
+  else if (isOmittedJsonProperty(value)) text = arrayElement ? "null" : undefined;
+  else if (depth < BOUNDED_JSON_MAX_DEPTH && !active.has(value as object)) {
+    text = smallContainerText(value as object, depth, active, maxChars);
+  }
+  return text !== undefined && text.length <= maxChars ? text : undefined;
+}
+
+function smallContainerText(
+  value: object,
+  depth: number,
+  active: WeakSet<object>,
+  maxChars: number,
+): string | undefined {
+  const array = Array.isArray(value);
+  const entries = jsonPreviewEntries(value);
+  if (entries.length > jsonEntryCap(value)) return undefined;
+  if (entries.length === 0) return array ? "[]" : "{}";
+  let text = array ? "[" : "{";
+  active.add(value);
+  try {
+    for (const [index, entry] of entries.entries()) {
+      if (entry.key !== undefined && entry.key.length > 512) return undefined;
+      text += `${index === 0 ? "" : ","}\n${jsonIndent(depth + 1)}${jsonPropertyKey(entry)}`;
+      const item = smallJsonText(entry.value, depth + 1, active, array, maxChars - text.length);
+      if (item === undefined) return undefined;
+      text += item;
+    }
+  } finally {
+    active.delete(value);
+  }
+  return `${text}\n${jsonIndent(depth)}${array ? "]" : "}"}`;
+}
+
+/** A non-empty container cut down to its truncation marker. */
+function markerJsonLength(depth: number, array: boolean): number {
+  const [open, close, marker] = array ? ["[", "]", JSON_TRUNCATED_VALUE] : ["{", "}", JSON_TRUNCATED_PROPERTY];
+  return `${open}\n${jsonIndent(depth + 1)}${marker}\n${jsonIndent(depth)}${close}`.length;
+}
+
+/** The fewest characters the writer is guaranteed to fit a value in: whole when short, else a marker. */
+function minimumJsonValueLength(
+  value: unknown,
+  depth: number,
+  active: WeakSet<object>,
+  arrayElement: boolean,
+): number {
+  if (typeof value === "string" || typeof value === "bigint") {
     const stringValue = String(value);
     return stringValue.length <= 1_024 ? JSON.stringify(stringValue).length : JSON_TRUNCATED_VALUE.length;
   }
-  if (isOmittedJsonProperty(value)) return arrayElement ? 4 : 0;
+  if (typeof value !== "object" || value === null) {
+    return smallJsonText(value, depth, active, arrayElement)?.length ?? 0;
+  }
   if (depth >= BOUNDED_JSON_MAX_DEPTH) return JSON_TRUNCATED_VALUE.length;
-  // An object or array can always be represented by its empty delimiters if its enclosing budget fits.
-  return 2;
+  if (active.has(value)) return JSON_CIRCULAR.length;
+  return smallJsonText(value, depth, active, arrayElement)?.length ?? markerJsonLength(depth, Array.isArray(value));
 }
 
-function compactJsonValueLength(value: unknown, depth: number, arrayElement = false): number {
-  if (typeof value === "string" || typeof value === "bigint") return JSON_TRUNCATED_VALUE.length;
-  return minimumJsonValueLength(value, depth, arrayElement);
-}
-
-function truncatedContainerReserve(depth: number, array: boolean): number {
-  const prefixLength = `,\n${jsonIndent(depth + 1)}`.length;
-  return prefixLength + (array ? JSON_TRUNCATED_VALUE.length : JSON_TRUNCATED_PROPERTY.length);
-}
-
-function exactTailBudgetOrZero(
-  writer: BoundedJsonWriter,
-  reservedChars: number,
-  closeReserve: number,
-  markerReserve: number,
-  currentPrefixLength: number,
-  currentMinimum: number,
-  exactTail: number,
+/** The same, once later siblings must give way: strings and containers may shrink to their markers. */
+function compactJsonValueLength(
+  value: unknown,
+  depth: number,
+  active: WeakSet<object>,
+  arrayElement: boolean,
 ): number {
-  return reservedChars + closeReserve + markerReserve + currentPrefixLength + currentMinimum + exactTail <= writer.remaining
-    ? exactTail
-    : 0;
+  const minimum = minimumJsonValueLength(value, depth, active, arrayElement);
+  if (typeof value === "string" || typeof value === "bigint") return Math.min(minimum, JSON_TRUNCATED_VALUE.length);
+  if (typeof value === "object" && value !== null) return Math.min(minimum, markerJsonLength(depth, Array.isArray(value)));
+  return minimum;
 }
 
 function boundedStringJson(
@@ -153,54 +234,12 @@ function boundedStringJson(
   return writer.appendWithReserve(truncated, reservedChars);
 }
 
-function objectTailBudget(
-  entries: readonly JsonPreviewEntry[],
-  start: number,
-  depth: number,
-): number {
-  let budget = 0;
-  const prefixLength = `,\n${jsonIndent(depth + 1)}`.length;
-  for (let index = start; index < entries.length; index += 1) {
-    const entry = entries[index];
-    if (entry === undefined) continue;
-    budget += prefixLength + JSON.stringify(boundedJsonText(entry.key, 512)).length + 2
-      + minimumJsonValueLength(entry.value, depth + 1);
-  }
-  return budget;
-}
-
-function compactObjectTailBudget(
-  entries: readonly JsonPreviewEntry[],
-  start: number,
-  depth: number,
-): number {
-  let budget = 0;
-  const prefixLength = `,\n${jsonIndent(depth + 1)}`.length;
-  for (let index = start; index < entries.length; index += 1) {
-    const entry = entries[index];
-    if (entry === undefined) continue;
-    budget += prefixLength + JSON.stringify(boundedJsonText(entry.key, 512)).length + 2
-      + compactJsonValueLength(entry.value, depth + 1);
-  }
-  return budget;
-}
-
-function arrayTailBudget(
-  value: readonly unknown[],
-  start: number,
-  depth: number,
-): number {
-  let budget = 0;
-  const prefixLength = `,\n${jsonIndent(depth + 1)}`.length;
-  for (let index = start; index < Math.min(value.length, BOUNDED_JSON_MAX_ARRAY_ITEMS); index += 1) {
-    budget += prefixLength + minimumJsonValueLength(value[index], depth + 1, true);
-  }
-  return budget;
-}
-
 /**
  * Pretty-print structured content without first materialising the complete JSON document. Large strings,
  * arrays, objects, and deep/cyclic branches are replaced while the writer is still under the raw budget.
+ *
+ * Invariant: given at least `minimumJsonValueLength` beyond `reservedChars`, this always succeeds, so a
+ * container can reserve exactly what its later entries need and still write every one of them.
  */
 function writeBoundedJsonValue(
   writer: BoundedJsonWriter,
@@ -221,159 +260,80 @@ function writeBoundedJsonValue(
   if (depth >= BOUNDED_JSON_MAX_DEPTH) return writer.appendWithReserve(JSON_TRUNCATED_VALUE, reservedChars);
 
   const object = value as object;
-  if (active.has(object)) return writer.appendWithReserve(JSON.stringify("[Circular]"), reservedChars);
+  if (active.has(object)) return writer.appendWithReserve(JSON_CIRCULAR, reservedChars);
+  const small = smallJsonText(object, depth, active, arrayElement);
+  if (small !== undefined && writer.appendWithReserve(small, reservedChars)) return true;
   active.add(object);
   try {
-    const closeReserve = depth * 2 + 2;
-    if (Array.isArray(value)) {
-      const mark = writer.mark();
-      if (!writer.appendWithReserve("[", reservedChars)) return false;
-      const hasMore = value.length > BOUNDED_JSON_MAX_ARRAY_ITEMS;
-      let count = 0;
-      let truncated = false;
-      for (let index = 0; index < Math.min(value.length, BOUNDED_JSON_MAX_ARRAY_ITEMS); index += 1) {
-        const itemMark = writer.mark();
-        const prefix = count === 0 ? `\n${jsonIndent(depth + 1)}` : `,\n${jsonIndent(depth + 1)}`;
-        const markerReserve = truncatedContainerReserve(depth, true);
-        const tailBudget = exactTailBudgetOrZero(
-          writer,
-          reservedChars,
-          closeReserve,
-          markerReserve,
-          prefix.length,
-          minimumJsonValueLength(value[index], depth + 1, true),
-          arrayTailBudget(value, index + 1, depth),
-        );
-        const childReserve = reservedChars + closeReserve + markerReserve + tailBudget;
-        if (
-          !writer.appendWithReserve(prefix, childReserve)
-          || !writeBoundedJsonValue(
-            writer,
-            value[index],
-            depth + 1,
-            active,
-            true,
-            childReserve,
-          )
-        ) {
-          writer.rollback(itemMark);
-          truncated = true;
-          break;
-        }
-        count += 1;
-      }
-      let markerWritten = false;
-      if (hasMore || truncated) {
-        const markerMark = writer.mark();
-        const prefix = count === 0 ? `\n${jsonIndent(depth + 1)}` : `,\n${jsonIndent(depth + 1)}`;
-        if (
-          writer.appendWithReserve(prefix, reservedChars + closeReserve)
-          && writer.appendWithReserve(JSON_TRUNCATED_VALUE, reservedChars + closeReserve)
-        ) {
-          count += 1;
-          markerWritten = true;
-        }
-        else writer.rollback(markerMark);
-      }
-      if ((hasMore || truncated) && !markerWritten) {
-        writer.rollback(mark);
-        return false;
-      }
-      if (!writer.append(count > 0 ? `\n${jsonIndent(depth)}]` : "]")) {
-        writer.rollback(mark);
-        return false;
-      }
-      return true;
-    }
-
-    const mark = writer.mark();
-    if (!writer.appendWithReserve("{", reservedChars)) return false;
-    const record = value as Record<string, unknown>;
-    const entries: JsonPreviewEntry[] = [];
-    for (const key in record) {
-      if (!Object.hasOwn(record, key)) continue;
-      const propertyValue = record[key];
-      if (isOmittedJsonProperty(propertyValue)) continue;
-      entries.push({ key, value: propertyValue });
-      if (entries.length > BOUNDED_JSON_MAX_PROPERTIES) break;
-    }
-    const hasMore = entries.length > BOUNDED_JSON_MAX_PROPERTIES;
-    const visibleEntries = hasMore ? entries.slice(0, BOUNDED_JSON_MAX_PROPERTIES) : entries;
-    let count = 0;
-    let truncated = hasMore;
-    for (let index = 0; index < visibleEntries.length; index += 1) {
-      const entry = visibleEntries[index];
-      if (entry === undefined) break;
-      const propertyMark = writer.mark();
-      const prefix = count === 0 ? `\n${jsonIndent(depth + 1)}` : `,\n${jsonIndent(depth + 1)}`;
-      const propertyKey = JSON.stringify(boundedJsonText(entry.key, 512));
-      const markerReserve = truncatedContainerReserve(depth, false);
-      const exactTail = objectTailBudget(visibleEntries, index + 1, depth);
-      const exactTailBudget = exactTailBudgetOrZero(
-        writer,
-        reservedChars,
-        closeReserve,
-        markerReserve,
-        prefix.length,
-        propertyKey.length + 2 + minimumJsonValueLength(entry.value, depth + 1),
-        exactTail,
-      );
-      const compactTail = compactObjectTailBudget(visibleEntries, index + 1, depth);
-      const tailBudget = exactTailBudget > 0 || exactTail === 0
-        ? exactTailBudget
-        : exactTailBudgetOrZero(
-          writer,
-          reservedChars,
-          closeReserve,
-          markerReserve,
-          prefix.length,
-          propertyKey.length + 2 + compactJsonValueLength(entry.value, depth + 1),
-          compactTail,
-        );
-      const childReserve = reservedChars + closeReserve + markerReserve + tailBudget;
-      if (
-        !writer.appendWithReserve(prefix, childReserve)
-        || !writer.appendWithReserve(`${propertyKey}: `, childReserve)
-        || !writeBoundedJsonValue(
-          writer,
-          entry.value,
-          depth + 1,
-          active,
-          false,
-          childReserve,
-        )
-      ) {
-        writer.rollback(propertyMark);
-        truncated = true;
-        break;
-      }
-      count += 1;
-    }
-    let markerWritten = false;
-    if (truncated) {
-      const markerMark = writer.mark();
-      const prefix = count === 0 ? `\n${jsonIndent(depth + 1)}` : `,\n${jsonIndent(depth + 1)}`;
-      if (
-        writer.appendWithReserve(prefix, reservedChars + closeReserve)
-        && writer.appendWithReserve(JSON_TRUNCATED_PROPERTY, reservedChars + closeReserve)
-      ) {
-        count += 1;
-        markerWritten = true;
-      }
-      else writer.rollback(markerMark);
-    }
-    if (truncated && !markerWritten) {
-      writer.rollback(mark);
-      return false;
-    }
-    if (!writer.append(count > 0 ? `\n${jsonIndent(depth)}}` : "}")) {
-      writer.rollback(mark);
-      return false;
-    }
-    return true;
+    return writeBoundedJsonContainer(writer, object, depth, active, reservedChars);
   } finally {
     active.delete(object);
   }
+}
+
+function writeBoundedJsonContainer(
+  writer: BoundedJsonWriter,
+  value: object,
+  depth: number,
+  active: WeakSet<object>,
+  reservedChars: number,
+): boolean {
+  const array = Array.isArray(value);
+  const entries = jsonPreviewEntries(value);
+  const hasMore = entries.length > jsonEntryCap(value);
+  const separator = `,\n${jsonIndent(depth + 1)}`;
+  const planned = (hasMore ? entries.slice(0, -1) : entries).map((entry) => ({
+    key: jsonPropertyKey(entry),
+    value: entry.value,
+    exact: minimumJsonValueLength(entry.value, depth + 1, active, array),
+    compact: compactJsonValueLength(entry.value, depth + 1, active, array),
+  }));
+  // What every later entry needs: whole when short, or (objects only) shrunk to markers.
+  let exactTail = planned.reduce((sum, entry) => sum + separator.length + entry.key.length + entry.exact, 0);
+  let compactTail = planned.reduce((sum, entry) => sum + separator.length + entry.key.length + entry.compact, 0);
+  const closeReserve = depth * 2 + 2;
+  const marker = array ? JSON_TRUNCATED_VALUE : JSON_TRUNCATED_PROPERTY;
+  const markerReserve = separator.length + marker.length;
+
+  const mark = writer.mark();
+  if (!writer.appendWithReserve(array ? "[" : "{", reservedChars)) return false;
+  let count = 0;
+  let truncated = hasMore;
+  for (const entry of planned) {
+    exactTail -= separator.length + entry.key.length + entry.exact;
+    compactTail -= separator.length + entry.key.length + entry.compact;
+    const prefix = `${count === 0 ? `\n${jsonIndent(depth + 1)}` : separator}${entry.key}`;
+    const fixed = reservedChars + closeReserve + markerReserve + prefix.length;
+    // Keep later entries whole when they all still fit; otherwise let later properties shrink to markers;
+    // otherwise this entry takes what is left and the rest give way to the container's marker.
+    const tail = fixed + entry.exact + exactTail <= writer.remaining
+      ? exactTail
+      : !array && fixed + entry.compact + compactTail <= writer.remaining ? compactTail : 0;
+    const itemMark = writer.mark();
+    const childReserve = reservedChars + closeReserve + markerReserve + tail;
+    if (
+      !writer.appendWithReserve(prefix, childReserve)
+      || !writeBoundedJsonValue(writer, entry.value, depth + 1, active, array, childReserve)
+    ) {
+      writer.rollback(itemMark);
+      truncated = true;
+      break;
+    }
+    count += 1;
+  }
+  if (truncated) {
+    const prefix = count === 0 ? `\n${jsonIndent(depth + 1)}` : separator;
+    if (!writer.appendWithReserve(`${prefix}${marker}`, reservedChars + closeReserve)) {
+      writer.rollback(mark);
+      return false;
+    }
+    count += 1;
+  }
+  if (!writer.append(count > 0 ? `\n${jsonIndent(depth)}${array ? "]" : "}"}` : array ? "]" : "}")) {
+    writer.rollback(mark);
+    return false;
+  }
+  return true;
 }
 
 function boundedPrettyJson(value: unknown): string {
