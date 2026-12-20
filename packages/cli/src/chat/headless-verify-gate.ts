@@ -7,19 +7,28 @@
  * (a file write, edit, delete or move, or a shell, terminal or Python session command), so a turn that only reads or answers
  * gets no reminder. After a change, a successful run of one of the workdir's own test entry points clears it; with no entry
  * point in the workdir, any successful command does. The gate runs no command itself: it only sends the model back with
- * core's `VERIFY_GATE_NUDGE_TEXT`, and after the last reminder the finish is allowed and counted as an override.
+ * core `VERIFY_GATE_NUDGE_TEXT`. After the last reminder, core allows the answer through and counts an override; the
+ * headless chat surface reports that answer as not verified and exits non-zero.
  *
  * `--verify-gate on|off`, else the chat config's `"verifyGate": "on" | "off"`, else on. An interactive session (TUI or
  * line mode) passes no gate whatever the setting.
  */
 import { createVerifyGate } from "@omega/agent-harness/agent";
-import type { VerifyGatePolicy } from "@omega/core";
+import type { VerifyGatePolicy, VerifyGateReport } from "@omega/core";
 
 /** The launch flag that turns the headless gate on or off. */
 export const CHAT_VERIFY_GATE_FLAG = "--verify-gate";
 
 /** Reminders the headless gate sends before it allows an unverified finish (core `VerifyGatePolicy.maxNudges`). */
 export const CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES = 1;
+
+/** The human-readable state when the runtime had to let an unverified one-shot answer through. */
+export const CHAT_HEADLESS_VERIFY_GATE_NOT_VERIFIED =
+  "Not verified: the completion check did not pass before the verification budget ran out.";
+
+export function formatChatHeadlessVerifyGateStatus(report: VerifyGateReport | undefined): string | undefined {
+  return report?.overridden === 1 ? CHAT_HEADLESS_VERIFY_GATE_NOT_VERIFIED : undefined;
+}
 
 export type ChatVerifyGateSetting = "on" | "off";
 

@@ -92,13 +92,13 @@ function workspaceWith(options: { readonly tests?: boolean; readonly homeConfig?
   return { workspace, env };
 }
 
-async function runChat(script: readonly ModelResponse[], args: readonly string[], options: { readonly tests?: boolean; readonly homeConfig?: Record<string, unknown>; readonly stdin?: readonly string[]; readonly confirmResult?: boolean; readonly extraEnv?: Record<string, string>; readonly onVerifierRequest?: (request: ModelRequest, index: number) => ModelResponse } = {}) {
+async function runChat(script: readonly ModelResponse[], args: readonly string[], options: { readonly tests?: boolean; readonly homeConfig?: Record<string, unknown>; readonly stdin?: readonly string[]; readonly confirmResult?: boolean; readonly extraEnv?: Record<string, string>; readonly onVerifierRequest?: (request: ModelRequest, index: number) => ModelResponse; readonly json?: boolean } = {}) {
   const { workspace, env } = workspaceWith(options);
   if (options.extraEnv !== undefined) Object.assign(env, options.extraEnv);
   const provider = new ScriptedChatProvider(script, options.onVerifierRequest);
   let text = "";
   let confirmCalls = 0;
-  const code = await chatCommand(["--json", "--model", provider.id, "--session", "headless-gate", ...args], {
+  const code = await chatCommand([...(options.json === false ? [] : ["--json"]), "--model", provider.id, "--session", "headless-gate", ...args], {
     stdout: { write: (value: string) => ((text += value), true) },
     isTty: false,
     env,
@@ -119,7 +119,7 @@ async function runChat(script: readonly ModelResponse[], args: readonly string[]
 describe("headless omega chat: the verify gate on a one-shot run", () => {
   it("a one-shot that changed a file in a workdir with tests gets the gate's reminder in its next request after it answers", async () => {
     const run = await runChat([write(), done, done, done, done], ["fix it"]);
-    expect(run.code).toBe(0);
+    expect(run.code).toBe(1);
     const [first, second] = run.provider.agentRequests;
     expect(first?.messages.some((message) => message.content === VERIFY_GATE_NUDGE_TEXT)).toBe(false);
     expect(second?.messages.some((message) => message.content === VERIFY_GATE_NUDGE_TEXT)).toBe(false);
@@ -131,11 +131,18 @@ describe("headless omega chat: the verify gate on a one-shot run", () => {
   it("with the agent running nothing after its change, maxNudges reminders, then the next answer ends the turn and counts an override", async () => {
     const dones = Array.from({ length: CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES + 1 }, () => done);
     const run = await runChat([write(), ...dones], ["fix it"]);
-    expect(run.code).toBe(0);
+    expect(run.code).toBe(1);
     expect(run.provider.agentRequests).toHaveLength(CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES + 2);
     expect(run.provider.reminders()).toHaveLength(CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES);
     expect(run.record?.content).toBe("Done.");
     expect(run.record?.verifyGate).toMatchObject({ nudges: CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES, overridden: 1, qualifyingChecks: 0 });
+  });
+
+  it("prints a not-verified status for a delivered override", async () => {
+    const dones = Array.from({ length: CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES + 1 }, () => done);
+    const run = await runChat([write(), ...dones], ["fix it"], { json: false });
+    expect(run.code).toBe(1);
+    expect(run.text).toContain("Not verified: the completion check did not pass before the verification budget ran out.");
   });
 
   it("in a workdir without tests, a successful substantive command after the change clears the gate", async () => {

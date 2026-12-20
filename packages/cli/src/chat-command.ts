@@ -3199,6 +3199,13 @@ async function runChatCommand(
     if (verificationCaveat !== undefined) {
       writeOut(io, `${verificationCaveat}\n`);
     }
+    const headlessVerificationStatus = oneShot ? formatChatHeadlessVerifyGateStatus(run.verifyGate) : undefined;
+    if (headlessVerificationStatus !== undefined) {
+      if (!json) writeOut(io, `${headlessVerificationStatus}\n`);
+      // Core deliberately delivers the final answer after the bounded reminder budget. A headless
+      // caller must still be able to distinguish that answer from a verified completion.
+      oneShotFailed = true;
+    }
     if (!json && !oneShot && verifyTreeReceipt !== undefined && verifyTreeReceipt.verdict !== "skipped") {
       const verifyLine = verifyTreeReceiptLineForChat(verifyTreeReceipt, showDebugReceiptLines()); if (verifyLine !== undefined) writeOut(io, `  ${verifyLine}\n`);
     }
@@ -3463,7 +3470,7 @@ import { maskEchoedSpan, maskEchoedField } from "./environment-variable-name.js"
 // (S4): the project's memory blocks in each turn's prompt (fenced, capped; --no-memory-blocks turns it off). Appended so no line above moves.
 import { planChatMemoryBlockSend, renderChatMemoryBlockSection, withChatMemoryBlockSection } from "./chat/memory-block-send.js"; import { resolveChatMemoryBlockSend } from "./chat/memory-block-flag.js";
 import { chatScopeMemoryBlockReader } from "./chat/memory-transparency-surface.js";
-import { chatHeadlessVerifyGateOption, chatVerifyGateLaunchError, chatVerifyGateSetting } from "./chat/headless-verify-gate.js"; // appended so no line above moves
+import { chatHeadlessVerifyGateOption, chatVerifyGateLaunchError, chatVerifyGateSetting, formatChatHeadlessVerifyGateStatus } from "./chat/headless-verify-gate.js"; // appended so no line above moves
 
 // Appended so no line above moves.
 import { EpistemicLedger, PidBudgetController, WorkspaceTransactionManager, createWorkspaceSnapshotTool, deriveStickyPromptCacheKey, resolvePidBudgetControllerOptionsFromEnv, type ClthFusionTelemetry, type ToolDefinition } from "@omega/core";
