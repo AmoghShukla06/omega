@@ -37,6 +37,7 @@ import {
 import { createSocietyLaneTree, createSocietyLaneTreeHooks } from "./society-lane-tree.js";
 import { DELEGATE_SOCIETY_TOOL_PROVENANCE_SOURCE, isTaskTreeOrchestrationRequest } from "./approval-orchestration.js";
 
+import { runAsBackgroundLane } from "./reduced-run-stop.js";
 import { createTurnToolCallBudget } from "./turn-tool-call-budget.js";
 
 const CTX = {} as unknown as ToolExecutionContext;
@@ -192,6 +193,25 @@ describe("cooperative delegate_to_society wiring", () => {
     expect(String(result["mergedArtifact"])).toContain("MEMBER-RAN");
     // Mesh is enabled for the direct tool — the result carries the bus stats.
     expect(result["mesh"]).toBeDefined();
+  });
+
+  it("allows a background lane to delegate one bounded society while keeping members read-only", async () => {
+    const wiring = createDelegateSocietyWiring();
+    const runs: RecordedMemberRun[] = [];
+    wiring.attachMemberBinding({
+      runtime: makeFakeMemberRuntime(runs),
+      baseAgent: BASE_AGENT,
+      tools: [READ_ONLY_TOOL, WRITE_TOOL],
+      sessionId: "sess-nested",
+      workspaceId: "ws-nested",
+    });
+
+    const result = asRecord(await runAsBackgroundLane(() => makeTool(wiring).execute({ task: COMPOSITE_TASK }, CTX)));
+    expect(result["ok"]).toBe(true);
+    expect(runs.length).toBeGreaterThanOrEqual(2);
+    for (const run of runs) {
+      expect(run.agentTools).toEqual([READ_ONLY_TOOL.name]);
+    }
   });
 
   it("streams live SocietyTree snapshots (agents, member tool calls, final) to the attached sink", async () => {
