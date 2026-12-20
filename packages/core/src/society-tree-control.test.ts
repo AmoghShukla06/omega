@@ -53,14 +53,33 @@ const parallelPlan = createMockDecompositionProvider([
   },
 ]);
 
+/** Two tasks of one member: both subtasks take the researcher role. */
+const sameMemberPlan = createMockDecompositionProvider([
+  {
+    id: "first",
+    objective: "Inspect the first part",
+    role: "researcher",
+    dependsOn: [],
+    successCriterion: "First part is inspected",
+  },
+  {
+    id: "second",
+    objective: "Inspect the second part",
+    role: "researcher",
+    dependsOn: ["first"],
+    successCriterion: "Second part is inspected",
+  },
+]);
+
 const taskId = (index: number): string => `control-run:member-task:${index}`;
 
 afterEach(() => vi.useRealTimers());
 
 describe("society tree member control", () => {
-  it("pauses the next member task until it is resumed", async () => {
+  it("pauses a running member by its task id: its next task waits until it is resumed", async () => {
     const control = createSocietyTreeControl();
     const calls: string[] = [];
+    const paused: boolean[] = [];
     let firstStarted!: () => void;
     const started = new Promise<void>((resolve) => {
       firstStarted = resolve;
@@ -75,12 +94,12 @@ describe("society tree member control", () => {
         control,
         maxWallClockMs: 30_000,
         beforeMemberTask: (input) => {
-          if (input.subtaskId === "first")
-            control.pause(taskId(2), "inspect before implementation");
+          // The board knows only the running task's id: pausing by it parks the member's next task.
+          if (input.subtaskId === "first") paused.push(control.pause(taskId(1), "inspect before the next part"));
         },
         runtimeOptions: {
           roleSource: "fixed",
-          decompositionProvider: sequentialPlan,
+          decompositionProvider: sameMemberPlan,
           workerExecutor: async (input) => {
             calls.push(input.subtaskId);
             firstStarted();
@@ -91,11 +110,90 @@ describe("society tree member control", () => {
     );
 
     await started;
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await new Promise<void>((resolve) => setTimeout(resolve, 20));
+    expect(paused).toEqual([true]);
     expect(calls).toEqual(["first"]);
-    control.resume(taskId(2));
+    expect(control.resume(taskId(1))).toBe(true);
     await pending;
     expect(calls).toEqual(["first", "second"]);
+  });
+
+  it("refuses member verbs for an id that is not a task of this live tree", async () => {
+    const control = createSocietyTreeControl();
+    const answers: unknown[] = [];
+    const calls: string[] = [];
+    let firstDone!: () => void;
+    const done = new Promise<void>((resolve) => {
+      firstDone = resolve;
+    });
+
+    const pending = runSocietyTree(
+      charter,
+      candidates,
+      { societyId: "control-run" },
+      {
+        runId: "control-run",
+        control,
+        maxWallClockMs: 30_000,
+        beforeMemberTask: (input) => {
+          if (input.subtaskId !== "first") return;
+          // A task that has not started, another run's task and the swarm's own waiter key name no member here.
+          for (const id of [taskId(2), "another-run:member-task:1", "\u0000swarm"]) {
+            answers.push(control.pause(id), control.resume(id), control.stop(id));
+          }
+          control.hold("review the first result");
+        },
+        runtimeOptions: {
+          roleSource: "fixed",
+          decompositionProvider: sequentialPlan,
+          workerExecutor: async (input) => {
+            calls.push(input.subtaskId);
+            if (input.subtaskId === "first") setTimeout(firstDone, 0);
+            return `${input.subtaskId} complete`;
+          },
+        },
+      },
+    );
+
+    await done;
+    // A stop of the swarm's waiter key must not let parked work past the hold.
+    expect(control.stop("\u0000swarm")).toBe(false);
+    await new Promise<void>((resolve) => setTimeout(resolve, 20));
+    expect(calls).toEqual(["first"]);
+    control.release();
+    const result = await pending;
+    expect(answers).toEqual(Array.from({ length: 9 }, () => false));
+    expect(calls).toEqual(["first", "second"]);
+    const controls = result.events.filter((event) => event.kind === "agent.control").map((event) => event.metadata?.["action"]);
+    expect(controls).toEqual(["held", "released"]);
+    // A finished tree takes no member verb either.
+    expect(control.stop(taskId(1))).toBe(false);
+  });
+
+  it("settles a held swarm at its deadline when nobody releases it", async () => {
+    const control = createSocietyTreeControl();
+    const calls: string[] = [];
+    const result = await runSocietyTree(
+      charter,
+      candidates,
+      { societyId: "control-run" },
+      {
+        runId: "control-run",
+        control,
+        maxWallClockMs: 300,
+        runtimeOptions: {
+          roleSource: "fixed",
+          decompositionProvider: sequentialPlan,
+          workerExecutor: async (input) => {
+            calls.push(input.subtaskId);
+            if (input.subtaskId === "first") control.hold("never released");
+            return `${input.subtaskId} complete`;
+          },
+        },
+      },
+    );
+    expect(calls).toEqual(["first"]);
+    expect(result.rootResult.succeeded).toBe(false);
   });
 
   it("holds new admissions while an already-running member finishes", async () => {
@@ -247,12 +345,13 @@ describe("society tree member control", () => {
           maxWallClockMs: 30_000,
           beforeMemberTask: (input) => {
             if (input.subtaskId !== "first") return;
-            if (park === "pause") control.pause(taskId(2), "inspect before implementation");
+            if (park === "pause") control.pause(taskId(1), "inspect before the next part");
             else control.hold("review the first result");
           },
           runtimeOptions: {
             roleSource: "fixed",
-            decompositionProvider: sequentialPlan,
+            // Paused: the same member's next task waits. Held: the next member's task waits at its boundary.
+            decompositionProvider: park === "pause" ? sameMemberPlan : sequentialPlan,
             workerExecutor: async (input) => {
               calls.push(input.subtaskId);
               if (input.subtaskId === "first") setTimeout(firstDone, 0);
@@ -265,7 +364,9 @@ describe("society tree member control", () => {
       await done;
       await new Promise<void>((resolve) => setTimeout(resolve, 20));
       expect(calls).toEqual(["first"]);
-      control.stop(taskId(2), "not needed any more");
+      // A paused member is stopped by the task id the board knows (its last task); a held one by its parked task.
+      const target = park === "pause" ? taskId(1) : taskId(2);
+      expect(control.stop(target, "not needed any more")).toBe(true);
       const result = await pending;
       expect(calls).toEqual(["first"]);
       const stopped = result.events.find(

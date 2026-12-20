@@ -6,7 +6,7 @@ import {
   type SocietyTreeStreamEvent,
 } from "@omega/core";
 import { STUDIO_SOCIETY_PROTOCOL } from "@omega/studio-protocol";
-import { StudioSocietyWatch } from "./watch.js";
+import { controlStudioSociety, StudioSocietyWatch } from "./watch.js";
 
 vi.mock("@omega/core", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@omega/core")>()),
@@ -66,5 +66,22 @@ describe("Studio society control frames", () => {
         metadata: control.metadata,
       }),
     );
+  });
+
+  it("answers not_running for a member verb on an id that is not a task of the run's tree", async () => {
+    const answers: unknown[] = [];
+    mockedRunSocietyTree.mockImplementation(async () => {
+      // The run is registered, but no member task of its tree has the id: nothing may claim delivery.
+      for (const action of ["pause", "resume", "stop"] as const) {
+        answers.push((await controlStudioSociety({ runId: "studio-run", scope: "member", taskId: "other-run:member-task:1", action })).status);
+      }
+      return { rootResult: { succeeded: true, terminationReason: "succeeded" } } as unknown as SocietyTreeResult;
+    });
+    const watch = new StudioSocietyWatch({ prefix: "unit", runId: "studio-run", emit: () => undefined });
+    await watch.run(
+      { goal: "Control", successCriteria: ["done"], budget: { steps: 1, depthRemaining: 0 }, authorityScope: [] } satisfies Charter,
+      [],
+    );
+    expect(answers).toEqual(["not_running", "not_running", "not_running"]);
   });
 });

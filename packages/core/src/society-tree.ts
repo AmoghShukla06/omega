@@ -149,18 +149,22 @@ export type SocietyTreeEventKind =
 /** Actions the in-process control seam emits. */
 export type SocietyTreeControlAction = SocietyControlAction;
 
-/** Host-side controls for member boundaries and swarm admission. */
+/**
+ * Host-side controls for member boundaries and swarm admission. A member verb names one of the member's task ids (the
+ * id its task events carry) and acts on that member: the same assignee in the same node, for its current and later
+ * tasks. It returns false, and does nothing, for an id that is not a task of this live tree.
+ */
 export interface SocietyTreeControl {
   /** Pause one member at its next task boundary. */
-  readonly pause: (taskId: string, reason?: string) => void;
+  readonly pause: (taskId: string, reason?: string) => boolean;
   /** Resume a paused member. A held swarm still keeps it at the boundary. */
-  readonly resume: (taskId: string, reason?: string) => void;
+  readonly resume: (taskId: string, reason?: string) => boolean;
   /** Hold new member admissions while already-running members finish. */
   readonly hold: (reason?: string) => void;
   /** Release a held swarm so waiting member boundaries may proceed. */
   readonly release: (reason?: string) => void;
-  /** Abort one member execution without aborting its siblings. */
-  readonly stop: (taskId: string, reason?: string) => void;
+  /** Abort one member's running task and its later tasks without aborting its siblings. */
+  readonly stop: (taskId: string, reason?: string) => boolean;
   /** Abort the whole tree using the existing run-level signal. */
   readonly stopAll: (reason?: string) => void;
   /** Queue a note for one member's next provider input through its steer lane. */
@@ -173,7 +177,9 @@ type SocietyTreeControlWaiter = { readonly resolve: () => void; readonly reject:
 
 interface SocietyTreeControlState {
   readonly actor: string;
+  /** Paused member lanes (`laneOf`). */
   readonly paused: Set<string>;
+  /** Stopped member lanes (`laneOf`) and why. */
   readonly stopReasons: Map<string, string>;
   readonly aborters: Map<string, (reason?: unknown) => void>;
   readonly waiters: Map<string, Set<SocietyTreeControlWaiter>>;
@@ -214,27 +220,58 @@ function controlAbortError(reason: unknown = "Society member stopped."): Error {
   return error;
 }
 
-function resolveControlWaiters(state: SocietyTreeControlState, taskId: string): void {
+/** A member's lane: its assignee in its node. Task ids are per subtask, so a member verb acts on the lane. */
+function laneOf(task: SocietyMemberTaskLifecycleInput): string {
+  return `${task.nodeId}\u0000${task.assignee}`;
+}
+
+/** Whether work waiting under `key` (a task id, or the swarm key) must stay parked. */
+function parked(state: SocietyTreeControlState, key: string): boolean {
+  const task = state.tasks.get(key);
+  const lane = task === undefined ? undefined : laneOf(task);
   // A stopped member leaves its boundary even while held or paused, so its registration aborts it before the worker.
-  if (!state.stopReasons.has(taskId) && (state.held || state.paused.has(taskId))) return;
-  const waiters = state.waiters.get(taskId);
+  if (lane !== undefined && state.stopReasons.has(lane)) return false;
+  return state.held || (lane !== undefined && state.paused.has(lane));
+}
+
+function resolveControlWaiters(state: SocietyTreeControlState, key: string): void {
+  if (parked(state, key)) return;
+  const waiters = state.waiters.get(key);
   if (waiters === undefined) return;
-  state.waiters.delete(taskId);
+  state.waiters.delete(key);
   for (const waiter of waiters) waiter.resolve();
+}
+
+function resolveLaneWaiters(state: SocietyTreeControlState, lane: string): void {
+  for (const key of [...state.waiters.keys()]) {
+    const task = state.tasks.get(key);
+    if (task !== undefined && laneOf(task) === lane) resolveControlWaiters(state, key);
+  }
 }
 
 function createSocietyTreeControlState(state: SocietyTreeControlState): SocietyTreeControl {
   const emit = (action: SocietyTreeControlAction, scope: "member" | "swarm", taskId?: string, reason?: string): void => {
     state.emit?.(action, scope, taskId, reason);
   };
-  const pause = (taskId: string, reason?: string): void => {
-    state.paused.add(taskId);
-    emit("paused", "member", taskId, reason);
+  // Only a task of this live tree names a member: any other id (another run's, a finished tree's) is refused.
+  const laneFor = (taskId: string): string | undefined => {
+    const task = state.active ? state.tasks.get(taskId) : undefined;
+    return task === undefined ? undefined : laneOf(task);
   };
-  const resume = (taskId: string, reason?: string): void => {
-    state.paused.delete(taskId);
-    resolveControlWaiters(state, taskId);
+  const pause = (taskId: string, reason?: string): boolean => {
+    const lane = laneFor(taskId);
+    if (lane === undefined) return false;
+    state.paused.add(lane);
+    emit("paused", "member", taskId, reason);
+    return true;
+  };
+  const resume = (taskId: string, reason?: string): boolean => {
+    const lane = laneFor(taskId);
+    if (lane === undefined) return false;
+    state.paused.delete(lane);
+    resolveLaneWaiters(state, lane);
     emit("resumed", "member", taskId, reason);
+    return true;
   };
   const hold = (reason = "held by user"): void => {
     state.held = true;
@@ -247,12 +284,18 @@ function createSocietyTreeControlState(state: SocietyTreeControlState): SocietyT
     for (const taskId of state.waiters.keys()) resolveControlWaiters(state, taskId);
     emit("released", "swarm", undefined, reason);
   };
-  const stop = (taskId: string, reason = "stopped by user"): void => {
-    state.stopReasons.set(taskId, reason);
-    state.paused.delete(taskId);
+  const stop = (taskId: string, reason = "stopped by user"): boolean => {
+    const lane = laneFor(taskId);
+    if (lane === undefined) return false;
+    state.stopReasons.set(lane, reason);
+    state.paused.delete(lane);
     emit("stopping", "member", taskId, reason);
-    resolveControlWaiters(state, taskId);
-    state.aborters.get(taskId)?.(controlAbortError(reason));
+    resolveLaneWaiters(state, lane);
+    for (const [id, abort] of [...state.aborters]) {
+      const task = state.tasks.get(id);
+      if (task !== undefined && laneOf(task) === lane) abort(controlAbortError(reason));
+    }
+    return true;
   };
   const stopAll = (reason = "stopped by user"): void => {
     emit("stopping", "swarm", undefined, reason);
@@ -302,8 +345,10 @@ async function awaitSocietyTreeControlBoundary(
   signal: AbortSignal | undefined
 ): Promise<void> {
   state.tasks.set(input.taskId, input);
-  if (state.stopReasons.has(input.taskId) || (!state.held && !state.paused.has(input.taskId))) return;
-  await awaitControlRelease(state, input.taskId, signal);
+  if (!parked(state, input.taskId)) return;
+  // An abort or deadline while parked returns: the runtime then settles the task as canceled and the tree reports
+  // its deadline as it does for any member. Throwing here would turn a deadline into a member lifecycle failure.
+  await awaitControlRelease(state, input.taskId, signal).catch(() => undefined);
 }
 
 /**
@@ -1804,7 +1849,7 @@ async function executeNodeTree(
     register: (input: SocietyMemberTaskLifecycleInput, abort: (reason?: unknown) => void): void => {
       controlState.tasks.set(input.taskId, input);
       controlState.aborters.set(input.taskId, abort);
-      const reason = controlState.stopReasons.get(input.taskId);
+      const reason = controlState.stopReasons.get(laneOf(input));
       if (reason !== undefined) abort(controlAbortError(reason));
     },
     unregister: (input: SocietyMemberTaskLifecycleInput): void => {
@@ -1853,15 +1898,11 @@ async function executeNodeTree(
                   throw error;
                 } finally {
                   if (controlState !== undefined) {
-                    if (controlState.abandoned.delete(input.taskId)) {
-                      controlState.stopReasons.delete(input.taskId);
-                      // The runtime emitted `abandoned` when its bounded abort drain expired.
-                    } else {
-                      const reason = controlState.stopReasons.get(input.taskId);
-                      if (reason !== undefined) {
-                        controlState.stopReasons.delete(input.taskId);
-                        controlState.emit?.("stopped", "member", input.taskId, reason);
-                      }
+                    // The runtime emitted `abandoned` when its bounded abort drain expired; otherwise a task of a
+                    // stopped member settles as stopped. The member stays stopped, so its later tasks abort too.
+                    if (!controlState.abandoned.delete(input.taskId)) {
+                      const reason = controlState.stopReasons.get(laneOf(input));
+                      if (reason !== undefined) controlState.emit?.("stopped", "member", input.taskId, reason);
                     }
                   }
                 }

@@ -14420,11 +14420,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   };
 
   // Each verb says whether a live society run took it: only the fixed route binds a control, and only while it runs.
-  const withSocietyControl = (act: (control: SocietyTreeControl) => void): boolean => {
-    if (activeSocietyControl === undefined) return false;
-    act(activeSocietyControl);
-    return true;
-  };
+  const withSocietyControl = (act: (control: SocietyTreeControl) => boolean | void): boolean =>
+    activeSocietyControl !== undefined && act(activeSocietyControl) !== false;
   const societyControlSurface: TuiSocietyControl = {
     pause: (taskId) => withSocietyControl((control) => control.pause(taskId, "paused from Society Watch")),
     resume: (taskId) => withSocietyControl((control) => control.resume(taskId, "resumed from Society Watch")),
