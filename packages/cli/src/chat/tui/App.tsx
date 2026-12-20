@@ -972,8 +972,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [launchTrustGate] = useState(() => (launchTrustCeremony !== undefined ? launchTrustAnswerSignal() : undefined));
   const [trustCommand, setTrustCommand] = useState<(TrustCommandCard & { readonly ceremony: TrustCeremonyModel }) | undefined>(undefined);
   const trustCeremony = trustCommand?.ceremony ?? launchTrustCeremony; const trustInventory = useDirectoryTrustInventory(trustCeremonyOpen ? trustCeremony : undefined, env); useFirstRunLoginMenu(autoOpenLoginMenu && state.onboarding && !(trustCeremonyOpen && trustCeremony !== undefined) && controller.signInRefusal === undefined && state.modelOptions.length > 0 && !state.modelOptions.some((option) => option.configured && option.vendor !== "echo"), () => { dispatch({ type: "system", text: FIRST_RUN_LOGIN_MENU_LINE }); setAuthOverlayOpen(true); }); // what the open card's folder brings; first run with nothing to talk to: the login menu opens by itself, after trust
-  // Phase MCP 3b — when set, the masked MCP-secret overlay is open for this env var.
+  // Phase MCP 3b — when set, the masked secret overlay is open for this env var.
   const [mcpSecretEnvVar, setMcpSecretEnvVar] = useState<string | undefined>(undefined);
+  const [chatSecretOverlay, setChatSecretOverlay] = useState(false);
   // W4-02 — the open live-preview configurator (`/theme`, `/skin`, or the busy-spinner picker), or
   // undefined when none is open. Set by `openConfigurator` (snapshots the current appearance for the
   // Esc-restore), cleared on commit/cancel.
@@ -4320,6 +4321,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           dispatch({ type: "system", text: "storing MCP secrets isn't available yet (still starting up)." });
           return;
         }
+        setChatSecretOverlay(false);
+        setMcpSecretEnvVar(envVar);
+      },
+      secret: (envVar) => {
+        if (controller.storeMcpSecret === undefined) {
+          dispatch({ type: "system", text: "storing chat secrets isn't available yet (still starting up)." });
+          return;
+        }
+        setChatSecretOverlay(true);
         setMcpSecretEnvVar(envVar);
       },
       schedule: (argv) => {
@@ -5596,19 +5606,25 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           theme={theme}
           columns={cols}
           envVarName={mcpSecretEnvVar}
-          onCancel={() => setMcpSecretEnvVar(undefined)}
+          purpose={chatSecretOverlay ? "chat" : "mcp"}
+          onCancel={() => { setMcpSecretEnvVar(undefined); setChatSecretOverlay(false); }}
           onSubmit={(value) => {
             const name = mcpSecretEnvVar;
+            const forChatShell = chatSecretOverlay;
             setMcpSecretEnvVar(undefined);
+            setChatSecretOverlay(false);
             // The write is synchronous file IO (mkdir + 0600 write): a read-only ~/.omega throws here,
             // inside the key handler. The receipt claims only what landed; the value is never echoed.
             try {
               controller.storeMcpSecret?.(name, value);
+              if (forChatShell) controller.addChatSecret?.(name, value);
             } catch (error) {
               dispatch({ type: "system", text: safeTuiError("TUI-MCP-SECRET-001", `Storing the secret for ${name}`, error) });
               return;
             }
-            dispatch({ type: "system", text: `✓ stored a secret for ${name}. It loads into the MCP server on the next start.` });
+            dispatch({ type: "system", text: forChatShell
+              ? `✓ stored ${name} for this chat's shell. Only this named secret is passed; the rest of your environment stays scrubbed.`
+              : `✓ stored a secret for ${name}. It loads into the MCP server on the next start.` });
           }}
         />
       ) : elicitation !== undefined ? (

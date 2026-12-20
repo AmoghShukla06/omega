@@ -14439,6 +14439,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     storeMcpSecret(envVarName: string, value: string) {
       setMcpSecret(envVarName, value, options.io.env ?? process.env);
     },
+    addChatSecret(envVarName: string, value: string) {
+      const setter = (mentionSandbox as (LocalSandbox & { setChatSecret?: (name: string, value: string) => void }) | undefined)?.setChatSecret;
+      if (setter === undefined) throw new Error("chat secret injection is unavailable while the shell is starting");
+      setter.call(mentionSandbox, envVarName, value);
+    },
     onScheduledFire(cb: (prompt: string, origin: "scheduled") => void) {
       scheduledFireHandler = cb;
     }
