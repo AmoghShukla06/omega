@@ -154,11 +154,14 @@ The SQLite stores load `node:sqlite` and refuse to open without it, as the core 
 | `~/.omega/store.key` | the first save of a run, session or approval file store when `OMEGA_STORE_KEY` is unset | A secret: the key that encrypts those stores, mode `0600`. Back it up with the stores; hosts or containers that share a store set the same `OMEGA_STORE_KEY` instead. It does not separate processes of one user ([Encryption at rest](../orchestration/durable-runs.md#encryption-at-rest)) |
 | `~/.omega/config.json`, `~/.omega/providers.json` | `omega mcp`, you | Configuration; custom providers can hold keys |
 | `~/.omega/update-check.json`, `~/.omega/models-dev.json` | the update check, full-screen `omega chat` | Caches |
+| `$OMEGA_CONFIG_DIR` (or Linux `$XDG_CONFIG_HOME/omega`) | credentials and user configuration | Configuration; default remains `~/.omega` unless a split root is selected |
+| `$OMEGA_STATE_DIR` (or Linux `$XDG_STATE_HOME/omega`) | live chat sessions and runtime state | State; default remains `~/.omega` unless a split root is selected |
+| `$OMEGA_CACHE_DIR` (or Linux `$XDG_CACHE_HOME/omega`) | update and model-list caches | Safe-to-delete cache; it never contains credentials |
 | `~/.omega/gateway.json`, `gateway-pairing.json`, `gateway-identity.json`, `gateway-salt` | `omega gateway connect \| approve`, the pairing gate | Secrets for the gateway server: bot tokens, webhook secrets, pairing records. Each is mode `0600`. The local Telegram bot does not read them |
 
 See [Encrypted stores](encrypted-stores.md).
 
-The command runs in `<workspace>`. Set `OMEGA_HOME` to move `~/.omega`; `OMEGA_PROFILE` puts named profiles in subdirectories. [Installation](../get-started/installation.md#what-gets-written-where) lists each command's writes.
+The command runs in `<workspace>`. Set `OMEGA_HOME` to keep all user data under one compatibility root, or set `OMEGA_CONFIG_DIR`, `OMEGA_STATE_DIR` and `OMEGA_CACHE_DIR` to split it. On Linux, the corresponding `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` roots are honored when the Omega-specific variables are unset. `OMEGA_PROFILE` puts named profiles in subdirectories. `omega doctor` prints the resolved folders. [Installation](../get-started/installation.md#what-gets-written-where) lists each command's writes.
 
 On servers, log in with an API key or its environment variable. Without a terminal, ChatGPT subscription login (`omega login openai --oauth` or `--reuse`) prints `Refusing without acknowledgment.`, points to `--api-key`, stores nothing and exits 1.
 

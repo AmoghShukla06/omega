@@ -505,7 +505,19 @@
     },
     "OMEGA_HOME": {
       "group": "Stores and paths",
-      "description": "Omega home directory, `~/.omega` by default. It holds stored credentials (`connect.json`), profiles, custom providers and the gateway files."
+      "description": "Legacy Omega home directory override. It keeps configuration, state and cache together for compatibility; the default is `~/.omega`. Use the split directory variables when you want separate roots."
+    },
+    "OMEGA_CONFIG_DIR": {
+      "group": "Stores and paths",
+      "description": "Configuration root for credentials, user config and provider settings. It overrides `XDG_CONFIG_HOME/omega`; when unset, Omega keeps using `~/.omega` unless `OMEGA_HOME` is set."
+    },
+    "OMEGA_STATE_DIR": {
+      "group": "Stores and paths",
+      "description": "State root for runtime state such as live chat sessions. On Linux, `XDG_STATE_HOME/omega` is used when this is unset; otherwise the legacy `~/.omega` root remains in use."
+    },
+    "OMEGA_CACHE_DIR": {
+      "group": "Stores and paths",
+      "description": "Cache root for update and model-list caches. On Linux, `XDG_CACHE_HOME/omega` is used when this is unset; deleting this directory is safe and never removes credentials."
     },
     "OMEGA_STORE_KEY": {
       "group": "Stores and paths",
