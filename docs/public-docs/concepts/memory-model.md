@@ -204,7 +204,7 @@ The record store's operation log: its kinds and fields (`packages/memory/src/sto
 
 <details><summary>Source</summary>
 
-The automatic writes set `scope: "session"` (`packages/core/src/runtime.ts:11708-11719`). `put` screens the record with the store's write gate, which is on by default, before storing it (`packages/memory/src/stores/memory-store-write-gate.ts:36-47`, `packages/memory/src/stores/memory.ts:11119-11128`), and `list` and `delete` check a tenant only with an `identity`, and a `"multi-tenant"` store refuses them without one (`packages/memory/src/stores/memory.ts:284-293`). The test beside the example checks that `seat` recalls a record that says `seats`. The CLI installs its default embedder at start-up, behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/cli-main.ts:844`, `packages/cli/src/model-resolver.ts:170-187`), and picks the provider in `packages/cli/src/memory-embedder-selection.ts:141-182`.
+The automatic writes set `scope: "session"` (`packages/core/src/runtime.ts:11708-11719`). `put` screens the record with the store's write gate, which is on by default, before storing it (`packages/memory/src/stores/memory-store-write-gate.ts:36-47`, `packages/memory/src/stores/memory.ts:11119-11128`), and `list` and `delete` check a tenant only with an `identity`, and a `"multi-tenant"` store refuses them without one (`packages/memory/src/stores/memory.ts:284-293`). The test beside the example checks that `seat` recalls a record that says `seats`. The CLI installs its default embedder at start-up, behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/cli-main.ts:845`, `packages/cli/src/model-resolver.ts:170-187`), and picks the provider in `packages/cli/src/memory-embedder-selection.ts:141-182`.
 
 </details>
 

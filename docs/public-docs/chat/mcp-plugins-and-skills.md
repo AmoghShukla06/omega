@@ -166,7 +166,7 @@ Deselected tools are not bridged: no model offer, agent call or schema context c
 
 <details><summary>Source</summary>
 
-The entry's fields are `ChatMcpServerConfig`, `packages/cli/src/chat/config.ts:15-58`. The selection rules and the checklist defaults are `packages/cli/src/chat/mcp-tool-selection.ts:1-30`, and the checklist builders are `packages/cli/src/chat/mcp-tool-selection.ts:114-160`.
+The entry's fields are `ChatMcpServerConfig`, `packages/cli/src/chat/config.ts:15-65`. The selection rules and the checklist defaults are `packages/cli/src/chat/mcp-tool-selection.ts:1-30`, and the checklist builders are `packages/cli/src/chat/mcp-tool-selection.ts:114-160`.
 
 </details>
 
@@ -297,7 +297,7 @@ Plugin code does not load into the chat process: the server runs as its own proc
 
 <details><summary>Source</summary>
 
-Installed plugins become MCP servers, untrusted and with the manifest's tools as the allowlist, at `packages/cli/src/chat/plugin-mcp-servers.ts:1-104`. The CLI's description of the out-of-process rule is `omega plugins --help`.
+Installed plugins become MCP servers, untrusted and with the manifest's tools as the allowlist, at `packages/cli/src/chat/plugin-mcp-servers.ts:1-144`. The CLI's description of the out-of-process rule is `omega plugins --help`.
 
 </details>
 
@@ -368,7 +368,7 @@ The `/skills` file inventory reads names and manifests, not a `SKILL.md` body, a
 
 <details><summary>Source</summary>
 
-The skill inventory, and the reason activation is not offered, are `packages/cli/src/chat/file-backed-inventory.ts:148-246` and `packages/cli/src/chat/file-backed-inventory.ts:394-445` and `packages/cli/src/chat/file-backed-inventory.ts:487-526`. The full-screen `/skills` is `packages/cli/src/chat/tui/slash.ts:141`. The skill folders, their order, the link and size checks and the skip reasons are `packages/cli/src/chat/skill-files.ts:1-310`; the withheld folder list is `packages/cli/src/chat/skill-files.ts:312-353`. What loads, and the admission and directory checks, are `packages/cli/src/chat/learned-skills-loader.ts:127-232`; the trust read at each use is `packages/cli/src/chat/learned-skills-loader.ts:347-410`; the index, the `/skills` rows and `load_skill` are `packages/cli/src/chat/learned-skills-loader.ts:412-644`. Line mode adds them at `packages/cli/src/chat-command.ts:1318` and lists them in `/skills` at `packages/cli/src/chat/capability-surface.ts:394`, the full-screen terminal adds them at `packages/cli/src/chat/tui/live-controller.ts:6019`, and `omega run` at `packages/cli/src/cli-main.ts:1473`.
+The skill inventory, and the reason activation is not offered, are `packages/cli/src/chat/file-backed-inventory.ts:148-246` and `packages/cli/src/chat/file-backed-inventory.ts:394-445` and `packages/cli/src/chat/file-backed-inventory.ts:487-526`. The full-screen `/skills` is `packages/cli/src/chat/tui/slash.ts:142`. The skill folders, their order, the link and size checks and the skip reasons are `packages/cli/src/chat/skill-files.ts:1-560`; the withheld folder list is `packages/cli/src/chat/skill-files.ts:562-603`. What loads, and the admission and directory checks, are `packages/cli/src/chat/learned-skills-loader.ts:129-234`; the trust read at each use is `packages/cli/src/chat/learned-skills-loader.ts:350-413`; the index, the `/skills` rows and `load_skill` are `packages/cli/src/chat/learned-skills-loader.ts:415-647`. Line mode adds them at `packages/cli/src/chat-command.ts:1327` and lists them in `/skills` at `packages/cli/src/chat/capability-surface.ts:395`, the full-screen terminal adds them at `packages/cli/src/chat/tui/live-controller.ts:6019`, and `omega run` at `packages/cli/src/cli-main.ts:1496`.
 
 </details>
 
@@ -420,7 +420,7 @@ Full-screen `/import agents` scans Claude Code, Codex, Gemini CLI and Cursor con
 
 <details><summary>Source</summary>
 
-The command's summary is `packages/cli/src/chat/tui/slash.ts:145`. The readers are `packages/cli/src/import/index.ts:1-12`. The login lines: `packages/cli/src/chat/auth-actions.ts:85-115`.
+The command's summary is `packages/cli/src/chat/tui/slash.ts:146`. The readers are `packages/cli/src/import/index.ts:1-12`. The login lines: `packages/cli/src/chat/auth-actions.ts:85-115`.
 
 </details>
 
@@ -461,7 +461,7 @@ In chat:
 
 <details><summary>Source</summary>
 
-The flags are `MCP_ADD_FLAGS`, `packages/cli/src/mcp-command.ts:691-695`, and the entry fields `packages/cli/src/chat/config.ts:15-58`. The server's minimal environment is `packages/core/src/mcp.ts:1029-1051`; empty values are filled by `resolvePlaceholderEnv`, `packages/cli/src/chat/mcp-bridge.ts:652-685`, from the shell and then the key store `/mcp key` writes (`packages/cli/src/chat/mcp-secrets.ts:1-14`, `packages/cli/src/chat/tui/slash.ts:919-925`). The forge flags are in `omega chat --help`. The `/mcp` arguments are parsed at `packages/cli/src/chat/capability-surface.ts:605-634`, and the `/resources` and `/prompts` arguments at `packages/cli/src/chat/capability-surface.ts:1394-1468`. The subcommands are in `omega mcp --help`.
+The flags are `MCP_ADD_FLAGS`, `packages/cli/src/mcp-command.ts:691-695`, and the entry fields `packages/cli/src/chat/config.ts:15-65`. The server's minimal environment is `packages/core/src/mcp.ts:1041-1063`; empty values are filled by `resolvePlaceholderEnv`, `packages/cli/src/chat/mcp-bridge.ts:652-685`, from the shell and then the key store `/mcp key` writes (`packages/cli/src/chat/mcp-secrets.ts:1-14`, `packages/cli/src/chat/tui/slash.ts:920-926`). The forge flags are in `omega chat --help`. The `/mcp` arguments are parsed at `packages/cli/src/chat/capability-surface.ts:622-651`, and the `/resources` and `/prompts` arguments at `packages/cli/src/chat/capability-surface.ts:1411-1485`. The subcommands are in `omega mcp --help`.
 
 </details>
 
@@ -477,7 +477,7 @@ The docs tests cover the line-mode cases above.
 
 <details><summary>Source</summary>
 
-The reconnect policy is `DEFAULT_MCP_SUPERVISOR_POLICY`, `packages/cli/src/chat/mcp-supervisor.ts:43-48`, used by the full-screen terminal at `packages/cli/src/chat/tui/live-controller.ts:6104-6110`. The plugin cases, including the name clash, are `packages/cli/src/chat/plugin-mcp-servers.ts:1-104`: your servers reserve their names first. The project-config rule is `packages/cli/src/chat/config.ts:674-730`. The line-mode `/mcp add` guidance is `packages/cli/src/chat/capability-surface.ts:337-344`. `/mcp enable` and `/mcp disable` write the config at `packages/cli/src/chat/capability-surface.ts:957-996`, and the full-screen terminal handles `add`, `key`, `reconnect`, `enable` and `disable` itself (`packages/cli/src/chat/tui/slash.ts:911-944`); its `/mcp add` probes the server, saves it and offers to load the tools at `packages/cli/src/chat/tui/App.tsx:3750-3784`.
+The reconnect policy is `DEFAULT_MCP_SUPERVISOR_POLICY`, `packages/cli/src/chat/mcp-supervisor.ts:43-48`, used by the full-screen terminal at `packages/cli/src/chat/tui/live-controller.ts:6104-6110`. The plugin cases, including the name clash, are `packages/cli/src/chat/plugin-mcp-servers.ts:1-144`: your servers reserve their names first. The project-config rule is `packages/cli/src/chat/config.ts:681-737`. The line-mode `/mcp add` guidance is `packages/cli/src/chat/capability-surface.ts:338-345`. `/mcp enable` and `/mcp disable` write the config at `packages/cli/src/chat/capability-surface.ts:974-1013`, and the full-screen terminal handles `add`, `key`, `reconnect`, `enable` and `disable` itself (`packages/cli/src/chat/tui/slash.ts:912-945`); its `/mcp add` probes the server, saves it and offers to load the tools at `packages/cli/src/chat/tui/App.tsx:3750-3784`.
 
 </details>
 

@@ -465,7 +465,7 @@ The other three changes are the contract's fingerprint, its id, and a warning th
 
 <details><summary>Source</summary>
 
-Skills declared in `omega.capabilities.json` are real skills, and declared tools are stubs (`packages/core/src/project-capabilities.ts:7-23`). `--version-out` writes the contract, `--diff-from` prints the diff, and the exit code follows whether the agent can run (`packages/cli/src/cli-main.ts:1941-1989`). The contract resolves the model, tools, skills and handoffs and hashes them without the instructions (`packages/core/src/agent-contract.ts:407-475`).
+Skills declared in `omega.capabilities.json` are real skills, and declared tools are stubs (`packages/core/src/project-capabilities.ts:7-23`). `--version-out` writes the contract, `--diff-from` prints the diff, and the exit code follows whether the agent can run (`packages/cli/src/cli-main.ts:1964-2012`). The contract resolves the model, tools, skills and handoffs and hashes them without the instructions (`packages/core/src/agent-contract.ts:407-475`).
 
 </details>
 
@@ -497,7 +497,7 @@ A downloader runs the same `plugins add` and `plugins inspect` commands on their
 
 <details><summary>Source</summary>
 
-The integrity walk includes `dist/` and `build/` and a server entry file named inside a dependency tree, and a second walk adds every installed package under `node_modules` by name, version and file content (`packages/cli/src/plugin-store.ts:179-293`). Each included file is hashed under its path relative to the plugin folder (`packages/cli/src/plugin-store.ts:38-43`, `packages/cli/src/plugin-store.ts:157-170`, `packages/cli/src/plugin-store.ts:326-353`), and the fingerprint hashes the manifest with those file hashes (`packages/core/src/plugin-manifest.ts:454-474`). `inspect` prints its first 16 hexadecimal digits (`packages/cli/src/plugin-command.ts:422`).
+The integrity walk includes `dist/` and `build/` and a server entry file named inside a dependency tree, and a second walk adds every installed package under `node_modules` by name, version and file content (`packages/cli/src/plugin-store.ts:181-295`). Each included file is hashed under its path relative to the plugin folder (`packages/cli/src/plugin-store.ts:40-45`, `packages/cli/src/plugin-store.ts:159-172`, `packages/cli/src/plugin-store.ts:328-355`), and the fingerprint hashes the manifest with those file hashes (`packages/core/src/plugin-manifest.ts:548-568`). `inspect` prints its first 16 hexadecimal digits (`packages/cli/src/plugin-command.ts:621`).
 
 </details>
 

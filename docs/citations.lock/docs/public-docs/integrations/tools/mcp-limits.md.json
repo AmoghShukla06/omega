@@ -3,18 +3,18 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/tools/mcp-limits.md": {
-      "packages/core/src/mcp.ts:1123-1132": [{ "text": "// only JSON's own enumerable data. Copy into null-prototype records before any semantic reads.", "sha": "8bdf0f814e1c" }],
-      "packages/core/src/mcp.ts:1131-1141": [{ "text": "const descriptor = Object.getOwnPropertyDescriptor(value, key);", "sha": "2e6581090b71" }],
-      "packages/core/src/mcp.ts:1149-1167": [{ "text": "", "sha": "2752b634775a" }],
-      "packages/core/src/mcp.ts:1186-1248": [{ "text": "const min = field[bounds[0] ?? \"\"], max = field[bounds[1] ?? \"\"];", "sha": "43ed512f31d9" }],
-      "packages/core/src/mcp.ts:1227-1236": [{ "text": "if (answer.action !== \"accept\") return { action: \"cancel\" };", "sha": "5ec24260b5f1" }],
-      "packages/core/src/mcp.ts:1250-1289": [{ "text": "", "sha": "9b878aab9447" }],
-      "packages/core/src/mcp.ts:2328-2332": [{ "text": "private readonly elicitation: McpElicitationOptions | undefined;", "sha": "ed74a5b9d3e5" }],
-      "packages/core/src/mcp.ts:2712-2721": [{ "text": "cancelMcpHttpBody(res.body);", "sha": "0d910de876af" }],
-      "packages/core/src/mcp.ts:3252-3263": [{ "text": "const next = await abortableMcpHttpOperation(reader.read(), signal);", "sha": "811f9a995ed7" }],
-      "packages/core/src/mcp.ts:3273-3280": [{ "text": "}", "sha": "53a8cfa604ee" }],
-      "packages/core/src/mcp.ts:3443-3472": [{ "text": "}", "sha": "1052a7f9ddfd" }],
-      "packages/core/src/mcp.ts:879-906": [{ "text": "}", "sha": "12c0ecf17e5a" }]
+      "packages/core/src/mcp.ts:1135-1144": [{ "text": "// only JSON's own enumerable data. Copy into null-prototype records before any semantic reads.", "sha": "8bdf0f814e1c" }],
+      "packages/core/src/mcp.ts:1143-1153": [{ "text": "const descriptor = Object.getOwnPropertyDescriptor(value, key);", "sha": "2e6581090b71" }],
+      "packages/core/src/mcp.ts:1161-1179": [{ "text": "", "sha": "2752b634775a" }],
+      "packages/core/src/mcp.ts:1198-1260": [{ "text": "const min = field[bounds[0] ?? \"\"], max = field[bounds[1] ?? \"\"];", "sha": "43ed512f31d9" }],
+      "packages/core/src/mcp.ts:1239-1248": [{ "text": "if (answer.action !== \"accept\") return { action: \"cancel\" };", "sha": "5ec24260b5f1" }],
+      "packages/core/src/mcp.ts:1262-1301": [{ "text": "", "sha": "9b878aab9447" }],
+      "packages/core/src/mcp.ts:2349-2353": [{ "text": "private readonly elicitation: McpElicitationOptions | undefined;", "sha": "ed74a5b9d3e5" }],
+      "packages/core/src/mcp.ts:2733-2742": [{ "text": "cancelMcpHttpBody(res.body);", "sha": "0d910de876af" }],
+      "packages/core/src/mcp.ts:3273-3284": [{ "text": "const next = await abortableMcpHttpOperation(reader.read(), signal);", "sha": "811f9a995ed7" }],
+      "packages/core/src/mcp.ts:3294-3301": [{ "text": "}", "sha": "53a8cfa604ee" }],
+      "packages/core/src/mcp.ts:3464-3493": [{ "text": "}", "sha": "1052a7f9ddfd" }],
+      "packages/core/src/mcp.ts:891-918": [{ "text": "}", "sha": "12c0ecf17e5a" }]
     }
   }
 }

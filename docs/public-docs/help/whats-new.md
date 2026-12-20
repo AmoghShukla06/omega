@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1330`
+- `packages/cli/src/cli-main.ts:1353`
 
 </details>
 
@@ -313,8 +313,8 @@ A local sandbox gives its commands a private temp directory by default and point
 
 Source:
 
-- `packages/core/src/sandbox.ts:466-483`
-- `packages/core/src/sandbox.ts:628-638`
+- `packages/core/src/sandbox.ts:469-486`
+- `packages/core/src/sandbox.ts:631-641`
 - `packages/core/src/sandbox-temp-directory.ts:20-29`
 
 </details>
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:6765-6836`
+- `packages/core/src/sandbox.ts:6815-6886`
 
 </details>
 
@@ -353,11 +353,11 @@ MCP stdio and HTTP clients accept `cacheToolsList: true`, so callers that share 
 
 Source:
 
-- `packages/core/src/mcp.ts:61-65`
-- `packages/core/src/mcp.ts:755-768`
-- `packages/core/src/mcp.ts:1380-1392`
-- `packages/core/src/mcp.ts:2371`
-- `packages/core/src/mcp.ts:2420-2426`
+- `packages/core/src/mcp.ts:73-77`
+- `packages/core/src/mcp.ts:767-780`
+- `packages/core/src/mcp.ts:1392-1404`
+- `packages/core/src/mcp.ts:2392`
+- `packages/core/src/mcp.ts:2441-2447`
 - `packages/core/src/mcp-registry.ts:299-305`
 
 </details>
@@ -370,8 +370,8 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3474-3478`
-- `packages/core/src/mcp.ts:4238-4254`
+- `packages/core/src/mcp.ts:3495-3499`
+- `packages/core/src/mcp.ts:4259-4275`
 - `packages/core/src/mcp-config.ts:135-139`
 - `packages/core/src/mcp-config.ts:184-193`
 - `packages/core/src/mcp-registry.ts:254-267`

@@ -133,7 +133,7 @@ A request with no answer fails after `requestTimeoutMs` (30 seconds by default),
 
 <details><summary>Source</summary>
 
-The client: `packages/core/src/mcp.ts:1354`, with its default timeout at `packages/core/src/mcp.ts:1386`. The environment keys: `packages/core/src/mcp.ts:1031`. A server exit rejects pending requests: `packages/core/src/mcp.ts:1693`.
+The client: `packages/core/src/mcp.ts:1366`, with its default timeout at `packages/core/src/mcp.ts:1398`. The environment keys: `packages/core/src/mcp.ts:1043`. A server exit rejects pending requests: `packages/core/src/mcp.ts:1714`.
 
 </details>
 
@@ -181,7 +181,7 @@ Trust never removes the gate from a tool that can write. It only lets you stop a
 
 <details><summary>Source</summary>
 
-The allowlist and catalog check: `packages/core/src/mcp-registry.ts:244`, `packages/core/src/mcp-registry.ts:250`. The import: `importMcpTools`, `packages/core/src/mcp.ts:3184`. The trust table: `mcpToolAnnotations`, `packages/core/src/mcp.ts:4087`. Chat's prefix: `packages/cli/src/chat/mcp-bridge.ts:419`.
+The allowlist and catalog check: `packages/core/src/mcp-registry.ts:244`, `packages/core/src/mcp-registry.ts:250`. The import: `importMcpTools`, `packages/core/src/mcp.ts:3205`. The trust table: `mcpToolAnnotations`, `packages/core/src/mcp.ts:4108`. Chat's prefix: `packages/cli/src/chat/mcp-bridge.ts:419`.
 
 </details>
 
@@ -240,7 +240,7 @@ When the server answers `isError: true`, the tool throws the server's text, so t
 
 <details><summary>Source</summary>
 
-The approval rule for annotated tools: `packages/core/src/runtime.ts:11226-11259`; the denial with no handler: `packages/core/src/runtime.ts:10461-10477`. An `isError` result throws: `packages/core/src/mcp.ts:4749-4787`.
+The approval rule for annotated tools: `packages/core/src/runtime.ts:11226-11259`; the denial with no handler: `packages/core/src/runtime.ts:10461-10477`. An `isError` result throws: `packages/core/src/mcp.ts:4770-4808`.
 
 </details>
 
@@ -307,7 +307,7 @@ The command family: `packages/cli/src/mcp-command.ts:23`. The config file: `scop
 
 <details><summary>Source</summary>
 
-Chat passes `--trusted` on as `trustedServer`: `packages/cli/src/chat/mcp-bridge.ts:421`. Chat fills an empty env value from the shell: `packages/cli/src/chat/mcp-bridge.ts:585`, `packages/cli/src/chat/mcp-bridge.ts:652-680`. Project-scope servers are dropped: `packages/cli/src/chat/config.ts:674-692`.
+Chat passes `--trusted` on as `trustedServer`: `packages/cli/src/chat/mcp-bridge.ts:421`. Chat fills an empty env value from the shell: `packages/cli/src/chat/mcp-bridge.ts:585`, `packages/cli/src/chat/mcp-bridge.ts:652-680`. Project-scope servers are dropped: `packages/cli/src/chat/config.ts:681-699`.
 
 </details>
 
