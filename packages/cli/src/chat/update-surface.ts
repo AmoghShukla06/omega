@@ -7,7 +7,11 @@ import { writeOut } from "./utils.js";
 export interface UpdateSlashCommandInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
-  readonly runUpdate?: (args: readonly string[], io: ChatCommandIo, method: InstallMethod) => Promise<number>;
+  readonly runUpdate?: (
+    args: readonly string[],
+    io: ChatCommandIo,
+    method: InstallMethod,
+  ) => Promise<number>;
   readonly detectMethod?: () => InstallMethod;
 }
 
@@ -26,7 +30,11 @@ function parseUpdateArgs(line: string): ParsedUpdateArgs {
     if (word === "--channel") {
       const value = words[++index];
       if (value === undefined || !isValidChannel(value)) {
-        return { commandArgs: [], error: "--channel must be a single release-channel name (for example, stable or nightly)." };
+        return {
+          commandArgs: [],
+          error:
+            "--channel must be a single release-channel name (for example, stable or nightly).",
+        };
       }
       channel = value;
       continue;
@@ -39,11 +47,14 @@ function parseUpdateArgs(line: string): ParsedUpdateArgs {
   return { commandArgs, ...(channel !== undefined ? { channel } : {}) };
 }
 
-export function createUpdateSlashCommand<Ctx>(input: UpdateSlashCommandInput): ChatSlashCommand<Ctx> {
+export function createUpdateSlashCommand<Ctx>(
+  input: UpdateSlashCommandInput,
+): ChatSlashCommand<Ctx> {
   return {
     name: "/update",
     aliases: ["/upgrade-cli"],
-    summary: "check for and install an Omega update — /update [--check|--yes|rollback] [--channel <name>]",
+    summary:
+      "check for and install an Omega update — /update [--check|--yes|rollback] [--channel <name>]",
     acceptsArgs: true,
     source: "builtin",
     run: async (line) => {
@@ -55,17 +66,26 @@ export function createUpdateSlashCommand<Ctx>(input: UpdateSlashCommandInput): C
       const env = input.io.env ?? process.env;
       const source = resolveReleaseSource(env);
       const commandArgs = parsed.commandArgs.length > 0 ? parsed.commandArgs : [];
-      const updateEnv = parsed.channel === undefined ? env : { ...env, OMEGA_RELEASE_CHANNEL: parsed.channel };
+      const updateEnv =
+        parsed.channel === undefined ? env : { ...env, OMEGA_RELEASE_CHANNEL: parsed.channel };
       const selectedChannel = parsed.channel ?? source.channel;
       if (!input.json) {
         writeOut(input.io, `omega update — channel ${selectedChannel}\n`);
       }
-      const updateCommand = input.runUpdate ?? (async (args: readonly string[], io: ChatCommandIo, method: InstallMethod): Promise<number> => {
-        const { runUpdateCommand } = await import("../update/update-command.js");
-        return runUpdateCommand(args, io, method);
-      });
-      const method = input.detectMethod?.() ?? (await import("../update/update-command.js")).detectInstallMethod();
+      const updateCommand =
+        input.runUpdate ??
+        (async (
+          args: readonly string[],
+          io: ChatCommandIo,
+          method: InstallMethod,
+        ): Promise<number> => {
+          const { runUpdateCommand } = await import("../update/update-command.js");
+          return runUpdateCommand(args, io, method);
+        });
+      const method =
+        input.detectMethod?.() ??
+        (await import("../update/update-command.js")).detectInstallMethod();
       await updateCommand(commandArgs, { ...input.io, env: updateEnv }, method);
-    }
+    },
   };
 }

@@ -6,7 +6,7 @@ import {
   canonicalJson,
   type RuntimeContext,
   type ToolApprovalDecision,
-  type ToolApprovalRequest
+  type ToolApprovalRequest,
 } from "@omega/core";
 
 /** The stable local ledger shared by `omega audit logs` and tool-approval decisions. */
@@ -15,7 +15,8 @@ export const TOOL_APPROVAL_AUDIT_STORE = ".omega/audit-log.json";
 export interface ToolApprovalAuditInput {
   readonly request: ToolApprovalRequest;
   readonly decision: ToolApprovalDecision;
-  readonly context?: Pick<RuntimeContext, "sessionId" | "userId"> & Partial<Pick<RuntimeContext, "runId" | "traceId">>;
+  readonly context?: Pick<RuntimeContext, "sessionId" | "userId"> &
+    Partial<Pick<RuntimeContext, "runId" | "traceId">>;
   readonly workspace?: string;
   readonly mode?: string;
   readonly asked: boolean;
@@ -45,14 +46,16 @@ export async function recordToolApprovalAudit(input: ToolApprovalAuditInput): Pr
     ...(context?.runId !== undefined ? { runId: context.runId } : {}),
     ...(context?.traceId !== undefined ? { traceId: context.traceId } : {}),
     ...(request.risk !== undefined ? { riskLevel: request.risk } : {}),
-    ...(decision.reviewerId !== undefined ? { reviewerId: decision.reviewerId } : {})
+    ...(decision.reviewerId !== undefined ? { reviewerId: decision.reviewerId } : {}),
   };
   const authorization = authorizeOmegaOperation(
     { id: localPrincipalId(context?.userId), roles: [] },
     { action: "tool_approval", resource: "tool", resourceId: request.toolName },
     { roles: [], defaultDecision: decision.approved ? "allow" : "deny" },
-    { metadata }
+    { metadata },
   );
   const root = path.resolve(input.workspace ?? process.cwd());
-  await new FileOmegaAuditLogStore(path.join(root, TOOL_APPROVAL_AUDIT_STORE)).record(authorization);
+  await new FileOmegaAuditLogStore(path.join(root, TOOL_APPROVAL_AUDIT_STORE)).record(
+    authorization,
+  );
 }

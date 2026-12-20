@@ -21,7 +21,11 @@ describe("per-program capability grants", () => {
     const server = createServer();
     await new Promise<void>((resolve) => server.listen(socketPath, resolve));
     try {
-      const plan = planLinuxMountConfinement({ root, hostSocketPaths: [socketPath], allowedSocketPaths: [socketPath] });
+      const plan = planLinuxMountConfinement({
+        root,
+        hostSocketPaths: [socketPath],
+        allowedSocketPaths: [socketPath],
+      });
       expect(plan.hidden).not.toContain(socketPath);
       expect(plan.sockets).not.toContain(socketPath);
     } finally {
@@ -35,20 +39,25 @@ describe("per-program capability grants", () => {
     const sandbox = new LocalSandbox({
       mode: "local",
       root,
-      programCapabilityGrants: [{
-        program: path.basename(process.execPath),
-        credentialPaths: [path.join(process.env.HOME ?? "/home/unknown", ".config", "gh")],
-        socketPaths: ["/var/run/docker.sock"],
-        envVars: ["OMEGA_TEST_PROGRAM_TOKEN"]
-      }]
+      programCapabilityGrants: [
+        {
+          program: path.basename(process.execPath),
+          credentialPaths: [path.join(process.env.HOME ?? "/home/unknown", ".config", "gh")],
+          socketPaths: ["/var/run/docker.sock"],
+          envVars: ["OMEGA_TEST_PROGRAM_TOKEN"],
+        },
+      ],
     });
     const direct = await sandbox.inspectCommand({ command: process.execPath, args: ["-e", ""] });
     expect(direct.capabilityGrant).toMatchObject({
       program: path.basename(process.execPath),
       credentialPaths: [path.join(process.env.HOME ?? "/home/unknown", ".config", "gh")],
-      socketPaths: ["/var/run/docker.sock"]
+      socketPaths: ["/var/run/docker.sock"],
     });
-    const wrapped = await sandbox.inspectCommand({ command: "sh", args: ["-c", `${process.execPath} -e ''`] });
+    const wrapped = await sandbox.inspectCommand({
+      command: "sh",
+      args: ["-c", `${process.execPath} -e ''`],
+    });
     expect(wrapped.capabilityGrant).toBeUndefined();
   });
 });

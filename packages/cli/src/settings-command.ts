@@ -1,13 +1,27 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, renameSync, writeFileSync, chmodSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  renameSync,
+  writeFileSync,
+  chmodSync,
+} from "node:fs";
 import path from "node:path";
-import { connectBaseHomeDir, OmegaConnectStore, profileHomeDir, profileSlug } from "./connect/store.js";
+import {
+  connectBaseHomeDir,
+  OmegaConnectStore,
+  profileHomeDir,
+  profileSlug,
+} from "./connect/store.js";
 import { profilesRegistryPath } from "./chat/profiles.js";
 
 export const SETTINGS_PROTOCOL = "omega-settings/v1" as const;
 const SETTINGS_VERSION = 1 as const;
 const DEFAULT_EXPORT_FILE = "omega-settings.json";
 const PROFILE_REGISTRY_PROTOCOL = "omega-profiles/v1";
-const SECRET_KEY = /(?:api[-_]?key|access[-_]?token|refresh[-_]?token|secret|password|credential|authorization|private[-_]?key|tokenfile)$/iu;
+const SECRET_KEY =
+  /(?:api[-_]?key|access[-_]?token|refresh[-_]?token|secret|password|credential|authorization|private[-_]?key|tokenfile)$/iu;
 const PROFILE_TOKEN_KEYS = new Set(["tokenFile", "controlPlaneTokenFile"]);
 const RESERVED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
@@ -58,7 +72,10 @@ export const SETTINGS_HELP = [
   "",
 ].join("\n");
 
-export async function settingsCommand(args: readonly string[], io: SettingsCommandIo = {}): Promise<number> {
+export async function settingsCommand(
+  args: readonly string[],
+  io: SettingsCommandIo = {},
+): Promise<number> {
   const out = io.stdout ?? process.stdout;
   const err = io.stderr ?? process.stderr;
   const env = io.env ?? process.env;
@@ -72,9 +89,13 @@ export async function settingsCommand(args: readonly string[], io: SettingsComma
       const parsed = parseExportArgs(args.slice(1));
       const file = await exportSettingsBundle(parsed.out, env, io.now);
       if (parsed.json) {
-        out.write(`${JSON.stringify({ settings: { protocol: SETTINGS_PROTOCOL, action: "export", out: file, secrets: "excluded" } })}\n`);
+        out.write(
+          `${JSON.stringify({ settings: { protocol: SETTINGS_PROTOCOL, action: "export", out: file, secrets: "excluded" } })}\n`,
+        );
       } else {
-        out.write(`Settings exported to ${file}.\n  Secrets were excluded; run omega login or omega setup on the new machine.\n`);
+        out.write(
+          `Settings exported to ${file}.\n  Secrets were excluded; run omega login or omega setup on the new machine.\n`,
+        );
       }
       return 0;
     }
@@ -82,7 +103,9 @@ export async function settingsCommand(args: readonly string[], io: SettingsComma
       const parsed = parseImportArgs(args.slice(1));
       const result = await importSettingsBundle(parsed.bundle, env, io.now, parsed.apply);
       if (parsed.json) {
-        out.write(`${JSON.stringify({ settings: { protocol: SETTINGS_PROTOCOL, action: "import", ...result } })}\n`);
+        out.write(
+          `${JSON.stringify({ settings: { protocol: SETTINGS_PROTOCOL, action: "import", ...result } })}\n`,
+        );
       } else {
         out.write(formatImportResult(result, parsed.apply));
       }
@@ -95,7 +118,10 @@ export async function settingsCommand(args: readonly string[], io: SettingsComma
   }
 }
 
-function parseExportArgs(args: readonly string[]): { readonly out: string; readonly json: boolean } {
+function parseExportArgs(args: readonly string[]): {
+  readonly out: string;
+  readonly json: boolean;
+} {
   let out = DEFAULT_EXPORT_FILE;
   let json = false;
   for (let i = 0; i < args.length; i += 1) {
@@ -106,7 +132,8 @@ function parseExportArgs(args: readonly string[]): { readonly out: string; reado
     }
     if (arg === "--out") {
       const value = args[++i];
-      if (value === undefined || value.startsWith("--")) throw new SettingsUsageError("--out needs a file path.");
+      if (value === undefined || value.startsWith("--"))
+        throw new SettingsUsageError("--out needs a file path.");
       out = value;
       continue;
     }
@@ -120,7 +147,11 @@ function parseExportArgs(args: readonly string[]): { readonly out: string; reado
   return { out, json };
 }
 
-function parseImportArgs(args: readonly string[]): { readonly bundle: string; readonly apply: boolean; readonly json: boolean } {
+function parseImportArgs(args: readonly string[]): {
+  readonly bundle: string;
+  readonly apply: boolean;
+  readonly json: boolean;
+} {
   let bundle: string | undefined;
   let apply = false;
   let json = false;
@@ -139,7 +170,10 @@ function parseImportArgs(args: readonly string[]): { readonly bundle: string; re
       throw new SettingsUsageError("Import accepts one bundle path.");
     }
   }
-  if (bundle === undefined) throw new SettingsUsageError("Usage: omega settings import <bundle.json> [--dry-run] [--yes] [--json]");
+  if (bundle === undefined)
+    throw new SettingsUsageError(
+      "Usage: omega settings import <bundle.json> [--dry-run] [--yes] [--json]",
+    );
   return { bundle, apply, json };
 }
 
@@ -199,14 +233,18 @@ function readJsonFile(file: string, label: string): JsonObject | undefined {
   } catch {
     throw new SettingsUsageError(`Cannot export ${label}: it is not valid JSON.`);
   }
-  if (!isJsonObject(parsed)) throw new SettingsUsageError(`Cannot export ${label}: it must be a JSON object.`);
+  if (!isJsonObject(parsed))
+    throw new SettingsUsageError(`Cannot export ${label}: it must be a JSON object.`);
   return parsed;
 }
 
 function sanitizeForExport(value: unknown, key?: string): unknown {
-  if (key !== undefined && (isSecretKey(key) || key === "env" || key === "headers")) return undefined;
+  if (key !== undefined && (isSecretKey(key) || key === "env" || key === "headers"))
+    return undefined;
   if (Array.isArray(value)) {
-    return value.map((entry) => sanitizeForExport(entry)).filter((entry): entry is Exclude<unknown, undefined> => entry !== undefined);
+    return value
+      .map((entry) => sanitizeForExport(entry))
+      .filter((entry): entry is Exclude<unknown, undefined> => entry !== undefined);
   }
   if (!isJsonObject(value)) return value;
   const out: Record<string, unknown> = {};
@@ -233,11 +271,15 @@ function readPluginInventory(file: string): readonly string[] {
     .sort();
 }
 
-async function readCredentialInventory(home: string): Promise<readonly { readonly vendor: string; readonly authMode: string }[]> {
+async function readCredentialInventory(
+  home: string,
+): Promise<readonly { readonly vendor: string; readonly authMode: string }[]> {
   try {
     const config = await new OmegaConnectStore({ dir: home }).load();
     return Object.values(config.credentials)
-      .filter((credential): credential is NonNullable<typeof credential> => credential !== undefined)
+      .filter(
+        (credential): credential is NonNullable<typeof credential> => credential !== undefined,
+      )
       .map((credential) => ({ vendor: credential.vendor, authMode: credential.authMode }))
       .sort((a, b) => a.vendor.localeCompare(b.vendor));
   } catch {
@@ -264,7 +306,9 @@ export async function importSettingsBundle(
   const currentRegistry = readJsonFile(registryFile, "profiles.json");
   const nextRegistry = preserveProfileTokenPaths(currentRegistry, bundle.profiles);
   const names = ["default", ...registryProfiles(nextRegistry)];
-  const plans: SettingsPlanEntry[] = [{ file: registryFile, content: `${JSON.stringify(nextRegistry, null, 2)}\n` }];
+  const plans: SettingsPlanEntry[] = [
+    { file: registryFile, content: `${JSON.stringify(nextRegistry, null, 2)}\n` },
+  ];
   for (const [name, scope] of Object.entries(bundle.scopes)) {
     validateScopeName(name, names);
     const home = profileHomeDir(base, name);
@@ -275,7 +319,10 @@ export async function importSettingsBundle(
       plans.push({ file: target, content: `${JSON.stringify(merged, null, 2)}\n` });
     }
     if (scope.models !== undefined) {
-      plans.push({ file: path.join(home, "models.json"), content: `${JSON.stringify(scope.models, null, 2)}\n` });
+      plans.push({
+        file: path.join(home, "models.json"),
+        content: `${JSON.stringify(scope.models, null, 2)}\n`,
+      });
     }
   }
   const changed = plans.filter((plan) => !sameFile(plan.file, plan.content));
@@ -296,8 +343,15 @@ function readBundle(file: string): SettingsBundle {
   } catch {
     throw new SettingsUsageError("Import bundle is not valid JSON.");
   }
-  if (!isJsonObject(parsed) || parsed.protocol !== SETTINGS_PROTOCOL || parsed.version !== SETTINGS_VERSION || parsed.secrets !== "excluded") {
-    throw new SettingsUsageError(`Unsupported settings bundle. Expected ${SETTINGS_PROTOCOL} version ${SETTINGS_VERSION}.`);
+  if (
+    !isJsonObject(parsed) ||
+    parsed.protocol !== SETTINGS_PROTOCOL ||
+    parsed.version !== SETTINGS_VERSION ||
+    parsed.secrets !== "excluded"
+  ) {
+    throw new SettingsUsageError(
+      `Unsupported settings bundle. Expected ${SETTINGS_PROTOCOL} version ${SETTINGS_VERSION}.`,
+    );
   }
   if (!isJsonObject(parsed.profiles) || !isJsonObject(parsed.scopes)) {
     throw new SettingsUsageError("Settings bundle must contain profiles and scopes objects.");
@@ -308,14 +362,24 @@ function readBundle(file: string): SettingsBundle {
   const scopes: Record<string, SettingsScope> = {};
   for (const [name, value] of Object.entries(parsed.scopes)) {
     validateScopeName(name, ["default", ...registryProfiles(profiles)]);
-    if (!isJsonObject(value)) throw new SettingsUsageError(`Settings scope "${name}" must be a JSON object.`);
+    if (!isJsonObject(value))
+      throw new SettingsUsageError(`Settings scope "${name}" must be a JSON object.`);
     const scope: { config?: JsonObject; models?: JsonObject } = {};
-    if (value.config !== undefined) scope.config = validatePayloadObject(value.config, `${name}.config`);
-    if (value.models !== undefined) scope.models = validatePayloadObject(value.models, `${name}.models`);
-    if (value.plugins !== undefined && (!Array.isArray(value.plugins) || value.plugins.some((plugin) => typeof plugin !== "string"))) {
+    if (value.config !== undefined)
+      scope.config = validatePayloadObject(value.config, `${name}.config`);
+    if (value.models !== undefined)
+      scope.models = validatePayloadObject(value.models, `${name}.models`);
+    if (
+      value.plugins !== undefined &&
+      (!Array.isArray(value.plugins) || value.plugins.some((plugin) => typeof plugin !== "string"))
+    ) {
       throw new SettingsUsageError(`Settings scope "${name}" has an invalid plugin inventory.`);
     }
-    if (value.credentials !== undefined && (!Array.isArray(value.credentials) || value.credentials.some((credential) => !isJsonObject(credential)))) {
+    if (
+      value.credentials !== undefined &&
+      (!Array.isArray(value.credentials) ||
+        value.credentials.some((credential) => !isJsonObject(credential)))
+    ) {
       throw new SettingsUsageError(`Settings scope "${name}" has an invalid credential inventory.`);
     }
     scopes[name] = scope;
@@ -331,7 +395,8 @@ function readBundle(file: string): SettingsBundle {
 }
 
 function validatePayloadObject(value: unknown, label: string): JsonObject {
-  if (!isJsonObject(value)) throw new SettingsUsageError(`Settings payload ${label} must be a JSON object.`);
+  if (!isJsonObject(value))
+    throw new SettingsUsageError(`Settings payload ${label} must be a JSON object.`);
   rejectUnsafeKeys(value);
   return value;
 }
@@ -343,20 +408,28 @@ function rejectUnsafeKeys(value: unknown): void {
   }
   if (!isJsonObject(value)) return;
   for (const [key, entry] of Object.entries(value)) {
-    if (RESERVED_KEYS.has(key)) throw new SettingsUsageError("Settings bundle contains an unsafe object key.");
+    if (RESERVED_KEYS.has(key))
+      throw new SettingsUsageError("Settings bundle contains an unsafe object key.");
     rejectUnsafeKeys(entry);
   }
 }
 
 function normalizeProfileRegistry(value: JsonObject): JsonObject {
   const active = value.activeName;
-  if (typeof active !== "string" || profileSlug(active) === undefined) throw new SettingsUsageError("Settings bundle has an invalid active profile.");
+  if (typeof active !== "string" || profileSlug(active) === undefined)
+    throw new SettingsUsageError("Settings bundle has an invalid active profile.");
   const rawProfiles = value.profiles;
-  if (!Array.isArray(rawProfiles)) throw new SettingsUsageError("Settings bundle has an invalid profile list.");
+  if (!Array.isArray(rawProfiles))
+    throw new SettingsUsageError("Settings bundle has an invalid profile list.");
   const profiles: Record<string, unknown>[] = [];
   const seen = new Set<string>();
   for (const raw of rawProfiles) {
-    if (!isJsonObject(raw) || typeof raw.name !== "string" || profileSlug(raw.name) === undefined || raw.name.toLowerCase() === "default") {
+    if (
+      !isJsonObject(raw) ||
+      typeof raw.name !== "string" ||
+      profileSlug(raw.name) === undefined ||
+      raw.name.toLowerCase() === "default"
+    ) {
       throw new SettingsUsageError("Settings bundle has an invalid named profile.");
     }
     const name = raw.name.toLowerCase();
@@ -379,7 +452,8 @@ function normalizeProfileRegistry(value: JsonObject): JsonObject {
     profiles.push(record);
   }
   const canonicalActive = active.toLowerCase();
-  if (canonicalActive !== "default" && !seen.has(canonicalActive)) throw new SettingsUsageError(`Active profile "${canonicalActive}" is not in the profile list.`);
+  if (canonicalActive !== "default" && !seen.has(canonicalActive))
+    throw new SettingsUsageError(`Active profile "${canonicalActive}" is not in the profile list.`);
   return { protocol: PROFILE_REGISTRY_PROTOCOL, activeName: canonicalActive, profiles };
 }
 
@@ -399,10 +473,17 @@ function validateScopeName(name: string, allowed: readonly string[]): void {
   }
 }
 
-function preserveProfileTokenPaths(current: JsonObject | undefined, incoming: JsonObject): JsonObject {
+function preserveProfileTokenPaths(
+  current: JsonObject | undefined,
+  incoming: JsonObject,
+): JsonObject {
   const next = normalizeProfileRegistry(incoming);
   if (!current || !Array.isArray(current.profiles) || !Array.isArray(next.profiles)) return next;
-  const oldByName = new Map(current.profiles.filter(isJsonObject).map((profile) => [String(profile.name).toLowerCase(), profile]));
+  const oldByName = new Map(
+    current.profiles
+      .filter(isJsonObject)
+      .map((profile) => [String(profile.name).toLowerCase(), profile]),
+  );
   const profiles = next.profiles.map((profile) => {
     const old = oldByName.get(String(profile.name).toLowerCase());
     if (!old || !isJsonObject(old.connection)) return profile;
@@ -415,14 +496,21 @@ function preserveProfileTokenPaths(current: JsonObject | undefined, incoming: Js
   return { ...next, profiles };
 }
 
-function preserveSensitiveConfigFields(current: JsonObject | undefined, incoming: JsonObject): JsonObject {
+function preserveSensitiveConfigFields(
+  current: JsonObject | undefined,
+  incoming: JsonObject,
+): JsonObject {
   if (current === undefined) return incoming;
   const next = cloneObject(incoming);
   mergeSensitiveFields(current, next);
   return next;
 }
 
-function mergeSensitiveFields(current: JsonObject, next: Record<string, unknown>, parentKey?: string): void {
+function mergeSensitiveFields(
+  current: JsonObject,
+  next: Record<string, unknown>,
+  parentKey?: string,
+): void {
   for (const [key, value] of Object.entries(current)) {
     if (RESERVED_KEYS.has(key)) continue;
     if ((key === "env" || key === "headers") && !Object.hasOwn(next, key)) {
@@ -437,7 +525,9 @@ function mergeSensitiveFields(current: JsonObject, next: Record<string, unknown>
     if (isJsonObject(value) && isJsonObject(nextValue)) {
       mergeSensitiveFields(value, nextValue, key);
     } else if (key === "mcpServers" && Array.isArray(value) && Array.isArray(nextValue)) {
-      const currentServers = new Map(value.filter(isJsonObject).map((server) => [server.name, server]));
+      const currentServers = new Map(
+        value.filter(isJsonObject).map((server) => [server.name, server]),
+      );
       for (const server of nextValue) {
         if (!isJsonObject(server) || typeof server.name !== "string") continue;
         const old = currentServers.get(server.name);
@@ -469,7 +559,8 @@ function applyPlans(plans: readonly SettingsPlanEntry[], base: string, now: () =
     originals.set(plan.file, existing);
     if (existing === undefined) continue;
     const relative = path.relative(base, plan.file);
-    if (relative.startsWith("..") || path.isAbsolute(relative)) throw new SettingsUsageError("Refusing to back up a path outside the Omega home.");
+    if (relative.startsWith("..") || path.isAbsolute(relative))
+      throw new SettingsUsageError("Refusing to back up a path outside the Omega home.");
     const backup = path.join(backupDir, relative);
     mkdirSync(path.dirname(backup), { recursive: true, mode: 0o700 });
     writeFileSync(backup, existing, { mode: 0o600 });
@@ -504,7 +595,11 @@ function writeAtomic(file: string, content: string | Buffer): void {
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const temporary = `${file}.tmp-${process.pid}-${writeSequence++}`;
   writeFileSync(temporary, content, { mode: 0o600 });
-  try { chmodSync(temporary, 0o600); } catch { /* best effort on Windows */ }
+  try {
+    chmodSync(temporary, 0o600);
+  } catch {
+    /* best effort on Windows */
+  }
   renameSync(temporary, file);
 }
 
@@ -515,9 +610,13 @@ function formatImportResult(result: SettingsImportResult, applied: boolean): str
   for (const file of result.files) lines.push(`  ${applied ? "updated" : "would update"} ${file}`);
   if (applied) {
     lines.push(`  Backup: ${result.backup ?? "none"}`);
-    lines.push("  Credential values were not imported; run omega login or omega setup for missing providers.");
+    lines.push(
+      "  Credential values were not imported; run omega login or omega setup for missing providers.",
+    );
   } else if (result.changed > 0) {
-    lines.push("Nothing changed. Re-run with --yes to apply this preview; existing files will be backed up.");
+    lines.push(
+      "Nothing changed. Re-run with --yes to apply this preview; existing files will be backed up.",
+    );
   }
   return `${lines.join("\n")}\n`;
 }

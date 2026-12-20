@@ -36,11 +36,15 @@ describe("tool argument validators", () => {
       },
     });
     expect(parsed.errors).toEqual([]);
-    const failure = validateToolArguments("transfer_funds", {
-      amount: 1,
-      currency: "GBP",
-      destination: "acct_ok",
-    }, parsed.validators);
+    const failure = validateToolArguments(
+      "transfer_funds",
+      {
+        amount: 1,
+        currency: "GBP",
+        destination: "acct_ok",
+      },
+      parsed.validators,
+    );
     expect(failure?.reason).toContain("arguments.currency must be one of");
   });
 
@@ -50,7 +54,10 @@ describe("tool argument validators", () => {
     });
     expect(managed.errors).toEqual([]);
     expect(managed.settings.toolValidators).toHaveLength(1);
-    expect(pickChatConfig({ toolValidators: { deploy: { properties: { replicas: { maximum: 10 } } } } }).toolValidators).toHaveLength(1);
+    expect(
+      pickChatConfig({ toolValidators: { deploy: { properties: { replicas: { maximum: 10 } } } } })
+        .toolValidators,
+    ).toHaveLength(1);
   });
 
   it("combines validators as fail-closed rules and rejects malformed schemas", () => {
@@ -60,6 +67,8 @@ describe("tool argument validators", () => {
       rule: "toolValidators.deploy",
     };
     expect(validateToolArguments("deploy", { replicas: 11 }, [first])).toBeDefined();
-    expect(parseToolArgumentValidators({ deploy: { properties: "not-an-object" } }).errors).toHaveLength(1);
+    expect(
+      parseToolArgumentValidators({ deploy: { properties: "not-an-object" } }).errors,
+    ).toHaveLength(1);
   });
 });

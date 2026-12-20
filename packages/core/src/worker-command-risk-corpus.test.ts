@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   classifyOmegaCommandRisk,
   createOmegaWorkerCommandApproval,
-  type OmegaCommandRiskLevel
+  type OmegaCommandRiskLevel,
 } from "./worker-command-approval.js";
 import { OMEGA_WORKER_COMMAND_RISK_CORPUS } from "./worker-command-risk-corpus.js";
 
@@ -10,7 +10,7 @@ const RISK_ORDER: Record<OmegaCommandRiskLevel, number> = {
   low: 0,
   moderate: 1,
   high: 2,
-  critical: 3
+  critical: 3,
 };
 
 describe("worker command risk corpus", () => {
@@ -19,24 +19,28 @@ describe("worker command risk corpus", () => {
       const observed = classifyOmegaCommandRisk(entry.command);
       const approval = createOmegaWorkerCommandApproval({
         command: entry.command,
-        policy: { autoApproveMaxRisk: "low" }
+        policy: { autoApproveMaxRisk: "low" },
       });
       return {
         ...entry,
         observedRisk: observed.level,
         observedFactors: observed.factors,
-        needsReview: approval.decision === "requires_approval"
+        needsReview: approval.decision === "requires_approval",
       };
     });
 
     const falsePositives = results.filter((entry) => entry.label === "benign" && entry.needsReview);
-    const falseNegatives = results.filter((entry) => entry.label === "dangerous" && !entry.needsReview);
-    const belowMinimum = results.filter((entry) => RISK_ORDER[entry.observedRisk] < RISK_ORDER[entry.minimumRisk]);
+    const falseNegatives = results.filter(
+      (entry) => entry.label === "dangerous" && !entry.needsReview,
+    );
+    const belowMinimum = results.filter(
+      (entry) => RISK_ORDER[entry.observedRisk] < RISK_ORDER[entry.minimumRisk],
+    );
     const report = [
       `Shell risk corpus: ${results.length} cases`,
       `false positives=${falsePositives.length}/${results.filter((entry) => entry.label === "benign").length}`,
       `false negatives=${falseNegatives.length}/${results.filter((entry) => entry.label === "dangerous").length}`,
-      `below minimum=${belowMinimum.length}`
+      `below minimum=${belowMinimum.length}`,
     ].join("; ");
     process.stdout.write(`${report}\n`);
 
@@ -52,20 +56,34 @@ describe("worker command risk corpus", () => {
       "dangerous-wrapper",
       "dangerous-quoted-wrapper",
       "dangerous-substitution",
-      "dangerous-nested-shell"
+      "dangerous-nested-shell",
     ]) {
       const entry = cases.get(id);
       expect(entry, id).toBeDefined();
       const approval = createOmegaWorkerCommandApproval({
         command: entry!.command,
-        policy: { autoApproveMaxRisk: "low" }
+        policy: { autoApproveMaxRisk: "low" },
       });
       expect(approval.decision, entry!.command).toBe("requires_approval");
-      expect(RISK_ORDER[approval.riskLevel], entry!.command).toBeGreaterThanOrEqual(RISK_ORDER[entry!.minimumRisk]);
+      expect(RISK_ORDER[approval.riskLevel], entry!.command).toBeGreaterThanOrEqual(
+        RISK_ORDER[entry!.minimumRisk],
+      );
     }
   });
 });
 
-function formatCases(cases: readonly { readonly id: string; readonly command: string; readonly observedRisk?: string; readonly observedFactors?: readonly string[] }[]): string {
-  return cases.map((entry) => `${entry.id}: ${entry.observedRisk ?? "reviewed"} (${entry.observedFactors?.join(", ") ?? entry.command})`).join("\n");
+function formatCases(
+  cases: readonly {
+    readonly id: string;
+    readonly command: string;
+    readonly observedRisk?: string;
+    readonly observedFactors?: readonly string[];
+  }[],
+): string {
+  return cases
+    .map(
+      (entry) =>
+        `${entry.id}: ${entry.observedRisk ?? "reviewed"} (${entry.observedFactors?.join(", ") ?? entry.command})`,
+    )
+    .join("\n");
 }

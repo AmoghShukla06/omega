@@ -9,7 +9,9 @@ export interface ComputerUseSlashCommandInput {
   readonly getRuntime: () => ChatComputerUseRuntime | undefined;
 }
 
-export function createComputerUseSlashCommand<Ctx>(input: ComputerUseSlashCommandInput): ChatSlashCommand<Ctx> {
+export function createComputerUseSlashCommand<Ctx>(
+  input: ComputerUseSlashCommandInput,
+): ChatSlashCommand<Ctx> {
   return {
     name: "/computer",
     summary: "inspect or take over the sandboxed computer-use desktop",
@@ -19,14 +21,22 @@ export function createComputerUseSlashCommand<Ctx>(input: ComputerUseSlashComman
       const runtime = input.getRuntime();
       const action = line.trim().split(/\s+/u)[1]?.toLowerCase() ?? "status";
       if (runtime === undefined) {
-        writeOut(input.io, input.json
-          ? `${JSON.stringify({ computerUse: { enabled: false, reason: "launch with --computer-use or OMEGA_COMPUTER_USE=1" }})}\n`
-          : "computer use is not configured; relaunch with `omega chat --computer-use` (or OMEGA_COMPUTER_USE=1)\n");
+        writeOut(
+          input.io,
+          input.json
+            ? `${JSON.stringify({ computerUse: { enabled: false, reason: "launch with --computer-use or OMEGA_COMPUTER_USE=1" } })}\n`
+            : "computer use is not configured; relaunch with `omega chat --computer-use` (or OMEGA_COMPUTER_USE=1)\n",
+        );
         return;
       }
       if (action === "status") {
         const status = runtime.status();
-        writeOut(input.io, input.json ? `${JSON.stringify({ computerUse: status })}\n` : formatComputerStatus(status));
+        writeOut(
+          input.io,
+          input.json
+            ? `${JSON.stringify({ computerUse: status })}\n`
+            : formatComputerStatus(status),
+        );
         return;
       }
       if (action === "take-over" || action === "takeover") {
@@ -36,9 +46,21 @@ export function createComputerUseSlashCommand<Ctx>(input: ComputerUseSlashComman
           const status = runtime.status();
           const result = {
             computerUse: status,
-            ...(viewer === undefined ? {} : { viewer: { ...(viewer.url !== undefined ? { url: viewer.url } : {}), host: viewer.host, port: viewer.port, password: viewer.password } })
+            ...(viewer === undefined
+              ? {}
+              : {
+                  viewer: {
+                    ...(viewer.url !== undefined ? { url: viewer.url } : {}),
+                    host: viewer.host,
+                    port: viewer.port,
+                    password: viewer.password,
+                  },
+                }),
           };
-          writeOut(input.io, input.json ? `${JSON.stringify(result)}\n` : formatTakeoverResult(result));
+          writeOut(
+            input.io,
+            input.json ? `${JSON.stringify(result)}\n` : formatTakeoverResult(result),
+          );
         } catch (error: unknown) {
           writeOut(input.io, formatComputerError(input.json, error));
         }
@@ -49,15 +71,23 @@ export function createComputerUseSlashCommand<Ctx>(input: ComputerUseSlashComman
         try {
           await runtime.handBack(note);
           const status = runtime.status();
-          writeOut(input.io, input.json ? `${JSON.stringify({ computerUse: status })}\n` : `computer use: control returned to agent · ${status.desktop} (${status.image})\n`);
+          writeOut(
+            input.io,
+            input.json
+              ? `${JSON.stringify({ computerUse: status })}\n`
+              : `computer use: control returned to agent · ${status.desktop} (${status.image})\n`,
+          );
         } catch (error: unknown) {
           writeOut(input.io, formatComputerError(input.json, error));
         }
         return;
       }
-      writeOut(input.io, input.json
-        ? `${JSON.stringify({ ok: false, error: "use /computer status, /computer take-over [reason], or /computer hand-back [note]" })}\n`
-        : "computer use: use `/computer status`, `/computer take-over [reason]`, or `/computer hand-back [note]`\n");
+      writeOut(
+        input.io,
+        input.json
+          ? `${JSON.stringify({ ok: false, error: "use /computer status, /computer take-over [reason], or /computer hand-back [note]" })}\n`
+          : "computer use: use `/computer status`, `/computer take-over [reason]`, or `/computer hand-back [note]`\n",
+      );
     },
   };
 }
@@ -66,9 +96,18 @@ function formatComputerStatus(status: ReturnType<ChatComputerUseRuntime["status"
   return `computer use: enabled · desktop=${status.desktop} · image=${status.image} · ${status.running ? "running" : "ready on first use"} · control=${status.takeover} · tools=${status.toolCount}\n`;
 }
 
-function formatTakeoverResult(result: { readonly computerUse: ReturnType<ChatComputerUseRuntime["status"]>; readonly viewer?: { readonly url?: string; readonly host: string; readonly port: number; readonly password: string } }): string {
+function formatTakeoverResult(result: {
+  readonly computerUse: ReturnType<ChatComputerUseRuntime["status"]>;
+  readonly viewer?: {
+    readonly url?: string;
+    readonly host: string;
+    readonly port: number;
+    readonly password: string;
+  };
+}): string {
   const viewer = result.viewer;
-  if (viewer === undefined) return `computer use: take-over active · ${result.computerUse.desktop} (${result.computerUse.image}) · no viewer endpoint\n`;
+  if (viewer === undefined)
+    return `computer use: take-over active · ${result.computerUse.desktop} (${result.computerUse.image}) · no viewer endpoint\n`;
   const address = viewer.url ?? `vnc://${viewer.host}:${viewer.port}`;
   return `computer use: take-over active · open ${address} · password=${viewer.password}\n`;
 }

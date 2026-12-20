@@ -22,17 +22,19 @@ export interface TuiSocietyTakeoverController {
 }
 
 /** Recover the optional takeover surface attached to a local TUI controller. */
-export function tuiSocietyTakeoverOf(controller: unknown): TuiSocietyTakeoverController | undefined {
+export function tuiSocietyTakeoverOf(
+  controller: unknown,
+): TuiSocietyTakeoverController | undefined {
   if (typeof controller !== "object" || controller === null) return undefined;
   const candidate = controller as Partial<TuiSocietyTakeoverController>;
-  return typeof candidate.takeSocietyRole === "function"
-    && typeof candidate.giveSocietyRole === "function"
-    && typeof candidate.submitSocietyRole === "function"
-    && typeof candidate.heldSocietyRole === "function"
-    && typeof candidate.waitForSocietyRole === "function"
-    && typeof candidate.consumeSocietyRoleOutput === "function"
-    && typeof candidate.lastSocietyRoleOutput === "function"
-    ? controller as TuiSocietyTakeoverController
+  return typeof candidate.takeSocietyRole === "function" &&
+    typeof candidate.giveSocietyRole === "function" &&
+    typeof candidate.submitSocietyRole === "function" &&
+    typeof candidate.heldSocietyRole === "function" &&
+    typeof candidate.waitForSocietyRole === "function" &&
+    typeof candidate.consumeSocietyRoleOutput === "function" &&
+    typeof candidate.lastSocietyRoleOutput === "function"
+    ? (controller as TuiSocietyTakeoverController)
     : undefined;
 }
 
@@ -67,11 +69,17 @@ export function createSocietyRoleTakeover(): TuiSocietyTakeoverController {
       return { ok: false, note: "usage: /take <role>" };
     }
     if (heldRole === normalized) {
-      return { ok: true, note: `you already hold ${normalized}; type the role's next output or /give ${normalized}.` };
+      return {
+        ok: true,
+        note: `you already hold ${normalized}; type the role's next output or /give ${normalized}.`,
+      };
     }
     releasePending(undefined);
     heldRole = normalized;
-    return { ok: true, note: `✓ you now hold ${normalized} — type its next output, or /give ${normalized} to hand it back.` };
+    return {
+      ok: true,
+      note: `✓ you now hold ${normalized} — type its next output, or /give ${normalized} to hand it back.`,
+    };
   };
 
   const giveSocietyRole = (role: string): SocietyTakeoverResult => {
@@ -90,9 +98,10 @@ export function createSocietyRoleTakeover(): TuiSocietyTakeoverController {
     const previous = lastOutput.get(normalized);
     return {
       ok: true,
-      note: previous === undefined
-        ? `✓ ${normalized} is back with the agent.`
-        : `✓ ${normalized} is back with the agent; it will continue from your last output.`,
+      note:
+        previous === undefined
+          ? `✓ ${normalized} is back with the agent.`
+          : `✓ ${normalized} is back with the agent; it will continue from your last output.`,
     };
   };
 
@@ -108,10 +117,16 @@ export function createSocietyRoleTakeover(): TuiSocietyTakeoverController {
     lastOutput.set(role, normalized);
     queuedOutput.set(role, normalized);
     releasePending(normalized);
-    return { ok: true, note: `✓ sent your output as ${role}; the other members will see it as ${role}'s work.` };
+    return {
+      ok: true,
+      note: `✓ sent your output as ${role}; the other members will see it as ${role}'s work.`,
+    };
   };
 
-  const waitForSocietyRole = async (role: string, signal?: AbortSignal): Promise<string | undefined> => {
+  const waitForSocietyRole = async (
+    role: string,
+    signal?: AbortSignal,
+  ): Promise<string | undefined> => {
     const normalized = normalizeRole(role);
     if (heldRole !== normalized) return undefined;
     const queued = queuedOutput.get(normalized);
@@ -127,10 +142,12 @@ export function createSocietyRoleTakeover(): TuiSocietyTakeoverController {
         if (pending === waiter) pending = undefined;
         resolve(undefined);
       };
-      waiter = { resolve: (answer) => {
-        signal?.removeEventListener("abort", abort);
-        resolve(answer);
-      } };
+      waiter = {
+        resolve: (answer) => {
+          signal?.removeEventListener("abort", abort);
+          resolve(answer);
+        },
+      };
       pending = waiter;
       signal?.addEventListener("abort", abort, { once: true });
       if (heldRole !== normalized) abort();

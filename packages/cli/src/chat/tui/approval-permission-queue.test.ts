@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildTuiApprovalPermissionRecord,
   createTuiApprovalPermissionQueue,
-  TUI_APPROVAL_PERMISSION_PROTOCOL
+  TUI_APPROVAL_PERMISSION_PROTOCOL,
 } from "./approval-permission-queue.js";
 
 const approval = {
@@ -14,7 +14,7 @@ const approval = {
   detail: "approval detail",
   kind: "command",
   origin: "foreground",
-  requestedAt: "2026-12-21T00:00:00.000Z"
+  requestedAt: "2026-12-21T00:00:00.000Z",
 } as const;
 
 const settleMicrotasks = async (): Promise<void> => {
@@ -36,8 +36,8 @@ describe("TUI approval permission queue", () => {
       metadata: expect.objectContaining({
         protocol: TUI_APPROVAL_PERMISSION_PROTOCOL,
         kind: "tui-approval",
-        command: "run --message with hidden control"
-      })
+        command: "run --message with hidden control",
+      }),
     });
     expect(record.arguments).toEqual({});
     expect(record.argumentKeys).toEqual([]);
@@ -45,7 +45,11 @@ describe("TUI approval permission queue", () => {
 
   it("removes a resolved card from the pending queue, including an immediate answer race", async () => {
     const store = new InMemoryPermissionStore();
-    const queue = createTuiApprovalPermissionQueue({ store, workspaceRoot: "/workspace", sessionId: () => "session-1" });
+    const queue = createTuiApprovalPermissionQueue({
+      store,
+      workspaceRoot: "/workspace",
+      sessionId: () => "session-1",
+    });
 
     queue.open(approval);
     queue.settle("appr-1", "deny", "timed_out");
@@ -57,14 +61,18 @@ describe("TUI approval permission queue", () => {
         callId: "appr-1",
         status: "rejected",
         reviewerId: "tui",
-        decisionReason: "TUI approval timed out without an answer."
-      })
+        decisionReason: "TUI approval timed out without an answer.",
+      }),
     ]);
   });
 
   it("records a grant decision as resolved without changing the approval id", async () => {
     const store = new InMemoryPermissionStore();
-    const queue = createTuiApprovalPermissionQueue({ store, workspaceRoot: "/workspace", sessionId: () => "session-2" });
+    const queue = createTuiApprovalPermissionQueue({
+      store,
+      workspaceRoot: "/workspace",
+      sessionId: () => "session-2",
+    });
 
     queue.open(approval);
     await settleMicrotasks();
@@ -72,6 +80,10 @@ describe("TUI approval permission queue", () => {
     await settleMicrotasks();
 
     const [record] = await store.listRequests({});
-    expect(record).toMatchObject({ callId: "appr-1", status: "approved", decisionReason: "TUI approval session." });
+    expect(record).toMatchObject({
+      callId: "appr-1",
+      status: "approved",
+      decisionReason: "TUI approval session.",
+    });
   });
 });

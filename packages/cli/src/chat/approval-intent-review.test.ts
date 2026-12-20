@@ -8,7 +8,7 @@ const approvalRequest = asBuiltInCall({
   toolName: "terminal_exec",
   callId: "call-1",
   arguments: { command: "cat", args: ["README.md"] },
-  reason: "test approval"
+  reason: "test approval",
 });
 
 describe("approval intent reviewer", () => {
@@ -19,20 +19,23 @@ describe("approval intent reviewer", () => {
       supports: ["text"],
       async generate(request: ModelRequest): Promise<ModelResponse> {
         seen = request;
-        return { content: "{\"decision\":\"approve\",\"reason\":\"It directly supports the request.\"}" };
-      }
+        return { content: '{"decision":"approve","reason":"It directly supports the request."}' };
+      },
     };
 
     const reviewer = createApprovalIntentReviewer(provider);
     const result = await reviewer({
       request: approvalRequest,
-      context: { userRequest: "Summarize the README", recentContext: ["The user asked for docs only."] }
+      context: {
+        userRequest: "Summarize the README",
+        recentContext: ["The user asked for docs only."],
+      },
     });
 
     expect(result).toEqual({
       decision: "approve",
       reason: "It directly supports the request.",
-      reviewerId: "approval-intent-reviewer"
+      reviewerId: "approval-intent-reviewer",
     });
     expect(seen?.maxOutputTokens).toBe(96);
     expect(seen?.temperature).toBe(0);
@@ -47,12 +50,12 @@ describe("approval intent reviewer", () => {
       supports: ["text"],
       async generate(): Promise<ModelResponse> {
         return { content: "not json" };
-      }
+      },
     };
 
     const result = await createApprovalIntentReviewer(provider)({
       request: approvalRequest,
-      context: { userRequest: "Run the tests" }
+      context: { userRequest: "Run the tests" },
     });
 
     expect(result.decision).toBe("ask");

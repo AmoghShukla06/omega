@@ -1,7 +1,12 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { FileOmegaAuditLogStore, type LocalSandbox, type RuntimeContext, type ToolApprovalRequest } from "@omega/core";
+import {
+  FileOmegaAuditLogStore,
+  type LocalSandbox,
+  type RuntimeContext,
+  type ToolApprovalRequest,
+} from "@omega/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRunMcpApprovalHandler } from "../run-mcp.js";
 import { makeChatApproveTool } from "./approval-gate.js";
@@ -15,13 +20,16 @@ afterEach(async () => {
   while (dirs.length > 0) await rm(dirs.pop()!, { recursive: true, force: true });
 });
 
-function request(toolName: string, arguments_: ToolApprovalRequest["arguments"]): ToolApprovalRequest {
+function request(
+  toolName: string,
+  arguments_: ToolApprovalRequest["arguments"],
+): ToolApprovalRequest {
   return asBuiltInCall({
     id: `approval-${toolName}`,
     toolName: toolName as ToolApprovalRequest["toolName"],
     callId: `call-${toolName}`,
     arguments: arguments_,
-    reason: "test approval"
+    reason: "test approval",
   });
 }
 
@@ -35,7 +43,13 @@ function context(): RuntimeContext {
     traceId: "trace-1",
     sessionId: "session-1",
     userId: "operator-1",
-    agent: { id: "agent-1", name: "test", description: "test" },
+    agent: {
+      id: "agent-1",
+      name: "test",
+      description: "test",
+      instructions: "test",
+      model: "test",
+    },
   };
 }
 
@@ -56,10 +70,15 @@ describe("tool approval governance", () => {
       () => true,
     );
 
-    const decision = await approve(request("terminal_exec", { command: "cat secret.txt" }), context());
+    const decision = await approve(
+      request("terminal_exec", { command: "cat secret.txt" }),
+      context(),
+    );
     expect(decision.approved).toBe(true);
 
-    const entries = await new FileOmegaAuditLogStore(path.join(dir, ".omega", "audit-log.json")).list();
+    const entries = await new FileOmegaAuditLogStore(
+      path.join(dir, ".omega", "audit-log.json"),
+    ).list();
     expect(entries).toHaveLength(1);
     expect(entries[0]?.authorization).toMatchObject({
       principalId: "user:operator-1",
@@ -86,10 +105,20 @@ describe("tool approval governance", () => {
     setManagedSettingsSystemPathForTests(policy);
 
     const chatDecision = await makeChatApproveTool(
-      {}, false, sandbox(), true, () => [], undefined, undefined, undefined, undefined, () => true
+      {},
+      false,
+      sandbox(),
+      true,
+      () => [],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => true,
     )(request("terminal_exec", { command: "cat" }));
     const runDecision = await createRunMcpApprovalHandler({
       storePath: path.join(dir, "permissions.json"),
+      trustAllowsAutoApprovals: () => true,
       env: { ...process.env, HOME: dir },
     })(request("terminal_exec", { command: "cat" }), context());
 

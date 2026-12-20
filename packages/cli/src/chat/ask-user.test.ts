@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { createAskUserController, askUserForm, createAskUserTool, type AskUserRequest } from "./ask-user.js";
+import {
+  createAskUserController,
+  askUserForm,
+  createAskUserTool,
+  type AskUserRequest,
+} from "./ask-user.js";
 
 const request: AskUserRequest = {
   id: "question-1",

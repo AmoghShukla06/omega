@@ -172,26 +172,30 @@ function resultFromForm(request: AskUserRequest, result: ElicitationResult): Ask
   if (result.action === "decline") return { ok: false, reason: "declined" };
   const content: ElicitationContent = result.content ?? {};
   if (request.multiSelect) {
-    const answers = request.options.filter((_, index) => content[`option_${index}`] === true).map(optionValue);
+    const answers = request.options
+      .filter((_, index) => content[`option_${index}`] === true)
+      .map(optionValue);
     const freeText = content.free_text;
     if (typeof freeText === "string" && freeText.trim().length > 0) answers.push(freeText.trim());
     return { ok: true, answers };
   }
   const freeText = content.free_text;
-  if (typeof freeText === "string" && freeText.trim().length > 0) return { ok: true, answer: freeText.trim() };
+  if (typeof freeText === "string" && freeText.trim().length > 0)
+    return { ok: true, answer: freeText.trim() };
   const answer = content.answer;
   return { ok: true, ...(typeof answer === "string" ? { answer } : {}) };
 }
 
 export function tuiAskUserOf(controller: unknown): AskUserController | undefined {
-  const candidate = typeof controller === "object" && controller !== null
-    ? (controller as { askUser?: unknown }).askUser
-    : undefined;
+  const candidate =
+    typeof controller === "object" && controller !== null
+      ? (controller as { askUser?: unknown }).askUser
+      : undefined;
   const shape = candidate as Partial<AskUserController> | undefined;
-  return shape !== undefined
-    && typeof shape.onAskUser === "function"
-    && typeof shape.resolveAskUser === "function"
-    ? candidate as AskUserController
+  return shape !== undefined &&
+    typeof shape.onAskUser === "function" &&
+    typeof shape.resolveAskUser === "function"
+    ? (candidate as AskUserController)
     : undefined;
 }
 
@@ -214,7 +218,9 @@ export function createAskUserController(): AskUserController {
         pending.set(request.id, entry);
         surface?.(form);
         if (signal !== undefined) {
-          signal.addEventListener("abort", () => settle(entry, { ok: false, reason: "canceled" }), { once: true });
+          signal.addEventListener("abort", () => settle(entry, { ok: false, reason: "canceled" }), {
+            once: true,
+          });
         }
       });
       return answered;
@@ -234,13 +240,17 @@ export function createAskUserController(): AskUserController {
 }
 
 export interface AskUserToolOptions {
-  readonly requestAskUser?: (request: AskUserRequest, signal?: AbortSignal) => Promise<AskUserResult>;
+  readonly requestAskUser?: (
+    request: AskUserRequest,
+    signal?: AbortSignal,
+  ) => Promise<AskUserResult>;
 }
 
 export function createAskUserTool(options: AskUserToolOptions = {}): ToolDefinition {
   return defineTool({
     name: "ask_user",
-    description: "Ask the user a focused question and wait for an answer. Use options for a single-choice question, multiSelect for checkboxes, and allowFreeText when a typed answer is useful. In headless runs this returns no_user_present instead of waiting.",
+    description:
+      "Ask the user a focused question and wait for an answer. Use options for a single-choice question, multiSelect for checkboxes, and allowFreeText when a typed answer is useful. In headless runs this returns no_user_present instead of waiting.",
     inputSchema: {
       type: "object",
       properties: {
@@ -283,9 +293,10 @@ export function createAskUserTool(options: AskUserToolOptions = {}): ToolDefinit
     }),
     async execute(input, context) {
       const request = parseAskUserRequest(input);
-      const result = options.requestAskUser === undefined
-        ? { ok: false as const, reason: "no_user_present" as const }
-        : await options.requestAskUser(request, context.signal);
+      const result =
+        options.requestAskUser === undefined
+          ? { ok: false as const, reason: "no_user_present" as const }
+          : await options.requestAskUser(request, context.signal);
       return {
         protocol: ASK_USER_PROTOCOL,
         question: request.question,

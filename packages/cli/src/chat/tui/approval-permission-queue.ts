@@ -6,7 +6,7 @@ import {
   type JsonObject,
   type PermissionRequestRecord,
   type PermissionStore,
-  type ToolName
+  type ToolName,
 } from "@omega/core";
 import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
 import type { TuiApprovalDecision, TuiApprovalDenyCause } from "./types.js";
@@ -31,12 +31,13 @@ export interface TuiApprovalPermissionInput {
 export function buildTuiApprovalPermissionRecord(
   input: TuiApprovalPermissionInput,
   sessionId: string,
-  timestamp = input.requestedAt ?? nowIso()
+  timestamp = input.requestedAt ?? nowIso(),
 ): PermissionRequestRecord {
   const command = compactApprovalText(input.command);
-  const reason = command.length > 0
-    ? `TUI approval waiting: ${command}`
-    : "TUI approval waiting for operator decision.";
+  const reason =
+    command.length > 0
+      ? `TUI approval waiting: ${command}`
+      : "TUI approval waiting for operator decision.";
   const metadata: JsonObject = {
     protocol: TUI_APPROVAL_PERMISSION_PROTOCOL,
     kind: "tui-approval",
@@ -45,7 +46,7 @@ export function buildTuiApprovalPermissionRecord(
     ...(input.factor !== undefined ? { factor: compactApprovalText(input.factor) } : {}),
     ...(input.detail !== undefined ? { detail: compactApprovalText(input.detail) } : {}),
     ...(input.kind !== undefined ? { approvalKind: compactApprovalText(input.kind) } : {}),
-    ...(input.origin !== undefined ? { origin: compactApprovalText(input.origin) } : {})
+    ...(input.origin !== undefined ? { origin: compactApprovalText(input.origin) } : {}),
   };
   return {
     id: createId("perm_req"),
@@ -62,7 +63,7 @@ export function buildTuiApprovalPermissionRecord(
     permissions: [],
     requestedAt: timestamp,
     updatedAt: timestamp,
-    metadata
+    metadata,
   };
 }
 
@@ -84,19 +85,23 @@ export function createTuiApprovalPermissionQueue(input: {
   readonly sessionId: () => string;
   readonly store?: PermissionStore;
 }): TuiApprovalPermissionQueue {
-  const store = input.store ?? new FilePermissionStore(path.join(input.workspaceRoot, ".omega", "tool-permissions.json"));
+  const store =
+    input.store ??
+    new FilePermissionStore(path.join(input.workspaceRoot, ".omega", "tool-permissions.json"));
   const pending = new Map<string, PendingRecord>();
 
   const updateSettled = (entry: PendingRecord): void => {
     if (entry.recordId === undefined || entry.settled === undefined) return;
     const settled = entry.settled;
-    void store.updateRequest(entry.recordId, {
-      status: settled.status,
-      decidedAt: nowIso(),
-      reviewerId: TUI_APPROVAL_REVIEWER,
-      decisionReason: settled.reason,
-      metadata: { resolvedBy: "tui" }
-    }).catch(() => undefined);
+    void store
+      .updateRequest(entry.recordId, {
+        status: settled.status,
+        decidedAt: nowIso(),
+        reviewerId: TUI_APPROVAL_REVIEWER,
+        decisionReason: settled.reason,
+        metadata: { resolvedBy: "tui" },
+      })
+      .catch(() => undefined);
   };
 
   return {
@@ -104,7 +109,8 @@ export function createTuiApprovalPermissionQueue(input: {
       const record = buildTuiApprovalPermissionRecord(approval, input.sessionId());
       const entry: PendingRecord = { record };
       pending.set(approval.id, entry);
-      void store.createRequest(record)
+      void store
+        .createRequest(record)
         .then((created) => {
           entry.recordId = created.id;
           updateSettled(entry);
@@ -116,14 +122,17 @@ export function createTuiApprovalPermissionQueue(input: {
       if (entry === undefined) return;
       pending.delete(id);
       const status = decision === "deny" ? "rejected" : "approved";
-      const reason = decision === "deny"
-        ? cause === "timed_out" ? "TUI approval timed out without an answer."
-          : cause === "interrupted" ? "TUI approval interrupted without an answer."
-            : "TUI approval rejected."
-        : `TUI approval ${decision}.`;
+      const reason =
+        decision === "deny"
+          ? cause === "timed_out"
+            ? "TUI approval timed out without an answer."
+            : cause === "interrupted"
+              ? "TUI approval interrupted without an answer."
+              : "TUI approval rejected."
+          : `TUI approval ${decision}.`;
       entry.settled = { status, reason };
       updateSettled(entry);
-    }
+    },
   };
 }
 

@@ -19,7 +19,7 @@ export const DEFAULT_SANDBOX_IMAGES = [
   { role: "workspace", reference: DEFAULT_CONTAINER_IMAGE },
   { role: "network-none fallback", reference: SANDBOX_NETWORK_NONE_DOCKER_IMAGE },
   { role: "agent templates", reference: "omega-agent-sandbox:latest" },
-  { role: "browser takeover", reference: "omega-browser-takeover:dev" }
+  { role: "browser takeover", reference: "omega-browser-takeover:dev" },
 ] as const;
 
 export type SandboxImageRole = (typeof DEFAULT_SANDBOX_IMAGES)[number]["role"];
@@ -61,7 +61,7 @@ export function probeSandboxImage(reference: string): SandboxImageProbeResult {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
     timeout: 2_000,
-    maxBuffer: 64 * 1024
+    maxBuffer: 64 * 1024,
   });
   if (result.error !== undefined || result.status !== 0) {
     const errorCode = (result.error as NodeJS.ErrnoException | undefined)?.code;
@@ -70,12 +70,14 @@ export function probeSandboxImage(reference: string): SandboxImageProbeResult {
   try {
     const parsed = JSON.parse(result.stdout) as Record<string, unknown>;
     const config = parsed["Config"];
-    const labels = config !== null && typeof config === "object" && !Array.isArray(config)
-      ? (config as Record<string, unknown>)["Labels"]
-      : undefined;
-    const labelMap = labels !== null && typeof labels === "object" && !Array.isArray(labels)
-      ? labels as Record<string, unknown>
-      : {};
+    const labels =
+      config !== null && typeof config === "object" && !Array.isArray(config)
+        ? (config as Record<string, unknown>)["Labels"]
+        : undefined;
+    const labelMap =
+      labels !== null && typeof labels === "object" && !Array.isArray(labels)
+        ? (labels as Record<string, unknown>)
+        : {};
     const repoDigests = Array.isArray(parsed["RepoDigests"])
       ? parsed["RepoDigests"].filter((value): value is string => typeof value === "string")
       : [];
@@ -84,10 +86,16 @@ export function probeSandboxImage(reference: string): SandboxImageProbeResult {
         ...(typeof parsed["Id"] === "string" ? { id: parsed["Id"] } : {}),
         repoDigests,
         ...(typeof parsed["Created"] === "string" ? { created: parsed["Created"] } : {}),
-        ...(typeof labelMap["org.opencontainers.image.source"] === "string" ? { source: labelMap["org.opencontainers.image.source"] } : {}),
-        ...(typeof labelMap["org.opencontainers.image.version"] === "string" ? { version: labelMap["org.opencontainers.image.version"] } : {}),
-        ...(typeof labelMap["org.opencontainers.image.revision"] === "string" ? { revision: labelMap["org.opencontainers.image.revision"] } : {})
-      }
+        ...(typeof labelMap["org.opencontainers.image.source"] === "string"
+          ? { source: labelMap["org.opencontainers.image.source"] }
+          : {}),
+        ...(typeof labelMap["org.opencontainers.image.version"] === "string"
+          ? { version: labelMap["org.opencontainers.image.version"] }
+          : {}),
+        ...(typeof labelMap["org.opencontainers.image.revision"] === "string"
+          ? { revision: labelMap["org.opencontainers.image.revision"] }
+          : {}),
+      },
     };
   } catch {
     return { reason: "invalid-response" };
@@ -96,18 +104,20 @@ export function probeSandboxImage(reference: string): SandboxImageProbeResult {
 
 /** Describe built-in images with an injected probe so the check remains deterministic and cheap in tests. */
 export function inspectDefaultSandboxImages(
-  options: { readonly now?: number; readonly probe?: SandboxImageProbe } = {}
+  options: { readonly now?: number; readonly probe?: SandboxImageProbe } = {},
 ): readonly SandboxImageInspection[] {
   const now = options.now ?? Date.now();
   const probe = options.probe ?? probeSandboxImage;
-  return DEFAULT_SANDBOX_IMAGES.map(({ role, reference }) => inspectSandboxImage(role, reference, probe(reference), now));
+  return DEFAULT_SANDBOX_IMAGES.map(({ role, reference }) =>
+    inspectSandboxImage(role, reference, probe(reference), now),
+  );
 }
 
 export function inspectSandboxImage(
   role: SandboxImageRole,
   reference: string,
   result: SandboxImageProbeResult,
-  now = Date.now()
+  now = Date.now(),
 ): SandboxImageInspection {
   if (result.image === undefined) {
     return {
@@ -115,22 +125,35 @@ export function inspectSandboxImage(
       reference,
       present: false,
       status: "unknown",
-      reasons: [result.reason === "docker-unavailable" ? "Docker is unavailable" : result.reason === "invalid-response" ? "Docker returned invalid metadata" : "image is not present locally"]
+      reasons: [
+        result.reason === "docker-unavailable"
+          ? "Docker is unavailable"
+          : result.reason === "invalid-response"
+            ? "Docker returned invalid metadata"
+            : "image is not present locally",
+      ],
     };
   }
 
   const expectedDigest = DIGEST_RE.exec(reference)?.[1]?.toLowerCase();
-  const actualDigest = result.image.repoDigests?.map((value) => REPOSITORY_DIGEST_RE.exec(value)?.[1]?.toLowerCase()).find(Boolean);
+  const actualDigest = result.image.repoDigests
+    ?.map((value) => REPOSITORY_DIGEST_RE.exec(value)?.[1]?.toLowerCase())
+    .find(Boolean);
   const digest = actualDigest === undefined ? expectedDigest : actualDigest;
   const reasons: string[] = [];
   if (expectedDigest === undefined) reasons.push("mutable tag");
   if (digest === undefined) reasons.push("no repository digest");
-  if (expectedDigest !== undefined && actualDigest !== undefined && expectedDigest !== actualDigest) reasons.push("resolved digest differs from the reference");
+  if (expectedDigest !== undefined && actualDigest !== undefined && expectedDigest !== actualDigest)
+    reasons.push("resolved digest differs from the reference");
 
-  const createdMs = result.image.created === undefined ? Number.NaN : Date.parse(result.image.created);
-  const ageDays = Number.isFinite(createdMs) ? Math.max(0, Math.floor((now - createdMs) / DAY_MS)) : undefined;
+  const createdMs =
+    result.image.created === undefined ? Number.NaN : Date.parse(result.image.created);
+  const ageDays = Number.isFinite(createdMs)
+    ? Math.max(0, Math.floor((now - createdMs) / DAY_MS))
+    : undefined;
   if (ageDays === undefined) reasons.push("build date unavailable");
-  else if (ageDays > SANDBOX_IMAGE_MAX_AGE_DAYS) reasons.push(`build is ${ageDays} days old (max ${SANDBOX_IMAGE_MAX_AGE_DAYS})`);
+  else if (ageDays > SANDBOX_IMAGE_MAX_AGE_DAYS)
+    reasons.push(`build is ${ageDays} days old (max ${SANDBOX_IMAGE_MAX_AGE_DAYS})`);
 
   return {
     role,
@@ -143,20 +166,25 @@ export function inspectSandboxImage(
     ...(result.image.source === undefined ? {} : { source: result.image.source }),
     ...(result.image.version === undefined ? {} : { version: result.image.version }),
     ...(result.image.revision === undefined ? {} : { revision: result.image.revision }),
-    reasons
+    reasons,
   };
 }
 
 /** One compact, human-readable line; JSON consumers receive the individual fields above. */
 export function formatSandboxImageInspection(image: SandboxImageInspection): string {
-  const state = image.status === "ok" ? "ok" : image.status === "warn" ? image.reasons.join(", ") : image.reasons[0] ?? "not checked";
+  const state =
+    image.status === "ok"
+      ? "ok"
+      : image.status === "warn"
+        ? image.reasons.join(", ")
+        : (image.reasons[0] ?? "not checked");
   const details = [
     image.digest === undefined ? "digest unknown" : image.digest,
     image.ageDays === undefined || image.createdAt === undefined
       ? "build date unknown"
       : `built ${image.createdAt} (${image.ageDays}d old)`,
     image.source === undefined ? undefined : `source ${image.source}`,
-    image.version === undefined ? undefined : `version ${image.version}`
+    image.version === undefined ? undefined : `version ${image.version}`,
   ].filter((value): value is string => value !== undefined);
   return `${image.role}: ${image.reference} · ${state}${details.length === 0 ? "" : ` · ${details.join(" · ")}`}`;
 }
