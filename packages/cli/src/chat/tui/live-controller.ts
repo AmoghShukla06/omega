@@ -434,7 +434,7 @@ import { summarizeToolResult } from "./tool-result-summary.js";
 import { answerEvidence } from "./answer-evidence.js";
 import { deriveToolResultState } from "./tool-result-status.js";
 import { reasoningStatusPhrase } from "./reasoning-status.js";
-import { createContextLedger } from "./context-ledger.js"; import { overlaySessionVendor } from "../../connect/model-registry-overlay.js";
+import { contextSwitchNeedsCompaction, contextWindowForModel, createContextLedger } from "./context-ledger.js"; import { overlaySessionVendor } from "../../connect/model-registry-overlay.js";
 // W2-01 — auto-compaction policy (70% forecast · 90% consent/auto-run) on the W1-01 ledger.
 import {
   COMPACT_SUMMARY_HEADER, autoCompactOptInFilePath, autoCompactSavedOptIn, autoCompactionThresholdsFor, compactionKeepRecentTurnsFor,
@@ -5654,6 +5654,52 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     quarantinedAutomaticFailoverVendors.delete(rebind.vendor.trim().toLowerCase());
     return applied;
   };
+  const compactBeforeSmallerModelSwitch = async (resolved: TuiResolvedProviderRebind): Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: string }> => {
+    // A manual switch must not strand a transcript that the destination cannot accept. Size the
+    // destination before binding it, then summarize with the still-active (usually larger) route.
+    contextHudFields();
+    const targetWindow = contextWindowForModel(resolved.model, resolved.provider, resolved.vendor);
+    if (!contextSwitchNeedsCompaction(contextLedger.snapshot().used, targetWindow)) return { ok: true };
+    if (dispatchSlashImpl === undefined) {
+      return { ok: false, reason: `the ${resolved.model} context window is too small for this conversation; compact it before switching.` };
+    }
+    if (!canFoldDefaultHistory(history, compactionKeepRecentTurnsFor(model, overlayVendor()))) {
+      return { ok: false, reason: `the ${resolved.model} context window is too small for this conversation, and there are no older turns to compact.` };
+    }
+    handlers?.onMessage({
+      id: `model-switch-compact-${createIdentifierSuffix()}`,
+      role: "system",
+      text: `the ${resolved.model} window is smaller than this conversation — compacting older turns with ${model} before switching.`
+    });
+    const compact = async (args: string): Promise<boolean> => {
+      const output = await runSlashCaptured(`/compact ${args} --json`);
+      if (output === undefined) return false;
+      try {
+        const receipt = JSON.parse(output.trim()) as { compact?: { status?: string } };
+        return receipt.compact?.status === "compacted";
+      } catch {
+        return false;
+      }
+    };
+    await compact("");
+    contextHudFields();
+    if (contextSwitchNeedsCompaction(contextLedger.snapshot().used, targetWindow)) {
+      // A very long final tail can survive the default four-turn keep. Use the smallest tail as
+      // a second, still pre-switch pass rather than binding a route that cannot make /compact run.
+      await compact("--keep-recent 1");
+      contextHudFields();
+    }
+    if (contextSwitchNeedsCompaction(contextLedger.snapshot().used, targetWindow)) {
+      return { ok: false, reason: `could not compact this conversation enough for the ${resolved.model} context window; staying on ${model}.` };
+    }
+    handlers?.onMessage({
+      id: `model-switch-compact-done-${createIdentifierSuffix()}`,
+      role: "system",
+      text: `✓ compacted older turns; switching to ${resolved.model}.`
+    });
+    return { ok: true };
+  };
+
   const switchLiveModel = async (
     vendor: string,
     modelId: string | undefined,
@@ -5721,6 +5767,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // mutation boundary so a superseding submit, Esc, stop, or binding revision wins the race.
     if (switchOptions.beforeApply !== undefined && !switchOptions.beforeApply()) {
       return { ok: false, reason: "the automatic failover was superseded before it could bind." };
+    }
+    if (switchOptions.automatic !== true) {
+      const compacted = await compactBeforeSmallerModelSwitch(resolved.rebind);
+      if (!compacted.ok) return compacted;
     }
     const openAiAuthRoute = await resolveBoundOpenAiAuthRoute({
       provider: resolved.rebind.vendor,

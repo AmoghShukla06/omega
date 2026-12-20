@@ -23,6 +23,19 @@ const CHARS_PER_TOKEN = 4;
 /** Context window when the model matches no known vendor family (tokens). */
 export const DEFAULT_CONTEXT_WINDOW = 128_000;
 
+/** Reserve enough output space for the next turn when deciding whether a model switch is safe. */
+export const MODEL_SWITCH_OUTPUT_RESERVE = 4_096;
+
+/** True when a model switch would leave no room for a normal next response. */
+export function contextSwitchNeedsCompaction(
+  usedTokens: number,
+  nextWindowTokens: number,
+  outputReserveTokens = MODEL_SWITCH_OUTPUT_RESERVE,
+): boolean {
+  if (!Number.isFinite(usedTokens) || !Number.isFinite(nextWindowTokens)) return false;
+  return usedTokens + Math.max(0, outputReserveTokens) > nextWindowTokens;
+}
+
 /**
  * Vendor-family default context windows. Deliberately small and conservative: only families with
  * a well-known published window are listed; everything else takes the 128k fallback. First match

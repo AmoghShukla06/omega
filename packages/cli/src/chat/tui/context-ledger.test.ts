@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_CONTEXT_WINDOW,
+  contextSwitchNeedsCompaction,
   contextWindowForModel,
   createContextLedger,
   estimateTextTokens,
@@ -28,6 +29,19 @@ describe("context ledger — estimation", () => {
     expect(contextWindowForModel("deepseek-chat")).toBe(65_536);
     expect(contextWindowForModel("openai/gpt-oss-20b")).toBe(DEFAULT_CONTEXT_WINDOW);
     expect(contextWindowForModel("echo")).toBe(DEFAULT_CONTEXT_WINDOW);
+  });
+});
+
+describe("context ledger — model switch admission", () => {
+  it("requires compaction when the transcript leaves less than a normal output reserve", () => {
+    expect(contextSwitchNeedsCompaction(124_000, 128_000)).toBe(true);
+    expect(contextSwitchNeedsCompaction(123_904, 128_000)).toBe(false);
+    expect(contextSwitchNeedsCompaction(200_000, 128_000)).toBe(true);
+  });
+
+  it("does not reject invalid measurements", () => {
+    expect(contextSwitchNeedsCompaction(Number.NaN, 128_000)).toBe(false);
+    expect(contextSwitchNeedsCompaction(1_000, Number.POSITIVE_INFINITY)).toBe(false);
   });
 });
 
