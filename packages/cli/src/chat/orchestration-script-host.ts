@@ -334,7 +334,7 @@ export function createChildProcessInterpreterHost(options: ChildProcessInterpret
       }
       if (signal?.aborted === true) throw new OrchestrationHostError("sandbox_crashed", "the run was aborted");
       const backend = launcher.kind === "sandbox-exec" ? "darwin" : launcher.kind;
-      const image = backend === "docker" ? ORCHESTRATION_DOCKER_IMAGE : null;
+      const image = backend === "docker" || backend === "podman" ? ORCHESTRATION_DOCKER_IMAGE : null;
       const session = await openChildSession(input, options, launcher, signal).catch((error: unknown) => {
         openOptions.onSandboxReceipt?.({ backend, image, network: null, probe: "failed" });
         throw error;

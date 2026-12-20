@@ -127,9 +127,9 @@ function sandboxReceipt(value: unknown): OrchestrationSandboxReceipt | undefined
   const image = ownField(value, "image");
   const network = ownField(value, "network");
   const probe = ownField(value, "probe");
-  if (backend !== "docker" && backend !== "bwrap" && backend !== "darwin" && backend !== "inline" && backend !== null) return undefined;
+  if (backend !== "docker" && backend !== "podman" && backend !== "bwrap" && backend !== "darwin" && backend !== "inline" && backend !== null) return undefined;
   if (image !== null && typeof image !== "string") return undefined;
-  if (backend === "docker"
+  if (backend === "docker" || backend === "podman"
     ? image === null || !regExpTest(/^[a-z0-9._:/-]{1,256}@sha256:[a-f0-9]{64}$/u, image)
     : image !== null) return undefined;
   if (network !== "none" && network !== null) return undefined;

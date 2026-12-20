@@ -98,6 +98,7 @@ export function orchestrationScriptGateRefusal(name: string, content: unknown): 
 /** The words a sandbox backend goes by on the card. */
 const SANDBOX_BACKEND_WORDS: ReadonlyMap<string, string> = new Map([
   ["docker", "docker"],
+  ["podman", "podman"],
   ["bwrap", "bwrap"],
   ["darwin", "the macOS sandbox"]
 ]);

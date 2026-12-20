@@ -192,7 +192,7 @@ export type OrchestrationRunApprover = "operator" | "auto";
 
 /** The sandbox evidence recorded with an attempt header. Older journals may omit it. */
 export interface OrchestrationSandboxReceipt {
-  readonly backend: "docker" | "bwrap" | "darwin" | "inline" | null;
+  readonly backend: "docker" | "podman" | "bwrap" | "darwin" | "inline" | null;
   readonly image: string | null;
   /** Null when isolation was not verified. */
   readonly network: "none" | null;

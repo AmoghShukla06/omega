@@ -180,7 +180,7 @@ export function chatSandboxLineFor(
  * it (the same probes a script's first run makes), `none` where no launcher passes, and undefined where code scripts are
  * off for this session (nothing is probed then).
  */
-export type ChatCodeScriptsLauncher = "docker" | "bwrap" | "sandbox-exec" | "none";
+export type ChatCodeScriptsLauncher = "docker" | "podman" | "bwrap" | "sandbox-exec" | "none";
 
 export async function chatCodeScriptsLauncher(scriptsOn: boolean): Promise<ChatCodeScriptsLauncher | undefined> {
   if (!scriptsOn) return undefined;
