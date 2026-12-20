@@ -80,6 +80,7 @@ import { createTerminalPreferenceSlashCommands } from "./terminal-preferences-su
 import { createSafetyControlSlashCommands } from "./safety-controls-surface.js";
 import { createFeedbackSlashCommand } from "./feedback-surface.js";
 import { createPrivacySlashCommand } from "./privacy-surface.js";
+import { createUpdateSlashCommand } from "./update-surface.js";
 import { createExternalPlatformSlashCommands } from "./external-platform-surface.js";
 import { createAgentControlSlashCommand } from "./agent-control-surface.js";
 import { createProcessSlashCommand } from "./process-surface.js";
@@ -1612,6 +1613,10 @@ export function createChatSlashComposition(
         }
       },
       getBackgroundTasks: () => input.backgroundTasks
+    },
+    update: {
+      io: io,
+      json: input.json
     },
     auth: authSlashCommands,
     bug: {
