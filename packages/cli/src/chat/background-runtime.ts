@@ -41,6 +41,7 @@ import {
   formatBackgroundCancelUnavailable,
   formatBackgroundLaneClosed,
   formatBackgroundCancelled,
+  formatBackgroundCancelledAll,
   formatBackgroundResumeUnavailable,
   formatBackgroundResumed,
   formatBackgroundStarted,
@@ -1320,6 +1321,18 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   };
 
   const cancelBackgroundTask = async (id: string, commandJson: boolean): Promise<string> => {
+    if (id === "all") {
+      const candidates = backgroundTasks.filter((candidate) => candidate.status === "running" || candidate.status === "stale");
+      const cancelled: Array<{ readonly id: string; readonly previousStatus: "running" | "stale" }> = [];
+      for (const candidate of candidates) {
+        const previousStatus = candidate.status as "running" | "stale";
+        await cancelBackgroundTask(candidate.id, false);
+        if (candidate.status === "cancelled") {
+          cancelled.push({ id: candidate.id, previousStatus });
+        }
+      }
+      return formatBackgroundCancelledAll({ cancelled }, commandJson);
+    }
     const task = findBackgroundTask(backgroundTasks, id);
     if (task === undefined || (task.status !== "running" && task.status !== "stale")) {
       return formatBackgroundCancelUnavailable(id, task, commandJson);

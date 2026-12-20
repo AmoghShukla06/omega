@@ -884,6 +884,37 @@ export function formatBackgroundCancelled(
   ].join("\n");
 }
 
+export interface ChatBackgroundCancelAllSummary {
+  readonly cancelled: readonly {
+    readonly id: string;
+    readonly previousStatus: Extract<ChatBackgroundTaskStatus, "running" | "stale">;
+  }[];
+}
+
+export function formatBackgroundCancelledAll(summary: ChatBackgroundCancelAllSummary, json: boolean): string {
+  const receipt = {
+    protocol: BACKGROUND_LANE_PROTOCOL,
+    ok: true,
+    scope: "all" as const,
+    count: summary.cancelled.length,
+    cancelled: summary.cancelled,
+    next: ["/tasks --json"]
+  };
+  if (json) {
+    return `${JSON.stringify({ cancelTask: receipt })}\n`;
+  }
+  if (summary.cancelled.length === 0) {
+    return "\n  No running or stale background tasks to cancel.\n";
+  }
+  const ids = summary.cancelled.map((task) => task.id).join(", ");
+  return [
+    "",
+    `  ✓ cancelled ${summary.cancelled.length} background ${summary.cancelled.length === 1 ? "task" : "tasks"}: ${ids}.`,
+    "    inspect  : /tasks",
+    ""
+  ].join("\n");
+}
+
 export function formatBackgroundCancelUnavailable(
   id: string,
   task: ChatBackgroundTask | undefined,

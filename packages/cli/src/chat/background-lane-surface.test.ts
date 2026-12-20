@@ -389,7 +389,7 @@ describe("background lane slash surface", () => {
     for (const { line, token, valid } of [
       { line: "/task --json", token: "/task", valid: ["/task <id>", "/task <id> --json"] },
       { line: "/resume-task --json", token: "/resume-task", valid: ["/resume-task <id>", "/resume-task <id> --json"] },
-      { line: "/cancel-task --json", token: "/cancel-task", valid: ["/cancel-task <id>", "/cancel-task <id> --json"] },
+      { line: "/cancel-task --json", token: "/cancel-task", valid: ["/cancel-task <id>", "/cancel-task all", "/cancel-task <id> --json", "/cancel-task all --json"] },
       { line: "/merge-task --json", token: "/merge-task", valid: ["/merge-task <id>", "/merge-task <id> --json"] }
     ]) {
       const h = createHarness();
@@ -466,6 +466,16 @@ describe("background lane slash surface", () => {
     expect(h.calls.resumes).toEqual([]);
     expect(h.calls.routes).toEqual([]);
     expect(h.ctx.pendingTurnInput).toBeUndefined();
+  });
+
+  it("routes /cancel-task all as one cancellation request", async () => {
+    const h = createHarness();
+
+    await h.run("/cancel-task all --json");
+
+    expect(h.calls.cancels).toEqual([{ id: "all", json: true }]);
+    expect(h.calls.waits).toEqual([]);
+    expect(h.calls.lists).toBe(0);
   });
 
   // GATE-CT-003 / QA-0281 — the defect the gate verifier saw on screen. `/cancel-task` and
