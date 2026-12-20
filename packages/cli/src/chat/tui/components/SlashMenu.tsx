@@ -18,12 +18,14 @@ import { fuzzyMatch, prefixPositions, recencyOf } from "../slash-fuzzy.js";
 import { slashArgChoices } from "../slash-args.js";
 import type { TuiTheme } from "../theme.js";
 import type { WithTheme } from "../types.js";
+import { tuiSlashCommandSummary } from "../slash.js";
 import type { ReactNode } from "react";
 
 /** A slash command as shown in the menu. */
 export interface SlashMenuEntry {
   readonly name: string;
   readonly summary: string;
+  readonly source?: "builtin" | "project";
   readonly aliases?: readonly string[];
   readonly usage?: string;
   readonly acceptsArgs?: boolean;
@@ -626,7 +628,7 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntri
         const hint = hintWidth > 0 ? truncateToWidth(hints[i] ?? "", hintWidth).padEnd(hintWidth) : "";
         // Budget the one-line summary against what remains of the row; never let it wrap.
         const used = 2 + nameWidth + (hintWidth > 0 ? 1 + hintWidth : 0) + (quickPick !== undefined ? 2 + String(quickPick).length : 0) + 2;
-        const summary = truncateToWidth(`${entry.recent === true ? "recent · " : ""}${entry.summary}`, innerWidth - used);
+        const summary = truncateToWidth(`${entry.recent === true ? "recent · " : ""}${tuiSlashCommandSummary(entry)}`, innerWidth - used);
         return (
           <Box key={entry.name}>
             <Text wrap="truncate" color={active ? theme.accentBright : theme.dim}>{active ? "▸ " : "  "}</Text>

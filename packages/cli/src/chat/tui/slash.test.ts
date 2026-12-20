@@ -6,7 +6,7 @@ import {
 } from "../command-discovery-metadata.js";
 import { buildSlashCommandPreview, slashCommandOpensArgumentComposer } from "./slash-command-preview.js";
 import { formatRetiredChatCommandLine } from "../command-retirement.js";
-import { allSlashCommandEntries, allSlashCommandNames, resolveTuiSlash, renderTuiHelp, sessionMutationCommandOf, shouldDispatchSlashToRemoteController, TUI_NATIVE_COMMANDS } from "./slash.js";
+import { allSlashCommandEntries, allSlashCommandNames, projectSlashCommandEntriesFromSpecs, resolveTuiSlash, renderTuiHelp, sessionMutationCommandOf, shouldDispatchSlashToRemoteController, TUI_NATIVE_COMMANDS } from "./slash.js";
 
 describe("resolveTuiSlash", () => {
   it("maps native commands (and aliases) to actions", () => {
@@ -269,6 +269,25 @@ describe("resolveTuiSlash", () => {
   it("resolves `/overview` and `/glance` to the session overview (R18)", () => {
     expect(resolveTuiSlash("/overview")).toEqual({ kind: "overview" });
     expect(resolveTuiSlash("/glance")).toEqual({ kind: "overview" });
+  });
+
+  it("surfaces trusted project commands in the picker metadata and /help", () => {
+    const [project] = projectSlashCommandEntriesFromSpecs([{
+      name: "/user:deploy",
+      summary: "deploy the current service",
+      effect: { kind: "prompt", prompt: "Deploy the current service", usage: "/user:deploy [environment]" },
+    }]);
+    expect(project).toMatchObject({
+      name: "/user:deploy",
+      summary: "deploy the current service",
+      source: "project",
+      category: "extension",
+      acceptsArgs: true,
+    });
+    const help = renderTuiHelp([project!]);
+    expect(help).toContain("Project commands");
+    expect(help).toContain("/user:deploy");
+    expect(help).toContain("[project] deploy the current service");
   });
 
   it("renderTuiHelp is a one-screen plain-language card (≤22 lines) with a layered escape hatch", () => {

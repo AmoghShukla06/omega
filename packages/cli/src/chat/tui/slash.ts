@@ -20,6 +20,8 @@ import { SPINNER_STYLE_NAMES, TUI_THEME_NAMES } from "./theme.js";
 import { SKIN_NAMES } from "./skin.js";
 import { MOTION_LEVELS } from "./motion.js";
 import { sessionMutatingBackendSlash } from "./busy-input-policy.js";
+import { discoverExtensionCommands, type ExtensionCommandSpec } from "../chat-slash-registry.js";
+import { workspaceOmegaStoresTrusted } from "../scheduler-store.js";
 
 export type TuiSlashAction =
   | { readonly kind: "help" }
@@ -97,6 +99,8 @@ export type TuiSwitchCommandMode = "toggle" | "on" | "off" | "status";
 export interface TuiSlashCommandInfo {
   readonly name: string;
   readonly summary: string;
+  /** Commands discovered from the trusted workspace extension point are explicitly marked in menus and help. */
+  readonly source?: "builtin" | "project";
   readonly aliases?: readonly string[];
   readonly usage?: string;
   readonly acceptsArgs?: boolean;
@@ -1294,6 +1298,42 @@ export async function unlistedSlashTokens(): Promise<readonly string[]> {
   return cachedUnlistedTokens;
 }
 
+/**
+ * Convert the registry's trusted workspace extensions into TUI metadata. The registry keeps these commands
+ * namespaced (`/user:<name>`), so a picker selection always routes back to the same backend command.
+ */
+export function projectSlashCommandEntriesFromSpecs(specs: readonly ExtensionCommandSpec[]): readonly TuiSlashCommandInfo[] {
+  return specs.map((spec) => ({
+    name: spec.name,
+    summary: spec.summary,
+    source: "project",
+    usage: spec.effect.usage ?? `${spec.name} [args]`,
+    acceptsArgs: true,
+    category: "extension",
+    categoryLabel: "Project commands",
+    turnEffect: "model-turn",
+    effectLabel: CHAT_COMMAND_TURN_EFFECT_LABELS["model-turn"],
+    safetyLabel: "project prompt",
+  }));
+}
+
+/** Read the trusted workspace extension point fresh so picker/help state can follow edits and trust changes. */
+export function projectSlashCommandEntries(
+  workspaceRoot: string | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+  reservedNames: ReadonlySet<string> = new Set(),
+): readonly TuiSlashCommandInfo[] {
+  if (workspaceRoot === undefined || !workspaceOmegaStoresTrusted({ workspaceRoot, env })) {
+    return [];
+  }
+  return projectSlashCommandEntriesFromSpecs(discoverExtensionCommands(workspaceRoot, reservedNames).accepted);
+}
+
+/** Prefix project-owned rows wherever a command list is rendered, without changing the stored description. */
+export function tuiSlashCommandSummary(entry: Pick<TuiSlashCommandInfo, "summary" | "source">): string {
+  return entry.source === "project" ? `project · ${entry.summary}` : entry.summary;
+}
+
 /** All slash commands as {name, summary} — native + the full backend palette. Lazy + cached. */
 let cachedCommandEntries: readonly TuiSlashCommandInfo[] | undefined;
 export async function allSlashCommandEntries(): Promise<readonly TuiSlashCommandInfo[]> {
@@ -1595,13 +1635,13 @@ const TUI_HELP_SECTIONS: readonly { readonly title: string; readonly commands: r
   },
 ];
 
-/**
- * Render the /help body shown in the transcript: ≤22 lines of common tasks in plain words.
- * `extra` (the full catalog) is accepted for compatibility; the exhaustive listing lives at /help all.
- */
+/** Render the /help body shown in the transcript, including trusted project commands when present. */
 export function renderTuiHelp(extra: readonly TuiSlashCommandInfo[] = []): string {
-  void extra;
-  const nameWidth = Math.max(...TUI_HELP_SECTIONS.flatMap((section) => section.commands.map((command) => command.name.length)));
+  const projectCommands = extra.filter((entry) => entry.source === "project" && entry.isAlias !== true);
+  const nameWidth = Math.max(
+    ...TUI_HELP_SECTIONS.flatMap((section) => section.commands.map((command) => command.name.length)),
+    ...projectCommands.map((command) => command.name.length),
+  );
   return [
     "Omega — chat that can read files, run code, and work in the background.",
     "Just type what you want. Commands are optional shortcuts.",
@@ -1610,6 +1650,13 @@ export function renderTuiHelp(extra: readonly TuiSlashCommandInfo[] = []): strin
       section.title,
       ...section.commands.map((command) => `  ${command.name.padEnd(nameWidth)}  ${command.hint}`),
     ]),
+    ...(projectCommands.length > 0
+      ? [
+          "",
+          "Project commands",
+          ...projectCommands.map((command) => `  ${command.name.padEnd(nameWidth)}  [project] ${command.summary}`),
+        ]
+      : []),
     "",
     "More: /help all shows every command · /help <word> searches (e.g. /help git)",
   ].join("\n");

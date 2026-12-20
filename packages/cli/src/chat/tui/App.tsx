@@ -149,7 +149,7 @@ import {
 import { rotatingWelcomeTip, usedCommandTokens } from "../generated-tips.js";
 import {
   REMOTE_MANAGED_COMMANDS,
-  allSlashCommandNames,
+  projectSlashCommandEntries,
   remoteUnsupportedSlashNotice,
   renderTuiHelp,
   routeChatSubmit,
@@ -1401,34 +1401,42 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     });
   };
 
-  // Load the slash-command names + entries (native + full backend palette) for Tab completion + palette.
+  // Load native/backend commands plus trusted project commands. Project metadata is re-read so edits and
+  // trust decisions are reflected in both the composer picker and Ctrl-P without restarting the chat.
   useEffect(() => {
     let live = true;
-    void allSlashCommandNames().then((names) => {
-      if (live) {
-        setCommandNames(remoteIdentity === undefined
-          ? names
-          : [...new Set([
-              ...names.filter((name) => !shouldDispatchSlashToRemoteController(name)),
-              ...REMOTE_MANAGED_COMMANDS.map((entry) => entry.name)
-            ])].sort());
-      }
-    }).catch(() => {
-      // A rejected dynamic import must never float (Node would crash the session); say so once instead.
-      if (live) { dispatch({ type: "system", text: safeTuiError("TUI-PALETTE-001", "Loading the command list") }); }
-    });
-    void allSlashCommandEntries().then((entries) => {
-      if (live) {
-        setCommandEntries(remoteIdentity === undefined
-          ? entries
-          : [
-              ...entries.filter((entry) =>
-                !shouldDispatchSlashToRemoteController(entry.name) &&
-                !REMOTE_MANAGED_COMMANDS.some((remote) => remote.name === entry.name)
-              ),
-              ...REMOTE_MANAGED_COMMANDS
-            ]);
-      }
+    let refreshTimer: ReturnType<typeof setInterval> | undefined;
+    let lastProjectSignature: string | undefined;
+    const refresh = (baseEntries: readonly TuiSlashCommandInfo[]): void => {
+      const projectEntries = remoteIdentity === undefined
+        ? projectSlashCommandEntries(workspaceRoot, env ?? process.env, new Set(baseEntries.map((entry) => entry.name)))
+        : [];
+      const projectSignature = JSON.stringify(projectEntries.map((entry) => [entry.name, entry.summary, entry.usage]));
+      if (projectSignature === lastProjectSignature) return;
+      lastProjectSignature = projectSignature;
+      const entries = [...baseEntries, ...projectEntries];
+      const names = entries.map((entry) => entry.name).sort();
+      setCommandNames(remoteIdentity === undefined
+        ? names
+        : [...new Set([
+            ...names.filter((name) => !shouldDispatchSlashToRemoteController(name)),
+            ...REMOTE_MANAGED_COMMANDS.map((entry) => entry.name)
+          ])].sort());
+      setCommandEntries(remoteIdentity === undefined
+        ? entries
+        : [
+            ...entries.filter((entry) =>
+              !shouldDispatchSlashToRemoteController(entry.name) &&
+              !REMOTE_MANAGED_COMMANDS.some((remote) => remote.name === entry.name)
+            ),
+            ...REMOTE_MANAGED_COMMANDS
+          ]);
+    };
+    void allSlashCommandEntries().then((baseEntries) => {
+      if (!live) return;
+      refresh(baseEntries);
+      refreshTimer = setInterval(() => refresh(baseEntries), 500);
+      if (typeof refreshTimer.unref === "function") refreshTimer.unref();
     }).catch(() => {
       if (live) { dispatch({ type: "system", text: safeTuiError("TUI-PALETTE-001", "Loading the command palette") }); }
     });
@@ -1438,8 +1446,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }).catch(() => {
       if (live) { dispatch({ type: "system", text: safeTuiError("TUI-PALETTE-001", "Loading the command list") }); }
     });
-    return () => { live = false; };
-  }, [remoteIdentity]);
+    return () => { live = false; if (refreshTimer !== undefined) clearInterval(refreshTimer); };
+  }, [remoteIdentity, workspaceRoot, env]);
 
   // Best-effort model-list refresh on mount (models.dev plus each connected provider's own list, at most every
   // 6 hours; connect/model-list-refresh.ts) so the picker shows new models without a release. Fire-and-forget:
