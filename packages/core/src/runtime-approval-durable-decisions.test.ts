@@ -211,7 +211,7 @@ const APPROVE_KEY_INPUT = JSON.stringify({
 
 // Fixtures captured on BASE 9cd25defa (durationMs is set to 0 before comparing).
 const APPROVE_RESULT = {
-  id: "deploy-call", name: "deploy", ok: true, content: { deployed: "prod" },
+  id: "deploy-call", name: "deploy", ok: true, content: { deployed: "prod" }, effect: "effect_started",
   metadata: {
     durationMs: 0, annotations: { approval: { mode: "always" } },
     idempotencyKey: `dtsk-${createHash("sha256").update(APPROVE_KEY_INPUT).digest("hex").slice(0, 24)}`,
@@ -222,6 +222,6 @@ const APPROVE_RESULT = {
 const APPROVE_RESOLVED = { toolName: "deploy", callId: "deploy-call", approved: true, reviewerId: "ana" };
 const DENY_RESULT = {
   id: "deploy-call", name: "deploy", ok: false, content: { approval: "rejected", reason: "no" }, error: "no",
-  metadata: { approval: { required: true, approved: false } }
+  effect: "confirmed_no_effect", metadata: { approval: { required: true, approved: false } }
 };
 const DENY_RESOLVED = { toolName: "deploy", callId: "deploy-call", approved: false, reason: "no" };

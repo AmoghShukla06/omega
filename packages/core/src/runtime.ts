@@ -115,7 +115,7 @@ import {
 } from "./sandbox.js";
 import { SkillRegistry } from "./skills.js";
 import { collectModelStream, generateViaStream, isStreamingModelProvider, modelStreamEventToJson, streamModelResponse } from "./streaming.js";
-import { noteMaskedSecrets, projectToolErrorForModel, projectToolResultForModel, screenToolResultSecrets, toolErrorForTrace, toolMessageWithMaskedSecretNote, toolResultScreenOption, traceUntrustedScreen, type MaskedSecretNotes } from "./runtime-tool-result-screen.js"; import { modelBoundToolError, raisedToolResultError, toolErrorAsRaised, toolResultAsRaised } from "./tool-result-failure.js"; import { executingRunInjectionParent, linkRunInjectionTaint, noteRunInjection, noteRunInjectionFromCheckpoint, noteRunInjectionFromMessages, runInjectionEscalationOrdersSerially, runInjectionEscalationReason, runInjectionRemoteEscalationReason, runInjectionTaintCheckpointMessages, withRunInjectionParent } from "./run-injection-taint.js"; import { forwardedModelStreamNamespace, hasNoNestedModelStreamForward, withModelStreamForward, type ModelStreamForward } from "./model-stream-forward.js";
+import { noteMaskedSecrets, projectToolErrorForModel, projectToolResultForModel, screenToolResultSecrets, toolErrorForTrace, toolMessageWithMaskedSecretNote, toolResultScreenOption, traceUntrustedScreen, type MaskedSecretNotes } from "./runtime-tool-result-screen.js"; import { carryToolResultFailure, modelBoundToolError, raisedToolResultError, toolErrorAsRaised, toolResultAsRaised } from "./tool-result-failure.js"; import { executingRunInjectionParent, linkRunInjectionTaint, noteRunInjection, noteRunInjectionFromCheckpoint, noteRunInjectionFromMessages, runInjectionEscalationOrdersSerially, runInjectionEscalationReason, runInjectionRemoteEscalationReason, runInjectionTaintCheckpointMessages, withRunInjectionParent } from "./run-injection-taint.js"; import { forwardedModelStreamNamespace, hasNoNestedModelStreamForward, withModelStreamForward, type ModelStreamForward } from "./model-stream-forward.js";
 import { maskedErrorText, maskedEventErrorText } from "./known-value-error-text.js";
 import { assertSandboxPolicyForSpec, validateToolUseBehavior } from "./schema.js";
 import { cleanMcpApprovalReason } from "./mcp-approval-reason.js";
@@ -8883,7 +8883,7 @@ export class OmegaRuntime {
                 }
               };
             } else if (result.effect === undefined) {
-              result = { ...result, effect: "effect_started" };
+              result = carryToolResultFailure(result, { ...result, effect: "effect_started" });
             }
             if (sourceTimestamps) resultProducedAtMs = Date.now();
             // Returned failures follow the ordinary result path. This is the exact

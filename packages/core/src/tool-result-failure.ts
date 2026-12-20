@@ -26,6 +26,17 @@ export function recordToolResultFailure(result: ToolResult, error: unknown, mask
   if (raised !== undefined) raisedResultErrors.set(result, { raised: mask!(raised), screened: result.error });
 }
 
+/**
+ * @internal `copy`, a copy of `result` that only adds runtime bookkeeping, keeps what the registry recorded for
+ * `result`: the thrown value and the raised/screened error texts are tracked by result identity.
+ */
+export function carryToolResultFailure(result: ToolResult, copy: ToolResult): ToolResult {
+  if (toolResultFailures.has(result)) toolResultFailures.set(copy, toolResultFailures.get(result));
+  const raised = raisedResultErrors.get(result);
+  if (raised !== undefined) raisedResultErrors.set(copy, raised);
+  return copy;
+}
+
 /** @internal What the tool body threw for a returned failure; undefined for any other result. */
 export function toolResultFailure(result: ToolResult): unknown {
   return toolResultFailures.get(result);
