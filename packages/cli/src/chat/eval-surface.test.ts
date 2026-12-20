@@ -45,10 +45,25 @@ describe("/eval — deterministic judge over the last reply", () => {
     expect(scoreOf(fail.text())).toBe(0);
   });
 
-  it("reports no-reply when there is nothing to score", () => {
+  it("records a local evaluation for the evidence export", () => {
     const out = capture();
-    runChatEval({ io: out.io, json: true, getLatestAssistantText: () => "" }, "/eval contains x");
+    const records: unknown[] = [];
+    runChatEval({ io: out.io, json: true, getLatestAssistantText: () => "done", recordEval: (record) => records.push(record) }, "/eval contains done");
+    expect(records).toEqual([expect.objectContaining({
+      protocol: "omega-chat-eval/v0",
+      kind: "output.contains",
+      criterion: "done",
+      passed: true,
+      modelTurn: false
+    })]);
+  });
+
+  it("records no-reply evaluations without inventing a score", () => {
+    const out = capture();
+    const records: unknown[] = [];
+    runChatEval({ io: out.io, json: true, getLatestAssistantText: () => "", recordEval: (record) => records.push(record) }, "/eval contains x");
     expect(out.text()).toContain("\"status\":\"no-reply\"");
+    expect(records).toEqual([expect.objectContaining({ status: "no-reply", modelTurn: false })]);
   });
 
   it("shows usage when the kind/arg is missing", () => {

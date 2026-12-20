@@ -63,7 +63,7 @@ import { createCostSlashCommand } from "./cost-surface.js";
 import { createWorkflowModeSlashCommands } from "./workflow-mode-surface.js";
 import { createLocalWorkflowSlashCommands } from "./local-workflow-surface.js";
 import { createPromptWorkflowSlashCommands } from "./prompt-workflow-surface.js";
-import { createEvalSlashCommands } from "./eval-surface.js";
+import { createEvalSlashCommands, type ChatEvalRecord } from "./eval-surface.js";
 import { createForgeSlashCommands, forgeToolInventoryRows } from "./forge-surface.js";
 import { createTourSlashCommands } from "./tour-surface.js";
 import {
@@ -635,6 +635,7 @@ export function createChatSlashComposition(
     input.setLastTraceSink(undefined);
     input.setLastCognitionClass(undefined);
     input.setLastWorkflowReceipt(undefined);
+    evalRecords.length = 0;
     input.resetChatUsageAccounting?.();
     if (input.sessionCost.outcomes) Object.assign(input.sessionCost.outcomes, emptyTurnOutcomes());
     input.sessionCost.inputTokens = 0;
@@ -749,11 +750,17 @@ export function createChatSlashComposition(
     json: input.json,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
+  const evalRecords: ChatEvalRecord[] = [];
+  const recordEval = (record: ChatEvalRecord): void => {
+    evalRecords.push(record);
+    if (evalRecords.length > 20) evalRecords.shift();
+  };
   const evalSlashCommands = createEvalSlashCommands<ChatSlashContext>({
     io: io,
     json: input.json,
     getLatestAssistantText: () => latestAssistantMessageText(input.history),
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    recordEval
   });
   const forgeSlashCommands = createForgeSlashCommands<ChatSlashContext>({
     io: io,
@@ -1034,6 +1041,7 @@ export function createChatSlashComposition(
       input.setLastTraceSink(undefined);
       input.setLastCognitionClass(undefined);
       input.setLastWorkflowReceipt(undefined);
+      evalRecords.length = 0;
       input.setTurn(nextTurn);
       if (result.removedTurns > 0 || filesRestored) {
         input.invalidateContextLedger?.();
@@ -1061,6 +1069,9 @@ export function createChatSlashComposition(
     workspaceRoot: input.workspaceRoot,
     sessionRecordId: input.sessionRecord.id,
     history: input.history,
+    getLastRunOutput: input.getLastRunOutput,
+    getLastTraceSink: input.getLastTraceSink,
+    getEvalRecords: () => evalRecords,
     getChatUsageAccounting: input.getChatUsageAccounting,
     resetChatUsageAccounting: input.resetChatUsageAccounting,
     restoreChatUsageAccounting: input.restoreChatUsageAccounting,
@@ -1083,6 +1094,7 @@ export function createChatSlashComposition(
       input.setLastTraceSink(undefined);
       input.setLastCognitionClass(undefined);
       input.setLastWorkflowReceipt(undefined);
+      evalRecords.length = 0;
       input.setTurn(0);
     },
     afterResume: async (turns) => {
@@ -1093,6 +1105,7 @@ export function createChatSlashComposition(
       input.setLastTraceSink(undefined);
       input.setLastCognitionClass(undefined);
       input.setLastWorkflowReceipt(undefined);
+      evalRecords.length = 0;
       input.setTurn(turns);
     },
     restoreTaskTreeReceipts: async (restored) => {

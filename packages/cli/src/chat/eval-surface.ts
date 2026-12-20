@@ -27,12 +27,26 @@ export type ChatEvalKind = "contains" | "exact" | "regex";
 const USAGE =
   "/eval <contains|exact|regex> <text|pattern> [--json] — score the last reply against a deterministic judge";
 
+export interface ChatEvalRecord {
+  readonly protocol: typeof CHAT_EVAL_PROTOCOL;
+  readonly status?: "no-reply";
+  readonly kind?: ChatEvalKind | EvalJudgeSpec["kind"];
+  readonly criterion?: string;
+  readonly passed?: boolean;
+  readonly score?: number;
+  readonly reason?: string;
+  readonly scoredChars?: number;
+  readonly modelTurn: false;
+}
+
 export interface EvalSlashCommandInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   /** The text of the latest assistant reply to score (empty string when there is none yet). */
   readonly getLatestAssistantText: () => string;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
+  /** Keep successful local evaluations in the current session's evidence bundle. */
+  readonly recordEval?: (record: ChatEvalRecord) => void;
 }
 
 interface ParsedEval {
@@ -87,12 +101,17 @@ export function runChatEval(input: EvalSlashCommandInput, line: string): void {
   }
   const text = input.getLatestAssistantText();
   if (text.length === 0) {
+    const record: ChatEvalRecord = {
+      protocol: CHAT_EVAL_PROTOCOL,
+      status: "no-reply",
+      kind: parsed.kind,
+      modelTurn: false
+    };
+    input.recordEval?.(record);
     if (parsed.json) {
       writeOut(input.io, `${JSON.stringify({
         eval: {
-          protocol: CHAT_EVAL_PROTOCOL,
-          status: "no-reply",
-          kind: parsed.kind,
+          ...record,
           ...(workflow !== undefined ? { workflow } : {})
         }
       })}\n`);
@@ -112,17 +131,21 @@ export function runChatEval(input: EvalSlashCommandInput, line: string): void {
     writeEvalUsage(input.io, line, parsed, workflow, error.message);
     return;
   }
+  const record: ChatEvalRecord = {
+    protocol: CHAT_EVAL_PROTOCOL,
+    kind: spec.kind,
+    criterion: parsed.arg,
+    passed: result.passed,
+    score: result.score,
+    reason: result.reason,
+    scoredChars: text.length,
+    modelTurn: false
+  };
+  input.recordEval?.(record);
   if (parsed.json) {
     writeOut(input.io, `${JSON.stringify({
       eval: {
-        protocol: CHAT_EVAL_PROTOCOL,
-        kind: spec.kind,
-        criterion: parsed.arg,
-        passed: result.passed,
-        score: result.score,
-        reason: result.reason,
-        scoredChars: text.length,
-        modelTurn: false,
+        ...record,
         ...(workflow !== undefined ? { workflow } : {})
       }
     })}\n`);
