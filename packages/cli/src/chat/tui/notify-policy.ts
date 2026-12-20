@@ -72,10 +72,10 @@ export type TuiNotifyEvent =
       readonly hasHiddenControlCharacters?: boolean;
     }
   | {
-      /** W2-15 — a background lane settled (done/failed; a cancelled lane never notifies). */
+      /** A background lane changed state (done/waiting/failed; a cancelled or parked lane never notifies). */
       readonly kind: "lane-settled";
       readonly laneId: string;
-      readonly status: "done" | "failed" | "cancelled";
+      readonly status: "done" | "waiting" | "failed" | "cancelled";
       /** The lane's task text — clipped to a preview. */
       readonly task: string;
     }
@@ -119,8 +119,8 @@ export function decideTurnNotification(
     };
   }
   if (event.kind === "lane-settled") {
-    if (event.status === "cancelled") {
-      return undefined; // the operator cancelled it — they're at the keyboard
+    if (event.status === "cancelled" || event.status === "waiting") {
+      return undefined; // the operator cancelled it or it parked for a reply — no notification needed
     }
     const preview = oneLinePreview(event.task);
     return {

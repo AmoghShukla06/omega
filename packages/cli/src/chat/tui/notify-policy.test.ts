@@ -98,6 +98,10 @@ describe("decideTurnNotification (W2-15 routed events)", () => {
     expect(decideTurnNotification({ kind: "lane-settled", laneId: "bg-3", status: "cancelled", task: "x" })).toBeUndefined();
   });
 
+  it("stays silent when a workflow parks waiting for a reply", () => {
+    expect(decideTurnNotification({ kind: "lane-settled", laneId: "bg-4", status: "waiting", task: "reply" })).toBeUndefined();
+  });
+
   it("notifies a fired schedule with the prompt preview, clipped like every other preview", () => {
     const out = decideTurnNotification({ kind: "schedule-fired", taskId: "sch-1", prompt: "p".repeat(200) });
     expect(out?.message).toBe(`Omega — schedule fired: ${"p".repeat(NOTIFY_PREVIEW_CHARS)}…`);

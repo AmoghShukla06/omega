@@ -1494,6 +1494,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           delete record.error;
           if (outcome.result !== undefined) record.result = outcome.result; else delete record.result;
           await checkpointBackgroundTasks();
+          emitTaskSettled(record, "waiting");
           return;
         }
         record.completedAt = new Date().toISOString();
