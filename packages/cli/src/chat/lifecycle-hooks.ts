@@ -1283,7 +1283,7 @@ function matcherTargetForEvent(input: RunWorkspaceLifecycleHooksInput): string {
 }
 
 function lifecycleHookLabel(hook: ParsedLifecycleHook): string {
-  return Array.isArray(hook.command) ? (hook.command[0] ?? "unknown command") : hook.command;
+  return typeof hook.command === "string" ? hook.command : (hook.command[0] ?? "unknown command");
 }
 
 /**
