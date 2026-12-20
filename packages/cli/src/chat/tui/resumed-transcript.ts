@@ -29,6 +29,7 @@ const STEERING_HEADER_EXACT = new Set([
   "[execution result reconciliation]",
   "[computed result fidelity guard]",
   "[candidate verification]",
+  "[interrupted tool recovery]",
 ]);
 
 /** Families whose producers vary the header tail (`[implementation progress guard: escalation]`). */
