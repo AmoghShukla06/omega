@@ -444,7 +444,7 @@ export function buildLocalSurfaceOrgans(options: {
   const getProvider = options.getProvider ?? ((): ModelProvider => options.provider);
   return {
     ...buildChatFlagshipOrgans({
-      provider: options.provider,
+      provider: options.provider, skipUnreadMetacognition: true, // no lowConfidence here: a model FOK could change no decision
       ...(options.env !== undefined ? { env: options.env } : {}),
       ...(options.fetchImpl !== undefined ? { fetchImpl: options.fetchImpl } : {})
     }),

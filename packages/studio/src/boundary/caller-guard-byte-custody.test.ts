@@ -110,6 +110,19 @@ describe("C-EXACT-BYTES exact verified source custody (pure reader)", () => {
     for (const format of ["json", "wasm", "addon", "builtin"]) expect(code(() => resolveSourceFormat(path.join(admitted.projectRoot, "a.js"), format))).toBe("SOURCE_FORMAT_UNSUPPORTED");
     expect(code(() => resolveSourceFormat(path.join(admitted.projectRoot, "a.json"), undefined))).toBe("SOURCE_FORMAT_UNSUPPORTED");
   });
+
+  it("format: json is admitted only when Node resolved json for a file ending .json", () => {
+    const dir = scratch();
+    const admitted = roots(dir);
+    expect(resolveSourceFormat(path.join(admitted.projectRoot, "data.json"), "json")).toBe("json");
+    expect(resolveSourceFormat(path.join(admitted.projectRoot, "node_modules", "dep", "package.json"), "json")).toBe("json");
+    for (const file of ["a.js", "a.mjs", "a.cjs", "a.ts", "data.JSON", "data.json5", "data.jsonc", "data"]) {
+      expect(code(() => resolveSourceFormat(path.join(admitted.projectRoot, file), "json")), file).toBe("SOURCE_FORMAT_UNSUPPORTED");
+    }
+    for (const format of ["wasm", "addon", "builtin", "JSON", "json-module"]) {
+      expect(code(() => resolveSourceFormat(path.join(admitted.projectRoot, "data.json"), format)), format).toBe("SOURCE_FORMAT_UNSUPPORTED");
+    }
+  });
 });
 
 // ---- actual built worker ---------------------------------------------------------------------------------
@@ -206,5 +219,68 @@ export const workflow = { id: "probe", name: "Probe", nodes: [{ id: "input", kin
     else expect(rows.find((row) => row["case"] === "ts")?.["unsupported"]).toBeDefined();
     const requireEsm = rows.find((row) => row["case"] === "require-esm");
     expect(requireEsm?.["marker"] === "require-esm" || typeof requireEsm?.["unsupported"] === "string").toBe(true);
+  }, 120_000);
+
+  it("JSON data loads through import attributes, createRequire and a CommonJS dependency; a JSON file outside the roots (symlink or ..) stays refused", async () => {
+    if (!existsSync(path.join(DIST, "worker", "worker-main.js"))) throw new Error("SETUP_FAILURE: build @omega/studio (dist) for this exact tree first");
+    const dir = scratch();
+    const root = path.join(dir, "project");
+    mkdirSync(root);
+    const reportFile = path.join(dir, "report.jsonl");
+    const outside = path.join(dir, "outside");
+    mkdirSync(outside);
+    writeFileSync(path.join(outside, "secret.json"), JSON.stringify({ value: "OUTSIDE-ROOTS" }));
+    writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "caller-guard-json-fixture", private: true, type: "module" }));
+    writeFileSync(path.join(root, "omega.studio.json"), JSON.stringify({ name: "Json", entries: [{ id: "probe", kind: "workflow", module: "./entry.mjs", export: "workflow" }] }));
+    writeFileSync(path.join(root, "data.json"), JSON.stringify({ value: "esm-json" }));
+    writeFileSync(path.join(root, "required.json"), JSON.stringify({ value: "require-json" }));
+    writeFileSync(path.join(root, "broken.json"), "{ not json");
+    symlinkSync(path.join(outside, "secret.json"), path.join(root, "outside.json"));
+    const dep = path.join(root, "node_modules", "dep");
+    mkdirSync(dep, { recursive: true });
+    writeFileSync(path.join(dep, "package.json"), JSON.stringify({ name: "dep", version: "1.2.3", main: "index.cjs" }));
+    writeFileSync(path.join(dep, "index.cjs"), 'module.exports = { version: require("./package.json").version };\n');
+    writeFileSync(path.join(root, "entry.mjs"), `import { appendFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import data from "./data.json" with { type: "json" };
+const record = (value) => appendFileSync(${JSON.stringify(reportFile)}, JSON.stringify(value) + "\\n");
+const require = createRequire(import.meta.url);
+record({ case: "esm-json", value: data.value });
+record({ case: "require-json", value: require("./required.json").value });
+record({ case: "cjs-dependency-package-json", value: require("dep").version });
+try { require("./broken.json"); record({ case: "broken-json", loaded: true }); }
+catch (error) { record({ case: "broken-json", name: error?.name ?? null }); }
+try { record({ case: "outside-require", value: require("./outside.json").value }); }
+catch (error) { record({ case: "outside-require", refused: error?.code ?? null }); }
+try { record({ case: "outside-import", value: (await import("./outside.json", { with: { type: "json" } })).default.value }); }
+catch (error) { record({ case: "outside-import", refused: error?.code ?? null }); }
+try { record({ case: "outside-traversal", value: require("../outside/secret.json").value }); }
+catch (error) { record({ case: "outside-traversal", refused: error?.code ?? null }); }
+export const workflow = { id: "probe", name: "Probe", nodes: [{ id: "input", kind: "input" }], edges: [] };
+`);
+    const projectRoot = realpathSync.native(root);
+    const element = encodeBootstrapArgument({ schema: "omega-studio-bootstrap/v1", generation: 1, admittedRoots: [projectRoot, REPO],
+      installedRuntimeDir: REPO, permittedStartupTokens: [], hookFreeze: true, inspect: false });
+    const harness = path.join(dir, "parent-harness.mjs");
+    writeFileSync(harness, PARENT);
+    const result = await spawnChild(process.execPath, [harness, DIST, element, projectRoot], {
+      cwd: projectRoot, encoding: "utf8", timeout: 90_000, killSignal: "SIGKILL", maxBuffer: 8 * 1024 * 1024,
+      env: { PATH: process.env.PATH ?? "", HOME: dir, TMPDIR: dir, OMEGA_FI_TRACING: "off", OMEGA_TRACE_EXPORT_MODE: "off" }
+    });
+    expect(result.status, "build the exact Studio/core tree first").toBe(0);
+    const run = JSON.parse(result.stdout) as { ready: boolean; load: { ok: boolean } | null; stderr: string };
+    expect(run.ready).toBe(true);
+    expect(run.load?.ok, run.stderr).toBe(true);
+    const report = readFileSync(reportFile, "utf8");
+    const rows = report.trim().split("\n").map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(rows).toContainEqual({ case: "esm-json", value: "esm-json" });
+    expect(rows).toContainEqual({ case: "require-json", value: "require-json" });
+    expect(rows).toContainEqual({ case: "cjs-dependency-package-json", value: "1.2.3" });
+    expect(rows).toContainEqual({ case: "broken-json", name: "SyntaxError" });
+    // The location rule still applies to JSON: a symlink that leaves the admitted roots is refused, and its content never loads.
+    for (const which of ["outside-require", "outside-import", "outside-traversal"]) {
+      expect(rows.find((row) => row["case"] === which), which).toEqual({ case: which, refused: "POLICY_DENIED" });
+    }
+    expect(report).not.toContain("OUTSIDE-ROOTS");
   }, 120_000);
 });

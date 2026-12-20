@@ -26,6 +26,7 @@ import {
 } from "./theme.js";
 import { configureCustomThemes, resolveDesignerTheme } from "./themes.js";
 import type { PreparedChatTuiLaunch } from "./entry.js";
+import { formatTuiStartupException } from "./turn-error-copy.js";
 
 interface QueuedBootSubmit {
   readonly text: string;
@@ -330,17 +331,21 @@ export interface FastBootRuntimeHooks {
 function BootableChatRoot({
   args,
   seed,
+  env,
   altScreen,
   onReadyBind,
   onAbortEarly,
 }: {
   readonly args: readonly string[];
   readonly seed: FastBootSeed;
+  readonly env: NodeJS.ProcessEnv;
   readonly altScreen: boolean;
   readonly onReadyBind: (prepared: PreparedChatTuiLaunch) => void;
   readonly onAbortEarly: () => void;
 }) {
   const [prepared, setPrepared] = useState<PreparedChatTuiLaunch | undefined>(undefined);
+  const [hydrationFailure, setHydrationFailure] = useState<string | undefined>(undefined);
+  const [hydrationAttempt, setHydrationAttempt] = useState(0);
   const [queued, setQueued] = useState<readonly QueuedBootSubmit[]>([]);
   const [ctrlCHint, setCtrlCHint] = useState(false);
   const lastCtrlCRef = useRef(0);
@@ -372,10 +377,11 @@ function BootableChatRoot({
             return;
           }
           onReadyBind(result);
+          setHydrationFailure(undefined);
           setPrepared(result);
         } catch (error) {
-          process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
-          onAbortEarly();
+          if (!active || cancelledRef.current) return;
+          setHydrationFailure(formatTuiStartupException(error));
         }
       })();
     });
@@ -383,7 +389,7 @@ function BootableChatRoot({
       active = false;
       clearImmediate(handle);
     };
-  }, [args, altScreen, onReadyBind, onAbortEarly]);
+  }, [args, altScreen, env, hydrationAttempt, onReadyBind, onAbortEarly, seed]);
 
   useInput(
     (_input, key) => {
@@ -407,6 +413,14 @@ function BootableChatRoot({
         }
         lastCtrlCRef.current = now;
         setCtrlCHint(true);
+        return;
+      }
+      if (hydrationFailure !== undefined) {
+        if (_input.toLowerCase() === "r") {
+          setHydrationFailure(undefined);
+          setHydrationAttempt((attempt) => attempt + 1);
+        }
+        return;
       }
     },
     { isActive: prepared === undefined },
@@ -442,14 +456,21 @@ function BootableChatRoot({
         />
       </Box>
       <Box flexDirection="column" flexShrink={0}>
-        {queued.length > 0 ? (
+        {hydrationFailure !== undefined ? (
           <Box flexDirection="column" paddingLeft={1}>
-            {queued.slice(0, 4).map((q, i) => (
-              <Text key={i} color={seed.theme.muted}>{`⏳ ${i + 1}. ${q.text}`}</Text>
-            ))}
+            <Text>{hydrationFailure}</Text>
+            <Text color={seed.theme.warn}>Press R to retry startup hydration, or Ctrl-C twice to exit.</Text>
           </Box>
-        ) : null}
-        <Composer
+        ) : (
+          <>
+            {queued.length > 0 ? (
+              <Box flexDirection="column" paddingLeft={1}>
+                {queued.slice(0, 4).map((q, i) => (
+                  <Text key={i} color={seed.theme.muted}>{`⏳ ${i + 1}. ${q.text}`}</Text>
+                ))}
+              </Box>
+            ) : null}
+            <Composer
           theme={seed.theme}
           draftStore={composerDraft}
           uncontrolledDraft
@@ -501,6 +522,8 @@ function BootableChatRoot({
           motion={seed.motionLevel}
           columns={cols}
         />
+          </>
+        )}
       </Box>
     </Box>
   );
@@ -550,9 +573,9 @@ export async function tryRunFastChatTui(
   const seed = readFastBootSeed(expandedArgs, env);
   if (hooks?.startUpdateNotice !== undefined) {
     hooks.startUpdateNotice(expandedArgs, seed.workspaceRoot, env);
-  } else {
-    void maybeShowChatUpdateNotice(expandedArgs, { workspace: seed.workspaceRoot, env });
   }
+  // The default notice starts after render() below: on newer Node an un-awaited import() reads and
+  // compiles update-command's module graph before returning, which would otherwise delay Frame 0.
   if (hooks?.renderBoot !== undefined) {
     process.exitCode = await hooks.renderBoot(expandedArgs, seed);
     return true;
@@ -594,6 +617,7 @@ export async function tryRunFastChatTui(
     createElement(BootableChatRoot, {
       args: expandedArgs,
       seed,
+      env,
       altScreen,
       onReadyBind: (prep) => {
         preparedRef = prep;
@@ -605,6 +629,9 @@ export async function tryRunFastChatTui(
     { exitOnCtrlC: false },
   );
   unmountInstance = unmount;
+  if (hooks?.startUpdateNotice === undefined) {
+    void maybeShowChatUpdateNotice(expandedArgs, { workspace: seed.workspaceRoot, env });
+  }
 
   let exitCode = 0;
   try {

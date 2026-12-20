@@ -13,9 +13,11 @@ import { RedactedSecret } from "./redacted-secret.js";
 export type ConnectVendor =
   | "anthropic"
   | "openai"
+  | "openai-chatgpt"
   | "google"
   | "groq"
   | "openrouter"
+  | "poe"
   | "xai"
   | "deepseek"
   | "mistral"
@@ -44,14 +46,17 @@ export type ConnectVendor =
   | "telnyx"
   | "apertis"
   | "doubleword"
-  | "github-copilot" | "opencode";
+  | "github-copilot" | "opencode"
+  | "vertex" | "azure" | "gitlab" | "snowflake-cortex" | "digitalocean";
 
 const CONNECT_VENDOR_IDS = [
   "anthropic",
   "openai",
+  "openai-chatgpt",
   "google",
   "groq",
   "openrouter",
+  "poe",
   "xai",
   "deepseek",
   "mistral",
@@ -80,7 +85,8 @@ const CONNECT_VENDOR_IDS = [
   "telnyx",
   "apertis",
   "doubleword",
-  "github-copilot", "opencode"
+  "github-copilot", "opencode",
+  "vertex", "azure", "gitlab", "snowflake-cortex", "digitalocean"
 ] as const satisfies readonly ConnectVendor[];
 
 /** How a stored credential authenticates: a sanctioned API key, or a subscription OAuth token. */
@@ -555,7 +561,7 @@ function parseConfig(raw: string): ConnectConfig {
     if (Object.keys(secrets).length > 0) pluginSecrets[pluginId] = secrets;
   }
   for (const [vendor, value] of Object.entries(parsed.credentials ?? {})) {
-    if (!isConnectVendor(vendor)) {
+    if (!isStoredVendorKey(vendor)) {
       continue;
     }
     const secretRaw = typeof value.secret === "string" ? value.secret : undefined;
@@ -583,7 +589,7 @@ function parseConfig(raw: string): ConnectConfig {
   if (parsed.tosAcknowledgedVendors !== undefined && typeof parsed.tosAcknowledgedVendors === "object" && parsed.tosAcknowledgedVendors !== null) {
     const valid: Partial<Record<ConnectVendor, string>> = {};
     for (const [vendor, ts] of Object.entries(parsed.tosAcknowledgedVendors)) {
-      if (isConnectVendor(vendor) && typeof ts === "string" && ts.length > 0) {
+      if (isStoredVendorKey(vendor) && typeof ts === "string" && ts.length > 0) {
         valid[vendor] = ts;
       }
     }
@@ -601,8 +607,14 @@ function parseConfig(raw: string): ConnectConfig {
   };
 }
 
+/** A built-in Connect vendor id. Config-declared OAuth provider ids are not built-in vendors. */
 export function isConnectVendor(value: string): value is ConnectVendor {
   return (CONNECT_VENDOR_IDS as readonly string[]).includes(value);
+}
+
+/** A credential key the store keeps: a built-in vendor, or a well-formed config-declared OAuth provider id. */
+function isStoredVendorKey(value: string): value is ConnectVendor {
+  return isConnectVendor(value) || /^[a-z0-9][a-z0-9._-]{1,63}$/u.test(value);
 }
 
 /**
@@ -621,18 +633,12 @@ export function isTosAcknowledgedForVendor(config: ConnectConfig, vendor: Connec
 }
 
 /**
- * True for a Claude subscription token an earlier Omega version stored (`anthropic` with
- * `authMode: "oauth"`). Anthropic does not permit third-party apps to route requests through
- * consumer Claude plan credentials, so Omega quarantines it: it is never sent to any API, never
- * counts as ready, and can be cleared cleanly via `omega auth logout --claude-token`. To use a
- * Claude subscription, run the unmodified local Claude Code CLI (`omega login --reuse`, then
- * `omega chat --backend claude-code`).
- */
-export function isUnusedClaudeToken(vendor: string, authMode: unknown): boolean {
-  return vendor === "anthropic" && authMode === "oauth";
+/** OAuth credentials for Anthropic are valid subscription credentials imported from Claude Code or OAuth login. */
+export function isUnusedClaudeToken(_vendor: string, _authMode: unknown): boolean {
+  return false;
 }
 
-/** Whether the store holds a credential Omega can use: any stored one but an unused Claude token. */
+/** Whether the store holds a credential Omega can use. */
 export function hasUsableStoredCredential(config: ConnectConfig): boolean {
   return Object.entries(config.credentials).some(
     ([vendor, credential]) => credential !== undefined && !isUnusedClaudeToken(vendor, credential.authMode)

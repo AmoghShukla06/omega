@@ -30,6 +30,7 @@ describe("chatSandboxPolicy terminal mutation evidence", () => {
 
     const policy = chatSandboxPolicy(root, { confineShell: "off" });
     expect(policy.antiLeak?.commandMutationMetadataOnlyPaths).toEqual([".git/objects", ".omega"]);
+    expect(policy.antiLeak?.commandMutationExemptPaths).toContain(".omega/workspace-index.json");
     const sandbox = new LocalSandbox(policy);
 
     await expect(sandbox.run({ command: process.execPath, args: ["-e", ""] }))

@@ -4,10 +4,10 @@
   "docs": {
     "examples/cookbook/05-vertex-house-model/README.md": {
       "packages/core/src/model-list-prices.ts:119-126": [{ "text": "entry([\"vertex:gemini-3.5-flash\", \"vertex:gemini-3.5-flash@global\"],", "sha": "b4450ba497f4" }],
-      "packages/core/src/models.ts:1272-1274": [{ "text": "const fn = toolCall.function as JsonObject | undefined;", "sha": "0c3b15058f8f" }],
-      "packages/core/src/models.ts:6866-6881": [{ "text": "}) as unknown as ModelProviderSmokeProofOptions);", "sha": "b0c6629a9f9e" }],
-      "packages/core/src/models.ts:8050-8059": [{ "text": "));", "sha": "402248994467" }],
-      "packages/core/src/models.ts:8082-8093": [{ "text": "if (message.role === \"tool\") {", "sha": "5a4a634ea538" }],
+      "packages/core/src/models.ts:1316-1318": [{ "text": "const fn = toolCall.function as JsonObject | undefined;", "sha": "0c3b15058f8f" }],
+      "packages/core/src/models.ts:6917-6932": [{ "text": "}) as unknown as ModelProviderSmokeProofOptions);", "sha": "b0c6629a9f9e" }],
+      "packages/core/src/models.ts:8101-8110": [{ "text": "));", "sha": "402248994467" }],
+      "packages/core/src/models.ts:8133-8144": [{ "text": "if (message.role === \"tool\") {", "sha": "5a4a634ea538" }],
       "packages/core/src/testing/call-budget.ts:59-142": [{ "text": "export function withCallBudget(provider: ModelProvider, options: CallBudgetOptions = {}): CallBudgetedModel {", "sha": "b9d55533bf28" }],
       "packages/core/src/testing/live-model.ts:217-256": [{ "text": "/** Gemini on Vertex AI from a service-account key file, with thinking off so each live call stays cheap. */", "sha": "cb18ff485724" }],
       "packages/core/src/vertex-auth.ts:249-272": [{ "text": "export function createVertexGeminiProvider(options: VertexGeminiProviderOptions): ModelProvider {", "sha": "3af3b7c06d67" }],

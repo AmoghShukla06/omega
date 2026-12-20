@@ -85,7 +85,7 @@
       "packages/core/src/harness-os/society/scheduler.ts:92-98": [{ "text": "const n = this.items.length;", "sha": "4f656262fcf4" }],
       "packages/core/src/harness-os/society/types.ts:135-148": [{ "text": "export interface SocietySchedulerInput {", "sha": "5cd433219167" }],
       "packages/core/src/harness-os/society/types.ts:15-30": [{ "text": "", "sha": "fa7d17fd07f9" }],
-      "packages/core/src/model-retry.ts:323-341": [{ "text": "export function isTransientModelError(err: unknown): boolean {", "sha": "11611eebf169" }]
+      "packages/core/src/model-retry.ts:334-356": [{ "text": "export function isTransientModelError(err: unknown): boolean {", "sha": "9f26668138fc" }]
     }
   }
 }

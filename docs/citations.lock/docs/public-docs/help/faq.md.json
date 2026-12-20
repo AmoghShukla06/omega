@@ -4,9 +4,9 @@
   "docs": {
     "docs/public-docs/help/faq.md": {
       "packages/core/package.json:358": [{ "text": "\"license\": \"Apache-2.0\",", "sha": "7b99a6791b49" }],
-      "packages/core/src/models.ts:6871-6881": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
-      "packages/core/src/models.ts:7091-7119": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "fc14c6d4cd9a" }],
-      "packages/core/src/models.ts:9919-9974": [{ "text": "headers: Readonly<Record<string, string>>,", "sha": "7c11a2ed8182" }]
+      "packages/core/src/models.ts:10004-10059": [{ "text": "headers: Readonly<Record<string, string>>,", "sha": "7c11a2ed8182" }],
+      "packages/core/src/models.ts:6922-6932": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
+      "packages/core/src/models.ts:7142-7170": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "fc14c6d4cd9a" }]
     }
   }
 }

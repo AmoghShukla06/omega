@@ -19,7 +19,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type {
   AdmittedLocation, BootstrapBrokerControl, BootstrapCapability, BootstrapHandoff, BootstrapPacket, BoundaryCode, BoundaryStatus,
-  CanonicalPath, FileUrl, Limits, Phase, SourceFormat, StopCause, VerifiedSource
+  CanonicalPath, FileUrl, Limits, LoadFormat, Phase, SourceFormat, StopCause, VerifiedSource
 } from "../boundary/contracts.js";
 
 interface ResolveContext {
@@ -283,10 +283,13 @@ function packageTypeOf(directory: string): "module" | "commonjs" {
   fail("SOURCE_FORMAT_UNSUPPORTED", "The package scope lookup exceeded its budget.");
 }
 
-function sourceFormatFor(finalPath: string, contextFormat: unknown): SourceFormat {
+function sourceFormatFor(finalPath: string, contextFormat: unknown): LoadFormat {
   if (contextFormat === "module" || contextFormat === "commonjs" || contextFormat === "module-typescript" || contextFormat === "commonjs-typescript") {
     return contextFormat;
   }
+  // JSON is data: Node parses it and runs none of it. Admitted only when Node resolved the json format itself (an import
+  // with type "json", or a require of a .json file) for a file ending .json; the location rule above has already run.
+  if (contextFormat === "json" && path.extname(finalPath) === ".json") return "json";
   if (contextFormat !== undefined && contextFormat !== null) {
     fail("SOURCE_FORMAT_UNSUPPORTED", `The ${String(contextFormat)} module format is not supported in the protected worker.`);
   }
@@ -302,7 +305,7 @@ function sourceFormatFor(finalPath: string, contextFormat: unknown): SourceForma
 // twin:end location
 
 // twin:begin exact-source
-function readVerifiedSource(finalPath: string, fileUrl: string, format: SourceFormat, maxBytes: number): VerifiedSource {
+function readVerifiedSource(finalPath: string, fileUrl: string, format: LoadFormat, maxBytes: number): VerifiedSource {
   let descriptor: number;
   try {
     descriptor = openSync(finalPath, fsConstants.O_RDONLY | ((fsConstants as { readonly O_NOFOLLOW?: number }).O_NOFOLLOW ?? 0));
@@ -449,9 +452,9 @@ function bootstrap(): BootstrapHandoff {
       if (location.kind === "builtin") return nextLoad(url, context);
       fileLoads += 1;
       if (fileLoads > BOOTSTRAP_LIMITS.loadCount) fail("BUDGET_EXCEEDED", "The worker exceeded its module load budget.");
-      const format: SourceFormat = sourceFormatFor(location.canonicalFinalPath, context.format);
+      const format: LoadFormat = sourceFormatFor(location.canonicalFinalPath, context.format);
       const verified: VerifiedSource = readVerifiedSource(location.canonicalFinalPath, location.canonicalFileUrl, format, BOOTSTRAP_LIMITS.sourceBytes);
-      let evaluatedFormat: SourceFormat = verified.format;
+      let evaluatedFormat: LoadFormat = verified.format;
       const extension: string = path.extname(location.canonicalFinalPath);
       if (context.format == null && context.conditions?.includes("import") === true && (extension === ".js" || extension === ".ts")) {
         // No resolved format is NOT an explicit CommonJS declaration. Node normally detects ESM syntax here

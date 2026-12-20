@@ -1,4 +1,4 @@
-import { createId } from "@omega/core";
+import { createId } from "@omega/core/leaf-utilities";
 import { parseStudioRunEvaluation, parseStudioRunEvaluationList } from "../run-evaluation.js";
 import type { StudioShapeCall } from "./shape-runs.js";
 

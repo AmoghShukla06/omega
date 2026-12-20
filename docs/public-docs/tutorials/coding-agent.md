@@ -153,7 +153,7 @@ export async function main(model = "openai:gpt-4o-mini", root?: string) {
 1. The file tools resolve every path inside `root` and refuse one that leads out of it.
 2. Commands start with a minimal environment: `PATH`, `HOME`, the temp-directory variables and, on Windows, the system-root variables. A key in your shell's environment does not reach them. Leave the option out and the default, `true`, passes your whole environment to every command, keys included.
 3. Each command line, and each command inside it (after `&&`, inside `bash -c`), is graded by risk before it runs, and anything above `moderate` is refused: `rm -rf` is `high`.
-4. On macOS the kernel confines the shell's writes to the root and the temp directories. Elsewhere the command runs without that confinement, and `describeConfinement()` reports it.
+4. On macOS (Seatbelt) and on Linux 5.13+ (Landlock) the kernel confines the shell's writes to the root and the temp directories. Elsewhere the command runs without that confinement, and `describeConfinement()` reports it.
 5. Each tool keeps its own approval policy: edits and shell lines ask before they run, and reads do not ask. The default, `fullAccess: true`, asks for nothing. The other flags leave out the tools that add new tools, the network tool, and your shell profile.
 6. The sandbox that the tools act through.
 7. The model is offered these five tools and no other tool of the toolkit.
@@ -602,13 +602,13 @@ A real model chooses its own calls, so the token count changes, and it may not t
 
 > [!WARNING]
 > **Limits.**
-> - Shell reads are not confined to the workspace: apart from a few protected paths such as `.ssh`, which the macOS confinement blocks, a command can read any file your user can. Outside macOS, shell writes are not confined either. Here the policy's one allowed command is what keeps the shell narrow; to run each command in a new container instead, use [DockerSandbox](../components/sandbox.md#dockersandbox).
+> - Shell reads are not confined to the workspace: apart from a few protected paths such as `.ssh`, which the macOS confinement blocks, a command can read any file your user can. Outside macOS and Linux with Landlock, shell writes are not confined either. Here the policy's one allowed command is what keeps the shell narrow; to run each command in a new container instead, use [DockerSandbox](../components/sandbox.md#dockersandbox).
 > - Cost and token budgets know only the spend you record with `ctx.recordSpend`; only `maxWallMs` has a timer.
 > - `main` runs in your Node process. If that process dies, nothing resumes the run; the harness keeps the record and the log, and recovery is your code ([After a crash](../orchestration/governed-processes.md#after-a-crash)).
 
 <details><summary>Source</summary>
 
-What the macOS confinement blocks, and that other shell reads are not confined (`packages/core/src/sandbox-shell-confinement.ts:27-37`); seatbelt is the only mechanism (`packages/core/src/sandbox-shell-confinement.ts:40-47`). Cost and token budgets are checked only when `main` calls `ctx.recordSpend`, and `main` runs with the host's privileges (`packages/core/src/harness-os/sdk/define-agent-process.ts:107-115`).
+What the macOS confinement blocks, and that other shell reads are not confined (`packages/core/src/sandbox-shell-confinement.ts:27-37`); the mechanisms are seatbelt on macOS and Landlock on Linux (`packages/core/src/sandbox-shell-confinement.ts:40-47`). Cost and token budgets are checked only when `main` calls `ctx.recordSpend`, and `main` runs with the host's privileges (`packages/core/src/harness-os/sdk/define-agent-process.ts:107-115`).
 
 </details>
 

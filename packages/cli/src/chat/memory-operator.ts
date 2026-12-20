@@ -12,6 +12,17 @@ export const MEMORY_USER_FACT_TAG = "user-fact";
 export const FORGET_MAX_MATCHES = 5;
 export const MEMORY_SEARCH_LIMIT = 8;
 
+function isPoisonMemoryWriteBlocked(error: unknown): boolean {
+  if (error === null || (typeof error !== "object" && typeof error !== "function")
+    || (error as { readonly code?: unknown }).code !== "MEMORY_WRITE_BLOCKED") {
+    return false;
+  }
+  const blockedBy = (error as { readonly blockedBy?: unknown }).blockedBy;
+  return Array.isArray(blockedBy) && blockedBy.some((detector) => (
+    typeof detector === "string" && detector.startsWith("poison.")
+  ));
+}
+
 export const TUI_MEMORY_JSON_UNSUPPORTED =
   "TUI does not print JSON receipts for /memory — use line-mode `omega chat --json`.";
 
@@ -105,7 +116,7 @@ export async function rememberVerifiedUserFact(
    * case is the one a user most needs named: the product's own write path reported success and then
    * lost the fact.
    */
-  readonly failure?: "empty" | "rejected" | "not-durable";
+  readonly failure?: "empty" | "rejected" | "not-durable" | "poison-blocked";
 }> {
   const content = fact.trim();
   if (content.length === 0) return { ok: false, content, failure: "empty" };
@@ -125,8 +136,8 @@ export async function rememberVerifiedUserFact(
     return durability.durable
       ? { ok: true, content: stored.content, id: stored.id, checkedAgainst: durability.checkedAgainst, ...(masked !== undefined ? { masked } : {}) }
       : { ok: false, content, failure: "not-durable" };
-  } catch {
-    return { ok: false, content, failure: "rejected" };
+  } catch (error) {
+    return { ok: false, content, failure: isPoisonMemoryWriteBlocked(error) ? "poison-blocked" : "rejected" };
   }
 }
 

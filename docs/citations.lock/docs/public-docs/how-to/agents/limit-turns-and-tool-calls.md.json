@@ -9,8 +9,8 @@
       "packages/core/src/runtime.ts:5212-5220": [{ "text": "if (this.pressure !== undefined && pressureNextTurnHint.length > 0) {", "sha": "568b39191b40" }],
       "packages/core/src/runtime.ts:5415": [{ "text": "modalities: agent.modalities ?? [\"text\"],", "sha": "1d582ac3360a" }],
       "packages/core/src/runtime.ts:5672-5683": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "828c0304b142" }],
-      "packages/core/src/runtime.ts:6801-6821": [{ "text": "}));", "sha": "a6c6450ececd" }],
-      "packages/core/src/runtime.ts:6889-6937": [{ "text": "messages.push({ role: \"assistant\", content: response.content, ...providerTurnMetadata(response) });", "sha": "36eda6b03824" }]
+      "packages/core/src/runtime.ts:6802-6822": [{ "text": "}));", "sha": "a6c6450ececd" }],
+      "packages/core/src/runtime.ts:6890-6938": [{ "text": "messages.push({ role: \"assistant\", content: response.content, ...providerTurnMetadata(response) });", "sha": "36eda6b03824" }]
     }
   }
 }

@@ -21,7 +21,7 @@
       "packages/core/src/cohere-embedder.ts:30-41": [{ "text": "const KNOWN_DIMENSIONS: Readonly<Record<string, number>> = {", "sha": "06cdf7b6242b" }],
       "packages/core/src/model-provider-http-error.ts:18-20": [{ "text": "export function isRetryableHttpStatus(status: number): boolean {", "sha": "2265ae4b79c8" }],
       "packages/core/src/model-provider-http-error.ts:68": [{ "text": "this.refused = isRetryableHttpStatus(status) && !(status === 429 && SPENT_QUOTA.test(message));", "sha": "72f2303aefab" }],
-      "packages/core/src/models.ts:7035-7044": [{ "text": "* `anthropic:`/`claude:` (API key), `google:`, `groq:`, `mistral:` and the other prefixes, the models.dev", "sha": "398b297ce954" }],
+      "packages/core/src/models.ts:7086-7095": [{ "text": "* `anthropic:`/`claude:` (API key), `google:`, `groq:`, `mistral:` and the other prefixes, the models.dev", "sha": "398b297ce954" }],
       "packages/core/src/native-protocol-routes.ts:32-45": [{ "text": "const NATIVE_ROUTES: Readonly<Record<string, NativeProtocolRoute>> = Object.freeze({", "sha": "b2310df0ebb3" }],
       "packages/core/src/native-provider-support.ts:22-27": [{ "text": "export function nativeRequestSignal(callerSignal: AbortSignal | undefined, timeoutMs: number | undefined): AbortSignal | undefined {", "sha": "93df48bba1d3" }],
       "packages/core/src/native-provider-support.ts:40-66": [{ "text": "export function sanitizeNativeToolName(name: string): string {", "sha": "83fcdd19f2e2" }],

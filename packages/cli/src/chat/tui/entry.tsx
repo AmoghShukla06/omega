@@ -587,7 +587,7 @@ export interface PreparedChatTuiLaunch {
   readonly disposeRejectionHandler: () => void;
   readonly bindUnmount: (unmount: () => void) => void;
   readonly openTerminalTitle: () => void;
-  readonly exitOnCrash: (detail: string, error?: unknown) => void;
+  readonly exitOnCrash: (detail: string, error?: unknown, recoverable?: boolean) => void;
 }
 
 export interface PrepareChatTuiHooks {
@@ -860,6 +860,21 @@ export async function prepareChatTuiLaunch(
     lifecycle.exitProcess(0);
   };
 
+  const exitOnCrash = (detail: string, error?: unknown, recoverable = false): void => {
+    // Capture scrubbed crash metadata and hand it to the detached flusher without blocking exit.
+    const telemetry = getTelemetryClient({ env: process.env });
+    telemetry.captureCrash("tui_crash", error instanceof Error ? error : new Error(detail), { surface: "tui_render" });
+    if (recoverable) {
+      void telemetry.flushDetached();
+      return;
+    }
+    void telemetry.flushDetached().finally(() => {
+      // The card is committed by the time this fires; give Ink a tick to flush the frame to the
+      // terminal, then take the bounded-exit path with a failure code.
+      setTimeout(() => lifecycle.exitProcess(1), 0);
+    });
+  };
+
   return {
     ChatAppComponent: ChatApp,
     CrashBoundaryComponent: TuiCrashBoundary,
@@ -876,22 +891,14 @@ export async function prepareChatTuiLaunch(
       workspaceRoot: path.resolve(workspaceRoot),
       ...(fullscreen ? { fullscreen: true } : {}),
       ...(plain ? { plain: true } : {}),
-      ...(io.env !== undefined ? { env: io.env } : {}), ...launchMotionProps(io.env ?? process.env, process.stdout.isTTY === true)
+      ...(io.env !== undefined ? { env: io.env } : {}), ...launchMotionProps(io.env ?? process.env, process.stdout.isTTY === true),
+      onRenderCrash: exitOnCrash,
     },
     lifecycle,
     disposeRejectionHandler,
     bindUnmount: (unmount) => { unmountRenderer = unmount; },
     openTerminalTitle: () => { terminalTitle?.open(); },
-    exitOnCrash: (detail: string, error?: unknown) => {
-      // Capture scrubbed crash metadata and hand it to the detached flusher without blocking exit.
-      const telemetry = getTelemetryClient({ env: process.env });
-      telemetry.captureCrash("tui_crash", error instanceof Error ? error : new Error(detail), { surface: "tui_render" });
-      void telemetry.flushDetached().finally(() => {
-        // The card is committed by the time this fires; give Ink a tick to flush the frame to the
-        // terminal, then take the bounded-exit path with a failure code.
-        setTimeout(() => lifecycle.exitProcess(1), 0);
-      });
-    },
+    exitOnCrash,
   };
 }
 

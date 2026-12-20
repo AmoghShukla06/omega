@@ -6,7 +6,7 @@
       "examples/docs/integrations/memory/m06/supabase.docker.test.ts:37-53": [{ "text": "test(", "sha": "084512e96b28" }],
       "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
       "packages/core/src/runtime.ts:10628-10634": [{ "text": "/**", "sha": "e8549e1a0934" }],
-      "packages/core/src/runtime.ts:9680-9728": [{ "text": "receiptCarry.harvest(messages, review.compactedMessages);", "sha": "155ec7fa8788" }],
+      "packages/core/src/runtime.ts:9681-9729": [{ "text": "receiptCarry.harvest(messages, review.compactedMessages);", "sha": "155ec7fa8788" }],
       "packages/memory/src/backends/memory-pgvector.ts:307-315": [{ "text": "async put(", "sha": "e8008e83159a" }],
       "packages/memory/src/backends/memory-pgvector.ts:307-320": [{ "text": "async put(", "sha": "c46a098cf3e8" }],
       "packages/memory/src/backends/memory-pgvector.ts:339-348": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "da70ed71e2f7" }],

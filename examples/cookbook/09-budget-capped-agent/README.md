@@ -114,7 +114,7 @@ Every call to a paid provider is priced, even under a policy that caps only toke
 
 <details><summary>Source</summary>
 
-The built-in prices: `packages/core/src/model-list-prices.ts:119-126`. A passed table replaces them: `packages/core/src/spend-budget.ts:666-672`. Only `billing: "free"` skips the price, and the refusal message: `packages/core/src/spend-budget.ts:1005-1023`. The Chat Completions provider's declarations: `packages/core/src/models.ts:1069-1086`.
+The built-in prices: `packages/core/src/model-list-prices.ts:119-126`. A passed table replaces them: `packages/core/src/spend-budget.ts:666-672`. Only `billing: "free"` skips the price, and the refusal message: `packages/core/src/spend-budget.ts:1005-1023`. The Chat Completions provider's declarations: `packages/core/src/models.ts:1113-1130`.
 
 </details>
 
@@ -168,7 +168,7 @@ The same arithmetic left call 2 room for 814 output tokens, so it went out with 
 
 <details><summary>Source</summary>
 
-The byte-based bound: `packages/core/src/spend-budget.ts:272-288`, used by the Chat Completions provider at `packages/core/src/models.ts:1122-1175`. The USD arithmetic of a reservation: `packages/core/src/spend-budget.ts:840-855`.
+The byte-based bound: `packages/core/src/spend-budget.ts:272-288`, used by the Chat Completions provider at `packages/core/src/models.ts:1166-1219`. The USD arithmetic of a reservation: `packages/core/src/spend-budget.ts:840-855`.
 
 </details>
 
