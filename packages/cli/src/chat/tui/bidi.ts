@@ -21,7 +21,7 @@ export interface BidiLayout {
 }
 
 const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-const RTL_CHAR = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff\u10800-\u10fff]/u;
+const RTL_CHAR = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff\u{10800}-\u{10fff}]/u;
 const STRONG_CHAR = /[\p{L}\p{N}]/u;
 
 /**
