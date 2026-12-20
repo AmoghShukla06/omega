@@ -5655,7 +5655,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             ...(messageDraft !== undefined ? { messageDraft } : {}),
             ...(controller.listPathEntries !== undefined ? { listPathEntries: controller.listPathEntries } : {}),
             onQuickHelp: stableQuickHelp,
-            onPasteCollapsed: stablePasteCollapsed
+            onPasteCollapsed: stablePasteCollapsed,
+            pasteLedger: composerDraft.pastes
           } : {})}
           readClipboard={readClipboard}
           slashArgChoiceOverrides={modelAwareSlashArgChoices(state.status)}

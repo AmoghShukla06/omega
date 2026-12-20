@@ -59,6 +59,8 @@ import {
 } from "../../input-completion.js";
 import {
   collapsePaste,
+  collapsePasteAtCursor,
+  expandPasteAtCursor,
   placeholderSpanAfter,
   placeholderSpanBefore,
   splitPastePlaceholders,
@@ -473,6 +475,8 @@ export interface ComposerProps extends WithTheme {
    * insert verbatim (no ledger to keep the token's promise true).
    */
   readonly onPasteCollapsed?: (paste: CollapsedPaste) => void;
+  /** Existing paste payloads, used by Ctrl-L to expand and Ctrl-Shift-L to collapse at the cursor. */
+  readonly pasteLedger?: () => readonly CollapsedPaste[];
   /**
    * W2-13 — a bare `?` typed into an EMPTY composer pops the state-aware quick-help sheet. Only an
    * empty buffer triggers it (a `?` mid-text is left untouched); absent ⇒ `?` types verbatim.
@@ -991,6 +995,7 @@ export const Composer = memo(function Composer({
   historySearchBinding = DEFAULT_SEARCH_BINDING,
   clipboardBinding = DEFAULT_CLIPBOARD_BINDING,
   onPasteCollapsed,
+  pasteLedger,
   onQuickHelp,
   onEscapeConsumed,
   messageDraft,
@@ -1369,6 +1374,26 @@ export const Composer = memo(function Composer({
     const curCursor = Math.min(draftRef.current.cursor, value.length);
     const historyIndex = draftRef.current.historyIndex;
     const vim = liveVim();
+    // A collapsed paste is inspectable in place: Ctrl-L expands the token under the cursor, and
+    // Ctrl-Shift-L collapses an unchanged payload back to its token. The ledger remains intact, so
+    // submit still carries the complete paste after either form.
+    if (key.ctrl && !key.meta && input.toLowerCase() === "l" && pasteLedger !== undefined) {
+      const edit = key.shift
+        ? collapsePasteAtCursor(value, curCursor, pasteLedger())
+        : expandPasteAtCursor(value, curCursor, pasteLedger());
+      if (edit !== undefined) {
+        emitChange(edit.text);
+        setCursor(edit.cursor);
+        setFooterNotice(key.shift
+          ? "paste collapsed — Enter still sends it in full"
+          : "paste expanded — edit it, then Ctrl-Shift-L collapses it again");
+      } else {
+        setFooterNotice(key.shift
+          ? "Ctrl-Shift-L collapses an unchanged expanded paste"
+          : "Ctrl-L expands a paste token under the cursor");
+      }
+      return;
+    }
     const {
       rawMenuMatches,
       slashCategories,

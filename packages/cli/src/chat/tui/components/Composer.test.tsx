@@ -1232,7 +1232,10 @@ function EditHarness(props: { initial?: string; onSubmit?: (v: string) => void; 
       onChange={setValue}
       onSubmit={props.onSubmit ?? (() => {})}
       placeholder="type here"
-      {...(props.withPasteLedger ? { onPasteCollapsed: (p: import("../paste-collapse.js").CollapsedPaste) => { ledger.current.push(p); } } : {})}
+      {...(props.withPasteLedger ? {
+        onPasteCollapsed: (p: import("../paste-collapse.js").CollapsedPaste) => { ledger.current.push(p); },
+        pasteLedger: () => ledger.current
+      } : {})}
     />
   );
 }
@@ -1321,6 +1324,15 @@ describe("Composer — W4-06 paste-collapse token stays atomic under undo/redo/y
     await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).not.toContain("pasted 8 lines"));
     stdin.write(CTRL_Y); // yank it back — still one atomic token
     await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("pasted 8 lines"));
+  });
+
+  it("Ctrl-L expands a paste token in place for inspection", async () => {
+    const { stdin, lastFrame } = render(<EditHarness withPasteLedger />);
+    stdin.write(bigPaste);
+    await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("pasted 8 lines"));
+    stdin.write("\x0c"); // Ctrl-L
+    await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("l1"));
+    expect(promptLine(lastFrame() ?? "")).not.toContain("pasted 8 lines");
   });
 });
 
