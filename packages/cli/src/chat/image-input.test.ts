@@ -115,6 +115,26 @@ describe("detectImageRefs", () => {
     expect(refs).toEqual([{ kind: "file", value: "/tmp/My Image.png" }]);
     expect(cleanedText).toBe("look now");
   });
+
+  it("unquotes and unescapes paths pasted by terminal drag-and-drop", () => {
+    const { refs, cleanedText } = detectImageRefs(
+      `compare "/tmp/My Screenshot.png" '/tmp/Designer Mockup.webp' /tmp/Second\\ Screenshot.jpg`
+    );
+
+    expect(refs).toEqual([
+      { kind: "file", value: "/tmp/My Screenshot.png" },
+      { kind: "file", value: "/tmp/Designer Mockup.webp" },
+      { kind: "file", value: "/tmp/Second Screenshot.jpg" }
+    ]);
+    expect(cleanedText).toBe("compare");
+  });
+
+  it("preserves Windows separators while unquoting a dropped path", () => {
+    const { refs, cleanedText } = detectImageRefs('inspect "C:\\\\Screenshots\\\\My Shot.png" now');
+
+    expect(refs).toEqual([{ kind: "file", value: "C:\\\\Screenshots\\\\My Shot.png" }]);
+    expect(cleanedText).toBe("inspect now");
+  });
 });
 
 describe("hasImageRefs", () => {
