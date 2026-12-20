@@ -127,15 +127,13 @@ The store layout, atomic 0600 writes, quarantine and lock: `packages/cli/src/cha
 
 ### Input history
 
-The full-screen chat saves the lines you submit to `chat-input-history.jsonl`, with surrounding whitespace trimmed and nothing else changed, secrets included. It does not save an answer to an open slash-command question or `/attach`. It also skips an answer to an MCP bridge offer, a line you send with Ctrl+S while a turn is running, and `/pause` and `/resume` while chat is driving a managed task.
+The full-screen chat saves the lines you submit to `chat-input-history.jsonl`, with surrounding whitespace trimmed. Secret-looking strings are masked before they are written, using Omega's shared secret detector. It does not save an answer to an open slash-command question or `/attach`. It also skips an answer to an MCP bridge offer, a line you send with Ctrl+S while a turn is running, and `/pause` and `/resume` while chat is driving a managed task.
 
-The file is under `OMEGA_HOME` (`~/.omega/chat-input-history.jsonl` by default; with `OMEGA_PROFILE`, in that profile's directory), so ↑ and ⌃R can recall its lines in a later session. It includes prompts, `!` shell lines and slash commands, a paste in full, a draft you clear with Ctrl-C, and a draft still in the composer when you exit, so a key you paste is kept as typed. Nothing masks this file.
+The file is under `OMEGA_HOME` (`~/.omega/chat-input-history.jsonl` by default; with `OMEGA_PROFILE`, in that profile's directory), so ↑ and ⌃R can recall its lines in a later session. It includes prompts, `!` shell lines and slash commands, a paste in full, a draft you clear with Ctrl-C, and a draft still in the composer when you exit. While reverse-searching, Ctrl-D removes the selected entry; `/history prompts` lists entries, `/history prompts --delete <number>` removes one (newest first), and `/history prompts --clear` removes all entries.
 
-Each open chat trims the file once its own running count passes 1,064 lines or 4 MiB. A trim keeps the newest entries that fit within both 1,000 entries and 4 MiB. With several chats open at once, the file can grow past these limits before one of them trims it.
+Each open chat trims the file to the newest 1,000 entries and 4 MiB. Configure retention in `~/.omega/config.json` under `chat.inputHistory`: `{ "retention": { "days": 30 } }` keeps recent days, `{ "retention": { "count": 200 } }` keeps a count, and `{ "retention": "off" }` disables and clears prompt history. `maskSecrets: false` can opt out of masking when needed. The file replacements are atomic, so clearing from one chat does not resurrect an older snapshot from another chat.
 
-An entry over 64 KiB is not stored, a line repeated right after itself is stored once, and nothing removes an entry by age. The file is created readable only by you (`0600`). To clear it, delete the file while no full-screen chat is running; `/clear`, `/new` and `/delete confirm` do not touch it.
-
-There is no setting to turn it off in this release. Line mode writes no history file. Within one run, the arrow keys recall up to 1,000 earlier lines, and a resumed session starts with its own earlier messages in that list.
+An entry over 64 KiB is not stored, and a line repeated right after itself is stored once. The file is created readable only by you (`0600`). `/clear`, `/new` and `/delete confirm` do not touch it. Line mode writes no history file. Within one run, the arrow keys recall entries allowed by the retention policy, and a resumed session starts with its own earlier messages in that list.
 
 <details><summary>Source</summary>
 

@@ -1,21 +1,24 @@
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { ensurePrivateOmegaDir } from "../config.js";
 import path from "node:path";
 import { connectHomeDir } from "../../connect/store.js";
+import { redactSecretsInText } from "@omega/core";
 
-/**
- * W1-13 — durable cross-session composer input history. Every submitted line (prompts, `!shell`,
- * slash commands) appends to `~/.omega/chat-input-history.jsonl` (one `{at, text}` JSON object per
- * line, owner-only), so ↑ recall and ⌃R search reach PRIOR sessions from the first launch after
- * upgrade. Cap {@link INPUT_HISTORY_CAP} entries; consecutive duplicates are skipped (shell
- * `ignoredups`). The file is also BYTE-bounded: entries over
- * {@link INPUT_HISTORY_MAX_ENTRY_BYTES} are never stored or recalled (a multi-megabyte expanded
- * paste is not recallable input — and would pin its payload in memory on every first render), and
- * a rewrite keeps the whole file under {@link INPUT_HISTORY_MAX_FILE_BYTES}. Everything is
- * fail-soft: a store that cannot read or write keeps the live session working — only durability is
- * lost.
- */
+/** The retention policy for the durable composer history. */
+export type TuiInputHistoryRetention =
+  | { readonly mode: "off" }
+  | { readonly mode: "days"; readonly value: number }
+  | { readonly mode: "count"; readonly value: number };
 
+export interface TuiInputHistorySettings {
+  readonly retention?: TuiInputHistoryRetention;
+  /** Mask secret-shaped input before it reaches the history file. Defaults to true. */
+  readonly maskSecrets?: boolean;
+  /** Test seam for age-based retention. */
+  readonly now?: () => number;
+}
+
+/** W1-13 — durable cross-session composer input history. */
 export const INPUT_HISTORY_CAP = 1000;
 /** Per-entry byte ceiling (UTF-8): anything larger — e.g. an expanded giant paste — is skipped. */
 export const INPUT_HISTORY_MAX_ENTRY_BYTES = 64 * 1024;
@@ -23,14 +26,24 @@ export const INPUT_HISTORY_MAX_ENTRY_BYTES = 64 * 1024;
 export const INPUT_HISTORY_MAX_FILE_BYTES = 4 * 1024 * 1024;
 /** Compaction slack: rewrite the file only once it exceeds cap by this many lines (amortizes IO). */
 const COMPACT_SLACK = 64;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+interface InputHistoryRecord {
+  readonly text: string;
+  readonly at?: string;
+}
 
 export interface TuiInputHistoryStore {
   /** True when appends outlive this process (the file store). */
   readonly persistent: boolean;
-  /** Stored lines, oldest → newest, at most the cap. */
+  /** Stored lines, oldest → newest, at most the configured cap. */
   readonly load: () => readonly string[];
-  /** Record one submitted line. Empty lines and consecutive duplicates are skipped. */
+  /** Record one submitted line. Empty lines, secret-shaped input, and consecutive duplicates are handled by policy. */
   readonly append: (line: string) => void;
+  /** Remove one entry by its oldest → newest index. */
+  readonly removeAt: (index: number) => boolean;
+  /** Remove every stored entry, using an atomic replacement so other chats never write stale lines back. */
+  readonly clear: () => boolean;
 }
 
 /** The durable history file, honoring `OMEGA_HOME` like the rest of the config system. */
@@ -38,118 +51,283 @@ export function tuiInputHistoryFilePath(env: NodeJS.ProcessEnv = process.env): s
   return path.join(connectHomeDir(env), "chat-input-history.jsonl");
 }
 
+function parseRetention(value: unknown): TuiInputHistoryRetention | undefined {
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === "off" || normalized === "none" || normalized === "disabled") return { mode: "off" };
+    const days = /^(?:days?|d)[:=]?([0-9]+)$/u.exec(normalized) ?? /^(\d+)d$/u.exec(normalized);
+    if (days !== null) {
+      const count = Number(days[1]);
+      return count > 0 ? { mode: "days", value: count } : { mode: "off" };
+    }
+    const count = /^(?:count|entries?)[:=]?([0-9]+)$/u.exec(normalized);
+    if (count !== null) {
+      const size = Number(count[1]);
+      return size > 0 ? { mode: "count", value: size } : { mode: "off" };
+    }
+    if (/^\d+$/u.test(normalized)) {
+      const size = Number(normalized);
+      return size > 0 ? { mode: "count", value: size } : { mode: "off" };
+    }
+    return undefined;
+  }
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  if (record.mode === "off") return { mode: "off" };
+  for (const mode of ["days", "count"] as const) {
+    const candidate = record[mode] ?? (record.mode === mode ? record.value : undefined);
+    if (typeof candidate === "number" && Number.isSafeInteger(candidate)) {
+      return candidate > 0 ? { mode, value: candidate } : { mode: "off" };
+    }
+  }
+  return undefined;
+}
+
 /**
- * Parse a JSONL body into history entries (pure). A corrupt line loses ONE entry, never the whole
- * history; consecutive duplicates collapse; entries over the per-entry byte cap are skipped (a
- * pre-cap file may hold giant paste payloads that must never reach the composer); only the newest
- * `cap` entries survive.
+ * Read the user-scoped history setting. Both a config object and an environment override are
+ * supported so the setting works before the chat config has been loaded by an embedding caller.
+ * Example: `{ "chat": { "inputHistory": { "retention": { "days": 30 }, "maskSecrets": true } } }`.
+ */
+export function readTuiInputHistorySettings(env: NodeJS.ProcessEnv = process.env): TuiInputHistorySettings {
+  let settings: TuiInputHistorySettings = {};
+  try {
+    const configPath = path.join(connectHomeDir(env), "config.json");
+    if (existsSync(configPath)) {
+      const parsed = JSON.parse(readFileSync(configPath, "utf8")) as unknown;
+      if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const root = parsed as Record<string, unknown>;
+        const chat = root.chat !== null && typeof root.chat === "object" && !Array.isArray(root.chat)
+          ? root.chat as Record<string, unknown>
+          : root;
+        const raw = chat.inputHistory;
+        const input = raw !== null && typeof raw === "object" && !Array.isArray(raw)
+          ? raw as Record<string, unknown>
+          : undefined;
+        const retention = parseRetention(input?.retention ?? raw);
+        settings = {
+          ...(retention !== undefined ? { retention } : {}),
+          ...(typeof input?.maskSecrets === "boolean" ? { maskSecrets: input.maskSecrets } : {})
+        };
+      }
+    }
+  } catch {
+    // A malformed preference must not prevent chat from starting; the safe defaults remain active.
+  }
+  const envRetention = env.OMEGA_CHAT_INPUT_HISTORY_RETENTION ?? env.OMEGA_CHAT_INPUT_HISTORY;
+  const retention = parseRetention(envRetention);
+  const envMask = env.OMEGA_CHAT_INPUT_HISTORY_MASK_SECRETS;
+  return {
+    ...settings,
+    ...(retention !== undefined ? { retention } : {}),
+    ...(envMask !== undefined && /^(?:0|false|off|no)$/iu.test(envMask) ? { maskSecrets: false } :
+      envMask !== undefined && /^(?:1|true|on|yes)$/iu.test(envMask) ? { maskSecrets: true } : {})
+  };
+}
+
+function effectiveCap(cap: number, retention: TuiInputHistoryRetention | undefined): number {
+  if (retention?.mode === "off") return 0;
+  if (retention?.mode === "count") return Math.min(cap, retention.value);
+  return cap;
+}
+
+function maskHistoryText(text: string, maskSecrets: boolean): string {
+  if (!maskSecrets) return text;
+  try {
+    return redactSecretsInText(text);
+  } catch {
+    return "[redacted]";
+  }
+}
+
+function recordLine(record: InputHistoryRecord, includeTimestamp: boolean): string {
+  return `${JSON.stringify({
+    ...(includeTimestamp && record.at !== undefined ? { at: record.at } : {}),
+    text: record.text
+  })}\n`;
+}
+
+function recordsText(records: readonly InputHistoryRecord[], includeTimestamps: boolean): string {
+  return records.map((record) => recordLine(record, includeTimestamps)).join("");
+}
+
+function parseRecords(
+  raw: string,
+  cap: number,
+  maxEntryBytes: number,
+  maskSecrets: boolean,
+  retention: TuiInputHistoryRetention | undefined,
+  now: number
+): readonly InputHistoryRecord[] {
+  const out: InputHistoryRecord[] = [];
+  const cutoff = retention?.mode === "days" ? now - retention.value * DAY_MS : undefined;
+  for (const line of raw.split("\n")) {
+    const trimmed = line.trim();
+    if (trimmed.length === 0) continue;
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      const record = parsed !== null && typeof parsed === "object" ? parsed as Record<string, unknown> : undefined;
+      const rawText = record?.text;
+      if (typeof rawText !== "string" || rawText.length === 0 || Buffer.byteLength(rawText, "utf8") > maxEntryBytes) continue;
+      const at = typeof record?.at === "string" && Number.isFinite(Date.parse(record.at)) ? record.at : undefined;
+      if (cutoff !== undefined && at !== undefined && Date.parse(at) < cutoff) continue;
+      const text = maskHistoryText(rawText, maskSecrets);
+      if (text.length === 0 || Buffer.byteLength(text, "utf8") > maxEntryBytes || text === out.at(-1)?.text) continue;
+      out.push({ text, ...(at !== undefined ? { at } : {}) });
+    } catch {
+      // skip the corrupt line
+    }
+  }
+  const limit = effectiveCap(cap, retention);
+  return limit > 0 ? out.slice(-limit) : [];
+}
+
+/**
+ * Parse a JSONL body into history entries (pure). A corrupt line loses ONE entry; consecutive
+ * duplicates collapse; entries over the per-entry byte cap are skipped; only the newest `cap`
+ * entries survive. This compatibility helper deliberately does not mask or apply age settings.
  */
 export function parseInputHistoryJsonl(
   raw: string,
   cap = INPUT_HISTORY_CAP,
   maxEntryBytes = INPUT_HISTORY_MAX_ENTRY_BYTES
 ): readonly string[] {
-  const out: string[] = [];
-  for (const line of raw.split("\n")) {
-    const trimmed = line.trim();
-    if (trimmed.length === 0) {
-      continue;
-    }
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      const text = parsed !== null && typeof parsed === "object" ? (parsed as { text?: unknown }).text : undefined;
-      if (
-        typeof text === "string" &&
-        text.length > 0 &&
-        text !== out[out.length - 1] &&
-        Buffer.byteLength(text, "utf8") <= maxEntryBytes
-      ) {
-        out.push(text);
-      }
-    } catch {
-      // skip the corrupt line
-    }
-  }
-  return out.slice(-cap);
+  return parseRecords(raw, cap, maxEntryBytes, false, undefined, Date.now()).map((record) => record.text);
 }
 
-/** The real store: append-only JSONL with amortized compaction back down to the count + byte caps. */
+/** The durable store. Writes that replace history use a temp file + rename, so concurrent chats never resurrect stale snapshots. */
 export function fileTuiInputHistoryStore(
   filePath = tuiInputHistoryFilePath(),
   cap = INPUT_HISTORY_CAP,
   maxEntryBytes = INPUT_HISTORY_MAX_ENTRY_BYTES,
-  maxFileBytes = INPUT_HISTORY_MAX_FILE_BYTES
+  maxFileBytes = INPUT_HISTORY_MAX_FILE_BYTES,
+  suppliedSettings?: TuiInputHistorySettings
 ): TuiInputHistoryStore {
-  let last: string | undefined; // newest stored text — drives the consecutive-dup skip
-  let lineCount = 0; // raw (pre-parse) line count — drives count-cap compaction
-  let byteCount = 0; // raw file bytes — drives byte-cap compaction
+  const settings = suppliedSettings ?? {};
+  const retention = settings.retention;
+  const maskSecrets = settings.maskSecrets !== false;
+  const now = settings.now ?? Date.now;
+  const configuredCap = effectiveCap(cap, retention);
+  let last: string | undefined;
   let primed = false;
-  const readEntries = (): readonly string[] => {
+  let lineCount = 0;
+  let byteCount = 0;
+
+  const writeRecords = (records: readonly InputHistoryRecord[], compact = false): boolean => {
     try {
-      if (!existsSync(filePath)) {
-        lineCount = 0;
-        byteCount = 0;
-        return [];
+      ensurePrivateOmegaDir(path.dirname(filePath));
+      const includeTimestamps = !compact || retention?.mode === "days";
+      let kept = [...records].slice(-configuredCap);
+      let text = recordsText(kept, includeTimestamps);
+      if (Buffer.byteLength(text, "utf8") > maxFileBytes) {
+        const newestFirst: InputHistoryRecord[] = [];
+        let bytes = 0;
+        for (let index = kept.length - 1; index >= 0; index -= 1) {
+          const line = recordLine(kept[index]!, includeTimestamps);
+          const size = Buffer.byteLength(line, "utf8");
+          if (bytes + size > maxFileBytes) break;
+          newestFirst.push(kept[index]!);
+          bytes += size;
+        }
+        kept = newestFirst.reverse();
+        text = recordsText(kept, includeTimestamps);
       }
-      const raw = readFileSync(filePath, "utf8");
-      lineCount = raw.split("\n").filter((l) => l.trim().length > 0).length;
-      byteCount = Buffer.byteLength(raw, "utf8");
-      return parseInputHistoryJsonl(raw, cap, maxEntryBytes);
+      const temporary = `${filePath}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      writeFileSync(temporary, text, { mode: 0o600 });
+      renameSync(temporary, filePath);
+      lineCount = kept.length;
+      byteCount = Buffer.byteLength(text, "utf8");
+      return true;
     } catch {
-      return [];
+      return false;
     }
   };
-  const prime = (): readonly string[] => {
-    const entries = readEntries();
-    last = entries[entries.length - 1];
-    primed = true;
-    return entries;
+
+  const readRecords = (): { readonly records: readonly InputHistoryRecord[]; readonly raw: string; readonly readable: boolean } => {
+    try {
+      if (!existsSync(filePath)) return { records: [], raw: "", readable: true };
+      const raw = readFileSync(filePath, "utf8");
+      const records = parseRecords(raw, cap, maxEntryBytes, maskSecrets, retention, now());
+      return { records, raw, readable: true };
+    } catch {
+      return { records: [], raw: "", readable: false };
+    }
   };
+
+  const loadRecords = (): readonly InputHistoryRecord[] => {
+    if (retention?.mode === "off") {
+      writeRecords([]);
+      lineCount = 0;
+      byteCount = 0;
+      last = undefined;
+      primed = true;
+      return [];
+    }
+    const current = readRecords();
+    if (current.readable) {
+      const normalized = recordsText(current.records, true);
+      if (normalized !== current.raw) writeRecords(current.records);
+      lineCount = current.records.length;
+      byteCount = Buffer.byteLength(normalized, "utf8");
+    }
+    return current.records;
+  };
+  const prime = (): readonly string[] => {
+    const records = loadRecords();
+    last = records.at(-1)?.text;
+    primed = true;
+    return records.map((record) => record.text);
+  };
+  const compactIfNeeded = (): void => {
+    if (lineCount > configuredCap + COMPACT_SLACK || byteCount > maxFileBytes || retention?.mode === "days") {
+      const records = loadRecords();
+      writeRecords(records, true);
+    }
+  };
+
   return {
     persistent: true,
     load: prime,
     append: (line) => {
-      if (line.length === 0 || Buffer.byteLength(line, "utf8") > maxEntryBytes) {
-        // Oversized (e.g. an expanded multi-megabyte paste) is never persisted — recalling it via ↑
-        // would dump the payload back into the composer, and one entry could balloon the file.
-        return;
-      }
-      if (!primed) {
-        prime(); // dedup works against the previous session's newest entry too
-      }
-      if (line === last) {
-        return;
-      }
+      if (retention?.mode === "off" || line.length === 0 || Buffer.byteLength(line, "utf8") > maxEntryBytes) return;
+      const text = maskHistoryText(line, maskSecrets);
+      if (text.length === 0 || Buffer.byteLength(text, "utf8") > maxEntryBytes) return;
+      if (!primed) prime();
+      if (text === last) return;
       try {
         ensurePrivateOmegaDir(path.dirname(filePath));
-        const record = `${JSON.stringify({ at: new Date().toISOString(), text: line })}\n`;
-        appendFileSync(filePath, record, { mode: 0o600 });
-        last = line;
+        const record = { at: new Date(now()).toISOString(), text } satisfies InputHistoryRecord;
+        const serialized = recordLine(record, true);
+        appendFileSync(filePath, serialized, { mode: 0o600 });
+        last = text;
         lineCount += 1;
-        byteCount += Buffer.byteLength(record, "utf8");
-        if (lineCount > cap + COMPACT_SLACK || byteCount > maxFileBytes) {
-          // Compact to the newest entries that fit BOTH caps (count and bytes). Timestamps of
-          // compacted entries are dropped — only the recallable text matters to ↑/⌃R.
-          const entries = readEntries();
-          const keptNewestFirst: string[] = [];
-          let keptBytes = 0;
-          for (let i = entries.length - 1; i >= 0; i -= 1) {
-            const compactLine = `${JSON.stringify({ text: entries[i] })}\n`;
-            const size = Buffer.byteLength(compactLine, "utf8");
-            if (keptNewestFirst.length >= cap || keptBytes + size > maxFileBytes) {
-              break;
-            }
-            keptNewestFirst.push(compactLine);
-            keptBytes += size;
-          }
-          writeFileSync(filePath, keptNewestFirst.reverse().join(""), { mode: 0o600 });
-          lineCount = keptNewestFirst.length;
-          byteCount = keptBytes;
-        }
+        byteCount += Buffer.byteLength(serialized, "utf8");
+        compactIfNeeded();
       } catch {
         // fail-soft: in-session history keeps working; only durability is lost
       }
     },
+    removeAt: (index) => {
+      if (retention?.mode === "off" || !Number.isSafeInteger(index) || index < 0) return false;
+      const records = loadRecords();
+      if (index >= records.length) return false;
+      const next = records.filter((_record, recordIndex) => recordIndex !== index);
+      const saved = writeRecords(next);
+      if (saved) {
+        last = next.at(-1)?.text;
+        primed = true;
+      }
+      return saved;
+    },
+    clear: () => {
+      const saved = writeRecords([]);
+      if (saved) {
+        last = undefined;
+        lineCount = 0;
+        byteCount = 0;
+        primed = true;
+      }
+      return saved;
+    }
   };
 }
 
@@ -157,19 +335,35 @@ export function fileTuiInputHistoryStore(
 export function memoryTuiInputHistoryStore(
   initial: readonly string[] = [],
   cap = INPUT_HISTORY_CAP,
-  maxEntryBytes = INPUT_HISTORY_MAX_ENTRY_BYTES
+  maxEntryBytes = INPUT_HISTORY_MAX_ENTRY_BYTES,
+  suppliedSettings?: TuiInputHistorySettings
 ): TuiInputHistoryStore {
-  let entries: readonly string[] = initial
-    .filter((text, i) => text.length > 0 && text !== initial[i - 1] && Buffer.byteLength(text, "utf8") <= maxEntryBytes)
-    .slice(-cap);
+  const settings = suppliedSettings ?? {};
+  const retention = settings.retention;
+  const maskSecrets = settings.maskSecrets !== false;
+  const configuredCap = effectiveCap(cap, retention);
+  let entries: readonly string[] = retention?.mode === "off" ? [] : initial
+    .map((text) => maskHistoryText(text, maskSecrets))
+    .filter((text, i, values) => text.length > 0 && text !== values[i - 1] && Buffer.byteLength(text, "utf8") <= maxEntryBytes)
+    .slice(-configuredCap);
   return {
     persistent: false,
     load: () => entries,
     append: (line) => {
-      if (line.length === 0 || line === entries[entries.length - 1] || Buffer.byteLength(line, "utf8") > maxEntryBytes) {
-        return;
-      }
-      entries = [...entries, line].slice(-cap);
+      if (retention?.mode === "off") return;
+      const text = maskHistoryText(line, maskSecrets);
+      if (text.length === 0 || text === entries.at(-1) || Buffer.byteLength(text, "utf8") > maxEntryBytes) return;
+      entries = [...entries, text].slice(-configuredCap);
     },
+    removeAt: (index) => {
+      if (index < 0 || index >= entries.length) return false;
+      entries = entries.filter((_entry, entryIndex) => entryIndex !== index);
+      return true;
+    },
+    clear: () => {
+      const changed = entries.length > 0;
+      entries = [];
+      return changed;
+    }
   };
 }

@@ -48,6 +48,11 @@ describe("historySearchAction (I7)", () => {
     expect(clamped).toEqual({ kind: "none" });
   });
 
+  it("Ctrl-D deletes the selected newest-first match", () => {
+    expect(historySearchAction({ query: "hello", skip: 0 }, "d", key({ ctrl: true }), history))
+      .toEqual({ kind: "delete", index: 1, value: "hello world" });
+  });
+
   it("Enter accepts the match; falls back to the raw query when nothing matches", () => {
     expect(historySearchAction({ query: "hello", skip: 0 }, "", key({ return: true }), history))
       .toEqual({ kind: "accept", value: "hello world" });

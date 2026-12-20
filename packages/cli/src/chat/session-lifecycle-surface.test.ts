@@ -80,6 +80,7 @@ interface Harness {
 interface HarnessOptions {
   readonly globalJson?: boolean;
   readonly workspaceRoot?: string;
+  readonly env?: NodeJS.ProcessEnv;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   readonly handoffStore?: SessionHandoffStore;
   readonly runnerArmed?: () => boolean;
@@ -110,7 +111,7 @@ async function createHarness(options: boolean | HarnessOptions = false): Promise
     restoredTaskTreeReceiptIds: [] as string[]
   };
   const commands = createSessionLifecycleSlashCommands({
-    io: { stdout: { write: (value: string) => { chunks.push(value); return true; } } },
+    io: { ...(typeof options !== "boolean" && options.env !== undefined ? { env: options.env } : {}), stdout: { write: (value: string) => { chunks.push(value); return true; } } },
     json: globalJson,
     sessionStore: store,
     agent: AGENT,
@@ -1592,5 +1593,31 @@ describe("/offload — session handoff to the personal service", () => {
     const settled = await createHarness({ handoffStore: store, runnerArmed: () => false });
     await settled.run("/offload review");
     expect(settled.output()).toContain("completed (run run-9), with no artifact to review");
+  });
+});
+
+describe("/history prompts", () => {
+  it("lists, deletes newest-first, and clears durable prompt history", async () => {
+    const home = await mkdtemp(path.join(tmpdir(), "omega-prompt-history-home-"));
+    try {
+      const h = await createHarness({ env: { OMEGA_HOME: home } });
+      const { fileTuiInputHistoryStore, tuiInputHistoryFilePath } = await import("./tui/input-history-store.js");
+      const store = fileTuiInputHistoryStore(tuiInputHistoryFilePath({ OMEGA_HOME: home }));
+      store.append("older");
+      store.append("newer");
+
+      await h.run("/history prompts --json");
+      expect(JSON.parse(h.output()).promptHistory.entries).toEqual([
+        { index: 1, text: "newer" },
+        { index: 2, text: "older" }
+      ]);
+      await h.run("/history prompts --delete 1 --json");
+      expect(store.load()).toEqual(["older"]);
+      await h.run("/history prompts --clear --json");
+      expect(store.load()).toEqual([]);
+      expect(JSON.parse(h.output().trim().split("\n").at(-1)!).promptHistory.removed).toBe(1);
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
   });
 });

@@ -30,9 +30,9 @@ Install Docker and rerun `omega init` without `--sandbox local` for a Docker spe
 
 ## Chat history is not screened memory
 
-TUI history at `$OMEGA_HOME/chat-input-history.jsonl` defaults to `~/.omega/chat-input-history.jsonl`, or the `OMEGA_PROFILE` directory. Unlike masked memory, its `text` entries retain secrets and personal data: submitted lines trimmed but otherwise as typed, full pastes, and drafts cleared with Ctrl-C or left on exit. See [Sessions and context](../chat/sessions-and-context.md#input-history) for lines excluded from saving.
+TUI history at `$OMEGA_HOME/chat-input-history.jsonl` defaults to `~/.omega/chat-input-history.jsonl`, or the `OMEGA_PROFILE` directory. Its `text` entries are submitted lines, full pastes, and drafts cleared with Ctrl-C or left on exit; secret-looking strings are masked by default with the shared detector. Use `/history prompts` to inspect, Ctrl-D in Ctrl-R search or `/history prompts --delete <number>` to remove one, and `/history prompts --clear` to clear it while chats are running. See [Sessions and context](../chat/sessions-and-context.md#input-history) for lines excluded from saving.
 
-Each chat trims history after its own count passes 1,064 lines or 4 MiB, keeping the newest entries fitting both 1,000 entries and 4 MiB. Concurrent chats can exceed these limits between trims. Entries over 64 KiB are excluded; there is no age limit. To clear history, stop all full-screen chats and delete the file. Saving cannot be disabled this release.
+History defaults to the newest 1,000 entries and 4 MiB. Set `chat.inputHistory.retention` in `~/.omega/config.json` to `{ "days": 30 }`, `{ "count": 200 }`, or `"off"`; `maskSecrets` defaults to true. Entries over 64 KiB are excluded, and file replacements are atomic so concurrent chats do not restore cleared lines.
 
 Workspace session records (`.omega/chat-sessions.v2/records/<run>.json`) keep replies and **what you typed** in `metadata.transcript[n].content`. Saving masks only recognised key shapes (`ghp_...`, `sk-...`), values beside secret-like names and keys Omega holds. Other secrets and personal data remain and can reappear on resume.
 

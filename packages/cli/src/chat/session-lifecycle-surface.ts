@@ -44,6 +44,14 @@ import {
 } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import type { ChatTaskTreeReceiptRecord } from "./task-tree-receipts-tool.js";
+import {
+  fileTuiInputHistoryStore,
+  INPUT_HISTORY_CAP,
+  INPUT_HISTORY_MAX_ENTRY_BYTES,
+  INPUT_HISTORY_MAX_FILE_BYTES,
+  readTuiInputHistorySettings,
+  tuiInputHistoryFilePath
+} from "./tui/input-history-store.js";
 
 export interface SessionLifecycleSlashCommandInput {
   readonly io: ChatCommandIo;
@@ -345,6 +353,19 @@ function createHistorySlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
       const workflow = input.getLastWorkflowReceipt !== undefined
         ? buildWorkflowCockpitSummary(input.getLastWorkflowReceipt())
         : undefined;
+      if (parsed.promptHistory !== undefined) {
+        writeOut(input.io, formatPromptHistoryReceipt({
+          parsed: parsed.promptHistory,
+          store: fileTuiInputHistoryStore(
+            tuiInputHistoryFilePath(input.io.env ?? process.env),
+            INPUT_HISTORY_CAP,
+            INPUT_HISTORY_MAX_ENTRY_BYTES,
+            INPUT_HISTORY_MAX_FILE_BYTES,
+            readTuiInputHistorySettings(input.io.env ?? process.env)
+          )
+        }));
+        return;
+      }
       // W2-09: `--all` searches EVERY saved session in the store (id/title/content, with snippets),
       // not just the live transcript. The current session id is the post-switch truth (finding 31).
       if (parsed.all) {
@@ -896,26 +917,71 @@ function parseLifecycleArgs(line: string, globalJson: boolean): ParsedLifecycleA
   };
 }
 
+interface ParsedPromptHistoryArgs {
+  readonly action: "list" | "clear" | "delete";
+  readonly json: boolean;
+  /** User-facing index, newest entry first. */
+  readonly index?: number;
+  readonly error?: string;
+}
+
 interface ParsedHistoryArgs {
   readonly query?: string;
   readonly json: boolean;
   /** W2-09: `--all` searches every saved session, not just the live transcript. */
   readonly all: boolean;
   readonly args: readonly string[];
+  readonly promptHistory?: ParsedPromptHistoryArgs;
 }
 
 const HISTORY_RESULT_LIMIT = 12;
+
+function parsePromptHistoryArgs(args: readonly string[], globalJson: boolean): ParsedPromptHistoryArgs | undefined {
+  if (args[0]?.toLowerCase() !== "prompts") return undefined;
+  const json = globalJson || args.includes("--json");
+  let action: ParsedPromptHistoryArgs["action"] = "list";
+  let index: number | undefined;
+  let error: string | undefined;
+  for (let cursor = 1; cursor < args.length; cursor += 1) {
+    const arg = args[cursor]!.toLowerCase();
+    if (arg === "--json") continue;
+    if (arg === "--clear" || arg === "clear") {
+      if (action !== "list") error = "choose either --clear or --delete <n>, not both";
+      action = "clear";
+      continue;
+    }
+    if (arg === "--delete" || arg === "--remove" || arg === "delete" || arg === "remove") {
+      if (action !== "list") error = "choose either --clear or --delete <n>, not both";
+      action = "delete";
+      const rawIndex = args[++cursor];
+      if (rawIndex === undefined || !/^\d+$/u.test(rawIndex)) {
+        error = "--delete expects a positive newest-first entry number";
+      } else {
+        index = Number(rawIndex);
+        if (!Number.isSafeInteger(index) || index < 1) error = "--delete expects a positive newest-first entry number";
+      }
+      continue;
+    }
+    error = `unknown option ${args[cursor]}`;
+  }
+  if (action === "delete" && index === undefined && error === undefined) {
+    error = "--delete expects a positive newest-first entry number";
+  }
+  return { action, json, ...(index !== undefined ? { index } : {}), ...(error !== undefined ? { error } : {}) };
+}
 
 function parseHistoryArgs(line: string, globalJson: boolean): ParsedHistoryArgs {
   const args = line.trim().split(/\s+/).slice(1);
   const json = globalJson || args.includes("--json");
   const all = args.includes("--all");
+  const promptHistory = parsePromptHistoryArgs(args, globalJson);
   const query = args.filter((arg) => arg !== "--json" && arg !== "--all").join(" ").trim();
   return {
-    ...(query.length > 0 ? { query } : {}),
+    ...(query.length > 0 && promptHistory === undefined ? { query } : {}),
     json,
     all,
-    args
+    args,
+    ...(promptHistory !== undefined ? { promptHistory } : {})
   };
 }
 
@@ -1212,6 +1278,87 @@ function formatResumeReceipt(input: ResumeReceiptInput): string {
       `  Prior workflow: ${formatWorkflowCockpitSummaryForUser(input.workflow)}`,
       "  Workflow receipt cleared for resumed context."
     ] : []),
+    ""
+  ].join("\n");
+}
+
+function formatPromptHistoryReceipt(input: {
+  readonly parsed: ParsedPromptHistoryArgs;
+  readonly store: ReturnType<typeof fileTuiInputHistoryStore>;
+}): string {
+  const valid = "/history prompts [--clear | --delete <n>] --json";
+  if (input.parsed.error !== undefined) {
+    if (input.parsed.json) {
+      return `${JSON.stringify({ commandError: {
+        protocol: "omega-chat-command-error/v0",
+        input: "/history prompts",
+        token: "/history",
+        reason: "invalid-arguments",
+        detail: input.parsed.error,
+        valid
+      } })}\n`;
+    }
+    return `\n  Command not run: ${input.parsed.error}.\n  Try: ${valid}\n`;
+  }
+
+  let entries = input.store.load();
+  let removed = 0;
+  let requestedIndex: number | undefined;
+  if (input.parsed.action === "clear") {
+    removed = entries.length;
+    input.store.clear();
+    entries = input.store.load();
+  } else if (input.parsed.action === "delete") {
+    requestedIndex = input.parsed.index;
+    if (requestedIndex === undefined || requestedIndex > entries.length) {
+      const detail = requestedIndex === undefined
+        ? "missing entry number"
+        : `no prompt history entry ${requestedIndex}; there are ${entries.length}`;
+      if (input.parsed.json) {
+        return `${JSON.stringify({ promptHistory: { ok: false, action: "delete", reason: "index_out_of_range", requestedIndex, count: entries.length, detail } })}\n`;
+      }
+      return `\n  Command not run: ${detail}.\n  Try: /history prompts --delete 1\n`;
+    }
+    // Prompt-history numbers are newest-first, while the store's edit primitive is oldest-first.
+    const oldIndex = entries.length - requestedIndex;
+    if (input.store.removeAt(oldIndex)) removed = 1;
+    entries = input.store.load();
+  }
+
+  const rows = [...entries].reverse().slice(0, HISTORY_RESULT_LIMIT).map((text, index) => ({
+    index: index + 1,
+    text
+  }));
+  const receipt = {
+    protocol: "omega-chat-input-history/v0",
+    command: "/history prompts",
+    ok: true,
+    action: input.parsed.action,
+    count: entries.length,
+    shown: rows.length,
+    omitted: Math.max(0, entries.length - rows.length),
+    ...(requestedIndex !== undefined ? { requestedIndex } : {}),
+    ...(input.parsed.action !== "list" ? { removed } : {}),
+    entries: rows,
+    next: ["/history prompts --delete 1", "/history prompts --clear"]
+  };
+  if (input.parsed.json) return `${JSON.stringify({ promptHistory: receipt })}\n`;
+  if (entries.length === 0) {
+    return input.parsed.action === "clear"
+      ? "\n  Prompt history cleared (0 entries removed).\n"
+      : "\n  No saved prompt history.\n  Try: type a prompt, then /history prompts\n";
+  }
+  const actionLine = input.parsed.action === "clear"
+    ? `  Prompt history cleared (${removed} entr${removed === 1 ? "y" : "ies"} removed).`
+    : input.parsed.action === "delete"
+      ? `  Deleted prompt-history entry ${requestedIndex} (newest first).`
+      : `  Prompt history: ${entries.length} entr${entries.length === 1 ? "y" : "ies"} (newest first).`;
+  return [
+    "",
+    actionLine,
+    ...rows.map((row) => `    ${String(row.index).padStart(2)}  ${truncate(sanitizeExternalTerminalText(row.text).replace(/\n/g, "⏎"), 160)}`),
+    "",
+    "  Delete one: /history prompts --delete <number> · clear all: /history prompts --clear",
     ""
   ].join("\n");
 }

@@ -236,6 +236,7 @@ import { useLiveState } from "./live-state.js";
 import {
   fileTuiInputHistoryStore,
   memoryTuiInputHistoryStore,
+  readTuiInputHistorySettings,
   tuiInputHistoryFilePath,
   type TuiInputHistoryStore,
 } from "./input-history-store.js";
@@ -734,14 +735,28 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const inputHistoryStoreRef = useRef<TuiInputHistoryStore | undefined>(undefined);
   if (inputHistoryStoreRef.current === undefined) {
     inputHistoryStoreRef.current = workspaceRoot !== undefined
-      ? fileTuiInputHistoryStore(tuiInputHistoryFilePath(env ?? process.env))
-      : memoryTuiInputHistoryStore();
+      ? fileTuiInputHistoryStore(
+          tuiInputHistoryFilePath(env ?? process.env),
+          undefined,
+          undefined,
+          undefined,
+          readTuiInputHistorySettings(env ?? process.env)
+        )
+      : memoryTuiInputHistoryStore([], undefined, undefined, readTuiInputHistorySettings(env ?? process.env));
   }
   const [history, setHistory] = useState<readonly string[]>(() => inputHistoryStoreRef.current!.load());
   // Keyboard handlers can run again before React commits the history state update (notably a fast
   // double-Esc immediately after submit). Keep the current value in a ref too so recall does not
   // depend on render timing under a busy event loop.
   const historyRef = useRef<readonly string[]>(history);
+  const refreshInputHistory = (): void => {
+    const next = inputHistoryStoreRef.current?.load() ?? [];
+    historyRef.current = next;
+    setHistory(next);
+  };
+  const removeInputHistoryAt = (index: number): void => {
+    if (inputHistoryStoreRef.current?.removeAt(index) === true) refreshInputHistory();
+  };
   const recordInputHistory = (entry: string): void => {
     const current = historyRef.current;
     if (current[current.length - 1] === entry) {
@@ -1534,11 +1549,17 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
 
+  const refreshPromptHistoryAfterSlash = (command: string): void => {
+    // The live controller dispatches slash commands asynchronously even though dispatchSlash itself is void.
+    // Let its settlement finish before reloading the Composer's local snapshot.
+    if (/^\/history\s+prompts(?:\s|$)/iu.test(command.trim())) setTimeout(refreshInputHistory, 0);
+  };
   const runBackendSlash = (command: string): void => {
     // Preferred: the controller's LIVE persistent session (stateful commands mutate the real session,
     // output rendered by the controller's own handlers). Fallback: the fresh-session bridge (read-only).
     if (controller.dispatchSlash !== undefined) {
       controller.dispatchSlash(command);
+      refreshPromptHistoryAfterSlash(command);
       return;
     }
     if (remoteIdentity !== undefined) {
@@ -1576,6 +1597,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     void bridge
       .then((output) => {
         if (isCurrentTicket()) dispatch({ type: "system", text: safeTuiText(output) });
+        refreshPromptHistoryAfterSlash(command);
       })
       .catch(() => {
         if (isCurrentTicket()) dispatch({ type: "system", text: safeTuiError("TUI-BRIDGE-002", "The backend command") });
@@ -5670,6 +5692,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onEscapeConsumed={stableEscapeConsumed}
           {...(slashQuestion === undefined ? {
             history, commands: commandNames, commandEntries, unlistedCommandTokens,
+            onHistoryDelete: removeInputHistoryAt,
             argumentChoices: modelArgSource(state.modelOptions, { vendor: state.status.vendor, model: state.status.model }),
             ...(messageDraft !== undefined ? { messageDraft } : {}),
             ...(controller.listPathEntries !== undefined ? { listPathEntries: controller.listPathEntries } : {}),

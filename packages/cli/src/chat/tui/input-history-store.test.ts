@@ -66,6 +66,44 @@ describe("fileTuiInputHistoryStore", () => {
     expect(store.persistent).toBe(true);
   });
 
+  it("masks secret-shaped input and removes one selected entry across store instances", () => {
+    const store = fileTuiInputHistoryStore(file());
+    store.append("keep this");
+    store.append("password=hunter22");
+    store.append("keep that");
+    expect(store.load()).toEqual(["keep this", "password=[redacted]", "keep that"]);
+    expect(store.removeAt(1)).toBe(true);
+    expect(fileTuiInputHistoryStore(file()).load()).toEqual(["keep this", "keep that"]);
+  });
+
+  it("clears atomically and a different store does not write its stale snapshot back", () => {
+    const first = fileTuiInputHistoryStore(file());
+    first.append("old secret");
+    const second = fileTuiInputHistoryStore(file());
+    expect(second.load()).toEqual(["old secret"]);
+    expect(first.clear()).toBe(true);
+    second.append("new prompt");
+    expect(fileTuiInputHistoryStore(file()).load()).toEqual(["new prompt"]);
+  });
+
+  it("supports off, count, and age retention settings", () => {
+    const off = fileTuiInputHistoryStore(file(), 5, INPUT_HISTORY_MAX_ENTRY_BYTES, INPUT_HISTORY_MAX_FILE_BYTES, { retention: { mode: "off" } });
+    off.append("not saved");
+    expect(off.load()).toEqual([]);
+
+    const count = fileTuiInputHistoryStore(path.join(dir, "count.jsonl"), 5, INPUT_HISTORY_MAX_ENTRY_BYTES, INPUT_HISTORY_MAX_FILE_BYTES, { retention: { mode: "count", value: 2 } });
+    count.append("one"); count.append("two"); count.append("three");
+    expect(count.load()).toEqual(["two", "three"]);
+
+    let now = Date.parse("2026-07-04T00:00:00Z");
+    const days = fileTuiInputHistoryStore(path.join(dir, "days.jsonl"), 5, INPUT_HISTORY_MAX_ENTRY_BYTES, INPUT_HISTORY_MAX_FILE_BYTES, {
+      retention: { mode: "days", value: 1 }, now: () => now
+    });
+    days.append("recent");
+    now += 2 * 24 * 60 * 60 * 1000;
+    expect(days.load()).toEqual([]);
+  });
+
   it("skips consecutive duplicates — including against the previous session's newest entry", () => {
     const first = fileTuiInputHistoryStore(file());
     first.append("same");
