@@ -78,7 +78,7 @@ describe("/run-summary", () => {
     try {
       const out = capture();
       await command(workspaceRoot, out).run(
-        "/summary --export .omega/report.json",
+        "/run-summary --export .omega/report.json",
         undefined as never,
       );
       const exported = JSON.parse(

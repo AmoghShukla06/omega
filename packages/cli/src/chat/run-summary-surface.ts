@@ -80,11 +80,10 @@ export function createRunSummarySlashCommand<Ctx>(
 ): ChatSlashCommand<Ctx> {
   return {
     name: "/run-summary",
-    aliases: ["/summary"],
     summary: "review this run's edits, commits, lanes, and extra files",
     acceptsArgs: true,
     source: "builtin",
-    match: (line) => slashToken(line) === "/run-summary" || slashToken(line) === "/summary",
+    match: (line) => slashToken(line) === "/run-summary",
     run: async (line) => {
       const args = parseRunSummaryArgs(line, input.json);
       if (!args.ok) {
