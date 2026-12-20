@@ -60,7 +60,7 @@ export function reachesIntoDist(text) {
   for (const match of text.matchAll(WORKSPACE_NAMESPACE_IMPORT)) names.add(match[1]);
   for (const match of text.matchAll(DYNAMIC_NAMESPACE_IMPORT)) names.add(match[1]);
   if (names.size === 0) return false;
-  const alternatives = [...names].map((name) => name.replace(/\$/g, "\\$")).join("|");
+  const alternatives = [...names].map((name) => name.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")).join("|");
   const patched = new RegExp(
     `\\bvi\\.(spyOn|replaceProperty)\\(\\s*(${alternatives})\\b|(?<![\\w$.])(${alternatives})(\\.[A-Za-z_$][\\w$]*)+\\s*=(?!=)|Object\\.(defineProperty|assign)\\(\\s*(${alternatives})\\b`,
   );
