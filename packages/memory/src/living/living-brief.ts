@@ -106,6 +106,12 @@ export interface LivingReconciliationOptions {
   readonly policy?: PlaybookLifecyclePolicy;
   readonly briefMaxTokens?: number;
   readonly dreamOptions?: DreamCycleOptions & { readonly receiptStore?: DreamReceiptStore };
+  /**
+   * Optional per-run marker of ActionEpisode ids to distill. When omitted, all undistilled episodes
+   * remain eligible for the explicit/full reconciliation API; callers that batch background work should
+   * pass only the ids captured since the previous reconciliation.
+   */
+  readonly episodeIds?: readonly string[];
   /** Minimum steps for auto-distilling episodes during reconciliation. Default: 1. */
   readonly distillMinSteps?: number;
 }
@@ -485,12 +491,13 @@ export async function runLivingReconciliation(
   // 3. Post-task reflection: distill completed ActionEpisodes into ProceduralPlaybooks
   const recordsAfterDream = await scoped.list();
   const existingPlaybooks: ProceduralPlaybook[] = [];
+  const episodeIdFilter = options?.episodeIds === undefined ? undefined : new Set(options.episodeIds);
   const episodes: ActionEpisode[] = [];
   for (const rec of recordsAfterDream) {
     const pb = extractPlaybookFromRecord(rec);
     if (pb !== undefined) existingPlaybooks.push(pb);
     const ep = extractActionEpisodeFromRecord(rec);
-    if (ep !== undefined) episodes.push(ep);
+    if (ep !== undefined && (episodeIdFilter === undefined || episodeIdFilter.has(ep.episodeId))) episodes.push(ep);
   }
 
   const coveredEpisodeIds = new Set<string>();

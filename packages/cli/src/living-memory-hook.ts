@@ -147,6 +147,78 @@ export interface RecordClosedLoopEpisodeResult {
   readonly distilledPlaybooks: number;
 }
 
+/** Number of recovered episodes to collect before doing an expensive store-wide dream pass. */
+export const LIVING_RECONCILIATION_BATCH_SIZE = 5;
+
+interface PendingLivingReconciliation {
+  readonly episodeIds: Set<string>;
+  running?: Promise<void> | undefined;
+}
+
+const pendingLivingReconciliations = new WeakMap<MemoryStore, Map<string, PendingLivingReconciliation>>();
+
+function livingTenantKey(tenant: LivingTenantBinding): string {
+  return JSON.stringify([
+    tenant.scope ?? "",
+    tenant.orgId ?? "",
+    tenant.workspaceId ?? "",
+    tenant.agentId ?? "",
+    tenant.ownerId ?? "",
+    tenant.sessionId ?? ""
+  ]);
+}
+
+function getPendingLivingReconciliation(memory: MemoryStore, tenant: LivingTenantBinding): PendingLivingReconciliation {
+  let byTenant = pendingLivingReconciliations.get(memory);
+  if (byTenant === undefined) {
+    byTenant = new Map();
+    pendingLivingReconciliations.set(memory, byTenant);
+  }
+  const key = livingTenantKey(tenant);
+  let pending = byTenant.get(key);
+  if (pending === undefined) {
+    pending = { episodeIds: new Set() };
+    byTenant.set(key, pending);
+  }
+  return pending;
+}
+
+async function drainLivingReconciliation(
+  memory: MemoryStore,
+  tenant: LivingTenantBinding,
+  pending: PendingLivingReconciliation
+): Promise<void> {
+  if (pending.running !== undefined || pending.episodeIds.size < LIVING_RECONCILIATION_BATCH_SIZE) return;
+
+  const episodeIds = [...pending.episodeIds];
+  pending.episodeIds.clear();
+  let succeeded = false;
+  const run = (async () => {
+    try {
+      await runLivingReconciliation(memory, tenant, { dryRun: false, episodeIds });
+      succeeded = true;
+    } catch {
+      // Keep the marker so a later recovered turn can retry, but never delay the turn that queued it.
+      for (const episodeId of episodeIds) pending.episodeIds.add(episodeId);
+    } finally {
+      pending.running = undefined;
+      if (succeeded && pending.episodeIds.size >= LIVING_RECONCILIATION_BATCH_SIZE) {
+        void drainLivingReconciliation(memory, tenant, pending);
+      }
+    }
+  })();
+  pending.running = run;
+  await run;
+}
+
+function enqueueLivingReconciliation(memory: MemoryStore, tenant: LivingTenantBinding, episodeId: string): void {
+  const pending = getPendingLivingReconciliation(memory, tenant);
+  pending.episodeIds.add(episodeId);
+  // Reconciliation is deliberately detached from the turn's critical path. Its episodeIds marker
+  // makes the eventual batch incremental instead of rediscovering every episode for each turn.
+  void drainLivingReconciliation(memory, tenant, pending);
+}
+
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : undefined;
 }
@@ -346,17 +418,15 @@ export async function recordClosedLoopActionEpisode(
       ...(options.summary !== undefined ? { resolution: options.summary.slice(0, 600) } : {})
     });
 
-    let distilledPlaybooks = 0;
     const hadRecovery = effectiveOutcome === "success" && !(questionOnly && memoryLookupOnly) && (errors.length > 0 || steps.length >= 2);
     if (options.reconcileOnRecovery !== false && hadRecovery) {
-      const recon = await runLivingReconciliation(options.memory, options.tenant, { dryRun: false });
-      distilledPlaybooks = recon.distilledPlaybooks.length;
+      enqueueLivingReconciliation(options.memory, options.tenant, saved.episode.episodeId);
     }
 
     return {
       recorded: true,
       episodeId: saved.episode.episodeId,
-      distilledPlaybooks
+      distilledPlaybooks: 0
     };
   } catch {
     return { recorded: false, distilledPlaybooks: 0 };
