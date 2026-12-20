@@ -179,7 +179,7 @@ describe("agent-mailbox CLI commands", () => {
       const opened = await runAgentMailboxCommand([
         "open", "--session-id", "peer-policy-session", "--objective", "Least privilege mailbox",
         "--participant", "main:agent:main", "--participant", "worker:agent:worker",
-        "--peer-edge", "agent:main->agent:worker", "--caller", "agent:worker", ...store
+        "--peer-edge", "agent:main->agent:worker", ...store
       ]);
       const sid = opened.session.id;
 

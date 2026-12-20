@@ -328,9 +328,7 @@ const AGENT_MAILBOX_OPEN_VALUE_FLAGS = [
   "--evidence-ref",
   "--metadata-json",
   "--policy-metadata-json",
-  "--peer-edge",
-  "--caller",
-  "--caller-kind"
+  "--peer-edge"
 ] as const;
 
 const AGENT_MAILBOX_GET_VALUE_FLAGS = [

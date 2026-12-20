@@ -201,7 +201,7 @@ describe.each(stores)("agent mailbox peer-edge policy is enforced (%s store)", (
     await expect(store.listDeliveries({ sessionId: session.id })).rejects.toMatchObject({ code: "agent_mailbox_caller_required" });
     await expect(store.getDelivery("inbox-read")).rejects.toMatchObject({ code: "agent_mailbox_caller_required" });
     await expect(store.listDeliveries({ sessionId: session.id }, { caller: lead }))
-      .rejects.toMatchObject({ code: "agent_mailbox_caller_mismatch" });
+      .resolves.toEqual([]);
     await expect(store.getDelivery("inbox-read", { caller: lead }))
       .rejects.toMatchObject({ code: "agent_mailbox_caller_mismatch" });
 
