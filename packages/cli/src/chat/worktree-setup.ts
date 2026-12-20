@@ -59,7 +59,7 @@ export async function setupCreatedWorktree(input: WorktreeSetupInput): Promise<W
   // Setup commands and WorktreeCreate hooks are executable project code. They only run when the
   // source workspace has an explicit trusted-directory decision; a first launch can trust it and
   // retry the worktree from the normal chat flow without silently executing repository code.
-  const trusted = input.trusted ?? directoryTrustAllowsRelaxations({ workspaceRoot: input.sourceRoot, env: input.env });
+  const trusted = input.trusted ?? directoryTrustAllowsRelaxations({ workspaceRoot: input.sourceRoot, ...(input.env !== undefined ? { env: input.env } : {}) });
   if (!trusted) {
     return { ...EMPTY_RESULT, skipped: true };
   }
@@ -118,7 +118,7 @@ export async function setupCreatedWorktree(input: WorktreeSetupInput): Promise<W
       workspaceRoot: input.sourceRoot,
       event: "WorktreeCreate",
       trusted,
-      env: input.env,
+      ...(input.env !== undefined ? { env: input.env } : {}),
       hookCwd: input.worktreeRoot,
       worktreePath: input.worktreeRoot,
       worktreeBranch: input.branch,

@@ -28,6 +28,7 @@ function project(): { readonly source: string; readonly worktree: string } {
   git(source, "config", "user.email", "fixture@example.invalid");
   git(source, "config", "user.name", "Fixture");
   writeFileSync(path.join(source, "README.md"), "hello\n");
+  writeFileSync(path.join(source, ".gitignore"), ".env.local\nnode_modules/\n");
   writeFileSync(path.join(source, ".env.local"), "PORT=3000\n");
   writeFileSync(path.join(source, "package.json"), "{}\n");
   mkdirSync(path.join(source, "node_modules"));
