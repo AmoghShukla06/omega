@@ -34,7 +34,9 @@ export class ReadRootSandbox extends LocalSandbox {
     this.primaryRoot = primaryRoot;
     this.containerFullAccess = options.containerFullAccess === true;
     this.getExtraReadDirs = options.getExtraReadDirs ?? (() => []);
+    const selectedNames = new Set(options.policyOptions?.secretEnv ?? Object.keys(options.chatSecretEnv ?? {}));
     for (const [name, value] of Object.entries(options.chatSecretEnv ?? {})) {
+      if (!selectedNames.has(name)) continue;
       this.chatSecretEnv.set(name, value);
       registerHeldSecretValues([value]);
     }
