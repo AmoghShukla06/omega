@@ -323,7 +323,10 @@ export function createEventStream(write: (line: string) => void, options: { appr
         const merged = { ...(finalUsage ?? {}) } as Record<string, number | boolean | undefined>;
         for (const key of ["inputTokens", "outputTokens", "reasoningTokens", "totalTokens", "cacheReadInputTokens", "cacheWriteInputTokens", "cacheWrite1hInputTokens", "compactionOutputTokens", "providerReportedCost"] as const) {
           const value = usage[key];
-          if (typeof value === "number") merged[key] = (merged[key] ?? 0) + value;
+          if (typeof value === "number") {
+            const prior = merged[key];
+            merged[key] = (typeof prior === "number" ? prior : 0) + value;
+          }
         }
         if (usage.providerReportedByok !== undefined) merged.providerReportedByok = usage.providerReportedByok;
         finalUsage = merged as ModelUsage;
