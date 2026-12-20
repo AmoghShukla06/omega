@@ -348,7 +348,7 @@ describe("pr comments chat surface", () => {
         status: "queued",
         provider: "gitlab",
         ref: "https://git.example.com/group/project/-/merge_requests/7",
-        diff: { chars: 58, truncated: false },
+        diff: { chars: 61, truncated: false },
         execution: { networkFetch: true, modelTurn: true }
       }
     });
