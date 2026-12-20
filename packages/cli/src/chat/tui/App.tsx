@@ -116,7 +116,7 @@ import type { ChatSessionSummary } from "../session-controls.js"; import { forma
 import { currentLiveChatSessionRef } from "../session-switch.js";
 import { renderKeybindings } from "./keybindings.js";
 import { editLineInEditor, type EditLineInEditorOptions } from "../input-source.js";
-import { readSystemClipboard, type TuiClipboardContent, type TuiClipboardReader } from "./clipboard.js";
+import { clipboardEmptyMessage, readSystemClipboard, type TuiClipboardContent, type TuiClipboardReader } from "./clipboard.js";
 import {
   applyKeymapCommand,
   bindingMatches,
@@ -2395,7 +2395,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         ? sanitizePastedText(content.text.replace(/\r\n/g, "\n").replace(/\r/g, "\n"))
         : "";
       if (text.length === 0) {
-        dispatch({ type: "system", text: "/paste — the clipboard is empty or unreadable here; nothing to paste" });
+        dispatch({
+          type: "system",
+          text: `/paste — ${content.kind === "empty" ? clipboardEmptyMessage(content) : "nothing to paste (the clipboard is empty or unreadable here)"}`
+        });
         return;
       }
       const collapsed = collapsePaste(text, liveInput());

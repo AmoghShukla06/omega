@@ -48,7 +48,7 @@ import { slashRecency } from "../slash-fuzzy.js";
 import { slashCommandRequiresArgument } from "../slash-command-preview.js";
 import { historySearchAction, historySearchHint, type HistorySearchState } from "../history-search.js";
 import { applyVimKey, vimModeHint, VIM_INSERT, type VimState } from "../vim-mode.js";
-import type { TuiClipboardContent, TuiClipboardReader } from "../clipboard.js";
+import { clipboardEmptyMessage, type TuiClipboardContent, type TuiClipboardReader } from "../clipboard.js";
 import { bindingMatches, type KeyBindingSpec } from "../keymap.js";
 import {
   activeMentionToken,
@@ -1354,7 +1354,7 @@ export const Composer = memo(function Composer({
       // Say so: a ⌃V that silently does nothing reads as a broken key.
       setFooterNotice(content.kind === "image"
         ? "⌃V — an image is on the clipboard, but this session cannot attach files"
-        : "⌃V — nothing to paste (the clipboard is empty or unreadable here)");
+        : `⌃V — ${content.kind === "empty" ? clipboardEmptyMessage(content) : "nothing to paste (the clipboard is empty or unreadable here)"}`);
       return;
     }
     const next = value.slice(0, curCursor) + insert + value.slice(curCursor);
