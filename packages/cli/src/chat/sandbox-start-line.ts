@@ -119,6 +119,7 @@ export function chatProjectNetworkSandbox(workspaceRoot: string): ChatProjectNet
   if (mode === "docker" && (network === "none" || namedDockerNetwork !== undefined || dockerSocket === "host")) {
     return { file, mode, network: network === "none" ? network : "full", ...(namedDockerNetwork !== undefined ? { dockerNetwork: namedDockerNetwork } : {}), ...(dockerSocket === "host" ? { dockerSocket } : {}) };
   }
+  if (network === "none" && mode === "local") return { file, mode, network };
   if (network === "egress" && mode === "local") return { file, mode, network };
   return undefined;
 }
