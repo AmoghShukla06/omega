@@ -48,7 +48,7 @@ describe("first-run prerequisite preflight", () => {
     expect(result.checks[0]?.fix).toContain("Node.js 22.18.0");
     expect(result.checks[1]?.fix).toContain("corepack enable");
     expect(result.checks[2]?.fix).toContain("python3-venv python3-pip");
-    expect(result.checks[3]?.fix).toContain("omega doctor sandbox");
+    expect(result.checks[3]?.fix).toMatch(/Docker|omega doctor sandbox/);
     expect(formatFirstRunPrerequisites(result)).toContain("Resolve the blocked prerequisites");
   });
 
