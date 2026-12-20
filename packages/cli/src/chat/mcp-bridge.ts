@@ -242,13 +242,17 @@ function guardBridgedMcpTool(serverName: string, tool: ToolDefinition): ToolDefi
         result = run(input, context);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        appendMcpServerLog(serverName, `request failure: method=${tool.name} durationMs=${Date.now() - started} error=${message}\n`);
+        if (liveMcpStdioTools.has(mcpServerLiveKey(serverName))) {
+          appendMcpServerLog(serverName, `request failure: method=${tool.name} durationMs=${Date.now() - started} error=${message}\n`);
+        }
         reportMcpTransportError(serverName, error);
         throw error;
       }
       return Promise.resolve(result).catch((error: unknown): never => {
         const message = error instanceof Error ? error.message : String(error);
-        appendMcpServerLog(serverName, `request failure: method=${tool.name} durationMs=${Date.now() - started} error=${message}\n`);
+        if (liveMcpStdioTools.has(mcpServerLiveKey(serverName))) {
+          appendMcpServerLog(serverName, `request failure: method=${tool.name} durationMs=${Date.now() - started} error=${message}\n`);
+        }
         reportMcpTransportError(serverName, error);
         throw error;
       });
@@ -489,7 +493,8 @@ async function bridgeChatMcpServer(
     const raw = error instanceof Error ? error.message : String(error);
     const shown = describeMcpError(error);
     const detail = shown.slice(0, 120);
-    recordMcpServerFailure(server.name, raw, env, Object.values(server.env ?? {}));
+    const persistDiagnostics = io.mcpClientFactory === undefined;
+    if (persistDiagnostics) recordMcpServerFailure(server.name, raw, env, Object.values(server.env ?? {}));
     options.supervisor?.observeFailure(server.name, detail);
     storedSecretNamesCache.value ??= new Set(mcpSecretNames(env));
     const hint = classifyMcpFailure(
@@ -506,7 +511,7 @@ async function bridgeChatMcpServer(
       storedSecretNamesCache.value,
       options.hintSurface ?? "interactive",
       shown,
-      options.hintSurface === "line" ? `omega mcp logs ${server.name}` : `/mcp logs ${server.name}`
+      persistDiagnostics ? (options.hintSurface === "line" ? `omega mcp logs ${server.name}` : `/mcp logs ${server.name}`) : undefined
     );
     return {
       kind: "unavailable",

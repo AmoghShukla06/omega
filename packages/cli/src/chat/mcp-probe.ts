@@ -123,7 +123,8 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
       throw error;
     }
     const raw = error instanceof Error ? error.message : String(error);
-    recordMcpServerFailure(server.name, raw, env, Object.values(server.env ?? {}));
+    const persistDiagnostics = io.mcpClientFactory === undefined;
+    if (persistDiagnostics) recordMcpServerFailure(server.name, raw, env, Object.values(server.env ?? {}));
     const hint = classifyMcpFailure(
       {
         name: server.name,
@@ -138,7 +139,7 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
       new Set(mcpSecretNames(env)),
       io.surface ?? "interactive",
       raw,
-      io.surface === "line" ? `omega mcp logs ${server.name}` : `/mcp logs ${server.name}`
+      persistDiagnostics ? (io.surface === "line" ? `omega mcp logs ${server.name}` : `/mcp logs ${server.name}`) : undefined
     );
     return {
       connected: false,
