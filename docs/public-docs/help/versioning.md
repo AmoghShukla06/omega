@@ -41,6 +41,20 @@ The bump rules: `scripts/version-policy/lib/stability.mjs:145-150`. What counts 
 
 </details>
 
+## Plugin compatibility
+
+Omega plugins declare two compatibility ranges in `omega.plugin.json`: `engines.omega` for the host version and the optional `engines.pluginApi` for the plugin API contract. The current plugin API is `1.0.0`; its `1.x` contract stays supported throughout the 1.x Omega line. A manifest from the original `omega-plugin/v1` format that omits `engines.pluginApi` keeps the legacy v1 contract.
+
+Omega checks both ranges before it starts a plugin. After upgrading, run `omega plugins check` to scan every installed plugin. It reports the exact reason for a plugin that cannot start and exits 1 when an enabled plugin is incompatible or not ready; `disabled` is an intentional state and does not fail the check. `omega plugins list` and `inspect` show the same status for one plugin.
+
+A plugin API breaking change requires a new manifest protocol and a new major API range. Minor additions remain within `1.x`, so plugins that declare `^1.0.0` continue to work. Plugins should declare the narrowest range they have tested.
+
+<details><summary>Source</summary>
+
+The API version and manifest range parser are in `packages/core/src/plugin-manifest.ts`; the startup gate is in `packages/core/src/plugin-registry.ts`; the scan command is `packages/cli/src/plugin-command.ts` (`omega plugins check`).
+
+</details>
+
 ## Stability tiers
 
 Every entry point of every published library, such as `@omega/sdk` or `@omega/core/testing`, has one of three tiers:
@@ -58,8 +72,8 @@ An item is also held to the tier of every entry point that exposes it. `@omega/s
 stable entry points: @omega/core/framework, @omega/sdk
 evolving entry points: @omega/memory, @omega/memory/eval, @omega/core, @omega/core/evolution, @omega/core/harness-os-memory-event-log, @omega/core/harness-os-sandbox-docker, @omega/core/harness-os-managed-agents, @omega/core/realtime-replay, @omega/core/testing, @omega/core/leaf-utilities, @omega/studio-protocol, @omega/studio-protocol/client, @omega/studio-protocol/zone, @omega/studio-protocol/testing, @omega/studio-ui, @omega/gateway, @omega/langchain-adapter
 experimental entry points: 140
-@omega/core exports 12293 names; 868 of them are stable through the SDK
-exported names in all reports: 1863 stable, 20128 evolving, 7217 experimental
+@omega/core exports 12295 names; 868 of them are stable through the SDK
+exported names in all reports: 1863 stable, 20130 evolving, 7217 experimental
 ```
 
 To build on the version promise alone, import from `@omega/sdk`. If you import from an evolving entry point, pin the minor version (`~1.4.0` in npm) and read the **Changed** entries before you move to the next minor. Do not depend on an experimental entry point in code you cannot change in step with Omega. Ready pages that teach experimental entry points mark the package surface as experimental; `docsAllowed` in the tier record records that exception.
@@ -295,7 +309,7 @@ portable_trace_replay: experimental
 
 <details><summary>Source</summary>
 
-The version and the kinds: `packages/core/src/schema-versioning.ts:14-18` and `packages/core/src/schema-versioning.ts:265-275`. The verdicts: `packages/core/src/schema-versioning.ts:52-56`. What `omega init` stamps: `packages/cli/src/init-command.ts:170-181` (eval suite and simulation scenario), `packages/cli/src/init-command.ts:367-385` (spec) and `packages/cli/src/init-command.ts:388-413` (workflow).
+The version and the kinds: `packages/core/src/schema-versioning.ts:14-18` and `packages/core/src/schema-versioning.ts:265-275`. The verdicts: `packages/core/src/schema-versioning.ts:52-56`. What `omega init` stamps: `packages/cli/src/init-command.ts:170-181` (eval suite and simulation scenario), `packages/cli/src/init-command.ts:367-385` (spec) and `packages/cli/src/init-command.ts:400-425` (workflow).
 
 </details>
 
