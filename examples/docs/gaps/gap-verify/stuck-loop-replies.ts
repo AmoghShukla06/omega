@@ -13,7 +13,8 @@ export function responder({ heedsGuard = true } = {}) {
     const warned = view.messages.some((message) => message.text.startsWith("[loop guard]"));
     const call = (name: string, args: Record<string, unknown> = {}): ReplyOptions =>
       ({ toolCalls: [{ id: `c${turn + 1}`, name, arguments: args }] });
-    if (view.system.includes("[FINAL RESPONSE REQUIRED]")) return { text: GAVE_UP };
+    const final = (text: string) => text.includes("[FINAL RESPONSE REQUIRED]");
+    if (final(view.system) || view.messages.some((message) => final(message.text))) return { text: GAVE_UP };
     if (turn < 3) return call("run_tests");
     if (!heedsGuard) return call("run_tests");
     if (!warned) throw new Error("the model was never warned");

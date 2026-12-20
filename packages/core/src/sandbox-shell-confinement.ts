@@ -39,9 +39,9 @@
  *
  * ## Mechanisms
  *
- * - `macos-seatbelt` — `/usr/bin/sandbox-exec -p <profile>`, kernel-enforced. The only mechanism
- *   implemented here, because it is the only one this module can honestly claim: an unverified
- *   Linux/Windows path that silently failed open would recreate exactly the bug this module fixes.
+ * - `macos-seatbelt` — `/usr/bin/sandbox-exec -p <profile>`, kernel-enforced, on macOS.
+ * - `linux-landlock` — Landlock (Linux 5.13+, `sandbox-linux-landlock.ts`), kernel-enforced writes. No
+ *   other platform is claimed: an unverified path that failed open would recreate the bug fixed here.
  * - `none` — no mechanism. `mode:"auto"` still runs the command, and the report says
  *   `writeConfinement:"unenforced"`; `mode:"required"` refuses to run at all (fail closed).
  */

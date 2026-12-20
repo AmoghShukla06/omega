@@ -31,6 +31,10 @@ export interface ConnectOAuthProviderConfig {
   readonly tokenUrl: string;
   /** RFC 8628 device authorization endpoint (for `headlessMode: "device-code"`). */
   readonly deviceAuthorizationUrl?: string;
+  /** Optional second endpoint used by provider-specific device authorization flows. */
+  readonly deviceTokenUrl?: string;
+  /** Provider-specific device flow wire format (default: RFC 8628). */
+  readonly deviceFlowStyle?: "rfc8628" | "openai-deviceauth";
   /** Optional fallback verification URL displayed during device-code login. */
   readonly verificationUri?: string;
   /** OAuth scopes requested. */
@@ -100,7 +104,9 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
     clientIdEnv: "OMEGA_OAUTH_OPENAI_CLIENT_ID",
     authorizeUrl: "https://auth.openai.com/oauth/authorize",
     tokenUrl: "https://auth.openai.com/oauth/token",
-    deviceAuthorizationUrl: "https://auth.openai.com/oauth/device/code",
+    deviceAuthorizationUrl: "https://auth.openai.com/api/accounts/deviceauth/usercode",
+    deviceTokenUrl: "https://auth.openai.com/api/accounts/deviceauth/token",
+    deviceFlowStyle: "openai-deviceauth",
     verificationUri: "https://auth.openai.com/codex/device",
     redirectUri: "http://localhost:1455/auth/callback",
     scopes: ["openid", "profile", "email", "offline_access"],

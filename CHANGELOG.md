@@ -16,6 +16,10 @@ What changed in Omega, newest first. Releases from `v1.0.0` onward are grouped b
 
 ## Highlights
 
+### v1.8.2 (2026-12-20)
+
+- **Saved provider and account files load on Windows.** Omega 1.8.2 stops `omega provider` and the account commands from refusing the saved `providers.json` and `account.json` on Windows, where Node reports mode 0666 for every file. See the [Omega 1.8.2 release notes](docs/public-docs/releases/1.8.2.md).
+
 ### v1.8.1 (2026-12-20)
 
 - **A2A push watchers survive a restart.** Omega 1.8.1 restores persisted A2A push notification watchers when the agent server starts, and refuses any whose stored authorization no longer holds. See the [Omega 1.8.1 release notes](docs/public-docs/releases/1.8.1.md).
@@ -112,6 +116,14 @@ omega provider catalog --json
 ### Docs
 
 - Future AGI tracing sends no prompts, answers or tool input and output unless `OMEGA_FI_CAPTURE_CONTENT=true`. Up to `v1.0.1` content was sent by default; the default is off from `v1.1.0` (`1.2.0` was the first npm release with it off). Upgrade: set `OMEGA_FI_CAPTURE_CONTENT=true` to keep sending content to Future AGI Observe. [Upgrading](docs/public-docs/help/upgrading.md#future-agi-traces-carry-no-content-unless-you-turn-it-on)
+
+## v1.8.2 (2026-12-20)
+
+A patch release on the `1.x` line with no breaking changes to stable exports. See the [Omega 1.8.2 release notes](docs/public-docs/releases/1.8.2.md).
+
+### Fixed
+
+- On Windows, `omega provider` and the account commands no longer refuse to load the saved `providers.json` or `account.json` with "it is group/other-accessible (mode 666)". Windows files have no POSIX group/other bits, and Node reports 0666 for every file there, so the check refused every saved file, and the suggested `chmod 600` could not fix it. The check is skipped on Windows, as the connections store already does; on macOS and Linux a group/other-readable secret file is still refused.
 
 ## v1.8.1 (2026-12-20)
 
@@ -921,7 +933,7 @@ Initial open-source v1.0.0 release: model providers, Future AGI tracing, securit
 - `probeSandboxDocker` also reads `docker info`'s security options. A daemon with user-namespace remapping (`name=userns`) is no longer usable: `usable: false`, `userNamespaceRemap: true` and the reason `SANDBOX_DOCKER_USERNS_REMAP_REASON`. Its container's user is another host user, which cannot write the sandbox's owner-only root. `describeSandboxNetworkNoneHost` then reports `refused`, and its `fix` says to turn off the daemon's `userns-remap`. [Sandbox options](docs/public-docs/components/sandbox-options.md#image-and-network)
 - `probeSandboxDocker` does not use a rootless Docker daemon either (`docker info` lists `name=rootless`): `usable: false`, `rootless: true` and the reason `SANDBOX_DOCKER_ROOTLESS_REASON`. This is a precaution until a measurement shows that a rootless daemon's user mapping lets the container write the owner-only root. `describeSandboxNetworkNoneHost` then reports `refused`, `sandboxNetworkFix` takes `dockerRootless`, and the fix says to switch to a rootful Docker daemon. [Sandbox options](docs/public-docs/components/sandbox-options.md#image-and-network)
 - `antiLeak.readOnlyPaths` hold against commands: the macOS kernel refuses the write under `confineShell`, a `DockerSandbox` mounts each existing one read-only, and elsewhere the sandbox puts them back after the command and throws `SandboxProtectedPathMutationError` with `reverted: true` (`… reverted to its contents before the command)`). Before, the change stayed, and in Docker it went undetected. [Sandbox options](docs/public-docs/components/sandbox-options.md#forbiddenpaths-and-readonlypaths)
-- Under macOS shell confinement the kernel denies every `LocalSandbox` command reads and writes of the home directory's credential stores (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud`, `SANDBOX_DEFAULT_HOME_SECRET_PATHS`), whatever the policy names. Restore reads of one with `kernelReadableProtectedPaths` (its absolute path). Where no mechanism confines the shell, the confinement report adds `SANDBOX_SHELL_HOME_SECRETS_READABLE_WARNING`, and the first-run checklist says a local sandbox's reads are not confined. [Known issues](docs/public-docs/help/known-issues.md#localsandbox-confines-shell-reads-only-of-secrets-and-only-on-macos)
+- Under macOS shell confinement the kernel denies every `LocalSandbox` command reads and writes of the home directory's credential stores (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud`, `SANDBOX_DEFAULT_HOME_SECRET_PATHS`), whatever the policy names. Restore reads of one with `kernelReadableProtectedPaths` (its absolute path). Where no mechanism confines the shell, the confinement report adds `SANDBOX_SHELL_HOME_SECRETS_READABLE_WARNING`, and the first-run checklist says a local sandbox's reads are not confined. [Known issues](docs/public-docs/help/known-issues.md#localsandbox-confines-shell-writes-on-macos-and-linux-and-secret-reads-only-on-macos)
 - A command's result keeps at most `maxOutputBytes` of each stream, 16 MiB when unset: the first and last halves, a marker line, and `truncated: true` with `stdoutTotalBytes` and `stderrTotalBytes`. Before, `LocalSandbox` and `DockerSandbox` kept everything, and 700 MB of output ended the agent's process with an uncaught `RangeError: Invalid string length`. [Sandbox options](docs/public-docs/components/sandbox-options.md#maxoutputbytes)
 - The CLI's subagent workers start from a minimal environment too. Pass `--pass-env NAME` for each variable a worker needs, or `--inherit-env`. [Upgrading](docs/public-docs/help/upgrading.md#subagent-workers-start-from-a-minimal-environment) <!-- id: doc:557 -->
 - Command approval grades every program a shell line starts, inside `sh -c` and behind `env`, `xargs` or `sudo`: an allow list must cover each one, and a deny rule matches any of them. In Docker mode `commandDenylist` does the same. Add each program to the list, or give the sandbox a `commandApprover`. <!-- id: doc:453 doc:456 -->

@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/production/gate-a-release-in-ci.md": {
-      "packages/cli/src/cli-main.ts:6341": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/cli/src/cli-main.ts:7868-7919": [{ "text": "function createUncappedProvider(", "sha": "90ff91683566" }],
+      "packages/cli/src/cli-main.ts:6351": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/cli/src/cli-main.ts:7878-7929": [{ "text": "function createUncappedProvider(", "sha": "90ff91683566" }],
       "packages/cli/src/contract-registries.ts:91-109": [{ "text": "/**", "sha": "a33f00dd1d41" }],
       "packages/cli/src/eval-ci-gate.ts:239": [{ "text": "export async function finishEvalSuiteRun(args: readonly string[], result: EvalSuiteResult, mask: (text: string) => string): Promise<number> {", "sha": "1e40eaf06f15" }],
       "packages/cli/src/release-command.ts:1434-1457": [{ "text": "async function releasePromote(args: string[], io: ReleaseCommandIo): Promise<number> {", "sha": "09bc446c4b04" }],
@@ -16,8 +16,8 @@
       "packages/cli/src/release-command.ts:423-430": [{ "text": "// Same contract-readiness evaluation - and the same tool/skill registries -", "sha": "51a86d296e9c" }],
       "packages/cli/src/release-command.ts:591": [{ "text": "return release.status === \"blocked\" ? 1 : 0;", "sha": "0878d2c0bc33" }],
       "packages/core/src/evals.ts:496-532": [{ "text": "judgeResults,", "sha": "ef9c78624a82" }],
-      "packages/core/src/models.ts:6951-6961": [{ "text": "const MODEL_VENDOR_ROUTES: Record<string, { readonly baseUrl: string; readonly apiKeyEnv: string; readonly apiKeyEnvAliases?: readonly string[]; readonly kind: \"openai-responses\" | \"openai-compatible\" }> = {", "sha": "1a2a09188d68" }],
-      "packages/core/src/models.ts:7171-7189": [{ "text": "if (vendor === \"anthropic\" || vendor === \"claude\") {", "sha": "1b3d19082769" }]
+      "packages/core/src/models.ts:7002-7012": [{ "text": "const MODEL_VENDOR_ROUTES: Record<string, { readonly baseUrl: string; readonly apiKeyEnv: string; readonly apiKeyEnvAliases?: readonly string[]; readonly kind: \"openai-responses\" | \"openai-compatible\" }> = {", "sha": "1a2a09188d68" }],
+      "packages/core/src/models.ts:7222-7240": [{ "text": "if (vendor === \"anthropic\" || vendor === \"claude\") {", "sha": "1b3d19082769" }]
     }
   }
 }

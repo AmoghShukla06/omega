@@ -172,7 +172,7 @@ That default is for a direct call. Agent recall with the source-evidence pack tu
 
 <details><summary>Source</summary>
 
-Declaration: `packages/memory/src/stores/memory.ts:5735`. Dates and order: `packages/memory/src/memory-record-times.ts:21-22`, `packages/memory/src/memory-record-times.ts:38-60`, `packages/memory/src/memory-record-times.ts:67-71`, `packages/memory/src/memory-record-times.ts:96-130`. Renderer: `packages/memory/src/stores/memory.ts:6263-6268`. Full line only for a fact family with two or more values: `packages/memory/src/memory-record-times.ts:132-167`. Added last, when the pack fits: `packages/memory/src/stores/memory.ts:17506-17514`, `packages/core/src/contexts.ts:4989-5000`.
+Declaration: `packages/memory/src/stores/memory.ts:5771`. Dates and order: `packages/memory/src/memory-record-times.ts:21-22`, `packages/memory/src/memory-record-times.ts:38-60`, `packages/memory/src/memory-record-times.ts:67-71`, `packages/memory/src/memory-record-times.ts:96-130`. Renderer: `packages/memory/src/stores/memory.ts:6263-6268`. Full line only for a fact family with two or more values: `packages/memory/src/memory-record-times.ts:132-167`. Added last, when the pack fits: `packages/memory/src/stores/memory.ts:17506-17514`, `packages/core/src/contexts.ts:4989-5000`.
 
 </details>
 

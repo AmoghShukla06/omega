@@ -12,7 +12,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { BOOTSTRAP_ARGUMENT_PREFIX, StudioBoundaryRefusal, WORKER_LIMITS } from "./contracts.js";
 import type {
-  AdmittedLocation, AdmittedRoots, BootstrapPacket, BoundaryCode, CanonicalPath, Limits, Phase, SourceFormat, VerifiedSource
+  AdmittedLocation, AdmittedRoots, BootstrapPacket, BoundaryCode, CanonicalPath, Limits, LoadFormat, Phase, SourceFormat, VerifiedSource
 } from "./contracts.js";
 
 function fail(code: BoundaryCode, message: string, details?: Readonly<Record<string, string>>): never {
@@ -221,10 +221,13 @@ function packageTypeOf(directory: string): "module" | "commonjs" {
   fail("SOURCE_FORMAT_UNSUPPORTED", "The package scope lookup exceeded its budget.");
 }
 
-function sourceFormatFor(finalPath: string, contextFormat: unknown): SourceFormat {
+function sourceFormatFor(finalPath: string, contextFormat: unknown): LoadFormat {
   if (contextFormat === "module" || contextFormat === "commonjs" || contextFormat === "module-typescript" || contextFormat === "commonjs-typescript") {
     return contextFormat;
   }
+  // JSON is data: Node parses it and runs none of it. Admitted only when Node resolved the json format itself (an import
+  // with type "json", or a require of a .json file) for a file ending .json; the location rule above has already run.
+  if (contextFormat === "json" && path.extname(finalPath) === ".json") return "json";
   if (contextFormat !== undefined && contextFormat !== null) {
     fail("SOURCE_FORMAT_UNSUPPORTED", `The ${String(contextFormat)} module format is not supported in the protected worker.`);
   }
@@ -240,7 +243,7 @@ function sourceFormatFor(finalPath: string, contextFormat: unknown): SourceForma
 // twin:end location
 
 // twin:begin exact-source
-function readVerifiedSource(finalPath: string, fileUrl: string, format: SourceFormat, maxBytes: number): VerifiedSource {
+function readVerifiedSource(finalPath: string, fileUrl: string, format: LoadFormat, maxBytes: number): VerifiedSource {
   let descriptor: number;
   try {
     descriptor = openSync(finalPath, fsConstants.O_RDONLY | ((fsConstants as { readonly O_NOFOLLOW?: number }).O_NOFOLLOW ?? 0));
@@ -334,7 +337,7 @@ export function admitLocation(url: string, roots: AdmittedRoots, phase: Phase): 
   return locateIn(url, roots.installedRuntimeRoot, phase === "project" ? roots.projectRoot : undefined);
 }
 
-export function resolveSourceFormat(finalPath: CanonicalPath, contextFormat: unknown): SourceFormat {
+export function resolveSourceFormat(finalPath: CanonicalPath, contextFormat: unknown): LoadFormat {
   return sourceFormatFor(finalPath, contextFormat);
 }
 

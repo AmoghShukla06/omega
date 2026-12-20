@@ -8,6 +8,7 @@ import { Box, Text, useApp, useInput, useStdin, useStdout, type DOMElement } fro
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { detectReusableLogins as probeReusableLogins, reusableLoginOffer, type ReusableLoginVendor } from "../reusable-login.js";
 import { Branding } from "./components/Branding.js";
+import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
 import { Transcript } from "./components/Transcript.js";
 import { FullscreenTranscript } from "./components/FullscreenTranscript.js";
 import { FULLSCREEN_WHEEL_ROWS, useFullscreenTranscript } from "./use-fullscreen-transcript.js";
@@ -358,6 +359,8 @@ export interface ChatAppProps {
   readonly initialSubmits?: readonly { readonly text: string; readonly options?: ComposerSubmitOptions }[];
   /** The launch's session-only motion level (`OMEGA_REDUCED_MOTION`, a non-TTY stdout); beats the saved `/motion`. */
   readonly motionOverride?: MotionLevel;
+  /** Reports a render crash; the presentation boundary uses its first call for one in-session reset. */
+  readonly onRenderCrash?: (detail: string, error?: unknown, recoverable?: boolean) => void;
 }
 
 interface AppBridgeTicket {
@@ -567,7 +570,7 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
   );
 });
 
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride }: ChatAppProps) {
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride, onRenderCrash }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
     : undefined;
@@ -4583,10 +4586,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const activeConfigurator = configurator !== undefined ? buildConfigurator(configurator) : undefined;
 
   return (
-    // R3 — full-screen app mode: a fixed-height root with a bounded auto-scroll transcript (justifyContent
-    // flex-end + overflow hidden clips the OLDEST and pins the newest at the bottom — the live region + composer
-    // + status stay pinned below). Default (scrollback) keeps the proven Ink <Static> native-scrollback transcript.
-    <Box ref={liveBudget.rootRef} flexDirection="column" {...(fullscreen ? { height: Math.max(8, rows) } : {})}>
+    <TuiCrashBoundary
+      recoverOnce
+      {...(onRenderCrash !== undefined ? { onCrash: onRenderCrash } : {})}
+    >
+      {/* R3 — full-screen app mode: a fixed-height root with a bounded auto-scroll transcript (justifyContent
+          flex-end + overflow hidden clips the OLDEST and pins the newest at the bottom — the live region + composer
+          + status stay pinned below). Default (scrollback) keeps the proven Ink <Static> native-scrollback transcript. */}
+      <Box ref={liveBudget.rootRef} flexDirection="column" {...(fullscreen ? { height: Math.max(8, rows) } : {})}>
       {fullscreen ? (
         <>
           {fullscreenTrustCeremony || compactFullscreen ? null : (
@@ -5107,6 +5114,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         <ModelPicker
           theme={theme}
           options={state.modelOptions}
+          {...(env !== undefined ? { env } : {})}
           // F31 — `vendor` names the picker row; `providerId` is a provider INSTANCE id (the model id on
           // the OpenAI route), kept only as the fallback for controllers that do not report a vendor.
           // The implicit fallback is not a bound model: start at entry 1 even though echo is
@@ -5713,7 +5721,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         columns={cols}
       />
       </Box>{/* end of the chrome group below the live block */}
-    </Box>
+      </Box>
+    </TuiCrashBoundary>
   );
 }
 

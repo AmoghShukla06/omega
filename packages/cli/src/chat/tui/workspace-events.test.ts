@@ -209,6 +209,29 @@ describe("workspace TUI event adapter", () => {
     expect(state.approvals).toEqual([]);
   });
 
+  it("stamps the trusted remote host onto approvals and settled tool cards", () => {
+    const adapter = createWorkspaceTuiEventAdapter(undefined, "https://workspace.example");
+    let state = replay(adapter.apply(event({
+      seq: 1,
+      type: "approval_request",
+      approval: { id: "ap-remote", title: "Approve command", risk: "high" }
+    })));
+    expect(state.approvals[0]).toMatchObject({ executionTarget: "https://workspace.example" });
+
+    state = replay(adapter.apply(event({
+      seq: 2,
+      type: "activity",
+      step: { id: "step-remote", kind: "sandbox", title: "pwd", status: "start" }
+    })), state);
+    state = replay(adapter.apply(event({
+      seq: 3,
+      type: "activity",
+      step: { id: "step-remote", kind: "sandbox", title: "pwd", status: "ok", detail: { exitCode: 0 } }
+    })), state);
+
+    expect(state.toolRun.at(-1)).toMatchObject({ executionTarget: "https://workspace.example" });
+  });
+
   it("resolves one queued approval externally without dismissing another", () => {
     const adapter = createWorkspaceTuiEventAdapter();
     let state = base();

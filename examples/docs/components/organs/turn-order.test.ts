@@ -1,11 +1,12 @@
 // Every hint organ on one run: each hint reaches the request after its signal fired, in the order
-// the runtime appends them, and none reaches a request when the organs are off.
+// the runtime appends them, stays in the run's transcript, and none reaches a request when the
+// organs are off.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { runAgent, tool } from "@omega/core";
 import { MODELS } from "../../_shared/models.ts";
 import { withReplay } from "@omega/core/testing";
-import { RECORDED, main as output, tags } from "./turn-order-output.ts";
+import { RECORDED, addedTags, main as output, tags } from "./turn-order-output.ts";
 import { main, organs } from "./turn-order.ts";
 
 delete process.env.OMEGA_LIVE_MODEL;
@@ -39,13 +40,16 @@ test("each organ's hint reaches the request after its signal, in the runtime's o
   assert.ok(!result.trace.events.some((e) => e.kind === "context.fresh_start"));
 });
 
-test("hints are transient: none of them is kept in the run's transcript", async () => {
-  const { result } = await withReplay({ exchanges: RECORDED }, () => main());
+test("hints are kept: the run's transcript holds each one once, where it was shown", async () => {
+  const { result, requests } = await withReplay({ exchanges: RECORDED }, () => main());
   const transcript = result.result.messages.map((m) => ({
     text: typeof m.content === "string" ? m.content : JSON.stringify(m.content)
   }));
-  assert.ok(transcript.length > 0);
-  assert.deepEqual(tags({ system: "", messages: transcript }), []);
+  const shown = requests.flatMap((r, i) => addedTags(r.view, requests[i - 1]?.view));
+  assert.ok(shown.length > 0);
+  assert.deepEqual(tags({ system: "", messages: transcript }), shown);
+  // The last request carries every hint shown in the run, in the same order.
+  assert.deepEqual(tags({ system: "", messages: requests.at(-1)!.view.messages }), shown);
 });
 
 test("with the organs off, no request carries a hint", async () => {

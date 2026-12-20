@@ -110,7 +110,7 @@ Echo: What is the capital of Portugal?
 
 <details><summary>Source</summary>
 
-`EchoModelProvider`: `packages/core/src/models.ts:579-620`. The cut: `packages/core/src/models.ts:974-984`. `echoModel`: `packages/core/src/framework.ts:4307-4324`. An agent's model defaults to `echo`: `packages/core/src/framework.ts:3267`. Every app registers echo first: `packages/core/src/framework.ts:5473-5485`. The modality refusal: `packages/core/src/runtime.ts:9989-9992`.
+`EchoModelProvider`: `packages/core/src/models.ts:579-620`. The cut: `packages/core/src/models.ts:974-984`. `echoModel`: `packages/core/src/framework.ts:4335-4352`. An agent's model defaults to `echo`: `packages/core/src/framework.ts:3295`. Every app registers echo first: `packages/core/src/framework.ts:5501-5513`. The modality refusal: `packages/core/src/runtime.ts:9989-9992`.
 
 </details>
 
@@ -215,7 +215,7 @@ The returned provider records each request on `.requests` and counts calls on `.
 
 <details><summary>Source</summary>
 
-`echoModel` and the declarations it keeps: `packages/core/src/framework.ts:4307-4324`. `scriptedModel`: `packages/core/src/testing/scripted-model.ts:81-168`.
+`echoModel` and the declarations it keeps: `packages/core/src/framework.ts:4335-4352`. `scriptedModel`: `packages/core/src/testing/scripted-model.ts:81-168`.
 
 </details>
 

@@ -74,7 +74,7 @@ Every option of the packaged adapters for Chat Completions and Responses API end
 
 <details><summary>Source</summary>
 
-`packages/model-chat-provider/src/index.ts:26-34`, `packages/model-chat-provider/src/index.ts:68-85`, `packages/core/src/models.ts:1536-1537`, `packages/core/src/models.ts:1556-1558`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1122-4608`.
+`packages/model-chat-provider/src/index.ts:26-34`, `packages/model-chat-provider/src/index.ts:68-85`, `packages/core/src/models.ts:1587-1588`, `packages/core/src/models.ts:1607-1609`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1166-4659`.
 
 </details>
 
@@ -204,7 +204,7 @@ The test checks the whole descriptor, that the request carries `Bearer <key>` an
 
 <details><summary>Source</summary>
 
-`packages/model-chat-provider/src/index.ts:26-52`, `packages/model-chat-provider/src/index.ts:121-140`, `packages/model-chat-provider/src/index.ts:273-275`, `packages/model-chat-provider/src/index.ts:73-85`, `packages/core/src/models.ts:1536-1537`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1122-4608`.
+`packages/model-chat-provider/src/index.ts:26-52`, `packages/model-chat-provider/src/index.ts:121-140`, `packages/model-chat-provider/src/index.ts:273-275`, `packages/model-chat-provider/src/index.ts:73-85`, `packages/core/src/models.ts:1587-1588`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1166-4659`.
 
 </details>
 
@@ -309,7 +309,7 @@ The test sets `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL`, `OMEGA_MODEL_PROVIDER_ID` a
 
 <details><summary>Source</summary>
 
-`packages/model-chat-provider/src/index.ts:26-60`, `packages/model-chat-provider/src/index.ts:147-188`, `packages/model-chat-provider/src/index.ts:73-85`, `packages/core/src/models.ts:1536-1537`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1122-4608`.
+`packages/model-chat-provider/src/index.ts:26-60`, `packages/model-chat-provider/src/index.ts:147-188`, `packages/model-chat-provider/src/index.ts:73-85`, `packages/core/src/models.ts:1587-1588`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1166-4659`.
 
 </details>
 
@@ -415,7 +415,7 @@ The Responses options `include`, `maxToolCalls`, `safetyIdentifier` and `allowed
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:1715-1720`, `packages/core/src/model-request-truncation.ts:63-68`, `packages/core/src/models.ts:3144`, `packages/core/src/models.ts:3193`.
+`packages/core/src/models.ts:1766-1771`, `packages/core/src/model-request-truncation.ts:63-68`, `packages/core/src/models.ts:3195`, `packages/core/src/models.ts:3244`.
 
 </details>
 
@@ -438,7 +438,7 @@ The Responses options `include`, `maxToolCalls`, `safetyIdentifier` and `allowed
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:1749-1762`, `packages/core/src/models.ts:2332-2337`, `packages/core/src/models.ts:1792-1810`, `packages/core/src/models.ts:2356-2367`, `packages/core/src/models.ts:2034-2049`, `packages/core/src/models.ts:3024-3032`.
+`packages/core/src/models.ts:1800-1813`, `packages/core/src/models.ts:2383-2388`, `packages/core/src/models.ts:1843-1861`, `packages/core/src/models.ts:2407-2418`, `packages/core/src/models.ts:2085-2100`, `packages/core/src/models.ts:3075-3083`.
 
 </details>
 
@@ -697,7 +697,7 @@ The Responses provider options `mcpServers`, `mcpApproval` and `mcpApprovalBridg
 
 <details><summary>Source</summary>
 
-Where the declaration is sent and what the API calls: `packages/core/src/models.ts:1893-1905`, `packages/core/src/openai-responses-mcp.ts:7-11`. Secrets added to the outgoing body: `packages/core/src/models.ts:2572`, `packages/core/src/models.ts:2629-2637`. The wire form of `allowedTools` and `requireApproval`: `packages/core/src/openai-responses-mcp.ts:112-119`. The approval rounds, the cap of 8 and the denial without arguments: `packages/core/src/models.ts:2032`, `packages/core/src/models.ts:2706-2750`. The error, its `code` and its reasons: `packages/core/src/openai-responses-mcp.ts:50-65`, `packages/core/src/models.ts:2716-2726`, `packages/core/src/models.ts:2900`. The Chat Completions refusal and the hard-budget refusal: `packages/core/src/models.ts:1103-1105`, `packages/core/src/models.ts:2368-2370`.
+Where the declaration is sent and what the API calls: `packages/core/src/models.ts:1944-1956`, `packages/core/src/openai-responses-mcp.ts:7-11`. Secrets added to the outgoing body: `packages/core/src/models.ts:2623`, `packages/core/src/models.ts:2680-2688`. The wire form of `allowedTools` and `requireApproval`: `packages/core/src/openai-responses-mcp.ts:112-119`. The approval rounds, the cap of 8 and the denial without arguments: `packages/core/src/models.ts:2083`, `packages/core/src/models.ts:2757-2801`. The error, its `code` and its reasons: `packages/core/src/openai-responses-mcp.ts:50-65`, `packages/core/src/models.ts:2767-2777`, `packages/core/src/models.ts:2951`. The Chat Completions refusal and the hard-budget refusal: `packages/core/src/models.ts:1147-1149`, `packages/core/src/models.ts:2419-2421`.
 
 </details>
 
@@ -707,7 +707,7 @@ The two kit functions keep the kit's own options (`prompt`, `expectedText`, `cha
 
 <details><summary>Source</summary>
 
-The kit-only keys and the split: `CHAT_KIT_ONLY_OPTION_KEYS` in `packages/model-chat-provider/src/index.ts` and `RESPONSE_KIT_ONLY_OPTION_KEYS` in `packages/model-response-provider/src/index.ts`. The smoke call's temperature: `packages/core/src/models.ts:3196`.
+The kit-only keys and the split: `CHAT_KIT_ONLY_OPTION_KEYS` in `packages/model-chat-provider/src/index.ts` and `RESPONSE_KIT_ONLY_OPTION_KEYS` in `packages/model-response-provider/src/index.ts`. The smoke call's temperature: `packages/core/src/models.ts:3247`.
 
 </details>
 

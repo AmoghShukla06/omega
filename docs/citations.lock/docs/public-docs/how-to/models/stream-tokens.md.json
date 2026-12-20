@@ -4,15 +4,15 @@
   "docs": {
     "docs/public-docs/how-to/models/stream-tokens.md": {
       "packages/core/src/default-trace-sink.ts:407-422": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "288fb28c8ee9" }],
-      "packages/core/src/framework.ts:2959-2978": [{ "text": "* );", "sha": "ce80c1a08ff2" }],
-      "packages/core/src/models.ts:1397-1417": [{ "text": "", "sha": "81cfc5e12354" }],
-      "packages/core/src/models.ts:2877-2887": [{ "text": "if (this.bodyOptions.background) throw new TypeError(`Model provider ${this.id} cannot stream with background: true; use generate().`);", "sha": "02026a07dba8" }],
+      "packages/core/src/framework.ts:2987-3006": [{ "text": "* );", "sha": "ce80c1a08ff2" }],
+      "packages/core/src/models.ts:1445-1465": [{ "text": "", "sha": "81cfc5e12354" }],
+      "packages/core/src/models.ts:2928-2938": [{ "text": "if (this.bodyOptions.background) throw new TypeError(`Model provider ${this.id} cannot stream with background: true; use generate().`);", "sha": "02026a07dba8" }],
       "packages/core/src/runtime.ts:10146-10152": [{ "text": "return output;", "sha": "3eaf1aa8cbdf" }],
       "packages/core/src/runtime.ts:2374-2376": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }],
       "packages/core/src/runtime.ts:2397": [{ "text": "readonly pressure: RuntimePressure | undefined;", "sha": "57f4691f3e7b" }],
       "packages/core/src/runtime.ts:5599-5602": [{ "text": "// `block` (default) throws OmegaSpendBudgetExceededError; `warn` only traces. Absent a policy", "sha": "b9be658b1206" }],
-      "packages/core/src/runtime.ts:8547-8556": [{ "text": "let result: ToolResult; defineRunTranscript(toolContext, toolTurnTranscript);", "sha": "1e1c1babbb61" }],
-      "packages/core/src/runtime.ts:9746-9750": [{ "text": "regionKey: observed.selectedRegionKey,", "sha": "5e598c227421" }],
+      "packages/core/src/runtime.ts:8548-8557": [{ "text": "let result: ToolResult; defineRunTranscript(toolContext, toolTurnTranscript);", "sha": "1e1c1babbb61" }],
+      "packages/core/src/runtime.ts:9747-9751": [{ "text": "regionKey: observed.selectedRegionKey,", "sha": "5e598c227421" }],
       "packages/core/src/runtime.ts:9979-9981": [{ "text": "if (conversationSource(saved) !== undefined) acceptedConversationSources.push(saved);", "sha": "1583b15adb1b" }],
       "packages/core/src/streaming.ts:45-151": [{ "text": "/**", "sha": "a16106f771c8" }],
       "packages/core/src/vertex-gemini-stream.ts:320-323": [{ "text": "const { deltas, reasoning } = state.acceptChunk(chunk);", "sha": "4f1d973a2220" }]

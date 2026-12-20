@@ -54,11 +54,11 @@ describe("answer-time selector request bounds", () => {
       await selectorRequest(stamped);
       expect(bodies).toHaveLength(1);
       // Catalog effort support does not show that the downstream route honors `none`.
-      if (providerId === "openrouter") expect(bodies[0]).toMatchObject({ model: modelId, reasoning: { effort: "none" }, max_tokens: 2048 });
+      if (providerId === "openrouter") expect(bodies[0]).toMatchObject({ model: modelId, reasoning: { effort: "none" }, max_tokens: 4096 });
       else {
         // Plain chat compatibility is not evidence for a native disable enum.
         expect(memorySelectionMinimumReasoning(stamped)).toBeUndefined();
-        expect(bodies[0]).toMatchObject({ model: modelId, reasoning_effort: "low", max_tokens: 2048 });
+        expect(bodies[0]).toMatchObject({ model: modelId, reasoning_effort: "minimal", max_tokens: 4096 });
       }
     }
   });
@@ -69,18 +69,18 @@ describe("answer-time selector request bounds", () => {
       expect(memorySelectionMinimumReasoning(provider)).toBeUndefined();
       const request = await selectorRequest(provider);
       // A yes-only producer already asks for low, even when it has no route-specific floor.
-      if (provider.capabilities?.reasoningEffort?.value === "yes") expect(request.reasoningEffort).toBe("low");
+      if (provider.capabilities?.reasoningEffort?.value === "yes") expect(request.reasoningEffort).toBe("minimal");
       else expect(request).not.toHaveProperty("reasoningEffort");
       // Not a reasoning route and no thinking effort on the wire: the default fast cap. With effort support the
       // selector asks for "low", which needs the generic ceiling.
-      expect(request.maxOutputTokens).toBe(provider.capabilities?.reasoningEffort?.value === "yes" ? 2048 : 256);
+      expect(request.maxOutputTokens).toBe(provider.capabilities?.reasoningEffort?.value === "yes" ? 4096 : 256);
     }
   });
 
   it("CAP_ONLY_WITH_FLOOR", async () => {
     const known = host({ providerId: "anthropic", endpointId: "api", modelId: "claude-sonnet-4-6" }); // allowlisted
     expect((await selectorRequest(known)).maxOutputTokens).toBe(256);
-    expect((await selectorRequest(host(undefined))).maxOutputTokens).toBe(2048); // effort support asks for "low": no cap
+    expect((await selectorRequest(host(undefined))).maxOutputTokens).toBe(4096); // effort support asks for "low": no cap
   });
 
   it("EXISTING_ROUTES_UNCHANGED", () => {
@@ -94,7 +94,7 @@ describe("answer-time selector request bounds", () => {
     for (const [known, effort, cap] of [
       [host({ providerId: "anthropic", endpointId: "api", modelId: "claude-sonnet-4-6" }), "", 256],
       // The OpenRouter `none` floor may be ignored upstream, so the route keeps the generic ceiling, not the 256 cap.
-      [host(route("openrouter", "z-ai/glm-5.3-flash")), "none", 2048]
+      [host(route("openrouter", "z-ai/glm-5.3-flash")), "none", 4096]
     ] as const) {
       for (const limit of [32, 99999]) {
         const request = await selectorRequest(known, original => ({ ...original, reasoningEffort: "high", maxOutputTokens: limit }));
@@ -155,7 +155,7 @@ describe("SFAST-EFFECTIVE-FLOOR: explicit fast-cap allowlist", () => {
     const { provider, bodies } = vertex("gemini-2.5-pro", { providerId, endpointId, modelId: "gemini-2.5-pro" });
     await selectorRequest(provider);
     expect(bodies).toHaveLength(1);
-    expect(bodies[0]).toMatchObject({ generationConfig: { maxOutputTokens: 2048 } });
+    expect(bodies[0]).toMatchObject({ generationConfig: { maxOutputTokens: 4096 } });
     // 2.5 Pro has mandatory thinking: a zero budget is rejected, so the selector must not send one.
     const thinking = (bodies[0]!.generationConfig as { thinkingConfig?: { thinkingBudget?: number } }).thinkingConfig;
     expect(thinking?.thinkingBudget).not.toBe(0);
@@ -167,7 +167,7 @@ describe("SFAST-EFFECTIVE-FLOOR: explicit fast-cap allowlist", () => {
     const { provider, bodies } = vertex(model, { providerId: "google", endpointId: "vertex", modelId: model });
     await selectorRequest(provider);
     expect(bodies).toHaveLength(1);
-    expect(bodies[0]).toMatchObject({ generationConfig: { maxOutputTokens: 2048 } });
+    expect(bodies[0]).toMatchObject({ generationConfig: { maxOutputTokens: 4096 } });
     const thinking = (bodies[0]!.generationConfig as { thinkingConfig?: { thinkingBudget?: number } }).thinkingConfig;
     expect(thinking?.thinkingBudget).not.toBe(0);
   });
@@ -202,7 +202,7 @@ describe("SFAST-EFFECTIVE-FLOOR: explicit fast-cap allowlist", () => {
     ["OpenAI gpt-5.1", { providerId: "openai", endpointId: "api", modelId: "gpt-5.1" }]
   ] as const)("SFAST-REASONING-KEEPS-2048: %s", async (_name, routeRef) => {
     const request = await selectorRequest(host(routeRef));
-    expect(request.maxOutputTokens).toBe(2048);
+    expect(request.maxOutputTokens).toBe(4096);
   });
 });
 
@@ -231,18 +231,18 @@ describe("SFAST-DEFAULT-ON: the cap applies to every route except reasoning rout
   });
 
   it("a route the registry flags as reasoning is not capped", async () => {
-    expect((await selectorRequest(plain(route("custom", "plain-chat-1"), "yes"))).maxOutputTokens).toBe(2048);
+    expect((await selectorRequest(plain(route("custom", "plain-chat-1"), "yes"))).maxOutputTokens).toBe(4096);
   });
 
   it.each(["gemini-2.5-pro", "gemini-3.5-flash", "o3-mini", "o4-mini", "gpt-5.1", "gpt-oss-20b", "claude-x-thinking", "deepseek-reasoner", "qwen3-32b"])(
     "a reasoning model id is not capped: %s", async (model) => {
-      expect((await selectorRequest(plain(route("custom", model)))).maxOutputTokens).toBe(2048);
+      expect((await selectorRequest(plain(route("custom", model)))).maxOutputTokens).toBe(4096);
     });
 
   it("a route whose request carries thinking effort or a budget is not capped", async () => {
     const asked = await selectorRequest(host(route("custom", "plain-chat-1"), "yes")); // the selector asks for effort "low"
-    expect(asked.reasoningEffort).toBe("low");
-    expect(asked.maxOutputTokens).toBe(2048);
+    expect(asked.reasoningEffort).toBe("minimal");
+    expect(asked.maxOutputTokens).toBe(4096);
     expect(memorySelectionRequestThinks({ thinkingBudget: 1024 } as ModelRequest)).toBe(true);
     expect(memorySelectionRequestThinks({ reasoningEffort: "high" } as ModelRequest)).toBe(true);
     for (const off of [{}, { thinkingBudget: 0 }, { reasoningEffort: "" }, { reasoningEffort: "none" }]) {
@@ -272,13 +272,13 @@ describe("SFAST-DEFAULT-ON: the cap applies to every route except reasoning rout
 
   it("a capped call that stops at the output limit is retried once, uncapped", async () => {
     const { caps, attempts } = await twoCalls([cut, { content: "[m1]" }]);
-    expect(caps).toEqual([256, 2048]);
+    expect(caps).toEqual([256, 4096]);
     expect(attempts).toEqual([]); // the uncapped retry gave a selection: no fallback
   });
 
   it("a stop at the limit that stays cut falls back exactly as before, after one uncapped retry", async () => {
     const { caps, attempts, skips } = await twoCalls([cut]);
-    expect(caps).toEqual([256, 2048]);
+    expect(caps).toEqual([256, 4096]);
     expect(attempts).toEqual([{ type: "memory.selection.fallback", reason: "selection_output_limit", attempts: 2 }]);
     expect(skips).toMatchObject([{ code: "selection_output_limit" }]);
   });

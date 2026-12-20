@@ -596,7 +596,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The manager's options and defaults are declared in `packages/core/src/runtime-context-manager.ts:144-286` and applied in its constructor (`packages/core/src/runtime-context-manager.ts:826-833`). The engage check, the admit budget and the working set are in `assemble` (`packages/core/src/runtime-context-manager.ts:963-1040`); without a relevance judge, `packages/core/src/context-view-window.ts` drops the oldest messages of a transcript over budget, and the working set keeps the rest (`packages/core/src/working-memory.ts:594-619`). The digest of what it drops is built in `packages/core/src/context-dropped-digest.ts:86-91`, the part for the user's messages in `packages/core/src/context-dropped-digest.ts:99-103` and `packages/core/src/context-dropped-digest.ts:114-133`, and `assemble` returns `budgetTokens` and `droppedFromView` (`packages/core/src/runtime-context-manager.ts:1059-1062`). The runtime reviews after the tool calls of a turn (`packages/core/src/runtime.ts:8233-8310`) and counts recall coverage as recalled strings over 4 (`packages/core/src/runtime.ts:4584-4586`). Compaction, its size check and the no-op escape are in `reviewTurn` and `buildCompactedMessages` (`packages/core/src/runtime-context-manager.ts:1219-1246`, `packages/core/src/runtime-context-manager.ts:1384-1438`). Without a synthesizer the brief is structural (`packages/core/src/fresh-start.ts:145-168`).
+The manager's options and defaults are declared in `packages/core/src/runtime-context-manager.ts:144-286` and applied in its constructor (`packages/core/src/runtime-context-manager.ts:826-833`). The engage check, the admit budget and the working set are in `assemble` (`packages/core/src/runtime-context-manager.ts:963-1040`); without a relevance judge, `packages/core/src/context-view-window.ts` drops the oldest messages of a transcript over budget, and the working set keeps the rest (`packages/core/src/working-memory.ts:594-619`). The digest of what it drops is built in `packages/core/src/context-dropped-digest.ts:86-91`, the part for the user's messages in `packages/core/src/context-dropped-digest.ts:99-103` and `packages/core/src/context-dropped-digest.ts:114-133`, and `assemble` returns `budgetTokens` and `droppedFromView` (`packages/core/src/runtime-context-manager.ts:1059-1062`). The runtime reviews after the tool calls of a turn (`packages/core/src/runtime.ts:8234-8311`) and counts recall coverage as recalled strings over 4 (`packages/core/src/runtime.ts:4584-4586`). Compaction, its size check and the no-op escape are in `reviewTurn` and `buildCompactedMessages` (`packages/core/src/runtime-context-manager.ts:1219-1246`, `packages/core/src/runtime-context-manager.ts:1384-1438`). Without a synthesizer the brief is structural (`packages/core/src/fresh-start.ts:145-168`).
 
 </details>
 
@@ -742,7 +742,7 @@ The judge is also asked when `lowConfidence` is set and the recall-only estimate
 
 <details><summary>Source</summary>
 
-The rules and their order are in `decideContextAction` (`packages/core/src/context-manager-monitor.ts:424-525`), with the suggested values in the type's documentation (`packages/core/src/context-manager-monitor.ts:125-137`). A `pause` or `halt_needs_review` rot signal ends the turn loop before the review (`packages/core/src/runtime.ts:8140-8146`). The estimate is the mean of the sources present (`packages/core/src/context-manager-monitor.ts:288-293`). The trigger defaults are in `packages/core/src/metacognition-gate.ts:25-52`. An escalation ends the loop with the reviewed turn's response (`packages/core/src/runtime.ts:8391-8398`).
+The rules and their order are in `decideContextAction` (`packages/core/src/context-manager-monitor.ts:424-525`), with the suggested values in the type's documentation (`packages/core/src/context-manager-monitor.ts:125-137`). A `pause` or `halt_needs_review` rot signal ends the turn loop before the review (`packages/core/src/runtime.ts:8141-8147`). The estimate is the mean of the sources present (`packages/core/src/context-manager-monitor.ts:288-293`). The trigger defaults are in `packages/core/src/metacognition-gate.ts:25-52`. An escalation ends the loop with the reviewed turn's response (`packages/core/src/runtime.ts:8392-8399`).
 
 </details>
 
@@ -1049,13 +1049,15 @@ Every request of a run is assembled in this order:
 | Input | The run's input, as a user message | The call |
 | Tools | The agent's tools, plus reserved tools that features add: `omega_handoff`, `omega_subgoal`, `omega_expand` | [Tools](tools.md) |
 | Tool turns | Each assistant tool call and its results, as the run goes on | [Tool results](#tool-results) |
-| One-turn messages | System messages added to a single request and not kept in the transcript | Below |
+| One-turn messages | System messages the runtime adds in one situation | Below |
 
 The runtime adds three messages itself, each in one situation:
 
 - In the last two turns before `maxTurns` (8 when unset), the request ends with a `[BUDGET]` system message that tells the model how many turns remain and to conclude.
 - When the last allowed turn still called tools, the runtime makes one more request, with `tool_choice` `none` and a `[FINAL RESPONSE REQUIRED]` system message.
-- After a tool call the approval gate refused, a system message tells the model not to try the action again. Unlike the other two, it stays in the transcript ([Approvals and human in the loop](approvals-and-hitl.md)).
+- After a tool call the approval gate refused, a system message tells the model not to try the action again. It stays in the transcript on every route ([Approvals and human in the loop](approvals-and-hitl.md)).
+
+Where the first two go depends on the route. The `openai:` route, and Anthropic and Bedrock Claude with prompt caching on, keep each one where it was shown: in the transcript and every later request, with the instructions unchanged. Other routes, or `promptCaching: false`, send each on one request only.
 
 <!-- include: examples/docs/components/context-engineering/turn-budget.ts#L13-L27 -->
 ```ts
@@ -1080,7 +1082,7 @@ export async function main() {
 1. With `maxTurns: 3`, the second request ends with `[BUDGET] 2 turns remain in this run. STOP exploring and CONCLUDE NOW.` and more instructions, and the third with `1 turn`.
 2. The model looks up one city per turn, so the third turn still calls a tool: a fourth request asks for the final answer, and gets it.
 
-Against four recorded OpenAI replies, three tool calls and then the answer, each request carries this after the instructions:
+Against four recorded OpenAI replies, three tool calls and then the answer, each request adds this message:
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/context-engineering/turn-budget-output.ts -->
 ```text
@@ -1095,7 +1097,7 @@ Other one-turn messages come only from features you turn on, such as the context
 
 <details><summary>Source</summary>
 
-The system prompt joins the instructions, the skill instructions and the rendered context pack, and the messages follow it (`packages/core/src/runtime.ts:9887-9903`). The `[BUDGET]` message is built and appended in `packages/core/src/runtime.ts:4526-4530` and `packages/core/src/runtime.ts:4730-4736`, with `maxTurns` 8 by default (`packages/core/src/runtime.ts:2259`). The final-response instruction is `packages/core/src/runtime.ts:877-878`, appended in `packages/core/src/runtime.ts:4708-4719`. The approval-boundary message is pushed to the transcript in `packages/core/src/runtime.ts:7780-7782`.
+The system prompt joins the instructions, the skill instructions and the rendered context pack, and the messages follow it (`packages/core/src/runtime.ts:9888-9904`). The `[BUDGET]` message is built and appended in `packages/core/src/runtime.ts:4526-4530` and `packages/core/src/runtime.ts:4730-4736`, with `maxTurns` 8 by default (`packages/core/src/runtime.ts:2259`). The final-response instruction is `packages/core/src/runtime.ts:877-878`, appended in `packages/core/src/runtime.ts:4708-4719`. The approval-boundary message is pushed to the transcript in `packages/core/src/runtime.ts:7781-7783`.
 
 </details>
 
@@ -1508,7 +1510,7 @@ A running `omega serve`, `omega chat` session or `omega worker --watch` applies 
 
 <details><summary>Source</summary>
 
-The runtime reads the store before each run's context assembly and records the citation (`packages/core/src/runtime.ts:9787-9820`, `packages/core/src/contexts.ts:4210-4243`). The policy chosen (`packages/core/src/contexts.ts:4052-4083`) and the context it pins (`packages/core/src/contexts.ts:4100-4191`). The binding, the quarantine and the run's org and user (`packages/core/src/contexts.ts:4368-4416`); the cross-user opt-in and the retire receipt (`packages/core/src/contexts.ts:4483-4541`, `packages/core/src/contexts.ts:4582-4606`). The CLI's stores (`packages/cli/src/run-context-repair-policies.ts:55-70`), a context store without a policy store (`packages/cli/src/run-context-repair-policies.ts:147-155`), and `omega serve`'s worker (`packages/studio/src/worker/exec.ts:88-91`). A file store reads its file again when it changed (`packages/core/src/contexts.ts:1948-1971`, `packages/core/src/contexts.ts:4697-4720`).
+The runtime reads the store before each run's context assembly and records the citation (`packages/core/src/runtime.ts:9788-9821`, `packages/core/src/contexts.ts:4210-4243`). The policy chosen (`packages/core/src/contexts.ts:4052-4083`) and the context it pins (`packages/core/src/contexts.ts:4100-4191`). The binding, the quarantine and the run's org and user (`packages/core/src/contexts.ts:4368-4416`); the cross-user opt-in and the retire receipt (`packages/core/src/contexts.ts:4483-4541`, `packages/core/src/contexts.ts:4582-4606`). The CLI's stores (`packages/cli/src/run-context-repair-policies.ts:55-70`), a context store without a policy store (`packages/cli/src/run-context-repair-policies.ts:147-155`), and `omega serve`'s worker (`packages/studio/src/worker/exec.ts:88-91`). A file store reads its file again when it changed (`packages/core/src/contexts.ts:1948-1971`, `packages/core/src/contexts.ts:4697-4720`).
 
 </details>
 

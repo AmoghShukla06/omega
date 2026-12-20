@@ -99,6 +99,54 @@ describe("SOTA Runtime Parity Fixes", () => {
     expect(review.fokSource).toBe("proxy");
   });
 
+  it("still consults metacognition under skipUnreadMetacognition once lowConfidence reads the answer", async () => {
+    let calls = 0;
+    const manager = new RuntimeContextManager({
+      thresholds: {
+        compactAtTokenFraction: 0.7,
+        consolidateAtEpisodicPressure: 1_000_000,
+        stuckRepeatCount: 4,
+        stallTurns: 6,
+        maxFreshStarts: 3,
+        lowConfidence: 0.3
+      },
+      windowMax: 100_000,
+      metacognition: {
+        id: "test-meta",
+        assessConfidence: async () => {
+          calls += 1;
+          return { confidence: 0.05, rationale: "low" };
+        }
+      },
+      engageMinTokens: 0,
+      skipUnreadMetacognition: true
+    });
+
+    const review = await manager.reviewTurn({
+      turn: 3,
+      lastAction: "shell",
+      lastOutcome: "shell: failed",
+      anchor: { systemPrompt: "sys", goal: "fix bug", constraints: [] },
+      messages: [
+        { role: "system", content: "sys" },
+        { role: "user", content: "fix bug" }
+      ],
+      estTokens: 20_000,
+      recallCoverage: 0.5,
+      rotSignals: [],
+      repeatCount: 2,
+      repeatedToolKey: "shell",
+      turnsSinceCoreProgress: 2,
+      sandboxId: "sbx"
+    });
+
+    // Rule 5 reads the answer: the model's low confidence pulls the estimate under lowConfidence.
+    expect(calls).toBe(1);
+    expect(review.fokSource).toBe("model");
+    expect(review.fok).toBeLessThan(0.3);
+    expect(review.decision.action).toBe("freshStart");
+  });
+
   it("escapes no-op compaction loops even when transcriptSummarizer is absent", async () => {
     const manager = new RuntimeContextManager({
       thresholds: {

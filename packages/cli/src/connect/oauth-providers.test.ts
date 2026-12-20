@@ -274,6 +274,91 @@ describe("device-code flow, code-paste flow, and token exchange/refresh", () => 
     }
   });
 
+  it("runs the OpenAI deviceauth fixture through polling, PKCE exchange, and token refresh", async () => {
+    const provider = CONNECT_OAUTH_PROVIDERS.openai!;
+    expect(provider.deviceFlowStyle).toBe("openai-deviceauth");
+    expect(provider.deviceAuthorizationUrl).toBe("https://auth.openai.com/api/accounts/deviceauth/usercode");
+    expect(provider.deviceTokenUrl).toBe("https://auth.openai.com/api/accounts/deviceauth/token");
+
+    const requests: Array<{ url: string; body: string }> = [];
+    let pollCount = 0;
+    const fetchStub = (async (url: string | URL, init?: RequestInit) => {
+      const target = String(url);
+      requests.push({ url: target, body: String(init?.body ?? "") });
+      if (target === provider.deviceAuthorizationUrl) {
+        expect(new Headers(init?.headers).get("content-type")).toBe("application/json");
+        expect(JSON.parse(String(init?.body))).toEqual({ client_id: provider.clientId });
+        return Response.json({
+          device_auth_id: "deviceauth_fixture_id",
+          user_code: "ABCD-EFGH",
+          interval: "1",
+          expires_at: new Date(610_000).toISOString()
+        });
+      }
+      if (target === provider.deviceTokenUrl) {
+        pollCount += 1;
+        expect(JSON.parse(String(init?.body))).toEqual({
+          device_auth_id: "deviceauth_fixture_id",
+          user_code: "ABCD-EFGH"
+        });
+        if (pollCount === 1) {
+          return new Response(JSON.stringify({
+            error: { code: "deviceauth_authorization_pending", message: "Device authorization is pending. Please try again." }
+          }), { status: 403, headers: { "content-type": "application/json" } });
+        }
+        return Response.json({ authorization_code: "authorization_code_fixture", code_verifier: "verifier_fixture" });
+      }
+      expect(target).toBe(provider.tokenUrl);
+      const form = new URLSearchParams(String(init?.body ?? ""));
+      expect(form.get("grant_type")).toBe("authorization_code");
+      expect(form.get("code")).toBe("authorization_code_fixture");
+      expect(form.get("code_verifier")).toBe("verifier_fixture");
+      expect(form.get("redirect_uri")).toBe("https://auth.openai.com/deviceauth/callback");
+      return Response.json({ access_token: "openai_fixture_access", refresh_token: "openai_fixture_refresh", expires_in: 3600 });
+    }) as unknown as typeof fetch;
+
+    let prompt: { verificationUri: string; userCode: string; expiresIn: number } | undefined;
+    const result = await runDeviceCodeLogin({
+      provider,
+      fetch: fetchStub,
+      now: () => 10_000,
+      pollIntervalMs: 1,
+      sleep: async () => undefined,
+      onDevicePrompt: (info) => {
+        prompt = info;
+      }
+    });
+    expect(prompt).toEqual({
+      verificationUri: "https://auth.openai.com/codex/device",
+      userCode: "ABCD-EFGH",
+      expiresIn: 600
+    });
+    expect(result.accessToken.reveal()).toBe("openai_fixture_access");
+    expect(result.refreshToken?.reveal()).toBe("openai_fixture_refresh");
+    expect(requests.map((request) => request.url)).toEqual([
+      provider.deviceAuthorizationUrl,
+      provider.deviceTokenUrl,
+      provider.deviceTokenUrl,
+      provider.tokenUrl
+    ]);
+
+    let refreshContentType = "";
+    const refreshed = await refreshTokens({
+      provider,
+      refreshToken: result.refreshToken!.reveal(),
+      now: () => 10_000,
+      fetch: (async (_url: string | URL, init?: RequestInit) => {
+        refreshContentType = new Headers(init?.headers).get("content-type") ?? "";
+        const form = new URLSearchParams(String(init?.body ?? ""));
+        expect(form.get("grant_type")).toBe("refresh_token");
+        expect(form.get("refresh_token")).toBe("openai_fixture_refresh");
+        return Response.json({ access_token: "openai_fixture_rotated", refresh_token: "openai_fixture_rotated_refresh", expires_in: 3600 });
+      }) as unknown as typeof fetch
+    });
+    expect(refreshContentType).toBe("application/x-www-form-urlencoded");
+    expect(refreshed.accessToken.reveal()).toBe("openai_fixture_rotated");
+  });
+
   it("code-paste flow parses code#state and redirect URLs, validates CSRF state, and exchanges JSON payload", async () => {
     expect(parsePastedOAuthCode("abc123#st_xyz")).toEqual({ code: "abc123", state: "st_xyz" });
     expect(parsePastedOAuthCode("http://127.0.0.1:9000/callback?code=c1&state=s1")).toEqual({ code: "c1", state: "s1" });

@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/components/tool-forge-options.md": {
-      "packages/cli/src/chat/chat-forge-wiring.ts:317-438": [{ "text": "const fileStore: (ForgedToolStore & { lastCorruption?: CorruptStoreFileError }) | undefined = storePath === undefined", "sha": "cb496dda9ab2" }],
+      "packages/cli/src/chat/chat-forge-wiring.ts:325-446": [{ "text": "const fileStore: (ForgedToolStore & { lastCorruption?: CorruptStoreFileError }) | undefined = storePath === undefined", "sha": "cb496dda9ab2" }],
       "packages/cli/src/chat/forge-governed-wiring.ts:30-105": [{ "text": "export const CHAT_FORGE_GOVERNANCE_LEDGER_FILE = \"promotions.jsonl\";", "sha": "c59770cce5e2" }],
       "packages/cli/src/chat/forge-sandbox.ts:7-66": [{ "text": "/**", "sha": "6e9efd74d1fb" }],
       "packages/cli/src/chat/forge-sandbox.ts:79-93": [{ "text": "/**", "sha": "3c19ecb93f84" }],
@@ -106,8 +106,8 @@
       "packages/core/src/runtime-tool-skill.ts:809-837": [{ "text": "private renderCaution(tool: ToolName, mean: number, m: ToolMastery): string {", "sha": "4c34c5a2ea4a" }],
       "packages/core/src/runtime.ts:11070-11084": [{ "text": "const description = target === undefined ? undefined : ownField(target, \"description\");", "sha": "4fa5646b711c" }],
       "packages/core/src/runtime.ts:5125-5139": [{ "text": "evicted: assembled.evictedCount,", "sha": "02c1516afc4f" }],
-      "packages/core/src/runtime.ts:9016-9046": [{ "text": "})", "sha": "4c345299043a" }],
-      "packages/core/src/runtime.ts:9477-9490": [{ "text": "const signal: OmegaReliabilitySignal = {", "sha": "91b3161048bd" }],
+      "packages/core/src/runtime.ts:9017-9047": [{ "text": "})", "sha": "4c345299043a" }],
+      "packages/core/src/runtime.ts:9478-9491": [{ "text": "const signal: OmegaReliabilitySignal = {", "sha": "91b3161048bd" }],
       "packages/core/src/skill-artifact.ts:63-127": [{ "text": "export interface OmegaSkillVerificationOptions {", "sha": "6a8a41cf67f9" }],
       "packages/core/src/skill-library.ts:200-453": [{ "text": "export class SkillLibrary {", "sha": "e66563508ced" }],
       "packages/core/src/skill-library.ts:340-358": [{ "text": "lineageOf(key: string): SkillLibraryEntry[] {", "sha": "6b08b5d33c9a" }],

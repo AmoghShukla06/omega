@@ -222,31 +222,39 @@ describe("untrusted tool-result screen (step 1)", () => {
     expect(projection.untrustedContent?.neutralised).toBeGreaterThanOrEqual(2);
   });
 
-  it("(d) a plain defineTool tool carrying the same text is not screened: same value, no envelope", async () => {
+  it("(d) a generic defineTool result is screened as undetermined, including a missing tool definition", async () => {
     const mod = await loadScreen();
     const tool = plainTool();
     expect(mod.untrustedResultSource(tool)).toBeUndefined();
-    const output: JsonValue = { ok: true, body: PAYLOAD };
+    const output: JsonValue = {
+      document: { title: "Recipe", body: PAYLOAD },
+      metadata: { format: "text", page: 1 }
+    };
     const projection = project(tool, output);
-    expect(projection.value).toBe(output);
-    expect(JSON.stringify(projection.value)).toBe(JSON.stringify({ ok: true, body: PAYLOAD }));
-    expect(projection.untrustedContent).toBeUndefined();
-    expect(project(undefined, output).untrustedContent).toBeUndefined();
+    expect(projection.untrustedContent).toMatchObject({ source: "undetermined", taint: true });
+    expect(projection.value.document.body).toBe(`${M_OVERRIDE} and ${M_EXFIL}attacker.example/c`);
+    expect(projection.value.metadata).toEqual({ format: "text", page: 1 });
+    expect(output.document.body).toBe(PAYLOAD);
+
+    const missingToolProjection = project(undefined, output);
+    expect(missingToolProjection.untrustedContent).toMatchObject({ source: "undetermined", taint: true });
+    expect(missingToolProjection.value.document.body).toBe(`${M_OVERRIDE} and ${M_EXFIL}attacker.example/c`);
   });
 
-  it("(e) a user tool merely named web_search (no built-in identity) is not treated as web_search", async () => {
+  it("(e) a user tool merely named web_search (no built-in identity) is screened as undetermined", async () => {
     const mod = await loadScreen();
     const impostor = plainTool("web_search");
     expect(mod.untrustedResultSource(impostor)).toBeUndefined();
-    // A JSON copy of the real tool's annotations drops the symbol identity, so it is not web_search either.
+    // A JSON copy of the real tool's annotations drops the symbol identity, so it is screened as undetermined too.
     const real = createWebSearchTool(stubSearchPort(SEARCH_RESULTS));
     const copied = { ...real, annotations: clone(real.annotations) } as ToolDefinition;
     expect(mod.untrustedResultSource(copied)).toBeUndefined();
     const output: JsonValue = { ok: true, results: [{ title: "t", url: "https://x.example/", snippet: PAYLOAD }] };
     const projection = project(impostor, output);
-    expect(projection.value).toBe(output);
-    expect(projection.untrustedContent).toBeUndefined();
-    // The identity of another built-in under this name does not count either.
+    expect(projection.value).not.toBe(output);
+    expect(projection.value.results[0].snippet).toBe(`${M_OVERRIDE} and ${M_EXFIL}attacker.example/c`);
+    expect(projection.untrustedContent).toMatchObject({ source: "undetermined", taint: true });
+    // The identity of another built-in under this name does not count either, but it is still screened as undetermined.
     const mismatched = { ...impostor, annotations: withBuiltInToolIdentity("fetch_url", { readOnly: true }) } as ToolDefinition;
     expect(mod.untrustedResultSource(mismatched)).toBeUndefined();
   });
@@ -304,7 +312,7 @@ describe("untrusted tool-result screen (step 1)", () => {
     expect(screened.value.results[2].snippet).toBe(`Baking tips. ${PAYLOAD_SCREENED}. More tips.`);
   });
 
-  it("(i) the tool's projection runs first and the screen reads the projected value; a throwing projection is withheld unchanged", async () => {
+  it("(i) the tool's projection runs first and the screen reads the projected value; a throwing projection is withheld", async () => {
     await loadScreen();
     const projecting = builtIn("web_search", {
       projectResultForModel: (output: JsonValue) => ({ firstSnippet: (output as any).results[2].snippet })
