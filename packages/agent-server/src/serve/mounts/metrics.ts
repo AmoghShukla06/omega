@@ -91,7 +91,7 @@ function prometheus(snapshot: Snapshot): string {
     } else if (name.startsWith("omega_workers_")) lines.push(`${name} ${worker[name as keyof typeof worker]}`);
     else lines.push(`${name} ${snapshot[name as Exclude<keyof typeof HELP, keyof typeof worker | "omega_runs_retained">]}`);
   }
-  if (Object.hasOwn(snapshot, "omega_http_requests_total")) lines.push(operatorMetricsText(snapshot as RuntimeMetricsSnapshot));
+  if (Object.hasOwn(snapshot, "omega_http_requests_total")) lines.push(operatorMetricsText(snapshot as unknown as RuntimeMetricsSnapshot));
   return lines.join("\n") + "\n";
 }
 
