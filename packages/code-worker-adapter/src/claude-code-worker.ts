@@ -272,21 +272,19 @@ function numberField(value: unknown, ...names: readonly string[]): number | unde
 }
 
 function usageFromObject(value: unknown): ClaudeCodeUsage | undefined {
-  const usage = {
-    ...(numberField(value, "input_tokens", "inputTokens") !== undefined
-      ? { inputTokens: numberField(value, "input_tokens", "inputTokens") }
-      : {}),
-    ...(numberField(value, "output_tokens", "outputTokens") !== undefined
-      ? { outputTokens: numberField(value, "output_tokens", "outputTokens") }
-      : {}),
-    ...(numberField(value, "cache_creation_input_tokens", "cacheCreationInputTokens") !== undefined
-      ? { cacheCreationInputTokens: numberField(value, "cache_creation_input_tokens", "cacheCreationInputTokens") }
-      : {}),
-    ...(numberField(value, "cache_read_input_tokens", "cacheReadInputTokens") !== undefined
-      ? { cacheReadInputTokens: numberField(value, "cache_read_input_tokens", "cacheReadInputTokens") }
-      : {})
-  } satisfies ClaudeCodeUsage;
-  return Object.keys(usage).length > 0 ? usage : undefined;
+  const inputTokens = numberField(value, "input_tokens", "inputTokens");
+  const outputTokens = numberField(value, "output_tokens", "outputTokens");
+  const cacheCreationInputTokens = numberField(value, "cache_creation_input_tokens", "cacheCreationInputTokens");
+  const cacheReadInputTokens = numberField(value, "cache_read_input_tokens", "cacheReadInputTokens");
+  if (inputTokens === undefined && outputTokens === undefined && cacheCreationInputTokens === undefined && cacheReadInputTokens === undefined) {
+    return undefined;
+  }
+  return {
+    ...(inputTokens === undefined ? {} : { inputTokens }),
+    ...(outputTokens === undefined ? {} : { outputTokens }),
+    ...(cacheCreationInputTokens === undefined ? {} : { cacheCreationInputTokens }),
+    ...(cacheReadInputTokens === undefined ? {} : { cacheReadInputTokens })
+  };
 }
 
 function usageLimitFromObject(record: Record<string, unknown>, resultText: string | undefined): ClaudeCodeUsageLimit | undefined {
