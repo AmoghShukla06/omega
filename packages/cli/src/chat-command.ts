@@ -2080,7 +2080,19 @@ async function runChatCommand(
       explicitExit = true;
       exitAfterActiveTurnCommand = true;
     }
-  }); setup.release = undefined; try { // closed by the `finally` after the loop: the MCP children and lanes are stopped on a throw too
+  });
+  const liveSessionMessagePoller = liveSessionEntry === undefined ? undefined : setInterval(() => {
+    for (const message of takeLiveSessionMessages(process.pid, { env: io.env ?? process.env })) {
+      if (turnInFlight) {
+        const disposition = activeTurnCommands!.onBufferedLine(message);
+        if (disposition === "queue") bufferedLineQueue.enqueue(message);
+      } else {
+        inputCoordinator.injectComposerLine(message);
+      }
+    }
+  }, 250);
+  liveSessionMessagePoller?.unref?.();
+  setup.release = undefined; try { // closed by the `finally` after the loop: the MCP children and lanes are stopped on a throw too
   // W2-08 — line-mode chat ticks the scheduler store at input boundaries so clock-due
   // scheduled prompts fire as real turns. Keep them separate from operator input so they cannot
   // enter the multiline assembler, active-turn command queue, or physical approval reader.
@@ -3380,7 +3392,7 @@ async function runChatCommand(
     }
     throw error;
   } finally {
-    inputCoordinator.close(); if (liveSessionTimer !== undefined) clearInterval(liveSessionTimer); liveSessionEntry?.close();
+    inputCoordinator.close(); if (liveSessionTimer !== undefined) clearInterval(liveSessionTimer); if (liveSessionMessagePoller !== undefined) clearInterval(liveSessionMessagePoller); liveSessionEntry?.close();
     finishLegacySignalTurn?.();
     // Society hang-on-exit (2026-08-05 live audit case 2f): background society lanes outlive the
     // settled turn, and this line-mode exit never closed the runtime — an in-flight lane request
@@ -3518,7 +3530,7 @@ function createCapturingTraceSink(
 }
 
 // (appended so no line above moves): `omega chat --worktree <name>`, the live session view and the `/cd` relaunch.
-import { registerLiveSession } from "./chat/live-sessions.js";
+import { registerLiveSession, takeLiveSessionMessages } from "./chat/live-sessions.js";
 import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js";
 import { chatWorktreeArg, formatChatWorktreeNotice, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";
 

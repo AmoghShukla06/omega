@@ -8,6 +8,7 @@
  *
  * Local machine only: nothing here is sent anywhere, and no prompt or reply text is written.
  */
+import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
@@ -51,6 +52,62 @@ export interface LiveSessionHandle {
   /** Count one more (+1) or one fewer (-1) pending approval. */
   approval(delta: 1 | -1): void;
   close(): void;
+}
+
+const LIVE_SESSION_MESSAGE_MAX_LENGTH = 100_000;
+
+/** Queue one operator message for a running chat process. The receiver consumes it once. */
+export function writeLiveSessionMessage(
+  pid: number,
+  text: string,
+  options: { readonly env?: NodeJS.ProcessEnv } = {}
+): boolean {
+  if (!Number.isInteger(pid) || pid <= 0 || text.length === 0 || text.length > LIVE_SESSION_MESSAGE_MAX_LENGTH) return false;
+  const dir = path.join(liveSessionsDir(options.env ?? process.env), "messages", String(pid));
+  const file = path.join(dir, `${Date.now()}-${randomUUID()}.json`);
+  try {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const temp = `${file}.${process.pid}.tmp`;
+    writeFileSync(temp, `${JSON.stringify({ protocol: LIVE_SESSION_MESSAGE_PROTOCOL, text })}\n`, { mode: 0o600 });
+    renameSync(temp, file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const LIVE_SESSION_MESSAGE_PROTOCOL = "omega-live-session-message/v1" as const;
+
+/** Read and remove all queued messages addressed to this process. */
+export function takeLiveSessionMessages(
+  pid: number,
+  options: { readonly env?: NodeJS.ProcessEnv } = {}
+): string[] {
+  const dir = path.join(liveSessionsDir(options.env ?? process.env), "messages", String(pid));
+  let names: string[];
+  try {
+    names = readdirSync(dir).filter((name) => /^\d+-[0-9a-f-]+\.json$/i.test(name)).sort();
+  } catch {
+    return [];
+  }
+  const messages: string[] = [];
+  for (const name of names) {
+    const file = path.join(dir, name);
+    try {
+      const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+      if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const value = (parsed as { readonly protocol?: unknown; readonly text?: unknown });
+        if (value.protocol === LIVE_SESSION_MESSAGE_PROTOCOL && typeof value.text === "string" && value.text.length > 0 && value.text.length <= LIVE_SESSION_MESSAGE_MAX_LENGTH) {
+          messages.push(value.text);
+        }
+      }
+    } catch {
+      // A partially written or malformed message is not delivered.
+    } finally {
+      try { rmSync(file, { force: true }); } catch { /* another reader removed it */ }
+    }
+  }
+  return messages;
 }
 
 export function liveSessionsDir(env: NodeJS.ProcessEnv = process.env): string {
@@ -137,6 +194,7 @@ export function registerLiveSession(input: RegisterLiveSessionInput): LiveSessio
       if (closed) return;
       closed = true;
       try { rmSync(file, { force: true }); } catch { /* already gone */ }
+      try { rmSync(path.join(dir, "messages", String(pid)), { force: true, recursive: true }); } catch { /* already gone */ }
     }
   };
 }

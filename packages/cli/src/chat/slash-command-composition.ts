@@ -54,6 +54,7 @@ import type { ChatWorkflowRouteOverride } from "./workflow-route-override.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import { createConfigSafetySlashCommands } from "./config-surface.js";
 import { createSessionsSlashCommand } from "./sessions-surface.js";
+import { createBroadcastSlashCommand, createSessionGroupsSlashCommand } from "./session-groups.js";
 import { createClearSlashCommand } from "./clear-surface.js";
 import { createDiffSlashCommand } from "./diff-surface.js";
 import { createCopySlashCommand } from "./copy-surface.js";
@@ -598,6 +599,8 @@ export function createChatSlashComposition(
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     ...(io.env !== undefined ? { env: io.env } : {})
   });
+  const sessionGroupsSlashCommand = createSessionGroupsSlashCommand<ChatSlashContext>({ io, json: input.json, ...(io.env !== undefined ? { env: io.env } : {}) });
+  const broadcastSlashCommand = createBroadcastSlashCommand<ChatSlashContext>({ io, json: input.json, ...(io.env !== undefined ? { env: io.env } : {}) });
   // `/cd <dir>` (trust check, carry the session, relaunch there) and `/share` (redacted local page + link).
   const cdSlashCommand = createCdSlashCommand<ChatSlashContext>({
     io,
@@ -1882,6 +1885,8 @@ export function createChatSlashComposition(
       getLastWorkflowReceipt: input.getLastWorkflowReceipt
     },
     sessions: sessionsSlashCommand,
+    sessionGroups: sessionGroupsSlashCommand,
+    broadcast: broadcastSlashCommand,
     configSafety: configSafetySlashCommands,
     setup: {
       io: io,
