@@ -896,6 +896,11 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
+  if (command === "settings") {
+    process.exitCode = await (await import("./settings-command.js")).settingsCommand(args.slice(1));
+    return;
+  }
+
   // `omega <command> --help` must SHOW help, never execute — the welcome screen promises this. Some
   // commands read a positional first and treated `--help` as a value (`omega optimize --help` opened
   // a file named "--help"); others exited non-zero without rendering anything. The inventory in
@@ -10071,6 +10076,9 @@ ${SANDBOX_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega profiles connection show [name] [--json]
   omega profiles connection clear [name]
       Manage local named profiles and connection metadata (token file paths only).
+  omega settings export [--out <bundle.json>] [--json]
+  omega settings import <bundle.json> [--dry-run] [--yes] [--json]
+      Move local chat settings, profiles, MCP definitions, model overlays and inventories; secrets stay local.
   omega datasets list [--json] [--server <url> --token-file <path>] [--timeout <s>]
   omega datasets get <name> [--json] [--server <url> --token-file <path>] [--timeout <s>]
   omega datasets export <name> --out <new file> [--format jsonl|csv|langsmith] [--server <url> --token-file <path>] [--timeout <s>]
