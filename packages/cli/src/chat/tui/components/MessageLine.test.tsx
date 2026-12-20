@@ -7,6 +7,7 @@ import { summarizeToolResult } from "../tool-result-summary.js";
 import { deriveToolResultState } from "../tool-result-status.js";
 import { applyTuiEvent, initialTuiState } from "../state.js";
 import { buildTranscriptEntries, pagerLines, resolveCopyTarget } from "../transcript-source.js";
+import { formatToolOutput } from "../tool-card-body.js";
 import type { ToolResult } from "@omega/core";
 
 describe("DX8-REVIEW-COR-01 preview to reducer and card", () => {
@@ -157,6 +158,23 @@ describe("MessageLine — tool card (ST2b/ST2c)", () => {
     expect(frame).toContain("$ pnpm test");      // args preview (ST2b)
     expect(frame).toContain("line 1");            // output body (ST2c)
     expect(frame).toContain("+4 more lines");     // truncation
+  });
+
+  it("renders 50 JSON-lines tool records as readable formatted blocks", () => {
+    const output = Array.from({ length: 50 }, (_, index) => JSON.stringify({ index, message: `record-${index}` })).join("\n");
+    const frame = render(
+      <MessageLine
+        theme={defaultTuiTheme}
+        outputMax={300}
+        message={{ id: "jsonl", role: "tool", text: "", tool: { name: "terminal_exec", state: "ok", output }} }
+      />
+    ).lastFrame() ?? "";
+
+    expect(frame).toContain('"index": 0');
+    expect(frame).toContain('"message": "record-0"');
+    expect(frame).toContain('"index": 49');
+    expect(frame).toContain('"message": "record-49"');
+    expect(frame).not.toContain('{"index":0,"message":"record-0"}');
   });
 
   it("renders a diff-shaped tool output with the diff +/- lines present (ST9c)", () => {
@@ -707,15 +725,22 @@ describe("DX8-REVIEW-COR-03 successful non-shell document receipts", () => {
     expect.soft(verboseFrame).toContain("✓");
     expect.soft(verboseFrame).not.toContain("✗");
     // Cards clip a wide line at the terminal edge; exact bytes belong to pager/copy below.
-    expect(verboseFrame).toContain(name === "web_fetch" ? quote : '{"ok":false,"response":"');
+    if (name === "web_fetch") {
+      expect(verboseFrame).toContain(quote);
+    } else {
+      expect(verboseFrame).toContain('"ok": false');
+      expect(verboseFrame).toContain('"response":');
+      expect(verboseFrame).not.toContain('{"ok":false,"response":"');
+    }
     expect(verboseFrame).not.toContain('"contentPreview"');
 
     const { entries } = buildTranscriptEntries(state.messages, undefined);
     expect.soft(entries[0]?.title).toContain("✓");
     expect(entries[0]?.rawText).toBe(expectedBody);
-    for (const raw of [false, true]) {
-      expect(pagerLines(entries, raw).filter((line) => line.kind !== "header").map((line) => line.text).join("\n")).toBe(expectedBody);
-    }
+    expect(pagerLines(entries, false).filter((line) => line.kind !== "header").map((line) => line.text).join("\n"))
+      .toBe(name === "file_read" ? formatToolOutput(expectedBody) : expectedBody);
+    expect(pagerLines(entries, true).filter((line) => line.kind !== "header").map((line) => line.text).join("\n"))
+      .toBe(expectedBody);
     const copy = resolveCopyTarget(entries, 1);
     expect(copy.ok && copy.entry.rawText).toBe(expectedBody);
   });

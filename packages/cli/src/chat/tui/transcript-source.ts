@@ -27,6 +27,7 @@ import {
 } from "../code-blocks.js";
 import type { TuiMessage, TuiRole } from "./types.js";
 import { summarizeToolProgressGroup } from "./tool-progress.js";
+import { formatToolOutput } from "./tool-card-body.js";
 
 // ---------------------------------------------------------------------------
 // Entries — what `/copy <n>` addresses and the pager numbers.
@@ -214,7 +215,9 @@ export function pagerLines(entries: readonly TranscriptEntry[], raw: boolean): r
       entryN: entry.n
     });
     let inCode = false;
-    for (const bodyLine of entry.rawText.split("\n")) {
+    // Keep the pager's default view consistent with tool cards, while `/raw` remains an exact source view.
+    const displayText = !raw && entry.role === "tool" ? formatToolOutput(entry.rawText) : entry.rawText;
+    for (const bodyLine of displayText.split("\n")) {
       if (raw) {
         lines.push({ text: bodyLine, kind: "body", entryN: entry.n });
         continue;

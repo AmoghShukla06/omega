@@ -162,6 +162,19 @@ describe("pagerLines — display lines, raw vs formatted", () => {
     expect(lines.map((l) => l.text)).toContain("const x = 1;");
   });
 
+  it("pretty-prints JSON-lines tool output by default while `/raw` keeps the source", () => {
+    const raw = Array.from({ length: 50 }, (_, index) => JSON.stringify({ index, ok: true })).join("\n");
+    const entry: TranscriptEntry = { n: 1, role: "tool", title: "tool ✓ Shell", rawText: raw, source: "live" };
+
+    const formatted = pagerLines([entry], false).map((line) => line.text).join("\n");
+    expect(formatted).toContain('"index": 0');
+    expect(formatted).toContain('"index": 49');
+    expect(formatted).not.toContain('{"index":0,"ok":true}');
+
+    const rawLines = pagerLines([entry], true).slice(1).map((line) => line.text).join("\n");
+    expect(rawLines).toBe(raw);
+  });
+
   it("marks record-sourced entries as saved in the header", () => {
     const src = buildTranscriptEntries([msg("user", "hi")], [msg("user", "hi")]);
     const lines = pagerLines(src.entries, false);

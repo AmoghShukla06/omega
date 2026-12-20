@@ -79,6 +79,41 @@ function isObj(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/**
+ * Pretty-print a complete JSON document or JSON-lines output for the card surface.
+ *
+ * This is intentionally a render-only transform: transcript entries keep the original `output`, so
+ * `/raw` and copy still expose exactly what the tool returned. JSON-lines records are separated by a
+ * blank line so each object reads as its own block instead of one dense wall.
+ */
+export function formatToolOutput(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.length === 0) return text;
+
+  try {
+    const parsed = JSON.parse(trimmed) as unknown;
+    const formatted = JSON.stringify(parsed, null, 2);
+    return formatted === undefined ? text : formatted;
+  } catch {
+    // A JSON-lines stream is not a single JSON document; try each non-empty record below.
+  }
+
+  const records = trimmed.split(/\r?\n/u);
+  if (records.length < 2 || records.some((record) => record.trim().length === 0)) return text;
+  const parsedRecords: unknown[] = [];
+  for (const record of records) {
+    try {
+      parsedRecords.push(JSON.parse(record) as unknown);
+    } catch {
+      return text;
+    }
+  }
+  const formattedRecords = parsedRecords.map((record) => JSON.stringify(record, null, 2));
+  return formattedRecords.every((record): record is string => record !== undefined)
+    ? formattedRecords.join("\n\n")
+    : text;
+}
+
 /** Fields that NAME a row (what/where it is). The first present one heads the line. */
 const ROW_LABEL_FIELDS = ["title", "name", "path", "file", "label", "id"] as const;
 /** Fields that LOCATE a row inside its label (a line number, a status, a count). */

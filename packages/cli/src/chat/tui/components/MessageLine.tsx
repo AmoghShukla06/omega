@@ -7,7 +7,7 @@ import { osc8Link, looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareTool
 import { toolDisplayName } from "../tool-format.js";
 import { deriveTuiToolState, isRefusedLookup } from "../tool-result-status.js";
 import { statusToolCardDetail } from "../../status-tool-card-summary.js";
-import { toolCardBody, isOmegaWireEnvelope } from "../tool-card-body.js";
+import { toolCardBody, isOmegaWireEnvelope, formatToolOutput } from "../tool-card-body.js";
 import { commandDiffTints, isFileChangeDiffTool } from "../tool-diff-evidence.js";
 import { ReceiptBlock, TRANSCRIPT_BODY_INDENT } from "./ReceiptBlock.js";
 import { sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
@@ -423,10 +423,13 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
         : controllerPresented
           ? { text: rawOutput, condensed: false }
           : toolCardBody(rawOutput, message.tool.summary);
+    // Structured tool output is formatted only at this render boundary. The message and pager still retain
+    // `tool.output`, so `/raw` and copy preserve the exact bytes returned by the tool.
+    const displayBody = asDiff || statusBoard.length > 0 ? body.text : formatToolOutput(body.text);
     const out = asDiff || statusBoard.length > 0 ? undefined
-      : verboseCard ? truncateBlock(body.text, outputMax) : compactToolBlock(body.text, outputMax);
+      : verboseCard ? truncateBlock(displayBody, outputMax) : compactToolBlock(displayBody, outputMax);
     // Tints are computed over the WHOLE body so a hunk that starts above the fold is still followed correctly.
-    const tints = out !== undefined && !failed && looksLikeDiff(body.text) ? commandDiffTints(body.text.split("\n")) : [];
+    const tints = out !== undefined && !failed && looksLikeDiff(displayBody) ? commandDiffTints(displayBody.split("\n")) : [];
     const sandboxUnavailable = failed && message.tool.name === "run_orchestration_script"
       && (message.tool.detail === "sandbox_unavailable" || body.text.startsWith("refused · sandbox_unavailable"));
     const hasBody = refusal !== undefined || statusBoard.length > 0 || (diff !== undefined ? diff.rows.length > 0 : out!.lines.length > 0);
