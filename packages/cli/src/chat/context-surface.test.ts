@@ -940,6 +940,41 @@ describe("context chat surface", () => {
     }
   });
 
+  it("screens imported auto-memory with the write gate even when the store does not", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-context-auto-memory-gate-"));
+    const home = mkdtempSync(path.join(tmpdir(), "omega-auto-memory-gate-home-"));
+    // Token-shaped, built at run time so no literal key sits in the source.
+    const token = ["ghp", "_", "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789"].join("");
+    try {
+      const encoded = root.replaceAll(path.sep, "-");
+      const claudeMemory = path.join(home, ".claude", "projects", encoded, "memory");
+      mkdirSync(claudeMemory, { recursive: true });
+      writeFileSync(path.join(claudeMemory, "MEMORY.md"), [
+        "- Prefer the smallest safe patch.",
+        `- The deploy bot token is ${token} for the staging repo.`,
+        ""
+      ].join("\n"));
+      // A store with its own gate off, as a third-party connector or an ungated store would be.
+      const memory = new InMemoryMemoryStore({ writeGate: false });
+      const imported = contextSurface(root, { home, memory });
+      await expect(imported.registry.dispatch("/import claude memory --json", imported.ctx)).resolves.toBe(true);
+      const text = imported.out.text();
+      expect(text).not.toContain(token);
+      const result = parseJsonLine(text) as {
+        importMemory: { imported: number; skipped: Array<{ reason: string; entry: number }>; safety: { writeGate: boolean } }
+      };
+      expect(result.importMemory.imported).toBe(1);
+      expect(result.importMemory.skipped).toEqual([expect.objectContaining({ reason: "write_blocked", entry: 2 })]);
+      expect(result.importMemory.safety.writeGate).toBe(true);
+      const records = await memory.list();
+      expect(records.map((record) => record.content)).toEqual(["Prefer the smallest safe patch."]);
+      expect(JSON.stringify(records)).not.toContain(token);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it("threads latest workflow cockpit evidence through load and import prompt receipts", async () => {
     const root = mkdtempSync(path.join(tmpdir(), "omega-context-load-workflow-"));
     try {

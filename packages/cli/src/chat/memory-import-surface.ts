@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import type { JsonObject, MemoryRecord, MemoryStore } from "@omega/core";
+import { createMemoryWriteGate, screenMemoryRecordFactWrite } from "@omega/memory";
 
 export type AutoMemoryPlatform = "claude" | "codex";
 type AutoMemorySourceStatus = "present" | "missing" | "unreadable";
@@ -98,6 +99,9 @@ export async function importAutoMemory(
   const sources = await scanSources(workspaceRoot, env);
   const source = sources[platform];
   const batchId = randomUUID();
+  // The runtime's own write gate (memoryWriteGate: true in the chat runtime): a detected secret refuses the entry,
+  // personal data is masked. The target store's gate may be off, so the import screens every entry itself.
+  const gate = createMemoryWriteGate();
   const skipped: AutoMemoryImportSkip[] = [];
   let scannedEntries = 0;
   let imported = 0;
@@ -156,20 +160,28 @@ export async function importAutoMemory(
           note: `${file.displayPath} (${sourceDate})`,
         },
       };
+      let screened: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">;
       try {
-        await memory.put(
-          {
-            scope: "workspace",
-            workspaceId,
-            agentId: "omega-chat",
-            content,
-            tags: ["import", "convention", platform],
-            kind: "procedural",
-            importance: 0.6,
-            metadata,
-          },
-          { deduplicate: true },
-        );
+        screened = screenMemoryRecordFactWrite(gate, {
+          scope: "workspace",
+          workspaceId,
+          agentId: "omega-chat",
+          content,
+          tags: ["import", "convention", platform],
+          kind: "procedural",
+          importance: 0.6,
+          metadata,
+        });
+      } catch (error) {
+        skipped.push({
+          sourceFile: file.displayPath,
+          entry: index + 1,
+          reason: isWriteBlocked(error) ? "write_blocked" : "write_failed",
+        });
+        continue;
+      }
+      try {
+        await memory.put(screened, { deduplicate: true });
         seen.add(normalized);
         imported += 1;
       } catch (error) {
