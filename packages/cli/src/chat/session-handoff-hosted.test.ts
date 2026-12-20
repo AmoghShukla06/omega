@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Sandbox, SandboxCommandResult, SandboxRunCommand } from "@omega/core";
@@ -48,7 +49,7 @@ class FakeSandbox implements Sandbox {
     if (
       command.command === "git" &&
       command.args?.[0] === "diff" &&
-      command.args?.[1] === "--name-only"
+      command.args.includes("--name-only")
     )
       return result("src/parser.ts\nsrc/parser.test.ts\n");
     if (command.command === "git" && command.args?.[0] === "diff")
@@ -72,7 +73,80 @@ class FakeSandbox implements Sandbox {
   }
 }
 
+/** Runs real git in a temp dir; `origin` is a local seed repo and `omega` only writes files. */
+class LocalGitSandbox extends FakeSandbox {
+  readonly root: string;
+  readonly origin: string;
+
+  constructor(root: string, origin: string) {
+    super();
+    this.root = root;
+    this.origin = origin;
+  }
+
+  override async run(command: SandboxRunCommand): Promise<SandboxCommandResult> {
+    this.commands.push(command);
+    const cwd = path.join(this.root, command.cwd ?? "");
+    if (command.command === "omega") {
+      writeFileSync(path.join(cwd, "added.txt"), "created by the hosted run\n", "utf8");
+      mkdirSync(path.join(cwd, ".omega"), { recursive: true });
+      writeFileSync(path.join(cwd, ".omega", "handoff-runs.json"), "{}\n", "utf8");
+      return result('{"run":{"id":"run-7","status":"completed"}}\n');
+    }
+    const args = [...(command.args ?? [])];
+    if (args[0] === "remote" && args[1] === "add") args[3] = this.origin;
+    const done = spawnSync(command.command, args, { cwd, encoding: "utf8" });
+    return result(done.stdout, done.status ?? 1);
+  }
+}
+
+function git(cwd: string, ...args: string[]): string {
+  const done = spawnSync("git", args, { cwd, encoding: "utf8" });
+  if (done.status !== 0) throw new Error(`git ${args.join(" ")}: ${done.stderr}`);
+  return done.stdout.trim();
+}
+
 describe("hosted session handoff runner", () => {
+  it("includes files the hosted run created in the patch, but not Omega's run store", async () => {
+    const workspaceRoot = mkdtempSync(path.join(tmpdir(), "omega-hosted-handoff-"));
+    const origin = mkdtempSync(path.join(tmpdir(), "omega-hosted-origin-"));
+    const sandboxRoot = mkdtempSync(path.join(tmpdir(), "omega-hosted-sandbox-"));
+    roots.push(workspaceRoot, origin, sandboxRoot);
+    git(origin, "init", "-q");
+    writeFileSync(path.join(origin, "README.md"), "seed\n", "utf8");
+    git(origin, "add", "README.md");
+    git(
+      origin,
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.com",
+      "commit",
+      "-q",
+      "-m",
+      "seed",
+    );
+    git(origin, "config", "uploadpack.allowAnySHA1InWant", "true");
+    const sha = git(origin, "rev-parse", "HEAD");
+    const sandbox = new LocalGitSandbox(sandboxRoot, origin);
+    const fire = createHostedSessionHandoffFire({
+      workspaceRoot,
+      sandboxFactory: async () => sandbox,
+    });
+
+    const outcome = await fire(record({ commitSha: sha }));
+
+    expect(outcome).toMatchObject({ status: "completed", runId: "run-7" });
+    expect(outcome.artifact).toMatchObject({
+      changedFiles: 1,
+      summary: "1 file(s) changed in the hosted run.",
+    });
+    const patch = readFileSync(path.join(workspaceRoot, outcome.artifact!.patchPath!), "utf8");
+    expect(patch).toContain("added.txt");
+    expect(patch).toContain("+created by the hosted run");
+    expect(patch).not.toContain("handoff-runs.json");
+  });
+
   it("checks out the sealed SHA, runs headless Omega, pulls a patch, and disposes the sandbox", async () => {
     const workspaceRoot = mkdtempSync(path.join(tmpdir(), "omega-hosted-handoff-"));
     roots.push(workspaceRoot);

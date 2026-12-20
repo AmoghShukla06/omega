@@ -460,6 +460,8 @@ export interface DrainSessionHandoffsOptions {
   readonly now: number;
   readonly fire: (record: SessionHandoffRecord) => Promise<SessionHandoffFireOutcome>;
   readonly limit?: number;
+  /** Claim only records for this target; the others stay pending for a runner that executes them. */
+  readonly target?: SessionHandoffTarget;
 }
 
 export interface SessionHandoffDrainRecord {
@@ -490,7 +492,9 @@ export interface SessionHandoffDrainSummary {
 export async function drainPendingSessionHandoffs(options: DrainSessionHandoffsOptions): Promise<SessionHandoffDrainSummary> {
   const snapshot = options.store.load();
   const at = new Date(options.now).toISOString();
-  const pendingRecords = snapshot.records.filter((record) => record.status === "pending");
+  const pendingRecords = snapshot.records.filter(
+    (record) => record.status === "pending" && (options.target === undefined || record.target === options.target)
+  );
   if (!snapshot.chainOk) {
     return { chainOk: false, pending: pendingRecords.length, drained: 0, completed: 0, failed: 0, records: [] };
   }

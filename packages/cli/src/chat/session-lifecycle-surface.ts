@@ -538,19 +538,20 @@ function createOffloadSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
         return;
       }
       const store = input.handoffStore ?? fileSessionHandoffStore(input.workspaceRoot);
-      const runnerArmed = offloadRunnerArmed(input);
+      const armedFor = (target?: SessionHandoffTarget): boolean => offloadRunnerArmed(input, target);
       if (parsed.sub === "list") {
-        writeOut(input.io, formatOffloadList(store, parsed.json, runnerArmed));
+        writeOut(input.io, formatOffloadList(store, parsed.json, armedFor));
         return;
       }
       if (parsed.sub === "review") {
-        writeOut(input.io, formatOffloadReview(store, parsed.reviewId, parsed.json, runnerArmed));
+        writeOut(input.io, formatOffloadReview(store, parsed.reviewId, parsed.json, armedFor));
         return;
       }
       if (parsed.target === undefined) {
         writeOut(input.io, formatOffloadError(line, parsed.json, "bad-target"));
         return;
       }
+      const runnerArmed = armedFor(parsed.target);
       const instruction = parsed.instruction.length > 0 ? parsed.instruction : lastUserInstruction(input.history);
       if (instruction.length === 0) {
         writeOut(input.io, formatOffloadError(line, parsed.json, "no-task"));
@@ -713,23 +714,30 @@ function offloadAwaitsRunner(record: SessionHandoffRecord): boolean {
   return record.status === "pending" || record.status === "dispatched";
 }
 
-function offloadRunnerArmed(input: SessionLifecycleSlashCommandInput): boolean {
+/** A live daemon that runs `target` handoffs (any target when `target` is omitted). */
+function offloadRunnerArmed(input: SessionLifecycleSlashCommandInput, target: SessionHandoffTarget | undefined): boolean {
   if (input.runnerArmed !== undefined) {
     return input.runnerArmed();
   }
   try {
     const heartbeat = readScheduleDaemonHeartbeat(resolveScheduleDaemonHeartbeatPath(input.workspaceRoot));
-    const hasHandoffConsumer =
-      heartbeat !== undefined && (heartbeat as { readonly handoffConsumer?: boolean }).handoffConsumer === true;
-    return hasHandoffConsumer && isScheduleDaemonAlive(heartbeat, Date.now());
+    const targets = heartbeat?.handoffTargets ?? [];
+    const runs = target === undefined ? targets.length > 0 : targets.includes(target);
+    return heartbeat !== undefined && runs && isScheduleDaemonAlive(heartbeat, Date.now());
   } catch {
     return false;
   }
 }
 
-function formatOffloadList(store: SessionHandoffStore, json: boolean, runnerArmed: boolean): string {
+function formatOffloadList(
+  store: SessionHandoffStore,
+  json: boolean,
+  armedFor: (target?: SessionHandoffTarget) => boolean
+): string {
   const snapshot = store.load();
-  const awaiting = snapshot.records.some(offloadAwaitsRunner);
+  const awaitingRecords = snapshot.records.filter(offloadAwaitsRunner);
+  const awaiting = awaitingRecords.length > 0;
+  const runnerArmed = awaiting ? awaitingRecords.every((record) => armedFor(record.target)) : armedFor();
   if (json) {
     return `${JSON.stringify({
       offloadList: {
@@ -781,7 +789,7 @@ function formatOffloadReview(
   store: SessionHandoffStore,
   reviewId: string | undefined,
   json: boolean,
-  runnerArmed: boolean
+  armedFor: (target?: SessionHandoffTarget) => boolean
 ): string {
   const snapshot = store.load();
   const record = reviewId !== undefined
@@ -796,6 +804,7 @@ function formatOffloadReview(
       : "\n  No offloaded runs yet. /offload <task> records a session handoff in the offload queue.\n";
   }
   const review = sessionHandoffReturnReview(record);
+  const runnerArmed = armedFor(record.target);
   if (json) {
     return `${JSON.stringify({
       offloadReview: {

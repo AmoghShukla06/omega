@@ -228,13 +228,23 @@ export function createHostedSessionHandoffFire(
         },
       );
 
-      const names = await runChecked(sandbox, "git", ["diff", "--name-only", sha, "--"], {
+      // Stage everything the run left, new files included, except Omega's own run state under .omega/.
+      await runChecked(sandbox, "git", ["add", "-A", "--", ".", ":(exclude).omega"], {
         cwd: repoDir,
         timeoutMs,
-        maxOutputBytes: Math.min(maxPatchBytes, 1 * 1024 * 1024),
       });
+      const names = await runChecked(
+        sandbox,
+        "git",
+        ["diff", "--cached", "--name-only", sha, "--"],
+        {
+          cwd: repoDir,
+          timeoutMs,
+          maxOutputBytes: Math.min(maxPatchBytes, 1 * 1024 * 1024),
+        },
+      );
       const patch = (
-        await runChecked(sandbox, "git", ["diff", "--binary", sha, "--"], {
+        await runChecked(sandbox, "git", ["diff", "--cached", "--binary", sha, "--"], {
           cwd: repoDir,
           timeoutMs,
           maxOutputBytes: maxPatchBytes + 1,
