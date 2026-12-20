@@ -16,6 +16,7 @@ import {
   operatorSnapshot
 } from "./operator-state.js";
 import { createConfigSafetySlashCommands } from "./config-surface.js";
+import { readJsonFileSafely, userChatConfigPath, writeChatConfigFileAtomically } from "./config.js";
 import { CHAT_HOME_SECRET_DIRS } from "./sandbox-policy.js";
 import type {
   ChatConfigStatusInput,
@@ -801,6 +802,47 @@ describe("config and permissions chat surface", () => {
           examples: ["/permissions --json", "/permissions status --json", "/permissions queue --json", "/permissions grants --json"]
         })
       });
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
+  it("lists settings with provenance and writes only validated project values", async () => {
+    const workspace = await mkdtemp(path.join(tmpdir(), "omega-chat-settings-"));
+    const home = path.join(workspace, "home");
+    const env = { OMEGA_HOME: home };
+    try {
+      writeChatConfigFileAtomically(userChatConfigPath(env), { chat: { backend: "user-backend", tokenBudget: 10000 } });
+      writeChatConfigFileAtomically(path.join(workspace, ".omega", "chat.config.json"), { chat: { backend: "project-backend", costBudgetUsd: 4 } });
+      const out = capture();
+      const state = createDefaultChatOperatorState();
+      const config = { backend: "project-backend", tokenBudget: 10000, costBudgetUsd: 4 };
+      const registry = new ChatSlashRegistry().registerAll(createConfigSafetySlashCommands({
+        io: { stdout: out.stdout, env },
+        json: true,
+        configArgs: [],
+        buildConfigStatus: (): ChatConfigStatusInput => ({
+          json: true, model: "fixture-model", providerId: "fixture-provider", backend: "project-backend", workspaceRoot: workspace,
+          projectId: "fixture-project", rich: false, maxRetries: 2, learningEnabled: true, preactionDeny: true,
+          operator: operatorSnapshot(state), config, mcpServerCount: 0, mcpToolCount: 0,
+          sentinelTokenBudget: 10000, sentinelCostBudgetUsd: 4
+        }),
+        buildPermissionsStatus: (): ChatPermissionsStatusInput => ({
+          json: true, workspaceRoot: workspace, preactionDeny: true, deniedCommands: [], forbiddenPaths: [], tools: [],
+          mcpToolNames: new Set(), operator: operatorSnapshot(state)
+        }),
+        operatorState: state
+      }));
+
+      await expect(registry.dispatch("/settings --json", undefined)).resolves.toBe(true);
+      const listed = JSON.parse(out.text().split("\n").find((line) => line.startsWith("{"))!) as { settings: { settings: Array<{ key: string; value: unknown; source: string }> } };
+      expect(listed.settings.settings.find((row) => row.key === "backend")).toMatchObject({ value: "project-backend", source: "project" });
+      expect(listed.settings.settings.some((row) => row.key === "costBudgetUsd")).toBe(true);
+
+      await expect(registry.dispatch("/settings costBudgetUsd=-1 --scope project --json", undefined)).resolves.toBe(true);
+      expect(readJsonFileSafely(path.join(workspace, ".omega", "chat.config.json"))).toEqual({ chat: { backend: "project-backend", costBudgetUsd: 4 } });
+      await expect(registry.dispatch("/settings tokenBudget=40000 --scope project --json", undefined)).resolves.toBe(true);
+      expect(readJsonFileSafely(path.join(workspace, ".omega", "chat.config.json"))).toEqual({ chat: { backend: "project-backend", costBudgetUsd: 4, tokenBudget: 40000 } });
     } finally {
       await rm(workspace, { recursive: true, force: true });
     }

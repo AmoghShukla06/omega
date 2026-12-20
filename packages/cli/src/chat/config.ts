@@ -137,6 +137,95 @@ export interface ChatConfig {
   };
 }
 
+export type ChatConfigSettingScope = "session" | "project" | "user";
+
+export interface ChatConfigSettingWrite {
+  readonly scope: Exclude<ChatConfigSettingScope, "session">;
+  readonly key: string;
+  readonly value: unknown;
+}
+
+const CHAT_CONFIG_SETTING_PATHS = new Set([
+  "model", "backend", "maxRetries", "plain", "learning", "memoryBlocks", "verifyGate", "verifyMode",
+  "mcpDeferLoading", "telemetry", "thinking", "permissionMode", "societyAuto", "preactionDeny",
+  "tokenBudget", "costBudgetUsd", "terminalPreferences.title", "terminalPreferences.theme",
+  "terminalPreferences.statusline", "terminalPreferences.keymap", "terminalPreferences.vimMode",
+  "gateway.contextWindow", "instructions.maxFileChars", "instructions.maxTotalChars"
+]);
+
+function settingBoolean(raw: string): boolean | undefined {
+  if (["true", "on", "yes", "1"].includes(raw.toLowerCase())) return true;
+  if (["false", "off", "no", "0"].includes(raw.toLowerCase())) return false;
+  return undefined;
+}
+
+/** Parse the scalar subset exposed by `/settings`; complex sections keep their own commands. */
+export function parseChatConfigSetting(key: string, raw: string): { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly reason: string } {
+  if (!CHAT_CONFIG_SETTING_PATHS.has(key)) return { ok: false, reason: "unknown setting" };
+  const value = raw.trim();
+  if (value.length === 0) return { ok: false, reason: "value cannot be empty" };
+  if (["model", "backend", "terminalPreferences.title"].includes(key)) {
+    return value.length <= 240 ? { ok: true, value } : { ok: false, reason: "value is too long" };
+  }
+  if (["plain", "learning", "memoryBlocks", "mcpDeferLoading", "telemetry", "societyAuto", "preactionDeny", "terminalPreferences.statusline", "terminalPreferences.vimMode"].includes(key)) {
+    const parsed = settingBoolean(value);
+    return parsed === undefined ? { ok: false, reason: "expected true or false" } : { ok: true, value: parsed };
+  }
+  if (key === "verifyGate") {
+    return value === "on" || value === "off" ? { ok: true, value } : { ok: false, reason: "expected on or off" };
+  }
+  if (key === "verifyMode") {
+    return value === "off" || value === "fast" || value === "deep" ? { ok: true, value } : { ok: false, reason: "expected off, fast, or deep" };
+  }
+  if (key === "thinking") {
+    return ["off", "low", "medium", "high", "xhigh"].includes(value) ? { ok: true, value } : { ok: false, reason: "expected off, low, medium, high, or xhigh" };
+  }
+  if (key === "permissionMode") {
+    return ["default", "auto-edit", "plan", "full-access"].includes(value) ? { ok: true, value } : { ok: false, reason: "expected default, auto-edit, plan, or full-access" };
+  }
+  if (key === "terminalPreferences.theme") {
+    return ["auto", "plain", "color"].includes(value) ? { ok: true, value } : { ok: false, reason: "expected auto, plain, or color" };
+  }
+  if (key === "terminalPreferences.keymap") {
+    return value === "default" || value === "vim" ? { ok: true, value } : { ok: false, reason: "expected default or vim" };
+  }
+  const parsed = Number(value);
+  const positive = key === "tokenBudget" || key === "costBudgetUsd" || key === "gateway.contextWindow" || key.startsWith("instructions.");
+  if (!Number.isFinite(parsed) || parsed < (positive ? (key === "costBudgetUsd" ? Number.MIN_VALUE : 1) : 0)) {
+    return { ok: false, reason: positive ? "expected a positive number" : "expected a non-negative number" };
+  }
+  if (key !== "costBudgetUsd" && !Number.isSafeInteger(parsed)) return { ok: false, reason: "expected a whole number" };
+  return { ok: true, value: key === "costBudgetUsd" ? parsed : Math.floor(parsed) };
+}
+
+function setChatConfigPath(raw: Record<string, unknown>, key: string, value: unknown): void {
+  const parts = key.split(".");
+  const target = raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
+    ? raw.chat as Record<string, unknown>
+    : raw;
+  let cursor = target;
+  for (const part of parts.slice(0, -1)) {
+    const next = cursor[part];
+    if (next === null || typeof next !== "object" || Array.isArray(next)) cursor[part] = {};
+    cursor = cursor[part] as Record<string, unknown>;
+  }
+  cursor[parts[parts.length - 1]!] = value;
+}
+
+/** Persist one validated setting without rebuilding or deleting unrelated config. */
+export function writeChatConfigSetting(
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv,
+  write: ChatConfigSettingWrite
+): void {
+  const file = write.scope === "user" ? userChatConfigPath(env) : projectChatConfigPath(workspaceRoot);
+  const raw = readChatConfigFileForWrite(file);
+  const before = pickChatConfig(raw);
+  setChatConfigPath(raw, write.key, write.value);
+  writeChatConfigFileAtomically(file, raw);
+  recordConfigWrite(workspaceRoot, { before, after: pickChatConfig(raw), actor: "settings-write" });
+}
+
 export type ChatConfigDiagnosticCode = "invalid-json" | "invalid-shape" | "safety-floor" | "trust-withheld";
 
 /**
