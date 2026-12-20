@@ -337,6 +337,18 @@ describe("remote-workspace flags: daemon-only flags need a daemon transport, val
     expect(result.text).toContain("--workspace-mode is agent or society, not \"rw\".");
   }, 30_000);
 
+  it("a workspace runtime value is validated before startup", async () => {
+    const result = await launch(["--workspace-runtime", "docker", "hello"]);
+    expect(result.code, result.text).toBe(1);
+    expect(result.text).toContain("--workspace-runtime must be native or wsl:<distribution>, not \"docker\".");
+  }, 30_000);
+
+  it("the --flag=value form of workspace runtime is checked too", async () => {
+    const result = await launch(["--workspace-runtime=native", "hello"]);
+    expect(result.code, result.text).toBe(0);
+    expect(result.text).toContain("Echo: hello");
+  }, 30_000);
+
   it("the full-screen route refuses an unknown mode before it mounts", async () => {
     const chunks: string[] = [];
     const code = await maybeRunChatTui(["--tui", "--workspace-mode", "rw"], {

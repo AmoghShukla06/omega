@@ -25,6 +25,9 @@ export const DAEMON_WORKSPACE_TRANSPORTS: readonly WorkspaceTransport[] = ["daem
 export const WORKSPACE_MODES = ["agent", "society"] as const;
 export type WorkspaceMode = (typeof WORKSPACE_MODES)[number];
 
+/** The per-session local runtime. `wsl:<distribution>` is validated against `wsl.exe` at startup. */
+export const WORKSPACE_RUNTIME_FLAGS: readonly string[] = ["--workspace-runtime"];
+
 /** Read only with a daemon transport: the server URL aliases and the server's inline key. */
 export const DAEMON_TRANSPORT_ONLY_FLAGS: readonly string[] = ["--url", "--server", "--server-url", "--api-key"];
 
@@ -110,6 +113,12 @@ export function workspaceLaunchFlagProblems(args: readonly string[]): string[] {
     problems.push(`--workspace-mode needs a value: ${oneOf(WORKSPACE_MODES)}.`);
   } else if (mode.value !== undefined && !(WORKSPACE_MODES as readonly string[]).includes(mode.value)) {
     problems.push(`--workspace-mode is ${oneOf(WORKSPACE_MODES)}, not "${mode.value}".`);
+  }
+  const runtime = launchFlagValue(args, "--workspace-runtime");
+  if (runtime.present && runtime.value === undefined) {
+    problems.push("--workspace-runtime needs a value: native or wsl:<distribution>.");
+  } else if (runtime.value !== undefined && !/^native$|^wsl:.+$/iu.test(runtime.value.trim())) {
+    problems.push(`--workspace-runtime must be native or wsl:<distribution>, not "${runtime.value}".`);
   }
   const transport = first?.value;
   const daemon = transport !== undefined && (DAEMON_WORKSPACE_TRANSPORTS as readonly string[]).includes(transport);

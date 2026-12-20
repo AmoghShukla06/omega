@@ -45,6 +45,7 @@ import type { McpFailureHintSurface } from "./mcp-failure-hints.js";
 import { mergePluginMcpServers, pluginMcpSkipNotes } from "./plugin-mcp-servers.js";
 import { createReadRootSandbox } from "./read-root-sandbox.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
+import { wrapSandboxForWorkspaceRuntime, type WorkspaceRuntime } from "./workspace-runtime.js";
 import { browserVisibilityNote, interactiveBrowserVisible } from "./browser-visibility.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { ChatExecutedVerifierSandboxFactory } from "./omega-runtime.js";
@@ -104,6 +105,8 @@ export interface CreateChatToolRuntimeOptions {
    */
   readonly browserOriginPolicy?: ChatBrowserOriginPolicy;
   readonly workspaceRoot: string;
+  /** The selected per-session local runtime; WSL wraps governed commands through wsl.exe on Windows. */
+  readonly workspaceRuntime?: WorkspaceRuntime;
   readonly io: Pick<ChatCommandIo, "env" | "fetch" | "mcpClientFactory" | "stdout" | "isTty" | "confirm">;
   readonly json: boolean;
   readonly isTty: boolean; /** Where a consequential browser call (submit, pay, send, delete, a password or card form) is put to the person: the surface's confirmation prompt, read when asked. Absent or `undefined`: the call is refused. */ readonly browserConfirm?: () => ((request: ChatConfirmRequest) => Promise<boolean>) | undefined;
@@ -1494,13 +1497,16 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     ...(benchmarkIsolation === undefined ? configuredSandboxRoots() : []),
     ...(benchmarkIsolation === undefined ? (options.getExtraReadDirs?.() ?? []) : [])
   ];
-  const createSandbox = (): LocalSandbox => benchmarkIsolation === undefined
-    ? createReadRootSandbox({ primaryRoot: options.workspaceRoot, getExtraReadDirs, policyOptions: { env: runtimeEnv, ...(options.sandboxPolicyOptions ?? {}) }, ...(options.fullAccess === true && directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: runtimeEnv }) && isIsolatedLinuxContainer() ? { containerFullAccess: true } : {}) })
-    : new BenchmarkIsolationSandbox(
-        benchmarkIsolation,
-        options.workspaceRoot,
-        terminalBenchBridgeIntegrityPolicyFromEnv(runtimeEnv)
-      );
+  const createSandbox = (): LocalSandbox => {
+    const sandbox = benchmarkIsolation === undefined
+      ? createReadRootSandbox({ primaryRoot: options.workspaceRoot, getExtraReadDirs, policyOptions: { env: runtimeEnv, ...(options.sandboxPolicyOptions ?? {}) }, ...(options.fullAccess === true && directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: runtimeEnv }) && isIsolatedLinuxContainer() ? { containerFullAccess: true } : {}) })
+      : new BenchmarkIsolationSandbox(
+          benchmarkIsolation,
+          options.workspaceRoot,
+          terminalBenchBridgeIntegrityPolicyFromEnv(runtimeEnv)
+        );
+    return wrapSandboxForWorkspaceRuntime(sandbox, options.workspaceRuntime ?? { kind: "native" }, options.workspaceRoot);
+  };
   // One sandbox for the whole chat session (lead ruling 19:4x): every turn the runtime runs, a `!` command and the
   // verifier use it, so its private temp directory is made by the session's first command, shared by its turns,
   // and deleted by `dispose()` when the session ends. A benchmark sandbox runs its commands in Docker and makes

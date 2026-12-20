@@ -188,6 +188,12 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
       ) : (
         <Text color={theme.text} bold {...bgProps}>{model}</Text>
       )}
+      {status.workspaceRuntime !== undefined ? (
+        <>
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
+          <Text color={footerTextColor} {...bgProps}>{status.workspaceRuntime}</Text>
+        </>
+      ) : null}
 
       {/* Live Gateway credit balance & real-time session spend (e.g. `$24.82 cr · -$0.014`). */}
       {status.gateway?.authenticated === true && formatCreditBalanceChip(status.gateway.balanceUsd, status.gateway.sessionSpendUsd) !== undefined ? (

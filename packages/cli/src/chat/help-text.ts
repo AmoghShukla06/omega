@@ -107,6 +107,7 @@ export function chatHelpText(): string {
     ...helpOption("--workspace-title <t>", "Title of the remote workspace conversation. Alias: --title."),
     ...helpOption("--workspace-conversation <id>", "Remote conversation to open. Alias: --conversation-id."),
     ...helpOption("--workspace-mode <mode>", "Remote workspace mode: agent or society. Other values are refused."),
+    ...helpOption("--workspace-runtime native|wsl:<distribution>", "Choose native Windows or a WSL distribution for this session; saved with the session."),
     ...helpOption("--workspace-api-key <k>", "API key for the remote workspace. Prefer --workspace-api-key-env <var>, which names a variable (aliases: --workspace-server-api-key-env, --server-api-key-env)."),
     "Workspace: --workspace-server > --url > --server > --server-url > env > http://127.0.0.1:8787.",
     "--url/--server/--server-url and --api-key need daemon|remote|workspace; otherwise refused.",

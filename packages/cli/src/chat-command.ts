@@ -280,6 +280,11 @@ import { registerChatWorkflowRuntimeProvider } from "./chat/workflow-runtime-pro
 import { isUnusedClaudeToken, type ConnectVendor } from "./connect/store.js";
 import { profileConnectStore } from "./chat/profiles.js";
 import { createChatToolRuntime } from "./chat/tool-runtime.js";
+import {
+  persistWorkspaceRuntime,
+  resolveWorkspaceRuntimeForLaunch,
+  type WorkspaceRuntime,
+} from "./chat/workspace-runtime.js";
 import { buildChatWorkflowRunInput } from "./chat/workflow-run-input.js";
 import { operatorRouteOptsIntoSignalRouting, organismSignalAutoRouteEnabled } from "./chat/organism-workflow-choice.js";
 import { createChatWorkflowRouteState } from "./chat/workflow-route-state.js";
@@ -860,6 +865,7 @@ async function runChatCommand(
     });
   }
   const launchSandboxPolicyOptions: ChatSandboxPolicyOptions = launchPolicy.sandboxPolicyOptions;
+  const workspaceRuntime: WorkspaceRuntime = await resolveWorkspaceRuntimeForLaunch(args, workspaceRoot, io);
   // The route the session's model is served on, for the model-aware effort and speed tier: the same route the
   // `/effort` and `/fast` commands describe, so what they say is what the next request carries.
   // The OpenAI auth route (an API key, or the subscription backend) is read off the provider in use, the route
@@ -939,6 +945,7 @@ async function runChatCommand(
         provider: reasoningProvider, browserConfirm: () => (request) => requestChatConfirmation(promptIo, isTty && !json, request), // read when asked: the prompt is built after the runtime
         config,
         workspaceRoot,
+        workspaceRuntime,
         io,
         json,
         isTty,
@@ -1681,6 +1688,7 @@ async function runChatCommand(
   activeElasticSessionId = sessionId;
   activeToolSessionId = sessionId;
   activeToolProjectId = projectId;
+  await persistWorkspaceRuntime(sessionStore, sessionRecord.id, workspaceRuntime);
   realtimeAttachment = restoreRealtimeAttachment(sessionRecord);
   operatorState.title = sessionRuntime.restoredTitle ?? operatorState.title;
   taskTreeReceipts = [...restoreTaskTreeReceipts(sessionRecord)];

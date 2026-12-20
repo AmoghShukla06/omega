@@ -50,6 +50,7 @@ export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
   "--workspace-server-api-key-env", "--workspace-api-key-env", "--server-api-key-env",
   "--workspace-api-key", "--api-key", "--workspace-agent", "--agent-id",
   "--workspace-title", "--title", "--workspace-conversation", "--conversation-id", "--workspace-mode",
+  "--workspace-runtime",
   "--url", "--server", "--server-url",
   // Society lanes read the SAME launch args (society/brain-dir.ts reads --brain-dir; the TUI simulation harness
   // passes it). The flags only `omega code-worker` reads are refused (launch-flag-redirects.ts). The --spend-*
