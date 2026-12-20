@@ -2,6 +2,20 @@ import { describe, expect, it } from "vitest";
 import {
   callTool, createLaneFixture, fail, readFixtureTool, reply, ScriptedProvider, settle,
 } from "./lane-runtime-fixture.test-helper.js";
+import { restoreBackgroundTaskRecords } from "./session-controls.js";
+
+function deferred(): { readonly promise: Promise<void>; readonly resolve: () => void } {
+  let resolve: () => void = () => {};
+  const promise = new Promise<void>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+async function until(predicate: () => boolean): Promise<void> {
+  for (let round = 0; round < 400 && !predicate(); round += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  if (!predicate()) throw new Error("condition never held");
+}
 
 const parentHistory = [
   { role: "user" as const, content: "synthetic parent question" },
@@ -27,6 +41,40 @@ describe("background lane transcript capture", () => {
     expect(task?.transcript?.attempts).toBe(1);
     const [durable] = await fixture.durableTasks();
     expect(durable?.transcript?.messages).toEqual(messages);
+  });
+
+  it("checkpoints a tool boundary while running and /resume-task continues from it", async () => {
+    const gate = deferred();
+    let secondModelCall = false;
+    const finalReply = async () => {
+      secondModelCall = true;
+      await gate.promise;
+      return { content: "old process should not finish" };
+    };
+    const provider = new ScriptedProvider([callTool("call-1", "read_fixture"), finalReply]);
+    const fixture = await createLaneFixture({ provider, tools: [readFixtureTool()] });
+    await fixture.runtime.startBackgroundTaskFromTool({ agentId: "researcher", task: "inspect the fixture" });
+    await until(() => secondModelCall);
+
+    const durableDuringRun = await fixture.durable();
+    const [checkpointed] = restoreBackgroundTaskRecords(durableDuringRun, { preserveRunning: true });
+    expect(checkpointed?.transcript?.messages.some((message) => message.role === "tool" && message.content.includes("fixture body"))).toBe(true);
+
+    fixture.runtime.detachForExit();
+    gate.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    const resumed = await createLaneFixture({
+      provider: new ScriptedProvider([reply("resumed artifact")]),
+      tools: [readFixtureTool()],
+      sessionStore: fixture.sessionStore,
+      sessionRecord: await fixture.durable(),
+    });
+    expect(resumed.runtime.tasks[0]?.status).toBe("stale");
+    await expect(resumed.runtime.resumeBackgroundTask("bg-1", false)).resolves.toContain("bg-1");
+    await settle(resumed.runtime);
+    expect(JSON.stringify(resumed.runtime.tasks[0]?.transcript)).toContain("fixture body");
+    expect(resumed.runtime.tasks[0]).toMatchObject({ status: "done", result: "resumed artifact" });
   });
 
   it("the persisted transcript excludes the parent chat history the lane was launched with", async () => {

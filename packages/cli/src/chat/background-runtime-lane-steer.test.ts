@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ToolDefinition } from "@omega/core";
-import { callTool, createLaneFixture, reply, ScriptedProvider, settle, type ScriptStep } from "./lane-runtime-fixture.test-helper.js";
+import { callTool, createLaneFixture, readFixtureTool, reply, ScriptedProvider, settle, type ScriptStep } from "./lane-runtime-fixture.test-helper.js";
+import { restoreBackgroundTaskRecords } from "./session-controls.js";
 
 function deferred(): { readonly promise: Promise<void>; readonly resolve: () => void } {
   let resolve: () => void = () => {};
@@ -86,6 +87,38 @@ describe("steering a running background lane", () => {
     expect(fixture.runtime.tasks[0]).toMatchObject({ status: "done", result: "final artifact" });
     expect(provider.requests).toHaveLength(1);
     expect(stdout.join("")).toContain(`not delivered — /continue-task bg-1 ${STEER}`);
+  });
+
+  it("persists a pending steer and delivers it after stale-lane resume", async () => {
+    const gate = deferred();
+    let inFinalReply = false;
+    const finalReply: ScriptStep = async () => {
+      inFinalReply = true;
+      await gate.promise;
+      return { content: "old artifact" };
+    };
+    const firstProvider = new ScriptedProvider([callTool("call-1", "read_fixture"), finalReply]);
+    const fixture = await createLaneFixture({ provider: firstProvider, tools: [gatedTool(() => {}, Promise.resolve())] });
+    await fixture.runtime.startBackgroundTaskFromTool({ agentId: "researcher", task: "inspect the fixture" });
+    await until(() => inFinalReply);
+    await fixture.runtime.continueBackgroundTask({ id: "bg-1", message: STEER, source: "operator" });
+    const [durable] = restoreBackgroundTaskRecords(await fixture.durable(), { preserveRunning: true });
+    expect(durable?.pendingSteers).toEqual([{ text: STEER, display: STEER, source: "operator" }]);
+
+    fixture.runtime.detachForExit();
+    gate.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const secondProvider = new ScriptedProvider([callTool("call-2", "read_fixture"), reply("resumed artifact")]);
+    const resumed = await createLaneFixture({
+      provider: secondProvider,
+      tools: [readFixtureTool()],
+      sessionStore: fixture.sessionStore,
+      sessionRecord: await fixture.durable(),
+    });
+    await expect(resumed.runtime.resumeBackgroundTask("bg-1", false)).resolves.toContain("bg-1");
+    await settle(resumed.runtime);
+    expect(JSON.stringify(secondProvider.requests)).toContain(STEER);
+    expect(resumed.runtime.tasks[0]?.pendingSteers).toBeUndefined();
   });
 
   it("a cancelled lane drops its pending steers", async () => {
