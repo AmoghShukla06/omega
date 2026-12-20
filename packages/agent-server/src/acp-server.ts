@@ -714,7 +714,7 @@ function createAcpWorkspaceToolkit(
   const protectedRoots = acpProtectedRoots(root, forbiddenPaths);
   const selected = ACP_READ_ONLY_WORKSPACE_TOOL_NAMES.map((name) => {
     const tool = available.get(name);
-    if (tool === undefined || ownField(tool.annotations, "readOnly") !== true || tool.mutating === true) {
+    if (tool === undefined || ownField(ownField(tool, "annotations"), "readOnly") !== true || tool.mutating === true) {
       throw new Error(`ACP read-only workspace tool is not governed as read-only: ${name}`);
     }
     return wrapAcpWorkspaceTool(tool, root, protectedRoots);
