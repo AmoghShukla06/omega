@@ -998,7 +998,9 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
       description:
         "Write a file inside the active sandbox. `content` is UTF-8 text by default. For a binary file " +
         "(PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard " +
-        `base64 (at most ${Math.floor(maxBinaryWriteBytes / (1024 * 1024))} MiB decoded).`,
+        `base64 (at most ${Math.floor(maxBinaryWriteBytes / (1024 * 1024))} MiB decoded). ` +
+        "For a large text file, split the content into smaller calls: omit `mode` (or use `mode: \"overwrite\"`) " +
+        "for the first chunk, then use `mode: \"append\"` for each later chunk. Append mode is UTF-8 only.",
       inputSchema: {
         type: "object",
         properties: {
@@ -1008,6 +1010,11 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
             type: "string",
             enum: ["utf8", "base64"],
             description: "\"utf8\" (default) writes content as text; \"base64\" writes the bytes it encodes."
+          },
+          mode: {
+            type: "string",
+            enum: ["overwrite", "append"],
+            description: "\"overwrite\" (default) replaces the file; \"append\" adds this UTF-8 chunk to the end."
           }
         },
         required: ["path", "content"],
@@ -1016,7 +1023,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
       annotations: annotationsForTool("file_write", {
         title: "Write file",
         destructive: true,
-        idempotent: true,
+        idempotent: false,
         approval: options.fileWriteApproval ?? { mode: "on-risk", reason: "Writing files changes workspace state." }
       }),
       async execute(input, context) {
@@ -1027,6 +1034,13 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         const encoding = declaredField(input, "encoding") ?? "utf8";
         if (encoding !== "utf8" && encoding !== "base64") {
           throw new Error('file_write: encoding must be "utf8" or "base64".');
+        }
+        const mode = declaredField(input, "mode") ?? "overwrite";
+        if (mode !== "overwrite" && mode !== "append") {
+          throw new Error('file_write: mode must be "overwrite" or "append".');
+        }
+        if (mode === "append" && encoding !== "utf8") {
+          throw new Error('file_write: mode "append" requires encoding "utf8".');
         }
         if (encoding === "base64") {
           const decoded = decodeBase64FileContent(content, maxBinaryWriteBytes);
@@ -1070,15 +1084,27 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           // Missing file ⇒ old="" ⇒ the diff is rendered as an Added file. A file that is there but could not be
           // read gets no diff: one from "" would present it as Added too. A read failure never blocks the write.
           const before = await readBeforeWrite(context.sandbox, filePath);
-          await context.sandbox.writeFile(filePath, content);
+          if (mode === "append" && before.state === "unreadable") {
+            return {
+              path: filePath,
+              ok: false,
+              error: `file_write: cannot append to ${filePath} because its existing contents are unreadable. Use mode "overwrite" or make the file readable first.`,
+              evidence: { path: filePath }
+            };
+          }
+          const nextContent = mode === "append" && before.state === "read"
+            ? before.text + content
+            : content;
+          await context.sandbox.writeFile(filePath, nextContent);
           const diff = before.state === "unreadable"
             ? ""
-            : unifiedDiff(filePath, before.state === "read" ? before.text : "", content);
+            : unifiedDiff(filePath, before.state === "read" ? before.text : "", nextContent);
           return {
             path: filePath,
             bytes: Buffer.byteLength(content, "utf8"),
+            ...(mode === "append" ? { mode, totalBytes: Buffer.byteLength(nextContent, "utf8") } : {}),
             // From the bytes read before the write, not the diff, which is "" for a file pair too large to diff.
-            ...replacedFields(before, content),
+            ...replacedFields(before, nextContent),
             evidence: {
               path: filePath,
               contentPreview: truncate(content, 2_000),

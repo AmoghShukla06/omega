@@ -7550,6 +7550,9 @@ export class OmegaRuntime {
           // appear to have started when no tool body can execute. Arguments the provider could not
           // parse are refused first, with the real reason, so the model re-sends them instead of
           // reading a schema error about fields it did send.
+          const fileWriteChunkGuidance = call.name === "file_write"
+            ? ` For a large text write, split the content into smaller file_write calls: send the first without mode (or with mode "overwrite"), then send each later chunk with mode "append".`
+            : "";
           const preflightFailure: ToolResult | undefined = toolLimitRefusal
             ? { id: call.id, name: call.name, ok: false, content: null, error: toolLimitMessage ?? "Tool call limit reached; this call was not run." }
             : call.argumentsError !== undefined
@@ -7558,13 +7561,16 @@ export class OmegaRuntime {
                 name: call.name,
                 ok: false,
                 content: null,
-                error: `Invalid input for ${call.name}: ${call.argumentsError}. Re-send the call with its arguments as one JSON object.`
+                error: `Invalid input for ${call.name}: ${call.argumentsError}. Re-send the call with its arguments as one JSON object.${fileWriteChunkGuidance}`
               }
             : this.tools.validateExecution(
                 call.name,
                 { ...call.arguments, callId: call.id },
               );
           if (preflightFailure !== undefined) {
+            const failure = fileWriteChunkGuidance !== "" && !preflightFailure.error?.includes("split the content into smaller file_write calls")
+              ? { ...preflightFailure, error: `${preflightFailure.error ?? "tool preflight failed"}${fileWriteChunkGuidance}` }
+              : preflightFailure;
             await this.trace.record(
               traceEvent(traceId, runId, "tool.finished", {
                 name: call.name,
@@ -7581,12 +7587,12 @@ export class OmegaRuntime {
                 toolCallId: call.id,
                 content: JSON.stringify({
                   ok: false,
-                  error: preflightFailure.error ?? "tool preflight failed",
+                  error: failure.error ?? "tool preflight failed",
                 }),
               },
               toolResult: argumentsEditedBy.length > 0
-                ? { ...preflightFailure, metadata: { ...(preflightFailure.metadata ?? {}), ...middlewareEditMetadata() } }
-                : preflightFailure,
+                ? { ...failure, metadata: { ...(failure.metadata ?? {}), ...middlewareEditMetadata() } }
+                : failure,
             };
           }
           const repeatGuardEnabled =

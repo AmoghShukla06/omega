@@ -153,6 +153,32 @@ describe("built-in personal tools", () => {
     }
   });
 
+  it("writes a large text file through overwrite and append chunks", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-filewrite-chunks-"));
+    try {
+      const registry = registerCorePersonalTools();
+      const context = toolContext(new LocalSandbox(root));
+      const schema = registry.schemas(["file_write"])[0]!;
+      expect(schema.description).toContain('mode: "append"');
+
+      const firstChunk = "first line\n".repeat(1_000);
+      const secondChunk = "second line\n".repeat(1_000);
+      const first = await registry.execute("file_write", { path: "large.txt", content: firstChunk }, context);
+      const second = await registry.execute(
+        "file_write",
+        { path: "large.txt", content: secondChunk, mode: "append" },
+        context
+      );
+
+      expect(first.ok).toBe(true);
+      expect(second.ok).toBe(true);
+      expect(second.content).toMatchObject({ mode: "append", totalBytes: Buffer.byteLength(firstChunk + secondChunk, "utf8") });
+      await expect(context.sandbox.readFile("large.txt")).resolves.toBe(firstChunk + secondChunk);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("withholds view_image unless the active transport explicitly opts in", () => {
     const registry = registerCorePersonalTools();
     expect(registry.get("view_image")).toBeUndefined();
