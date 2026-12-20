@@ -3071,10 +3071,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const failureCommand = /^\/failure(?:\s+(\S+))?(?:\s+(--copy))?\s*$/u.exec(line);
     if (failureCommand !== null) {
       dispatch({ type: "localEcho", text: line });
-      const failureId = failureCommand[1];
-      const ref = failureId === undefined || failureId === "last"
+      const failureId = failureCommand[1] ?? "last";
+      const ref = failureId === "last"
         ? readLatestTurnFailureBundle(workspaceRoot)
-        : readTurnFailureBundle(workspaceRoot, failureId!);
+        : readTurnFailureBundle(workspaceRoot, failureId);
       if (ref === undefined) {
         dispatch({ type: "system", text: "No failure bundle found. Usage: /failure [last|failure-id] [--copy]." });
       } else if (failureCommand[2] === "--copy") {
