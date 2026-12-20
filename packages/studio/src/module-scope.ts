@@ -464,18 +464,21 @@ export function runRegistryRollbackNpm(
 }
 
 /**
- * The one npm command `omega update` runs for a global registry install: `npm i -g --prefix <prefix> <name>@latest`,
- * as an argument list with no shell, with the checks {@link runRegistryRollbackNpm} makes and the `latest` tag in
- * place of a version. Returns npm's exit status, its stderr (empty when `options.stdio` sends it elsewhere) and a
- * launch error code, never throwing for a failed install.
+ * The one npm command `omega update` runs for a global registry install: `npm i -g --prefix <prefix> <name>@<tag>`,
+ * as an argument list with no shell, with the checks {@link runRegistryRollbackNpm} makes. The tag is validated
+ * like an npm dist-tag before it reaches the child process. Returns npm's exit status, its stderr (empty when
+ * `options.stdio` sends it elsewhere) and a launch error code, never throwing for a failed install.
  */
 export function runRegistryUpdateNpm(
-  prefix: string, packageName: string, options: Omit<SpawnSyncOptions, "shell" | "cwd" | "encoding"> = {}
+  prefix: string, packageName: string,
+  options: Omit<SpawnSyncOptions, "shell" | "cwd" | "encoding"> = {},
+  tag = "latest",
 ): { readonly status: number | null; readonly stderr: string; readonly errorCode?: string } {
   refusePublicHelperInWorker("runRegistryUpdateNpm");
   if (!path.isAbsolute(prefix) || prefix.includes("\0")) throw new ModuleScopeError("A registry update needs an absolute npm prefix.");
   if (!/^(@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/u.test(packageName)) throw new ModuleScopeError("A registry update needs a plain package name.");
-  return runGlobalNpmInstall(prefix, `${packageName}@latest`, options);
+  if (!/^[a-z0-9][a-z0-9._-]*$/iu.test(tag)) throw new ModuleScopeError("A registry update needs a plain npm dist-tag.");
+  return runGlobalNpmInstall(prefix, `${packageName}@${tag}`, options);
 }
 
 function runGlobalNpmInstall(
