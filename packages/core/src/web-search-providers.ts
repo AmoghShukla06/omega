@@ -27,9 +27,7 @@ import {
   createWebSearchTool,
   createYouSearchPort,
   webRequestSignal,
-  type WebSearchExecution,
   type WebSearchPort,
-  type WebSearchProviderFailure,
   type WebSearchResult
 } from "./web-research.js";
 import { createSerpApiSearchPort, createSerperSearchPort } from "./serp-search-providers.js";
@@ -658,8 +656,12 @@ export const SEARCH_PROVIDERS: readonly SearchProviderEntry[] = [
 
 export const DEFAULT_SEARCH_PROVIDER_ID = "brave" as const;
 
-/** The keyed providers considered by the resolver when no provider is explicitly named. */
-export const SEARCH_PROVIDER_AUTO_ORDER = ["parallel", "brave", "tavily", "exa", "firecrawl", "you", "perplexity", "serper", "serpapi", "google"] as const;
+/**
+ * The providers `resolveSearchProvider` tries, in this order, when neither `preferred` nor
+ * `OMEGA_SEARCH_PROVIDER` names one: the first whose key is set is used. Google and SearXNG are not
+ * listed, so they are used only when named.
+ */
+export const SEARCH_PROVIDER_AUTO_ORDER = ["parallel", "brave", "tavily", "exa", "firecrawl", "you", "perplexity", "serper", "serpapi"] as const;
 
 /** The web search provider entry with this id, or `undefined`. */
 export function searchProviderById(id: string): SearchProviderEntry | undefined {
@@ -693,110 +695,8 @@ export function firstKeyedSearchProvider(
 }
 
 // ---------------------------------------------------------------------------
-// Resolution — an ordered provider chain with a keyless fallback
+// Resolution — always yields a working port (keyless fallback)
 // ---------------------------------------------------------------------------
-
-const SEARCH_PROVIDER_CHAIN_ORDER = [...SEARCH_PROVIDER_AUTO_ORDER.filter((id) => id !== "google"), "google"] as const;
-
-interface SearchProviderChain {
-  readonly port: WebSearchPort;
-  readonly primary: SearchProviderEntry;
-  readonly primaryEnvVar: string;
-  readonly preferredMissing?: SearchProviderEntry;
-  readonly preferredUnknown?: string;
-}
-
-function createConfiguredPort(
-  provider: SearchProviderEntry,
-  env: Record<string, string | undefined>,
-  fetchImpl?: SearchFetch
-): WebSearchPort | null {
-  try {
-    return provider.createPort({ env, ...(fetchImpl ? { fetchImpl } : {}) });
-  } catch {
-    // A malformed configured key must not prevent another provider from answering.
-    return null;
-  }
-}
-
-function createSearchProviderChain(options: {
-  readonly env: Record<string, string | undefined>;
-  readonly preferredId?: string;
-  readonly fetchImpl?: SearchFetch;
-}): SearchProviderChain {
-  const providers = new Map(SEARCH_PROVIDERS.map((provider) => [provider.id, provider] as const));
-  const candidates: Array<{ readonly provider: SearchProviderEntry; readonly port: WebSearchPort }> = [];
-  const visited = new Set<string>();
-  const add = (provider: SearchProviderEntry): WebSearchPort | null => {
-    if (visited.has(provider.id)) return candidates.find((candidate) => candidate.provider.id === provider.id)?.port ?? null;
-    visited.add(provider.id);
-    const port = createConfiguredPort(provider, options.env, options.fetchImpl);
-    if (!port) return null;
-    candidates.push({ provider, port });
-    return port;
-  };
-
-  const preferred = options.preferredId === undefined ? undefined : providers.get(options.preferredId);
-  const preferredPort = preferred === undefined ? null : add(preferred);
-  const preferredMissing = preferred !== undefined && preferredPort === null ? preferred : undefined;
-  const preferredUnknown = preferred === undefined && options.preferredId !== undefined ? options.preferredId : undefined;
-
-  // An explicit keyless choice is intentional: do not silently select a paid provider instead.
-  if (preferred?.id !== KEYLESS_FALLBACK_ID) {
-    for (const id of SEARCH_PROVIDER_CHAIN_ORDER) {
-      const provider = providers.get(id);
-      if (provider) add(provider);
-    }
-    const searxng = providers.get("searxng");
-    if (searxng) add(searxng);
-  }
-  const duckduckgo = providers.get(KEYLESS_FALLBACK_ID);
-  if (duckduckgo) add(duckduckgo);
-
-  // The registry always contains DuckDuckGo; this guard keeps the failure explicit if it ever changes.
-  const first = candidates[0];
-  if (!first) {
-    throw new Error("web_search: no providers are configured");
-  }
-  return {
-    port: {
-      // Keep the historical resolved-port id for callers that inspect it; metadata reports the
-      // provider that actually answered when the first candidate fails.
-      id: first.port.id,
-      async search(query, opts) {
-        return (await this.searchWithMetadata!(query, opts)).results;
-      },
-      async searchWithMetadata(query, opts): Promise<WebSearchExecution> {
-        const failures: WebSearchProviderFailure[] = [];
-        for (const candidate of candidates) {
-          try {
-            const results = await candidate.port.search(query, opts);
-            return {
-              results,
-              backend: candidate.port.id,
-              provider: candidate.provider.id,
-              ...(failures.length > 0 ? { failures } : {})
-            };
-          } catch (error) {
-            failures.push({
-              providerId: candidate.provider.id,
-              provider: candidate.provider.label,
-              reason: error instanceof Error ? error.message : String(error)
-            });
-          }
-        }
-        const detail = failures.map((failure) => `${failure.provider}: ${failure.reason}`).join("; ");
-        throw new Error(`all configured web-search providers failed${detail.length > 0 ? `: ${detail}` : ""}`);
-      }
-    },
-    primary: first.provider,
-    primaryEnvVar: first.provider.keyEnvVars.find((name) => (options.env[name] ?? "").trim().length > 0)
-      ?? first.provider.keyEnvVars[0]
-      ?? first.provider.id,
-    ...(preferredMissing ? { preferredMissing } : {}),
-    ...(preferredUnknown !== undefined ? { preferredUnknown } : {})
-  };
-}
 
 export interface ResolvedSearchProvider {
   readonly providerId: string;
@@ -812,9 +712,12 @@ export interface ResolvedSearchProvider {
 const KEYLESS_FALLBACK_ID = "duckduckgo";
 
 /**
- * Resolve an ordered chain of configured providers. The requested provider is tried first, then all
- * other keyed providers, SearXNG, and finally keyless DuckDuckGo. A failed provider is recorded and the
- * next one is tried in the same tool call, so a retired endpoint or bot challenge does not end search.
+ * Pick a search provider, falling back to a keyless one so search ALWAYS works out of the box.
+ * - Use `preferred`, else `OMEGA_SEARCH_PROVIDER`, else the first provider in
+ *   {@link SEARCH_PROVIDER_AUTO_ORDER} whose key is set, else Brave (`DEFAULT_SEARCH_PROVIDER_ID`).
+ * - If the chosen provider needs a key and none is set, fall back to DuckDuckGo (keyless). A named
+ *   provider without its key falls back too; it never moves on to another keyed provider.
+ * - Returns an honest `note` explaining the choice (and how to get the better one).
  */
 export function resolveSearchProvider(options: {
   readonly env: Record<string, string | undefined>;
@@ -822,41 +725,56 @@ export function resolveSearchProvider(options: {
   readonly fetchImpl?: SearchFetch;
 }): ResolvedSearchProvider {
   const env = options.env;
+  // Preference chain: explicit `preferred` arg > OMEGA_SEARCH_PROVIDER env > the first keyed provider in
+  // SEARCH_PROVIDER_AUTO_ORDER > Brave, whose missing key leads to the keyless fallback below.
   const envPreference = (env.OMEGA_SEARCH_PROVIDER ?? "").trim();
-  const explicitId = options.preferred ?? (envPreference.length > 0 ? envPreference : undefined);
-  const keyed = explicitId === undefined ? firstKeyedSearchProvider(env, options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) : undefined;
-  const chain = createSearchProviderChain({
-    env,
-    ...(explicitId !== undefined ? { preferredId: explicitId } : keyed ? { preferredId: keyed.provider.id } : {}),
-    ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {})
-  });
-  const requested = explicitId !== undefined ? { requested: true as const } : {};
-  const primary = chain.primary;
-  const isKeylessOnly = explicitId === undefined && primary.id === KEYLESS_FALLBACK_ID;
-  let note: string;
-  let fallback = false;
+  const fetchImpl = options.fetchImpl;
+  if (options.preferred === undefined && envPreference.length === 0) {
+    const keyed = firstKeyedSearchProvider(env, fetchImpl ? { fetchImpl } : {});
+    if (keyed) {
+      return {
+        providerId: keyed.provider.id,
+        port: keyed.port,
+        note: `web_search: using ${keyed.provider.label} (from ${keyed.envVar}).`
+      };
+    }
+  }
+  const preferredId = options.preferred ?? (envPreference.length > 0 ? envPreference : DEFAULT_SEARCH_PROVIDER_ID);
+  const requested = options.preferred !== undefined || envPreference.length > 0 ? { requested: true as const } : {};
 
-  if (chain.preferredUnknown !== undefined) {
-    note = `unknown search provider "${chain.preferredUnknown}"; trying ${primary.label} (keyless fallback).`;
-    fallback = true;
-  } else if (chain.preferredMissing !== undefined) {
-    const keyHint = missingKeyHint(chain.preferredMissing.keyEnvVars, env);
-    note = `web_search: ${chain.preferredMissing.label} is unavailable — set ${keyHint}; trying ${primary.label} next.`;
-    fallback = true;
-  } else if (isKeylessOnly) {
-    note = `web_search: using duckduckgo (keyless) — set OMEGA_BRAVE_API_KEY for Brave Search.`;
-    fallback = true;
-  } else if (explicitId !== undefined) {
-    note = `web_search: using ${primary.label}.`;
-  } else {
-    note = `web_search: using ${primary.label} (from ${chain.primaryEnvVar}).`;
+  const preferred = searchProviderById(preferredId);
+  if (!preferred) {
+    // Unknown provider requested — degrade to the keyless fallback rather than failing.
+    const fallback = searchProviderById(KEYLESS_FALLBACK_ID);
+    const port = fallback ? fallback.createPort({ env, ...(fetchImpl ? { fetchImpl } : {}) }) : null;
+    return {
+      providerId: KEYLESS_FALLBACK_ID,
+      port,
+      note: `unknown search provider "${preferredId}"; using duckduckgo (keyless). Set OMEGA_BRAVE_API_KEY for Brave.`,
+      fallback: true,
+      ...requested
+    };
   }
 
+  const port = preferred.createPort({ env, ...(fetchImpl ? { fetchImpl } : {}) });
+  if (port) {
+    return {
+      providerId: preferred.id,
+      port,
+      note: `web_search: using ${preferred.label}.`,
+      ...requested
+    };
+  }
+
+  // Preferred provider needs a key that is not set — fall back to keyless.
+  const fallback = searchProviderById(KEYLESS_FALLBACK_ID);
+  const fallbackPort = fallback ? fallback.createPort({ env, ...(fetchImpl ? { fetchImpl } : {}) }) : null;
+  const keyHint = missingKeyHint(preferred.keyEnvVars, env);
   return {
-    providerId: primary.id,
-    port: chain.port,
-    note,
-    ...(fallback ? { fallback: true as const } : {}),
+    providerId: KEYLESS_FALLBACK_ID,
+    port: fallbackPort,
+    note: `web_search: using duckduckgo (keyless) — set ${keyHint} for ${preferred.label}.`,
+    fallback: true,
     ...requested
   };
 }

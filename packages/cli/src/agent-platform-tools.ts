@@ -138,21 +138,16 @@ function discoverWebSearch(
   const named = (env.OMEGA_SEARCH_PROVIDER ?? "").trim();
   if (named.length === 0) {
     const keyed = firstKeyedSearchProvider(env, transport);
-    const resolved = resolveSearchProvider({ env, ...transport });
-    const hasSearxng = (env.SEARXNG_URL ?? "").trim().length > 0;
-    if (keyed || hasSearxng || resolved.providerId !== "duckduckgo") {
-      const label = searchProviderById(resolved.providerId)?.label ?? resolved.providerId;
-      return { tool: createWebSearchTool(resolved.port!), note: `web_search: enabled (${label}, from ${keyed?.envVar ?? resolved.providerId})` };
+    if (keyed) {
+      return { tool: createWebSearchTool(keyed.port), note: `web_search: enabled (${keyed.provider.label}, from ${keyed.envVar})` };
     }
     const variables = SEARCH_PROVIDER_AUTO_ORDER.map((id) => searchProviderById(id)?.keyEnvVars[0] ?? id);
     return { note: `web_search: set ${variables.slice(0, -1).join(", ")} or ${variables[variables.length - 1]} to enable` };
   }
   const resolved = resolveSearchProvider({ env, ...transport });
-  if (resolved.port) {
+  if (resolved.fallback !== true && resolved.port) {
     const label = searchProviderById(resolved.providerId)?.label ?? resolved.providerId;
-    const toolOptions = resolved.fallback === true ? { note: resolved.note } : undefined;
-    const enabledNote = `web_search: enabled (${label}, named by OMEGA_SEARCH_PROVIDER)`;
-    return { tool: createWebSearchTool(resolved.port, toolOptions), note: resolved.fallback === true ? `${enabledNote}; ${resolved.note}` : enabledNote };
+    return { tool: createWebSearchTool(resolved.port), note: `web_search: enabled (${label}, named by OMEGA_SEARCH_PROVIDER)` };
   }
   return { note: resolved.note.startsWith("web_search:") ? resolved.note : `web_search: ${resolved.note}` };
 }

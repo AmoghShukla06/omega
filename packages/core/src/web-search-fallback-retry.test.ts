@@ -40,7 +40,7 @@ function portFailing(...errors: string[]): WebSearchPort & { calls: number } {
 }
 
 describe("the default web_search tool says when it fell back", () => {
-  const note = "web_search: Brave Search is unavailable — set OMEGA_BRAVE_API_KEY; trying DuckDuckGo Instant Answer (keyless) next.";
+  const note = "web_search: using duckduckgo (keyless) — set OMEGA_BRAVE_API_KEY for Brave Search.";
 
   it("adds the fallback note to every result when the provider you named has no key", async () => {
     for (const options of [{ env: { OMEGA_SEARCH_PROVIDER: "brave" } }, { env: {}, preferred: "brave" }]) {
@@ -61,13 +61,12 @@ describe("the default web_search tool says when it fell back", () => {
   it("adds the fallback note to the first result only when no provider was named", async () => {
     const env = {};
     const resolved = resolveSearchProvider({ env });
-    const defaultNote = "web_search: using duckduckgo (keyless) — set OMEGA_BRAVE_API_KEY for Brave Search.";
-    expect(resolved).toMatchObject({ fallback: true, note: defaultNote });
+    expect(resolved).toMatchObject({ fallback: true, note });
     expect(resolved).not.toHaveProperty("requested");
 
     const tool = createDefaultWebSearchTool({ env, fetchImpl: fetchAnswering(200) });
     const first = await tool.execute({ query: "omega" }, CTX) as JsonObject;
-    expect(first).toMatchObject({ ok: true, note: defaultNote });
+    expect(first).toMatchObject({ ok: true, note });
     const second = await tool.execute({ query: "omega" }, CTX) as JsonObject;
     expect(second.ok).toBe(true);
     expect(second).not.toHaveProperty("note");
