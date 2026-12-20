@@ -55,7 +55,7 @@
       "packages/cli/src/code-worker-tool-forge.ts:103-117": [{ "text": "const approver = forgeGoverned.governedAdmission === undefined", "sha": "5f1619c2048e" }],
       "packages/cli/src/connect/backend.ts:1602-1673": [{ "text": "// safe. It shares the same transport-retry state and does not reset the replay budget.", "sha": "82f960ce963a" }],
       "packages/cli/src/connect/setup-provider-flag.ts:58-120": [{ "text": "export function setupProviderRefusal(named: SetupProviderFlag, receiptOrHeadless: boolean): string | undefined {", "sha": "5f5f8c21734a" }],
-      "packages/cli/src/connect/store.ts:620-639": [{ "text": "/**", "sha": "91acdf58989f" }],
+      "packages/cli/src/connect/store.ts:545-564": [{ "text": "/**", "sha": "91acdf58989f" }],
       "packages/cli/src/connect/vendor-argument.ts:74-79": [{ "text": "if (token.startsWith(\"--provider=\")) {", "sha": "566d22ab389b" }],
       "packages/cli/src/connect/vendor-argument.ts:96-115": [{ "text": "/**", "sha": "6ed0547afabb" }],
       "packages/cli/src/context-command.ts:381-388": [{ "text": "// The policy is bound to the org and user of the context record it prefers.", "sha": "c79f7671522b" }],
