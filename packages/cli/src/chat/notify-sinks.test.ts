@@ -7,6 +7,7 @@ import {
   buildNotifyEventPayload,
   createNotifyRouter,
   fileNotifySettingsStore,
+  formatNotifyDeliveryFailure,
   memoryNotifySettingsStore,
   NOTIFY_EVENT_PAYLOAD_PROTOCOL,
   NOTIFY_SETTINGS_PROTOCOL,
@@ -129,6 +130,7 @@ interface RouterHarness {
   readonly terminal: TuiNotifyDecision[];
   readonly hooks: { argv: readonly string[]; payload: NotifyEventPayload }[];
   readonly fetches: { url: string; body: Record<string, unknown> }[];
+  readonly failures: { sink: "telegram"; kind: TuiNotifyEvent["kind"]; reason: string }[];
   readonly route: (event: TuiNotifyEvent) => TuiNotifyDecision | undefined;
 }
 
@@ -140,6 +142,7 @@ function harness(options: {
   const terminal: TuiNotifyDecision[] = [];
   const hooks: { argv: readonly string[]; payload: NotifyEventPayload }[] = [];
   const fetches: { url: string; body: Record<string, unknown> }[] = [];
+  const failures: { sink: "telegram"; kind: TuiNotifyEvent["kind"]; reason: string }[] = [];
   const fakeFetch = (async (url: URL | RequestInfo, init?: RequestInit) => {
     fetches.push({ url: String(url), body: JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown> });
     return { json: async () => ({ ok: true }) } as Response;
@@ -150,9 +153,10 @@ function harness(options: {
     runHook: (argv, payloadJson) => { hooks.push({ argv, payload: JSON.parse(payloadJson) as NotifyEventPayload }); },
     fetchImpl: fakeFetch,
     env: options.env ?? {},
+    onDeliveryFailure: (failure) => { failures.push(failure); },
     now: () => new Date("2026-07-05T10:00:00.000Z")
   });
-  return { terminal, hooks, fetches, route };
+  return { terminal, hooks, fetches, failures, route };
 }
 
 describe("createNotifyRouter", () => {
@@ -199,6 +203,44 @@ describe("createNotifyRouter", () => {
     noToken.route(laneEvent);
     expect(noToken.fetches).toEqual([]);
     expect(noToken.terminal).toHaveLength(1); // terminal delivery is independent of the Telegram sink
+  });
+
+  it("reports a missing Telegram token once without muting the terminal notification", () => {
+    const h = harness({ settings: { events: {}, telegramChatId: "12345" }, env: {} });
+    h.route(laneEvent);
+    expect(h.terminal).toHaveLength(1);
+    expect(h.failures).toEqual([{
+      sink: "telegram",
+      kind: "lane-settled",
+      reason: "TELEGRAM_BOT_TOKEN is not set"
+    }]);
+    expect(formatNotifyDeliveryFailure(h.failures[0]!)).toBe(
+      "Telegram notification failed for lane-settled: TELEGRAM_BOT_TOKEN is not set"
+    );
+  });
+
+  it("reports the Telegram API reason after an asynchronous send failure", async () => {
+    const failures: { sink: "telegram"; kind: TuiNotifyEvent["kind"]; reason: string }[] = [];
+    const store = memoryNotifySettingsStore({ events: {}, telegramChatId: "12345" });
+    const route = createNotifyRouter({
+      loadSettings: () => store.load(),
+      env: { TELEGRAM_BOT_TOKEN: "tok-abc" },
+      fetchImpl: (async () => ({
+        ok: false,
+        status: 400,
+        json: async () => ({ ok: false, description: "Bad Request: chat not found" })
+      }) as Response) as typeof fetch,
+      onDeliveryFailure: (failure) => { failures.push(failure); },
+      writeTerminal: () => undefined,
+      now: () => new Date("2026-07-05T10:00:00.000Z")
+    });
+    route({ kind: "lane-settled", laneId: "bg-1", status: "done", task: "scan repo" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(failures).toEqual([{
+      sink: "telegram",
+      kind: "lane-settled",
+      reason: "Bad Request: chat not found"
+    }]);
   });
 
   it("a throwing hook or settings loader never breaks the route", () => {

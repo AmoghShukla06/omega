@@ -232,6 +232,24 @@ export function buildNotifyEventPayload(
   };
 }
 
+export interface NotifyDeliveryFailure {
+  readonly sink: "telegram";
+  readonly kind: NotifyEventKind;
+  /** A single-line, bounded reason safe to put in the status line and stderr log. */
+  readonly reason: string;
+}
+
+/** Stable human copy shared by the TUI status line and the line-mode diagnostic log. */
+export function formatNotifyDeliveryFailure(failure: NotifyDeliveryFailure): string {
+  return `Telegram notification failed for ${failure.kind}: ${failure.reason}`;
+}
+
+function boundedFailureReason(reason: string): string {
+  const compact = reason.replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim();
+  if (compact.length === 0) return "unknown error";
+  return compact.length <= 160 ? compact : `${compact.slice(0, 157)}…`;
+}
+
 /** Default argv hook runner: detached fire-and-forget spawn; a missing/broken program never throws. */
 export function spawnNotifyCommandHook(argv: readonly string[], payloadJson: string): void {
   const [command, ...args] = argv;
@@ -243,25 +261,54 @@ export function spawnNotifyCommandHook(argv: readonly string[], payloadJson: str
   child.unref();
 }
 
+interface TelegramNotificationResult {
+  readonly ok: boolean;
+  readonly reason?: string;
+}
+
 /** Send one notification text to a Telegram chat via the existing gateway request builder. Best-effort. */
+async function sendTelegramNotificationResult(input: {
+  readonly fetchImpl: typeof fetch;
+  readonly token: string;
+  readonly chatId: string;
+  readonly text: string;
+}): Promise<TelegramNotificationResult> {
+  try {
+    const { url, body } = buildSendMessageRequest(input.token, input.chatId, input.text);
+    const res = await input.fetchImpl(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    const status = typeof res.status === "number" && res.status > 0 ? `HTTP ${res.status}` : undefined;
+    let json: { ok?: boolean; description?: unknown };
+    try {
+      json = (await res.json()) as { ok?: boolean; description?: unknown };
+    } catch {
+      return { ok: false, reason: status ?? "invalid Telegram response" };
+    }
+    if (json.ok !== true) {
+      const description = typeof json.description === "string" ? json.description : undefined;
+      return { ok: false, reason: boundedFailureReason(description ?? status ?? "Telegram API rejected the message") };
+    }
+    if (res.ok === false) {
+      return { ok: false, reason: boundedFailureReason(status ?? "Telegram API rejected the message") };
+    }
+    return { ok: true };
+  } catch (error) {
+    const reason = error instanceof Error && error.message.trim().length > 0 ? error.message : "request failed";
+    return { ok: false, reason: boundedFailureReason(reason) };
+  }
+}
+
+/** Backward-compatible boolean helper for callers that only need delivery success. */
 export async function sendTelegramNotification(input: {
   readonly fetchImpl: typeof fetch;
   readonly token: string;
   readonly chatId: string;
   readonly text: string;
 }): Promise<boolean> {
-  const { url, body } = buildSendMessageRequest(input.token, input.chatId, input.text);
-  try {
-    const res = await input.fetchImpl(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body)
-    });
-    const json = (await res.json()) as { ok?: boolean };
-    return json.ok === true;
-  } catch {
-    return false;
-  }
+  return (await sendTelegramNotificationResult(input)).ok;
 }
 
 export interface NotifyRouterDeps {
@@ -277,6 +324,8 @@ export interface NotifyRouterDeps {
   readonly env?: NodeJS.ProcessEnv;
   /** Optional observer invoked whenever a notification is routed (e.g. declarative Notification hooks). */
   readonly onNotify?: (payload: NotifyEventPayload) => void;
+  /** Optional observer for a failed external delivery; called once with a bounded reason. */
+  readonly onDeliveryFailure?: (failure: NotifyDeliveryFailure) => void;
   readonly now?: () => Date;
 }
 
@@ -290,6 +339,14 @@ export function createNotifyRouter(deps: NotifyRouterDeps): (event: TuiNotifyEve
   const runHook = deps.runHook ?? spawnNotifyCommandHook;
   const env = deps.env ?? process.env;
   const now = deps.now ?? (() => new Date());
+  const reportDeliveryFailure = (kind: NotifyEventKind, reason: string): void => {
+    if (deps.onDeliveryFailure === undefined) return;
+    try {
+      deps.onDeliveryFailure({ sink: "telegram", kind, reason: boundedFailureReason(reason) });
+    } catch {
+      // Reporting a failed sink must not become a second failure in the session.
+    }
+  };
   return (event) => {
     let settings: NotifySettings;
     try {
@@ -315,9 +372,16 @@ export function createNotifyRouter(deps: NotifyRouterDeps): (event: TuiNotifyEve
       if (telegramChatId !== undefined) {
         const token = (env.TELEGRAM_BOT_TOKEN ?? "").trim();
         const fetchImpl = deps.fetchImpl ?? globalThis.fetch;
-        if (token.length > 0 && fetchImpl !== undefined) {
-          void sendTelegramNotification({ fetchImpl, token, chatId: telegramChatId, text: decision.message })
-            .catch(() => undefined);
+        if (token.length === 0) {
+          reportDeliveryFailure(event.kind, "TELEGRAM_BOT_TOKEN is not set");
+        } else if (fetchImpl === undefined) {
+          reportDeliveryFailure(event.kind, "fetch is unavailable");
+        } else {
+          void sendTelegramNotificationResult({ fetchImpl, token, chatId: telegramChatId, text: decision.message })
+            .then((result) => {
+              if (!result.ok) reportDeliveryFailure(event.kind, result.reason ?? "request failed");
+            })
+            .catch(() => reportDeliveryFailure(event.kind, "request failed"));
         }
       }
     }

@@ -78,7 +78,7 @@ import { createChatBackgroundRuntime, permissionModeForChatRun } from "./chat/ba
 import { checkManagedModePolicy } from "./chat/managed-settings.js";
 import { evaluateChatManagedLaunchPolicy } from "./chat/managed-launch-policy.js";
 import { resolvePermissionProfile, type PermissionProfile } from "./chat/permission-profiles.js";
-import { createNotifyRouter, fileNotifySettingsStore, notifySettingsFilePath } from "./chat/notify-sinks.js";
+import { createNotifyRouter, fileNotifySettingsStore, formatNotifyDeliveryFailure, notifySettingsFilePath } from "./chat/notify-sinks.js";
 import { turnFailureHeadline, type TuiNotifyEvent } from "./chat/tui/notify-policy.js";
 import { notifyTerminal, resetTerminalTitle } from "./chat/tui/notify.js";
 import type { ChatSandboxPolicyOptions } from "./chat/sandbox-policy.js";
@@ -1780,7 +1780,8 @@ async function runChatCommand(
     loadSettings: () => lineNotifySettingsStore.load(),
     env: io.env ?? process.env,
     ...(io.fetch !== undefined ? { fetchImpl: io.fetch } : {}),
-    writeTerminal: (decision) => notifyTerminal(decision, lineNotifyWrite)
+    writeTerminal: (decision) => notifyTerminal(decision, lineNotifyWrite),
+    onDeliveryFailure: (failure) => lineNotifyWrite(`\n  ⚠ ${formatNotifyDeliveryFailure(failure)}\n`)
   });
   let lineNotifyTitlePending = false;
   const notifyLine = (event: TuiNotifyEvent): void => {

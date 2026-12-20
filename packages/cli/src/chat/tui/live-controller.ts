@@ -420,7 +420,7 @@ import {
 import { slashSilentReceiptFor, type ChatSlashResultChannel } from "./slash-result-channel.js";
 import { createSlashQuestionChannel, isSlashQuestionCancelled } from "../slash-question-channel.js";
 import { createControlPromptSerializer, createWithControlPrompt, type WithControlPrompt } from "../terminal-io.js";
-import { createNotifyRouter, fileNotifySettingsStore, notifySettingsFilePath } from "../notify-sinks.js";
+import { createNotifyRouter, fileNotifySettingsStore, formatNotifyDeliveryFailure, notifySettingsFilePath } from "../notify-sinks.js";
 import { createLifecycleHookConfigWarner, runWorkspaceLifecycleHooks } from "../lifecycle-hooks.js";
 import {
   applyTuiProviderRebind,
@@ -3374,6 +3374,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         reason: payload.kind,
         message: payload.message
       }).catch(() => undefined);
+    },
+    onDeliveryFailure: (failure) => {
+      const detail = formatNotifyDeliveryFailure(failure);
+      try { (options.io.stderr ?? process.stderr).write(`${detail}\n`); } catch { /* diagnostics are best-effort */ }
+      if (!stopped) handlers?.onStatus({ statusLabel: detail });
     }
   });
   let backgroundRuntime: ChatBackgroundRuntime | undefined;
