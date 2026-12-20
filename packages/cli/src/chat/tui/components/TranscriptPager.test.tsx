@@ -50,6 +50,23 @@ describe("TranscriptPager (Ctrl-T overlay)", () => {
     expect(frame).toContain("· saved");
   });
 
+  it("wraps long lines by default and lets no-wrap mode scroll to the tail", async () => {
+    const text = `${"x".repeat(60)} tail-visible`;
+    const source = sourceOf([msg("assistant", text)]);
+    const { lastFrame, stdin } = render(
+      <TranscriptPager theme={defaultTuiTheme} source={source} raw={true} columns={24} rows={20} onClose={noop} onToggleRaw={noop} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("tail-visible"));
+    expect(lastFrame() ?? "").toContain("no-wrap");
+
+    stdin.write("w");
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("no-wrap"));
+    expect(lastFrame() ?? "").not.toContain("tail-visible");
+
+    for (let i = 0; i < 4; i += 1) stdin.write("\u001b[C");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("tail-visible"));
+  });
+
   it("j/G/g scroll the line window", async () => {
     const body = Array.from({ length: 30 }, (_, i) => `line-${i + 1}`).join("\n");
     const source = sourceOf([msg("assistant", body)]);

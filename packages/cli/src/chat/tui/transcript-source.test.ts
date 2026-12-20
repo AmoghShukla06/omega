@@ -11,6 +11,7 @@ import {
   OSC52_MAX_TEXT_BYTES,
   pagerFooterHint,
   pagerHeaderLine,
+  pagerLineSlice,
   pagerLines,
   pagerPositionLine,
   parsePagerCommand,
@@ -20,7 +21,8 @@ import {
   resolveCopyTarget,
   searchMatches,
   stepMatch,
-  type TranscriptEntry
+  type TranscriptEntry,
+  wrapPagerLines
 } from "./transcript-source.js";
 import type { TuiMessage } from "./types.js";
 import { previewToolResult } from "./tool-output-preview.js";
@@ -179,6 +181,17 @@ describe("pagerLines — display lines, raw vs formatted", () => {
     const src = buildTranscriptEntries([msg("user", "hi")], [msg("user", "hi")]);
     const lines = pagerLines(src.entries, false);
     expect(lines[0]!.text).toContain("· saved");
+  });
+
+  it("wraps long lines into scrollable physical rows without losing any text", () => {
+    const text = "abcdefghijKLMNOPQRSTtail";
+    const wrapped = wrapPagerLines([{ text, kind: "body" }], 10);
+    expect(wrapped.map((line) => line.text).join("")).toBe(text);
+    expect(wrapped.every((line) => line.text.length <= 10)).toBe(true);
+  });
+
+  it("slices no-wrap lines by terminal cells for horizontal scrolling", () => {
+    expect(pagerLineSlice("0123456789tail", 10, 4)).toBe("tail");
   });
 });
 

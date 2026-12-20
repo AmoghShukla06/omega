@@ -15,6 +15,8 @@
  *  - `/copy [n]` + `/raw` parsing, copy-target resolution, the OSC-52 escape, the OS clipboard
  *    bridge command table, and TRUE receipt copy for each delivery outcome.
  */
+import stringWidth from "string-width";
+import wrapAnsi from "wrap-ansi";
 import {
   codeBlockChooseHeader,
   codeBlockFirstLine,
@@ -231,6 +233,49 @@ export function pagerLines(entries: readonly TranscriptEntry[], raw: boolean): r
     }
   }
   return lines;
+}
+
+/** Expand logical pager lines into the physical rows shown by the wrapping pager mode. */
+export function wrapPagerLines(lines: readonly PagerLine[], columns: number): readonly PagerLine[] {
+  const width = Math.max(1, Math.floor(columns));
+  const wrapped: PagerLine[] = [];
+  for (const line of lines) {
+    if (line.text.length === 0) {
+      wrapped.push(line);
+      continue;
+    }
+    const chunks = wrapAnsi(line.text, width, { hard: true, trim: false, wordWrap: false }).split("\n");
+    for (const chunk of chunks) {
+      wrapped.push({ ...line, text: chunk });
+    }
+  }
+  return wrapped;
+}
+
+/** Return the terminal-cell width of a pager line. */
+export function pagerLineCellWidth(text: string): number {
+  return stringWidth(text);
+}
+
+/** Slice a plain pager line by terminal cells for no-wrap horizontal scrolling. */
+export function pagerLineSlice(text: string, start: number, width: number): string {
+  const from = Math.max(0, Math.floor(start));
+  const to = from + Math.max(0, Math.floor(width));
+  let cells = 0;
+  let result = "";
+  for (const character of text) {
+    const characterWidth = stringWidth(character);
+    if (cells + characterWidth <= from) {
+      cells += characterWidth;
+      continue;
+    }
+    if (cells >= to) {
+      break;
+    }
+    result += character;
+    cells += characterWidth;
+  }
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -604,6 +649,6 @@ export function pagerPositionLine(top: number, viewport: number, totalLines: num
   return `lines ${top + 1}–${Math.min(totalLines, top + viewport)} of ${totalLines}`;
 }
 
-export function pagerFooterHint(): string {
-  return "j/k scroll · g/G ends · / search · n/N matches · r raw · /copy <n> copies · q close";
+export function pagerFooterHint(wrapMode = true): string {
+  return `j/k scroll · g/G ends · / search · n/N matches · r raw · w ${wrapMode ? "no-wrap" : "wrap"} · ←/→ horizontal · /copy <n> copies · q close`;
 }
