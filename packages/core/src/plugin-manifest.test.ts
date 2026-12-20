@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  OMEGA_PLUGIN_API_VERSION,
   OMEGA_PLUGIN_MANIFEST_PROTOCOL,
   normalizedOmegaPluginManifestJson,
   omegaPluginIntegrity,
   parseOmegaPluginManifest,
   resolveOmegaPluginPlaceholders,
-  satisfiesOmegaEngine
+  satisfiesOmegaEngine,
+  satisfiesOmegaPluginApi
 } from "./plugin-manifest.js";
 
 const valid = {
@@ -37,6 +39,19 @@ describe("parseOmegaPluginManifest", () => {
     expect(manifest.contributes.mcpServers[0]?.args).toEqual(["./server.mjs"]);
     expect(manifest.contributes.mcpServers[0]?.headers).toEqual({});
     expect(manifest.unsupportedContributions).toEqual([]);
+  });
+
+  it("accepts an optional plugin API range without changing legacy manifests", () => {
+    const manifest = parseOk({ ...valid, engines: { omega: ">=0.0.1", pluginApi: "^1.0.0" } });
+    expect(manifest.engines.pluginApi).toBe("^1.0.0");
+    expect(parseOk(valid).engines).toEqual({ omega: ">=0.0.1" });
+  });
+
+  it("rejects an unsupported plugin API range", () => {
+    const parsed = parseOmegaPluginManifest({ ...valid, engines: { omega: "*", pluginApi: "~1.0.0" } });
+    expect(parsed.ok).toBe(false);
+    if (parsed.ok) return;
+    expect(parsed.errors.join(" ")).toContain("engines.pluginApi");
   });
 
   it("rejects an unnamespaced id so a plugin can never collide with an operator server name", () => {
@@ -170,6 +185,9 @@ describe("satisfiesOmegaEngine", () => {
     expect(satisfiesOmegaEngine("^1.0.0", "2.0.0")).toBe(false);
     expect(satisfiesOmegaEngine("^1.0.0", "1.4.2")).toBe(true);
     expect(satisfiesOmegaEngine("~1.0.0", "1.0.0")).toBe(false);
+    expect(satisfiesOmegaPluginApi("^1.0.0")).toBe(true);
+    expect(satisfiesOmegaPluginApi("^2.0.0")).toBe(false);
+    expect(satisfiesOmegaPluginApi("^1.0.0", OMEGA_PLUGIN_API_VERSION)).toBe(true);
   });
 });
 

@@ -246,6 +246,28 @@ describe("omega plugins list / inspect / verify", () => {
     expect(parsed.plugins[0]?.availability.status).toBe("available");
   });
 
+  it("check inspects every installed plugin and exits nonzero for a plugin API mismatch", async () => {
+    const root = writePlugin({ engines: { omega: "*", pluginApi: ">=9.0.0" } });
+    const h = harness({ ACME_TOKEN: "t" });
+    await pluginCommand(["add", root, "--yes"], h.io);
+    const view = harness({ ACME_TOKEN: "t" });
+    let json = "";
+    const code = await pluginCommand(["check", "--json"], { ...view.io, env: h.env, stdout: (chunk: string) => { json += chunk; } });
+    expect(code).toBe(1);
+    const payload = JSON.parse(json) as {
+      total: number;
+      blocked: number;
+      plugins: { availability: { status: string; actual?: string } }[];
+    };
+    expect(payload.total).toBe(1);
+    expect(payload.blocked).toBe(1);
+    expect(payload.plugins[0]?.availability).toEqual({
+      status: "plugin-api-mismatch",
+      required: ">=9.0.0",
+      actual: "1.0.0"
+    });
+  });
+
   it("inspect prints the servers that WOULD start, with env KEYS only", async () => {
     const root = writePlugin();
     const h = harness({ ACME_TOKEN: "super-secret" });

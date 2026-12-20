@@ -41,6 +41,20 @@ The bump rules: `scripts/version-policy/lib/stability.mjs:145-150`. What counts 
 
 </details>
 
+## Plugin compatibility
+
+Omega plugins declare two compatibility ranges in `omega.plugin.json`: `engines.omega` for the host version and the optional `engines.pluginApi` for the plugin API contract. The current plugin API is `1.0.0`; its `1.x` contract stays supported throughout the 1.x Omega line. A manifest from the original `omega-plugin/v1` format that omits `engines.pluginApi` keeps the legacy v1 contract.
+
+Omega checks both ranges before it starts a plugin. After upgrading, run `omega plugins check` to scan every installed plugin. It reports the exact reason for a plugin that cannot start and exits 1 when an enabled plugin is incompatible or not ready; `disabled` is an intentional state and does not fail the check. `omega plugins list` and `inspect` show the same status for one plugin.
+
+A plugin API breaking change requires a new manifest protocol and a new major API range. Minor additions remain within `1.x`, so plugins that declare `^1.0.0` continue to work. Plugins should declare the narrowest range they have tested.
+
+<details><summary>Source</summary>
+
+The API version and manifest range parser are in `packages/core/src/plugin-manifest.ts`; the startup gate is in `packages/core/src/plugin-registry.ts`; the scan command is `packages/cli/src/plugin-command.ts` (`omega plugins check`).
+
+</details>
+
 ## Stability tiers
 
 Every entry point of every published library, such as `@omega/sdk` or `@omega/core/testing`, has one of three tiers:

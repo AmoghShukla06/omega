@@ -1693,7 +1693,7 @@ Aliases: `omega plugin`.
 
 ```text
 omega plugins add <dir> [--yes]   (install a third-party omega.plugin.json extension)
-omega plugins list | inspect <id> | verify [<id>] | enable <id> | disable <id> | remove <id>
+omega plugins list | check | inspect <id> | verify [<id>] | enable <id> | disable <id> | remove <id>
 ```
 
 Source: `omega help --all`.

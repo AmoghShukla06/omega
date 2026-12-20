@@ -14,8 +14,10 @@
 
 import { restoreRecordedOmegaPluginManifest } from "./plugin-manifest-record.js";
 import {
+  OMEGA_PLUGIN_API_VERSION,
   resolveOmegaPluginPlaceholders,
   satisfiesOmegaEngine,
+  satisfiesOmegaPluginApi,
   type OmegaPluginDependencyDigest,
   type OmegaPluginIntegrity,
   type OmegaPluginManifest
@@ -68,6 +70,7 @@ export type OmegaPluginAvailability =
   | { readonly status: "disabled" }
   | { readonly status: "needs-config"; readonly missing: readonly string[] }
   | { readonly status: "engine-mismatch"; readonly required: string; readonly actual: string }
+  | { readonly status: "plugin-api-mismatch"; readonly required: string; readonly actual: string }
   | { readonly status: "drifted"; readonly recorded: string; readonly actual: string }
   | { readonly status: "unreadable"; readonly detail: string };
 
@@ -91,7 +94,7 @@ export interface OmegaPluginAvailabilityOptions {
  *   `drifted`/`unreadable` — the code on disk is NOT what the operator approved, so it is answered
  *                  before any recoverable condition: a tampered plugin must not be reported as a
  *                  merely-misconfigured one;
- *   `engine-mismatch` — a hard incompatibility;
+ *   `engine-mismatch`/`plugin-api-mismatch` — hard incompatibilities;
  *   `needs-config`    — the recoverable one.
  */
 export function resolveOmegaPluginAvailability(
@@ -108,6 +111,10 @@ export function resolveOmegaPluginAvailability(
   const range = plugin.manifest.engines.omega;
   if (!satisfiesOmegaEngine(range, options.omegaVersion)) {
     return { status: "engine-mismatch", required: range, actual: options.omegaVersion };
+  }
+  const pluginApiRange = plugin.manifest.engines.pluginApi;
+  if (pluginApiRange !== undefined && !satisfiesOmegaPluginApi(pluginApiRange, OMEGA_PLUGIN_API_VERSION)) {
+    return { status: "plugin-api-mismatch", required: pluginApiRange, actual: OMEGA_PLUGIN_API_VERSION };
   }
   const missing = plugin.manifest.config
     .filter((entry) => entry.required)
@@ -126,6 +133,8 @@ export function describeOmegaPluginAvailability(availability: OmegaPluginAvailab
       return "disabled (omega plugins enable <id>)";
     case "engine-mismatch":
       return `engine-mismatch (needs omega ${availability.required}, running ${availability.actual})`;
+    case "plugin-api-mismatch":
+      return `plugin-api-mismatch (needs plugin API ${availability.required}, running ${availability.actual})`;
     case "needs-config": {
       // Plugin config is read from environment variables, not from an omega setting, so say so and show
       // how: an operator otherwise goes looking for a `plugins config` command that does not exist.

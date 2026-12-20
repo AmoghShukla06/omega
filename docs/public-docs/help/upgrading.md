@@ -141,6 +141,16 @@ The record, the rollback and the npm command: `packages/cli/src/update/registry-
 
 `omega doctor` checks Node.js, your model credentials, MCP servers and configuration files, and exits 1 if a check fails ([Get help](get-help.md#check-your-setup-first)).
 
+### Check installed plugins
+
+An upgrade can change the host version or the plugin API contract. Run this before starting a long session:
+
+```bash
+omega plugins check
+```
+
+The command checks every installed plugin against `engines.omega`, the optional `engines.pluginApi` range, required configuration and the approved file fingerprint. It prints a reason such as `engine-mismatch`, `plugin-api-mismatch`, `needs-config` or `drifted`; an enabled plugin with any of those statuses is not started. A disabled plugin is reported but does not fail the scan. Add `--json` for a machine-readable receipt.
+
 ### Check your saved specs
 
 A spec file written by an older build may declare an older schema version, or none. Plan its migration, stamp it with the current version once it passes your checks, and plan again:
@@ -1306,6 +1316,7 @@ The check: `packages/core/src/tools.ts:523-545`. `createOmega` registers each to
 | `omega learn cohort`, `omega learn export` and `omega learn loop` exit 2 for a missing `--dataset` file | Check the path; nothing is written |
 | A Docker sandbox with `network: "egress"` is refused | Use `"none"` for no network or `"full"` for unrestricted; `"egress"` means an allow-list and only a `remote` sandbox enforces one |
 | `omega init --sandbox remote` needs a known `--sandbox-provider` | Use `e2b` or `daytona`, or pick `local`, `auto`, `docker` or `none` |
+| `omega plugins check` now scans installed plugins against the host and plugin API contracts | Run it after each upgrade; fix the named range, configuration or fingerprint before starting the plugin |
 | `omega update` has no default release server | See [Update a copy installed by install.sh](#update-a-copy-installed-by-installsh) |
 | `omega learn loop` exits 2 without `--base-model`, `--candidate-model` and `--train-file`, and with a `--min-net-improvement` below 1. It does not promote a stand-in: it promotes only a candidate that passes more held-out rows than the base model | Train the candidate on the `--out` file of `omega learn export --holdout-out`, then pass the three flags, and `--outputs` to score recorded answers instead of calling both models. `--dry-run` shows the split and exits 1 ([Promote a trained candidate](../production/self-improvement-learning.md#promote-a-trained-candidate-omega-learn-loop)) |
 | `omega learn loop` scores each answer by meaning, graded by the model in `--grader-model` or, with no flag, by `--base-model`. It exits 2 only when no grader can be built or when both `--grader-model` and `--overlap-scoring` are given. It used to score by the words an answer shares with the correction | Nothing, if `--base-model` can grade; name a separate `--grader-model <provider>:<model>` so the base model does not grade its own answers, or pass `--overlap-scoring` to keep the old scoring (it prints a warning and `evaluation.warning` says it is not a judgement of meaning) ([Promote a trained candidate](../production/self-improvement-learning.md#promote-a-trained-candidate-omega-learn-loop)) |
