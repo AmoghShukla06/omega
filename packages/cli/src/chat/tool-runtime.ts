@@ -47,6 +47,7 @@ import { mergePluginMcpServers, pluginMcpSkipNotes } from "./plugin-mcp-servers.
 import { createReadRootSandbox } from "./read-root-sandbox.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
 import { browserVisibilityNote, interactiveBrowserVisible } from "./browser-visibility.js";
+import { filterLocalOnlyTools, isLocalOnlyMode } from "../local-only.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { ChatExecutedVerifierSandboxFactory } from "./omega-runtime.js";
 import { resolveTerminalBenchReleasePolicy } from "../terminal-bench-release-policy.js";
@@ -1371,13 +1372,14 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     options.io.stdout?.write(`tools: ${platform.notes.join("; ")}\n`);
   }
 
+  const localOnly = isLocalOnlyMode(runtimeEnv);
   const baseTools = filterBenchmarkIsolationTools(
-    [
+    filterLocalOnlyTools([
       ...buildBaseTools(options.provider),
       ...mcp.tools,
       ...platform.tools,
       ...(terminalBenchReleasePolicy.releaseGate ? [] : (options.extraTools ?? []))
-    ],
+    ], runtimeEnv),
     runtimeEnv
   ).map((tool) => benchmarkIsolation === undefined ? tool : rootHardIsolatedCommandTool(tool));
   // Phase X: ensure a default `web_search` is ALWAYS available (DuckDuckGo keyless out-of-box; a keyed provider when keyed).
@@ -1386,6 +1388,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const benchmarkAllowsDefaultWebSearch = benchmarkIsolation !== undefined &&
     toolNameAllowed("web_search", benchmarkIsolation.allowedTools);
   if (
+    !localOnly &&
     (benchmarkIsolation === undefined || benchmarkAllowsDefaultWebSearch) &&
     !baseTools.some((tool) => tool.name === "web_search")
   ) {
@@ -1405,6 +1408,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const benchmarkAllowsDefaultWebFetch = benchmarkIsolation !== undefined &&
     toolNameAllowed("web_fetch", benchmarkIsolation.allowedTools);
   if (
+    !localOnly &&
     (benchmarkIsolation === undefined || benchmarkAllowsDefaultWebFetch) &&
     !baseTools.some((tool) => tool.name === "web_fetch")
   ) {
@@ -1448,7 +1452,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       return;
     }
     let receiptChanged = false;
-    for (const tool of filterBenchmarkIsolationTools(lateTools, runtimeEnv)) {
+    for (const tool of filterBenchmarkIsolationTools(filterLocalOnlyTools(lateTools, runtimeEnv), runtimeEnv)) {
       if (searchableToolNames.has(tool.name)) {
         continue;
       }

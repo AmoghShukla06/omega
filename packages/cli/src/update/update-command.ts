@@ -35,6 +35,7 @@ import {
 import { previousInstallDir, readInstallIdentity, renderBundleRollback, rollbackBundleInstall } from "./bundle-rollback.js";
 import { checkoutHead, recordCheckoutUpdate, renderCheckoutRollback, rollbackCheckout } from "./checkout-rollback.js";
 import { npmPrefixOf, recordRegistryInstall, renderRegistryRollback, rollbackRegistryInstall } from "./registry-rollback.js";
+import { isLocalOnlyMode } from "../local-only.js";
 
 /** How the RUNNING CLI got onto this machine. */
 export type InstallMethod =
@@ -772,7 +773,7 @@ function runRollbackCommand(input: {
  * own remote; a bundle/unknown install refreshes only when a release server is configured (there is no
  * default), and otherwise nothing is spawned; a Homebrew or npm install refreshes only for a person at a
  * terminal outside CI, because for a global npm install the refresh may update it. Opt out with
- * OMEGA_NO_UPDATE_CHECK (any non-empty value).
+ * OMEGA_NO_UPDATE_CHECK (any non-empty value) or OMEGA_LOCAL_ONLY=1.
  */
 export function maybeShowUpdateNotice(
   io: ChatCommandIo,
@@ -786,7 +787,7 @@ export function maybeShowUpdateNotice(
     readonly interactive?: boolean;
   } = {}
 ): void {
-  if ((env.OMEGA_NO_UPDATE_CHECK ?? "").length > 0) {
+  if (isLocalOnlyMode(env) || (env.OMEGA_NO_UPDATE_CHECK ?? "").length > 0) {
     return;
   }
   const state = readUpdateCheckState(env);

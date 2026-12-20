@@ -31,6 +31,7 @@
 import type { ToolDefinition } from "@omega/core";
 import { createDefaultWebSearchTool, createHttpWebFetchPort, createWebFetchManyTool, createWebFetchTool } from "@omega/core";
 import { discoverPlatformAgentTools, type PlatformAgentTools } from "../agent-platform-tools.js";
+import { filterLocalOnlyTools, isLocalOnlyMode } from "../local-only.js";
 
 export const LOCAL_SURFACE_WEB_SEARCH_TOOL = "web_search";
 
@@ -69,8 +70,13 @@ export async function buildLocalSurfaceTools(
 ): Promise<LocalSurfaceTools> {
   const env = options.env ?? process.env;
   const platform = options.platform ?? (await discoverPlatformAgentTools({ env }));
-  const tools: ToolDefinition[] = [...baseTools, ...platform.tools];
+  const tools: ToolDefinition[] = filterLocalOnlyTools([...baseTools, ...platform.tools], env);
   const notes: string[] = [...platform.notes];
+
+  if (isLocalOnlyMode(env)) {
+    notes.push("remote tools: disabled by OMEGA_LOCAL_ONLY=1");
+    return { tools, notes };
+  }
 
   if (!tools.some((tool) => tool.name === LOCAL_SURFACE_WEB_SEARCH_TOOL)) {
     // Keyless by construction (DuckDuckGo); `createDefaultWebSearchTool` always returns a tool named

@@ -19,6 +19,7 @@ import path from "node:path";
 import type { ConnectVendor } from "./store.js";
 import { connectHomeDir } from "./store.js";
 import { MODELS_DEV_SNAPSHOT, type BundledVendorCatalog } from "./models-dev-snapshot.js";
+import { isLocalOnlyMode } from "../local-only.js";
 
 /** models.dev api endpoint (the community catalog of 100+ providers / 4000+ models). */
 export const MODELS_DEV_URL = "https://models.dev/api.json";
@@ -179,7 +180,7 @@ export async function loadModelsDevCatalog(
   // injects `options.fetch` (the tests) always exercises the network tier, so it stays deterministic
   // and hermetic. This is what keeps the fire-and-forget App-mount refresh from making a live request
   // under vitest (which would hang the sandbox) or when the operator opted out.
-  const offline = env.OMEGA_OFFLINE === "1" || env.OMEGA_MODELS_DEV_REFRESH === "0";
+  const offline = isLocalOnlyMode(env) || env.OMEGA_OFFLINE === "1" || env.OMEGA_MODELS_DEV_REFRESH === "0";
   const allowNetwork = options.fetch !== undefined || (env.VITEST === undefined && !offline);
 
   // Tier 2: a fresh disk cache short-circuits the network.

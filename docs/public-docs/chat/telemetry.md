@@ -1,12 +1,12 @@
 # Telemetry and crash reporting
 <!-- page: type=reference status=ready applies-to=cli,chat -->
 
-The Omega CLI and TUI send anonymous product usage analytics and scrubbed crash reports to help find broken releases, diagnose terminal crashes, and guide product quality. Telemetry is **on by default** and never asks you a question. It is anonymous: it never sends prompts, file contents, paths, command arguments, or keys. Turn it off any time with `omega telemetry off` or `OMEGA_TELEMETRY=0`.
+The Omega CLI and TUI send anonymous product usage analytics and scrubbed crash reports to help find broken releases, diagnose terminal crashes, and guide product quality. Telemetry is **on by default** and never asks you a question. It is anonymous: it never sends prompts, file contents, paths, command arguments, or keys. Turn it off any time with `omega telemetry off` or `OMEGA_TELEMETRY=0`. For a single local-only guarantee covering telemetry and other background network work, set `OMEGA_LOCAL_ONLY=1`.
 
 This page covers the CLI and TUI. Studio, the agent server and the SDKs read the same `~/.omega/telemetry.json` switch and are described in [Telemetry reference](../reference/telemetry.md); `omega telemetry off` turns that shared switch off too, and an off set from Studio also turns the CLI off.
 
 <!-- glance -->
-- **Default:** on, anonymous; turn off with `omega telemetry off` (persistent) or `OMEGA_TELEMETRY=0` (one shell)
+- **Default:** on, anonymous; turn off with `omega telemetry off` (persistent), `OMEGA_TELEMETRY=0` (one shell), or enable local-only mode with `OMEGA_LOCAL_ONLY=1`
 - **Commands:** `omega telemetry status`, `omega telemetry on`, `omega telemetry off`
 - **Always off when:** `OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`, `OMEGA_OFFLINE=1`, `CI` and test runners, `telemetry: false` in config, or managed policy, even after `omega telemetry on`
 - **Evidence:** unit and local-HTTP capture tests verify one request for an event by default, zero network requests under every off control, and strict scrubbing
@@ -26,6 +26,7 @@ Every off control below wins over the default and over `omega telemetry on`, and
 | CLI subcommand | Persistent per user (`~/.omega/telemetry.json`) | `omega telemetry off` (also clears any queued offline events) |
 | Environment variable | Current command or shell | `OMEGA_TELEMETRY=0` (or `false` / `off`) |
 | Offline mode | Current command or shell | `OMEGA_OFFLINE=1` |
+| Local-only mode | Current command or shell and its helpers | `OMEGA_LOCAL_ONLY=1` disables telemetry, crash uploads, update checks, model catalog refresh, trace export, and remote tools |
 | Standard Do Not Track | Current command or shell | `DO_NOT_TRACK=1` |
 | User or project config | Persistent | `"telemetry": false` in `~/.omega/config.json` or `.omega/chat.config.json` |
 | Enterprise managed policy | Organization-wide | `"telemetry": { "enabled": false }` in [managed-settings.json](managed-settings.md) |

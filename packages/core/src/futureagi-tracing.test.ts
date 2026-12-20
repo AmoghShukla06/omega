@@ -49,6 +49,10 @@ function resourceOf(body: string): Record<string, unknown> {
 }
 
 describe("resolveFutureAgiTracingConfig", () => {
+  it("disables trace export in local-only mode even when both keys are present", () => {
+    expect(resolveFutureAgiTracingConfig({ ...KEYS, OMEGA_LOCAL_ONLY: "1" })).toBeUndefined();
+  });
+
   it("is off unless BOTH keys are set and not blank", () => {
     expect(resolveFutureAgiTracingConfig({})).toBeUndefined();
     expect(resolveFutureAgiTracingConfig({ FI_API_KEY: "a" })).toBeUndefined();

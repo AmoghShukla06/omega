@@ -7,7 +7,7 @@
  *
  * Telemetry is ON by default and never asks. Every off control wins: `omega telemetry off`
  * (persisted in `~/.omega/telemetry.json`), `OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`,
- * `OMEGA_OFFLINE=1`, CI and test detection, managed settings, and `telemetry: false` in config.
+ * `OMEGA_OFFLINE=1`, `OMEGA_LOCAL_ONLY=1`, CI and test detection, managed settings, and `telemetry: false` in config.
  * Workspace config and managed settings can only disable telemetry, never enable it.
  */
 import { randomUUID } from "node:crypto";
@@ -16,6 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import { loadManagedSettings } from "../chat/managed-settings.js";
 import { ownField } from "../own-fields.js";
+import { isLocalOnlyMode } from "../local-only.js";
 
 /** Build-time defines injected by packages/cli/scripts/bundle.mjs during release packaging (never committed to git). */
 declare const __OMEGA_BUILD_POSTHOG_KEY__: string | undefined;
@@ -49,6 +50,7 @@ export type TelemetryDisableReason =
   | "env_omega_telemetry"
   | "env_do_not_track"
   | "env_offline"
+  | "env_local_only"
   | "ci"
   | "test"
   | "managed_policy"
@@ -243,6 +245,9 @@ export function resolveTelemetryConfig(
   }
   if (isTruthyEnv(env["OMEGA_OFFLINE"])) {
     return { ...base, enabled: false, reason: "env_offline" };
+  }
+  if (isLocalOnlyMode(env)) {
+    return { ...base, enabled: false, reason: "env_local_only" };
   }
   if (isCiEnvironment(env)) {
     return { ...base, enabled: false, reason: "ci" };

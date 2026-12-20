@@ -12,6 +12,7 @@ import { APPROVAL_RULES_STORE_RELATIVE_PATH } from "./approval-rules.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 import { resolveTelemetryConfig } from "../telemetry/index.js";
+import { isLocalOnlyMode, LOCAL_ONLY_ENV } from "../local-only.js";
 
 /**
  * W3-16 `/privacy` — states the local-first posture plainly and is the switch for the opt-in local
@@ -19,9 +20,10 @@ import { resolveTelemetryConfig } from "../telemetry/index.js";
  * leaves the machine) and toggle {@link setLocalDiagnosticsConsent}. All logic is pure formatting over
  * a {@link LocalDiagnosticsSnapshot}; the store lives in `local-diagnostics.ts`.
  *
- * The copy speaks mechanisms and only claims what actually executes: Omega phones home nowhere (no
- * telemetry, analytics or crash upload), the diagnostics ledger is OFF until the operator opts in, and its
- * entries are redacted + HMAC-chained on the operator's own disk. `/feedback export` (feedback-surface)
+ * The copy speaks mechanisms and only claims what actually executes: local-only mode disables
+ * telemetry, analytics, crash upload, background checks, trace export and remote tools; the diagnostics
+ * ledger is OFF until the operator opts in, and its entries are redacted + HMAC-chained on the operator's
+ * own disk. `/feedback export` (feedback-surface)
  * bundles a redacted, inspectable pack. The automatic network checks that DO run (the launch update check,
  * update/update-command.ts `maybeShowUpdateNotice`; the full-screen chat's model-list refresh,
  * connect/model-list-refresh.ts `refreshModelList`) are listed in {@link AUTOMATIC_NETWORK_CHECKS} with their
@@ -35,21 +37,21 @@ const AUTOMATIC_NETWORK_CHECKS = [
     label: "Update check",
     when: "omega chat launch, at most once per 24h (detached; never blocks startup)",
     contacts: "a source checkout's own git remote (git fetch); for a Homebrew install the tap's formula on raw.githubusercontent.com, for an npm install registry.npmjs.org (a global npm install then updates itself with npm; OMEGA_NO_AUTO_UPDATE=1 stops that); or the release server you set (OMEGA_RELEASE_BASE_URL; none by default)",
-    optOut: "OMEGA_NO_UPDATE_CHECK=1"
+    optOut: "OMEGA_NO_UPDATE_CHECK=1 or OMEGA_LOCAL_ONLY=1"
   },
   {
     what: "modelCatalogRefresh",
     label: "Model catalog",
     when: "full-screen chat launch, at most every 6 hours (~/.omega/model-list.json); /model refresh and omega models refresh on demand",
     contacts: "https://models.dev/api.json, and each connected provider's own model list (OpenAI, OpenRouter, Gemini, Anthropic with an API key, a local Ollama); a key goes only to its own provider",
-    optOut: "OMEGA_OFFLINE=1 or OMEGA_MODELS_DEV_REFRESH=0"
+    optOut: "OMEGA_OFFLINE=1, OMEGA_MODELS_DEV_REFRESH=0 or OMEGA_LOCAL_ONLY=1"
   },
   {
     what: "trajectDbAutodetect",
     label: "TrajectDB discovery",
     when: "omega chat launch, when no TrajectDB URL is configured (300 ms loopback health probe)",
     contacts: "http://127.0.0.1:8090/health",
-    optOut: "OMEGA_TRAJECTDB_AUTODETECT=0 or OMEGA_OFFLINE=1"
+    optOut: "OMEGA_TRAJECTDB_AUTODETECT=0, OMEGA_OFFLINE=1 or OMEGA_LOCAL_ONLY=1"
   }
 ] as const;
 
@@ -64,7 +66,7 @@ export interface PrivacySlashCommandInput {
 export function createPrivacySlashCommand<Ctx>(input: PrivacySlashCommandInput): ChatSlashCommand<Ctx> {
   return {
     name: "/privacy",
-    summary: "local-first posture — what is stored, where; toggle opt-in diagnostics (/privacy diagnostics on)",
+    summary: "privacy posture — enable local-only mode with OMEGA_LOCAL_ONLY=1; toggle diagnostics",
     acceptsArgs: true,
     source: "builtin",
     run: (line) => {
@@ -129,23 +131,34 @@ function renderConsentChange(snapshot: LocalDiagnosticsSnapshot, value: "on" | "
 }
 
 function renderPosture(input: PrivacySlashCommandInput, snapshot: LocalDiagnosticsSnapshot): string {
+  const env = input.env ?? process.env;
+  const localOnly = isLocalOnlyMode(env);
   const tracing = futureAgiTracing(input);
+  const telemetry = resolveTelemetryConfig(env, { workspaceRoot: input.workspaceRoot });
   const lines: string[] = [
     "",
-    tracing === undefined
-      ? "  Privacy posture — everything stays on this machine."
-      : "  Privacy posture — run traces go to Future AGI (FI_API_KEY and FI_SECRET_KEY are set); the rest stays on this machine.",
+    localOnly
+      ? `  Privacy posture — local-only: ON (set ${LOCAL_ONLY_ENV}=0 to turn it off).`
+      : tracing === undefined
+        ? "  Privacy posture — model calls go only to the provider you configured; anonymous analytics may be on."
+        : "  Privacy posture — model calls go to the provider you configured; run traces go to Future AGI (FI_API_KEY and FI_SECRET_KEY are set).",
     "",
-    ...(resolveTelemetryConfig(input.env ?? process.env, { workspaceRoot: input.workspaceRoot }).enabled
+    ...(localOnly
       ? [
-          "  Anonymous CLI/TUI product analytics and scrubbed crash reporting are ON by default (never",
-          "  prompts, paths, arguments, or keys). Turn off any time: `omega telemetry off`, `OMEGA_TELEMETRY=0`, or `DO_NOT_TRACK=1`.",
-          "  Model calls go only to the provider you configured."
+          "  Local-only mode disables anonymous analytics, scrubbed crash reporting, update checks,",
+          "  model catalog refresh, Future AGI trace export and remote tools in this process.",
+          "  Local model calls and machine-local files remain available."
         ]
-      : [
-          "  Product telemetry is OFF. Model calls go only to the provider you configured.",
-          "  Check with `omega telemetry status`; `omega telemetry on` turns it back on unless another off control applies."
-        ]),
+      : telemetry.enabled
+        ? [
+            "  Anonymous CLI/TUI product analytics and scrubbed crash reporting are ON by default (never",
+            "  prompts, paths, arguments, or keys). Turn off any time: `omega telemetry off`, `OMEGA_TELEMETRY=0`, or `DO_NOT_TRACK=1`.",
+            "  Model calls go only to the provider you configured."
+          ]
+        : [
+            "  Product telemetry is OFF. Model calls go only to the provider you configured.",
+            "  Check with `omega telemetry status`; `omega telemetry on` turns it back on unless another off control applies."
+          ]),
     "",
     ...(tracing === undefined
       ? []
@@ -158,12 +171,13 @@ function renderPosture(input: PrivacySlashCommandInput, snapshot: LocalDiagnosti
             : "                       off: OMEGA_FI_TRACING=off · content opt-in: OMEGA_FI_CAPTURE_CONTENT=true",
           ""
         ]),
-    "  Automatic network checks (they send none of your sessions, files or prompts):",
+    `  Automatic network checks${localOnly ? " (disabled by local-only mode)" : " (they send none of your sessions, files or prompts)"}:`,
     ...AUTOMATIC_NETWORK_CHECKS.flatMap((check) => [
       `    · ${check.label.padEnd(15)} ${check.when}`,
       `      ${"".padEnd(15)} contacts: ${check.contacts}`,
       `      ${"".padEnd(15)} off: ${check.optOut}`
     ]),
+    `  Remote tools: ${localOnly ? "OFF (disabled by local-only mode)" : "available when configured"}`,
     "",
     "  Stored on your disk only (never uploaded):",
     `    · ${privacyTranscriptStorageLine()}`,
@@ -174,6 +188,7 @@ function renderPosture(input: PrivacySlashCommandInput, snapshot: LocalDiagnosti
     "    Opt-in ledger for crash + slow-turn samples, redacted at the source and HMAC-chained on your disk.",
     "    /privacy diagnostics on     start recording locally",
     "    /privacy diagnostics off    stop",
+    `    ${LOCAL_ONLY_ENV}=1             disable telemetry, background network checks, trace export and remote tools`,
     "    /feedback export            bundle a redacted, inspectable pack you choose to share by hand"
   ];
   const quarantineLine = quarantineWarning(snapshot);
@@ -214,17 +229,23 @@ function quarantineWarning(snapshot: LocalDiagnosticsSnapshot): string | undefin
 }
 
 function renderJson(input: PrivacySlashCommandInput, snapshot: LocalDiagnosticsSnapshot, extra?: { readonly toggled: "on" | "off" }): string {
+  const env = input.env ?? process.env;
+  const localOnly = isLocalOnlyMode(env);
+  const telemetry = resolveTelemetryConfig(env, { workspaceRoot: input.workspaceRoot });
   return `${JSON.stringify({
     privacy: {
       protocol: "omega-chat-privacy/v0",
-      phoneHome: false,
-      telemetry: resolveTelemetryConfig(input.env ?? process.env, { workspaceRoot: input.workspaceRoot }).enabled,
+      phoneHome: (telemetry.enabled && telemetry.apiKey.length > 0) || futureAgiTracing(input) !== undefined,
+      telemetry: telemetry.enabled,
+      localOnly,
+      remoteTools: !localOnly,
       uploaded: false,
       networkChecks: AUTOMATIC_NETWORK_CHECKS.map((check) => ({
         what: check.what,
         when: check.when,
         contacts: check.contacts,
         sendsUserData: false,
+        disabled: localOnly,
         optOut: check.optOut
       })),
       ...(extra !== undefined ? { toggled: extra.toggled } : {}),
@@ -244,6 +265,7 @@ function renderJson(input: PrivacySlashCommandInput, snapshot: LocalDiagnosticsS
       controls: {
         toggleOn: "/privacy diagnostics on",
         toggleOff: "/privacy diagnostics off",
+        localOnly: `${LOCAL_ONLY_ENV}=1`,
         export: "/feedback export"
       }
     }
@@ -260,8 +282,8 @@ function traceExportJson(tracing: FutureAgiTracingConfig | undefined): { readonl
         contacts: tracing.url,
         sendsUserData: tracing.captureContent,
         optOut: tracing.captureContent
-          ? "OMEGA_FI_TRACING=off (content only: OMEGA_FI_CAPTURE_CONTENT=false)"
-          : "OMEGA_FI_TRACING=off (content opt-in: OMEGA_FI_CAPTURE_CONTENT=true)"
+          ? `OMEGA_FI_TRACING=off (content only: OMEGA_FI_CAPTURE_CONTENT=false); ${LOCAL_ONLY_ENV}=1`
+          : `OMEGA_FI_TRACING=off (content opt-in: OMEGA_FI_CAPTURE_CONTENT=true); ${LOCAL_ONLY_ENV}=1`
       }
     ]
   };
