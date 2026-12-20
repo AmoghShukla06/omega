@@ -231,6 +231,57 @@ describe("ChatSessionStoreV2 layout and record IO", () => {
     expect((await store.list("succeeded")).map((record) => record.id)).toEqual(["durable_run_new"]);
   });
 
+  it("serves picker fields from the derived index without opening record files", async () => {
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    const record = await store.create({
+      agent,
+      input: { input: "", sessionId: "sess-indexed", workspaceId: "proj-1" },
+      metadata: {
+        chatSessionId: "sess-indexed",
+        projectId: "proj-1",
+        sessionTitle: "Indexed session",
+        transcript: [
+          { role: "user", content: "first question" },
+          { role: "assistant", content: "answer" }
+        ]
+      }
+    });
+    const paths = v2Paths(legacyPath);
+    const entries = await store.listSessionIndexEntries();
+    expect(entries).toEqual([expect.objectContaining({
+      id: record.id,
+      chatSessionId: "sess-indexed",
+      title: "Indexed session",
+      turns: 1,
+      revision: expect.any(String),
+      size: expect.any(Number)
+    })]);
+
+    await rm(path.join(paths.records, chatSessionRecordFileName(record.id)));
+    await expect(store.listSessionIndexEntries()).resolves.toEqual(entries);
+  });
+
+  it("uses the incremental text index to read only matching records", async () => {
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    const matching = await store.create({
+      agent,
+      input: { input: "", sessionId: "sess-match", workspaceId: "proj-1" },
+      metadata: { chatSessionId: "sess-match", projectId: "proj-1", transcript: [{ role: "user", content: "needle in this session" }] }
+    });
+    const other = await store.create({
+      agent,
+      input: { input: "", sessionId: "sess-other", workspaceId: "proj-1" },
+      metadata: { chatSessionId: "sess-other", projectId: "proj-1", transcript: [{ role: "user", content: "different text" }] }
+    });
+    const paths = v2Paths(legacyPath);
+    await rm(path.join(paths.records, chatSessionRecordFileName(other.id)));
+
+    const result = await store.searchCandidates("needle", "proj-1");
+    expect(result.indexed).toBe(true);
+    expect(result.sessionsSearched).toBe(2);
+    expect(result.records.map((record) => record.id)).toEqual([matching.id]);
+  });
+
   it("serializes concurrent updates through the advisory lock without losing writes and releases the lock", async () => {
     const store = new ChatSessionStoreV2(legacyPath, { notify });
     const record = await store.create({ agent, input: { input: "", sessionId: "sess-c" }, metadata: { chatSessionId: "sess-c" } });

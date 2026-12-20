@@ -4,12 +4,11 @@ import type { AgentSpec, DurableRunRecord, DurableRunStore, Message } from "@ome
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { formatControlReceipt } from "./operator-state.js";
 import {
-  chatSessionSummaries,
   countTurns,
+  listChatSessionSummaries,
   createForkedSession,
   formatForkReceipt,
   loadSessionTranscript,
-  orderedChatSessionIds,
   persistSessionTitle,
   persistTranscript,
   updateSessionMetadata,
@@ -44,6 +43,7 @@ import {
 } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import type { ChatTaskTreeReceiptRecord } from "./task-tree-receipts-tool.js";
+import type { ChatSessionIndexLookup } from "./session-store-v2.js";
 
 export interface SessionLifecycleSlashCommandInput {
   readonly io: ChatCommandIo;
@@ -233,19 +233,24 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         ? buildWorkflowCockpitSummary(workflowReceipt)
         : undefined;
       if (parsed.values.length === 0) {
-        let records: readonly DurableRunRecord[] = [];
-        try {
-          records = await input.sessionStore.list();
-        } catch {
-          records = [];
-        }
         const live = liveChatSessionRef(input.sessionStore);
+        let sessions: readonly ChatSessionSummary[] = [];
+        try {
+          sessions = await listChatSessionSummaries(
+            input.sessionStore,
+            input.projectId,
+            live?.sessionId ?? input.sessionId,
+            input.userId
+          );
+        } catch {
+          sessions = [];
+        }
         writeOut(input.io, formatResumePicker({
           json: parsed.json,
           token,
           parsed,
           exampleSessionId: live?.sessionId ?? input.sessionId,
-          sessions: chatSessionSummaries(records, input.projectId, live?.sessionId ?? input.sessionId, input.userId),
+          sessions,
           ...(workflow !== undefined ? { workflow } : {})
         }));
         return;
@@ -262,7 +267,7 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         const index = Number.parseInt(requested, 10);
         let ids: readonly string[] = [];
         try {
-          ids = orderedChatSessionIds(await input.sessionStore.list(), input.projectId, input.userId);
+          ids = (await listChatSessionSummaries(input.sessionStore, input.projectId, liveSessionId(input), input.userId)).map((session) => session.id);
         } catch {
           ids = [];
         }
@@ -353,11 +358,18 @@ function createHistorySlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
         }
         let result: SessionSearchResult;
         try {
-          result = searchChatSessions(await input.sessionStore.list(), parsed.query, {
+          const lookup = input.sessionStore as Partial<ChatSessionIndexLookup>;
+          const candidates = typeof lookup.searchCandidates === "function"
+            ? await lookup.searchCandidates.call(input.sessionStore, parsed.query, input.projectId, input.userId)
+            : { records: await input.sessionStore.list(), sessionsSearched: undefined };
+          const searched = searchChatSessions(candidates.records, parsed.query, {
             currentSessionId: liveSessionId(input), ...(input.userId !== undefined ? { userId: input.userId } : {}),
             maxSessions: SESSION_SEARCH_MAX_SESSIONS,
             maxMatchesPerSession: SESSION_SEARCH_MAX_MATCHES_PER_SESSION
           });
+          result = candidates.sessionsSearched === undefined
+            ? searched
+            : { ...searched, sessionsSearched: candidates.sessionsSearched };
         } catch {
           // Store unreadable — report an honest zero-session search rather than failing the command.
           result = { query: parsed.query, sessionsSearched: 0, sessionsMatched: 0, hits: [], truncated: false };

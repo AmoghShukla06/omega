@@ -39,7 +39,7 @@ import {
   type CognitionClassification
 } from "./chat-cognition-header.js";
 import {
-  chatSessionSummaries,
+  listChatSessionSummaries,
   openChatSessionStore,
   persistPinnedContexts as persistSessionPinnedContexts,
   persistTaskTreeReceipts,
@@ -3445,10 +3445,10 @@ async function resolveContinueSessionArgs(
   const workspaceRoot = path.resolve(io.workspace ?? valueAfter(args, "--workspace") ?? process.cwd());
   const sessionStore = io.sessionStore ?? openChatSessionStore(args, workspaceRoot, {}, io.env ?? process.env);
   const projectId = resolveProjectId(args, workspaceRoot);
-  let summaries: ReturnType<typeof chatSessionSummaries> = [];
+  let summaries: Awaited<ReturnType<typeof listChatSessionSummaries>> = [];
   try {
     const userId = resolveChatUserId(args);
-    summaries = chatSessionSummaries(await sessionStore.list(), projectId, "", userId);
+    summaries = await listChatSessionSummaries(sessionStore, projectId, "", userId);
   } catch {
     summaries = [];
   }

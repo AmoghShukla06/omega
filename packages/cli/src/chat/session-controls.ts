@@ -33,6 +33,8 @@ import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./t
 import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "./session-switch.js";
 import {
   ChatSessionStoreV2,
+  type ChatSessionIndexEntry,
+  type ChatSessionIndexLookup,
   type ChatSessionRecordLookup,
   type ChatTranscriptAppendStore
 } from "./session-store-v2.js";
@@ -932,6 +934,47 @@ export function chatSessionSummaries(
 }
 
 /**
+ * Fast path for the v2 store: only the derived index is read, so opening a session picker does not
+ * parse every transcript. Stores without this capability retain the authoritative record path.
+ */
+export async function listChatSessionSummaries(
+  store: DurableRunStore,
+  currentProjectId: string,
+  currentSessionId: string,
+  userId?: string
+): Promise<ChatSessionSummary[]> {
+  const lookup = store as Partial<ChatSessionIndexLookup>;
+  if (typeof lookup.listSessionIndexEntries === "function") {
+    try {
+      const entries = await lookup.listSessionIndexEntries.call(store);
+      return chatSessionSummariesFromIndex(entries, currentProjectId, currentSessionId, userId);
+    } catch {
+      // Fall through to the contract-preserving full record path.
+    }
+  }
+  return chatSessionSummaries(await store.list(), currentProjectId, currentSessionId, userId);
+}
+
+function chatSessionSummariesFromIndex(
+  entries: readonly ChatSessionIndexEntry[],
+  currentProjectId: string,
+  currentSessionId: string,
+  userId?: string
+): ChatSessionSummary[] {
+  return entries
+    .filter((entry) => entry.chatSessionId !== undefined && entry.projectId === currentProjectId && sessionUserMatches(entry.userId, userId))
+    .map((entry) => ({
+      id: entry.chatSessionId!,
+      turns: entry.turns,
+      createdAt: entry.createdAt,
+      current: entry.chatSessionId === currentSessionId,
+      ...(entry.title !== undefined ? { title: entry.title } : {}),
+      updatedAt: entry.updatedAt
+    }))
+    .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+}
+
+/**
  * The first user turn with text, as one display line: escape sequences and control characters
  * removed (the text is shown in the terminal), whitespace runs collapsed, bounded.
  */
@@ -964,7 +1007,27 @@ export function formatSessionList(
     readonly userId?: string;
   } = {}
 ): string {
-  const rows = chatSessionSummaries(records, currentProjectId, currentSessionId, options.userId);
+  return formatSessionSummaryList(
+    chatSessionSummaries(records, currentProjectId, currentSessionId, options.userId),
+    currentProjectId,
+    currentSessionId,
+    json,
+    options
+  );
+}
+
+export function formatSessionSummaryList(
+  rows: readonly ChatSessionSummary[],
+  currentProjectId: string,
+  currentSessionId: string,
+  json: boolean,
+  options: {
+    readonly color?: boolean;
+    readonly width?: number;
+    readonly workflow?: ChatWorkflowCockpitSummary;
+    readonly limit?: number;
+  } = {}
+): string {
   if (json) {
     return `${JSON.stringify({
       protocol: "omega-chat-sessions/v0",

@@ -31,12 +31,15 @@ import {
   type DurableRunStatus,
   type DurableRunStore,
   type JsonObject,
-  type JsonValue
+  type JsonValue,
+  type Message
 } from "@omega/core";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
+import { countTranscriptTurns, validCompactedTurns } from "./transcript-turns.js";
 import { assertHeldSecretAdmission, knownSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
 
 export const CHAT_SESSION_INDEX_PROTOCOL = "omega-chat-session-index/v1" as const;
+export const CHAT_SESSION_SEARCH_INDEX_PROTOCOL = "omega-chat-session-search-index/v1" as const;
 export const CHAT_SESSION_MIGRATION_PROTOCOL = "omega-chat-session-store-migration/v1" as const;
 export const CHAT_TRANSCRIPT_SEGMENTS_PROTOCOL = "omega-chat-transcript-segments/v1" as const;
 export const CHAT_TRANSCRIPT_SEGMENTS_METADATA_KEY = "chatTranscriptSegments" as const;
@@ -68,9 +71,17 @@ export interface ChatSessionIndexEntry {
   readonly file: string;
   readonly createdAt: string;
   readonly updatedAt: string;
+  /** Content revision used to keep derived indexes incremental and stale-safe. */
+  readonly revision: string;
+  /** Bytes in the record file, for callers that need list sizing without opening records. */
+  readonly size: number;
+  /** Number of user-visible turns, including turns folded into compact summaries. */
+  readonly turns: number;
   /** `metadata.chatSessionId` — the chat identity `--session <id>` stamps (session-controls contract). */
   readonly chatSessionId?: string;
   readonly projectId?: string;
+  readonly userId?: string;
+  readonly title?: string;
 }
 
 interface ChatSessionIndexFile {
@@ -79,9 +90,38 @@ interface ChatSessionIndexFile {
   readonly entries: readonly ChatSessionIndexEntry[];
 }
 
+interface ChatSessionSearchIndexEntry {
+  readonly file: string;
+  readonly revision: string;
+  readonly grams: readonly string[];
+  readonly chatSessionId?: string;
+  readonly projectId?: string;
+  readonly userId?: string;
+}
+
+interface ChatSessionSearchIndexFile {
+  readonly protocol: typeof CHAT_SESSION_SEARCH_INDEX_PROTOCOL;
+  readonly updatedAt: string;
+  readonly entries: Readonly<Record<string, ChatSessionSearchIndexEntry>>;
+  readonly grams: Readonly<Record<string, readonly string[]>>;
+}
+
+export interface ChatSessionSearchCandidates {
+  readonly records: readonly DurableRunRecord[];
+  readonly sessionsSearched: number;
+  /** False means the query used the intentionally safe full-scan fallback. */
+  readonly indexed: boolean;
+}
+
 /** Capability probe (used by session-controls): resolve a chat session id in O(session), not O(store). */
 export interface ChatSessionRecordLookup {
   findBySessionId(sessionId: string): Promise<DurableRunRecord | undefined>;
+}
+
+/** Capability probe for list/search surfaces: avoids loading every transcript file. */
+export interface ChatSessionIndexLookup {
+  listSessionIndexEntries(): Promise<readonly ChatSessionIndexEntry[]>;
+  searchCandidates(query: string, projectId?: string, userId?: string): Promise<ChatSessionSearchCandidates>;
 }
 
 export interface ChatSessionStoreV2Options {
@@ -107,26 +147,36 @@ export function chatSessionTranscriptSegmentsDir(root: string, id: string): stri
 }
 
 /** Derive the index row for a record (mirrors session-controls' metadata key contract). */
-export function chatSessionIndexEntry(record: DurableRunRecord): ChatSessionIndexEntry {
+export function chatSessionIndexEntry(record: DurableRunRecord): Omit<ChatSessionIndexEntry, "size"> & { readonly size?: number } {
   const meta: JsonObject = record.metadata ?? {};
   const chatSessionId = typeof meta["chatSessionId"] === "string" ? meta["chatSessionId"] : undefined;
   const projectId = typeof meta["projectId"] === "string" ? meta["projectId"] : undefined;
+  const userId = typeof meta["userId"] === "string" && meta["userId"].length > 0 ? meta["userId"] : undefined;
+  const title = typeof meta["sessionTitle"] === "string" && meta["sessionTitle"].trim().length > 0
+    ? meta["sessionTitle"].trim().slice(0, 120)
+    : undefined;
+  const turns = countTranscriptTurns(indexedTranscript(record));
   return {
     id: record.id,
     file: chatSessionRecordFileName(record.id),
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
+    revision: recordRevision(record),
+    turns: turns.live + turns.summarized,
     ...(chatSessionId !== undefined ? { chatSessionId } : {}),
-    ...(projectId !== undefined ? { projectId } : {})
-  };
+    ...(projectId !== undefined ? { projectId } : {}),
+    ...(userId !== undefined ? { userId } : {}),
+    ...(title !== undefined ? { title } : {})
+  } as Omit<ChatSessionIndexEntry, "size"> & { readonly size?: number };
 }
 
-export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup, ChatTranscriptAppendStore {
+export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup, ChatTranscriptAppendStore, ChatSessionIndexLookup {
   private readonly legacyPath: string;
   private readonly root: string;
   private readonly recordsDir: string;
   private readonly transcriptsDir: string;
   private readonly indexPath: string;
+  private readonly searchIndexPath: string;
   private readonly migrationPath: string;
   private readonly notify: (line: string) => void;
   private ready = false;
@@ -139,6 +189,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     this.recordsDir = path.join(this.root, "records");
     this.transcriptsDir = path.join(this.root, "transcripts");
     this.indexPath = path.join(this.root, "index.json");
+    this.searchIndexPath = path.join(this.root, "search-index.json");
     this.migrationPath = path.join(this.root, "migration.json");
     this.notify = options.notify ?? ((line) => { process.stderr.write(`${line}\n`); });
   }
@@ -233,6 +284,67 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     });
   }
 
+  /** O(index): list identity and picker fields without opening any transcript record. */
+  async listSessionIndexEntries(): Promise<readonly ChatSessionIndexEntry[]> {
+    await this.ensureReady();
+    let read = await this.readIndex();
+    if (!read.ok || indexNeedsSummaryFields(read.index?.entries)) {
+      await withFileStoreLock(this.indexPath, STORE_NAME, async () => {
+        const current = await this.readIndex();
+        if (!current.ok || indexNeedsSummaryFields(current.index?.entries)) {
+          await this.rebuildIndexLocked("missing");
+        }
+      });
+      read = await this.readIndex();
+    }
+    return read.ok
+      ? read.index.entries.slice().sort((left, right) => left.createdAt.localeCompare(right.createdAt))
+      : [];
+  }
+
+  /**
+   * Return only records whose indexed text can contain a query. Queries shorter than three characters
+   * deliberately use the authoritative full scan because an n-gram index cannot safely narrow them.
+   */
+  async searchCandidates(query: string, projectId?: string, userId?: string): Promise<ChatSessionSearchCandidates> {
+    await this.ensureReady();
+    const index = await this.listSessionIndexEntries();
+    const eligible = index.filter((row) => row.chatSessionId !== undefined &&
+      (projectId === undefined || row.projectId === projectId) &&
+      sameOptionalUser(row.userId, userId));
+    const normalized = query.trim().toLowerCase();
+    if (normalized.length < SEARCH_GRAM_LENGTH) {
+      return { records: await this.list(), sessionsSearched: eligible.length, indexed: false };
+    }
+    let search = await this.readSearchIndex();
+    if (!search.ok || searchIndexNeedsRefresh(search.index, index)) {
+      await withFileStoreLock(this.indexPath, STORE_NAME, async () => {
+        const current = await this.readIndex();
+        if (current.ok) await this.ensureSearchIndexLocked(current.index);
+      });
+      search = await this.readSearchIndex();
+    }
+    if (!search.ok) {
+      return { records: await this.list(), sessionsSearched: eligible.length, indexed: false };
+    }
+    const grams = stringGrams(normalized);
+    let candidateIds: Set<string> | undefined;
+    for (const gram of grams) {
+      const ids = new Set(search.index.grams[gram] ?? []);
+      candidateIds = candidateIds === undefined ? ids : intersectIds(candidateIds, ids);
+      if (candidateIds.size === 0) break;
+    }
+    const eligibleIds = new Set(eligible.map((row) => row.id));
+    const records: DurableRunRecord[] = [];
+    for (const id of candidateIds ?? []) {
+      if (!eligibleIds.has(id)) continue;
+      const entry = search.index.entries[id];
+      const record = entry === undefined ? undefined : await this.readRecordFile(entry.file, true);
+      if (record !== undefined) records.push(record);
+    }
+    return { records, sessionsSearched: eligible.length, indexed: true };
+  }
+
   async update(id: string, patch: DurableRunPatch): Promise<DurableRunRecord> {
     return this.mutateRecord(id, (current) => patchDurableRunRecord(current, patch));
   }
@@ -285,10 +397,13 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     await withFileStoreLock(this.indexPath, STORE_NAME, async () => {
       await this.ensureDirsLocked();
       await this.migrateLegacyLocked();
-      const read = await this.readIndex();
+      let read = await this.readIndex();
       if (!read.ok) {
-        await this.rebuildIndexLocked(read.reason);
+        read = { ok: true, index: await this.rebuildIndexLocked(read.reason) };
+      } else if (indexNeedsSummaryFields(read.index.entries)) {
+        read = { ok: true, index: await this.rebuildIndexLocked("missing") };
       }
+      await this.ensureSearchIndexLocked(read.index);
     });
     this.ready = true;
   }
@@ -370,8 +485,12 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     }
     const read = await this.readIndex();
     const index = read.ok ? read.index : await this.rebuildIndexLocked(read.reason);
+    // Index rows and search grams read the full transcript, which may live in appended chunks.
+    const hydrated = await this.hydrateTranscript(record);
+    const entry = await this.indexEntryForRecord(hydrated, file);
     const kept = index.entries.filter((row) => row.id !== record.id);
-    await this.writeIndexLocked([...kept, { ...chatSessionIndexEntry(record), file }]);
+    const nextIndex = await this.writeIndexLocked([...kept, entry]);
+    await this.upsertSearchIndexLocked(hydrated, file, nextIndex);
   }
 
   private async requireRecordLocked(id: string): Promise<DurableRunRecord> {
@@ -492,9 +611,9 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     const quarantined = reason === "corrupt" ? await quarantineFile(this.indexPath) : undefined;
     const entries: ChatSessionIndexEntry[] = [];
     for (const file of await this.listRecordFiles()) {
-      const record = await this.readRecordFile(file);
+      const record = await this.readRecordFile(file, true);
       if (record !== undefined) {
-        entries.push({ ...chatSessionIndexEntry(record), file });
+        entries.push(await this.indexEntryForRecord(record, file));
       }
     }
     await this.ensureDirsLocked();
@@ -519,9 +638,9 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     const added: ChatSessionIndexEntry[] = [];
     for (const file of files) {
       if (!known.has(file)) {
-        const record = await this.readRecordFile(file);
+        const record = await this.readRecordFile(file, true);
         if (record !== undefined) {
-          added.push({ ...chatSessionIndexEntry(record), file });
+          added.push(await this.indexEntryForRecord(record, file));
         }
       }
     }
@@ -530,11 +649,90 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     }
   }
 
+  private async indexEntryForRecord(record: DurableRunRecord, file: string): Promise<ChatSessionIndexEntry> {
+    const entry = chatSessionIndexEntry(record);
+    const size = await stat(path.join(this.recordsDir, file)).then((result) => result.size, () => 0);
+    return { ...entry, file, size } as ChatSessionIndexEntry;
+  }
+
   private async writeIndexLocked(entries: readonly ChatSessionIndexEntry[]): Promise<ChatSessionIndexFile> {
     const index: ChatSessionIndexFile =
       { protocol: CHAT_SESSION_INDEX_PROTOCOL, updatedAt: new Date().toISOString(), entries };
     await this.writeJsonAtomic(this.indexPath, index);
     return index;
+  }
+
+  private async readSearchIndex(): Promise<{ ok: true; index: ChatSessionSearchIndexFile } | { ok: false }> {
+    try {
+      const parsed = JSON.parse(await readFile(this.searchIndexPath, "utf8")) as unknown;
+      return isSearchIndexFile(parsed) ? { ok: true, index: parsed } : { ok: false };
+    } catch {
+      return { ok: false };
+    }
+  }
+
+  private async ensureSearchIndexLocked(index: ChatSessionIndexFile): Promise<void> {
+    const current = await this.readSearchIndex();
+    if (!current.ok || searchIndexNeedsRefresh(current.index, index.entries)) {
+      await this.rebuildSearchIndexLocked(index);
+    }
+  }
+
+  private async rebuildSearchIndexLocked(index: ChatSessionIndexFile): Promise<ChatSessionSearchIndexFile> {
+    const entries: Record<string, ChatSessionSearchIndexEntry> = {};
+    const grams: Record<string, string[]> = {};
+    for (const row of index.entries) {
+      const record = await this.readRecordFile(row.file, true);
+      if (record === undefined) continue;
+      const entry = searchIndexEntry(record, row.file);
+      entries[row.id] = entry;
+      for (const gram of entry.grams) {
+        const ids = grams[gram] ?? (grams[gram] = []);
+        if (!ids.includes(row.id)) ids.push(row.id);
+      }
+    }
+    const next: ChatSessionSearchIndexFile = {
+      protocol: CHAT_SESSION_SEARCH_INDEX_PROTOCOL,
+      updatedAt: new Date().toISOString(),
+      entries,
+      grams
+    };
+    await this.writeJsonAtomic(this.searchIndexPath, next);
+    return next;
+  }
+
+  private async upsertSearchIndexLocked(
+    record: DurableRunRecord,
+    file: string,
+    index: ChatSessionIndexFile
+  ): Promise<void> {
+    const current = await this.readSearchIndex();
+    const baseEntries = index.entries.filter((row) => row.id !== record.id);
+    const search = !current.ok || searchIndexNeedsRefresh(current.index, baseEntries, record.id)
+      ? await this.rebuildSearchIndexLocked({ ...index, entries: baseEntries })
+      : current.index;
+    const entries: Record<string, ChatSessionSearchIndexEntry> = { ...search.entries };
+    const grams: Record<string, string[]> = Object.fromEntries(
+      Object.entries(search.grams).map(([gram, ids]) => [gram, [...ids]])
+    );
+    const previous = entries[record.id];
+    for (const gram of previous?.grams ?? []) {
+      const ids = grams[gram]?.filter((id) => id !== record.id);
+      if (ids === undefined || ids.length === 0) delete grams[gram];
+      else grams[gram] = ids;
+    }
+    const nextEntry = searchIndexEntry(record, file);
+    entries[record.id] = nextEntry;
+    for (const gram of nextEntry.grams) {
+      const ids = grams[gram] ?? (grams[gram] = []);
+      if (!ids.includes(record.id)) ids.push(record.id);
+    }
+    await this.writeJsonAtomic(this.searchIndexPath, {
+      protocol: CHAT_SESSION_SEARCH_INDEX_PROTOCOL,
+      updatedAt: new Date().toISOString(),
+      entries,
+      grams
+    } satisfies ChatSessionSearchIndexFile);
   }
 
   /** Fix-pass write convention: 0600 tmp + rename, never a partial file at the final path. */
@@ -597,6 +795,8 @@ function isNonNegativeSafeInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
+const SEARCH_GRAM_LENGTH = 3;
+
 function isIndexFile(value: unknown): value is ChatSessionIndexFile {
   const obj = value !== null && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown>
@@ -606,6 +806,114 @@ function isIndexFile(value: unknown): value is ChatSessionIndexFile {
   }
   return obj.entries.every((row) => row !== null && typeof row === "object" && !Array.isArray(row) &&
     ["id", "file", "createdAt", "updatedAt"].every((key) => typeof (row as Record<string, unknown>)[key] === "string"));
+}
+
+function indexNeedsSummaryFields(entries: readonly ChatSessionIndexEntry[] | undefined): boolean {
+  return entries === undefined || entries.some((row) =>
+    typeof row.revision !== "string" || typeof row.size !== "number" || !Number.isFinite(row.size) ||
+    typeof row.turns !== "number" || !Number.isFinite(row.turns));
+}
+
+function isSearchIndexFile(value: unknown): value is ChatSessionSearchIndexFile {
+  const obj = value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined;
+  return obj !== undefined && obj.protocol === CHAT_SESSION_SEARCH_INDEX_PROTOCOL &&
+    obj.entries !== null && typeof obj.entries === "object" && !Array.isArray(obj.entries) &&
+    obj.grams !== null && typeof obj.grams === "object" && !Array.isArray(obj.grams);
+}
+
+function searchIndexNeedsRefresh(
+  search: ChatSessionSearchIndexFile,
+  expected: readonly ChatSessionIndexEntry[],
+  ignoredId?: string
+): boolean {
+  const expectedIds = new Set(expected.map((row) => row.id));
+  for (const row of expected) {
+    const indexed = search.entries[row.id];
+    if (indexed === undefined || indexed.file !== row.file || indexed.revision !== row.revision) return true;
+  }
+  for (const id of Object.keys(search.entries)) {
+    if (!expectedIds.has(id) && id !== ignoredId) return true;
+  }
+  return ignoredId === undefined
+    ? Object.keys(search.entries).length !== expected.length
+    : Object.keys(search.entries).length > expected.length + 1;
+}
+
+function searchIndexEntry(record: DurableRunRecord, file: string): ChatSessionSearchIndexEntry {
+  const meta = record.metadata ?? {};
+  const chatSessionId = typeof meta["chatSessionId"] === "string" ? meta["chatSessionId"] : undefined;
+  const projectId = typeof meta["projectId"] === "string" ? meta["projectId"] : undefined;
+  const userId = typeof meta["userId"] === "string" && meta["userId"].length > 0 ? meta["userId"] : undefined;
+  const grams = stringGrams([
+    record.id,
+    chatSessionId,
+    projectId,
+    typeof meta["sessionTitle"] === "string" ? meta["sessionTitle"] : undefined,
+    ...stringValues(meta)
+  ].filter((value): value is string => value !== undefined).join("\n").toLowerCase());
+  return {
+    file,
+    revision: recordRevision(record),
+    grams,
+    ...(chatSessionId !== undefined ? { chatSessionId } : {}),
+    ...(projectId !== undefined ? { projectId } : {}),
+    ...(userId !== undefined ? { userId } : {})
+  };
+}
+
+function stringValues(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap((entry) => stringValues(entry));
+  if (value !== null && typeof value === "object") return Object.values(value).flatMap((entry) => stringValues(entry));
+  return [];
+}
+
+function stringGrams(value: string): string[] {
+  if (value.length < SEARCH_GRAM_LENGTH) return [];
+  const grams = new Set<string>();
+  for (let index = 0; index <= value.length - SEARCH_GRAM_LENGTH; index += 1) {
+    grams.add(createHash("sha256").update(value.slice(index, index + SEARCH_GRAM_LENGTH)).digest("hex"));
+  }
+  return [...grams];
+}
+
+function intersectIds(left: Set<string>, right: Set<string>): Set<string> {
+  const result = new Set<string>();
+  for (const id of left) if (right.has(id)) result.add(id);
+  return result;
+}
+
+function sameOptionalUser(left: string | undefined, right: string | undefined): boolean {
+  const normalize = (value: string | undefined): string | undefined => value === undefined || value.length === 0 ? undefined : value;
+  return normalize(left) === normalize(right);
+}
+
+function recordRevision(record: DurableRunRecord): string {
+  return createHash("sha256")
+    .update(`${record.updatedAt}\u0000${JSON.stringify(record.metadata ?? null)}`)
+    .digest("hex");
+}
+
+function indexedTranscript(record: DurableRunRecord): Message[] {
+  const raw = record.metadata?.["transcript"];
+  if (!Array.isArray(raw)) return [];
+  const messages: Message[] = [];
+  for (const entry of raw) {
+    if (entry === null || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const object = entry as Record<string, unknown>;
+    const role = object["role"];
+    const content = object["content"];
+    if ((role !== "user" && role !== "assistant") || typeof content !== "string") continue;
+    const compactedTurns = validCompactedTurns(object["compactedTurns"]);
+    messages.push({
+      role,
+      content,
+      ...(compactedTurns !== undefined ? { metadata: { omegaCompactedTurns: compactedTurns } } : {})
+    });
+  }
+  return messages;
 }
 
 async function quarantineFile(filePath: string): Promise<string | undefined> {

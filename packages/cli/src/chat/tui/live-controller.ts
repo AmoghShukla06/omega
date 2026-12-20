@@ -663,8 +663,8 @@ import {
 import { assertChatSpendCapsUnset } from "../spend-cap-guard.js";
 import { CHAT_SUBAGENTS } from "../subagents.js";
 import {
-  chatSessionSummaries,
   findChatSessionRecord,
+  listChatSessionSummaries,
   openChatSessionStore,
   persistPinnedContexts,
   persistTaskTreeReceiptsForOrigin,
@@ -4374,7 +4374,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const store = options.io.sessionStore ?? openChatSessionStore(options.args, options.workspaceRoot);
       const projectId = resolveProjectId(options.args, options.workspaceRoot);
       const uid = resolveChatUserId(options.args);
-      return chatSessionSummaries(await store.list(), projectId, "", uid);
+      return listChatSessionSummaries(store, projectId, "", uid);
     } catch {
       return [];
     }
@@ -7509,7 +7509,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // Resume-picker data (SE1): the live store's sessions, summarized for this project.
         // MC-1 — the ● current marker names the session new turns save to, NOT the boot session:
         // after `/resume` the picker used to keep marking the session the process started in.
-        listSessionsFn = async () => chatSessionSummaries(await session.sessionStore.list(), session.projectId, currentSessionId(), userId);
+        listSessionsFn = async () => listChatSessionSummaries(session.sessionStore, session.projectId, currentSessionId(), userId);
         // Resume reload (SE1b): a session's persisted transcript as TUI messages.
         loadTranscriptFn = async (id: string) => {
           const record = findChatSessionRecord(await session.sessionStore.list(), id, undefined, userId);
