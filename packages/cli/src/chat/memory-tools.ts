@@ -355,9 +355,21 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
         }
         // `undefined` ⇒ the product default. This is THE chat surface's ordinary recall, so it is one
         // of the paths the default flip exists for: the law arrives without this call site asking.
-        const results = await deps.memory
-          .search(scopedRecallQuery(deps, query, undefined))
-          .catch(() => [] as MemorySearchResult[]);
+        let results: MemorySearchResult[];
+        try {
+          results = await deps.memory.search(scopedRecallQuery(deps, query, undefined));
+        } catch {
+          // A backend failure is not an empty search. Keep the reason value-free so a lock path or
+          // provider detail cannot leak into the model or the TUI, while preserving a distinct state.
+          return {
+            ok: false,
+            status: "error",
+            found: 0,
+            memories: [],
+            reason: "memory_unavailable",
+            detail: "Memory could not be read; try again.",
+          };
+        }
         const kept = (results as unknown[]).filter((r) => resultContent(r).length > 0).slice(0, 5), memories = kept.map(resultContent), ids = kept.map((r) => resultId(r) ?? "");
         // NAME THE LAW IN THE RESULT. A ranking the user cannot interrogate is the thing a flat menu of
         // search types already gives them; the tool card and the model both read this, so "why did it

@@ -7,10 +7,10 @@ import type { MemoryRetrievalPolicy } from "./types.js";
  * `reasonOverMemories`). `answerFromRecalledEvidence` stays because the store reads it during search.
  * It includes `aggregateExpansion: true`: a counting question gets the second search with the counting frame removed,
  * in the runtime and in the Mem0 facade search alike, and `episodicContext: true`, the past-episode cues the runtime default turns on.
- * `joinCompletion` and `lexicalAssociation` are false, matching `DEFAULT_MEMORY_JOIN_COMPLETION` and `DEFAULT_MEMORY_LEXICAL_ASSOCIATION`, which are off after a measured recall loss. The object is frozen; spread it to get a plain copy. With `sessionSummaries: true`, a topic-free recap through the Mem0 facade `search` (no `retrieval` given) can return supplemental session-summary turns that score 0.
+ * `joinCompletion` and `lexicalAssociation` are false, matching `DEFAULT_MEMORY_JOIN_COMPLETION` and `DEFAULT_MEMORY_LEXICAL_ASSOCIATION`, which are off after a measured recall loss. `minScore` keeps weak positive matches out of automatic recall; set it explicitly to choose another floor. The object is frozen; spread it to get a plain copy. With `sessionSummaries: true`, a topic-free recap through the Mem0 facade `search` (no `retrieval` given) can return supplemental session-summary turns that score 0.
  */
 export const DEFAULT_RECALL_RETRIEVAL: Readonly<MemoryRetrievalPolicy> = Object.freeze({
-  mode: "hybrid", gistRescue: true, answerFromRecalledEvidence: true, preferenceIntent: true, predicatePairRecall: true,
+  mode: "hybrid", gistRescue: true, minScore: 0.25, answerFromRecalledEvidence: true, preferenceIntent: true, predicatePairRecall: true,
   eventRangeExecute: true, termSpecificity: true, rankResolution: true, joinCompletion: false, replyPromotion: true,
   replyQueryGate: true, lexicalAssociation: false, legInterleave: true, contextKeys: true, gistBlend: true,
   factSourceFusion: true, factAugmentedKey: true, gistMargin: true, selectionNoPad: true, queryCenteredWindow: true,

@@ -70,6 +70,7 @@ import {
   type TraceSink,
   withModelProviderOperationDeadline
 } from "@omega/core";
+import { DEFAULT_RECALL_RETRIEVAL } from "@omega/memory";
 import { chatRequestedModel, formatChatProjectPrerequisites, resolveChatStartupRuntime, type ChatRequestedModel } from "../startup-runtime.js";
 import {
   createChatToolRuntime,
@@ -982,6 +983,8 @@ function processLifetimeToken(pid: number): string | undefined {
 
 /** How long a turn waits on best-effort memory recall before asking the model without it. */
 const TUI_MEMORY_RECALL_TIMEOUT_MS = 4_000;
+/** Keep the TUI's direct persistent-memory recall aligned with the runtime default relevance floor. */
+const TUI_MEMORY_RECALL_MIN_SCORE = DEFAULT_RECALL_RETRIEVAL.minScore ?? 0.25;
 export const TUI_TERMINAL_BENCH_RELEASE_GATE_ENV = TERMINAL_BENCH_RELEASE_GATE_ENV;
 export const TUI_TERMINAL_BENCH_LLM_TIMEOUT_ENV = TERMINAL_BENCH_LLM_TIMEOUT_ENV;
 export const TUI_TERMINAL_BENCH_RUNTIME_LIMITS_WITNESS_ENV = "TUI_SIM_RELEASE_RUNTIME_LIMITS_WITNESS_PATH" as const;
@@ -9570,8 +9573,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // its recalled facts, never the user minutes of shimmer before the model is asked.
               const { recall, caution } = await recallWithOperationalLessons(
                 memoryStore.search(userId !== undefined
-                  ? { text: modelInput, scopes: ["workspace", "user"], workspaceId, ownerId: userId }
-                  : { text: modelInput, scopes: ["workspace"], workspaceId }),
+                  ? { text: modelInput, scopes: ["workspace", "user"], workspaceId, ownerId: userId, retrieval: { minScore: TUI_MEMORY_RECALL_MIN_SCORE } }
+                  : { text: modelInput, scopes: ["workspace"], workspaceId, retrieval: { minScore: TUI_MEMORY_RECALL_MIN_SCORE } }),
                 memoryStore,
                 { text: modelInput, workspaceId, agentId: CHAT_AGENT_ID, signal, timeoutMs: TUI_MEMORY_RECALL_TIMEOUT_MS },
               );

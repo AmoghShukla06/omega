@@ -77,6 +77,34 @@ describe("chat memory tools", () => {
     expect(quoted).toMatchObject({ found: 0, memories: [] });
   });
 
+  it("reports a backend failure instead of turning it into an empty recall", async () => {
+    class Throws extends InMemoryMemoryStore {
+      override async search(): Promise<never> {
+        throw new Error("private backend detail");
+      }
+    }
+    const recall = createChatMemoryTools({ memory: new Throws(), workspaceId: WS, agentId: AGENT }).find((tool) => tool.name === "recall")!;
+
+    const result = (await recall.execute({ query: "locker code" }, {} as never)) as {
+      ok: boolean;
+      status: string;
+      found: number;
+      memories: string[];
+      reason: string;
+      detail: string;
+    };
+
+    expect(result).toEqual({
+      ok: false,
+      status: "error",
+      found: 0,
+      memories: [],
+      reason: "memory_unavailable",
+      detail: "Memory could not be read; try again.",
+    });
+    expect(JSON.stringify(result)).not.toContain("private backend detail");
+  });
+
   it("preserves semantic recall for ordinary natural-language queries", async () => {
     const embedder: MemoryEmbedder = {
       id: "test.recall-concepts",

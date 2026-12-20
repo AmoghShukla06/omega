@@ -70,6 +70,16 @@ describe("summarizeToolResult", () => {
     expect(summarizeToolResult("find_files", { count: 9 }, false)).toBe("failed");
   });
 
+  it("recall backend failure names its explicit error state", () => {
+    expect(summarizeToolResult("recall", {
+      ok: false,
+      status: "error",
+      found: 0,
+      memories: [],
+      reason: "memory_unavailable",
+    }, false)).toBe("error · memory unavailable");
+  });
+
   it("strips an MCP server prefix when matching the family", () => {
     expect(summarizeToolResult("ripgrep__grep", { matches: [0, 0] })).toBe("2 matches");
   });

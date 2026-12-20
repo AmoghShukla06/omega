@@ -73,6 +73,12 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
   if (taskTree !== undefined) return taskTree.summary;
   const forgeCard = ok ? forgeToolCardSummary(name, content) : undefined; if (forgeCard !== undefined) return forgeCard; // forge-surface.ts
 
+  // Recall reports backend failures as structured content so the compact TUI row distinguishes an
+  // unavailable memory store from a legitimate empty result.
+  if (n === "recall" && isObj(content) && content.status === "error" && typeof content.reason === "string") {
+    return `error · ${content.reason.replace(/_/gu, " ")}`;
+  }
+
   // Preserve the process exit code even when the runtime marks the overall tool result failed.
   // The card renders the error separately, but `exit N` is still the most useful compact outcome.
   if (/(?:^|_)(?:terminal_exec|bash|shell|exec|run|sh)$/.test(n)) {

@@ -50,8 +50,42 @@ describe("runtime default recall profile", () => {
       gistBlend: true,
       factSourceFusion: true,
       gistRescue: true,
+      minScore: 0.25,
     });
     expect(query.limit).toBe(12);
+  });
+
+  it("RECALL_MIN_SCORE: weak positive matches stay out, while an explicit floor remains configurable", async () => {
+    const memory = new InMemoryMemoryStore();
+    const record = await memory.put({
+      scope: "workspace",
+      workspaceId: "w",
+      content: "a weakly related memory",
+      tags: [],
+      importance: 0.1,
+    });
+    const weak = { record, score: 0.1 };
+    const search = vi.spyOn(memory, "search").mockImplementation(async (query) =>
+      (query.retrieval?.minScore ?? 0) >= weak.score ? [] : [weak],
+    );
+    const agent: AgentSpec = {
+      id: "a",
+      name: "Recall",
+      instructions: "Answer.",
+      model: "host",
+      memory: base,
+    };
+
+    const pack = await assembleContextPack({
+      memory,
+      agent,
+      context: { runId: "r", traceId: "t", sessionId: "s", agent },
+      input: { input: "weak memory", workspaceId: "w" },
+    });
+
+    expect(search.mock.calls[0]![0].retrieval?.minScore).toBe(0.25);
+    expect(pack.entries).toHaveLength(0);
+    expect(await storeQuery({ minScore: 0.01 })).toMatchObject({ retrieval: { minScore: 0.01 } });
   });
 
   for (const key of ["ingestSeqTieBreak", "ingestSeqRecency"] as const) {
