@@ -147,6 +147,7 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/evolve", summary: "run or preview a governed self-improvement & living reconciliation cycle (/evolve [--dry-run|--apply|status])" },
   { name: "/trajectdb", summary: "inspect recorded trajectories, search past runs, and toggle TrajectDB recall (/trajectdb [status|recent|search|inspect|connect|recall])", aliases: ["/traces"] },
   { name: "/skills", summary: "inspect stored custom tools and loaded skill entries", aliases: ["/forged"] },
+  { name: "/skill", summary: "run a loaded skill by name — /skill <name> [arguments]", usage: "/skill <name> [arguments]", acceptsArgs: true },
   { name: "/society-config", summary: "set how many agents the team can use and how deeply it splits work", aliases: ["/societyconfig", "/society-settings"] },
   { name: "/overview", summary: "session at a glance — model · memory · skills · tasks (also /glance)", aliases: ["/glance"] },
   { name: "/schedule", summary: "run a prompt later or on a schedule — in 5m <p> | every 1h <p> | at <iso> <p> | list | cancel <id>", aliases: ["/schedules"] },
@@ -854,6 +855,9 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
         : { kind: "correction", command: token as "/correct" | "/learn" };
     }
     case "/skills":
+      // Lifecycle operations belong to the shared backend surface. Only the bare status view is
+      // TUI-local; otherwise `/skills activate|deactivate|add|rollback` used to list skills.
+      return slashArgWords(trimmed).length > 0 ? { kind: "passthrough", text: trimmed } : { kind: "skills" };
     case "/forged":
       return { kind: "skills" };
     case "/overview":
