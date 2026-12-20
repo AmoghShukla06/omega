@@ -1382,16 +1382,29 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   // Open the session resume/switch picker (SE1 via /sessions, SE2 via Ctrl-X). One load at a time,
   // a "loading…" line when it is not instant, and a bounded wait that says so when it runs out.
+  // Keep the underlying request after the UI deadline: retrying a slow list must not start a second
+  // full store scan while the first one is still reading records.
   const sessionListLoadingRef = useRef(false);
+  const sessionListRequestRef = useRef<Promise<readonly ChatSessionSummary[]> | undefined>(undefined);
   const openSessionPicker = (): void => {
-    if (controller.listSessions === undefined) {
+    const listSessions = controller.listSessions;
+    if (listSessions === undefined) {
       dispatch({ type: "system", text: "session list unavailable (still starting up)" });
       return;
     }
     if (sessionListLoadingRef.current) { return; }
     sessionListLoadingRef.current = true;
+    let request = sessionListRequestRef.current;
+    if (request === undefined) {
+      request = Promise.resolve().then(() => listSessions());
+      sessionListRequestRef.current = request;
+      void request.then(
+        () => { if (sessionListRequestRef.current === request) sessionListRequestRef.current = undefined; },
+        () => { if (sessionListRequestRef.current === request) sessionListRequestRef.current = undefined; },
+      );
+    }
     const note = setTimeout(() => dispatch({ type: "system", text: "loading sessions…" }), OVERLAY_LOADING_NOTE_MS);
-    void withDeadline(controller.listSessions(), SESSION_LIST_TIMEOUT_MS).then((list) => {
+    void withDeadline(request, SESSION_LIST_TIMEOUT_MS).then((list) => {
       setSessions(list ?? []);
       setSessionPickerOpen(true);
     }).catch((error: unknown) => dispatch({

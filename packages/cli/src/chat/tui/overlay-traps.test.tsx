@@ -4,6 +4,7 @@ import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
 import { COMPOSER_ALT_ENTER_MS } from "./terminal-input.js";
 import type { TuiStatus } from "./types.js";
+import type { ChatSessionSummary } from "../session-controls.js";
 import { createTuiElicitationController, type ElicitationResult } from "../elicitation.js";
 import { bindLiveChatSession } from "../session-switch.js";
 import type { PermissionStore } from "@omega/core";
@@ -242,9 +243,12 @@ describe("async overlay loads are bounded, deduped and visible", () => {
     expect(loadSessionTranscript).toHaveBeenCalledTimes(1);
   });
 
-  it("Ctrl-X with a stalled session list says so and gives up instead of hanging silently", async () => {
+  it("Ctrl-X reuses a session list that outlives its deadline instead of starting a second scan", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
-    const listSessions = vi.fn(() => new Promise<never>(() => undefined));
+    let resolveList!: (sessions: readonly ChatSessionSummary[]) => void;
+    const listSessions = vi.fn(() => new Promise<readonly ChatSessionSummary[]>((resolve) => {
+      resolveList = resolve;
+    }));
     controller.listSessions = listSessions;
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
@@ -253,7 +257,17 @@ describe("async overlay loads are bounded, deduped and visible", () => {
     stdin.write("\x18");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("loading sessions"));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("session list is taking too long"), { timeout: 10_000 });
+
+    stdin.write("\x18"); // Retry after the bounded wait.
+    await settleInkInput();
     expect(listSessions).toHaveBeenCalledTimes(1);
+    resolveList([{
+      id: "saved-session",
+      turns: 1,
+      createdAt: "2026-09-23T10:00:00Z",
+      current: false
+    }]);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("resume a session"));
   }, 15_000);
 });
 
