@@ -257,8 +257,8 @@ async function runDelegateCommand(input: TeamSlashCommandInput, line: string): P
   );
   await input.persistTranscript(history);
   writeOut(input.io, parsed.json
-    ? formatDelegateReceipt(delegateSuccessReceipt(descriptor, parsed.task, carried.length, input.getModel(), resultText))
-    : formatDelegationCard(descriptor, parsed.task, carried.length, input.getModel(), resultText));
+    ? formatDelegateReceipt(delegateSuccessReceipt(descriptor, parsed.task, carried.length, sub.spec.model, resultText))
+    : formatDelegationCard(descriptor, parsed.task, carried.length, sub.spec.model, resultText));
 }
 
 function parseDelegateArgs(input: TeamSlashCommandInput, line: string): ParsedDelegateArgs {

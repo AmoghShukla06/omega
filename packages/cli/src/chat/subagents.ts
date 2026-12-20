@@ -16,6 +16,8 @@ export interface ChatSubAgentDescriptor {
   readonly source?: "workspace";
   /** The workspace-relative spec file of a workspace subagent. */
   readonly path?: string;
+  /** A workspace spec's model; when absent, the delegated run inherits the chat model. */
+  readonly model?: string;
   /** A workspace spec's explicit `promptCaching` choice; overlays the chat base spec when set (absent keeps the base's). */
   readonly promptCaching?: boolean;
 }
@@ -85,6 +87,7 @@ export function buildChatSubAgent(
     id: `chat-sub-${descriptor.id}`,
     name: descriptor.name,
     instructions: descriptor.instructions,
+    ...(descriptor.model === undefined ? {} : { model: descriptor.model }),
     tools: scopedTools.map((tool) => tool.name),
     ...(descriptor.scope === "read-only" ? { toolConcurrency: 4 } : {}),
     ...(descriptor.promptCaching === undefined ? {} : { promptCaching: descriptor.promptCaching })

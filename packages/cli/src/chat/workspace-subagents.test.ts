@@ -107,7 +107,8 @@ describe("workspace subagents from .omega/agents", () => {
     expect(buildChatSubAgent(reviewer!, BASE, TOOLS).spec.tools).toEqual(["file_read", "file_write"]);
     expect(buildChatSubAgent(auditor!, BASE, TOOLS).spec.tools).toEqual(["file_read", "grep"]);
     const built = buildChatSubAgent(reviewer!, BASE, TOOLS).spec;
-    expect(built).toMatchObject({ id: "chat-sub-reviewer", name: "Reviewer", instructions: "Review the change.", model: "echo" });
+    expect(built).toMatchObject({ id: "chat-sub-reviewer", name: "Reviewer", instructions: "Review the change.", model: "anthropic:claude-test" });
+    expect(buildChatSubAgent(auditor!, BASE, TOOLS).spec.model).toBe("anthropic:claude-test");
   });
 
   it("/delegate reviewer <task> runs the workspace agent", async () => {
@@ -135,8 +136,9 @@ describe("workspace subagents from .omega/agents", () => {
     await commands.delegate.run("/delegate reviewer check the diff", {} as never);
     expect(ran).toHaveLength(1);
     expect(ran[0]!.task).toBe("check the diff");
-    expect(ran[0]!.spec).toMatchObject({ id: "chat-sub-reviewer", tools: ["file_read"] });
+    expect(ran[0]!.spec).toMatchObject({ id: "chat-sub-reviewer", tools: ["file_read"], model: "anthropic:claude-test" });
     expect(out).toContain("Reviewer");
+    expect(out).toContain("model: anthropic:claude-test");
 
     out = "";
     await commands.delegate.run("/delegate writer draft it", {} as never);

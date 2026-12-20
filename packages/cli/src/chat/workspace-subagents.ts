@@ -12,8 +12,9 @@ import { CHAT_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js";
  *   - a spec with no `tools` list is READ-ONLY (only tools the chat marks readOnly);
  *   - a spec with a `tools` list gets only the chat tools it names, each still under the chat's
  *     sandbox and approval gate; a name the chat does not have is ignored, never added;
- *   - the spec's instructions, id and name are used; its model, sandbox and handoffs are not (the
- *     subagent runs on the chat's model and sandbox, as the built-ins do).
+ *   - the spec's instructions, id, name and model are used; its sandbox and handoffs are not (the
+ *     subagent runs inside the chat's sandbox, as the built-ins do). A model is checked by the runtime
+ *     against the configured provider credentials and managed model policy before the first call.
  * `.claude/agents/*.md` stays inventory-only, and an id that is invalid or already taken (a built-in,
  * or an earlier file) is skipped.
  *
@@ -74,6 +75,7 @@ function readWorkspaceSubagent(file: string, readFile: (file: string) => string)
       id: spec.id,
       name: spec.name,
       instructions: spec.instructions,
+      ...(spec.model === undefined ? {} : { model: spec.model }),
       source: "workspace",
       ...(spec.tools === undefined
         ? { scope: "read-only" as const }
