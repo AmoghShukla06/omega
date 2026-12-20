@@ -94,6 +94,7 @@ import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface
 import { createEditHistorySlashCommands } from "./edit-history-surface.js";
 import path from "node:path";
 import { chatScopeMemoryBlockReader, createMemoryTransparencySlashCommand } from "./memory-transparency-surface.js";
+import { createMemoryIngestSlashCommand } from "./memory-ingest-surface.js";
 import { createDreamSlashCommand } from "./dream-slash-command.js";
 import { createEvolveSlashCommand } from "./evolve-slash-command.js";
 import type { LivingMemoryCoordinator } from "./living-memory-bridge.js";
@@ -1170,6 +1171,13 @@ export function createChatSlashComposition(
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     ...(input.livingMemory !== undefined ? { getLivingMemoryTelemetry: () => input.livingMemory!.telemetry() } : {})
   });
+  const memoryIngestSlashCommand = createMemoryIngestSlashCommand<ChatSlashContext>({
+    memory: input.memory,
+    workspaceRoot: input.workspaceRoot,
+    projectId: input.projectId,
+    json: input.json,
+    io
+  });
   const memoryDreamSlashCommand = createDreamSlashCommand<ChatSlashContext>({
     memory: input.memory,
     json: input.json,
@@ -2050,6 +2058,7 @@ export function createChatSlashComposition(
     clear: clearSlashCommand,
     editHistory: editHistorySlashCommands,
     memoryTransparency: memoryTransparencySlashCommand,
+    memoryIngest: memoryIngestSlashCommand,
     memoryDream: memoryDreamSlashCommand,
     memoryEvolve: memoryEvolveSlashCommand,
     trajectdb: trajectDbSlashCommand,

@@ -219,6 +219,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/delegate", "hand a task to a focused sub-agent — /delegate <researcher|coder> <task>"],
   ["/plan", "typed, reviewable plan — /plan <goal> [--draft]; executes step-by-step with gates; marks unverified steps; saved as a file: /plan edit · /plan run · /plan show"],
   ["/memory", "what Omega remembers in this project — search and audit (scoped, fail-closed)"],
+  ["/ingest", "ingest a document into this chat's memory — /ingest <file>"],
   ["/learned", "saved project conventions, with provenance"],
   ["/correct", "submit a convention to the model"],
   ["/audit", "provenance + op-history for a record id (/audit <id>)"],

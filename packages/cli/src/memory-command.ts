@@ -163,13 +163,37 @@ const MEMORY_LINK_KINDS = ["about", "supports", "contradicts", "updates", "deriv
 // operator types at `memory ops --kind`, and a copy of the list silently refuses any kind the store
 // has learned since the copy was made.
 
+function hasRawOption(args: readonly string[], flag: string): boolean {
+  return args.some((arg) => arg === flag || arg.startsWith(`${flag}=`));
+}
+
+function rawOptionValue(args: readonly string[], flag: string): string | undefined {
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index]!;
+    if (arg.startsWith(`${flag}=`)) return arg.slice(flag.length + 1);
+    if (arg === flag) return args[index + 1];
+  }
+  return undefined;
+}
+
 type Mutable<T> = {
   -readonly [Key in keyof T]: T[Key];
 };
 
 export async function memoryCommand(args: string[], io: MemoryCommandIo = { stdout: process.stdout, stdin: process.stdin }): Promise<number> {
   const command = args[0];
-  const commandArgs = args.slice(1);
+  let commandArgs = args.slice(1);
+  if (command === "ingest") {
+    const defaults: string[] = [];
+    if (!hasRawOption(commandArgs, "--store")) {
+      defaults.push("--store", ".omega/chat-memory.json");
+    }
+    const scope = rawOptionValue(commandArgs, "--scope");
+    if ((scope === undefined || scope === "workspace") && !hasRawOption(commandArgs, "--workspace")) {
+      defaults.push("--workspace", path.basename(process.cwd()) || "workspace");
+    }
+    commandArgs = [...commandArgs, ...defaults];
+  }
   if (!command || command === "help" || command === "--help" || command === "-h") {
     printMemoryHelp(io);
     return 0;
@@ -475,7 +499,7 @@ ${renderCommandHelp(MEMORY_PUT_USAGE)}
   omega memory brief [--store .omega/memory.json] [--out OMEGA-MEMORY.md] [--max-tokens <n>] [--json]
   omega memory doctor [--store .omega/memory.json] [--fix] [--json]
   omega memory evolve [--store .omega/memory.json] [--dry-run] [--apply] [--json]
-  omega memory ingest <file> [--store .omega/memory.json] [--org-id org] [--workspace-id ws] [--json]
+  omega memory ingest <file> [--store .omega/chat-memory.json] [--workspace <id>] [--json]
   omega memory mcp [--store .omega/memory.json] [--http [--port <n>]]
   omega memory multimodal <inspect|ingest|recall|erase> [options] [--json]
   omega memory proxy [--port <n>] [--upstream <url>] [--store .omega/memory.json]

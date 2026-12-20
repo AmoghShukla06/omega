@@ -1,0 +1,61 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { InMemoryMemoryStore } from "@omega/core";
+import { afterEach, describe, expect, it } from "vitest";
+import { createMemoryIngestSlashCommand } from "./memory-ingest-surface.js";
+
+const tempDirs: string[] = [];
+
+afterEach(() => {
+  while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true });
+});
+
+describe("/ingest chat memory command", () => {
+  it("writes to the chat store and makes the document recallable in the chat workspace", async () => {
+    const workspaceRoot = mkdtempSync(path.join(tmpdir(), "omega-chat-ingest-"));
+    tempDirs.push(workspaceRoot);
+    const documentPath = path.join(workspaceRoot, "architecture.txt");
+    writeFileSync(documentPath, "The chat recall architecture uses a governed workspace memory store.");
+
+    const memory = new InMemoryMemoryStore({ lexical: true, graph: true });
+    let output = "";
+    const command = createMemoryIngestSlashCommand({
+      memory,
+      workspaceRoot,
+      projectId: "chat-project",
+      json: false,
+      io: { stdout: { write: (chunk: string) => { output += chunk; return true; } } }
+    });
+
+    await command.run(`/ingest ${documentPath}`, {} as never);
+
+    expect(output).toContain("Ingested architecture.txt");
+    const recalled = await memory.search({
+      text: "governed workspace memory",
+      scopes: ["workspace"],
+      workspaceId: "chat-project",
+      limit: 10
+    });
+    expect(recalled.map((hit) => hit.record.content)).toContain(
+      "The chat recall architecture uses a governed workspace memory store."
+    );
+  });
+
+  it("does not accept a second file or silently turn it into a different tenant", async () => {
+    const memory = new InMemoryMemoryStore();
+    let output = "";
+    const command = createMemoryIngestSlashCommand({
+      memory,
+      workspaceRoot: "/tmp/omega-chat-ingest-test",
+      projectId: "chat-project",
+      json: false,
+      io: { stdout: { write: (chunk: string) => { output += chunk; return true; } } }
+    });
+
+    await command.run("/ingest first.txt second.txt", {} as never);
+
+    expect(output).toBe("Usage: /ingest <file> [--json]\n");
+    expect(await memory.list("workspace", { identity: { workspaceId: "chat-project" } })).toEqual([]);
+  });
+});
