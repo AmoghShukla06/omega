@@ -192,6 +192,36 @@ describe("chat command turn runtime", () => {
     ]));
   });
 
+  it("does not start another classic attempt after aborting during the retry window wait", async () => {
+    const controller = new AbortController();
+    const { io } = makeIo();
+    const { activity } = makeActivity();
+    let calls = 0;
+    const result = await runChatCommandTurnRuntime({
+      io,
+      activity,
+      controller,
+      json: false,
+      turnRich: false,
+      turnLiveStream: false,
+      verboseTools: false,
+      maxRetries: 1,
+      retryWindowMs: 1000,
+      now: () => 0,
+      sleep: async () => {
+        if (calls === 2) controller.abort();
+      },
+      run: async () => {
+        calls += 1;
+        throw new Error("provider 503 temporarily unavailable");
+      },
+    });
+
+    expect(calls).toBe(2);
+    expect(result.attempt).toBe(2);
+    expect(result.runError).toBeInstanceOf(Error);
+  });
+
   it("does not reopen the window after a streamed tool call", async () => {
     const { io } = makeIo();
     const { activity } = makeActivity();

@@ -294,7 +294,7 @@ export async function runChatCommandTurnRuntime(
       });
       await input.sleep(delayMs);
       // Legacy turn records clear failed-attempt data at the next loop boundary.
-      if (input.eventStream !== undefined && input.controller.signal.aborted) break;
+      if (input.controller.signal.aborted) break;
       if (withinRetryWindow && retryWindowStartedAt !== undefined) {
         const elapsedMs = Math.max(0, now() - retryWindowStartedAt);
         if (elapsedMs >= retryWindowMs) {
