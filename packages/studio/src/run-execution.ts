@@ -282,8 +282,8 @@ export function startStudioExecution(ctx: StudioExecutionContext, what: StudioEx
     const afterRecorded = (event: AgentWorkflowStreamEvent, recorded: StudioRecordedEvent): void | Promise<void> => {
       attemptEvents.push(recorded.json);
       ctx.localTrace?.record(recorded.runId, redactStudioValue(redactLogLane(recorded.json as unknown as AgentWorkflowStreamEvent), ctx.secrets) as unknown as JsonObject, owner.attempt);
-      if (event.kind === STUDIO_MODEL_CALL_EVENT_KIND) {
-        const call = (event.metadata as { readonly modelCall?: unknown } | undefined)?.modelCall;
+      if (recorded.json.kind === STUDIO_MODEL_CALL_EVENT_KIND) {
+        const call = (recorded.json.metadata as { readonly modelCall?: unknown } | undefined)?.modelCall;
         if (call !== null && typeof call === "object") {
           try { ctx.onModelCall?.(call as StudioModelCall); } catch { /* Metrics must never change run execution. */ }
         }
