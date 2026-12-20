@@ -105,11 +105,11 @@ export function buildDoctorSandboxReport(
   }
   return {
     protocol: DOCTOR_SANDBOX_PROTOCOL,
-    shell,
     networkNone,
     project: project ?? null,
     chatShellMountNamespace: mountNamespace ?? null,
     chatShellAvailability,
+    shell,
     line: chatSandboxLineFor(project, networkNone, shellOnHost ? mountNamespace : undefined) ?? null
   };
 }
