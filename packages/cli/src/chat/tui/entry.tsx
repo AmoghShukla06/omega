@@ -929,6 +929,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
 
 // (appended so no line above moves): the live session view and the `/cd` relaunch.
 import { registerLiveSession } from "../live-sessions.js";
+import { createOperatorChannel, operatorSocketPath, type OperatorChannel } from "./operator-channel.js";
 import { runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
 import { commandOwnsProcess } from "../../bin-process.js";
 
@@ -948,8 +949,16 @@ function relaunchChatAfterTuiExit(): number | undefined {
  * reports: busy/idle and cost from status updates, and the approval cards it raises until each is answered.
  */
 export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot: string, env: NodeJS.ProcessEnv): void {
-  const live = registerLiveSession({ sessionId: controller.currentSessionId?.() ?? "starting", workspace: workspaceRoot, surface: "fullscreen", env });
+  const controlSocket = operatorSocketPath(env);
+  const live = registerLiveSession({ sessionId: controller.currentSessionId?.() ?? "starting", workspace: workspaceRoot, surface: "fullscreen", env, controlSocket });
   tuiLiveSession = live;
+  const operatorChannel: OperatorChannel | undefined = controller.submitExternal === undefined
+    ? undefined
+    : createOperatorChannel({
+        env,
+        sessionId: () => controller.currentSessionId?.(),
+        submit: (text) => controller.submitExternal!(text)
+      });
   const pending = new Set<string>();
   const sessionId = (): { readonly sessionId?: string } => {
     const id = controller.currentSessionId?.();
@@ -990,7 +999,16 @@ export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot
       return resolveApproval(id, decision, cause);
     };
   }
-  process.once("exit", () => live.close());
+  const stop = controller.stop.bind(controller);
+  controller.stop = () => {
+    operatorChannel?.close();
+    live.close();
+    stop();
+  };
+  process.once("exit", () => {
+    operatorChannel?.close();
+    live.close();
+  });
 }
 
 /**

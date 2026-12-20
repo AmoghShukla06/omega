@@ -475,6 +475,10 @@ export async function chatCommand(
   args: readonly string[],
   io: ChatCommandIo = {}
 ): Promise<number> {
+  if (args[0] === "send") {
+    const { chatSendCommand } = await import("./chat/operator-send.js");
+    return chatSendCommand(args.slice(1), io);
+  }
   // Set while setup holds the signal listeners and the tool runtime, before the loop's own cleanup takes
   // them over: a throw in setup releases them here.
   const setup: ChatSetupRelease = {};

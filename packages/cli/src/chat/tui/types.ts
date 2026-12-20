@@ -444,6 +444,15 @@ export interface ChatTuiController {
   start(handlers: TuiEventHandlers): void | Promise<void>;
   /** User submitted a line (a task or a /slash command). */
   submit(text: string): void;
+  /**
+   * Submit a prompt from a local automation client without touching the visible composer. The reply is
+   * an admission receipt, not a model completion receipt; the prompt may still be queued behind a turn.
+   */
+  submitExternal?(text: string): {
+    readonly accepted: boolean;
+    readonly turnId?: string;
+    readonly error?: string;
+  };
   /** Ctrl-C / interrupt the active turn. Remote controllers may wait for server acknowledgement. */
   interrupt(): void | Promise<void>;
   /** RESUME-AFTER-CANCEL: re-run the most-recently-cancelled turn (e.g. a society run stopped by Esc).

@@ -8949,6 +8949,32 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       }
     },
 
+    submitExternal(text: string): { readonly accepted: boolean; readonly turnId?: string; readonly error?: string } {
+      if (stopped) return { accepted: false, error: "the TUI session is stopping" };
+      const h = handlers;
+      if (h === undefined) return { accepted: false, error: "the TUI session is still starting" };
+      if (text.trim().length === 0) return { accepted: false, error: "operator prompt must not be empty" };
+      if (text.trimStart().startsWith("/")) {
+        return { accepted: false, error: "omega chat send accepts prompts, not slash commands" };
+      }
+      if (startupFailure !== undefined) {
+        return { accepted: false, error: "the TUI session has no working backend" };
+      }
+      try { assertControllerHeldAdmission(); } catch (error) {
+        return { accepted: false, error: (error as Error).message };
+      }
+      const turnId = `${currentSessionId()}:${turn + 1}:${createIdentifierSuffix()}`;
+      if (modelTurnActive || postTurnFold.inFlight()) {
+        const queued = turnQueue.add(text, text, { echoOnDrain: false });
+        if (!queued.accepted) return { accepted: false, error: formatTuiTurnQueueAddRefusal(queued) };
+        h.onMessage({ id: `external-${createIdentifierSuffix()}`, role: "user", text });
+        return { accepted: true, turnId };
+      }
+      h.onMessage({ id: `external-${createIdentifierSuffix()}`, role: "user", text });
+      controller.submit(text);
+      return { accepted: true, turnId };
+    },
+
     submit(text: string) {
       if (stopped) { return; }
       resetNotifiedTitle(); // W1-04 — user input: a "done" notification title is stale now
