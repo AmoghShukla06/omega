@@ -16,7 +16,12 @@ const installRoot = mkdtempSync(path.join(os.tmpdir(), "omega-platform-install-"
 const home = mkdtempSync(path.join(os.tmpdir(), "omega-platform-smoke-"));
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const packageManifest = JSON.parse(readFileSync(path.join(bundle, "package.json"), "utf8"));
-const installedBin = path.join(installRoot, "node_modules", ...packageManifest.name.split("/"), "omega-launch.cjs");
+const installedBin = path.join(
+  installRoot,
+  "node_modules",
+  ...packageManifest.name.split("/"),
+  "omega-launch.cjs",
+);
 const env = {
   ...process.env,
   HOME: home,
@@ -25,7 +30,13 @@ const env = {
   OMEGA_OFFLINE: "1",
   NO_COLOR: "1",
 };
-for (const key of ["OMEGA_MODEL_BASE_URL", "OMEGA_MODEL_API_KEY", "OMEGA_VERTEX_CREDS", "OMEGA_VERTEX_SA", "GOOGLE_APPLICATION_CREDENTIALS"]) {
+for (const key of [
+  "OMEGA_MODEL_BASE_URL",
+  "OMEGA_MODEL_API_KEY",
+  "OMEGA_VERTEX_CREDS",
+  "OMEGA_VERTEX_SA",
+  "GOOGLE_APPLICATION_CREDENTIALS",
+]) {
   delete env[key];
 }
 
@@ -37,13 +48,17 @@ function run(args) {
     timeout: 120_000,
   });
   if (result.error || result.status !== 0) {
-    throw new Error([
-      `platform smoke failed: omega ${args.join(" ")}`,
-      result.error?.message,
-      `exit=${result.status}`,
-      result.stdout,
-      result.stderr,
-    ].filter(Boolean).join("\n"));
+    throw new Error(
+      [
+        `platform smoke failed: omega ${args.join(" ")}`,
+        result.error?.message,
+        `exit=${result.status}`,
+        result.stdout,
+        result.stderr,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    );
   }
   return result.stdout;
 }
@@ -54,13 +69,21 @@ try {
     encoding: "utf8",
     timeout: 120_000,
   });
-  if (pack.error || pack.status !== 0) throw new Error(`npm pack failed: ${pack.stderr || pack.error?.message || pack.status}`);
+  if (pack.error || pack.status !== 0)
+    throw new Error(`npm pack failed: ${pack.stderr || pack.error?.message || pack.status}`);
   const tarball = path.join(installRoot, pack.stdout.trim().split(/\r?\n/u).at(-1));
-  const install = spawnSync(npm, ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--prefix", installRoot, tarball], {
-    encoding: "utf8",
-    timeout: 120_000,
-  });
-  if (install.error || install.status !== 0) throw new Error(`npm install failed: ${install.stderr || install.error?.message || install.status}`);
+  const install = spawnSync(
+    npm,
+    ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--prefix", installRoot, tarball],
+    {
+      encoding: "utf8",
+      timeout: 120_000,
+    },
+  );
+  if (install.error || install.status !== 0)
+    throw new Error(
+      `npm install failed: ${install.stderr || install.error?.message || install.status}`,
+    );
 
   const version = run(["--version"]).trim();
   if (!/^\d+\.\d+\.\d+(?:[-+].*)?$/u.test(version)) {

@@ -49,7 +49,19 @@ const MIME_BY_EXT: Readonly<Record<string, string>> = {
 };
 
 const TEXT_EXTENSIONS = new Set([
-  ".csv", ".html", ".htm", ".json", ".md", ".txt", ".ts", ".tsx", ".js", ".jsx", ".yaml", ".yml", ".xml"
+  ".csv",
+  ".html",
+  ".htm",
+  ".json",
+  ".md",
+  ".txt",
+  ".ts",
+  ".tsx",
+  ".js",
+  ".jsx",
+  ".yaml",
+  ".yml",
+  ".xml",
 ]);
 
 function extensionOf(filePath: string): string {
@@ -70,7 +82,10 @@ function attachmentError(ref: ChatAttachmentRef, message: string): Error {
   return new Error(`could not attach ${ref.kind} "${ref.path}": ${message}`);
 }
 
-async function readAttachmentFile(ref: ChatAttachmentRef, workspaceRoot: string): Promise<AttachmentFile> {
+async function readAttachmentFile(
+  ref: ChatAttachmentRef,
+  workspaceRoot: string,
+): Promise<AttachmentFile> {
   const absolutePath = path.isAbsolute(ref.path) ? ref.path : path.resolve(workspaceRoot, ref.path);
   let metadata: Awaited<ReturnType<typeof lstat>>;
   try {
@@ -82,12 +97,18 @@ async function readAttachmentFile(ref: ChatAttachmentRef, workspaceRoot: string)
     throw attachmentError(ref, "the path is not a regular file");
   }
   if (metadata.size > CHAT_ATTACHMENT_MAX_BYTES) {
-    throw attachmentError(ref, `the file is ${formatBytes(metadata.size)}; the per-file limit is ${formatBytes(CHAT_ATTACHMENT_MAX_BYTES)}`);
+    throw attachmentError(
+      ref,
+      `the file is ${formatBytes(metadata.size)}; the per-file limit is ${formatBytes(CHAT_ATTACHMENT_MAX_BYTES)}`,
+    );
   }
   try {
     const bytes = await readFile(absolutePath);
     if (bytes.byteLength > CHAT_ATTACHMENT_MAX_BYTES) {
-      throw attachmentError(ref, `the file grew past the ${formatBytes(CHAT_ATTACHMENT_MAX_BYTES)} per-file limit while it was read`);
+      throw attachmentError(
+        ref,
+        `the file grew past the ${formatBytes(CHAT_ATTACHMENT_MAX_BYTES)} per-file limit while it was read`,
+      );
     }
     return { absolutePath, name: path.basename(absolutePath), bytes };
   } catch (error) {
@@ -120,12 +141,12 @@ function binaryPart(file: AttachmentFile, mimeType: string): ContentPart {
  */
 export async function buildChatAttachmentInput(
   refs: readonly ChatAttachmentRef[],
-  options: { readonly workspaceRoot: string; readonly signal?: AbortSignal }
+  options: { readonly workspaceRoot: string; readonly signal?: AbortSignal },
 ): Promise<ChatAttachmentInputResult> {
   if (refs.length === 0) return { parts: [], notices: [] };
   if (refs.length > CHAT_ATTACHMENT_MAX_COUNT) {
     throw new Error(
-      `too many chat attachments (${refs.length}); the limit is ${CHAT_ATTACHMENT_MAX_COUNT} files per turn`
+      `too many chat attachments (${refs.length}); the limit is ${CHAT_ATTACHMENT_MAX_COUNT} files per turn`,
     );
   }
 
@@ -134,11 +155,15 @@ export async function buildChatAttachmentInput(
   let totalBytes = 0;
   for (const ref of refs) {
     if (options.signal?.aborted === true) {
-      throw options.signal.reason instanceof Error ? options.signal.reason : new Error("attachment loading was aborted");
+      throw options.signal.reason instanceof Error
+        ? options.signal.reason
+        : new Error("attachment loading was aborted");
     }
     if (ref.kind === "image") {
       try {
-        const absolutePath = path.isAbsolute(ref.path) ? ref.path : path.resolve(options.workspaceRoot, ref.path);
+        const absolutePath = path.isAbsolute(ref.path)
+          ? ref.path
+          : path.resolve(options.workspaceRoot, ref.path);
         const part = await loadImagePart(
           { kind: "file", value: absolutePath },
           options.signal === undefined ? {} : { signal: options.signal },
@@ -146,7 +171,9 @@ export async function buildChatAttachmentInput(
         const bytes = part.data === undefined ? 0 : Buffer.byteLength(part.data, "base64");
         totalBytes += bytes;
         if (totalBytes > CHAT_ATTACHMENT_MAX_BYTES) {
-          throw new Error(`combined attachments exceed the ${formatBytes(CHAT_ATTACHMENT_MAX_BYTES)} limit`);
+          throw new Error(
+            `combined attachments exceed the ${formatBytes(CHAT_ATTACHMENT_MAX_BYTES)} limit`,
+          );
         }
         parts.push(part);
         notices.push(`  ↳ attached image ${path.basename(absolutePath)} (${formatBytes(bytes)})`);
@@ -160,7 +187,10 @@ export async function buildChatAttachmentInput(
     const file = await readAttachmentFile(ref, options.workspaceRoot);
     totalBytes += file.bytes.byteLength;
     if (totalBytes > CHAT_ATTACHMENT_MAX_BYTES) {
-      throw attachmentError(ref, `combined attachments exceed the ${formatBytes(CHAT_ATTACHMENT_MAX_BYTES)} limit`);
+      throw attachmentError(
+        ref,
+        `combined attachments exceed the ${formatBytes(CHAT_ATTACHMENT_MAX_BYTES)} limit`,
+      );
     }
     const mimeType = mimeTypeFor(file.name);
     if (TEXT_EXTENSIONS.has(extensionOf(file.name))) {
@@ -177,7 +207,9 @@ export async function buildChatAttachmentInput(
       notices.push(`  ↳ attached image ${file.name} (${formatBytes(file.bytes.byteLength)})`);
     } else {
       parts.push(binaryPart(file, mimeType));
-      notices.push(`  ↳ attached ${file.name} (${mimeType}, ${formatBytes(file.bytes.byteLength)})`);
+      notices.push(
+        `  ↳ attached ${file.name} (${mimeType}, ${formatBytes(file.bytes.byteLength)})`,
+      );
     }
   }
   return { parts, notices };

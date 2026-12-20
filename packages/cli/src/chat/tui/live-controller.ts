@@ -14221,7 +14221,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         : applyMcpReconnect(target);
     },
 
-    // OME-2995 — probe one configured server and return a risk-graded checklist for the TUI.
+    // Probe one configured server and return a risk-graded checklist for the TUI.
     async mcpToolSelection(target: string) {
       const cmdIo = { env: options.io.env ?? process.env, cwd: options.workspaceRoot };
       const server = configuredServers("user", cmdIo).find((candidate) => candidate.name.toLowerCase() === target.trim().toLowerCase());
@@ -14238,7 +14238,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return { ok: true, note: `loaded ${probe.toolCount} tools from "${server.name}"`, server: server.name, items: buildMcpToolChecklist(probe.toolNames, selection), selection };
     },
 
-    // OME-2995 — persist only the per-tool fields and immediately re-bridge the named server.
+    // Persist only the per-tool fields and immediately re-bridge the named server.
     async setMcpToolSelection(target: string, selection: McpToolSelectionConfig) {
       const cmdIo = { env: options.io.env ?? process.env, cwd: options.workspaceRoot };
       const { setMcpServerToolSelection } = await import("../../mcp-command.js");

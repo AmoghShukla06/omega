@@ -16,8 +16,16 @@ function capture() {
   let stdout = "";
   let stderr = "";
   return {
-    stdout: { write(text: string) { stdout += text; } },
-    stderr: { write(text: string) { stderr += text; } },
+    stdout: {
+      write(text: string) {
+        stdout += text;
+      },
+    },
+    stderr: {
+      write(text: string) {
+        stderr += text;
+      },
+    },
     out: () => stdout,
     err: () => stderr,
   };
@@ -48,10 +56,19 @@ describe("omega chat send", () => {
     await vi.waitFor(() => expect(existsSync(channel.socketPath)).toBe(true));
 
     const io = capture();
-    await expect(chatSendCommand(["--session", "chat-session-1", "hello", "from", "automation", "--json"], { ...io, env })).resolves.toBe(0);
+    await expect(
+      chatSendCommand(["--session", "chat-session-1", "hello", "from", "automation", "--json"], {
+        ...io,
+        env,
+      }),
+    ).resolves.toBe(0);
 
     expect(submitted).toEqual(["hello from automation"]);
-    expect(JSON.parse(io.out())).toEqual({ ok: true, sessionId: "chat-session-1", turnId: "chat-session-1:4:receipt" });
+    expect(JSON.parse(io.out())).toEqual({
+      ok: true,
+      sessionId: "chat-session-1",
+      turnId: "chat-session-1:4:receipt",
+    });
     live.close();
     channel.close();
   });

@@ -4,7 +4,10 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-const PAGE = readFileSync(path.join(REPO_ROOT, "docs/public-docs/reference/support-matrix.md"), "utf8");
+const PAGE = readFileSync(
+  path.join(REPO_ROOT, "docs/public-docs/reference/support-matrix.md"),
+  "utf8",
+);
 
 function repoFile(relative: string): string {
   return readFileSync(path.join(REPO_ROOT, relative), "utf8");
@@ -12,7 +15,9 @@ function repoFile(relative: string): string {
 
 describe("the support matrix", () => {
   it("is a ready reference page with the complete lifecycle columns", () => {
-    expect(PAGE.split("\n")[1]).toBe("<!-- page: type=reference status=ready applies-to=sdk,cli -->");
+    expect(PAGE.split("\n")[1]).toBe(
+      "<!-- page: type=reference status=ready applies-to=sdk,cli -->",
+    );
     for (const heading of ["Launch", "Status and readiness", "Questions", "Resume", "Usage"]) {
       expect(PAGE).toContain(`| ${heading} |`);
     }
@@ -51,7 +56,7 @@ describe("the support matrix", () => {
     for (const file of [
       "packages/core/src/connectors/github.ts",
       "packages/core/src/connectors/gitlab.ts",
-      "packages/core/src/connectors/jira-linear.ts"
+      "packages/core/src/connectors/jira-linear.ts",
     ]) {
       expect(repoFile(file).length).toBeGreaterThan(500);
     }

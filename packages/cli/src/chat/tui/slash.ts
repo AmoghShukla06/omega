@@ -972,7 +972,7 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
       if (parts[1]?.toLowerCase() === "key" && parts[2] !== undefined && parts[2].length > 0) {
         return { kind: "mcpKey", envVar: parts[2] };
       }
-      // OME-2995 — `/mcp tools <name>` opens the live per-tool checklist. JSON stays on the
+      // `/mcp tools <name>` opens the live per-tool checklist. JSON stays on the
       // receipt-only backend surface; a missing name is likewise left for its usage response.
       if (parts[1]?.toLowerCase() === "tools" && !hasReceiptFlag(trimmed)) {
         const target = parts.slice(2).find((part) => !part.startsWith("--"))?.trim();
@@ -1147,7 +1147,7 @@ export interface TuiSubmitHandlers {
   readonly mcpAdd: (argv: readonly string[]) => void;
   /** MCP.4 — `/mcp reconnect [name]`: load a configured server's tools into THIS session (no restart). */
   readonly mcpReconnect: (target: string | undefined) => void;
-  /** OME-2995 — open the per-tool MCP selection checklist for one configured server. */
+  /** Open the per-tool MCP selection checklist for one configured server. */
   readonly mcpTools?: (target: string) => void;
   /**
    * W1-08 — `/mcp enable|disable <name>`: flip the server's `enabled` config flag (kept, never removed)

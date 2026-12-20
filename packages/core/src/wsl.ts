@@ -38,12 +38,15 @@ export function parseWslUncPath(input: string): ParsedWslPath | undefined {
   if (distro === undefined) return undefined;
   return {
     distro,
-    linuxPath: rest.length === 0 ? "/" : `/${rest.replace(/^\/+/, "")}`
+    linuxPath: rest.length === 0 ? "/" : `/${rest.replace(/^\/+/, "")}`,
   };
 }
 
 /** Return the WSL distribution represented by a Windows workspace, if any. */
-export function wslWorkspaceForPath(input: string, platform: NodeJS.Platform = process.platform): WslWorkspace | undefined {
+export function wslWorkspaceForPath(
+  input: string,
+  platform: NodeJS.Platform = process.platform,
+): WslWorkspace | undefined {
   if (platform !== "win32") return undefined;
   const parsed = parseWslUncPath(input);
   if (parsed === undefined) return undefined;
@@ -58,7 +61,9 @@ export function wslWorkspaceForPath(input: string, platform: NodeJS.Platform = p
 export function toWslPath(input: string, workspace: WslWorkspace): string {
   const parsed = parseWslUncPath(input);
   if (parsed !== undefined) {
-    return parsed.distro.toLowerCase() === workspace.distro.toLowerCase() ? parsed.linuxPath : input;
+    return parsed.distro.toLowerCase() === workspace.distro.toLowerCase()
+      ? parsed.linuxPath
+      : input;
   }
   const drive = WINDOWS_DRIVE_PATTERN.exec(input);
   if (drive !== null && drive[1] !== undefined && drive[2] !== undefined) {
@@ -69,10 +74,12 @@ export function toWslPath(input: string, workspace: WslWorkspace): string {
 }
 
 function toWslEnvironment(env: NodeJS.ProcessEnv, workspace: WslWorkspace): NodeJS.ProcessEnv {
-  return Object.fromEntries(Object.entries(env).map(([key, value]) => [
-    key,
-    key === "PATH" || value === undefined ? value : toWslPath(value, workspace)
-  ]));
+  return Object.fromEntries(
+    Object.entries(env).map(([key, value]) => [
+      key,
+      key === "PATH" || value === undefined ? value : toWslPath(value, workspace),
+    ]),
+  );
 }
 
 /**
@@ -84,7 +91,7 @@ export function routeWslProcess(
   args: readonly string[],
   cwd: string,
   env: NodeJS.ProcessEnv,
-  options: { readonly platform?: NodeJS.Platform; readonly hostCwd?: string } = {}
+  options: { readonly platform?: NodeJS.Platform; readonly hostCwd?: string } = {},
 ): WslProcessRoute | undefined {
   const workspace = wslWorkspaceForPath(cwd, options.platform ?? process.platform);
   if (workspace === undefined) return undefined;
@@ -98,9 +105,9 @@ export function routeWslProcess(
       toWslPath(cwd, workspace),
       "--exec",
       toWslPath(command, workspace),
-      ...args.map((arg) => toWslPath(arg, workspace))
+      ...args.map((arg) => toWslPath(arg, workspace)),
     ],
     cwd: hostCwd,
-    env: toWslEnvironment(env, workspace)
+    env: toWslEnvironment(env, workspace),
   };
 }

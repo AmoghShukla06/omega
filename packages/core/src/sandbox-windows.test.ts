@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 const runtime = vi.hoisted(() => ({
-  options: undefined as SpawnOptions | undefined
+  options: undefined as SpawnOptions | undefined,
 }));
 
 vi.mock("node:child_process", async (importOriginal) => {
@@ -14,7 +14,7 @@ vi.mock("node:child_process", async (importOriginal) => {
     spawn: vi.fn((command: string, args: readonly string[], options: SpawnOptions) => {
       runtime.options = options;
       return actual.spawn(command, args, options);
-    })
+    }),
   };
 });
 
@@ -24,7 +24,7 @@ describe("sandbox process options", () => {
     const sandbox = new LocalSandbox({
       mode: "local",
       root: tmpdir(),
-      commandAllowlist: [path.basename(process.execPath)]
+      commandAllowlist: [path.basename(process.execPath)],
     });
 
     const result = await sandbox.run({ command: process.execPath, args: ["-e", ""] });

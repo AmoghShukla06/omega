@@ -7,7 +7,11 @@ import { buildChatAttachmentInput, CHAT_ATTACHMENT_MAX_COUNT } from "./attachmen
 const temporaryDirectories: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
+  await Promise.all(
+    temporaryDirectories
+      .splice(0)
+      .map((directory) => rm(directory, { recursive: true, force: true })),
+  );
 });
 
 async function fixture(files: Record<string, string | Buffer>): Promise<string> {
@@ -26,13 +30,16 @@ describe("buildChatAttachmentInput", () => {
       "second.md": "# Notes\n",
     });
 
-    const result = await buildChatAttachmentInput([
-      { kind: "file", path: "first.csv" },
-      { kind: "file", path: "second.md" },
-    ], { workspaceRoot });
+    const result = await buildChatAttachmentInput(
+      [
+        { kind: "file", path: "first.csv" },
+        { kind: "file", path: "second.md" },
+      ],
+      { workspaceRoot },
+    );
 
     expect(result.parts.map((part) => part.type)).toEqual(["text", "text"]);
-    expect(result.parts.map((part) => part.type === "text" ? part.text : "")).toEqual([
+    expect(result.parts.map((part) => (part.type === "text" ? part.text : ""))).toEqual([
       '<file name="first.csv" mimeType="text/csv">\nname,value\nalpha,1\n\n</file>',
       '<file name="second.md" mimeType="text/markdown">\n# Notes\n\n</file>',
     ]);
@@ -40,13 +47,22 @@ describe("buildChatAttachmentInput", () => {
 
   it("loads --image input as a real image content part", async () => {
     const workspaceRoot = await fixture({
-      "pixel.png": Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"),
+      "pixel.png": Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+        "base64",
+      ),
     });
 
-    const result = await buildChatAttachmentInput([{ kind: "image", path: "pixel.png" }], { workspaceRoot });
+    const result = await buildChatAttachmentInput([{ kind: "image", path: "pixel.png" }], {
+      workspaceRoot,
+    });
 
     expect(result.parts).toHaveLength(1);
-    expect(result.parts[0]).toMatchObject({ type: "image", mimeType: "image/png", imageDetail: "original" });
+    expect(result.parts[0]).toMatchObject({
+      type: "image",
+      mimeType: "image/png",
+      imageDetail: "original",
+    });
     expect((result.parts[0] as { data?: string }).data).toBeDefined();
   });
 
@@ -58,7 +74,7 @@ describe("buildChatAttachmentInput", () => {
     }));
 
     await expect(buildChatAttachmentInput(refs, { workspaceRoot })).rejects.toThrow(
-      `the limit is ${CHAT_ATTACHMENT_MAX_COUNT} files per turn`
+      `the limit is ${CHAT_ATTACHMENT_MAX_COUNT} files per turn`,
     );
   });
 });

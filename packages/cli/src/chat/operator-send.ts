@@ -19,7 +19,10 @@ interface ChatSendResponse {
   readonly error?: string;
 }
 
-export async function chatSendCommand(args: readonly string[], io: ChatSendCommandIo = {}): Promise<number> {
+export async function chatSendCommand(
+  args: readonly string[],
+  io: ChatSendCommandIo = {},
+): Promise<number> {
   const out = io.stdout ?? process.stdout;
   const err = io.stderr ?? process.stderr;
   const json = args.includes("--json");
@@ -35,10 +38,18 @@ export async function chatSendCommand(args: readonly string[], io: ChatSendComma
   const env = io.env ?? process.env;
   const live = listLiveSessions({ env }).filter((entry) => entry.sessionId === parsed.sessionId);
   if (live.length === 0) {
-    return sendFailure(io, json, `no running Omega chat session has id "${parsed.sessionId}" (see: omega sessions --live)`);
+    return sendFailure(
+      io,
+      json,
+      `no running Omega chat session has id "${parsed.sessionId}" (see: omega sessions --live)`,
+    );
   }
   if (live.length > 1) {
-    return sendFailure(io, json, `more than one running Omega chat session has id "${parsed.sessionId}"`);
+    return sendFailure(
+      io,
+      json,
+      `more than one running Omega chat session has id "${parsed.sessionId}"`,
+    );
   }
   const entry = live[0]!;
   const prompt = parsed.prompt;
@@ -53,17 +64,23 @@ export async function chatSendCommand(args: readonly string[], io: ChatSendComma
   const receipt = {
     ok: true,
     sessionId: response.sessionId ?? entry.sessionId,
-    ...(response.turnId !== undefined ? { turnId: response.turnId } : {})
+    ...(response.turnId !== undefined ? { turnId: response.turnId } : {}),
   };
   if (json) {
     out.write(`${JSON.stringify(receipt)}\n`);
   } else {
-    out.write(`sent to ${receipt.sessionId}${receipt.turnId === undefined ? "" : ` (turn ${receipt.turnId})`}\n`);
+    out.write(
+      `sent to ${receipt.sessionId}${receipt.turnId === undefined ? "" : ` (turn ${receipt.turnId})`}\n`,
+    );
   }
   return 0;
 }
 
-function parseArgs(args: readonly string[]): { readonly sessionId?: string; readonly prompt?: string; readonly error?: string } {
+function parseArgs(args: readonly string[]): {
+  readonly sessionId?: string;
+  readonly prompt?: string;
+  readonly error?: string;
+} {
   let sessionId: string | undefined;
   const prompt: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
@@ -118,11 +135,16 @@ function sendOperatorRequest(socketPath: string, text: string): Promise<ChatSend
       socket.destroy();
       resolve(response);
     };
-    const timeout = setTimeout(() => finish({ ok: false, error: "the TUI operator channel did not respond" }), 5_000);
+    const timeout = setTimeout(
+      () => finish({ ok: false, error: "the TUI operator channel did not respond" }),
+      5_000,
+    );
     timeout.unref?.();
     socket.setEncoding("utf8");
     socket.on("connect", () => {
-      socket.write(`${JSON.stringify({ protocol: OPERATOR_CHANNEL_PROTOCOL, type: "submit", text })}\n`);
+      socket.write(
+        `${JSON.stringify({ protocol: OPERATOR_CHANNEL_PROTOCOL, type: "submit", text })}\n`,
+      );
     });
     socket.on("data", (chunk: string | Buffer) => {
       buffer += typeof chunk === "string" ? chunk : chunk.toString("utf8");
@@ -130,7 +152,9 @@ function sendOperatorRequest(socketPath: string, text: string): Promise<ChatSend
       if (newline < 0) return;
       clearTimeout(timeout);
       let parsed: unknown;
-      try { parsed = JSON.parse(buffer.slice(0, newline)); } catch {
+      try {
+        parsed = JSON.parse(buffer.slice(0, newline));
+      } catch {
         finish({ ok: false, error: "the TUI returned an invalid acknowledgement" });
         return;
       }

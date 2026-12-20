@@ -22,13 +22,29 @@ describe("sanitizeUserMessageText", () => {
 
   it("leaves valid Unicode and already-safe text unchanged", () => {
     const text = "résumé 你好 👋\n\tready";
-    expect(sanitizeUserMessageText(text)).toEqual({ text, removedControlCharacters: 0, replacedInvalidUnicode: 0, changed: false });
+    expect(sanitizeUserMessageText(text)).toEqual({
+      text,
+      removedControlCharacters: 0,
+      replacedInvalidUnicode: 0,
+      changed: false,
+    });
   });
 
   it("formats a useful notice", () => {
-    expect(formatUserMessageSanitizationNotice({ removedControlCharacters: 1, replacedInvalidUnicode: 2 }))
-      .toBe("Unsafe input sanitized before sending: 1 control character removed; 2 invalid Unicode code units replaced.");
-    expect(formatUserMessageSanitizationNotice({ removedControlCharacters: 0, replacedInvalidUnicode: 0 })).toBeUndefined();
+    expect(
+      formatUserMessageSanitizationNotice({
+        removedControlCharacters: 1,
+        replacedInvalidUnicode: 2,
+      }),
+    ).toBe(
+      "Unsafe input sanitized before sending: 1 control character removed; 2 invalid Unicode code units replaced.",
+    );
+    expect(
+      formatUserMessageSanitizationNotice({
+        removedControlCharacters: 0,
+        replacedInvalidUnicode: 0,
+      }),
+    ).toBeUndefined();
   });
 });
 

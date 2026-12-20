@@ -149,7 +149,7 @@ describe("resolveTuiSlash", () => {
     // `/mcp reconnect [name]` is now TUI-native (MCP.4 real in-session re-bridge), not receipt-only passthrough
     expect(resolveTuiSlash("/mcp reconnect gh")).toEqual({ kind: "mcpReconnect", target: "gh" });
     expect(resolveTuiSlash("/mcp reconnect")).toEqual({ kind: "mcpReconnect" }); // no name → all not-yet-loaded
-    // OME-2995 — per-tool selection opens the interactive checklist; JSON stays a backend receipt.
+    // Per-tool selection opens the interactive checklist; JSON stays a backend receipt.
     expect(resolveTuiSlash("/mcp tools notion")).toEqual({ kind: "mcpTools", target: "notion" });
     expect(resolveTuiSlash("/mcp tools notion --json")).toEqual({ kind: "passthrough", text: "/mcp tools notion --json" });
     // read/inspect/control stay on the receipt-only backend surface

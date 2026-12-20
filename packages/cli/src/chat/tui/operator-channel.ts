@@ -33,7 +33,10 @@ export interface OperatorChannel {
   readonly close: () => void;
 }
 
-export function operatorSocketPath(env: NodeJS.ProcessEnv = process.env, pid = process.pid): string {
+export function operatorSocketPath(
+  env: NodeJS.ProcessEnv = process.env,
+  pid = process.pid,
+): string {
   return path.join(liveSessionsDir(env), `${pid}.sock`);
 }
 
@@ -48,12 +51,20 @@ export function createOperatorChannel(options: {
   const socketPath = operatorSocketPath(env, pid);
   const dir = path.dirname(socketPath);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  try { rmSync(socketPath, { force: true }); } catch { /* a stale endpoint is safe to replace */ }
+  try {
+    rmSync(socketPath, { force: true });
+  } catch {
+    /* a stale endpoint is safe to replace */
+  }
 
   let closed = false;
   const server = createServer((socket) => handleConnection(socket, options));
   server.on("listening", () => {
-    try { chmodSync(socketPath, 0o600); } catch { /* the endpoint remains protected by its 0700 parent */ }
+    try {
+      chmodSync(socketPath, 0o600);
+    } catch {
+      /* the endpoint remains protected by its 0700 parent */
+    }
   });
   server.on("error", () => {
     // The operator channel is an optional automation surface. A failed bind must never take down chat.
@@ -69,9 +80,17 @@ export function createOperatorChannel(options: {
     close: () => {
       if (closed) return;
       closed = true;
-      try { server.close(); } catch { /* already closed */ }
-      try { rmSync(socketPath, { force: true }); } catch { /* best effort */ }
-    }
+      try {
+        server.close();
+      } catch {
+        /* already closed */
+      }
+      try {
+        rmSync(socketPath, { force: true });
+      } catch {
+        /* best effort */
+      }
+    },
   };
 }
 
@@ -98,25 +117,41 @@ function handleConnection(
     if (handled) return;
     buffer += typeof chunk === "string" ? chunk : chunk.toString("utf8");
     if (Buffer.byteLength(buffer, "utf8") > OPERATOR_CHANNEL_MAX_TEXT_BYTES + 8192) {
-      respond({ protocol: OPERATOR_CHANNEL_PROTOCOL, ok: false, error: "operator request is too large" });
+      respond({
+        protocol: OPERATOR_CHANNEL_PROTOCOL,
+        ok: false,
+        error: "operator request is too large",
+      });
       return;
     }
     const newline = buffer.indexOf("\n");
     if (newline < 0) return;
     const line = buffer.slice(0, newline).trim();
     let request: unknown;
-    try { request = JSON.parse(line); } catch {
-      respond({ protocol: OPERATOR_CHANNEL_PROTOCOL, ok: false, error: "operator request is not valid JSON" });
+    try {
+      request = JSON.parse(line);
+    } catch {
+      respond({
+        protocol: OPERATOR_CHANNEL_PROTOCOL,
+        ok: false,
+        error: "operator request is not valid JSON",
+      });
       return;
     }
     const parsed = parseRequest(request);
     if (parsed.error !== undefined || parsed.request === undefined) {
-      respond({ protocol: OPERATOR_CHANNEL_PROTOCOL, ok: false, error: parsed.error ?? "operator request is invalid" });
+      respond({
+        protocol: OPERATOR_CHANNEL_PROTOCOL,
+        ok: false,
+        error: parsed.error ?? "operator request is invalid",
+      });
       return;
     }
     const parsedRequest = parsed.request;
     let result: OperatorSubmitResult;
-    try { result = options.submit(parsedRequest.text); } catch {
+    try {
+      result = options.submit(parsedRequest.text);
+    } catch {
       result = { accepted: false, error: "the TUI could not accept the prompt" };
     }
     const sessionId = options.sessionId();
@@ -126,13 +161,16 @@ function handleConnection(
       ...(sessionId !== undefined ? { sessionId } : {}),
       ...(parsedRequest.requestId !== undefined ? { requestId: parsedRequest.requestId } : {}),
       ...(result.turnId !== undefined ? { turnId: result.turnId } : {}),
-      ...(result.error !== undefined ? { error: result.error } : {})
+      ...(result.error !== undefined ? { error: result.error } : {}),
     });
   });
   socket.on("error", () => socket.destroy());
 }
 
-function parseRequest(value: unknown): { readonly request?: OperatorChannelRequest; readonly error?: string } {
+function parseRequest(value: unknown): {
+  readonly request?: OperatorChannelRequest;
+  readonly error?: string;
+} {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     return { error: "operator request must be an object" };
   }
@@ -151,7 +189,7 @@ function parseRequest(value: unknown): { readonly request?: OperatorChannelReque
       protocol: OPERATOR_CHANNEL_PROTOCOL,
       type: "submit",
       text: request.text,
-      ...(typeof request.requestId === "string" ? { requestId: request.requestId } : {})
-    }
+      ...(typeof request.requestId === "string" ? { requestId: request.requestId } : {}),
+    },
   };
 }

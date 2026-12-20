@@ -33,7 +33,13 @@ export interface SanitizedUserMessages {
 function isUnsafeControl(codePoint: number): boolean {
   // Preserve horizontal tab, line feed, and carriage return: they are message whitespace. Every
   // other C0 byte, DEL, and C1 byte is removed rather than handed to a provider or transcript.
-  return (codePoint <= 0x08) || (codePoint >= 0x0b && codePoint <= 0x0c) || (codePoint >= 0x0e && codePoint <= 0x1f) || codePoint === 0x7f || (codePoint >= 0x80 && codePoint <= 0x9f);
+  return (
+    codePoint <= 0x08 ||
+    (codePoint >= 0x0b && codePoint <= 0x0c) ||
+    (codePoint >= 0x0e && codePoint <= 0x1f) ||
+    codePoint === 0x7f ||
+    (codePoint >= 0x80 && codePoint <= 0x9f)
+  );
 }
 
 export function sanitizeUserMessageText(text: string): SanitizedUserMessageText {
@@ -43,12 +49,16 @@ export function sanitizeUserMessageText(text: string): SanitizedUserMessageText 
   let changed = false;
   let copiedThrough = 0;
 
-  for (let index = 0; index < text.length;) {
+  for (let index = 0; index < text.length; ) {
     const codeUnit = text.charCodeAt(index);
     const isHighSurrogate = codeUnit >= 0xd800 && codeUnit <= 0xdbff;
     const isLowSurrogate = codeUnit >= 0xdc00 && codeUnit <= 0xdfff;
     if (isHighSurrogate || isLowSurrogate) {
-      const hasPair = isHighSurrogate && index + 1 < text.length && text.charCodeAt(index + 1) >= 0xdc00 && text.charCodeAt(index + 1) <= 0xdfff;
+      const hasPair =
+        isHighSurrogate &&
+        index + 1 < text.length &&
+        text.charCodeAt(index + 1) >= 0xdc00 &&
+        text.charCodeAt(index + 1) <= 0xdfff;
       if (hasPair) {
         index += 2;
         continue;
@@ -72,23 +82,42 @@ export function sanitizeUserMessageText(text: string): SanitizedUserMessageText 
     index += 1;
   }
 
-  if (!changed) return { text, removedControlCharacters: 0, replacedInvalidUnicode: 0, changed: false };
+  if (!changed)
+    return { text, removedControlCharacters: 0, replacedInvalidUnicode: 0, changed: false };
   output += text.slice(copiedThrough);
   return { text: output, removedControlCharacters, replacedInvalidUnicode, changed: true };
 }
 
-function sanitizeContentPart(part: ContentPart): { readonly part: ContentPart; readonly removedControlCharacters: number; readonly replacedInvalidUnicode: number; readonly changed: boolean } {
-  if (part.type !== "text") return { part, removedControlCharacters: 0, replacedInvalidUnicode: 0, changed: false };
+function sanitizeContentPart(part: ContentPart): {
+  readonly part: ContentPart;
+  readonly removedControlCharacters: number;
+  readonly replacedInvalidUnicode: number;
+  readonly changed: boolean;
+} {
+  if (part.type !== "text")
+    return { part, removedControlCharacters: 0, replacedInvalidUnicode: 0, changed: false };
   const sanitized = sanitizeUserMessageText(part.text);
   return sanitized.changed
-    ? { part: { ...part, text: sanitized.text }, removedControlCharacters: sanitized.removedControlCharacters, replacedInvalidUnicode: sanitized.replacedInvalidUnicode, changed: true }
+    ? {
+        part: { ...part, text: sanitized.text },
+        removedControlCharacters: sanitized.removedControlCharacters,
+        replacedInvalidUnicode: sanitized.replacedInvalidUnicode,
+        changed: true,
+      }
     : { part, removedControlCharacters: 0, replacedInvalidUnicode: 0, changed: false };
 }
 
-export function sanitizeUserMessageContent(content: string | ContentPart[]): SanitizedUserMessageContent {
+export function sanitizeUserMessageContent(
+  content: string | ContentPart[],
+): SanitizedUserMessageContent {
   if (typeof content === "string") {
     const sanitized = sanitizeUserMessageText(content);
-    return { content: sanitized.text, removedControlCharacters: sanitized.removedControlCharacters, replacedInvalidUnicode: sanitized.replacedInvalidUnicode, changed: sanitized.changed };
+    return {
+      content: sanitized.text,
+      removedControlCharacters: sanitized.removedControlCharacters,
+      replacedInvalidUnicode: sanitized.replacedInvalidUnicode,
+      changed: sanitized.changed,
+    };
   }
   let changed = false;
   let removedControlCharacters = 0;
@@ -100,7 +129,12 @@ export function sanitizeUserMessageContent(content: string | ContentPart[]): San
     changed ||= sanitized.changed;
     return sanitized.part;
   });
-  return { content: changed ? parts : content, removedControlCharacters, replacedInvalidUnicode, changed };
+  return {
+    content: changed ? parts : content,
+    removedControlCharacters,
+    replacedInvalidUnicode,
+    changed,
+  };
 }
 
 export function sanitizeUserMessages(messages: readonly Message[]): SanitizedUserMessages {
@@ -124,9 +158,19 @@ export function sanitizeUserMessages(messages: readonly Message[]): SanitizedUse
   };
 }
 
-export function formatUserMessageSanitizationNotice(result: Pick<SanitizedUserMessageText, "removedControlCharacters" | "replacedInvalidUnicode">): string | undefined {
+export function formatUserMessageSanitizationNotice(
+  result: Pick<SanitizedUserMessageText, "removedControlCharacters" | "replacedInvalidUnicode">,
+): string | undefined {
   const parts: string[] = [];
-  if (result.removedControlCharacters > 0) parts.push(`${result.removedControlCharacters} control ${result.removedControlCharacters === 1 ? "character" : "characters"} removed`);
-  if (result.replacedInvalidUnicode > 0) parts.push(`${result.replacedInvalidUnicode} invalid Unicode ${result.replacedInvalidUnicode === 1 ? "code unit" : "code units"} replaced`);
-  return parts.length > 0 ? `Unsafe input sanitized before sending: ${parts.join("; ")}.` : undefined;
+  if (result.removedControlCharacters > 0)
+    parts.push(
+      `${result.removedControlCharacters} control ${result.removedControlCharacters === 1 ? "character" : "characters"} removed`,
+    );
+  if (result.replacedInvalidUnicode > 0)
+    parts.push(
+      `${result.replacedInvalidUnicode} invalid Unicode ${result.replacedInvalidUnicode === 1 ? "code unit" : "code units"} replaced`,
+    );
+  return parts.length > 0
+    ? `Unsafe input sanitized before sending: ${parts.join("; ")}.`
+    : undefined;
 }

@@ -445,7 +445,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
     return 0;
   }
 
-  // OME-2995 — inspect and update one server's per-tool selection. The probe is read-only; only
+  // Inspect and update one server's per-tool selection. The probe is read-only; only
   // the selection arrays are written, so command/env/auth settings remain untouched.
   if (sub === "tools") {
     const unknown = unknownFlags(rest, MCP_TOOLS_FLAGS);
@@ -804,7 +804,7 @@ export function setMcpServerEnabled(
   return { found: true, changed: true, name: target.name };
 }
 
-/** OME-2995 — save only a server's per-tool selection, preserving transport and credentials. */
+/** Save only a server's per-tool selection, preserving transport and credentials. */
 export function setMcpServerToolSelection(
   name: string,
   selection: McpToolSelectionConfig,
@@ -1111,7 +1111,7 @@ const MCP_REMOVE_FLAGS: readonly string[] = ["--scope", "--json"];
 const MCP_TOGGLE_FLAGS: readonly string[] = ["--scope"];
 /** W2-06 — `omega mcp test` probes read-only; it takes the same read-verb flag set. */
 const MCP_TEST_FLAGS: readonly string[] = ["--scope", "--json"];
-/** OME-2995 — inspect and update one server's raw per-tool selection. */
+/** Inspect and update one server's raw per-tool selection. */
 const MCP_TOOLS_FLAGS: readonly string[] = ["--scope", "--json", "--enable", "--disable"];
 /** W3-01 — `omega mcp login` (PKCE loopback or `--paste`); logout takes `--json` too. */
 const MCP_LOGIN_FLAGS: readonly string[] = ["--scope", "--url", "--name", "--paste", "--json", ...MCP_OAUTH_FLAGS];

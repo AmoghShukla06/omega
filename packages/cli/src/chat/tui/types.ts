@@ -558,7 +558,7 @@ export interface ChatTuiController {
   probeAddMcpServer?(entry: McpServerEntry): Promise<McpAddProbeOutcome>;
   /** MCP.4 — hot-reconnect: load a configured server's tools into THIS session (no restart). Omit target = all not-yet-loaded. */
   reconnectMcp?(target?: string): Promise<{ readonly ok: boolean; readonly note: string }>;
-  /** OME-2995 — list and persist one server's per-tool selection, then re-bridge live. */
+  /** List and persist one server's per-tool selection, then re-bridge live. */
   mcpToolSelection?(target: string): Promise<{
     readonly ok: boolean;
     readonly note: string;
@@ -566,7 +566,7 @@ export interface ChatTuiController {
     readonly items?: readonly McpToolChecklistItem[];
     readonly selection?: McpToolSelectionConfig;
   }>;
-  /** OME-2995 — apply a checklist selection to one server and re-bridge it live. */
+  /** Apply a checklist selection to one server and re-bridge it live. */
   setMcpToolSelection?(target: string, selection: McpToolSelectionConfig): Promise<{ readonly ok: boolean; readonly note: string }>;
   /** Phase MCP 3b — store a server secret (by env var) to the governed 0600 store; injected at next start. */
   storeMcpSecret?(envVarName: string, value: string): void;
