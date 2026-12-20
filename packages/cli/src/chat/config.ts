@@ -135,6 +135,8 @@ export interface ChatConfig {
   readonly setup?: ChatSetupConfig;
   readonly mcpServers?: readonly ChatMcpServerConfig[];
   readonly browser?: ChatBrowserConfig;
+  /** Independent `web_fetch` provider (`native` or `firecrawl`); defaults to OMEGA_FETCH_PROVIDER. */
+  readonly fetchProvider?: string;
   readonly gateway?: ChatGatewayConfig;
   readonly sandbox?: ChatSandboxConfig;
   readonly instructions?: {
@@ -310,6 +312,7 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   if (instructions !== undefined) out.instructions = instructions;
   if (typeof chat.model === "string") out.model = chat.model;
   if (typeof chat.backend === "string") out.backend = chat.backend;
+  if (typeof chat.fetchProvider === "string") out.fetchProvider = chat.fetchProvider;
   if (typeof chat.maxRetries === "number" && Number.isFinite(chat.maxRetries) && chat.maxRetries >= 0) {
     out.maxRetries = Math.floor(chat.maxRetries);
   }

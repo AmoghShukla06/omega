@@ -127,6 +127,10 @@ describe("chat config setup policy fields", () => {
     expect(pickChatConfig(readJsonFileSafely(projectChatConfigPath(workspaceRoot))).instructions).toEqual({ maxTotalChars: 37 });
   });
 
+  it("picks an independent web fetch provider from nested chat config", () => {
+    expect(pickChatConfig({ chat: { fetchProvider: "firecrawl" } }).fetchProvider).toBe("firecrawl");
+  });
+
   it("picks realtime, notification, and smoke setup policies from nested chat config", () => {
     const picked = pickChatConfig({
       chat: {

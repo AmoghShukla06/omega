@@ -29,7 +29,7 @@
  * benchmark path in `chat/tool-runtime.ts` does not — its isolation filter is the authority there.
  */
 import type { ToolDefinition } from "@omega/core";
-import { createDefaultWebSearchTool, createHttpWebFetchPort, createWebFetchManyTool, createWebFetchTool } from "@omega/core";
+import { createDefaultWebFetchPort, createDefaultWebSearchTool, createWebFetchManyTool, createWebFetchTool } from "@omega/core";
 import { discoverPlatformAgentTools, type PlatformAgentTools } from "../agent-platform-tools.js";
 
 export const LOCAL_SURFACE_WEB_SEARCH_TOOL = "web_search";
@@ -48,6 +48,10 @@ export interface LocalSurfaceToolsOptions {
    * remote bodies are never silently written into the workspace without approval.
    */
   readonly approveWebFetchArtifactWrite?: (info: { readonly path: string; readonly bytes: number; readonly contentType?: string; readonly url: string }) => Promise<boolean> | boolean;
+  /** Optional fetch provider; otherwise OMEGA_FETCH_PROVIDER or native HTTP is used. */
+  readonly fetchProvider?: string;
+  /** Trusted transport seam shared by search and fetch provider adapters. */
+  readonly fetchImpl?: Parameters<typeof createDefaultWebFetchPort>[0]["fetchImpl"];
 }
 
 export interface LocalSurfaceTools {
@@ -84,13 +88,17 @@ export async function buildLocalSurfaceTools(
 
   // Foraging's second action. Without it the agent can find a page and not read it.
   if (!tools.some((tool) => tool.name === "web_fetch")) {
-    const webFetchPort = createHttpWebFetchPort();
+    const resolvedFetch = createDefaultWebFetchPort({
+      env,
+      ...(options.fetchProvider === undefined ? {} : { preferred: options.fetchProvider }),
+      ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
+    });
     const approveArtifactWrite = options.approveWebFetchArtifactWrite ?? (() => false);
-    tools.push(createWebFetchTool(webFetchPort, { approveArtifactWrite }));
+    tools.push(createWebFetchTool(resolvedFetch.port, { approveArtifactWrite }));
     if (!tools.some((tool) => tool.name === "web_fetch_many")) {
-      tools.push(createWebFetchManyTool(webFetchPort, { approveArtifactWrite }));
+      tools.push(createWebFetchManyTool(resolvedFetch.port, { approveArtifactWrite }));
     }
-    notes.push("web_fetch: enabled (keyless)");
+    notes.push(resolvedFetch.note);
   }
 
   return { tools, notes };
