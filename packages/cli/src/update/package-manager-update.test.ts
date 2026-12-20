@@ -24,6 +24,7 @@ import {
   defaultRunStep,
   homebrewKegOf,
   otherBundleProcesses,
+  npmUpdateChannel,
   otherInstallProcesses,
   runPackageManagerUpdate,
   type PackageManagerInstall,
@@ -498,6 +499,55 @@ describe("the launch refresh on a global npm install", () => {
     expect(steps).toEqual([{ tool: "npm", prefix, packageName: "@future-agi/omega" }]);
     expect(out.text()).toContain("installed by npm (omega 1.0.1); updating with npm");
     expect(out.text()).toContain("✓ updated omega 1.0.1 → 1.4.0.");
+  });
+
+  it("uses the configured npm channel for checks, installs, and the cached notice", async () => {
+    const { method, env } = npmInstall();
+    const configured = { ...env, OMEGA_RELEASE_CHANNEL: "next" };
+    const steps: PackageManagerStep[] = [];
+    const out = capture(configured);
+    const usedChannels: Array<string | undefined> = [];
+    const result = await runPackageManagerUpdate({
+      args: [],
+      io: out.io,
+      env: configured,
+      method,
+      seams: seams(steps, {
+        fetchLatestVersion: async (target) => {
+          usedChannels.push(target.channel);
+          return "1.4.0";
+        },
+        probeVersion: () => "1.4.0",
+      }),
+    });
+
+    expect(result).toBe(0);
+    expect(npmUpdateChannel(method, configured)).toBe("next");
+    expect(usedChannels).toEqual(["next"]);
+    expect(steps).toEqual([{
+      tool: "npm",
+      prefix: method.prefix,
+      packageName: "@future-agi/omega",
+      channel: "next",
+    }]);
+    expect(out.text()).toContain("channel next");
+    expect(out.text()).toContain("@future-agi/omega@next");
+    expect(cachedUpdateNotice({
+      latestVersion: "1.4.0",
+      updateAvailable: true,
+      installedBy: "npm",
+      updateChannel: "next",
+    })).toContain("npm channel next");
+  });
+
+  it("derives the npm channel from an installed prerelease when no channel is configured", () => {
+    const method: PackageManagerInstall = {
+      kind: "npm-registry",
+      packageName: "@future-agi/omega",
+      version: "1.4.0-beta.2",
+      prefix: "/usr/local",
+    };
+    expect(npmUpdateChannel(method, {})).toBe("beta");
   });
 
   it("waits for the launching session, updates under the lock, logs npm's output and announces it once", async () => {
