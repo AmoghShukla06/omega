@@ -41,6 +41,14 @@ import { linkedResults, resultRecords } from "./web-search-results.js"; import {
 import { DEFAULT_WEB_SEARCH_RETRIES, DEFAULT_WEB_SEARCH_RETRY_DELAY_MS, searchWithRetry, WebSearchAttemptsError } from "./web-search-retry.js";
 
 export const OMEGA_WEB_RESEARCH_PROTOCOL = "omega-web-research/v0" as const;
+/** Stable machine-readable contract for `web_fetch` and each `web_fetch_many` result. */
+export const OMEGA_WEB_FETCH_RESPONSE_PROTOCOL = "omega-web-fetch/v1" as const;
+export type WebFetchErrorCode =
+  | "invalid_url"
+  | "invalid_query"
+  | "invalid_batch"
+  | "fetch_failed"
+  | "structured_error_document";
 export const OMEGA_WEB_FETCH_ARTIFACT_PROTOCOL = "omega-web-fetch-artifact/v1" as const;
 export const OMEGA_WEB_FETCH_HINT_PROTOCOL = "omega-web-fetch-hint/v1" as const;
 /** Encoded artifacts above this on-disk bound stay preview-only instead of consuming workspace disk. */
@@ -1522,14 +1530,38 @@ async function executeWebFetchRequest(options: {
 }): Promise<JsonObject> {
   const url = typeof declaredField(options.input, "url") === "string" ? String(declaredField(options.input, "url")) : ""; // the request's own fields or its class's, never Object.prototype's
   if (!/^https?:\/\//i.test(url)) {
-    return { ok: false, error: `${options.label}: 'url' must be an absolute http(s) URL.` };
+    return {
+      protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
+      ok: false,
+      code: "invalid_url",
+      error: `${options.label}: 'url' must be an absolute http(s) URL.`
+    };
+  }
+  try {
+    new URL(url);
+  } catch {
+    return {
+      protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
+      ok: false,
+      code: "invalid_url",
+      error: `${options.label}: 'url' must be an absolute http(s) URL.`
+    };
   }
   const maxChars = typeof declaredField(options.input, "maxChars") === "number"
     ? Number(declaredField(options.input, "maxChars"))
     : options.defaultMaxChars;
   let requestUrl: string | undefined;
   try {
-    requestUrl = webFetchRequestUrl(url, declaredField(options.input, "query"));
+    try {
+      requestUrl = webFetchRequestUrl(url, declaredField(options.input, "query"));
+    } catch (err) {
+      return {
+        protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
+        ok: false,
+        code: "invalid_query",
+        error: `${options.label}: ${err instanceof Error ? err.message : String(err)}`
+      };
+    }
     const startedAt = Date.now();
     const page = await withWebDeadline(
       options.port.fetchPage(requestUrl, { maxChars }),
@@ -1542,7 +1574,9 @@ async function executeWebFetchRequest(options: {
       : await options.materialize(page, options.context, remainingMs);
     if (structuredWebFetchError(page)) {
       return {
+        protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
         ok: false,
+        code: "structured_error_document",
         error: `${options.label} returned a structured API error document; correct the request before using it as evidence.`,
         backend: options.port.id,
         requestUrl,
@@ -1557,6 +1591,7 @@ async function executeWebFetchRequest(options: {
       };
     }
     return {
+      protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
       ok: true,
       backend: options.port.id,
       requestUrl,
@@ -1573,7 +1608,9 @@ async function executeWebFetchRequest(options: {
     };
   } catch (err) {
     return {
+      protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
       ok: false,
+      code: "fetch_failed",
       error: `${options.label} failed: ${err instanceof Error ? err.message : String(err)}`,
       ...(requestUrl !== undefined ? { requestUrl } : {}),
     };
@@ -1675,7 +1712,9 @@ export function createWebFetchManyTool(port: WebFetchPort, opts?: WebFetchToolOp
       const requests = declaredField(input, "requests"); // never Object.prototype.requests
       if (!Array.isArray(requests) || requests.length < 1 || requests.length > WEB_FETCH_BATCH_MAX_REQUESTS) {
         return {
+          protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
           ok: false,
+          code: "invalid_batch",
           error: `web_fetch_many: 'requests' must contain 1-${WEB_FETCH_BATCH_MAX_REQUESTS} request objects.`,
         };
       }
@@ -1698,7 +1737,12 @@ export function createWebFetchManyTool(port: WebFetchPort, opts?: WebFetchToolOp
                 defaultMaxChars: 1200,
                 materialize,
               })
-            : { ok: false, error: `web_fetch_many[${index}]: request must be an object.` };
+            : {
+                protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
+                ok: false,
+                code: "invalid_batch",
+                error: `web_fetch_many[${index}]: request must be an object.`,
+              };
         }
       };
       await Promise.all(
@@ -1709,6 +1753,7 @@ export function createWebFetchManyTool(port: WebFetchPort, opts?: WebFetchToolOp
       );
       const succeeded = results.filter((result) => result["ok"] === true).length;
       return {
+        protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
         ok: succeeded === results.length,
         complete: succeeded === results.length,
         requested: results.length,

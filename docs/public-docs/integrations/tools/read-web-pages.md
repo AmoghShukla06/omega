@@ -7,6 +7,14 @@ This page holds `web_fetch`, `web_fetch_many` and custom tool pointers for [Tool
 
 `web_fetch` reads one web page or text-based PDF and returns its text. `web_fetch_many` reads a list of 1 to 32 known URLs in one call, 8 at a time, and returns one result per URL. Build them with `createWebFetchTool` and `createWebFetchManyTool` from `@omega/core`, around a page reader such as `createHttpWebFetchPort()`, which refuses addresses that are not public and checks every redirect. Each tool also saves the complete response as a file in the run's sandbox, so neither is marked read-only.
 
+### Stable response contract
+
+Every `web_fetch` result and every item in a `web_fetch_many` result has `protocol: "omega-web-fetch/v1"`. A successful result has `ok`, `backend`, `requestUrl`, `url`, `title`, `text` and `truncated`; `contentType`, `pageCount`, `droppedPageCount` and `artifact` are present when applicable. HTML scripts, styles and other non-text elements are omitted. PDF text includes `[Page N]` markers.
+
+A failed result has `ok: false`, a human-readable `error` and a stable `code`: `invalid_url`, `invalid_query`, `invalid_batch`, `fetch_failed` or `structured_error_document`. HTTP failures and structured API error documents are returned as failed results, not thrown exceptions. The collection envelope also has `protocol`, `ok`, `complete`, `requested`, `succeeded`, `failed` and ordered `results`.
+
+The compatibility limits are part of this contract: `maxChars` is clamped to 200–200,000 characters; one response is capped at 8 MiB; native fetching follows at most 5 redirects; and `web_fetch_many` accepts 1–32 requests with up to 8 in flight. Changes to these fields, truncation behavior, limits or error codes require a changelog entry.
+
 [Build a research assistant](../../tutorials/research-assistant.md) gives an agent `web_search` and `web_fetch`, and [Verify before you answer](../../how-to/agents/verify-before-you-answer.md) counts each page `web_fetch` opens as a source.
 
 <details><summary>Source</summary>
