@@ -14,7 +14,7 @@
  * Cadence: the full-screen chat refreshes in the background at launch, at most once per
  * {@link MODEL_LIST_REFRESH_TTL_MS} (6 hours, from `~/.omega/model-list.json`), each request bounded by a
  * short timeout. `/model refresh`, the picker's "↻ refresh model list" row and `omega models refresh`
- * refresh now. `OMEGA_OFFLINE=1` (or `OMEGA_MODELS_DEV_REFRESH=0`) means no request at all: the cached
+ * refresh now. `OMEGA_OFFLINE=1`, `OMEGA_LOCAL_ONLY=1` (or `OMEGA_MODELS_DEV_REFRESH=0`) means no request at all: the cached
  * lists are used as they are. The bundled snapshot stays the offline fallback.
  *
  * Credentials: an API key goes only to its own provider's endpoint above, with redirects refused, and is
@@ -54,6 +54,7 @@ import {
   type ConnectVendor,
 } from "./store.js";
 import { VENDOR_PROFILES, anthropicBaseUrlFromEnv, vendorEnvApiKey } from "./vendor-metadata.js";
+import { isLocalOnlyMode } from "../local-only.js";
 
 /** A refresh at full-screen chat launch runs at most this often (6 hours). */
 export const MODEL_LIST_REFRESH_TTL_MS = 6 * 60 * 60 * 1000;
@@ -165,12 +166,9 @@ type ListingPlan =
 /** Refreshes run one at a time, so a manual refresh never races the launch refresh's cache write. */
 let queue: Promise<unknown> = Promise.resolve();
 
-/**
- * True when OMEGA_OFFLINE=1 or OMEGA_MODELS_DEV_REFRESH=0: no model-list request of any kind, the same
- * switches the models.dev catalog has always honored.
- */
+/** True when no model-list request of any kind is allowed. */
 export function modelListOffline(env: NodeJS.ProcessEnv): boolean {
-  return env.OMEGA_OFFLINE === "1" || env.OMEGA_MODELS_DEV_REFRESH === "0";
+  return isLocalOnlyMode(env) || env.OMEGA_OFFLINE === "1" || env.OMEGA_MODELS_DEV_REFRESH === "0";
 }
 
 /**

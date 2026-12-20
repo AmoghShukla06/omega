@@ -5,7 +5,7 @@
  *   - `OMEGA_NO_UPDATE_CHECK` non-empty (disables both check and auto-update)
  *   - `OMEGA_NO_AUTO_UPDATE=1` (or any truthy value: 1 / true / yes / on)
  *   - `OMEGA_AUTO_UPDATE=0` (or false / no / off)
- *   - `OMEGA_OFFLINE=1` (or true)
+ *   - `OMEGA_OFFLINE=1` (or true) or `OMEGA_LOCAL_ONLY=1`
  *   - `autoUpdate: false` in `~/.omega/config.json`
  *
  * No process spawning or dynamic imports live here (keeps bundle load-site checks clean).
@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 import { releaseConfigPath } from "./release-source.js";
+import { isLocalOnlyMode } from "../local-only.js";
 
 /** Env variable to enable (`1`) or disable (`0`/`false`/`off`) automatic background updates. */
 export const AUTO_UPDATE_ENV = "OMEGA_AUTO_UPDATE";
@@ -46,9 +47,9 @@ export function readAutoUpdateConfig(env: NodeJS.ProcessEnv = process.env): Auto
   }
 }
 
-/** True when `OMEGA_OFFLINE` is set to a truthy value (1, true, yes, on). Pure. */
+/** True when offline or local-only mode blocks automatic network work. Pure. */
 export function isOfflineMode(env: NodeJS.ProcessEnv = process.env): boolean {
-  return TRUTHY_VALUES.has((env["OMEGA_OFFLINE"] ?? "").trim().toLowerCase());
+  return TRUTHY_VALUES.has((env["OMEGA_OFFLINE"] ?? "").trim().toLowerCase()) || isLocalOnlyMode(env);
 }
 
 /**

@@ -35,6 +35,7 @@ import { canonicalMcpResource, getMcpBearerToken, getMcpToken, type McpTokenBind
 import { buildMcpNeedsReauthResult, classifyMcpReauth, McpOAuthError, refreshMcpServerToken, resolveMcpServerBinding, type McpOAuthServerEntry } from "./mcp-oauth.js";
 import type { McpSupervisorSink } from "./mcp-supervisor.js";
 import { appendMcpServerLog, recordMcpServerFailure } from "./mcp-log-store.js";
+import { isLocalOnlyMode } from "../local-only.js";
 
 /**
  * The LIVE tool-name prefix core gives a server's bridged tools. The bridge asks for
@@ -551,6 +552,9 @@ export async function loadChatMcpTools(
   const diagnostics: ChatMcpBridgeDiagnostic[] = [];
   const openedClients: McpClient[] = [];
   const env = io.env ?? process.env;
+  if (isLocalOnlyMode(env)) {
+    return { tools: [], notes: ["  · MCP and remote tools disabled by OMEGA_LOCAL_ONLY=1"], diagnostics: [] };
+  }
   const managed = loadManagedSettings(env);
   const managedFiltered = filterMcpServersByManagedPolicy(managed.settings, servers);
   const serverByName = new Map(servers.map((s) => [s.name, s]));

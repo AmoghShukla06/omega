@@ -35,12 +35,13 @@ describe("privacy surface", () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  it("states the local-first posture plainly with diagnostics OFF by default", () => {
+  it("states the actual network posture plainly with diagnostics OFF by default", () => {
     const out = capture();
     const command = createPrivacySlashCommand<unknown>({ io: { stdout: out.stdout }, json: false, workspaceRoot, env, now });
     void command.run("/privacy", {});
     const text = out.text();
     expect(text).toContain("local data stays on this machine");
+    expect(text).not.toContain("everything stays on this machine");
     // Product telemetry is on by default, with the controls that turn it off.
     expect(text).toContain("are ON by default");
     expect(text).toContain("omega telemetry off");
@@ -48,6 +49,23 @@ describe("privacy surface", () => {
     expect(text).toContain("Local diagnostics: OFF");
     expect(text).toContain(".omega/local-diagnostics.json");
     expect(text).toContain("/feedback export");
+  });
+
+  it("enables a truthful local-only mode across the privacy surface", () => {
+    const localEnv = { ...env, OMEGA_LOCAL_ONLY: "1", FI_API_KEY: "key", FI_SECRET_KEY: "secret" };
+    const text = runPrivacyCommand({ io: { stdout: { write: () => true } }, json: false, workspaceRoot, env: localEnv, now }, "/privacy");
+    expect(text).toContain("local-only: ON");
+    expect(text).toContain("analytics, scrubbed crash reporting, update checks");
+    expect(text).toContain("Remote tools: OFF");
+    expect(text).not.toContain("Future AGI tracing");
+    const json = JSON.parse(runPrivacyCommand({ io: { stdout: { write: () => true } }, json: true, workspaceRoot, env: localEnv, now }, "/privacy --json").trim()) as {
+      privacy: { localOnly: boolean; telemetry: boolean; remoteTools: boolean; phoneHome: boolean; networkChecks: Array<{ disabled: boolean }> };
+    };
+    expect(json.privacy.localOnly).toBe(true);
+    expect(json.privacy.telemetry).toBe(false);
+    expect(json.privacy.remoteTools).toBe(false);
+    expect(json.privacy.phoneHome).toBe(false);
+    expect(json.privacy.networkChecks.every((check) => check.disabled)).toBe(true);
   });
 
   it("says traces go to Future AGI when both FI keys are set, with content opt-in by default and opt-out when enabled (TRACE-FI)", () => {

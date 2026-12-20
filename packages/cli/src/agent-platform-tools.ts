@@ -19,6 +19,7 @@ import type { SearchFetch, ToolDefinition } from "@omega/core";
 import { SEARCH_PROVIDER_AUTO_ORDER, createWebSearchTool, firstKeyedSearchProvider, resolveSearchProvider, searchProviderById } from "@omega/core";
 import { createSearchConnectorsTool } from "./chat/search-connectors-tool.js";
 import { isOmegaOffline } from "./chat/offline-network-tools.js";
+import { isLocalOnlyMode } from "./local-only.js";
 
 export interface PlatformAgentToolsOptions {
   /** Where the search keys and `OMEGA_SEARCH_PROVIDER` are read. Default `process.env`. */
@@ -126,6 +127,10 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
   const env = searchEnv(options);
   const tools: ToolDefinition[] = [createSearchConnectorsTool()];
   const notes: string[] = ["search_connectors: enabled (bundled registry, offline)"];
+  if (isLocalOnlyMode(options.env ?? process.env)) {
+    notes.push("remote tools: disabled by OMEGA_LOCAL_ONLY=1");
+    return { tools, notes };
+  }
   let uploadAttachments: ChatUploadAttachmentStore | undefined;
   let browserProvider: PlatformBrowserProvider | undefined;
   if (isOmegaOffline(env)) {
