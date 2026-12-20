@@ -3,10 +3,10 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/help/troubleshooting/tools-and-mcp.md": {
-      "packages/cli/src/chat/capability-surface.ts:1130-1141": [{ "text": "// W1-08 — only `reconnect` still routes through the guidance receipt (enable/disable execute for", "sha": "b3e9d61846ed" }],
-      "packages/cli/src/chat/config.ts:709-727": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "4be59bc63141" }],
-      "packages/cli/src/chat/mcp-bridge.ts:119-150": [{ "text": "", "sha": "d893ad92c9f1" }],
-      "packages/cli/src/chat/mcp-bridge.ts:213-220": [{ "text": "return {", "sha": "3a62ee2eac69" }],
+      "packages/cli/src/chat/capability-surface.ts:1131-1142": [{ "text": "// W1-08 — only `reconnect` still routes through the guidance receipt (enable/disable execute for", "sha": "b3e9d61846ed" }],
+      "packages/cli/src/chat/config.ts:674-692": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "4be59bc63141" }],
+      "packages/cli/src/chat/mcp-bridge.ts:116-147": [{ "text": "", "sha": "d893ad92c9f1" }],
+      "packages/cli/src/chat/mcp-bridge.ts:210-217": [{ "text": "return {", "sha": "3a62ee2eac69" }],
       "packages/cli/src/chat/mcp-bridge.ts:229-246": [{ "text": ");", "sha": "d138f93e2f59" }],
       "packages/cli/src/chat/mcp-bridge.ts:480-483": [{ "text": "throw error;", "sha": "5c81a6adcf2b" }],
       "packages/cli/src/chat/mcp-bridge.ts:98-115": [{ "text": "", "sha": "0d6282e2071c" }, { "text": "", "sha": "0d6282e2071c" }],

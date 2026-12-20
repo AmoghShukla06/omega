@@ -24,7 +24,7 @@
       "packages/core/src/eval-registry.ts:216-248": [{ "text": "export interface WorkflowEvalRunRecord {", "sha": "cecafe573384" }],
       "packages/core/src/eval-registry.ts:2656-2688": [{ "text": "function workflowEvalNumericComparisonChange(input: {", "sha": "1cb04f0ac624" }],
       "packages/core/src/eval-registry.ts:2690-2710": [{ "text": "function workflowEvalIdentityComparisonChange(", "sha": "93ed550f5049" }],
-      "packages/core/src/models.ts:324-329": [{ "text": "/** Returns the provider with this id. Throws `Unknown model provider: <id>` when there is none. */", "sha": "57cf2e64c7e5" }],
+      "packages/core/src/models.ts:325-330": [{ "text": "/** Returns the provider with this id. Throws `Unknown model provider: <id>` when there is none. */", "sha": "57cf2e64c7e5" }],
       "packages/core/src/tools.ts:567-583": [{ "text": "/**", "sha": "3e69ad423e95" }],
       "packages/core/src/workflow-evals.ts:38-90": [{ "text": "export type WorkflowEvalJudgeKind =", "sha": "320326131d22" }],
       "packages/core/src/workflow-evals.ts:408-421": [{ "text": "function workflowEvalAgents(workflow: AgentWorkflow, agents: readonly AgentSpec[]): AgentSpec[] {", "sha": "bd22cdc26417" }],

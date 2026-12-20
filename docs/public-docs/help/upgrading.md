@@ -34,7 +34,7 @@ The memory recall rows apply to an agent with no `memory.retrieval` policy. Join
 - `packages/core/src/contexts.ts:171`
 - `packages/core/src/contexts.ts:167`
 - `packages/core/src/agent-memory-selection-reasoning.ts:82-87`
-- `packages/core/src/models.ts:7269`
+- `packages/core/src/models.ts:7296`
 
 </details>
 
@@ -938,7 +938,7 @@ On the command line:
 
 <details><summary>Source</summary>
 
-The provider's headers and system text in both modes: `packages/core/src/models.ts:5093-5122` and `packages/core/src/models.ts:5229-5236`; `clientVersion` ignored: `packages/core/src/models.ts:3360-3365`; `usesImpersonationSystemBlock`: `packages/core/src/models.ts:4720-4723`. `omega login claude` and `omega login --reuse`: `packages/cli/src/auth-claude-routes.ts:69-174`. A stored Claude token skipped: `packages/cli/src/connect/backend.ts:1596-1663`; marked `not used`: `packages/cli/src/auth-claude-routes.ts:203-232`; not counted as set up: `packages/cli/src/connect/store.ts:545-564`; removed only after a typed `y` or `--yes`, by `omega auth logout --claude-token` or `omega auth logout`: `packages/cli/src/auth-claude-routes.ts:225-292`; replaced by an API key only after a typed `y` or `--yes` too: `packages/cli/src/auth-claude-routes.ts:294-342`. `--auth-mode oauth` refused: `packages/cli/src/code-worker-provider-setup.ts:168-177`. The Claude Code route, its permission mode and opt-ins: `packages/cli/src/code-worker-claude-code-route.ts:75-201`.
+The provider's headers and system text in both modes: `packages/core/src/models.ts:5116-5145` and `packages/core/src/models.ts:5252-5259`; `clientVersion` ignored: `packages/core/src/models.ts:3379-3384`; `usesImpersonationSystemBlock`: `packages/core/src/models.ts:4743-4746`. `omega login claude` and `omega login --reuse`: `packages/cli/src/auth-claude-routes.ts:69-174`. A stored Claude token skipped: `packages/cli/src/connect/backend.ts:1602-1673`; marked `not used`: `packages/cli/src/auth-claude-routes.ts:203-232`; not counted as set up: `packages/cli/src/connect/store.ts:545-564`; removed only after a typed `y` or `--yes`, by `omega auth logout --claude-token` or `omega auth logout`: `packages/cli/src/auth-claude-routes.ts:225-292`; replaced by an API key only after a typed `y` or `--yes` too: `packages/cli/src/auth-claude-routes.ts:294-342`. `--auth-mode oauth` refused: `packages/cli/src/code-worker-provider-setup.ts:168-177`. The Claude Code route, its permission mode and opt-ins: `packages/cli/src/code-worker-claude-code-route.ts:75-201`.
 
 </details>
 
@@ -1331,7 +1331,7 @@ omega gateway --platform telegram --allow 111 --allow 222 --session mine
 
 <details><summary>Source</summary>
 
-The gateway's refusals: `packages/cli/src/gateway/gateway-command.ts:49-84`. The chat gateway backend's refusal: `packages/cli/src/chat/backend-resolution.ts:117-119` and `packages/cli/src/chat/backend-resolution.ts:362-371`. The gate's exit code: `packages/cli/src/cli-main.ts:7142-7183`. The missing dataset: `packages/cli/src/learn-command.ts:74-77` and `packages/cli/src/learn-loop-command.ts:74-77`. The learn loop's evaluation flags: `packages/cli/src/learn-loop-command.ts:179-246`. The remote sandbox: `packages/cli/src/init-command.ts:992-1004`.
+The gateway's refusals: `packages/cli/src/gateway/gateway-command.ts:49-84`. The chat gateway backend's refusal: `packages/cli/src/chat/backend-resolution.ts:117-119` and `packages/cli/src/chat/backend-resolution.ts:375-384`. The gate's exit code: `packages/cli/src/cli-main.ts:7117-7158`. The missing dataset: `packages/cli/src/learn-command.ts:74-77` and `packages/cli/src/learn-loop-command.ts:74-77`. The learn loop's evaluation flags: `packages/cli/src/learn-loop-command.ts:179-246`. The remote sandbox: `packages/cli/src/init-command.ts:992-1004`.
 
 </details>
 
