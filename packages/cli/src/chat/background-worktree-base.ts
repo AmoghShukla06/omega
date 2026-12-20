@@ -421,13 +421,14 @@ export async function previewBackgroundMergeBatch(input: {
     } catch (error) {
       const stderr = error instanceof Error && "stderr" in error && typeof error.stderr === "string" ? error.stderr : "";
       const conflicts = [...stderr.matchAll(/merge conflict in (.+)$/gim)].map((match) => match[1]!.trim());
+      const conflictPaths = conflicts.length > 0 ? conflicts : paths;
       previews.push({
         taskId: task.id,
         artifactId,
         status: "conflict",
         paths,
-        ...(conflicts.length > 0 ? { conflicts } : {}),
-        ...(conflicts.length === 0 ? { reason: errorSummary(error) } : {})
+        ...(conflictPaths.length > 0 ? { conflicts: conflictPaths } : {}),
+        ...(conflictPaths.length === 0 ? { reason: errorSummary(error) } : {})
       });
     }
   }
