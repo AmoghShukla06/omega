@@ -6,6 +6,7 @@ import {
   CHAT_BACKGROUND_ARTIFACT_PROVENANCE_PROTOCOL,
   chatSessionSummaries,
   createForkedSession,
+  setChatSessionArchiveState,
   formatSessionList,
   loadSessionTranscript,
   persistPinnedContexts,
@@ -816,6 +817,43 @@ describe("session summaries carry last activity and the first user message (TUI-
     ];
     const parsed = JSON.parse(formatSessionList(records, "project-a", "chat-real", true)) as { sessions: Record<string, unknown>[] };
     expect(parsed.sessions).toEqual([{ id: "chat-real", turns: 1, createdAt: "2026-10-24T10:00:00.000Z", current: true }]);
+  });
+});
+
+describe("session archive state", () => {
+  function archivedRecord(sessionId: string, archivedAt?: string): DurableRunRecord {
+    return {
+      id: `durable-${sessionId}`,
+      agent: { id: "omega-chat", name: "Omega Chat", instructions: "t", model: "fixture" },
+      input: { input: "", sessionId, workspaceId: "project-a" },
+      status: "running",
+      sessionId,
+      traceId: `trace-${sessionId}`,
+      createdAt: "2026-07-01T00:00:00.000Z",
+      updatedAt: "2026-07-01T00:00:00.000Z",
+      checkpoints: [],
+      metadata: { chatSessionId: sessionId, transcript: [], projectId: "project-a", ...(archivedAt !== undefined ? { archivedAt } : {}) }
+    };
+  }
+
+  it("hides archived sessions by default and exposes explicit archived/all filters", () => {
+    const records = [archivedRecord("active"), archivedRecord("old", "2026-07-02T00:00:00.000Z")];
+    expect(chatSessionSummaries(records, "project-a", "").map((row) => row.id)).toEqual(["active"]);
+    expect(chatSessionSummaries(records, "project-a", "", undefined, "archived").map((row) => row.id)).toEqual(["old"]);
+    expect(chatSessionSummaries(records, "project-a", "", undefined, "all").map((row) => row.id)).toEqual(["active", "old"]);
+  });
+
+  it("bulk archives and restores only sessions in the current project", async () => {
+    const store = new InMemoryDurableRunStore();
+    const active = await store.create({ agent: AGENT, input: { input: "", sessionId: "active", workspaceId: "project-a" }, metadata: { chatSessionId: "active", projectId: "project-a", transcript: [] } });
+    await store.create({ agent: AGENT, input: { input: "", sessionId: "other", workspaceId: "project-b" }, metadata: { chatSessionId: "other", projectId: "project-b", transcript: [] } });
+    const result = await setChatSessionArchiveState(store, await store.list(), "project-a", ["active", "other"], true);
+    expect(result.updated).toEqual(["active"]);
+    expect(result.missing).toEqual(["other"]);
+    expect(chatSessionSummaries(await store.list(), "project-a", "")).toEqual([]);
+    await setChatSessionArchiveState(store, await store.list(), "project-a", ["active"], false);
+    expect(chatSessionSummaries(await store.list(), "project-a", "").map((row) => row.id)).toEqual(["active"]);
+    expect(active.id).toContain("durable");
   });
 });
 

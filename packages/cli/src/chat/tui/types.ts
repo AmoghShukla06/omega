@@ -11,7 +11,7 @@ import type { ConnectorStatus } from "../connectors.js";
 import type { McpServerEntry } from "../../mcp-command.js";
 import type { McpAddProbeOutcome } from "../mcp-probe.js";
 import type { ScheduledTask, ScheduleTrigger } from "../scheduler.js";
-import type { ChatSessionSummary } from "../session-controls.js";
+import type { ChatSessionArchiveFilter, ChatSessionSummary } from "../session-controls.js";
 import type { ChatCompletionListPathEntries } from "../input-completion.js";
 import type { SocietyTree } from "../../society/contract.js";
 import type { RunningProcess } from "../process-registry.js";
@@ -586,7 +586,9 @@ export interface ChatTuiController {
   /** `origin` is "scheduled" for every fired prompt: the host fired it, and it is not the operator's turn. */
   onScheduledFire?(cb: (prompt: string, origin: "scheduled") => void): void;
   /** List this project's persisted sessions (for the resume picker, SE1). */
-  listSessions?(): Promise<readonly ChatSessionSummary[]>;
+  listSessions?(options?: { readonly archiveFilter?: ChatSessionArchiveFilter }): Promise<readonly ChatSessionSummary[]>;
+  /** Archive or restore selected sessions without switching the live session. */
+  setSessionArchived?(ids: readonly string[], archived: boolean): Promise<void>;
   /** the id of the session this controller runs now (local controllers), for the live session view. */
   currentSessionId?(): string;
   /** Load a session's transcript as TUI messages (for resume reload, SE1b). */

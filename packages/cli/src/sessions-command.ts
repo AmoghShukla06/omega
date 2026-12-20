@@ -19,8 +19,16 @@ import {
   scanForeignSessions,
   type SessionImportSource
 } from "./chat/session-import.js";
+import {
+  formatSessionList,
+  setChatSessionArchiveState,
+  type ChatSessionArchiveFilter
+} from "./chat/session-controls.js";
 
 export const SESSIONS_COMMAND_USAGE = [
+  "omega sessions list [--archived|--all-sessions] [--all] [--json] [--workspace <dir>]",
+  "omega sessions archive <session-id>... [--all] [--json] [--workspace <dir>]",
+  "omega sessions unarchive <session-id>... [--all] [--json] [--workspace <dir>]",
   "omega sessions import --from claude-code|codex [--all] [--dry-run] [--home <dir>] [--workspace <dir>] [--json]",
   "omega sessions --live [--json]"
 ];
@@ -42,6 +50,8 @@ export function sessionsHelpText(): string {
     "Usage:",
     ...SESSIONS_COMMAND_USAGE.map((line) => `  ${line}`),
     "",
+    "list    Shows active sessions by default; --archived shows archived sessions and --all-sessions shows both.",
+    "archive/unarchive  Bulk archive or restore explicit session ids, or every session with --all.",
     "import  Reads the other CLI's local session files (never changes them) and saves each conversation as an",
     "        Omega chat session in this folder. By default only sessions that ran in this folder are imported;",
     "        --all imports every session. --dry-run shows what would be imported. Re-running is safe: imported",
@@ -72,10 +82,59 @@ export async function sessionsCommand(args: readonly string[], io: SessionsComma
     out.write(json ? `${JSON.stringify({ liveSessions: entries })}\n` : formatLiveSessions(entries));
     return 0;
   }
+  if (first === "list") {
+    return runSessionList(rest, { out, err, env, json, io });
+  }
+  if (first === "archive" || first === "unarchive") {
+    return runSessionArchive(first === "archive", rest, { out, err, env, json, io });
+  }
   if (first === "import") {
     return runImport(rest, { out, err, env, json, io });
   }
   return usageError(err, `Unknown omega sessions subcommand: ${first}.`);
+}
+
+function sessionWorkspace(args: readonly string[], io: SessionsCommandIo): { readonly workspaceRoot: string; readonly rest: readonly string[] } | { readonly error: string } {
+  const index = args.findIndex((arg) => arg === "--workspace" || arg.startsWith("--workspace="));
+  if (index < 0) return { workspaceRoot: path.resolve(io.workspace ?? process.cwd()), rest: args };
+  const arg = args[index]!;
+  const value = arg.startsWith("--workspace=") ? arg.slice("--workspace=".length) : args[index + 1];
+  if (value === undefined || value.startsWith("--")) return { error: "--workspace needs a value." };
+  const rest = arg.startsWith("--workspace=") ? args.filter((candidate) => candidate !== arg) : args.filter((_candidate, i) => i !== index && i !== index + 1);
+  return { workspaceRoot: path.resolve(value), rest };
+}
+
+async function runSessionList(args: readonly string[], ctx: { readonly out: { write(text: string): unknown }; readonly err: { write(text: string): unknown }; readonly env: NodeJS.ProcessEnv; readonly json: boolean; readonly io: SessionsCommandIo }): Promise<number> {
+  const parsed = sessionWorkspace(args, ctx.io);
+  if ("error" in parsed) return usageError(ctx.err, parsed.error);
+  const unknown = parsed.rest.filter((arg) => !["--json", "--all", "--archived", "--all-sessions"].includes(arg));
+  if (unknown.length > 0) return usageError(ctx.err, `Unknown option for omega sessions list: ${unknown.join(" ")}.`);
+  const store = openChatSessionStore([], parsed.workspaceRoot);
+  const records = await store.list();
+  const archiveFilter: ChatSessionArchiveFilter = parsed.rest.includes("--all-sessions") ? "all" : parsed.rest.includes("--archived") ? "archived" : "active";
+  ctx.out.write(formatSessionList(records, resolveProjectId([], parsed.workspaceRoot), "", ctx.json, {
+    archiveFilter,
+    ...(parsed.rest.includes("--all") ? {} : { limit: 20 })
+  }));
+  return 0;
+}
+
+async function runSessionArchive(archived: boolean, args: readonly string[], ctx: { readonly out: { write(text: string): unknown }; readonly err: { write(text: string): unknown }; readonly env: NodeJS.ProcessEnv; readonly json: boolean; readonly io: SessionsCommandIo }): Promise<number> {
+  const parsed = sessionWorkspace(args, ctx.io);
+  if ("error" in parsed) return usageError(ctx.err, parsed.error);
+  const ids = parsed.rest.filter((arg) => arg !== "--json" && arg !== "--all");
+  if (ids.length === 0 && !parsed.rest.includes("--all")) {
+    return usageError(ctx.err, `omega sessions ${archived ? "archive" : "unarchive"} needs a session id or --all.`);
+  }
+  const store = openChatSessionStore([], parsed.workspaceRoot);
+  const records = await store.list();
+  const result = await setChatSessionArchiveState(store, records, resolveProjectId([], parsed.workspaceRoot), parsed.rest.includes("--all") ? undefined : ids, archived, resolveChatUserId([]));
+  if (ctx.json) {
+    ctx.out.write(`${JSON.stringify({ sessions: { operation: archived ? "archive" : "unarchive", ...result } })}\n`);
+  } else {
+    ctx.out.write(`sessions ${archived ? "archived" : "unarchived"}: ${result.updated.length}${result.missing.length > 0 ? ` · not found: ${result.missing.join(", ")}` : ""}\n`);
+  }
+  return result.missing.length > 0 ? 1 : 0;
 }
 
 async function runImport(

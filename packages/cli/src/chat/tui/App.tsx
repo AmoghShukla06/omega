@@ -1122,6 +1122,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Session resume picker (SE1).
   const [sessionPickerOpen, setSessionPickerOpen] = useState(false);
   const [sessions, setSessions] = useState<readonly ChatSessionSummary[]>([]);
+  const [sessionArchiveFilter, setSessionArchiveFilter] = useState<import("../session-controls.js").ChatSessionArchiveFilter>("active");
   // Bumped to remount the transcript's <Static> (clear / resume reload, SE1b).
   const [transcriptKey, setTranscriptKey] = useState(0);
   // Clear the terminal screen + scrollback (so /clear and resume actually redraw fresh, not just below).
@@ -1387,7 +1388,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (sessionListLoadingRef.current) { return; }
     sessionListLoadingRef.current = true;
     const note = setTimeout(() => dispatch({ type: "system", text: "loading sessions…" }), OVERLAY_LOADING_NOTE_MS);
-    void withDeadline(controller.listSessions(), SESSION_LIST_TIMEOUT_MS).then((list) => {
+    void withDeadline(controller.listSessions({ archiveFilter: sessionArchiveFilter }), SESSION_LIST_TIMEOUT_MS).then((list) => {
       setSessions(list ?? []);
       setSessionPickerOpen(true);
     }).catch((error: unknown) => dispatch({
@@ -5166,6 +5167,17 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         <SessionPicker
           theme={theme}
           sessions={sessions}
+          archiveFilter={sessionArchiveFilter}
+          loadSessions={async (archiveFilter) => {
+            const next = await controller.listSessions?.({ archiveFilter }) ?? [];
+            setSessionArchiveFilter(archiveFilter);
+            return next;
+          }}
+          {...(controller.setSessionArchived !== undefined ? {
+            onArchive: async (ids: readonly string[], archived: boolean) => {
+              await controller.setSessionArchived!(ids, archived);
+            }
+          } : {})}
           {...(controller.loadSessionTranscript !== undefined
             // W2-09: Ctrl+E peek reads the session's persisted transcript through the controller.
             ? { loadPeek: (id: string) => controller.loadSessionTranscript!(id) }

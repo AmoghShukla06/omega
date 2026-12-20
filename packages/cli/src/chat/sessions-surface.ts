@@ -1,6 +1,6 @@
 import type { DurableRunRecord } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
-import { CHAT_SESSION_LIST_DEFAULT_LIMIT, formatSessionList } from "./session-controls.js";
+import { CHAT_SESSION_LIST_DEFAULT_LIMIT, formatSessionList, type ChatSessionArchiveFilter } from "./session-controls.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 import { formatLiveSessions, listLiveSessions } from "./live-sessions.js";
@@ -59,7 +59,8 @@ export function createSessionsSlashCommand<Ctx>(input: SessionsSlashCommandInput
           ...(workflow !== undefined ? { workflow } : {}),
           ...(input.userId !== undefined ? { userId: input.userId } : {}),
           // QA #18: the human list shows the newest sessions only; `--all` lifts the cap.
-          ...(parsed.all ? {} : { limit: CHAT_SESSION_LIST_DEFAULT_LIMIT })
+          ...(parsed.all ? {} : { limit: CHAT_SESSION_LIST_DEFAULT_LIMIT }),
+          archiveFilter: parsed.archiveFilter
         }
       ));
     }
@@ -70,17 +71,22 @@ function parseJsonOnlySessionsArgs(
   line: string,
   globalJson: boolean
 ):
-  | { readonly ok: true; readonly json: boolean; readonly all: boolean; readonly live: boolean }
+  | { readonly ok: true; readonly json: boolean; readonly all: boolean; readonly live: boolean; readonly archiveFilter: ChatSessionArchiveFilter }
   | { readonly ok: false; readonly json: boolean; readonly args: string } {
   const args = line.trim().split(/\s+/).slice(1);
   const json = globalJson || args.includes("--json");
   const all = args.includes("--all");
-  const extras = args.filter((arg) => arg !== "--json" && arg !== "--all");
+  const archiveFilter: ChatSessionArchiveFilter = args.includes("--all-sessions")
+    ? "all"
+    : args.includes("--archived")
+      ? "archived"
+      : "active";
+  const extras = args.filter((arg) => !["--json", "--all", "--archived", "--all-sessions"].includes(arg));
   if (extras.length === 0) {
-    return { ok: true, json, all, live: false };
+    return { ok: true, json, all, live: false, archiveFilter };
   }
-  if (extras.length === 1 && (extras[0] === "live" || extras[0] === "--live") && !all) {
-    return { ok: true, json, all: false, live: true };
+  if (extras.length === 1 && (extras[0] === "live" || extras[0] === "--live") && !all && archiveFilter === "active") {
+    return { ok: true, json, all: false, live: true, archiveFilter };
   }
   return {
     ok: false,
@@ -96,15 +102,15 @@ function formatSessionsArgumentError(line: string, args: string, json: boolean):
     token: "/sessions",
     reason: "unexpected-arguments",
     args,
-    valid: ["--json", "--all", "live"],
-    examples: ["/sessions --json", "/sessions --all", "/sessions live"]
+    valid: ["--json", "--all", "--archived", "--all-sessions", "live"],
+    examples: ["/sessions --json", "/sessions --archived", "/sessions --all-sessions"]
   };
   if (json) {
     return `${JSON.stringify({ commandError: error })}\n`;
   }
   return [
     "",
-    "  Command not run: /sessions only accepts --json, --all and live.",
+    "  Command not run: /sessions only accepts --json, --all, --archived, --all-sessions and live.",
     `  Extra arguments: ${args}`,
     "  Try: /sessions --all",
     "  Search: /help sessions",

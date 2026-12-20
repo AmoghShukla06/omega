@@ -1,7 +1,7 @@
 import { Box, Text, useInput, useStdout, type Key } from "ink";
 import { useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
-import type { ChatSessionSummary } from "../../session-controls.js";
+import type { ChatSessionArchiveFilter, ChatSessionSummary } from "../../session-controls.js";
 import {
   SESSION_PEEK_LINES,
   transcriptPeekLines,
@@ -250,6 +250,11 @@ export function sessionPickerRowTexts(
 export interface SessionPickerProps extends WithTheme {
   /** This project's sessions in any order; the picker shows {@link orderResumableSessions} of them. */
   readonly sessions: readonly ChatSessionSummary[];
+  /** Refresh the picker with another archive view. */
+  readonly loadSessions?: (archiveFilter: ChatSessionArchiveFilter) => Promise<readonly ChatSessionSummary[]>;
+  readonly archiveFilter?: ChatSessionArchiveFilter;
+  /** Archive or restore explicitly selected sessions. */
+  readonly onArchive?: (ids: readonly string[], archived: boolean) => Promise<void> | void;
   readonly now?: number;
   /** Terminal width; defaults to the live stdout columns. */
   readonly columns?: number;
@@ -290,20 +295,26 @@ const PASTE_END_INPUT = "[201~";
  * those keys (an Enter inside a bracketed paste is text). Single `useInput` owner, reusing the model
  * picker's pure key machine for select/move/cancel.
  */
-export function SessionPicker({ theme, sessions, now, columns, onResume, onCancel, loadPeek }: SessionPickerProps) {
+export function SessionPicker({ theme, sessions, loadSessions, archiveFilter = "active", onArchive, now, columns, onResume, onCancel, loadPeek }: SessionPickerProps) {
   const [sel, setSelState] = useState(0);
   const [query, setQueryState] = useState("");
   const [peek, setPeekState] = useState<PeekState | undefined>(undefined);
+  const [selectedIds, setSelectedIdsState] = useState<ReadonlySet<string>>(new Set());
+  const [listedSessions, setListedSessions] = useState<readonly ChatSessionSummary[]>(sessions);
+  const [activeArchiveFilter, setActiveArchiveFilter] = useState<ChatSessionArchiveFilter>(archiveFilter);
+  const [mutationBusy, setMutationBusy] = useState(false);
   // Key handling reads the picker's state from `live`, written the moment a key changes it, never
   // from this render's closure. Ink subscribes the input handler in a passive effect after each
   // render, so a key that lands between a state change and that effect (Enter right after a typed
   // filter, a digit right after a letter, Esc right after Ctrl+E) reaches the previous render's
   // handler. Read from `live`, every key acts on the state the keys before it produced.
-  const live = useRef<{ query: string; sel: number; peek: PeekState | undefined; pasteEventAt: number | undefined }>({
+  const live = useRef<{ query: string; sel: number; peek: PeekState | undefined; pasteEventAt: number | undefined; selectedIds: ReadonlySet<string>; archiveFilter: ChatSessionArchiveFilter }>({
     query: "",
     sel: 0,
     peek: undefined,
-    pasteEventAt: undefined
+    pasteEventAt: undefined,
+    selectedIds: new Set(),
+    archiveFilter
   });
   const setQuery = (next: (current: string) => string): void => {
     live.current.query = next(live.current.query);
@@ -317,14 +328,19 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
     live.current.peek = next(live.current.peek);
     setPeekState(live.current.peek);
   };
+  const setSelectedIds = (next: (current: ReadonlySet<string>) => ReadonlySet<string>): void => {
+    live.current.selectedIds = next(live.current.selectedIds);
+    setSelectedIdsState(live.current.selectedIds);
+  };
   const { stdout } = useStdout();
   const clock = now ?? Date.now();
   const cols = columns ?? stdout?.columns ?? 80;
 
-  const listed = orderResumableSessions(sessions);
+  const listed = orderResumableSessions(listedSessions);
   // The list as of the latest render, for keys handled before the next one.
   const listedRef = useRef(listed);
   listedRef.current = listed;
+  live.current.archiveFilter = activeArchiveFilter;
   const filtered = filterSessions(listed, query);
   const visible = filtered.slice(0, SESSION_PICKER_MAX_VISIBLE);
   // Labels are computed across the VISIBLE set, so two rows on screen can never read alike.
@@ -342,6 +358,47 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
     }
     onResume(picked.id);
     return true;
+  };
+
+  const reloadArchiveView = (nextFilter: ChatSessionArchiveFilter): void => {
+    if (loadSessions === undefined || mutationBusy) {
+      return;
+    }
+    setMutationBusy(true);
+    void loadSessions(nextFilter)
+      .then((next) => {
+        setListedSessions(next);
+        setActiveArchiveFilter(nextFilter);
+        live.current.archiveFilter = nextFilter;
+        setSel(() => 0);
+        setSelectedIds(() => new Set());
+      })
+      .finally(() => setMutationBusy(false));
+  };
+
+  const mutateArchive = (archived: boolean): void => {
+    if (onArchive === undefined || mutationBusy) {
+      return;
+    }
+    const visibleNow = liveVisible();
+    const highlighted = visibleNow[live.current.sel];
+    const ids = live.current.selectedIds.size > 0
+      ? [...live.current.selectedIds]
+      : highlighted === undefined ? [] : [highlighted.id];
+    if (ids.length === 0) {
+      return;
+    }
+    setMutationBusy(true);
+    void Promise.resolve(onArchive(ids, archived))
+      .then(() => loadSessions?.(live.current.archiveFilter))
+      .then((next) => {
+        if (next !== undefined) {
+          setListedSessions(next);
+        }
+        setSelectedIds(() => new Set());
+        setSel(() => 0);
+      })
+      .finally(() => setMutationBusy(false));
   };
 
   /** Handle one key; true when it closed the picker (resumed or cancelled), so nothing after it runs. */
@@ -397,6 +454,34 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
         setQuery((q) => Array.from(q).slice(0, -1).join(""));
         setSel(() => 0);
       }
+      return false;
+    }
+    // Space toggles an explicit bulk-action selection. Without a selection, archive/unarchive acts
+    // on the highlighted row, which keeps the common one-session action quick without hiding scope.
+    if (live.current.query.length === 0 && ch === " ") {
+      const target = liveVisible()[live.current.sel];
+      if (target !== undefined) {
+        setSelectedIds((current) => {
+          const next = new Set(current);
+          if (next.has(target.id)) next.delete(target.id); else next.add(target.id);
+          return next;
+        });
+      }
+      return false;
+    }
+    if (live.current.query.length === 0 && ch === "A") {
+      mutateArchive(true);
+      return false;
+    }
+    if (live.current.query.length === 0 && ch === "U") {
+      mutateArchive(false);
+      return false;
+    }
+    if (live.current.query.length === 0 && ch === "V") {
+      const next: ChatSessionArchiveFilter = live.current.archiveFilter === "active"
+        ? "archived"
+        : live.current.archiveFilter === "archived" ? "all" : "active";
+      reloadArchiveView(next);
       return false;
     }
     // Typed or pasted text builds the filter, a whole chunk at a time. While the filter is EMPTY, a
@@ -464,7 +549,7 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
 
   return (
     <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
-      <Text bold color={theme.accent}>{"resume a session"}</Text>
+      <Text bold color={theme.accent}>{`resume a session · ${activeArchiveFilter}`}</Text>
       {query.length > 0 ? (
         <Text color={theme.muted}>{`filter: ${query} · ${filtered.length} match${filtered.length === 1 ? "" : "es"}`}</Text>
       ) : null}
@@ -476,13 +561,14 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
         ) : (
           visible.map((s, i) => {
             const active = sel === i;
+            const selected = live.current.selectedIds.has(s.id);
             const row = rowTexts[i];
             return (
               <Text key={s.id}>
                 <Text color={active ? theme.accentBright : theme.dim}>{active ? "▸ " : "  "}</Text>
                 <Text color={active ? theme.accentBright : theme.text} bold={active} inverse={active}>
                   {/* S15: pad the index so 1-9 and 10+ share a column (every column stays aligned). */}
-                  {`${String(i + 1).padStart(2)}. ${row?.age ?? ""} · ${row?.summary ?? ""}`}
+                  {`${selected ? "✓ " : "  "}${String(i + 1).padStart(2)}. ${row?.age ?? ""} · ${row?.summary ?? ""}`}
                 </Text>
                 {/* No turn count (a hosted conversation): blank, the separator too, so columns still align. */}
                 <Text color={theme.muted}>{`${row !== undefined && row.turns.trim().length > 0 ? " · " : "   "}${row?.turns ?? ""}`}</Text>
@@ -511,7 +597,7 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
       ) : null}
       <Box marginTop={1}>
         <Text color={theme.dim}>
-          {`↑/↓ select · type to filter · enter resume${loadPeek !== undefined ? " · ctrl+e peek" : ""} · esc ${peek !== undefined ? "close peek" : "cancel"}`}
+          {`↑/↓ select · space mark · A archive · U unarchive · V ${activeArchiveFilter === "all" ? "active" : activeArchiveFilter === "active" ? "archived" : "all"}${loadPeek !== undefined ? " · ctrl+e peek" : ""} · esc ${peek !== undefined ? "close peek" : "cancel"}${mutationBusy ? " · updating…" : ""}`}
         </Text>
       </Box>
     </Box>
