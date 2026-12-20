@@ -166,6 +166,8 @@ export interface ChatSessionBackgroundTaskRecord {
   readonly completedAt?: string;
   readonly result?: string;
   readonly error?: string;
+  /** Exactly-once parent-turn delivery marker for a settled lane. */
+  readonly settlementDelivery?: "pending" | "delivered";
   readonly executionReceipt?: BackgroundExecutionReceipt;
   readonly artifactId?: string;
   readonly origin?: ChatBackgroundTaskOrigin;
@@ -1311,6 +1313,7 @@ function normalizeBackgroundTaskRecords(
       ...(record.completedAt !== undefined ? { completedAt: record.completedAt } : {}),
       ...(record.result !== undefined ? { result: record.result } : {}),
       ...(record.error !== undefined ? { error: record.error } : {}),
+      ...(record.settlementDelivery !== undefined ? { settlementDelivery: record.settlementDelivery } : {}),
       ...(executionReceipt !== undefined ? { executionReceipt } : {}),
       ...(record.artifactId !== undefined ? { artifactId: record.artifactId } : {}),
       ...(origin !== undefined ? { origin } : {}),
@@ -1341,6 +1344,9 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
   const completedAt = stringField(entry, "completedAt");
   const result = stringField(entry, "result");
   const error = stringField(entry, "error");
+  const settlementDelivery = entry.settlementDelivery === "pending" || entry.settlementDelivery === "delivered"
+    ? entry.settlementDelivery
+    : undefined;
   const executionReceipt = parseBackgroundExecutionReceipt(entry.executionReceipt);
   const artifactId = stringField(entry, "artifactId");
   const origin = parseBackgroundTaskOrigin(entry.origin);
@@ -1370,6 +1376,7 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
     ...(result !== undefined ? { result } : {}),
     ...(error !== undefined ? { error } : invalidOrigin
       ? { error: "Persisted task origin is invalid; completion and retry cannot be verified." } : {}),
+    ...(settlementDelivery !== undefined ? { settlementDelivery } : {}),
     ...(executionReceipt !== undefined ? { executionReceipt } : {}),
     ...(artifactId !== undefined ? { artifactId } : {}),
     ...(origin !== undefined ? { origin } : {}),

@@ -28,3 +28,22 @@ export function backgroundTaskSettlementEventNames(
   }
   return names;
 }
+
+const SETTLEMENT_SUMMARY_MAX_LENGTH = 600;
+
+/** Build the short parent-turn input used when a lane settles without an explicit schedule. */
+export function backgroundTaskSettlementPrompt(
+  task: ChatBackgroundTask,
+  status: ChatBackgroundTaskSettlementStatus,
+): string {
+  const rawSummary = status === "done"
+    ? task.result ?? "(lane returned no result)"
+    : task.error ?? task.result ?? `(${status})`;
+  const summary = rawSummary.replace(/\s+/gu, " ").trim().slice(0, SETTLEMENT_SUMMARY_MAX_LENGTH);
+  return [
+    "A background lane just settled. Review its result and continue the user's work if useful.",
+    `Lane: ${task.id}`,
+    `Status: ${status}`,
+    `Result summary: ${summary || "(empty)"}`,
+  ].join("\n");
+}
