@@ -844,13 +844,14 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     }
     let attemptLeftNoTrace = true;
     let lastCommitted: readonly Message[] | undefined;
+    const transcriptPrompt = carried[0]?.content;
     const captureTranscript = (messages: readonly Message[]): void => {
       try {
         record.transcript = captureLaneTranscript({
           messages,
           // A continued run's history IS the prior transcript, so the capture keeps all of it.
           prompt: transcriptContinuation
-            ? typeof carried[0]?.content === "string" ? carried[0].content : ""
+            ? typeof transcriptPrompt === "string" ? transcriptPrompt : ""
             : runInput.input,
           carriedCount: transcriptContinuation ? 0 : carried.length,
           attempts: transcriptAttempts
