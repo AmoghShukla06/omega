@@ -10,6 +10,8 @@ Install Omega `v1.8.2` from [GitHub](https://github.com/future-agi/omega), npm, 
 # Omega CLI via npm global install or zero-install npx (Node.js >=22.18.0)
 npm i -g @future-agi/omega
 npx @future-agi/omega --version
+# Windows users can use the same npm route in PowerShell; no admin rights are needed
+# when npm's prefix is user-writable.
 
 # Omega CLI via Homebrew (macOS / Linux)
 # Linux: Homebrew builds this formula from source (no bottle yet), so first run: sudo apt-get install -y build-essential

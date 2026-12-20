@@ -229,12 +229,17 @@ export function defaultRunStep(
   return { status: result.status, ...(errorCode === undefined ? {} : { errorCode }) };
 }
 
-function defaultProbeVersion(omegaBin: string, env: NodeJS.ProcessEnv): string | undefined {
+function defaultProbeVersion(
+  omegaBin: string,
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
   if (!existsSync(omegaBin)) return undefined;
   const probe = spawnSync(omegaBin, ["--version"], {
     env: { ...env },
     encoding: "utf8",
-    shell: false,
+    // npm creates omega.cmd on Windows; cmd shims need the Windows shell to run.
+    shell: platform === "win32",
     timeout: 30_000,
   });
   if (probe.status !== 0) return undefined;
@@ -308,8 +313,10 @@ function managedDir(method: PackageManagerInstall, platform: NodeJS.Platform): s
 
 /** The omega command the package manager links, which reports the version it installed. */
 function omegaBinOf(method: PackageManagerInstall, platform: NodeJS.Platform): string | undefined {
-  if (method.prefix === undefined || platform === "win32") return undefined;
-  return path.join(method.prefix, "bin", "omega");
+  if (method.prefix === undefined) return undefined;
+  return platform === "win32"
+    ? path.join(method.prefix, "omega.cmd")
+    : path.join(method.prefix, "bin", "omega");
 }
 
 /**
@@ -346,16 +353,16 @@ export function otherInstallProcesses(
   self: number = process.pid,
 ): readonly number[] | undefined {
   if (method.prefix === undefined) return undefined;
-  return otherProcessesForMarkers(
-    [
-      path.join(method.prefix, "bin", "omega"),
-      method.kind === "npm-registry"
-        ? `${path.join(method.prefix, "lib", "node_modules", method.packageName)}${path.sep}`
-        : `${path.join(method.prefix, "Cellar", "omega")}${path.sep}`,
-    ],
-    platform,
-    self,
-  );
+  const bin = platform === "win32" ? path.join(method.prefix, "omega.cmd") : path.join(method.prefix, "bin", "omega");
+  const packageDir =
+    method.kind === "npm-registry"
+      ? path.join(
+          method.prefix,
+          platform === "win32" ? "node_modules" : path.join("lib", "node_modules"),
+          method.packageName,
+        )
+      : path.join(method.prefix, "Cellar", "omega");
+  return otherProcessesForMarkers([bin, `${packageDir}${path.sep}`], platform, self);
 }
 
 /** Pids recorded by standalone bundle launchers; process.title can hide their paths from the process table. */
@@ -531,7 +538,7 @@ async function runUpdate(
   }
   const platform = seams.platform ?? process.platform;
   const owner = method.kind === "homebrew" ? "Homebrew" : "npm";
-  if (platform === "win32") {
+  if (platform === "win32" && method.kind === "homebrew") {
     writeOut(
       io,
       `omega update — running ${owner} from here is not supported on Windows. Run it yourself:\n${steps.map((step) => `  ${stepLine(step, platform)}\n`).join("")}`,
@@ -603,7 +610,7 @@ async function runUpdate(
   if (!locked.value) return 1;
   const bin = omegaBinOf(method, platform);
   const found =
-    bin === undefined ? undefined : (seams.probeVersion ?? defaultProbeVersion)(bin, env);
+    bin === undefined ? undefined : (seams.probeVersion ?? defaultProbeVersion)(bin, env, platform);
   if (found === undefined) {
     writeOut(
       io,
@@ -745,7 +752,7 @@ async function runBackgroundRefresh(
     }
     const bin = omegaBinOf(method, platform);
     const after =
-      bin === undefined ? undefined : (seams.probeVersion ?? defaultProbeVersion)(bin, env);
+      bin === undefined ? undefined : (seams.probeVersion ?? defaultProbeVersion)(bin, env, platform);
     return after === undefined ? undefined : { from: before, to: after };
   });
   const moved = locked.acquired ? locked.value : undefined;
