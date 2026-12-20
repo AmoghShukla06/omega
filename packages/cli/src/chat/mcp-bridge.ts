@@ -11,6 +11,7 @@ import {
   type JsonObject,
   type JsonValue,
   type McpClient,
+  type McpElicitationOptions,
   type ToolDefinition
 } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
@@ -419,6 +420,8 @@ function createMcpContextTools(
 export interface ChatMcpClientCallbacks {
   readonly onListChanged?: (kind: "tools" | "resources" | "prompts") => void;
   readonly onResourceUpdated?: (uri: string) => void;
+  /** Form answers for interactive MCP elicitation; omitted by line/headless surfaces, which fail closed. */
+  readonly elicitation?: McpElicitationOptions;
 }
 
 /** Bridge-time options beyond the io seam (REVIEW-33: which surface prints the failure hints). */
@@ -440,6 +443,8 @@ export interface ChatMcpBridgeOptions {
   /** Receives MCP list/resource notifications; context tools fetch fresh data on their next call. */
   readonly onListChanged?: (serverName: string, kind: "tools" | "resources" | "prompts") => void;
   readonly onResourceUpdated?: (serverName: string, uri: string) => void;
+  /** Form answers for interactive MCP elicitation; omitted by line/headless surfaces, which fail closed. */
+  readonly elicitation?: McpElicitationOptions;
   /** Omega MCP v3.1 — global deferLoading toggle (defaults to auto above 12 MCP tools unless false). */
   readonly deferLoading?: boolean;
 }
@@ -563,7 +568,8 @@ export async function loadChatMcpTools(
           : {}),
         ...(options.onResourceUpdated !== undefined
           ? { onResourceUpdated: (uri) => options.onResourceUpdated!(server.name, uri) }
-          : {})
+          : {}),
+        ...(options.elicitation !== undefined ? { elicitation: options.elicitation } : {})
       };
       const client: McpClient = io.mcpClientFactory?.(server)
         ?? createChatMcpClient(server, io.env ?? process.env, clientCallbacks);

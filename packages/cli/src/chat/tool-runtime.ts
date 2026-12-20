@@ -4,6 +4,7 @@ import {
   createToolSearchTool,
   type JsonObject,
   type McpClient,
+  type McpElicitationOptions,
   type ModelProvider,
   type SandboxCommandInspection,
   type SandboxCommandResult,
@@ -108,6 +109,8 @@ export interface CreateChatToolRuntimeOptions {
   readonly json: boolean;
   readonly isTty: boolean; /** Where a consequential browser call (submit, pay, send, delete, a password or card form) is put to the person: the surface's confirmation prompt, read when asked. Absent or `undefined`: the call is refused. */ readonly browserConfirm?: () => ((request: ChatConfirmRequest) => Promise<boolean>) | undefined;
   readonly loadMcpTools?: typeof loadChatMcpTools;
+  /** Interactive MCP form answers; omitted by line/headless surfaces, which fail closed. */
+  readonly elicitation?: McpElicitationOptions;
   /**
    * REVIEW-33 — which chat surface prints the MCP failure hints. The TUI (default) advertises its
    * real `/mcp key`//`/mcp reconnect` commands; line mode passes "line" to get shell/restart fixes.
@@ -1356,6 +1359,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     {
       hintSurface: options.mcpHintSurface ?? "interactive",
       onClient: (client) => { openMcpClients.add(client); },
+      ...(options.elicitation !== undefined ? { elicitation: options.elicitation } : {}),
       ...(options.config.mcpDeferLoading !== undefined ? { deferLoading: options.config.mcpDeferLoading } : {})
     }
   );
