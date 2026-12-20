@@ -9,6 +9,7 @@ This page covers the CLI and TUI. Studio, the agent server and the SDKs read the
 - **Default:** on, anonymous; turn off with `omega telemetry off` (persistent) or `OMEGA_TELEMETRY=0` (one shell)
 - **Commands:** `omega telemetry status`, `omega telemetry on`, `omega telemetry off`
 - **Always off when:** `OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`, `OMEGA_OFFLINE=1`, `CI` and test runners, `telemetry: false` in config, or managed policy, even after `omega telemetry on`
+- **Offline mode:** `OMEGA_OFFLINE=1` also removes web search, web fetch, browser, and remote MCP network tools from chat; model calls still use the provider you configured.
 - **Evidence:** unit and local-HTTP capture tests verify one request for an event by default, zero network requests under every off control, and strict scrubbing
 - **Run it:** `pnpm --filter @omega/cli exec vitest run src/telemetry/telemetry.test.ts`
 <!-- /glance -->

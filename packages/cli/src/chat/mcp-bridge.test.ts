@@ -71,6 +71,21 @@ describe("resolvePlaceholderEnv (Phase MCP 3a — env-secret flows to stdio serv
 });
 
 describe("chat MCP bridge", () => {
+  it("skips remote MCP servers in offline mode without constructing a client", async () => {
+    const calls: string[] = [];
+    const result = await loadChatMcpTools([
+      { name: "remote", url: "https://mcp.example/mcp" },
+      { name: "local", command: "local-mcp" },
+    ], {
+      env: { OMEGA_OFFLINE: "1" },
+      mcpClientFactory: (server) => fakeMcpClient(server.name, calls),
+    }, { offline: true });
+
+    expect(calls).toEqual(["tools:local"]);
+    expect(result.tools.map((tool) => tool.name)).toEqual(["local_echo"]);
+    expect(result.notes).toContain("  · remote disabled by OMEGA_OFFLINE=1 (remote MCP)");
+  });
+
   it("imports configured MCP tools with server prefixes and trust notes", async () => {
     const calls: string[] = [];
     const result = await loadChatMcpTools([

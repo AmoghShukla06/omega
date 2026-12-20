@@ -116,6 +116,7 @@ In the default mode the listing and the saved fact ran; the `chmod`, the write a
 | `--max-turns <n>` | whole number | no cap | The most model and tool rounds one turn may take |
 | `/privacy diagnostics on\|off` | command | off | The local diagnostics ledger; nothing in it leaves your machine |
 | `OMEGA_NO_UPDATE_CHECK=1`, `OMEGA_OFFLINE=1`, `OMEGA_TRAJECTDB_AUTODETECT=0` | environment | unset | Turn off the three automatic network requests the CLI makes (update check, model catalog refresh, and local TrajectDB loopback health probe) |
+| `OMEGA_OFFLINE=1` | environment | unset | Disable every chat network tool: `web_search`, `web_fetch`, browser tools, and remote MCP servers. Local stdio MCP servers remain available. |
 
 The mode and `--dangerously-allow-all-tools` set the baseline for the session. `/approve` and the `always` choice on an approval card add narrow exceptions to it, and `/permissions` lists every exception in force.
 

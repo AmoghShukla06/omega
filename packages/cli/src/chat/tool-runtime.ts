@@ -50,6 +50,7 @@ import { browserVisibilityNote, interactiveBrowserVisible } from "./browser-visi
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { ChatExecutedVerifierSandboxFactory } from "./omega-runtime.js";
 import { resolveTerminalBenchReleasePolicy } from "../terminal-bench-release-policy.js";
+import { filterOfflineNetworkTools, isOmegaOffline, offlineMcpToolPrefix } from "./offline-network-tools.js";
 
 export interface ChatToolRuntime {
   /** The browser origin policy this runtime's browser tools were built with: one object, captured at creation. */
@@ -60,6 +61,8 @@ export interface ChatToolRuntime {
   readonly mcpNotes: readonly string[];
   readonly mcpDiagnostics: readonly ChatMcpBridgeDiagnostic[];
   readonly platformNotes: readonly string[];
+  /** Normalized prefixes for remote MCP servers skipped by OMEGA_OFFLINE=1, used to refuse stale calls clearly. */
+  readonly offlineMcpPrefixes: readonly string[];
   readonly sandboxFactory: SandboxFactory;
   /** Present only for hard-isolated benchmark chat, where the sandbox can stage disposable verifier attempts. */
   readonly executedVerifierSandboxFactory?: ChatExecutedVerifierSandboxFactory;
@@ -1349,6 +1352,12 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const pluginServers = benchmarkIsolation === undefined
     ? mergePluginMcpServers(options.config.mcpServers ?? [], { env: runtimeEnv })
     : undefined;
+  const offline = isOmegaOffline(runtimeEnv);
+  const offlineMcpPrefixes = offline
+    ? (pluginServers?.servers ?? [])
+      .filter((server) => server.url !== undefined)
+      .map((server) => offlineMcpToolPrefix(server.name))
+    : [];
   // Every client the startup bridge opens, kept so `dispose()` can stop the stdio children.
   const openMcpClients = new Set<McpClient>();
   const mcp: ChatMcpBridgeResult = await loadMcpTools(
@@ -1356,6 +1365,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     options.io,
     {
       hintSurface: options.mcpHintSurface ?? "interactive",
+      offline,
       onClient: (client) => { openMcpClients.add(client); },
       ...(options.config.mcpDeferLoading !== undefined ? { deferLoading: options.config.mcpDeferLoading } : {})
     }
@@ -1380,12 +1390,17 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     ],
     runtimeEnv
   ).map((tool) => benchmarkIsolation === undefined ? tool : rootHardIsolatedCommandTool(tool));
+  if (offline) {
+    const filtered = filterOfflineNetworkTools(baseTools);
+    baseTools.splice(0, baseTools.length, ...filtered.tools);
+  }
   // Phase X: ensure a default `web_search` is ALWAYS available (DuckDuckGo keyless out-of-box; a keyed provider when keyed).
   // Dedup-safe: agent-platform-tools already pushes a web_search when a provider's key is set, so only
   // fill the gap — exactly one web_search, working with no key.
   const benchmarkAllowsDefaultWebSearch = benchmarkIsolation !== undefined &&
     toolNameAllowed("web_search", benchmarkIsolation.allowedTools);
   if (
+    !offline &&
     (benchmarkIsolation === undefined || benchmarkAllowsDefaultWebSearch) &&
     !baseTools.some((tool) => tool.name === "web_search")
   ) {
@@ -1405,6 +1420,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const benchmarkAllowsDefaultWebFetch = benchmarkIsolation !== undefined &&
     toolNameAllowed("web_fetch", benchmarkIsolation.allowedTools);
   if (
+    !offline &&
     (benchmarkIsolation === undefined || benchmarkAllowsDefaultWebFetch) &&
     !baseTools.some((tool) => tool.name === "web_fetch")
   ) {
@@ -1557,6 +1573,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     mcpToolNames,
     mcpNotes: mcp.notes,
     mcpDiagnostics: mcp.diagnostics,
+    offlineMcpPrefixes,
     pluginMcpServers: pluginServers?.plugins.servers ?? [],
     getShellReadinessFailure: () => lastShellReadinessFailure,
     mcpSmartRouting: mcp.smartRouting ?? computeMcpSmartRoutingPlan({
@@ -1606,6 +1623,8 @@ export interface ChatToolRuntime {
   readonly uploadAttachments?: ChatUploadAttachmentStore;
   /** Omega MCP v3.1 progressive deferLoading / tool_search routing plan for bridged MCP tools. */
   readonly mcpSmartRouting?: McpSmartRoutingPlan;
+  /** Normalized prefixes for remote MCP servers skipped by OMEGA_OFFLINE=1. */
+  readonly offlineMcpPrefixes: readonly string[];
   /** MCP servers contributed by installed `omega plugins` packages (each tagged with `pluginId`). */
   readonly pluginMcpServers?: readonly ChatMcpServerConfig[];
   /** Most recent fail-closed sandbox shell readiness refusal in this session; cleared after a successful shell command. */

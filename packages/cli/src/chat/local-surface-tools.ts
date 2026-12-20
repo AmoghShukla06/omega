@@ -31,6 +31,7 @@
 import type { ToolDefinition } from "@omega/core";
 import { createDefaultWebSearchTool, createHttpWebFetchPort, createWebFetchManyTool, createWebFetchTool } from "@omega/core";
 import { discoverPlatformAgentTools, type PlatformAgentTools } from "../agent-platform-tools.js";
+import { isOmegaOffline } from "./offline-network-tools.js";
 
 export const LOCAL_SURFACE_WEB_SEARCH_TOOL = "web_search";
 
@@ -71,6 +72,12 @@ export async function buildLocalSurfaceTools(
   const platform = options.platform ?? (await discoverPlatformAgentTools({ env }));
   const tools: ToolDefinition[] = [...baseTools, ...platform.tools];
   const notes: string[] = [...platform.notes];
+  if (isOmegaOffline(env)) {
+    return {
+      tools: tools.filter((tool) => tool.name !== "web_search" && tool.name !== "web_fetch" && tool.name !== "web_fetch_many" && tool.name !== "fetch_url" && !tool.name.startsWith("browser_")),
+      notes: [...notes, "network tools: disabled (OMEGA_OFFLINE=1)"],
+    };
+  }
 
   if (!tools.some((tool) => tool.name === LOCAL_SURFACE_WEB_SEARCH_TOOL)) {
     // Keyless by construction (DuckDuckGo); `createDefaultWebSearchTool` always returns a tool named
