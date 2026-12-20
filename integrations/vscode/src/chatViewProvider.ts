@@ -248,6 +248,10 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
       this.post({ type: "thoughtChunk", text: update.content.text });
       return;
     }
+    if (update.sessionUpdate === "plan") {
+      this.post({ type: "plan", entries: update.entries ?? [] });
+      return;
+    }
     if (update.sessionUpdate === "tool_call") {
       this.post({
         type: "toolCall",
@@ -367,6 +371,10 @@ export function renderChatWebviewHtml(nonce: string): string {
   .error { background: var(--vscode-inputValidation-errorBackground, #5a1d1d); border: 1px solid var(--vscode-inputValidation-errorBorder, #be1100); color: var(--vscode-errorForeground, #f48771); }
   .status { font-size: 12px; color: var(--vscode-descriptionForeground, #aaa); }
   .card { padding: 8px; border-radius: 6px; border: 1px solid var(--vscode-focusBorder, #7857fc); font-size: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .plan-card { border-color: var(--vscode-textLink-foreground, #4daafc); }
+  .plan-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+  .plan-entry { color: var(--vscode-foreground); }
+  .plan-entry[data-status="completed"] { color: var(--vscode-descriptionForeground, #aaa); }
   .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   #history { border-bottom: 1px solid var(--vscode-panel-border, #333); padding-bottom: 8px; margin-bottom: 8px; }
   #history-header { justify-content: space-between; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
@@ -413,6 +421,36 @@ export function renderChatWebviewHtml(nonce: string): string {
   let activeThought = null;
   let activeSessionId = null;
   let sessionItems = [];
+  let activePlan = null;
+
+  function renderPlan(entries) {
+    if (!Array.isArray(entries) || entries.length === 0) {
+      activePlan?.remove();
+      activePlan = null;
+      return;
+    }
+    if (!activePlan) {
+      activePlan = document.createElement("div");
+      activePlan.className = "card plan-card";
+      messages.insertBefore(activePlan, messages.firstChild);
+    }
+    activePlan.replaceChildren();
+    const heading = document.createElement("strong");
+    heading.textContent = "Plan";
+    const list = document.createElement("ul");
+    list.className = "plan-list";
+    for (const entry of entries) {
+      if (!entry || typeof entry !== "object") continue;
+      const row = document.createElement("li");
+      const status = typeof entry.status === "string" ? entry.status : "pending";
+      const glyph = status === "completed" ? "✓" : status === "in_progress" ? "⟳" : "○";
+      row.className = "plan-entry";
+      row.dataset.status = status;
+      row.textContent = glyph + " " + (typeof entry.content === "string" ? entry.content : "Untitled step");
+      list.appendChild(row);
+    }
+    activePlan.append(heading, list);
+  }
 
   function renderSessionList() {
     const query = (sessionFilter.value || "").trim().toLowerCase();
@@ -465,6 +503,8 @@ export function renderChatWebviewHtml(nonce: string): string {
       renderSessionList();
     } else if (msg.type === "contextUpdated") {
       contextEl.textContent = msg.files.map((f) => "@" + f.label).join(" ");
+    } else if (msg.type === "plan") {
+      renderPlan(msg.entries);
     } else if (msg.type === "turnStarted") {
       const el = document.createElement("div");
       el.className = "msg user";

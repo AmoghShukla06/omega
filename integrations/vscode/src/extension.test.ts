@@ -289,6 +289,58 @@ describe("Omega VS Code / Cursor Extension", () => {
     );
   });
 
+  it("forwards ACP plan updates and clears the VS Code plan card", async () => {
+    const backend: AcpAgentBackend = {
+      async runPrompt(ctx) {
+        ctx.emitUpdate({
+          sessionUpdate: "plan",
+          entries: [{ content: "Inspect the workspace", priority: "high", status: "in_progress" }]
+        });
+        ctx.emitUpdate({
+          sessionUpdate: "plan",
+          entries: [
+            { content: "Inspect the workspace", priority: "high", status: "completed" },
+            { content: "Apply the fix", priority: "medium", status: "pending" }
+          ]
+        });
+        ctx.emitUpdate({ sessionUpdate: "plan", entries: [] });
+        return { stopReason: "end_turn" };
+      }
+    };
+
+    const { client } = wireInMemoryAcp(backend);
+    const mock = createMockVsCode("/workspace/demo");
+    const ext = activateWithApi(mock.vscode, { extensionPath: "/ext", subscriptions: [] }, { acpClient: client });
+    const posted: Array<Record<string, unknown>> = [];
+    const view: VsCodeWebviewView = {
+      webview: {
+        options: {},
+        html: "",
+        postMessage: async (message) => {
+          posted.push(message as Record<string, unknown>);
+          return true;
+        },
+        onDidReceiveMessage: () => ({ dispose: () => undefined })
+      }
+    };
+    ext.chatProvider.resolveWebviewView(view);
+
+    await ext.chatProvider.sendPrompt("Plan and apply the fix");
+
+    const plans = posted.filter((message) => message["type"] === "plan");
+    expect(plans).toHaveLength(3);
+    expect(plans[0]?.["entries"]).toEqual([
+      { content: "Inspect the workspace", priority: "high", status: "in_progress" }
+    ]);
+    expect(plans[1]?.["entries"]).toEqual([
+      { content: "Inspect the workspace", priority: "high", status: "completed" },
+      { content: "Apply the fix", priority: "medium", status: "pending" }
+    ]);
+    expect(plans[2]?.["entries"]).toEqual([]);
+    expect(view.webview.html).toContain('msg.type === "plan"');
+    expect(view.webview.html).toContain("activePlan?.remove()");
+  });
+
   it("refuses diff writes escaping the workspace root and supports rejectDiff", async () => {
     const mock = createMockVsCode("/workspace/demo");
     const provider = new OmegaDiffProvider(mock.vscode, "/workspace/demo");

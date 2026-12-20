@@ -36,6 +36,12 @@ export interface AcpDiffPayload {
   readonly newText: string;
 }
 
+export interface AcpPlanEntry {
+  readonly content: string;
+  readonly priority: "high" | "medium" | "low";
+  readonly status: "pending" | "in_progress" | "completed";
+}
+
 export interface AcpSessionUpdateNotification {
   readonly sessionId: string;
   readonly update: {
@@ -43,6 +49,7 @@ export interface AcpSessionUpdateNotification {
     readonly content?:
       | { readonly type: "text"; readonly text: string }
       | ReadonlyArray<AcpDiffPayload | { readonly type: "content"; readonly content: { readonly type: "text"; readonly text: string } }>;
+    readonly entries?: ReadonlyArray<AcpPlanEntry>;
     readonly toolCallId?: string;
     readonly title?: string;
     readonly kind?: string;
