@@ -177,6 +177,8 @@ export interface ChatBackgroundTask {
   heartbeat?: ChatBackgroundTaskHeartbeat;
   result?: string;
   error?: string;
+  /** Exactly-once parent-turn delivery marker for a settled lane. */
+  settlementDelivery?: "pending" | "delivered";
   executionReceipt?: BackgroundExecutionReceipt;
   worktree?: ChatBackgroundWorktreeArtifact;
   artifact?: ChatBackgroundArtifact;
@@ -517,6 +519,7 @@ export function backgroundTaskFromRecord(
     ...(record.heartbeat !== undefined ? { heartbeat: record.heartbeat } : {}),
     ...(record.result !== undefined ? { result: record.result } : {}),
     ...(record.error !== undefined ? { error: record.error } : {}),
+    ...(record.settlementDelivery !== undefined ? { settlementDelivery: record.settlementDelivery } : {}),
     ...(record.executionReceipt !== undefined ? { executionReceipt: record.executionReceipt } : {}),
     ...(record.origin !== undefined ? { origin: record.origin } : artifact?.origin !== undefined ? { origin: artifact.origin } : {}),
     ...(worktree !== undefined ? { worktree } : {}),
@@ -559,6 +562,7 @@ export function backgroundTaskToRecord(task: ChatBackgroundTask): ChatSessionBac
     ...(task.heartbeat !== undefined ? { heartbeat: task.heartbeat } : {}),
     ...(task.result !== undefined ? { result: task.result } : {}),
     ...(task.error !== undefined ? { error: task.error } : {}),
+    ...(task.settlementDelivery !== undefined ? { settlementDelivery: task.settlementDelivery } : {}),
     ...(task.executionReceipt !== undefined ? { executionReceipt: task.executionReceipt } : {}),
     ...(artifact !== undefined ? { artifactId: artifact.id } : {}),
     ...(task.origin !== undefined ? { origin: task.origin } : {}),

@@ -74,6 +74,7 @@ import { currentGitBranch } from "./chat/git-branch.js";
 import { createChatActiveTurnActivity } from "./chat/active-turn-activity.js";
 import { resolveChatHomeShortcut } from "./chat/home-shortcuts.js";
 import { createChatBackgroundRuntime, permissionModeForChatRun } from "./chat/background-runtime.js";
+import { backgroundTaskSettlementPrompt } from "./chat/background-task-events.js";
 import { checkManagedModePolicy } from "./chat/managed-settings.js";
 import { evaluateChatManagedLaunchPolicy } from "./chat/managed-launch-policy.js";
 import { resolvePermissionProfile, type PermissionProfile } from "./chat/permission-profiles.js";
@@ -1787,6 +1788,22 @@ async function runChatCommand(
   const notifyLine = (event: TuiNotifyEvent): void => {
     lineNotifyTitlePending = lineNotifyRouter(event)?.title !== undefined;
   };
+  // A settlement is an internal turn source, not operator input. Keep it separate so a lane result
+  // can wake an idle line session without being mistaken for a slash command or a typed message.
+  const pendingBackgroundSettlementPrompts: string[] = [];
+  let backgroundSettlementWake: { readonly promise: Promise<void>; readonly resolve: () => void } | undefined;
+  const queueBackgroundSettlementPrompt = (prompt: string): void => {
+    pendingBackgroundSettlementPrompts.push(prompt);
+    backgroundSettlementWake?.resolve();
+    backgroundSettlementWake = undefined;
+  };
+  const waitForBackgroundSettlement = (): Promise<void> => {
+    if (backgroundSettlementWake !== undefined) return backgroundSettlementWake.promise;
+    let resolve!: () => void;
+    const promise = new Promise<void>((next) => { resolve = next; });
+    backgroundSettlementWake = { promise, resolve };
+    return promise;
+  };
   const sentinelTokenBudget = numericValueAfter(cfgArgs, "--token-budget");
   const sentinelCostBudgetUsd = numericValueAfter(cfgArgs, "--cost-budget-usd");
   const sentinel = new ChatSentinel({
@@ -1841,6 +1858,7 @@ async function runChatCommand(
     sleep,
     getSubagents,
     onLaneUsage: (usage) => sessionSpend.add(usage),
+    onTaskSettled: (event) => queueBackgroundSettlementPrompt(backgroundTaskSettlementPrompt(event.task, event.status)),
     ...(preActionAuthorizer !== undefined ? { preActionAuthorizer } : {})
   });
   const backgroundTasks = backgroundRuntime.tasks;
@@ -2179,24 +2197,41 @@ async function runChatCommand(
   // set when the operator's input ends (end of piped stdin), not on /exit or a signal.
   let operatorInputEnded = false;
   const chatTurnLines = (async function* endTurnPasses(): AsyncGenerator<{
-    rawLine: string; origin: "schedule" | "operator";
+    rawLine: string; origin: "background" | "schedule" | "operator";
   }> {
     let lastWasScheduled = false;
+    let pendingOperatorRead: Promise<IteratorResult<string>> | undefined;
     try {
       while (!stopping) {
-        // Give buffered operator input a slot between scheduled turns without waiting for new input.
-        const scheduled = lastWasScheduled && bufferedLineQueue.size() > 0 ? undefined : scheduledPrompts.shift();
-        if (scheduled !== undefined) {
-          lastWasScheduled = true;
-          yield { rawLine: scheduled, origin: "schedule" };
-        } else {
+        const background = pendingBackgroundSettlementPrompts.shift();
+        if (background !== undefined) {
           lastWasScheduled = false;
-          const next = await operatorLines.next();
-          if (next.done) {
-            operatorInputEnded = true;
-            return;
+          yield { rawLine: background, origin: "background" };
+        } else {
+          // Give buffered operator input a slot between scheduled turns without waiting for new input.
+          const scheduled = lastWasScheduled && bufferedLineQueue.size() > 0 ? undefined : scheduledPrompts.shift();
+          if (scheduled !== undefined) {
+            lastWasScheduled = true;
+            yield { rawLine: scheduled, origin: "schedule" };
+          } else {
+            lastWasScheduled = false;
+            pendingOperatorRead ??= operatorLines.next();
+            const next = await Promise.race([
+              pendingOperatorRead.then((value) => ({ kind: "operator" as const, value })),
+              waitForBackgroundSettlement().then(() => ({ kind: "background" as const }))
+            ]);
+            if (next.kind === "background") {
+              continue;
+            }
+            pendingOperatorRead = undefined;
+            if (next.value.done) {
+              operatorInputEnded = true;
+              await settleLanesAfterInputEnded();
+              if (pendingBackgroundSettlementPrompts.length === 0) return;
+              continue;
+            }
+            yield { rawLine: next.value.value, origin: "operator" };
           }
-          yield { rawLine: next.value, origin: "operator" };
         }
         turnInFlight = false;
       }
