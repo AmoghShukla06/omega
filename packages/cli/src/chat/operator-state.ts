@@ -157,6 +157,8 @@ export interface ChatOperatorState extends MutableChatEffortPosture {
   sideNotes: string[];
   feedbackItems: ChatFeedbackItem[];
   approvedCommandPrefixes: string[];
+  /** Canonical working directory recorded with each session command approval. */
+  approvedCommandWorkingDirectories: Record<string, string>;
   /**
    * GATE-CT-018 — the workspace paths this conversation has DECLINED a write to, absolute. It lives
    * on the session state rather than inside the approval handler's closure because the handler is
@@ -245,6 +247,7 @@ export function createDefaultChatOperatorState(): ChatOperatorState {
     sideNotes: [],
     feedbackItems: [],
     approvedCommandPrefixes: [],
+    approvedCommandWorkingDirectories: {},
     declinedWritePaths: [],
     extraReadDirs: [],
     archivedAt: undefined,

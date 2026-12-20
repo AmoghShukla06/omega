@@ -1713,6 +1713,7 @@ function laneScopeAtChatGate(input: ChatBackgroundRuntimeInput, executionId: str
     isTty: input.isTty && (io.confirm !== undefined || (!input.json && hasControlPromptTransport(io))),
     confirm: laneOriginConfirm(executionId, name, signal),
     commandPrefixes: new Set(),
+    commandWorkingDirectories: new Map(),
     orchestration: { approved: false },
     grants: new WeakSet(),
   };

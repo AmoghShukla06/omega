@@ -680,7 +680,9 @@ function makeChatApproveToolBase(
   /** The live roster offered on orchestration-script approval cards. */
   getOrchestrationRoster: () => readonly ChatSubAgentDescriptor[] = () => CHAT_SUBAGENTS,
   /** Optional observer invoked whenever `web_fetch` / `web_fetch_many` contacts or grants an egress host (AC3). */
-  onEgressHostRecorded?: (host: string, kind: "session_grant" | "one_time_grant" | "contacted" | "granted") => void
+  onEgressHostRecorded?: (host: string, kind: "session_grant" | "one_time_grant" | "contacted" | "granted") => void,
+  /** Reads the canonical working directory recorded with a session command grant. */
+  getApprovedCommandWorkingDirectory?: (prefix: string) => string | undefined
 ) {
   // "session" on an orchestration card: stop asking about task-tree orchestration for this handler's
   // lifetime (one chat session). Lanes' own edits and commands are unaffected.
@@ -695,7 +697,15 @@ function makeChatApproveToolBase(
     const surfaceIsTty = lane?.isTty ?? foregroundIsTty;
     const isTty = surfaceIsTty && (!json || io.confirm !== undefined);
     const approvedCommandPrefixes = lane === undefined ? foregroundPrefixes : () => [...lane.commandPrefixes];
-    const addApprovedCommandPrefix = lane === undefined ? addForegroundPrefix : (prefix: string) => { lane.commandPrefixes.add(prefix); };
+    const approvedCommandWorkingDirectory = lane === undefined
+      ? getApprovedCommandWorkingDirectory
+      : (prefix: string) => lane.commandWorkingDirectories.get(prefix);
+    const addApprovedCommandPrefix = lane === undefined
+      ? addForegroundPrefix
+      : (prefix: string, workingDirectory?: string) => {
+        lane.commandPrefixes.add(prefix);
+        if (workingDirectory !== undefined) lane.commandWorkingDirectories.set(prefix, workingDirectory);
+      };
     const onEditApplied = lane === undefined ? recordForegroundEdit : undefined;
     // Phase Y — named permission MODE applies BEFORE per-action prompts:
     //  - full-access → auto-approve everything (the loud opt-in posture);
@@ -973,7 +983,7 @@ function makeChatApproveToolBase(
         lane === undefined ? durableApprovalRules : undefined, trustAllowsAutoApprovals, {
           escalateFileWrites: true,
           ...(managedAllowReason !== undefined ? { managedAllowReason } : {})
-        });
+        }, approvedCommandWorkingDirectory);
     }
     if (SHELL_LIKE_TOOL_NAMES.has(builtIn)) {
       return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, addApprovedCommandPrefix,
@@ -981,7 +991,7 @@ function makeChatApproveToolBase(
           honorRememberedApprovals: false,
           ...SHELL_LINE_ESCALATIONS,
           ...(managedAllowReason !== undefined ? { managedAllowReason } : {})
-        });
+        }, approvedCommandWorkingDirectory);
     }
     return builtIn === ""
       ? approveToolNotOmegas(request, io, isTty, sandbox, trustAllowsAutoApprovals, lane === undefined ? sessionApprovedNonShellCommands : undefined, lane === undefined ? durableApprovalRules : undefined, managedAllowReason)
@@ -1174,10 +1184,11 @@ async function approveTerminalCommand(
   isTty: boolean,
   approvedCommandPrefixes: () => readonly string[],
   sandbox: LocalSandbox,
-  addApprovedCommandPrefix?: (prefix: string) => void,
+  addApprovedCommandPrefix?: (prefix: string, workingDirectory?: string) => void,
   durableApprovalRules?: () => readonly ApprovalRule[],
   directoryTrustAllowsAutoApprovals?: () => boolean,
-  options: TerminalCommandApprovalOptions = {}
+  options: TerminalCommandApprovalOptions = {},
+  getApprovedCommandWorkingDirectory?: (prefix: string) => string | undefined
 ): Promise<ToolApprovalDecision> {
   // where this host cannot confine chat's shell (no Linux mount namespace), the session is REDUCED
   // for commands: nothing runs unasked, and remembered grants re-prompt, whatever the directory's trust.
@@ -1190,6 +1201,7 @@ async function approveTerminalCommand(
   // argv, with every original argument byte and boundary preserved, never the display string.
   const rawCommand = commandLineFromArgs(request.arguments, true);
   const cwd = stringField(request.arguments, "cwd");
+  const canonicalWorkingDir = canonicalApprovalWorkingDirectory(request, sandbox, io);
   const stdin = stringField(request.arguments, "stdin");
   const hiddenInput = hasHiddenApprovalText([rawCommand, cwd, stdin]);
   const outsidePath = outsideWorkspacePathForCommand(request, sandbox, io);
@@ -1335,6 +1347,16 @@ async function approveTerminalCommand(
     const autoApprovalsAllowed = trustAllowsAutoApprovals?.() === true;
     const prefixes = approvedCommandPrefixes();
     const rules = durableApprovalRules?.() ?? [];
+    // Broad one-word grants (for example `/approve git`) are confirmation-only: their prefix is too
+    // coarse to describe what the next command will execute. A grant recorded with a working directory
+    // covers commands run in that directory only, and a safety-net escalation never borrows a grant.
+    const sessionPrefixes = escalation !== undefined ? [] : prefixes.filter((prefix) => {
+      const plan = planTerminalExecCommand(prefix, [], "linux");
+      if (plan.kind === "argv" && plan.argv.length === 1) return false;
+      const grantedWorkingDirectory = getApprovedCommandWorkingDirectory?.(prefix);
+      return grantedWorkingDirectory === undefined
+        || (canonicalWorkingDir !== undefined && grantedWorkingDirectory === canonicalWorkingDir);
+    });
     const segmentMatches = approvalSegments.map((segment) => {
       const segmentBase = classifyOmegaCommandRisk(segment);
       const segmentEscalation = segmentBase.level === "low"
@@ -1344,7 +1366,7 @@ async function approveTerminalCommand(
         || looksUnclassifiedDestructive(segment)
         || looksOpaqueOrEgressCapable(segment)
         || (shellLine && (segmentBase.level === "high" || segmentBase.level === "critical"));
-      const session = unsafeShape ? undefined : prefixes.find((prefix) => commandMatchesApprovedPrefix(segment, prefix));
+      const session = unsafeShape ? undefined : sessionPrefixes.find((prefix) => commandMatchesApprovedPrefix(segment, prefix));
       const durable = unsafeShape ? undefined : matchApprovalRule(rules, shellLine ? segment : command);
       const lowRisk = segmentBase.level === "low" && segmentEscalation === undefined;
       return { segment, lowRisk, session, durable };
@@ -1385,10 +1407,11 @@ async function approveTerminalCommand(
     // "session" AND "always" register each simple command so a later chain can reuse only the
     // segments the operator actually approved. A shell line never registers the whole chain as one
     // prefix, which prevents `npm install` from accidentally covering `npm install && curl ...`.
+    // Each grant remembers the canonical working directory it was approved in.
     ...(canRememberApprovals && addApprovedCommandPrefix !== undefined && confinedDelete === undefined && !untrustedArtifactEscalated && !shellUnconfined && reusableGrantAllowed
       ? {
         onApprovalScope: laneLocalApprovalGrant(() => {
-          for (const grant of grantCommands) addApprovedCommandPrefix(grant);
+          for (const grant of grantCommands) addApprovedCommandPrefix(grant, canonicalWorkingDir);
         }),
         ...(shellLine ? { ruleKeys: grantCommands } : {})
       }
@@ -2719,6 +2742,16 @@ function sandboxScopeFromIo(io: ChatCommandIo): string | undefined {
   return workspace === undefined || workspace.length === 0 ? undefined : workspace;
 }
 
+function canonicalApprovalWorkingDirectory(request: ToolApprovalRequest, sandbox: LocalSandbox, io: ChatCommandIo): string | undefined {
+  const workspaceRoot = sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io);
+  const requestedCwd = stringField(request.arguments, "cwd")?.trim();
+  if (workspaceRoot === undefined && (requestedCwd === undefined || requestedCwd.length === 0)) return undefined;
+  const resolved = requestedCwd === undefined || requestedCwd.length === 0
+    ? path.resolve(workspaceRoot ?? process.cwd())
+    : path.resolve(workspaceRoot ?? process.cwd(), requestedCwd);
+  return tryRealpath(resolved) ?? resolved;
+}
+
 function sandboxScopeFromSandbox(sandbox: LocalSandbox, preserveWhitespace = false): string | undefined {
   const carrier = sandbox as unknown as {
     readonly primaryRoot?: unknown;
@@ -2938,14 +2971,20 @@ export function makeChatApproveTool(
   const ioArg = args[0];
   const permissionModeArg = args[7];
   const arg13 = args.length > 13 ? args[13] : undefined;
+  const arg14 = args.length > 14 ? args[14] : undefined;
+  const legacyRecorder = args.length === 15 && arg14 !== undefined && arg14 !== null && typeof arg14 !== "function"
+    ? arg14 as OrchestrationScriptStudioRecorder
+    : args.length === 15 && arg14 === null
+      ? null
+      : undefined;
   const inner = args.length === 14 && arg13 !== undefined && typeof arg13 !== "function"
     ? withOrchestrationScriptGateRecording(
         makeChatApproveToolBase(...(args.slice(0, 13) as Parameters<typeof makeChatApproveToolBase>)),
         arg13 as OrchestrationScriptStudioRecorder | null
       )
     : withOrchestrationScriptGateRecording(
-        makeChatApproveToolBase(...(args.slice(0, 14) as Parameters<typeof makeChatApproveToolBase>)),
-        args.length > 14 ? args[14] : undefined
+        makeChatApproveToolBase(...(legacyRecorder !== undefined ? args.slice(0, 14) : args.slice(0, 15)) as Parameters<typeof makeChatApproveToolBase>),
+        legacyRecorder !== undefined ? legacyRecorder : args.length > 15 ? args[15] : undefined
       );
   return async (request, context) => {
     const decision = await inner(request, context);

@@ -1357,12 +1357,13 @@ async function runChatCommand(
   const approveTool = makeChatApproveTool(promptIo, isTty, mentionSandbox, json, () => operatorState.approvedCommandPrefixes, (path, before, after) => {
     editUndoStack.push({ path, before, after });
     editRedoStack.length = 0; // a new edit invalidates the redo history
-  }, (prefix) => {
+  }, (prefix, workingDirectory) => {
     // Quick-pick "session" approval: register the exact command so an identical re-issue auto-approves
     // (same store `/approve <prefix>` writes to). De-duplicated; bounded by normal session lifetime.
     if (prefix.length > 0 && !operatorState.approvedCommandPrefixes.includes(prefix)) {
       operatorState.approvedCommandPrefixes.push(prefix);
     }
+    if (workingDirectory !== undefined) operatorState.approvedCommandWorkingDirectories[prefix] = workingDirectory;
   }, runtimePermissionMode,
   // W1-05 durable "always" rules bite in LINE MODE too — same store the TUI overlay saves to and
   // `/permissions rules` lists on this surface, read fresh per approval so a `/permissions revoke`
@@ -1378,7 +1379,8 @@ async function runChatCommand(
   // constructor as the other two assemblies, read fresh per approval.
   directoryTrustAutoApprovalGate({ workspaceRoot, env: io.env ?? process.env }),
   () => operatorState.browserAutonomy, undefined, getSubagents,
-  (host, kind) => { recordEgressHostSource(sessionEgressHostSources, host, kind); });
+  (host, kind) => { recordEgressHostSource(sessionEgressHostSources, host, kind); },
+  (prefix) => operatorState.approvedCommandWorkingDirectories[prefix]);
   // GATE-CT-018 — a decline binds the FILE, not just the tool call that asked. Wrapping here (rather
   // than inside the gate) keeps the refusal ABOVE every remembered approval: a saved "always" rule
   // must not outrank a decline the operator gave a moment ago in this same conversation.

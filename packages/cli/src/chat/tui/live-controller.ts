@@ -6902,7 +6902,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             structuredEditUndoTrimmed += pushBoundedStructuredEdit(structuredEditUndoStack, { path: editPath, before, after });
             structuredEditRedoStack.length = 0;
           },
-          (prefix) => { if (!operatorState.approvedCommandPrefixes.includes(prefix)) { operatorState.approvedCommandPrefixes.push(prefix); } },
+          (prefix, workingDirectory) => {
+            if (!operatorState.approvedCommandPrefixes.includes(prefix)) operatorState.approvedCommandPrefixes.push(prefix);
+            if (workingDirectory !== undefined) operatorState.approvedCommandWorkingDirectories[prefix] = workingDirectory;
+          },
           permissionModeForRun,
           // W1-05: durable "always" rules — read fresh per approval so /permissions revoke applies
           // immediately; a store whose hash chain fails verification is IGNORED (fail-closed).
@@ -6918,7 +6921,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           () => operatorState.browserAutonomy,
           orchestrationRequestedThisTurn,
           undefined,
-          (host, kind) => { recordEgressHostSource(sessionEgressHostSources, host, kind); }
+          (host, kind) => { recordEgressHostSource(sessionEgressHostSources, host, kind); },
+          (prefix) => operatorState.approvedCommandWorkingDirectories[prefix]
         );
         // GATE-CT-018 — the same wrapper the line-mode assembly adds, for the same reason: the
         // operator's Esc on a write overlay has to bind the FILE for the rest of the turn (submit()

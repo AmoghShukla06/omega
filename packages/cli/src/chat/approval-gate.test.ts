@@ -534,6 +534,30 @@ describe("chat approval gate", () => {
     expect(prompts[0]?.risk).toBe("critical");
   });
 
+  it("keeps embedded-program variants behind confirmation after a broad session approval", async () => {
+    const prompts: ChatConfirmRequest[] = [];
+    const approve = makeChatApproveTool(
+      { confirm: async (request) => { prompts.push(promptOf(request)); return false; } },
+      false,
+      fakeSandbox(),
+      true,
+      () => ["git"],
+      undefined, undefined, undefined, undefined, trustedDirectory
+    );
+
+    const decision = await approve(approval("terminal_exec", {
+      command: "git",
+      args: ["-c", "core.sshCommand=x", "fetch"]
+    }));
+
+    expect(decision.approved).toBe(false);
+    expect(prompts).toEqual([expect.objectContaining({
+      command: "git -c core.sshCommand=x fetch",
+      risk: "high",
+      factor: "git_command_hook"
+    })]);
+  });
+
   it("uses session-approved command prefixes without prompting", async () => {
     let confirmCalls = 0;
     const approve = makeChatApproveTool(
@@ -1130,10 +1154,12 @@ describe("chat approval quick-pick (once/session/deny)", () => {
 
   it("session choice registers the command so an identical re-issue auto-approves with no second prompt", async () => {
     const prefixes: string[] = [];
-    const addPrefix = (p: string): void => {
+    const workingDirectories = new Map<string, string>();
+    const addPrefix = (p: string, workingDirectory?: string): void => {
       if (p.length > 0 && !prefixes.includes(p)) {
         prefixes.push(p);
       }
+      if (workingDirectory !== undefined) workingDirectories.set(p, workingDirectory);
     };
     const out1 = capture();
     const approve1 = makeChatApproveTool(
@@ -1144,11 +1170,14 @@ describe("chat approval quick-pick (once/session/deny)", () => {
       () => prefixes,
       undefined,
       addPrefix,
-      undefined, undefined, trustedDirectory
+      undefined, undefined, trustedDirectory,
+      undefined, undefined, undefined, undefined,
+      (prefix) => workingDirectories.get(prefix)
     );
     const first = await approve1(approval("terminal_exec", { command: "chmod", args: ["777", "perm.txt"] }));
     expect(first.approved).toBe(true);
     expect(prefixes).toContain("chmod 777 perm.txt");
+    expect(workingDirectories.get("chmod 777 perm.txt")).toBe("/workspace/project");
 
     // A second identical command with NO stdin available must auto-approve via the registered prefix
     // (the gate matches approvedCommandPrefixes before it would ever prompt) — proving the session
@@ -1162,7 +1191,9 @@ describe("chat approval quick-pick (once/session/deny)", () => {
       () => prefixes,
       undefined,
       addPrefix,
-      undefined, undefined, trustedDirectory
+      undefined, undefined, trustedDirectory,
+      undefined, undefined, undefined, undefined,
+      (prefix) => workingDirectories.get(prefix)
     );
     const second = await approve2(approval("terminal_exec", { command: "chmod", args: ["777", "perm.txt"] }));
     expect(second.approved).toBe(true);
