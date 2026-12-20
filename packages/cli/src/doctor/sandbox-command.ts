@@ -105,8 +105,15 @@ function dockerRow(report: SandboxNetworkNoneHostReport): string | undefined {
 }
 
 function projectRow(workspaceRoot: string, project: ChatProjectNetworkSandbox | undefined, report: SandboxNetworkNoneHostReport): string {
-  if (project === undefined) return `this project: no ${CHAT_PROJECT_SPEC_FILE} sandbox with network "none" or "egress" in ${workspaceRoot}`;
+  if (project === undefined) return `this project: no ${CHAT_PROJECT_SPEC_FILE} sandbox with network "none" or "egress", or Docker connectivity settings in ${workspaceRoot}`;
   const sets = `${project.file} sets a ${project.mode} sandbox with network "${project.network}"`;
+  if (project.mode === "docker" && (project.dockerNetwork !== undefined || project.dockerSocket === "host")) {
+    const connectivity = [
+      ...(project.dockerNetwork !== undefined ? [`named Docker network "${project.dockerNetwork}"`] : []),
+      ...(project.dockerSocket === "host" ? ["the host Docker socket (every command requires approval)"] : [])
+    ].join(" and ");
+    return `this project: ${sets} with ${connectivity}; Docker ${report.docker?.usable === true ? "is usable" : "is not usable here"}`;
+  }
   if (report.enforceable) return `this project: ${sets}: this host confines it`;
   return `this project: ${sets}: ${chatProjectSandboxOutcome(project, report).replace(/^this project's /u, "its ")}`;
 }

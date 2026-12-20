@@ -73,7 +73,9 @@ const CHAT_PROJECT_SPEC_MAX_BYTES = 1024 * 1024;
 export interface ChatProjectNetworkSandbox {
   readonly file: string;
   readonly mode: "local" | "docker";
-  readonly network: "none" | "egress";
+  readonly network: "none" | "egress" | "full";
+  readonly dockerNetwork?: string;
+  readonly dockerSocket?: "host";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -111,7 +113,11 @@ export function chatProjectNetworkSandbox(workspaceRoot: string): ChatProjectNet
   if (!isRecord(sandbox)) return undefined;
   const mode = ownField(sandbox, "mode");
   const network = ownField(sandbox, "network");
-  if (network === "none" && (mode === "local" || mode === "docker")) return { file, mode, network };
+  const dockerNetwork = ownField(sandbox, "dockerNetwork");
+  const dockerSocket = ownField(sandbox, "dockerSocket");
+  if (mode === "docker" && (network === "none" || dockerNetwork !== undefined || dockerSocket === "host")) {
+    return { file, mode, network: network === "none" ? network : "full", ...(dockerNetwork !== undefined ? { dockerNetwork } : {}), ...(dockerSocket === "host" ? { dockerSocket } : {}) };
+  }
   if (network === "egress" && mode === "local") return { file, mode, network };
   return undefined;
 }
