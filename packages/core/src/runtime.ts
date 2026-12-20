@@ -4697,11 +4697,9 @@ export class OmegaRuntime {
         : undefined;
 
       // Keeps each request inside the model's context window once the window is known (declared by the route, or
-      // stated by a provider that refused for its length). Unknown routes use the conservative default from
-      // resolveDefaultUndeclaredWindowBytes(), unless OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS explicitly disables it.
-      // It cuts only the run's own messages: `messages` from contextOverflowRunStart on, after the system prompt,
-      // history and input (a resumed turn restores its whole transcript). A transcript rewrite below moves the start
-      // to the rewrite's end.
+      // stated by a provider that refused a request for its length); see context-overflow-guard.ts. It cuts only the
+      // run's own messages: `messages` from contextOverflowRunStart on, after the system prompt, history and input (a
+      // resumed turn restores its whole transcript). A transcript rewrite below moves the start to the rewrite's end.
       const defaultUndeclaredWindowBytes = this.contextManager === undefined ? resolveDefaultUndeclaredWindowBytes() : undefined;
       const contextOverflowGuard = new ContextOverflowGuard({ cacheSafe: ownField(options, "cacheSafeOverflowTrim") === true, ...(defaultUndeclaredWindowBytes !== undefined ? { defaultUndeclaredWindowBytes } : {}), ...(ownField(options, "contextOverflowRefillFraction") === undefined ? {} : { refillFraction: ownField(options, "contextOverflowRefillFraction") as number }) });
       let contextOverflowRunStart = pendingToolTurn === undefined ? messages.length : restoredRunStart(messages);

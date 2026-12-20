@@ -3,7 +3,7 @@ import { estimateContextTokens, estimateMessageTokens, estimatePromptOverheadTok
 import { answeredCall, describeToolAction, droppedActionsDigest } from "./context-dropped-digest.js";
 import { contextOverflowRejection } from "./context-overflow-rejection.js";
 import { ModelProviderHttpError } from "./model-provider-http-error.js";
-import { UNKNOWN_LIMIT_FLOOR, type ModelLimits } from "./model-registry/capabilities.js";
+import type { ModelLimits } from "./model-registry/capabilities.js";
 import { OMEGA_STABLE_CACHE_BREAKPOINT_KEY } from "./prompt-cache.js";
 import type { Message, ToolCall } from "./types.js";
 import { estimateRequestBodyBytes, messageBodyBytes, ModelRequestTooLargeError, requestLimitRefusal, type RequestLimitCause } from "./request-size-limit.js";
@@ -72,10 +72,8 @@ export class ContextOverflowGuard {
   private readonly refillFraction: number;
   /** Proactive wire-size cap in JSON bytes (prevents HTTP 413 on reverse proxies and container OOM on long runs). */
   private readonly maxRequestBytes: number | undefined;
-  /** Default byte cap applied when the provider declares no context window or byte limit. */
+  /** Default byte cap applied only when the provider declares no context window or byte limit. */
   private readonly defaultUndeclaredWindowBytes: number | undefined;
-  /** Emits the assumed-window marker only on the first trim that uses the fallback. */
-  private defaultWindowReported = false;
 
   /**
    * `cacheSafe`: cut newest-eligible-first and name the stable message (see {@link ContextOverflowFit.stableMessage}).
@@ -124,7 +122,6 @@ export class ContextOverflowGuard {
     const effectiveByteLimit = baseByteLimit !== undefined && undeclaredByteLimit !== undefined
       ? Math.min(baseByteLimit, undeclaredByteLimit)
       : baseByteLimit ?? undeclaredByteLimit;
-    const usesDefaultWindow = window === undefined && limitBytes === undefined && undeclaredByteLimit !== undefined;
     const hasPriorCuts = this.receipts.size > 0 || this.strippedReasoning.size > 0 || this.dropThrough !== undefined;
     if (window === undefined && limitBytes === undefined && !hasPriorCuts) {
       const fitsMessages = undeclaredMaxMessages === undefined || original.length <= undeclaredMaxMessages;
@@ -252,9 +249,7 @@ export class ContextOverflowGuard {
     const stableAt = this.cacheSafe && dropped === 0 && firstCut !== undefined && firstCut > 0 ? firstCut - 1 : undefined;
     const stableMessage = stableAt === undefined ? undefined : receipts.get(stableAt) ?? stripped.get(stableAt) ?? original[stableAt];
     const cause: RequestLimitCause | undefined = (limitBytes !== undefined && overBytes) ? "body_too_large" : window?.source === "provider_refusal" ? "context_length" : undefined;
-    const limitSource: ContextWindowSource = overTokens ? window!.source : usesDefaultWindow ? "default" : "payload_bytes";
-    const assumedWindow = usesDefaultWindow && !this.defaultWindowReported;
-    this.defaultWindowReported ||= usesDefaultWindow;
+    const limitSource: ContextWindowSource = overTokens ? window!.source : "payload_bytes";
     const limitTokens = overTokens ? window!.tokens : (window?.tokens ?? (effectiveByteLimit !== undefined ? Math.ceil(effectiveByteLimit / 4) : 0));
     const budgetTokens = overTokens ? window!.budget : (window?.budget ?? (effectiveByteLimit !== undefined ? Math.ceil(effectiveByteLimit / 4) : 0));
     return {
@@ -273,8 +268,7 @@ export class ContextOverflowGuard {
         ...(strippedCount > 0 ? { reasoningStripped: strippedCount } : {}),
         fits: fitsTokens && fitsBytes,
         ...(cause !== undefined ? { cause } : {}),
-        ...(limitBytes !== undefined ? { limitBytes, bytes: bytesBefore, bytesAfter } : {}),
-        ...(assumedWindow ? { assumedWindow: true } : {})
+        ...(limitBytes !== undefined ? { limitBytes, bytes: bytesBefore, bytesAfter } : {})
       }
     };
   }
@@ -501,7 +495,7 @@ export class ContextOverflowGuard {
 }
 
 /** Where the guard's window came from. */
-export type ContextWindowSource = "inputTokens" | "contextTokens" | "provider_rejection" | "provider_refusal" | "payload_bytes" | "default";
+export type ContextWindowSource = "inputTokens" | "contextTokens" | "provider_rejection" | "provider_refusal" | "payload_bytes";
 
 /**
  * The run's own messages: `transcript` from `start` on, everything the run added after its input. A message a request
@@ -561,8 +555,6 @@ export interface ContextOverflowTrim {
   readonly bytes?: number;
   readonly bytesAfter?: number;
   readonly status?: number;
-  /** True only on the first trim that used the conservative fallback for an undeclared window. */
-  readonly assumedWindow?: boolean;
 }
 
 /**
@@ -602,21 +594,20 @@ const MIN_WINDOW_TOKENS = 1_024;
  */
 const DEFAULT_MAX_REQUEST_BYTES = 5 * 1024 * 1024;
 /**
- * Conservative fallback for providers that declare no context window. The user may override it with
- * `OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS`; setting that variable to a disabled value restores the
- * previous unbounded behavior. A 128-message cap keeps the fallback from accumulating unbounded
- * transcript metadata once it starts trimming.
+ * Opt-in long-run bounding for providers that declare no context window, when no custom context
+ * manager is attached: OFF unless `OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS` is set to a positive token
+ * count, which becomes a wire byte cap of 4 bytes per token (and a 128-message cap). When on, the
+ * runtime also drops trimmed turns from the run transcript and compacts tool results older than the
+ * newest 64; when off, a run keeps every message and tool result.
  */
-const DEFAULT_UNDECLARED_WINDOW_BYTES = UNKNOWN_LIMIT_FLOOR.contextTokens * 4;
 const DEFAULT_UNDECLARED_MAX_MESSAGES = 128;
 
-/** Resolve the wire-byte fallback used when a route does not declare a context window. */
 export function resolveDefaultUndeclaredWindowBytes(env: Readonly<Record<string, string | undefined>> = typeof process !== "undefined" && process.env ? process.env : {}): number | undefined {
   const raw = env["OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS"]?.trim();
-  if (raw === undefined || raw === "") return DEFAULT_UNDECLARED_WINDOW_BYTES;
+  if (raw === undefined || raw === "") return undefined;
   if (/^(?:0|off|false|none|unlimited|infinity)$/i.test(raw)) return undefined;
   const parsed = Number(raw);
-  if (!Number.isFinite(parsed) || parsed <= 0) return DEFAULT_UNDECLARED_WINDOW_BYTES;
+  if (!Number.isFinite(parsed) || parsed <= 0) return undefined;
   return Math.max(MIN_MAX_REQUEST_BYTES, Math.floor(parsed * 4));
 }
 

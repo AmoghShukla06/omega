@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ContextOverflowGuard, resolveDefaultUndeclaredWindowBytes, restoredRunStart, type ContextOverflowRequest } from "./context-overflow-guard.js";
+import { ContextOverflowGuard, restoredRunStart, type ContextOverflowRequest } from "./context-overflow-guard.js";
 import { contextOverflowRejection } from "./context-overflow-rejection.js";
 import { ModelProviderHttpError } from "./model-provider-http-error.js";
 import type { ModelLimits } from "./model-registry/capabilities.js";
@@ -74,18 +74,11 @@ const withoutIds = (messages: readonly Message[]): unknown =>
   JSON.parse(JSON.stringify(messages, (key, value: unknown) => (key === "id" || key === "toolCallId" ? "id" : value)));
 
 describe("ContextOverflowGuard", () => {
-  it("uses a conservative default when no context window is declared", () => {
+  it("sends the request's own messages when no window is known, however long the request", () => {
     const run = new Run().read(60);
-    const guard = new ContextOverflowGuard({ defaultUndeclaredWindowBytes: resolveDefaultUndeclaredWindowBytes({}) });
-    const fit = guard.fit(run.request(undefined));
-    expect(fit.messages).not.toBe(run.transcript);
-    expect(fit.trim).toMatchObject({ limitSource: "default", limitTokens: 8_192, fits: true, assumedWindow: true });
-    expect(receiptsIn(fit.messages).length).toBeGreaterThan(0);
-  });
-
-  it("allows an explicit operator setting and an explicit opt-out", () => {
-    expect(resolveDefaultUndeclaredWindowBytes({ OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS: "262144" })).toBe(262_144 * 4);
-    expect(resolveDefaultUndeclaredWindowBytes({ OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS: "off" })).toBeUndefined();
+    const fit = new ContextOverflowGuard().fit(run.request(undefined));
+    expect(fit.messages).toBe(run.transcript);
+    expect(fit.trim).toBeUndefined();
   });
 
   it("sends the request's own messages while they fit the budget", () => {
