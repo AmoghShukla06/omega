@@ -406,6 +406,24 @@ describe("the launch refresh on a global npm install", () => {
     };
   }
 
+  it("runs a global npm update on Windows", async () => {
+    const { method, env, prefix } = npmInstall();
+    const steps: PackageManagerStep[] = [];
+    const out = capture(env);
+    expect(
+      await runPackageManagerUpdate({
+        args: [],
+        io: out.io,
+        env,
+        method,
+        seams: seams(steps, { platform: "win32", writable: () => true }),
+      }),
+    ).toBe(0);
+    expect(steps).toEqual([{ tool: "npm", prefix, packageName: "@future-agi/omega" }]);
+    expect(out.text()).toContain("installed by npm (omega 1.0.1); updating with npm");
+    expect(out.text()).toContain("✓ updated omega 1.0.1 → 1.4.0.");
+  });
+
   it("waits for the launching session, updates under the lock, logs npm's output and announces it once", async () => {
     const { prefix, method, env } = npmInstall();
     const steps: PackageManagerStep[] = [];

@@ -481,7 +481,13 @@ export function runRegistryUpdateNpm(
 function runGlobalNpmInstall(
   prefix: string, spec: string, options: Omit<SpawnSyncOptions, "shell" | "cwd" | "encoding">
 ): { readonly status: number | null; readonly stderr: string; readonly errorCode?: string } {
-  const result = spawnSync("npm", ["i", "-g", "--prefix", prefix, spec], { ...options, shell: false, encoding: "utf8", cwd: prefix });
+  // npm installs a .cmd shim on Windows, which needs the Windows shell when spawned by Node.
+  const result = spawnSync(process.platform === "win32" ? "npm.cmd" : "npm", ["i", "-g", "--prefix", prefix, spec], {
+    ...options,
+    shell: process.platform === "win32",
+    encoding: "utf8",
+    cwd: prefix,
+  });
   const code = result.error === undefined ? undefined : (result.error as NodeJS.ErrnoException).code ?? "failed";
   return { status: result.status, stderr: result.stderr ?? "", ...(code === undefined ? {} : { errorCode: code }) };
 }
