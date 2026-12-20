@@ -46,7 +46,7 @@ describe("workflow lane rows", () => {
       expect(text).toContain("reply   : omega workflow resume run-1 --run-store /tmp/fixture/.omega/workflow-runs.json --value <reply>");
       expect(text).not.toContain("omega workflow approve run-1");
     }
-    expect(formatBackgroundTasks([task], false)).toContain("bg-4 waiting");
+    expect(formatBackgroundTasks([task], false)).toContain("bg-4   waiting");
   });
 
   it("includes the approval selector in both task views for multiple approvals", () => {
