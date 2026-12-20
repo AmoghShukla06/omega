@@ -256,9 +256,11 @@ export function createEventStream(write: (line: string) => void, options: { appr
             const resultEvidence = field("result");
             const evidence = d ?? (resultEvidence !== null && typeof resultEvidence === "object" && !Array.isArray(resultEvidence) ? resultEvidence as JsonObject : undefined);
             if (okValue && evidence !== undefined) {
+              const mutatingTool = name === "file_write" || name === "file_delete" || name === "file_move" || name === "edit_file";
               for (const key of ["path", "filePath", "file", "targetPath", "destination", "changedFiles", "modifiedFiles", "createdFiles"] as const) {
                 const value = (evidence as Record<string, unknown>)[key];
-                if (Array.isArray(value)) value.forEach(addChangedFile); else addChangedFile(value);
+                if (Array.isArray(value)) value.forEach(addChangedFile);
+                else if (mutatingTool) addChangedFile(value);
               }
             }
           }
@@ -317,8 +319,16 @@ export function createEventStream(write: (line: string) => void, options: { appr
     },
     turn(usage?: ModelUsage, costUsd?: number): void {
       if (!started) return;
-      finalUsage = usage;
-      finalCostUsd = costUsd;
+      if (usage !== undefined) {
+        const merged = { ...(finalUsage ?? {}) } as Record<string, number | boolean | undefined>;
+        for (const key of ["inputTokens", "outputTokens", "reasoningTokens", "totalTokens", "cacheReadInputTokens", "cacheWriteInputTokens", "cacheWrite1hInputTokens", "compactionOutputTokens", "providerReportedCost"] as const) {
+          const value = usage[key];
+          if (typeof value === "number") merged[key] = (merged[key] ?? 0) + value;
+        }
+        if (usage.providerReportedByok !== undefined) merged.providerReportedByok = usage.providerReportedByok;
+        finalUsage = merged as ModelUsage;
+      }
+      if (typeof costUsd === "number" && Number.isFinite(costUsd)) finalCostUsd = (finalCostUsd ?? 0) + costUsd;
       const counts: JsonObject = {};
       if (usage) for (const key of ["inputTokens", "outputTokens", "totalTokens", "reasoningTokens", "cacheReadInputTokens", "cacheWriteInputTokens", "cacheWrite1hInputTokens", "compactionOutputTokens"] as const) {
         const n = Object.hasOwn(usage, key) ? usage[key] : undefined;
