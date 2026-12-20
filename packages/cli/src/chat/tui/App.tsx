@@ -682,11 +682,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [state, dispatch] = useReducer(applyTuiEvent, undefined, () => initialTuiState(initialStatus, onboarding));
   // The live activity line, the settled summary and the background tray, fed where events arrive (use-live-activity.ts).
   const liveActivity = useLiveActivity({
-    // The live controller exposes an async process snapshot; do not let this compact activity view
-    // accidentally fall back to its legacy synchronous `ps` read.
-    listProcesses: controller.listProcessesAsync === undefined && controller.listProcesses !== undefined
-      ? () => controller.listProcesses!().map(safeProcessRow)
-      : undefined,
+    // The live controller exposes an async process snapshot: prefer it, so the tray never runs a
+    // synchronous `ps` on the Ink event loop.
+    listProcesses: controller.listProcessesAsync !== undefined
+      ? async () => (await controller.listProcessesAsync!()).map(safeProcessRow)
+      : controller.listProcesses !== undefined
+        ? () => controller.listProcesses!().map(safeProcessRow)
+        : undefined,
     busy: state.status.busy,
     bgTasks: state.status.bgTasks,
     env: env ?? process.env
