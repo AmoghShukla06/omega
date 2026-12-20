@@ -223,11 +223,10 @@ export function parseBackgroundCommand(
     const task = rest.join(" ").trim();
     return task.length > 0 ? { ok: true, agent: explicit, task } : { ok: false, reason: "missing_task" };
   }
-  const fallback = agents.find((agent) => agent.id === "researcher") ?? agents[0];
-  if (fallback === undefined) {
+  if (agents.length === 0) {
     return { ok: false, reason: "no_agents" };
   }
-  return { ok: true, agent: fallback, task: trimmed };
+  return { ok: false, reason: `unknown_agent:${first}` };
 }
 
 export function formatBackgroundUsage(
@@ -239,7 +238,11 @@ export function formatBackgroundUsage(
   if (json) {
     return `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, reason, usage: `/background [${roster}] <task>` } })}\n`;
   }
-  return `\n  /background [${roster}] <task> — start a background lane. Then use /tasks to inspect results.\n`;
+  const unknownAgent = reason.startsWith("unknown_agent:") ? reason.slice("unknown_agent:".length) : undefined;
+  const detail = unknownAgent === undefined
+    ? `Cannot start a background lane (${reason}).`
+    : `Unknown agent "${unknownAgent}". Available: ${agents.map((agent) => agent.id).join(", ") || "none"}.`;
+  return `\n  ${detail}\n  /background [${roster}] <task> — start a background lane. Then use /tasks to inspect results.\n`;
 }
 
 /**

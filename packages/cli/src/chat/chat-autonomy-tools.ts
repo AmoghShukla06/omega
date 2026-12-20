@@ -126,6 +126,8 @@ export interface CreateChatAutonomyToolsOptions {
   readonly onTaskTreePlan?: TaskTreePlanObserver;
   /** The chat's workspace root: `run_task_tree` keeps a call's workstream contract only for a request about Omega there. */
   readonly workspaceRoot?: string | undefined;
+  /** Reads the live roster for the background-task tool, including admitted workspace agents. */
+  readonly getSubagents?: () => readonly ChatSubAgentDescriptor[];
   readonly orchestrationScripts?: ChatOrchestrationScriptsOption;
 }
 
@@ -298,7 +300,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
   tools = [
     createBackgroundTaskTool((spec) => backgroundRuntime === undefined
       ? { ok: false, reason: "background_runtime_not_ready" }
-      : backgroundRuntime.startBackgroundTaskFromTool(spec)),
+      : backgroundRuntime.startBackgroundTaskFromTool(spec), options.getSubagents),
     createBackgroundMergeRequestTool({
       getRuntime: () => backgroundRuntime,
       ...(options.mergeCoordinator !== undefined ? { coordinator: options.mergeCoordinator } : {}),
