@@ -10264,6 +10264,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega audit logs verify [--store .omega/audit-log.json] [--key-env <VAR>] [--json]
   omega chat [--backend <backend>] [--model <model>] [--session <id>] [--context-store .omega/contexts.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--json]
   omega chat --worktree <name>   start the chat in a git worktree of this repo (made on first use, reopened after)
+  omega chat send --session <id> [--json] "<prompt>"   submit a prompt to a running local TUI session
   omega sessions import --from claude-code|codex [--all] [--dry-run] [--home <dir>] [--workspace <dir>] [--json]
   omega sessions --live [--json]   list the chat sessions running on this machine (state, cost, pending approvals)
   omega web [--backend echo|gateway|<vendor> [--model <id>]] [--port <n>]   (local web chat GUI)
@@ -10271,7 +10272,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega completions install [shell]   per-shell instructions for loading that script
   omega mcp add <name> <command> [args…] [--env K=V] [--trusted] [--scope user|project]   (local/stdio MCP server)
   omega mcp add <name> --url https://… [--auth-token-env ENV] [--header K=V] [--trusted]   (remote/http MCP server)
-  omega mcp list | get <name> | remove <name> | connect <name> | add-json <name> '{…}'
+  omega mcp list | get <name> | edit <name> | tools <name> | remove <name> | connect <name> | add-json <name> '{…}'
   omega plugins search <words> [--registry url] [--json]   (find reviewed community plugins)
   omega plugins add <dir|hub:publisher/name> [--registry url] [--yes]   (install a local or reviewed omega.plugin.json extension)
   omega plugins list | inspect <id> | verify [<id>] | enable <id> | disable <id> | remove <id>
