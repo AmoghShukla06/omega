@@ -137,7 +137,7 @@ describe("a durable society re-run (audit p1b)", () => {
       { id: "s2", objective: "step two", role: "review", dependsOn: ["s1"], successCriterion: "y" }
     ];
     const resumeB = (executed: string[]) => runSociety("weather goal", CANDIDATES, { societyId: "durable-desk" }, {
-      ...options(queueFilePath, { durableDispatch: { enabled: true, queueFilePath, resume: true } }),
+      ...options(queueFilePath, { durableDispatch: { enabled: true, queueFilePath, resume: true, replan: true } }),
       decompositionProvider: createMockDecompositionProvider(changed),
       workerExecutor: async ({ subtaskId }) => { executed.push(subtaskId); return `weather artifact for ${subtaskId}`; }
     });
@@ -192,7 +192,7 @@ describe("a durable society re-run (audit p1b)", () => {
     // Run 2 rewords s1: s1 runs again, so s2 receives a different artifact and runs again too.
     const executed: string[] = [];
     const result = await runSociety("three step goal", CANDIDATES, { societyId: "chain-desk" }, {
-      ...options(queueFilePath, { durableDispatch: { enabled: true, queueFilePath, resume: true } }),
+      ...options(queueFilePath, { durableDispatch: { enabled: true, queueFilePath, resume: true, replan: true } }),
       decompositionProvider: createMockDecompositionProvider(plan("step one, reworded")),
       workerExecutor: async ({ subtaskId }) => { executed.push(subtaskId); return `run-2 artifact for ${subtaskId}`; }
     });
@@ -276,7 +276,7 @@ describe("a durable society re-run (audit p1b)", () => {
     writeFileSync(queueFilePath, log.replace(/,"workPartsSha256":\{[^}]*\}/g, ""));
 
     const result = await runSociety("two step goal", CANDIDATES, { societyId: "durable-desk" }, {
-      ...options(queueFilePath, { durableDispatch: { enabled: true, queueFilePath, resume: true } }),
+      ...options(queueFilePath, { durableDispatch: { enabled: true, queueFilePath, resume: true, replan: true } }),
       decompositionProvider: createMockDecompositionProvider([
         { id: "s1", objective: "step one, reworded", role: "explore", dependsOn: [], successCriterion: "x" },
         { id: "s2", objective: "step two", role: "review", dependsOn: ["s1"], successCriterion: "y" }
