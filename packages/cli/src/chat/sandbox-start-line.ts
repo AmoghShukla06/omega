@@ -209,7 +209,7 @@ export async function chatSessionSandboxStartLine(
   workspaceRoot: string, host: () => SandboxNetworkNoneHostReport, shell: ChatOwnShell | undefined, scriptsOn: boolean
 ): Promise<string | undefined> {
   let asked: { readonly report: SandboxMountNamespaceReport | undefined } | undefined;
-  let confinementAsked: { readonly report: ReturnType<NonNullable<ChatOwnShell["confinement"]>> | undefined } | undefined;
+  let confinementAsked: { readonly report: ReturnType<NonNullable<ChatOwnShell["confinement"]>> } | undefined;
   const getConfinement = shell?.confinement;
   const once: ChatOwnShell | undefined = shell === undefined ? undefined : {
     onHost: shell.onHost,
