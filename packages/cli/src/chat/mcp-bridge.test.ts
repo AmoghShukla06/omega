@@ -1,8 +1,8 @@
 import { chmodSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { McpHttpClient, type McpClient } from "@omega/core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { McpHttpClient, type McpClient, type McpTool } from "@omega/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createChatMcpClient,
   isMcpTransportError,
@@ -193,6 +193,70 @@ describe("chat MCP bridge", () => {
     expect(promptLists).toBe(1);
   });
 
+  it("starts MCP bridges together and closes a server that exceeds its startup budget", async () => {
+    const events: string[] = [];
+    let closedAt: number | undefined;
+    const result = await loadChatMcpTools([
+      { name: "hung", command: "hung-mcp" },
+      { name: "healthy", command: "healthy-mcp" }
+    ], {
+      mcpClientFactory: (server) => server.name === "hung"
+        ? {
+            async listTools(): Promise<never> {
+              events.push("hung:start");
+              return await new Promise<never>(() => undefined);
+            },
+            async callTool() { return {}; },
+            async close() {
+              events.push("hung:close");
+              closedAt = Date.now();
+            }
+          }
+        : {
+            async listTools() {
+              events.push("healthy:start");
+              return [{ name: "echo", description: "echo back", inputSchema: { type: "object" as const } }];
+            },
+            async callTool() { return {}; }
+          }
+    }, { startupTimeoutMs: 25 });
+
+    expect(events.indexOf("healthy:start")).toBeGreaterThanOrEqual(0);
+    expect(events.indexOf("healthy:start")).toBeLessThan(events.indexOf("hung:close"));
+    expect(result.tools.map((tool) => tool.name)).toEqual(["healthy_echo"]);
+    expect(result.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "healthy", status: "imported", toolNames: ["healthy_echo"] }),
+      expect.objectContaining({ name: "hung", status: "unavailable", failure: "timeout" })
+    ]));
+    expect(result.diagnostics.find((diagnostic) => diagnostic.name === "hung")?.error).toContain("timed out");
+    expect(closedAt).toBeDefined();
+  });
+
+  it("uses the MCP client default request timeout for startup", async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveTools!: (tools: McpTool[]) => void;
+      const pendingTools = new Promise<McpTool[]>((resolve) => { resolveTools = resolve; });
+      let closed = false;
+      const resultPromise = loadChatMcpTools([{ name: "slow", command: "slow-mcp" }], {
+        mcpClientFactory: () => ({
+          listTools: async () => pendingTools,
+          async callTool() { return {}; },
+          async close() { closed = true; }
+        })
+      });
+
+      await vi.advanceTimersByTimeAsync(5_001);
+      expect(closed).toBe(false);
+      resolveTools([{ name: "echo", description: "echo back", inputSchema: { type: "object" as const } }]);
+      await expect(resultPromise).resolves.toMatchObject({
+        tools: expect.arrayContaining([expect.objectContaining({ name: "slow_echo" })])
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("reports a failing server and keeps bridging later servers", async () => {
     const calls: string[] = [];
     const result = await loadChatMcpTools([
@@ -215,7 +279,7 @@ describe("chat MCP bridge", () => {
       }
     });
 
-    // W1-16 — the failure note leads with the fix; the raw error is demoted to a `details:` tail
+    // the failure note leads with the fix; the raw error is demoted to a `details:` tail
     // that keeps the legacy `MCP server '<name>' unavailable:` marker for note-parsing fallbacks.
     const brokenNote = [
       '  ⚠ MCP "broken" failed to connect · /mcp reconnect broken retries without a restart',
@@ -251,7 +315,7 @@ describe("chat MCP bridge", () => {
     ]);
   });
 
-  it("REVIEW-33: line-mode bridging swaps the /mcp key dead end for the real shell fix", async () => {
+  it("line-mode bridging swaps the /mcp key dead end for the real shell fix", async () => {
     // Scenario: `omega chat --classic` startup bridges and fails on a missing key. The classic
     // parser has no `/mcp key`, so the printed hint must name export + restart instead.
     const result = await loadChatMcpTools([
@@ -275,7 +339,7 @@ describe("chat MCP bridge", () => {
     expect(diagnostic?.note).not.toContain("/mcp reconnect");
   });
 
-  it("W1-16: a failure on a server with an unset placeholder key teaches the /mcp key fix", async () => {
+  it("a failure on a server with an unset placeholder key teaches the /mcp key fix", async () => {
     const result = await loadChatMcpTools([
       { name: "keyed", command: "keyed-mcp", env: { KEYED_TOKEN: "" } }
     ], {
@@ -302,7 +366,7 @@ describe("chat MCP bridge", () => {
   });
 });
 
-describe("W3-03 — spawn under supervision", () => {
+describe("spawn under supervision", () => {
   beforeEach(() => {
     resetMcpLiveGateForTests();
   });
@@ -427,7 +491,7 @@ describe("W3-03 — spawn under supervision", () => {
   });
 });
 
-describe("W3-01 — mid-session 401 → needs_reauth", () => {
+describe("mid-session 401 → needs_reauth", () => {
   beforeEach(() => {
     resetMcpLiveGateForTests();
   });
@@ -507,7 +571,7 @@ describe("W3-01 — mid-session 401 → needs_reauth", () => {
   });
 });
 
-describe("W3-01 — resolveMcpHttpAuthToken (stored OAuth token is the restart-surviving bearer)", () => {
+describe("resolveMcpHttpAuthToken (stored OAuth token is the restart-surviving bearer)", () => {
   let home: string;
   let env: NodeJS.ProcessEnv;
   beforeEach(() => {
@@ -542,7 +606,7 @@ describe("W3-01 — resolveMcpHttpAuthToken (stored OAuth token is the restart-s
         "status" in error && error.status === 401 && error.message === "Unauthorized";
     }
     expect(authorizationRequired,
-      "MIG-2B-BRIDGE: unbound login requires authorization instead of either bearer").toBe(true);
+      "unbound login requires authorization instead of either bearer").toBe(true);
   });
 
   it("falls back to the env-var token when no OAuth token is stored", () => {
@@ -586,7 +650,7 @@ describe("W3-01 — resolveMcpHttpAuthToken (stored OAuth token is the restart-s
   });
 });
 
-describe("mcpServerToolPrefix — mirrors core's bridged-name normalization (REVIEW-23)", () => {
+describe("mcpServerToolPrefix — mirrors core's bridged-name normalization", () => {
   it("rewrites characters outside [A-Za-z0-9_.-] to _ , exactly like the final bridged names", () => {
     expect(mcpServerToolPrefix("notion")).toBe("notion_");
     expect(mcpServerToolPrefix("café")).toBe("caf__");
@@ -609,7 +673,7 @@ describe("mcpServerToolPrefix — mirrors core's bridged-name normalization (REV
   });
 });
 
-describe("per-tool selection at bridge time (W2-07)", () => {
+describe("per-tool selection at bridge time", () => {
   beforeEach(() => {
     resetMcpLiveGateForTests();
   });
@@ -658,7 +722,7 @@ describe("per-tool selection at bridge time (W2-07)", () => {
     expect(none.diagnostics[0]?.deselectedToolNames).toEqual(["create_page", "get_page"]);
   });
 
-  it("no selection fields → the note and diagnostics are byte-identical to the pre-W2-07 shape", async () => {
+  it("no selection fields → the note and diagnostics are byte-identical to the legacy shape", async () => {
     const result = await loadChatMcpTools(
       [{ name: "notion", command: "notion-mcp" }],
       { mcpClientFactory: () => twoToolClient([]) }
@@ -697,7 +761,7 @@ describe("per-tool selection at bridge time (W2-07)", () => {
   });
 });
 
-describe("execution-layer disable gate (REVIEW-10)", () => {
+describe("execution-layer disable gate", () => {
   beforeEach(() => {
     resetMcpLiveGateForTests();
   });
