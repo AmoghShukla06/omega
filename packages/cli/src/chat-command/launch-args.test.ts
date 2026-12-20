@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { chatPromptArgument, expandBackendModelArgument, singleTurnInput } from "./launch-args.js";
+import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, singleTurnInput } from "./launch-args.js";
 
 describe("chatPromptArgument", () => {
   it("collects the positional tokens into one prompt and keeps the flags", () => {
@@ -33,6 +33,20 @@ describe("chatPromptArgument", () => {
       lines.push(line);
     }
     expect(lines).toEqual(["hello"]);
+  });
+});
+
+describe("chatAttachmentArguments", () => {
+  it("extracts repeatable image and file flags without changing their order", () => {
+    expect(chatAttachmentArguments(["--json", "--image", "one.png", "look", "--attach=notes.pdf", "--image", "two.webp"]))
+      .toEqual({
+        rest: ["--json", "look"],
+        attachments: [
+          { kind: "image", path: "one.png" },
+          { kind: "file", path: "notes.pdf" },
+          { kind: "image", path: "two.webp" },
+        ],
+      });
   });
 });
 

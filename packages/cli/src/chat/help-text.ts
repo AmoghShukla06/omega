@@ -13,6 +13,7 @@ import { chatProviderBackendChoices } from "./provider-catalog-data.js";
 export function chatHelpText(): string {
   return [
     "omega chat [--backend <backend>] [--model <model>] [--session <id> | --continue [title]]",
+    "           [--image <path>]... [--attach <path>]...",
     "           [--workspace <dir>] [--project <id>] [--memory-store <path>] [--session-store <path>]",
     "           [--no-learning | --learning on|off] [--json] [--tui | --no-tui | --classic] [--fullscreen]",
     "omega chat [options] \"<prompt>\"   run one turn and exit; with --json, print its JSON record",
@@ -42,6 +43,8 @@ export function chatHelpText(): string {
       CHAT_HELP_OPTION_INDENT
     ),
     ...helpOption("--model <model>", "Model (default: the backend's own); <vendor>/<model> also names the backend."),
+    ...helpOption("--image <path>", "Attach a local PNG, JPEG, GIF or WebP image; repeat for multiple images."),
+    ...helpOption("--attach <path>", "Attach a local text or document file; repeat to preserve command-line order. Text files are included directly."),
     ...helpOption("--session <id>", "Session id; reuse one to resume its transcript and memory (default: new)."),
     ...helpOption("--continue [title]", "Last-active saved-turn session in this project, or unique [title] match."),
     ...helpOption("--workspace <dir>", "Sandbox root for the file, shell and search tools (default: cwd)."),

@@ -25,8 +25,10 @@ import {
   InMemoryTraceSink,
   teeWithDefaultTraceEgress,
   type AgentSpec,
+  type ContentPart,
   type MemoryStore,
   type ModelProvider,
+  type RunInput,
   type RunOutput,
   type TraceEvent
 } from "@omega/core";
@@ -101,7 +103,8 @@ import {
 } from "./chat-command/commands.js";
 import { resolveChatCommandStartup } from "./chat-command/startup.js";
 import { chatLaunchError, maybeRunChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js";
-import { chatPromptArgument, expandBackendModelArgument, singleTurnInput } from "./chat-command/launch-args.js";
+import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, singleTurnInput } from "./chat-command/launch-args.js";
+import { buildChatAttachmentInput, type ChatAttachmentRef } from "./chat/attachment-input.js";
 import { formatUnsupportedChatSpendFlagError, unsupportedChatSpendFlags } from "./chat/spend-cap-guard.js";
 import {
   CHAT_HARD_BUDGET_EXIT_CODE,
@@ -585,6 +588,15 @@ async function runChatCommand(
     args = promptArgument.rest;
     io = { ...io, stdin: singleTurnInput(promptArgument.text), oneShot: true }; // read by every surface below (ChatCommandIo.oneShot)
   }
+  // `--image` and `--attach` are launch-level input, not prompt text. Strip them after the shared
+  // launch validation so their paths never become a positional prompt or an unknown startup option.
+  const parsedAttachmentArguments = chatAttachmentArguments(args);
+  args = parsedAttachmentArguments.rest;
+  const launchAttachments = parsedAttachmentArguments.attachments;
+  // Keep an attachment launch in the line surface after the flags are stripped from argv. The TUI
+  // attachment composer is interactive and does not consume launch-level paths, so never silently
+  // discard an explicit --image/--attach just because --tui was also supplied.
+  if (launchAttachments.length > 0) args = [...args, "--no-tui"];
 
   // W1-12 — `--continue [title]`: resolve the newest (or title-matched) saved session into an
   // explicit `--session <id>` BEFORE surface routing, so the TUI and line mode both open the same
@@ -2144,6 +2156,7 @@ async function runChatCommand(
     }
   };
   const overlayVendor = overlaySessionVendor(chatVendor ?? chatProviderBackendId(valueAfter(cfgArgs, "--backend"))); const compactionMonitor = createAutoCompactionMonitor(() => canFoldDefaultHistory(history, compactionKeepRecentTurnsFor(model, overlayVendor)), () => autoCompactionThresholdsFor(model, overlayVendor)); // thresholds and kept turns: the model registry overlay for this session's provider (line mode never changes it), else 70/90
+  let pendingLaunchAttachments: readonly ChatAttachmentRef[] = launchAttachments;
   for await (const { rawLine, origin } of chatTurnLines) {
     // Buffered stdin may still yield lines while the interrupted terminal write is draining.
     if (stopping) break;
@@ -2294,9 +2307,13 @@ async function runChatCommand(
     const mentionResult = prompt.includes("@")
       ? await resolveFileMentions(prompt, mentionSandbox)
       : { input: prompt, notices: [] as readonly string[] };
+    const launchAttachmentResult = pendingLaunchAttachments.length > 0
+      ? await buildChatAttachmentInput(pendingLaunchAttachments, { workspaceRoot })
+      : { parts: [] as readonly ContentPart[], notices: [] as readonly string[] };
+    pendingLaunchAttachments = [];
     const contextResult = await applyPinnedContext(mentionResult.input, pinnedContexts, mentionSandbox);
     if (stopping) break;
-    const turnNotices = [...mentionResult.notices, ...contextResult.notices];
+    const turnNotices = [...mentionResult.notices, ...launchAttachmentResult.notices, ...contextResult.notices];
     // Two-lane steering (consume): if the PREVIOUS turn was interrupted, fold a barge-in frame so
     // the model treats this line as a course-correction over the preserved partial work. The frame
     // is applied to the MODEL's input only — the durable transcript stores the clean `prompt`/`line`
@@ -2306,6 +2323,10 @@ async function runChatCommand(
       : contextResult.input;
     steerContext = undefined;
     const operatorModelInput = applyOperatorControlFrame(modelInput, operatorState);
+    const attachmentParts = launchAttachmentResult.parts;
+    const turnInput: RunInput["input"] = attachmentParts.length > 0
+      ? [{ type: "text", text: operatorModelInput }, ...attachmentParts]
+      : operatorModelInput;
     const turnRich = chatRichEnabled(rich, operatorState);
     const turnLiveTerminal = isTty && isChatOutputTty(io);
     const turnLiveStream = turnRich && turnLiveTerminal;
@@ -2467,7 +2488,7 @@ async function runChatCommand(
     const workflowRun = buildChatWorkflowRunInput({
       // For a `/correct …`/`/learn …` command the model sees the stripped convention text; for
       // everything else `prompt === line`. `@file` mentions (X3) augment it with governed file context.
-      input: operatorModelInput,
+      input: turnInput,
       routeText: slashTurnInput === undefined ? prompt : line,
       backgroundMerge: turnBackgroundMerge !== undefined,
       override: workflowRouteState.getMode(),
