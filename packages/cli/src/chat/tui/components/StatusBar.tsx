@@ -62,6 +62,9 @@ export function shortWorkspacePath(workspacePath: string, home = process.env.HOM
   return shortened.length <= 28 ? shortened : `…${shortened.slice(-27)}`;
 }
 
+/** Columns kept free after the workspace identity and the model: separators, context, full-access tag, settled summary. */
+const WORKSPACE_TAIL_RESERVE = 36;
+
 /** The compact workspace/worktree identity shown before the model in the always-on HUD. */
 export function workspaceStatusLabel(status: Pick<TuiStatus, "workspacePath" | "branch" | "backgroundWorktrees">): string | undefined {
   if (status.workspacePath === undefined && status.branch === undefined && (status.backgroundWorktrees ?? 0) === 0) return undefined;
@@ -159,7 +162,13 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
   const showSettle = !status.busy && settle !== undefined && SETTLE_SHOWN_OVER.has(status.statusLabel ?? "");
   // The compact id, then the name typed for it while that id is current: `fable-5-1 (from fable)`.
   const model = formatChatModelLabel(modelLabel(status.model), requestedModelName(status.model, status.requestedModel));
-  const workspace = workspaceStatusLabel(status);
+  // The workspace identity gives way first: on a narrow terminal it would push the model, the context
+  // figure and the settled summary off the clipped line, so it shows only when they still fit after it.
+  const workspaceLabel = workspaceStatusLabel(status);
+  const workspace = workspaceLabel !== undefined
+    && workspaceLabel.length + model.length + WORKSPACE_TAIL_RESERVE <= effectiveColumns
+    ? workspaceLabel
+    : undefined;
 
   const hasContext =
     status.keylessFallback !== true &&

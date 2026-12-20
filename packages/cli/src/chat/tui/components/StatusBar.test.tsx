@@ -230,6 +230,18 @@ describe("StatusBar — workspace identity", () => {
     expect(frame).toContain("+1 lane elsewhere");
   });
 
+  it("drops the workspace identity on a narrow terminal so the model and settled summary stay on the line", () => {
+    const status = baseStatus({ workspacePath: "/tmp/omega-run/machine-0b1sb7/work", branch: "main" });
+    const settle = { text: "✓ done in 2s", outcome: "done" } as const;
+    const narrow = plain(render(<StatusBar theme={defaultTuiTheme} status={status} columns={60} settle={settle} />).lastFrame() ?? "");
+    expect(narrow).not.toContain("⌂");
+    expect(narrow).toContain("opus-4-8");
+    expect(narrow).toContain("✓ done in 2s");
+    const wide = plain(render(<StatusBar theme={defaultTuiTheme} status={status} columns={120} settle={settle} />).lastFrame() ?? "");
+    expect(wide).toContain("⌂ …ega-run/machine-0b1sb7/work ⑂ main");
+    expect(wide).toContain("✓ done in 2s");
+  });
+
   it("names a managed worktree without leaking the absolute home directory", () => {
     const home = process.env.HOME ?? "/Users/alice";
     expect(workspaceStatusLabel({ workspacePath: `${home}/.omega/worktrees/fix-auth`, branch: "omega/worktree/fix-auth" }))
