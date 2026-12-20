@@ -3664,6 +3664,9 @@ export interface AgentMailboxAcknowledgement {
 
 // @public (undocumented)
 export interface AgentMailboxAcknowledgementGuardOptions {
+    readonly caller?: AgentReference | AgentEndpoint;
+    readonly requireCaller?: boolean;
+    readonly requireRecipientMatch?: boolean;
     // (undocumented)
     readonly takeover?: AgentMailboxClaimTakeover;
 }
@@ -3676,6 +3679,7 @@ export function agentMailboxClaimHolderId(delivery: AgentMailboxDelivery): strin
 
 // @public (undocumented)
 export interface AgentMailboxClaimOptions {
+    readonly caller?: AgentReference | AgentEndpoint;
     // (undocumented)
     readonly leaseMs?: number;
     // (undocumented)
@@ -3789,6 +3793,11 @@ export interface AgentMailboxDeliveryFilter {
 export function agentMailboxDeliveryInteractionEventToJson(delivery: AgentMailboxDelivery): JsonObject;
 
 // @public (undocumented)
+export interface AgentMailboxDeliveryOptions {
+    readonly caller?: AgentReference | AgentEndpoint;
+}
+
+// @public (undocumented)
 export type AgentMailboxDeliveryStatus = "queued" | "claimed" | "acknowledged" | "blocked" | "failed" | "cancelled" | "expired";
 
 // @public (undocumented)
@@ -3826,7 +3835,7 @@ export function agentMailboxDeliveryToInteractionEvent(delivery: AgentMailboxDel
 export function agentMailboxDeliveryToJson(delivery: AgentMailboxDelivery): AgentMailboxDelivery;
 
 // @public
-export type AgentMailboxGuardCode = "agent_mailbox_session_closed" | "agent_mailbox_session_archived" | "agent_mailbox_acknowledgement_not_claimant" | "agent_mailbox_pending_limit" | "agent_mailbox_intent_not_allowed" | "agent_mailbox_acknowledgements_owed";
+export type AgentMailboxGuardCode = "agent_mailbox_session_closed" | "agent_mailbox_session_archived" | "agent_mailbox_acknowledgement_not_claimant" | "agent_mailbox_pending_limit" | "agent_mailbox_intent_not_allowed" | "agent_mailbox_peer_not_allowed" | "agent_mailbox_caller_required" | "agent_mailbox_caller_mismatch" | "agent_mailbox_delivery_state_not_allowed" | "agent_mailbox_acknowledgements_owed";
 
 // @public (undocumented)
 export class AgentMailboxGuardError extends Error {
@@ -3853,6 +3862,12 @@ export interface AgentMailboxParticipant {
 
 // @public (undocumented)
 export type AgentMailboxParticipantRole = "main" | "worker" | "reviewer" | "integrator" | "observer" | "tool" | "human" | "custom";
+
+// @public (undocumented)
+export interface AgentMailboxPeerEdge {
+    readonly fromId: string;
+    readonly toId: string;
+}
 
 // @public (undocumented)
 export interface AgentMailboxSession {
@@ -3908,6 +3923,7 @@ export interface AgentMailboxSessionFilter {
 export interface AgentMailboxSessionPolicy {
     // (undocumented)
     readonly allowedIntentKinds?: readonly AgentMessageIntent[];
+    readonly allowedPeerEdges?: readonly AgentMailboxPeerEdge[];
     // (undocumented)
     readonly defaultClaimLeaseMs?: number;
     // (undocumented)
@@ -3982,7 +3998,7 @@ export interface AgentMailboxStore {
     // (undocumented)
     acknowledgeDelivery(id: string, acknowledgement: CreateAgentMailboxAcknowledgementInput, options?: AgentMailboxAcknowledgementGuardOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
-    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery): Promise<AgentMailboxDelivery>;
+    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery, options?: AgentMailboxDeliveryOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
     claimNextDelivery(filter: AgentMailboxDeliveryFilter, claimer: AgentReference | AgentEndpoint, options?: AgentMailboxClaimOptions): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)
@@ -27674,6 +27690,7 @@ export function decomposeSocietyGoal(input: DecomposeSocietyGoalInput): Promise<
 // @public
 export interface DecomposeSocietyGoalInput extends DecomposeTbTaskInput {
     readonly fixedPlan?: boolean;
+    readonly hasIntegrator?: boolean;
     readonly maxConcurrentSubtasks?: number;
     readonly memberExecution?: SocietyMemberExecution;
     readonly members?: readonly SocietyPlannerMember[];
@@ -34536,7 +34553,7 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
     // (undocumented)
     acknowledgeDelivery(id: string, acknowledgement: CreateAgentMailboxAcknowledgementInput, options?: AgentMailboxAcknowledgementGuardOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
-    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery): Promise<AgentMailboxDelivery>;
+    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery, options?: AgentMailboxDeliveryOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
     claimNextDelivery(filter: AgentMailboxDeliveryFilter, claimer: AgentReference | AgentEndpoint, options?: AgentMailboxClaimOptions): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)
@@ -40735,7 +40752,7 @@ export class InMemoryAgentMailboxStore implements AgentMailboxStore {
     // (undocumented)
     acknowledgeDelivery(id: string, acknowledgement: CreateAgentMailboxAcknowledgementInput, options?: AgentMailboxAcknowledgementGuardOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
-    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery): Promise<AgentMailboxDelivery>;
+    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery, options?: AgentMailboxDeliveryOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
     claimNextDelivery(filter: AgentMailboxDeliveryFilter, claimer: AgentReference | AgentEndpoint, options?: AgentMailboxClaimOptions): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)
@@ -54509,6 +54526,9 @@ export class NoopSandbox implements Sandbox {
 export function normaliseForgedToolName(raw: string): string | undefined;
 
 // @public
+export function normalizeChatToolParameterSchema(schema: JsonObject): JsonObject;
+
+// @public
 export function normalizeCitationUrl(raw: string): string;
 
 // @public
@@ -58434,6 +58454,7 @@ export interface OmegaAppOptions extends Omit<OmegaRuntimeOptions, "providers" |
     readonly controller?: OmegaAppControllerOptions;
     readonly defaultAgent?: AgentId;
     readonly providers?: ProviderRegistry | readonly ModelProvider[];
+    readonly threadHistoryMode?: "summary" | "full";
     readonly threadMutations?: boolean;
     readonly threadStore?: ThreadStore;
     readonly tools?: ToolRegistry | readonly ToolDefinition[] | LiveToolSource;
@@ -81580,6 +81601,8 @@ export type ResponsesTextVerbosity = (typeof RESPONSES_TEXT_VERBOSITIES)[number]
 export interface ResponsesTransportFlags {
     // (undocumented)
     readonly honorsMaxOutputTokens: boolean;
+    // (undocumented)
+    readonly keepsTurnHints?: true;
     readonly parallelToolCalls?: boolean;
     readonly reasoningModel: boolean;
     // (undocumented)
@@ -84166,7 +84189,7 @@ export function runTenantLeaseConformance(options: TenantLeaseConformanceOptions
 export const RUNTIME_DEFAULT_RECALL: Readonly<{
     readonly mode: "hybrid";
     readonly gistRescue: true;
-    readonly limit: 10;
+    readonly limit: 12;
     readonly answerFromRecalledEvidence: true;
     readonly derivedNotes: true;
     readonly preferenceProfile: true;
@@ -85609,7 +85632,7 @@ export type SandboxNetworkNamespaceProbe = {
 };
 
 // @public
-export interface SandboxNetworkNoneHostInput extends Pick<SandboxNetworkConfinementInput, "platform" | "hasExecutable" | "probeNamespace"> {
+export interface SandboxNetworkNoneHostInput extends Pick<SandboxNetworkConfinementInput, "platform" | "hasExecutable" | "probeNamespace" | "probeEgressNamespace"> {
     readonly dockerSwitch?: string;
     readonly fullOptIn?: string;
     readonly probeDocker?: () => SandboxDockerProbe;
@@ -91398,6 +91421,7 @@ export function societyPlannerMembers(assignments: readonly {
 
 // @public
 export interface SocietyPlannerPromptOptions {
+    readonly hasIntegrator?: boolean;
     readonly maxConcurrentSubtasks?: number;
 }
 

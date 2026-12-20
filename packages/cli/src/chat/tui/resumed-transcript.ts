@@ -16,6 +16,7 @@
  */
 import type { Message } from "@omega/core";
 import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "../auto-compaction.js"; import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
+import { chatFailedTurnOf } from "../session-controls.js";
 import type { TuiMessage } from "./types.js";
 
 const STEERING_HEADER_EXACT = new Set([
@@ -82,7 +83,8 @@ export function resumedConversationMessages(messages: readonly Message[], rowTur
       return;
     }
     if (message.role === "user" && isRuntimeSteeringText(message.content)) return;
-    out.push({ id, role: message.role, text: message.content });
+    const failedTurn = chatFailedTurnOf(message);
+    out.push({ id, role: message.role, text: message.content, ...(failedTurn !== undefined ? { failedTurn } : {}) });
   });
   return out;
 }

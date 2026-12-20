@@ -1073,7 +1073,7 @@ file".
 
 Two optional capabilities are detected structurally rather than declared:
 `SupportsMemoryOperationRedaction` (`packages/memory/src/stores/memory.ts`), probed by
-`supportsMemoryOperationRedaction` (`:3078`) — verifiable deletion uses it when
+`supportsMemoryOperationRedaction` (`:3096`) — verifiable deletion uses it when
 present and **reports when it is not**.
 
 <details><summary>Source</summary>

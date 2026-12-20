@@ -37,7 +37,9 @@ test("the reviewer is offered the forged tool on turn 1 and starts with the team
   const { result, requests } = await run();
   const first = requests[ANALYST.length]!.view;
   assert.deepEqual(first.tools, ["fetch_latency", "p95_latency"]);
-  assert.match(first.system, /\[TOOL-SKILL\] "fetch_latency" tends to FAIL on args `\{"service":"checkout-api"\}`/);
+  // The caution is a developer message after the reviewer's request on this route (openai:).
+  const caution = first.messages.filter((m) => m.role === "developer").map((m) => m.text).join("\n");
+  assert.match(caution, /\[TOOL-SKILL\] "fetch_latency" tends to FAIL on args `\{"service":"checkout-api"\}`/);
   assert.ok(!requests.slice(ANALYST.length).some((request) => request.view.tools.includes("forge_tool")));
   assert.deepEqual(result.reviewer.toolResults.at(-1)!.content, { p95: 300 });
 });

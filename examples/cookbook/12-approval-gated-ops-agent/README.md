@@ -156,7 +156,7 @@ A call whose arguments fail the tool's input schema is refused before any of thi
 
 <details><summary>Source</summary>
 
-The rules of the table: `toolApprovalReason` and `isRiskAtLeast` (`packages/core/src/runtime.ts:11226-11266`). The default threshold: `packages/core/src/runtime.ts:2400`. Validation runs first (`packages/core/src/runtime.ts:7225-7268`).
+The rules of the table: `toolApprovalReason` and `isRiskAtLeast` (`packages/core/src/runtime.ts:11226-11266`). The default threshold: `packages/core/src/runtime.ts:2400`. Validation runs first (`packages/core/src/runtime.ts:7226-7269`).
 
 </details>
 

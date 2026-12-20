@@ -82,7 +82,7 @@ Keep the old record and close it with a bi-temporal envelope. Its `validFrom` an
 
 <details><summary>Source</summary>
 
-`createBitemporalEnvelope` validates both intervals and refuses `supersededBy` without `invalidatedAt` (`packages/memory/src/temporal/envelope.ts:86-126`). The store writes the envelope into metadata only (`packages/memory/src/stores/memory.ts:12243-12266`, `packages/memory/src/stores/memory.ts:3321-3344`).
+`createBitemporalEnvelope` validates both intervals and refuses `supersededBy` without `invalidatedAt` (`packages/memory/src/temporal/envelope.ts:86-126`). The store writes the envelope into metadata only (`packages/memory/src/stores/memory.ts:4315-4355`, `packages/memory/src/stores/memory.ts:3471-3503`).
 
 </details>
 

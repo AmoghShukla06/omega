@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/57-otlp-trace-export/README.md": {
-      "packages/cli/src/cli-main.ts:1516": [{ "text": "const { evaluatorsCommand } = await import(\"./evaluators-command.js\");", "sha": "f6253e3153d0" }],
+      "packages/cli/src/cli-main.ts:1526": [{ "text": "const { evaluatorsCommand } = await import(\"./evaluators-command.js\");", "sha": "f6253e3153d0" }],
       "packages/core/src/default-trace-sink.ts:271-309": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "581c124c645c" }],
       "packages/core/src/default-trace-sink.ts:407-422": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "288fb28c8ee9" }],
       "packages/core/src/eval-judge-checks.ts:10-69": [{ "text": "/**", "sha": "9985b09fe4e9" }],
@@ -33,7 +33,7 @@
       "packages/core/src/runtime.ts:2374-2376": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }],
       "packages/core/src/runtime.ts:5672-5736": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "0a6535b76166" }],
       "packages/core/src/runtime.ts:840-846": [{ "text": "}", "sha": "57453359e14a" }],
-      "packages/core/src/runtime.ts:9925-9939": [{ "text": "// another callback mutated the array still held by the response and transcript.", "sha": "f665e98c6e1e" }],
+      "packages/core/src/runtime.ts:9926-9940": [{ "text": "// another callback mutated the array still held by the response and transcript.", "sha": "f665e98c6e1e" }],
       "packages/core/src/simulation.ts:287-293": [{ "text": "const listedTraceEvents = await listTraceEvents(this.options.runtime.trace, output.traceId);", "sha": "270f3ad27658" }],
       "packages/core/src/testing/live-model.ts:185-190": [{ "text": "export function liveOrScripted(options: LiveOrScriptedOptions): ScriptedModel | CallBudgetedModel {", "sha": "816392c11e38" }],
       "packages/core/src/tracing.ts:112-124": [{ "text": "export class CompositeTraceSink implements TraceSink {", "sha": "38131f86d3af" }],

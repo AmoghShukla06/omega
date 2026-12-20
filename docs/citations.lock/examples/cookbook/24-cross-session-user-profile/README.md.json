@@ -4,12 +4,12 @@
   "docs": {
     "examples/cookbook/24-cross-session-user-profile/README.md": {
       "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/framework.ts:7653-7655": [{ "text": "if (isWorkflowShape(value)) assertSerializableWorkflowReducers(value as unknown as AgentWorkflow);", "sha": "9be95fe62a79" }],
+      "packages/core/src/framework.ts:7681-7683": [{ "text": "if (isWorkflowShape(value)) assertSerializableWorkflowReducers(value as unknown as AgentWorkflow);", "sha": "9be95fe62a79" }],
       "packages/core/src/runtime-memory-write-screen.ts:24-35": [{ "text": "export function resolveRuntimeMemoryWriteGate(option: RuntimeMemoryWriteGateOption | undefined): MemoryWriteGate | undefined {", "sha": "47ef7941354f" }],
       "packages/core/src/runtime.ts:10628-10634": [{ "text": "/**", "sha": "e8549e1a0934" }],
       "packages/core/src/runtime.ts:11734-11746": [{ "text": "", "sha": "2932c5b71445" }],
       "packages/core/src/runtime.ts:2315": [{ "text": "private readonly buildsOwnSandboxes: boolean;", "sha": "19beea80f5fb" }],
-      "packages/core/src/runtime.ts:8145-8202": [{ "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "6d1392d37146" }],
+      "packages/core/src/runtime.ts:8146-8203": [{ "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "6d1392d37146" }],
       "packages/core/src/types.ts:1728-1797": [{ "text": "/** What a tool's `execute` receives besides its input: the run's context plus the sandbox, memory and learning hooks. */", "sha": "84c4a04c7558" }],
       "packages/memory/src/stores/memory.ts:11186-11199": [{ "text": "*   later good(after) put: THREW: Do not know how to serialize a BigInt", "sha": "d3b732e5bd68" }],
       "packages/memory/src/stores/memory.ts:11214-11215": [{ "text": "* the exact operation the store performs — `JSON.stringify` then `JSON.parse` — and then asks", "sha": "6c3429ae6781" }],

@@ -1,6 +1,6 @@
 {
   "name": "@omega/core",
-  "version": "1.8.0",
+  "version": "1.8.2",
   "private": true,
   "type": "module",
   "description": "Core SDK and runtime for Omega agents.",
@@ -333,7 +333,7 @@
     "./oss-telemetry": {
       "types": "./dist/oss-telemetry.d.ts",
       "import": "./dist/oss-telemetry.js"
-    }
+    }, "./leaf-utilities": { "types": "./dist/leaf-utilities.d.ts", "import": "./dist/leaf-utilities.js" }
   },
   "files": [
     "dist",

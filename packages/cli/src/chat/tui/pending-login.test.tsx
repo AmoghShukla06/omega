@@ -140,13 +140,13 @@ describe("which kind of wait a vendor's login is", () => {
     ).toMatchObject({ flow: "device" });
   });
 
-  it("Claude Pro/Max has no browser login to wait for: subscriptions run through the local Claude Code CLI", () => {
+  it("Claude Pro/Max native OAuth is a browser login labelled with the subscription", () => {
     expect(oauthLoginWaitInfo("anthropic", desktop)).toEqual({
       vendor: "anthropic",
-      label: "anthropic",
+      label: "Anthropic Claude Pro/Max",
       flow: "browser",
     });
-    expect(oauthLoginCanWait("anthropic", desktop)).toBe(false);
+    expect(oauthLoginCanWait("anthropic", desktop)).toBe(true);
   });
 
   it("only a browser or device login can wait: never a pasted-code login or an API-key-only provider", () => {

@@ -126,7 +126,7 @@ A checkpointer also keeps at most `maxCheckpoints` checkpoints per run (default 
 
 <details><summary>Source</summary>
 
-The run options and the two readers: `packages/core/src/framework.ts:9032-9060`, `packages/core/src/framework.ts:9071-9087`; `app.runWorkflow` hands a run with either option to the checkpointer: `packages/core/src/framework.ts:2322-2331`. The checkpointer: `packages/core/src/workflow-thread-checkpointer.ts:156-188`. What the next run on a thread does: `packages/core/src/workflow-thread-checkpointer.ts:293-322`. Each round written as the runner takes it: `packages/core/src/workflow-thread-checkpointer.ts:348-430`. A new run starts with the channels where the last run left them: `packages/core/src/workflow-thread-checkpointer.ts:548-579`. The thread's runs, newest first: `packages/core/src/workflow-thread-index.ts:38-48`, `packages/core/src/sqlite.ts:2056-2072`.
+The run options and the two readers: `packages/core/src/framework.ts:9060-9088`, `packages/core/src/framework.ts:9099-9115`; `app.runWorkflow` hands a run with either option to the checkpointer: `packages/core/src/framework.ts:2350-2359`. The checkpointer: `packages/core/src/workflow-thread-checkpointer.ts:156-188`. What the next run on a thread does: `packages/core/src/workflow-thread-checkpointer.ts:293-322`. Each round written as the runner takes it: `packages/core/src/workflow-thread-checkpointer.ts:348-430`. A new run starts with the channels where the last run left them: `packages/core/src/workflow-thread-checkpointer.ts:548-579`. The thread's runs, newest first: `packages/core/src/workflow-thread-index.ts:38-48`, `packages/core/src/sqlite.ts:2056-2072`.
 
 </details>
 

@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/06-streaming-agent/README.md": {
-      "packages/core/src/framework.ts:1911-1916": [{ "text": "input: RunInput,", "sha": "b01ce73214b9" }],
-      "packages/core/src/framework.ts:2866-2873": [{ "text": "export function createOmega(options: OmegaAppOptions = {}): OmegaApp {", "sha": "4a12ee4189f9" }],
-      "packages/core/src/framework.ts:650-656": [{ "text": "extends Omit<RunInput, \"input\">, Pick<OmegaRuntimeRunOptions, Exclude<OmegaAppForwardedRunOptionKey, \"onModelStreamEvent\">>, HandoffApprovalRunOptions {", "sha": "f90867ccaa24" }],
+      "packages/core/src/framework.ts:1922-1927": [{ "text": "input: RunInput,", "sha": "b01ce73214b9" }],
+      "packages/core/src/framework.ts:2894-2901": [{ "text": "export function createOmega(options: OmegaAppOptions = {}): OmegaApp {", "sha": "4a12ee4189f9" }],
+      "packages/core/src/framework.ts:658-664": [{ "text": "extends Omit<RunInput, \"input\">, Pick<OmegaRuntimeRunOptions, Exclude<OmegaAppForwardedRunOptionKey, \"onModelStreamEvent\">>, HandoffApprovalRunOptions {", "sha": "f90867ccaa24" }],
       "packages/core/src/runtime.ts:10161-10168": [{ "text": "} finally {", "sha": "48c1ee70e567" }],
       "packages/core/src/runtime.ts:1100-1109": [{ "text": "* provider events. After checks and answer projection, the sink gets `started`, one whole", "sha": "38ee2fffc7e8" }],
       "packages/core/src/runtime.ts:9994-9996": [{ "text": "await gatedPut({", "sha": "0dd6cd40173b" }],

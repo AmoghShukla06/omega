@@ -114,6 +114,42 @@ describe("TuiCrashBoundary (audit: a render crash must show a card, not vanish i
     expect(detail).toContain("kaboom while painting");
     expect(detail).not.toContain(SECRET);
   });
+
+  it("remounts the presentation once, keeps the first crash recoverable, and makes the next crash terminal", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let allowRecovery = false;
+    let throwAgain = false;
+    function Crashable() {
+      if (!allowRecovery || throwAgain) {
+        throw new Error(throwAgain ? "second paint failed" : "first paint failed");
+      }
+      return <Text>presentation recovered</Text>;
+    }
+    const onCrash = vi.fn((_detail: string, _error: unknown, recoverable?: boolean) => {
+      if (recoverable) allowRecovery = true;
+    });
+    const env = { OMEGA_HOME: omegaHome() };
+    const app = render(
+      <TuiCrashBoundary recoverOnce onCrash={onCrash} env={env}>
+        <Crashable />
+      </TuiCrashBoundary>
+    );
+
+    expect(app.lastFrame() ?? "").toContain("reloaded after render error");
+    expect(app.lastFrame() ?? "").toContain("presentation recovered");
+    expect(onCrash).toHaveBeenNthCalledWith(1, expect.stringContaining("first paint failed"), expect.any(Error), true);
+
+    throwAgain = true;
+    app.rerender(
+      <TuiCrashBoundary recoverOnce onCrash={onCrash} env={env}>
+        <Crashable />
+      </TuiCrashBoundary>
+    );
+    expect(app.lastFrame() ?? "").toContain("omega chat crashed");
+    expect(app.lastFrame() ?? "").toContain("second paint failed");
+    expect(onCrash).toHaveBeenNthCalledWith(2, expect.stringContaining("second paint failed"), expect.any(Error), false);
+    app.unmount();
+  });
 });
 
 describe("the crash card honours NO_COLOR and `/theme plain`", () => {

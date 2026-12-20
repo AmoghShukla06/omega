@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/tutorials/ship-to-production.md": {
-      "Dockerfile:1-60": [{ "text": "# Public Omega CLI/TUI image. The hosted product's server images are not built from this repository.", "sha": "93e9e3042712" }],
+      "Dockerfile:1-60": [{ "text": "# Public Omega CLI/TUI image. The hosted product's server images are not built from this repository.", "sha": "5593d600b416" }],
       "packages/core/src/agent-contract.ts:269-285": [{ "text": "release: {", "sha": "69395af4ff8e" }],
       "packages/core/src/agent-contract.ts:545-603": [{ "text": "if (policy.allowedSandboxModes && !policy.allowedSandboxModes.includes(contract.sandbox.mode)) {", "sha": "1c4760ff8806" }],
       "packages/core/src/default-trace-sink.ts:271-309": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "581c124c645c" }],
@@ -14,10 +14,10 @@
       "packages/core/src/evals.ts:1096-1193": [{ "text": "let toolNames: string[] = [];", "sha": "7ab26ebfdbe6" }],
       "packages/core/src/evals.ts:345-405": [{ "text": "* invalid regex.", "sha": "282932bef875" }],
       "packages/core/src/evals.ts:873-914": [{ "text": "", "sha": "6f843b7aa554" }],
-      "packages/core/src/framework.ts:2961-2967": [{ "text": "* ```", "sha": "9914e2282ce9" }],
-      "packages/core/src/framework.ts:5473-5485": [{ "text": "instructions: appendOutputContract(agent.instructions, output),", "sha": "f7395ae86a5d" }],
+      "packages/core/src/framework.ts:2989-2995": [{ "text": "* ```", "sha": "9914e2282ce9" }],
+      "packages/core/src/framework.ts:5501-5513": [{ "text": "instructions: appendOutputContract(agent.instructions, output),", "sha": "f7395ae86a5d" }],
       "packages/core/src/model-list-prices.ts:119-121": [{ "text": "entry([\"vertex:gemini-3.5-flash\", \"vertex:gemini-3.5-flash@global\"],", "sha": "8fdcdd4d7906" }],
-      "packages/core/src/models.ts:2356-2400": [{ "text": "*/", "sha": "a1aefa2497b9" }],
+      "packages/core/src/models.ts:2407-2451": [{ "text": "*/", "sha": "a1aefa2497b9" }],
       "packages/core/src/otel-egress.ts:1053-1138": [{ "text": "/**", "sha": "80d3eb26a9c5" }],
       "packages/core/src/otel-egress.ts:501": [{ "text": "this.serviceVersion = options.serviceVersion ?? omegaVersion();", "sha": "21803a6da799" }],
       "packages/core/src/otel-egress.ts:510-518": [{ "text": "if (options.flushOnExit ?? true) {", "sha": "9bba8cf41df5" }],

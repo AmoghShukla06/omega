@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/tools/mcp-server.md": {
-      "packages/cli/src/cli-main.ts:1299": [{ "text": "// a different credential with a different lifetime from `omega login`'s model-vendor connection.", "sha": "d5f51b107fd9" }],
+      "packages/cli/src/cli-main.ts:1309": [{ "text": "// a different credential with a different lifetime from `omega login`'s model-vendor connection.", "sha": "d5f51b107fd9" }],
       "packages/cli/src/mcp-serve-command.ts:110-120": [{ "text": "const capabilities = await projectRuntimeCapabilities({ specPath, explicit: valueAfter(args, \"--capabilities\") });", "sha": "fbd55547e878" }],
       "packages/cli/src/mcp-serve-command.ts:66-193": [{ "text": "export async function mcpServeCommand(args: readonly string[], io: McpServeIo = {}): Promise<number> {", "sha": "10fc97ecf0e7" }],
       "packages/core/src/approval-arguments.ts:55-79": [{ "text": "export function settleApprovalDecision(", "sha": "8a41d65cfa22" }],

@@ -178,7 +178,7 @@ A refused call's result is `ok: false` with `content: { error: "pre-action autho
 
 <details><summary>Source</summary>
 
-The runtime asks the authorizer after approval and before the syscall table (`packages/core/src/runtime.ts:7020-7061`). The default-deny and composition rules are in `packages/core/src/pre-action-authorization.ts:80-166`.
+The runtime asks the authorizer after approval and before the syscall table (`packages/core/src/runtime.ts:7021-7062`). The default-deny and composition rules are in `packages/core/src/pre-action-authorization.ts:80-166`.
 
 </details>
 

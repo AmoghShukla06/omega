@@ -190,7 +190,7 @@ The key goes into the HTTP request only, not the tool's schema or its result, so
 
 <details><summary>Source</summary>
 
-`apiTools` is `importOpenApiTools`: `packages/core/src/framework.ts:3439-3441`, `packages/core/src/openapi.ts:306`. Annotations from the method and `x-omega-risk`: `packages/core/src/openapi.ts:2065-2089`. Credential bindings: `packages/core/src/openapi.ts:113`; how each scheme is applied: `packages/core/src/openapi.ts:926`.
+`apiTools` is `importOpenApiTools`: `packages/core/src/framework.ts:3467-3469`, `packages/core/src/openapi.ts:306`. Annotations from the method and `x-omega-risk`: `packages/core/src/openapi.ts:2065-2089`. Credential bindings: `packages/core/src/openapi.ts:113`; how each scheme is applied: `packages/core/src/openapi.ts:926`.
 
 </details>
 

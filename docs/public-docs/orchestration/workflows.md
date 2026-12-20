@@ -98,7 +98,7 @@ Without edges, `defineWorkflow` chained the four steps. `app.runWorkflow` regist
 
 <details><summary>Source</summary>
 
-An agent step with `tools: []` runs with a strict tool allowlist unless the runtime has a tool forge engine: `packages/core/src/agent-tool-allowlist.ts:16-22`. `app.runWorkflow` registers the workflow's tools first: `packages/core/src/framework.ts:2310-2326`, `packages/core/src/framework.ts:2391-2397`.
+An agent step with `tools: []` runs with a strict tool allowlist unless the runtime has a tool forge engine: `packages/core/src/agent-tool-allowlist.ts:16-22`. `app.runWorkflow` registers the workflow's tools first: `packages/core/src/framework.ts:2338-2354`, `packages/core/src/framework.ts:2419-2425`.
 
 The output block above replays a recorded reply. `examples/docs/orchestration/workflows/workflows.live.test.ts` runs the same graph, and a map step whose child calls a model, on a real model. Run it with `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=/abs/path/key.json node --import tsx --test examples/docs/orchestration/workflows/workflows.live.test.ts`, or set `OMEGA_DOCS_LIVE_OLLAMA=<model>` to use a local Ollama model. On 6 October 2026 both tests passed on Gemini 3.5 Flash: the reply read "your order A-1042 has been delayed and is now expected to arrive on 4 October", and the map step returned `["billing","general","billing"]` for three tickets.
 
@@ -244,7 +244,7 @@ The runner does not check a run against the profile. A profile may set a field o
 
 <details><summary>Source</summary>
 
-`defineWorkflow`, its defaults and its error: `packages/core/src/framework.ts:3853-3881`, `packages/core/src/framework.ts:5719-5756`. The id slug: `packages/core/src/framework.ts:7726-7736`. The profile's place in the metadata and the bundle's use of it: `packages/core/src/framework.ts:7552-7581`, `packages/core/src/framework.ts:6872-6889`. The runner's budget and sandbox keys: `packages/core/src/workflow.ts:4959-4968`, `packages/core/src/workflow.ts:4996-5000`. The runner's own entry and output defaults: `packages/core/src/workflow-scheduling.ts:13-20`, `packages/core/src/workflow.ts:3771-3780`.
+`defineWorkflow`, its defaults and its error: `packages/core/src/framework.ts:3881-3909`, `packages/core/src/framework.ts:5747-5784`. The id slug: `packages/core/src/framework.ts:7754-7764`. The profile's place in the metadata and the bundle's use of it: `packages/core/src/framework.ts:7580-7609`, `packages/core/src/framework.ts:6900-6917`. The runner's budget and sandbox keys: `packages/core/src/workflow.ts:4959-4968`, `packages/core/src/workflow.ts:4996-5000`. The runner's own entry and output defaults: `packages/core/src/workflow-scheduling.ts:13-20`, `packages/core/src/workflow.ts:3771-3780`.
 
 </details>
 

@@ -36,7 +36,7 @@ describe.each([false, true])("runJson retrieval repair (owns sourceTimestamps: %
     legInterleave: true, lexicalAssociation: false, predicatePairRecall: true, preferenceIntent: true, queryCenteredWindow: true,
     rankFusion: "rrf", rankResolution: true, recencyFromValidTime: true, replyPromotion: true, replyQueryGate: true,
     selectionNoPad: true, selectionRerank: "off", sessionSummaries: true, supersessionDemotion: true, supersessionOrder: true, termSpecificity: true,
-    turnNeighbours: 1 }, limit: 10 };
+    turnNeighbours: 1 }, limit: 12 };
   it("does not invoke a throwing retrieval getter after invalid JSON", async () => {
     const get = vi.fn(() => { throw new Error("retrieval getter ran"); });
     const { descriptor, queries } = await repair({ enumerable: true, get });

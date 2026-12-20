@@ -125,7 +125,7 @@ if (process.argv[1] === import.meta.filename) await main();
 
 <details><summary>Source</summary>
 
-Provider-stream tracing: `packages/core/src/runtime.ts:10146-10152`. Hold selection and terminal release: `packages/core/src/runtime.ts:5599-5602`, `packages/core/src/runtime.ts:9746-9750`. Required streaming support: `packages/core/src/runtime.ts:9979-9981`. Run option forwarding: `packages/core/src/framework.ts:2959-2978`. `tool.finished` and its fields: `packages/core/src/runtime.ts:8547-8556`. `teeWithDefaultTraceEgress`: `packages/core/src/default-trace-sink.ts:407-422`. The `"auto"` default, and a `trace` sink replacing the default one: `packages/core/src/runtime.ts:2397`, `packages/core/src/runtime.ts:2374-2376`.
+Provider-stream tracing: `packages/core/src/runtime.ts:10146-10152`. Hold selection and terminal release: `packages/core/src/runtime.ts:5599-5602`, `packages/core/src/runtime.ts:9747-9751`. Required streaming support: `packages/core/src/runtime.ts:9979-9981`. Run option forwarding: `packages/core/src/framework.ts:2987-3006`. `tool.finished` and its fields: `packages/core/src/runtime.ts:8548-8557`. `teeWithDefaultTraceEgress`: `packages/core/src/default-trace-sink.ts:407-422`. The `"auto"` default, and a `trace` sink replacing the default one: `packages/core/src/runtime.ts:2397`, `packages/core/src/runtime.ts:2374-2376`.
 
 </details>
 
@@ -176,7 +176,7 @@ To read one model call in a `for await` loop, without an agent run, iterate `str
 
 <details><summary>Source</summary>
 
-Providers yield each tool call after the vendor's stream has ended: `packages/core/src/models.ts:1397-1417`, `packages/core/src/models.ts:2877-2887`. Only the native Vertex AI provider emits reasoning events: `packages/core/src/vertex-gemini-stream.ts:320-323`. `streamModelResponse` is an async generator that yields `model.stream.started`, then the provider's events: `packages/core/src/streaming.ts:45-151`.
+Providers yield each tool call after the vendor's stream has ended: `packages/core/src/models.ts:1445-1465`, `packages/core/src/models.ts:2928-2938`. Only the native Vertex AI provider emits reasoning events: `packages/core/src/vertex-gemini-stream.ts:320-323`. `streamModelResponse` is an async generator that yields `model.stream.started`, then the provider's events: `packages/core/src/streaming.ts:45-151`.
 
 </details>
 

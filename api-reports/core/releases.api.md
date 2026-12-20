@@ -520,9 +520,16 @@ type AgentMailboxDeliveryStatus = "queued" | "claimed" | "acknowledged" | "block
 type AgentMailboxParticipantRole = "main" | "worker" | "reviewer" | "integrator" | "observer" | "tool" | "human" | "custom";
 
 // @public (undocumented)
+interface AgentMailboxPeerEdge {
+    readonly fromId: string;
+    readonly toId: string;
+}
+
+// @public (undocumented)
 interface AgentMailboxSessionPolicy {
     // (undocumented)
     readonly allowedIntentKinds?: readonly AgentMessageIntent[];
+    readonly allowedPeerEdges?: readonly AgentMailboxPeerEdge[];
     // (undocumented)
     readonly defaultClaimLeaseMs?: number;
     // (undocumented)

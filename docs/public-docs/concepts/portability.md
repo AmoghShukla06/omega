@@ -98,7 +98,7 @@ api.groq.com  chat-completions  model=openai/gpt-oss-120b  tools=lookup_order
 
 <details><summary>Source</summary>
 
-The routes, key variables and the error for an unknown prefix: `packages/core/src/models.ts:6871-6881`, `packages/core/src/models.ts:7077-7160`, `packages/core/src/models.ts:9949-9953`. `runAgent` builds the provider when no `providers` are passed: `packages/core/src/framework.ts:2961-2967`. The three transports: `packages/core/src/models.ts:1068`, `packages/core/src/models.ts:2272`, `packages/core/src/models.ts:4389`. Explicit providers: `packages/core/src/framework.ts:4330`, `packages/core/src/vertex-auth.ts:249`. Thought signatures on replayed calls: `packages/core/src/models.ts:869-878`. Prices keyed by provider id: `packages/core/src/spend-budget.ts:124-138`.
+The routes, key variables and the error for an unknown prefix: `packages/core/src/models.ts:6922-6932`, `packages/core/src/models.ts:7128-7211`, `packages/core/src/models.ts:10034-10038`. `runAgent` builds the provider when no `providers` are passed: `packages/core/src/framework.ts:2989-2995`. The three transports: `packages/core/src/models.ts:1112`, `packages/core/src/models.ts:2323`, `packages/core/src/models.ts:4440`. Explicit providers: `packages/core/src/framework.ts:4358`, `packages/core/src/vertex-auth.ts:249`. Thought signatures on replayed calls: `packages/core/src/models.ts:869-878`. Prices keyed by provider id: `packages/core/src/spend-budget.ts:124-138`.
 
 </details>
 
@@ -116,7 +116,7 @@ The routes, key variables and the error for an unknown prefix: `packages/core/sr
 
 <details><summary>Source</summary>
 
-The kit and its gates: `packages/core/src/models.ts:6762-6864`, `packages/core/src/models.ts:7319-7422`. The CLI's provider kinds: `packages/cli/src/model-command.ts:254`, `packages/cli/src/model-command.ts:959`, `packages/cli/src/model-command.ts:990-1001`. `ready` only when every gate passed: `packages/core/src/models.ts:6805-6810`, `packages/core/src/models.ts:7468-7478`.
+The kit and its gates: `packages/core/src/models.ts:6813-6915`, `packages/core/src/models.ts:7370-7473`. The CLI's provider kinds: `packages/cli/src/model-command.ts:254`, `packages/cli/src/model-command.ts:959`, `packages/cli/src/model-command.ts:990-1001`. `ready` only when every gate passed: `packages/core/src/models.ts:6856-6861`, `packages/core/src/models.ts:7519-7529`.
 
 </details>
 
@@ -131,7 +131,7 @@ The kit and its gates: `packages/core/src/models.ts:6762-6864`, `packages/core/s
 
 <details><summary>Source</summary>
 
-`packages/cli/src/model-command.ts:1000`, `packages/cli/src/model-command.ts:1028`, `packages/core/src/spend-budget.ts:109-127`, `packages/core/src/spend-budget.ts:155-159`, `packages/core/src/models.ts:7105-7120`, `packages/core/src/models.ts:9954-9958`, `packages/core/src/model-registry/models-dev-providers.ts:121`.
+`packages/cli/src/model-command.ts:1000`, `packages/cli/src/model-command.ts:1028`, `packages/core/src/spend-budget.ts:109-127`, `packages/core/src/spend-budget.ts:155-159`, `packages/core/src/models.ts:7156-7171`, `packages/core/src/models.ts:10039-10043`, `packages/core/src/model-registry/models-dev-providers.ts:121`.
 
 </details>
 
