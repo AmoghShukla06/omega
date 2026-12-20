@@ -913,6 +913,20 @@ function contentHasVisibleOutput(content: ModelResponse["content"] | ModelStream
   return Array.isArray(content) && content.length > 0;
 }
 
+function isGoogleApiKeyAuthenticationFailure(error: unknown): boolean {
+  if (property(error, "status") !== 400 && property(error, "statusCode") !== 400) return false;
+  const message = property(error, "message");
+  if (typeof message === "string") {
+    const normalized = message.toLowerCase();
+    if (normalized.includes("api key not valid") || normalized.includes("api key expired")) return true;
+  }
+  const details = property(error, "details");
+  return Array.isArray(details) && details.some((detail) => {
+    const reason = property(detail, "reason");
+    return typeof reason === "string" && (reason === "API_KEY_INVALID" || reason === "API_KEY_EXPIRED");
+  });
+}
+
 function classifyProviderOperationFailure(
   error: unknown,
   signal: AbortSignal | undefined,
@@ -924,7 +938,9 @@ function classifyProviderOperationFailure(
     const values = [property(entry, "status"), property(entry, "statusCode")];
     return values.filter((value): value is number => typeof value === "number");
   });
-  if (statuses.some((status) => status === 401 || status === 403)) return "authentication";
+  if (statuses.some((status) => status === 401 || status === 403) || chain.some(isGoogleApiKeyAuthenticationFailure)) {
+    return "authentication";
+  }
   if (statuses.some((status) => status === 408 || status === 504)) return "timeout";
   if (statuses.some((status) => status === 429)) return "rate-limit";
   const names = chain.map((entry) => property(entry, "name")).filter((value): value is string => typeof value === "string");

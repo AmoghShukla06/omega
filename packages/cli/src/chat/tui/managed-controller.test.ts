@@ -969,6 +969,43 @@ describe("managed TUI controller", () => {
     controller.stop();
   });
 
+  it.each(["API_KEY_INVALID", "API_KEY_EXPIRED"] as const)(
+    "shows the credential hint for Google's %s response",
+    async (reason) => {
+      const sdk = client({
+        cancel: async () => {
+          throw { status: 400, message: "INVALID_ARGUMENT", details: [{ reason }] };
+        }
+      });
+      const sink = handlers();
+      const controller = createManagedTuiController({ client: sdk, workspaceRoot: "/tmp/project", stateStore: memoryStore() });
+      await controller.start(sink.value);
+      controller.submit("do the work");
+      await flush();
+
+      await controller.controlManagedTask!("cancel");
+
+      expect(sink.messages.at(-1)?.text).toBe("managed daemon rejected credentials while trying to cancel");
+      controller.stop();
+    },
+  );
+
+  it("does not treat a plain managed 400 as an authentication failure", async () => {
+    const sdk = client({
+      cancel: async () => { throw { status: 400, message: "INVALID_ARGUMENT" }; }
+    });
+    const sink = handlers();
+    const controller = createManagedTuiController({ client: sdk, workspaceRoot: "/tmp/project", stateStore: memoryStore() });
+    await controller.start(sink.value);
+    controller.submit("do the work");
+    await flush();
+
+    await controller.controlManagedTask!("cancel");
+
+    expect(sink.messages.at(-1)?.text).toBe("managed daemon could not cancel");
+    controller.stop();
+  });
+
   it("reconciles an ambiguous cancel response with the authoritative control state", async () => {
     let request: { idempotencyKey?: string; maxRetries?: number } | undefined;
     const sdk = client({

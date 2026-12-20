@@ -307,6 +307,22 @@ function errorStatus(error: unknown): number | undefined {
   return typeof record?.status === "number" ? record.status : undefined;
 }
 
+function isGoogleApiKeyAuthenticationFailure(error: unknown): boolean {
+  if (errorStatus(error) !== 400) return false;
+  const record = asRecord(error);
+  const message = typeof record?.message === "string" ? record.message.toLowerCase() : "";
+  if (message.includes("api key not valid") || message.includes("api key expired")) return true;
+  const details = record?.details;
+  return Array.isArray(details) && details.some((detail) => {
+    const reason = asRecord(detail)?.reason;
+    return typeof reason === "string" && (reason === "API_KEY_INVALID" || reason === "API_KEY_EXPIRED");
+  });
+}
+
+function isAuthenticationFailure(error: unknown): boolean {
+  return errorStatus(error) === 401 || isGoogleApiKeyAuthenticationFailure(error);
+}
+
 function isKnownCreateFailure(error: unknown): boolean {
   const status = errorStatus(error);
   // A 408/429/5xx can follow a request that reached the daemon, so retain the key for reconciliation.
@@ -315,8 +331,8 @@ function isKnownCreateFailure(error: unknown): boolean {
 
 /** Do not surface remote response text: it can echo a bearer or a secret-bearing tool argument. */
 function safeFailure(operation: string, error: unknown): string {
+  if (isAuthenticationFailure(error)) return `managed daemon rejected credentials while trying to ${operation}`;
   switch (errorStatus(error)) {
-    case 401: return `managed daemon rejected credentials while trying to ${operation}`;
     case 403: return `managed daemon refused ${operation} for this conversation owner`;
     case 404: return `managed conversation is no longer available while trying to ${operation}`;
     default: return `managed daemon could not ${operation}`;

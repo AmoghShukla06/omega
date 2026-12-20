@@ -366,6 +366,48 @@ describe("TuiReleaseRuntimeObservationLedger", () => {
     expect(JSON.stringify(observation)).not.toContain("hidden transport detail");
   });
 
+  it.each(["API_KEY_INVALID", "API_KEY_EXPIRED"] as const)(
+    "classifies Google's %s response as authentication",
+    async (reason) => {
+      const ledger = new TuiReleaseRuntimeObservationLedger({ route, mainAgentId: "test", testOnly: true });
+      ledger.beginBenchmarkTrial();
+      const provider = instrumentTuiReleaseProviderOperations({
+        id: "gpt-5.6-terra",
+        supports: ["text"],
+        async generate() {
+          throw Object.assign(new Error("400 INVALID_ARGUMENT"), {
+            status: 400,
+            details: [{ reason }],
+          });
+        },
+      }, ledger);
+
+      await expect(provider.generate(request())).rejects.toThrow("400 INVALID_ARGUMENT");
+      expect(ledger.snapshot().providerOperations.attempts[0]?.outcome).toMatchObject({
+        status: "failure",
+        failureClass: "authentication",
+      });
+    },
+  );
+
+  it("keeps a plain 400 provider response as a provider failure", async () => {
+    const ledger = new TuiReleaseRuntimeObservationLedger({ route, mainAgentId: "test", testOnly: true });
+    ledger.beginBenchmarkTrial();
+    const provider = instrumentTuiReleaseProviderOperations({
+      id: "gpt-5.6-terra",
+      supports: ["text"],
+      async generate() {
+        throw Object.assign(new Error("400 INVALID_ARGUMENT"), { status: 400 });
+      },
+    }, ledger);
+
+    await expect(provider.generate(request())).rejects.toThrow("400 INVALID_ARGUMENT");
+    expect(ledger.snapshot().providerOperations.attempts[0]?.outcome).toMatchObject({
+      status: "failure",
+      failureClass: "provider",
+    });
+  });
+
   it("accounts organ calls without binding them to completed main turns", async () => {
     let now = 10;
     const ledger = new TuiReleaseRuntimeObservationLedger({
