@@ -35,7 +35,7 @@ describe("inspect_durable_runs", () => {
       await store.create({ agent, input: { input: "still waiting" }, status: "queued" });
 
       const tool = createDurableRunInspectionTool({ workspaceRoot });
-      const listed = await tool.execute({ status: "succeeded" });
+      const listed = await tool.execute({ status: "succeeded" }, {} as never);
       expect(listed).toMatchObject({
         ok: true,
         mode: "list",
@@ -43,7 +43,7 @@ describe("inspect_durable_runs", () => {
         runs: [{ id: finished.id, status: "succeeded", output: "The report is ready." }],
       });
 
-      const detail = await tool.execute({ id: finished.id });
+      const detail = await tool.execute({ id: finished.id }, {} as never);
       expect(detail).toMatchObject({
         ok: true,
         mode: "detail",
@@ -58,7 +58,7 @@ describe("inspect_durable_runs", () => {
     const workspaceRoot = await mkdtemp(path.join(tmpdir(), "omega-durable-run-inspection-"));
     try {
       const tool = createDurableRunInspectionTool({ workspaceRoot });
-      await expect(tool.execute({ id: "run_missing" })).resolves.toMatchObject({
+      await expect(tool.execute({ id: "run_missing" }, {} as never)).resolves.toMatchObject({
         ok: false,
         readOnly: true,
         mode: "detail",
