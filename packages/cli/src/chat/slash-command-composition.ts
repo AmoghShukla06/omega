@@ -1647,7 +1647,10 @@ export function createChatSlashComposition(
       workspaceRoot: input.workspaceRoot,
       getProviderId: input.getActiveProviderId,
       getModel: input.getModel,
-      getLastWorkflowReceipt: input.getLastWorkflowReceipt
+      getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+      queueModelTurn: (prompt: string) => {
+        if (runtime !== undefined) runtime.context.pendingTurnInput = prompt;
+      }
     },
     verification: {
       io: io,
