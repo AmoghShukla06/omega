@@ -191,8 +191,8 @@ export interface SideBySideRow {
   readonly hunk?: boolean;
 }
 
-function isDiffHunk(text: string): boolean {
-  return /^@@\\s-\\d/.test(text);
+export function isDiffHunk(text: string): boolean {
+  return /^@@\s-\d/.test(text);
 }
 
 function isDiffRemoval(text: string): boolean {

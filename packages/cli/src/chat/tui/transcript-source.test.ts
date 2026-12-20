@@ -403,7 +403,7 @@ describe("sideBySideRows", () => {
   it("keeps context aligned and pairs removed/added lines", () => {
     const lines = pagerLines([{ n: 1, role: "assistant", title: "assistant", source: "live", rawText: [
       "@@ -1,4 +1,4 @@", " keep", "-old", "+new", " tail"
-    ].join("\\n") }], true);
+    ].join("\n") }], true);
     const rows = sideBySideRows(lines);
     expect(rows.map((row) => [row.left, row.right])).toContainEqual(["old", "new"]);
     expect(rows.map((row) => [row.left, row.right])).toContainEqual(["keep", "keep"]);

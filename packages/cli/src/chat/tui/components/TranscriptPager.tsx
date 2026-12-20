@@ -6,6 +6,7 @@ import {
   centerOn,
   clampTop,
   firstMatchAtOrAfter,
+  isDiffHunk,
   pagerFooterHint,
   pagerHeaderLine,
   pagerLines,
@@ -79,9 +80,9 @@ export function TranscriptPager({ theme, source, raw, rows, columns = 80, onClos
     );
     if (hunks.length === 0) return;
     const next = direction > 0
-      ? hunks.find((index) => index > top) ?? hunks[0]!
+      ? hunks.find((index) => index >= top + viewport) ?? hunks[0]!
       : [...hunks].reverse().find((index) => index < top) ?? hunks[hunks.length - 1]!;
-    setTopState(centerOn(next, rowCount, viewport));
+    setTopState(clampTop(next, rowCount, viewport));
   };
 
   useInput((ch, key) => {
