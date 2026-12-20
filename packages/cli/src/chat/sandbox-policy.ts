@@ -349,11 +349,13 @@ export function chatOwnShell(
       : report().shell.mountNamespace,
     confinement: () => {
       const current = report();
-      if (io.sandboxShellMountNamespace === undefined) return current;
-      return {
-        ...current,
-        shell: { ...current.shell, mountNamespace: io.sandboxShellMountNamespace() }
+      const shell = {
+        writeConfinement: current.shell.writeConfinement,
+        ...(current.shell.mountNamespace === undefined ? {} : { mountNamespace: current.shell.mountNamespace })
       };
+      return io.sandboxShellMountNamespace === undefined
+        ? { shell }
+        : { shell: { ...shell, mountNamespace: io.sandboxShellMountNamespace() } };
     }
   };
 }
