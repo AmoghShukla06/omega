@@ -210,10 +210,11 @@ export async function chatSessionSandboxStartLine(
 ): Promise<string | undefined> {
   let asked: { readonly report: SandboxMountNamespaceReport | undefined } | undefined;
   let confinementAsked: { readonly report: ReturnType<NonNullable<ChatOwnShell["confinement"]>> | undefined } | undefined;
+  const getConfinement = shell?.confinement;
   const once: ChatOwnShell | undefined = shell === undefined ? undefined : {
     onHost: shell.onHost,
     mountNamespace: () => (asked ??= { report: shell.mountNamespace() }).report,
-    ...(shell.confinement !== undefined ? { confinement: () => (confinementAsked ??= { report: shell.confinement!() }).report } : {})
+    ...(getConfinement === undefined ? {} : { confinement: () => (confinementAsked ??= { report: getConfinement() }).report })
   };
   const confinement = once?.onHost === true ? once.confinement?.() : undefined;
   const mountNamespace = confinement?.shell.mountNamespace ?? (once?.onHost === true ? once.mountNamespace() : undefined);
