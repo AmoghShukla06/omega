@@ -190,6 +190,9 @@ describe("parseScheduleCommand — event (on-event / fire-event)", () => {
     expect(parseScheduleCommand(["on-event", "deploy", "run", "smoke", "tests"], T0)).toEqual({
       kind: "create", prompt: "run smoke tests", trigger: { kind: "event", event: "deploy" }
     });
+    expect(parseScheduleCommand(["on-event", "deploy", "--on-failure", "notify", "ops"], T0)).toEqual({
+      kind: "create", prompt: "notify ops", trigger: { kind: "event", event: "deploy", onFailure: true }
+    });
   });
   it("`fire-event <name>` → a fireEvent command", () => {
     expect(parseScheduleCommand(["fire-event", "deploy"], T0)).toEqual({ kind: "fireEvent", event: "deploy" });
@@ -202,44 +205,76 @@ describe("parseScheduleCommand — event (on-event / fire-event)", () => {
 });
 
 describe("SchedulerService — event-deferred + chaining", () => {
-  it("fireEvent runs only the tasks WAITING on that name", () => {
+  it("fireEvent runs only the tasks WAITING on that name", async () => {
     const fired: string[] = [];
     const svc = new SchedulerService({ now: () => T0, run: (t) => fired.push(t.prompt) });
     svc.add({ prompt: "on deploy", trigger: { kind: "event", event: "deploy" } });
     svc.add({ prompt: "on release", trigger: { kind: "event", event: "release" } });
-    expect(svc.fireEvent("nope")).toHaveLength(0);
+    expect(await svc.fireEvent("nope")).toHaveLength(0);
     expect(fired).toEqual([]);
-    expect(svc.fireEvent("deploy")).toHaveLength(1);
+    expect(await svc.fireEvent("deploy")).toHaveLength(1);
     expect(fired).toEqual(["on deploy"]);
     // one-shot: re-firing the event doesn't re-run it
-    expect(svc.fireEvent("deploy")).toHaveLength(0);
+    expect(await svc.fireEvent("deploy")).toHaveLength(0);
   });
 
-  it("a task completing auto-emits `task:<id>`, so an event task chains off it", () => {
+  it("a task completing auto-emits `task:<id>`, so an event task chains off it", async () => {
     const fired: string[] = [];
     const svc = new SchedulerService({ now: () => T0, run: (t) => fired.push(t.prompt) });
     const a = svc.add({ prompt: "step A", trigger: { kind: "once", at: T0 } }); // due now
     svc.add({ prompt: "step B after A", trigger: { kind: "event", event: `task:${a.id}` } });
-    const ran = svc.tick(); // A fires → emits task:<a.id> → B fires
+    const ran = await svc.tick(); // A fires → emits task:<a.id> → B fires
     expect(fired).toEqual(["step A", "step B after A"]);
     expect(ran.map((t) => t.prompt)).toEqual(["step A", "step B after A"]);
   });
 
-  it("a 3-step chain A→B→C all fire from one tick", () => {
+  it("a 3-step chain A→B→C all fire from one tick", async () => {
     const fired: string[] = [];
     const svc = new SchedulerService({ now: () => T0, run: (t) => fired.push(t.prompt) });
     const a = svc.add({ prompt: "A", trigger: { kind: "once", at: T0 } });
     const b = svc.add({ prompt: "B", trigger: { kind: "event", event: `task:${a.id}` } });
     svc.add({ prompt: "C", trigger: { kind: "event", event: `task:${b.id}` } });
-    svc.tick();
+    await svc.tick();
     expect(fired).toEqual(["A", "B", "C"]);
   });
 
-  it("a dormant event task with no matching emission never fires (no infinite loop)", () => {
+  it("does not chain after a refused or failed predecessor, unless opted into failures", async () => {
+    const fired: string[] = [];
+    const svc = new SchedulerService({
+      now: () => T0,
+      run: async (t) => t.prompt === "A" ? { status: "failed", reason: "provider refused the turn" } : (fired.push(t.prompt), { status: "succeeded" })
+    });
+    const a = svc.add({ prompt: "A", trigger: { kind: "once", at: T0 } });
+    svc.add({ prompt: "B after A", trigger: { kind: "event", event: `task:${a.id}` } });
+    svc.add({ prompt: "failure handler", trigger: { kind: "event", event: `task:${a.id}`, onFailure: true } });
+
+    const ran = await svc.tick();
+    expect(fired).toEqual(["failure handler"]);
+    expect(ran.map((task) => task.prompt)).toEqual(["A", "failure handler"]);
+    expect(svc.list().find((task) => task.prompt === "A")?.lastOutcome).toEqual({ status: "failed", reason: "provider refused the turn" });
+    expect(svc.list().find((task) => task.prompt === "B after A")?.status).toBe("waiting");
+  });
+
+  it("records an admission skip and does not emit a completion event", async () => {
+    const fired: string[] = [];
+    const svc = new SchedulerService({
+      now: () => T0,
+      admit: () => ({ status: "refused", reason: "no handler" }),
+      run: (t) => { fired.push(t.prompt); }
+    });
+    const a = svc.add({ prompt: "refused", trigger: { kind: "once", at: T0 } });
+    svc.add({ prompt: "downstream", trigger: { kind: "event", event: `task:${a.id}` } });
+    await svc.tick();
+    expect(fired).toEqual([]);
+    expect(svc.list().find((task) => task.prompt === "refused")?.lastOutcome).toEqual({ status: "refused", reason: "no handler" });
+    expect(svc.list().find((task) => task.prompt === "downstream")?.status).toBe("waiting");
+  });
+
+  it("a dormant event task with no matching emission never fires (no infinite loop)", async () => {
     const fired: string[] = [];
     const svc = new SchedulerService({ now: () => T0, run: (t) => fired.push(t.prompt) });
     svc.add({ prompt: "waits forever", trigger: { kind: "event", event: "never" } });
-    expect(svc.tick()).toHaveLength(0);
+    expect(await svc.tick()).toHaveLength(0);
     expect(fired).toEqual([]);
   });
 });
@@ -272,40 +307,40 @@ describe("dueTasks / nextFireOf / afterFire", () => {
 });
 
 describe("SchedulerService (fake clock + fake runner)", () => {
-  it("fires due tasks exactly once on tick and persists the advance", () => {
+  it("fires due tasks exactly once on tick and persists the advance", async () => {
     let now = T0;
     const fired: string[] = [];
     const store = new InMemoryScheduledTaskStore();
     const svc = new SchedulerService({ now: () => now, run: (t) => fired.push(t.prompt), store });
 
     svc.add({ prompt: "soon", trigger: { kind: "once", at: T0 + 1_000 } });
-    expect(svc.tick()).toHaveLength(0); // not due yet
+    expect(await svc.tick()).toHaveLength(0); // not due yet
     expect(fired).toEqual([]);
 
     now = T0 + 1_000;
-    expect(svc.tick()).toHaveLength(1);
+    expect(await svc.tick()).toHaveLength(1);
     expect(fired).toEqual(["soon"]);
 
     now = T0 + 5_000;
-    expect(svc.tick()).toHaveLength(0); // a once task does not re-fire
+    expect(await svc.tick()).toHaveLength(0); // a once task does not re-fire
     expect(fired).toEqual(["soon"]);
 
     // persisted: the task is now 'fired'
     expect(store.load().find((t) => t.prompt === "soon")?.status).toBe("fired");
   });
 
-  it("a recurring task fires each interval", () => {
+  it("a recurring task fires each interval", async () => {
     let now = T0;
     const fired: string[] = [];
     const svc = new SchedulerService({ now: () => now, run: (t) => fired.push(t.prompt) });
     svc.add({ prompt: "tick", trigger: { kind: "every", intervalMs: 1_000, nextAt: T0 + 1_000 } });
-    now = T0 + 1_000; svc.tick();
-    now = T0 + 2_000; svc.tick();
-    now = T0 + 3_000; svc.tick();
+    now = T0 + 1_000; await svc.tick();
+    now = T0 + 2_000; await svc.tick();
+    now = T0 + 3_000; await svc.tick();
     expect(fired).toEqual(["tick", "tick", "tick"]);
   });
 
-  it("cancel stops a task from firing", () => {
+  it("cancel stops a task from firing", async () => {
     let now = T0;
     const fired: string[] = [];
     const svc = new SchedulerService({ now: () => now, run: (t) => fired.push(t.prompt) });
@@ -313,15 +348,15 @@ describe("SchedulerService (fake clock + fake runner)", () => {
     expect(svc.cancel(t.id)).toBe(true);
     expect(svc.cancel("missing")).toBe(false);
     now = T0 + 2_000;
-    svc.tick();
+    await svc.tick();
     expect(fired).toEqual([]);
   });
 
-  it("rehydrates from a store on construction (survives restart)", () => {
+  it("rehydrates from a store on construction (survives restart)", async () => {
     const persisted: ScheduledTask = task({ id: "sch_old", prompt: "carried over", trigger: { kind: "once", at: T0 + 1_000 } });
     const store = new InMemoryScheduledTaskStore([persisted]);
     const svc = new SchedulerService({ now: () => T0 + 2_000, run: () => {}, store });
     expect(svc.list().map((t) => t.id)).toContain("sch_old");
-    expect(svc.tick()).toHaveLength(1); // the carried-over task is due and fires
+    expect(await svc.tick()).toHaveLength(1); // the carried-over task is due and fires
   });
 });

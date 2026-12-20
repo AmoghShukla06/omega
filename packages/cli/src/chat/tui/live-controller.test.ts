@@ -13544,7 +13544,7 @@ describe("live TUI controller — event-deferred (Phase V.3: on-event / fire-eve
     await controller.scheduleTask!({ prompt: "post-deploy notify", trigger: { kind: "event", event: `task:${a.id}` } });
 
     expect(fired).toEqual([]); // dormant until the event
-    const ran = controller.fireSchedulerEvent!("deploy");
+    const ran = await controller.fireSchedulerEvent!("deploy");
     expect(ran.map((t) => t.prompt)).toEqual(["deploy step", "post-deploy notify"]);
     expect(fired).toEqual(["deploy step", "post-deploy notify"]);
   });
@@ -13935,7 +13935,7 @@ describe("live TUI controller — agent-callable background task tool (task dist
       }),
       trigger: { kind: "event", event: "task-tree:background:done" },
     });
-    controller.fireSchedulerEvent!("task-tree:background:done");
+    await controller.fireSchedulerEvent!("task-tree:background:done");
 
     await vi.waitFor(() => {
       expect(c.tools.some((tool) => tool.name === "drive_task_tree")).toBe(true);

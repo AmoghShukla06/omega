@@ -11,7 +11,7 @@ import type {
   TuiModelOption
 } from "./types.js";
 import { connectorCatalogWithStatus } from "../connectors.js";
-import { SchedulerService } from "../scheduler.js";
+import { SchedulerService, type ScheduledTask } from "../scheduler.js";
 import { chatSandboxPolicy } from "../sandbox-policy.js";
 import { listMentionPathEntries } from "../input-completion.js";
 import type { ChatPermissionMode } from "../operator-state.js";
@@ -251,7 +251,7 @@ export function createMockTuiController(options: MockControllerOptions = {}): Ch
     cancelScheduledTask(id) {
       return demoScheduler.cancel(id);
     },
-    fireSchedulerEvent(name) {
+    async fireSchedulerEvent(name) {
       return demoScheduler.fireEvent(name);
     },
     storeMcpSecret(_envVarName, _value) {
@@ -261,7 +261,7 @@ export function createMockTuiController(options: MockControllerOptions = {}): Ch
       // Demo: no real keys are read or written.
       return { imported: [], note: "(demo — no keys imported)" };
     },
-    onScheduledFire(_cb) {
+    onScheduledFire(_cb: (prompt: string, origin: "scheduled", task?: ScheduledTask) => unknown) {
       // Demo: no wall-clock tick; firing is exercised by the live controller, not the mock.
     },
     async listPathEntries(dir: string) {

@@ -170,7 +170,7 @@ describe("live controller — a declined write binds its turn, and the next mess
     expect(approvals.map((card) => card.command)).toEqual(["write pal.test.js"]);
 
     await live.scheduleTask!({ prompt: "turn two (scheduled): create pal.test.js", trigger: { kind: "event", event: "later" } });
-    live.fireSchedulerEvent!("later");
+    await live.fireSchedulerEvent!("later");
     await vi.waitFor(() => expect(settled.length).toBeGreaterThanOrEqual(2), { timeout: 20_000 });
     // Still ONE card: the scheduled turn's shell write was refused above the gate, as in turn one.
     expect(approvals.map((card) => card.command)).toEqual(["write pal.test.js"]);

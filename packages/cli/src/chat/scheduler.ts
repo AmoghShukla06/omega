@@ -54,9 +54,31 @@ export type ScheduleTrigger =
   | { readonly kind: "monitor"; readonly check: MonitorCheck }
   // event: dormant (status "waiting") until a named event fires. Every task completion auto-emits `task:<id>`,
   // so an event task can chain off another task ("run B after A"). Fires once.
-  | { readonly kind: "event"; readonly event: string };
+  | { readonly kind: "event"; readonly event: string; readonly onFailure?: boolean };
 
 export type ScheduledTaskStatus = "pending" | "recurring" | "monitoring" | "waiting" | "fired" | "cancelled";
+
+export type ScheduledTaskOutcomeStatus = "succeeded" | "failed" | "skipped" | "refused";
+
+export interface ScheduledTaskOutcome {
+  readonly status: ScheduledTaskOutcomeStatus;
+  readonly reason?: string;
+}
+
+const SCHEDULED_OUTCOME_STATUSES: ReadonlySet<string> = new Set(["succeeded", "failed", "skipped", "refused"]);
+
+function normalizeScheduledTaskOutcome(value: unknown): ScheduledTaskOutcome {
+  if (typeof value === "object" && value !== null && "status" in value) {
+    const status = (value as { status?: unknown }).status;
+    if (typeof status === "string" && SCHEDULED_OUTCOME_STATUSES.has(status)) {
+      const reason = (value as { reason?: unknown }).reason;
+      return typeof reason === "string" ? { status: status as ScheduledTaskOutcomeStatus, reason } : { status: status as ScheduledTaskOutcomeStatus };
+    }
+  }
+  // `void` is the backwards-compatible success result, and this also keeps old expression-bodied
+  // runners (`tasks.push(...)`) from accidentally suppressing their completion event.
+  return { status: "succeeded" };
+}
 
 export interface ScheduledTask {
   readonly id: string;
@@ -66,6 +88,7 @@ export interface ScheduledTask {
   readonly createdAt: number;
   readonly lastFiredAt?: number;
   readonly fireCount: number;
+  readonly lastOutcome?: ScheduledTaskOutcome;
 }
 
 export type ScheduleCommand =
@@ -76,7 +99,7 @@ export type ScheduleCommand =
   | { readonly kind: "error"; readonly message: string };
 
 const USAGE =
-  "usage: /schedule in <dur> <prompt> | at <iso> <prompt> | every <dur> <prompt> | when-file <path> <prompt> | when <cmd…> then <prompt…> | when-url <url> <prompt> | on-event <name> <prompt> | fire-event <name> | list | cancel <id>   (dur = 30s/5m/2h/1d)";
+  "usage: /schedule in <dur> <prompt> | at <iso> <prompt> | every <dur> <prompt> | when-file <path> <prompt> | when <cmd…> then <prompt…> | when-url <url> <prompt> | on-event <name> [--on-failure] <prompt> | fire-event <name> | list | cancel <id>   (dur = 30s/5m/2h/1d)";
 
 /** Parse a duration like `30s` `5m` `2h` `1d` → milliseconds, or undefined if malformed. */
 export function parseDurationMs(text: string): number | undefined {
@@ -115,9 +138,10 @@ export function parseScheduleCommand(argv: readonly string[], now: number): Sche
   if (sub === "on-event" || sub === "on" || sub === "when-event") {
     const event = argv[1]?.trim();
     if (event === undefined || event.length === 0) return { kind: "error", message: `on-event needs an event name. ${USAGE}` };
-    const prompt = argv.slice(2).join(" ").trim();
+    const onFailure = argv.includes("--on-failure");
+    const prompt = argv.slice(2).filter((arg) => arg !== "--on-failure").join(" ").trim();
     if (prompt.length === 0) return { kind: "error", message: `a prompt is required. ${USAGE}` };
-    return { kind: "create", prompt, trigger: { kind: "event", event } };
+    return { kind: "create", prompt, trigger: { kind: "event", event, ...(onFailure ? { onFailure: true } : {}) } };
   }
   if (sub === "when-file" || sub === "whenfile") {
     const filePath = argv[1]?.trim();
@@ -195,9 +219,9 @@ export function dueTasks(tasks: readonly ScheduledTask[], now: number): readonly
   });
 }
 
-/** The task state AFTER it fires at `now`: a `once` task becomes `fired`; an `every` task re-arms. */
-export function afterFire(task: ScheduledTask, now: number): ScheduledTask {
-  const base = { ...task, lastFiredAt: now, fireCount: task.fireCount + 1 };
+/** The task state AFTER it runs at `now`: a `once` task becomes `fired`; an `every` task re-arms. */
+export function afterFire(task: ScheduledTask, now: number, outcome: ScheduledTaskOutcome = { status: "succeeded" }): ScheduledTask {
+  const base = { ...task, lastFiredAt: now, fireCount: task.fireCount + 1, lastOutcome: outcome };
   if (task.trigger.kind === "every") {
     // Keep the schedule anchored to its original cadence. Advancing from `now` silently drops every
     // interval missed while the TUI was closed; preserving the old slot leaves it due for the next
@@ -272,9 +296,9 @@ export function scheduledPromptRefusal(prompt: string): string | undefined {
 export async function drainDueScheduledTaskStore(options: {
   readonly store: ScheduledTaskStore;
   readonly now: number;
-  /** Allow a due task to run. A refusal advances its schedule but does not emit a completion event. */
-  readonly admit?: (task: ScheduledTask) => boolean;
-  readonly fire: (task: ScheduledTask) => void | Promise<void>;
+  /** Allow a due task to run, or return the explicit skipped/refused outcome. */
+  readonly admit?: (task: ScheduledTask) => boolean | ScheduledTaskOutcome;
+  readonly fire: (task: ScheduledTask) => unknown | Promise<unknown>;
 }): Promise<readonly ScheduledTask[]> {
   const tasks = [...options.store.load()];
   const byId = new Map(tasks.map((task) => [task.id, task] as const));
@@ -286,26 +310,43 @@ export async function drainDueScheduledTaskStore(options: {
     if (handledIds.has(id)) continue;
     const task = byId.get(id);
     if (task === undefined) continue;
-    let admitted: boolean;
+    let outcome: ScheduledTaskOutcome;
     try {
-      admitted = options.admit?.(task) !== false;
-      if (admitted) await options.fire(task);
+      const admission = options.admit?.(task);
+      if (admission === false) outcome = { status: "skipped" };
+      else if (typeof admission === "object") outcome = admission;
+      else outcome = normalizeScheduledTaskOutcome(await options.fire(task));
     } catch {
-      continue; // failed fire: stays due, retried on the next drain; never blocks siblings
+      continue; // a rejected runner stays due for retry; it never blocks siblings
     }
     handledIds.add(id);
-    byId.set(id, afterFire(task, options.now));
-    if (!admitted) continue;
-    fired.push(task);
-    // Completion event `task:<id>` — event-deferred tasks chain off it (same rule as SchedulerService).
-    for (const candidate of byId.values()) {
-      if (
-        candidate.trigger.kind === "event" &&
-        candidate.status === "waiting" &&
-        candidate.trigger.event === `task:${id}` &&
-        !handledIds.has(candidate.id)
-      ) {
-        queue.push(candidate.id);
+    const updated = afterFire(task, options.now, outcome);
+    byId.set(id, updated);
+    fired.push(updated);
+    // Completion event `task:<id>` — downstream tasks run only after success unless they explicitly
+    // opt into failures with `on-event ... --on-failure`.
+    if (outcome.status === "succeeded") {
+      for (const candidate of byId.values()) {
+        if (
+          candidate.trigger.kind === "event" &&
+          candidate.status === "waiting" &&
+          candidate.trigger.event === `task:${id}` &&
+          !handledIds.has(candidate.id)
+        ) {
+          queue.push(candidate.id);
+        }
+      }
+    } else {
+      for (const candidate of byId.values()) {
+        if (
+          candidate.trigger.kind === "event" &&
+          candidate.status === "waiting" &&
+          candidate.trigger.event === `task:${id}` &&
+          candidate.trigger.onFailure === true &&
+          !handledIds.has(candidate.id)
+        ) {
+          queue.push(candidate.id);
+        }
       }
     }
   }
@@ -318,10 +359,10 @@ export async function drainDueScheduledTaskStore(options: {
 export interface SchedulerServiceDeps {
   /** Wall-clock injection (epoch ms). */
   readonly now: () => number;
-  /** Allow a due task to run. A refusal advances its schedule but does not emit a completion event. */
-  readonly admit?: (task: ScheduledTask) => boolean;
-  /** Fire a due task — wired to the real turn machinery in the live controller. */
-  readonly run: (task: ScheduledTask) => void;
+  /** Allow a due task to run, or return the explicit skipped/refused outcome. */
+  readonly admit?: (task: ScheduledTask) => boolean | ScheduledTaskOutcome;
+  /** Run a due task and resolve with what actually happened. */
+  readonly run: (task: ScheduledTask) => unknown | Promise<unknown>;
   /**
    * Evaluate a monitor condition (e.g. file existence). Omit to disable monitor triggers. `{ stop }`
    * ends the monitor (cancelled) and is reported through `onMonitorStopped`; a throw is "not met".
@@ -379,8 +420,8 @@ export class SchedulerService {
     return true;
   }
 
-  /** Fire every task due at `now` (+ any downstream event-chained tasks), advance/expire, persist. */
-  tick(): readonly ScheduledTask[] {
+  /** Run every task due at `now` (+ downstream chains), then persist each outcome. */
+  async tick(): Promise<readonly ScheduledTask[]> {
     const due = dueTasks(this.tasks, this.deps.now());
     return this.fireWithChaining(due);
   }
@@ -389,7 +430,7 @@ export class SchedulerService {
    * Fire all tasks WAITING on event `name` (+ downstream chains), advance/expire, persist. Returns every task
    * fired (transitively). Idempotent w.r.t. already-fired tasks (they don't re-fire).
    */
-  fireEvent(name: string): readonly ScheduledTask[] {
+  async fireEvent(name: string): Promise<readonly ScheduledTask[]> {
     const waiting = this.tasks.filter(
       (t) => t.trigger.kind === "event" && t.status === "waiting" && t.trigger.event === name
     );
@@ -400,18 +441,36 @@ export class SchedulerService {
    * Run admitted tasks, advance all due schedules, then emit completion events `task:<id>` only for
    * tasks that ran. Recurses through the chain; terminates because each event task fires once.
    */
-  private fireWithChaining(toFire: readonly ScheduledTask[]): readonly ScheduledTask[] {
+  private async fireWithChaining(toFire: readonly ScheduledTask[]): Promise<readonly ScheduledTask[]> {
     if (toFire.length === 0) return [];
-    const admitted = toFire.filter((task) => this.deps.admit?.(task) !== false);
-    const ids = new Set(toFire.map((t) => t.id));
-    const now = this.deps.now();
-    // Fire first, then commit the post-fire state (a throwing runner can't silently lose the advance).
-    for (const task of admitted) this.deps.run(task);
-    this.tasks = this.tasks.map((t) => (ids.has(t.id) ? afterFire(t, now) : t));
-    this.persist();
-    const downstream: ScheduledTask[] = [];
-    for (const task of admitted) downstream.push(...this.fireEvent(`task:${task.id}`));
-    return [...admitted, ...downstream];
+    const fired: ScheduledTask[] = [];
+    for (const task of toFire) {
+      const admission = this.deps.admit?.(task);
+      let outcome: ScheduledTaskOutcome;
+      if (admission === false) outcome = { status: "skipped" };
+      else if (typeof admission === "object") outcome = admission;
+      else {
+        try {
+          outcome = normalizeScheduledTaskOutcome(await this.deps.run(task));
+        } catch {
+          // A rejected runner did not produce a turn. Keep it due for the next tick.
+          continue;
+        }
+      }
+      const updated = afterFire(task, this.deps.now(), outcome);
+      this.tasks = this.tasks.map((candidate) => candidate.id === task.id ? updated : candidate);
+      this.persist();
+      fired.push(updated);
+      const shouldChain = outcome.status === "succeeded";
+      const downstream = this.tasks.filter((candidate) =>
+        candidate.trigger.kind === "event" &&
+        candidate.status === "waiting" &&
+        candidate.trigger.event === `task:${task.id}` &&
+        (shouldChain || candidate.trigger.onFailure === true)
+      );
+      if (downstream.length > 0) fired.push(...await this.fireWithChaining(downstream));
+    }
+    return fired;
   }
 
   /**

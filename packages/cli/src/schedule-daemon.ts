@@ -20,7 +20,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { drainDueScheduledTaskStore, scheduledPromptRefusal, type ScheduledTask, type ScheduledTaskStore } from "./chat/scheduler.js";
+import { drainDueScheduledTaskStore, scheduledPromptRefusal, type ScheduledTask, type ScheduledTaskOutcome, type ScheduledTaskStore } from "./chat/scheduler.js";
 import { FileScheduledTaskStore, resolveScheduledTaskStorePath, workspaceOmegaStoresTrusted } from "./chat/scheduler-store.js";
 
 /** Default drain cadence. Schedules are minute-grained human things; 15s keeps `in 30s` honest. */
@@ -258,7 +258,7 @@ export function createScheduleDaemon(deps: ScheduleDaemonDeps): ScheduleDaemon {
               const outcome: ScheduleDaemonFiredRun = { taskId: task.id, prompt: task.prompt, status: "refused", detail: refusal };
               fired.push(outcome);
               deps.notify?.({ kind: "schedule-fired", at, ...outcome });
-              return;
+              return { status: "refused", reason: refusal } satisfies ScheduledTaskOutcome;
             }
             const run = await deps.runScheduledPrompt(task);
             const outcome: ScheduleDaemonFiredRun = {
@@ -270,6 +270,12 @@ export function createScheduleDaemon(deps: ScheduleDaemonDeps): ScheduleDaemon {
             };
             fired.push(outcome);
             deps.notify?.({ kind: "schedule-fired", at, ...outcome });
+            const status = run.status === "completed" || run.status === "succeeded"
+              ? "succeeded"
+              : run.status === "skipped" || run.status === "refused" || run.status === "failed"
+                ? run.status
+                : "failed";
+            return { status, ...(run.detail !== undefined ? { reason: run.detail } : {}) } satisfies ScheduledTaskOutcome;
           }
         });
       }

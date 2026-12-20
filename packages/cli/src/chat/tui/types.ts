@@ -10,7 +10,7 @@ import type { rememberVerifiedUserFact } from "../memory-operator.js";
 import type { ConnectorStatus } from "../connectors.js";
 import type { McpServerEntry } from "../../mcp-command.js";
 import type { McpAddProbeOutcome } from "../mcp-probe.js";
-import type { ScheduledTask, ScheduleTrigger } from "../scheduler.js";
+import type { ScheduledTask, ScheduledTaskOutcome, ScheduleTrigger } from "../scheduler.js";
 import type { ChatSessionSummary } from "../session-controls.js";
 import type { ChatCompletionListPathEntries } from "../input-completion.js";
 import type { SocietyTree } from "../../society/contract.js";
@@ -184,6 +184,8 @@ export interface TuiStatus {
    * fires on interrupt (Esc must HOLD the queue) and on a slash finishing mid-turn.
    */
   readonly settledTurn?: boolean;
+  /** Outcome of the turn that produced a settle frame, used by scheduled tasks. */
+  readonly turnOutcome?: ScheduledTaskOutcome;
   /**
    * Marks the frame that ends the STARTUP busy period (the session just became ready). The HUD is
    * busy ("starting") while the session boots, so the App queues anything typed then; this frame
@@ -581,10 +583,10 @@ export interface ChatTuiController {
   /** W2-05 — kill ONE governed shell child (a `/processes` shell row, id `pid-<n>`) SIGTERM→SIGKILL; resolves an honest receipt. */
   killProcess?(id: string): Promise<{ readonly ok: boolean; readonly note: string }>;
   /** Phase V — fire a named event, running any tasks waiting on it (+ downstream chains). */
-  fireSchedulerEvent?(name: string): readonly ScheduledTask[];
+  fireSchedulerEvent?(name: string): Promise<readonly ScheduledTask[]>;
   /** Phase V — register the handler that runs a fired task's prompt (the App enqueues it as a turn). */
   /** `origin` is "scheduled" for every fired prompt: the host fired it, and it is not the operator's turn. */
-  onScheduledFire?(cb: (prompt: string, origin: "scheduled") => void): void;
+  onScheduledFire?(cb: (prompt: string, origin: "scheduled", task?: ScheduledTask) => unknown): void;
   /** List this project's persisted sessions (for the resume picker, SE1). */
   listSessions?(): Promise<readonly ChatSessionSummary[]>;
   /** the id of the session this controller runs now (local controllers), for the live session view. */
