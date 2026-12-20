@@ -6,9 +6,10 @@
  * - Maintainer commands are for the people who ship Omega. They run when typed, and the menus list them
  *   only when OMEGA_MAINTAINER=1.
  *
- * This module has no imports, so the catalog (command-palette.ts), the registry surface
- * (external-platform-surface.ts) and the execution coverage can all read it.
+ * Its English pointers remain the machine-stable fallback; the shared locale catalog can provide
+ * translated human guidance when the active chat preference is non-English.
  */
+import { localizedRetiredChatPointer, type ChatLocale } from "./locale.js";
 
 /**
  * Commands that change nothing in this chat. None of them is in the command catalog (CHAT_COMMAND_PALETTE in
@@ -54,9 +55,13 @@ export const CHAT_RETIRED_COMMANDS: Readonly<Record<string, string>> = {
 };
 
 /** The one line a retired command prints (see {@link CHAT_RETIRED_COMMANDS}), or undefined for any other command. */
-export function formatRetiredChatCommandLine(command: string, invokedAs: string = command): string | undefined {
+export function formatRetiredChatCommandLine(
+  command: string,
+  invokedAs: string = command,
+  locale?: ChatLocale | string
+): string | undefined {
   const pointer = CHAT_RETIRED_COMMANDS[command.toLowerCase()];
-  return pointer === undefined ? undefined : `  ${invokedAs} → ${pointer}\n`;
+  return pointer === undefined ? undefined : `  ${invokedAs} → ${localizedRetiredChatPointer(command, locale, pointer)}\n`;
 }
 
 /** The environment variable that lists the maintainer commands in `/`, Ctrl-P, completion and `/help all`. */
