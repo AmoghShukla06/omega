@@ -1,0 +1,18 @@
+---
+"@omega/core": minor
+"@omega/cli": minor
+---
+
+Added: everyday-use features for `omega chat`, plugins, hooks, skills, MCP and background lanes.
+
+- `omega plugins add` installs Claude Code, Codex and Gemini CLI plugins and grades their compatibility. `omega plugins new` and `omega plugins validate` scaffold and check a plugin, and `omega chat --plugin-dir <dir>` loads one for a single session. Enabling a plugin asks once for its settings; secrets go to the credential store, bound to the plugin id and its folder.
+- A plugin's local MCP server starts in the sandbox with no network unless its manifest lists hosts under `network`, or sets `confine: false`. The install preview shows each server's sandbox, and a failed start or call names the plugin and how to declare its hosts.
+- `/hooks` lists the configured hooks, `omega hooks add` adds one, `omega hooks test` runs it, and `omega hooks import` converts Claude Code hooks after showing every command, with hidden characters made visible. Hook payloads also carry the Claude Code field names.
+- `/config why <key>` names the flag, variable or file that set a value. Settings can be reset all at once or per project, and a reset can be undone; user settings come back only for a reset made on the same machine.
+- `omega receipt create` writes an Ed25519-signed in-toto receipt of the session's changed files and evidence, and `omega receipt verify` checks it. A signing key file that cannot be read is reported and never replaced.
+- A changed MCP tool description, title, schema or annotation is held back until `/mcp trust`. `omega skill lock` records project skills in `skills-lock.json`, and a changed locked skill is held back.
+- After a turn has read untrusted content and sensitive data, every shell call, network tool, MCP tool and background lane launch asks first, and remembered approvals are not reused for it.
+- `coder --tries N` runs up to three background attempts, verifies each with the project's test command in a confined sandbox with no network, and keeps the best. The tray and terminal title count lanes that need you, chat lists still-running lanes on exit, and `/goal` stops early on a stall.
+- Opted-in chats (`OMEGA_SESSION_MESSAGING=1`) in one workspace can be inspected and messaged with `omega sessions inspect` and `omega sessions message`. Custom colour themes load from the user's folder and from enabled plugins.
+
+Added: `@omega/core` exports `signOmegaSessionReceipt` and `verifyOmegaSessionReceipt`, `LocalSandbox.spawn` for long-lived confined children, `McpStdioClient` `spawn`/`dispose` options, and the plugin manifest's `network` and `confine` server fields.
