@@ -121,6 +121,7 @@ import {
   applyKeymapCommand,
   bindingMatches,
   describeTuiKeymap,
+  effortDirectionForKeymap,
   fileTuiKeymapStore,
   resolveTuiKeymap,
   type TuiKeymapStore
@@ -2569,17 +2570,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
       return;
     }
-    // W2-18 — alt+, / alt+. step the reasoning effort down/up one rung. It routes through the same
-    // `/effort` path so the operator state, its receipt, and the HUD chip all update live; at a ladder
-    // boundary it prints an honest "already at the … effort" notice instead of a silent no-op.
-    if (key.meta && (_input === "," || _input === ".")) {
+    // W2-18 — step reasoning effort with the active keymap. Ctrl punctuation is the portable default:
+    // it works when macOS Option produces characters instead of sending Meta. Keep the original Alt
+    // chords as backwards-compatible aliases for existing muscle memory.
+    const effortDirection = effortDirectionForKeymap(resolvedKeymap, _input, key);
+    if (effortDirection !== undefined) {
       // Model-aware: step through the levels THIS model takes; a model with none says so.
       const levels = state.status.effortLevels?.filter(isChatNativeEffortLevel);
       if (levels !== undefined && levels.length === 0) {
         dispatch({ type: "system", text: `${state.status.model ?? "this model"} takes no effort setting, so there is no level to step. /effort says more.` });
         return;
       }
-      const outcome = stepChatEffort(state.status.effort, _input === "." ? "up" : "down", levels);
+      const outcome = stepChatEffort(state.status.effort, effortDirection, levels);
       if (outcome.changed && controller.dispatchSlash !== undefined) {
         controller.dispatchSlash(`/effort ${outcome.to}`);
       } else {

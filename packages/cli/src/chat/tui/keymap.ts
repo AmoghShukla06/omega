@@ -7,7 +7,8 @@ import { connectHomeDir } from "../../connect/store.js";
  * actually dispatches (rebinding plain letters would break typing; layout keys like ⏎/⇥/arrows stay
  * fixed). `/keymap set <action> <key>` persists to `~/.omega/tui-keymap.json`, takes effect live,
  * and rejects conflicts — two actions can never share a chord. `/keymap reset [action]` restores
- * defaults. The reference card (`/keys`) renders the ACTIVE bindings, not the defaults.
+ * defaults. The reference card (`/keys`) renders the ACTIVE bindings, not the defaults. The effort
+ * fallback chords deliberately use Ctrl punctuation so they work when macOS Option is not Meta.
  */
 
 export interface KeyBindingSpec {
@@ -17,14 +18,23 @@ export interface KeyBindingSpec {
   readonly input: string;
 }
 
-export type TuiKeymapAction = "palette" | "sessions" | "editor" | "history-search" | "clipboard-paste";
+export type TuiKeymapAction =
+  | "palette"
+  | "sessions"
+  | "editor"
+  | "history-search"
+  | "clipboard-paste"
+  | "effort-down"
+  | "effort-up";
 
 export const TUI_KEYMAP_ACTIONS: readonly { readonly action: TuiKeymapAction; readonly label: string; readonly defaultKey: string }[] = [
   { action: "palette", label: "open the command palette", defaultKey: "ctrl+p" },
   { action: "sessions", label: "switch session (resume picker)", defaultKey: "ctrl+x" },
   { action: "editor", label: "edit draft in $EDITOR", defaultKey: "ctrl+g" },
   { action: "history-search", label: "reverse history search", defaultKey: "ctrl+r" },
-  { action: "clipboard-paste", label: "paste clipboard (text/image)", defaultKey: "ctrl+v" }
+  { action: "clipboard-paste", label: "paste clipboard (text/image)", defaultKey: "ctrl+v" },
+  { action: "effort-down", label: "lower reasoning effort", defaultKey: "ctrl+," },
+  { action: "effort-up", label: "raise reasoning effort", defaultKey: "ctrl+." }
 ];
 
 const ACTION_SET = new Set<string>(TUI_KEYMAP_ACTIONS.map((a) => a.action));
@@ -60,8 +70,8 @@ export function parseBindingSpec(spec: string): { readonly ok: true; readonly bi
   const parts = spec.trim().toLowerCase().split("+").map((p) => p.trim()).filter((p) => p.length > 0);
   const mods = new Set(parts.slice(0, -1));
   const input = parts[parts.length - 1] ?? "";
-  if (parts.length < 2 || input.length !== 1 || !/[a-z0-9]/.test(input)) {
-    return { ok: false, reason: "binding must be ctrl+<char> or meta+<char> (e.g. ctrl+p)" };
+  if (parts.length < 2 || input.length !== 1 || !/[a-z0-9,.]/.test(input)) {
+    return { ok: false, reason: "binding must be ctrl+<char> or meta+<char> (e.g. ctrl+p or ctrl+,)" };
   }
   for (const mod of mods) {
     if (mod !== "ctrl" && mod !== "meta" && mod !== "cmd" && mod !== "alt") {
@@ -92,6 +102,21 @@ export function bindingMatches(binding: KeyBindingSpec, input: string, key: { re
 }
 
 export type TuiKeymap = ReadonlyMap<TuiKeymapAction, KeyBindingSpec>;
+export type EffortKeymapDirection = "down" | "up";
+
+/** Resolves the portable Ctrl punctuation bindings, while retaining the legacy Alt aliases. */
+export function effortDirectionForKeymap(
+  keymap: TuiKeymap,
+  input: string,
+  key: { readonly ctrl: boolean; readonly meta: boolean }
+): EffortKeymapDirection | undefined {
+  const down = keymap.get("effort-down");
+  if (down !== undefined && bindingMatches(down, input, key)) return "down";
+  const up = keymap.get("effort-up");
+  if (up !== undefined && bindingMatches(up, input, key)) return "up";
+  if (key.meta && (input === "," || input === ".")) return input === "." ? "up" : "down";
+  return undefined;
+}
 
 /** Resolves defaults + overrides into the active keymap; rejects any chord claimed twice. */
 export function resolveTuiKeymap(
@@ -125,7 +150,11 @@ export function describeTuiKeymap(keymap: TuiKeymap): string {
     const chord = binding !== undefined ? formatBinding(binding) : entry.defaultKey;
     return `  ${chord.padEnd(12)} ${entry.action.padEnd(16)} ${entry.label}`;
   });
-  return ["keymap (rebind: /keymap set <action> <key> · /keymap reset [action])", ...lines].join("\n");
+  return [
+    "keymap (rebind: /keymap set <action> <key> · /keymap reset [action])",
+    "tip: Ctrl+, and Ctrl+. change effort even when Option is not sent as Meta.",
+    ...lines
+  ].join("\n");
 }
 
 // ---------------------------------------------------------------------------------------------
