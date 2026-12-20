@@ -1170,6 +1170,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (tree?.rootId === undefined) {
       setSocietyWatch(EMPTY_WATCH_LEDGER);
       setSocietyWatchOpen(false);
+      setSocietyRoomOpen(false);
       return;
     }
     setSocietyWatch((prev) => foldSocietyWatch(prev, tree));
