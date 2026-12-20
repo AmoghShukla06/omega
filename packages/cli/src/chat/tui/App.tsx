@@ -1681,6 +1681,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "approvalResolved", id });
         approvalSubmission.clear(id);
       },
+      onTranscriptReload: (messages) => {
+        flushStream();
+        transcriptMessageIdsRef.current.clear();
+        liveStreamStore.clearAll();
+        dispatch({ type: "loadTranscript", messages: messages.map(reserveMessageId) });
+        setTranscriptKey((key) => key + 1);
+      },
       onModelOptions: (options) => { flushStream(); dispatch({ type: "modelOptions", options }); },
       onSocietyTree: (tree) => {
         flushStream();

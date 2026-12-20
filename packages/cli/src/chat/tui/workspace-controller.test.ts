@@ -282,6 +282,41 @@ describe("workspace TUI controller", () => {
     ]);
   });
 
+  it("reloads the saved transcript when another client rewrites the conversation", async () => {
+    const reloads: TuiMessage[][] = [];
+    let eventStreamCalls = 0;
+    const fetchMock = vi.fn(async (url: string | URL) => {
+      const path = String(url);
+      if (path.endsWith("/conv-rewrite/events")) {
+        eventStreamCalls += 1;
+        return sseResponse([eventFor("conv-rewrite", { seq: 1, type: "transcript_rewrite" })]);
+      }
+      if (path.endsWith("/conv-rewrite")) {
+        return jsonResponse(200, {
+          conversation: { id: "conv-rewrite", status: "done" },
+          messages: [{ id: "kept", role: "user", text: "kept after rewind" }]
+        });
+      }
+      throw new Error(`Unexpected fetch: ${path}`);
+    });
+    const seen = collectHandlers({ onTranscriptReload: (messages) => reloads.push([...messages]) });
+    const controller = createWorkspaceTuiController({
+      baseUrl: "https://api.omega.test",
+      fetch: fetchMock as unknown as typeof fetch,
+      conversationId: "conv-rewrite"
+    });
+
+    controller.start(seen.handlers);
+    await vi.waitFor(() => expect(reloads).toEqual([[{
+      id: "kept",
+      role: "user",
+      text: "kept after rewind"
+    }]]));
+
+    expect(eventStreamCalls).toBe(1);
+    controller.stop();
+  });
+
   it("creates a remote workspace conversation and feeds SSE events into TUI handlers", async () => {
     const calls: FetchCall[] = [];
     const settled = deferred<void>();
@@ -1446,7 +1481,11 @@ interface FetchCall {
   readonly body?: unknown;
 }
 
-function collectHandlers(callbacks: { readonly onSettled?: () => void; readonly onApprovalResolved?: (id: string) => void } = {}) {
+function collectHandlers(callbacks: {
+  readonly onSettled?: () => void;
+  readonly onApprovalResolved?: (id: string) => void;
+  readonly onTranscriptReload?: (messages: readonly TuiMessage[]) => void;
+} = {}) {
   const messages: TuiMessage[] = [];
   const deltas: string[] = [];
   const tools: TuiTool[] = [];
@@ -1471,6 +1510,7 @@ function collectHandlers(callbacks: { readonly onSettled?: () => void; readonly 
       resolvedApprovalIds.push(id);
       callbacks.onApprovalResolved?.(id);
     },
+    onTranscriptReload: (messages) => callbacks.onTranscriptReload?.(messages),
     onModelOptions: () => {},
     onExit: () => {}
   };

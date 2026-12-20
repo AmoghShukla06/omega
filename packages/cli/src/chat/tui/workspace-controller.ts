@@ -857,8 +857,29 @@ class WorkspaceBackedTuiController implements ChatTuiController {
       if (parsed.type === "done") {
         this.#streamSettled = true;
       }
+      const previousDurableSeq = this.#adapter.snapshot().lastDurableSeq;
       for (const tuiEvent of this.#adapter.apply(parsed)) {
         emitWorkspaceTuiEventToHandlers(tuiEvent, handlers);
+      }
+      if (parsed.type === "transcript_rewrite" && parsed.seq > previousDurableSeq && this.#adapter.snapshot().lastDurableSeq === parsed.seq) {
+        void this.#reloadTranscript(conversationId, generation);
+      }
+    }
+  }
+
+  async #reloadTranscript(conversationId: string, generation: number): Promise<void> {
+    try {
+      const transcript = workspaceTranscript(await this.#getJson(`/workspace/conversations/${segment(conversationId)}`));
+      if (
+        !this.#stopped &&
+        generation === this.#streamGeneration &&
+        conversationId === this.#conversationId
+      ) {
+        this.#handlers?.onTranscriptReload?.(transcript);
+      }
+    } catch (error) {
+      if (!this.#stopped && generation === this.#streamGeneration && conversationId === this.#conversationId) {
+        this.#emitError(error);
       }
     }
   }

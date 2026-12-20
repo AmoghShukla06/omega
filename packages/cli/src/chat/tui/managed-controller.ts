@@ -613,6 +613,40 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
     });
   };
 
+  const replaceConversationProjection = (detail: ManagedDetail): void => {
+    if (stopped || detail.conversation.id !== activeConversationId) return;
+    applyConversation(detail.conversation);
+    artifacts.clear();
+    attachmentManifest.clear();
+    sourceManifest.clear();
+    seenMessages.clear();
+    streamedTextByMessage.clear();
+    streamedText = "";
+    streamReplayPending = false;
+    toolOutputs.clear();
+    for (const artifact of detail.artifacts) addArtifact(artifact);
+    for (const message of detail.messages) {
+      collectMessageManifests(message);
+      seenMessages.add(message.id);
+    }
+    if (detail.pendingApproval !== undefined) publishApproval(detail.pendingApproval);
+    handlers?.onTranscriptReload?.(transcriptFromDetail(detail));
+    emitStatus();
+  };
+
+  const reloadTranscriptAfterRewrite = async (): Promise<void> => {
+    const conversationId = activeConversationId;
+    if (conversationId === undefined || stopped) return;
+    try {
+      const detail = await client.runs.get(conversationId);
+      if (detail.conversation.id === conversationId && !stopped) {
+        replaceConversationProjection(detail);
+      }
+    } catch (error) {
+      emitSystem(safeFailure("reload the managed transcript", error));
+    }
+  };
+
   const handleEvent = (frame: ManagedStreamFrame): void => {
     if (stopped) return;
     const event = frame.event;
@@ -778,6 +812,10 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
         }
         break;
       }
+      case "transcript_rewrite":
+      case "transcript_rewritten":
+        void reloadTranscriptAfterRewrite();
+        break;
       case "error":
         emitSystem("managed task reported an error");
         break;
@@ -945,6 +983,11 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
         if (stopped) return;
         sequence = resume.sequence;
         attachDetail(detail);
+        emitStatus({
+          statusLabel: isBusy(detail.conversation.status, detail.conversation.phase)
+            ? "managed task restored from durable state"
+            : "managed conversation restored from durable state"
+        });
       } catch (error) {
         emitSystem(safeFailure("restore the managed task", error));
         emitStatus({ statusLabel: "managed task restore failed", busy: false });
