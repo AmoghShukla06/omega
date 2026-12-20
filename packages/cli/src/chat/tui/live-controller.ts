@@ -70,7 +70,7 @@ import {
   type TraceSink,
   withModelProviderOperationDeadline
 } from "@omega/core";
-import { chatRequestedModel, formatChatProjectPrerequisites, resolveChatStartupRuntime, type ChatRequestedModel } from "../startup-runtime.js";
+import { chatRequestedModel, resolveChatStartupRuntime, type ChatRequestedModel } from "../startup-runtime.js";
 import {
   createChatToolRuntime,
   filterBenchmarkIsolationTools,
@@ -6020,13 +6020,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         failoverChain = configuredFailoverChainParse.entries;
         failoverChainText = configuredFailoverChain ?? "";
         failoverEnabled = rt.config.failover?.enabled !== false;
-        if (rt.projectPrerequisites.length > 0) {
-          h.onMessage({
-            id: `sys-project-prerequisites-${createIdentifierSuffix()}`,
-            role: "system",
-            text: formatChatProjectPrerequisites(rt.projectPrerequisites)
-          });
-        }
         liveConfiguredMemoryPolicy = rt.config.memoryPolicy === undefined
           ? undefined
           : rt.config.memoryPolicy;

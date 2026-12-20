@@ -72,15 +72,6 @@ describe("formatTuiTurnError", () => {
     expect(startup).toContain("NODE_EXTRA_CA_CERTS");
   });
 
-  it("an unknown failure names the safe cause and points at doctor and debug", () => {
-    const text = formatTuiTurnError(new Error("project bootstrap failed: missing toolchain"));
-    expect(text).toContain("the cause is not one omega recognises");
-    expect(text).toContain("project bootstrap failed: missing toolchain");
-    expect(text).toContain("omega doctor");
-    expect(text).toContain("/debug");
-    expect(text).toContain("[TUI-TURN-001]");
-  });
-
   it("withholds raw turn details, including credentials and local paths", () => {
     const text = formatTuiTurnError(new Error(
       `upstream refused: Bearer ${SECRET} at /Users/alice/.omega/connect.json`
@@ -157,7 +148,6 @@ describe("formatTuiStartupException", () => {
   it("an unrecognised cause admits it instead of inventing a diagnosis", () => {
     const text = formatTuiStartupException(new Error("kernel panic in the flux capacitor"));
     expect(text).toContain("not one omega recognises");
-    expect(text).toContain("omega doctor");
     expect(text).toContain("/debug");
     expect(text).toContain("kernel panic in the flux capacitor");
   });

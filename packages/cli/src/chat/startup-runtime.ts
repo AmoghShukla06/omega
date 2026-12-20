@@ -1,4 +1,3 @@
-import { accessSync, constants, existsSync, statSync } from "node:fs";
 import path from "node:path";
 import type { ModelProvider } from "@omega/core";
 import type { ConnectVendor } from "../connect/store.js";
@@ -147,18 +146,11 @@ export interface ChatStartupLiveTerminalTransition {
   readonly visible: string;
 }
 
-export interface ChatProjectPrerequisite {
-  readonly kind: "workspace" | "config" | "tool";
-  readonly message: string;
-  readonly fix: string;
-}
-
 export interface ChatStartupRuntime {
   readonly json: boolean;
   readonly workspaceRoot: string;
   readonly config: ChatConfig;
   readonly configDiagnostics: readonly ChatConfigDiagnostic[];
-  readonly projectPrerequisites: readonly ChatProjectPrerequisite[];
   readonly cfgArgs: readonly string[];
   readonly rich: boolean;
   readonly usingReadline: boolean;
@@ -444,111 +436,6 @@ export function chatWorkspaceRoot(args: readonly string[], io: Pick<ChatCommandI
   return path.resolve(io.workspace ?? valueAfter(args, "--workspace") ?? process.cwd());
 }
 
-const PROJECT_COMMAND_WRAPPERS = new Set(["env", "command", "exec", "sudo", "nice", "timeout"]);
-const SHELL_BUILTINS = new Set(["cd", "export", "set", "source", "."]);
-
-function firstProjectCommandToken(command: string): string | undefined {
-  const words = command.match(/(?:[^\s"']+|"[^"]*"|'[^']*')/gu)?.map((word) => word.replace(/^['"]|['"]$/gu, "")) ?? [];
-  let index = 0;
-  while (index < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/u.test(words[index] ?? "")) index += 1;
-  while (index < words.length && PROJECT_COMMAND_WRAPPERS.has((words[index] ?? "").toLowerCase())) {
-    index += 1;
-    while (index < words.length && (words[index] ?? "").startsWith("-")) index += 1;
-    while (index < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/u.test(words[index] ?? "")) index += 1;
-  }
-  const token = words[index];
-  if (token === undefined || SHELL_BUILTINS.has(token.toLowerCase()) || token.startsWith("<")) return undefined;
-  if (token.includes("&&") || token.includes("||") || token === ";") return undefined;
-  return token;
-}
-
-function executableOnPath(command: string, workspaceRoot: string, env: NodeJS.ProcessEnv): boolean {
-  const resolved = command.includes(path.sep) || (path.sep === "\\" && command.includes("/"))
-    ? path.resolve(workspaceRoot, command)
-    : undefined;
-  const candidates = resolved === undefined
-    ? (env.PATH ?? "").split(path.delimiter).filter(Boolean).map((directory) => path.join(directory, command))
-    : [resolved];
-  const extensions = process.platform === "win32" && path.extname(command) === ""
-    ? (env.PATHEXT ?? ".EXE;.CMD;.BAT;.COM").split(";")
-    : [""];
-  return candidates.some((candidate) => extensions.some((extension) => {
-    try {
-      const file = `${candidate}${extension}`;
-      accessSync(file, constants.X_OK);
-      return statSync(file).isFile();
-    } catch {
-      return false;
-    }
-  }));
-}
-
-/**
- * Read-only checks for the project facts that commonly make the first turn fail. No configured
- * command is executed: this only verifies the workspace, config diagnostics, and the executable
- * named first by setup's build/test/lint commands.
- */
-export function checkChatProjectPrerequisites(input: {
-  readonly workspaceRoot: string;
-  readonly config: ChatConfig;
-  readonly configDiagnostics?: readonly ChatConfigDiagnostic[];
-  readonly env?: NodeJS.ProcessEnv;
-}): readonly ChatProjectPrerequisite[] {
-  const env = input.env ?? process.env;
-  const checks: ChatProjectPrerequisite[] = [];
-  try {
-    if (!existsSync(input.workspaceRoot)) {
-      checks.push({
-        kind: "workspace",
-        message: `working folder does not exist: ${input.workspaceRoot}`,
-        fix: "start omega from an existing folder or correct --workspace"
-      });
-    } else if (!statSync(input.workspaceRoot).isDirectory()) {
-      checks.push({
-        kind: "workspace",
-        message: `working path is not a folder: ${input.workspaceRoot}`,
-        fix: "correct --workspace to a project folder"
-      });
-    } else {
-      accessSync(input.workspaceRoot, constants.R_OK | constants.X_OK);
-    }
-  } catch {
-    checks.push({
-      kind: "workspace",
-      message: `working folder is not readable: ${input.workspaceRoot}`,
-      fix: "check the folder permissions, then retry omega"
-    });
-  }
-
-  for (const diagnostic of input.configDiagnostics ?? []) {
-    if (diagnostic.source !== "project" || (diagnostic.code !== "invalid-json" && diagnostic.code !== "invalid-shape")) continue;
-    checks.push({
-      kind: "config",
-      message: diagnostic.message,
-      fix: "repair or remove the project's .omega/chat.config.json, then retry omega"
-    });
-  }
-
-  for (const [label, command] of Object.entries(input.config.setup?.commands ?? {})) {
-    if (typeof command !== "string" || command.trim().length === 0) continue;
-    const tool = firstProjectCommandToken(command);
-    if (tool === undefined || executableOnPath(tool, input.workspaceRoot, env)) continue;
-    checks.push({
-      kind: "tool",
-      message: `${label} command requires \`${tool}\`, but it is not available on PATH`,
-      fix: `install \`${tool}\` or update setup.commands.${label} in .omega/chat.config.json`
-    });
-  }
-  return checks;
-}
-
-export function formatChatProjectPrerequisites(prerequisites: readonly ChatProjectPrerequisite[]): string {
-  return [
-    "Project prerequisites need attention before the first turn:",
-    ...prerequisites.flatMap((prerequisite) => [`- ${prerequisite.message}`, `  Fix: ${prerequisite.fix}`])
-  ].join("\n");
-}
-
 export async function resolveChatStartupRuntime(
   args: readonly string[],
   io: ChatCommandIo, options: { readonly keylessScriptRefusal?: boolean } = {} // only chat-command's entry, never the TUI
@@ -648,12 +535,6 @@ export async function resolveChatStartupRuntime(
     status: "ready",
     reason: "startup-resolved"
   });
-  const projectPrerequisites = checkChatProjectPrerequisites({
-    workspaceRoot,
-    config,
-    configDiagnostics: configLoad.diagnostics,
-    ...(io.env !== undefined ? { env: io.env } : {})
-  });
   return {
     ok: true,
     runtime: {
@@ -661,7 +542,6 @@ export async function resolveChatStartupRuntime(
       workspaceRoot,
       config,
       configDiagnostics: configLoad.diagnostics,
-      projectPrerequisites,
       cfgArgs: augmentChatArgsWithMemoryBlocksConfig(cfgArgs, config), // chat/memory-block-flag.ts
       rich,
       usingReadline,
