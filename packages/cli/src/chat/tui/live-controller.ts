@@ -7900,6 +7900,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           mentionSandbox: toolRuntime.mentionSandbox, memory, operatorState, getEffortRoute: liveEffortRoute,
           // DEFECT C — `/browser take|give|close`. Present only when this session actually owns a
           // provider, so the command tells the truth on surfaces that have no browser.
+          ...(toolRuntime.browserProfile !== undefined
+            ? { getBrowserProfile: () => toolRuntime.browserProfile }
+            : {}),
           ...(toolRuntime.browserProvider !== undefined
             ? {
                 getBrowserTakeover: () => ({

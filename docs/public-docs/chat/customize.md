@@ -347,6 +347,8 @@ The keys of `~/.omega/config.json` and `.omega/chat.config.json`. Either file ma
 | `browser.allowedOrigins` | list of origins | any http(s) origin, private and loopback hosts included | The exact origins the chat's browser may reach; every other request is refused. A project file can narrow your list and cannot widen it |
 | `browser.deniedOrigins` | list of origins | none | Origins the browser may not reach, even when allowed: exact origins such as `https://ads.example.com` and `*.tracker.example` patterns for every subdomain. A project file adds to your list |
 | `browser.blockIpLiterals` | boolean | `false` | Refuse every request whose host is an IP literal, IPv4 or IPv6, in any spelling; a project cannot turn it off. See [Browser options](../integrations/tools/browser-options.md#network-boundary) |
+| `browser.profile` | string | none | Persist cookies and local storage under `~/.omega/browser-profiles/` with owner-only permissions. `workspace` creates a workspace-scoped profile; `/browser profile save` and `/browser profile clear` manage it. A profile is loaded at startup and saved when the session ends |
+| `browser.cdpEndpoint` | string | none | Explicitly attach to an already-running Chrome/Chromium DevTools endpoint. This shares that browser's tabs, cookies and actions; `/browser` shows a warning, and `/browser close` disconnects Omega without closing Chrome. Keep the endpoint private; project config cannot set it |
 
 `~/.omega/notify-settings.json`, written by `/notifications`:
 
@@ -380,7 +382,8 @@ Set `OMEGA_HOME` and the chat keeps `config.json`, `notify-settings.json`, `tui-
   "browser": {
     "allowedOrigins": ["https://docs.example.com", "https://api.example.com"],
     "deniedOrigins": ["https://ads.example.com", "*.tracker.example"],
-    "blockIpLiterals": true
+    "blockIpLiterals": true,
+    "profile": "workspace"
   }
 }
 ```

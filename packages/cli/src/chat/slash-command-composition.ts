@@ -73,7 +73,7 @@ import {
   type OnboardingWizardInput
 } from "./onboarding-wizard.js";
 import type { ChatBrowserOriginPolicy } from "./browser-origin-policy.js";
-import { createBrowserSlashCommands, type ChatBrowserTakeover } from "./browser-surface.js";
+import { createBrowserSlashCommands, type ChatBrowserProfileControl, type ChatBrowserTakeover } from "./browser-surface.js";
 import { createContextSlashCommands } from "./context-surface.js";
 import { createOperatorControlSlashCommands } from "./operator-controls-surface.js";
 import { createSideQuestionSlashCommand, runSideQuestionTurn } from "./side-question-surface.js";
@@ -248,6 +248,8 @@ export interface ChatSlashCompositionInput {
   readonly livingMemory?: LivingMemoryCoordinator;
   /** DEFECT C — the live browser take-over handle, when this surface owns a browser provider. */
   readonly getBrowserTakeover?: () => ChatBrowserTakeover | undefined;
+  /** Persistent browser profile controls, when configured for this session. */
+  readonly getBrowserProfile?: () => ChatBrowserProfileControl | undefined;
   readonly mentionSandbox: LocalSandbox;
   readonly memory: MemoryStore;
   readonly operatorState: ChatOperatorState;
@@ -810,7 +812,9 @@ export function createChatSlashComposition(
     getToolNames: () => new Set(input.tools.map((tool) => tool.name)),
     getOriginPolicy: () => input.browserOriginPolicy,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
-    ...(input.getBrowserTakeover !== undefined ? { getTakeover: input.getBrowserTakeover } : {})
+    ...(input.getBrowserTakeover !== undefined ? { getTakeover: input.getBrowserTakeover } : {}),
+    ...(input.getBrowserProfile !== undefined ? { getProfile: input.getBrowserProfile } : {}),
+    getCdpEndpoint: () => input.config.browser?.cdpEndpoint
   });
   const recordFileUndo = (delta: ChatEditDelta): void => {
     input.editUndoStack.push(delta);

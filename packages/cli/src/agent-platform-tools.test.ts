@@ -49,6 +49,33 @@ describe("discoverPlatformAgentTools (graceful platform capabilities)", () => {
     expect(notes.some((n) => n.startsWith("browser:"))).toBe(true);
   });
 
+  it("forwards a persistent profile as storageState and exposes save/clear controls", async () => {
+    const profile = {
+      name: "work",
+      path: "/private/omega/browser-profiles/work.json",
+      load: vi.fn(() => ({ cookies: [{ name: "sid", value: "saved" }], origins: [] })),
+      save: vi.fn(() => true),
+      clear: vi.fn(() => true)
+    };
+    const platform = await discoverPlatformAgentTools({ braveApiKey: "", enableBrowser: true, browserProfile: profile });
+    expect(browserProviderMocks.createOmegaPlaywrightBrowserToolsProvider).toHaveBeenCalledWith(expect.objectContaining({
+      contextOptions: { storageState: profile.load() }
+    }));
+    expect(platform.browserProfile?.name).toBe("work");
+    expect(platform.browserProfile?.clear()).toBe(true);
+    expect(await platform.browserProfile?.save()).toBe(true);
+    expect(profile.clear).toHaveBeenCalled();
+    expect(profile.save).toHaveBeenCalled();
+  });
+
+  it("attaches to the configured Chrome endpoint instead of applying a saved profile", async () => {
+    const profile = { name: "work", path: "/tmp/work.json", load: vi.fn(() => ({ cookies: [] })), save: vi.fn(() => true), clear: vi.fn(() => true) };
+    await discoverPlatformAgentTools({ braveApiKey: "", enableBrowser: true, browserProfile: profile, browserCdpEndpoint: "http://127.0.0.1:9222" });
+    expect(browserProviderMocks.createOmegaPlaywrightBrowserToolsProvider).toHaveBeenCalledWith(expect.objectContaining({ cdpEndpoint: "http://127.0.0.1:9222" }));
+    expect(browserProviderMocks.createOmegaPlaywrightBrowserToolsProvider.mock.calls[0]?.[0]).not.toHaveProperty("contextOptions");
+    expect(profile.load).not.toHaveBeenCalled();
+  });
+
   it("forwards headed mode and an optional exact-origin allowlist to the browser provider", async () => {
     const browserAllowedOrigins = ["https://example.test", "https://api.example.test"] as const;
     const { notes } = await discoverPlatformAgentTools({

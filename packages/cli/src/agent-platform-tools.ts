@@ -18,6 +18,7 @@
 import type { SearchFetch, ToolDefinition } from "@omega/core";
 import { SEARCH_PROVIDER_AUTO_ORDER, createWebSearchTool, firstKeyedSearchProvider, resolveSearchProvider, searchProviderById } from "@omega/core";
 import { createSearchConnectorsTool } from "./chat/search-connectors-tool.js";
+import type { ChatBrowserProfileStore } from "./chat/browser-profile.js";
 
 export interface PlatformAgentToolsOptions {
   /** Where the search keys and `OMEGA_SEARCH_PROVIDER` are read. Default `process.env`. */
@@ -37,7 +38,13 @@ export interface PlatformAgentToolsOptions {
   /** Exact origins and `*.host` patterns the browser may not reach, even when allowed. Omit or pass an empty list for none. */
   readonly browserDeniedOrigins?: readonly string[];
   /** Refuse every request whose host is an IP literal. Default false. */
-  readonly browserBlockIpLiterals?: boolean; /** Asks the person whether a consequential browser call (submit, pay, send, delete, a password or card form) may run; absent, such a call is refused. */ readonly browserConfirmConsequential?: (request: { readonly tool: string; readonly reason: string; readonly origin?: string }) => boolean | Promise<boolean>;
+  readonly browserBlockIpLiterals?: boolean;
+  /** A private, CLI-owned storage-state profile. Ignored when a CDP endpoint is attached. */
+  readonly browserProfile?: ChatBrowserProfileStore;
+  /** Attach to an already-running Chromium/Chrome instance instead of launching one. */
+  readonly browserCdpEndpoint?: string;
+  /** Asks the person whether a consequential browser call (submit, pay, send, delete, a password or card form) may run; absent, such a call is refused. */
+  readonly browserConfirmConsequential?: (request: { readonly tool: string; readonly reason: string; readonly origin?: string }) => boolean | Promise<boolean>;
 }
 
 export interface PlatformAgentTools {
@@ -51,6 +58,8 @@ export interface PlatformAgentTools {
    * optional provider package.
    */
   readonly browserProvider?: PlatformBrowserProvider;
+  /** The configured profile, including clear/save operations for the interactive `/browser` surface. */
+  readonly browserProfile?: PlatformBrowserProfile;
 }
 
 /** The provider surface the CLI actually uses (teardown + human take-over). */
@@ -59,6 +68,14 @@ export interface PlatformBrowserProvider {
   lockAgentInput(): void;
   unlockAgentInput(): void;
   isAgentInputLocked(): boolean;
+  storageState?(): Promise<unknown | undefined>;
+}
+
+export interface PlatformBrowserProfile {
+  readonly name: string;
+  readonly path: string;
+  readonly clear: () => boolean;
+  readonly save: () => Promise<boolean>;
 }
 
 function messageOf(err: unknown): string {
@@ -126,6 +143,7 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
   const notes: string[] = ["search_connectors: enabled (bundled registry, offline)"];
   let uploadAttachments: ChatUploadAttachmentStore | undefined;
   let browserProvider: PlatformBrowserProvider | undefined;
+  let browserProfile: PlatformBrowserProfile | undefined;
   try {
     const search = discoverWebSearch(searchEnv(options), options.fetchImpl);
     if (search.tool) tools.push(search.tool);
@@ -152,6 +170,10 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
           // to every model step. Text/DOM remains the default in both modes; any browser tool can
           // still request pixels explicitly with includeScreenshot: true.
           screenshot: false,
+          ...(options.browserCdpEndpoint !== undefined ? { cdpEndpoint: options.browserCdpEndpoint } : {}),
+          ...(options.browserProfile !== undefined && options.browserCdpEndpoint === undefined
+            ? { contextOptions: { storageState: options.browserProfile.load() as never } }
+            : {}),
           ...(options.browserAllowedOrigins !== undefined
             ? { allowedOrigins: options.browserAllowedOrigins }
             : {}),
@@ -170,8 +192,24 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
         const browserTools = mod.createBrowserToolsForProvider(provider, {});
         browserProvider = provider;
         uploadAttachments = store;
+        if (options.browserProfile !== undefined && options.browserCdpEndpoint === undefined) {
+          browserProfile = {
+            name: options.browserProfile.name,
+            path: options.browserProfile.path,
+            clear: options.browserProfile.clear,
+            save: async () => {
+              try {
+                return options.browserProfile!.save(await provider.storageState?.());
+              } catch {
+                return false;
+              }
+            }
+          };
+        }
         tools.push(...browserTools);
-        notes.push(`browser: enabled (${options.browserHeadless === false ? "visible/headed" : "headless"} Chromium, ${browserTools.length} tools)`);
+        notes.push(options.browserCdpEndpoint !== undefined
+          ? `browser: attached to existing Chrome via CDP (${browserTools.length} tools); tabs and cookies are shared`
+          : `browser: enabled (${options.browserHeadless === false ? "visible/headed" : "headless"} Chromium, ${browserTools.length} tools${options.browserProfile !== undefined ? `, profile ${options.browserProfile.name}` : ""})`);
       }
     } catch (err) {
       notes.push(maskCaughtErrorText(err, browserUnavailableNote(err)));
@@ -182,6 +220,7 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
     tools,
     notes,
     ...(browserProvider !== undefined ? { browserProvider } : {}),
+    ...(browserProfile !== undefined ? { browserProfile } : {}),
     ...(uploadAttachments !== undefined ? { uploadAttachments } : {})
   };
 }

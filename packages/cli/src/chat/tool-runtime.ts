@@ -30,6 +30,7 @@ import {
   type PlatformAgentTools
 } from "../agent-platform-tools.js";
 import { chatTools } from "./agent-runtime.js"; import { chatBenchmarkHardIsolationRequested } from "./sandbox-start-line.js";
+import { createChatBrowserProfile } from "./browser-profile.js";
 import { CHAT_TOOL_SEARCH_OPTIONS, searchableChatTool } from "./tool-surface.js";
 import type { ChatDelegateSocietyWiring } from "./delegate-society-wiring.js";
 import { createDefaultWebSearchTool } from "./web-search-providers.js";
@@ -80,6 +81,8 @@ export interface ChatToolRuntime {
    * constructed the provider and threw it away.
    */
   readonly browserProvider?: ChatBrowserProviderHandle;
+  /** Persistent profile controls, when a named profile is configured. */
+  readonly browserProfile?: import("../agent-platform-tools.js").PlatformBrowserProfile;
   /** Tear down what this runtime owns: MCP clients, the browser, the session sandbox's temp directory unless kept. Repeatable. */
   readonly dispose: (options?: { readonly keepSessionSandbox?: boolean }) => Promise<void>;
 }
@@ -1333,6 +1336,13 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       ...(options.io.fetch === undefined ? {} : { fetchImpl: options.io.fetch }),
       browserHeadless: !browserVisible,
       ...browserPolicyOptions(browserOriginPolicy),
+      ...(options.config.browser?.cdpEndpoint !== undefined ? { browserCdpEndpoint: options.config.browser.cdpEndpoint } : {}),
+      ...(options.config.browser?.profile !== undefined
+        ? (() => {
+            const profile = createChatBrowserProfile(options.config.browser.profile, runtimeEnv, options.workspaceRoot);
+            return profile === undefined ? {} : { browserProfile: profile };
+          })()
+        : {}),
       browserConfirmConsequential: browserConsequentialConfirmer(() => options.browserConfirm?.())
     })
     : discoverBenchmarkPlatformTools(benchmarkIsolation, runtimeEnv, options.io.fetch));
@@ -1580,10 +1590,14 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     // and the tab/screencast API were unreachable from the CLI: no browser to take over, and no handle
     // with which to take it over.
     ...(platform.browserProvider !== undefined ? { browserProvider: platform.browserProvider } : {}),
+    ...(platform.browserProfile !== undefined ? { browserProfile: platform.browserProfile } : {}),
     ...(platform.uploadAttachments !== undefined ? { uploadAttachments: platform.uploadAttachments } : {}),
     async dispose(disposeOptions) {
       // First: the TUI stops waiting for teardown after a few seconds, and a hung close must not keep the files.
       platform.uploadAttachments?.clear();
+      // Persist cookies/local storage before closing the owned browser. CDP attachments are never
+      // snapshotted: Chrome remains the source of truth and its existing profile is shared by design.
+      if (platform.browserProfile !== undefined) await platform.browserProfile.save().catch(() => false);
       await closeMcpClients(openMcpClients);
       await platform.browserProvider?.close().catch(() => undefined);
       // The session's temp directory goes with the session. The sandbox stays usable: a later command gets a new one.

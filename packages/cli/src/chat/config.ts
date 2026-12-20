@@ -91,6 +91,10 @@ export interface ChatBrowserConfig {
   readonly deniedOrigins?: readonly string[];
   /** Refuse every request whose host is an IP literal. */
   readonly blockIpLiterals?: boolean;
+  /** Persist browser cookies and local storage under Omega's private data directory. `workspace` is workspace-scoped; other names are shared named profiles. */
+  readonly profile?: string;
+  /** Explicitly attach to an already-running Chromium/Chrome CDP endpoint instead of launching one. */
+  readonly cdpEndpoint?: string;
 }
 
 /** Gateway-specific chat configuration (`~/.omega/config.json` `chat.gateway` or `.omega/chat.config.json` `gateway`). */
@@ -684,6 +688,19 @@ export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatCon
   if (user.browser !== undefined && project.browser !== undefined) {
     const merged = mergeBrowserConfig(user.browser, project.browser, diagnostics);
     config.browser = merged;
+  } else if (user.browser === undefined && project.browser !== undefined) {
+    // A checked-in project may narrow browsing policy, but it must not select a user's saved cookies or
+    // an already-running Chrome. Those are explicit user-scope choices.
+    const { profile: _projectProfile, cdpEndpoint: _projectCdpEndpoint, ...projectPolicy } = project.browser;
+    if (_projectProfile !== undefined || _projectCdpEndpoint !== undefined) {
+      diagnostics.push({
+        code: "safety-floor",
+        source: "project",
+        path: "browser.profile/cdpEndpoint",
+        message: "Project chat config cannot select a persistent browser profile or attach to Chrome; set it in the user chat config instead."
+      });
+    }
+    if (Object.keys(projectPolicy).length > 0) config.browser = projectPolicy;
   }
 
   // SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat
@@ -980,7 +997,9 @@ function mergeBrowserConfig(
   return {
     ...(allowed !== undefined ? { allowedOrigins: allowed } : {}),
     ...(user.deniedOrigins !== undefined || project.deniedOrigins !== undefined ? { deniedOrigins: denied } : {}),
-    ...(blockSet ? { blockIpLiterals: user.blockIpLiterals === true || project.blockIpLiterals === true } : {})
+    ...(blockSet ? { blockIpLiterals: user.blockIpLiterals === true || project.blockIpLiterals === true } : {}),
+    ...(user.profile !== undefined ? { profile: user.profile } : {}),
+    ...(user.cdpEndpoint !== undefined ? { cdpEndpoint: user.cdpEndpoint } : {})
   };
 }
 
@@ -1090,10 +1109,14 @@ function pickChatBrowserConfig(raw: unknown): ChatBrowserConfig | undefined {
   const origins = (value: unknown): string[] =>
     Array.isArray(value) ? value.map((entry) => (typeof entry === "string" ? entry : "")) : [""];
   const present = (key: string): boolean => Object.hasOwn(record, key) && record[key] !== undefined && record[key] !== null;
+  const profile = typeof record.profile === "string" ? record.profile.trim().slice(0, 80) : "";
+  const cdpEndpoint = typeof record.cdpEndpoint === "string" ? record.cdpEndpoint.trim().slice(0, 2_000) : "";
   const out: ChatBrowserConfig = {
     ...(Object.hasOwn(record, "allowedOrigins") && present("allowedOrigins") ? { allowedOrigins: origins(record.allowedOrigins) } : {}),
     ...(present("deniedOrigins") ? { deniedOrigins: origins(record.deniedOrigins) } : {}),
-    ...(present("blockIpLiterals") ? { blockIpLiterals: typeof record.blockIpLiterals === "boolean" ? record.blockIpLiterals : true } : {})
+    ...(present("blockIpLiterals") ? { blockIpLiterals: typeof record.blockIpLiterals === "boolean" ? record.blockIpLiterals : true } : {}),
+    ...(profile.length > 0 ? { profile } : {}),
+    ...(cdpEndpoint.length > 0 ? { cdpEndpoint } : {})
   };
   return Object.keys(out).length === 0 ? undefined : out;
 }

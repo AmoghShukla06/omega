@@ -22,6 +22,21 @@ import { buildChatSetupApply, runChatSetupWizard } from "./setup-wizard.js";
 
 const workspaces: string[] = [];
 
+describe("browser profile and attachment config", () => {
+  it("keeps browser profile and CDP settings from the user config", () => {
+    expect(pickChatConfig({ browser: { profile: " work ", cdpEndpoint: " http://127.0.0.1:9222 " } }).browser).toEqual({
+      profile: "work",
+      cdpEndpoint: "http://127.0.0.1:9222"
+    });
+  });
+
+  it("does not let a project config select saved cookies or attach to Chrome", () => {
+    const merged = mergeChatConfigs({}, { browser: { profile: "work", cdpEndpoint: "http://127.0.0.1:9222", deniedOrigins: ["https://ads.test"] } });
+    expect(merged.config.browser).toEqual({ deniedOrigins: ["https://ads.test"] });
+    expect(merged.diagnostics.some((diagnostic) => diagnostic.path === "browser.profile/cdpEndpoint")).toBe(true);
+  });
+});
+
 describe("chat config setup policy fields", () => {
   afterEach(() => {
     for (const workspace of workspaces.splice(0)) {
