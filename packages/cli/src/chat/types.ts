@@ -136,7 +136,10 @@ export interface ChatConfirmRequest extends K1DisplayCarrier {
    * "the operator chose deny" and "nobody answered" need different next steps. A surface that never
    * calls it leaves the gate's neutral wording ("did not confirm").
    */
-  readonly reportDecline?: (cause: ChatConfirmDeclineCause) => void; readonly ruleKey?: string;
+  readonly reportDecline?: (cause: ChatConfirmDeclineCause) => void;
+  readonly ruleKey?: string;
+  /** Durable approval keys for a shell line; each simple command gets its own exact rule. */
+  readonly ruleKeys?: readonly string[];
 }
 
 /** Why a confirmation came back "no" (see {@link ChatConfirmRequest.reportDecline}). */

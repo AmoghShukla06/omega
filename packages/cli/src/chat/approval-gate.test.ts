@@ -328,6 +328,114 @@ describe("chat approval gate", () => {
     expect(decision.reason).toBe("Declined: high-risk command not confirmed (find_delete).");
   });
 
+  it("records a shell approval per command and reuses it in a later chain", async () => {
+    const prefixes: string[] = [];
+    const first = makeChatApproveTool(
+      { confirm: async (request) => {
+        request.onApprovalScope?.("session");
+        return true;
+      } },
+      false,
+      fakeSandbox(),
+      true,
+      () => prefixes,
+      undefined,
+      (prefix) => prefixes.push(prefix),
+      undefined,
+      undefined,
+      trustedDirectory
+    );
+
+    expect((await first(approval("shell", { command: "npm install" }))).approved).toBe(true);
+    expect(prefixes).toEqual(["npm install"]);
+
+    const prompts: ChatConfirmRequest[] = [];
+    const second = makeChatApproveTool(
+      { confirm: async (request) => { prompts.push(promptOf(request)); return false; } },
+      false,
+      fakeSandbox(),
+      true,
+      () => prefixes,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      trustedDirectory
+    );
+
+    const decision = await second(approval("shell", { command: "cd pkg && npm install" }));
+
+    expect(decision).toEqual(expect.objectContaining({ approved: true }));
+    expect(decision.reason).toContain("Session approval matched 'npm install'");
+    expect(prompts).toHaveLength(0);
+  });
+
+  it("reuses a session grant for one segment of a shell chain", async () => {
+    const prompts: ChatConfirmRequest[] = [];
+    const approve = makeChatApproveTool(
+      { confirm: async (request) => { prompts.push(promptOf(request)); return false; } },
+      false,
+      fakeSandbox(),
+      true,
+      () => ["npm install"],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      trustedDirectory
+    );
+
+    const decision = await approve(approval("shell", { command: "cd pkg && npm install" }));
+
+    expect(decision).toEqual(expect.objectContaining({ approved: true }));
+    expect(decision.reason).toContain("Session approval matched 'npm install'");
+    expect(prompts).toHaveLength(0);
+  });
+
+  it("does not let a session grant for one chain segment approve an ungranted segment", async () => {
+    const prompts: ChatConfirmRequest[] = [];
+    const approve = makeChatApproveTool(
+      { confirm: async (request) => { prompts.push(promptOf(request)); return false; } },
+      false,
+      fakeSandbox(),
+      true,
+      () => ["npm install"],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      trustedDirectory
+    );
+
+    const decision = await approve(approval("shell", { command: "cd pkg && npm install && curl https://example.com" }));
+
+    expect(decision.approved).toBe(false);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toEqual(expect.objectContaining({ command: "cd pkg && npm install && curl https://example.com" }));
+  });
+
+  it("still prompts for a destructive segment in a remembered chain", async () => {
+    const prompts: ChatConfirmRequest[] = [];
+    const approve = makeChatApproveTool(
+      { confirm: async (request) => { prompts.push(promptOf(request)); return false; } },
+      false,
+      fakeSandbox(),
+      true,
+      () => ["npm install"],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      trustedDirectory
+    );
+
+    const decision = await approve(approval("shell", { command: "cd pkg && npm install && rm -rf /" }));
+
+    expect(decision.approved).toBe(false);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]?.risk).toBe("critical");
+  });
+
   it("uses session-approved command prefixes without prompting", async () => {
     let confirmCalls = 0;
     const approve = makeChatApproveTool(

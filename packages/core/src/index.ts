@@ -431,6 +431,7 @@ export * from "./worker-patch-capture.js";
 export * from "./code-worker-patch-release-gate.js";
 export * from "./worker-transcript-compaction.js";
 export * from "./worker-command-approval.js";
+export * from "./worker-command-segments.js";
 export * from "./sandbox-command-risk.js";
 // GATE-CT-018 — what a command line would WRITE, and the decline that outlives one tool call.
 export * from "./shell-file-writes.js";
