@@ -56,22 +56,28 @@ function retryableRename(error: unknown): boolean {
 }
 
 function renameSyncWithRetry(oldPath: string, newPath: string): void {
-  const deadline = Date.now() + RENAME_RETRY_TOTAL_MS;
+  // The clock is read only after a failed rename, so the common path does no extra work.
+  let deadline: number | undefined;
   for (;;) {
     try { renameSync(oldPath, newPath); return; }
     catch (error) {
-      if (process.platform !== "win32" || !retryableRename(error) || Date.now() >= deadline) throw error;
+      if (process.platform !== "win32" || !retryableRename(error)) throw error;
+      deadline ??= Date.now() + RENAME_RETRY_TOTAL_MS;
+      if (Date.now() >= deadline) throw error;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, RENAME_RETRY_DELAY_MS);
     }
   }
 }
 
 async function renameWithRetry(oldPath: string, newPath: string): Promise<void> {
-  const deadline = Date.now() + RENAME_RETRY_TOTAL_MS;
+  // The clock is read only after a failed rename, so the common path does no extra work.
+  let deadline: number | undefined;
   for (;;) {
     try { await rename(oldPath, newPath); return; }
     catch (error) {
-      if (process.platform !== "win32" || !retryableRename(error) || Date.now() >= deadline) throw error;
+      if (process.platform !== "win32" || !retryableRename(error)) throw error;
+      deadline ??= Date.now() + RENAME_RETRY_TOTAL_MS;
+      if (Date.now() >= deadline) throw error;
       await sleep(RENAME_RETRY_DELAY_MS);
     }
   }

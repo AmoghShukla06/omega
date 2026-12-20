@@ -1543,7 +1543,7 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
     try {
       process.env["PATH"] = emptyPath;
       expect(() => new DockerSandbox({ mode: "docker", image: "unused:test", root }))
-        .toThrow("Unable to resolve a trusted default Docker executable from PATH");
+        .toThrow("Unable to resolve a trusted Docker or Podman executable from PATH");
     } finally {
       if (previousPath === undefined) delete process.env["PATH"];
       else process.env["PATH"] = previousPath;

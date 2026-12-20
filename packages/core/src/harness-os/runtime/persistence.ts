@@ -102,13 +102,16 @@ export function renameSyncWithRetry(
   const platform = options.platform ?? process.platform;
   const totalMs = options.totalMs ?? RENAME_RETRY_TOTAL_MS;
   const delayMs = options.delayMs ?? RENAME_RETRY_DELAY_MS;
-  const deadline = Date.now() + totalMs;
+  // The clock is read only after a failed rename, so the common path does no extra work.
+  let deadline: number | undefined;
   for (;;) {
     try {
       io.renameSync(oldPath, newPath);
       return;
     } catch (error) {
-      if (platform !== "win32" || !isRetryableRenameError(error) || Date.now() >= deadline) throw error;
+      if (platform !== "win32" || !isRetryableRenameError(error)) throw error;
+      deadline ??= Date.now() + totalMs;
+      if (Date.now() >= deadline) throw error;
       if (delayMs > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delayMs);
     }
   }
@@ -123,13 +126,16 @@ export async function renameWithRetry(
   const platform = options.platform ?? process.platform;
   const totalMs = options.totalMs ?? RENAME_RETRY_TOTAL_MS;
   const delayMs = options.delayMs ?? RENAME_RETRY_DELAY_MS;
-  const deadline = Date.now() + totalMs;
+  // The clock is read only after a failed rename, so the common path does no extra work.
+  let deadline: number | undefined;
   for (;;) {
     try {
       await renameAsync(oldPath, newPath);
       return;
     } catch (error) {
-      if (platform !== "win32" || !isRetryableRenameError(error) || Date.now() >= deadline) throw error;
+      if (platform !== "win32" || !isRetryableRenameError(error)) throw error;
+      deadline ??= Date.now() + totalMs;
+      if (Date.now() >= deadline) throw error;
       await sleep(delayMs);
     }
   }
