@@ -57,6 +57,8 @@ export interface ResolveVertexChatBackendOptions {
   readonly model?: string;
   readonly env: NodeJS.ProcessEnv;
   readonly fetch?: typeof fetch; /** The wall-clock limit of each model call (`totalTimeoutMs`); the chat passes its client default. */ readonly totalTimeoutMs?: number;
+  readonly firstByteTimeoutMs?: number;
+  readonly streamIdleTimeoutMs?: number;
   /** The command the missing-credential message tells the user to retry. Default: `omega chat`. */
   readonly command?: string;
 }
@@ -117,6 +119,8 @@ export async function resolveVertexChatBackend(
     project,
     location,
     model, ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
+    ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
+    ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
     ...(options.fetch !== undefined ? { fetch: options.fetch } : {})
   });
   return { ok: true, provider, model };

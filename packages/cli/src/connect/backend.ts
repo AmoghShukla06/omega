@@ -759,6 +759,10 @@ export interface ResolveConnectBackendOptions {
   readonly env?: NodeJS.ProcessEnv;
   /** Injected for tests; defaults to global fetch. */
   readonly fetch?: typeof fetch; /** The wall-clock limit of each model call (`totalTimeoutMs`); the chat passes its client default. */ readonly totalTimeoutMs?: number;
+  /** The first streamed answer byte limit; local routes otherwise use the longer route default. */
+  readonly firstByteTimeoutMs?: number;
+  /** The silence limit between streamed answer bytes; local routes otherwise use the longer route default. */
+  readonly streamIdleTimeoutMs?: number;
   /** Explicit Codex OAuth pre-header retry controls. Omitted means no nested transport replay. */
   readonly codexTransport?: CodexTransportRetryOptions;
   /** @deprecated Not read: only the Anthropic OAuth route used it, and Connect sends no Claude token. */
@@ -1407,7 +1411,9 @@ function buildProvider(
       ...(oauth ? { onUnauthorized: async () => { await tokenManager?.refreshOnUnauthorized(); } } : {}),
       ...(oauth ? { betas: [ANTHROPIC_OAUTH_BETA] } : {}),
       ...(customAnthropicBaseUrl !== undefined ? { baseUrl: customAnthropicBaseUrl } : {}),
-      ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}), ...(options.fetch !== undefined ? { fetch: options.fetch } : {})
+      ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
+      ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
+      ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}), ...(options.fetch !== undefined ? { fetch: options.fetch } : {})
     });
   }
   if (profile.kind === "openai-responses") {
@@ -1640,6 +1646,8 @@ function buildProvider(
               originator: "codex_cli_rs",
               "OpenAI-Beta": "responses=experimental"
             },
+      ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
+      ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
         ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}), fetch: fetchWithRefresh
       });
     }
@@ -1656,6 +1664,8 @@ function buildProvider(
         env: effectiveEnv,
         ...(openAiApiRefusesTemperature(model) ? { supportsTemperature: false } : {}),
         ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
+      ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
+      ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
         ...(options.fetch !== undefined ? { fetch: options.fetch } : {})
       });
     }
@@ -1667,7 +1677,9 @@ function buildProvider(
       supportsOriginalImageDetail: openAiApiSupportsOriginalImageDetail(model),
       // The same registry fact the core `openai:` route reads: OpenAI 400s a temperature on these.
       ...(openAiApiRefusesTemperature(model) ? { supportsTemperature: false } : {}),
-      ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}), ...(options.fetch !== undefined ? { fetch: options.fetch } : {})
+      ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
+      ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
+      ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}), ...(options.fetch !== undefined ? { fetch: options.fetch } : {})
     });
   }
   // OpenAI-compatible vendors (Gemini/Groq/OpenRouter/xAI/GitHub Copilot/OpenCode/HuggingFace/Moonshot/...):
@@ -1720,6 +1732,8 @@ function buildProvider(
       ...chatCompletionsTransportFlags(routeCapabilities),
       ...vendorToolChoiceNoneOptions(vendor),
       ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
+      ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
+      ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
       fetch: vendor === "github-copilot"
         ? createCopilotOAuthFetch({ tokenManager, baseFetch, compatBaseUrl, enterpriseHost: credential.meta?.enterpriseHost, env: effectiveEnv })
         : vendor === "gitlab"
@@ -1751,6 +1765,8 @@ function buildProvider(
     apiKey: credential.secret.reveal(),
     ...chatCompletionsTransportFlags(routeCapabilities),
     ...vendorToolChoiceNoneOptions(vendor),
+      ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
+      ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
     ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}), ...(gitlabApiKeyFetch !== undefined ? { fetch: gitlabApiKeyFetch } : {})
   }));
 }
