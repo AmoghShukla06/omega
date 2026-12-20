@@ -1,6 +1,6 @@
 import os from "node:os";
 import path from "node:path"; import { omegaToolCallEnv } from "./tool-call-ancestry.js"; import { chatOwnShellOnHost, type ChatOwnShell } from "./sandbox-start-line.js"; import type { ChatCommandIo } from "./types.js";
-import { loadOmegaIgnore } from "./omega-ignore.js";
+import { OMEGA_IGNORE_FILE, loadOmegaIgnore } from "./omega-ignore.js";
 import type { OmegaIgnoreMatcher } from "./omega-ignore.js";
 import {
   classifyProtectedPath,
@@ -163,6 +163,8 @@ export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOption
       const source = await ignore.isIgnoredAbsolute(resolvedPath);
       return source === undefined ? undefined : `${source} (${path.relative(path.resolve(root), resolvedPath) || "."})`;
     },
+    // The project's ignore rules are the person's to change: a tool call cannot rewrite them for the next session.
+    readOnlyPaths: [OMEGA_IGNORE_FILE],
     // Reading every Git object and runtime-state artifact before and after each terminal command
     // makes one shell turn proportional to repository history + local session history, and can
     // transiently buffer multi-gigabyte files. Keep both trees forbidden and mutation-checked, but
