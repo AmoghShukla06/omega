@@ -413,7 +413,6 @@ function renderHelpHome(
       `  ${section.title}`,
       ...section.commands.map((command) => `    ${command.name.padEnd(width)}  ${command.hint}`)
     ]),
-    "",
     "  More: /help all shows every command · /help <word> searches (e.g. /help git)",
     ""
   ].join("\n");
