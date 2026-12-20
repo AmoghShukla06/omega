@@ -135,7 +135,7 @@ export async function registryAdd(ref: HubRef, options: Omit<HubAddOptions, "loc
   const label = formatRef(resolved.ref);
   io.out(`Verified ${label}: bundle sha256 ${resolved.meta.bundleSha256.slice(0, 12)}…, digest ${resolved.meta.digest.slice(0, 19)}…, ${describeTier(resolved.tier)}.\n`);
   const entry = catalogEntry(copy.root, copy.entryDir, copy.manifest);
-  const source = { root: copy.root, hubDir: "hub", label, commit: resolved.meta.sourceCommit ?? "" };
+  const source = { root: copy.root, hubDir: "hub", label, commit: resolved.meta.sourceCommit ?? "", cleanup: () => {} };
   const lockFields = { commit: resolved.meta.sourceCommit ?? null, registry: io.client.registry, version: resolved.ref.version, digest: resolved.meta.digest, bundleSha256: resolved.meta.bundleSha256, tier: resolved.tier };
   const run = `omega hub run ${formatRef({ publisher: resolved.ref.publisher, name: resolved.ref.name })}`;
   const runHint = io.checkout ? run : `${run}, from an Omega checkout's CLI (running an entry needs the checkout's runner; this CLI has none)`;

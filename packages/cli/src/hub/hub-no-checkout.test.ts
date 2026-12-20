@@ -1,6 +1,7 @@
 // An npm-installed CLI has no checkout: list, search, show and add still read a github: source, and
 // every refusal or network failure says why and names a source that works.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import os from "node:os";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
@@ -83,6 +84,14 @@ describe("omega hub without a checkout", () => {
     expect(add.text()).toContain("Next: running it needs an Omega checkout");
     expect(add.text()).not.toContain(`Next: omega hub run ${entry}`);
     expect(new Set(requests)).toEqual(new Set(["https://codeload.github.com/future-agi/omega/tar.gz/v1.0.1"]));
+  });
+
+  it.skipIf(!existsSync(path.join(REPO_ROOT, "hub", entry)))("removes a downloaded source after a github-backed command", async () => {
+    const before = new Set(readdirSync(os.tmpdir()).filter((name) => name.startsWith("omega-hub-source-")));
+    const list = noCheckout(codeload([]));
+    expect(await hubCommand(["list", "--from", FROM], list.io)).toBe(0);
+    const leaked = readdirSync(os.tmpdir()).filter((name) => name.startsWith("omega-hub-source-") && !before.has(name));
+    expect(leaked).toEqual([]);
   });
 
   it.skipIf(!existsSync(path.join(REPO_ROOT, "hub", entry)))("runs both JS and TS entries with --from github: without a checkout (real child process)", async () => {

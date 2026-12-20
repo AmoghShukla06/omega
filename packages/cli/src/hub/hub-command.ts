@@ -18,7 +18,7 @@ import { newCommand } from "./hub-new.js";
 import { runCommand, runEntry } from "./hub-run.js";
 import { readManifest } from "@omega/hub";
 import { checkoutRequired, findBundledHubResolve, findCheckout, type HubCheckout } from "./hub-runner.js";
-import { checkoutCommit, parseGithubFrom, resolveSource } from "./hub-source.js";
+import { checkoutCommit, parseGithubFrom, resolveSource, type HubSource } from "./hub-source.js";
 import { registryCommand, usesRegistry } from "./hub-registry-command.js";
 import { checkLocalCopy } from "./registry/blocklist.js";
 import { DEFAULT_REGISTRY } from "./registry/config.js";
@@ -193,7 +193,12 @@ export async function hubCommand(args: readonly string[], io: HubCommandIo = {})
     if (parsed.error) out(`omega hub ${sub}: ${parsed.error}\n`);
     return parsed;
   };
-  const source = async (parsed: ParsedArgs) => resolveSource(parsed.values.get("--from"), checkout, io.fetch ?? fetch);
+  let sourceToCleanup: HubSource | undefined;
+  const source = async (parsed: ParsedArgs) => {
+    const resolved = await resolveSource(parsed.values.get("--from"), checkout, io.fetch ?? fetch);
+    sourceToCleanup = resolved;
+    return resolved;
+  };
   try {
     if (sub === "list") {
       const parsed = parse(["--kind", "--tag", "--keyless", "--from", "--json", "--local"]);
@@ -365,6 +370,8 @@ export async function hubCommand(args: readonly string[], io: HubCommandIo = {})
     const message = error instanceof Error ? error.message : String(error);
     out(`omega hub ${maskEchoedSpan(sub)}: ${maskCaughtErrorText(error, message)}\n`);
     return message.startsWith("--from takes") ? 2 : 1;
+  } finally {
+    sourceToCleanup?.cleanup();
   }
   out(`Unknown subcommand '${maskEchoedValue(sub)}'.\n\n${hubUsage()}`);
   return 2;

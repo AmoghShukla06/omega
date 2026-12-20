@@ -50,6 +50,8 @@ export interface HubSource {
   /** What the lock records: "checkout" or "github:<owner>/<repo>@<ref>". */
   readonly label: string;
   readonly commit: string;
+  /** Removes a downloaded source after its command has finished using it. */
+  readonly cleanup: () => void;
 }
 
 /** The commit of a checkout, or forty zeros when git cannot say. */
@@ -475,7 +477,13 @@ async function downloadBoundedArchive(response: Response, url: string, destPath:
 export async function resolveSource(from: string | undefined, checkout: HubCheckout | null, fetchImpl: typeof fetch = fetch): Promise<HubSource> {
   if (from === undefined || from === "checkout") {
     if (checkout === null) throw new Error(`there is no Omega checkout to read; name a source with --from ${githubHubSource()}`);
-    return { root: checkout.repoRoot, hubDir: path.relative(checkout.repoRoot, checkout.hubDir) || "hub", label: "checkout", commit: checkoutCommit(checkout.repoRoot) };
+    return {
+      root: checkout.repoRoot,
+      hubDir: path.relative(checkout.repoRoot, checkout.hubDir) || "hub",
+      label: "checkout",
+      commit: checkoutCommit(checkout.repoRoot),
+      cleanup: () => {}
+    };
   }
   const github = parseGithubFrom(from);
   if (!github) throw new Error(`--from takes github:<owner>/<repo>@<sha-or-tag>, not "${from}"`);
@@ -493,11 +501,22 @@ export async function resolveSource(from: string | undefined, checkout: HubCheck
   const into = mkdtempSync(path.join(os.tmpdir(), "omega-hub-source-"));
   const archivePath = path.join(os.tmpdir(), `omega-hub-archive-${randomUUID()}.tar.gz`);
   let succeeded = false;
+  let cleaned = false;
   try {
     await downloadBoundedArchive(response, url, archivePath, MAX_ARCHIVE_BYTES);
     const { commit } = await extractHubStream(() => createReadStream(archivePath, { highWaterMark: STREAM_CHUNK_BYTES }), into);
     succeeded = true;
-    return { root: into, hubDir: "hub", label: from, commit: commit ?? github.ref };
+    return {
+      root: into,
+      hubDir: "hub",
+      label: from,
+      commit: commit ?? github.ref,
+      cleanup: () => {
+        if (cleaned) return;
+        cleaned = true;
+        rmSync(into, { recursive: true, force: true });
+      }
+    };
   } finally {
     rmSync(archivePath, { force: true });
     if (!succeeded) rmSync(into, { recursive: true, force: true });
