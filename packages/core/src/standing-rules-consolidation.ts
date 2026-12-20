@@ -66,10 +66,14 @@ export async function listLearnedStandingRules(
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }
 
+/** The most records `memory.alwaysKinds` adds to one context pack (the newest first). */
+const ALWAYS_KIND_RECORDS_MAX = 8;
+
 /**
  * List admitted records of policy-selected kinds without scoring them against the current query.
  * This is the opt-in escape hatch for small standing-rule/procedure sets that must be present on
  * unrelated turns. The store's tenant list and the normal admission predicate still gate every row.
+ * At most 8 rows are returned, the newest first, so a growing store cannot fill every prompt with them.
  */
 export async function listAlwaysKindRecords(
   memory: Pick<MemoryStore, "list">,
@@ -85,7 +89,9 @@ export async function listAlwaysKindRecords(
     scopes: [...scopes],
     kinds: selected,
     ...identity,
-  }).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  })
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+    .slice(0, ALWAYS_KIND_RECORDS_MAX);
 }
 
 /**

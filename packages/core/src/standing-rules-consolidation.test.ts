@@ -60,6 +60,32 @@ describe("standing learned rules recall without keyword overlap and opt-in conso
     expect(pack.entries.map(({ record }) => record.content)).not.toContain("Do not leak this rule.");
   });
 
+  it("caps alwaysKinds rows and keeps them additive to ranked recall", async () => {
+    const store = new InMemoryMemoryStore();
+    for (let i = 0; i < 50; i += 1) {
+      await store.put({ kind: "procedural", scope: "agent", agentId: AGENT.id, content: `Procedure ${i}: format the changelog before tagging.`, tags: [], importance: 0.5 });
+    }
+    await store.put({ kind: "semantic", scope: "agent", agentId: AGENT.id, content: "The weather station code is KX41.", tags: [], importance: 0.5 });
+    const assemble = (memory: AgentSpec["memory"]) => assembleContextPack({
+      agent: { ...AGENT, memory },
+      memory: store,
+      input: { input: "What is the weather station code?" },
+      context: { sessionId: "s-1" },
+    });
+    const procedural = (pack: Awaited<ReturnType<typeof assemble>>) => pack.entries.filter(({ record }) => record.kind === "procedural").length;
+
+    const ranked = await assemble({ enabled: true, scopes: ["agent"], topK: 8 });
+    expect(ranked.entries.map(({ record }) => record.content)).toContain("The weather station code is KX41.");
+
+    const withTopK = await assemble({ enabled: true, scopes: ["agent"], alwaysKinds: ["procedural"], topK: 8 });
+    expect(withTopK.entries.map(({ record }) => record.content)).toContain("The weather station code is KX41.");
+    expect(procedural(withTopK)).toBeLessThanOrEqual(8);
+
+    const unbounded = await assemble({ enabled: true, scopes: ["agent"], alwaysKinds: ["procedural"] });
+    expect(unbounded.entries.map(({ record }) => record.content)).toContain("The weather station code is KX41.");
+    expect(procedural(unbounded)).toBeLessThanOrEqual(8);
+  });
+
   it("runs bounded DreamingEngine consolidation once threshold and cooldown interval are met", async () => {
     const store = new InMemoryMemoryStore();
     for (let i = 0; i < 4; i += 1) {
