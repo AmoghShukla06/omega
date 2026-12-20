@@ -21,7 +21,7 @@ The version-policy workflow's `node-lines` job runs the version-policy tests and
 | Operating system | Status | CI jobs |
 | --- | --- | --- |
 | Linux x64 | Tested | `verify` and `docker-image` in `.github/workflows/ci.yml`, on `ubuntu-latest` |
-| Windows x64 | Partial | `subagents-windows`, on `windows-latest`: the core and CLI subagent suites gate merges; the native platform smoke reports without gating until it has passed there |
+| Windows x64 | Partial | `subagents-windows`, on `windows-latest`: a required setup-and-one-shell smoke plus the core and CLI subagent suites; the native platform smoke reports without gating until it has passed there |
 | macOS arm64 | Partial | `platform-macos`, on `macos-latest`: the native platform smoke, which does not gate merges until it has passed there |
 | Linux arm64 | Not tested | None |
 

@@ -49,7 +49,7 @@
       "ci": [
         { "workflow": ".github/workflows/ci.yml", "job": "subagents-windows", "runsOn": "windows-latest", "nodeVersion": "22" }
       ],
-      "note": "The core and CLI subagent suites gate merges. The native platform smoke (TUI, shell, path containment, encoding, MCP stdio, update message, standalone install) runs on every pull request but reports without gating until it has passed there."
+      "note": "One required job runs the core and CLI subagent suites plus a setup-and-one-shell smoke. The native platform smoke (TUI, shell, path containment, encoding, MCP stdio, update message, standalone install) runs on every pull request but reports without gating until it has passed there."
     },
     {
       "os": "macOS",
