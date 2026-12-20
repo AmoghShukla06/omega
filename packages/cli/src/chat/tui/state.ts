@@ -117,6 +117,7 @@ function toolCardFromEvent(tool: TuiTool): TuiToolCard {
     state: tool.state,
     ...(tool.detail !== undefined ? { detail: tool.detail } : {}),
     ...(tool.output !== undefined ? { output: capSettledToolText(tool.output) } : {}),
+    ...(tool.outputPath !== undefined ? { outputPath: tool.outputPath } : {}),
     ...(tool.raw !== undefined ? { raw: capSettledToolText(tool.raw) } : {}),
     ...(tool.summary !== undefined ? { summary: tool.summary } : {}),
     ...(tool.elapsedMs !== undefined ? { elapsedMs: tool.elapsedMs } : {}),

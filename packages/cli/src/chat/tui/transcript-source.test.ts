@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildTranscriptEntries,
@@ -50,6 +53,28 @@ describe("buildTranscriptEntries — durable record + live view merge", () => {
     expect(source.entries[1]!.title).toContain("✓");
     expect(source.entries[1]!.title).toContain("2.1s");
     expect(source.entries[2]!.source).toBe("live");
+  });
+
+  it("re-expands a saved long tool body instead of copying the card preview", () => {
+    const directory = mkdtempSync(path.join(os.tmpdir(), "omega-tool-output-"));
+    try {
+      const outputPath = path.join(directory, "tool.txt");
+      const fullOutput = `${"first line\n".repeat(2_000)}last line`;
+      writeFileSync(outputPath, fullOutput, "utf8");
+      expect(readFileSync(outputPath, "utf8")).toBe(fullOutput);
+      const source = buildTranscriptEntries([
+        msg("tool", "", {
+          name: "bash",
+          state: "ok",
+          output: "first line\n…(truncated)",
+          outputPath
+        })
+      ], undefined);
+      expect(source.entries[0]!.rawText).toBe(fullOutput);
+      expect(source.entries[0]!.rawText).toContain("last line");
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   it("exports a grouped exploration run as one titled entry with one line per tool", () => {

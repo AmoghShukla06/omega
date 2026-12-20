@@ -30,6 +30,7 @@ import {
 import type { TuiMessage, TuiRole } from "./types.js";
 import { summarizeToolProgressGroup } from "./tool-progress.js";
 import { formatToolOutput } from "./tool-card-body.js";
+import { readToolOutputFile } from "./tool-output-artifacts.js";
 
 // ---------------------------------------------------------------------------
 // Entries — what `/copy <n>` addresses and the pager numbers.
@@ -64,9 +65,10 @@ function isTurnEcho(message: TuiMessage): boolean {
   );
 }
 
-/** Both standalone cards and group members copy their retained human-readable body. */
+/** Both standalone cards and group members copy the saved body, falling back to the retained preview. */
 function toolBodySource(tool: TuiMessage["tool"], fallback: string): string {
-  return tool?.output ?? fallback;
+  const saved = tool?.outputPath === undefined ? undefined : readToolOutputFile(tool.outputPath);
+  return saved ?? tool?.output ?? fallback;
 }
 
 /** The tool card's one-line header: `tool ✓ name — detail 2.1s`. */

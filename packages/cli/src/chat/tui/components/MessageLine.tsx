@@ -478,6 +478,9 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
             {message.tool.executionTarget !== undefined ? (
               <Text color={theme.dim}>{` · on remote workspace ${message.tool.executionTarget}`}</Text>
             ) : null}
+            {message.tool.outputPath !== undefined ? (
+              <Text color={theme.dim} dimColor>{` · full output ${message.tool.outputPath}`}</Text>
+            ) : null}
           </Text>
           {/* A hairline gap between the header and the body so the card reads as header + content. */}
           {hasBody ? <Text> </Text> : null}

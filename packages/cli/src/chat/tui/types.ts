@@ -32,6 +32,8 @@ export interface TuiToolCard {
   readonly state: TuiToolState;
   readonly detail?: string;
   readonly output?: string;
+  /** Absolute path to the complete body when the in-memory preview is bounded. */
+  readonly outputPath?: string;
   /** The full untouched receipt behind a condensed `output`, shown by `/verbose` (evidence, never destroyed). */
   readonly raw?: string;
   readonly summary?: string;
@@ -102,6 +104,8 @@ export interface TuiTool {
   readonly detail?: string;
   /** The tool's output/result body (ST2c) — rendered truncated under the card. */
   readonly output?: string;
+  /** Absolute path to the complete body when the in-memory preview is bounded. */
+  readonly outputPath?: string;
   /** The full untouched receipt behind a condensed `output`, shown by `/verbose`. */
   readonly raw?: string;
   /** Short human-readable result summary for compact transcript rows. */

@@ -279,10 +279,11 @@ function sanitizeWorkspaceMessage(message: TuiMessage): TuiMessage {
 }
 
 function sanitizeWorkspaceTool<
-  T extends { readonly name: string; readonly detail?: string; readonly output?: string; readonly summary?: string; readonly executionTarget?: string }
->(tool: T): T {
+  T extends { readonly name: string; readonly detail?: string; readonly output?: string; readonly outputPath?: string; readonly summary?: string; readonly executionTarget?: string }
+>(tool: T): Omit<T, "outputPath"> {
+  const { outputPath: _outputPath, ...withoutOutputPath } = tool;
   return {
-    ...tool,
+    ...withoutOutputPath,
     name: terminalSafeSingleLine(tool.name),
     ...(tool.detail !== undefined ? { detail: terminalSafeSingleLine(tool.detail) } : {}),
     ...(tool.output !== undefined ? { output: sanitizeDaemonTerminalText(tool.output) } : {}),

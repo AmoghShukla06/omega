@@ -24,6 +24,8 @@ import { taskTreeResultPresentation } from "./task-tree-result-presentation.js";
 
 /** Bound the retained human-readable source. The compact card applies its own 4,000-character fold. */
 const OUTPUT_MAX_CHARS = 64_000;
+/** Keep the live card small; callers persist anything larger so the pager can reveal it later. */
+const CARD_MAX_CHARS = 16_384;
 /**
  * Cap for the `/verbose` receipt. Deliberately far above a realistic status receipt (~8.4 KB pretty for
  * `memory_status`) so the raw evidence stays PARSEABLE for the verbose/status-board presenters.
@@ -35,10 +37,22 @@ export interface ToolOutputPreview {
   readonly output: string;
   /** The full pretty receipt for `/verbose`. Absent when `output` already IS the raw text. */
   readonly raw?: string;
+  /** Complete human-readable body for the session artifact when the card cap would hide it. */
+  readonly fullOutput?: string;
 }
 
 function cap(value: string, max: number): string {
   return value.length > max ? `${value.slice(0, max)}\n…(truncated)` : value;
+}
+
+function fullOutput(value: string): string | undefined {
+  return value.length > CARD_MAX_CHARS ? value : undefined;
+}
+
+function cappedBody(value: string): { readonly output: string; readonly fullOutput?: string } {
+  const safe = safeTuiText(value);
+  const complete = fullOutput(safe);
+  return { output: cap(safe, OUTPUT_MAX_CHARS), ...(complete !== undefined ? { fullOutput: complete } : {}) };
 }
 
 /** A unified-diff string an edit tool stashed in `result.content.evidence.diff` (UI-G5), if present. */
@@ -97,7 +111,7 @@ export function previewToolResult(result: ToolResult, summary?: string): ToolOut
   if (content === undefined || content === null) { return { output: "" }; }
   const diff = evidenceDiff(content);
   if (diff !== undefined) {
-    return { output: cap(safeTuiText(diff), OUTPUT_MAX_CHARS) };
+    return cappedBody(diff);
   }
   if (typeof content === "string") {
     // A STRING that is actually an Omega envelope (managed lane, some adapters) used to be capped
@@ -114,14 +128,20 @@ export function previewToolResult(result: ToolResult, summary?: string): ToolOut
           const taskTree = taskTreeResultPresentation(result.name, parsed, result.ok !== false);
           const body = taskTree?.detail ?? toolResultBody(result.name, parsed, summary).text;
           const raw = cap(safeTuiText(content), RAW_MAX_CHARS);
-          const output = cap(safeTuiText(body), OUTPUT_MAX_CHARS);
-          return { output: output.length > 0 ? output : raw, raw };
+          const bodyText = safeTuiText(body);
+          const shown = bodyText.length > 0 ? bodyText : safeTuiText(content);
+          const complete = fullOutput(shown);
+          return {
+            output: cap(shown, OUTPUT_MAX_CHARS),
+            raw,
+            ...(complete !== undefined ? { fullOutput: complete } : {})
+          };
         }
       } catch {
         // Invalid JSON — fall through to the plain-string cap.
       }
     }
-    return { output: cap(safeTuiText(content), OUTPUT_MAX_CHARS) };
+    return cappedBody(content);
   }
   // STRUCTURED content: summarise the VALUE (no cap in play), then cap the prose.
   const taskTree = taskTreeResultPresentation(result.name, content, result.ok !== false);
@@ -130,9 +150,15 @@ export function previewToolResult(result: ToolResult, summary?: string): ToolOut
     try { return JSON.stringify(content, null, 2) ?? String(content); } catch { return String(content); }
   })();
   const raw = cap(safeTuiText(rawPretty), RAW_MAX_CHARS);
-  const output = cap(safeTuiText(body), OUTPUT_MAX_CHARS);
+  const bodyText = safeTuiText(body);
+  const shown = bodyText.length > 0 ? bodyText : safeTuiText(rawPretty);
+  const complete = fullOutput(shown);
   // Never emit an empty body when a receipt exists — the raw stays reachable through `/verbose`.
-  return { output: output.length > 0 ? output : raw, raw };
+  return {
+    output: cap(shown, OUTPUT_MAX_CHARS),
+    raw,
+    ...(complete !== undefined ? { fullOutput: complete } : {})
+  };
 }
 
 /** Back-compatible single-string preview (the card body only). */
