@@ -8438,6 +8438,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               if (!signal.aborted && typeof promptTokens === "number") {
                 contextLedger.reportTurnPromptTokens(promptTokens);
               }
+              const protocolNotice = response.metadata?.protocolNotice;
+              if (!signal.aborted && typeof protocolNotice === "string" && protocolNotice.length > 0) {
+                h.onStatus?.({ statusLabel: protocolNotice });
+              }
               if (runtimeRunIndex !== undefined) {
                 releaseRuntimeObservation!.recordCompletedModelTurn(runtimeRunIndex, context.turn);
               }

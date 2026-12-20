@@ -13,6 +13,7 @@ import { openRouterChunkCode, withOpenRouterCreditsHint } from "./open-router-er
 import { openRouterBilledUsage, type OpenRouterBilledUsage } from "./open-router-usage.js";
 import { AUTO_ROUTER_MODEL, openRouterAppAttributionEnvOff, openRouterAppHeaders, openRouterBody, withAutoRequireParameters } from "./open-router-options.js";
 import { chatCompletionsSampling, maskChatCompletionsRequest } from "./chat-completions-sampling.js";
+import { CHAT_COMPLETIONS_PROTOCOL_NOTICE, ChatCompletionsOutputFilter, filterChatCompletionsOutput } from "./chat-completions-output-filter.js";
 import { snapshotModelRequestOptions } from "./model-request-option-snapshot.js";
 import { readResponsesTruncation } from "./model-request-truncation.js";
 import { carryAppliedDefaultsReader, modelServerEndpoints, parseGenAiServerEndpoint, providerAppliedDefaultsReaders } from "./trace-context/active-embedding-recorder.js";
@@ -1299,7 +1300,8 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     const message = choice?.message as JsonObject | undefined;
     const refusal = typeof message?.refusal === "string" ? message.refusal : undefined;
     const text = (typeof message?.content === "string" ? message.content : "") + (refusal ?? "");
-    const content = this.withImageOutput(text, message?.images);
+    const filtered = filterChatCompletionsOutput(text);
+    const content = this.withImageOutput(filtered.content, message?.images);
     const rawToolCalls = Array.isArray(message?.tool_calls) ? message.tool_calls : [];
     const usage = this.chatUsage(raw.usage);
     // Only typed provider signals count: never classify the model's answer prose.
@@ -1326,7 +1328,15 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     });
     // Reasoning with no answer and no tool call: the runtime asks again (thinking-only-reask.ts).
     const thinkingOnly = typeof content === "string" && content.trim().length === 0 && toolCalls.length === 0 && decline === undefined
-      && this.options.thinkingOnlyReask !== false && chatCompletionsHasReasoning(message);
+      && this.options.thinkingOnlyReask !== false && (chatCompletionsHasReasoning(message) || filtered.protocolResidue);
+    const reasoning = [
+      ...((reasoningText: string) => reasoningText.length > 0 ? [{ text: reasoningText }] : [])(isObject(message) ? extractChatCompletionsReasoningText(
+        ownField(message, "reasoning_content"),
+        ownField(message, "reasoning"),
+        ownField(message, "reasoning_details")
+      ) : ""),
+      ...(filtered.reasoning.length > 0 ? [{ text: filtered.reasoning }] : [])
+    ];
     return {
       content,
       toolCalls: this.replaysReasoning()
@@ -1336,19 +1346,15 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
           ...(isObject(message) && typeof ownField(message, "reasoning_content") === "string" ? { reasoningContent: ownField(message, "reasoning_content") as string } : {})
         }), this.reasoningOrigin())
         : toolCalls,
-      ...((reasoningText: string) => typedContentFields(
-        reasoningText.length > 0 ? [{ text: reasoningText }] : [],
-        []
-      ))(isObject(message) ? extractChatCompletionsReasoningText(
-        ownField(message, "reasoning_content"),
-        ownField(message, "reasoning"),
-        ownField(message, "reasoning_details")
-      ) : ""),
+      ...typedContentFields(reasoning, []),
       ...(logprobs !== undefined ? { logprobs } : {}),
       ...(usage !== undefined ? { usage } : {}),
       ...(decline !== undefined ? { decline } : {}),
       ...(gatewayEvidence !== undefined ? { gatewayEvidence } : {}),
-      ...this.servedMetadata(raw.id, raw.model, raw.provider, thinkingOnly ? THINKING_ONLY_METADATA : undefined),
+      ...this.servedMetadata(raw.id, raw.model, raw.provider, {
+        ...(filtered.protocolResidue ? { protocolNotice: CHAT_COMPLETIONS_PROTOCOL_NOTICE } : {}),
+        ...(thinkingOnly ? THINKING_ONLY_METADATA : {})
+      }),
       raw
     };
     } catch (error) {
@@ -1442,6 +1448,9 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     if (!sawDone && !state.finished) {
       throw withOneKeyGatewayEvidence(new ModelStreamInterruptedError(this.id, "chat.completions", "a finish_reason or [DONE]"), gatewayEvidence);
     }
+    for (const event of state.finish()) {
+      yield event;
+    }
 
     // A call the stream never named cannot be run: fail the turn here, before any tool call or completion escapes.
     const nameless = state.namelessToolCallError(this.id);
@@ -1472,20 +1481,28 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
 
     const usage = this.chatUsage(state.usage);
     const decline = state.decline();
+    const thinkingOnly = state.content.trim().length === 0 && toolCalls.length === 0 && decline === undefined
+      && this.options.thinkingOnlyReask !== false && (state.sawReasoning || state.protocolResidue);
+    const reasoning = [
+      ...((reasoningText: string) => reasoningText.length > 0 ? [{ text: reasoningText }] : [])(
+        extractChatCompletionsReasoningText(state.reasoning, state.reasoningText, state.sawReasoningDetails ? state.reasoningDetails : undefined)
+      ),
+      ...(state.protocolReasoning.length > 0 ? [{ text: state.protocolReasoning }] : [])
+    ];
     yield {
       kind: "model.stream.completed",
       response: {
         content: this.withImageOutput(state.content, state.images),
         ...(toolCalls.length ? { toolCalls } : {}),
-        ...((reasoningText: string) => typedContentFields(
-          reasoningText.length > 0 ? [{ text: reasoningText }] : [],
-          []
-        ))(extractChatCompletionsReasoningText(state.reasoning, state.reasoningText, state.sawReasoningDetails ? state.reasoningDetails : undefined)),
+        ...typedContentFields(reasoning, []),
         ...(state.logprobs !== undefined ? { logprobs: state.logprobs } : {}),
         ...(usage !== undefined ? { usage } : {}),
         ...(decline !== undefined ? { decline } : {}),
         ...(gatewayEvidence !== undefined ? { gatewayEvidence } : {}),
-        ...this.servedMetadata(state.completionId, state.servedModel, state.servedProvider, state.content.trim().length === 0 && toolCalls.length === 0 && decline === undefined && state.sawReasoning && this.options.thinkingOnlyReask !== false ? THINKING_ONLY_METADATA : undefined),
+        ...this.servedMetadata(state.completionId, state.servedModel, state.servedProvider, {
+          ...(state.protocolResidue ? { protocolNotice: CHAT_COMPLETIONS_PROTOCOL_NOTICE } : {}),
+          ...(thinkingOnly ? THINKING_ONLY_METADATA : {})
+        }),
         raw: state.rawSummary()
       },
       metadata: {
@@ -8988,6 +9005,10 @@ function openRouterImageParts(images: unknown, providerId: string): ContentPart[
 class ChatCompletionStreamState {
   logprobs: NonNullable<ModelResponse["logprobs"]>[number][] | undefined;
   content = "";
+  private readonly outputFilter = new ChatCompletionsOutputFilter();
+  /** Inline `<think>` text moved out of the answer by the protocol filter. */
+  protocolReasoning = "";
+  protocolResidue = false;
 
   /** The request's answer byte limit, when set: text past it is not kept in `content` (memory only; events stay whole). */
   private readonly byteCounter: OutputByteCounter | undefined;
@@ -9074,11 +9095,21 @@ class ChatCompletionStreamState {
       const refusal = typeof delta?.refusal === "string" ? delta.refusal : undefined;
       if (refusal !== undefined) this.refused = true;
       const content = (typeof delta?.content === "string" ? delta.content : "") + (refusal ?? "");
-      if (content) {
-        this.appendContent(content);
+      const filtered = this.outputFilter.accept(content);
+      if (filtered.protocolResidue) this.protocolResidue = true;
+      if (filtered.reasoning.length > 0) {
+        this.protocolReasoning += filtered.reasoning;
+        events.push({
+          kind: "model.stream.reasoning",
+          content: filtered.reasoning,
+          metadata: { source: "chat.completions.inline-think" }
+        });
+      }
+      if (filtered.content.length > 0) {
+        this.appendContent(filtered.content);
         events.push({
           kind: "model.stream.delta",
-          content,
+          content: filtered.content,
           metadata: {
             source: "chat.completions.delta",
             ...(typeof rawChoice.index === "number" ? { choiceIndex: rawChoice.index } : {})
@@ -9095,6 +9126,21 @@ class ChatCompletionStreamState {
           }
         }
       }
+    }
+    return events;
+  }
+
+  finish(): ModelStreamEvent[] {
+    const filtered = this.outputFilter.finish();
+    if (filtered.protocolResidue) this.protocolResidue = true;
+    const events: ModelStreamEvent[] = [];
+    if (filtered.reasoning.length > 0) {
+      this.protocolReasoning += filtered.reasoning;
+      events.push({ kind: "model.stream.reasoning", content: filtered.reasoning, metadata: { source: "chat.completions.inline-think" } });
+    }
+    if (filtered.content.length > 0) {
+      this.appendContent(filtered.content);
+      events.push({ kind: "model.stream.delta", content: filtered.content, metadata: { source: "chat.completions.delta" } });
     }
     return events;
   }
