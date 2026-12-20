@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createTelegramPoller, pollTelegramOnce, type TelegramUpdate } from "./telegram.js";
 import { createGatewayRunner } from "../runner.js";
 import type { GatewayBrain } from "../types.js";
@@ -70,6 +70,50 @@ describe("telegram long-poll ingress: long runs", () => {
     const next = await pollTelegramOnce({ fetch, botToken: BOT, offset: 0, timeoutSec: 0 }, async (e) => { seen.push(e.text); if (e.text === "b") { throw new Error("boom"); } });
     expect(seen).toEqual(["a", "b", "c"]);
     expect(next).toBe(7);
+  });
+
+  it("gives each long poll a deadline and resumes after an aborted request", async () => {
+    const pollController = new AbortController();
+    const realTimeout = AbortSignal.timeout.bind(AbortSignal);
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => ms === 5_000 ? pollController.signal : realTimeout(ms));
+    let polls = 0;
+    const fetch = (async (url: string, init?: RequestInit) => {
+      const u = String(url);
+      if (u.includes("getMe")) { return { json: async () => ({ ok: true }) }; }
+      if (u.includes("getUpdates")) {
+        polls += 1;
+        if (polls === 1) {
+          const signal = init?.signal;
+          if (signal === undefined) { throw new Error("poll request did not receive a deadline"); }
+          return new Promise<never>((_resolve, reject) => {
+            signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+          });
+        }
+        await wait(1);
+        return { json: async () => ({ ok: true, result: [] }) };
+      }
+      return { json: async () => ({ ok: true, result: { message_id: 1 } }) };
+    }) as unknown as typeof fetch;
+    const poller = createTelegramPoller({
+      botToken: BOT,
+      runner: createGatewayRunner({ brain: { async runTurn() { return "x"; } }, authorize: () => true }),
+      fetch,
+      timeoutSec: 0,
+      errorBackoffMs: 0,
+      sleep: () => wait(1)
+    });
+    try {
+      expect(await poller.start()).toBe(true);
+      await wait(0);
+      pollController.abort();
+      await wait(15);
+      expect(polls).toBeGreaterThanOrEqual(2);
+      expect(poller.getStatus().consecutiveFailures).toBe(0);
+      expect(poller.getStatus().lastSuccessfulPollAt).toEqual(expect.any(Number));
+    } finally {
+      poller.stop();
+      timeout.mockRestore();
+    }
   });
 
   it("start() twice runs one loop: never two getUpdates in flight at once", async () => {
