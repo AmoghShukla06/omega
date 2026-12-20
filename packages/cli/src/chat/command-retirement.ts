@@ -25,7 +25,6 @@ export const CHAT_RETIRED_COMMANDS: Readonly<Record<string, string>> = {
   "/experimental": "there are no feature flags to switch in chat; /config shows the settings",
   "/enable": "there are no feature flags to switch in chat; /config shows the settings",
   "/disable": "there are no feature flags to switch in chat; /config shows the settings",
-  "/voice": "there is no voice input; use your system's dictation",
   "/image": "attach an image in your message with @<path> (for example @screenshot.png) or paste from the clipboard with Ctrl+V",
   "/heapdump": "heap dumps are not taken from chat; /doctor checks the chat's health",
   "/setup-bedrock": "there is no Amazon Bedrock backend; /models lists the providers you can use",

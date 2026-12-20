@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { InMemoryMemoryStore, createProvenanceStampingMemoryStore, type ModelProvider, type ModelRequest, type ModelResponse, type ModelStreamEvent } from "@omega/core";
+import { InMemoryMemoryStore, createProvenanceStampingMemoryStore, type ModelProvider, type ModelRequest, type ModelResponse, type ModelStreamEvent, type OmegaSpeechProvider } from "@omega/core";
 import * as core from "@omega/core";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { request as httpRequest, Server as HttpServer } from "node:http";
@@ -54,6 +54,37 @@ describe("omega web — dependency-free web chat GUI", () => {
   afterEach(async () => {
     await handle?.close();
     handle = undefined;
+  });
+
+  it("shows a microphone control and the browser recording path", async () => {
+    handle = await createWebChatServer({ backend: "echo" });
+    const html = await (await fetch(`${handle.url}/`)).text();
+    expect(html).toContain('id="voice"');
+    expect(html).toContain("getUserMedia");
+    expect(html).toContain("/api/speech/transcribe");
+    expect(html).toContain("Voice input is not configured");
+  });
+
+  it("transcribes a recorded data URL for review in the composer", async () => {
+    const transcribe = vi.fn(async (input: { audio: Uint8Array; mimeType?: string; filename?: string }) => {
+      expect(input.audio).toEqual(new Uint8Array([1, 2, 3]));
+      return { text: "  transcribed prompt  " };
+    });
+    const speech = {
+      id: "speech-fixture",
+      supports: ["audio", "text"] as const,
+      transcribe,
+      synthesize: async () => ({ audio: new Uint8Array(), format: "wav", contentType: "audio/wav" })
+    } satisfies OmegaSpeechProvider;
+    handle = await createWebChatServer({ backend: "echo", speechProvider: speech });
+    const response = await apiFetch(handle, "/api/speech/transcribe", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ audio: "data:audio/webm;codecs=opus;base64,AQID", mimeType: "audio/webm;codecs=opus" })
+    });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ text: "transcribed prompt" });
+    expect(transcribe).toHaveBeenCalledWith(expect.objectContaining({ mimeType: "audio/webm;codecs=opus", filename: "voice.webm" }));
   });
 
   it("serves a self-contained HTML page (no build step / framework) on GET /", async () => {

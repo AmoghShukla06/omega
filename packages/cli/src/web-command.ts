@@ -25,7 +25,8 @@ import {
   type SurfaceParityAttestation,
   type SurfaceSandboxRestrictions,
   type ToolApprovalDecision, type ToolApprovalRequest,
-  type ToolDefinition
+  type ToolDefinition,
+  type OmegaSpeechProvider
 } from "@omega/core";
 import { vendorForBackend } from "./connect/backend.js";
 import { localServerNote } from "./connect/vendor-argument.js";
@@ -41,6 +42,7 @@ import { createWebApprovalHandler, webReducedTrustApprovalRequirement, webReduce
 import { inspectBeforeApproval } from "./chat/approval-gate.js";
 import { loadWebAgentSpec, resolveWebVertexProvider, selectWebToolNames, webAgentFromSpec } from "./web-agent-spec.js";
 import { unrecognisedOptionRefusal } from "./unrecognised-option.js";
+import { createServeSpeechProvider } from "./serve-speech-provider.js";
 /**
  * Omega Chat — local Web GUI.
  *
@@ -295,6 +297,8 @@ export interface CreateWebChatServerOptions {
   readonly toolSelection?: string;
   /** `fetch_url`'s `fetchUrlAllow` (destinations beyond public http(s) addresses) and `fetchUrlResolve` (its resolver); none by default. */
   readonly fetchUrl?: Pick<BaselineBashToolOptions, "fetchUrlAllow" | "fetchUrlResolve">;
+  /** Optional speech-to-text provider for the web microphone button; defaults to OMEGA_SPEECH_BASE_URL when configured. */
+  readonly speechProvider?: OmegaSpeechProvider;
 }
 
 const LOOPBACK_HOSTNAMES: ReadonlySet<string> = new Set(["127.0.0.1", "localhost", "[::1]"]);
@@ -376,6 +380,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     ? { provider: options.provider, model: options.provider.id }
     : await resolveWebProvider(options.backend, options.env ?? process.env, options.model);
   const model = resolvedProvider.model;
+  const speechProvider = options.speechProvider ?? createServeSpeechProvider([], options.env ?? process.env)?.provider;
   const provider = options.maxOutputTokens !== undefined
     ? withMaxOutputTokens(resolvedProvider.provider, options.maxOutputTokens)
     : resolvedProvider.provider;
@@ -414,6 +419,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   const app = createOmega({
     ...organs,
     providers: [provider],
+    ...(speechProvider !== undefined ? { speechProvider } : {}),
     tools,
     memory,
     sandboxFactory: webSandboxFactory(workspaceRoot, webShellConfinement(options)),
@@ -483,7 +489,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     if (gate.answer(req, url, res)) return;
     if (req.method === "GET" && url.pathname === "/") {
       const nonce = randomBytes(18).toString("base64"); res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'nonce-${nonce}'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'` });
-      res.end(renderWebChatPage(model, nonce));
+      res.end(renderWebChatPage(model, nonce, speechProvider !== undefined));
       return;
     }
     if (req.method === "POST" && url.pathname === "/api/chat") {
@@ -496,6 +502,19 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
       });
       req.on("end", () => {
         void handleChat(body, app, agent, sessions, runLog, res);
+      });
+      return;
+    }
+    if (req.method === "POST" && url.pathname === "/api/speech/transcribe") {
+      let body = "";
+      req.on("data", (chunk) => {
+        body += chunk;
+        if (body.length > 12_000_000) {
+          req.destroy(); // bound an encoded recording before it reaches the provider
+        }
+      });
+      req.on("end", () => {
+        void handleSpeechTranscribe(body, speechProvider, res);
       });
       return;
     }
@@ -1040,8 +1059,67 @@ function handleShip(agent: OmegaAgent, model: string, res: import("node:http").S
   }));
 }
 
+const WEB_SPEECH_MAX_BYTES = 8 * 1024 * 1024;
+
+async function handleSpeechTranscribe(
+  body: string,
+  speechProvider: OmegaSpeechProvider | undefined,
+  res: import("node:http").ServerResponse
+): Promise<void> {
+  if (speechProvider === undefined) {
+    res.writeHead(503, { "content-type": "application/json" });
+    res.end(JSON.stringify({ error: "Voice input is not configured. Set OMEGA_SPEECH_BASE_URL and reload the web chat." }));
+    return;
+  }
+  let parsed: { audio?: unknown; mimeType?: unknown };
+  try {
+    parsed = JSON.parse(body || "{}");
+  } catch {
+    res.writeHead(400, { "content-type": "application/json" });
+    res.end(JSON.stringify({ error: "invalid JSON body" }));
+    return;
+  }
+  if (typeof parsed.audio !== "string" || parsed.audio.length === 0) {
+    res.writeHead(400, { "content-type": "application/json" });
+    res.end(JSON.stringify({ error: "audio recording is required" }));
+    return;
+  }
+  const match = /^data:([^,]*),([A-Za-z0-9+/=_-]+)$/.exec(parsed.audio);
+  const encoded = match?.[2] ?? parsed.audio;
+  if (!/^[A-Za-z0-9+/=_-]+$/.test(encoded)) {
+    res.writeHead(400, { "content-type": "application/json" });
+    res.end(JSON.stringify({ error: "audio recording must be base64 encoded" }));
+    return;
+  }
+  const bytes = Buffer.from(encoded, "base64");
+  if (bytes.byteLength === 0 || bytes.byteLength > WEB_SPEECH_MAX_BYTES) {
+    res.writeHead(413, { "content-type": "application/json" });
+    res.end(JSON.stringify({ error: `audio recording must be between 1 byte and ${WEB_SPEECH_MAX_BYTES} bytes` }));
+    return;
+  }
+  const dataMime = match?.[1]?.split(";", 1)[0];
+  const mimeType = typeof parsed.mimeType === "string" && parsed.mimeType.length > 0
+    ? parsed.mimeType.slice(0, 120)
+    : dataMime || "audio/webm";
+  const filename = mimeType.includes("wav") ? "voice.wav" : mimeType.includes("mp4") ? "voice.mp4" : "voice.webm";
+  try {
+    const result = await speechProvider.transcribe({ audio: new Uint8Array(bytes), mimeType, filename });
+    const text = result.text.trim();
+    if (text.length === 0) {
+      res.writeHead(422, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: "No words were detected. Try recording again." }));
+      return;
+    }
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ text }));
+  } catch (error) {
+    res.writeHead(502, { "content-type": "application/json" });
+    res.end(JSON.stringify({ error: cutForDisplay(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)), 300) }));
+  }
+}
+
 /** The self-contained web page (inline CSS + vanilla JS — no build step, no dependencies). */
-function renderWebChatPage(model: string, nonce: string): string {
+function renderWebChatPage(model: string, nonce: string, speechAvailable = false): string {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -1105,8 +1183,10 @@ function renderWebChatPage(model: string, nonce: string): string {
            padding: 9px 18px; font: inherit; font-weight: 600; cursor: pointer; transition: opacity .14s ease, transform .08s ease; }
   button:hover:not(:disabled) { opacity: .92; } button:active:not(:disabled) { transform: scale(.97); }
   button:disabled { opacity: .45; cursor: default; }
-  #attach { background: transparent; color: var(--muted); padding: 8px 10px; font-size: 16px; }
-  #attach:hover:not(:disabled) { color: var(--fg); } @media (max-width: 900px) { header { height: auto; min-height: 56px; padding: 8px 12px; flex-wrap: wrap; row-gap: 6px; } .brand { flex: none; white-space: nowrap; } header small { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .tabs { flex: 1 0 100%; margin-left: 0; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; } .tabs::-webkit-scrollbar { display: none; } .tab { flex: none; white-space: nowrap; } }
+  #attach, #voice { background: transparent; color: var(--muted); padding: 8px 10px; font-size: 16px; }
+  #attach:hover:not(:disabled), #voice:hover:not(:disabled) { color: var(--fg); }
+  #voice.recording { color: var(--bad); animation: pulse 1.1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .45; } } @media (max-width: 900px) { header { height: auto; min-height: 56px; padding: 8px 12px; flex-wrap: wrap; row-gap: 6px; } .brand { flex: none; white-space: nowrap; } header small { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .tabs { flex: 1 0 100%; margin-left: 0; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; } .tabs::-webkit-scrollbar { display: none; } .tab { flex: none; white-space: nowrap; } }
 </style>
 </head>
 <body>
@@ -1137,7 +1217,8 @@ function renderWebChatPage(model: string, nonce: string): string {
   <form id="f">
     <input type="file" id="img" accept="image/*" hidden />
     <div class="composer">
-      <button id="attach" type="button" title="Attach an image">📎</button>
+      <button id="attach" type="button" title="Attach an image" aria-label="Attach an image">📎</button>
+      <button id="voice" type="button" title="${speechAvailable ? "Record a voice prompt" : "Voice input needs a configured speech provider"}" aria-label="Record a voice prompt">🎙</button>
       <input id="m" autocomplete="off" placeholder="Ask Omega anything…" autofocus />
       <button id="send" type="submit">Send</button>
     </div>
@@ -1181,6 +1262,82 @@ function renderWebChatPage(model: string, nonce: string): string {
     const reader = new FileReader();
     reader.onload = () => { pendingImage = reader.result; attach.textContent = "📎✓"; };
     reader.readAsDataURL(file);
+  });
+  const voice = document.getElementById("voice");
+  const speechAvailable = ${speechAvailable ? "true" : "false"};
+  let voiceRecorder = null;
+  let voiceStream = null;
+  let voiceChunks = [];
+  function stopVoiceStream() {
+    if (voiceStream) voiceStream.getTracks().forEach((track) => track.stop());
+    voiceStream = null;
+  }
+  function blobAsDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(reader.error || new Error("could not read recording"));
+      reader.readAsDataURL(blob);
+    });
+  }
+  voice.addEventListener("click", async () => {
+    if (voiceRecorder && voiceRecorder.state === "recording") {
+      voiceRecorder.stop();
+      return;
+    }
+    if (!speechAvailable) {
+      add("omega", "Voice input is not configured. Set OMEGA_SPEECH_BASE_URL and reload the web chat.");
+      return;
+    }
+    if (!navigator.mediaDevices || !window.MediaRecorder) {
+      add("omega", "This browser cannot record microphone audio. Use system dictation or a browser with MediaRecorder support.");
+      return;
+    }
+    try {
+      voiceStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const preferred = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((type) => MediaRecorder.isTypeSupported(type));
+      voiceRecorder = preferred ? new MediaRecorder(voiceStream, { mimeType: preferred }) : new MediaRecorder(voiceStream);
+      voiceChunks = [];
+      voiceRecorder.addEventListener("dataavailable", (event) => { if (event.data && event.data.size > 0) voiceChunks.push(event.data); });
+      voiceRecorder.addEventListener("stop", async () => {
+        const recorder = voiceRecorder;
+        const blob = new Blob(voiceChunks, { type: recorder && recorder.mimeType || "audio/webm" });
+        stopVoiceStream();
+        voiceRecorder = null;
+        voice.classList.remove("recording");
+        voice.textContent = "…";
+        voice.disabled = true;
+        try {
+          const dataUrl = await blobAsDataUrl(blob);
+          const resp = await apiFetch("/api/speech/transcribe", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ audio: dataUrl, mimeType: blob.type || "audio/webm" }) });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            add("omega", data.error || "Voice input could not be transcribed.");
+          } else if (typeof data.text === "string" && data.text.trim()) {
+            input.value = data.text.trim();
+            input.focus();
+            input.setSelectionRange(input.value.length, input.value.length);
+          } else {
+            add("omega", "No words were detected. Try recording again.");
+          }
+        } catch (err) {
+          add("omega", "Voice input failed: " + err);
+        } finally {
+          voice.disabled = false;
+          voice.textContent = "🎙";
+        }
+      }, { once: true });
+      voice.classList.add("recording");
+      voice.textContent = "■";
+      voice.title = "Stop recording and transcribe";
+      voiceRecorder.start();
+    } catch (err) {
+      stopVoiceStream();
+      voiceRecorder = null;
+      voice.classList.remove("recording");
+      voice.textContent = "🎙";
+      add("omega", "Microphone access was not granted. " + err);
+    }
   });
   function add(role, text, meta) {
     const t = document.createElement("div");
