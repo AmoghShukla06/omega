@@ -6,6 +6,7 @@ import * as directoryTrust from "./directory-trust.js";
 import {
   augmentArgsWithConfig,
   pickChatConfig,
+  pickChatConfigWithDiagnostics,
   loadChatConfigWithDiagnostics,
   mergeChatConfigs,
   projectChatConfigPath,
@@ -19,6 +20,52 @@ import { collectProjectInstructions } from "./project-instructions.js";
 import { buildChatSetupApply, runChatSetupWizard } from "./setup-wizard.js";
 
 const workspaces: string[] = [];
+
+describe("chat config diagnostics", () => {
+  it("reports unknown keys with a did-you-mean hint and invalid values without changing valid config", () => {
+    const picked = pickChatConfigWithDiagnostics({
+      chat: {
+        backend: "echo",
+        contxtWindow: 1000,
+        gateway: { contextWindow: "too-small" },
+        unknownSetting: true
+      }
+    }, { source: "user", file: "/tmp/config.json" });
+
+    expect(picked.config.backend).toBe("echo");
+    expect(picked.config.gateway).toBeUndefined();
+    expect(picked.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "unknown-key", path: "chat.contxtWindow", file: "/tmp/config.json", message: expect.stringContaining("contextWindow") }),
+      expect.objectContaining({ code: "invalid-value", path: "chat.gateway.contextWindow", file: "/tmp/config.json" }),
+      expect.objectContaining({ code: "unknown-key", path: "chat.unknownSetting", file: "/tmp/config.json" })
+    ]));
+  });
+
+  it("does not mistake Connect metadata in the flat user config for chat keys", () => {
+    const picked = pickChatConfigWithDiagnostics({
+      version: 1,
+      tosAcknowledged: true,
+      credentials: {},
+      backend: "echo"
+    }, { source: "user", file: "/tmp/config.json" });
+
+    expect(picked.config.backend).toBe("echo");
+    expect(picked.diagnostics).toEqual([]);
+  });
+
+  it("loads file diagnostics for the TUI startup warning path", () => {
+    const workspace = makeWorkspace();
+    const home = makeWorkspace();
+    mkdirSync(path.join(workspace, ".omega"), { recursive: true });
+    writeFileSync(path.join(workspace, ".omega", "chat.config.json"), JSON.stringify({ gateway: { contextWindow: 0 } }), "utf8");
+
+    const loaded = loadChatConfigWithDiagnostics(workspace, { OMEGA_HOME: home }, { migrate: false });
+
+    expect(loaded.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ source: "project", path: "gateway.contextWindow", file: path.join(workspace, ".omega", "chat.config.json"), code: "invalid-value" })
+    ]));
+  });
+});
 
 describe("chat config setup policy fields", () => {
   afterEach(() => {
