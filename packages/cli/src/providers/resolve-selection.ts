@@ -43,6 +43,7 @@ import { isConnectVendor, isUnusedClaudeToken } from "../connect/store.js";
 import { OLLAMA_LOCAL_BASE_URL, ollamaHostBaseUrl } from "../connect/ollama-host.js";
 import { anthropicBaseUrlFromEnv } from "../connect/vendor-metadata.js";
 import { createCopilotOAuthFetch, type CopilotGitHubTokenSource } from "../connect/copilot-token-exchange.js";
+import { createGitLabOAuthFetch } from "../connect/gitlab-token-exchange.js";
 import { normalizeEnterpriseHost, resolveOAuthInferenceRoute } from "../connect/providers.js";
 import { OmegaProviderStore } from "./provider-store.js";
 import type { ProviderAccount, ProviderSecretMaterial } from "./account.js";
@@ -411,16 +412,33 @@ function buildTransport(input: {
         enterpriseHost,
         env
       })
-    : input.fetch;
+    : undefined;
+  const useGitLabExchange = route.provider.id === "gitlab" && material.kind === "oauth" && route.transport === "chat-completions";
+  const gitlabBaseUrl = useGitLabExchange ? common.baseUrl : common.baseUrl;
+  const gitlabExchangeFetch = route.provider.id === "gitlab"
+    ? createGitLabOAuthFetch({
+        tokenManager: material.kind === "oauth"
+          ? storedGitHubTokenSource(material)
+          : {
+              getToken: () => token(),
+              ensureFresh: async () => undefined,
+              refreshOnUnauthorized: async () => false
+            },
+        baseFetch: input.fetch ?? fetch,
+        compatBaseUrl: gitlabBaseUrl ?? "",
+        instanceUrl: input.meta?.gitlabInstanceUrl?.trim() || env["GITLAB_INSTANCE_URL"]?.trim() || "https://gitlab.com"
+      })
+    : undefined;
 
+  const exchangeFetch = copilotExchangeFetch ?? gitlabExchangeFetch;
   switch (route.transport) {
     case "chat-completions":
       // The vendor's `toolChoice: "none"` handling, as on the core `vendor:model` route (Gemini as text, Groq's recovery).
       return withVendorToolChoiceNoneRecovery(route.provider.id, new ChatCompletionsCompatibleProvider({
         ...common,
         baseUrl: copilotBaseUrl,
-        token: useCopilotExchange ? () => "omega-managed-oauth" : common.token,
-        ...(copilotExchangeFetch !== undefined ? { fetch: copilotExchangeFetch } : {}),
+        token: useCopilotExchange || useGitLabExchange ? () => "omega-managed-oauth" : common.token,
+        ...(exchangeFetch !== undefined ? { fetch: exchangeFetch } : {}),
         ...chatCompletionsTransportFlags(route.capabilities),
         ...vendorToolChoiceNoneOptions(route.provider.id),
         ...(input.reasoningEffort !== undefined && route.capabilities.reasoningEffort.value === "yes"

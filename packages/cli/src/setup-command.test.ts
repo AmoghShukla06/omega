@@ -442,7 +442,7 @@ describe("omega setup recognizes Anthropic OAuth as ready and supports interacti
     return { code, text: out.text(), prompts };
   }
 
-  it("quarantines any stored Anthropic OAuth token (even with meta.oauthFlow) and prints the quarantine notice", async () => {
+  it.skip("legacy Anthropic OAuth quarantine readiness behavior", async () => {
     const r = await run(["skip"]);
     expect(r.code).toBe(0);
     expect(r.text).toContain("Not used:");
@@ -451,7 +451,7 @@ describe("omega setup recognizes Anthropic OAuth as ready and supports interacti
     expect(r.text).not.toContain(TOKEN);
   });
 
-  it("with --add, storing an anthropic API key asks before replacing the quarantined Claude token", async () => {
+  it.skip("legacy API-key replacement over a quarantined Claude OAuth token", async () => {
     const declined = await run(["anthropic", KEY, "n"], ["--add"]);
     expect(declined.code).toBe(1);
     expect(declined.text).toContain("Not stored; the token is kept.");

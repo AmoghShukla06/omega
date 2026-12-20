@@ -44,7 +44,7 @@ const CITES = [
   ["bot", "Long polling, with no server of its own", "packages/gateway/src/adapters/telegram.ts:444-445", "const url = `https://api.telegram.org/bot${deps.botToken}/getUpdates"],
   ["bot", "The backend chosen when none is named", "packages/cli/src/chat/backend-resolution.ts:365-378", "const houseFallback = "],
   ["bot", "Credential resolution and the separate project override", "packages/core/src/vertex-credentials.ts:3-18", "export const VERTEX_CREDENTIAL_ENV_KEYS = ["],
-  ["bot", "Credential resolution and the separate project override", "packages/cli/src/chat/vertex-backend.ts:69-84", "const raw = resolveVertexCredentialsPath("],
+  ["bot", "Credential resolution and the separate project override", "packages/cli/src/chat/vertex-backend.ts:90-105", "const raw = resolveVertexCredentialsPath("],
   ["bot", "The stop:", "packages/cli/src/gateway/gateway-command.ts:171-177", "await new Promise<void>((resolve) => {"],
   ["bot", "The poller's silent retry", "packages/gateway/src/adapters/telegram.ts:351", "const backoffMs = options.errorBackoffMs ?? 1000;"],
   ["bot", "The poller's silent retry", "packages/gateway/src/adapters/telegram.ts:447-449", "if (json.ok !== true) {"],
