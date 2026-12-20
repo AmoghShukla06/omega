@@ -48,6 +48,25 @@ function mockVsCode(workspaceRoot: string): {
       getConfiguration: () => ({ get: <T>(_key: string, defaultValue?: T) => defaultValue }),
       registerTextDocumentContentProvider: () => ({ dispose: () => undefined }),
     },
+    languages: {
+      getDiagnostics: () => [
+        [
+          makeUri(path.join(workspaceRoot, "src", "app.ts")),
+          [
+            {
+              severity: 0,
+              message: "Type 'string' is not assignable to type 'number'.",
+              range: { start: { line: 6 } },
+            },
+            {
+              severity: 1,
+              message: "Unused variable 'value'.",
+              range: { start: { line: 8 } },
+            },
+          ],
+        ],
+      ],
+    },
     window: {
       activeTextEditor: {
         document: {
@@ -118,8 +137,22 @@ describe("IDE bridge server", () => {
 
     const ctx = (await (
       await fetch(`http://127.0.0.1:${handle.port}/context`, { headers: auth })
-    ).json()) as { selection: unknown };
+    ).json()) as { selection: unknown; diagnostics: unknown };
     expect(ctx.selection).toEqual({ text: "const a = 1;", startLine: 3, endLine: 5 });
+    expect(ctx.diagnostics).toEqual([
+      {
+        filePath: path.join(root, "src", "app.ts"),
+        line: 7,
+        severity: "error",
+        message: "Type 'string' is not assignable to type 'number'.",
+      },
+      {
+        filePath: path.join(root, "src", "app.ts"),
+        line: 9,
+        severity: "warning",
+        message: "Unused variable 'value'.",
+      },
+    ]);
 
     const denied = await fetch(`http://127.0.0.1:${handle.port}/context`);
     expect(denied.status).toBe(401);

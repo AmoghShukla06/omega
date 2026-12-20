@@ -99,6 +99,45 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.end(payload);
 }
 
+function readDiagnostics(vscode: VsCodeApi): Array<{
+  readonly filePath: string;
+  readonly line: number;
+  readonly severity: "error" | "warning" | "info" | "hint";
+  readonly message: string;
+}> {
+  const getDiagnostics = vscode.languages?.getDiagnostics;
+  if (getDiagnostics === undefined) return [];
+
+  const diagnostics: Array<{
+    readonly filePath: string;
+    readonly line: number;
+    readonly severity: "error" | "warning" | "info" | "hint";
+    readonly message: string;
+  }> = [];
+  for (const [uri, entries] of getDiagnostics()) {
+    if (!uri.fsPath) continue;
+    for (const diagnostic of entries) {
+      const startLine = diagnostic.range?.start?.line;
+      const line = typeof startLine === "number" && Number.isFinite(startLine) ? startLine + 1 : 1;
+      const severity =
+        diagnostic.severity === 0
+          ? "error"
+          : diagnostic.severity === 1
+            ? "warning"
+            : diagnostic.severity === 3
+              ? "hint"
+              : "info";
+      diagnostics.push({
+        filePath: uri.fsPath,
+        line,
+        severity,
+        message: diagnostic.message,
+      });
+    }
+  }
+  return diagnostics;
+}
+
 /**
  * Loopback-only HTTP bridge started by the Omega VS Code extension so `omega ide` in the terminal
  * can read the active file, selection, and open inline diffs via OmegaDiffProvider.
@@ -144,7 +183,7 @@ export async function startIdeBridgeServer(options: {
         workspaceRoot: options.workspaceRoot,
         activeFile,
         selection,
-        diagnostics: [],
+        diagnostics: readDiagnostics(options.vscode),
       });
       return;
     }
