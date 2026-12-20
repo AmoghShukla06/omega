@@ -24,7 +24,7 @@ The version-policy workflow's `node-lines` job runs the version-policy tests and
 | Windows x64 | Partial | `subagents-windows`, on `windows-latest`: the core and CLI subagent suites only, and it does not gate merges |
 | macOS arm64 | Not tested | None |
 | Linux arm64 | Not tested | None |
-| Android/Termux arm64 | Not tested | None |
+| Android/Termux arm64 | Not tested | None; see [Termux install steps](../get-started/termux.md) |
 
 ## Docker
 

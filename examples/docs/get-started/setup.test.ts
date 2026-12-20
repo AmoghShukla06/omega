@@ -237,9 +237,9 @@ test("Installation's npm-prefix steps put a global pnpm on PATH for a user who o
   assert.equal(run.stdout.trim(), "10.12.1");
 });
 
-test("Installation links the Termux path and its no-sandbox boundary", () => {
-  const installation = readFileSync(new URL("../../../docs/public-docs/get-started/installation.md", import.meta.url), "utf8");
-  assert.match(installation, /\[Termux\]\(termux\.md\)/);
+test("The support matrix links the Termux path and its no-sandbox boundary", () => {
+  const support = readFileSync(new URL("../../../docs/public-docs/reference/supported-environments.md", import.meta.url), "utf8");
+  assert.match(support, /\| Android\/Termux arm64 \| Not tested \| None; see \[Termux install steps\]\(\.\.\/get-started\/termux\.md\) \|/);
 
   const termux = readFileSync(new URL("../../../docs/public-docs/get-started/termux.md", import.meta.url), "utf8");
   assert.match(termux, /pkg update/);
