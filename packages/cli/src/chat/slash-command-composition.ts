@@ -1047,7 +1047,7 @@ export function createChatSlashComposition(
       await persistTranscript(input.sessionStore, liveSessionRecordId(), input.history);
       await clearRewindRecovery(input.sessionStore, liveSessionRecordId());
       rewindRecovery = undefined;
-      return { restoredTurns: Math.max(0, restoredTurns), restoredMessages, totalMessages: restored.length };
+      return { restoredTurns: Math.max(0, restoredTurns), restoredMessages: removedMessages, totalMessages: restored.length };
     },
     afterRewindUndo: (result) => {
       historyCharCount.replace(input.history);

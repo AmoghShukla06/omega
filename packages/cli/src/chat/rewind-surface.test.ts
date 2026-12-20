@@ -84,7 +84,7 @@ describe("rewind slash surface", () => {
       json: false,
       getHistory: () => history,
       beforeRewind: (snapshot) => { backup = snapshot; return true; },
-      undoRewind: () => {
+      undoRewind: async () => {
         if (backup === undefined) return undefined;
         history.length = 0;
         history.push(...backup);
