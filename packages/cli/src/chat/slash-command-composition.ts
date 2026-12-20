@@ -622,7 +622,7 @@ export function createChatSlashComposition(
     getHistory: () => input.history
   });
   const rewindCheckpoints = input.rewindCheckpoints ?? rewindCheckpointStoreForApp(input.app);
-  const resetChatContext = async (): Promise<NewChatResetTarget> => {
+  const resetChatContext = async (carryBrief?: string): Promise<NewChatResetTarget> => {
     input.history.length = 0;
     input.invalidateContextLedger?.();
     historyCharCount.clear();
@@ -653,13 +653,18 @@ export function createChatSlashComposition(
       projectId: input.projectId,
       ...(input.userId !== undefined ? { userId: input.userId } : {}),
       startup,
-      live: liveChatSessionRef(input.sessionStore) ?? startup
+      live: liveChatSessionRef(input.sessionStore) ?? startup,
+      ...(carryBrief !== undefined ? { carryBrief } : {})
     });
     if (target.kind === "in-memory-only") {
       return target;
     }
     // Switch BEFORE persisting so the alias redirect cannot land the emptied history anywhere else.
     switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId });
+    if (target.kind === "carried") {
+      input.history.push({ role: "user", content: target.brief, metadata: { omegaSyntheticTurn: "new-carry" } });
+      historyCharCount.appendMany(input.history.slice(-1));
+    }
     await persistTranscript(input.sessionStore, target.recordId, input.history, input.getChatUsageAccounting?.());
     return target;
   };
@@ -894,6 +899,8 @@ export function createChatSlashComposition(
     io: io,
     json: input.json,
     resetChat: resetChatContext,
+    getHistory: () => input.history,
+    getSessionId: liveSessionId,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const pruneRewoundSessionMemory = async (removedTurns: number, historyEmpty: boolean): Promise<void> => {

@@ -102,7 +102,10 @@ interface PersistedTranscriptMessage {
   readonly role: MessageRole;
   readonly content: string;
   /** On a `/compact` summary row: the number of turns it folded (S7). */
-  readonly compactedTurns?: number; readonly author?: string;
+  readonly compactedTurns?: number;
+  readonly author?: string;
+  /** A controller-written user row is not a new user turn (for example `/new --carry`). */
+  readonly synthetic?: string;
 }
 
 export interface ChatSessionBackgroundArtifact {
@@ -367,7 +370,9 @@ export function restoreTranscript(record: DurableRunRecord): Message[] {
       const compactedTurns = validCompactedTurns(ownField(entryObj, "compactedTurns"));
       messages.push(restoreTranscriptMessage(
         message,
-        compactedTurns, ownField(entryObj, "author")));
+        compactedTurns,
+        ownField(entryObj, "author"),
+        ownField(entryObj, "synthetic")));
     }
   }
   return messages;
@@ -1799,15 +1804,22 @@ function validTurnAuthor(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-function restoreTranscriptMessage(message: Message, compactedTurns: number | undefined, rawAuthor: unknown): Message {
+function restoreTranscriptMessage(
+  message: Message,
+  compactedTurns: number | undefined,
+  rawAuthor: unknown,
+  rawSynthetic: unknown
+): Message {
   const hasCompacted = compactedTurns !== undefined && isCompactionSummaryMessage(message);
   const author = validTurnAuthor(rawAuthor);
-  if (!hasCompacted && author === undefined) return message;
+  const synthetic = typeof rawSynthetic === "string" && rawSynthetic.length > 0 ? rawSynthetic : undefined;
+  if (!hasCompacted && author === undefined && synthetic === undefined) return message;
   return {
     ...message,
     metadata: {
       ...(hasCompacted ? { [COMPACTED_TURNS_METADATA_KEY]: compactedTurns } : {}),
-      ...(author !== undefined ? { [CHAT_TURN_AUTHOR_METADATA_KEY]: author } : {})
+      ...(author !== undefined ? { [CHAT_TURN_AUTHOR_METADATA_KEY]: author } : {}),
+      ...(synthetic !== undefined ? { omegaSyntheticTurn: synthetic } : {})
     }
   };
 }
@@ -1817,10 +1829,14 @@ function persistedTranscriptMessage(
   compactedTurns: number | undefined
 ): PersistedTranscriptMessage {
   const author = chatTurnAuthorOf(message);
+  const synthetic = message.metadata !== undefined && typeof ownField(message.metadata, "omegaSyntheticTurn") === "string"
+    ? ownField(message.metadata, "omegaSyntheticTurn") as string
+    : undefined;
   return {
     role: message.role,
     content: message.content,
     ...(compactedTurns !== undefined ? { compactedTurns } : {}),
-    ...(author !== undefined ? { author } : {})
+    ...(author !== undefined ? { author } : {}),
+    ...(synthetic !== undefined ? { synthetic } : {})
   };
 }
