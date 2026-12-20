@@ -1265,7 +1265,7 @@ or graph option, so it has no embedding, graph or gist leg; `SqliteVectorMemoryS
 
 <details><summary>Source</summary>
 
-`SqliteMemoryStore`: `packages/core/src/sqlite.ts:242`. `open`: `packages/core/src/sqlite.ts:249-252`. `search`: `packages/core/src/sqlite.ts:289-302`. `memoryCandidateRows`: `packages/core/src/sqlite.ts:3265-3284`. `memorySearchSql`: `packages/core/src/sqlite.ts:3291-3365`. `SqliteMemoryStoreOptions`: `packages/core/src/sqlite-memory-legs.ts:19-42`. `searchSqliteMemory`: `packages/core/src/sqlite-memory-legs.ts:75-89`. `SqliteVectorMemoryStore`: `packages/memory/src/backends/memory-sqlite-vector.ts:151`.
+`SqliteMemoryStore`: `packages/core/src/sqlite.ts:242`. `open`: `packages/core/src/sqlite.ts:249-252`. `search`: `packages/core/src/sqlite.ts:289-302`. `memoryCandidateRows`: `packages/core/src/sqlite.ts:3384-3403`. `memorySearchSql`: `packages/core/src/sqlite.ts:3410-3484`. `SqliteMemoryStoreOptions`: `packages/core/src/sqlite-memory-legs.ts:19-42`. `searchSqliteMemory`: `packages/core/src/sqlite-memory-legs.ts:75-89`. `SqliteVectorMemoryStore`: `packages/memory/src/backends/memory-sqlite-vector.ts:151`.
 
 </details>
 

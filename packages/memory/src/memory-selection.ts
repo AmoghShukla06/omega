@@ -132,7 +132,7 @@ export const DEFAULT_MEMORY_SELECTION_POOL = 100;
  * Finite generated-token ceiling for up to 100 compact bracketed labels plus low-effort reasoning.
  * The former 256 cap truncated reasoning-host replies; the adapter also requests low effort when
  * supported, rejects output-limit stops and retries at most once within the original deadline.
- * 2048 is a safety ceiling, not an expected cost or a guarantee that a provider never truncates.
+ * 4096 is a safety ceiling, not an expected cost or a guarantee that a provider never truncates.
  */
 export const DEFAULT_MEMORY_SELECTION_MAX_OUTPUT_TOKENS = 4096;
 
@@ -143,7 +143,7 @@ const MAX_QUERY_CONTENT = 2048;
 const MAX_LABEL_CONTENT = 128;
 const MAX_DATE_CONTENT = 64;
 export const MAX_SELECTION_REPLY = 16384; // The longest reply the seam accepts; a longer one is `selection_bounds` and is never cached.
-/** Unconfigured selection and standalone deadline calls retain the five-second wait. */
+/** Unconfigured selection and standalone deadline calls wait 20 seconds, as agent recall does. */
 export const DEFAULT_MEMORY_SELECTION_TIMEOUT_MS = 20000;
 
 /** Finite waits are clamped to [250, 120000] ms; nonfinite settings use the default. */
@@ -303,7 +303,7 @@ export interface MemorySelectionReply {
 export interface MemorySelector {
   /** Identity for diagnostics; carried onto every {@link MemorySelectionEvidence}. */
   readonly id?: string;
-  /** Host-configured wait: finite values clamp to [250, 120000] ms; omitted/nonfinite uses 5000. */
+  /** Host-configured wait: finite values clamp to [250, 120000] ms; omitted/nonfinite uses 20000. */
   readonly timeoutMs?: number; readonly fingerprint?: string | undefined; /* What else decides the answer (a model selector: route, temperature, output cap, system message); the selection cache keys on it with the id. */
   select(request: MemorySelectionRequest): Promise<MemorySelectionReply>;
 }
