@@ -107405,6 +107405,9 @@ export interface ZoomToolsOptions {
     readonly token?: string;
 }
 
+// @public
+export function zshCommandLineDivergence(argv: readonly string[]): string | undefined;
+
 
 export * from "@omega/memory/backends";
 export * from "@omega/memory/conformance";

@@ -43,7 +43,8 @@ import { exclusionOperands, literalShellField, shellFieldInfo, ShellPathTracker,
 import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, type ShellProgramHost } from "./shell-line-programs.js";
 import { gitTargetIsProtected } from "./shell-line-git-writes.js";
 import { CODE_VARIABLE_MENTION, DIGIT_VARIABLES, QUOTED_SUBSTITUTION, assignmentTargets, collectFunctionNames, collectShellVariableFacts, variablesRead, type ShellVariableFacts } from "./shell-line-variables.js";
-import { SHELL_PROGRAMS, scanShellInvocation } from "./shell-line-wrappers.js";
+import { SHELL_PROGRAMS, scanShellInvocation, shellProgramName } from "./shell-line-wrappers.js";
+import { zshCommandLineDivergence, zshProgramCandidates } from "./shell-line-zsh.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
 export type ShellLineUnresolved = SandboxCommandUnresolved;
@@ -108,6 +109,9 @@ interface Frame {
   readonly positional: readonly string[] | undefined;
 }
 
+/** Shells that read a `-c` line the way the bash lexer here reads it. zsh is checked by `shell-line-zsh`. */
+const BASH_READ_SHELLS: ReadonlySet<string> = new Set(["bash", "sh", "dash", "ash", "posh"]);
+
 const MAX_DEPTH = 8;
 const MAX_UNRESOLVED = 8;
 /** Loop and variable values checked one by one (`for f in src/*.ts`); past this they stay unknown. */
@@ -126,7 +130,8 @@ interface ZshOnlyConstruct {
 function zshOnlyConstructs(text: string): readonly ZshOnlyConstruct[] {
   const found: ZshOnlyConstruct[] = [];
   for (let i = 0; i < text.length; i += 1) {
-    const processStart = text[i] === "=" && text[i + 1] === "(";
+    // `=(…)` only at the start of a word: `x=(rm a)` is an array assignment, not a process substitution.
+    const processStart = text[i] === "=" && text[i + 1] === "(" && (i === 0 || /[\s;&|<>(]/.test(text[i - 1]!));
     const qualifierStart = text[i] === "(" && (text.startsWith("e:", i + 1) || text[i + 1] === "+");
     if (!processStart && !qualifierStart) continue;
     const open = processStart ? i + 1 : i;
@@ -177,12 +182,21 @@ export async function guardShellCommand(argv: readonly string[], policy: ShellLi
   await walk.start();
   const processStdin = ownField(policy, "stdin");
   const program = argv[0];
-  if (program !== undefined && SHELL_PROGRAMS.has(path.basename(program))) {
+  const shell = program === undefined ? undefined : shellProgramName(program);
+  if (shell !== undefined && SHELL_PROGRAMS.has(shell)) {
+    // zsh runs code this bash-shaped walk cannot see. Only a line in the subset both shells read the same
+    // way is vouched for; any other zsh line is unresolved, so a gate asks before it runs.
+    const zshDivergence = shell === "zsh" ? zshCommandLineDivergence(argv) : undefined;
+    if (zshDivergence !== undefined) walk.unresolve("unresolvable_shell_construct", `zsh may run this line differently from how it was checked: ${zshDivergence}`);
     const scan = scanShellInvocation(argv, 1);
     if (scan.command !== undefined) {
-      const shellName = path.basename(program).replaceAll("\\", "/").toLowerCase();
-      await walk.line(argv[scan.command]!, argv.slice(scan.command + 1));
-      if (shellName === "zsh") await walk.zshOnlyConstructs(argv[scan.command]!);
+      const text = argv[scan.command]!;
+      if (shell !== "zsh" && !BASH_READ_SHELLS.has(shell)) walk.unresolve("unresolvable_shell_construct", `${shell} does not read command lines the way bash does`);
+      await walk.line(text, argv.slice(scan.command + 1));
+      if (shell === "zsh") {
+        await walk.zshOnlyConstructs(text);
+        if (zshDivergence !== undefined) walk.zshDeniedNames(text);
+      }
       return walk.verdict(true);
     }
   }
@@ -401,6 +415,19 @@ class ShellLineWalk implements ShellProgramHost {
         await this.line(construct.body, undefined);
         if (!this.isDenied()) await this.zshOnlyConstructs(construct.body);
       }
+    }
+  }
+
+  /**
+   * A zsh line this walk cannot read the way zsh does: a denied program named anywhere in it is refused
+   * (`ls *(e[rm f])`, `noglob rm f`, `=rm f`, `repeat 2 rm f`), however zsh would reach it.
+   */
+  zshDeniedNames(text: string): void {
+    for (const name of zshProgramCandidates(text)) {
+      if (this.denied !== undefined) return;
+      // `zf_rm`, `zf_mv`, … are zsh/files builtins doing what the program after `zf_` does.
+      const program = this.policy.deniedProgram(name) ? name : name.startsWith("zf_") && this.policy.deniedProgram(name.slice(3)) ? name.slice(3) : undefined;
+      if (program !== undefined) this.deny(program, "named in zsh syntax the guard cannot read");
     }
   }
 

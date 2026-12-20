@@ -4,6 +4,7 @@ import {
   resolveShellForTarget,
   shellExecutableForSandbox,
   shellResolutionTarget,
+  zshCommandLineDivergence,
   shellCommandWritesFiles,
   stripQuotedDataHeredocBodies,
   terminalExecArgumentsNeedShell,
@@ -1134,7 +1135,12 @@ async function approveTerminalCommand(
     // (persona sim cautious-delete: the answer blamed a prompt the operator never saw).
     return { approved: false, reason: sandboxPolicyRefusalReason(inspection.refusal), reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
   }
-  const unresolved = inspection?.unresolved[0];
+  // A zsh line outside the subset zsh and bash read the same way is never vouched for, whether or not
+  // this sandbox can inspect lines: Docker and remote sandboxes with no policy skip the line guard.
+  const spawn = sandboxSpawnForRequest(request, sandbox);
+  const zshDivergence = spawn === undefined ? undefined : zshCommandLineDivergence([spawn.command, ...(spawn.args ?? [])]);
+  const unresolved = inspection?.unresolved[0]
+    ?? (zshDivergence !== undefined ? { factor: "unresolvable_shell_construct" as const, detail: zshDivergence } : undefined);
   // `rm` under kernel confinement: asked EVERY time, named as itself on the card, once/deny only.
   const confinedDelete = inspection?.unresolved.find((entry) => entry.factor === "confined_file_delete");
   const baseAssessment = classifyOmegaCommandRisk(command);
@@ -2217,14 +2223,11 @@ export function summarizeShellHeredocs(command: string): string | undefined {
 }
 
 const COMMAND_SUBSTITUTION_PATTERN = /\$\(|`[^`]*`/;
-// zsh evaluates these payloads even though they have no bash `$(` spelling: `e:` glob
-// qualifiers run their quoted body, and `=(...)` creates a process substitution.
-const ZSH_COMMAND_SUBSTITUTION_PATTERN = /\((?:e:|\+)|(?:^|[\s])=\(/;
 
 /** True when a command hides a payload inside shell command substitution — gate it (shell-like tools only;
  *  meaningless for `terminal_exec`, which never evaluates shell syntax). */
 export function looksLikeCommandSubstitution(command: string): boolean {
-  return COMMAND_SUBSTITUTION_PATTERN.test(command) || ZSH_COMMAND_SUBSTITUTION_PATTERN.test(command);
+  return COMMAND_SUBSTITUTION_PATTERN.test(command);
 }
 
 /**

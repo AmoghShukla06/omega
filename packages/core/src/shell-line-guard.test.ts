@@ -202,6 +202,68 @@ describe("shell-line guard — zsh command-bearing syntax is guarded", () => {
   });
 });
 
+describe("shell-line guard — a zsh line it cannot read the way zsh does is never vouched for", () => {
+  // Each ran `rm` under zsh 5.9 with no refusal while the walk read it as bash.
+  it.each([
+    "ls *(e[rm notes.txt])",
+    "ls *(e{rm notes.txt})",
+    "ls *(.e:'rm notes.txt':)",
+    "ls *(Ne:'rm notes.txt':)",
+    "ls *(.e[rm notes.txt])",
+    "noglob rm notes.txt",
+    "nocorrect rm notes.txt",
+    "repeat 1 rm notes.txt",
+    "=rm notes.txt",
+    "for i (1) rm notes.txt",
+    "() { rm notes.txt }",
+    "command noglob rm notes.txt",
+    "true; - rm notes.txt",
+    "ls *(e:'r''m notes.txt':)",
+    "ls *(e:'ls *(e:\"rm notes.txt\":)':)",
+    "zmodload zsh/files; zf_rm notes.txt"
+  ])("refuses the denied program in %j", async (text) => {
+    expect((await zshLine(text)).refusal).toContain("Sandbox command is denied by policy: ");
+  });
+
+  it.each([
+    "ls *(e[touch P3])",
+    "noglob touch P10",
+    "=touch P22",
+    "printf '%d' 'HOME[$(touch P15)]'",
+    "alias l='touch P16'\nl",
+    "x='*(e:touch P17:)'; setopt globsubst; ls $x",
+    "cd ~PWD && cat readme.txt"
+  ])("never vouches for %j: asked about, or refused", async (text) => {
+    const inspection = await zshLine(text);
+    if (inspection.refusal === undefined) expect(inspection.unresolved.map((entry) => entry.factor)).toContain("unresolvable_shell_construct");
+  });
+
+  it("asks when zsh is started with an option that changes the language", async () => {
+    const inspection = await sandbox.inspectCommand({ command: "zsh", args: ["-o", "globsubst", "-c", "ls $HOME"] });
+    expect(inspection.unresolved.map((entry) => entry.factor)).toContain("unresolvable_shell_construct");
+  });
+
+  it("still vouches for a line both shells read the same way", async () => {
+    const inspection = await zshLine("ls -la && cat readme.txt | wc -l");
+    expect(inspection.refusal).toBeUndefined();
+    expect(inspection.unresolved).toEqual([]);
+  });
+
+  it("reads a Windows or upper-case shell path as the shell it names", async () => {
+    expect((await sandbox.inspectCommand({ command: "C:\\Program Files\\Git\\bin\\bash.exe", args: ["-lc", "true && rm notes.txt"] })).refusal)
+      .toContain("Sandbox command is denied by policy: rm");
+    expect((await sandbox.inspectCommand({ command: "C:\\msys64\\usr\\bin\\zsh.exe", args: ["-lc", "noglob rm notes.txt"] })).refusal)
+      .toContain("Sandbox command is denied by policy: rm");
+  });
+
+  it("never vouches for a line a shell that is not read like bash will run", async () => {
+    for (const shell of ["fish", "csh", "tcsh", "ksh"]) {
+      const inspection = await sandbox.inspectCommand({ command: shell, args: ["-c", "ls"] });
+      expect(inspection.unresolved.map((entry) => entry.factor), shell).toContain("unresolvable_shell_construct");
+    }
+  });
+});
+
 describe("shell-line guard — what only bash can resolve is reported, never silently passed", () => {
   const cases: ReadonlyArray<readonly [string, "unresolvable_shell_construct" | "unresolvable_path_shape"]> = [
     ["echo $(date)", "unresolvable_shell_construct"],

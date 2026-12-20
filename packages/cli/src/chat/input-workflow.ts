@@ -2,6 +2,7 @@ import {
   classifyOmegaCommandRisk,
   planTerminalExecCommand,
   resolveShellForTarget,
+  zshCommandLineDivergence,
   shellExecutableForSandbox,
   shellResolutionTarget,
   terminalExecSpawnArgv,
@@ -293,6 +294,9 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
   const confinedDelete = inspection?.unresolved.find((entry) => entry.factor === "confined_file_delete");
   const escalation = autoApprovable
     ? confinedDelete?.factor ?? input.escalation(cmd, spawn.shell) ?? inspection?.unresolved[0]?.factor
+      // A zsh line outside the subset both shells read the same way is asked about even when the
+      // sandbox has no line guard to report it.
+      ?? (zshCommandLineDivergence(spawn.argv) !== undefined ? "unresolvable_shell_construct" : undefined)
     : undefined;
   if (!autoApprovable || escalation !== undefined) {
     // Esc while the line was being inspected: never put a cancelled line to the operator as a question.

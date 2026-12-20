@@ -436,6 +436,7 @@ export * from "./sandbox-command-risk.js";
 export * from "./shell-file-writes.js";
 export * from "./terminal-exec-command.js";
 export * from "./shell-resolution.js";
+export { zshCommandLineDivergence } from "./shell-line-zsh.js";
 export { guardShellCommand, type ShellLineGuardPolicy, type ShellLineUnresolved, type ShellLineUnresolvedFactor, type ShellLineVerdict } from "./shell-line-guard.js";
 export * from "./declined-write-ledger.js";
 export * from "./main-worker-negotiation.js";

@@ -266,6 +266,20 @@ describe.skipIf(process.platform === "win32")("F32 — quick shell runs the whol
     }
   });
 
+  it("asks before a line zsh would read differently from the guard, even with no line guard to report it", async () => {
+    vi.stubEnv("OMEGA_SHELL", "zsh");
+    for (const line of ["ls *(e[touch P3])", "ls *(.e:'touch P5':)", "noglob touch P10 && ls", "repeat 1 touch P11; ls", "ls *.ts && =touch P22"]) {
+      const h = spawnHarness(false);
+      await h.run(line);
+      expect(h.spawned, line).toEqual([]);
+      expect(h.prompts, line).toHaveLength(1);
+    }
+    const shared = spawnHarness(false);
+    await shared.run("ls *.ts && pwd");
+    expect(shared.spawned).toEqual([["zsh", "-lc", "ls *.ts && pwd"]]);
+    expect(shared.prompts).toHaveLength(0);
+  });
+
   it("spawns a plain word list directly, with quoted arguments kept whole", async () => {
     const h = spawnHarness();
     await h.run("git status --short");
