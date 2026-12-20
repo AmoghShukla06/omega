@@ -16,6 +16,8 @@ export interface ChatMcpServerConfig {
   readonly name: string;
   readonly command?: string;
   readonly args?: readonly string[];
+  /** Working directory for a local stdio server; absent means Omega's current directory. */
+  readonly cwd?: string;
   readonly env?: Record<string, string>;
   readonly url?: string;
   /**
@@ -366,6 +368,7 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
             name: e.name,
             ...(typeof e.command === "string" ? { command: e.command } : {}),
             ...(Array.isArray(e.args) ? { args: e.args.filter((a): a is string => typeof a === "string") } : {}),
+            ...(typeof e.cwd === "string" ? { cwd: e.cwd } : {}),
             ...(e.env !== undefined && typeof e.env === "object" ? { env: e.env as Record<string, string> } : {}),
             ...(typeof e.url === "string" ? { url: e.url } : {}),
             ...(Object.hasOwn(e, "url") && typeof e.url === "string" && (e.transport === "http" || e.transport === "sse" || e.transport === "auto") ? { transport: e.transport } : {}),

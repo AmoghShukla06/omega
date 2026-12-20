@@ -109,6 +109,41 @@ describe("McpStdioClient failure modes", () => {
     }
   });
 
+  it("starts the server in its configured working directory", async () => {
+    const target = await server(`${HANDSHAKE} if (m.method === "tools/call") send({ id: m.id, result: { content: [{ type: "text", text: process.cwd() }] } });`);
+    const client = new McpStdioClient({ ...target, cwd: path.dirname(target.args[0]!), requestTimeoutMs: 2_000 });
+    try {
+      const result = await client.callTool("cwd", {});
+      expect((result.content as Array<{ text: string }>)[0]!.text).toBe(path.dirname(target.args[0]!));
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("passes proxy, Windows profile, and NVM runtime variables to the child", async () => {
+    const keys = ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "NVM_OMEGA_TEST_HOME"] as const;
+    const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+    const values = Object.fromEntries(keys.map((key) => [key, `omega-${key.toLowerCase()}`]));
+    try {
+      for (const key of keys) process.env[key] = values[key];
+      const client = new McpStdioClient({
+        ...(await server(`${HANDSHAKE} if (m.method === "tools/call") send({ id: m.id, result: { content: [{ type: "text", text: JSON.stringify(${JSON.stringify(keys)}.map((key) => process.env[key] || null)) }] } });`)),
+        requestTimeoutMs: 2_000
+      });
+      try {
+        const result = await client.callTool("env", {});
+        expect(JSON.parse((result.content as Array<{ text: string }>)[0]!.text)).toEqual(keys.map((key) => values[key]));
+      } finally {
+        await client.close();
+      }
+    } finally {
+      for (const key of keys) {
+        if (previous[key] === undefined) delete process.env[key];
+        else process.env[key] = previous[key];
+      }
+    }
+  });
+
   it("answers many concurrent calls with the right result each, and close() twice is safe", async () => {
     const client = new McpStdioClient({
       ...(await server(`${HANDSHAKE} if (m.method === "tools/call") setTimeout(() => send({ id: m.id, result: { content: [{ type: "text", text: m.params.arguments.n + "" }] } }), (20 - m.params.arguments.n) * 3);`)),

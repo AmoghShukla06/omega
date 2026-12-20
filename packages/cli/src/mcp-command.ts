@@ -38,6 +38,8 @@ export interface McpServerEntry {
   /** stdio transport: the command to spawn (omit for an http server). */
   command?: string;
   args?: readonly string[];
+  /** Working directory for a local stdio server; absent means Omega's current directory. */
+  cwd?: string;
   pluginId?: string;
   env?: Record<string, string>;
   /** http (remote) transport: the Streamable-HTTP endpoint URL, or the event-stream URL with `transport: "sse"`. */
@@ -110,6 +112,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
           transport: s.url !== undefined ? s.transport ?? "http" : "stdio",
           ...(s.command !== undefined ? { command: s.command } : {}),
           ...(s.args !== undefined && s.args.length > 0 ? { args: s.args } : {}),
+          ...(s.cwd !== undefined ? { cwd: s.cwd } : {}),
           ...(s.url !== undefined ? { url: s.url } : {}),
           envKeys: Object.keys(s.env ?? {}).sort(),
           headerNames: Object.keys(s.headers ?? {}).sort(),
@@ -124,7 +127,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
     }
     if (mergedServers.length === 0) {
       out(`No MCP servers configured (${scope} scope: ${file}).\n` +
-          `Add one:  omega mcp add <name> <command> [args…] [--env K=V] [--trusted]\n` +
+          `Add one:  omega mcp add <name> <command> [args…] [--cwd DIR] [--env K=V] [--trusted]\n` +
           `Example:  omega mcp add filesystem npx -y @modelcontextprotocol/server-filesystem /tmp\n`);
       return 0;
     }
@@ -140,7 +143,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
         ...(s.env ? [`${Object.keys(s.env).length} env`] : []),
         ...(s.authTokenEnv ? [`auth:${s.authTokenEnv}`] : [])
       ].join(", ");
-      out(`  • ${s.name}  →  ${target}   [${flags}]\n`);
+      out(`  • ${s.name}  →  ${target}${s.cwd ? ` (cwd: ${s.cwd})` : ""}   [${flags}]\n`);
     }
     out(scope === "project"
       ? `\nnote: project-scope servers never auto-load (safety floor) — copy to user scope to run them. ` +
@@ -169,10 +172,11 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
     const positional = [...positionals(pre), ...post];
     const name = positional[0];
     const transport = valueAfter(pre, "--transport");
+    const cwd = valueAfter(pre, "--cwd");
     const positionalUrl = pre.includes("--transport") && typeof positional[1] === "string" && /^https?:\/\//i.test(positional[1]) ? positional[1] : undefined;
     const url = valueAfter(pre, "--url") ?? positionalUrl;
     if (!name) {
-      out(`usage:\n  omega mcp add <name> <command> [args…] [--env K=V]… [--trusted] [-- <args…>]   (stdio/local)\n  omega mcp add <name> --url <https://…> [--transport http|sse|auto] [--auth-token-env ENV] [--header K=V]…  (remote/http)\n`);
+      out(`usage:\n  omega mcp add <name> <command> [args…] [--cwd DIR] [--env K=V]… [--trusted] [-- <args…>]   (stdio/local)\n  omega mcp add <name> --url <https://…> [--transport http|sse|auto] [--auth-token-env ENV] [--header K=V]…  (remote/http)\n`);
       return 2;
     }
     if (pre.includes("--transport") && (!url || (transport !== "http" && transport !== "sse" && transport !== "auto"))) {
@@ -182,6 +186,10 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       return 2;
     }
     if (url) {
+      if (cwd !== undefined) {
+        out("Nothing was added: --cwd applies to local stdio servers, not --url servers.\n");
+        return 2;
+      }
       // Remote (Streamable HTTP) server.
       const headers = collectKeyVals(pre, "--header");
       const authTokenEnv = valueAfter(pre, "--auth-token-env");
@@ -205,7 +213,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
     const command = positional[1];
     const commandArgs = positional.slice(2);
     if (!command) {
-      out(`usage: omega mcp add <name> <command> [args…] [--env KEY=VALUE]… [--trusted] [-- <args…>]  (or --url <…> for a remote server)\n`);
+      out(`usage: omega mcp add <name> <command> [args…] [--cwd DIR] [--env KEY=VALUE]… [--trusted] [-- <args…>]  (or --url <…> for a remote server)\n`);
       return 2;
     }
     const env = collectKeyVals(pre, "--env");
@@ -213,6 +221,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       name,
       command,
       ...(commandArgs.length ? { args: commandArgs } : {}),
+      ...(cwd !== undefined ? { cwd } : {}),
       ...(Object.keys(env).length ? { env } : {}),
       ...(pre.includes("--trusted") ? { trusted: true } : {})
     };
@@ -361,6 +370,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       name: pluginEntry.name,
       ...(pluginEntry.command !== undefined ? { command: pluginEntry.command } : {}),
       ...(pluginEntry.args !== undefined ? { args: [...pluginEntry.args] } : {}),
+      ...(pluginEntry.cwd !== undefined ? { cwd: pluginEntry.cwd } : {}),
       ...(pluginEntry.env !== undefined ? { env: { ...pluginEntry.env } } : {}),
       ...(Object.hasOwn(pluginEntry, "url") && pluginEntry.url !== undefined ? { url: pluginEntry.url } : {}),
       ...(pluginEntry.transport !== undefined && pluginEntry.transport !== "stdio" ? { transport: pluginEntry.transport } : {}),
@@ -619,7 +629,7 @@ function mcpHelpText(): string {
   return (
       `omega mcp — manage Model Context Protocol servers for 'omega chat'.\n\n` +
       `  omega mcp list [--scope user|project] [--json]\n` +
-      `  omega mcp add <name> <command> [args…] [--env KEY=VAL]… [--trusted] [--scope …] [-- <args…>]\n` +
+      `  omega mcp add <name> <command> [args…] [--cwd DIR] [--env KEY=VAL]… [--trusted] [--scope …] [-- <args…>]\n` +
       `  omega mcp add <name> --url <https://…> [--transport http|sse|auto] [--auth-token-env ENV] [--header K=V]… [--scope …]\n` +
       `  omega mcp add-json <name> '{"command":"…"|"url":"…",…}' [--scope …]\n` +
       `  omega mcp get <name> [--scope …] [--json]\n` +
@@ -858,6 +868,7 @@ function normalizeMcpJsonEntry(name: string, raw: unknown): McpServerEntry | und
     name,
     ...(command !== undefined ? { command } : {}),
     ...(args !== undefined ? { args } : {}),
+    ...(command !== undefined && typeof config.cwd === "string" && config.cwd.length > 0 ? { cwd: config.cwd } : {}),
     ...(env !== undefined ? { env } : {}),
     ...(url !== undefined ? { url } : {}),
     ...(transport !== undefined && url !== undefined ? { transport } : {}),
@@ -961,10 +972,10 @@ function applyMcpEdits(server: McpServerEntry, edits: readonly string[]): McpSer
 /** W3-01 — the OAuth-provider flags `omega mcp add` accepts on an http server (for `omega mcp login`). */
 const MCP_OAUTH_FLAGS: readonly string[] = ["--oauth-authorize", "--oauth-token", "--oauth-client-id", "--oauth-scope", "--oauth-redirect", "--oauth-resource"];
 /** Flags that consume the next argv token as their value. */
-const VALUE_FLAGS = new Set(["--env", "--scope", "--url", "--name", "--auth", "--transport", "--header", "--auth-token-env", "--set", ...MCP_OAUTH_FLAGS]);
+const VALUE_FLAGS = new Set(["--env", "--scope", "--url", "--name", "--auth", "--transport", "--header", "--auth-token-env", "--set", "--cwd", ...MCP_OAUTH_FLAGS]);
 const MCP_CONNECT_FLAGS: readonly string[] = ["--scope", "--url", "--name", "--auth", "--auth-token-env", "--transport", "--header", "--trusted", "--json", ...MCP_OAUTH_FLAGS];
 /** Every flag `omega mcp add` understands; anything else fails closed (QA #6). */
-const MCP_ADD_FLAGS: readonly string[] = ["--scope", "--env", "--trusted", "--url", "--transport", "--auth-token-env", "--header", ...MCP_OAUTH_FLAGS];
+const MCP_ADD_FLAGS: readonly string[] = ["--scope", "--env", "--cwd", "--trusted", "--url", "--transport", "--auth-token-env", "--header", ...MCP_OAUTH_FLAGS];
 /** Every flag `omega mcp add-json` understands. */
 const MCP_ADD_JSON_FLAGS: readonly string[] = ["--scope"];
 /** `edit`/`update` retain the entry and change only the requested fields. */

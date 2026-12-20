@@ -40,8 +40,8 @@ export interface McpClientInfo {
  * How `McpStdioClient` starts a local MCP server process.
  *
  * @remarks Security: the server process gets only a minimal environment (`PATH`, `HOME`, the temp and
- * locale variables, and their Windows equivalents) plus what `env` grants. Host secrets are not
- * inherited.
+ * locale variables, proxy settings, common Windows profile variables, and their Windows equivalents)
+ * plus what `env` grants. Host secrets are not inherited.
  */
 export interface McpStdioClientOptions {
   /** Executable that starts the server, for example `npx` or `node`. */
@@ -1027,7 +1027,15 @@ function mcpProgressToken(params: unknown): string | undefined {
   return typeof token === "string" ? token : undefined;
 }
 
-/** Host variables required for executable lookup and common cross-platform runtimes. */
+/**
+ * Host variables required for executable lookup and common cross-platform runtimes.
+ *
+ * Keep this list explicit: stdio servers are third-party code and must not inherit ambient
+ * credentials. Proxy variables are included because a server otherwise sees a different network
+ * from the terminal that launched Omega; profile/runtime variables make npm and Windows shims
+ * resolve the same way. `NVM_*` is the only family allowed by prefix because nvm adds version-
+ * specific names over time.
+ */
 const MCP_STDIO_MINIMAL_ENV_KEYS = [
   "PATH",
   "HOME",
@@ -1035,6 +1043,20 @@ const MCP_STDIO_MINIMAL_ENV_KEYS = [
   "TMP",
   "TEMP",
   "LANG",
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "ALL_PROXY",
+  "NO_PROXY",
+  "http_proxy",
+  "https_proxy",
+  "all_proxy",
+  "no_proxy",
+  "USERPROFILE",
+  "APPDATA",
+  "LOCALAPPDATA",
+  "NVM_HOME",
+  "NVM_SYMLINK",
+  "NVM_BIN",
   "SystemRoot",
   "WINDIR",
   "ComSpec",
@@ -1048,6 +1070,9 @@ function buildMcpStdioEnvironment(explicit: Readonly<Record<string, string>> | u
     if (value !== undefined) {
       env[key] = value;
     }
+  }
+  for (const [key, value] of Object.entries(process.env)) {
+    if (key.startsWith("NVM_") && value !== undefined) env[key] = value;
   }
   for (const [key, value] of Object.entries(explicit ?? {})) {
     env[key] = value;
@@ -1656,7 +1681,10 @@ export class McpStdioClient implements McpClient {
       stdio: "pipe",
       ...(this.options.cwd !== undefined ? { cwd: this.options.cwd } : {}),
       // MCP servers are third-party code. Never expose the daemon's ambient credentials.
-      env: buildMcpStdioEnvironment(this.options.env)
+      env: buildMcpStdioEnvironment(this.options.env),
+      // npm/npx and other package-manager commands are .cmd/.bat shims on Windows. A shell is
+      // required for PATHEXT resolution there; on Unix, keep the argument-safe direct spawn.
+      ...(process.platform === "win32" ? { shell: true } : {})
     };
     const child = spawn(this.options.command, [...(this.options.args ?? [])], spawnOptions);
     this.child = child;

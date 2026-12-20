@@ -282,6 +282,13 @@ describe("chat config setup policy fields", () => {
     expect(userOnly.diagnostics.map((d) => d.path)).not.toContain("mcpServers");
   });
 
+  it("keeps a local MCP server cwd through config validation", () => {
+    const picked = pickChatConfig({
+      chat: { mcpServers: [{ name: "repo", command: "repo-mcp", cwd: "/workspace/repo" }] }
+    });
+    expect(picked.mcpServers).toEqual([{ name: "repo", command: "repo-mcp", cwd: "/workspace/repo" }]);
+  });
+
   it("W1-08: keeps the mcpServers `enabled` toggle through validation (booleans only)", () => {
     const picked = pickChatConfig({
       chat: {

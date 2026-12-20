@@ -57,6 +57,16 @@ describe("omega mcp command", () => {
     });
   });
 
+  it("persists --cwd for a local server and rejects it for a remote server", async () => {
+    expect(await mcpCommand(["add", "repo", "node", "server.js", "--cwd", "/workspace/repo", "--scope", "project"], io())).toBe(0);
+    const written = JSON.parse(await readFile(cfg(), "utf8"));
+    expect(written.mcpServers[0]).toEqual({ name: "repo", command: "node", args: ["server.js"], cwd: "/workspace/repo" });
+
+    out.length = 0;
+    expect(await mcpCommand(["add", "remote", "--url", "https://mcp.example", "--cwd", "/workspace", "--scope", "project"], io())).toBe(2);
+    expect(out.join("")).toContain("--cwd applies to local stdio servers");
+  });
+
   it("get + remove operate on the named server; remove reports unknown", async () => {
     await mcpCommand(["add", "a", "cmd-a", "--scope", "project"], io());
     await mcpCommand(["add", "b", "cmd-b", "--scope", "project"], io());
