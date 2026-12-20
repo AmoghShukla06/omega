@@ -29,6 +29,13 @@ import { attestBackgroundLaneSurface } from "./background-surface-attestation.js
 import { askingAsLane, type LaneApprovalScope, type LaneConfirm } from "./lane-approval-origin.js";
 import { createBackgroundLaneAbortRegistry } from "./background-abort.js"; import { createBackgroundLaneGate } from "./background-lane-gate.js";
 import {
+  BACKGROUND_LANE_LEASE_DURATION_MS,
+  BACKGROUND_LANE_LEASE_HEARTBEAT_MS,
+  BACKGROUND_LANE_MAX_DURATION_MS,
+  createBackgroundLaneLease,
+  renewBackgroundLaneLease,
+} from "./background-lane-lease.js";
+import {
   scriptLaneRetryHint,
   appendBackgroundMergeReceipt,
   BACKGROUND_LANE_PROTOCOL,
@@ -165,6 +172,11 @@ export interface ChatBackgroundRuntimeInput {
   readonly getSubagents?: () => readonly ChatSubAgentDescriptor[];
   /** Session model ceiling applied to the effective model of a tool-started lane. */
   readonly orgPolicy?: OrgModelPolicy;
+  /** Test seams and future configuration for the lane watchdog. */
+  readonly backgroundLaneFirstModelCallTimeoutMs?: number;
+  readonly backgroundLaneMaxDurationMs?: number;
+  readonly backgroundLaneLeaseDurationMs?: number;
+  readonly backgroundLaneLeaseHeartbeatMs?: number;
   readonly onTaskSettled?: ChatBackgroundTaskSettlementHandler;
   /**
    * SOC-S2 — told the usage of each model response a lane's run gets (every attempt, also one that later fails or
@@ -329,6 +341,10 @@ export interface ChatBackgroundMergeReceiptInput {
 
 const laneAutoEditAtLaunch = new AsyncLocalStorage<boolean>();
 
+function positiveDuration(value: number | undefined, fallback: number): number {
+  return value !== undefined && Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
 /** Resolve the permission mode for a run on the shared chat runtime. */
 export function permissionModeForChatRun(mode: ChatPermissionMode): ChatPermissionMode {
   return mode === "auto-edit" && insideBackgroundLane() && laneAutoEditAtLaunch.getStore() === false ? "default" : mode;
@@ -389,7 +405,21 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   // W1-10 — cancel that cancels: one AbortController per launched lane, threaded into the lane's
   // `runtime.run` signal so /cancel-task aborts the in-flight model fetch instead of letting the
   // run spend until it settles and then discarding the result.
-  const laneAborts = createBackgroundLaneAbortRegistry(); const laneGate = createBackgroundLaneGate(); // ruling 313: this session's lanes reach the provider one at a time (background-lane-gate.ts)
+  const laneAborts = createBackgroundLaneAbortRegistry();
+  const laneGate = createBackgroundLaneGate(
+    input.backgroundLaneFirstModelCallTimeoutMs === undefined
+      ? {}
+      : { firstModelCallTimeoutMs: input.backgroundLaneFirstModelCallTimeoutMs }
+  ); // ruling 313: this session's lanes reach the provider one at a time (background-lane-gate.ts)
+  const laneMaxDurationMs = positiveDuration(input.backgroundLaneMaxDurationMs, BACKGROUND_LANE_MAX_DURATION_MS);
+  const laneLeaseDurationMs = positiveDuration(input.backgroundLaneLeaseDurationMs, BACKGROUND_LANE_LEASE_DURATION_MS);
+  const laneLeaseHeartbeatMs = positiveDuration(input.backgroundLaneLeaseHeartbeatMs, BACKGROUND_LANE_LEASE_HEARTBEAT_MS);
+  interface LaneWatchdog {
+    timedOut: boolean;
+    timeout?: ReturnType<typeof setTimeout>;
+    heartbeat?: ReturnType<typeof setInterval>;
+  }
+  const laneWatchdogs = new Map<string, LaneWatchdog>();
   // Shutdown closes admission synchronously, before any subsequent lane launch can reach
   // `prepareBackgroundWorktree`. The generation also makes the guard durable if launch setup ever
   // gains an await before that filesystem boundary.
@@ -430,6 +460,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           const line = `\n↪ ${task.id} was still running when the session ended — not delivered — /continue-task ${task.id} ${steer.text}\n`;
           if (input.json) process.stderr.write(line); else writeOut(input.io, line);
         }
+        stopLaneWatchdog(task.id, true);
         laneAborts.abort(task.id);
       }
     }
@@ -452,6 +483,38 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       input.sessionRecord.id,
       backgroundTasks.map((task) => backgroundTaskToRecord(task))
     );
+  };
+
+  const stopLaneWatchdog = (taskId: string, keepLease = false): void => {
+    const watchdog = laneWatchdogs.get(taskId);
+    if (watchdog?.timeout !== undefined) clearTimeout(watchdog.timeout);
+    if (watchdog?.heartbeat !== undefined) clearInterval(watchdog.heartbeat);
+    laneWatchdogs.delete(taskId);
+    if (!keepLease) {
+      const task = backgroundTasks.find((candidate) => candidate.id === taskId);
+      if (task !== undefined) delete task.laneLease;
+    }
+  };
+
+  const startLaneWatchdog = (record: ChatBackgroundTask): void => {
+    stopLaneWatchdog(record.id);
+    const lease = createBackgroundLaneLease(Date.now(), process.pid, undefined, laneLeaseDurationMs);
+    record.laneLease = lease;
+    const watchdog: LaneWatchdog = { timedOut: false };
+    const timeout = setTimeout(() => {
+      watchdog.timedOut = true;
+      laneAborts.abort(record.id);
+    }, laneMaxDurationMs);
+    watchdog.timeout = timeout;
+    timeout.unref?.();
+    const heartbeat = setInterval(() => {
+      if (record.status !== "running" || record.laneLease?.leaseId !== lease.leaseId) return;
+      record.laneLease = renewBackgroundLaneLease(record.laneLease, Date.now(), laneLeaseDurationMs);
+      void checkpointBackgroundTasks();
+    }, laneLeaseHeartbeatMs);
+    watchdog.heartbeat = heartbeat;
+    heartbeat.unref?.();
+    laneWatchdogs.set(record.id, watchdog);
   };
 
   if (backgroundTasks.some((task) => task.status === "stale")) {
@@ -578,6 +641,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         task.error = "cancelled during background runtime shutdown";
         delete task.result;
         delete task.artifact;
+        stopLaneWatchdog(task.id);
         laneAborts.abort(task.id);
         settling.push(task.promise);
       }
@@ -749,6 +813,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       }
     }
     const laneSignal = laneAborts.register(record.id);
+    startLaneWatchdog(record);
     // Capture once, while the spawning tool still owns its outer turn. A later turn replaces the
     // controller pointer but cannot mutate this object, so the running lane is never replenished.
     const capturedTurnBudget = capturedBudget !== undefined ? capturedBudget.turn : input.getToolCallBudget?.();
@@ -944,16 +1009,27 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       attemptLeftNoTrace: () => attemptLeftNoTrace,
       sleep: (ms, signal) => sleepForBackgroundRetry(input.sleep, ms, signal),
     }).then(async (run) => {
+      const timedOut = laneWatchdogs.get(record.id)?.timedOut === true;
       laneAborts.release(record.id); // settled on its own — drop the controller
       executionRecorder.settle();
       record.executionReceipt = executionRecorder.snapshot();
       captureTranscript(run.messages);
+      stopLaneWatchdog(record.id, detachedForExit);
       if (detachedForExit) {
         return; // exiting — keep the durable "running" record for stale/resume
       }
       if (record.status === "cancelled") {
         settleLaneSteers("cancelled");
         await checkpointBackgroundTasks();
+        return;
+      }
+      if (timedOut) {
+        record.status = "failed";
+        record.completedAt = new Date().toISOString();
+        record.error = `background lane exceeded its ${laneMaxDurationMs}ms wall-clock limit`;
+        await checkpointBackgroundTasks();
+        emitTaskSettled(record, "failed");
+        settleLaneSteers("failed");
         return;
       }
       // The lane stays "running" until its artifact exists. Git summarizes the checkout first, which
@@ -1021,9 +1097,11 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       settleLaneSteers("done");
       void sweepOrphanedWorktrees(); // W2-00 — settle-time housekeeping; self-contained + non-fatal
     }).catch(async (error) => {
+      const timedOut = laneWatchdogs.get(record.id)?.timedOut === true;
       laneAborts.release(record.id); // settled (incl. by abort) — drop the controller
       executionRecorder.settle();
       record.executionReceipt = executionRecorder.snapshot();
+      stopLaneWatchdog(record.id, detachedForExit);
       if (lastCommitted !== undefined) {
         captureTranscript(lastCommitted); // a failed lane keeps its last committed turn
       }
@@ -1037,14 +1115,19 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       }
       record.status = "failed";
       record.completedAt = new Date().toISOString();
-      if (error instanceof OrchestrationRosterChangedError || error instanceof ScriptPermissionApprovalRequiredError) {
+      if (timedOut) {
+        record.error = `background lane exceeded its ${laneMaxDurationMs}ms wall-clock limit`;
+      }
+      if (!timedOut && (error instanceof OrchestrationRosterChangedError || error instanceof ScriptPermissionApprovalRequiredError)) {
         record.scriptLaneRefusal = {
           reason: error instanceof OrchestrationRosterChangedError ? AGENT_DEFINITION_CHANGED : SCRIPT_NOT_APPROVED,
           error: error.message,
           dispatchAdmitted
         };
       }
-      record.error = reducedDirectoryRunStop(error)?.message ?? (error instanceof Error ? error.message : String(error)).slice(0, 200); // a stop keeps its whole message: it names the way out
+      if (!timedOut) {
+        record.error = reducedDirectoryRunStop(error)?.message ?? (error instanceof Error ? error.message : String(error)).slice(0, 200); // a stop keeps its whole message: it names the way out
+      }
       await checkpointBackgroundTasks();
       emitTaskSettled(record, "failed");
       settleLaneSteers("failed");
@@ -1264,6 +1347,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     task.error = "cancelled by operator";
     delete task.result;
     delete task.artifact;
+    stopLaneWatchdog(task.id);
     const abortedInFlight = laneAborts.abort(task.id);
     // A stale lane has no run in this process, so nothing will ever settle its execution receipt: it is
     // final now. Settling it keeps a cancelled stale task-tree lane retryable. A lane with a live run
@@ -1463,6 +1547,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
 
   const runExternalLane = (record: ChatBackgroundTask, spec: ChatBackgroundExternalLaneSpec): void => {
     const signal = laneAborts.register(record.id);
+    startLaneWatchdog(record);
     const ctx: ChatBackgroundExternalLaneContext = {
       taskId: record.id,
       signal,
@@ -1483,11 +1568,21 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     record.promise = Promise.resolve()
       .then(() => runAsBackgroundLane(() => laneAutoEditAtLaunch.run(allowsAutoEdit, () => askingAsLane(approvalScope, () => spec.run(ctx)))))
       .then(async (outcome) => {
+        const timedOut = laneWatchdogs.get(record.id)?.timedOut === true;
         laneAborts.release(record.id);
+        stopLaneWatchdog(record.id, detachedForExit);
         if (detachedForExit) return;
         if (outcome.workflowRun !== undefined) record.workflowRun = outcome.workflowRun;
         if (record.status === "cancelled") {
           await checkpointBackgroundTasks();
+          return;
+        }
+        if (timedOut) {
+          record.status = "failed";
+          record.completedAt = new Date().toISOString();
+          record.error = `background lane exceeded its ${laneMaxDurationMs}ms wall-clock limit`;
+          await checkpointBackgroundTasks();
+          emitTaskSettled(record, "failed");
           return;
         }
         record.status = outcome.status;
@@ -1503,7 +1598,9 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         emitTaskSettled(record, outcome.status);
       })
       .catch(async (error: unknown) => {
+        const timedOut = laneWatchdogs.get(record.id)?.timedOut === true;
         laneAborts.release(record.id);
+        stopLaneWatchdog(record.id, detachedForExit);
         if (detachedForExit) return;
         if (record.status === "cancelled") {
           await checkpointBackgroundTasks();
@@ -1511,7 +1608,9 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         }
         record.status = "failed";
         record.completedAt = new Date().toISOString();
-        record.error = reducedDirectoryRunStop(error)?.message ?? (error instanceof Error ? error.message : String(error)).slice(0, 200);
+        record.error = timedOut
+          ? `background lane exceeded its ${laneMaxDurationMs}ms wall-clock limit`
+          : reducedDirectoryRunStop(error)?.message ?? (error instanceof Error ? error.message : String(error)).slice(0, 200);
         await checkpointBackgroundTasks();
         emitTaskSettled(record, "failed");
       });

@@ -3,6 +3,7 @@ import { taskSnapshot, truncateOneLine } from "./status-formatters.js";
 import { backgroundObjectField } from "./background-own-fields.js";
 import { backgroundExecutionAttempts, backgroundToolDenialLabel, type BackgroundExecutionReceipt, type BackgroundExecutionToolResult } from "./background-execution-receipt.js";
 import type { ChatBackgroundTaskOrigin } from "./background-task-origin.js";
+import { backgroundLaneLeaseIsLive, type BackgroundLaneLease } from "./background-lane-lease.js";
 import type { ChatSubAgentDescriptor } from "./subagents.js";
 import { taskTreeBackgroundRetryEligible } from "./task-tree-background-retry.js";
 import type { ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
@@ -168,6 +169,8 @@ export interface ChatBackgroundTask {
   result?: string;
   error?: string;
   executionReceipt?: BackgroundExecutionReceipt;
+  /** Durable process claim for a running lane. */
+  laneLease?: BackgroundLaneLease;
   worktree?: ChatBackgroundWorktreeArtifact;
   artifact?: ChatBackgroundArtifact;
   origin?: ChatBackgroundTaskOrigin;
@@ -495,10 +498,11 @@ export function backgroundTaskFromRecord(
     id: record.id,
     target: record.target,
     task: record.task,
-    // A partial artifact cannot re-adjudicate an explicit terminal/stale record. Only a running
-    // checkpoint can be recovered from separately committed, matching completion authority.
+    // A partial artifact cannot re-adjudicate an explicit terminal/stale record. A live owner
+    // lease is the only proof that a running record still belongs to another process.
     status: record.status === "running"
-      ? (artifact !== undefined ? backgroundArtifactExecutionStatus(artifact) : undefined) ?? "stale"
+      ? (artifact !== undefined ? backgroundArtifactExecutionStatus(artifact) : undefined)
+        ?? (backgroundLaneLeaseIsLive(record.laneLease) ? "running" : "stale")
       : record.status,
     startedAt: record.startedAt,
     carriedTurns: record.carriedTurns,
@@ -507,6 +511,7 @@ export function backgroundTaskFromRecord(
     ...(record.result !== undefined ? { result: record.result } : {}),
     ...(record.error !== undefined ? { error: record.error } : {}),
     ...(record.executionReceipt !== undefined ? { executionReceipt: record.executionReceipt } : {}),
+    ...(record.laneLease !== undefined ? { laneLease: record.laneLease } : {}),
     ...(record.origin !== undefined ? { origin: record.origin } : artifact?.origin !== undefined ? { origin: artifact.origin } : {}),
     ...(worktree !== undefined ? { worktree } : {}),
     ...(artifact !== undefined ? { artifact, result: artifact.result, completedAt: artifact.createdAt } : {}),
@@ -548,6 +553,7 @@ export function backgroundTaskToRecord(task: ChatBackgroundTask): ChatSessionBac
     ...(task.result !== undefined ? { result: task.result } : {}),
     ...(task.error !== undefined ? { error: task.error } : {}),
     ...(task.executionReceipt !== undefined ? { executionReceipt: task.executionReceipt } : {}),
+    ...(task.laneLease !== undefined ? { laneLease: task.laneLease } : {}),
     ...(artifact !== undefined ? { artifactId: artifact.id } : {}),
     ...(task.origin !== undefined ? { origin: task.origin } : {}),
     ...(worktree !== undefined ? { worktree } : {}),

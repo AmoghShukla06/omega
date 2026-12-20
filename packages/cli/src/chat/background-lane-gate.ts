@@ -13,6 +13,8 @@
  * cannot deadlock on it.
  */
 
+import { BACKGROUND_LANE_FIRST_MODEL_CALL_TIMEOUT_MS } from "./background-lane-lease.js";
+
 export interface BackgroundLaneGate {
   /**
    * Runs `attempt` once the gate is this lane's. `leftProvider` hands the gate on; call it when the
@@ -26,6 +28,11 @@ export interface BackgroundLaneGate {
   readonly waiting: () => number;
 }
 
+export interface BackgroundLaneGateOptions {
+  /** Release the queue if the first provider call has not returned by this deadline. */
+  readonly firstModelCallTimeoutMs?: number;
+}
+
 interface Waiter {
   readonly grant: () => void;
 }
@@ -35,7 +42,8 @@ function abortReason(signal: AbortSignal): unknown {
 }
 
 /** One gate per chat session: `createChatBackgroundRuntime` makes one for its lanes. */
-export function createBackgroundLaneGate(): BackgroundLaneGate {
+export function createBackgroundLaneGate(options: BackgroundLaneGateOptions = {}): BackgroundLaneGate {
+  const firstModelCallTimeoutMs = options.firstModelCallTimeoutMs ?? BACKGROUND_LANE_FIRST_MODEL_CALL_TIMEOUT_MS;
   let held = false;
   const queue: Waiter[] = [];
 
@@ -83,9 +91,14 @@ export function createBackgroundLaneGate(): BackgroundLaneGate {
   return {
     async throughFirstModelCall(signal, attempt) {
       const release = await acquire(signal);
+      const timeout = firstModelCallTimeoutMs > 0
+        ? setTimeout(release, firstModelCallTimeoutMs)
+        : undefined;
+      timeout?.unref?.();
       try {
         return await attempt(release);
       } finally {
+        if (timeout !== undefined) clearTimeout(timeout);
         release();
       }
     },

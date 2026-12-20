@@ -45,7 +45,22 @@ class GatedProvider implements ModelProvider {
     const gate = deferred();
     this.calls.push({ task, gate });
     if (this.releaseFutureCalls) gate.resolve();
-    await gate.promise;
+    if (request.signal === undefined) {
+      await gate.promise;
+    } else {
+      await new Promise<void>((resolve, reject) => {
+        const onAbort = (): void => reject(request.signal?.reason ?? new Error("provider aborted"));
+        if (request.signal?.aborted) {
+          onAbort();
+          return;
+        }
+        request.signal?.addEventListener("abort", onAbort, { once: true });
+        void gate.promise.then(() => {
+          request.signal?.removeEventListener("abort", onAbort);
+          resolve();
+        });
+      });
+    }
     return { content: `artifact for ${task}`, usage: { inputTokens: 7, outputTokens: 3 } };
   }
 
@@ -73,7 +88,14 @@ class SlowPolicyStore extends InMemoryContextRepairPolicyStore {
   }
 }
 
-async function sessionWithLanes(store: SlowPolicyStore, onLaneUsage?: (usage: ModelResponse["usage"]) => void): Promise<{ provider: GatedProvider; runtime: ChatBackgroundRuntime }> {
+async function sessionWithLanes(
+  store: SlowPolicyStore,
+  onLaneUsage?: (usage: ModelResponse["usage"]) => void,
+  watchdogOptions: {
+    readonly backgroundLaneFirstModelCallTimeoutMs?: number;
+    readonly backgroundLaneMaxDurationMs?: number;
+  } = {},
+): Promise<{ provider: GatedProvider; runtime: ChatBackgroundRuntime }> {
   const provider = new GatedProvider();
   const memory = new InMemoryMemoryStore();
   const app = createOmega({ providers: [provider], memory, contextRepairPolicies: store });
@@ -90,6 +112,7 @@ async function sessionWithLanes(store: SlowPolicyStore, onLaneUsage?: (usage: Mo
     ...(onLaneUsage === undefined ? {} : { onLaneUsage }),
     provider,
     memory,
+    ...watchdogOptions,
     tools: [],
     io: { stdout: { write: () => true } },
     isTty: false,
@@ -144,6 +167,22 @@ describe("background lanes of one chat session reach the provider one at a time"
       provider.calls[1]!.gate.resolve();
       await vi.waitFor(() => expect(statusOf(runtime, second)).toBe("done"));
       expect(usage).toHaveBeenCalledTimes(2);
+    } finally {
+      provider.releaseAll();
+      await Promise.allSettled(runtime.tasks.map((task) => task.promise));
+    }
+  });
+
+  it("fails a lane that exceeds its wall-clock limit and aborts the provider call", async () => {
+    const { provider, runtime } = await sessionWithLanes(
+      new SlowPolicyStore(0, false),
+      undefined,
+      { backgroundLaneMaxDurationMs: 15, backgroundLaneFirstModelCallTimeoutMs: 1_000 },
+    );
+    try {
+      const id = await startLane(runtime, "lane-timeout");
+      await vi.waitFor(() => expect(statusOf(runtime, id)).toBe("failed"));
+      expect(runtime.tasks.find((task) => task.id === id)?.error).toContain("wall-clock limit");
     } finally {
       provider.releaseAll();
       await Promise.allSettled(runtime.tasks.map((task) => task.promise));
@@ -218,6 +257,25 @@ describe("createBackgroundLaneGate", () => {
     holdA.resolve();
     await a;
     expect(gate.waiting()).toBe(0);
+  });
+
+  it("releases a queued lane when the first model call misses its deadline", async () => {
+    const gate = createBackgroundLaneGate({ firstModelCallTimeoutMs: 5 });
+    const signal = new AbortController().signal;
+    const holdA = deferred();
+    const order: string[] = [];
+    const a = gate.throughFirstModelCall(signal, async () => {
+      order.push("a:start");
+      await holdA.promise;
+    });
+    const b = gate.throughFirstModelCall(signal, async () => {
+      order.push("b:start");
+    });
+
+    await b;
+    expect(order).toEqual(["a:start", "b:start"]);
+    holdA.resolve();
+    await a;
   });
 
   it("hands on when the attempt throws, and an aborted waiter leaves the queue without running", async () => {
