@@ -351,7 +351,7 @@ export function createEventStream(write: (line: string) => void, options: { appr
           ...(finalUsage !== undefined ? { usage: finalUsage } : {}),
           ...(finalCostUsd !== undefined ? { costUsd: finalCostUsd } : {}),
           ...(error !== undefined ? { error: screen(error) } : {})
-        } as JsonObject
+        } as unknown as JsonObject
       }, undefined, writeFinal);
       finished = true;
     },
