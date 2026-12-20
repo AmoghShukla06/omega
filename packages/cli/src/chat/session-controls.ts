@@ -60,6 +60,19 @@ export const CHAT_FAILED_TURN_VERSION = 1 as const;
 /** The latest full transcript saved before a conversation rewind, used by `/rewind undo`. */
 export const CHAT_REWIND_RECOVERY_METADATA_KEY = "rewindRecovery";
 export const CHAT_REWIND_RECOVERY_PROTOCOL = "omega-chat-rewind-recovery/v1";
+/** The model/provider/browser choices that belong to one saved chat, not to the global defaults. */
+export const CHAT_SESSION_SETTINGS_METADATA_KEY = "chatSessionSettings" as const;
+export const CHAT_SESSION_SETTINGS_PROTOCOL = "omega-chat-session-settings/v1" as const;
+export const CHAT_SESSION_SETTINGS_VERSION = 1 as const;
+
+export interface ChatSessionSettings {
+  readonly protocol: typeof CHAT_SESSION_SETTINGS_PROTOCOL;
+  readonly version: typeof CHAT_SESSION_SETTINGS_VERSION;
+  readonly provider: string;
+  readonly model: string;
+  readonly browserAutonomy?: "auto" | "approve";
+}
+
 /** Additive, versioned cumulative token/cost accounting for a chat session. */
 export const CHAT_USAGE_ACCOUNTING_METADATA_KEY = "chatUsageAccounting" as const;
 export const CHAT_USAGE_ACCOUNTING_PROTOCOL = "omega-chat-session-usage/v1" as const;
@@ -476,6 +489,48 @@ function isTransientTranscriptStoreError(error: unknown): boolean {
   }
   const message = error instanceof Error ? error.message : String(error ?? "");
   return /lock.*time.*out|timed out.*lock|session store.*lock|busy/i.test(message);
+}
+
+export function restoreChatSessionSettings(record: DurableRunRecord): ChatSessionSettings | undefined {
+  const value = record.metadata?.[CHAT_SESSION_SETTINGS_METADATA_KEY];
+  if (value === undefined || value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const raw = value as Record<string, unknown>;
+  if (
+    raw.protocol !== CHAT_SESSION_SETTINGS_PROTOCOL ||
+    raw.version !== CHAT_SESSION_SETTINGS_VERSION ||
+    typeof raw.provider !== "string" || raw.provider.trim().length === 0 ||
+    typeof raw.model !== "string" || raw.model.trim().length === 0 ||
+    (raw.browserAutonomy !== undefined && raw.browserAutonomy !== "auto" && raw.browserAutonomy !== "approve")
+  ) return undefined;
+  return {
+    protocol: CHAT_SESSION_SETTINGS_PROTOCOL,
+    version: CHAT_SESSION_SETTINGS_VERSION,
+    provider: raw.provider,
+    model: raw.model,
+    ...(raw.browserAutonomy !== undefined ? { browserAutonomy: raw.browserAutonomy } : {})
+  };
+}
+
+export async function persistChatSessionSettings(
+  store: DurableRunStore,
+  recordId: string,
+  settings: Omit<ChatSessionSettings, "protocol" | "version">
+): Promise<void> {
+  try {
+    await store.update(resolveLiveChatSessionRecordId(store, recordId), {
+      metadata: {
+        [CHAT_SESSION_SETTINGS_METADATA_KEY]: {
+          protocol: CHAT_SESSION_SETTINGS_PROTOCOL,
+          version: CHAT_SESSION_SETTINGS_VERSION,
+          provider: settings.provider,
+          model: settings.model,
+          ...(settings.browserAutonomy !== undefined ? { browserAutonomy: settings.browserAutonomy } : {})
+        } as unknown as JsonValue
+      }
+    });
+  } catch {
+    // Session preferences are additive and best-effort; never fail a live turn for a metadata write.
+  }
 }
 
 export async function persistTranscript(
@@ -1165,7 +1220,8 @@ export async function createForkedSession(
   history: readonly Message[],
   requestedSessionId: string,
   userId?: string,
-  usage?: ChatUsageAccounting
+  usage?: ChatUsageAccounting,
+  settings?: ChatSessionSettings
 ): Promise<ChatForkResult> {
   const sessionId = sanitizeChatSessionId(requestedSessionId)
     ?? createBoundedPrefixedIdentifier(`fork-${sanitizeChatSessionId(baseSessionId) ?? "chat"}`, 80);
@@ -1181,6 +1237,7 @@ export async function createForkedSession(
         [CHAT_SESSION_METADATA_KEY]: sessionId,
         [CHAT_TRANSCRIPT_METADATA_KEY]: transcriptMessages(history) as unknown as JsonValue,
         ...(usage !== undefined ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue } : {}),
+        ...(settings !== undefined ? { [CHAT_SESSION_SETTINGS_METADATA_KEY]: settings as unknown as JsonValue } : {}),
         chatSessionProtocol: CHAT_SESSION_PROTOCOL,
         projectId,
         // W1-12 lineage: which session this fork came from, when, and at which turn — so
@@ -1860,6 +1917,8 @@ export type ChatSessionLoadResult =
       readonly title?: string;
       /** Additive cumulative token/cost accounting; malformed or absent metadata is ignored. */
       readonly usage?: ChatUsageAccounting;
+      /** Model/provider/browser settings captured by this chat, if present. */
+      readonly settings?: ChatSessionSettings;
     }
   | { readonly ok: false };
 
@@ -1880,13 +1939,15 @@ export async function loadSessionTranscript(
   }
   const title = restoreSessionTitle(record);
   const usage = restoreChatUsageAccounting(record);
+  const settings = restoreChatSessionSettings(record);
   return {
     ok: true,
     history: restoreTranscript(record),
     recordId: record.id,
     taskTreeReceipts: restoreTaskTreeReceipts(record),
     ...(title !== undefined ? { title } : {}),
-    ...(usage !== undefined ? { usage } : {})
+    ...(usage !== undefined ? { usage } : {}),
+    ...(settings !== undefined ? { settings } : {})
   };
 }
 

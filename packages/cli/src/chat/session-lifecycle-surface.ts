@@ -15,6 +15,7 @@ import {
   updateSessionMetadata,
   chatFailedTurnOf,
   type ChatFailedTurnRecord,
+  type ChatSessionSettings,
   type ChatSessionSummary
 } from "./session-controls.js";
 import {
@@ -57,6 +58,7 @@ export interface SessionLifecycleSlashCommandInput {
   readonly workspaceRoot: string;
   readonly sessionRecordId: string;
   readonly getChatUsageAccounting?: (() => import("./session-controls.js").ChatUsageAccounting | undefined) | undefined;
+  readonly getSessionSettings?: (() => ChatSessionSettings | undefined) | undefined;
   readonly resetChatUsageAccounting?: (() => void) | undefined;
   readonly restoreChatUsageAccounting?: ((usage: import("./session-controls.js").ChatUsageAccounting | undefined) => void) | undefined;
   readonly recordFileUndo?: (delta: { readonly path: string; readonly before: string | null; readonly after: string }) => void;
@@ -76,6 +78,8 @@ export interface SessionLifecycleSlashCommandInput {
    * `operatorState.title = title`. Called with `undefined` when the loaded session has no title.
    */
   readonly applySessionTitle?: (title: string | undefined) => void | Promise<void>;
+  /** Restore the target chat's saved model/provider/browser choices. Returns a human-readable fallback note. */
+  readonly applySessionSettings?: (settings: ChatSessionSettings) => Promise<string | undefined>;
   /**
    * W3-12: the durable handoff queue `/offload` writes and the schedule daemon drains. Defaults to
    * the workspace file store; tests inject a memory store to stay off disk/network.
@@ -129,7 +133,7 @@ function createForkSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): 
         base.sessionId,
         input.projectId,
         input.history,
-        parsed.values[0] ?? "", input.userId, input.getChatUsageAccounting?.()
+        parsed.values[0] ?? "", input.userId, input.getChatUsageAccounting?.(), input.getSessionSettings?.()
       );
       // W1-12: a successful fork SWITCHES the live session into the fork — new turns save there,
       // with `forkedFrom` lineage recorded on the new record's metadata.
@@ -310,6 +314,9 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       // live operator state matches the session new turns now save to.
       await input.applySessionTitle?.(loaded.title);
       await persistSessionTitle(input.sessionStore, loaded.recordId, loaded.title);
+      const sessionSettingsNotice = loaded.settings !== undefined && input.applySessionSettings !== undefined
+        ? await input.applySessionSettings(loaded.settings)
+        : undefined;
       let restoredTaskTreeReceipts = 0;
       if (input.restoreTaskTreeReceipts !== undefined && loaded.taskTreeReceipts.length > 0) {
         restoredTaskTreeReceipts = await input.restoreTaskTreeReceipts(loaded.taskTreeReceipts);
@@ -322,6 +329,7 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         previousSessionId: previous.sessionId,
         turns, ...(turnCount.summaries > 0 ? { turnCount } : {}),
         ...(loaded.title !== undefined ? { title: loaded.title } : {}),
+        ...(sessionSettingsNotice !== undefined ? { sessionSettingsNotice } : {}),
         ...(restoredTaskTreeReceipts > 0 ? { taskTreeReceipts: restoredTaskTreeReceipts } : {}),
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
       }));
@@ -1065,6 +1073,7 @@ type ResumeReceiptInput =
       /** The resumed transcript's turn count; set when it has a `/compact` summary row (S7). */
       readonly turnCount?: TranscriptTurnCount;
       readonly title?: string;
+      readonly sessionSettingsNotice?: string;
       readonly taskTreeReceipts?: number;
       readonly workflow?: ChatWorkflowCockpitSummary;
       readonly workflowCleared?: true;
@@ -1159,6 +1168,7 @@ function formatResumeReceipt(input: ResumeReceiptInput): string {
         ...(input.turnCount !== undefined ? summarizedTurnsFields(input.turnCount) : {}),
         currentSessionId: input.sessionId,
         ...(input.title !== undefined ? { title: input.title } : {}),
+        ...(input.sessionSettingsNotice !== undefined ? { sessionSettingsNotice: input.sessionSettingsNotice } : {}),
         ...(input.taskTreeReceipts !== undefined ? { taskTreeReceipts: input.taskTreeReceipts } : {}),
         ...(input.workflow !== undefined ? { workflow: input.workflow } : {}),
         ...(input.workflowCleared === true ? { workflowCleared: true } : {})
@@ -1198,6 +1208,7 @@ function formatResumeReceipt(input: ResumeReceiptInput): string {
       : `  ↺ already in session ${input.sessionId} — reloaded its saved transcript.`,
     `  Restored ${input.turns} turn(s)${input.turnCount !== undefined ? summarizedTurnsSuffix(input.turnCount) : ""}.`,
     ...(input.title !== undefined ? [`  Title: ${input.title}`] : []),
+    ...(input.sessionSettingsNotice !== undefined ? [`  Session settings: ${input.sessionSettingsNotice}`] : []),
     ...(input.taskTreeReceipts !== undefined
       ? [`  Restored ${input.taskTreeReceipts} task-tree receipt(s) — continue parked work with /task-tree drive.`]
       : []),

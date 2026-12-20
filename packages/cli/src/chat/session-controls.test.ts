@@ -15,7 +15,9 @@ import {
   persistTaskTreeReceipts,
   persistWorkflowReceipt,
   restoreBackgroundArtifacts,
+  restoreChatSessionSettings,
   restoreChatUsageAccounting,
+  persistChatSessionSettings,
   restorePinnedContexts,
   restoreSessionTitle,
   restoreTaskTreeReceipts,
@@ -504,6 +506,35 @@ function recordWithMetadata(metadata: Record<string, JsonValue>): DurableRunReco
     metadata
   };
 }
+
+describe("chat session settings", () => {
+  it("persists and restores model/provider/browser choices per session", async () => {
+    const store = new InMemoryDurableRunStore();
+    const record = await store.create({
+      agent: { id: "omega-chat", name: "Omega Chat", instructions: "t", model: "fixture" },
+      input: { input: "", sessionId: "settings-session", workspaceId: "project-a" },
+      metadata: { chatSessionId: "settings-session", projectId: "project-a", transcript: [] }
+    });
+    await persistChatSessionSettings(store, record.id, {
+      provider: "openai",
+      model: "gpt-5",
+      browserAutonomy: "approve"
+    });
+    expect(restoreChatSessionSettings((await store.get(record.id))!)).toEqual({
+      protocol: "omega-chat-session-settings/v1",
+      version: 1,
+      provider: "openai",
+      model: "gpt-5",
+      browserAutonomy: "approve"
+    });
+  });
+
+  it("ignores malformed settings without affecting transcript resume", () => {
+    expect(restoreChatSessionSettings(recordWithMetadata({
+      chatSessionSettings: { protocol: "wrong", version: 1, provider: "openai", model: "gpt-5" }
+    }))).toBeUndefined();
+  });
+});
 
 describe("findChatSessionRecord + restoreTranscript (SE1b)", () => {
   it("finds a record by its chat-session id", () => {
