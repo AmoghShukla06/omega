@@ -1168,6 +1168,10 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       carriedTurns: 0,
       promise: Promise.resolve(),
       ...(spec.origin !== undefined ? { origin: spec.origin } : {}),
+      ...(spec.worktreeScope !== undefined ? { worktreeScope: {
+        ...(spec.worktreeScope.writeScope !== undefined ? { writeScope: [...spec.worktreeScope.writeScope] } : {}),
+        ...(spec.worktreeScope.resourceClaims !== undefined ? { resourceClaims: [...spec.worktreeScope.resourceClaims] } : {}),
+      } } : {}),
       ...(scriptLane !== undefined ? { scriptLane: { ...scriptLane } } : {})
     };
     backgroundTasks.push(record);
@@ -1201,6 +1205,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       mergeCommand: `/merge-task ${record.id}`,
       cancelCommand: `/cancel-task ${record.id}`,
       ...(record.origin !== undefined ? { origin: record.origin } : {}),
+      ...(record.worktreeScope !== undefined ? { worktreeScope: record.worktreeScope } : {}),
+      ...(record.worktreeScope !== undefined ? { claim: record.worktreeScope } : {}),
       ...(record.artifactOnly === true ? { artifactOnly: true } : {}),
       ...(record.worktreeUnavailableReason !== undefined
         ? { worktreeUnavailableReason: record.worktreeUnavailableReason }

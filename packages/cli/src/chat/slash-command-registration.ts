@@ -161,6 +161,7 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly rewind: ChatSlashCommand<Ctx>;
   readonly retry: ChatSlashCommand<Ctx>;
   readonly backgroundLane: readonly ChatSlashCommand<Ctx>[];
+  readonly claims: ChatSlashCommand<Ctx>;
   readonly taskTree: ChatSlashCommand<Ctx>;
   readonly process: ChatSlashCommand<Ctx>;
   readonly feedback: ChatSlashCommand<Ctx>;
@@ -298,6 +299,7 @@ export function createBuiltinSlashCommands<Ctx>(
     input.rewind,
     input.retry,
     ...input.backgroundLane,
+    input.claims,
     input.taskTree,
     input.process,
     input.feedback,

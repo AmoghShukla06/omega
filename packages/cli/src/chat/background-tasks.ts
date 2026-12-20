@@ -167,6 +167,11 @@ export interface ChatBackgroundTask {
   completedAt?: string;
   result?: string;
   error?: string;
+  /** Path/resource claims held while this lane is active. */
+  worktreeScope?: {
+    readonly writeScope?: readonly string[];
+    readonly resourceClaims?: readonly string[];
+  };
   executionReceipt?: BackgroundExecutionReceipt;
   worktree?: ChatBackgroundWorktreeArtifact;
   artifact?: ChatBackgroundArtifact;
