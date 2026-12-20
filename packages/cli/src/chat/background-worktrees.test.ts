@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parseBackgroundCommand } from "./background-tasks.js";
 import { CHAT_SUBAGENTS } from "./subagents.js";
 import {
+  exportBackgroundWorktreePatch,
   prepareBackgroundWorktree,
   removeBackgroundWorktree,
   summarizeBackgroundWorktree,
@@ -129,6 +130,28 @@ describe("background worktrees — leak-proof lifecycle", () => {
     expect(removed.value).toBe(true);
     expect(removed.turns).toBeGreaterThan(0);
     expect(existsSync(created.value.worktree.path)).toBe(false);
+  });
+
+  it("exports tracked and untracked lane edits before the checkout is removed", async () => {
+    const prepared = await prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "s1", taskId: "recovery" });
+    expect(prepared.ok).toBe(true);
+    if (!prepared.ok) return;
+    writeFileSync(path.join(prepared.worktree.path, "a.txt"), "changed\\n");
+    mkdirSync(path.join(prepared.worktree.path, "nested"), { recursive: true });
+    writeFileSync(path.join(prepared.worktree.path, "nested", "new.txt"), "new\\n");
+
+    const patch = await exportBackgroundWorktreePatch({
+      workspaceRoot: repo,
+      taskId: "bg-recovery",
+      worktree: prepared.worktree
+    });
+    expect(patch).toMatchObject({ files: 2 });
+    expect(patch?.path).toContain(path.join(repo, ".omega", "background-recovery"));
+    const contents = patch === undefined ? "" : readFileSync(patch.path, "utf8");
+    expect(contents).toContain("a.txt");
+    expect(contents).toContain("nested/new.txt");
+    expect(contents).toContain("+changed");
+    expect(contents).toContain("+new");
   });
 
   it("lists a lane's new files even when git is set to hide untracked files (status.showUntrackedFiles=no)", async () => {

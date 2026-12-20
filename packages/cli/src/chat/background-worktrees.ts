@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, rm, stat } from "node:fs/promises";
+import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
@@ -38,6 +38,51 @@ export interface ChatBackgroundWorktree {
 export type ChatBackgroundWorktreeResult =
   | { readonly ok: true; readonly worktree: ChatBackgroundWorktree }
   | { readonly ok: false; readonly reason: string };
+
+export interface ChatBackgroundRecoveryPatch {
+  readonly path: string;
+  readonly createdAt: string;
+  readonly files: number;
+  readonly bytes: number;
+}
+
+/** Save a lane's complete tracked and untracked diff before its checkout is reclaimed. */
+export async function exportBackgroundWorktreePatch(input: {
+  readonly workspaceRoot: string;
+  readonly taskId: string;
+  readonly worktree: Pick<ChatBackgroundWorktree, "path">;
+}): Promise<ChatBackgroundRecoveryPatch | undefined> {
+  try {
+    if (!existsSync(input.worktree.path)) {
+      return undefined;
+    }
+    const tracked = await gitOutput(input.worktree.path, ["diff", "--binary", "--no-ext-diff", "HEAD", "--"], GIT_DIFF_TIMEOUT_MS);
+    const untrackedList = await gitOutput(input.worktree.path, ["ls-files", "--others", "--exclude-standard", "-z"], GIT_METADATA_TIMEOUT_MS);
+    const untracked = (untrackedList ?? "").split("\0").filter((file) => file.length > 0);
+    const untrackedPatches = await Promise.all(untracked.map((file) =>
+      gitOutput(input.worktree.path, ["diff", "--binary", "--no-ext-diff", "--no-index", "--", "/dev/null", file], GIT_DIFF_TIMEOUT_MS, [1])
+    ));
+    const parts = [tracked ?? "", ...untrackedPatches.filter((patch): patch is string => patch !== "")]
+      .filter((patch) => patch.length > 0);
+    const recoveryDir = path.join(path.resolve(input.workspaceRoot), ".omega", "background-recovery");
+    if (parts.length === 0) {
+      return { path: recoveryDir, createdAt: new Date().toISOString(), files: 0, bytes: 0 };
+    }
+    const content = `${parts.join("\n")}\n`;
+    await mkdir(recoveryDir, { recursive: true });
+    const filename = `${sanitizeRefPart(input.taskId)}-${Date.now()}-${hashPath(input.worktree.path).slice(0, 8)}.patch`;
+    const patchPath = path.join(recoveryDir, filename);
+    await writeFile(patchPath, content, "utf8");
+    return {
+      path: patchPath,
+      createdAt: new Date().toISOString(),
+      files: parts.length,
+      bytes: Buffer.byteLength(content)
+    };
+  } catch {
+    return undefined;
+  }
+}
 
 export async function prepareBackgroundWorktree(input: {
   readonly workspaceRoot: string;
@@ -222,10 +267,16 @@ export async function summarizeBackgroundWorktree(worktree: ChatBackgroundWorktr
 async function gitOutput(
   cwd: string,
   args: readonly string[],
-  timeoutMs: number = GIT_METADATA_TIMEOUT_MS
+  timeoutMs: number = GIT_METADATA_TIMEOUT_MS,
+  allowedExitCodes: readonly number[] = []
 ): Promise<string | undefined> {
   try {
-    return (await execGit(["-C", cwd, ...args], { cwd, timeoutMs, maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES })).trim();
+    return (await execGit(["-C", cwd, ...args], {
+      cwd,
+      timeoutMs,
+      maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES,
+      ...(allowedExitCodes.length > 0 ? { allowedExitCodes } : {})
+    })).trim();
   } catch {
     return undefined;
   }

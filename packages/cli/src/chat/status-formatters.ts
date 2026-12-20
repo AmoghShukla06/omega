@@ -85,6 +85,7 @@ export interface ChatStatusBackgroundTask {
   readonly completedAt?: string;
   readonly result?: string;
   readonly error?: string;
+  readonly recoveryPatch?: { readonly path: string; readonly createdAt: string; readonly files: number; readonly bytes: number };
   readonly executionReceipt?: BackgroundExecutionReceipt;
   readonly origin?: ChatBackgroundTaskOrigin;
   /** Only its size reaches `/tasks --json`; the transcript itself never does. */
@@ -4194,6 +4195,7 @@ export function taskSnapshot(task: ChatStatusBackgroundTask): JsonObject {
     ...(task.completedAt !== undefined ? { completedAt: task.completedAt } : {}),
     ...(task.result !== undefined ? { result: task.result } : {}),
     ...(task.error !== undefined ? { error: task.error } : {}),
+    ...(task.recoveryPatch !== undefined ? { recoveryPatch: task.recoveryPatch as unknown as JsonObject } : {}),
     ...(task.executionReceipt !== undefined ? { executionReceipt: task.executionReceipt as unknown as JsonObject } : {}),
     ...(task.origin !== undefined ? { origin: task.origin as unknown as JsonObject } : {}),
     ...(task.artifact !== undefined ? { artifact: task.artifact as unknown as JsonObject } : {}),

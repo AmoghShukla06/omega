@@ -47,6 +47,7 @@ import {
 import { backgroundArrayField, backgroundObjectField } from "./background-own-fields.js"; import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
 import { parseLaneTranscript, type ChatBackgroundLaneTranscript } from "./lane-transcript.js"; import { parseBackgroundWorkflowRunRef, type ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
 import { parseBackgroundScriptLaneRef, type ChatBackgroundScriptLaneRef } from "./background-script-lane.js";
+import type { ChatBackgroundRecoveryPatch } from "./background-worktrees.js";
 
 /** The metadata key under which a chat session's `--session <id>` is stamped on its durable record. */
 export const CHAT_SESSION_METADATA_KEY = "chatSessionId";
@@ -127,6 +128,8 @@ export interface ChatSessionBackgroundArtifact {
   readonly artifactOnly?: boolean;
   /** Environmental reason a write-scoped lane had no worktree (e.g. `not_git_workspace`). */
   readonly worktreeUnavailableReason?: string;
+  /** A durable patch saved before the isolated checkout was deleted. */
+  readonly recoveryPatch?: ChatBackgroundRecoveryPatch;
 }
 
 export interface ChatSessionBackgroundArtifactProvenance {
@@ -171,6 +174,8 @@ export interface ChatSessionBackgroundTaskRecord {
   readonly artifactOnly?: boolean;
   /** Environmental reason a write-scoped lane had no worktree (e.g. `not_git_workspace`). */
   readonly worktreeUnavailableReason?: string;
+  /** A durable patch saved before the isolated checkout was deleted. */
+  readonly recoveryPatch?: ChatBackgroundRecoveryPatch;
   /** The lane's own capped conversation (lane-transcript.ts); never the parent chat history. */
   readonly transcript?: ChatBackgroundLaneTranscript;
   /** A saved-workflow lane's run reference (background-workflow-ref.ts). */
@@ -1287,6 +1292,7 @@ function normalizeBackgroundTaskRecords(
       : undefined;
     const executionReceipt = parseBackgroundExecutionReceipt(record.executionReceipt);
     const worktree = parseBackgroundWorktree(ownField(record, "worktree"));
+    const recoveryPatch = parseBackgroundRecoveryPatch(ownField(record, "recoveryPatch"));
     const transcript = parseLaneTranscript(ownField(record, "transcript"));
     const workflowRun = parseBackgroundWorkflowRunRef(ownField(record, "workflowRun"));
     const scriptLane = parseBackgroundScriptLaneRef(ownField(record, "scriptLane"));
@@ -1304,6 +1310,7 @@ function normalizeBackgroundTaskRecords(
       ...(record.artifactId !== undefined ? { artifactId: record.artifactId } : {}),
       ...(origin !== undefined ? { origin } : {}),
       ...(worktree !== undefined ? { worktree } : {}),
+      ...(recoveryPatch !== undefined ? { recoveryPatch } : {}),
       ...(record.artifactOnly === true ? { artifactOnly: true } : {}),
       ...(record.worktreeUnavailableReason !== undefined
         ? { worktreeUnavailableReason: record.worktreeUnavailableReason }
@@ -1335,6 +1342,7 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
   const origin = parseBackgroundTaskOrigin(entry.origin);
   const invalidOrigin = entry.origin !== undefined && origin === undefined;
   const worktree = parseBackgroundWorktree(ownField(entry, "worktree"));
+  const recoveryPatch = parseBackgroundRecoveryPatch(ownField(entry, "recoveryPatch"));
   const worktreeUnavailableReason = stringField(entry, "worktreeUnavailableReason");
   const transcript = parseLaneTranscript(ownField(entry, "transcript"));
   const workflowRun = parseBackgroundWorkflowRunRef(ownField(entry, "workflowRun"));
@@ -1363,6 +1371,7 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
     ...(artifactId !== undefined ? { artifactId } : {}),
     ...(origin !== undefined ? { origin } : {}),
     ...(worktree !== undefined ? { worktree } : {}),
+    ...(recoveryPatch !== undefined ? { recoveryPatch } : {}),
     ...(booleanField(entry, "artifactOnly") === true ? { artifactOnly: true } : {}),
     ...(worktreeUnavailableReason !== undefined ? { worktreeUnavailableReason } : {}),
     ...(transcript !== undefined ? { transcript } : {}),
@@ -1430,6 +1439,22 @@ function parseRealtimeAttachment(value: unknown): ChatSessionRealtimeAttachment 
     source,
     ...(serverApiKeyEnv !== undefined ? { serverApiKeyEnv } : {})
   };
+}
+
+function parseBackgroundRecoveryPatch(value: unknown): ChatBackgroundRecoveryPatch | undefined {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+  const entry = value as Record<string, unknown>;
+  const patchPath = backgroundStringField(entry, "path");
+  const createdAt = backgroundStringField(entry, "createdAt");
+  const files = ownField(entry, "files");
+  const bytes = ownField(entry, "bytes");
+  if (patchPath === undefined || createdAt === undefined || typeof files !== "number" || !Number.isSafeInteger(files) || files < 0 ||
+    typeof bytes !== "number" || !Number.isSafeInteger(bytes) || bytes < 0) {
+    return undefined;
+  }
+  return { path: patchPath, createdAt, files, bytes };
 }
 
 function parseBackgroundWorktree(value: unknown): ChatSessionBackgroundWorktree | undefined {
