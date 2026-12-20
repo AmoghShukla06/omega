@@ -286,6 +286,67 @@ interface TuiLifecycleOutput {
   readonly fd?: number;
 }
 
+interface TuiWriteErrorStream {
+  readonly isTTY?: boolean;
+  on(event: "error", listener: (error: unknown) => void): unknown;
+  removeListener(event: "error", listener: (error: unknown) => void): unknown;
+}
+
+const TUI_WRITE_ERROR_GUARD_MARKER = Symbol.for("omega.tui.writeErrorGuardActive");
+
+function setTuiWriteErrorGuardActive(stream: TuiWriteErrorStream, active: boolean): void {
+  try {
+    Object.defineProperty(stream, TUI_WRITE_ERROR_GUARD_MARKER, {
+      configurable: true,
+      value: active,
+      writable: true,
+    });
+  } catch {
+    // The listener still protects the TUI when the stream object cannot be extended.
+  }
+}
+
+export function isTuiTerminalWriteHangup(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const code = (error as { readonly code?: unknown }).code;
+  return code === "EIO" || code === "EBADF";
+}
+
+/**
+ * Convert a lost TTY write into the same bounded shutdown as SIGHUP. This listener must live on the
+ * TUI streams rather than the CLI-wide closed-pipe handler: non-TUI commands retain their existing
+ * error policy, while a live chat can save its session before leaving with the hangup status.
+ */
+export function installTuiTerminalWriteErrorGuard(
+  streams: readonly TuiWriteErrorStream[],
+  onHangup: () => void,
+): () => void {
+  let active = true;
+  const listeners: Array<{ readonly stream: TuiWriteErrorStream; readonly listener: (error: unknown) => void }> = [];
+  for (const stream of new Set(streams)) {
+    if (stream.isTTY !== true) continue;
+    const listener = (error: unknown): void => {
+      if (!active || !isTuiTerminalWriteHangup(error)) return;
+      try {
+        onHangup();
+      } catch {
+        // A detached TTY must never turn its recovery path into a second uncaught exception.
+      }
+    };
+    setTuiWriteErrorGuardActive(stream, true);
+    stream.on("error", listener);
+    listeners.push({ stream, listener });
+  }
+  return () => {
+    if (!active) return;
+    active = false;
+    for (const { stream, listener } of listeners) {
+      try { stream.removeListener("error", listener); } catch { /* stream teardown is best-effort */ }
+      setTuiWriteErrorGuardActive(stream, false);
+    }
+  };
+}
+
 /**
  * Write a terminal-restoring escape sequence so that nothing can swallow it (GATE-CT-007).
  *
@@ -388,6 +449,8 @@ export interface TuiLifecycleCleanupOptions {
   /** Also disable mouse reporting and bracketed paste ({@link TUI_INPUT_MODES_RESTORE}); set on a real TTY. */
   readonly restoreInputModes?: boolean; readonly restoreKeyboardEnhance?: () => boolean;
   readonly process?: TuiLifecycleProcess;
+  /** Runs after bounded teardown, while the terminal-write guard is still active. */
+  readonly afterDispose?: () => void;
   /** Test seam; production exits after terminal cleanup has completed. */
   readonly terminate?: (code: number) => void;
   /** Signal handlers wait only this long for background teardown before process termination. */
@@ -457,6 +520,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
       processRef.removeListener(signal, listener);
     }
     processRef.removeListener("exit", cleanup);
+    try { options.afterDispose?.(); } catch { /* disposal must not mask the exit path */ }
   };
   const terminate = (code: number): void => {
     if (terminating) return;
@@ -830,8 +894,10 @@ export async function prepareChatTuiLaunch(
   const originalStop = controller.stop.bind(controller);
   let unmountRenderer: (() => void) | undefined = hooks?.existingUnmount;
   let exitText = "";
+  let disposeTuiTerminalWriteErrorGuard = (): void => {};
   const lifecycle = installTuiLifecycleCleanup({
     controller: { stop: originalStop, ...(controller.shutdown !== undefined ? { shutdown: controller.shutdown.bind(controller) } : {}) },
+    afterDispose: () => disposeTuiTerminalWriteErrorGuard(),
     freezeRenderer: () => {
       try {
         exitText = readTuiExitEpilogue(controller);
@@ -845,6 +911,10 @@ export async function prepareChatTuiLaunch(
     restoreInputModes: out.isTTY === true,
     restoreKeyboardEnhance: consumeKeyboardEnhanceRestore
   });
+  disposeTuiTerminalWriteErrorGuard = installTuiTerminalWriteErrorGuard(
+    [out, process.stderr],
+    () => lifecycle.exitProcess(129),
+  );
   let exitArmed = false;
   controller.stop = () => {
     if (exitArmed) return;

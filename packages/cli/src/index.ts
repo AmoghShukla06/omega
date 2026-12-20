@@ -218,9 +218,14 @@ if (!SKIP_CLI_MAIN && isMainModule()) {
 // A reader that closes the pipe early (`omega help --internal | head -2`) ends the command quietly, as other CLIs
 // do; Node printed an unhandled `write EPIPE` stack trace. Registered in the tick that calls `runMain()`, before
 // any of its writes can fail (a stream reports a write error on a later tick).
+const TUI_WRITE_ERROR_GUARD_MARKER = Symbol.for("omega.tui.writeErrorGuardActive");
+const tuiWriteErrorGuardActive = (stream: object): boolean =>
+  (stream as { readonly [key: symbol]: unknown })[TUI_WRITE_ERROR_GUARD_MARKER] === true;
+
 if (isMainModule()) {
   process.stdout.on("error", (error: NodeJS.ErrnoException) => {
     if (error.code !== "EPIPE") {
+      if (tuiWriteErrorGuardActive(process.stdout) && (error.code === "EIO" || error.code === "EBADF")) return;
       throw error;
     }
     process.exit(typeof process.exitCode === "number" ? process.exitCode : 0);
@@ -230,6 +235,7 @@ if (isMainModule()) {
   // exited 1. Later writes to the closed stream report nothing. Any other stream error still throws.
   process.stderr.on("error", (error: NodeJS.ErrnoException) => {
     if (error.code !== "EPIPE") {
+      if (tuiWriteErrorGuardActive(process.stderr) && (error.code === "EIO" || error.code === "EBADF")) return;
       throw error;
     }
   });

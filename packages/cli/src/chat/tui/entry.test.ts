@@ -8,6 +8,7 @@ import {
   createTuiSimulationLifecycleObserver,
   hasManagedTuiDaemonConfiguration,
   installTuiLifecycleCleanup,
+  installTuiTerminalWriteErrorGuard,
   installTuiUnhandledRejectionHandler,
   setTuiStdoutNonBlocking,
   isManagedTuiDaemonAvailable,
@@ -444,6 +445,33 @@ describe("TUI terminal lifecycle cleanup", () => {
       counts: () => ({ stops, shutdowns, rawModeCalls, pauses })
     };
   }
+
+  it.each(["EIO", "EBADF"] as const)("routes a %s TTY write failure through SIGHUP cleanup", async (code) => {
+    const fixture = lifecycleFixture();
+    const errorListeners = new Set<(error: unknown) => void>();
+    const stdout = {
+      isTTY: true,
+      write: (value: string) => { fixture.writes.push(value); },
+      on: (_event: "error", listener: (error: unknown) => void) => { errorListeners.add(listener); },
+      removeListener: (_event: "error", listener: (error: unknown) => void) => { errorListeners.delete(listener); },
+    };
+    const disposeGuard = installTuiTerminalWriteErrorGuard(
+      [stdout],
+      () => fixture.cleanup.exitProcess(129),
+    );
+    try {
+      const error = Object.assign(new Error(`write ${code}`), { code });
+      expect(() => {
+        for (const listener of errorListeners) listener(error);
+      }).not.toThrow();
+      expect(fixture.counts()).toMatchObject({ stops: 1, shutdowns: 1 });
+      expect(fixture.writes).toEqual(["\x1b[?1049l"]);
+      await vi.waitFor(() => expect(fixture.exits).toEqual([129]));
+    } finally {
+      disposeGuard();
+      fixture.cleanup.dispose();
+    }
+  });
 
   // GATE-CT-007 / TM-DRIVE-SH — the alternate-screen restore was intermittently written and then
   // thrown away. The live TUI runs stdout NON-BLOCKING so a PTY flood cannot stall stdin and timers;
