@@ -300,7 +300,7 @@ function applyEditDiffs(diffs: readonly string[], cwd: string, reverse: boolean)
   }
   return { applied, failed };
 }
-import { SchedulerService, nextFireOf, scheduledLineRefusal, scheduledPromptRefusal, type ScheduledTask, type ScheduleTrigger } from "../scheduler.js";
+import { SchedulerService, nextFireOf, scheduledLineRefusal, scheduledPermissionStateAllows, scheduledPromptRefusal, type ScheduledTask, type ScheduleTrigger } from "../scheduler.js";
 import { setMcpSecret } from "../mcp-secrets.js";
 import { createScheduleTaskTool } from "../schedule-tool.js";
 import { admitScheduleTrigger, checkMonitorTick, ScheduleRefusedError, type MonitorOrigin } from "../schedule-monitor-admission.js";
@@ -371,6 +371,8 @@ import {
   type ImportApplySinks,
 } from "../../import/index.js";
 import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "../scheduler-store.js";
+import { chatSubagentsFor } from "../workspace-subagents.js";
+import { loadSavedWorkflows } from "../saved-workflows.js";
 import { createScheduleSurfaceBeaconWriter } from "../../schedule-daemon.js";
 import {
   closeSync,
@@ -5009,6 +5011,25 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const reportedScheduleRefusals = new Set<string>();
       schedulerService = new SchedulerService({
         now: () => Date.now(),
+        ownerAllowed: (task) => {
+          const owner = task.owner;
+          if (owner === undefined) return true;
+          if (owner.kind === "agent") {
+            const currentId = agent?.spec.id ?? CHAT_AGENT_ID;
+            const known = owner.id === CHAT_AGENT_ID || owner.id === currentId || chatSubagentsFor(options.workspaceRoot, { env: options.io.env ?? process.env }).some((candidate) => candidate.id === owner.id);
+            if (!known) return { allowed: false, reason: `agent ${owner.id} no longer exists` };
+          } else {
+            const known = loadSavedWorkflows(options.workspaceRoot, () => false, { env: options.io.env ?? process.env }).accepted.some((candidate) => candidate.workflow.id === owner.id);
+            if (!known) return { allowed: false, reason: `workflow ${owner.id} no longer exists` };
+          }
+          if (!scheduledPermissionStateAllows(task.permissionState, permissionModeFn())) {
+            return { allowed: false, reason: `permission posture ${task.permissionState ?? "unknown"} is no longer allowed` };
+          }
+          return true;
+        },
+        onOwnerRevoked: (task, reason) => {
+          handlers?.onMessage({ id: `sched-owner-${task.id}-${createIdentifierSuffix()}`, role: "system", text: `⚠ scheduled task ${task.id} cancelled: ${reason}.` });
+        },
         admit: (task) => {
           const refusal = scheduledLineRefusal(task.prompt);
           if (refusal === undefined) return true;
@@ -5080,7 +5101,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       inspect: sandbox === undefined ? undefined : (command) => sandbox.inspectCommand(command),
       confirm: scheduleMonitorConfirm
     }, origin);
-    return getScheduler().add({ prompt: spec.prompt, trigger });
+    return getScheduler().add({
+      prompt: spec.prompt,
+      trigger,
+      owner: { kind: "agent", id: agent?.spec.id ?? CHAT_AGENT_ID },
+      permissionState: permissionModeFn()
+    });
   };
   let approvalSeq = 0;
   // The live model provider. Provider-bound organs read this ref so onboarding/model switches reach society,

@@ -10,7 +10,7 @@
 
 import { randomBytes } from "node:crypto";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
-import { parseScheduleCommand, type ScheduledTask } from "./scheduler.js";
+import { parseScheduleCommand, type ScheduledTask, type ScheduledTaskOwner } from "./scheduler.js";
 import { workspaceScheduledTaskStore } from "./scheduler-store.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
@@ -33,6 +33,9 @@ export interface ScheduleSlashCommandInput {
    */
   readonly workspaceRoot?: string;
   readonly now?: () => number;
+  /** Identity and permission posture captured by line-mode schedules. */
+  readonly owner?: ScheduledTaskOwner;
+  readonly permissionState?: string;
 }
 
 /** Triggers the line-mode drain can fire: clock tasks and event chains. Monitors need the interactive evaluator. */
@@ -43,14 +46,26 @@ function lineModeSupports(task: ScheduledTask): boolean {
 function describeTask(task: ScheduledTask): string {
   const t = task.trigger;
   const when = t.kind === "once" ? `once at ${new Date(t.at).toISOString()}` : t.kind === "every" ? `every ${t.intervalMs / 1000}s, next ${new Date(t.nextAt).toISOString()}` : t.kind === "event" ? `on event ${t.event}` : t.kind;
-  return `${task.id}  [${task.status}]  ${when}  ${task.prompt}`;
+  const owner = task.owner === undefined ? "unknown" : `${task.owner.kind} ${task.owner.id}`;
+  const posture = task.permissionState === undefined ? "unknown" : task.permissionState;
+  return `${task.id}  [${task.status}]  ${when}  owner ${owner}  permission ${posture}  ${task.prompt}`;
 }
 
 /**
  * `/schedule <args>` against the workspace's store (the on-disk file in a trusted folder; this session's own
  * schedules in any other folder, see `workspaceScheduledTaskStore`). Returns the text to print.
  */
-export function runLineModeSchedule(workspaceRoot: string, line: string, json: boolean, now: number, env?: NodeJS.ProcessEnv): string {
+const DEFAULT_SCHEDULE_OWNER: ScheduledTaskOwner = { kind: "agent", id: "omega-chat" };
+
+export function runLineModeSchedule(
+  workspaceRoot: string,
+  line: string,
+  json: boolean,
+  now: number,
+  env?: NodeJS.ProcessEnv,
+  owner: ScheduledTaskOwner = DEFAULT_SCHEDULE_OWNER,
+  permissionState = "default"
+): string {
   const store = workspaceScheduledTaskStore(workspaceRoot, env);
   const argv = line.trim().split(/\s+/).slice(1).filter((a) => a !== "--json");
   const reply = (payload: Record<string, unknown>, text: string): string => (json ? `${JSON.stringify({ schedule: payload })}\n` : `${text}\n`);
@@ -71,7 +86,16 @@ export function runLineModeSchedule(workspaceRoot: string, line: string, json: b
     return reply({ error: "fire-event is interactive-only" }, "fire-event works in the interactive terminal; in line mode chain tasks with `on-event task:<id> <prompt>`.");
   }
   const status = cmd.trigger.kind === "every" ? "recurring" : cmd.trigger.kind === "event" ? "waiting" : "pending";
-  const task: ScheduledTask = { id: `sch_${now.toString(36)}_${randomBytes(3).toString("hex")}`, prompt: cmd.prompt, trigger: cmd.trigger, status, createdAt: now, fireCount: 0 };
+  const task: ScheduledTask = {
+    id: `sch_${now.toString(36)}_${randomBytes(3).toString("hex")}`,
+    prompt: cmd.prompt,
+    trigger: cmd.trigger,
+    status,
+    createdAt: now,
+    owner,
+    permissionState,
+    fireCount: 0
+  };
   if (!lineModeSupports(task)) {
     return reply({ error: "monitor triggers need the interactive terminal" }, LINE_MODE_SCHEDULE_SCOPE);
   }
@@ -93,7 +117,15 @@ export function createScheduleSlashCommand<Ctx>(
       const json = input.json || /(^|\s)--json(\s|$)/u.test(line);
       const args = line.trim().split(/\s+/).filter((a) => a !== "--json");
       if (input.workspaceRoot !== undefined && args.length > 1) {
-        writeOut(input.io, runLineModeSchedule(input.workspaceRoot, line, json, (input.now ?? Date.now)(), input.io.env ?? process.env));
+        writeOut(input.io, runLineModeSchedule(
+          input.workspaceRoot,
+          line,
+          json,
+          (input.now ?? Date.now)(),
+          input.io.env ?? process.env,
+          input.owner,
+          input.permissionState
+        ));
         return;
       }
       writeOut(input.io, formatScheduleAvailabilityReceipt(json, input.workspaceRoot !== undefined));

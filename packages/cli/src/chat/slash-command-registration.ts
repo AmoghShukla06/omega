@@ -55,6 +55,7 @@ import { createChangelogSlashCommand } from "./changelog-surface.js";
 import { createRemoteManagedSlashCommands } from "./remote-managed-surface.js";
 import { createRetryStartSlashCommand } from "./retry-start-surface.js";
 import { createScheduleSlashCommand } from "./schedule-surface.js";
+import type { ScheduledTaskOwner } from "./scheduler.js";
 import { createProfilesSlashCommand } from "./profile-surface.js";
 import {
   createPrCommentsSlashCommand,
@@ -120,6 +121,9 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly help: Omit<ChatHelpSlashCommandInput, "getPalette">;
   /** Line-mode `/schedule` writes real tasks under this workspace root (the store the tick drains). */
   readonly scheduleWorkspaceRoot?: string;
+  /** Owner and permission posture captured by line-mode schedules. */
+  readonly scheduleOwner?: ScheduledTaskOwner;
+  readonly schedulePermissionState?: string;
   readonly projectInstructions: ProjectInstructionSlashCommandInput;
   readonly handoff: HandoffSlashCommandInput;
   readonly terminalSetup: TerminalSetupSlashCommandInput;
@@ -246,7 +250,13 @@ export function createBuiltinSlashCommands<Ctx>(
     createRetryStartSlashCommand<Ctx>({ io: input.help.io, json: input.help.json }),
     // OMEGA-QA-012 — the TUI resolves /schedule to its own scheduler before this registry is
     // reached; line mode gets an honest answer rather than an advertised name that cannot run.
-    createScheduleSlashCommand<Ctx>({ io: input.help.io, json: input.help.json, ...(input.scheduleWorkspaceRoot !== undefined ? { workspaceRoot: input.scheduleWorkspaceRoot } : {}) }),
+    createScheduleSlashCommand<Ctx>({
+      io: input.help.io,
+      json: input.help.json,
+      ...(input.scheduleWorkspaceRoot !== undefined ? { workspaceRoot: input.scheduleWorkspaceRoot } : {}),
+      ...(input.scheduleOwner !== undefined ? { owner: input.scheduleOwner } : {}),
+      ...(input.schedulePermissionState !== undefined ? { permissionState: input.schedulePermissionState } : {})
+    }),
     createProfilesSlashCommand<Ctx>({ io: input.help.io, json: input.help.json }),
     createProjectInstructionSlashCommand<Ctx>(input.projectInstructions),
     createHandoffSlashCommand<Ctx>(input.handoff),

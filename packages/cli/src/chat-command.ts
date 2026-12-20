@@ -15,7 +15,7 @@ import {
 import { contextWindowForModel } from "./chat/tui/context-ledger.js"; import { overlaySessionVendor } from "./connect/model-registry-overlay.js";
 import { withKnownCredentialMemoryWrites } from "./chat/known-credential-memory.js";
 import { durableTurnRunId } from "./chat/durable-turn.js"; import { createLifecycleHookConfigWarner } from "./chat/lifecycle-hooks.js"; import { chatNobodyCanAnswer, chatReducedRunStopOption, dispatchHoldingReducedRunStop, reducedDirectoryRunStop, refusedToolNames, renderReducedRunStop, reportReducedRunRefusals, takeReducedRunRefusals } from "./chat/reduced-run-stop.js";
-import { drainDueScheduledTaskStore, scheduledLineRefusal, scheduledPromptRefusal } from "./chat/scheduler.js";
+import { drainDueScheduledTaskStore, scheduledLineRefusal, scheduledPermissionStateAllows, scheduledPromptRefusal } from "./chat/scheduler.js";
 import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "./chat/scheduler-store.js";
 import { createScheduleSurfaceBeaconWriter } from "./schedule-daemon.js";
 import {
@@ -2129,6 +2129,19 @@ async function runChatCommand(
       await drainDueScheduledTaskStore({
         store: workspaceScheduledTaskStore(workspaceRoot, io.env ?? process.env),
         now: nowMs,
+        ownerAllowed: (task) => {
+          const owner = task.owner;
+          if (owner !== undefined && owner.kind === "agent") {
+            const known = owner.id === agent.spec.id || owner.id === CHAT_AGENT_ID || getSubagents().some((candidate) => candidate.id === owner.id);
+            if (!known) return { allowed: false, reason: `agent ${owner.id} no longer exists` };
+          }
+          return scheduledPermissionStateAllows(task.permissionState, operatorState.permissionMode)
+            ? true
+            : { allowed: false, reason: "its permission posture is no longer allowed" };
+        },
+        onOwnerRevoked: (task, reason) => {
+          if (!json) writeOut(io, `Scheduled task ${task.id} cancelled: ${reason}.\n`);
+        },
         admit: (task) => {
           const refusal = scheduledLineRefusal(task.prompt);
           if (refusal === undefined) return true;
