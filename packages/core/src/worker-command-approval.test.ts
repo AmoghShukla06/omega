@@ -42,6 +42,54 @@ describe("classifyOmegaCommandRisk", () => {
     expect(classifyOmegaCommandRisk("omega deploy --local-docker --name storefront --yes > --help").level).toBe("high");
     expect(classifyOmegaCommandRisk("omega deploy --local-docker --name storefront --yes <<< --help").level).toBe("high");
     expect(classifyOmegaCommandRisk("omega deploy import ./app --yes --help").level).toBe("high");
+  });
+
+  it.each([
+    // A deploy inside a substitution runs whatever words follow the substitution.
+    "echo $(omega deploy --local-docker --name x --yes ) --help",
+    "cat <(omega deploy --local-docker --name x --yes ) --help",
+    // The shell splits words only on space, tab and newline.
+    "omega deploy --local-docker --name storefront --yes --description a\u00a0--help",
+    // Quoting the subcommand does not change it.
+    "omega 'deploy' --local-docker --name x --yes",
+  ])("needs approval for a --yes deploy that only looks like help: %j", (command) => {
+    const risk = classifyOmegaCommandRisk(command);
+    expect(risk.level).toBe("high");
+    expect(risk.factors).toContain("deployment_change");
+  });
+
+  it("decides the deploy help exemption from the words the command receives", () => {
+    const high = (command: string): void => {
+      const risk = classifyOmegaCommandRisk(command);
+      expect(risk.level, command).toBe("high");
+      expect(risk.factors, command).toContain("deployment_change");
+    };
+    high("echo `omega deploy --local-docker --name x --yes` --help");
+    high("tee >(omega deploy --local-docker --name x --yes ) --help");
+    high("omega deploy --local-docker --name storefront --yes --description a\v--help");
+    high("omega deploy --local-docker --name storefront --yes --description a\f--help");
+    // A word holding an expansion has no fixed text, so a decoy help elsewhere never exempts the line.
+    high("omega deploy --help && $HOME/bin/omega deploy --local-docker --name x --yes");
+    high("\"$HOME\"/bin/omega deploy import ./app --yes omega deploy --help");
+    high("omega deploy --help && omega deploy$EMPTY --local-docker --name x --yes");
+    high("omega \"deploy\" --local-docker --name x --yes");
+    high("omega de'ploy' --local-docker --name x --yes");
+    high("/usr/local/bin/omega 'deploy' --yes");
+    // A deploy another program runs is not help because the line asks for help elsewhere.
+    high("omega deploy --help; eval \"omega deploy --local-docker --name x --yes\"");
+    high("omega deploy --help; ssh host 'omega deploy --local-docker --name x --yes'");
+    high("omega deploy --help && npx omega deploy --local-docker --name x --yes");
+    high("omega deploy --help; X=$(omega deploy --local-docker --name x --yes)");
+    high("omega deploy --help; bash <<EOF\nomega deploy --local-docker --name x --yes\nEOF");
+    // Plain help and read-only forms stay low.
+    expect(classifyOmegaCommandRisk("omega deploy --local-docker --name storefront --help").level).toBe("low");
+    expect(classifyOmegaCommandRisk("omega 'deploy' --help").level).toBe("low");
+    expect(classifyOmegaCommandRisk("cd app && omega deploy --help").level).toBe("low");
+    expect(classifyOmegaCommandRisk("omega deploy 'status' --local-docker").level).toBe("low");
+    expect(createOmegaWorkerCommandApproval({ command: "echo $(omega deploy --local-docker --name x --yes ) --help" }).decision)
+      .toBe("requires_approval");
+    expect(createOmegaWorkerCommandApproval({ command: "omega 'deploy' --local-docker --name x --yes" }).decision)
+      .toBe("requires_approval");
     expect(createOmegaWorkerCommandApproval({ command: "omega deploy --local-docker --name storefront --yes" }).decision).toBe("requires_approval");
   });
 

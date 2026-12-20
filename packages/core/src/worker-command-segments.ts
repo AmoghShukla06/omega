@@ -48,6 +48,32 @@ export function splitOmegaShellCommandSegments(line: string): OmegaShellCommandS
   return { all: unique(all), leaves: unique(leaves) };
 }
 
+/** One simple command of a line, word by word. */
+export interface OmegaShellCommandWords {
+  /** Each word after quote removal; an expansion is shown as written (`$NAME`, `$(…)`). */
+  readonly texts: readonly string[];
+  /** Each word's text when it is only literal text (quoted or not), else undefined. */
+  readonly literals: readonly (string | undefined)[];
+}
+
+/**
+ * The same simple commands as {@link splitOmegaShellCommandSegments}, kept as words, so a rule can
+ * read an argument as the program receives it: `a' --help'` is one word, never the word `--help`.
+ *
+ * @param line - The command line as a shell would read it.
+ * @returns Every simple command (including those inside substitutions, `bash -c` scripts and after a
+ * wrapper), and whether the lexer could not read some part of the line with certainty.
+ */
+export function omegaShellCommandWords(line: string): {
+  readonly commands: readonly OmegaShellCommandWords[];
+  readonly anomalies: boolean;
+} {
+  const commands: OmegaShellCommandWords[] = [];
+  const lexed = lexShellLine(line);
+  collect(lexed.tokens, 0, [], [], commands);
+  return { commands, anomalies: lexed.anomalies.length > 0 };
+}
+
 /** The texts of {@link OmegaShellCommandSegments.all}: every simple command of the line. */
 export function omegaShellCommandSegments(line: string): readonly string[] {
   return splitOmegaShellCommandSegments(line).all;
@@ -64,19 +90,26 @@ export function formatOmegaShellArgv(argv: readonly string[]): string {
   return argv.map((word) => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(word) ? word : `'${word.replace(/'/g, "'\\''")}'`)).join(" ");
 }
 
-function collect(tokens: readonly ShellToken[], depth: number, all: string[], leaves: string[]): void {
+function collect(
+  tokens: readonly ShellToken[],
+  depth: number,
+  all: string[],
+  leaves: string[],
+  commands?: OmegaShellCommandWords[]
+): void {
   if (depth > MAX_DEPTH) return;
   for (const event of parseShellEvents(tokens)) {
     if (event.kind !== "command" || event.words.length === 0) {
-      if (event.kind === "data" || event.kind === "pattern") collectSubstitutions(event.words, depth, all, leaves);
+      if (event.kind === "data" || event.kind === "pattern") collectSubstitutions(event.words, depth, all, leaves, commands);
       continue;
     }
-    collectSubstitutions(event.words, depth, all, leaves);
+    collectSubstitutions(event.words, depth, all, leaves, commands);
     const texts = event.words.map(renderWord);
     const literals = event.words.map(literalText);
     const segment = texts.join(" ");
     all.push(segment);
-    if (!collectInvocation(texts, literals, 0, depth, all, leaves)) leaves.push(segment);
+    commands?.push({ texts, literals });
+    if (!collectInvocation(texts, literals, 0, depth, all, leaves, commands)) leaves.push(segment);
   }
 }
 
@@ -90,7 +123,8 @@ function collectInvocation(
   start: number,
   depth: number,
   all: string[],
-  leaves: string[]
+  leaves: string[],
+  commands?: OmegaShellCommandWords[]
 ): boolean {
   const program = baseName(literals[start]);
   if (program === undefined) return false;
@@ -98,7 +132,7 @@ function collectInvocation(
     const scan = scanShellInvocation(literals, start + 1);
     const script = scan.inlineCommand ?? (scan.command !== undefined ? literals[scan.command] : undefined);
     if (script === undefined) return false;
-    collect(lexShellLine(script).tokens, depth + 1, all, leaves);
+    collect(lexShellLine(script).tokens, depth + 1, all, leaves, commands);
     return true;
   }
   const wrapper = COMMAND_WRAPPERS[program];
@@ -106,17 +140,24 @@ function collectInvocation(
     const scan = scanWrapper(wrapper, literals, start + 1);
     if (scan.program > start) {
       all.push(texts.slice(scan.program).join(" "));
-      collectInvocation(texts, literals, scan.program, depth, all, []);
+      commands?.push({ texts: texts.slice(scan.program), literals: literals.slice(scan.program) });
+      collectInvocation(texts, literals, scan.program, depth, all, [], commands);
     }
-    if (scan.split !== undefined) collect(lexShellLine(scan.split).tokens, depth + 1, all, []);
+    if (scan.split !== undefined) collect(lexShellLine(scan.split).tokens, depth + 1, all, [], commands);
   }
   return false;
 }
 
-function collectSubstitutions(words: readonly ShellWord[], depth: number, all: string[], leaves: string[]): void {
+function collectSubstitutions(
+  words: readonly ShellWord[],
+  depth: number,
+  all: string[],
+  leaves: string[],
+  commands?: OmegaShellCommandWords[]
+): void {
   for (const word of words) {
     for (const part of word.parts) {
-      if (part.kind === "command-sub" || part.kind === "process-sub") collect(part.body, depth + 1, all, leaves);
+      if (part.kind === "command-sub" || part.kind === "process-sub") collect(part.body, depth + 1, all, leaves, commands);
     }
   }
 }

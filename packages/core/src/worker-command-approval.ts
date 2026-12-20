@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { nowIso } from "./id.js";
 import type { JsonObject, JsonValue } from "./types.js";
-import { splitOmegaShellCommandSegments } from "./worker-command-segments.js";
+import { omegaShellCommandWords, splitOmegaShellCommandSegments } from "./worker-command-segments.js";
 
 export { formatOmegaShellArgv, omegaShellCommandSegments, splitOmegaShellCommandSegments } from "./worker-command-segments.js";
 export type { OmegaShellCommandSegments } from "./worker-command-segments.js";
@@ -44,12 +44,6 @@ interface RiskRule {
  * A command's risk is the max severity matched; all matched factors are reported.
  */
 const BUILTIN_RISK_RULES: readonly RiskRule[] = [
-  // `--yes` is a CLI convenience, not operator consent when an agent proposes the command.
-  // Read-only deploy subcommands stay low-risk; every form that can create or change a deployment
-  // must reach chat's approval gate before the CLI can consume its confirmation flag. Help is exempt only
-  // when `--help`/`-h` is a plain word of the same command: never after a comment `#`, inside quotes, a
-  // substitution or a redirect, and never for `deploy import`, which does not stop at --help.
-  { pattern: /\bomega\s+deploy\b(?!\s+(?:status|list|logs|revisions|metrics|events|run-history|sbom|vulnerabilities|open|build|bundle|dockerfile|frameworks)\b)(?!\s+env\s+list\b)(?!\s+target\s+(?:list|show|current)\b)(?!\s+alerts\s+(?:list|targets)\b)(?!(?!\s+import\b)[^\n|;&#'"`$\\<>]*\s(?:--help|-h)(?:\s|$))/i, level: "high", factor: "deployment_change" },
   { pattern: /\brm\s+(-[a-z]*\s+)*-[a-z]*r[a-z]*f[a-z]*\s+\/(?:\s|$|\*)/i, level: "critical", factor: "recursive_force_remove_root" },
   { pattern: /:\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:/, level: "critical", factor: "fork_bomb" },
   { pattern: /\bmkfs(\.\w+)?\b/i, level: "critical", factor: "format_filesystem" },
@@ -70,6 +64,60 @@ const BUILTIN_RISK_RULES: readonly RiskRule[] = [
   { pattern: /\b(apt-get|apt|yum|apk|pip3?|npm|pnpm|yarn|brew)\s+(install|add|i)\b/i, level: "moderate", factor: "package_install" },
   { pattern: /\bgit\s+(reset\s+--hard|clean\s+-[a-z]*f)/i, level: "moderate", factor: "git_destructive_local" }
 ];
+
+// `--yes` is a CLI convenience, not operator consent when an agent proposes the command. Read-only
+// deploy subcommands stay low-risk; every form that can create or change a deployment must reach chat's
+// approval gate before the CLI can consume its confirmation flag.
+const DEPLOYMENT_CHANGE_TEXT = /\bomega\s+deploy\b(?!\s+(?:status|list|logs|revisions|metrics|events|run-history|sbom|vulnerabilities|open|build|bundle|dockerfile|frameworks)\b)(?!\s+env\s+list\b)(?!\s+target\s+(?:list|show|current)\b)(?!\s+alerts\s+(?:list|targets)\b)/i;
+const READ_ONLY_DEPLOY_SUBCOMMANDS = new Set([
+  "status", "list", "logs", "revisions", "metrics", "events", "run-history", "sbom", "vulnerabilities", "open", "build",
+  "bundle", "dockerfile", "frameworks"
+]);
+const READ_ONLY_DEPLOY_PAIRS: Readonly<Record<string, readonly string[]>> = {
+  env: ["list"],
+  target: ["list", "show", "current"],
+  alerts: ["list", "targets"]
+};
+
+function readOnlyDeploy(rest: readonly (string | undefined)[]): boolean {
+  const sub = rest[0];
+  if (sub === undefined) return false;
+  if (READ_ONLY_DEPLOY_SUBCOMMANDS.has(sub)) return true;
+  const second = rest[1];
+  return Object.hasOwn(READ_ONLY_DEPLOY_PAIRS, sub) && second !== undefined && READ_ONLY_DEPLOY_PAIRS[sub]!.includes(second);
+}
+
+function programName(word: string | undefined): string | undefined {
+  if (word === undefined) return undefined;
+  return word.slice(word.lastIndexOf("/") + 1).toLowerCase();
+}
+
+/**
+ * Decided from the words each command receives, never from raw text. `omega deploy` asking for help
+ * (the exact word `--help` or `-h`, as the CLI checks, and not `deploy import`) changes nothing, but
+ * that exemption holds only for a plain line: no expansion (`$`), process substitution, backtick or
+ * here-document, nothing the lexer could not read, and no quoted word that itself spells a deploy.
+ */
+function isDeploymentChange(command: string): boolean {
+  const { commands, anomalies } = omegaShellCommandWords(command);
+  let exemptSeen = false;
+  for (const { texts, literals } of commands) {
+    for (let i = 0; i + 1 < literals.length; i += 1) {
+      if (programName(literals[i]) !== "omega" || literals[i + 1]?.toLowerCase() !== "deploy") continue;
+      const rest = literals.slice(i + 2);
+      if (readOnlyDeploy(rest) || (rest[0] !== "import" && rest.some((word) => word === "--help" || word === "-h"))) {
+        exemptSeen = true;
+        continue;
+      }
+      return true;
+    }
+    // A single word that spells a deploy is a script another program may run (`eval`, `ssh`, `bash -c`).
+    if (texts.some((text) => DEPLOYMENT_CHANGE_TEXT.test(text))) return true;
+  }
+  if (!DEPLOYMENT_CHANGE_TEXT.test(command)) return false;
+  // On a plain line every `omega deploy` in the text is one of the commands read above.
+  return !(exemptSeen && !anomalies && !/[`$]|[<>]\(|<</.test(command));
+}
 
 export interface OmegaCommandRiskAssessment {
   readonly level: OmegaCommandRiskLevel;
@@ -186,6 +234,10 @@ export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAs
   const command = stripQuotedDataHeredocBodies(rawCommand);
   const factors: string[] = [];
   let level: OmegaCommandRiskLevel = "low";
+  if (isDeploymentChange(command)) {
+    factors.push("deployment_change");
+    level = "high";
+  }
   for (const rule of BUILTIN_RISK_RULES) {
     if (rule.pattern.test(command)) {
       factors.push(rule.factor);
