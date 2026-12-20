@@ -54,7 +54,7 @@
       "packages/memory/src/stores/memory.ts:3150": [{ "text": "readonly requireHolderAgent?: boolean;", "sha": "337c835ccf14" }],
       "packages/memory/src/stores/memory.ts:3387-3397": [{ "text": "}", "sha": "e9207b288876" }],
       "packages/memory/src/stores/memory.ts:443-491": [{ "text": "*    when a source is installed. Splitting that one condition into two is the only change to this", "sha": "b157badc08bd" }],
-      "packages/memory/src/stores/memory.ts:484-489": [{ "text": "continue;", "sha": "75168328c83b" }, { "text": "continue;", "sha": "75168328c83b" }]
+      "packages/memory/src/stores/memory.ts:500-515": [{ "text": "let queryEmbedded: readonly MemoryEmbedding[];", "sha": "77d807a7db36" }, { "text": "let queryEmbedded: readonly MemoryEmbedding[];", "sha": "77d807a7db36" }]
     }
   }
 }

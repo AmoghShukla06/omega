@@ -85708,7 +85708,7 @@ export type SandboxNetworkNamespaceProbe = {
 };
 
 // @public
-export interface SandboxNetworkNoneHostInput extends Pick<SandboxNetworkConfinementInput, "platform" | "hasExecutable" | "probeNamespace"> {
+export interface SandboxNetworkNoneHostInput extends Pick<SandboxNetworkConfinementInput, "platform" | "hasExecutable" | "probeNamespace" | "probeEgressNamespace"> {
     readonly dockerSwitch?: string;
     readonly fullOptIn?: string;
     readonly probeDocker?: () => SandboxDockerProbe;
