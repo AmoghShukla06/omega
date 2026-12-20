@@ -27,6 +27,20 @@ describe("gateway file stores", () => {
     expect(readdirSync(home).filter((f) => f.includes(".tmp-"))).toEqual([]);
   });
 
+  it("quarantines corrupt stores and retains the last-known-good gateway config", () => {
+    saveGatewayPlatform("slack", { botToken: "xoxb-1", webhookSecret: "s" }, env);
+    const file = path.join(home, "gateway.json");
+    const recovery = `${file}.last-known-good`;
+    expect(readFileSync(recovery, "utf8")).toContain('"xoxb-1"');
+
+    writeFileSync(file, "{not json");
+    expect(loadGatewayConfig(env).platforms).toEqual({});
+    const quarantined = readdirSync(home).find((name) => name.startsWith("gateway.json.corrupt-"));
+    expect(quarantined).toBeDefined();
+    expect(readFileSync(path.join(home, quarantined!), "utf8")).toBe("{not json");
+    expect(readFileSync(recovery, "utf8")).toContain('"xoxb-1"');
+  });
+
   it("the pairing salt is stable across calls and survives a restart; a blank salt file is replaced", () => {
     const a = gatewayPairingSalt(env);
     expect(a).toMatch(/^[0-9a-f]{32}$/);

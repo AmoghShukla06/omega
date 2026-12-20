@@ -30,33 +30,73 @@ function ensureDir(dir: string): void {
   try { chmodSync(dir, DIR_MODE); } catch { /* best-effort tighten */ }
 }
 
-/** Read a JSON value from a file, or a fallback when it is missing/unreadable/malformed (fail-soft). */
-function readJson<T>(file: string, fallback: T): T {
+function lastKnownGoodPath(file: string): string {
+  return `${file}.last-known-good`;
+}
+
+function quarantineCorruptFile(file: string): string | undefined {
+  const quarantine = `${file}.corrupt-${Date.now()}-${randomBytes(2).toString("hex")}`;
+  try { renameSync(file, quarantine); return quarantine; } catch { return undefined; }
+}
+
+function warnCorruption(file: string, quarantine: string | undefined): void {
+  const moved = quarantine === undefined ? "the file could not be moved aside" : `quarantined it as ${quarantine}`;
+  process.stderr.write(`Warning: gateway store ${file} is corrupt; ${moved}. Restore ${file} from ${lastKnownGoodPath(file)} after reviewing it.\n`);
+}
+
+function readJson<T>(file: string, fallback: T, valid?: (value: unknown) => boolean): T {
+  let raw: string;
   try {
-    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
-    // Only a plain object is a usable store file: `null`, numbers, strings and arrays read as the fallback.
-    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? (parsed as T) : fallback;
-  } catch {
+    raw = readFileSync(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return fallback;
     return fallback;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    warnCorruption(file, quarantineCorruptFile(file));
+    return fallback;
+  }
+  // Only plain objects are usable store roots; malformed shapes are preserved just like bad JSON.
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed) || (valid !== undefined && !valid(parsed))) {
+    warnCorruption(file, quarantineCorruptFile(file));
+    return fallback;
+  }
+  return parsed as T;
+}
+
+function saveLastKnownGood(file: string, contents: string): void {
+  const backup = lastKnownGoodPath(file);
+  const tmp = `${backup}.tmp-${process.pid.toString(36)}`;
+  try {
+    writeFileSync(tmp, contents, { mode: FILE_MODE });
+    renameSync(tmp, backup);
+    try { chmodSync(backup, FILE_MODE); } catch { /* best-effort tighten */ }
+  } catch {
+    try { unlinkSync(tmp); } catch { /* best-effort cleanup */ }
   }
 }
 
-/** Atomically write a JSON value (temp + rename), 0600 in a 0700 dir. */
+/** Atomically write a JSON value (temp + rename), 0600 in a 0700 dir, and retain its recovery copy. */
 function writeJson(file: string, value: unknown): void {
   ensureDir(path.dirname(file));
+  const contents = `${JSON.stringify(value, null, 2)}\n`;
   const tmp = `${file}.tmp-${process.pid.toString(36)}`;
-  writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`, { mode: FILE_MODE });
+  writeFileSync(tmp, contents, { mode: FILE_MODE });
   renameSync(tmp, file);
-  try { chmodSync(file, FILE_MODE); } catch { /* best-effort */ }
+  try { chmodSync(file, FILE_MODE); } catch { /* best-effort tighten */ }
+  saveLastKnownGood(file, contents);
 }
 
 /** A read-through array persistence over one JSON file (load reads fresh each call — supports cross-process). */
 function jsonArrayPersistence<T>(file: string): { load(): readonly T[]; save(rows: readonly T[]): void } {
   return {
     load: () => {
-      const parsed = readJson<{ rows?: readonly T[] }>(file, {});
+      const parsed = readJson<{ rows: readonly T[] }>(file, { rows: [] }, (value) => Array.isArray((value as { rows?: unknown }).rows));
       // Rows that are not objects (null, a string) are dropped so one bad row cannot throw in every lookup.
-      return Array.isArray(parsed.rows) ? parsed.rows.filter((r): r is T => typeof r === "object" && r !== null) : [];
+      return parsed.rows.filter((r): r is T => typeof r === "object" && r !== null);
     },
     save: (rows) => writeJson(file, { rows })
   };
@@ -183,11 +223,11 @@ function configPath(env: NodeJS.ProcessEnv): string {
  * written with mode 0600 in a 0700 directory; protect the Omega home accordingly.
  */
 export function loadGatewayConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig {
-  const parsed = readJson<Partial<GatewayConfig>>(configPath(env), {});
-  // Only a plain object is a platform table; a string or array from a damaged or hand-edited file would
-  // otherwise be spread into the saved config as indexed junk.
-  const table = parsed.platforms;
-  return { platforms: typeof table === "object" && table !== null && !Array.isArray(table) ? table : {} };
+  const parsed = readJson<GatewayConfig>(configPath(env), { platforms: {} }, (value) => {
+    const platforms = (value as { platforms?: unknown }).platforms;
+    return typeof platforms === "object" && platforms !== null && !Array.isArray(platforms);
+  });
+  return { platforms: parsed.platforms };
 }
 
 /** Upsert one platform's config (merging with any existing fields) and persist. Returns the new config. */

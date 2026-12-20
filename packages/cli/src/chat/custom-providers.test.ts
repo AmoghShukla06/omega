@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   customProvidersPath,
@@ -9,6 +12,7 @@ import {
   resolveCustomProviderBackend
 } from "./custom-providers.js";
 import { CONNECT_VENDORS } from "../connect/backend.js";
+import { loadCustomProviders as loadProvidersFile } from "./custom-providers/load.js";
 
 const RESERVED = new Set(["anthropic", "openai", "google"]);
 
@@ -94,6 +98,30 @@ describe("loadCustomProviders (fail-soft)", () => {
     expect(loadCustomProviders({}, read("{not json"))).toEqual([]);
     expect(loadCustomProviders({}, read(JSON.stringify({ providers: "nope" })))).toEqual([]);
     expect(loadCustomProviders({}, read(JSON.stringify({})))).toEqual([]);
+  });
+
+  it("quarantines a corrupt on-disk catalog and keeps a named recovery copy", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-providers-"));
+    try {
+      const file = path.join(dir, "providers.json");
+      const env = { OMEGA_PROVIDERS_FILE: file };
+      const good = JSON.stringify({ providers: [valid] });
+      writeFileSync(file, good);
+      expect(loadProvidersFile(env).map((provider) => provider.id)).toEqual(["local-llama"]);
+      const recovery = `${file}.last-known-good`;
+      expect(readFileSync(recovery, "utf8")).toBe(good);
+
+      writeFileSync(file, "{not json");
+      const notices: string[] = [];
+      expect(loadProvidersFile(env, undefined, (line) => notices.push(line))).toEqual([]);
+      const quarantined = readdirSync(dir).find((name) => name.startsWith("providers.json.corrupt-"));
+      expect(quarantined).toBeDefined();
+      expect(readFileSync(path.join(dir, quarantined!), "utf8")).toBe("{not json");
+      expect(notices[0]).toContain(file);
+      expect(notices[0]).toContain(recovery);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
