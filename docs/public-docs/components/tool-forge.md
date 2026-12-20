@@ -156,7 +156,7 @@ The tool writer's request carries the gap and no tools. The `hint` tells the mod
 
 <details><summary>Source</summary>
 
-The runtime registers `forge_tool` when `toolForgeEngine` is set, on an engine whose `forge()` first answers a name already in use, and `improve_tool` when `canRepair()` is true (`packages/core/src/runtime.ts:2437-2451`, `packages/core/src/forge-name-guard.ts:44-81`). Before each run's first request it resets the budget, unless the run resumes a suspended turn, and adds a stand-in for every tool the forge holds to the app's registry when the name is free (`packages/core/src/runtime.ts:4468-4470`, `packages/core/src/forge-run-offer.ts:53-76`); the stand-in runs the forge's current version and, in a governed registry, takes its forged-tool policy (`packages/core/src/forged-tool-handle.ts:36-73`), and the offer leaves out one the forge retired (`packages/core/src/forge-run-offer.ts:113-125`). It adds the controls and the run's forged tools to an explicit tool list unless the run sets `strictToolAllowlist` (`packages/core/src/runtime.ts:4745-4759`), and after each turn copies newly adopted tools in the same way (`packages/core/src/runtime.ts:8920-8929`): a `tool_forge.adopted` trace event for each, or `tool_forge.name_conflict` for a name another tool holds, or `tool_forge.offer_refused` when the registry throws, neither then offered (`packages/core/src/forge-run-offer.ts:78-111`). `forge_tool` and `improve_tool` are `packages/core/src/forge-tool.ts:96-159` and `packages/core/src/forge-tool.ts:187-228`.
+The runtime registers `forge_tool` when `toolForgeEngine` is set, on an engine whose `forge()` first answers a name already in use, and `improve_tool` when `canRepair()` is true (`packages/core/src/runtime.ts:2437-2451`, `packages/core/src/forge-name-guard.ts:44-81`). Before each run's first request it resets the budget, unless the run resumes a suspended turn, and adds a stand-in for every tool the forge holds to the app's registry when the name is free (`packages/core/src/runtime.ts:4468-4470`, `packages/core/src/forge-run-offer.ts:53-76`); the stand-in runs the forge's current version and, in a governed registry, takes its forged-tool policy (`packages/core/src/forged-tool-handle.ts:36-73`), and the offer leaves out one the forge retired (`packages/core/src/forge-run-offer.ts:113-125`). It adds the controls and the run's forged tools to an explicit tool list unless the run sets `strictToolAllowlist` (`packages/core/src/runtime.ts:4745-4759`), and after each turn copies newly adopted tools in the same way (`packages/core/src/runtime.ts:8921-8930`): a `tool_forge.adopted` trace event for each, or `tool_forge.name_conflict` for a name another tool holds, or `tool_forge.offer_refused` when the registry throws, neither then offered (`packages/core/src/forge-run-offer.ts:78-111`). `forge_tool` and `improve_tool` are `packages/core/src/forge-tool.ts:96-159` and `packages/core/src/forge-tool.ts:187-228`.
 
 </details>
 
@@ -420,7 +420,7 @@ The pure functions underneath, from `acquire` to `thompsonPick`, are on [The too
 
 <details><summary>Source</summary>
 
-The runtime recalls before each turn and reports each call after it (`packages/core/src/runtime.ts:5129-5139`, `packages/core/src/runtime.ts:9479-9490`). The organ is `packages/core/src/runtime-tool-skill.ts:324-509`; the caution text is `packages/core/src/runtime-tool-skill.ts:809-827`; the engine is `packages/core/src/tool-skill.ts:259`, `packages/core/src/tool-skill.ts:438`, `packages/core/src/tool-skill.ts:617` and `packages/core/src/tool-skill.ts:749`.
+The runtime recalls before each turn and reports each call after it (`packages/core/src/runtime.ts:5129-5139`, `packages/core/src/runtime.ts:9480-9491`). The organ is `packages/core/src/runtime-tool-skill.ts:324-509`; the caution text is `packages/core/src/runtime-tool-skill.ts:809-827`; the engine is `packages/core/src/tool-skill.ts:259`, `packages/core/src/tool-skill.ts:438`, `packages/core/src/tool-skill.ts:617` and `packages/core/src/tool-skill.ts:749`.
 
 </details>
 
@@ -701,7 +701,7 @@ The refused `page_oncall` did not reach the tool writer. Both agents' calls to `
 tools: fetch_latency, p95_latency
 system:
   Recheck latency claims with your tools. Do not write code.
-
+developer:
   [TOOL-SKILL] "fetch_latency" tends to FAIL on args `{"service":"checkout-api"}` (success ~50% over 2 calls). Reconsider the arguments before calling it again. Learned fix: PITFALL: In scenario 'using fetch_latency', calling 'fetch_latency' with args {"argsKey":"{\"service\":\"checkout-api\"}"} FAILED. A later call with args {"argsKey":"{\"service\":\"checkout\"}"} SUCCEEDED. Avoid the failed pattern.
 ```
 
@@ -744,7 +744,7 @@ OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> \
 
 <details><summary>Source</summary>
 
-`packages/cli/src/chat/help-text.ts:57-61`, `packages/cli/src/chat/omega-runtime.ts:1060-1106`, `packages/cli/src/chat/chat-forge-wiring.ts:316-438`, `packages/cli/src/code-worker-chat-runtime.ts:295-316`, `packages/cli/src/code-worker-chat-runtime.ts:461-465`, `packages/cli/src/code-worker-tool-forge.ts:79-130`, `packages/cli/src/code-worker-forged-tool-approval.ts:100-148`, `packages/cli/src/code-worker-chat-runtime.ts:1734-1738`, `packages/cli/src/code-worker-chat-runtime.ts:1750-1761`, `packages/cli/src/chat/forge-sandbox.ts:79-93`, `packages/cli/src/chat/forge-sandbox.ts:7-66`, `packages/cli/src/chat/tui/slash.ts:141`.
+`packages/cli/src/chat/help-text.ts:57-61`, `packages/cli/src/chat/omega-runtime.ts:1060-1106`, `packages/cli/src/chat/chat-forge-wiring.ts:324-446`, `packages/cli/src/code-worker-chat-runtime.ts:295-316`, `packages/cli/src/code-worker-chat-runtime.ts:461-465`, `packages/cli/src/code-worker-tool-forge.ts:79-130`, `packages/cli/src/code-worker-forged-tool-approval.ts:100-148`, `packages/cli/src/code-worker-chat-runtime.ts:1734-1738`, `packages/cli/src/code-worker-chat-runtime.ts:1750-1761`, `packages/cli/src/chat/forge-sandbox.ts:79-93`, `packages/cli/src/chat/forge-sandbox.ts:7-66`, `packages/cli/src/chat/tui/slash.ts:141`.
 
 </details>
 

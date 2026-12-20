@@ -327,7 +327,7 @@ The **LoCoMo/gemini-3.5-flash** benchmark measured **+3.3 s p50 / +4.6 s p95 end
 
 <details><summary>Source</summary>
 
-`createModelMemorySelector` builds the bounded system/user request and at most two attempts under one deadline (`packages/memory/src/memory-selection-model.ts:269-364`). The output ceiling is 2048 (`packages/memory/src/memory-selection.ts:137`); `buildMemorySelectionPrompt` serializes bounded untrusted data (`packages/memory/src/memory-selection.ts:475-511`). The agent-only timeout, fixed-code mapping and provider dispatch are in `createAgentMemoryRecall` (`packages/core/src/agent-memory-recall.ts`); selector reasoning floors are in `packages/core/src/agent-memory-selection-reasoning.ts`.
+`createModelMemorySelector` builds the bounded system/user request and at most two attempts under one deadline (`packages/memory/src/memory-selection-model.ts:269-364`). The output ceiling is 4096 (`packages/memory/src/memory-selection.ts:137`); `buildMemorySelectionPrompt` serializes bounded untrusted data (`packages/memory/src/memory-selection.ts:475-511`). The agent-only timeout, fixed-code mapping and provider dispatch are in `createAgentMemoryRecall` (`packages/core/src/agent-memory-recall.ts`); selector reasoning floors are in `packages/core/src/agent-memory-selection-reasoning.ts`.
 
 </details>
 

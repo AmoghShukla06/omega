@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1723,
-    "fields": 13840
+    "fields": 13844
   },
   "types": [
     {
@@ -13656,6 +13656,11 @@
           "in": "packages/core/src/framework.ts"
         },
         {
+          "name": "threadHistoryMode",
+          "from": "OmegaAppOptions",
+          "in": "packages/core/src/framework.ts"
+        },
+        {
           "name": "threadMutations",
           "from": "OmegaAppOptions",
           "in": "packages/core/src/framework.ts"
@@ -22302,6 +22307,11 @@
           "in": "packages/core/src/framework.ts"
         },
         {
+          "name": "threadHistoryMode",
+          "from": "OmegaAppOptions",
+          "in": "packages/core/src/framework.ts"
+        },
+        {
           "name": "threadMutations",
           "from": "OmegaAppOptions",
           "in": "packages/core/src/framework.ts"
@@ -22331,6 +22341,7 @@
         "agents",
         "defaultAgent",
         "threadStore",
+        "threadHistoryMode",
         "threadMutations",
         "controller",
         "askAgents",
@@ -35468,6 +35479,11 @@
         },
         {
           "name": "threadStore",
+          "from": "OmegaAppOptions",
+          "in": "packages/core/src/framework.ts"
+        },
+        {
+          "name": "threadHistoryMode",
           "from": "OmegaAppOptions",
           "in": "packages/core/src/framework.ts"
         },

@@ -1,3 +1,4 @@
+import { cliVersion } from "./cli-version.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import path from "node:path";
 import { commandOwnsProcess } from "./bin-process.js";
@@ -173,8 +174,10 @@ import {
   type OmegaTuiSelfAwarenessMcpServer
 } from "./chat/tui-self-awareness.js";
 import { memberSafeTools } from "./society/tool-member-runner.js";
-import { chatModelPrice, chatRouteListPriced, countTurnRequest, createChatSessionSpend, priceChatTurn, type ChatSessionCost, type ChatTurnRequests } from "./chat/turn-cost.js";
+import { chatModelPrice, chatRouteListPriced, countTurnRequest, createChatSessionSpend, estimateChatTurnCostUsd, priceChatTurn, type ChatSessionCost, type ChatTurnRequests } from "./chat/turn-cost.js";
 import { previewInputCost as estimateInputPreview } from "./chat/input-cost-preview.js";
+import { createAtifTrajectoryRecorder, resolveAtifPath, resolveLaunchReasoningEffort, resolvePositiveIntLaunchOption, type AtifTrajectoryRecorder } from "./chat/atif-trajectory.js";
+import { createRequire } from "node:module";
 import { createChatOmegaRuntime } from "./chat/omega-runtime.js";
 import { formatVerificationCaveat } from "./chat/interactive-verification.js";
 import { createChatMemoryTools } from "./chat/memory-tools.js";
@@ -702,6 +705,19 @@ async function runChatCommand(
     }
   }
 
+  const launchBaseEnv = io.env ?? process.env;
+  const launchContextWindow = resolvePositiveIntLaunchOption(args, "--context-window", launchBaseEnv, ["OMEGA_CONTEXT_WINDOW", "OMEGA_MODEL_CONTEXT_WINDOW"]);
+  const launchMaxOutputTokens = resolvePositiveIntLaunchOption(args, "--max-output-tokens", launchBaseEnv, ["OMEGA_MAX_OUTPUT_TOKENS"]);
+  if (launchContextWindow !== undefined || launchMaxOutputTokens !== undefined) {
+    io = {
+      ...io,
+      env: {
+        ...launchBaseEnv,
+        ...(launchContextWindow !== undefined ? { OMEGA_CONTEXT_WINDOW: String(launchContextWindow), OMEGA_MODEL_CONTEXT_WINDOW: String(launchContextWindow) } : {}),
+        ...(launchMaxOutputTokens !== undefined ? { OMEGA_MAX_OUTPUT_TOKENS: String(launchMaxOutputTokens) } : {})
+      }
+    };
+  }
   const startupResult = await resolveChatCommandStartup(args, io, CHAT_COMMAND_QUIT_COMMANDS, { oneShot, ...(promptArgument !== undefined ? { prompt: promptArgument.text } : {}) });
   if (startupResult.kind === "exit") {
     return startupResult.code;
@@ -781,6 +797,11 @@ async function runChatCommand(
   }
   if (config.thinking === "low" || config.thinking === "medium" || config.thinking === "high" || config.thinking === "xhigh") {
     operatorState.effort = config.thinking;
+  }
+  const launchEffort = resolveLaunchReasoningEffort(args, chatEnv);
+  if (launchEffort?.wire !== undefined) {
+    operatorState.effort = launchEffort.wire;
+    operatorState.effortChosen = true;
   }
   let turnApprovalsAsked = 0;
   let turnApprovalsGranted = 0;
@@ -877,6 +898,7 @@ async function runChatCommand(
     const budgeted = hardBudget !== undefined ? hardBudget.wrapProvider(nextProvider) : nextProvider;
     return createChatReasoningEffortProvider(budgeted, {
       ...chatEffortProviderBindings(operatorState, lineEffortRoute),
+      ...(launchEffort?.wire !== undefined ? { getExplicitWireEffort: () => launchEffort.wire } : {}),
       getModel: () => model,
       getProviderId: () => activeProviderId,
       forwardLimits: chatAutoCompactEnabled(args, io.env ?? process.env)
@@ -1107,7 +1129,7 @@ async function runChatCommand(
   // is reused as-is — no new memory primitive.
   // `graph: true`: associative recall over the same governed records (see the TUI controller for the
   // rationale). Non-TUI chat is the same product surface and must not have a weaker memory.
-  const resolvedChatMemoryPath = resolveMemoryStorePath(args, workspaceRoot);
+  const resolvedChatMemoryPath = resolveMemoryStorePath(args, workspaceRoot, chatEnv);
   if (io.memory === undefined) {
     const { ensureMemoryStoreMigrated } = await import("./user-data-migration.js");
     await ensureMemoryStoreMigrated(resolvedChatMemoryPath, {
@@ -1382,7 +1404,36 @@ async function runChatCommand(
   // that index to construct a per-turn view for /why attribution. Additive: no behavior change, no extra
   // output. The sink is passed into createOmega so the runtime writes into it automatically.
   const sharedTraceSink = new InMemoryTraceSink({ maxEvents: CHAT_TRACE_SINK_MAX_EVENTS });
-  let activeTurnTraceBuffer: TraceEvent[] | undefined; const capturingTraceSink = createCapturingTraceSink(sharedTraceSink, () => activeTurnTraceBuffer); const turnActivityTrace = createChatCommandTurnTrace(capturingTraceSink, eventsOutput !== undefined);
+  const atifOutputPath = resolveAtifPath(args, chatEnv);
+  const detectedCliVersion = cliVersion();
+  const envOmegaVersion = chatEnv.OMEGA_VERSION?.trim();
+  const atifCliVersion = detectedCliVersion !== "0.0.0-dev"
+    ? detectedCliVersion
+    : (envOmegaVersion !== undefined && envOmegaVersion.length > 0 ? envOmegaVersion : detectedCliVersion);
+  const atifRecorder: AtifTrajectoryRecorder | undefined = atifOutputPath !== undefined
+    ? createAtifTrajectoryRecorder({
+        outputPath: atifOutputPath,
+        sessionId: () => liveChatSessionRef(sessionStore)?.sessionId ?? sessionId,
+        agentName: "omega",
+        agentVersion: atifCliVersion,
+        modelName: model,
+        ...(launchEffort?.raw !== undefined ? { reasoningEffort: launchEffort.raw } : {}),
+        tools,
+        priceUsage: (usage, responseModel) => {
+          const targetModel = responseModel ?? model;
+          const priced = priceChatTurn({
+            providerId: activeProviderId,
+            usage,
+            model: targetModel,
+            ...(activeProvider.route !== undefined ? { route: activeProvider.route } : {})
+          });
+          if (priced?.usd !== undefined) return { usd: priced.usd };
+          const estimated = estimateChatTurnCostUsd(activeProviderId, usage, targetModel, chatVendor);
+          return estimated !== undefined ? { usd: estimated } : undefined;
+        }
+      })
+    : undefined;
+  let activeTurnTraceBuffer: TraceEvent[] | undefined; const capturingTraceSink = createCapturingTraceSink(sharedTraceSink, () => activeTurnTraceBuffer); const turnActivityTrace = createChatCommandTurnTrace(capturingTraceSink, eventsOutput !== undefined || atifRecorder !== undefined);
   const rsiEnabled = hasFlag(args, "--rsi");
 
   // GATE-CMP-019 (twin) — the directory-trust CORE/SEAM DELTA names TWO relaxations "reduced" is
@@ -1827,8 +1878,8 @@ async function runChatCommand(
     mcpToolNames,
     mcpConfigured: config.mcpServers?.length ?? 0,
     mcpNotes,
-    memoryStore: io.memory === undefined ? resolveMemoryStorePath(args, workspaceRoot) : "injected",
-    sessionStore: io.sessionStore === undefined ? resolveSessionStorePath(args, workspaceRoot) : "injected",
+    memoryStore: io.memory === undefined ? resolveMemoryStorePath(args, workspaceRoot, chatEnv) : "injected",
+    sessionStore: io.sessionStore === undefined ? resolveSessionStorePath(args, workspaceRoot, chatEnv) : "injected",
     setupConfigured: setupCompleted,
     preactionDeny,
     ...(io.env !== undefined ? { env: io.env } : {}),
@@ -2615,9 +2666,13 @@ async function runChatCommand(
           instructions: `${turnAgentSpec.instructions}\n\n${formatOutputSchemaPromptInstruction(outputSchemaFlag.schema)}`
         };
       }
+      atifRecorder?.beginTurn(line);
       if (json && eventsOutput === undefined) legacyTurnAwaitingRecord = { turn, line, sessionId: liveSessionId };
       turnRuntime = await runChatCommandTurnRuntime({
-        run: (hooks) => turnActivityTrace.run(hooks.onTraceEvent, () => app.runtime.run(turnAgentSpec, runInput, {
+        run: (hooks) => turnActivityTrace.run((event) => {
+          atifRecorder?.observeTrace(event);
+          hooks.onTraceEvent(event);
+        }, () => app.runtime.run(turnAgentSpec, runInput, {
           // One stable run id per turn: when the turn is re-run after a transient model failure, the
           // journal replays every tool that already succeeded instead of firing it a second time.
           journal: { store: turnToolJournal, runId: durableTurnRunId({ sessionId: liveSessionId, turn }) },
@@ -2763,6 +2818,7 @@ async function runChatCommand(
     // the chat loop owns the controller, so a barge-in is unambiguous regardless of which core
     // abort message surfaced. A non-aborted error is a genuine turn failure.
     if (controller.signal.aborted) {
+      atifRecorder?.endTurn({ status: "interrupted", assistantText: streamed });
       // Partial content streamed before the abort is preserved (transcript not corrupted); the
       // session returns to the prompt resumable. Carry the partial assistant text into history so
       // the next turn sees a faithful (if truncated) transcript.
@@ -2848,6 +2904,7 @@ async function runChatCommand(
         break;
       }
       const message = runError instanceof Error ? runError.message : String(runError);
+      atifRecorder?.endTurn({ status: "failed", error: message });
       const reducedStop = reducedDirectoryRunStop(runError);
       if (eventStream !== undefined) {
         takeReducedRunRefusals(reducedRunStop);
@@ -2986,6 +3043,11 @@ async function runChatCommand(
       ...(settledTurn.costUsd !== undefined ? { costUsd: settledTurn.costUsd } : {})
     }, { listPriced: chatRouteListPriced(activeProviderId, activeProvider.route) });
     const turnCostUsd = settledTurn.costUsd;
+    atifRecorder?.endTurn({
+      ...(settledTurn.usage !== undefined ? { usage: settledTurn.usage } : {}),
+      ...(turnCostUsd !== undefined ? { costUsd: turnCostUsd } : {}),
+      assistantText: content
+    });
     const turnTokens = usageTokenCount(settledTurn.usage);
     const sentinelStatus = sentinel.observe({
       turn,
@@ -3388,6 +3450,8 @@ async function runChatCommand(
       surface: chatTelemetrySurface
     });
     await chatTelemetry.flushDetached().catch(() => undefined);
+    atifRecorder?.flush();
+    atifRecorder?.dispose();
     await closeScriptApprovals();
     oneShotWorkspaceTransactions?.dispose();
     await toolRuntime.dispose().catch(() => undefined);
@@ -3414,7 +3478,7 @@ async function resolveContinueSessionArgs(
   }
   const json = hasFlag(args, "--json");
   const workspaceRoot = path.resolve(io.workspace ?? valueAfter(args, "--workspace") ?? process.cwd());
-  const sessionStore = io.sessionStore ?? openChatSessionStore(args, workspaceRoot);
+  const sessionStore = io.sessionStore ?? openChatSessionStore(args, workspaceRoot, {}, io.env ?? process.env);
   const projectId = resolveProjectId(args, workspaceRoot);
   let summaries: ReturnType<typeof chatSessionSummaries> = [];
   try {

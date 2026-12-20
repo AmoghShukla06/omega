@@ -124,7 +124,7 @@ The lead is an ordinary agent on a `createOmega` app. Whether it delegates is it
 
 <details><summary>Source</summary>
 
-The tool, its defaults and its bounds (`packages/core/src/delegate-society-tool.ts:484-560`): the default depth of 2 (`packages/core/src/delegate-society-tool.ts:190`), the depth bound of 3 (`packages/core/src/delegate-society-tool.ts:124`) and the concurrency bound of 32 (`packages/core/src/fan-out-limits.ts:48`). Its description (`packages/core/src/delegate-society-tool.ts:585-588`), and the society it builds from the options (`packages/core/src/delegate-society-tool.ts:784-842`). Without a `decompositionProvider` the worker model plans (`packages/core/src/society-runtime.ts:3045-3049`); without a usable plan, the fallback lanes (`packages/core/src/society-runtime.ts:3341-3394`). `executionSucceeded` (`packages/core/src/delegate-society-tool.ts:978-985`).
+The tool, its defaults and its bounds (`packages/core/src/delegate-society-tool.ts:484-560`): the default depth of 2 (`packages/core/src/delegate-society-tool.ts:190`), the depth bound of 3 (`packages/core/src/delegate-society-tool.ts:124`) and the concurrency bound of 32 (`packages/core/src/fan-out-limits.ts:48`). Its description (`packages/core/src/delegate-society-tool.ts:585-588`), and the society it builds from the options (`packages/core/src/delegate-society-tool.ts:784-842`). Without a `decompositionProvider` the worker model plans (`packages/core/src/society-runtime.ts:3046-3050`); without a usable plan, the fallback lanes (`packages/core/src/society-runtime.ts:3343-3396`). `executionSucceeded` (`packages/core/src/delegate-society-tool.ts:978-985`).
 
 </details>
 
@@ -154,7 +154,7 @@ When a lane's model call fails, the tool still returns: `executionSucceeded` is 
 
 <details><summary>Source</summary>
 
-The `answerConstraint` (`packages/core/src/delegate-society-tool.ts:1000-1041`). The notice (`packages/core/src/society-answer-qualification.ts:389-391`), prepended to the final answer (`packages/core/src/runtime.ts:9740-9742`).
+The `answerConstraint` (`packages/core/src/delegate-society-tool.ts:1000-1041`). The notice (`packages/core/src/society-answer-qualification.ts:389-391`), prepended to the final answer (`packages/core/src/runtime.ts:9741-9743`).
 
 </details>
 

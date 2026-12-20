@@ -132,7 +132,7 @@ echo "promoted $release to production"
 
 <details><summary>Source</summary>
 
-`omega eval` exits 1 on a failed suite: `packages/cli/src/cli-main.ts:6341` (`packages/cli/src/eval-ci-gate.ts:239`). `release create` exits 1 only for a blocked record: `packages/cli/src/release-command.ts:244-248`, `packages/cli/src/release-command.ts:591`. Both policy flags default to `development`: `packages/cli/src/release-command.ts:422`, `packages/cli/src/release-command.ts:3912`. `releasePromote` refuses a record the gates or the contract cannot carry, and saves the promoted record: `packages/cli/src/release-command.ts:1434-1457`.
+`omega eval` exits 1 on a failed suite: `packages/cli/src/cli-main.ts:6351` (`packages/cli/src/eval-ci-gate.ts:239`). `release create` exits 1 only for a blocked record: `packages/cli/src/release-command.ts:244-248`, `packages/cli/src/release-command.ts:591`. Both policy flags default to `development`: `packages/cli/src/release-command.ts:422`, `packages/cli/src/release-command.ts:3912`. `releasePromote` refuses a record the gates or the contract cannot carry, and saves the promoted record: `packages/cli/src/release-command.ts:1434-1457`.
 
 </details>
 
@@ -192,7 +192,7 @@ Both `--provider-id` values must equal the spec's `model`. Without these flags, 
 
 <details><summary>Source</summary>
 
-The provider flags and their environment variables: `packages/cli/src/cli-main.ts:7868-7919`. The release subcommands: `packages/cli/src/release-command.ts:255-296`.
+The provider flags and their environment variables: `packages/cli/src/cli-main.ts:7878-7929`. The release subcommands: `packages/cli/src/release-command.ts:255-296`.
 
 </details>
 
@@ -207,7 +207,7 @@ The provider flags and their environment variables: `packages/cli/src/cli-main.t
 
 <details><summary>Source</summary>
 
-`release create` evaluates the contract with `releaseContractProviders`: `packages/cli/src/release-command.ts:423-430`, `packages/cli/src/contract-registries.ts:91-109`. The built-in vendor routes: `packages/core/src/models.ts:6951-6961`, and the `anthropic` route: `packages/core/src/models.ts:7171-7189`. The eval result it reads: `packages/cli/src/release-command.ts:2077-2096`. A suite file is checked for ids, inputs and judge kinds, not for a judge per case: `packages/core/src/evals.ts:496-532`.
+`release create` evaluates the contract with `releaseContractProviders`: `packages/cli/src/release-command.ts:423-430`, `packages/cli/src/contract-registries.ts:91-109`. The built-in vendor routes: `packages/core/src/models.ts:7002-7012`, and the `anthropic` route: `packages/core/src/models.ts:7222-7240`. The eval result it reads: `packages/cli/src/release-command.ts:2077-2096`. A suite file is checked for ids, inputs and judge kinds, not for a judge per case: `packages/core/src/evals.ts:496-532`.
 
 </details>
 

@@ -5,11 +5,11 @@
     "docs/public-docs/chat/index.md": {
       "packages/agent-harness/src/agent/profiles.ts:433-464": [{ "text": "export function alphaParityProfile(): HarnessProfile {", "sha": "6d29925e1c95" }],
       "packages/agent-harness/src/agent/runtime-composition.ts:169-184": [{ "text": "/** The alpha product/TUI/managed/benchmark composition with fail-closed verifier identity. */", "sha": "d6dd9cb757f5" }],
-      "packages/cli/src/chat-command.ts:2042-2072": [{ "text": "// session's own schedules (workspaceScheduledTaskStore). One plain notice says what was withheld.", "sha": "75ce2390b099" }],
-      "packages/cli/src/chat-command.ts:2886-2892": [{ "text": "await activeTurnCommands.drain();", "sha": "56ae61749b18" }],
-      "packages/cli/src/chat-command.ts:507-550": [{ "text": "// prompts still reach the operator without getting mixed into event records.", "sha": "5456c708d4f3" }, { "text": "// prompts still reach the operator without getting mixed into event records.", "sha": "5456c708d4f3" }],
-      "packages/cli/src/chat-command.ts:723-793": [{ "text": "const inputCoordinator = createChatInputCoordinator({", "sha": "53f16ee0f41f" }],
-      "packages/cli/src/chat-command/tui-routing.ts:40-82": [{ "text": "*/", "sha": "5c92169f7795" }],
+      "packages/cli/src/chat-command.ts:2093-2123": [{ "text": "// session's own schedules (workspaceScheduledTaskStore). One plain notice says what was withheld.", "sha": "75ce2390b099" }],
+      "packages/cli/src/chat-command.ts:2943-2949": [{ "text": "await activeTurnCommands.drain();", "sha": "56ae61749b18" }],
+      "packages/cli/src/chat-command.ts:510-553": [{ "text": "// prompts still reach the operator without getting mixed into event records.", "sha": "5456c708d4f3" }, { "text": "// prompts still reach the operator without getting mixed into event records.", "sha": "5456c708d4f3" }],
+      "packages/cli/src/chat-command.ts:739-814": [{ "text": "const inputCoordinator = createChatInputCoordinator({", "sha": "9151aaab184b" }],
+      "packages/cli/src/chat-command/tui-routing.ts:40-83": [{ "text": "*/", "sha": "983bcff977ea" }],
       "packages/cli/src/chat-command/tui-routing.ts:8-26": [{ "text": "", "sha": "906ddb3ffa55" }],
       "packages/cli/src/chat/approval-gate.ts:66-103": [{ "text": "/**", "sha": "ec44bcc5a0d4" }],
       "packages/cli/src/chat/approval-gate.ts:821-827": [{ "text": "session: lane?.orchestration ?? foregroundOrchestration", "sha": "63bfdff8cb00" }],
@@ -52,8 +52,8 @@
       "packages/cli/src/society/tool-member-runner.ts:191-192": [{ "text": "export function memberSafeTools(tools: readonly ToolDefinition[]): ToolDefinition[] {", "sha": "a58892903e77" }],
       "packages/cli/src/society/tool-member-runner.ts:418-425": [{ "text": "export function createToolCapableSocietyMemberRunner(", "sha": "d698a7fada39" }],
       "packages/core/src/sandbox-shell-confinement.ts:447-458": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "e39d88e29594" }],
-      "packages/core/src/society-runtime.ts:2942-2943": [{ "text": "// An executor owner revises after a peer review by default when a workerProvider can answer the review; `false` keeps its draft.", "sha": "afd41365f54d" }],
-      "packages/core/src/society-runtime.ts:4376-4398": [{ "text": "// The member whose answer a debate kept: the artifact is its answer, so the criterion receipt names it.", "sha": "1bce74659bcb" }]
+      "packages/core/src/society-runtime.ts:2943-2944": [{ "text": "// An executor owner revises after a peer review by default when a workerProvider can answer the review; `false` keeps its draft.", "sha": "afd41365f54d" }],
+      "packages/core/src/society-runtime.ts:4378-4400": [{ "text": "// The member whose answer a debate kept: the artifact is its answer, so the criterion receipt names it.", "sha": "1bce74659bcb" }]
     }
   }
 }

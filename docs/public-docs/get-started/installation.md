@@ -294,7 +294,7 @@ Neither of the first two runs for `omega run`, `omega eval`, `omega workflow` or
 
 <details><summary>Source</summary>
 
-Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:68-83`) and attached by the runtime (`packages/core/src/runtime.ts:2377`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:771-819`, and the Homebrew and npm check and update: `packages/cli/src/update/package-manager-update.ts`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:24-30`, `packages/cli/src/connect/models-dev.ts:182`; the 6-hour model-list refresh: `packages/cli/src/connect/model-list-refresh.ts:59`. Telemetry posture and opt-in: `packages/cli/src/chat/privacy-surface.ts:132-141`.
+Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:68-83`) and attached by the runtime (`packages/core/src/runtime.ts:2377`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:777-825`, and the Homebrew and npm check and update: `packages/cli/src/update/package-manager-update.ts`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:24-30`, `packages/cli/src/connect/models-dev.ts:182`; the 6-hour model-list refresh: `packages/cli/src/connect/model-list-refresh.ts:59`. Telemetry posture and opt-in: `packages/cli/src/chat/privacy-surface.ts:132-141`.
 
 </details>
 

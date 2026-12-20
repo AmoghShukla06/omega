@@ -125,7 +125,7 @@ describe.each(["memory", "file"] as const)("%s selection refresh before provider
       if (expectedCalls === 1) {
         expect(dispatchRows[0]).toHaveLength(expectedPool);
         expect(seen[0]?.messages.map((message) => message.role)).toEqual(["system", "user"]);
-        expect(seen[0]?.maxOutputTokens).toBe(2048);
+        expect(seen[0]?.maxOutputTokens).toBe(4096);
         expect(seen[0]?.tools).toEqual([]);
         expect(dispatchRows[0]!.some((row) => row.content === CANARY)).toBe(mode === "keep");
         if (mode !== "keep") expect(JSON.stringify(seen[0]?.messages)).not.toContain(CANARY);

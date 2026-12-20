@@ -456,7 +456,7 @@ Then `TEAM_VLLM_KEY=... omega chat --backend team-vllm` uses it ([Pick a backend
 
 <details><summary>Source</summary>
 
-The local vendors are keyless with fixed base URLs, `packages/cli/src/connect/backend.ts:220-366`. `gateway` builds core's `gatewayModel` (`packages/core/src/framework.ts:4661-4672`), a Chat Completions provider, and refuses to start without `OMEGA_MODEL_BASE_URL`, `packages/cli/src/chat/backend-resolution.ts:362-375`; the chat asks for each call's cost and reads it from a stream's final chunk or a reply's `x-agentcc-cost` header (`packages/cli/src/chat/gateway-billed-cost.ts:116-148`, `packages/cli/src/chat/gateway-billed-cost.ts:233-266`). The providers file path is `packages/cli/src/chat/custom-providers/path.ts:4-10`; its entries are validated by `packages/cli/src/chat/custom-providers/normalize.ts:12-42`, and reserved vendor ids are skipped at `packages/cli/src/chat/custom-providers/load.ts:21-31`.
+The local vendors are keyless with fixed base URLs, `packages/cli/src/connect/backend.ts:220-366`. `gateway` builds core's `gatewayModel` (`packages/core/src/framework.ts:4689-4700`), a Chat Completions provider, and refuses to start without `OMEGA_MODEL_BASE_URL`, `packages/cli/src/chat/backend-resolution.ts:362-375`; the chat asks for each call's cost and reads it from a stream's final chunk or a reply's `x-agentcc-cost` header (`packages/cli/src/chat/gateway-billed-cost.ts:116-148`, `packages/cli/src/chat/gateway-billed-cost.ts:233-266`). The providers file path is `packages/cli/src/chat/custom-providers/path.ts:4-10`; its entries are validated by `packages/cli/src/chat/custom-providers/normalize.ts:12-42`, and reserved vendor ids are skipped at `packages/cli/src/chat/custom-providers/load.ts:21-31`.
 
 </details>
 

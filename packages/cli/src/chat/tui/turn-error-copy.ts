@@ -13,7 +13,14 @@ import {
 } from "../backend-resolution.js";
 import { DECLINED_WRITE_REFUSAL_PREFIX } from "@omega/core";
 import { APPROVAL_CHOSE_DENY_MARK, APPROVAL_NO_ANSWER_MARK, withoutScriptDeniedNextStep } from "../approval-decline-copy.js";
-import { decorateTurnError, isNetworkError, providerTurnDiagnostic, providerUsageStatusFromError } from "../auth-error-hint.js";
+import {
+  decorateTurnError,
+  formatTlsSetupCard,
+  isNetworkError,
+  isTlsCertificateVerificationError,
+  providerTurnDiagnostic,
+  providerUsageStatusFromError,
+} from "../auth-error-hint.js";
 import { PLAN_MODE_REFUSAL_PREFIX } from "../operator-state.js";
 import { ORCHESTRATION_OUTCOME_TOOL_NAME, orchestrationScriptGateRefusal } from "../orchestration-script-outcome.js";
 import { loadSkillTrustRefusal } from "../load-skill-trust-refusal.js";
@@ -116,6 +123,9 @@ export function formatTuiTurnError(error: unknown): string {
       `[${TUI_TURN_CODE}]`
     ].join("\n"))}`;
   }
+  if (isTlsCertificateVerificationError(error)) {
+    return formatTlsSetupCard("turn", TUI_TURN_CODE);
+  }
   return `${addDiagnostic(decorateTurnError(cause, providerUsageStatusFromError(error)))}\n[${TUI_TURN_CODE}]`;
 }
 
@@ -190,11 +200,20 @@ export function formatTuiStartupException(error: unknown): string {
       "Fix: check ~/.omega/config.json for a syntax error, or run `omega setup` to rewrite it.",
     );
   }
+  if (isStartupEndpointSelectionError(cause)) {
+    return line(
+      "Startup failed: no endpoint is selected for the requested provider.",
+      "Fix: set OMEGA_MODEL_BASE_URL (with OMEGA_MODEL and OMEGA_MODEL_API_KEY), or choose another backend.",
+    );
+  }
   if (isStartupCredentialError(cause)) {
     return line(
       "Startup failed: no usable credential for the selected provider.",
       "Fix: run `omega auth login` (or start omega and type /login) to connect a provider.",
     );
+  }
+  if (isTlsCertificateVerificationError(error)) {
+    return formatTlsSetupCard("startup", TUI_STARTUP_EXCEPTION_CODE);
   }
   if (isNetworkError(cause)) {
     return line(
@@ -239,6 +258,13 @@ function isStartupConfigParseError(message: string): boolean {
     || /unexpected end of json input/iu.test(message)
     || /(?:failed|unable) to (?:parse|read) .*config/iu.test(message)
   );
+}
+
+/** A selected gateway/provider route cannot run until it has an endpoint. */
+function isStartupEndpointSelectionError(message: string): boolean {
+  return /gateway backend needs .* endpoint/iu.test(message)
+    || /(?:no|missing|unset) (?:selected |configured )?endpoint/iu.test(message)
+    || /endpoint (?:is )?(?:missing|required|not configured)/iu.test(message);
 }
 
 /** No credential at all for the chosen vendor (distinct from a rejected one — nothing to reject). */

@@ -140,7 +140,7 @@ call_3 {"error":"pre-action authorization denied","reason":"default-deny: 'delet
 
 <details><summary>Source</summary>
 
-The runtime asks for approval first (`packages/core/src/runtime.ts:7644-7687`), then asks the authorizer before the tool runs, traces `tool.preaction.authorized`, and returns the refusal shown (`packages/core/src/runtime.ts:7779-7836`). `trustedTools`, the default lease id and the default-deny reason are in `packages/core/src/pre-action-authorization.ts:80-104`. `createOmega` takes every runtime option and passes it to the runtime, and `runAgent` takes every `createOmega` option (`packages/core/src/framework.ts:499`, `packages/core/src/framework.ts:1748-1756`, `packages/core/src/framework.ts:2865`).
+The runtime asks for approval first (`packages/core/src/runtime.ts:7645-7688`), then asks the authorizer before the tool runs, traces `tool.preaction.authorized`, and returns the refusal shown (`packages/core/src/runtime.ts:7780-7837`). `trustedTools`, the default lease id and the default-deny reason are in `packages/core/src/pre-action-authorization.ts:80-104`. `createOmega` takes every runtime option and passes it to the runtime, and `runAgent` takes every `createOmega` option (`packages/core/src/framework.ts:499`, `packages/core/src/framework.ts:1759-1767`, `packages/core/src/framework.ts:2893`).
 
 </details>
 
@@ -202,7 +202,7 @@ Every option of the default-deny check is in [DefaultDenyPreActionAuthorizerOpti
 
 <details><summary>Source</summary>
 
-Names are matched exactly against `trustedTools` (`packages/core/src/pre-action-authorization.ts:83-88`). The MCP default prefix is the server id and a dot (`packages/core/src/mcp-registry.ts:252`, `packages/core/src/mcp-registry.ts:327-332`), and the OpenAPI prefix defaults to none (`packages/core/src/openapi.ts:314`, `packages/core/src/openapi.ts:379`). The runtime awaits the authorizer with no guard, and the port's contract is to return a denial rather than throw (`packages/core/src/runtime.ts:7783-7792`, `packages/core/src/pre-action-authorization.ts:49-52`).
+Names are matched exactly against `trustedTools` (`packages/core/src/pre-action-authorization.ts:83-88`). The MCP default prefix is the server id and a dot (`packages/core/src/mcp-registry.ts:252`, `packages/core/src/mcp-registry.ts:327-332`), and the OpenAPI prefix defaults to none (`packages/core/src/openapi.ts:314`, `packages/core/src/openapi.ts:379`). The runtime awaits the authorizer with no guard, and the port's contract is to return a denial rather than throw (`packages/core/src/runtime.ts:7784-7793`, `packages/core/src/pre-action-authorization.ts:49-52`).
 
 </details>
 

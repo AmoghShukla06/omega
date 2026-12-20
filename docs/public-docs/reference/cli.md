@@ -721,10 +721,11 @@ Source: `omega help --all`.
 - **Needs a hosted server:** `omega gateway approve`. Links a pairing code for the gateway hosted by the Omega server daemon (part of the hosted Future AGI product).
 - **Needs a hosted server:** `omega gateway status`. Shows the configuration of the gateway hosted by the Omega server daemon (part of the hosted Future AGI product).
 - **Needs a hosted server:** `omega gateway disconnect`. Removes a platform from the gateway hosted by the Omega server daemon (part of the hosted Future AGI product).
+- `omega gateway unpair` revokes a linked platform user's access from the shared gateway home.
 
 ```text
 omega gateway --platform telegram --allow <userId> [--allow <userId>…]
-omega gateway <connect|approve|status|disconnect>   owner setup and pairing management
+omega gateway <connect|approve|status|disconnect|unpair>   owner setup and pairing management
 omega gateway connect <platform> --bot-token <token> [--webhook-secret <secret>] [--verify-token <t>] [--phone-number-id <id>]
 omega gateway disconnect <platform>
 omega gateway approve <CODE> [--account <id>]

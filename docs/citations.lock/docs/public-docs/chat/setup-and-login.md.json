@@ -126,7 +126,7 @@
       "packages/code-worker-adapter/src/claude-code-worker.ts:197-256": [{ "text": "/**", "sha": "830e02807865" }],
       "packages/code-worker-adapter/src/claude-code-worker.ts:294-493": [{ "text": "/**", "sha": "8caaafb0785b" }],
       "packages/code-worker-adapter/src/claude-code-worker.ts:84-195": [{ "text": "export function findClaudeCodeBinary(options: FindClaudeCodeBinaryOptions = {}): ClaudeCodeBinaryLookup {", "sha": "f695408f4ffd" }],
-      "packages/core/src/framework.ts:4661-4672": [{ "text": "baseUrl: options.baseUrl ?? \"https://models.example/v1\"", "sha": "1ac6aabdf86e" }],
+      "packages/core/src/framework.ts:4689-4700": [{ "text": "baseUrl: options.baseUrl ?? \"https://models.example/v1\"", "sha": "1ac6aabdf86e" }],
       "packages/core/src/runtime-context-manager.ts:843-871": [{ "text": "private resolveContextWindow(): ModelContextWindow {", "sha": "6026affcf7c3" }],
       "packages/core/src/vertex-credentials.ts:3-18": [{ "text": "export const VERTEX_CREDENTIAL_ENV_KEYS = [", "sha": "8084985d4df3" }]
     }

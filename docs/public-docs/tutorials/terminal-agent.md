@@ -286,7 +286,7 @@ The full-screen interface sends such a line to the model as a normal turn, so th
 
 <details><summary>Source</summary>
 
-The `remember` tool, its approval exemption, and the project-scoped record it writes with the `user-fact` tag: `packages/cli/src/chat/memory-tools.ts:179-217`. Given `replaces`, the ids `recall` answers, it writes the correction as `metadata.supersedes` and refuses an id that is not the user's own fact with `MEMORY_REPLACES_NOT_FOUND` (`packages/cli/src/chat/memory-tools.ts:456-481`). Memory is scoped to the project, and a different project recalls nothing (`packages/cli/src/chat/turn-checkpoint.ts:101-106`). The lead-ins the chat captures (`packages/cli/src/chat/learning-workflow.ts:46`), the promotion gate and the `learned` project record it writes (`packages/cli/src/chat/learning-workflow.ts:57-84`), and `--no-learning` (`packages/cli/src/chat/learning-workflow.ts:26-29`, `packages/cli/src/chat/help-text.ts:54`). Line mode stores the convention (`packages/cli/src/chat-command.ts:2724-2739`); the full-screen `/learn` submits its text as a turn (`packages/cli/src/chat/tui/App.tsx:3570-3582`).
+The `remember` tool, its approval exemption, and the project-scoped record it writes with the `user-fact` tag: `packages/cli/src/chat/memory-tools.ts:179-217`. Given `replaces`, the ids `recall` answers, it writes the correction as `metadata.supersedes` and refuses an id that is not the user's own fact with `MEMORY_REPLACES_NOT_FOUND` (`packages/cli/src/chat/memory-tools.ts:456-481`). Memory is scoped to the project, and a different project recalls nothing (`packages/cli/src/chat/turn-checkpoint.ts:101-106`). The lead-ins the chat captures (`packages/cli/src/chat/learning-workflow.ts:46`), the promotion gate and the `learned` project record it writes (`packages/cli/src/chat/learning-workflow.ts:57-84`), and `--no-learning` (`packages/cli/src/chat/learning-workflow.ts:26-29`, `packages/cli/src/chat/help-text.ts:54`). Line mode stores the convention (`packages/cli/src/chat-command.ts:2779-2795`); the full-screen `/learn` submits its text as a turn (`packages/cli/src/chat/tui/App.tsx:3570-3582`).
 
 </details>
 
@@ -443,7 +443,7 @@ Nothing was committed. `git status` lists the two files the agent changed. Read 
 
 <details><summary>Source</summary>
 
-The transcript is checkpointed after each turn (`packages/cli/src/chat/turn-checkpoint.ts:71-81`), and `--continue` resumes it in a fresh process. `--continue [title]` becomes an explicit `--session <id>` before the chat starts (`packages/cli/src/chat-command.ts:584-594`).
+The transcript is checkpointed after each turn (`packages/cli/src/chat/turn-checkpoint.ts:71-81`), and `--continue` resumes it in a fresh process. `--continue [title]` becomes an explicit `--session <id>` before the chat starts (`packages/cli/src/chat-command.ts:587-597`).
 
 </details>
 

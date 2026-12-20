@@ -161,7 +161,7 @@ export interface ContextAssemblyRequest {
  * The assembly-only keys are consumed by context assembly and never copied into a store query.
  */
 export const RUNTIME_DEFAULT_RECALL = Object.freeze({
-  mode: "hybrid", gistRescue: true, limit: 10,
+  mode: "hybrid", gistRescue: true, limit: 12,
   answerFromRecalledEvidence: true, derivedNotes: true, preferenceProfile: true, jointAnswerSupport: true, sessionGroupedContext: true,
   preferenceAnswerContract: true, budgetFirstRecall: true, preferenceIntent: true, predicatePairRecall: true,
   eventRangeExecute: true, termSpecificity: true, rankResolution: true, joinCompletion: false, replyPromotion: true,
@@ -254,7 +254,7 @@ export async function assembleContextPack(request: ContextAssemblyRequest): Prom
       sessionId: request.context.sessionId,
       ...(request.options?.tags !== undefined ? { tags: [...request.options.tags] } : {}),
       ...(plannedRetrieval === undefined && retrieval !== undefined ? { retrieval: (budgetFirst && ownDataBoolean(request.options, "wideAnswerBudget") === true) || factResolveVerifyBridgeFor(request) ? withVariantPoolFollowsLimit(retrieval) : retrieval } : {}),
-      ...(resolveMaxHops >= 2 ? { now: new Date().toISOString() } : {}),
+      ...((() => { const d = canonicalContextDay(ownDataValue(request.options, "currentDate")); return d !== undefined ? { now: d } : resolveMaxHops >= 2 ? { now: new Date().toISOString() } : {}; })()),
       limit: searchLimit()
     }; results = await search(primaryQuery);
     // derived episodes and playbooks never take the slots of the facts that answer the query. Skipped when

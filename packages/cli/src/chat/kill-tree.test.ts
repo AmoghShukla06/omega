@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import {
+  collectProcessDescendants,
   collectProcessGroupMembers,
   governedShellCommandHint,
   killGovernedShellTree,
@@ -20,6 +21,7 @@ const TABLE: readonly PsProcessRow[] = [
   { pid: ROOT, pgid: ROOT, ppid: 1, command: "node omega chat" },
   { pid: 201, pgid: 201, ppid: ROOT, command: "bash -lc pnpm test --filter core" }, // active turn's shell
   { pid: 202, pgid: 201, ppid: 201, command: "node vitest-worker" }, // its grandchild (same group)
+  { pid: 203, pgid: 203, ppid: 202, command: "sleep 60" }, // setsid descendant: escaped into a new group
   { pid: 301, pgid: ROOT, ppid: ROOT, command: "npx -y mcp-server-notion" }, // MCP stdio: NOT detached
   { pid: 401, pgid: 401, ppid: ROOT, command: "bash -lc python lane-script.py" }, // background lane's child
   { pid: 999, pgid: 999, ppid: 1, command: "totally-unrelated-daemon" }
@@ -90,6 +92,13 @@ describe("collectProcessGroupMembers", () => {
   });
 });
 
+describe("collectProcessDescendants", () => {
+  it("walks transitive children across process-group boundaries", () => {
+    expect(collectProcessDescendants(TABLE, [201]).sort()).toEqual([202, 203]);
+    expect(collectProcessDescendants(TABLE, [401])).toEqual([]);
+  });
+});
+
 /** A fake signal fabric: tracks live pids, records every signal, TERM kills unless the pid resists. */
 function fakeSignals(livePids: readonly number[], opts: { readonly resistTerm?: readonly number[] } = {}) {
   const live = new Set(livePids);
@@ -157,6 +166,19 @@ describe("killGovernedShellTree", () => {
       io: { listProcessTable: () => TABLE, kill: fabric.kill, sleep: instantSleep }
     });
     expect(result.killedProcesses).toBe(2);
+    expect(fabric.live.has(401)).toBe(true); // the background lane kept its process
+  });
+
+  it("kills a setsid descendant outside the selected shell's process group", async () => {
+    const fabric = fakeSignals([201, 202, 203, 401]);
+    const result = await killGovernedShellTree({
+      rootPid: ROOT,
+      commandHints: ["pnpm test --filter core"],
+      io: { listProcessTable: () => TABLE, kill: fabric.kill, sleep: instantSleep }
+    });
+    expect(result.killedProcesses).toBe(3);
+    expect(fabric.sent).toContainEqual({ pid: 203, signal: "SIGTERM" });
+    expect(fabric.live.has(203)).toBe(false);
     expect(fabric.live.has(401)).toBe(true); // the background lane kept its process
   });
 

@@ -10,7 +10,7 @@ import { setManagedSettingsSystemPathForTests } from "../chat/managed-settings.j
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { chatCommand } from "../chat-command.js";
-import { ModelProviderHttpError, type ModelProvider } from "@omega/core";
+import { ModelProviderHttpError, modelProviderHttpError, type ModelProvider } from "@omega/core";
 import {
   buildScrubbedCrashReport,
   classifyTelemetryErrorClass,
@@ -121,6 +121,38 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
     expect(classifyTelemetryErrorClass('{"status":"DEADLINE_EXCEEDED"}')).toBe("5xx");
     expect(classifyTelemetryErrorClass('{"status":"PERMISSION_DENIED"}')).toBe("auth");
     expect(classifyTelemetryErrorClass('{"status":"UNAUTHENTICATED"}')).toBe("auth");
+  });
+
+  it("classifies Google's bad or expired API key (HTTP 400 INVALID_ARGUMENT) as auth, and a plain 400 as other", async () => {
+    // The body Google's Generative Language API sends for a bad key, built into the error the way the provider does.
+    const googleKeyError = (reason: string, text: string) =>
+      modelProviderHttpError(
+        "gemini-3.8-flash",
+        new Response(
+          JSON.stringify({
+            error: {
+              code: 400,
+              message: text,
+              status: "INVALID_ARGUMENT",
+              details: [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason, domain: "googleapis.com" }],
+            },
+          }),
+          { status: 400 },
+        ),
+      );
+    const invalid = await googleKeyError("API_KEY_INVALID", "API key not valid. Please pass a valid API key.");
+    const expired = await googleKeyError("API_KEY_EXPIRED", "API key expired. Please renew the API key.");
+    expect(telemetryHttpStatus(invalid)).toBe(400);
+    expect(classifyTelemetryErrorClass(invalid)).toBe("auth");
+    expect(classifyTelemetryErrorClass(expired)).toBe("auth");
+    const plain = await modelProviderHttpError(
+      "gemini-3.8-flash",
+      new Response(
+        JSON.stringify({ error: { code: 400, message: "Invalid JSON payload received.", status: "INVALID_ARGUMENT" } }),
+        { status: 400 },
+      ),
+    );
+    expect(classifyTelemetryErrorClass(plain)).toBe("other");
   });
 
   it("reads the provider error's HTTP status for tui_provider_error.http_status, never from the message", () => {

@@ -213,7 +213,7 @@ A team runs each agent once. The checker's verdict is its answer, text like any 
 
 <details><summary>Source</summary>
 
-`defineTeam` builds a straight line of agent nodes, with `handoff: "previous"` each reading the previous agent's `content`, and an output node that reads the last one (`packages/core/src/framework.ts:3775-3846`). A node's input is the value its `inputFrom` names (`packages/core/src/workflow.ts:3679-3681`).
+`defineTeam` builds a straight line of agent nodes, with `handoff: "previous"` each reading the previous agent's `content`, and an output node that reads the last one (`packages/core/src/framework.ts:3803-3874`). A node's input is the value its `inputFrom` names (`packages/core/src/workflow.ts:3679-3681`).
 
 </details>
 
@@ -515,7 +515,7 @@ export function solveWithSkeptic(
 
 <details><summary>Source</summary>
 
-The skeptic's prompt, its reply parser and the factory (`packages/core/src/adversarial-verify.ts:413-574`). A reply that holds the prompt's own instructions is no judgement (`packages/core/src/adversarial-verify-judgement.ts:37-39`), and it abstains with `verifier_judgement` (`packages/core/src/adversarial-verify.ts:466-473`). A `generate` that throws returns `verificationUnavailable: "verifier_judgement"`, accepting unless `onError` is `"block"` (`packages/core/src/adversarial-verify.ts:536-574`), and an accepted verdict that carries it is receipted `abstained` (`packages/core/src/runtime.ts:3634-3642`). A refutation that outlasts the repairs throws under `exhaustion: "fail_closed"` (`packages/core/src/runtime.ts:3500`); without `exhaustion`, only a verifier of `kind: "executed"` gets that policy (`packages/core/src/runtime.ts:11945-11947`). The abstained run, the `generate` that throws, and the exhausted skeptic caught in a `solve` are tested in `examples/docs/tutorials/plan-and-execute/checkpoints.test.ts`.
+The skeptic's prompt, its reply parser and the factory (`packages/core/src/adversarial-verify.ts:413-574`). A reply that holds the prompt's own instructions is no judgement (`packages/core/src/adversarial-verify-judgement.ts:37-39`), and it abstains with `verifier_judgement` (`packages/core/src/adversarial-verify.ts:466-473`). A `generate` that throws returns `verificationUnavailable: "verifier_judgement"`, accepting unless `onError` is `"block"` (`packages/core/src/adversarial-verify.ts:536-574`), and an accepted verdict that carries it is receipted `abstained` (`packages/core/src/runtime.ts:3634-3642`). A refutation that outlasts the repairs throws under `exhaustion: "fail_closed"` (`packages/core/src/runtime.ts:3500`); without `exhaustion`, only a verifier of `kind: "executed"` gets that policy (`packages/core/src/runtime.ts:11946-11948`). The abstained run, the `generate` that throws, and the exhausted skeptic caught in a `solve` are tested in `examples/docs/tutorials/plan-and-execute/checkpoints.test.ts`.
 
 </details>
 

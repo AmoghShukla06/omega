@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/production/release-gates.md": {
-      "packages/cli/src/cli-main.ts:1757-1953": [{ "text": "process.exitCode = interruptCode = code;", "sha": "85ba3bf012b3" }],
+      "packages/cli/src/cli-main.ts:1767-1963": [{ "text": "process.exitCode = interruptCode = code;", "sha": "85ba3bf012b3" }],
       "packages/cli/src/framework-command.ts:557-587": [{ "text": "function verifiedFrameworkReceiptStatus(value: unknown, requireIntegrity = false): {", "sha": "5beddf5b771f" }],
       "packages/cli/src/proof-command.ts:202": [{ "text": "const ok = summary.integrity !== \"mismatch\" && (!requirePassed || summary.passed) && proofIntegrityRequirementMet(args, summary);", "sha": "07b9c87c33cf" }],
       "packages/cli/src/proof-command.ts:376-392": [{ "text": "function proofIntegrityLine(summary: OmegaProofReceiptStatusSummary, args: readonly string[]): string {", "sha": "1f8fb8934a05" }],
@@ -32,10 +32,10 @@
       "packages/core/src/evidence-integrity.ts:59-61": [{ "text": "export function omegaEvidenceDigest(value: unknown): string {", "sha": "ff2be35e278a" }],
       "packages/core/src/evidence-integrity.ts:70-80": [{ "text": "export function withOmegaEvidenceIntegrity<T>(value: T): T {", "sha": "a8cec696942a" }],
       "packages/core/src/evidence-integrity.ts:88-109": [{ "text": "export function verifyOmegaEvidenceIntegrity(value: unknown): OmegaEvidenceIntegrityCheck {", "sha": "47fe6369202c" }],
-      "packages/core/src/framework.ts:2506-2580": [{ "text": "return runAsRegisteredAgent(this, agent.id, () => new SimulationRunner({", "sha": "ad189adfa7a1" }],
-      "packages/core/src/framework.ts:2506-2581": [{ "text": "return runAsRegisteredAgent(this, agent.id, () => new SimulationRunner({", "sha": "7ba296829b94" }],
-      "packages/core/src/framework.ts:3675-3711": [{ "text": "suite,", "sha": "1c16525c16af" }],
-      "packages/core/src/framework.ts:810-822": [{ "text": "/** The most supersteps (rounds of ready nodes) each workflow run may take. */", "sha": "a470c54697f0" }],
+      "packages/core/src/framework.ts:2534-2608": [{ "text": "return runAsRegisteredAgent(this, agent.id, () => new SimulationRunner({", "sha": "ad189adfa7a1" }],
+      "packages/core/src/framework.ts:2534-2609": [{ "text": "return runAsRegisteredAgent(this, agent.id, () => new SimulationRunner({", "sha": "7ba296829b94" }],
+      "packages/core/src/framework.ts:3703-3739": [{ "text": "suite,", "sha": "1c16525c16af" }],
+      "packages/core/src/framework.ts:818-830": [{ "text": "/** The most supersteps (rounds of ready nodes) each workflow run may take. */", "sha": "a470c54697f0" }],
       "packages/core/src/harness-os/contracts/reality.ts:11-15": [{ "text": "export interface RealityHarnessVerifyInput {", "sha": "e9bc85c67b64" }],
       "packages/core/src/harness-os/promotion/engine.ts:155-174": [{ "text": "export function decidePromotion(input: DecidePromotionInput): PromotionDecision {", "sha": "9096e8433521" }],
       "packages/core/src/harness-os/promotion/engine.ts:265-332": [{ "text": "function composeRules(customRules: readonly PromotionRule[] | undefined): readonly PromotionRule[] {", "sha": "a528c23c5fb1" }],
