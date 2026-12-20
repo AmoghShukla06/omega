@@ -5755,6 +5755,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       {pendingLogin.view !== undefined ? (
         <PendingLoginLine theme={theme} view={pendingLogin.view} escCancels={!vimEnabled} motion={motionLevel} />
       ) : null}
+      {/* The idle tip: above the status bar (the frame's last row), hidden while the draft holds text. */}
+      <TipsBar
+        theme={theme}
+        visible={tipsEnabled && state.status.statusline !== false && !overlayActive && rows > 12}
+        draftStore={composerDraft} turnCount={state.turnsSettled}
+        motion={motionLevel} columns={cols}
+      />
       <StatusBar
         theme={theme}
         status={effectiveStatus}
@@ -5771,13 +5778,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       {/* W4-01 — the ambient crew strip, pinned under the status area. Only a genuine multi-agent turn
           (>1 agent) yields a model; a solo turn renders nothing (zero height). */}
       {crewStrip !== undefined ? <CrewStrip theme={theme} model={crewStrip} /> : null}
-      <TipsBar
-        theme={theme}
-        visible={tipsEnabled && state.status.statusline !== false && !overlayActive && rows > 12}
-        turnCount={state.turnsSettled}
-        motion={motionLevel}
-        columns={cols}
-      />
       </Box>{/* end of the chrome group below the live block */}
       </Box>
     </TuiCrashBoundary>
