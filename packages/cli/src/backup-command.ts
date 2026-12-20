@@ -257,7 +257,7 @@ async function copyState(source: string, destination: string): Promise<number> {
   if (info.isFile()) {
     await mkdir(path.dirname(destination), { recursive: true, mode: 0o700 });
     await copyFile(source, destination);
-    return info.size;
+    return typeof info.size === "bigint" ? Number(info.size) : info.size;
   }
   if (!info.isDirectory()) throw new Error(`Refusing to copy a non-file state item: ${source}`);
   await mkdir(destination, { recursive: true, mode: 0o700 });
