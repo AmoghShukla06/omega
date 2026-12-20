@@ -47,6 +47,7 @@ export function chatOwnShellOnHost(runtime: { readonly tools: readonly { readonl
 /** Chat's own shell for the launch line: whether the session runs it on this host, and its mount namespace, asked only then. */
 export interface ChatOwnShell {
   readonly onHost: boolean;
+  readonly backend?: "local" | "docker";
   /** The report `omega doctor sandbox` prints as its `chat's shell` row; undefined off Linux or with confinement off. */
   readonly mountNamespace: () => SandboxMountNamespaceReport | undefined;
 }
@@ -147,7 +148,10 @@ export function chatProjectSandboxOutcome(project: ChatProjectNetworkSandbox, re
 export function chatSandboxStartLine(workspaceRoot: string, host: () => SandboxNetworkNoneHostReport, shell?: ChatOwnShell, scriptsLauncher?: ChatCodeScriptsLauncher): string | undefined {
   const project = chatProjectNetworkSandbox(workspaceRoot);
   const shellOnHost = shell?.onHost === true;
-  if (project === undefined && !shellOnHost) return undefined;
+  if (project === undefined && !shellOnHost && shell?.backend !== "docker") return undefined;
+  if (project === undefined && shell?.backend === "docker") {
+    return `Sandbox: docker · chat shell commands run in a network-disabled container; file tools remain on the host workspace. Details: ${CHAT_SANDBOX_DETAILS_COMMAND}`;
+  }
   const mountNamespace = shellOnHost ? shell.mountNamespace() : undefined;
   return chatSandboxLineFor(project, project === undefined ? undefined : host(), mountNamespace, scriptsLauncher);
 }
@@ -203,6 +207,7 @@ export async function chatSessionSandboxStartLine(
   let asked: { readonly report: SandboxMountNamespaceReport | undefined } | undefined;
   const once: ChatOwnShell | undefined = shell === undefined ? undefined : {
     onHost: shell.onHost,
+    ...(shell.backend !== undefined ? { backend: shell.backend } : {}),
     mountNamespace: () => (asked ??= { report: shell.mountNamespace() }).report
   };
   const mountNamespace = once?.onHost === true ? once.mountNamespace() : undefined;

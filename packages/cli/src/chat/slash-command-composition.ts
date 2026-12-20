@@ -144,7 +144,7 @@ import type {
 import type { ChatActiveTurnQueueMutationReceipt, ChatActiveTurnQueueSnapshot } from "./active-turn-command-queue.js";
 import { emptyChatActiveTurnQueueSnapshot } from "./active-turn-command-queue.js";
 import { chatSubagentsFor } from "./workspace-subagents.js";
-import { CHAT_DENIED_COMMANDS, CHAT_FORBIDDEN_PATHS } from "./sandbox-policy.js";
+import { CHAT_DENIED_COMMANDS, CHAT_FORBIDDEN_PATHS, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
 import type { ChatConfig, ChatMcpServerConfig } from "./config.js";
 import type { ChatPinnedContext } from "./context-files.js";
 import { handleListCommand } from "./context-files.js";
@@ -220,6 +220,7 @@ export interface ChatSlashCompositionInput {
    */
   readonly getActiveRoute?: () => ChatActiveRoute;
   readonly getShellReadinessFailure?: () => ChatShellReadinessFailure | undefined;
+  readonly sandboxPolicyOptions?: ChatSandboxPolicyOptions;
   readonly chatVendor: ConnectVendor | undefined;
   readonly app: OmegaApp;
   readonly tools: readonly ToolDefinition[];
@@ -574,6 +575,7 @@ export function createChatSlashComposition(
       preactionDeny: input.preactionDeny,
       deniedCommands: CHAT_DENIED_COMMANDS,
       forbiddenPaths: CHAT_FORBIDDEN_PATHS,
+      ...(input.sandboxPolicyOptions !== undefined ? { sandboxPolicyOptions: input.sandboxPolicyOptions } : {}),
       tools: input.tools,
       mcpToolNames: input.mcpToolNames,
       operator: operatorSnapshot(input.operatorState),

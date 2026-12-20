@@ -282,3 +282,15 @@ describe("ReadRootSandbox containerFullAccess read-only scratch access", () => {
     }
   });
 });
+
+describe("chat Docker backend receipt", () => {
+  it("reports Docker shell isolation separately from host-rooted file tools", () => {
+    const receipt = chatSandboxReceipt("/workspace", [], { mode: "docker", image: "omega-sandbox:test" });
+    expect(receipt.backend).toBe("docker");
+    expect(receipt.enforcement.sandboxMode).toBe("docker");
+    expect(receipt.enforcement.shell.writeConfinement).toBe("enforced");
+    expect(receipt.enforcement.network).toMatchObject({ requested: "none", enforcement: "enforced" });
+    expect(receipt.enforcement.fileTools.writableRoots).toEqual(["/workspace"]);
+    expect(receipt.enforcement.summary).toContain("Docker container");
+  });
+});

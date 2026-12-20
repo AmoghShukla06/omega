@@ -7838,6 +7838,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ...(userId !== undefined ? { userId } : {}),
           config: rt.config, browserOriginPolicy: toolRuntime.browserOriginPolicy, provider: startupProvider,
           ...(toolRuntime.getShellReadinessFailure !== undefined ? { getShellReadinessFailure: toolRuntime.getShellReadinessFailure } : {}),
+          sandboxPolicyOptions: tuiLaunchPolicy.sandboxPolicyOptions,
           chatVendor: rt.chatVendor, app: omega.app, tools,
           mcpToolNames: toolRuntime.mcpToolNames, mcpNotes: toolRuntime.mcpNotes, mcpDiagnostics: toolRuntime.mcpDiagnostics,
           getMcpServers: liveMcpServerConfig, getMcpDiagnostics: liveMcpDiagnostics,
