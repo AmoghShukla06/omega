@@ -537,7 +537,7 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
       return checkpoint;
     }
     if (filePath !== undefined) {
-      writeBytesAtomicSync(filePath, Buffer.from(`${JSON.stringify(checkpoint)}\\n`, "utf8"), { durable: durableAppends });
+      writeBytesAtomicSync(filePath, Buffer.from(`${JSON.stringify(checkpoint)}\n`, "utf8"), { durable: durableAppends });
       resetState();
       applyEvent(checkpoint);
       events.length = 0;
