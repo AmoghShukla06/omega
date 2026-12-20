@@ -100,12 +100,12 @@ import { applyPinnedContext } from "../context-files.js";
 import { redactSensitiveText } from "../local-diagnostics.js";
 import { withholdRedactedText } from "../withhold-redacted.js";
 import {
+  attachmentHistoryText,
   buildMultimodalInput,
-  detectImageRefs,
-  imageAttachmentHistoryText,
+  detectAttachmentRefs,
   type ChatContentPart,
 } from "../image-input.js";
-import { formatImageAttachmentFailure } from "./image-attachment-copy.js";
+import { formatAttachmentFailure } from "./image-attachment-copy.js";
 import { listMentionPathEntries } from "../input-completion.js";
 import {
   LocalSandbox,
@@ -9106,20 +9106,20 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // also supersedes any previously-cancelled turn (that resumable is now stale — the user moved on).
       activeTurnInput = text;
       lastInterruptedInput = undefined;
-      const submittedImageInput = detectImageRefs(text);
+      const submittedImageInput = detectAttachmentRefs(text);
       const persistedTurnText = submittedImageInput.refs.length > 0
-        ? imageAttachmentHistoryText(submittedImageInput.cleanedText, submittedImageInput.refs.length)
+        ? attachmentHistoryText(submittedImageInput.cleanedText, submittedImageInput.refs.length)
         : text;
       const submittedRouteText = pendingSubmittedTurnRouteText ?? text;
       pendingSubmittedTurnRouteText = undefined;
       const routeImageInput = submittedRouteText === text
         ? submittedImageInput
-        : detectImageRefs(submittedRouteText);
+        : detectAttachmentRefs(submittedRouteText);
       // Routing controls, recovery prompts, the run ledger, and future model turns all consume this
       // sanitized representation. The raw refs remain only in `activeTurnInput` for an explicit
       // interrupt + /continue replay and in this turn's one-shot multimodal payload below.
       const routeText = routeImageInput.refs.length > 0
-        ? imageAttachmentHistoryText(routeImageInput.cleanedText, routeImageInput.refs.length)
+        ? attachmentHistoryText(routeImageInput.cleanedText, routeImageInput.refs.length)
         : submittedRouteText;
       implementationProgressGuard = createImplementationProgressGuard(routeText, {
         completionAudit,
@@ -9383,9 +9383,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             (options.io.env ?? process.env).OMEGA_CANDIDATE_RESOLUTION_GATE !== "0";
           let candidateResolutionRequired = candidateResolutionEnabled && turnAnswerContractShape.required;
           candidateResolutionStreamBoundaryActive = candidateResolutionRequired;
-          // Phase Q — IMAGE input: detect image refs FIRST (so `@image.png` isn't treated as a TEXT file by
-          // @-mention resolution below), strip them out of the prompt text, and carry the loaded image parts
-          // for the run input. Per-image load failures surface as a system notice but don't kill the turn.
+          // Attachment input: detect media/file refs FIRST (so `@file.pdf` isn't treated as TEXT by
+          // @-mention resolution below), strip them out of the prompt text, and carry loaded binary parts
+          // for the run input. Per-attachment load failures surface as a system notice but don't kill the turn.
           let imageParts: ChatContentPart[] = [];
           // Only this turn's files stay uploadable: every turn drops the earlier ones first, whether or not it
           // attaches a file and even if loading the files is aborted. The files are registered below.
@@ -9393,22 +9393,26 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           let turnUploadFiles: ChatUploadAttachmentInput[] = [];
           if (submittedImageInput.refs.length > 0) {
             const built = await buildMultimodalInput(text, submittedImageInput.refs, { signal });
-            imageParts = built.parts.filter((p) => p.type === "image");
+            const binaryParts = built.parts.filter((part): part is ChatContentPart & { type: "image" | "audio" | "video" | "file" } => part.type !== "text");
+            imageParts = binaryParts;
             turnUploadFiles = [...built.localFiles];
-            // Strip the (detected) image path tokens from the prompt text regardless of load outcome, so a raw
-            // `@image.png`/URL never lingers in the prompt or gets re-expanded as a text file by @-mentions.
-            // f0014 — say WHICH attachment failed and why (a missing file is not a connection fault),
-            // one line per failure, each with its own id so two failures in one ms are both kept.
+            // Strip detected attachment tokens from the prompt regardless of load outcome, so a raw
+            // path/URL never lingers in the prompt or gets re-expanded as a text file by @-mentions.
             built.errors.forEach((e) => {
-              h.onMessage({ id: `img-${createIdentifierSuffix()}`, role: "system", text: formatImageAttachmentFailure(e) });
+              h.onMessage({ id: `img-${createIdentifierSuffix()}`, role: "system", text: formatAttachmentFailure(e) });
             });
-            // Friendly guard: if the active model can't see images, say so plainly (and send the text only)
-            // instead of letting the runtime throw a cryptic "does not support required modalities" error.
-            if (imageParts.length > 0 && liveProvider !== undefined && !liveProvider.supports.includes("image")) {
-              h.onMessage({ id: `img-${createIdentifierSuffix()}`, role: "system", text: `the current model (${model}) can't see images — switch to a vision model (e.g. Opus or Gemini) via /model. Sending your text only.` });
-              imageParts = [];
-              // The files were dropped from the turn, so they are not offered for upload either.
-              turnUploadFiles = [];
+            // Never silently pass a modality the active model does not declare. Keep supported parts and
+            // tell the user exactly which kind was withheld instead of producing a cryptic runtime error.
+            if (liveProvider !== undefined && binaryParts.length > 0) {
+              const supported = new Set(liveProvider.supports);
+              const unsupported = binaryParts.filter((part) => !supported.has(part.type));
+              if (unsupported.length > 0) {
+                const modalities = [...new Set(unsupported.map((part) => part.type))].join(", ");
+                h.onMessage({ id: `img-${createIdentifierSuffix()}`, role: "system", text: `the current model (${model}) can't accept ${modalities} attachments. Switch to a model that supports them via /model. Those attachments were not sent.` });
+                imageParts = binaryParts.filter((part) => supported.has(part.type));
+                // Uploads mirror the turn's accepted binary parts; do not expose rejected local files to tools.
+                if (imageParts.length !== binaryParts.length) turnUploadFiles = [];
+              }
             }
           }
           // `@file` mention parity (Gemini CLI / Claude Code): expand @paths into governed file context

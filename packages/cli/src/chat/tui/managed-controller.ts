@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { detectLocalImageAttachmentRefs } from "../image-input.js";
+import { detectLocalAttachmentRefs } from "../image-input.js";
 import { EMPTY_SOCIETY_TREE, type SocietyEvent, type SocietyTree } from "../../society/contract.js";
 import { foldSocietyEvent } from "../../society/fold-tree.js";
 import {
@@ -959,11 +959,11 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
       if (stopped) return;
       const input = text.trim();
       if (input.length === 0) return;
-      const localImages = detectLocalImageAttachmentRefs(input);
-      if (localImages.length > 0) {
+      const localAttachments = detectLocalAttachmentRefs(input);
+      if (localAttachments.length > 0) {
         emitSystem(
-          "managed tasks cannot read local image paths; attach the image from the managed Library, " +
-          "or relaunch with --local for workspace image input"
+          "managed tasks cannot read local attachments; attach the file from the managed Library, " +
+          "or relaunch with --local for workspace file input"
         );
         return;
       }
