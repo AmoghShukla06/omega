@@ -159,7 +159,7 @@ import {
 import { slashCommandOpensArgumentComposer } from "./slash-command-preview.js";
 import { parseMcpAddArgs } from "../mcp-add.js";
 import { formatMcpBridgeOfferToolList, mcpBridgeOfferAnswer } from "../mcp-probe.js";
-import { parseScheduleCommand, nextFireOf, scheduledLineRefusal, type ScheduledTask, type ScheduledTaskOutcome } from "../scheduler.js";
+import { parseScheduleCommand, nextFireOf, scheduledLineRefusal, type ScheduledTask } from "../scheduler.js";
 import { isScheduleDaemonAlive, readScheduleDaemonHeartbeat, resolveScheduleDaemonHeartbeatPath } from "../../schedule-daemon.js";
 import { detectImportSources, describeImportSource } from "../import-config.js";
 import {
@@ -373,9 +373,6 @@ interface AppBridgeTicket {
 /** A one-line human summary of a scheduled task (Phase V) — trigger + next-fire/condition + the prompt. */
 function describeScheduledTask(task: ScheduledTask): string {
   const prompt = task.prompt.length > 60 ? task.prompt.slice(0, 57) + "…" : task.prompt;
-  const outcome = task.lastOutcome === undefined
-    ? ""
-    : ` · last ${task.lastOutcome.status}${task.lastOutcome.reason === undefined ? "" : `: ${task.lastOutcome.reason.slice(0, 80)}`}`;
   if (task.trigger.kind === "monitor") {
     const check = task.trigger.check;
     const cond = check.kind === "file-exists"
@@ -383,15 +380,15 @@ function describeScheduledTask(task: ScheduledTask): string {
       : check.kind === "command"
         ? `when \`${check.command}\` succeeds`
         : `when ${check.url} is reachable`;
-    return `${cond} · "${prompt}"${outcome}`;
+    return `${cond} · "${prompt}"`;
   }
   if (task.trigger.kind === "event") {
-    return `on event "${task.trigger.event}"${task.trigger.onFailure === true ? " (including failure)" : ""} · "${prompt}"${outcome}`;
+    return `on event "${task.trigger.event}" · "${prompt}"`;
   }
   const next = nextFireOf(task);
   const when = next !== undefined ? new Date(next).toLocaleString() : task.status;
   const cadence = task.trigger.kind === "every" ? "every " + Math.round(task.trigger.intervalMs / 1000) + "s · " : "";
-  return `${cadence}next ${when} · "${prompt}"${outcome}`;
+  return `${cadence}next ${when} · "${prompt}"`;
 }
 
 /**
@@ -2009,27 +2006,23 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Phase V — when a scheduled task fires, run its prompt as a real turn (or queue it if a turn is in flight),
   // reusing the same queue a typed task uses. Registered once; busyRef keeps the decision current.
   useEffect(() => {
-    controller.onScheduledFire?.((prompt): ScheduledTaskOutcome | void => {
+    controller.onScheduledFire?.((prompt) => {
       const refusal = scheduledLineRefusal(prompt);
       if (refusal !== undefined) {
         dispatch({ type: "system", text: refusal });
-        return { status: "skipped", reason: refusal };
+        return;
       }
       if (busyRef.current) {
         // Settle lane — a recurring schedule shorter than the turn it waits behind used to add one
         // queued copy per fire, then drain them back-to-back. One pending
         // copy per prompt is all a schedule can mean: a fire that finds its prompt still queued is
         // coalesced into it — silently, since the first fire already announced it.
-        if (turnQueue.snapshot().items.some((item) => item.input === prompt.trim())) {
-          return { status: "skipped", reason: "the same prompt is already queued" };
-        }
+        if (turnQueue.snapshot().items.some((item) => item.input === prompt.trim())) { return; }
         const queued = turnQueue.add(prompt);
         dispatch({ type: "system", text: queued.accepted
           ? `⏰ scheduled task queued — runs after the current turn: ${prompt}`
           : formatTuiTurnQueueAddRefusal(queued) });
-        return queued.accepted
-          ? undefined
-          : { status: "refused", reason: formatTuiTurnQueueAddRefusal(queued) };
+        return;
       }
       dispatch({ type: "system", text: `⏰ scheduled task firing: ${prompt}` });
       dispatch({ type: "localEcho", text: prompt });
@@ -4385,7 +4378,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         if (cmd.kind === "list") {
-          const tasks = controller.listScheduledTasks();
+          const tasks = controller.listScheduledTasks().filter((t) => t.status === "pending" || t.status === "recurring" || t.status === "monitoring" || t.status === "waiting");
           dispatch({ type: "system", text: tasks.length === 0 ? "no scheduled tasks." : tasks.map((t) => `${t.id} · ${describeScheduledTask(t)}`).join("\n") });
           return;
         }
@@ -4394,9 +4387,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         if (cmd.kind === "fireEvent") {
-          void (controller.fireSchedulerEvent?.(cmd.event) ?? Promise.resolve([])).then((fired) => {
-            dispatch({ type: "system", text: fired.length === 0 ? `event "${cmd.event}" fired — no tasks were waiting on it.` : `event "${cmd.event}" fired ${fired.length} task(s).` });
-          });
+          const fired = controller.fireSchedulerEvent?.(cmd.event) ?? [];
+          dispatch({ type: "system", text: fired.length === 0 ? `event "${cmd.event}" fired — no tasks were waiting on it.` : `event "${cmd.event}" fired ${fired.length} task(s).` });
           return;
         }
         // A command monitor is inspected (and, when it must be, confirmed on the approval card) before

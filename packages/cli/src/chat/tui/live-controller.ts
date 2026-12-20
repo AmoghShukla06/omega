@@ -302,7 +302,7 @@ function applyEditDiffs(diffs: readonly string[], cwd: string, reverse: boolean)
   }
   return { applied, failed };
 }
-import { SchedulerService, nextFireOf, scheduledLineRefusal, scheduledPromptRefusal, type ScheduledTask, type ScheduledTaskOutcome, type ScheduleTrigger } from "../scheduler.js";
+import { SchedulerService, nextFireOf, scheduledLineRefusal, scheduledPromptRefusal, type ScheduledTask, type ScheduleTrigger } from "../scheduler.js";
 import { setMcpSecret } from "../mcp-secrets.js";
 import { createScheduleTaskTool } from "../schedule-tool.js";
 import { admitScheduleTrigger, checkMonitorTick, ScheduleRefusedError, type MonitorOrigin } from "../schedule-monitor-admission.js";
@@ -5019,24 +5019,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Phase V — scheduler: a deps-injected service (file-backed) + a wall-clock tick + the App-supplied fire handler
   // (which enqueues the prompt as a real turn). Lazily built so the controller's scheduler methods work pre-start.
   let schedulerService: SchedulerService | undefined;
-  let scheduledFireHandler: ((prompt: string, origin: "scheduled", task?: ScheduledTask) => unknown) | undefined;
+  let scheduledFireHandler: ((prompt: string, origin: "scheduled") => void) | undefined;
   // GATE-CT-018 — prompts a scheduled task handed to the App to run as a turn (directly or through its
   // queue). Such a turn is the HOST speaking, not the operator: `submit` must not let it lift the
   // declined writes of earlier turns (a model can schedule a prompt). Consumed when the turn starts.
   // Each prompt carries the origin "scheduled" (to the fire handler, and to `submit` through this count by text): it
   // is not the operator's turn, and nothing that marks an operator's turn holds it.
   const scheduledTurnInputs = new Map<string, number>();
-  const scheduledTurnWaiters = new Map<string, Array<(outcome: ScheduledTaskOutcome) => void>>();
-  let activeScheduledTurnWaiter: ((outcome: ScheduledTaskOutcome) => void) | undefined;
-  const takeScheduledTurnWaiter = (text: string): ((outcome: ScheduledTaskOutcome) => void) | undefined => {
-    const key = text.trim();
-    const waiters = scheduledTurnWaiters.get(key) ?? [];
-    const waiter = waiters.shift();
-    if (waiters.length > 0) scheduledTurnWaiters.set(key, waiters); else scheduledTurnWaiters.delete(key);
-    const count = scheduledTurnInputs.get(key) ?? 0;
-    if (count > 1) scheduledTurnInputs.set(key, count - 1); else scheduledTurnInputs.delete(key);
-    return waiter;
-  };
   let schedulerTimer: ReturnType<typeof setInterval> | undefined;
   // The TUI approval card, once the runtime has built it: a command monitor that needs a person is
   // confirmed here at creation (undefined before start → such a monitor is refused, never unasked).
@@ -5086,7 +5075,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             reportedScheduleRefusals.add(task.id);
             handlers.onMessage({ id: `sched-skip-${task.id}`, role: "system", text: refusal });
           }
-          return { status: "skipped", reason: refusal };
+          return false;
         },
         run: (task) => {
           // W2-15 — a fired schedule is notify-worthy: you may be away from the terminal entirely.
@@ -5094,35 +5083,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const refusal = scheduledPromptRefusal(task.prompt);
           if (refusal !== undefined) {
             handlers?.onMessage({ id: `sched-refused-${task.id}-${createIdentifierSuffix()}`, role: "system", text: `⏰ scheduled task ${task.id} not run: ${refusal}.` });
-            return { status: "skipped", reason: refusal };
-          }
-          if (scheduledFireHandler === undefined) {
-            return { status: "refused", reason: "the chat turn handler is not ready" };
+            return;
           }
           notifyRouter({ kind: "schedule-fired", taskId: task.id, prompt: task.prompt });
-          const key = task.prompt.trim();
-          let resolveWaiter!: (outcome: ScheduledTaskOutcome) => void;
-          const outcome = new Promise<ScheduledTaskOutcome>((resolve) => { resolveWaiter = resolve; });
-          const waiters = scheduledTurnWaiters.get(key) ?? [];
-          waiters.push(resolveWaiter);
-          scheduledTurnWaiters.set(key, waiters);
-          scheduledTurnInputs.set(key, (scheduledTurnInputs.get(key) ?? 0) + 1);
-          try {
-            const immediate = scheduledFireHandler(task.prompt, "scheduled", task);
-            if (typeof immediate === "object" && immediate !== null && "status" in immediate) {
-              const pending = scheduledTurnWaiters.get(key) ?? [];
-              const index = pending.indexOf(resolveWaiter);
-              if (index >= 0) pending.splice(index, 1);
-              if (pending.length > 0) scheduledTurnWaiters.set(key, pending); else scheduledTurnWaiters.delete(key);
-              const count = scheduledTurnInputs.get(key) ?? 0;
-              if (count <= 1) scheduledTurnInputs.delete(key); else scheduledTurnInputs.set(key, count - 1);
-              return immediate as ScheduledTaskOutcome;
-            }
-          } catch (error) {
-            const reason = error instanceof Error ? error.message : String(error);
-            return { status: "failed", reason };
+          if (scheduledFireHandler !== undefined) {
+            const key = task.prompt.trim();
+            scheduledTurnInputs.set(key, (scheduledTurnInputs.get(key) ?? 0) + 1);
+            scheduledFireHandler(task.prompt, "scheduled");
           }
-          return outcome;
         },
         // Monitor evaluator: V.2a file existence (read-only); V.2b a command's success via the GOVERNED sandbox
         // (same policy as `!shell`). The re-entrancy guard in tickMonitors prevents a slow command piling up.
@@ -9214,7 +9182,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const markScheduleSurfaceAlive = createScheduleSurfaceBeaconWriter({ workspaceRoot: options.workspaceRoot, surface: "tui" });
           schedulerTimer = setInterval(() => {
             markScheduleSurfaceAlive(Date.now());
-            void getScheduler().tick().catch(() => undefined); // a bad task must not crash chat
+            try { getScheduler().tick(); } catch { /* a bad task must not crash chat */ }
             void getScheduler().tickMonitors().catch(() => undefined); // monitor probes are async + best-effort
           }, 2_000);
           if (typeof schedulerTimer.unref === "function") schedulerTimer.unref(); // don't keep the process alive
@@ -9251,7 +9219,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (h === undefined) { return; }
       try { assertControllerHeldAdmission(); } catch (error) {
         // This assertion throws only the registry-owned marked refusal, without any credential value.
-        takeScheduledTurnWaiter(text)?.({ status: "refused", reason: (error as Error).message });
         h.onMessage({ id: `sys-${history.length}`, role: "system", text: (error as Error).message });
         h.onStatus({ busy: false, statusLabel: "error" });
         return;
@@ -9263,7 +9230,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // message runs. Refuse out loud, repeat the fix, and do NOT queue it.
         const failure = startupFailure;
         if (failure !== undefined) {
-          takeScheduledTurnWaiter(text)?.({ status: "refused", reason: "the chat session failed to start" });
           h.onMessage({
             id: `sys-${history.length}`,
             role: "system",
@@ -9286,7 +9252,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // Do not turn the user's first task into an "Echo: <task>" transcript entry when setup was
       // skipped (implicit keyless fallback; explicit `--backend echo` keeps keylessFallback=false).
       if (keylessFallback === true) {
-        takeScheduledTurnWaiter(text)?.({ status: "refused", reason: "no model backend is configured" });
         if (text.trim().length > 0) {
           heldKeylessTasks.push(text);
         }
@@ -9320,11 +9285,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // prompt (the host started it; the model may have written it).
       const scheduledPending = scheduledTurnInputs.get(text.trim()) ?? 0;
       const turnOrigin: "scheduled" | "operator" = scheduledPending > 0 ? "scheduled" : "operator";
-      if (turnOrigin === "scheduled") {
-        activeScheduledTurnWaiter = takeScheduledTurnWaiter(text);
-      } else {
-        activeScheduledTurnWaiter = undefined;
-      }
+      if (scheduledPending > 1) scheduledTurnInputs.set(text.trim(), scheduledPending - 1);
+      else scheduledTurnInputs.delete(text.trim());
       if (turnOrigin === "operator" && goalLoop.workflowRouteTextFor(text) === undefined) {
         liftDeclinedWritesFn();
       }
@@ -12725,13 +12687,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // `settledTurn` marks this frame as a GENUINE completion — the only trigger the App's
             // queue drain accepts (findings 9/29: interrupt and mid-turn slash frames never carry it).
             const operatorFields = { mode: modeFn(), ...effortStatusFn(), statusline: statuslineFn() };
-            const scheduledOutcome: ScheduledTaskOutcome = signal.aborted
-              ? { status: "failed", reason: "the scheduled turn was interrupted" }
-              : turnError !== undefined
-                ? { status: "failed", reason: safeTuiLifecycleErrorDetail(turnError) }
-                : { status: "succeeded" };
-            activeScheduledTurnWaiter?.(scheduledOutcome);
-            activeScheduledTurnWaiter = undefined;
             if (strictTaskFinalityProven) {
               // The 90% auto-fold claims the busy period BEFORE this frame, so the frame already
               // says so: no settle for the fold to take back in the same tick.
@@ -13294,8 +13249,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         ? killGovernedShellTree({ rootPid: process.pid, commandHints: shellKillHints })
         : undefined;
       abort.abort();
-      activeScheduledTurnWaiter?.({ status: "failed", reason: "the scheduled turn was interrupted" });
-      activeScheduledTurnWaiter = undefined;
       // RESUME-AFTER-CANCEL: remember what was just cancelled so `/continue` can pick it up. The
       // salvaged partial reply is already going into history below, so a resume re-runs this input WITH
       // that context — the society (or long turn) continues from where it left off rather than vanishing.
@@ -14650,7 +14603,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         : { ok: false, note: `process ${pid} had already exited — nothing to kill.` };
     },
 
-    async fireSchedulerEvent(name: string) {
+    fireSchedulerEvent(name: string) {
       return getScheduler().fireEvent(name);
     },
     // Phase MCP 3b — persist an MCP server secret (keyed by env var) to the governed 0600 store. The value is
@@ -14658,7 +14611,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     storeMcpSecret(envVarName: string, value: string) {
       setMcpSecret(envVarName, value, options.io.env ?? process.env);
     },
-    onScheduledFire(cb: (prompt: string, origin: "scheduled", task?: ScheduledTask) => unknown) {
+    onScheduledFire(cb: (prompt: string, origin: "scheduled") => void) {
       scheduledFireHandler = cb;
     }
   };
