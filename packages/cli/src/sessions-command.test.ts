@@ -43,25 +43,6 @@ describe("omega sessions", () => {
     expect(receipt.sessionsImport.landed).toEqual([expect.objectContaining({ sessionId: "import-codex-cx-1", outcome: "imported" })]);
   });
 
-  it("lists saved sessions from all known workspaces", async () => {
-    const root = mkdtempSync(path.join(os.tmpdir(), "omega-sessions-everywhere-"));
-    roots.push(root);
-    const workspace = path.join(root, "app");
-    mkdirSync(workspace, { recursive: true });
-    const env = { HOME: path.join(root, "home"), OMEGA_HOME: path.join(root, "omega") };
-    const store = (await import("./chat/session-controls.js")).openChatSessionStore([], workspace, {}, env);
-    await store.create({
-      agent: { id: "omega-chat", name: "Omega", instructions: "test", model: "fixture", sandbox: { mode: "none" } },
-      input: { input: "", sessionId: "saved", workspaceId: "app" },
-      metadata: { chatSessionId: "saved", transcript: [], chatSessionProtocol: "omega-chat-session-transcript/v0", projectId: "app" }
-    });
-    const io = capture();
-    expect(await sessionsCommand(["list", "--all-projects", "--json"], { ...io, env })).toBe(0);
-    const parsed = JSON.parse(io.out()) as { count: number; sessions: Array<{ id: string; folder: string }> };
-    expect(parsed.count).toBe(1);
-    expect(parsed.sessions[0]).toEqual(expect.objectContaining({ id: "saved", folder: workspace }));
-  });
-
   it("rm permanently removes a saved session and its prompts", async () => {
     const root = mkdtempSync(path.join(os.tmpdir(), "omega-sessions-rm-"));
     roots.push(root);

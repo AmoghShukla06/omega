@@ -127,7 +127,7 @@ import {
   nthLatestAssistantMessageText,
   resolveMemoryStorePath
 } from "./agent-runtime.js";
-import { countTurns, listChatSessionsEverywhere, resolveSessionStorePath, persistTaskTreeReceipts, persistTranscript, persistSessionTitle } from "./session-controls.js";
+import { countTurns, resolveSessionStorePath, persistTaskTreeReceipts, persistTranscript, persistSessionTitle } from "./session-controls.js";
 import { deleteChatSessionRecord } from "./session-store-v2.js";
 import { fileTuiInputHistoryStore, tuiInputHistoryFilePath } from "./tui/input-history-store.js";
 import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
@@ -628,13 +628,6 @@ export function createChatSlashComposition(
     ...(input.userId !== undefined ? { userId: input.userId } : {}),
     get sessionId() { return liveSessionId(); },
     listSessions: () => input.sessionStore.list(),
-    listSessionsEverywhere: () => listChatSessionsEverywhere({
-      currentProjectId: input.projectId,
-      currentSessionId: liveSessionId(),
-      currentWorkspaceRoot: input.workspaceRoot,
-      ...(input.userId !== undefined ? { userId: input.userId } : {}),
-      env: io.env ?? process.env
-    }),
     sessionStore: input.sessionStore,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     ...(io.env !== undefined ? { env: io.env } : {})

@@ -41,7 +41,6 @@ import {
 import { backgroundArrayField, backgroundObjectField } from "./background-own-fields.js"; import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
 import { parseLaneTranscript, type ChatBackgroundLaneTranscript } from "./lane-transcript.js"; import { parseBackgroundWorkflowRunRef, type ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
 import { parseBackgroundScriptLaneRef, type ChatBackgroundScriptLaneRef } from "./background-script-lane.js";
-import { readChatWorkspaceCatalog, registerChatWorkspace } from "./session-catalog.js";
 import { pruneChatSessions } from "./session-retention.js";
 
 /** The metadata key under which a chat session's `--session <id>` is stamped on its durable record. */
@@ -1162,9 +1161,7 @@ export function openChatSessionStore(
   options: { readonly notify?: (line: string) => void } = {},
   env: NodeJS.ProcessEnv = process.env
 ): DurableRunStore {
-  const storePath = resolveSessionStorePath(args, workspaceRoot, env);
-  registerChatWorkspace(workspaceRoot, storePath, env);
-  return new ChatSessionStoreV2(storePath, options);
+  return new ChatSessionStoreV2(resolveSessionStorePath(args, workspaceRoot, env), options);
 }
 
 /** A typed, UI-friendly view of a persisted chat session (for the TUI session picker, SE1). */
@@ -1208,64 +1205,8 @@ export function chatSessionSummaries(
   currentSessionId: string,
   userId?: string
 ): ChatSessionSummary[] {
-  return summarizeChatSessions(records, currentSessionId, userId, (record) =>
-    metadataString(record.metadata, "projectId") === currentProjectId
-  );
-}
-
-/** A saved session together with the workspace that owns its local store. */
-export interface ChatSessionEverywhereEntry extends ChatSessionSummary {
-  readonly projectId: string;
-  readonly workspaceRoot: string;
-}
-
-/** Load sessions from every workspace opened by this Omega home. Unreadable stores are skipped. */
-export async function listChatSessionsEverywhere(options: {
-  readonly currentProjectId?: string;
-  readonly currentSessionId?: string;
-  readonly currentWorkspaceRoot?: string;
-  readonly userId?: string;
-  readonly env?: NodeJS.ProcessEnv;
-} = {}): Promise<readonly ChatSessionEverywhereEntry[]> {
-  const entries: ChatSessionEverywhereEntry[] = [];
-  for (const workspace of readChatWorkspaceCatalog(options.env ?? process.env)) {
-    let records: readonly DurableRunRecord[];
-    try {
-      records = await new ChatSessionStoreV2(workspace.sessionStorePath).list();
-    } catch {
-      continue;
-    }
-    const projectIds = new Set(records
-      .map((record) => metadataString(record.metadata, "projectId"))
-      .filter((projectId): projectId is string => projectId !== undefined));
-    for (const projectId of projectIds) {
-      const summaries = summarizeChatSessions(records, "", options.userId, (record) =>
-        metadataString(record.metadata, "projectId") === projectId
-      );
-      for (const summary of summaries) {
-        entries.push({
-          ...summary,
-          current: workspace.workspaceRoot === options.currentWorkspaceRoot &&
-            projectId === options.currentProjectId && summary.id === options.currentSessionId,
-          projectId,
-          workspaceRoot: workspace.workspaceRoot
-        });
-      }
-    }
-  }
-  return entries.sort((left, right) =>
-    (right.updatedAt ?? right.createdAt).localeCompare(left.updatedAt ?? left.createdAt)
-  );
-}
-
-function summarizeChatSessions(
-  records: readonly DurableRunRecord[],
-  currentSessionId: string,
-  userId: string | undefined,
-  predicate: (record: DurableRunRecord) => boolean
-): ChatSessionSummary[] {
   return records
-    .filter((record) => predicate(record) &&
+    .filter((record) => metadataString(record.metadata, "projectId") === currentProjectId &&
       metadataString(record.metadata, CHAT_SESSION_METADATA_KEY) !== undefined &&
       sessionRecordBelongsToUser(record, userId))
     .map((record) => {
@@ -1412,64 +1353,6 @@ export function formatSessionList(
     `  ${s.muted("/resume <n>  ·  /fork <name>  ·  /export  ·  /handoff  ·  cross-session search: ask in chat (session_search)")}`,
     ""
   ].join("\n");
-}
-
-export function formatSessionListEverywhere(
-  entries: readonly ChatSessionEverywhereEntry[],
-  json: boolean,
-  options: { readonly color?: boolean; readonly width?: number; readonly limit?: number } = {}
-): string {
-  if (json) {
-    return `${JSON.stringify({
-      protocol: "omega-chat-sessions-everywhere/v0",
-      generatedAt: new Date().toISOString(),
-      count: entries.length,
-      sessions: entries.map(({ id, turns, createdAt, updatedAt, current, title, projectId, workspaceRoot }) => ({
-        id,
-        turns,
-        createdAt,
-        ...(updatedAt !== undefined ? { updatedAt } : {}),
-        current,
-        project: projectId,
-        folder: workspaceRoot,
-        ...(title !== undefined ? { title } : {})
-      }))
-    })}\n`;
-  }
-  const s = chatStyle(options.color === true);
-  const width = Math.min(options.width ?? 72, 72);
-  if (entries.length === 0) {
-    return [
-      "",
-      `  ${sectionRule("sessions everywhere", width, s)}`,
-      `  ${s.muted("no known workspaces have resumable sessions yet — open a chat in another folder to add it.")}`,
-      ""
-    ].join("\n");
-  }
-  const shown = options.limit === undefined ? entries : entries.slice(0, Math.max(1, options.limit));
-  const groups = new Map<string, ChatSessionEverywhereEntry[]>();
-  for (const entry of shown) {
-    const key = `${entry.workspaceRoot}\\u0000${entry.projectId}`;
-    const group = groups.get(key) ?? [];
-    group.push(entry);
-    groups.set(key, group);
-  }
-  const lines = ["", `  ${sectionRule(`sessions everywhere · ${entries.length}`, width, s)}`];
-  for (const group of groups.values()) {
-    const first = group[0]!;
-    lines.push(`  ${s.accent(first.workspaceRoot)}`);
-    lines.push(`    ${s.muted(`project ${first.projectId}`)}`);
-    for (const entry of group) {
-      const current = entry.current ? `  ${s.success("current")}` : "";
-      const title = entry.title !== undefined ? `  ${s.muted(truncateSessionTitle(entry.title))}` : "";
-      lines.push(`    · ${entry.id.padEnd(Math.min(Math.max(entry.id.length, 12), 28))}  ${String(entry.turns).padStart(3)} turns  ${(entry.updatedAt ?? entry.createdAt).slice(0, 10)}${title}${current}`);
-    }
-  }
-  if (shown.length < entries.length) {
-    lines.push(`  ${s.muted(`showing ${shown.length} of ${entries.length} — /sessions --everywhere --all shows the full list`)}`);
-  }
-  lines.push("", `  ${s.muted("Resume from a folder with: cd <folder> && omega chat --session <id>")}`, "");
-  return lines.join("\n");
 }
 
 function truncateSessionTitle(title: string): string {

@@ -3,7 +3,6 @@
  *
  *   omega sessions import --from claude-code|codex  bring another coding-agent CLI's local history in as
  *                                                   resumable Omega chat sessions (read-only on its files)
- *   omega sessions list --all-projects               list saved chats from every known workspace
  *   omega sessions --live                           the chat sessions running on this machine, with state,
  *                                                   cost and pending approvals
  */
@@ -13,7 +12,7 @@ import path from "node:path";
 import { resolveChatUserId, resolveProjectId } from "./chat/agent-runtime.js";
 import { formatLiveSessions, listLiveSessions } from "./chat/live-sessions.js";
 import { listChatSessionRecords, eraseChatSessions } from "./chat-session-erasure.js";
-import { formatSessionListEverywhere, listChatSessionsEverywhere, openChatSessionStore, restoreTranscript, resolveSessionStorePath } from "./chat/session-controls.js";
+import { openChatSessionStore, restoreTranscript, resolveSessionStorePath } from "./chat/session-controls.js";
 import { fileTuiInputHistoryStore, tuiInputHistoryFilePath } from "./chat/tui/input-history-store.js";
 import {
   SESSION_IMPORT_SOURCES,
@@ -25,7 +24,6 @@ import {
 } from "./chat/session-import.js";
 
 export const SESSIONS_COMMAND_USAGE = [
-  "omega sessions list --all-projects [--json] [--all]",
   "omega sessions import --from claude-code|codex [--all] [--dry-run] [--home <dir>] [--workspace <dir>] [--json]",
   "omega sessions rm <session-id> --confirm [--workspace <dir>] [--json]",
   "omega sessions --live [--json]"
@@ -79,19 +77,6 @@ export async function sessionsCommand(args: readonly string[], io: SessionsComma
     out.write(json ? `${JSON.stringify({ liveSessions: entries })}\n` : formatLiveSessions(entries));
     return 0;
   }
-  if (first === "list" || first === "ls") {
-    const allProjects = rest.includes("--all-projects") || rest.includes("--everywhere");
-    const extras = rest.filter((arg) => arg !== "--json" && arg !== "--all" && arg !== "--all-projects" && arg !== "--everywhere");
-    if (!allProjects || extras.length > 0) {
-      return usageError(err, "omega sessions list requires --all-projects and accepts only --json and --all.");
-    }
-    const entries = await listChatSessionsEverywhere({
-      env,
-      ...(io.workspace !== undefined ? { currentWorkspaceRoot: io.workspace } : {})
-    });
-    out.write(formatSessionListEverywhere(entries, json, rest.includes("--all") ? {} : { limit: 20 }));
-    return 0;
-  }
   if (first === "import") {
     return runImport(rest, { out, err, env, json, io });
   }
@@ -140,7 +125,7 @@ async function runImport(
   const home = homeFlag !== undefined ? path.resolve(homeFlag) : ctx.io.home ?? homedir();
   const scan = scanForeignSessions(from, { home, homeExplicit: homeFlag !== undefined || ctx.io.home !== undefined, env: ctx.env });
   const chatArgs: string[] = [];
-  const store = openChatSessionStore(chatArgs, workspaceRoot, {}, ctx.env);
+  const store = openChatSessionStore(chatArgs, workspaceRoot);
   const userId = resolveChatUserId(chatArgs);
   const result = await importForeignSessions({
     source: from,

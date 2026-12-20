@@ -1,11 +1,6 @@
 import type { DurableRunRecord, DurableRunStore } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
-import {
-  CHAT_SESSION_LIST_DEFAULT_LIMIT,
-  formatSessionList,
-  formatSessionListEverywhere
-} from "./session-controls.js";
-import type { ChatSessionEverywhereEntry } from "./session-controls.js";
+import { CHAT_SESSION_LIST_DEFAULT_LIMIT, formatSessionList } from "./session-controls.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 import { formatLiveSessions, listLiveSessions } from "./live-sessions.js";
@@ -30,8 +25,6 @@ export interface SessionsSlashCommandInput {
   /** The chat's user: only that user's sessions are listed. */
   readonly userId?: string;
   readonly listSessions: () => Promise<readonly DurableRunRecord[]>;
-  /** `/sessions --everywhere` reads all workspaces recorded in the user's Omega home. */
-  readonly listSessionsEverywhere?: () => Promise<readonly ChatSessionEverywhereEntry[]>;
   /** The v2 store enables deletion; injected stores without it still get a truthful preview. */
   readonly sessionStore?: DurableRunStore;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
@@ -42,7 +35,7 @@ export interface SessionsSlashCommandInput {
 export function createSessionsSlashCommand<Ctx>(input: SessionsSlashCommandInput): ChatSlashCommand<Ctx> {
   return {
     name: "/sessions",
-    summary: "list resumable sessions (use --everywhere for all known folders)",
+    summary: "list this project's resumable sessions (newest first)",
     source: "builtin",
     match: (line) => slashToken(line) === "/sessions",
     run: async (line) => {
@@ -50,20 +43,6 @@ export function createSessionsSlashCommand<Ctx>(input: SessionsSlashCommandInput
       if (parsed.ok && parsed.live) {
         const entries = listLiveSessions({ env: input.env ?? input.io.env ?? process.env });
         writeOut(input.io, parsed.json ? `${JSON.stringify({ liveSessions: entries })}\n` : formatLiveSessions(entries, { currentPid: process.pid }));
-        return;
-      }
-      if (parsed.ok && parsed.everywhere) {
-        let entries: readonly ChatSessionEverywhereEntry[] = [];
-        try {
-          entries = input.listSessionsEverywhere === undefined ? [] : await input.listSessionsEverywhere();
-        } catch {
-          entries = [];
-        }
-        writeOut(input.io, formatSessionListEverywhere(entries, parsed.json, {
-          color: resolveChatColor(input.io),
-          ...(chatOutputColumns(input.io) !== undefined ? { width: chatOutputColumns(input.io)! - 4 } : {}),
-          ...(parsed.all ? {} : { limit: CHAT_SESSION_LIST_DEFAULT_LIMIT })
-        }));
         return;
       }
       if (!parsed.ok) {
@@ -137,23 +116,22 @@ function parseJsonOnlySessionsArgs(
   line: string,
   globalJson: boolean
 ):
-  | { readonly ok: true; readonly json: boolean; readonly all: boolean; readonly live: boolean; readonly everywhere: boolean; readonly prune: boolean; readonly dryRun: boolean }
+  | { readonly ok: true; readonly json: boolean; readonly all: boolean; readonly live: boolean; readonly prune: boolean; readonly dryRun: boolean }
   | { readonly ok: false; readonly json: boolean; readonly args: string } {
   const args = line.trim().split(/\s+/).slice(1);
   const json = globalJson || args.includes("--json");
   const all = args.includes("--all");
-  const everywhere = args.includes("--everywhere");
   const prune = args.includes("prune");
   const dryRun = args.includes("--dry-run");
-  const extras = args.filter((arg) => !["--json", "--all", "--everywhere", "prune", "--dry-run"].includes(arg));
+  const extras = args.filter((arg) => !["--json", "--all", "prune", "--dry-run"].includes(arg));
   if (extras.length === 0 && !prune && !dryRun) {
-    return { ok: true, json, all, live: false, everywhere, prune: false, dryRun: false };
+    return { ok: true, json, all, live: false, prune: false, dryRun: false };
   }
-  if (prune && extras.length === 0 && !all && !everywhere) {
-    return { ok: true, json, all: false, live: false, everywhere: false, prune: true, dryRun };
+  if (prune && extras.length === 0 && !all) {
+    return { ok: true, json, all: false, live: false, prune: true, dryRun };
   }
-  if (extras.length === 1 && (extras[0] === "live" || extras[0] === "--live") && !all && !everywhere && !prune && !dryRun) {
-    return { ok: true, json, all: false, live: true, everywhere: false, prune: false, dryRun: false };
+  if (extras.length === 1 && (extras[0] === "live" || extras[0] === "--live") && !all && !prune && !dryRun) {
+    return { ok: true, json, all: false, live: true, prune: false, dryRun: false };
   }
   return {
     ok: false,
@@ -169,17 +147,17 @@ function formatSessionsArgumentError(line: string, args: string, json: boolean):
     token: "/sessions",
     reason: "unexpected-arguments",
     args,
-    valid: ["--json", "--all", "--everywhere", "live", "prune", "--dry-run"],
-    examples: ["/sessions --json", "/sessions --everywhere", "/sessions prune --dry-run"]
+    valid: ["--json", "--all", "live", "prune", "--dry-run"],
+    examples: ["/sessions --json", "/sessions --all", "/sessions prune --dry-run"]
   };
   if (json) {
     return `${JSON.stringify({ commandError: error })}\n`;
   }
   return [
     "",
-    "  Command not run: /sessions accepts --json, --all, --everywhere, live and prune [--dry-run].",
+    "  Command not run: /sessions accepts --json, --all, live and prune [--dry-run].",
     `  Extra arguments: ${args}`,
-    "  Try: /sessions --everywhere",
+    "  Try: /sessions prune --dry-run",
     "  Search: /help sessions",
     ""
   ].join("\n");
