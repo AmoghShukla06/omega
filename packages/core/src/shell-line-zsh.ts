@@ -18,6 +18,7 @@
  * Like the bash guard, which reads globs with bash's default `shopt` settings, this assumes zsh's
  * default options; options a user's own startup files set are theirs.
  */
+import { regExpTest } from "./own-fields.js";
 import { parseShellEvents } from "./shell-line-commands.js";
 import { lexShellLine, plainText, type ShellWord } from "./shell-line-lexer.js";
 import { scanShellInvocation, shellProgramName } from "./shell-line-wrappers.js";
@@ -344,7 +345,7 @@ function textDivergence(text: string): string | undefined {
     }
     if (next === "{") {
       const close = text.indexOf("}", index + 2);
-      if (close < 0 || !BRACED_NAME.test(text.slice(index + 2, close)))
+      if (close < 0 || !regExpTest(BRACED_NAME, text.slice(index + 2, close)))
         return "a ${…} expansion other than ${NAME} (zsh flags, subscripts and modifiers run code)";
       return close + 1;
     }
