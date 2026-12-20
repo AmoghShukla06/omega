@@ -4760,6 +4760,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           request={activeApproval}
           columns={cols}
           pendingCount={state.approvals.length}
+          pendingRequests={state.approvals}
           motion={motionLevel}
           submitting={activeApprovalSubmission?.submitting === true}
           {...(activeApprovalSubmission?.error !== undefined ? { error: activeApprovalSubmission.error } : {})}

@@ -1773,6 +1773,35 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     expect(onDecide).not.toHaveBeenCalled();
   }, 30_000);
 
+  it("v reviews all parked file edits before the active card can be answered", async () => {
+    const nextEdit: TuiApprovalRequest = {
+      ...smallEdit,
+      id: "next",
+      command: "edit src/next.ts",
+      detail: ["@@ -1,1 +1,1 @@", "-const ready = false;", "+const ready = true;"].join("\n")
+    };
+    const onDecide = vi.fn();
+    const { lastFrame, stdin } = render(
+      <ApprovalOverlay
+        theme={defaultTuiTheme}
+        request={smallEdit}
+        pendingRequests={[smallEdit, nextEdit]}
+        onDecide={onDecide}
+        columns={120}
+        rows={40}
+      />
+    );
+    await sleep(ARMED_AFTER_MS);
+    stdin.write("v");
+    await vi.waitFor(() => {
+      const frame = readable(lastFrame() ?? "");
+      expect(frame).toContain("Review all pending file changes");
+      expect(frame).toContain("edit src/next.ts");
+      expect(frame).toContain("+const ready = true;");
+    }, { timeout: 5_000 });
+    expect(onDecide).not.toHaveBeenCalled();
+  }, 30_000);
+
   it("the full-view pager counts the remote execution target in its row budget", async () => {
     const request = { ...bigWrite, executionTarget: "https://workspace.example" };
     const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={() => {}} columns={80} rows={24} />);
