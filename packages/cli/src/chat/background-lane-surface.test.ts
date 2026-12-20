@@ -80,7 +80,7 @@ function createHarness(globalJson = false, lastWorkflowReceipt?: ChatWorkflowTur
     readonly waits: number[];
     lists: number;
     readonly resumes: Array<{ readonly id: string; readonly json: boolean }>;
-    readonly cancels: Array<{ readonly id: string; readonly json: boolean }>;
+    readonly cancels: Array<{ readonly id: string; readonly json: boolean; readonly discardChanges?: boolean }>;
     readonly routes: string[];
   };
   readonly run: (line: string) => Promise<void>;
@@ -92,7 +92,7 @@ function createHarness(globalJson = false, lastWorkflowReceipt?: ChatWorkflowTur
     waits: [] as number[],
     lists: 0,
     resumes: [] as Array<{ readonly id: string; readonly json: boolean }>,
-    cancels: [] as Array<{ readonly id: string; readonly json: boolean }>,
+    cancels: [] as Array<{ readonly id: string; readonly json: boolean; readonly discardChanges?: boolean }>,
     routes: [] as string[]
   };
   const tasks = [doneTask()];
@@ -115,8 +115,8 @@ function createHarness(globalJson = false, lastWorkflowReceipt?: ChatWorkflowTur
       calls.resumes.push({ id, json });
       return formatBackgroundResumeUnavailable(id, undefined, json);
     },
-    cancelBackgroundTask: async (id, json) => {
-      calls.cancels.push({ id, json });
+    cancelBackgroundTask: async (id, json, discardChanges) => {
+      calls.cancels.push({ id, json, ...(discardChanges ? { discardChanges } : {}) });
       return formatBackgroundCancelUnavailable(id, undefined, json);
     },
     routeMergeTask: (id) => {
@@ -389,7 +389,7 @@ describe("background lane slash surface", () => {
     for (const { line, token, valid } of [
       { line: "/task --json", token: "/task", valid: ["/task <id>", "/task <id> --json"] },
       { line: "/resume-task --json", token: "/resume-task", valid: ["/resume-task <id>", "/resume-task <id> --json"] },
-      { line: "/cancel-task --json", token: "/cancel-task", valid: ["/cancel-task <id>", "/cancel-task <id> --json"] },
+      { line: "/cancel-task --json", token: "/cancel-task", valid: ["/cancel-task <id>", "/cancel-task <id> --discard-changes", "/cancel-task <id> --json"] },
       { line: "/merge-task --json", token: "/merge-task", valid: ["/merge-task <id>", "/merge-task <id> --json"] }
     ]) {
       const h = createHarness();
@@ -449,6 +449,12 @@ describe("background lane slash surface", () => {
       taskId: "bg-1",
       mode: "main_governed_turn"
     });
+  });
+
+  it("passes the explicit discard-changes opt-in to cancellation", async () => {
+    const h = createHarness();
+    await h.run("/cancel-task bg-1 --discard-changes --json");
+    expect(h.calls.cancels).toEqual([{ id: "bg-1", json: true, discardChanges: true }]);
   });
 
   it("routes /cancel-task and /stop-task ids without waiting, listing, or model turns", async () => {

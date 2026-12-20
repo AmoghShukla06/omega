@@ -27,6 +27,8 @@ export const DEFAULT_WORKTREE_SWEEP_MAX_AGE_HOURS = 24;
 export interface WorktreeSweepCandidate {
   readonly path: string;
   readonly mtimeMs: number;
+  /** A dirty or unmerged checkout is never an orphan, even when it is old. */
+  readonly hasChanges?: boolean;
 }
 
 export type WorktreeSweepLaneStatus = "running" | "done" | "failed" | "stale" | "cancelled";
@@ -53,8 +55,8 @@ export function resolveWorktreeSweepMaxAgeMs(env: NodeJS.ProcessEnv = process.en
 
 /**
  * Pure decision: which candidates are orphaned and safe to delete. A candidate survives when it is
- * younger than `maxAgeMs` OR any running/stale lane record references it (path-equal, or one path
- * contains the other, so a protected checkout also protects its parent session directory).
+ * younger than `maxAgeMs`, has uncommitted/unmerged changes, OR any running/stale lane record references it
+ * (path-equal, or one path contains the other, so a protected checkout also protects its parent session directory).
  */
 export function selectOrphanedWorktrees(input: {
   readonly candidates: readonly WorktreeSweepCandidate[];
@@ -73,6 +75,9 @@ export function selectOrphanedWorktrees(input: {
     heldPaths.push(path.resolve(record.worktreePath));
   }
   return input.candidates.filter((candidate) => {
+    if (candidate.hasChanges !== false) {
+      return false; // dirty or unknown work is never disposable
+    }
     if (input.nowMs - candidate.mtimeMs < input.maxAgeMs) {
       return false; // too young — a live lane we cannot see may still be inside
     }
@@ -103,6 +108,9 @@ export interface WorktreeSweepOutcome {
   readonly removedBytes: number;
   /** Orphans whose deletion failed this pass (still on disk; the next sweep retries them). */
   readonly failedCount: number;
+  /** Old dirty/unmerged checkouts deliberately preserved for operator review. */
+  readonly protectedCount?: number;
+  readonly protectedPaths?: readonly string[];
 }
 
 /**
@@ -117,12 +125,16 @@ export function runWorktreeSweep(input: {
   readonly fs: WorktreeSweepFsIo;
 }): WorktreeSweepOutcome {
   const nowMs = input.nowMs ?? Date.now();
+  const candidates = input.fs.listCandidates();
   const orphans = selectOrphanedWorktrees({
-    candidates: input.fs.listCandidates(),
+    candidates,
     records: input.records,
     nowMs,
     maxAgeMs: input.maxAgeMs
   });
+  const protectedCount = candidates.filter((candidate) =>
+    candidate.hasChanges === true && nowMs - candidate.mtimeMs >= input.maxAgeMs
+  ).length;
   let removedCount = 0;
   let removedBytes = 0;
   let failedCount = 0;
@@ -148,7 +160,7 @@ export function runWorktreeSweep(input: {
       // Metadata cleanup is best-effort.
     }
   }
-  return { removedCount, removedBytes, failedCount };
+  return { removedCount, removedBytes, failedCount, ...(protectedCount > 0 ? { protectedCount } : {}) };
 }
 
 /** The shared worktree root every `prepareBackgroundWorktree` checkout lives under. */
@@ -174,7 +186,14 @@ export function createWorktreeSweepFsIo(options: {
         for (const session of listSubdirectories(bucket)) {
           for (const checkout of listSubdirectories(session)) {
             try {
-              candidates.push({ path: checkout, mtimeMs: statSync(checkout).mtimeMs });
+              candidates.push({
+                path: checkout,
+                mtimeMs: statSync(checkout).mtimeMs,
+                // A failed inspection is treated as dirty; deleting an unknown checkout is never safe.
+                hasChanges: options.workspaceRoot === undefined
+                  ? false
+                  : inspectWorktreeChanges(options.workspaceRoot, checkout) ?? true
+              });
             } catch {
               // Raced away between readdir and stat — skip.
             }
@@ -206,6 +225,35 @@ export function createWorktreeSweepFsIo(options: {
       }
     }
   };
+}
+
+function inspectWorktreeChanges(workspaceRoot: string, checkout: string): boolean | undefined {
+  try {
+    const run = (args: readonly string[]): string => execFileSync("git", ["-C", checkout, ...args], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"]
+    }).trim();
+    const status = run(["status", "--porcelain=v1", "--untracked-files=all"]);
+    const laneHead = run(["rev-parse", "HEAD"]);
+    const workspaceHead = execFileSync("git", ["-C", workspaceRoot, "rev-parse", "HEAD"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"]
+    }).trim();
+    let unmerged = false;
+    if (laneHead !== workspaceHead) {
+      try {
+        execFileSync("git", ["-C", workspaceRoot, "merge-base", "--is-ancestor", laneHead, workspaceHead], {
+          stdio: ["ignore", "pipe", "pipe"]
+        });
+      } catch {
+        unmerged = true;
+      }
+    }
+    return status.length > 0 || unmerged;
+  } catch {
+    // If git cannot establish a safe answer, preserve the checkout rather than deleting it.
+    return undefined;
+  }
 }
 
 function listSubdirectories(dirPath: string): string[] {

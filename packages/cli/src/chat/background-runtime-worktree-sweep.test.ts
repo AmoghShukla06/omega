@@ -146,9 +146,9 @@ describe("background runtime — orphaned worktree sweep wiring (W2-00)", () => 
     const fixture = await buildFixture({
       heldWorktreePath: held,
       candidates: () => [
-        { path: held, mtimeMs: now - 60 * HOUR },
-        { path: orphan, mtimeMs: now - 60 * HOUR },
-        { path: fresh, mtimeMs: now - 1 * HOUR }
+        { path: held, mtimeMs: now - 60 * HOUR, hasChanges: false },
+        { path: orphan, mtimeMs: now - 60 * HOUR, hasChanges: false },
+        { path: fresh, mtimeMs: now - 1 * HOUR, hasChanges: false }
       ]
     });
     // Only the old, unreferenced checkout goes; the other session's running lane and the fresh
@@ -160,7 +160,7 @@ describe("background runtime — orphaned worktree sweep wiring (W2-00)", () => 
   it("stays silent when the sweep finds nothing to reclaim", async () => {
     const now = Date.now();
     const fixture = await buildFixture({
-      candidates: () => [{ path: "/tmp/omega-chat-worktrees/b/s/bg-9", mtimeMs: now - 1 * HOUR }]
+      candidates: () => [{ path: "/tmp/omega-chat-worktrees/b/s/bg-9", mtimeMs: now - 1 * HOUR, hasChanges: false }]
     });
     expect(fixture.removed).toEqual([]);
     expect(fixture.out.text()).not.toContain("swept");
@@ -184,7 +184,7 @@ describe("background runtime — orphaned worktree sweep wiring (W2-00)", () => 
     try {
       const now = Date.now();
       const orphan = "/tmp/omega-chat-worktrees/bucket/dead-session/bg-3";
-      const fixture = await buildFixture({ json: true, candidates: () => [{ path: orphan, mtimeMs: now - 60 * HOUR }] });
+      const fixture = await buildFixture({ json: true, candidates: () => [{ path: orphan, mtimeMs: now - 60 * HOUR, hasChanges: false }] });
       expect(fixture.removed).toEqual([orphan]);
       expect(fixture.out.text()).not.toContain("worktreeSweep");
       const written = stderr.mock.calls.map((call) => String(call[0])).join("");

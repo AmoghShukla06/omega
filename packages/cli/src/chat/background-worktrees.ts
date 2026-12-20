@@ -82,6 +82,44 @@ export async function exportBackgroundWorktreePatch(input: {
   } catch {
     return undefined;
   }
+
+export interface BackgroundWorktreeChangeState {
+  readonly status: string;
+  readonly unmerged: boolean;
+  readonly hasChanges: boolean;
+}
+
+/**
+ * Inspect a checkout before removing it. A clean status is not enough: a lane can commit its work,
+ * so its checkout is also protected while its HEAD is not an ancestor of the workspace HEAD.
+ * `undefined` means git could not establish a safe answer and callers must keep the checkout.
+ */
+export async function inspectBackgroundWorktree(input: {
+  readonly workspaceRoot: string;
+  readonly worktree: Pick<ChatBackgroundWorktree, "path">;
+}): Promise<BackgroundWorktreeChangeState | undefined> {
+  if (!existsSync(input.worktree.path)) {
+    return { status: "", unmerged: false, hasChanges: false };
+  }
+  const topLevel = await gitOutput(input.workspaceRoot, ["rev-parse", "--show-toplevel"]);
+  const [status, laneHead, workspaceHead] = await Promise.all([
+    gitOutput(input.worktree.path, ["status", "--porcelain=v1", "--untracked-files=all"]),
+    gitOutput(input.worktree.path, ["rev-parse", "HEAD"]),
+    topLevel === undefined ? Promise.resolve(undefined) : gitOutput(topLevel, ["rev-parse", "HEAD"])
+  ]);
+  if (status === undefined || laneHead === undefined || workspaceHead === undefined) {
+    return undefined;
+  }
+  const unmerged = laneHead !== workspaceHead && !(await gitSucceeds(topLevel!, ["merge-base", "--is-ancestor", laneHead, workspaceHead]));
+  return { status, unmerged, hasChanges: status.length > 0 || unmerged };
+}
+
+/** True/false when the checkout can be inspected; undefined is an intentionally conservative unknown. */
+export async function backgroundWorktreeHasChanges(input: {
+  readonly workspaceRoot: string;
+  readonly worktree: Pick<ChatBackgroundWorktree, "path">;
+}): Promise<boolean | undefined> {
+  return (await inspectBackgroundWorktree(input))?.hasChanges;
 }
 
 export async function prepareBackgroundWorktree(input: {
@@ -131,7 +169,7 @@ export async function prepareBackgroundWorktree(input: {
   } catch (error) {
     // A failed or timed-out add can leave a half-made checkout and its branch behind; release both
     // so the lane degrades cleanly and a retry is not refused with `worktree_path_exists`.
-    await removeBackgroundWorktree({ workspaceRoot: topLevel, worktree: { path: root, branch } }).catch(() => false);
+    await removeBackgroundWorktree({ workspaceRoot: topLevel, worktree: { path: root, branch }, discardChanges: true }).catch(() => false);
     return { ok: false, reason: errorSummary(error) };
   }
   const setup = await setupCreatedWorktree({
@@ -141,7 +179,7 @@ export async function prepareBackgroundWorktree(input: {
     created: true
   });
   if (!setup.ok) {
-    await removeBackgroundWorktree({ workspaceRoot: topLevel, worktree: { path: root, branch } }).catch(() => false);
+    await removeBackgroundWorktree({ workspaceRoot: topLevel, worktree: { path: root, branch }, discardChanges: true }).catch(() => false);
     return { ok: false, reason: formatWorktreeSetupFailure(setup) };
   }
   return {
@@ -158,19 +196,25 @@ export async function prepareBackgroundWorktree(input: {
 
 /**
  * Removes a background worktree checkout + its `omega/chat/*` branch. Best-effort and fail-soft:
- * `git worktree remove --force` first (unregisters it), then a plain `rm -rf` fallback so a broken
- * registration can't strand 136MB on disk, then `git worktree prune` to drop stale metadata.
- * Every checkout this module creates MUST eventually pass through here (merge, cancel, or the
- * age sweep below) — the missing removal path is exactly what filled a 926GB disk with leaked
- * checkouts before this existed.
+ * clean checkouts are removed with `git worktree remove --force` first (then a filesystem fallback),
+ * while dirty or unmerged checkouts are retained unless `discardChanges` is explicitly true.
+ * `git worktree prune` drops stale metadata after a successful removal.
  */
 export async function removeBackgroundWorktree(input: {
   readonly workspaceRoot: string;
   readonly worktree: Pick<ChatBackgroundWorktree, "path" | "branch">;
+  /** Explicit operator opt-in to discard uncommitted or unmerged lane work. */
+  readonly discardChanges?: boolean;
 }): Promise<boolean> {
   const topLevel = await gitOutput(input.workspaceRoot, ["rev-parse", "--show-toplevel"]);
   if (topLevel === undefined) {
     return false;
+  }
+  if (!input.discardChanges && existsSync(input.worktree.path)) {
+    const changes = await backgroundWorktreeHasChanges({ workspaceRoot: topLevel, worktree: input.worktree });
+    if (changes !== false) {
+      return false;
+    }
   }
   let removed = false;
   try {
@@ -198,9 +242,9 @@ export async function removeBackgroundWorktree(input: {
 }
 
 /**
- * Reclaims ABANDONED background worktrees for this repo (crashed sessions, interrupted tests,
- * never-merged lanes): removes every sibling under this repo's tmpdir bucket older than
- * `maxAgeMs` (default 24h). Runs at background-runtime startup; returns how many were removed.
+ * Reclaims ABANDONED clean background worktrees for this repo (crashed sessions, interrupted tests,
+ * never-merged lanes): removes old session buckets only when every checkout is clean and merged into
+ * the workspace. Dirty, unmerged, or uninspectable lanes stay on disk for review.
  */
 export async function sweepStaleBackgroundWorktrees(input: {
   readonly workspaceRoot: string;
@@ -229,6 +273,31 @@ export async function sweepStaleBackgroundWorktrees(input: {
         continue;
       }
     } catch {
+      continue;
+    }
+    // A session directory contains one checkout per task. Keep the whole session when any checkout
+    // has uncommitted or unmerged work; the next sweep can retry after the user reviews it.
+    let hasChanges = false;
+    let checkoutDirs: readonly string[];
+    try {
+      checkoutDirs = (await readdir(candidate)).map((taskId) => path.join(candidate, taskId));
+    } catch {
+      continue;
+    }
+    for (const checkout of checkoutDirs) {
+      try {
+        if (!(await stat(checkout)).isDirectory()) continue;
+      } catch {
+        hasChanges = true;
+        break;
+      }
+      const state = await inspectBackgroundWorktree({ workspaceRoot: topLevel, worktree: { path: checkout } });
+      if (state === undefined || state.hasChanges) {
+        hasChanges = true;
+        break;
+      }
+    }
+    if (hasChanges) {
       continue;
     }
     try {
@@ -279,6 +348,15 @@ async function gitOutput(
     })).trim();
   } catch {
     return undefined;
+  }
+}
+
+async function gitSucceeds(cwd: string, args: readonly string[]): Promise<boolean> {
+  try {
+    await execGit(["-C", cwd, ...args], { cwd, timeoutMs: GIT_METADATA_TIMEOUT_MS });
+    return true;
+  } catch {
+    return false;
   }
 }
 

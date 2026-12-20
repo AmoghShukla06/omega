@@ -42,7 +42,7 @@ export interface BackgroundLaneSlashCommandsInput {
   // GATE-CT-003 — both RETURN their receipt; this surface writes it to the io the command was
   // dispatched with, which is the only io that reaches the operator on every surface.
   readonly resumeBackgroundTask: (id: string, json: boolean) => Promise<string>;
-  readonly cancelBackgroundTask: (id: string, json: boolean) => Promise<string>;
+  readonly cancelBackgroundTask: (id: string, json: boolean, discardChanges?: boolean) => Promise<string>;
   readonly routeMergeTask: (id: string) => BackgroundMergeRoute | BackgroundMergeUnavailable;
   /**
    * The chat's workspace. From a subfolder of the repository, `/merge-task` tells the merge turn how the lane's
@@ -119,17 +119,17 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
     {
       name: "/cancel-task",
       aliases: ["/stop-task"],
-      summary: "cancel a running or stale background lane \u2014 /cancel-task <id>",
+      summary: "cancel a running or stale background lane; preserves changes unless --discard-changes is explicit \u2014 /cancel-task <id>",
       acceptsArgs: true,
       source: "builtin",
       run: async (line) => {
         const token = slashToken(line) || "/cancel-task";
-        const parsed = parseOneIdBackgroundArgs(input, line, token);
+        const parsed = parseCancelTaskArgs(input, line, token);
         if (!parsed.ok) {
           writeOut(input.io, formatBackgroundLaneCommandError(line, parsed, commandUsage("/cancel-task")));
           return;
         }
-        writeOut(input.io, await input.cancelBackgroundTask(parsed.id, parsed.json));
+        writeOut(input.io, await input.cancelBackgroundTask(parsed.id, parsed.json, parsed.discardChanges));
       }
     },
     {
@@ -346,6 +346,10 @@ type ParsedBackgroundIdArgs =
   | { readonly ok: true; readonly json: boolean; readonly id: string }
   | Extract<ParsedBackgroundCommandArgs, { readonly ok: false }>;
 
+type ParsedCancelTaskArgs =
+  | { readonly ok: true; readonly json: boolean; readonly id: string; readonly discardChanges: boolean }
+  | Extract<ParsedBackgroundCommandArgs, { readonly ok: false }>;
+
 function parseBackgroundStartArgs(
   input: Pick<BackgroundLaneSlashCommandsInput, "json" | "subagents">,
   line: string,
@@ -387,6 +391,38 @@ function parseJsonOnlyBackgroundArgs(
     reason: "unexpected-arguments",
     args: args.join(" "),
     detail: `${command} only accepts --json`
+  };
+}
+
+function parseCancelTaskArgs(
+  input: Pick<BackgroundLaneSlashCommandsInput, "json">,
+  line: string,
+  command: string
+): ParsedCancelTaskArgs {
+  const args = commandArgs(line, command);
+  const control = parseJsonControlArgs(args.filter((arg) => arg !== "--discard-changes"));
+  const json = input.json || control.json;
+  const discardChanges = args.includes("--discard-changes");
+  if (control.bodyArgs.length === 1) {
+    return { ok: true, json, id: control.bodyArgs[0] ?? "", discardChanges };
+  }
+  if (control.bodyArgs.length === 0) {
+    return {
+      ok: false,
+      json,
+      token: command,
+      reason: "missing-arguments",
+      args: args.join(" "),
+      detail: "missing background task id"
+    };
+  }
+  return {
+    ok: false,
+    json,
+    token: command,
+    reason: "unexpected-arguments",
+    args: args.join(" "),
+    detail: `expected exactly one background task id`
   };
 }
 
@@ -497,9 +533,9 @@ function commandUsage(
     case "/cancel-task":
       return {
         token,
-        usage: "/cancel-task <id> [--json]",
-        valid: ["/cancel-task <id>", "/cancel-task <id> --json"],
-        examples: ["/cancel-task bg-1 --json"],
+        usage: "/cancel-task <id> [--discard-changes] [--json]",
+        valid: ["/cancel-task <id>", "/cancel-task <id> --discard-changes", "/cancel-task <id> --json"],
+        examples: ["/cancel-task bg-1 --discard-changes --json"],
         safeNextCommands: ["/tasks --json"]
       };
     case "/merge-task":
