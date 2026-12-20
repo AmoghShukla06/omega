@@ -202,7 +202,7 @@ The test checks what the lead was shown: one tool, `omega_handoff`, whose `agent
 
 <details><summary>Source</summary>
 
-`omega_handoff` is offered only to an agent with `handoffs` (`packages/core/src/runtime.ts:4835-4840`). The routing loop, the `maxHandoffs` default, the carried history and input, and `handoffChain`: `packages/core/src/framework.ts:1909-2063`.
+`omega_handoff` is offered only to an agent with `handoffs` (`packages/core/src/runtime.ts:4866-4871`). The routing loop, the `maxHandoffs` default, the carried history and input, and `handoffChain`: `packages/core/src/framework.ts:1909-2063`.
 
 </details>
 
@@ -322,7 +322,7 @@ In Deep Agents, the supervisor's model calls `task()` for each piece of work it 
 
 Deep Agents: [subagents](https://docs.langchain.com/oss/javascript/deepagents/subagents), checked 2026-09-30.
 
-The tool, its defaults and its input schema: `packages/core/src/delegate-society-tool.ts:484-525`, `packages/core/src/delegate-society-tool.ts:1186-1255`. The planner's message and the role list: `packages/core/src/society-runtime.ts:3242-3254`. The plan becomes waves: `packages/core/src/society-runtime.ts:3314-3318`. One subtask at a time by default: `packages/core/src/society-runtime.ts:2990`. A member's prompt and what it is sent: `packages/core/src/society-runtime.ts:4177-4195`, `packages/core/src/society-runtime.ts:4265-4283`. The notice and where the runtime applies it: `packages/core/src/society-answer-qualification.ts:389-391`, `packages/core/src/runtime.ts:9742-9745`. Tested in `examples/cookbook/48-delegate-to-society-tool/index.test.mjs` and this tutorial's `checkpoints.test.ts`.
+The tool, its defaults and its input schema: `packages/core/src/delegate-society-tool.ts:484-525`, `packages/core/src/delegate-society-tool.ts:1186-1255`. The planner's message and the role list: `packages/core/src/society-runtime.ts:3242-3254`. The plan becomes waves: `packages/core/src/society-runtime.ts:3314-3318`. One subtask at a time by default: `packages/core/src/society-runtime.ts:2990`. A member's prompt and what it is sent: `packages/core/src/society-runtime.ts:4177-4195`, `packages/core/src/society-runtime.ts:4265-4283`. The notice and where the runtime applies it: `packages/core/src/society-answer-qualification.ts:389-391`, `packages/core/src/runtime.ts:9779-9782`. Tested in `examples/cookbook/48-delegate-to-society-tool/index.test.mjs` and this tutorial's `checkpoints.test.ts`.
 
 </details>
 
@@ -485,7 +485,7 @@ LangChain's budgets are model-call and tool-call limits per run or thread, and i
 
 LangChain: [built-in middleware](https://docs.langchain.com/oss/python/langchain/middleware/built-in), checked 2026-09-27.
 
-The runtime enables a hard budget when `spendBudget` is present and its mode is omitted or `block` (`packages/core/src/runtime.ts:3199`). It checks the listed tools' nested-model metadata and refuses a nested-model tool whose ledger id does not match the task's hard-budget ledger (`packages/core/src/runtime.ts:3963-3977`). When a society finds a shared ledger among its configured providers, it rejects a non-free provider bound to a different ledger or no ledger (`packages/core/src/society-runtime.ts:2809-2818`). The ledger and the bound provider: [Shared ledgers](../production/cost-and-budgets.md#shared-ledgers).
+The runtime enables a hard budget when `spendBudget` is present and its mode is omitted or `block` (`packages/core/src/runtime.ts:3199`). It checks the listed tools' nested-model metadata and refuses a nested-model tool whose ledger id does not match the task's hard-budget ledger (`packages/core/src/runtime.ts:3995-4009`). When a society finds a shared ledger among its configured providers, it rejects a non-free provider bound to a different ledger or no ledger (`packages/core/src/society-runtime.ts:2809-2818`). The ledger and the bound provider: [Shared ledgers](../production/cost-and-budgets.md#shared-ledgers).
 
 </details>
 

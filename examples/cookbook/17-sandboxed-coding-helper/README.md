@@ -119,7 +119,7 @@ Each option closes a different hole. The last column is what you get when you le
 
 <details><summary>Source</summary>
 
-Path resolution: `packages/core/src/sandbox.ts:1646`. The environment: `packages/core/src/sandbox.ts:6749-6775`, with the minimal environment as the local default at `packages/core/src/sandbox.ts:936`. Command grading: `packages/core/src/sandbox.ts:1742-1770`. `"required"` refuses when confinement is inactive: `packages/core/src/sandbox.ts:925`. The timeout: `LocalSandbox.run`, `packages/core/src/sandbox.ts:830-844`, and the `shell` tool's default at `packages/core/src/baseline-bash-tools.ts:101`. The report: `packages/core/src/sandbox.ts:685`.
+Path resolution: `packages/core/src/sandbox.ts:1717`. The environment: `packages/core/src/sandbox.ts:6836-6862`, with the minimal environment as the local default at `packages/core/src/sandbox.ts:1007`. Command grading: `packages/core/src/sandbox.ts:1817-1845`. `"required"` refuses when confinement is inactive: `packages/core/src/sandbox.ts:996`. The timeout: `LocalSandbox.run`, `packages/core/src/sandbox.ts:901-915`, and the `shell` tool's default at `packages/core/src/baseline-bash-tools.ts:101`. The report: `packages/core/src/sandbox.ts:756`.
 
 </details>
 
@@ -282,7 +282,7 @@ The default factory: `packages/core/src/runtime.ts:2389-2393`. `SandboxPolicy`: 
 
 <details><summary>Source</summary>
 
-Seatbelt's writable roots hold the sandbox's own temp directory, not the shared ones: `packages/core/src/sandbox.ts:635-639`. The denylist check: `packages/core/src/sandbox.ts:6566`. Rule matching: `matchesCommandRule`, `packages/core/src/worker-command-approval.ts:511`.
+Seatbelt's writable roots hold the sandbox's own temp directory, not the shared ones: `packages/core/src/sandbox.ts:706-710`. The denylist check: `packages/core/src/sandbox.ts:6653`. Rule matching: `matchesCommandRule`, `packages/core/src/worker-command-approval.ts:585`.
 
 </details>
 

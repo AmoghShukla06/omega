@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1723,
-    "fields": 13800
+    "fields": 13806
   },
   "types": [
     {
@@ -5860,6 +5860,7 @@
         "permissionController",
         "permissionEnforcement",
         "enableViewImage",
+        "pdfVisionModel",
         "terminalExecShellLines",
         "maxBinaryWriteBytes"
       ]
@@ -12325,6 +12326,11 @@
           "in": "packages/core/src/personal-tools.ts"
         },
         {
+          "name": "pdfVisionModel",
+          "from": "CorePersonalToolOptions",
+          "in": "packages/core/src/personal-tools.ts"
+        },
+        {
           "name": "terminalExecShellLines",
           "from": "CorePersonalToolOptions",
           "in": "packages/core/src/personal-tools.ts"
@@ -15899,6 +15905,8 @@
         "version",
         "bytes",
         "mimeType",
+        "declaredMimeType",
+        "detectedMimeType",
         "ref"
       ]
     },
@@ -23572,7 +23580,8 @@
         "url",
         "waitUntil",
         "timeoutMs",
-        "includeScreenshot"
+        "includeScreenshot",
+        "dismissConsent"
       ]
     },
     {
@@ -36333,6 +36342,7 @@
       "fields": [
         "forbiddenPaths",
         "readOnlyPaths",
+        "protectIgnoredPaths",
         "forbiddenCommandTokens",
         "commandMutationExemptPaths",
         "commandMutationMetadataOnlyPaths",

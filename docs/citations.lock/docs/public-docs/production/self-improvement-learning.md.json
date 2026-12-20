@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/production/self-improvement-learning.md": {
-      "packages/cli/src/chat-command.ts:1282": [{ "text": "const realtimeTools = [createRealtimeStatusTool({", "sha": "4c4f20d7f4b4" }],
+      "packages/cli/src/chat-command.ts:1306": [{ "text": "const realtimeTools = [createRealtimeStatusTool({", "sha": "4c4f20d7f4b4" }],
       "packages/cli/src/chat/approval-gate.ts:1455-1456": [{ "text": "const command = typeof args[\"command\"] === \"string\" ? args[\"command\"] : undefined;", "sha": "a663eea48c3c" }],
       "packages/cli/src/chat/approval-gate.ts:329-340": [{ "text": "const unknownRun = card.runId !== undefined ? orchestrationRunNotFound(card.runId, workspaceRoot, owner?.sessionId) : undefined;", "sha": "277bbfeffa46" }],
       "packages/cli/src/chat/approval-gate.ts:415-425": [{ "text": "reason: consoleApprover === undefined", "sha": "520d0c8d2c0f" }],
@@ -26,7 +26,7 @@
       "packages/cli/src/learning-command.ts:589-593": [{ "text": "const evalStorePath = valueAfter(args, \"--eval-store\") ?? DEFAULT_EVAL_STORE;", "sha": "4f7cfec7ee1b" }],
       "packages/cli/src/learning-command.ts:89-137": [{ "text": "if (command === \"artifact-plan\" || command === \"artifacts\") {", "sha": "d8871a7d8067" }],
       "packages/cli/src/skill-inventory.ts:20-21": [{ "text": "export const DEFAULT_LEARNING_SKILL_STORE = \".omega/learning-skills.json\";", "sha": "a67689d1b848" }],
-      "packages/core/src/built-in-tool-identity.ts:56-63": [{ "text": "export const RESERVED_BUILT_IN_TOOL_NAMES: ReadonlySet<string> = new Set([", "sha": "a248ef758d36" }],
+      "packages/core/src/built-in-tool-identity.ts:56-63": [{ "text": "export const RESERVED_BUILT_IN_TOOL_NAMES: ReadonlySet<string> = new Set([", "sha": "13aa7bec5232" }],
       "packages/core/src/learning.ts:3669-3701": [{ "text": "if (item.kind === \"agent_eval_case\") {", "sha": "8dc4f565f99f" }],
       "packages/core/src/learning.ts:3737-3762": [{ "text": "if (item.kind === \"regression_pack_seed\") {", "sha": "36b25cd48d57" }],
       "packages/core/src/learning.ts:3764-3767": [{ "text": "if (item.kind === \"memory_promotion\" && options.memoryStore !== undefined) {", "sha": "15292294e4ff" }],

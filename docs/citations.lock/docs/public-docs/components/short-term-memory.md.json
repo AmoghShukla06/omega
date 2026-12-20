@@ -4,9 +4,9 @@
   "docs": {
     "docs/public-docs/components/short-term-memory.md": {
       "packages/core/src/bedrock-converse.ts:171": [{ "text": "rejectParallelToolCalls(request, options.providerId);", "sha": "0ea79f1311cd" }],
-      "packages/core/src/context-budget.ts:239-268": [{ "text": "export function partitionForOrganizedCompaction(", "sha": "a5c059328444" }],
-      "packages/core/src/context-budget.ts:299-318": [{ "text": "export function assembleOrganizedContext(input: AssembleOrganizedContextInput): readonly Message[] {", "sha": "627dc88e7cfc" }],
-      "packages/core/src/context-budget.ts:38-52": [{ "text": "const DEFAULT_KEEP_RECENT = 6;", "sha": "8952ba5bf93f" }],
+      "packages/core/src/context-budget.ts:240-269": [{ "text": "export function partitionForOrganizedCompaction(", "sha": "a5c059328444" }],
+      "packages/core/src/context-budget.ts:300-319": [{ "text": "export function assembleOrganizedContext(input: AssembleOrganizedContextInput): readonly Message[] {", "sha": "627dc88e7cfc" }],
+      "packages/core/src/context-budget.ts:39-53": [{ "text": "const DEFAULT_KEEP_RECENT = 6;", "sha": "8952ba5bf93f" }],
       "packages/core/src/contexts.ts:241-255": [{ "text": "const recallStartedAt = Date.now();", "sha": "59d3b9d426a3" }],
       "packages/core/src/contexts.ts:4953-4981": [{ "text": "/** A run's `currentDate` is neither a calendar day nor an ISO 8601 timestamp. The message does not carry the value. */", "sha": "3ac1e3766395" }],
       "packages/core/src/framework-handoff-pending.ts:26-42": [{ "text": "/** `record` with its `digest`, and its `signature` when a key is given. */", "sha": "f11c26b5afe1" }],

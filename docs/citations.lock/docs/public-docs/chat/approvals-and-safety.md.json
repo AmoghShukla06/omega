@@ -4,11 +4,11 @@
   "docs": {
     "docs/public-docs/chat/approvals-and-safety.md": {
       "packages/agent-harness/src/agent/governance.ts:89-93": [{ "text": "const preActionAuthorizer = config.preActionDeny", "sha": "549d2e478652" }],
-      "packages/cli/src/chat-command.ts:1300-1323": [{ "text": "const componentTools = [createComponentStatusTool({", "sha": "bef0ca10eeb5" }, { "text": "const componentTools = [createComponentStatusTool({", "sha": "bef0ca10eeb5" }],
-      "packages/cli/src/chat-command.ts:726-733": [{ "text": "let { model, activeProviderId } = startup.runtime;", "sha": "549acc752ec2" }],
+      "packages/cli/src/chat-command.ts:1324-1347": [{ "text": "const componentTools = [createComponentStatusTool({", "sha": "bef0ca10eeb5" }, { "text": "const componentTools = [createComponentStatusTool({", "sha": "bef0ca10eeb5" }],
+      "packages/cli/src/chat-command.ts:733-740": [{ "text": "let { model, activeProviderId } = startup.runtime;", "sha": "549acc752ec2" }],
       "packages/cli/src/chat/approval-edit-preview.ts:26": [{ "text": "export const APPROVAL_PREVIEW_MAX_LINES = 80;", "sha": "5cd651a06106" }],
       "packages/cli/src/chat/approval-edit-preview.ts:36-42": [{ "text": "function capLines(lines: readonly string[], maxLines: number): string {", "sha": "fb359adb3fbe" }],
-      "packages/cli/src/chat/approval-gate.ts:129": [{ "text": "let cause: ChatConfirmDeclineCause | undefined;", "sha": "1924cde210e5" }],
+      "packages/cli/src/chat/approval-gate.ts:130": [{ "text": "let cause: ChatConfirmDeclineCause | undefined;", "sha": "1924cde210e5" }],
       "packages/cli/src/chat/approval-gate.ts:207": [{ "text": "request: ToolApprovalRequest,", "sha": "219fae04df0b" }],
       "packages/cli/src/chat/approval-gate.ts:2276-2292": [{ "text": "if (io.oneShot === true || io.stdinIsTty === false) return false;", "sha": "6e63a9e76d3b" }],
       "packages/cli/src/chat/approval-gate.ts:235-284": [{ "text": "`the edit to ${pathArg || \"(unknown path)\"}`,", "sha": "d4691a84ea1f" }],
@@ -28,7 +28,7 @@
       "packages/cli/src/chat/approval-rules.ts:8-25": [{ "text": "/**", "sha": "a26ebdcdf2e1" }],
       "packages/cli/src/chat/approval-tool-source.ts:1-19": [{ "text": "/**", "sha": "2ffdffcd08f7" }],
       "packages/cli/src/chat/background-merge-review.ts:13-34": [{ "text": "export function backgroundTaskMergeReview(task: ChatBackgroundTask): ChatBackgroundTaskMergeReview | undefined {", "sha": "8e7cee5683a6" }],
-      "packages/cli/src/chat/background-worktrees.ts:56-75": [{ "text": "const startPoint = input.base?.commit ?? \"HEAD\";", "sha": "1d7df18e6edd" }],
+      "packages/cli/src/chat/background-worktrees.ts:112-137": [{ "text": "let startPoint = input.base?.commit ?? \"HEAD\";", "sha": "1074a9ea91bf" }],
       "packages/cli/src/chat/browser-approval-posture.ts:84-114": [{ "text": "* `auto` half names the exception because a posture line that omitted it is exactly this defect.", "sha": "b6ff8721f923" }],
       "packages/cli/src/chat/delegate-society-wiring.ts:1-12": [{ "text": "/**", "sha": "bfb6e06142b4" }],
       "packages/cli/src/chat/directory-trust.ts:20-30": [{ "text": "* OMEGA_HOME/OMEGA_PROFILE), NEVER in the workspace — a cloned repo could ship a `.omega/…` file", "sha": "b4e5dd1b2ba0" }],
@@ -65,7 +65,7 @@
       "packages/core/src/sandbox-shell-confinement.ts:447-458": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "e39d88e29594" }],
       "packages/core/src/tool-source.ts:1-49": [{ "text": "/**", "sha": "1a429e91bf4d" }, { "text": "/**", "sha": "1a429e91bf4d" }],
       "packages/core/src/tool-source.ts:51-91": [{ "text": "/** A tool as a read-only tool set sees it: its name and its annotations. */", "sha": "3063afcb7052" }],
-      "packages/core/src/worker-command-approval.ts:46-204": [{ "text": "const BUILTIN_RISK_RULES: readonly RiskRule[] = [", "sha": "e9cb1fb01011" }]
+      "packages/core/src/worker-command-approval.ts:46-278": [{ "text": "const BUILTIN_RISK_RULES: readonly RiskRule[] = [", "sha": "65ce04c6d635" }]
     }
   }
 }

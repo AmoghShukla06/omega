@@ -90,7 +90,7 @@ Otherwise Omega tries Chrome/Edge (`launchOptions.executablePath`/`channel`). On
 
 <details><summary>Source</summary>
 
-The browser the provider launches (`packages/browser-tools-provider/src/index.ts:5799-5830`, `packages/browser-tools-provider/src/index.ts:6295-6313`).
+The browser the provider launches (`packages/browser-tools-provider/src/index.ts:5930-5961`, `packages/browser-tools-provider/src/index.ts:6431-6449`).
 
 </details>
 
@@ -171,7 +171,7 @@ Links keep only origin and path; page text is sent as rendered.
 
 <details><summary>Source</summary>
 
-The result fields and what each keeps (`packages/browser-tools-provider/src/index.ts:954-1065`); the agent offers exactly the governed tool names (`packages/browser-tools-provider/src/governed-agent.ts:42-47`, `packages/browser-tools-provider/src/governed-agent.ts:297-305`).
+The result fields and what each keeps (`packages/browser-tools-provider/src/index.ts:956-1079`); the agent offers exactly the governed tool names (`packages/browser-tools-provider/src/governed-agent.ts:42-47`, `packages/browser-tools-provider/src/governed-agent.ts:297-305`).
 
 </details>
 
@@ -505,7 +505,7 @@ browser_open: refused (navigation blocked: 'tracking.example.net' is not on the 
 
 <details><summary>Source</summary>
 
-The tools and their builders (`packages/browser-tools-provider/src/index.ts:6437-6447`, `packages/browser-tools-provider/src/index.ts:6466-6475`); the annotations (`packages/browser-tools-provider/src/index.ts:7417-7453`); `browser_open`'s description (`packages/browser-tools-provider/src/index.ts:6746-6761`), and the descriptions the task table follows (`packages/browser-tools-provider/src/index.ts:6646-6745`, `packages/browser-tools-provider/src/index.ts:6747-7373`); the two gate builders and their options (`packages/browser-tools-provider/src/governed-agent.ts:229-279`); the governed agent builds both from one options object (`packages/browser-tools-provider/src/governed-agent.ts:292-298`).
+The tools and their builders (`packages/browser-tools-provider/src/index.ts:6573-6583`, `packages/browser-tools-provider/src/index.ts:6602-6611`); the annotations (`packages/browser-tools-provider/src/index.ts:7563-7599`); `browser_open`'s description (`packages/browser-tools-provider/src/index.ts:6916-6930`), and the descriptions the task table follows (`packages/browser-tools-provider/src/index.ts:6784-6885`, `packages/browser-tools-provider/src/index.ts:6887-7519`); the two gate builders and their options (`packages/browser-tools-provider/src/governed-agent.ts:229-279`); the governed agent builds both from one options object (`packages/browser-tools-provider/src/governed-agent.ts:292-298`).
 
 </details>
 
@@ -565,7 +565,7 @@ The provider adopts the remote browser's first context, with its cookies and sig
 
 <details><summary>Source</summary>
 
-Attaching over `cdpEndpoint` adopts the first context, then installs the origin boundary on it (`packages/browser-tools-provider/src/index.ts:5631-5647`); `close()` only disconnects an attached browser (`packages/browser-tools-provider/src/index.ts:4473-4481`); the governed agent passes `browser` to the provider as it is (`packages/browser-tools-provider/src/governed-agent.ts:286-287`).
+Attaching over `cdpEndpoint` adopts the first context, then installs the origin boundary on it (`packages/browser-tools-provider/src/index.ts:5762-5778`); `close()` only disconnects an attached browser (`packages/browser-tools-provider/src/index.ts:4604-4612`); the governed agent passes `browser` to the provider as it is (`packages/browser-tools-provider/src/governed-agent.ts:286-287`).
 
 </details>
 
@@ -1100,7 +1100,7 @@ snapshots: a started, a finished, b started, b finished
 
 <details><summary>Source</summary>
 
-`run` spreads your options, then sets the tools, the approval handler (yours, if any, asked after the gate's) and the authorizer (`packages/browser-tools-provider/src/governed-agent.ts:314-327`, `packages/browser-tools-provider/src/governed-agent.ts:354-380`); the one policy both gates apply, which denies any other tool (`packages/browser-tools-provider/src/governed-agent.ts:203-227`); every browser tool's risk, permission and serial marker (`packages/browser-tools-provider/src/index.ts:7417-7453`, `packages/core/src/personal-tools.ts:210-216`); approval is resolved first, and the authorizer is asked on every call it lets through (`packages/core/src/runtime.ts:7675-7681`, `packages/core/src/runtime.ts:7780-7837`, `packages/core/src/runtime.ts:7784-7793`); a serial tool does not run concurrently (`packages/core/src/runtime.ts:8656-8705`); the syscall check runs after the pre-action authorizer, and reads the tool's declared permissions (`packages/core/src/runtime.ts:7825-7876`, `packages/core/src/harness-os/syscall/capabilities.ts:57-76`), each grant of which must be held (`packages/core/src/harness-os/syscall/table.ts:116-160`); the forge controls are registered as tools (`packages/core/src/runtime.ts:2437-2451`).
+`run` spreads your options, then sets the tools, the approval handler (yours, if any, asked after the gate's) and the authorizer (`packages/browser-tools-provider/src/governed-agent.ts:314-327`, `packages/browser-tools-provider/src/governed-agent.ts:354-380`); the one policy both gates apply, which denies any other tool (`packages/browser-tools-provider/src/governed-agent.ts:203-227`); every browser tool's risk, permission and serial marker (`packages/browser-tools-provider/src/index.ts:7563-7599`, `packages/core/src/personal-tools.ts:215-221`); approval is resolved first, and the authorizer is asked on every call it lets through (`packages/core/src/runtime.ts:7675-7681`, `packages/core/src/runtime.ts:7780-7837`, `packages/core/src/runtime.ts:7784-7793`); a serial tool does not run concurrently (`packages/core/src/runtime.ts:8656-8705`); the syscall check runs after the pre-action authorizer, and reads the tool's declared permissions (`packages/core/src/runtime.ts:7825-7876`, `packages/core/src/harness-os/syscall/capabilities.ts:57-76`), each grant of which must be held (`packages/core/src/harness-os/syscall/table.ts:116-160`); the forge controls are registered as tools (`packages/core/src/runtime.ts:2437-2451`).
 
 </details>
 
@@ -1136,9 +1136,9 @@ For `acceptDownloadAttachment`, `browser_wait_for_download`, download outcomes a
 
 <details><summary>Source</summary>
 
-The governed agent builds the provider's tools (`packages/browser-tools-provider/src/governed-agent.ts:286-291`). The default screen, flagged results and approval check (`packages/browser-tools-provider/src/index.ts:10155-10160`, `packages/browser-tools-provider/src/index.ts:10531-10548`, `packages/browser-tools-provider/src/index.ts:10692-10709`).
+The governed agent builds the provider's tools (`packages/browser-tools-provider/src/governed-agent.ts:286-291`). The default screen, flagged results and approval check (`packages/browser-tools-provider/src/index.ts:10301-10306`, `packages/browser-tools-provider/src/index.ts:10677-10694`, `packages/browser-tools-provider/src/index.ts:10838-10855`).
 
-`browser_open`'s description (`packages/browser-tools-provider/src/index.ts:6746-6761`); the tools `createOmegaBrowserTools` returns (`packages/browser-tools-provider/src/index.ts:6437-6447`); only the two tool builders apply a permission controller (`packages/browser-tools-provider/src/index.ts:6466-6475`, `packages/browser-tools-provider/src/index.ts:7395-7405`).
+`browser_open`'s description (`packages/browser-tools-provider/src/index.ts:6916-6930`); the tools `createOmegaBrowserTools` returns (`packages/browser-tools-provider/src/index.ts:6573-6583`); only the two tool builders apply a permission controller (`packages/browser-tools-provider/src/index.ts:6602-6611`, `packages/browser-tools-provider/src/index.ts:7541-7551`).
 
 </details>
 

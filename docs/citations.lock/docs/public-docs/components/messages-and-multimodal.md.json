@@ -6,7 +6,7 @@
       "packages/core/src/agent-contract.ts:980-1005": [{ "text": "modalities: readonly Modality[],", "sha": "976fa54df723" }],
       "packages/core/src/bedrock-converse-answer.ts:140-147": [{ "text": "// Thinking blocks ride on the first tool call so the next turn can replay them unchanged, as", "sha": "1e8595cbcb41" }],
       "packages/core/src/bedrock-converse.ts:363-367": [{ "text": "function reasoningBlocks(metadata: JsonValue | undefined): JsonObject[] {", "sha": "97d7144abcbf" }],
-      "packages/core/src/context-budget.ts:37-52": [{ "text": "", "sha": "97c7996457dd" }],
+      "packages/core/src/context-budget.ts:38-53": [{ "text": "", "sha": "97c7996457dd" }],
       "packages/core/src/model-provider-media.ts:10-109": [{ "text": "/**", "sha": "e288e0ed1e85" }],
       "packages/core/src/model-registry/transport-flags.ts:146-168": [{ "text": "export function hostedChatRouteReadsImages(vendor: string, model: string): boolean {", "sha": "20a5bf7b37c6" }],
       "packages/core/src/model-registry/transport-flags.ts:82-88": [{ "text": "export function openAiApiSupportsOriginalImageDetail(model: string): boolean {", "sha": "f277d0dffb07" }],
