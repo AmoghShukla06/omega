@@ -253,9 +253,11 @@ export function createEventStream(write: (line: string) => void, options: { appr
                 ...(typeof error === "string" ? { error: String(screen(error)) } : {})
               });
             }
-            if (okValue && d !== undefined && typeof d === "object" && !Array.isArray(d)) {
+            const resultEvidence = field("result");
+            const evidence = d ?? (resultEvidence !== null && typeof resultEvidence === "object" && !Array.isArray(resultEvidence) ? resultEvidence as JsonObject : undefined);
+            if (okValue && evidence !== undefined) {
               for (const key of ["path", "filePath", "file", "targetPath", "destination", "changedFiles", "modifiedFiles", "createdFiles"] as const) {
-                const value = (d as Record<string, unknown>)[key];
+                const value = evidence[key];
                 if (Array.isArray(value)) value.forEach(addChangedFile); else addChangedFile(value);
               }
             }
