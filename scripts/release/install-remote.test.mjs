@@ -28,6 +28,14 @@ async function withTemp(body) {
 
 const isolated = (dir, extra = {}) => ({ PATH: process.env.PATH, HOME: path.join(dir, "home"), OMEGA_BIN_DIR: path.join(dir, "bin"), OMEGA_INSTALL_DIR: path.join(dir, "share", "omega"), ...extra });
 
+async function fakeLinuxLibc(dir, lddVersion) {
+  const bin = path.join(dir, "fake-linux-bin");
+  await mkdir(bin, { recursive: true });
+  await writeFile(path.join(bin, "uname"), "#!/bin/sh\ncase \"$1\" in -s) echo Linux ;; -m) echo x86_64 ;; esac\n", { mode: 0o755 });
+  await writeFile(path.join(bin, "ldd"), `#!/bin/sh\nprintf '%s\\n' ${JSON.stringify(lddVersion)}\n`, { mode: 0o755 });
+  return bin;
+}
+
 /** A loopback release server offering a tiny bundle at `version`; `url` overrides the manifest's tarball URL. */
 async function releaseServer(dir, version, { url } = {}) {
   const pkg = path.join(dir, "bundle", "package");
@@ -607,6 +615,30 @@ test("install-remote.sh --uninstall --purge refuses an unsafe OMEGA_HOME before 
     assert.equal(existsSync(path.join(home, "keep", "file.txt")), true);
   });
 });
+
+for (const [label, lddVersion, hint] of [
+  ["musl", "musl libc (x86_64)", /uses musl.*glibc 2\\.28\\+.*container image.*unofficial Node\\.js musl build/i],
+  ["old glibc", "ldd (GNU libc) 2.17", /has glibc 2\\.17.*requires glibc 2\\.28\\+.*container image.*unofficial Node\\.js older-glibc build/i]
+]) {
+  test(`refuses Linux hosts with ${label} libc before downloading`, async () => {
+    await withTemp(async (dir) => {
+      const server = await releaseServer(dir, "1.0.2");
+      try {
+        const fakeBin = await fakeLinuxLibc(dir, lddVersion);
+        const res = await run("/bin/sh", [INSTALLER, "--base-url", server.url], {
+          cwd: dir,
+          env: isolated(dir, { PATH: `${fakeBin}:${process.env.PATH}` })
+        });
+        assert.notEqual(res.code, 0, `expected non-zero exit on ${label}, got stdout=${res.stdout} stderr=${res.stderr}`);
+        assert.match(res.stderr, hint);
+        assert.deepEqual(server.requests, [], "the installer must reject the host before downloading a manifest");
+        assert.equal(existsSync(path.join(dir, "bin", "omega")), false, "omega must not be linked on an unsupported host");
+      } finally {
+        await server.close();
+      }
+    });
+  });
+}
 
 test("exits non-zero without Node.js on PATH and never prints installed or Next", async () => {
   await withTemp(async (dir) => {

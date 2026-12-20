@@ -7,7 +7,8 @@
 # release server or GitHub Releases (`--github`) and installs `omega` onto your PATH.
 # No clone, no Node/pnpm build, no registry: the bundle is self-contained JavaScript.
 # You DO need Node.js 22+ on your PATH to RUN omega afterwards (the installer warns if
-# it is missing). The install has install.sh's layout and receipts and records the source
+# it is missing). On Linux, the official Node builds also need glibc 2.28+; the installer
+# detects musl and older glibc before downloading. The install has install.sh's layout and receipts and records the source
 # it came from, so `omega update --yes` (and background auto-updates) updates it in place.
 #
 # Usage (env or flags; flags win):
@@ -45,11 +46,47 @@ DEFAULT_GITHUB_REPO="future-agi/omega"
 DEFAULT_GITHUB_BASE_URL="https://github.com"
 MIN_NODE_MAJOR="22"
 MIN_NODE_MINOR="18"
+MIN_GLIBC_MAJOR="2"
+MIN_GLIBC_MINOR="28"
 
 say()  { printf '\033[36m%s\033[0m\n' "$*"; }
 ok()   { printf '\033[32m✓ %s\033[0m\n' "$*"; }
 warn() { printf '\033[33m! %s\033[0m\n' "$*" >&2; }
 die()  { printf '\033[31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
+
+check_linux_libc() {
+  [ "${OS}" = "Linux" ] || return 0
+
+  _ldd="$(command -v ldd 2>/dev/null || true)"
+  _libc_line=""
+  if [ -n "${_ldd}" ]; then
+    _libc_line="$("${_ldd}" --version 2>&1 | sed -n '1p' || true)"
+  fi
+  case "${_libc_line}" in
+    *musl*|*Musl*)
+      die "this Linux host uses musl; official Node.js ${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}+ builds require glibc ${MIN_GLIBC_MAJOR}.${MIN_GLIBC_MINOR}+. Use a compatible container image such as ghcr.io/future-agi/omega-server or an unofficial Node.js musl build from https://github.com/nodejs/unofficial-builds (see supported environments)."
+      ;;
+  esac
+  [ -f /etc/alpine-release ] && die "this Linux host appears to use musl; official Node.js ${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}+ builds require glibc ${MIN_GLIBC_MAJOR}.${MIN_GLIBC_MINOR}+. Use a compatible container image such as ghcr.io/future-agi/omega-server or an unofficial Node.js musl build from https://github.com/nodejs/unofficial-builds (see supported environments)."
+
+  _glibc_version="$(printf '%s\\n' "${_libc_line}" | sed -n 's/.*\\([0-9][0-9]*\\)\\.\\([0-9][0-9]*\\).*/\\1 \\2/p')"
+  if [ -z "${_glibc_version}" ]; then
+    _getconf="$(command -v getconf 2>/dev/null || true)"
+    if [ -n "${_getconf}" ]; then
+      _glibc_version="$(${_getconf} GNU_LIBC_VERSION 2>/dev/null | sed -n 's/.*\\([0-9][0-9]*\\)\\.\\([0-9][0-9]*\\).*/\\1 \\2/p')"
+    fi
+  fi
+  set -- ${_glibc_version:-unknown unknown}
+  _glibc_major="$1"
+  _glibc_minor="$2"
+  case "${_glibc_major}:${_glibc_minor}" in
+    *[!0-9:]*|:*) return 0 ;;
+  esac
+  if [ "${_glibc_major}" -lt "${MIN_GLIBC_MAJOR}" ] 2>/dev/null || \
+    { [ "${_glibc_major}" -eq "${MIN_GLIBC_MAJOR}" ] 2>/dev/null && [ "${_glibc_minor}" -lt "${MIN_GLIBC_MINOR}" ] 2>/dev/null; }; then
+    die "this Linux host has glibc ${_glibc_major}.${_glibc_minor}; official Node.js ${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}+ builds require glibc ${MIN_GLIBC_MAJOR}.${MIN_GLIBC_MINOR}+. Use a compatible container image such as ghcr.io/future-agi/omega-server or an unofficial Node.js older-glibc build from https://github.com/nodejs/unofficial-builds (see supported environments)."
+  fi
+}
 
 usage() {
   cat <<'EOF'
@@ -57,7 +94,9 @@ omega — remote installer: `curl -fsSL <base>/install.sh | sh`
 
 Downloads a prebuilt, sha256-pinned Omega CLI bundle from the owner's SELF-HOSTED
 release server or GitHub Releases (`--github`) and installs `omega` onto your PATH.
-Requires Node.js 22.18+ on your PATH to run `omega` afterwards.
+Requires Node.js 22.18+ on your PATH to run `omega` afterwards. On Linux, official
+Node builds require glibc 2.28+; musl and older glibc hosts are pointed to a container
+or a compatible unofficial Node build before any download starts.
 
 Usage (env or flags; flags win):
   curl -fsSL <release server>/install.sh | sh
@@ -393,6 +432,7 @@ github_checksum_entry() {
 OS="$(uname -s 2>/dev/null || echo unknown)"
 ARCH="$(uname -m 2>/dev/null || echo unknown)"
 say "omega installer — ${OS}/${ARCH}"
+check_linux_libc
 
 # ── 4. Fetch the manifest / SHA256SUMS.txt (channel head or pinned version) ───
 if [ "${INSTALL_SOURCE}" = "github" ]; then
