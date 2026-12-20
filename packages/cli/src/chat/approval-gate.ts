@@ -97,7 +97,7 @@ async function approveFileWrite(
       risk: "high",
       factor: "file_edit",
       tool: String(request.toolName),
-      ...(untrustedContentApprovalDetail(request) !== undefined ? { detail: untrustedContentApprovalDetail(request) } : {}),
+      ...(untrustedContentApprovalDetail(request) !== undefined ? { detail: untrustedContentApprovalDetail(request)! } : {}),
       grants: [],
       ...editWorkspaceScope(sandbox, pathArg)
     });
@@ -644,7 +644,7 @@ function makeChatApproveToolBase(
   json: boolean,
   foregroundPrefixes: () => readonly string[],
   recordForegroundEdit?: (path: string, before: string | null, after: string) => void,
-  addForegroundPrefix?: (prefix: string) => void,
+  addForegroundPrefix?: (prefix: string, workingDirectory?: string) => void,
   permissionMode?: () => ChatPermissionMode,
   /**
    * W1-05 durable approval rules ("always"): read fresh per approval so a `/permissions revoke`
@@ -848,7 +848,7 @@ function makeChatApproveToolBase(
         command: `delete ${pathArg}`,
         risk: "high",
         factor: "file_delete",
-        ...(untrustedContentApprovalDetail(request) !== undefined ? { detail: untrustedContentApprovalDetail(request) } : {}),
+        ...(untrustedContentApprovalDetail(request) !== undefined ? { detail: untrustedContentApprovalDetail(request)! } : {}),
         grants: []
       };
       try {
@@ -3003,7 +3003,7 @@ export function makeChatApproveTool(
           request,
           decision,
           context,
-          workspace: ioArg?.workspace,
+          ...(ioArg?.workspace !== undefined ? { workspace: ioArg.workspace } : {}),
           mode: permissionModeArg?.() ?? "default",
           asked
         });

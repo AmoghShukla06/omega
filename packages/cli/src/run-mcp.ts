@@ -593,7 +593,7 @@ export function createRunMcpApprovalHandler(options: {
     const consumed = await consumeQueuedGrant(approval, context);
     if (consumed !== undefined) return consumed;
 
-    const decision = managedDecision.decision === "ask"
+    const decision = await (managedDecision.decision === "ask"
       ? (() => {
           const request = controller.requestFromToolApproval(approval, context, {
             omegaRunMcpReview: true,
@@ -610,7 +610,7 @@ export function createRunMcpApprovalHandler(options: {
         })()
       : controller.resolveToolApproval(approval, context, {
           metadata: { omegaRunMcpReview: true, ...managedReviewMetadata }
-        });
+        }));
     if (decision.approved) return decision;
 
     const requestId = typeof decision.metadata?.permissionRequestId === "string" ? decision.metadata.permissionRequestId : undefined;
@@ -683,7 +683,7 @@ export function createRunMcpApprovalHandler(options: {
         request: approval,
         decision,
         context,
-        workspace: options.workspace,
+        ...(options.workspace !== undefined ? { workspace: options.workspace } : {}),
         mode: "run-review",
         asked: true
       });
