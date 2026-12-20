@@ -291,6 +291,127 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
     expect((cancelledRes.result as { stopReason: string }).stopReason).toBe("cancelled");
   });
 
+  it("rejects empty prompts and settles cancelled turns before the next prompt", async () => {
+    let started = false;
+    let release: (() => void) | undefined;
+    let calls = 0;
+    const backend: AcpAgentBackend = {
+      async runPrompt(ctx) {
+        calls += 1;
+        if (calls === 1) {
+          started = true;
+          await new Promise<void>((resolve) => {
+            release = resolve;
+            ctx.signal.addEventListener("abort", resolve, { once: true });
+          });
+          return { stopReason: "cancelled" };
+        }
+        expect(ctx.session.history.map((turn) => turn.role)).toEqual(["user", "assistant", "user"]);
+        return { stopReason: "end_turn" };
+      }
+    };
+
+    const h = createHarness(backend);
+    servers.push(h.server);
+
+    h.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } });
+    await h.waitFor((msgs) => msgs.find((m) => m.id === 1));
+    h.send({ jsonrpc: "2.0", id: 2, method: "session/new", params: { cwd: "/workspace" } });
+    const { sessionId } = (await h.waitFor((msgs) => msgs.find((m) => m.id === 2))).result as { sessionId: string };
+
+    h.send({ jsonrpc: "2.0", id: 3, method: "session/prompt", params: { sessionId, prompt: [] } });
+    const empty = await h.waitFor((msgs) => msgs.find((m) => m.id === 3));
+    expect(empty.error?.code).toBe(ACP_ERROR_CODES.INVALID_PARAMS);
+    expect(h.server.getSession(sessionId)?.history).toHaveLength(0);
+
+    h.send({
+      jsonrpc: "2.0",
+      id: 4,
+      method: "session/prompt",
+      params: { sessionId, prompt: [{ type: "text", text: "cancel me" }] }
+    });
+    await h.waitFor(() => started ? ({ jsonrpc: "2.0" } as RpcMessage) : undefined);
+    h.send({ jsonrpc: "2.0", id: 5, method: "session/cancel", params: { sessionId } });
+    await h.waitFor((msgs) => msgs.find((m) => m.id === 5));
+    release?.();
+    const cancelled = await h.waitFor((msgs) => msgs.find((m) => m.id === 4));
+    expect((cancelled.result as { stopReason: string }).stopReason).toBe("cancelled");
+    expect(h.server.getSession(sessionId)?.history.map((turn) => turn.role)).toEqual(["user", "assistant"]);
+    expect(h.server.getSession(sessionId)?.history[1]?.text).toBe("");
+
+    h.send({
+      jsonrpc: "2.0",
+      id: 6,
+      method: "session/prompt",
+      params: { sessionId, prompt: [{ type: "text", text: "continue" }] }
+    });
+    await h.waitFor((msgs) => msgs.find((m) => m.id === 6));
+    expect(h.server.getSession(sessionId)?.history.map((turn) => turn.role)).toEqual([
+      "user",
+      "assistant",
+      "user",
+      "assistant"
+    ]);
+  });
+
+  it("forks and rewinds sessions through methods and slash prompts", async () => {
+    const h = createHarness();
+    servers.push(h.server);
+
+    h.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } });
+    await h.waitFor((msgs) => msgs.find((m) => m.id === 1));
+    h.send({ jsonrpc: "2.0", id: 2, method: "session/new", params: { cwd: "/workspace" } });
+    const { sessionId } = (await h.waitFor((msgs) => msgs.find((m) => m.id === 2))).result as { sessionId: string };
+
+    for (const [id, text] of [[3, "first"], [4, "second"]] as const) {
+      h.send({ jsonrpc: "2.0", id, method: "session/prompt", params: { sessionId, prompt: [{ type: "text", text }] } });
+      await h.waitFor((msgs) => msgs.find((m) => m.id === id));
+    }
+
+    h.send({ jsonrpc: "2.0", id: 5, method: "session/fork", params: { sessionId } });
+    const forked = (await h.waitFor((msgs) => msgs.find((m) => m.id === 5))).result as {
+      sessionId: string;
+      forkedFrom: string;
+    };
+    expect(forked.sessionId).not.toBe(sessionId);
+    expect(forked.forkedFrom).toBe(sessionId);
+    expect(h.server.getSession(forked.sessionId)?.history).toHaveLength(4);
+
+    h.send({
+      jsonrpc: "2.0",
+      id: 6,
+      method: "session/rewind",
+      params: { sessionId: forked.sessionId, turns: 1 }
+    });
+    const rewind = (await h.waitFor((msgs) => msgs.find((m) => m.id === 6))).result as {
+      removedTurns: number;
+      removedMessages: number;
+    };
+    expect(rewind).toMatchObject({ removedTurns: 1, removedMessages: 2 });
+    expect(h.server.getSession(forked.sessionId)?.history).toHaveLength(2);
+    expect(h.server.getSession(sessionId)?.history).toHaveLength(4);
+
+    h.send({
+      jsonrpc: "2.0",
+      id: 7,
+      method: "session/prompt",
+      params: { sessionId: forked.sessionId, prompt: [{ type: "text", text: "/rewind" }] }
+    });
+    const slashRewind = (await h.waitFor((msgs) => msgs.find((m) => m.id === 7))).result as { removedTurns: number };
+    expect(slashRewind.removedTurns).toBe(1);
+    expect(h.server.getSession(forked.sessionId)?.history).toHaveLength(0);
+
+    h.send({
+      jsonrpc: "2.0",
+      id: 8,
+      method: "session/prompt",
+      params: { sessionId, prompt: [{ type: "text", text: "/fork" }] }
+    });
+    const slashFork = (await h.waitFor((msgs) => msgs.find((m) => m.id === 8))).result as { sessionId: string };
+    expect(slashFork.sessionId).not.toBe(sessionId);
+    expect(h.server.getSession(slashFork.sessionId)?.history).toHaveLength(4);
+  });
+
   it("supports session/load replay, LSP Content-Length framing, and JSON-RPC error codes", async () => {
     const h = createHarness(undefined, "content-length");
     servers.push(h.server);
