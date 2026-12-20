@@ -105,7 +105,7 @@ function dockerRow(report: SandboxNetworkNoneHostReport): string | undefined {
 }
 
 function projectRow(workspaceRoot: string, project: ChatProjectNetworkSandbox | undefined, report: SandboxNetworkNoneHostReport): string {
-  if (project === undefined) return `this project: no ${CHAT_PROJECT_SPEC_FILE} sandbox with network "none" or "egress", or Docker connectivity settings in ${workspaceRoot}`;
+  if (project === undefined) return `this project: no ${CHAT_PROJECT_SPEC_FILE} sandbox with network "none" or "egress" in ${workspaceRoot}`;
   const sets = `${project.file} sets a ${project.mode} sandbox with network "${project.network}"`;
   if (project.mode === "docker" && (project.dockerNetwork !== undefined || project.dockerSocket === "host")) {
     const connectivity = [
