@@ -40,6 +40,8 @@ export function chatCompletionFileCheck(
       ? `File check could not complete: ${uncheckedAbsolute.join(", ")}`
       : undefined,
   ].filter(isString);
+  // A turn with nothing written, missing or unchecked keeps its JSON record unchanged.
+  if (lines.length === 0) return undefined;
   return {
     protocol: "omega-chat-completion-file-check/v1",
     written,

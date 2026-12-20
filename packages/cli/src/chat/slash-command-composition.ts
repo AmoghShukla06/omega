@@ -384,13 +384,21 @@ export function createChatSlashComposition(
     liveChatSessionRef(input.sessionStore)?.recordId ?? input.sessionRecord.id;
   const historyCharCount = input.historyCharCount ?? createHistoryCharCount(input.history);
   const refreshPlanContext = (): void => {
-    ensureChatPlanContext(input.history, liveSessionId(), input.workspaceRoot);
+    const before = input.history.length;
+    const plan = ensureChatPlanContext(input.history, liveSessionId(), input.workspaceRoot);
+    // No saved plan and nothing removed: the history is unchanged, so the context ledger stays valid.
+    if (!plan.loaded && input.history.length === before) return;
     historyCharCount.replace(input.history);
     input.invalidateContextLedger?.();
   };
   // Restore the saved plan as model context on every new process/session bind. It is a synthetic
-  // history row, so it is not a user turn and is hidden from the TUI repaint.
-  refreshPlanContext();
+  // history row, so it is not a user turn and is hidden from the TUI repaint. Best effort: a plan
+  // file that cannot be read never stops the chat from composing its commands.
+  try {
+    refreshPlanContext();
+  } catch {
+    // The next /plan command reports the plan file's state.
+  }
   // one reading of the live route for every diagnostic. A live `/model` switch rebinds the route in the
   // surface that owns it; the startup `--backend` in `cfgArgs` is only the fallback for a surface with no live route.
   const liveRouteBackend = (): string | undefined => {
@@ -1957,7 +1965,9 @@ export function createChatSlashComposition(
           })() : {}),
           ...(lmTelemetry !== undefined ? { livingMemory: lmTelemetry } : {}),
           ...(smartRouting?.active === true ? { mcpSmartRouting: smartRouting } : {}),
-          sandbox: input.mentionSandbox.describeConfinement()
+          ...(typeof input.mentionSandbox.describeConfinement === "function"
+            ? { sandbox: input.mentionSandbox.describeConfinement() }
+            : {})
         };
       },
       ...(input.getActiveTurnQueueSnapshot !== undefined ? { getQueueSnapshot: input.getActiveTurnQueueSnapshot } : {}),

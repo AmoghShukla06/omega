@@ -1600,7 +1600,7 @@ describe("chat tool runtime", () => {
       try {
         const searches = runtime.baseTools.filter((entry) => entry.name === "web_search");
         expect(searches).toHaveLength(1);
-        expect(runtime.platformNotes).toContain("web_search: using duckduckgo (keyless) — set EXA_API_KEY for Exa Search.");
+        expect(runtime.platformNotes).toContain("web_search: Exa Search is unavailable — set EXA_API_KEY; trying DuckDuckGo Instant Answer (keyless) next.");
         const out = await searches[0]!.execute({ query: "node" }, {} as never);
         expect(out).toMatchObject({ backend: "duckduckgo-instant-answer" });
         expect(hosts.length).toBeGreaterThan(0);

@@ -70,7 +70,7 @@ export async function exportBackgroundWorktreePatch(input: {
     }
     const content = `${parts.join("\n")}\n`;
     await mkdir(recoveryDir, { recursive: true });
-    const filename = `${sanitizeRefPart(input.taskId)}-${Date.now()}-${hashPath(input.worktree.path).slice(0, 8)}.patch`;
+    const filename = `${sanitizeRefPart(input.taskId)}-${createIdentifierSuffix()}-${hashPath(input.worktree.path).slice(0, 8)}.patch`;
     const patchPath = path.join(recoveryDir, filename);
     await writeFile(patchPath, content, "utf8");
     return {

@@ -14,6 +14,7 @@ import { CHAT_PLAN_KIND, ChatPlanParseError, isChatPlanRisk, type ChatPlan, type
 import { withFileStoreLock, type Message } from "@omega/core";
 import { splitEditorCommand } from "./input-source.js";
 import { ownField } from "../own-fields.js";
+import { createIdentifierSuffix } from "../identifiers.js";
 
 export const CHAT_PLAN_FILE_MARKER = `<!-- ${CHAT_PLAN_KIND}: edit the steps below, keep each "## <n>. <title>" heading, "- risk:" line, and optional "- depends on:" line, save and close. -->`;
 
@@ -210,7 +211,7 @@ export async function saveChatPlanFile(plan: ChatPlan, sessionId: string, worksp
   try {
     return await withFileStoreLock(file, "chat plan", async () => {
       mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-      const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
+      const temp = `${file}.${process.pid}.${createIdentifierSuffix()}.tmp`;
       try {
         writeFileSync(temp, renderChatPlanMarkdown(plan), { mode: 0o600 });
         renameSync(temp, file);

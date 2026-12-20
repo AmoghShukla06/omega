@@ -631,6 +631,8 @@ export function migrateProjectChatConfigFile(
   options: { readonly now?: () => Date } = {}
 ): { readonly migrated: boolean } {
   const file = projectChatConfigPath(workspaceRoot);
+  // Loading a workspace with no project config must not create `.omega/` in it.
+  if (!existsSync(file)) return { migrated: false };
   return withChatConfigFileLock(file, () => {
     const raw = readJsonFileSafely(file);
     if (raw === undefined || Array.isArray(raw)) {

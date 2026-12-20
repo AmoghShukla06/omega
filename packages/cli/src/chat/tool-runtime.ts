@@ -1461,7 +1461,8 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       ...(options.config.webFetch?.allowCidrs !== undefined ? { allowCidrs: options.config.webFetch.allowCidrs } : {}),
       userAgent: webFetchUserAgentFromEnv(runtimeEnv),
     });
-    platformNotes.push(resolvedFetch.note);
+    // The default native reader needs no note; a chosen provider, or a fallback from one, does.
+    if (resolvedFetch.requested === true || resolvedFetch.fallback === true) platformNotes.push(resolvedFetch.note);
     // gate web_fetch workspace artifact writes through chat's write-approval policy so
     // remote response bodies never land in `.omega-artifacts/web-fetch/` without explicit consent.
     const approveArtifactWrite = async (info: { readonly path: string; readonly bytes: number; readonly contentType?: string; readonly url: string }): Promise<boolean> => {
