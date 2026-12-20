@@ -1958,6 +1958,14 @@ export interface ChatSessionStatus {
   readonly verifyTree?: { readonly mode: VerifyTreeMode; readonly lastVerdict?: string; readonly totalRuns?: number; readonly totalRollbacks?: number };
   readonly trajectDb?: Pick<TrajectDbBridgeStatus, "mode" | "connected" | "url" | "recallEnabled" | "totalTrajectories">;
   readonly livingMemory?: LivingMemoryTelemetry;
+  readonly computerUse?: {
+    readonly enabled: true;
+    readonly desktop: string;
+    readonly image: string;
+    readonly running: boolean;
+    readonly takeover: "agent" | "person";
+    readonly toolCount: number;
+  };
 }
 
 export interface ChatStatusOperatorLoop {
@@ -2079,6 +2087,7 @@ export function formatSessionStatus(
         ...(status.verifyTree !== undefined ? { verifyTree: status.verifyTree } : {}),
         ...(status.trajectDb !== undefined ? { trajectDb: status.trajectDb } : {}),
         ...(status.livingMemory !== undefined ? { livingMemory: status.livingMemory } : {}),
+        ...(status.computerUse !== undefined ? { computerUse: status.computerUse } : {}),
         ...(status.mcpSmartRouting?.active === true ? { mcpSmartRouting: status.mcpSmartRouting } : {}),
         operatorLoop,
         liveTerminalUx
@@ -2105,6 +2114,9 @@ export function formatSessionStatus(
       : []),
     ...(status.livingMemory !== undefined
       ? [`  ${formatLivingMemoryStatusLine(status.livingMemory)}`]
+      : []),
+    ...(status.computerUse !== undefined
+      ? [`  computer use: ${status.computerUse.desktop} · ${status.computerUse.image} · ${status.computerUse.running ? "running" : "ready on first use"} · control=${status.computerUse.takeover} · ${status.computerUse.toolCount} tools`]
       : []),
     ...(status.mcpSmartRouting?.active === true
       ? [`  mcp routing: ${status.mcpSmartRouting.receipt}`]

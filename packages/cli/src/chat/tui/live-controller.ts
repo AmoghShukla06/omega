@@ -4157,6 +4157,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let liveTurnPriorTrajectoriesHint: string | undefined;
   let liveLivingMemory: LivingMemoryCoordinator | undefined;
   let liveMcpSmartRoutingFn: () => McpSmartRoutingPlan | undefined = () => undefined;
+  let liveComputerUseStatusFn: () => OmegaTuiSelfAwarenessInput["computerUse"] = () => undefined;
   let refreshLiveSelfAwareness: (() => void) | undefined;
   let lastLiveSelfAwarenessKey = "";
   const liveSelfAwarenessSnapshot = (modelId = model || activeProviderId): OmegaTuiSelfAwarenessInput => {
@@ -4165,6 +4166,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     const vtStats = liveVerifyTree?.getStats();
     const tdbStatus = liveTrajectDb?.getStatus();
     const lmTelemetry = liveLivingMemory?.telemetry();
+    const computerUse = liveComputerUseStatusFn();
     return {
       surface: "tui",
       registeredSlashCommands: liveRegisteredSlashCommandsFn(),
@@ -4228,6 +4230,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         available: liveTools.some((tool) => tool.name === "browser_open"),
         autonomy: browserAutonomyFn(),
       },
+      ...(computerUse !== undefined ? { computerUse } : {}),
       deployCliAvailable: true,
     };
   };
@@ -6128,6 +6131,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           io: options.io,
           json: false,
           isTty: true,
+          computerUse: options.args.includes("--computer-use") || (options.io.env ?? process.env).OMEGA_COMPUTER_USE === "1",
           getExtraReadDirs: () => extraReadDirsFn(),
           sandboxPolicyOptions: tuiLaunchPolicy.sandboxPolicyOptions,
           delegateSociety: delegateSocietyWiring,
@@ -7068,6 +7072,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           mode: toolRuntime.hardIsolationProven ? "docker" : "local workspace",
           isolated: toolRuntime.hardIsolationProven,
         });
+        liveComputerUseStatusFn = () => toolRuntime.computerUse?.status();
         liveSelfAwarenessLearningFn = () => resolveLearningEnabled(cfgArgs);
         liveSelfAwarenessForgedFn = () => [...new Set([...loadedForgedTools.map((tool) => tool.name), ...omega.forgeTools])];
         liveSelfAwarenessInstructionFilesFn = () => ({
@@ -7875,6 +7880,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getEgressHostEntries: () => snapshotEgressHostEntries(sessionEgressHostSources),
           trajectDb: liveTrajectDb,
           livingMemory: liveLivingMemory,
+          ...(toolRuntime.computerUse !== undefined ? { computerUse: toolRuntime.computerUse } : {}),
           mentionSandbox: toolRuntime.mentionSandbox, memory, operatorState, getEffortRoute: liveEffortRoute,
           // DEFECT C — `/browser take|give|close`. Present only when this session actually owns a
           // provider, so the command tells the truth on surfaces that have no browser.

@@ -76,7 +76,7 @@ export const CHAT_TUI_BOOL_FLAGS: readonly string[] = [
   ...ORCHESTRATION_TOGGLE_FLAGS,
   "--dangerously-allow-all-tools", "--yolo", "--full-access", "--plain", "--preaction-deny",
   "--workspace-remote", "--managed-agent-tui",
-  "--society-auto", "--no-society-auto", "--no-society-roster-seed", "--no-sleep-inhibitor", "--browser-approve",
+  "--society-auto", "--no-society-auto", "--no-society-roster-seed", "--no-sleep-inhibitor", "--browser-approve", "--computer-use",
   // Society lane toggles (same harness-forwarded launch args as the value flags above).
   "--solo", "--lean",
   "--spend-warn",
