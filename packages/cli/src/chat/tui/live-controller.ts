@@ -484,6 +484,7 @@ import {
   chatFastTierOn,
   chatModelEffortProfile,
   chatRequestSpeed,
+  fitEffortToProfile,
   effortMemoryKey,
   openAiAuthModeFromProvider,
   resolveChatEffort,
@@ -499,6 +500,7 @@ import {
   type WorkspaceRuntime,
 } from "../workspace-runtime.js";
 import { applyGovernedChatRsiTurn } from "../rsi-session.js";
+import { classifyChatTaskEffort, type ChatTaskEffortPlan } from "../task-effort-routing.js";
 import { formatInterruptSalvageNote } from "../background-abort.js";
 import {
   createSteerRegistry,
@@ -4240,6 +4242,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     ...(tuiSelfAwarenessDetail !== undefined ? { tuiSelfAwarenessDetail } : {}),
   });
   // The bottom-bar reasoning effort (M4): effective effort from operator state (fastMode wins).
+  // A conservative quick-turn hint temporarily lowers only the active turn; it never mutates the
+  // operator's persisted `/effort` posture and is cleared when that turn settles.
+  let activeAutomaticTurnEffort: "low" | undefined;
   let effortFn: () => string = () => "balanced";
   // Model-aware effort (hoisted like effortFn; startup binds them to the operator state):
   //   effortStatusFn  the HUD fields — the level in use, the levels THIS model takes, its fast tier;
@@ -6309,7 +6314,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const liveResolvedEffort = () => resolveChatEffort(operatorState, chatModelEffortProfile(liveEffortRoute()));
           effortFn = () => {
             const resolved = liveResolvedEffort();
-            return resolved.level ?? resolved.requested;
+            return activeAutomaticTurnEffort ?? resolved.level ?? resolved.requested;
           };
           effortChosenFn = () => !liveResolvedEffort().modelDecides;
           speedFn = () => chatRequestSpeed(operatorState, chatModelEffortProfile(liveEffortRoute()));
@@ -6330,9 +6335,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               }
             }
             return {
-              effort: resolved.level ?? resolved.requested,
+              effort: activeAutomaticTurnEffort ?? resolved.level ?? resolved.requested,
               effortLevels: [...profile.levels],
-              effortModelDecides: resolved.modelDecides,
+              effortModelDecides: activeAutomaticTurnEffort === undefined && resolved.modelDecides,
               fast: profile.fast !== undefined
                 ? { label: profile.fast.label, on: chatFastTierOn(operatorState, profile), tradeoff: profile.fast.tradeoff }
                 : undefined,
@@ -9104,10 +9109,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const routeText = routeImageInput.refs.length > 0
         ? imageAttachmentHistoryText(routeImageInput.cleanedText, routeImageInput.refs.length)
         : submittedRouteText;
-      implementationProgressGuard = createImplementationProgressGuard(routeText, {
-        completionAudit,
-        workspaceRoot: options.workspaceRoot,
-      });
       foregroundTurnRunInputs = new WeakSet<RunInput>();
       turnDiffReviewed = false;
       turnBaseRevision = readWorkspaceBaseRevision(options.workspaceRoot);
@@ -9127,12 +9128,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       turnComposeNowIssued = false;
       // A `/goal` iteration is routed on the operator's objective, never on the loop's scaffold.
       const workflowRouteText = goalLoop.workflowRouteTextFor(text) ?? routeText;
+      // Keep the classifier cheap and conservative: only an obvious short, scoped request can
+      // suppress complexity-signal auto-routing. Explicit organism/task-tree requests still win.
+      const initialTaskEffortPlan = classifyChatTaskEffort(routeText, {
+        explicitEffort: effortChosenFn(),
+      });
       // An operator organism/society/elastic route already opted into multi-agent work, so its
       // task-tree entry keeps following the complexity signals exactly as before (`/workflow
       // organism` takes the elastic entry, as in line mode); the default auto route needs an explicit ask.
       const workflowChoice = decideOrganismWorkflowChoice({
         text: workflowRouteText,
-        autoRoute: organismSignalAutoRoute || operatorRouteOptsIntoSignalRouting(workflowRouteState.getMode()),
+        autoRoute: initialTaskEffortPlan.planning === "normal"
+          && (organismSignalAutoRoute || operatorRouteOptsIntoSignalRouting(workflowRouteState.getMode())),
       });
       const workflowTurnRoute = resolveChatWorkflowTurnRoute({
         text: workflowRouteText,
@@ -9145,6 +9152,25 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       });
       const workflowRouteMode = workflowTurnRoute.routeMode;
       const orchestrationRequested = taskTreeOrchestrationRequested({ route: workflowTurnRoute, text: routeText });
+      const taskEffortPlan: ChatTaskEffortPlan = orchestrationRequested
+        || workflowRouteMode === "organism"
+        || workflowRouteMode === "society"
+        || workflowRouteMode === "elastic"
+        ? classifyChatTaskEffort(routeText, {
+            explicitEffort: effortChosenFn(),
+            explicitOrchestration: true,
+          })
+        : initialTaskEffortPlan;
+      const automaticEffort: "low" | undefined = taskEffortPlan.reasoningEffort === undefined
+        ? undefined
+        : fitEffortToProfile(taskEffortPlan.reasoningEffort, chatModelEffortProfile(liveEffortRoute()))?.level === "low"
+          ? "low"
+          : undefined;
+      activeAutomaticTurnEffort = taskEffortPlan.tier === "quick" ? automaticEffort : undefined;
+      implementationProgressGuard = createImplementationProgressGuard(routeText, {
+        completionAudit,
+        workspaceRoot: options.workspaceRoot,
+      });
       const featureInventoryStaysDirect = workflowChoice.route === "direct"
         && workflowChoice.reason === READ_ONLY_REPOSITORY_INVENTORY_DIRECT_REASON
         && workflowRouteMode !== "organism"
@@ -9188,6 +9214,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           : plainWorkingLabelForRoute(workflowRouteMode, workflowChoice.route),
         workflow,
         // W1-01: the user message just joined history — move the context bar before the turn runs.
+        ...effortStatusFn(),
         ...contextHudFields(),
       });
       // Defense-in-depth: a submit landing while a turn is still in flight (no UI path does this —
@@ -10522,6 +10549,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               directContinuationAllowedToolNames,
               directContinuationInitialToolChoice,
               initialEvidenceToolCallBudget,
+              activeAutomaticTurnEffort,
             );
           } catch (error) {
             if (candidateResolutionStreamBoundaryActive) {
@@ -10651,10 +10679,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
           // This budget belongs only to post-answer audit gates in this submitted turn. Provider
           // recovery already has its own retry policy, and explicit `/continue` submits a new turn.
+          // A quick task gets one automatic audit pass at most; typed candidate resolution keeps the
+          // existing two-call envelope because its retry is part of the correctness boundary.
+          const configuredAuditCalls = resolveSubmittedTurnPostAnswerAuditMaxModelCalls(
+            options.io.env ?? process.env,
+          );
           const submittedTurnPostAnswerAuditBudget = createSubmittedTurnPostAnswerAuditBudget({
-            maxModelCalls: resolveSubmittedTurnPostAnswerAuditMaxModelCalls(
-              options.io.env ?? process.env,
-            ),
+            maxModelCalls: candidateResolutionRequired
+              ? configuredAuditCalls
+              : Math.min(configuredAuditCalls, taskEffortPlan.maxAutomaticAuditCalls),
           });
           let submittedTurnPostAnswerAuditBudgetReceiptPublished = false;
           type CandidateResolutionAuditPhase = "remediation" | "typed";
@@ -10800,7 +10833,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 options.allowedToolNames,
                 options.initialToolChoice,
                 continuationToolCallBudget,
-                options.suppressInitialReasoningEffort === true ? "" : undefined,
+                options.suppressInitialReasoningEffort === true ? "" : activeAutomaticTurnEffort,
               );
               if (signal.aborted || !ownsTurn()) return { ran: false };
               return {
@@ -12261,6 +12294,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             });
             queueUndeliveredSteers(epoch, "settled");
             modelTurnActive = false;
+            activeAutomaticTurnEffort = undefined;
             // Child lanes already captured this ledger object; clear only the controller pointer so
             // work after settlement cannot borrow from a completed outer turn.
             if (!strictTaskToolCap) activeTurnToolCallBudget = undefined;
@@ -13030,6 +13064,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // frame. No `settledTurn` here either — Esc HOLDS the queue (finding 29).
       turnEpoch += 1;
       modelTurnActive = false;
+      activeAutomaticTurnEffort = undefined;
       if (!strictTaskToolCap) activeTurnToolCallBudget = undefined;
       turnToolCalls = 0;
       // X-6 (b) — the disowned turn's `finally` stands down before the settle hook, so record the
