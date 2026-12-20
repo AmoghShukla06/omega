@@ -7,9 +7,11 @@
  * removes them. `git worktree remove .omega/worktrees/<name>` does, when the user is done.
  */
 import { existsSync, lstatSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
 import { ensureOmegaDirGitignore, OMEGA_DIR_NAME } from "./omega-dir-gitignore.js";
+import { formatWorktreeSetupFailure, setupCreatedWorktree } from "./worktree-setup.js";
 
 const GIT_METADATA_TIMEOUT_MS = 15_000;
 const GIT_WORKTREE_ADD_TIMEOUT_MS = 120_000;
@@ -98,6 +100,16 @@ export async function prepareChatWorktree(input: { readonly workspaceRoot: strin
   } catch (error) {
     return { ok: false, name, reason: `git worktree add failed: ${errorText(error)}` };
   }
+  const setup = await setupCreatedWorktree({
+    sourceRoot: mainRepo,
+    worktreeRoot: worktreePath,
+    branch,
+    created: true
+  });
+  if (!setup.ok) {
+    await removeCreatedChatWorktree(mainRepo, worktreePath, branch);
+    return { ok: false, name, reason: formatWorktreeSetupFailure(setup) };
+  }
   return { ok: true, name, path: worktreePath, branch, created: true, repo: mainRepo };
 }
 
@@ -128,6 +140,13 @@ async function git(cwd: string, args: readonly string[]): Promise<string | undef
   } catch {
     return undefined;
   }
+}
+
+async function removeCreatedChatWorktree(repo: string, worktreePath: string, branch: string): Promise<void> {
+  await execGit(["-C", repo, "worktree", "remove", "--force", worktreePath], { cwd: repo, timeoutMs: GIT_WORKTREE_ADD_TIMEOUT_MS }).catch(() => undefined);
+  if (existsSync(worktreePath)) await rm(worktreePath, { recursive: true, force: true }).catch(() => undefined);
+  await execGit(["-C", repo, "branch", "-D", branch], { cwd: repo, timeoutMs: GIT_METADATA_TIMEOUT_MS }).catch(() => undefined);
+  await execGit(["-C", repo, "worktree", "prune"], { cwd: repo, timeoutMs: GIT_METADATA_TIMEOUT_MS }).catch(() => undefined);
 }
 
 function isRealDirectoryOrAbsent(dir: string): boolean {

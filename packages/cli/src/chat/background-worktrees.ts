@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
 import { boundIdentifier, createIdentifierSuffix } from "../identifiers.js";
+import { formatWorktreeSetupFailure, setupCreatedWorktree } from "./worktree-setup.js";
 
 /**
  * P1 — every git call here runs OFF the event loop with a deadline (`execGit`). These functions are
@@ -78,6 +79,16 @@ export async function prepareBackgroundWorktree(input: {
     // so the lane degrades cleanly and a retry is not refused with `worktree_path_exists`.
     await removeBackgroundWorktree({ workspaceRoot: topLevel, worktree: { path: root, branch } }).catch(() => false);
     return { ok: false, reason: errorSummary(error) };
+  }
+  const setup = await setupCreatedWorktree({
+    sourceRoot: topLevel,
+    worktreeRoot: root,
+    branch,
+    created: true
+  });
+  if (!setup.ok) {
+    await removeBackgroundWorktree({ workspaceRoot: topLevel, worktree: { path: root, branch } }).catch(() => false);
+    return { ok: false, reason: formatWorktreeSetupFailure(setup) };
   }
   return {
     ok: true,

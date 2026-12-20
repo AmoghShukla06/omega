@@ -25,7 +25,8 @@ export const LIFECYCLE_HOOK_EVENTS = [
   "PostToolUseFailure",
   "FileChanged",
   "Stop",
-  "Notification"
+  "Notification",
+  "WorktreeCreate"
 ] as const;
 export type LifecycleHookEvent = (typeof LIFECYCLE_HOOK_EVENTS)[number];
 
@@ -186,6 +187,11 @@ export interface RunWorkspaceLifecycleHooksInput {
   readonly prompt?: unknown;
   /** Changed path for FileChanged hooks. */
   readonly filePath?: string;
+  /** Override the hook process cwd for events that describe another workspace, such as WorktreeCreate. */
+  readonly hookCwd?: string;
+  readonly worktreePath?: string;
+  readonly worktreeBranch?: string;
+  readonly worktreeCreated?: boolean;
   readonly now?: () => Date;
   readonly onAudit?: (audit: LifecycleHookAuditRecord) => void;
 }
@@ -1304,6 +1310,8 @@ function matcherTargetForEvent(input: RunWorkspaceLifecycleHooksInput): string {
       return input.reason ?? "stop";
     case "Notification":
       return input.reason ?? input.message ?? "notification";
+    case "WorktreeCreate":
+      return input.worktreeBranch ?? input.worktreePath ?? "worktree-create";
   }
 }
 
@@ -1392,7 +1400,8 @@ export async function runWorkspaceLifecycleHooks(
   }
 
   const canonicalRoot = canonicalWorkspaceRoot(input.workspaceRoot);
-  const scrubbedEnv = buildScrubbedHookEnv(sourceEnv, { event: input.event, workspaceRoot: canonicalRoot });
+  const hookRoot = canonicalWorkspaceRoot(input.hookCwd ?? canonicalRoot);
+  const scrubbedEnv = buildScrubbedHookEnv(sourceEnv, { event: input.event, workspaceRoot: hookRoot });
   const secretValues = collectEnvSecretValues(sourceEnv);
   const now = input.now ?? (() => new Date());
 
@@ -1413,11 +1422,14 @@ export async function runWorkspaceLifecycleHooks(
       ...(input.message !== undefined ? { message: scrubHookValue(input.message, secretValues) } : {}),
       ...(input.prompt !== undefined ? { prompt: scrubHookValue(input.prompt, secretValues) } : {}),
       ...(input.filePath !== undefined ? { path: scrubHookValue(input.filePath, secretValues) } : {}),
+      ...(input.worktreePath !== undefined ? { worktreePath: canonicalRoot === input.worktreePath ? canonicalRoot : canonicalWorkspaceRoot(input.worktreePath) } : {}),
+      ...(input.worktreeBranch !== undefined ? { worktreeBranch: input.worktreeBranch } : {}),
+      ...(input.worktreeCreated !== undefined ? { worktreeCreated: input.worktreeCreated } : {}),
       timestamp: now().toISOString()
     };
 
     const outcome = await executeHookProcess(hook, JSON.stringify(payload), {
-      cwd: canonicalRoot,
+      cwd: canonicalWorkspaceRoot(input.hookCwd ?? canonicalRoot),
       env: scrubbedEnv
     });
     outcomes.push(outcome);
