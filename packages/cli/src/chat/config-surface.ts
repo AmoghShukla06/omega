@@ -38,10 +38,13 @@ import { applyChatEffortSelection, applyChatFastSelection } from "./operator-eff
 import type { ChatEffortRoute } from "./model-effort-profile.js";
 import {
   mergeChatConfigs,
+  parseChatConfigSetting,
   pickChatConfig,
   projectChatConfigPath,
   readJsonFileSafely,
-  userChatConfigPath
+  userChatConfigPath,
+  writeChatConfigSetting,
+  type ChatConfigSettingScope
 } from "./config.js";
 import { CURRENT_CONFIG_VERSION, readConfigVersion } from "./config-migrations.js";
 import {
@@ -65,6 +68,10 @@ export interface ConfigSafetySlashCommandInput {
   readonly operatorState?: ChatOperatorState;
   readonly rich?: boolean;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
+  /** The launch flags are used only to label settings provenance; values are never echoed. */
+  readonly configArgs?: readonly string[];
+  /** Applies a setting to the current process without writing a config file. */
+  readonly setSessionSetting?: (key: string, value: unknown) => void;
   /** The model the session is on, so `effort=` and `fast=` land exactly what `/effort` and `/fast` would. */
   readonly getEffortRoute?: () => ChatEffortRoute | undefined;
 }
@@ -72,7 +79,7 @@ export interface ConfigSafetySlashCommandInput {
 export function createConfigSafetySlashCommands<Ctx>(
   input: ConfigSafetySlashCommandInput
 ): readonly ChatSlashCommand<Ctx>[] {
-  const configCommand = (name: "/config" | "/settings" | "/debug-config", summary: string): ChatSlashCommand<Ctx> => ({
+  const configCommand = (name: "/config" | "/debug-config", summary: string): ChatSlashCommand<Ctx> => ({
     name,
     summary,
     source: "builtin",
@@ -121,9 +128,18 @@ export function createConfigSafetySlashCommands<Ctx>(
     }
   });
 
+  const settingsCommand: ChatSlashCommand<Ctx> = {
+    name: "/settings",
+    summary: "inspect and save chat settings with scope and provenance",
+    source: "builtin",
+    match: (line) => slashToken(line) === "/settings",
+    acceptsArgs: true,
+    run: (line) => writeOut(input.io, runSettingsCommand(input, line))
+  };
+
   return [
     configCommand("/config", "show effective non-secret chat config"),
-    configCommand("/settings", "show effective settings (alias of /config)"),
+    settingsCommand,
     configCommand("/debug-config", "structured config/debug settings snapshot"),
     {
       name: "/permissions",
@@ -179,6 +195,192 @@ function configSafetyWorkflowCockpit(input: Pick<ConfigSafetySlashCommandInput, 
 } {
   const receipt = input.getLastWorkflowReceipt?.();
   return receipt !== undefined ? { workflow: buildWorkflowCockpitSummary(receipt) } : {};
+}
+
+const SETTINGS_KEYS = [
+  "model", "backend", "maxRetries", "plain", "learning", "memoryBlocks", "verifyGate", "verifyMode",
+  "mcpDeferLoading", "telemetry", "thinking", "permissionMode", "societyAuto", "preactionDeny",
+  "tokenBudget", "costBudgetUsd", "terminalPreferences.title", "terminalPreferences.theme",
+  "terminalPreferences.statusline", "terminalPreferences.keymap", "terminalPreferences.vimMode",
+  "gateway.contextWindow", "instructions.maxFileChars", "instructions.maxTotalChars",
+  "trajectdb", "setup", "mcpServers", "browser"
+] as const;
+
+const SETTINGS_EDITABLE_KEYS = new Set<string>(SETTINGS_KEYS.filter((key) => !["trajectdb", "setup", "mcpServers", "browser"].includes(key)));
+const SETTINGS_PROTOCOL = "omega-chat-settings/v1";
+
+type SettingsRow = {
+  readonly key: string;
+  readonly value: unknown;
+  readonly source: "default" | "user" | "project" | "safety-floor" | "flags/env";
+  readonly editable: boolean;
+};
+
+type ParsedSettingsArgs =
+  | { readonly ok: true; readonly json: boolean; readonly mode: "list" | "help"; readonly scope: ChatConfigSettingScope }
+  | { readonly ok: true; readonly json: boolean; readonly mode: "set"; readonly scope: ChatConfigSettingScope; readonly assignments: readonly ConfigAssignment[] }
+  | { readonly ok: false; readonly json: boolean; readonly args: string; readonly reason: string };
+
+function parseSettingsArgs(line: string, globalJson: boolean): ParsedSettingsArgs {
+  const args = line.trim().split(/\s+/).slice(1);
+  const json = globalJson || args.includes("--json");
+  const filtered = args.filter((arg) => arg !== "--json");
+  let scope: ChatConfigSettingScope = "session";
+  const remaining: string[] = [];
+  for (let i = 0; i < filtered.length; i += 1) {
+    const arg = filtered[i]!;
+    const inline = arg.startsWith("--scope=") ? arg.slice("--scope=".length) : undefined;
+    if (arg === "--scope" || inline !== undefined) {
+      const rawScope = inline ?? filtered[++i];
+      if (rawScope !== "session" && rawScope !== "project" && rawScope !== "user" && rawScope !== "all" && rawScope !== "global") {
+        return { ok: false, json, args: args.join(" "), reason: "scope must be session, project, or all" };
+      }
+      scope = rawScope === "all" || rawScope === "global" ? "user" : rawScope;
+      continue;
+    }
+    remaining.push(arg);
+  }
+  if (remaining.length === 0) return { ok: true, json, mode: "list", scope };
+  if (remaining.length === 1 && (remaining[0] === "help" || remaining[0] === "--help")) {
+    return { ok: true, json, mode: "help", scope };
+  }
+  const assignments = remaining.map(parseConfigAssignment);
+  return assignments.every((assignment): assignment is ConfigAssignment => assignment !== undefined)
+    ? { ok: true, json, mode: "set", scope, assignments }
+    : { ok: false, json, args: args.join(" "), reason: "settings use key=value assignments" };
+}
+
+function valueAtPath(value: unknown, key: string): unknown {
+  let current = value;
+  for (const part of key.split(".")) {
+    if (current === null || typeof current !== "object" || Array.isArray(current)) return undefined;
+    current = (current as Record<string, unknown>)[part];
+  }
+  return current;
+}
+
+function displaySettingsValue(key: string, value: unknown, status: ChatConfigStatusInput): unknown {
+  if (key === "mcpServers") return status.mcpServerCount > 0 ? `${status.mcpServerCount} configured` : undefined;
+  if (["trajectdb", "setup", "browser"].includes(key)) return value === undefined ? undefined : "configured";
+  return value;
+}
+
+function settingFlagKeys(key: string): readonly string[] {
+  const flags: Record<string, readonly string[]> = {
+    model: ["--model"], backend: ["--backend"], maxRetries: ["--max-retries"], plain: ["--plain"],
+    learning: ["--learning", "--no-learning"], preactionDeny: ["--preaction-deny"], tokenBudget: ["--token-budget"],
+    costBudgetUsd: ["--cost-budget-usd"], verifyGate: ["--verify-gate"], verifyMode: ["--verify-tree"],
+    thinking: ["--thinking"], permissionMode: ["--permission-mode"]
+  };
+  return flags[key] ?? [];
+}
+
+function settingsRows(input: ConfigSafetySlashCommandInput, status: ChatConfigStatusInput): readonly SettingsRow[] {
+  const env = input.io.env ?? process.env;
+  const user = pickChatConfig(readJsonFileSafely(userChatConfigPath(env)));
+  const project = pickChatConfig(readJsonFileSafely(projectChatConfigPath(status.workspaceRoot)));
+  const merged = mergeChatConfigs(user, project);
+  const floorKeys = new Set(merged.diagnostics.filter((item) => item.code === "safety-floor" && item.path !== undefined).map((item) => item.path!));
+  const args = input.configArgs ?? [];
+  return SETTINGS_KEYS.map((key): SettingsRow => {
+    const configured = valueAtPath(status.config, key);
+    const effective = key === "model" ? status.model
+      : key === "backend" ? status.backend
+        : key === "maxRetries" ? status.maxRetries
+          : key === "learning" ? status.learningEnabled
+            : key === "preactionDeny" ? status.preactionDeny
+              : key === "tokenBudget" ? status.sentinelTokenBudget ?? configured
+                : key === "costBudgetUsd" ? status.sentinelCostBudgetUsd ?? configured
+                  : configured;
+    const projectValue = valueAtPath(project, key);
+    const userValue = valueAtPath(user, key);
+    const source = floorKeys.has(key) ? "safety-floor"
+      : settingFlagKeys(key).some((flag) => args.includes(flag))
+        || ((key === "costBudgetUsd") && (env.OMEGA_CHAT_COST_BUDGET_USD !== undefined || env.OMEGA_COST_BUDGET_USD !== undefined))
+        ? "flags/env"
+        : projectValue !== undefined ? "project"
+          : userValue !== undefined ? "user" : "default";
+    return {
+      key,
+      value: displaySettingsValue(key, effective, status),
+      source,
+      editable: SETTINGS_EDITABLE_KEYS.has(key)
+    };
+  });
+}
+
+function formatSettings(input: ConfigSafetySlashCommandInput, json: boolean): string {
+  const status = input.buildConfigStatus();
+  const rows = settingsRows(input, status);
+  const payload = {
+    protocol: SETTINGS_PROTOCOL,
+    files: { user: userChatConfigPath(input.io.env ?? process.env), project: projectChatConfigPath(status.workspaceRoot) },
+    scopes: ["session", "project", "all"],
+    settings: rows,
+    next: "/settings key=value --scope project"
+  };
+  if (json) return `${JSON.stringify({ settings: payload })}\n`;
+  const lines = rows.map((row) => {
+    const value = row.value === undefined ? "unset" : typeof row.value === "boolean" ? (row.value ? "true" : "false") : String(row.value);
+    return `    ${row.key.padEnd(28)} ${value.padEnd(22)} ${row.source}${row.editable ? "" : " (read-only)"}`;
+  });
+  return ["", "  settings:", "    key                          value                  source", ...lines, "", "  Set: /settings key=value [--scope session|project|all]", ""].join("\n");
+}
+
+function formatSettingsError(line: string, json: boolean, reason: string): string {
+  const payload = { protocol: "omega-chat-settings-error/v1", command: line.trim(), reason, next: "/settings --help" };
+  if (json) return `${JSON.stringify({ settingsError: payload })}\n`;
+  return `\n  Settings not changed: ${reason}. Try /settings --help.\n`;
+}
+
+function formatSettingsHelp(json: boolean): string {
+  const payload = {
+    protocol: SETTINGS_PROTOCOL,
+    command: "/settings --help",
+    scopes: { session: "current chat only", project: "this workspace", all: "all workspaces (user config)" },
+    editable: [...SETTINGS_EDITABLE_KEYS],
+    example: "/settings backend=anthropic tokenBudget=40000 --scope project"
+  };
+  if (json) return `${JSON.stringify({ settingsHelp: payload })}\n`;
+  return ["", "  Settings panel", "  /settings                         list value and provenance", "  /settings key=value               change this chat only", "  /settings key=value --scope project", "  /settings key=value --scope all  save for all workspaces", `  Editable: ${[...SETTINGS_EDITABLE_KEYS].join(", ")}`, ""].join("\n");
+}
+
+function runSettingsCommand(input: ConfigSafetySlashCommandInput, line: string): string {
+  const parsed = parseSettingsArgs(line, input.json);
+  if (!parsed.ok) return formatSettingsError(line, parsed.json, parsed.reason);
+  if (parsed.mode === "help") return formatSettingsHelp(parsed.json);
+  if (parsed.mode === "list") return formatSettings(input, parsed.json);
+  if (parsed.mode !== "set") return formatSettingsError(line, parsed.json, "settings command could not be parsed");
+
+  // Preserve the established `/settings verbose=true` session controls while adding the
+  // persistent, provenance-aware settings panel for operational config.
+  if (parsed.scope === "session" && parsed.assignments.every((assignment) => CONFIG_SET_KEYS.includes(assignment.key as typeof CONFIG_SET_KEYS[number]))) {
+    if (input.operatorState === undefined) return formatSettingsError(line, parsed.json, "session operator state is unavailable");
+    const applied = applyConfigAssignments(input.operatorState, parsed.assignments, input.getEffortRoute?.());
+    if (!applied.ok) return formatConfigSetError(line, "/settings", applied.assignment.raw, parsed.json, applied.reason);
+    return formatConfigSetReceipt({ command: line.trim(), invokedAs: "/settings", json: parsed.json, applied: applied.applied, state: input.operatorState, rich: input.rich ?? false });
+  }
+
+  const values: Record<string, unknown> = {};
+  for (const assignment of parsed.assignments) {
+    const checked = parseChatConfigSetting(assignment.key, assignment.value);
+    if (!checked.ok) return formatSettingsError(line, parsed.json, `${assignment.key}: ${checked.reason}`);
+    values[assignment.key] = checked.value;
+  }
+  try {
+    for (const [key, value] of Object.entries(values)) {
+      if (parsed.scope === "session") {
+        if (input.setSessionSetting === undefined) return formatSettingsError(line, parsed.json, "session settings are unavailable");
+        input.setSessionSetting(key, value);
+      } else {
+        writeChatConfigSetting(input.buildConfigStatus().workspaceRoot, input.io.env ?? process.env, { scope: parsed.scope, key, value });
+      }
+    }
+  } catch (error) {
+    return formatSettingsError(line, parsed.json, error instanceof Error ? error.message : String(error));
+  }
+  const receipt = { protocol: SETTINGS_PROTOCOL, command: line.trim(), scope: parsed.scope, changed: values, restartRequired: parsed.scope !== "session" };
+  return parsed.json ? `${JSON.stringify({ settingsSaved: receipt })}\n` : `\n  Settings saved (${parsed.scope}): ${Object.keys(values).join(", ")}\n`;
 }
 
 /** Non-secret env vars that influence chat config resolution or file location (safe to echo). */

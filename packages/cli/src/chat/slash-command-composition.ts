@@ -376,6 +376,17 @@ export function createChatSlashComposition(
   const liveSessionId = (): string => liveChatSessionRef(input.sessionStore)?.sessionId ?? input.sessionId;
   const liveSessionRecordId = (): string =>
     liveChatSessionRef(input.sessionStore)?.recordId ?? input.sessionRecord.id;
+  const setSessionSetting = (key: string, value: unknown): void => {
+    const target = input.config as Record<string, unknown>;
+    const parts = key.split(".");
+    let cursor = target;
+    for (const part of parts.slice(0, -1)) {
+      const next = cursor[part];
+      if (next === null || typeof next !== "object" || Array.isArray(next)) cursor[part] = {};
+      cursor = cursor[part] as Record<string, unknown>;
+    }
+    cursor[parts[parts.length - 1]!] = value;
+  };
   const historyCharCount = input.historyCharCount ?? createHistoryCharCount(input.history);
   // one reading of the live route for every diagnostic. A live `/model` switch rebinds the route in the
   // surface that owns it; the startup `--backend` in `cfgArgs` is only the fallback for a surface with no live route.
@@ -584,6 +595,8 @@ export function createChatSlashComposition(
     }),
     operatorState: input.operatorState,
     rich: input.rich,
+    configArgs: input.cfgArgs,
+    setSessionSetting,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     getEffortRoute: liveEffortRoute
   });
