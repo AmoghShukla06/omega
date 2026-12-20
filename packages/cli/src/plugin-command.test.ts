@@ -153,6 +153,23 @@ describe("omega plugins add", () => {
     expect(readPluginRegistry(h.env).plugins).toEqual([]);
   });
 
+  it("installs a command-only plugin and exposes its chat command", async () => {
+    const h = harness();
+    const root = writePlugin({
+      config: [],
+      contributes: {
+        commands: [{ name: "triage", summary: "Triage an issue", prompt: "Investigate the issue." }]
+      }
+    });
+    const code = await pluginCommand(["add", root, "--yes", "--json"], h.io);
+    expect(code).toBe(0);
+    const payload = JSON.parse(h.out()) as { commands: string[]; servers: string[] };
+    expect(payload.commands).toEqual(["/plugin:acme.wordcount:triage"]);
+    expect(payload.servers).toEqual([]);
+    const plugin = readPluginRegistry(h.env).plugins[0];
+    expect(plugin?.manifest.contributes.commands[0]?.prompt).toBe("Investigate the issue.");
+  });
+
   it("installs a valid plugin and records it in the registry", async () => {
     const root = writePlugin();
     const h = harness();
@@ -253,14 +270,16 @@ describe("omega plugins add", () => {
     const root = writePlugin({
       contributes: {
         mcpServers: [{ name: "wordcount", command: "node", args: ["./server.mjs"] }],
-        commands: [{ name: "wc" }],
+        commands: [{ name: "wc", prompt: "Count the words in the latest response." }],
         hooks: { llmInput: "./hook.mjs" }
       }
     });
     const h = harness();
     await pluginCommand(["add", root, "--yes"], h.io);
     expect(h.out()).toContain("Declared, NOT loaded");
-    expect(h.out()).toContain("commands, hooks");
+    expect(h.out()).toContain("hooks");
+    expect(h.out()).not.toContain("commands, hooks");
+    expect(h.out()).toContain("/plugin:acme.wordcount:wc");
   });
 
   it("writes the registry 0600 — it records absolute paths and config variable names", async () => {

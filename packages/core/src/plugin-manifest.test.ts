@@ -134,16 +134,55 @@ describe("parseOmegaPluginManifest", () => {
   it("records declared-but-unimplemented contribution points instead of silently dropping them", () => {
     const manifest = parseOk({
       ...valid,
-      contributes: { ...valid.contributes, commands: [{ name: "x" }], hooks: { llmInput: "./h.mjs" } }
+      contributes: { ...valid.contributes, hooks: { llmInput: "./h.mjs" } }
     });
-    expect(manifest.unsupportedContributions).toEqual(["commands", "hooks"]);
+    expect(manifest.unsupportedContributions).toEqual(["hooks"]);
   });
 
-  it("requires at least one mcp server — v1 has no other executable contribution", () => {
+  it("accepts a declarative prompt command without loading plugin code", () => {
+    const manifest = parseOk({
+      ...valid,
+      config: [],
+      contributes: {
+        commands: [{
+          name: "triage",
+          summary: "Triage an issue",
+          prompt: "Investigate the issue and explain the likely cause.",
+          usage: "/plugin:acme.wordcount:triage <issue>",
+          argumentHint: "issue summary"
+        }]
+      }
+    });
+    expect(manifest.contributes.mcpServers).toEqual([]);
+    expect(manifest.contributes.commands).toEqual([{
+      name: "triage",
+      summary: "Triage an issue",
+      prompt: "Investigate the issue and explain the likely cause.",
+      usage: "/plugin:acme.wordcount:triage <issue>",
+      argumentHint: "issue summary"
+    }]);
+  });
+
+  it("rejects an unsafe or duplicate declarative command name", () => {
+    const parsed = parseOmegaPluginManifest({
+      ...valid,
+      config: [],
+      contributes: { commands: [{ name: "../shell", prompt: "nope" }] }
+    });
+    expect(parsed.ok).toBe(false);
+    const duplicate = parseOmegaPluginManifest({
+      ...valid,
+      config: [],
+      contributes: { commands: [{ name: "triage", prompt: "one" }, { name: "triage", prompt: "two" }] }
+    });
+    expect(duplicate.ok).toBe(false);
+  });
+
+  it("requires at least one MCP server or command", () => {
     const parsed = parseOmegaPluginManifest({ ...valid, config: [], contributes: {} });
     expect(parsed.ok).toBe(false);
     if (parsed.ok) return;
-    expect(parsed.errors.join(" ")).toContain("at least one server");
+    expect(parsed.errors.join(" ")).toContain("at least one MCP server or command");
   });
 
   it("rejects a duplicate server name inside one plugin", () => {

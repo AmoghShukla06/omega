@@ -165,6 +165,22 @@ export interface ResolvedOmegaPluginMcpServer {
   readonly enabledTools?: readonly string[];
 }
 
+/** A plugin command resolved to the safe prompt effect consumed by every chat surface. */
+export interface ResolvedOmegaPluginCommand {
+  readonly pluginId: string;
+  /** `/plugin:<plugin id>:<command>`; the namespace prevents built-in shadowing. */
+  readonly name: string;
+  readonly summary: string;
+  readonly prompt: string;
+  readonly usage?: string;
+  readonly argumentHint?: string;
+}
+
+export interface OmegaPluginCommandResolution {
+  readonly commands: readonly ResolvedOmegaPluginCommand[];
+  readonly skipped: readonly OmegaPluginSkip[];
+}
+
 export type OmegaPluginSkipReason =
   | { readonly kind: "unavailable"; readonly availability: OmegaPluginAvailability }
   | { readonly kind: "name-collision"; readonly serverName: string };
@@ -263,6 +279,38 @@ export function resolveOmegaPluginMcpServers(
     }
   }
   return { servers, skipped };
+}
+
+/** Resolve declarative plugin commands without loading plugin code or starting a process. */
+export function resolveOmegaPluginCommands(
+  plugins: readonly InstalledOmegaPlugin[],
+  options: OmegaPluginAvailabilityOptions
+): OmegaPluginCommandResolution {
+  const commands: ResolvedOmegaPluginCommand[] = [];
+  const skipped: OmegaPluginSkip[] = [];
+  for (const plugin of plugins) {
+    if (plugin.manifest.contributes.commands.length === 0) continue;
+    const availability = resolveOmegaPluginAvailability(plugin, options);
+    if (availability.status !== "available") {
+      skipped.push({
+        pluginId: plugin.id,
+        reason: { kind: "unavailable", availability },
+        note: `${plugin.id}: ${describeOmegaPluginAvailability(availability)}`
+      });
+      continue;
+    }
+    for (const contribution of plugin.manifest.contributes.commands) {
+      commands.push({
+        pluginId: plugin.id,
+        name: `/plugin:${plugin.id}:${contribution.name}`,
+        summary: contribution.summary,
+        prompt: contribution.prompt,
+        ...(contribution.usage !== undefined ? { usage: contribution.usage } : {}),
+        ...(contribution.argumentHint !== undefined ? { argumentHint: contribution.argumentHint } : {})
+      });
+    }
+  }
+  return { commands, skipped };
 }
 
 /**

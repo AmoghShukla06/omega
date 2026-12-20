@@ -222,6 +222,11 @@ function contributedServerNames(plugin: InstalledOmegaPlugin): string[] {
   return plugin.manifest.contributes.mcpServers.map((server) => `${plugin.id}.${server.name}`);
 }
 
+/** Prompt command names are declarative; they never execute plugin code. */
+function contributedCommandNames(plugin: InstalledOmegaPlugin): string[] {
+  return plugin.manifest.contributes.commands.map((command) => `/plugin:${plugin.id}:${command.name}`);
+}
+
 function usage(): string {
   return [
     "omega plugins — install and manage third-party extensions",
@@ -235,10 +240,10 @@ function usage(): string {
     "  omega plugins enable|disable <id>         toggle without uninstalling",
     "  omega plugins remove <id>                 uninstall",
     "",
-    "A plugin contributes tools by declaring an MCP server. That server runs as a SEPARATE process",
-    "behind Omega's existing MCP supervisor, permission and approval gates — plugin code is never",
-    "loaded into the Omega process. Contribution points other than mcpServers are not implemented;",
-    "`inspect` prints any your manifest declares as \"declared, NOT loaded\".",
+    "A plugin can contribute tools through an MCP server, or safe prompt commands.",
+    "MCP servers run as SEPARATE processes behind Omega's existing supervisor and approval gates.",
+    "Prompt commands only queue a normal model turn; plugin code is never loaded into Omega.",
+    "Contribution points other than mcpServers and commands are not implemented; `inspect` reports them.",
     "",
     "Installing records a sha256 fingerprint of the plugin tree, its installed dependencies included.",
     "Every chat startup re-digests it: a",
@@ -287,6 +292,7 @@ function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: stri
     enabled: plugin.enabled,
     availability: availabilityOf(plugin, io),
     servers: contributedServerNames(plugin),
+    commands: contributedCommandNames(plugin),
     unsupportedContributions: plugin.manifest.unsupportedContributions
   }));
   if (args.includes("--json")) {
@@ -308,6 +314,7 @@ function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: stri
     out(`  ${row.id}@${row.version}  ${describeOmegaPluginAvailability(row.availability)}\n`);
     out(`    ${row.name} — ${row.root}\n`);
     out(`    servers: ${row.servers.join(", ")}\n`);
+    if (row.commands.length > 0) out(`    commands: ${row.commands.join(", ")}\n`);
     if (row.unsupportedContributions.length > 0) {
       out(`    declared, NOT loaded: ${row.unsupportedContributions.join(", ")}\n`);
     }
@@ -424,6 +431,12 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
       out(`    ${manifest.id}.${server.name}:  ${where}\n`);
       out(`      tools bridge as ${`${manifest.id}.${server.name}`.replace(/[^A-Za-z0-9_.-]/gu, "_")}_<tool>\n`);
     }
+    if (manifest.contributes.commands.length > 0) {
+      out("\n  Prompt commands queue a normal model turn (plugin code is never loaded):\n");
+      for (const command of manifest.contributes.commands) {
+        out(`    /plugin:${manifest.id}:${command.name}:  ${command.summary}\n`);
+      }
+    }
     if (manifest.config.length > 0) {
       out("\n  Reads configuration from the environment (values are never stored here):\n");
       for (const entry of manifest.config) {
@@ -470,6 +483,7 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
       // Fingerprint only — the file list can be long and `inspect` already carries the detail.
       integrity: { algorithm: integrity.algorithm, fingerprint: integrity.fingerprint, files: integrity.files.length },
       servers: contributedServerNames(record),
+      commands: contributedCommandNames(record),
       config: manifest.config.map((c) => ({ name: c.name, required: c.required, secret: c.secret })),
       unsupportedContributions: manifest.unsupportedContributions
     })}\n`);
@@ -554,6 +568,7 @@ function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: st
       omegaVersion: omegaCliVersion(),
       config: plugin.manifest.config.map((c) => ({ name: c.name, required: c.required, secret: c.secret, description: c.description })),
       declaredServers: contributedServerNames(plugin),
+      declaredCommands: contributedCommandNames(plugin),
       resolvedServers: servers,
       skipped: resolution.skipped,
       unsupportedContributions: plugin.manifest.unsupportedContributions,
@@ -573,6 +588,12 @@ function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: st
     if (server.envKeys.length > 0) out(`      env: ${server.envKeys.join(", ")}\n`);
   }
   for (const skip of resolution.skipped) out(`    (not starting) ${skip.note}\n`);
+  if (plugin.manifest.contributes.commands.length > 0) {
+    out("\n  Prompt commands available in chat:\n");
+    for (const command of plugin.manifest.contributes.commands) {
+      out(`    /plugin:${plugin.id}:${command.name}:  ${command.summary}\n`);
+    }
+  }
   if (plugin.manifest.unsupportedContributions.length > 0) {
     out(`\n  Declared, NOT loaded: ${plugin.manifest.unsupportedContributions.join(", ")}\n`);
   }
