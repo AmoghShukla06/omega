@@ -6242,6 +6242,7 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
     let settled = false;
     let timedOut = false;
     let cancelled = false;
+    let terminatingSignal: NodeJS.Signals | undefined;
     let forceKillTimer: ReturnType<typeof setTimeout> | undefined;
     // The wrapper (`unshare`) and its group die at once; `unshare --kill-child` takes the PID namespace, and so everything in it, with it.
     let confinementKill: SandboxCommandResult["confinementKill"];
@@ -6256,15 +6257,19 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
       ? undefined
       : setTimeout(() => {
           timedOut = true;
+          terminatingSignal = "SIGTERM";
           terminateChild(child.pid, detached, "SIGTERM");
           forceKillTimer = setTimeout(() => {
+            terminatingSignal = "SIGKILL";
             terminateChild(child.pid, detached, "SIGKILL");
           }, 1_500);
         }, options.timeoutMs);
     const onAbort = () => {
       cancelled = true;
+      terminatingSignal = "SIGTERM";
       terminateChild(child.pid, detached, "SIGTERM");
       forceKillTimer = setTimeout(() => {
+        terminatingSignal = "SIGKILL";
         terminateChild(child.pid, detached, "SIGKILL");
       }, 1_500);
     };
@@ -6319,7 +6324,7 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
     // PID namespace's init (the bridge, or `unshare --kill-child`) ending is what removes the namespace's processes.
     if (options.reapGroup === true) child.once("exit", () => terminateChild(child.pid, detached, "SIGKILL"));
 
-    const settleWithCode = (code: number | null): void => {
+    const settleWithCode = (code: number | null, signal: NodeJS.Signals | null): void => {
       if (settled) {
         return;
       }
@@ -6334,13 +6339,14 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
         stderr: cancelled && !output.stderr ? "Command cancelled." : killed !== undefined ? `${output.stderr}${output.stderr === "" || output.stderr.endsWith("\n") ? "" : "\n"}${killed}\n` : output.stderr,
         timedOut,
         timeoutMs: options.timeoutMs,
+        ...(signal !== null ? { signal } : terminatingSignal !== undefined ? { signal: terminatingSignal } : {}),
         ...(cancelled ? { cancelled: true } : {}),
         ...(confinementKill !== undefined ? { confinementKill } : {})
       };
       settleWithObservers(result);
     };
-    child.on("close", settleWithCode);
-    settleOnExitAfterDrain(child, () => settled, settleWithCode, groupSettled);
+    child.on("close", (code, signal) => settleWithCode(code, signal));
+    settleOnExitAfterDrain(child, () => settled, (code) => settleWithCode(code, null), groupSettled);
 
     // When spawn fails with EMFILE/ENFILE/EAGAIN, Node returns a child without pipes
     // and emits "error" on the next tick. Guard stream access so we wait for that error

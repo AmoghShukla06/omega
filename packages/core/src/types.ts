@@ -2276,6 +2276,8 @@ export interface SandboxCommandResult {
   readonly timedOut: boolean;
   /** The timeout that applied to the command, in milliseconds (`0` for none). */
   readonly timeoutMs?: number;
+  /** The OS signal that terminated the command, when it was killed (for example, `SIGKILL`). */
+  readonly signal?: string;
   /** `true` when the command's `signal` stopped it. */
   readonly cancelled?: boolean;
   /**

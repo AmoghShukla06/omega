@@ -330,7 +330,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     });
     activity.stop();
     if (json) {
-      writeOut(input.io, `${JSON.stringify({ bash: cmd, exitCode: result.exitCode, timedOut: result.timedOut })}\n`);
+      writeOut(input.io, `${JSON.stringify({ bash: cmd, exitCode: result.exitCode, timedOut: result.timedOut, ...(result.signal !== undefined ? { signal: result.signal } : {}), ...(result.cancelled === true ? { cancelled: true } : {}) })}\n`);
       return;
     }
     writeOut(input.io, `\n  \u250c\u2500 ! $ ${cmd}\n`);
@@ -342,7 +342,12 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     if (err.length > 0) {
       writeOut(input.io, `  \u2502 ${err.split("\n").join("\n  \u2502 ")}\n`);
     }
-    writeOut(input.io, `  \u2502 \u21b3 exit ${result.exitCode}${result.timedOut ? " (timed out)" : ""}\n  \u2514\u2500\n`);
+    const termination = result.cancelled === true
+      ? " (cancelled)"
+      : result.signal !== undefined
+        ? ` (killed by ${result.signal})`
+        : result.timedOut ? " (timed out)" : "";
+    writeOut(input.io, `  \u2502 \u21b3 exit ${result.exitCode}${termination}\n  \u2514\u2500\n`);
   } catch (error) {
     activity.stop();
     writeQuickShellBlocked(input.io, cmd, error instanceof Error ? error.message : String(error), json);
