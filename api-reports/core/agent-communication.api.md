@@ -44,6 +44,26 @@ export function agentCommitmentToJson(commitment: AgentCommitment): JsonObject;
 export type AgentConfidentiality = "public" | "internal" | "confidential" | "restricted";
 
 // @public (undocumented)
+export interface AgentControl {
+    // (undocumented)
+    readonly action: "steered";
+    // (undocumented)
+    readonly actor: string;
+    // (undocumented)
+    readonly receipt: AgentControlReceipt;
+    // (undocumented)
+    readonly scope: "member";
+    // (undocumented)
+    readonly taskId?: string;
+}
+
+// @public (undocumented)
+export interface AgentControlReceipt {
+    readonly noteLength: number;
+    readonly noteSha256: string;
+}
+
+// @public (undocumented)
 export interface AgentDeliberationContribution {
     // (undocumented)
     readonly contextRefs?: readonly string[];
@@ -121,6 +141,8 @@ export interface AgentInteractionEvent {
     // (undocumented)
     readonly contextLease?: ContextLease;
     // (undocumented)
+    readonly control?: AgentControl;
+    // (undocumented)
     readonly decision?: AgentSocietyDecision;
     // (undocumented)
     readonly deliberation?: AgentDeliberationContribution;
@@ -143,7 +165,7 @@ export interface AgentInteractionEvent {
 }
 
 // @public (undocumented)
-export type AgentInteractionEventKind = "agent.message.sent" | "agent.task.delegated" | "agent.task.completed" | "agent.commitment.updated" | "agent.context_lease.created" | "agent.negotiation.updated" | "agent.society.formed" | "agent.society.deliberation" | "agent.society.decision";
+export type AgentInteractionEventKind = "agent.message.sent" | "agent.control" | "agent.task.delegated" | "agent.task.completed" | "agent.commitment.updated" | "agent.context_lease.created" | "agent.negotiation.updated" | "agent.society.formed" | "agent.society.deliberation" | "agent.society.decision";
 
 // @public (undocumented)
 export function agentInteractionEventToJson(event: AgentInteractionEvent): JsonObject;

@@ -44,6 +44,26 @@ type AgentCommitmentStatus = "proposed" | "accepted" | "active" | "fulfilled" | 
 type AgentConfidentiality = "public" | "internal" | "confidential" | "restricted";
 
 // @public (undocumented)
+interface AgentControl {
+    // (undocumented)
+    readonly action: "steered";
+    // (undocumented)
+    readonly actor: string;
+    // (undocumented)
+    readonly receipt: AgentControlReceipt;
+    // (undocumented)
+    readonly scope: "member";
+    // (undocumented)
+    readonly taskId?: string;
+}
+
+// @public (undocumented)
+interface AgentControlReceipt {
+    readonly noteLength: number;
+    readonly noteSha256: string;
+}
+
+// @public (undocumented)
 interface AgentDeliberationContribution {
     // (undocumented)
     readonly contextRefs?: readonly string[];
@@ -115,6 +135,8 @@ interface AgentInteractionEvent {
     // (undocumented)
     readonly contextLease?: ContextLease;
     // (undocumented)
+    readonly control?: AgentControl;
+    // (undocumented)
     readonly decision?: AgentSocietyDecision;
     // (undocumented)
     readonly deliberation?: AgentDeliberationContribution;
@@ -137,7 +159,7 @@ interface AgentInteractionEvent {
 }
 
 // @public (undocumented)
-type AgentInteractionEventKind = "agent.message.sent" | "agent.task.delegated" | "agent.task.completed" | "agent.commitment.updated" | "agent.context_lease.created" | "agent.negotiation.updated" | "agent.society.formed" | "agent.society.deliberation" | "agent.society.decision";
+type AgentInteractionEventKind = "agent.message.sent" | "agent.control" | "agent.task.delegated" | "agent.task.completed" | "agent.commitment.updated" | "agent.context_lease.created" | "agent.negotiation.updated" | "agent.society.formed" | "agent.society.deliberation" | "agent.society.decision";
 
 // @public (undocumented)
 export interface AgentMailboxAcknowledgement {
