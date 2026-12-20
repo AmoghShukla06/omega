@@ -68,6 +68,8 @@ export interface SessionLifecycleSlashCommandInput {
    * new), so parked organism work stays continuable via `/task-tree drive` after `/resume`.
    */
   readonly restoreTaskTreeReceipts?: (receipts: readonly ChatTaskTreeReceiptRecord[]) => Promise<number> | number;
+  /** Restore held TUI follow-ups after switching to a saved session. */
+  readonly restoreActiveTurnQueue?: (value: unknown) => number;
   /**
    * Apply the resumed session's persisted `/title` to the live operator state (QA #9) — wire this to
    * `operatorState.title = title`. Called with `undefined` when the loaded session has no title.
@@ -301,7 +303,11 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       input.history.push(...loaded.history);
       const turnCount = countTranscriptTurns(input.history); const turns = turnCount.live; // a `/compact` summary row is not a turn
       input.restoreChatUsageAccounting?.(loaded.usage);
+      const restoredQueueItems = input.restoreActiveTurnQueue?.(loaded.tuiTurnQueue) ?? 0;
       await input.afterResume(turnCount.live + turnCount.summarized);
+      if (restoredQueueItems > 0) {
+        writeOut(input.io, `\n  ↺ restored ${restoredQueueItems} queued prompt${restoredQueueItems === 1 ? "" : "s"} for this session — review with /queue before sending.\n`);
+      }
       await persistTranscript(input.sessionStore, loaded.recordId, input.history, input.getChatUsageAccounting?.());
       // QA #9: adopt the resumed session's persisted /title (or clear it, when it has none) so the
       // live operator state matches the session new turns now save to.
