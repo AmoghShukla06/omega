@@ -21,7 +21,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { ownField } from "./own-fields.js";
 import type { OmegaCommandRiskLevel, OmegaWorkerCommandApproval } from "./worker-command-approval.js";
 import { redactSecretsInText } from "./secret-redaction.js";
-import type { JsonObject, ToolApprovalDecision, ToolDefinition, ToolRiskLevel } from "./types.js";
+import type { JsonObject, SandboxProgramCapabilityGrant, ToolApprovalDecision, ToolDefinition, ToolRiskLevel } from "./types.js";
 
 /**
  * The tool name of a sandbox command's approval request (no tool of this name runs). Reserved: `ToolRegistry.register`,
@@ -58,6 +58,8 @@ export interface SandboxCommandGateContext {
   readonly mounts?: readonly string[];
   /** Optional standard input payload passed to the command (redacted before presentation). */
   readonly stdin?: string;
+  /** The selected direct-program capability grant, if any. */
+  readonly capabilityGrant?: SandboxProgramCapabilityGrant;
 }
 
 const RISK_ORDER: readonly OmegaCommandRiskLevel[] = ["low", "moderate", "high", "critical"];
@@ -118,7 +120,15 @@ export function withSandboxCommandApprovalGate<T>(
           ...(context.cwd !== undefined ? { cwd: context.cwd } : {}),
           envNames: [...context.envNames],
           ...(context.mounts !== undefined ? { mounts: context.mounts.map(shown) } : {}),
-          ...(stdinShown !== undefined ? { stdin: stdinShown } : {})
+          ...(stdinShown !== undefined ? { stdin: stdinShown } : {}),
+          ...(context.capabilityGrant === undefined ? {} : {
+            capabilityGrant: {
+              program: context.capabilityGrant.program,
+              ...(context.capabilityGrant.credentialPaths === undefined ? {} : { credentialPaths: [...context.capabilityGrant.credentialPaths] }),
+              ...(context.capabilityGrant.socketPaths === undefined ? {} : { socketPaths: [...context.capabilityGrant.socketPaths] }),
+              ...(context.capabilityGrant.envVars === undefined ? {} : { envVars: [...context.capabilityGrant.envVars] })
+            }
+          })
         },
         reason: shown(`Sandbox command requires approval (risk ${approval.riskLevel}): ${context.command}${context.programs.length > 0 ? ` (programs: ${context.programs.join(", ")})` : ""}${stdinShown !== undefined ? ` [stdin: ${stdinShown.length} chars]` : ""} — ${approval.reasons.join("; ")}`),
         sequence
@@ -140,7 +150,7 @@ function commandApprovalTool(risk: ToolRiskLevel): ToolDefinition {
   return {
     name: SANDBOX_COMMAND_APPROVAL_TOOL_NAME,
     description: "A shell command a sandbox's commandApproval holds for approval. Never executed as a tool.",
-    inputSchema: { type: "object", properties: { command: { type: "string" }, programs: { type: "array", items: { type: "string" } }, cwd: { type: "string" }, envNames: { type: "array", items: { type: "string" } }, mounts: { type: "array", items: { type: "string" } }, stdin: { type: "string" } }, required: ["command", "envNames"], additionalProperties: false },
+    inputSchema: { type: "object", properties: { command: { type: "string" }, programs: { type: "array", items: { type: "string" } }, cwd: { type: "string" }, envNames: { type: "array", items: { type: "string" } }, mounts: { type: "array", items: { type: "string" } }, stdin: { type: "string" }, capabilityGrant: { type: "object" } }, required: ["command", "envNames"], additionalProperties: false },
     annotations: { risk, approval: { mode: "always" } },
     execute: () => { throw new Error("omega_sandbox_command is an approval request, not a tool."); }
   };

@@ -1103,7 +1103,14 @@ async function approveTerminalCommand(
   // Do not fold, trim or clip stdin before that completeness check.
   const detail = [
     ...(cwd !== undefined ? [`cwd: ${cwd}`] : []),
-    ...(outsidePath !== undefined ? [`outside workspace: ${outsidePath}`] : []), ...(summarizeShellHeredocs(command) !== undefined ? [summarizeShellHeredocs(command)!] : []),
+    ...(outsidePath !== undefined ? [`outside workspace: ${outsidePath}`] : []),
+    ...(capabilityGrant === undefined ? [] : [
+      `capability grant: ${capabilityGrant.program}`,
+      ...(capabilityGrant.credentialPaths?.length ? [`credentials: ${capabilityGrant.credentialPaths.join(", ")}`] : []),
+      ...(capabilityGrant.socketPaths?.length ? [`sockets: ${capabilityGrant.socketPaths.join(", ")}`] : []),
+      ...(capabilityGrant.envVars?.length ? [`environment: ${capabilityGrant.envVars.join(", ")}`] : [])
+    ]),
+    ...(summarizeShellHeredocs(command) !== undefined ? [summarizeShellHeredocs(command)!] : []),
     ...(stdin !== undefined ? [`stdin:\n${stdin}`] : [])
   ].join("\n");
   const grantArgv = honorRememberedApprovals ? sandboxSpawnForRequest(request) : undefined;
@@ -1118,6 +1125,7 @@ async function approveTerminalCommand(
   // whatever anyone answered), so it is never put to the operator as a question. `posture` marks it
   // as policy, not a person declining, so the declined-write ledger does not record it.
   const inspection = await inspectBeforeApproval(sandbox, request);
+  const capabilityGrant = inspection?.capabilityGrant;
   if (inspection?.refusal !== undefined) {
     // Said as what it is: a POLICY refusal before any prompt — never "the approval gate refused it"
     // (persona sim cautious-delete: the answer blamed a prompt the operator never saw).

@@ -5,6 +5,7 @@ import {
   describeSandboxNetworkNoneHost,
   LocalSandbox, SANDBOX_DEFAULT_HOME_SECRET_PATHS,
   type LocalSandboxPolicy,
+  type SandboxProgramCapabilityGrant,
   type SandboxAntiLeakPolicy,
   type SandboxConfinementReport,
   type SandboxNetworkNoneHostInput,
@@ -102,6 +103,7 @@ export const CHAT_SHELL_CONFINEMENT_ENV_VAR = "OMEGA_SHELL_CONFINEMENT";
  * effect ({@link ignoredChatKernelReadablePaths}).
  */
 export const CHAT_SHELL_KERNEL_READABLE_ENV_VAR = "OMEGA_SHELL_KERNEL_READABLE";
+export const CHAT_SHELL_PROGRAM_GRANTS_ENV_VAR = "OMEGA_SHELL_PROGRAM_GRANTS";
 
 export function resolveChatShellConfinement(
   env: Record<string, string | undefined> = process.env
@@ -118,6 +120,25 @@ export function resolveChatKernelReadablePaths(
     .split(/[,\s]+/)
     .map((entry) => entry.trim())
     .filter((entry) => entry !== "");
+}
+
+/** Parse the operator/managed JSON grant setting; malformed settings fail closed to no grants. */
+export function resolveChatProgramCapabilityGrants(
+  env: Record<string, string | undefined> = process.env
+): readonly SandboxProgramCapabilityGrant[] {
+  const raw = env[CHAT_SHELL_PROGRAM_GRANTS_ENV_VAR]?.trim();
+  if (raw === undefined || raw === "") return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((entry): entry is SandboxProgramCapabilityGrant => {
+      if (entry === null || typeof entry !== "object" || typeof (entry as { program?: unknown }).program !== "string") return false;
+      const value = entry as { program: string; credentialPaths?: unknown; socketPaths?: unknown; envVars?: unknown };
+      return [value.credentialPaths, value.socketPaths, value.envVars].every((field) => field === undefined || (Array.isArray(field) && field.every((item) => typeof item === "string")));
+    });
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -140,6 +161,8 @@ export function ignoredChatKernelReadablePaths(
 
 export interface ChatSandboxPolicyOptions {
   readonly confineShell?: SandboxShellConfinementMode;
+  /** Operator-managed grants for direct programs such as docker or gh. */
+  readonly programCapabilityGrants?: readonly SandboxProgramCapabilityGrant[];
   /** Absolute paths a confined command may write to on top of the workspace and scratch dirs. */
   readonly extraWritablePaths?: readonly string[];
   /** Secret protected paths to downgrade to write-only (reads restored). */
@@ -181,7 +204,9 @@ export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOption
     confinedDeletePrograms: containerFullAccess ? [] : [...CHAT_CONFINED_DELETE_PROGRAMS],
     antiLeak,
     confineShell: (() => { const eff = resolveEffectiveChatShellConfinement(options); return eff === "required" ? "required" : containerFullAccess ? "off" : eff; })(),
-    ...(options.extraWritablePaths !== undefined ? { extraWritablePaths: options.extraWritablePaths } : {}), ...resolveEffectiveChatNetworkFields(options),
+    ...(options.extraWritablePaths !== undefined ? { extraWritablePaths: options.extraWritablePaths } : {}),
+    programCapabilityGrants: options.programCapabilityGrants ?? resolveChatProgramCapabilityGrants(options.env),
+    ...resolveEffectiveChatNetworkFields(options),
     kernelReadableProtectedPaths: options.kernelReadableProtectedPaths ?? resolveChatKernelReadablePaths(options.env)
   };
 }
