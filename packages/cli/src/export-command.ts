@@ -2,6 +2,7 @@ import { closeSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, readdir
 import path from "node:path";
 import { regExpReplace, regExpTest } from "./own-fields.js";
 import { archiveManifest, boundedFile, fetchAgentArchive } from "./export-archive.js";
+import { collectExportSkills, type ExportSkill } from "./skill-export.js";
 
 const SECRET_KEY = /(token|secret|password|passwd|credential|api[-_]?key|authorization|cookie|private[-_]?key|connector)/iu;
 // Credential values by shape: key=value assignments, provider key prefixes, bearer tokens, PEM private keys, Google API keys.
@@ -91,29 +92,35 @@ function checkTarget(out: string): boolean {
   return true;
 }
 export function exportHelp(): string {
-  return "omega export --definition <omega-agent.json> --out <dir> [--json]\nOr: omega export --archive <omega-agent.zip> --out <dir> [--json]\nOr: omega export --server <url> --agent <id> --token-file <path> --out <dir> [--json]\nCreate a runnable native Studio project from an agent archive manifest. Choose exactly one source.\n--out must be absent or empty, with existing non-symlink parents.\n--json reports output paths and the keyless default model; export never reads model credentials.\nUse --help or -h for help. Next: cd into the output and run omega dev.";
+  return "omega export --definition <omega-agent.json> --out <dir> [--with-skills] [--json]\nOr: omega export --archive <omega-agent.zip> --out <dir> [--with-skills] [--json]\nOr: omega export --server <url> --agent <id> --token-file <path> --out <dir> [--with-skills] [--json]\nCreate a runnable native Studio project from an agent archive manifest. Choose exactly one source.\n--with-skills copies workspace SKILL.md folders and reviewed learned skills into .omega/skills.\n--out must be absent or empty, with existing non-symlink parents.\n--json reports output paths and the keyless default model; export never reads model credentials.\nUse --help or -h for help. Next: cd into the output and run omega dev.";
 }
-export function exportCommand(args: readonly string[], io: { print(line: string): void } = { print: (line) => process.stdout.write(`${line}\n`) }): number | Promise<number> {
+export interface ExportCommandIo {
+  print(line: string): void;
+  readonly cwd?: string;
+}
+export function exportCommand(args: readonly string[], io: ExportCommandIo = { print: (line) => process.stdout.write(`${line}\n`) }): number | Promise<number> {
   if (args.includes("--help") || args.includes("-h")) { io.print(exportHelp()); return 0; }
   const options = new Map<string, string>();
   for (let i = 0; i < args.length; i++) {
     const flag = args[i]!;
-    if (!["--definition", "--archive", "--server", "--agent", "--token-file", "--out", "--json"].includes(flag) || options.has(flag)) refuse(exportHelp());
-    const value = flag === "--json" ? "true" : args[++i];
+    if (!["--definition", "--archive", "--server", "--agent", "--token-file", "--out", "--json", "--with-skills"].includes(flag) || options.has(flag)) refuse(exportHelp());
+    const value = flag === "--json" || flag === "--with-skills" ? "true" : args[++i];
     if (!value?.trim() || value.startsWith("--")) refuse(exportHelp());
     options.set(flag, value);
   }
   const input = options.get("--definition"), archive = options.get("--archive"), server = options.get("--server"), agent = options.get("--agent"), token = options.get("--token-file"), target = options.get("--out");
   if (!target || Number(!!input) + Number(!!archive) + Number(!!server) !== 1 || (server ? !agent || !token : !!agent || !!token)) refuse(exportHelp());
-  const render = (a: ReturnType<typeof definition>) => writeProject(a, target, options, io);
+  const render = (a: ReturnType<typeof definition>) => writeProject(a, target, options, io, io.cwd ?? process.cwd());
   if (server) return fetchAgentArchive(server, agent!, token!).then((bytes) => render(parseDefinition(bytes)));
   return render(archive ? parseDefinition(archiveManifest(boundedFile(archive, 8 * 1024 * 1024))) : definition(input!));
 }
-function writeProject(a: ReturnType<typeof definition>, target: string, options: Map<string, string>, io: { print(line: string): void }): number {
+function writeProject(a: ReturnType<typeof definition>, target: string, options: Map<string, string>, io: ExportCommandIo, workspaceRoot: string): number {
   const out = path.resolve(target), existing = checkTarget(out);
   const id = regExpReplace(regExpReplace(a.name.toLowerCase(), /[^a-z0-9]+/gu, "-"), /^-|-$/gu, "").slice(0, 60) || "agent";
   const vendor = a.model?.split(":")[0] ?? "", key = ownField(PROVIDER_KEYS, vendor);
   const providerKey = typeof key === "string" ? key : undefined, echoFallback = a.model !== "echo";
+  const withSkills = options.has("--with-skills");
+  const skills: readonly ExportSkill[] = withSkills ? collectExportSkills(workspaceRoot) : [];
   const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
   const source = [
     'import { agent as defineAgent, createOmega, InMemoryTraceSink } from "@omega/core";',
@@ -126,17 +133,24 @@ function writeProject(a: ReturnType<typeof definition>, target: string, options:
     'export const app = createOmega({ agents: [agent], trace: new InMemoryTraceSink() });', ""
   ].join("\n");
   const warning = 'Without OMEGA_EXPORT_MODEL or a usable model key, the exported agent runs on the "echo" stand-in model, which only echoes input, until OMEGA_EXPORT_MODEL or a real model key is set, so its output must not be read as the agent\'s.';
+  const notCarried = withSkills ? a.notCarried.filter((entry) => !entry.startsWith("- Skills:")) : a.notCarried;
+  const skillGuidance = withSkills
+    ? [`${skills.length} workspace and reviewed learned skill${skills.length === 1 ? "" : "s"} copied to .omega/skills/.`, "They remain plain SKILL.md guidance files and carry no tools or permissions."]
+    : [];
+  const fidelity = withSkills
+    ? "Tools/connectors, skill revisions, historical memory, sharing, environment bindings, deployment state and EE approval/budget behavior are not recreated. The copied skills are guidance files; the generated agent's tools and inline skills remain empty."
+    : "Tools/connectors, skill content and revisions, historical memory, sharing, environment bindings, deployment state and EE approval/budget behavior are not recreated. Tools and skills are explicitly empty.";
   const readme = [
-    `# ${a.name}`, "", a.instructions, "", ...(echoFallback ? [warning, ""] : []),
+    `# ${a.name}`, "", a.instructions, "", ...(echoFallback ? [warning, ""] : []), ...skillGuidance,
     "## Provision separately", "",
     "Use Node >=22.18 and a separately installed or built compatible Omega CLI with its runtime dependencies; no publicly installable package version is assumed.",
     "For Studio TypeScript, @omega/core must be resolvable from this generated project. A global CLI installation alone does not provide that dependency setup.",
     "Export provides no dependency installer or lockfile, no Docker/Compose generation, and no fresh-machine portability or standalone Studio bootstrap.",
     "Configure the destination model/provider and supply its local credentials for meaningful model execution. Set provider keys in your shell or choose OMEGA_EXPORT_MODEL explicitly.",
     ".env.example contains names only and is not loaded automatically. Unknown provider prefixes require OMEGA_EXPORT_MODEL.", "",
-    "## Fidelity limits", "", "Left out on purpose:", ...a.notCarried,
+    "## Fidelity limits", "", "Left out on purpose:", ...notCarried,
     "Schedules/triggers, channel subscriptions and per-tool Auto / Ask / Deny policy are not carried, even when an older archive does not list them above.",
-    "Tools/connectors, skill content and revisions, historical memory, sharing, environment bindings, deployment state and EE approval/budget behavior are not recreated. Tools and skills are explicitly empty.",
+    fidelity,
     "Echo is deterministic transport/runtime validation only: it does not obey the authored instructions or prove meaningful model behavior. This is not full Fleet parity.", "",
     "## Headless echo smoke", "",
     "omega.smoke.agent.json is a separate, closed-capability JSON companion, always using echo. It does not import agent.ts; the built CLI supplies runtime dependencies, not the export directory.",
@@ -157,10 +171,15 @@ function writeProject(a: ReturnType<typeof definition>, target: string, options:
     "README.md": readme, "agent.ts": source,
     "omega.smoke.agent.json": json({ id, name: a.name, instructions: a.instructions, model: "echo", tools: [], skills: [] }),
     "omega.studio.json": json({ name: a.name, entries: [{ id, kind: "agent", module: "./agent.ts", export: "agent" }] }),
-    "skills.json": json({ skills: [], notCarried: "Skills are not part of the archive; reconnect them in the workspace." })
+    "skills.json": json({ skills: skills.map(({ name, source, outputPath }) => ({ name, source, path: outputPath })), ...(withSkills ? {} : { notCarried: "Skills are not part of the archive; reconnect them in the workspace." }) })
   };
+  for (const skill of skills) artifacts[skill.outputPath] = skill.content;
   if (!existing) mkdirSync(out);
-  for (const [name, content] of Object.entries(artifacts)) writeFileSync(path.join(out, name), content, { flag: "wx", mode: 0o600 });
+  for (const [name, content] of Object.entries(artifacts)) {
+    const file = path.join(out, name);
+    mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    writeFileSync(file, content, { flag: "wx", mode: 0o600 });
+  }
   const files = Object.keys(artifacts).map((name) => path.join(out, name));
   io.print(options.has("--json") ? JSON.stringify({ out, files, model: echoFallback ? "echo" : a.model, echoFallback }) : `Wrote:\n${files.join("\n")}\nNext: cd ${JSON.stringify(out)} then run omega dev`);
   return 0;
