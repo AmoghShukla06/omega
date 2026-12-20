@@ -58,6 +58,8 @@ export interface BackgroundLaneSlashCommandsInput {
    * answers: `not_found` for an unknown id, otherwise `background_runtime_not_ready`.
    */
   readonly continueBackgroundTask?: (request: ChatBackgroundContinueRequest) => Promise<ChatBackgroundContinueResult>;
+  /** Streams live lane activity into the command's own output surface. */
+  readonly followBackgroundTask?: (id: string, json: boolean, io: ChatCommandIo) => Promise<void>;
 }
 
 export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlashContext>(
@@ -138,9 +140,13 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
       acceptsArgs: true,
       source: "builtin",
       run: async (line) => {
-        const parsed = parseOneIdBackgroundArgs(input, line, "/task");
+        const parsed = parseTaskBackgroundArgs(input, line, "/task");
         if (!parsed.ok) {
           writeOut(input.io, formatBackgroundLaneCommandError(line, parsed, commandUsage("/task")));
+          return;
+        }
+        if (parsed.follow && input.followBackgroundTask !== undefined) {
+          await input.followBackgroundTask(parsed.id, parsed.json, input.io);
           return;
         }
         await input.waitForRunningBackgroundTasks(1000);
@@ -421,6 +427,35 @@ function parseOneIdBackgroundArgs(
   };
 }
 
+type ParsedTaskBackgroundArgs =
+  | (Extract<ParsedBackgroundIdArgs, { readonly ok: true }> & { readonly follow: boolean })
+  | Extract<ParsedBackgroundIdArgs, { readonly ok: false }>;
+
+function parseTaskBackgroundArgs(
+  input: Pick<BackgroundLaneSlashCommandsInput, "json">,
+  line: string,
+  command: string
+): ParsedTaskBackgroundArgs {
+  const args = commandArgs(line, command);
+  let follow = false;
+  const withoutFollow = args.filter((arg) => {
+    if (arg === "--follow") {
+      follow = true;
+      return false;
+    }
+    return true;
+  });
+  const control = parseJsonControlArgs(withoutFollow);
+  const json = input.json || control.json;
+  if (control.bodyArgs.length === 1) {
+    return { ok: true, json, id: control.bodyArgs[0] ?? "", follow };
+  }
+  if (control.bodyArgs.length === 0) {
+    return { ok: false, json, token: command, reason: "missing-arguments", args: args.join(" "), detail: "missing background task id" };
+  }
+  return { ok: false, json, token: command, reason: "unexpected-arguments", args: args.join(" "), detail: "expected exactly one background task id" };
+}
+
 function commandArgs(line: string, command: string): readonly string[] {
   return line.slice(command.length).trim().split(/\s+/).filter(Boolean);
 }
@@ -481,9 +516,9 @@ function commandUsage(
     case "/task":
       return {
         token,
-        usage: "/task <id> [--json]",
-        valid: ["/task <id>", "/task <id> --json"],
-        examples: ["/task bg-1 --json"],
+        usage: "/task <id> [--follow] [--json]",
+        valid: ["/task <id>", "/task <id> --follow", "/task <id> --follow --json"],
+        examples: ["/task bg-1 --follow", "/task bg-1 --follow --json"],
         safeNextCommands: ["/tasks --json"]
       };
     case "/resume-task":
