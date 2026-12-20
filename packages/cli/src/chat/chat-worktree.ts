@@ -3,14 +3,16 @@
  *
  * The worktree lives at `<repo>/.omega/worktrees/<name>`. Users may choose the starting ref with
  * `--from` and the branch independently with `--branch`; the first launch makes it from that ref and
- * later launches with the same name reopen it. Unlike background checkouts, these belong to the user:
- * Omega never removes them. `git worktree remove .omega/worktrees/<name>` does, when the user is done.
+ * later launches with the same name reopen it after taking an exclusive session lock. Unlike background
+ * checkouts, these belong to the user: Omega never removes them. `git worktree remove .omega/worktrees/<name>` does, when the user is done.
  */
-import { existsSync, lstatSync } from "node:fs";
+import { constants, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
 import { ensureOmegaDirGitignore, OMEGA_DIR_NAME } from "./omega-dir-gitignore.js";
+import { listLiveSessions, type LiveSessionEntry } from "./live-sessions.js";
 import { formatWorktreeSetupFailure, setupCreatedWorktree } from "./worktree-setup.js";
 
 const GIT_METADATA_TIMEOUT_MS = 15_000;
@@ -31,6 +33,8 @@ export type ChatWorktreeResult =
       readonly baseRef: string;
       readonly created: boolean;
       readonly repo: string;
+      /** Releases this process's exclusive session lock. Shared readers do not own a lock. */
+      readonly release: () => void;
     }
   | { readonly ok: false; readonly name: string; readonly reason: string };
 
@@ -95,45 +99,55 @@ export async function resolveGitStartPoint(repo: string, requestedRef: string): 
     : { ok: true, commit: fetched, display: ref };
 }
 
+/**
+ * Live sessions whose checkout contains `workspaceRoot`, excluding nested named worktrees when the
+ * caller is in the repository's primary checkout. This catches two plain `omega chat` processes as
+ * well as a second launch using `--workspace` directly; `--shared` is the explicit opt-in bypass.
+ */
+export async function liveSessionsUsingCheckout(input: {
+  readonly workspaceRoot: string;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly currentPid?: number;
+}): Promise<readonly LiveSessionEntry[]> {
+  const checkout = await resolveCheckout(input.workspaceRoot);
+  if (checkout === undefined) return [];
+  const sessions = listLiveSessions({ ...(input.env !== undefined ? { env: input.env } : {}), prune: true });
+  const currentPid = input.currentPid ?? process.pid;
+  const namedRoot = path.join(checkout.mainRepo, OMEGA_DIR_NAME, "worktrees");
+  return sessions.filter((session) => {
+    if (session.pid === currentPid) return false;
+    const sessionWorkspace = path.resolve(session.workspace);
+    if (!isWithin(checkout.repo, sessionWorkspace)) return false;
+    // `.omega/worktrees/*` is physically below the primary checkout but is a separate git checkout.
+    if (checkout.repo === checkout.mainRepo && isWithin(namedRoot, sessionWorkspace)) return false;
+    return true;
+  });
+}
+
 /** Make (or reopen) the named worktree of the repository that holds `workspaceRoot`. Never throws. */
 export async function prepareChatWorktree(input: {
   readonly workspaceRoot: string;
   readonly name: string;
   readonly from?: string;
   readonly branch?: string;
+  /** Permit another live process to use this named worktree intentionally. */
+  readonly shared?: boolean;
 }): Promise<ChatWorktreeResult> {
   const name = input.name.trim();
   if (!validChatWorktreeName(name)) {
     return { ok: false, name, reason: `"${input.name}" is not a worktree name: use letters, digits, dot, dash or underscore (up to 64), not starting with a dot` };
   }
-  const repo = await git(input.workspaceRoot, ["rev-parse", "--show-toplevel"]);
-  if (repo === undefined) {
+  const checkout = await resolveCheckout(input.workspaceRoot);
+  if (checkout === undefined) {
     return { ok: false, name, reason: `${input.workspaceRoot} is not inside a git repository, so there is nothing to make a worktree of` };
   }
   const branch = (input.branch ?? `${CHAT_WORKTREE_BRANCH_PREFIX}${name}`).trim();
-  if (branch.length === 0 || branch.startsWith("-") || !(await validBranch(repo, branch))) {
+  if (branch.length === 0 || branch.startsWith("-") || !(await validBranch(checkout.repo, branch))) {
     return { ok: false, name, reason: `"${input.branch ?? ""}" is not a valid git branch name` };
   }
   // A worktree of a worktree belongs to the main checkout: resolve to it so names stay in one place.
-  const commonDir = await git(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
-  const mainRepo = commonDir !== undefined && path.basename(commonDir) === ".git" ? path.dirname(commonDir) : repo;
+  const mainRepo = checkout.mainRepo;
   const worktreePath = path.join(mainRepo, ".omega", "worktrees", name);
-  const registered = await registeredWorktrees(mainRepo);
-  if (registered.has(path.resolve(worktreePath)) && existsSync(worktreePath)) {
-    const existingBranch = registered.get(path.resolve(worktreePath)) ?? branch;
-    return {
-      ok: true,
-      name,
-      path: worktreePath,
-      branch: existingBranch,
-      baseRef: input.from?.trim() || "existing worktree",
-      created: false,
-      repo: mainRepo
-    };
-  }
-  if (existsSync(worktreePath)) {
-    return { ok: false, name, reason: `${worktreePath} exists but is not a git worktree; move it away or pick another name` };
-  }
   // A repository can commit `.omega` as a link to anywhere: never make a checkout through one. In a real
   // `.omega/`, write its self-ignoring `.gitignore` first so the new checkout never shows in `git status`.
   const omegaDir = path.join(mainRepo, OMEGA_DIR_NAME);
@@ -141,32 +155,63 @@ export async function prepareChatWorktree(input: {
     return { ok: false, name, reason: `${omegaDir} is not a plain folder (a link?), so no worktree is made through it` };
   }
   ensureOmegaDirGitignore(omegaDir);
-  const branchExists = (await git(mainRepo, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])) !== undefined;
-  const base = input.from === undefined
-    ? { ok: true as const, commit: "HEAD", display: "HEAD" }
-    : await resolveGitStartPoint(mainRepo, input.from);
-  if (!base.ok) return { ok: false, name, reason: base.reason };
+
+  const lock = acquireChatWorktreeLock(mainRepo, name, worktreePath, input.shared === true);
+  if (!lock.ok) return { ok: false, name, reason: lock.reason };
+  const fail = (reason: string): ChatWorktreeResult => {
+    lock.release();
+    return { ok: false, name, reason };
+  };
   try {
-    // Drop stale registrations (a worktree folder deleted by hand) so the add below is not refused.
-    await git(mainRepo, ["worktree", "prune"]);
-    const addArgs = branchExists
-      ? ["-C", mainRepo, "worktree", "add", worktreePath, branch]
-      : ["-C", mainRepo, "worktree", "add", "-b", branch, worktreePath, base.commit];
-    await execGit(addArgs, { cwd: mainRepo, timeoutMs: GIT_WORKTREE_ADD_TIMEOUT_MS });
+    const registered = await registeredWorktrees(mainRepo);
+    if (registered.has(path.resolve(worktreePath)) && existsSync(worktreePath)) {
+      return {
+        ok: true,
+        name,
+        path: worktreePath,
+        branch: registered.get(path.resolve(worktreePath)) ?? branch,
+        baseRef: input.from?.trim() || "existing worktree",
+        created: false,
+        repo: mainRepo,
+        release: lock.release
+      };
+    }
+    if (existsSync(worktreePath)) {
+      return fail(`${worktreePath} exists but is not a git worktree; move it away or pick another name`);
+    }
+    if (!lock.owned) {
+      return fail(`${worktreePath} is locked by a shared session, but the worktree is missing`);
+    }
+    const branchExists = (await git(mainRepo, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])) !== undefined;
+    const base = input.from === undefined
+      ? { ok: true as const, commit: "HEAD", display: "HEAD" }
+      : await resolveGitStartPoint(mainRepo, input.from);
+    if (!base.ok) return fail(base.reason);
+    try {
+      // Drop stale registrations (a worktree folder deleted by hand) so the add below is not refused.
+      await git(mainRepo, ["worktree", "prune"]);
+      const addArgs = branchExists
+        ? ["-C", mainRepo, "worktree", "add", worktreePath, branch]
+        : ["-C", mainRepo, "worktree", "add", "-b", branch, worktreePath, base.commit];
+      await execGit(addArgs, { cwd: mainRepo, timeoutMs: GIT_WORKTREE_ADD_TIMEOUT_MS });
+    } catch (error) {
+      return fail(`git worktree add failed: ${errorText(error)}`);
+    }
+    const setup = await setupCreatedWorktree({
+      sourceRoot: mainRepo,
+      worktreeRoot: worktreePath,
+      branch,
+      created: true
+    });
+    if (!setup.ok) {
+      // Only a branch this launch made is deleted; a user's existing `--branch` stays.
+      await removeCreatedChatWorktree(mainRepo, worktreePath, branchExists ? undefined : branch);
+      return fail(formatWorktreeSetupFailure(setup));
+    }
+    return { ok: true, name, path: worktreePath, branch, baseRef: base.display, created: true, repo: mainRepo, release: lock.release };
   } catch (error) {
-    return { ok: false, name, reason: `git worktree add failed: ${errorText(error)}` };
+    return fail(`could not prepare worktree: ${errorText(error)}`);
   }
-  const setup = await setupCreatedWorktree({
-    sourceRoot: mainRepo,
-    worktreeRoot: worktreePath,
-    branch,
-    created: true
-  });
-  if (!setup.ok) {
-    await removeCreatedChatWorktree(mainRepo, worktreePath, branch);
-    return { ok: false, name, reason: formatWorktreeSetupFailure(setup) };
-  }
-  return { ok: true, name, path: worktreePath, branch, baseRef: base.display, created: true, repo: mainRepo };
 }
 
 /** The one line a chat prints when it starts in a worktree. */
@@ -210,6 +255,129 @@ async function validBranch(repo: string, branch: string): Promise<boolean> {
   return (await git(repo, ["check-ref-format", "--branch", branch])) !== undefined;
 }
 
+interface ChatWorktreeLock {
+  readonly ok: true;
+  readonly owned: boolean;
+  readonly release: () => void;
+}
+
+interface ChatWorktreeLockFailure {
+  readonly ok: false;
+  readonly reason: string;
+}
+
+function acquireChatWorktreeLock(repo: string, name: string, worktreePath: string, shared: boolean): ChatWorktreeLock | ChatWorktreeLockFailure {
+  const lockDir = path.join(repo, OMEGA_DIR_NAME, "worktree-locks");
+  const lockPath = path.join(lockDir, `${name}.lock`);
+  try {
+    // The parent is runtime state under `.omega`, which is already checked for symlink safety above.
+    requireDirectory(lockDir);
+  } catch (error) {
+    return { ok: false, reason: `could not create the session lock for ${worktreePath}: ${errorText(error)}` };
+  }
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const token = randomUUID();
+    try {
+      const fd = openSync(lockPath, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, 0o600);
+      try {
+        writeFileSync(fd, `${JSON.stringify({ pid: process.pid, token, startedAt: new Date().toISOString() })}\n`);
+      } finally {
+        closeSync(fd);
+      }
+      return { ok: true, owned: true, release: () => releaseChatWorktreeLock(lockPath, token) };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException | undefined)?.code !== "EEXIST") {
+        return { ok: false, reason: `could not create the session lock for ${worktreePath}: ${errorText(error)}` };
+      }
+      const holder = readChatWorktreeLock(lockPath);
+      if (holder === undefined) {
+        return { ok: false, reason: `${worktreePath} has an unreadable session lock; remove ${lockPath} only after confirming no Omega chat is using it` };
+      }
+      if (holder.pid > 0 && !isProcessAlive(holder.pid)) {
+        if (!removeStaleLock(lockPath)) {
+          return { ok: false, reason: `${worktreePath} has a stale session lock that could not be removed: ${lockPath}` };
+        }
+        continue;
+      }
+      if (shared) return { ok: true, owned: false, release: () => undefined };
+      const holderText = holder.pid > 0 ? `process ${holder.pid}` : "another process";
+      return { ok: false, reason: `${worktreePath} is already in use by ${holderText}; rerun with --shared to intentionally share it` };
+    }
+  }
+  return { ok: false, reason: `${worktreePath} session lock changed while it was being acquired; try again` };
+}
+
+function readChatWorktreeLock(file: string): { readonly pid: number; readonly token: string } | undefined {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
+    const value = parsed as { pid?: unknown; token?: unknown };
+    return typeof value.pid === "number" && Number.isInteger(value.pid) && typeof value.token === "string"
+      ? { pid: value.pid, token: value.token }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function releaseChatWorktreeLock(file: string, token: string): void {
+  try {
+    const holder = readChatWorktreeLock(file);
+    if (holder?.token === token) unlinkSync(file);
+  } catch {
+    // A process exit must never be held up by best-effort lock cleanup.
+  }
+}
+
+function removeStaleLock(file: string): boolean {
+  try {
+    const info = lstatSync(file);
+    if (!info.isFile() || info.isSymbolicLink() || info.nlink !== 1) return false;
+    unlinkSync(file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function requireDirectory(dir: string): void {
+  const info = lstatSync(dir, { throwIfNoEntry: false });
+  if (info !== undefined) {
+    if (!info.isDirectory() || info.isSymbolicLink()) throw new Error(`${dir} is not a plain folder`);
+    return;
+  }
+  const parent = path.dirname(dir);
+  if (parent !== dir) requireDirectory(parent);
+  try {
+    mkdirSync(dir, { mode: 0o700 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException | undefined)?.code !== "EEXIST") throw error;
+    const made = lstatSync(dir);
+    if (!made.isDirectory() || made.isSymbolicLink()) throw new Error(`${dir} is not a plain folder`);
+  }
+}
+
+function isProcessAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException | undefined)?.code === "EPERM";
+  }
+}
+
+async function resolveCheckout(workspaceRoot: string): Promise<{ readonly repo: string; readonly mainRepo: string } | undefined> {
+  const repo = await git(workspaceRoot, ["rev-parse", "--show-toplevel"]);
+  if (repo === undefined) return undefined;
+  const commonDir = await git(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+  const resolvedRepo = path.resolve(repo);
+  return {
+    repo: resolvedRepo,
+    mainRepo: commonDir !== undefined && path.basename(commonDir) === ".git" ? path.resolve(path.dirname(commonDir)) : resolvedRepo
+  };
+}
+
 async function registeredWorktrees(repo: string): Promise<Map<string, string | undefined>> {
   const out = new Map<string, string | undefined>();
   const listing = await git(repo, ["worktree", "list", "--porcelain"]);
@@ -249,10 +417,10 @@ async function git(cwd: string, args: readonly string[]): Promise<string | undef
   }
 }
 
-async function removeCreatedChatWorktree(repo: string, worktreePath: string, branch: string): Promise<void> {
+async function removeCreatedChatWorktree(repo: string, worktreePath: string, branch: string | undefined): Promise<void> {
   await execGit(["-C", repo, "worktree", "remove", "--force", worktreePath], { cwd: repo, timeoutMs: GIT_WORKTREE_ADD_TIMEOUT_MS }).catch(() => undefined);
   if (existsSync(worktreePath)) await rm(worktreePath, { recursive: true, force: true }).catch(() => undefined);
-  await execGit(["-C", repo, "branch", "-D", branch], { cwd: repo, timeoutMs: GIT_METADATA_TIMEOUT_MS }).catch(() => undefined);
+  if (branch !== undefined) await execGit(["-C", repo, "branch", "-D", branch], { cwd: repo, timeoutMs: GIT_METADATA_TIMEOUT_MS }).catch(() => undefined);
   await execGit(["-C", repo, "worktree", "prune"], { cwd: repo, timeoutMs: GIT_METADATA_TIMEOUT_MS }).catch(() => undefined);
 }
 
@@ -262,6 +430,11 @@ function isRealDirectoryOrAbsent(dir: string): boolean {
   } catch (error) {
     return (error as NodeJS.ErrnoException | undefined)?.code === "ENOENT";
   }
+}
+
+function isWithin(root: string, candidate: string): boolean {
+  const relative = path.relative(path.resolve(root), path.resolve(candidate));
+  return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
 }
 
 function errorText(error: unknown): string {

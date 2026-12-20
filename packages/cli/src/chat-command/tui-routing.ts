@@ -68,7 +68,7 @@ const ORCHESTRATION_TOGGLE_FLAGS: readonly string[] = ["--orchestration-scripts"
 
 /** Boolean flags the chat launch accepts; `chat/help-text.test.ts` checks each is in `omega chat --help`. */
 export const CHAT_TUI_BOOL_FLAGS: readonly string[] = [
-  "--tui", "--classic", "--no-tui", "--json", "--events", "--demo", "--fullscreen",
+  "--tui", "--classic", "--no-tui", "--json", "--events", "--demo", "--fullscreen", "--shared",
   "--onboarding", "--getstarted", "--no-onboarding", "--local", "--in-process",
   "--no-auto-compact", "--no-learning", "--no-memory-blocks", "--no-learned-skills", "--rsi", "--forge-tools", "--forge-tools-in-process", "--no-forge-tools", "--forge-governed", "--no-forge-governed",
   ...ORCHESTRATION_TOGGLE_FLAGS,

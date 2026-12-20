@@ -48,6 +48,7 @@ export function chatHelpText(): string {
     ...helpOption("--worktree <name>", "Start in the git worktree <repo>/.omega/worktrees/<name> (made on first use)."),
     ...helpOption("--from <ref>", "With --worktree, start from a local or remote git ref; missing remote branches are fetched."),
     ...helpOption("--branch <name>", "With --worktree, use this branch instead of omega/worktree/<name>."),
+    ...helpOption("--shared", "Allow another chat session to use the same checkout; otherwise a fresh worktree is suggested."),
     ...helpOption("--project <id>", "Project id for memory (default: the folder's name). Alias: --workspace-id."),
     ...helpOption("--user <id>", "User for memory and saved sessions in this project. Alias: --user-id."),
     ...helpOption("--memory-store <p>", "Memory store file (default: <workspace>/.omega/chat-memory.json)."), ...helpOption("--no-memory-blocks", "Send no project memory block to the model."),
@@ -120,7 +121,7 @@ export function chatHelpText(): string {
 export const CHAT_HELP_MAX_LINE = 100;
 
 /** The approved help line budget, shared by unit and PTY help checks. It grew from 85 when every accepted flag got its line (121: `--user`). */
-export const CHAT_HELP_MAX_LINES = 139; // 139: `--from <ref>` and `--branch <name>` (+2) on top of 137 (`--worktree <name>`).
+export const CHAT_HELP_MAX_LINES = 140; // 140: `--shared` (+1) on top of 139 (`--from <ref>` and `--branch <name>`, +2, after 137: `--worktree <name>`).
 
 /** Option text starts in this column; a longer flag keeps its text on the same line, two spaces after it. */
 const CHAT_HELP_OPTION_INDENT = " ".repeat(23);
