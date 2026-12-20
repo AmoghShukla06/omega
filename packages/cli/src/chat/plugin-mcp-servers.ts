@@ -16,6 +16,7 @@ import { connectHomeDir } from "../connect/store.js";
 import { installedPluginRecord, loadPluginFromDirectory, omegaCliVersion, pluginIntegrityCheck, readPluginRegistry } from "../plugin-store.js";
 import { resolvePluginSettings } from "../plugin-settings.js";
 import type { ChatMcpServerConfig } from "./config.js";
+import { ownField } from "../own-fields.js";
 
 export interface PluginMcpServersResult {
   readonly servers: readonly ChatMcpServerConfig[];
@@ -103,7 +104,7 @@ export function pluginMcpServers(options: PluginMcpServersOptions = {}): PluginM
             pluginSandbox: {
               root: pluginMcpSandboxStatePath(server.pluginId, server.name, env),
               receiptPath: pluginMcpSandboxReceiptPath(server.pluginId, server.name, env),
-              network: [...(server.network ?? [])],
+              network: [...(ownField(server, "network") ?? [])],
               confine: server.confine !== false
             }
           }

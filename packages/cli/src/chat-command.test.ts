@@ -17711,6 +17711,38 @@ describe("chatCommand (line-mode notification hooks)", () => {
     expect(existsSync(hookLog)).toBe(true);
     expect(JSON.parse(readFileSync(hookLog, "utf8"))).toMatchObject({ event: "Notification", reason: "turn-complete" });
   });
+
+  it("keeps terminal notification escapes off piped stdout and --json output", async () => {
+    for (const json of [false, true]) {
+      const workspace = mkdtempSync(path.join(tmpdir(), "omega-chat-notification-pipe-"));
+      const restoreHome = trustedOmegaHomeFor(workspace);
+      writeFileSync(path.join(workspace, "README.md"), "line-mode fixture\n", "utf8");
+      const stderr: string[] = [];
+      const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation((chunk: string | Uint8Array) => {
+        stderr.push(String(chunk));
+        return true;
+      });
+      try {
+        const out = capture();
+        const code = await chatCommand([...(json ? ["--json"] : []), "--model", "fixture-tools", "--session", `line-notification-pipe-${json}`], {
+          stdout: out.stdout,
+          isTty: false,
+          provider: new ScriptedToolProvider([{ id: "read-notification-pipe", name: "file_read", arguments: { path: "README.md" } }], "done"),
+          workspace,
+          memory: new InMemoryMemoryStore(),
+          sessionStore: new InMemoryDurableRunStore(),
+          stdin: scriptedLines(["read the fixture", "/exit"])
+        });
+        expect(code).toBe(0);
+        expect(out.text(), json ? "--json" : "piped").not.toMatch(/\u001b\]|\u0007/u);
+        expect(stderr.join(""), json ? "--json" : "piped").toContain("\u001b]9;");
+      } finally {
+        stderrSpy.mockRestore();
+        restoreHome();
+        rmSync(workspace, { recursive: true, force: true });
+      }
+    }
+  });
 });
 
 describe("chatCommand (M9 secret screen on by default)", () => {

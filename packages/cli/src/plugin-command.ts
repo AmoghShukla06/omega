@@ -27,6 +27,7 @@ import {
 } from "@omega/core";
 
 import { pluginMcpSandboxReceiptPath } from "./chat/plugin-mcp-servers.js";
+import { ownField, regExpTest } from "./own-fields.js";
 
 import {
   installedPluginRecord,
@@ -101,6 +102,13 @@ function availabilityOf(plugin: InstalledOmegaPlugin, io: PluginCommandIo) {
 /** Server names the plugin would contribute, with placeholders left symbolic (never a secret VALUE). */
 function contributedServerNames(plugin: InstalledOmegaPlugin): string[] {
   return plugin.manifest.contributes.mcpServers.map((server) => `${plugin.id}.${server.name}`);
+}
+
+/** What the install approval must show about a local server's sandbox: an opt-out runs with the user's full access. */
+function pluginSandboxPreview(server: { readonly network?: readonly string[]; readonly confine?: boolean }): string {
+  if (ownField(server, "confine") === false) return "sandbox: OFF (confine: false) - runs with your full access unless managed policy confines it";
+  const network = ownField(server, "network") ?? [];
+  return `sandbox: confined · ${network.length > 0 ? `network only to ${maskForDisplay(network.join(", "))}` : "no network"}`;
 }
 
 function pluginSandboxReceipt(pluginId: string, serverName: string, env: NodeJS.ProcessEnv): Record<string, unknown> | undefined {
@@ -237,7 +245,7 @@ function newPlugin(args: readonly string[], io: PluginCommandIo, out: (t: string
   }
   const values = positional(args);
   const id = values[0];
-  if (id === undefined || !PLUGIN_ID.test(id)) {
+  if (id === undefined || !regExpTest(PLUGIN_ID, id)) {
     out("Usage: omega plugins new <publisher.name> [dir]\nThe id must be namespaced, for example acme.my-plugin.\n");
     return 2;
   }
@@ -387,6 +395,7 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
         ? maskForDisplay(`${server.command} ${server.args.join(" ")}`).trim() // the preview is masked before trimming; the manifest's command and args are unchanged (review R32S12/S13-OPS-PLUGIN-*)
         : `HTTP ${server.url ?? ""}`;
       out(`    ${manifest.id}.${server.name}:  ${where}\n`);
+      if (server.command !== undefined) out(`      ${pluginSandboxPreview(server)}\n`);
       out(`      tools bridge as ${`${manifest.id}.${server.name}`.replace(/[^A-Za-z0-9_.-]/gu, "_")}_<tool>\n`);
     }
     if (manifest.config.length > 0) {
@@ -567,7 +576,7 @@ function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: st
       ? {
           sandbox: {
             requested: server.confine === false ? "opt-out" as const : "confined" as const,
-            network: [...(server.network ?? [])],
+            network: [...(ownField(server, "network") ?? [])],
             ...(pluginSandboxReceipt(plugin.id, server.name, env) !== undefined
               ? { receipt: pluginSandboxReceipt(plugin.id, server.name, env) }
               : {})

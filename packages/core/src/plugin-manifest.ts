@@ -14,6 +14,7 @@
 
 import { createHash } from "node:crypto";
 import { parseSandboxEgressAllowlist } from "./sandbox-egress-allowlist.js";
+import { ownField } from "./own-fields.js";
 
 export const OMEGA_PLUGIN_MANIFEST_PROTOCOL = "omega-plugin/v1" as const;
 export const OMEGA_PLUGIN_MANIFEST_FILE = "omega.plugin.json" as const;
@@ -322,7 +323,7 @@ function parseMcpServers(
     }
 
     let network: string[] | undefined;
-    const rawNetwork = entry["network"];
+    const rawNetwork = ownField(entry, "network");
     if (rawNetwork !== undefined) {
       if (!Array.isArray(rawNetwork) || rawNetwork.some((host) => typeof host !== "string")) {
         errors.push(`${label}.network must be an array of host names or CIDR blocks`);

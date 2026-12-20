@@ -1,8 +1,9 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { appendConfigHistory } from "../chat/config-forensics.js";
+import { recordDirectoryTrustDecision } from "../chat/directory-trust.js";
 import { chatProviderCatalogEntryForBackend } from "../chat/provider-catalog-data.js";
 import { ChatApp } from "../chat/tui/App.js";
 import { VERTEX_DEFAULT_MODEL } from "../chat/vertex-backend.js";
@@ -136,8 +137,44 @@ describe("Omega feature catalog & live /features editor", () => {
 
     plant([{ key: "telemetry", exists: true, value: true }]);
     const untrusted = undoFeatureReset({ env, workspaceRoot: workspace });
-    expect(untrusted).toMatchObject({ ok: false, reason: expect.stringContaining("trust the directory") });
+    expect(untrusted).toMatchObject({ ok: false, reason: expect.stringContaining("not made on this machine") });
     expect(getFeature("telemetry", { env, workspaceRoot: workspace })?.value).toBe(false);
+  });
+
+  it("writes user settings back only for a reset this machine recorded, even in a trusted folder", () => {
+    const { workspace, env } = makeSandbox();
+    const global = setFeature("telemetry", "off", { scope: "global", env, workspaceRoot: workspace });
+    if (!global.ok) throw new Error(global.reason);
+    mkdirSync(workspace, { recursive: true });
+    recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "test", env });
+    appendConfigHistory(workspace, {
+      actor: "feature-reset",
+      summary: "reset telemetry",
+      keys: ["telemetry"],
+      before: [{ path: global.file, exists: true, values: [{ key: "telemetry", exists: true, value: true }] }],
+    });
+    expect(setFeature("telemetry", "off", { scope: "global", env, workspaceRoot: workspace }).ok).toBe(true);
+    const before = readFileSync(global.file, "utf8");
+    expect(undoFeatureReset({ env, workspaceRoot: workspace })).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("not made on this machine"),
+    });
+    expect(readFileSync(global.file, "utf8")).toBe(before);
+
+    expect(resetFeatures("telemetry", { scope: "global", env, workspaceRoot: workspace }).ok).toBe(true);
+    expect(getFeature("telemetry", { env, workspaceRoot: workspace })?.value).toBe(true);
+    expect(undoFeatureReset({ env, workspaceRoot: workspace }).ok).toBe(true);
+    expect(getFeature("telemetry", { env, workspaceRoot: workspace })?.value).toBe(false);
+  });
+
+  it("leaves a malformed config file as it is when the reset cannot be undone", () => {
+    const { workspace, env } = makeSandbox();
+    expect(setFeature("telemetry", "off", { scope: "project", env, workspaceRoot: workspace }).ok).toBe(true);
+    expect(resetFeatures("telemetry", { scope: "project", env, workspaceRoot: workspace }).ok).toBe(true);
+    const projectConfig = path.join(workspace, ".omega", "chat.config.json");
+    writeFileSync(projectConfig, '{"model": "kept", ', "utf8");
+    expect(undoFeatureReset({ env, workspaceRoot: workspace }).ok).toBe(false);
+    expect(readFileSync(projectConfig, "utf8")).toBe('{"model": "kept", ');
   });
 
   it("hot-reloads /features set tips off inside a live ChatApp session without restart", async () => {

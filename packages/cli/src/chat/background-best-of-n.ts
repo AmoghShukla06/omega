@@ -1,4 +1,4 @@
-import { LocalSandbox } from "@omega/core";
+import { LocalSandbox, type LocalSandboxPolicy } from "@omega/core";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
 
 export const BACKGROUND_BEST_OF_MAX_TRIES = 3;
@@ -69,16 +69,24 @@ export function rankBackgroundBestOfCandidates(
 }
 
 /**
- * Run the project's verification command in the attempt's worktree through the same local sandbox a
- * lane's shell command uses: the worktree is the root, and host variables (provider keys included)
- * do not reach it. The attempt edited that worktree, so its test script is untrusted code.
+ * The sandbox a verification command runs in. The attempt edited the worktree, so its test script is
+ * untrusted code that runs without an approval. Chat runs a command unasked only in a confined shell,
+ * so the confinement here is required: a host without it fails the check instead of running it unconfined.
+ */
+export function backgroundVerificationPolicy(cwd: string): LocalSandboxPolicy {
+  return { ...chatSandboxPolicy(cwd), confineShell: "required" };
+}
+
+/**
+ * Run the project's verification command in the attempt's worktree under {@link backgroundVerificationPolicy}:
+ * the worktree is the root, and host variables (provider keys included) do not reach it.
  */
 export async function runBackgroundVerification(input: {
   readonly command: string;
   readonly cwd: string;
 }): Promise<BackgroundVerification> {
   const started = Date.now();
-  const sandbox = new LocalSandbox(chatSandboxPolicy(input.cwd));
+  const sandbox = new LocalSandbox(backgroundVerificationPolicy(input.cwd));
   try {
     const result = await sandbox.run({
       command: "bash",

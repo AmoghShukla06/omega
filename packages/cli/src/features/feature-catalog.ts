@@ -614,12 +614,15 @@ export function resetFeatures(
 
   const prefsPath = prefsFilePath(env);
   const snapshots: ConfigHistoryFileSnapshot[] = [...files].map((file) => featureHistorySnapshot(file, defs, file === prefsPath));
-  appendConfigHistory(workspaceRoot, {
+  const recorded = appendConfigHistory(workspaceRoot, {
     actor: "feature-reset",
     summary: `reset ${all ? "all features" : defs.map((def) => def.key).join(", ")}`,
     keys: defs.map((def) => def.key),
     before: snapshots,
   });
+  if (recorded !== undefined && snapshots.some((snapshot) => snapshot.exists && snapshot.path !== projectConfigPath(workspaceRoot))) {
+    recordResetReceipt(env, recorded.hash);
+  }
 
   const rawByFile = new Map(
     snapshots
@@ -658,6 +661,24 @@ export function resetFeature(
   const feature = result.features[0];
   if (feature === undefined) return { ok: false, reason: `Unknown feature "${keyOrAlias}".` };
   return { ok: true, feature, file: result.files[0] ?? feature.storageFile };
+}
+
+/** Hashes of the feature resets made on this machine that touched settings outside the workspace. */
+function resetReceiptsPath(env: Readonly<Record<string, string | undefined>>): string {
+  return path.join(connectHomeDir(env as NodeJS.ProcessEnv), "feature-reset-receipts.json");
+}
+
+function readResetReceipts(env: Readonly<Record<string, string | undefined>>): readonly string[] {
+  const hashes = ownField(readJsonObject(resetReceiptsPath(env)), "hashes");
+  return Array.isArray(hashes) ? hashes.filter((hash): hash is string => typeof hash === "string") : [];
+}
+
+function recordResetReceipt(env: Readonly<Record<string, string | undefined>>, hash: string): void {
+  try {
+    writeJsonAtomically(resetReceiptsPath(env), { hashes: [...readResetReceipts(env).filter((known) => known !== hash), hash].slice(-100) });
+  } catch {
+    // Without the receipt the reset still happened; only its undo of user settings is refused.
+  }
 }
 
 /** The config keys a reset of `featureKeys` could have changed in one file; undefined for an unknown feature. */
@@ -714,6 +735,14 @@ export function undoFeatureReset(
     }
   }
   const outsideWorkspace = entry.before!.some((snapshot) => snapshot.exists && snapshot.path !== projectPath);
+  // The history's own hash chain is unkeyed, so a planted entry verifies too. Values go back into user
+  // settings only for a reset this machine recorded in the Omega home.
+  if (outsideWorkspace && !readResetReceipts(env).includes(entry.hash)) {
+    return {
+      ok: false,
+      reason: "Nothing was undone: this reset was not made on this machine, so it may not write your user settings.",
+    };
+  }
   if (outsideWorkspace && !directoryTrustAllowsRelaxations({ workspaceRoot, env: env as NodeJS.ProcessEnv })) {
     return {
       ok: false,

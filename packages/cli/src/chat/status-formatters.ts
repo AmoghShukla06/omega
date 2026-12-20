@@ -2159,7 +2159,7 @@ export interface ChatConfigStatusInput {
 }
 
 function configSourceBadge(input: ChatConfigStatusInput, key: string): string {
-  const entry = input.provenance?.find((candidate) => candidate.key === key);
+  const entry = ownField(input, "provenance")?.find((candidate) => candidate.key === key);
   return entry === undefined ? "" : ` [source: ${entry.winner}]`;
 }
 
@@ -2199,12 +2199,13 @@ export function formatConfigStatus(input: ChatConfigStatusInput): string {
     },
     ...(input.modelRegistry !== undefined ? { modelRegistry: input.modelRegistry } : {})
   };
+  const provenance = ownField(input, "provenance");
   if (input.json) {
     return `${JSON.stringify({
       config: {
         effective,
         configured,
-        ...(input.provenance !== undefined ? { provenance: input.provenance } : {}),
+        ...(provenance !== undefined ? { provenance } : {}),
         ...(input.workflow !== undefined ? { workflow: input.workflow } : {})
       }
     })}\n`;

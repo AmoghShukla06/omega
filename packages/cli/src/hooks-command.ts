@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
 import path from "node:path";
 import {
@@ -8,6 +9,7 @@ import {
   runWorkspaceLifecycleHooks,
   type LifecycleHookEvent,
 } from "./chat/lifecycle-hooks.js";
+import { OMEGA_TOOL_CALL_ENV } from "./chat/tool-call-ancestry.js";
 
 export interface HooksCommandIo {
   readonly workspace?: string;
@@ -33,6 +35,14 @@ const HELP = [
   "",
   `Events: ${LIFECYCLE_HOOK_EVENTS.join(", ")}`,
 ].join("\n");
+
+/** Replace `.omega/hooks.json` by rename, so a link a cloned repository planted there is replaced, never written through. */
+function writeHooksFile(file: string, content: string): void {
+  mkdirSync(path.dirname(file), { recursive: true });
+  const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
+  writeFileSync(temporary, content, { encoding: "utf8", flag: "wx" });
+  renameSync(temporary, file);
+}
 
 function valueAfter(args: readonly string[], flag: string): string | undefined {
   const index = args.indexOf(flag);
@@ -124,8 +134,7 @@ async function addCommand(
       ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     };
     addHook(config, event, hook);
-    await mkdir(path.dirname(configPath), { recursive: true });
-    await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, "utf8");
+    writeHooksFile(configPath, `${JSON.stringify(config, null, 2)}\n`);
     const result = { ok: true, event, configPath, hook };
     if (hasFlag(args, "--json")) io.stdout.write(`${JSON.stringify(result)}\n`);
     else
@@ -213,6 +222,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function asRuleList(value: unknown): ClaudeHookRule[] {
   return Array.isArray(value) ? (value.filter(isRecord) as ClaudeHookRule[]) : [];
+}
+
+/**
+ * The approval preview shows what will run, byte for byte: control, bidi and zero-width characters are
+ * printed as `\u` escapes, so a carriage return or an escape sequence cannot hide part of a command.
+ */
+function visibleText(text: string): string {
+  return text.replace(
+    /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/gu,
+    (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
 }
 
 function commandDisplay(command: string | readonly string[], args?: readonly string[]): string {
@@ -399,7 +419,7 @@ async function importHooks(
   const preview = convertClaudeCodeHooks(raw);
   if (preview.commands.length === 0) {
     out(`Nothing was imported: no supported command hooks found in ${sourcePath}.\n`);
-    for (const issue of preview.unsupported) out(`  - ${issue}\n`);
+    for (const issue of preview.unsupported) out(`  - ${visibleText(issue)}\n`);
     return 1;
   }
 
@@ -418,8 +438,8 @@ async function importHooks(
     out(
       `Found ${preview.commands.length} command hook${preview.commands.length === 1 ? "" : "s"} in ${sourcePath}:\n`,
     );
-    for (const command of preview.commands) out(`  ${command}\n`);
-    for (const issue of preview.unsupported) out(`  skipped: ${issue}\n`);
+    for (const command of preview.commands) out(`  ${visibleText(command)}\n`);
+    for (const issue of preview.unsupported) out(`  skipped: ${visibleText(issue)}\n`);
   }
 
   const replaceNote = existsSync(targetPath)
@@ -433,8 +453,7 @@ async function importHooks(
     return 1;
   }
 
-  mkdirSync(path.dirname(targetPath), { recursive: true });
-  writeFileSync(targetPath, `${JSON.stringify(preview.config, null, 2)}\n`, "utf8");
+  writeHooksFile(targetPath, `${JSON.stringify(preview.config, null, 2)}\n`);
   if (args.includes("--json")) {
     out(`${JSON.stringify({ ...result, imported: true })}\n`);
   } else {
@@ -457,6 +476,15 @@ export async function hooksCommand(
   if (sub === "help" || sub === "--help" || sub === "-h") {
     out.write(`${HELP}\n`);
     return 0;
+  }
+  // A hook runs on every matching tool call, so a model's own shell must not add one (the same rule
+  // `omega permissions trust-directory` follows). Omega's tool sandboxes set OMEGA_TOOL_CALL.
+  const toolCall = (io.env ?? process.env)[OMEGA_TOOL_CALL_ENV];
+  if ((sub === "add" || sub === "import") && toolCall !== undefined && toolCall.length > 0) {
+    err.write(
+      `omega hooks ${sub}: nothing was written. It is running under an Omega tool call (${OMEGA_TOOL_CALL_ENV} is set); add hooks from your own terminal.\n`,
+    );
+    return 1;
   }
   if (sub === "add") return await addCommand(args.slice(1), common);
   if (sub === "test")

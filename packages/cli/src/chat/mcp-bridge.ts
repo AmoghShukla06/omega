@@ -526,7 +526,10 @@ async function bridgeChatMcpServer(
     clearMcpReauthNoticeFor(server.name);
     for (const tool of deselected) deselectedMcpToolsLive.add(mcpToolLiveKey(tool.name));
     for (const tool of selected) deselectedMcpToolsLive.delete(mcpToolLiveKey(tool.name));
-    const bridgedTools = selected.map((tool) => guardBridgedMcpTool(server.name, wrapMcpReauth(server.name, tool)));
+    const sandboxHint = pluginMcpSandboxHint(server, env);
+    const bridgedTools = selected.map((tool) =>
+      guardBridgedMcpTool(server.name, wrapMcpReauth(server.name, sandboxHint === undefined ? tool : withPluginMcpSandboxHint(tool, sandboxHint)))
+    );
     const offTokens = deselected.reduce((acc, tool) => acc + estimateMcpToolSchemaTokens(tool), 0);
     const surfaceNote = surfaceWithheld.length > 0
       ? ` · ${surfaceWithheld.length} changed tool${surfaceWithheld.length === 1 ? "" : "s"} withheld — /mcp trust ${server.name}${surfaceChanges.length > 0 ? ` (${surfaceChanges.map(formatMcpSurfaceChange).join("; ")})` : ""}`
@@ -580,9 +583,11 @@ async function bridgeChatMcpServer(
       options.hintSurface ?? "interactive",
       shown
     );
+    const sandboxHint = pluginMcpSandboxHint(server, env);
+    const note = sandboxHint === undefined ? hint.note : `${hint.note}\n    ${sandboxHint}`;
     return {
       kind: "unavailable",
-      note: hint.note,
+      note,
       diagnostic: {
         name: server.name,
         transport,
@@ -590,7 +595,7 @@ async function bridgeChatMcpServer(
         status: "unavailable",
         toolCount: 0,
         toolNames: [],
-        note: hint.note,
+        note,
         error: detail,
         failure: hint.kind
       }
@@ -698,6 +703,47 @@ function registerMcpEnvironmentValues(env: Readonly<Record<string, string>>): vo
   for (const [name, value] of Object.entries(env)) {
     if (isSensitiveSecretFieldName(name, [], { passphrase: false })) registerMcpHeldValues([value]);
   }
+}
+
+/**
+ * The one line that says what a confined plugin server may reach and how to widen it. A plugin server
+ * that needs the network fails inside the sandbox; this line goes with that failure so it is not silent.
+ */
+export function pluginMcpSandboxHint(server: ChatMcpServerConfig, env: NodeJS.ProcessEnv): string | undefined {
+  const config = server.pluginSandbox;
+  if (config === undefined) return undefined;
+  const managedForced = loadManagedSettings(env).settings.sandbox?.confineMcp === true;
+  if (!config.confine && !managedForced) return undefined;
+  const reach = config.network.length > 0 ? `network only to ${config.network.join(", ")}` : "no network";
+  const widen = managedForced
+    ? "managed policy keeps it confined"
+    : `if it needs more, add "network": ["<host>"] or "confine": false to this server in the plugin's manifest, then run omega plugins add again`;
+  return `Plugin ${server.pluginId ?? server.name}: MCP server '${server.name}' runs in the sandbox with ${reach}; ${widen}.`;
+}
+
+/** Append the sandbox line to a failed call's error, keeping the error object (and sync throws) as they were. */
+function withPluginMcpSandboxHint(tool: ToolDefinition, hint: string): ToolDefinition {
+  const inner = tool.execute.bind(tool);
+  const annotate = (error: unknown): never => {
+    try {
+      if (error instanceof Error && !error.message.includes(hint)) error.message = `${error.message}\n${hint}`;
+    } catch {
+      // A frozen error keeps its own text.
+    }
+    throw error;
+  };
+  return {
+    ...tool,
+    execute(input, context) {
+      let result: ReturnType<ToolDefinition["execute"]>;
+      try {
+        result = inner(input, context);
+      } catch (error) {
+        return annotate(error);
+      }
+      return result instanceof Promise ? result.catch(annotate) : result;
+    }
+  };
 }
 
 const PLUGIN_MCP_SANDBOX_RECEIPT_PROTOCOL = "omega-plugin-mcp-sandbox/v1" as const;

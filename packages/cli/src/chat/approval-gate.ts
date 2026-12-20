@@ -2966,7 +2966,32 @@ function compactReadSource(value: string): string {
   return compact.length > 120 ? `${compact.slice(0, 117)}…` : compact;
 }
 
+/** A command line with its shell quotes and escapes removed: `.e""nv`, `'.env'` and `.e\nv` all name `.env`. */
+function unquotedShellLine(value: string): string {
+  return value.replace(/\\(.)/gsu, "$1").replace(/["'`]/gu, "");
+}
+
+/** Whether a dot-glob word (`.e*`, `.en?`, `.[e]nv`, `.*`) could expand to `.env`; a plain `*` skips dotfiles. */
+function globCanNameEnvFile(line: string): boolean {
+  return line.split(/[\s;&|<>()=]+/u).some((word) => {
+    const base = word.split("/").at(-1) ?? "";
+    if (!base.startsWith(".") || !/[*?[]/u.test(base)) return false;
+    try {
+      return new RegExp(`^${base.replace(/[.+^${}()|\\]/gu, "\\$&").replaceAll("*", ".*").replaceAll("?", ".")}$`, "u").test(".env");
+    } catch {
+      return false;
+    }
+  });
+}
+
 function sensitivePathSource(value: string, key?: string): string | undefined {
+  const commandValue = key !== undefined && COMMAND_VALUE_KEYS.has(key);
+  const found = sensitivePathSpelling(value, key) ?? (commandValue ? sensitivePathSpelling(unquotedShellLine(value), key) : undefined);
+  if (found !== undefined || !commandValue || !globCanNameEnvFile(unquotedShellLine(value))) return found;
+  return compactReadSource(value.trim());
+}
+
+function sensitivePathSpelling(value: string, key?: string): string | undefined {
   const normalized = value.trim().replaceAll("\\", "/");
   if (normalized.length === 0) return undefined;
   const isPathValue = key !== undefined && (SENSITIVE_PATH_KEYS.has(key) || COMMAND_VALUE_KEYS.has(key));
@@ -3026,11 +3051,23 @@ function sourceForUntrustedCall(call: Pick<ToolCall, "name" | "arguments">): str
   return call.name;
 }
 
-function trifectaEgressCommand(call: ToolCall): boolean {
-  if (isWebFetchToolName(call.name)) return true;
-  if (!SHELL_LIKE_TOOL_NAMES.has(call.name)) return false;
-  const command = commandLineFromArgs(call.arguments);
-  return /(?:^|[\s;&|])(?:curl|wget|scp)(?:$|[\s;&|])|(?:^|[\s;&|])git[\s]+push(?:$|[\s;&|])/iu.test(command);
+/** Readers of local files and tool output: they bring content in and cannot send it anywhere. */
+const LOCAL_READ_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "file_read", "read_file", "terminal.read_file", "extract_pdf", "extract_spreadsheet", "view_image", "grep", "file_search", "shell_output",
+]);
+
+/**
+ * Whether a call can carry data off the machine (or out of this turn's view) after the turn met untrusted and sensitive
+ * data. Not a list of upload commands: a command line cannot be proven offline (`/usr/bin/curl`, `nc`, `python -c`, a
+ * script the turn wrote), so every shell call counts. So does every tool that fetches, browses or reaches the network,
+ * every MCP or remote tool, and a background lane, which starts with a fresh turn and would not carry this one's evidence.
+ */
+function trifectaEgressCall(tool: Pick<ToolDefinition, "annotations"> | undefined, name: string): boolean {
+  const annotations = tool === undefined ? undefined : ownField(tool, "annotations");
+  const own = (annotations === undefined ? undefined : builtInToolIdentity(annotations)) ?? name.trim();
+  if (SHELL_LIKE_TOOL_NAMES.has(own) || SHELL_LIKE_TOOL_NAMES.has(name) || isWebFetchToolName(name) || own === "start_background_task") return true;
+  if (LOCAL_READ_TOOL_NAMES.has(own)) return false;
+  return isUntrustedTurnReadTool(tool, name);
 }
 
 function trifectaEgressDetail(reason: string): string {
@@ -3044,13 +3081,13 @@ export function trifectaEgressApprovalRequirement(
   hasUntrustedTurnRead: () => boolean,
   hasSensitiveTurnRead: () => boolean,
   evidence: () => TurnReadEvidence = () => ({})
-): (tool: ToolDefinition | undefined, call: ToolCall) => string | undefined {
-  return (_tool, call) => {
-    if (permissionMode() === "full-access" || !hasUntrustedTurnRead() || !hasSensitiveTurnRead() || !trifectaEgressCommand(call)) {
+): (tool: Pick<ToolDefinition, "annotations"> | undefined, call: ToolCall) => string | undefined {
+  return (tool, call) => {
+    if (permissionMode() === "full-access" || !hasUntrustedTurnRead() || !hasSensitiveTurnRead() || !trifectaEgressCall(tool, call.name)) {
       return undefined;
     }
     const { untrustedSource, sensitiveSource } = evidence();
-    return `${TRIFECTA_EGRESS_REASON_PREFIX}this turn read untrusted source ${untrustedSource ?? "untrusted content"} and sensitive source ${sensitiveSource ?? "sensitive data"}; outbound shell action requires explicit approval.`;
+    return `${TRIFECTA_EGRESS_REASON_PREFIX}this turn read untrusted source ${untrustedSource ?? "untrusted content"} and sensitive source ${sensitiveSource ?? "sensitive data"}; a shell or network action requires explicit approval.`;
   };
 }
 
@@ -3059,7 +3096,7 @@ export function trifectaEgressApprovalRequirement(
  * can carry prompt injection (web/network/open-world tools, file/document readers, browser tools,
  * or MCP/remote/plugin tools).
  */
-export function isUntrustedTurnReadTool(tool: ToolDefinition | undefined, toolName: string): boolean {
+export function isUntrustedTurnReadTool(tool: Pick<ToolDefinition, "annotations"> | undefined, toolName: string): boolean {
   const normalized = toolName.trim();
   if (
     UNTRUSTED_READ_TOOL_NAMES.has(normalized) ||
@@ -3241,11 +3278,12 @@ export function createUntrustedTurnReadTracker(
  */
 export function withTrifectaEgressReason<Rest extends unknown[], Result>(
   approve: (request: ToolApprovalRequest, ...rest: Rest) => Result,
-  requirement: (tool: ToolDefinition | undefined, call: ToolCall) => string | undefined
+  requirement: (tool: Pick<ToolDefinition, "annotations"> | undefined, call: ToolCall) => string | undefined
 ): (request: ToolApprovalRequest, ...rest: Rest) => Result {
   return (request, ...rest) => {
     if (request.reason.includes(TRIFECTA_EGRESS_REASON_PREFIX)) return approve(request, ...rest);
-    const trifecta = requirement(undefined, { id: request.callId, name: request.toolName, arguments: request.arguments });
+    const annotations = ownField(request, "annotations");
+    const trifecta = requirement(annotations === undefined ? undefined : { annotations }, { id: request.callId, name: request.toolName, arguments: request.arguments });
     return approve(trifecta === undefined ? request : { ...request, reason: `${request.reason} ${trifecta}` }, ...rest);
   };
 }

@@ -6,6 +6,7 @@ import {
   type OmegaPluginManifestParse,
   type OmegaPluginMcpServerContribution,
 } from "@omega/core";
+import { ownField } from "./own-fields.js";
 
 /** External plugin layouts accepted by `omega plugins add`. */
 export type ExternalPluginFormat = "claude-code" | "codex" | "gemini-cli";
@@ -155,7 +156,7 @@ function adaptMcpServers(
       value === undefined ? undefined : adaptPlaceholders(value, declare);
     const command = adapt(nonEmptyString(rawValue.command));
     const url = adapt(
-      nonEmptyString(rawValue.url) ??
+      nonEmptyString(ownField(rawValue, "url")) ??
         nonEmptyString(rawValue.httpUrl) ??
         nonEmptyString(rawValue.serverUrl),
     );
@@ -190,6 +191,13 @@ function adaptMcpServers(
       args,
       env,
       headers: safeHeaders,
+      // Omega's own sandbox keys, so an imported server can declare its hosts or opt out like a native one.
+      ...(ownField(rawValue, "network") !== undefined
+        ? { network: ownField(rawValue, "network") as string[] }
+        : {}),
+      ...(ownField(rawValue, "confine") !== undefined
+        ? { confine: ownField(rawValue, "confine") as boolean }
+        : {}),
     });
   }
   return { servers, config };

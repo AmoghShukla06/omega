@@ -1,5 +1,6 @@
 import { createPrivateKey, createPublicKey, sign, verify, type KeyObject } from "node:crypto";
 import { canonicalJson } from "./canonical-json.js";
+import { ownField } from "./own-fields.js";
 import { ed25519SkillKeyFingerprint, type SkillSigningKeyInput } from "./skill-signing.js";
 
 /** The in-toto Statement v1 type used by portable Omega session receipts. */
@@ -235,17 +236,19 @@ function normalizePredicate(value: OmegaSessionReceiptPredicate): OmegaSessionRe
       };
     }),
     egressDecisions: value.egressDecisions.map((item, index) => {
+      const host = isRecord(item) ? ownField(item, "host") : undefined;
+      const port = isRecord(item) ? ownField(item, "port") : undefined;
       if (
         !isRecord(item) ||
-        typeof item.host !== "string" ||
-        typeof item.port !== "number" ||
-        !Number.isInteger(item.port) ||
+        typeof host !== "string" ||
+        typeof port !== "number" ||
+        !Number.isInteger(port) ||
         typeof item.allowed !== "boolean"
       )
         throw new TypeError(`session receipt egressDecisions[${index}] is malformed`);
       return {
-        host: item.host,
-        port: item.port,
+        host,
+        port,
         allowed: item.allowed,
         ...(typeof item.reason === "string" ? { reason: item.reason } : {}),
       };

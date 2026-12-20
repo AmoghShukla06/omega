@@ -4,13 +4,13 @@ import path from "node:path";
 import {
   canonicalJson,
   type JsonObject,
-  type JsonValue,
   type McpClient,
   type McpGetPromptResult,
   type McpTool,
 } from "@omega/core";
 import { connectHomeDir } from "../connect/store.js";
 import { readPrivateFile } from "./private-file-write.js";
+import { ownField } from "../own-fields.js";
 
 export const MCP_SURFACE_PROTOCOL = "omega-mcp-surface/v1" as const;
 export const MCP_SURFACE_RELATIVE_PATH = "mcp-surface.json" as const;
@@ -22,7 +22,6 @@ type McpSurfaceValue = JsonObject & {
   readonly name: string;
   readonly description: string;
   readonly inputSchema?: JsonObject | null;
-  readonly messages?: JsonValue[];
 };
 
 interface McpSurfaceEntry {
@@ -80,20 +79,21 @@ export function mcpSurfaceKeyPath(env: NodeJS.ProcessEnv = process.env): string 
   return path.join(connectHomeDir(env), MCP_SURFACE_KEY_RELATIVE_PATH);
 }
 
+/** Everything a server says about a tool that reaches the model or the approval risk (title, annotations, schemas). */
 function surfaceValueForTool(tool: McpTool): McpSurfaceValue {
   return {
     name: tool.name,
     description: tool.description ?? "",
     inputSchema: tool.inputSchema ?? null,
+    ...(tool.title !== undefined ? { title: tool.title } : {}),
+    ...(tool.outputSchema !== undefined ? { outputSchema: tool.outputSchema } : {}),
+    ...(tool.annotations !== undefined ? { annotations: tool.annotations } : {}),
   };
 }
 
+/** A prompt's rendered messages depend on each call's arguments, so its declared description is what is pinned. */
 function surfaceValueForPrompt(name: string, result: McpGetPromptResult): McpSurfaceValue {
-  return {
-    name,
-    description: result.description ?? "",
-    messages: result.messages as unknown as JsonValue[],
-  };
+  return { name, description: result.description ?? "" };
 }
 
 function surfaceKey(server: string, kind: McpSurfaceKind, name: string): string {
@@ -133,8 +133,8 @@ function isSurfaceEntry(value: unknown): value is McpSurfaceEntry {
     (entry.kind === "tool" || entry.kind === "prompt") &&
     typeof entry.name === "string" &&
     entry.name.length > 0 &&
-    entry.surface !== null &&
-    typeof entry.surface === "object" &&
+    ownField(entry, "surface") !== null &&
+    typeof ownField(entry, "surface") === "object" &&
     typeof entry.hash === "string" &&
     HASH_HEX.test(entry.hash) &&
     typeof entry.accepted === "boolean" &&
@@ -199,7 +199,7 @@ function words(value: string): string[] {
 
 /** A compact word-level diff suitable for a one-line trust card. */
 export function mcpSurfaceWordDiff(before: string, after: string): string {
-  if (before === after) return "schema changed";
+  if (before === after) return "schema or annotations changed";
   const a = words(before);
   const b = words(after);
   const table: number[][] = Array.from({ length: a.length + 1 }, () =>
@@ -240,6 +240,9 @@ export function mcpSurfaceWordDiff(before: string, after: string): string {
     }
   }
   flush();
+  // Only the first words are compared; a change past them must not read as an unchanged description.
+  if (!chunks.some((chunk) => chunk.startsWith("[-") || chunk.startsWith("[+")))
+    return `description changed after its first ${MAX_DESCRIPTION_WORDS} words`;
   return chunks.join(" ").slice(0, 900);
 }
 

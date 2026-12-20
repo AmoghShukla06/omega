@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -99,6 +99,55 @@ describe("receipt CLI command", () => {
           stdout: { write: (): void => undefined },
         }),
       ).toBe(1);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+  it("refuses a corrupt or unreadable signing key and never replaces it", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-receipt-key-"));
+    const home = path.join(root, "omega-home");
+    const keyFile = path.join(home, "session-receipt-signing.key");
+    try {
+      execFileSync("git", ["init", "-q"], { cwd: root });
+      execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: root });
+      execFileSync("git", ["config", "user.name", "Test"], { cwd: root });
+      await writeFile(path.join(root, "changed.txt"), "before\n", "utf8");
+      execFileSync("git", ["add", "changed.txt"], { cwd: root });
+      execFileSync("git", ["commit", "-qm", "initial"], { cwd: root });
+      await writeFile(path.join(root, "changed.txt"), "after\n", "utf8");
+      await mkdir(home, { recursive: true });
+      const run = async (): Promise<{ code: number; stderr: string }> => {
+        const stderr: string[] = [];
+        const code = await receiptCommand(["create", "--out", path.join(root, "receipt.json")], {
+          cwd: root,
+          env: { ...process.env, OMEGA_HOME: home },
+          stdout: { write: (): void => undefined },
+          stderr: { write: (chunk: string): void => void stderr.push(chunk) },
+        });
+        return { code, stderr: stderr.join("") };
+      };
+
+      const corrupt = "-----BEGIN PRIVATE KEY-----\ntruncated\n";
+      await writeFile(keyFile, corrupt, { encoding: "utf8", mode: 0o600 });
+      const refused = await run();
+      expect(refused.code).toBe(1);
+      expect(refused.stderr).toContain("is not a valid private key");
+      expect(refused.stderr).toContain(keyFile);
+      expect(await readFile(keyFile, "utf8")).toBe(corrupt);
+
+      await rm(keyFile);
+      await mkdir(keyFile);
+      const unreadable = await run();
+      expect(unreadable.code).toBe(1);
+      expect(unreadable.stderr).toContain("cannot be read");
+      expect((await stat(keyFile)).isDirectory()).toBe(true);
+
+      await rm(keyFile, { recursive: true });
+      expect((await run()).code).toBe(0);
+      const created = await readFile(keyFile, "utf8");
+      expect(created).toContain("BEGIN PRIVATE KEY");
+      expect((await run()).code).toBe(0);
+      expect(await readFile(keyFile, "utf8")).toBe(created);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

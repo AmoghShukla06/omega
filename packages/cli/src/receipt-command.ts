@@ -14,6 +14,7 @@ import {
 } from "@omega/core";
 import { connectHomeDir } from "./connect/store.js";
 import { loadManagedSettings } from "./chat/managed-settings.js";
+import { ownField } from "./own-fields.js";
 
 const execFileAsync = promisify(execFile);
 const RECEIPT_KEY_FILE = "session-receipt-signing.key";
@@ -56,7 +57,10 @@ async function createReceipt(args: readonly string[], io: ReceiptIo): Promise<nu
   const input: OmegaSessionReceiptInput = {
     subject,
     predicate: {
-      sessionId: stringValue(events?.sessionId) ?? env.OMEGA_SESSION_ID ?? "last-session",
+      sessionId:
+        stringValue(events === undefined ? undefined : ownField(events, "sessionId")) ??
+        env.OMEGA_SESSION_ID ??
+        "last-session",
       generatedAt: new Date().toISOString(),
       commands: commandsFrom(events, env),
       egressDecisions: await egressFrom(events, cwd),
@@ -73,7 +77,18 @@ async function createReceipt(args: readonly string[], io: ReceiptIo): Promise<nu
       managedSettingsSha256,
     },
   };
-  const key = await loadOrCreateReceiptKey(env);
+  const keyFile = path.join(connectHomeDir(env), RECEIPT_KEY_FILE);
+  let key: KeyObject;
+  try {
+    key = await loadOrCreateReceiptKey(keyFile);
+  } catch (error) {
+    if (!(error instanceof ReceiptKeyUnusableError)) throw error;
+    // The path goes to the terminal only, never into a thrown error.
+    (io.stderr ?? process.stderr).write(
+      `omega receipt: ${error.message}: ${keyFile}\nThe file was left unchanged. Move it aside to create a new key; receipts signed with it keep its old fingerprint.\n`,
+    );
+    return 1;
+  }
   const receipt = signOmegaSessionReceipt(input, key);
   const outputPath = path.resolve(cwd, valueAfter(args, "--out") ?? DEFAULT_RECEIPT_FILE);
   await writeJsonAtomic(outputPath, receipt);
@@ -198,19 +213,21 @@ async function egressFrom(
 
 function egressItems(items: readonly unknown[]): OmegaSessionReceiptEgressDecision[] {
   return items.flatMap((item) => {
+    if (!isRecord(item)) return [];
+    const host = ownField(item, "host");
+    const port = ownField(item, "port");
     if (
-      !isRecord(item) ||
-      typeof item.host !== "string" ||
-      typeof item.port !== "number" ||
-      !Number.isInteger(item.port) ||
+      typeof host !== "string" ||
+      typeof port !== "number" ||
+      !Number.isInteger(port) ||
       typeof item.allowed !== "boolean"
     )
       return [];
     const reason = stringValue(item.reason);
     return [
       {
-        host: item.host,
-        port: item.port,
+        host,
+        port,
         allowed: item.allowed,
         ...(reason !== undefined ? { reason } : {}),
       },
@@ -294,24 +311,46 @@ async function readEvidenceFile(file: string): Promise<EvidenceFile | undefined>
   }
 }
 
-async function loadOrCreateReceiptKey(env: NodeJS.ProcessEnv): Promise<KeyObject> {
-  const file = path.join(connectHomeDir(env), RECEIPT_KEY_FILE);
-  try {
-    const key = createPrivateKey(await readFile(file, "utf8"));
-    if (key.type !== "private" || key.asymmetricKeyType !== "ed25519")
-      throw new Error("not Ed25519");
-    return key;
-  } catch (error) {
-    if (error instanceof Error && error.message === "not Ed25519") throw error;
-    const generated = generateKeyPairSync("ed25519");
-    const privatePem = generated.privateKey.export({ type: "pkcs8", format: "pem" }).toString();
-    await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-    const temporary = `${file}.tmp-${process.pid.toString(36)}`;
-    await writeFile(temporary, privatePem, { encoding: "utf8", mode: 0o600 });
-    await chmod(temporary, 0o600);
-    await rename(temporary, file);
-    return generated.privateKey;
+/** A signing key file that exists but cannot be used. It is never replaced: receipts it signed stay attributable. */
+class ReceiptKeyUnusableError extends Error {
+  constructor(readonly problem: string) {
+    super(`the session receipt signing key ${problem}`);
   }
+}
+
+async function loadOrCreateReceiptKey(file: string): Promise<KeyObject> {
+  let pem: string;
+  try {
+    pem = await readFile(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+      throw new ReceiptKeyUnusableError("cannot be read");
+    return await createReceiptKey(file);
+  }
+  let key: KeyObject;
+  try {
+    key = createPrivateKey(pem);
+  } catch {
+    throw new ReceiptKeyUnusableError("is not a valid private key");
+  }
+  if (key.type !== "private" || key.asymmetricKeyType !== "ed25519")
+    throw new ReceiptKeyUnusableError("is not an Ed25519 private key");
+  return key;
+}
+
+/** Create the key only where no file exists (`wx`), so a concurrent creator's key is read, never replaced. */
+async function createReceiptKey(file: string): Promise<KeyObject> {
+  const generated = generateKeyPairSync("ed25519");
+  const privatePem = generated.privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+  await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+  try {
+    await writeFile(file, privatePem, { encoding: "utf8", mode: 0o600, flag: "wx" });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST")
+      return await loadOrCreateReceiptKey(file);
+    throw error;
+  }
+  return generated.privateKey;
 }
 
 async function writeJsonAtomic(file: string, value: unknown): Promise<void> {

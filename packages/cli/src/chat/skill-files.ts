@@ -1,6 +1,6 @@
 import { constants } from "node:fs";
-import { createHash } from "node:crypto";
-import { lstat, mkdir, open, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { lstat, mkdir, open, readdir, readFile, realpath, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { ownField, regExpTest } from "../own-fields.js";
 import { installedPluginRoots } from "../plugin-runtime-roots.js";
@@ -362,7 +362,10 @@ export async function writeSkillLock(options: { readonly workspaceRoot: string }
     recorded += 1;
   }
   await mkdir(workspaceRoot, { recursive: true });
-  await writeFile(file, `${JSON.stringify({ version: SKILLS_LOCK_VERSION, skills }, null, 2)}\n`, "utf8");
+  // Written beside and renamed into place, so a link a repository planted at the lock path is replaced, not written through.
+  const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
+  await writeFile(temporary, `${JSON.stringify({ version: SKILLS_LOCK_VERSION, skills }, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
+  await rename(temporary, file);
   return { file, skills: recorded, skipped: discovered.skipped };
 }
 

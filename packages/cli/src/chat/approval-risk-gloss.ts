@@ -80,7 +80,7 @@ export function describeApprovalFactor(factor: string): string | undefined {
     case "web_fetch_high_entropy_egress":
       return "fetches a public URL carrying a sensitive or high-entropy query/path payload";
     case "trifecta_egress":
-      return "this turn combined untrusted content with sensitive data before an outbound shell action";
+      return "this turn combined untrusted content with sensitive data before a shell or network action";
     case "tool_risk_high":
       return "the tool is annotated as high risk";
     case "tool_risk_critical":

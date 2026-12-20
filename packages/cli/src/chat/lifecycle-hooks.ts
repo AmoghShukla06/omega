@@ -1457,9 +1457,9 @@ export async function runWorkspaceLifecycleHooks(
   let updatedInput: Readonly<Record<string, unknown>> | undefined;
   let lastMessage: string | undefined;
   const outcomes: LifecycleHookExecutionOutcome[] = [];
-  const sessionId = input.sessionId ?? "unknown";
+  const sessionId = ownField(input, "sessionId") ?? "unknown";
   const turn = Number.isFinite(input.turn) ? Math.max(0, Math.trunc(input.turn!)) : 0;
-  const agentId = input.agentId ?? "main";
+  const agentId = ownField(input, "agentId") ?? "main";
 
   for (const hook of matching) {
     const scrubbedToolInput = currentToolInput === undefined ? undefined : scrubHookValue(currentToolInput, secretValues);

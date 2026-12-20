@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { ensurePrivateOmegaDir } from "./config.js";
 import path from "node:path";
+import { ownJsonCopy } from "../own-fields.js";
 import type { ChatConfig } from "./config.js";
 
 /**
@@ -82,7 +83,7 @@ function entryHash(entry: Omit<ConfigHistoryEntry, "hash">): string {
     entry.prevHash,
   ];
   // Keep the original hash format for old entries; reversible entries add their snapshot to the chain.
-  if (entry.before !== undefined) fields.push(JSON.stringify(entry.before));
+  if (entry.before !== undefined) fields.push(JSON.stringify(ownJsonCopy(entry.before)));
   return createHash("sha256").update(fields.join("\n")).digest("hex");
 }
 
@@ -224,18 +225,26 @@ export function restoreConfigHistoryFiles(
   };
   try {
     if (allowedPaths !== undefined && snapshots.some((snapshot) => !allowedPaths.has(snapshot.path))) return false;
+    // Read every target first, so a target that cannot be restored leaves all of them as they are.
+    const restored: [string, Record<string, unknown>][] = [];
     for (const snapshot of snapshots) {
       // A file that did not exist at reset time was not touched by the reset; anything there now is newer.
       if (!snapshot.exists) continue;
-      let current: Record<string, unknown> = {};
+      // Only a missing file starts empty. A malformed or unreadable one fails the restore: writing just
+      // the captured keys over it would drop every other setting in it.
+      let raw: string | undefined;
       try {
-        const parsed = JSON.parse(readFileSync(snapshot.path, "utf8")) as unknown;
-        if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) current = parsed as Record<string, unknown>;
-      } catch {
-        // A missing or malformed target is rebuilt from the captured feature values.
+        raw = readFileSync(snapshot.path, "utf8");
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") return false;
       }
+      const parsed: unknown = raw === undefined ? {} : JSON.parse(raw);
+      if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return false;
+      const current = parsed as Record<string, unknown>;
       for (const value of snapshot.values) setNested(current, value.key, value.exists ? value.value : undefined);
-      const file = snapshot.path;
+      restored.push([snapshot.path, current]);
+    }
+    for (const [file, current] of restored) {
       ensurePrivateOmegaDir(path.dirname(file));
       const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
       writeFileSync(tmp, `${JSON.stringify(current, null, 2)}\n`, { mode: 0o600 });

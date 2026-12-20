@@ -1263,7 +1263,8 @@ function parseBackgroundBestOfMetadata(value: unknown): BackgroundBestOfMetadata
       const candidate = objectRecord(raw);
       const id = candidate === undefined ? undefined : stringField(candidate, "id");
       const candidateAttempt = candidate === undefined ? undefined : numberField(candidate, "attempt");
-      const status = candidate?.status === "done" || candidate?.status === "failed" || candidate?.status === "cancelled" ? candidate.status : undefined;
+      const candidateStatus = candidate === undefined ? undefined : stringField(candidate, "status");
+      const status = candidateStatus === "done" || candidateStatus === "failed" || candidateStatus === "cancelled" ? candidateStatus : undefined;
       const candidatePassed = candidate === undefined ? undefined : booleanField(candidate, "passed");
       const diffSize = candidate?.diffSize === null ? null : candidate === undefined ? undefined : numberField(candidate, "diffSize");
       if (id === undefined || candidateAttempt === undefined || status === undefined || candidatePassed === undefined || diffSize === undefined) return undefined;

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { ensurePrivateOmegaDir } from "../omega-dir.js";
+import { regExpTest } from "../../own-fields.js";
 import { readPluginRegistry } from "../../plugin-store.js";
 import os from "node:os";
 import path from "node:path";
@@ -431,7 +432,7 @@ function parseCustomTheme(filePath: string, source: string): { readonly theme?: 
   const stem = path.basename(filePath, ".json").toLowerCase();
   const idRaw = typeof raw.id === "string" ? raw.id : typeof raw.name === "string" ? raw.name : stem;
   const id = idRaw.trim().toLowerCase();
-  if (!CUSTOM_THEME_ID.test(id) || CUSTOM_THEME_RESERVED_NAMES.has(id)) {
+  if (!regExpTest(CUSTOM_THEME_ID, id) || CUSTOM_THEME_RESERVED_NAMES.has(id)) {
     return { diagnostic: { path: filePath, message: `theme id "${idRaw}" must be a new slug (a-z, 0-9, hyphen)` } };
   }
   const tokens = objectRecord(raw.tokens) ?? raw;

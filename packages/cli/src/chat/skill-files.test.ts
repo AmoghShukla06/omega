@@ -9,7 +9,7 @@
  * The harness's own fixtures from `skills.test.ts` are the first three rows.
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { freshChatRoot } from "./chat-forge-scripted.test-helper.js";
@@ -228,5 +228,19 @@ describe("skill-files mirror: parse and limits", () => {
     expect(Object.keys((JSON.parse(text) as { skills: Record<string, unknown> }).skills)).toEqual([".claude/skills/release-notes"]);
     expect(text).not.toContain("plugin-review");
     expect(text).not.toContain(root.env.HOME);
+  });
+  it("replaces a link planted at skills-lock.json instead of writing through it", async () => {
+    const root = freshChatRoot("dx1-lock-link-");
+    disposers.push(() => root.dispose());
+    const own = path.join(root.project, ".claude", "skills", "notes");
+    mkdirSync(own, { recursive: true });
+    writeFileSync(path.join(own, "SKILL.md"), md("notes", "Notes.", "Write notes."));
+    const target = path.join(root.root, "planted-target.json");
+    const lockFile = path.join(root.project, "skills-lock.json");
+    symlinkSync(target, lockFile);
+    await writeSkillLock({ workspaceRoot: root.project });
+    expect(existsSync(target)).toBe(false);
+    expect(lstatSync(lockFile).isSymbolicLink()).toBe(false);
+    expect(Object.keys((JSON.parse(readFileSync(lockFile, "utf8")) as { skills: Record<string, unknown> }).skills)).toEqual([".claude/skills/notes"]);
   });
 });

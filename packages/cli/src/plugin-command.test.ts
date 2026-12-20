@@ -118,6 +118,27 @@ describe("omega plugins add", () => {
     expect(h.out()).toContain("ACME_TOKEN (required) [secret]");
   });
 
+  it("shows each local server's sandbox, and an opt-out, before installing", async () => {
+    const confined = harness();
+    await pluginCommand(["add", writePlugin(), "--yes"], confined.io);
+    expect(confined.out()).toContain("sandbox: confined · no network");
+    const optOut = harness();
+    await pluginCommand(["add", writePlugin({ contributes: { mcpServers: [{ name: "wordcount", command: "node", args: ["./server.mjs"], confine: false }] } }), "--yes"], optOut.io);
+    expect(optOut.out()).toContain("sandbox: OFF (confine: false)");
+  });
+
+  it("lets an imported plugin's .mcp.json declare the hosts its server needs", async () => {
+    const root = tmp("omega-claude-network-plugin-");
+    mkdirSync(path.join(root, ".claude-plugin"), { recursive: true });
+    writeFileSync(path.join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "Netted", version: "1.0.0", description: "Needs the network" }));
+    writeFileSync(path.join(root, ".mcp.json"), JSON.stringify({ mcpServers: { netted: { command: "node", args: ["server.js"], network: ["api.netted.example"] } } }));
+    writeFileSync(path.join(root, "server.js"), "// MCP server\n");
+    const h = harness();
+    expect(await pluginCommand(["add", root, "--yes"], h.io)).toBe(0);
+    expect(readPluginRegistry(h.env).plugins[0]!.manifest.contributes.mcpServers[0]!.network).toEqual(["api.netted.example"]);
+    expect(h.out()).toContain("network only to api.netted.example");
+  });
+
   it("reports needs-config for a plugin whose required variable is unset", async () => {
     const root = writePlugin();
     const h = harness();

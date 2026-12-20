@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  backgroundVerificationPolicy,
   diffSizeFromStat,
   rankBackgroundBestOfCandidates,
   runBackgroundVerification,
@@ -76,6 +77,18 @@ describe("background best-of-N", () => {
       if (previous === undefined) delete process.env.ANTHROPIC_API_KEY;
       else process.env.ANTHROPIC_API_KEY = previous;
       rmSync(worktree, { recursive: true, force: true });
+    }
+  });
+  it("verifies attempts only in a confined shell, never falling back to an unconfined one", () => {
+    const previous = process.env.OMEGA_SHELL_CONFINEMENT;
+    process.env.OMEGA_SHELL_CONFINEMENT = "off";
+    try {
+      const policy = backgroundVerificationPolicy(tmpdir());
+      expect(policy.confineShell).toBe("required");
+      expect(policy.inheritEnv).toBe(false);
+    } finally {
+      if (previous === undefined) delete process.env.OMEGA_SHELL_CONFINEMENT;
+      else process.env.OMEGA_SHELL_CONFINEMENT = previous;
     }
   });
 });

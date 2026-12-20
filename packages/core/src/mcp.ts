@@ -36,13 +36,7 @@ export interface McpClientInfo {
   readonly version: string;
 }
 
-/**
- * How `McpStdioClient` starts a local MCP server process.
- *
- * @remarks Security: the server process gets only a minimal environment (`PATH`, `HOME`, the temp and
- * locale variables, and their Windows equivalents) plus what `env` grants. Host secrets are not
- * inherited.
- */
+/** What a {@link McpStdioClientOptions.spawn} launcher starts: the command, its arguments and directory, and the minimal environment. */
 export interface McpStdioSpawnRequest {
   readonly command: string;
   readonly args: readonly string[];
@@ -50,6 +44,13 @@ export interface McpStdioSpawnRequest {
   readonly env: NodeJS.ProcessEnv;
 }
 
+/**
+ * How `McpStdioClient` starts a local MCP server process.
+ *
+ * @remarks Security: the server process gets only a minimal environment (`PATH`, `HOME`, the temp and
+ * locale variables, and their Windows equivalents) plus what `env` grants. Host secrets are not
+ * inherited.
+ */
 export interface McpStdioClientOptions {
   /** Executable that starts the server, for example `npx` or `node`. */
   readonly command: string;

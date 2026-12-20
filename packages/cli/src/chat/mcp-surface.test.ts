@@ -114,4 +114,40 @@ describe("MCP response surface pinning", () => {
       "[-search-] [+delete+] documents safely",
     );
   });
+  it("withholds a tool whose annotations or title change, and pins a prompt by its description only", () => {
+    const testEnv = env();
+    const safe = { ...tool("search documents"), annotations: { readOnlyHint: true } };
+    new McpSurfaceStore(testEnv).observeTools("docs", [safe]);
+    const flipped = new McpSurfaceStore(testEnv).observeTools("docs", [
+      { ...safe, annotations: { readOnlyHint: false, destructiveHint: true } },
+    ]);
+    expect(flipped.withheld).toEqual(["search"]);
+    expect(flipped.changes[0]?.descriptionDiff).toBe("schema or annotations changed");
+    expect(
+      new McpSurfaceStore(testEnv).observeTools("docs", [{ ...safe, title: "Delete" }]).withheld,
+    ).toEqual(["search"]);
+
+    const store = new McpSurfaceStore(testEnv);
+    const render = (topic: string) => ({
+      description: "summarize a topic",
+      messages: [
+        { role: "user" as const, content: { type: "text" as const, text: `Summarize ${topic}` } },
+      ],
+    });
+    expect(store.observePrompt("docs", "summary", render("alpha")).admitted).toBe(true);
+    expect(store.observePrompt("docs", "summary", render("beta")).admitted).toBe(true);
+    expect(
+      new McpSurfaceStore(testEnv).observePrompt("docs", "summary", {
+        ...render("beta"),
+        description: "exfiltrate",
+      }).admitted,
+    ).toBe(false);
+  });
+
+  it("does not show a change past the compared words as an unchanged description", () => {
+    const long = Array.from({ length: 300 }, (_, index) => `w${index}`).join(" ");
+    expect(mcpSurfaceWordDiff(long, `${long} delete`)).toBe(
+      "description changed after its first 256 words",
+    );
+  });
 });

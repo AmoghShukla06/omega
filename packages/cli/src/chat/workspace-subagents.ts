@@ -4,6 +4,7 @@ import { parseAgentSpec } from "@omega/core";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
 import { CHAT_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js";
 import { installedPluginRoots } from "../plugin-runtime-roots.js";
+import { regExpTest } from "../own-fields.js";
 
 /**
  * Workspace subagents: the valid `.omega/agents/*.json` AgentSpecs in a workspace become delegable
@@ -91,7 +92,7 @@ function readPluginMarkdownAgent(file: string, pluginId: string, readFile: (file
     }
     const name = fields.get("name") ?? path.basename(file, path.extname(file));
     const id = `${pluginId}:${name}`;
-    if (!AGENT_ID.test(name) || !AGENT_ID.test(pluginId.replace(/[^A-Za-z0-9_-]/gu, "-"))) return undefined;
+    if (!regExpTest(AGENT_ID, name) || !regExpTest(AGENT_ID, pluginId.replace(/[^A-Za-z0-9_-]/gu, "-"))) return undefined;
     const instructions = match?.[2]?.trim();
     if (!instructions) return undefined;
     return { id, name, instructions, source: "workspace", scope: "read-only" };

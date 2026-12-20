@@ -20,7 +20,7 @@ import {
   type SurfaceParityAttestation,
   type ToolDefinition
 } from "@omega/core";
-import { ownField } from "../own-fields.js";
+import { ownField, setOwn } from "../own-fields.js";
 import { chatApprovalRequirement, createUntrustedTurnReadTracker, makeChatApproveTool, trifectaEgressApprovalRequirement, withTrifectaEgressReason } from "./approval-gate.js"; import { chatNobodyCanAnswer, insideBackgroundLane, outsideBackgroundLane, reducedDirectoryRunStop, runAsBackgroundLane, stopReducedCallsNobodyCanAnswer } from "./reduced-run-stop.js";
 import { enforceDeclinedWrites } from "./declined-write-gate.js";
 import { directoryTrustAutoApprovalGate } from "./directory-trust.js";
@@ -1246,7 +1246,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     group.promise = Promise.allSettled(attempts.map((attempt) => attempt.promise)).then(async () => {
       await finalizeBestOfGroup(group, attempts, parsed.tries, verifyCommand!);
     }).catch(async (error) => {
-      group.status = "failed";
+      setOwn(group, "status", "failed");
       group.completedAt = new Date().toISOString();
       group.error = error instanceof Error ? error.message.slice(0, 200) : String(error).slice(0, 200);
       await checkpointBackgroundTasks();

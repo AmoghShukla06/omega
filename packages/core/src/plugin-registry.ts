@@ -13,6 +13,7 @@
  */
 
 import { restoreRecordedOmegaPluginManifest } from "./plugin-manifest-record.js";
+import { ownField } from "./own-fields.js";
 import {
   resolveOmegaPluginPlaceholders,
   satisfiesOmegaEngine,
@@ -256,6 +257,7 @@ export function resolveOmegaPluginMcpServers(
           : resolved;
       });
 
+      const network = ownField(contribution, "network");
       servers.push({
         pluginId: plugin.id,
         name,
@@ -267,7 +269,7 @@ export function resolveOmegaPluginMcpServers(
         trusted: false,
         enabled: true,
         ...(contribution.tools !== undefined ? { enabledTools: contribution.tools } : {}),
-        ...(contribution.network !== undefined ? { network: contribution.network } : {}),
+        ...(network !== undefined ? { network } : {}),
         ...(contribution.confine !== undefined ? { confine: contribution.confine } : {})
       });
     }
