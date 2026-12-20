@@ -497,7 +497,7 @@ describe("the launch refresh on a global npm install", () => {
       }),
     ).toBe(0);
     expect(steps).toEqual([{ tool: "npm", prefix, packageName: "@future-agi/omega" }]);
-    expect(out.text()).toContain("installed by npm (omega 1.0.1); updating with npm");
+    expect(out.text()).toContain("installed by npm (omega 1.0.1) (channel latest); updating with npm");
     expect(out.text()).toContain("✓ updated omega 1.0.1 → 1.4.0.");
   });
 

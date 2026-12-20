@@ -682,10 +682,11 @@ async function runUpdate(
               ? ` omega ${current} was restored.`
               : ` omega ${current} could not be restored; check the install.`;
         }
-        writeOut(
-          io,
-          `  ✗ \`${line}\` failed (${why}).${recovery}${steps.length > 1 ? " Nothing after it ran." : ""}\n`,
-        );
+        const outcome =
+          recovery !== ""
+            ? `${recovery}${steps.length > 1 ? " Nothing after it ran." : ""}`
+            : ` omega ${current ?? ""} is still installed${steps.length > 1 ? "; nothing after it ran" : ""}.`;
+        writeOut(io, `  ✗ \`${line}\` failed (${why}).${outcome}\n`);
         return false;
       }
     }
@@ -701,11 +702,8 @@ async function runUpdate(
   if (!locked.value) return 1;
   const bin = omegaBinOf(method, platform);
   const found =
-    method.kind === "npm-registry" && platform === "win32"
-      ? installedNpmVersion(method, platform)
-      : bin === undefined
-        ? undefined
-        : (seams.probeVersion ?? defaultProbeVersion)(bin, env, platform);
+    (method.kind === "npm-registry" && platform === "win32" ? installedNpmVersion(method, platform) : undefined) ??
+    (bin === undefined ? undefined : (seams.probeVersion ?? defaultProbeVersion)(bin, env, platform));
   if (found === undefined) {
     writeOut(
       io,

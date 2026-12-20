@@ -712,7 +712,7 @@ function makeChatApproveToolBase(
     //  - plan        → read-only: block the mutation/exec tools outright (the agent proposes, never acts);
     //  - auto-edit   → handled in the file_write branch (auto-approve in-workspace edits; delete/shell still prompt); default → the per-action gate below.
     const requestedMode: ChatPermissionMode = permissionMode?.() ?? "default";
-    const injectionEscalated = request.reason.startsWith("injection-content:");
+    const injectionEscalated = isInjectionEscalated(request);
     const builtIn = builtInToolCallName(request) ?? ""; // lead ruling 128: every branch below keys on Omega's own tool by IDENTITY, never a name alone
     const loadedManaged = loadManagedSettings(io.env ?? process.env);
     if (loadedManaged.failClosed === true) {
@@ -1193,7 +1193,7 @@ async function approveTerminalCommand(
   const trustAllowsAutoApprovals = shellUnconfined ? () => false : directoryTrustAllowsAutoApprovals;
   const honorRememberedApprovals = options.honorRememberedApprovals ?? true;
   const command = commandLineFromArgs(request.arguments);
-  const injectionEscalated = request.reason.startsWith("injection-content:");
+  const injectionEscalated = isInjectionEscalated(request);
   // Display/classification retain the historical projection. Grants use the executor's canonical
   // argv, with every original argument byte and boundary preserved, never the display string.
   const rawCommand = commandLineFromArgs(request.arguments, true);
@@ -1452,7 +1452,7 @@ async function approveNonShellTool(
   onEgressHostRecorded?: (host: string, kind: "session_grant" | "one_time_grant" | "contacted" | "granted") => void, sessionApprovedNonShellCommands?: Set<string>, durableApprovalRules?: () => readonly ApprovalRule[], managedAllowReason?: string
 ): Promise<ToolApprovalDecision> {
   const reducedNetwork = reducedDirectoryNetworkCall(request, trustAllowsAutoApprovals);
-  const injectionEscalated = request.reason.startsWith("injection-content:");
+  const injectionEscalated = isInjectionEscalated(request);
   const toolName = String(request.toolName);
   const isOwnWebFetch = isWebFetchToolName(toolName) && toolHintsCount(request);
   const webFetchEgress = isOwnWebFetch
@@ -1740,7 +1740,11 @@ function renderArgumentPreview(args: ToolApprovalRequest["arguments"]): string {
 }
 
 function untrustedContentApprovalDetail(request: Pick<ToolApprovalRequest, "reason">): string | undefined {
-  return request.reason.startsWith("injection-content:") ? `Safety: ${request.reason}` : undefined;
+  return isInjectionEscalated(request) ? `Safety: ${request.reason}` : undefined;
+}
+
+function isInjectionEscalated(request: Pick<ToolApprovalRequest, "reason">): boolean {
+  return typeof request.reason === "string" && request.reason.startsWith("injection-content:");
 }
 
 function renderArgumentValuePreview(key: string, value: unknown): string {
