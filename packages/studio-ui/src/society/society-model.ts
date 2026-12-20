@@ -29,6 +29,7 @@ const MAX_SNAPSHOTS = 64;
 /** Incremental frame state for the Studio board and its historical scrubber. */
 export class SocietyScreenModel {
   private readonly boardOptions: SocietyBoardModelOptions;
+  private readonly wallClock: () => number;
   private readonly foldModel = new StudioSocietyFoldModel({
     snapshotEvery: SNAPSHOT_EVERY,
     maxSnapshots: MAX_SNAPSHOTS,
@@ -40,8 +41,11 @@ export class SocietyScreenModel {
   private checkpoints: BoardCheckpoint[] = [];
 
   public constructor(options: SocietyBoardModelOptions = {}) {
-    this.boardOptions = options;
-    this.board = new SocietyBoardModel(options);
+    // Every board here replays frames, so its watchdog runs on event time: a member running at a scrubbed position is
+    // judged against that position, never against today. The live position alone is judged at the wall clock.
+    this.boardOptions = { ...options, watchdogClock: "events" };
+    this.wallClock = options.clock ?? options.now ?? Date.now;
+    this.board = new SocietyBoardModel(this.boardOptions);
   }
 
   public setItems(items: readonly StudioSocietyFrame[]): this {
@@ -72,7 +76,7 @@ export class SocietyScreenModel {
     readonly members: ReadonlyMap<string, SocietyBoardMember>;
   } {
     if (position === this.applied)
-      return { view: this.board.view({ rows: 40 }), members: this.board.members };
+      return { view: this.board.view({ rows: 40, now: this.wallClock() }), members: this.board.members };
     const checkpoint = [...this.checkpoints].reverse().find((entry) => entry.position <= position);
     let board =
       checkpoint === undefined

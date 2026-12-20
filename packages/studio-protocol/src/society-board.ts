@@ -140,6 +140,8 @@ export interface SocietyBoardViewOptions {
   readonly groupBy?: SocietyBoardGroupBy;
   readonly offset?: number;
   readonly rows?: number;
+  /** The instant stalls and the no-progress alarm are judged at; the model's watchdog clock by default. */
+  readonly now?: number;
 }
 
 export interface SocietyBoardModelOptions {
@@ -153,6 +155,11 @@ export interface SocietyBoardModelOptions {
   readonly onSwarmAlarm?: (alarm: SocietyBoardAlarm) => void;
   /** When enabled, the first alarm holds admission through the supplied control seam. */
   readonly autoHoldOnNoProgress?: boolean;
+  /**
+   * What the watchdog measures against: the wall clock (default, a live board) or the newest applied event (a replayed
+   * or scrubbed log, where the wall clock would make every member that was running then look stalled now).
+   */
+  readonly watchdogClock?: "wall" | "events";
   readonly control?: SocietyBoardControl;
 }
 
@@ -195,6 +202,8 @@ export interface SocietyBoardSnapshot {
   readonly needsYou: readonly string[];
   readonly approvals?: readonly SocietyBoardApproval[];
   readonly lastProgressAt?: string | null;
+  /** The newest applied event's time, for a board whose watchdog runs on event time. */
+  readonly latestEventAt?: string | null;
   readonly swarmAlarm?: SocietyBoardAlarm | null;
   readonly sequenceByRun: readonly (readonly [string, number])[];
   readonly totals: {
@@ -474,6 +483,7 @@ export class SocietyBoardModel {
   private readonly clock: () => number;
   private readonly onSwarmAlarm: ((alarm: SocietyBoardAlarm) => void) | undefined;
   private readonly autoHoldOnNoProgress: boolean;
+  private readonly watchdogClock: "wall" | "events";
   private readonly control: SocietyBoardControl | undefined;
   private stallAfterMs: number;
   private noProgressAlarmAfterMs: number;
@@ -481,6 +491,7 @@ export class SocietyBoardModel {
   private spendCapUsd: number | null;
   private startedAt: string | null = null;
   private lastProgressAtMs: number | null = null;
+  private latestEventAtMs: number | null = null;
   private swarmAlarmState: SocietyBoardAlarm | null = null;
   private totalTokens = 0;
   private totalUsd = 0;
@@ -491,6 +502,7 @@ export class SocietyBoardModel {
     this.clock = options.clock ?? options.now ?? Date.now;
     this.onSwarmAlarm = options.onSwarmAlarm;
     this.autoHoldOnNoProgress = options.autoHoldOnNoProgress === true;
+    this.watchdogClock = options.watchdogClock ?? "wall";
     this.control = options.control;
     this.stallAfterMs = validCap(options.stallAfterMs, SOCIETY_BOARD_STALL_AFTER_MS);
     this.noProgressAlarmAfterMs = validCap(
@@ -573,6 +585,7 @@ export class SocietyBoardModel {
     const metadata = event.metadata;
     const time = eventTime(event, this.clock());
     if (this.startedAt === null || time.ms < Date.parse(this.startedAt)) this.startedAt = time.iso;
+    if (this.latestEventAtMs === null || time.ms > this.latestEventAtMs) this.latestEventAtMs = time.ms;
     if (this.lastProgressAtMs === null) this.lastProgressAtMs = time.ms;
     if (isProgressEvent(event.kind)) {
       this.lastProgressAtMs = time.ms;
@@ -695,7 +708,13 @@ export class SocietyBoardModel {
     return this;
   }
 
-  public updateStalls(now = this.clock()): void {
+  /** The watchdog's instant: the wall clock, or the newest applied event on an event-time board. */
+  private watchdogNow(): number {
+    if (this.watchdogClock === "wall") return this.clock();
+    return this.latestEventAtMs ?? Number.NEGATIVE_INFINITY;
+  }
+
+  public updateStalls(now = this.watchdogNow()): void {
     for (const member of this.membersById.values()) {
       if (member.status !== "running" && member.status !== "stalled") continue;
       const last = Date.parse(member.lastEventAt);
@@ -706,7 +725,7 @@ export class SocietyBoardModel {
   }
 
   /** Evaluate member stalls and the swarm-wide no-progress alarm at a caller-chosen clock instant. */
-  public updateWatchdog(now = this.clock()): SocietyBoardAlarm | null {
+  public updateWatchdog(now = this.watchdogNow()): SocietyBoardAlarm | null {
     this.updateStalls(now);
     const active = [...this.membersById.values()].some(
       (member) =>
@@ -747,7 +766,8 @@ export class SocietyBoardModel {
   }
 
   public view(options: SocietyBoardViewOptions = {}): SocietyBoardView {
-    const swarmAlarm = this.updateWatchdog();
+    const now = options.now ?? this.watchdogNow();
+    const swarmAlarm = this.updateWatchdog(now);
     const offset = Math.max(0, Math.floor(options.offset ?? 0));
     const limit =
       options.rows === undefined ? this.order.length : Math.max(0, Math.floor(options.rows));
@@ -779,7 +799,7 @@ export class SocietyBoardModel {
         byRole: buildRollups(this.membersById.values(), "role"),
         byStatus: buildRollups(this.membersById.values(), "status"),
       },
-      totals: this.currentTotals(),
+      totals: this.currentTotals(now),
       needsYou: [...this.needsYouIds],
       needsYouRows,
       approvalGroups: this.approvalGroups,
@@ -808,6 +828,8 @@ export class SocietyBoardModel {
       approvals: [...this.approvalsById.values()],
       lastProgressAt:
         this.lastProgressAtMs === null ? null : new Date(this.lastProgressAtMs).toISOString(),
+      latestEventAt:
+        this.latestEventAtMs === null ? null : new Date(this.latestEventAtMs).toISOString(),
       swarmAlarm,
       sequenceByRun: [...this.sequenceByRun],
       totals: {
@@ -846,6 +868,11 @@ export class SocietyBoardModel {
         ? NaN
         : Date.parse(snapshot.lastProgressAt);
     this.lastProgressAtMs = Number.isFinite(restoredProgressAt) ? restoredProgressAt : null;
+    const restoredLatestAt =
+      snapshot.latestEventAt === null || snapshot.latestEventAt === undefined
+        ? Number.NaN
+        : Date.parse(snapshot.latestEventAt);
+    this.latestEventAtMs = Number.isFinite(restoredLatestAt) ? restoredLatestAt : null;
     this.swarmAlarmState = snapshot.swarmAlarm ?? null;
     this.totalTokens = snapshot.totals.tokens;
     this.totalUsd = snapshot.totals.usd;
@@ -1086,8 +1113,7 @@ export class SocietyBoardModel {
     else map.set(key, next);
   }
 
-  private currentTotals(): SocietyBoardTotals {
-    const now = this.clock();
+  private currentTotals(now = this.watchdogNow()): SocietyBoardTotals {
     const startedMs = this.startedAt === null ? NaN : Date.parse(this.startedAt);
     return {
       startedAt: this.startedAt,

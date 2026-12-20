@@ -255,4 +255,24 @@ describe("SocietyBoardModel", () => {
     model.apply(event(1, "agent.task.progress", "member", { text: "working" }));
     expect(model.swarmAlarm).toBeNull();
   });
+
+  it("judges a replayed log at its own event time, never at today's wall clock", () => {
+    const weekLater = 7 * 24 * 60 * 60 * 1_000;
+    const live = new SocietyBoardModel({ clock: () => weekLater });
+    const replay = new SocietyBoardModel({ clock: () => weekLater, watchdogClock: "events" });
+    for (const model of [live, replay]) {
+      model.apply(event(0, "agent.task.delegated", "member", { objective: "work" }));
+      model.apply(event(1, "agent.task.progress", "member", { text: "working" }));
+    }
+    expect(live.view().swarmAlarm?.kind).toBe("no_progress");
+    expect(live.view().needsYou).toEqual(["member"]);
+
+    const view = replay.view();
+    expect(view.swarmAlarm).toBeNull();
+    expect(view.needsYou).toEqual([]);
+    expect(view.rows[0]?.status).toBe("running");
+    expect(replay.snapshot().members[0]?.status).toBe("running");
+    // The live position of the same board is still judged at the wall clock when asked to.
+    expect(replay.view({ now: weekLater }).swarmAlarm?.kind).toBe("no_progress");
+  });
 });

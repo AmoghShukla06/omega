@@ -295,7 +295,9 @@ interface MutableNode {
 interface FoldSnapshot {
   readonly position: number;
   readonly society: string | null;
+  /** Shares each member's append-only `messages` array with the live state; `messageLengths` marks its end here. */
   readonly state: FoldState;
+  readonly messageLengths: ReadonlyMap<string, number>;
 }
 
 export interface StudioSocietyFoldModelOptions {
@@ -344,7 +346,7 @@ export class StudioSocietyFoldModel {
     const target = Math.max(0, Math.min(this.applied, Math.floor(position)));
     if (target === this.applied) return foldOf(this.society, this.state);
     const checkpoint = [...this.snapshots].reverse().find((entry) => entry.position <= target);
-    let state = checkpoint === undefined ? freshState() : cloneState(checkpoint.state);
+    let state = checkpoint === undefined ? freshState() : cloneState(checkpoint.state, checkpoint.messageLengths);
     let society = checkpoint?.society ?? null;
     const start = checkpoint?.position ?? 0;
     for (let index = start; index < target; index += 1) {
@@ -367,7 +369,10 @@ export class StudioSocietyFoldModel {
   }
 
   private saveSnapshot(): void {
-    this.snapshots.push({ position: this.applied, society: this.society, state: cloneState(this.state) });
+    // Messages are append-only, so a checkpoint keeps each member's array by reference and its length, not a copy:
+    // 64 checkpoints of a 5,000-member run cost 64 small maps, not 64 copies of every message.
+    const messageLengths = new Map([...this.state.members].map(([id, member]) => [id, member.messages.length] as const));
+    this.snapshots.push({ position: this.applied, society: this.society, state: cloneState(this.state, "share"), messageLengths });
     if (this.snapshots.length > this.maxSnapshots) this.snapshots.splice(0, this.snapshots.length - this.maxSnapshots);
   }
 
@@ -395,7 +400,8 @@ function freshState() {
 }
 type FoldState = ReturnType<typeof freshState>;
 
-function cloneState(source: FoldState): FoldState {
+/** A copy of the fold state. Messages are shared (`"share"`, for a checkpoint) or cut to a checkpoint's lengths. */
+function cloneState(source: FoldState, messages: "share" | ReadonlyMap<string, number>): FoldState {
   const nodes = new Map<string, MutableNode>();
   for (const [id, nodeValue] of source.nodes) {
     nodes.set(id, { ...nodeValue, members: nodeValue.members?.map((item) => ({ ...item })) ?? null });
@@ -407,7 +413,7 @@ function cloneState(source: FoldState): FoldState {
       roles: memberValue.roles.map((item) => ({ ...item })),
       bids: memberValue.bids.map((item) => ({ ...item })),
       holding: memberValue.holding.map((item) => ({ ...item })),
-      messages: memberValue.messages.map((item) => ({ ...item })),
+      messages: messages === "share" ? memberValue.messages : memberValue.messages.slice(0, messages.get(id) ?? memberValue.messages.length),
       tasks: { ...memberValue.tasks }
     });
   }
@@ -435,7 +441,8 @@ function foldOf(society: string | null, state: FoldState): StudioSocietyFold {
       roles: memberValue.roles.map((item) => ({ ...item })),
       bids: memberValue.bids.map((item) => ({ ...item })),
       holding: memberValue.holding.map((item) => ({ ...item })),
-      messages: memberValue.messages.map((item) => ({ ...item })),
+      // Message objects are never changed after they are folded, so the view shares them.
+      messages: memberValue.messages.slice(),
       tasks: { ...memberValue.tasks }
     })),
     roles: [...state.roles],
