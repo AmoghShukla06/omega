@@ -479,22 +479,29 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
   /** Return every over-deadline lease to `queued` (attempts+1) or dead-letter it. */
   function sweepExpiredLeases(at: number): WorkQueueItem[] {
     const affected: WorkQueueItem[] = [];
+    const pending: WorkQueueEvent[] = [];
     for (const id of [...itemsByState.leased]) {
       const item = items.get(id);
-      if (item === undefined || item.state !== "leased" || item.leaseExpiresAt === undefined || at <= item.leaseExpiresAt) {
-        continue;
-      }
+      if (item === undefined || item.state !== "leased" || item.leaseExpiresAt === undefined || at <= item.leaseExpiresAt) continue;
       const attempts = item.attempts + 1;
       const error = `lease expired at ${item.leaseExpiresAt} (visibility timeout)`;
       const dead = attempts > item.maxAttempts;
       const next: WorkQueueItem = { ...stripLease(item), state: dead ? "dead" : "queued", attempts, lastError: error };
-      record(dead ? "dead_lettered" : "expired", next, at, {
-        ...(item.leaseId !== undefined ? { leaseId: item.leaseId } : {}),
+      pending.push({
+        protocol: OMEGA_WORK_QUEUE_EVENT_PROTOCOL,
+        seq: nextSeq + pending.length,
+        type: dead ? "dead_lettered" : "expired",
+        at,
+        streamId,
+        itemId: next.id,
+        item,
+        leaseId: item.leaseId,
         error,
         reason: dead ? "retries_exhausted" : "lease_expired"
-      });
+      } as WorkQueueEvent);
       affected.push(next);
     }
+    recordBatch(pending.map((event, index) => ({ ...event, item: affected[index]! })));
     return affected;
   }
 
