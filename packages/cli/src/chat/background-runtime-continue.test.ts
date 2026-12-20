@@ -268,6 +268,6 @@ describe("continueBackgroundTask", () => {
     const text = JSON.stringify(provider.requests[0]);
     expect(text).toContain("Pending follow-ups:");
     expect(text).toContain("also inspect the footer");
-    expect(fixture.runtime.tasks[0]?.pendingFollowUps).toHaveLength(0);
+    expect(fixture.runtime.tasks[0]?.pendingFollowUps).toBeUndefined();
   });
 });

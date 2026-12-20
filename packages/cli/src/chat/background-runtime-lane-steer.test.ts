@@ -90,7 +90,7 @@ describe("steering a running background lane", () => {
     const secondInput = JSON.stringify(provider.requests[1] ?? []);
     expect(secondInput).toContain(STEER);
     expect(secondInput).toContain("please apply it");
-    expect(fixture.runtime.tasks[0]?.pendingFollowUps).toHaveLength(0);
+    expect(fixture.runtime.tasks[0]?.pendingFollowUps).toBeUndefined();
   });
 
   it("a cancelled lane drops its pending steers", async () => {
@@ -104,14 +104,14 @@ describe("steering a running background lane", () => {
     await expect(fixture.runtime.continueBackgroundTask({ id: "bg-1", message: STEER, source: "operator" }))
       .resolves.toMatchObject({ ok: true, mode: "steered" });
 
-    await fixture.runtime.cancelBackgroundTask("bg-1", false);
+    const cancelled = await fixture.runtime.cancelBackgroundTask("bg-1", false);
     gate.resolve();
     await settle(fixture.runtime);
     expect(fixture.runtime.tasks[0]?.status).toBe("cancelled");
     expect(JSON.stringify(provider.requests)).not.toContain(STEER);
     const out = stdout.join("");
     expect(out).not.toContain("steer delivered to background lane bg-1");
-    expect(out).toContain("dropped follow-ups");
-    expect(out).toContain(STEER);
+    expect(cancelled).toContain("dropped follow-ups");
+    expect(cancelled).toContain(STEER);
   });
 });
