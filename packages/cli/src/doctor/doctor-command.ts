@@ -7,7 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { CONNECT_VENDORS, vendorEnvApiKey } from "../connect/vendor-metadata.js";
-import { connectStorePath } from "../connect/store.js";
+import { connectCacheDir, connectHomeDir, connectStateDir, connectStorePath } from "../connect/store.js";
 import { updateCheckCachePath } from "../update/start-notice.js";
 import { mergeChatConfigs, pickChatConfig, projectChatConfigPath, userChatConfigPath } from "../chat/config.js";
 import { hasFlag, writeOut } from "../chat/utils.js";
@@ -30,11 +30,22 @@ import { getTelemetryClient, resolveTelemetryConfig } from "../telemetry/index.j
 
 export const DOCTOR_REPORT_PROTOCOL = "omega-doctor-report/v1";
 
+export interface DoctorStorageFolders {
+  readonly config: string;
+  readonly state: string;
+  readonly cache: string;
+}
+
 export interface DoctorReport {
   readonly protocol: typeof DOCTOR_REPORT_PROTOCOL;
   readonly ok: boolean;
   readonly summary: { readonly ok: number; readonly warn: number; readonly fail: number };
   readonly checks: readonly DoctorCheckResult[];
+  readonly folders?: DoctorStorageFolders;
+}
+
+export function resolvedStorageFolders(env: NodeJS.ProcessEnv = process.env): DoctorStorageFolders {
+  return { config: connectHomeDir(env), state: connectStateDir(env), cache: connectCacheDir(env) };
 }
 
 function readJsonFile(file: string): DoctorJsonFile {
@@ -93,7 +104,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
   const userConfigPath = userChatConfigPath(env);
   const chatConfigFile = readJsonFile(chatConfigPath);
   const userConfigFile = readJsonFile(userConfigPath);
-  // W2-16 moved the update-notice cache to the per-user `~/.omega/update-check.json` (start-notice
+  // W2-16 moved the update-notice cache to the per-user cache directory (start-notice
   // owns the path); measuring the old workspace copy would always report "none yet".
   const updateCacheFile = readJsonFile(updateCheckCachePath(env));
   const connectStore = readJsonFile(connectStorePath(env));
@@ -156,13 +167,14 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
 }
 
 /** The machine-readable report (`--json`, support bundles, and the chat `/doctor --json` receipt). */
-export function buildDoctorReport(results: readonly DoctorCheckResult[]): DoctorReport {
+export function buildDoctorReport(results: readonly DoctorCheckResult[], folders?: DoctorStorageFolders): DoctorReport {
   const count = (status: DoctorStatus): number => results.filter((r) => r.status === status).length;
   return {
     protocol: DOCTOR_REPORT_PROTOCOL,
     ok: count("fail") === 0,
     summary: { ok: count("ok"), warn: count("warn"), fail: count("fail") },
-    checks: results
+    checks: results,
+    ...(folders !== undefined ? { folders } : {})
   };
 }
 
@@ -208,6 +220,7 @@ export async function runDoctorCommand(
     return 2;
   }
   const env = io.env ?? process.env;
+  const folders = resolvedStorageFolders(env);
   const workspaceRoot = io.workspace ?? process.cwd();
   const fix = hasFlag(args, "--fix");
   const online = hasFlag(args, "--online");
@@ -240,12 +253,13 @@ export async function runDoctorCommand(
     }
   }
   if (json) {
-    writeOut(io, `${JSON.stringify(buildDoctorReport(results))}\n`);
+    writeOut(io, `${JSON.stringify(buildDoctorReport(results, folders))}\n`);
     return results.some((r) => r.status === "fail") ? 1 : 0;
   }
 
   writeOut(io, "omega doctor — checking your setup\n\n");
   writeOut(io, `${formatDoctorCheckRows(results).join("\n")}\n`);
+  writeOut(io, `\n  storage folders\n    config · ${folders.config}\n    state · ${folders.state}\n    cache · ${folders.cache}\n`);
   if (fixLines.length > 0) {
     writeOut(io, `\n${fixLines.join("\n")}\n`);
   } else if (!fix && fixable.length > 0) {
