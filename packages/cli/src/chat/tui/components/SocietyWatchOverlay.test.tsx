@@ -189,25 +189,30 @@ describe("SocietyWatchOverlay", () => {
       release: () => false,
       steer: async () => ({ status: "unavailable" }),
     };
-    const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+    const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
     const view = render(<SocietyWatchOverlay theme={defaultTuiTheme} board={board} control={unavailable} onClose={() => {}} />);
-    await tick();
+    // Under load a frame or the key binding can lag one write behind: wait for each expected frame.
+    const frameShows = async (text: string): Promise<string> => {
+      for (let attempt = 0; attempt < 150 && !(view.lastFrame() ?? "").includes(text); attempt += 1) await wait(20);
+      return view.lastFrame() ?? "";
+    };
+    await frameShows("society board");
+    await wait(50);
     view.stdin.write("p"); // a collapsed team row is selected: nothing is sent
-    await tick();
+    expect(await frameShows("press enter to expand the team")).toContain("press enter to expand the team");
     expect(calls).toEqual([]);
-    expect(view.lastFrame()).toContain("press enter to expand the team");
     view.stdin.write("\r");
-    await tick();
+    await frameShows("▸ ◐");
+    await wait(50);
     view.stdin.write("x");
-    await tick();
-    expect(view.lastFrame()).toContain("stop ship the patch? y/n");
+    expect(await frameShows("stop ship the patch? y/n")).toContain("stop ship the patch? y/n");
     view.stdin.write("y");
-    await tick();
+    const stopped = await frameShows("controls are not available for this run");
     expect(calls).toEqual(["stop:task-1"]);
-    expect(view.lastFrame()).toContain("controls are not available for this run");
-    expect(view.lastFrame()).not.toContain("stopping");
+    expect(stopped).toContain("controls are not available for this run");
+    expect(stopped).not.toContain("stopping");
     view.stdin.write("H");
-    await tick();
+    await wait(100);
     expect(view.lastFrame()).not.toContain("swarm held");
     view.unmount();
   });
