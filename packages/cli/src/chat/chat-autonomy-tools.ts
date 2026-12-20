@@ -58,10 +58,11 @@ import { createBackgroundLaneLauncher } from "./orchestration-script-lanes.js";
 import { createOrchestrationScriptTool, type CreateOrchestrationScriptToolOptions } from "./orchestration-script-tool.js";
 import { createOrchestrationRunRegistry, type OrchestrationRunRegistry } from "./orchestration-script-registry.js";
 import type { ChatSubAgentDescriptor } from "./subagents.js";
+import type { HostAdmissionKind, HostResourceAdmission } from "./host-resource-admission.js";
 
 type ChatAutonomyBackgroundRuntime = Pick<
   ChatBackgroundRuntime,
-  "startBackgroundTaskFromTool" | "getBackgroundTasks" | "waitForRunningBackgroundTasks" | "recordTaskTreeNodeArtifact" | "prepareMergeTask"
+  "startBackgroundTaskFromTool" | "getBackgroundTasks" | "waitForRunningBackgroundTasks" | "recordTaskTreeNodeArtifact" | "prepareMergeTask" | "hostAdmission"
 > & Partial<Pick<ChatBackgroundRuntime, "waitForBackgroundTask" | "continueBackgroundTask" | "cancelBackgroundTask">>;
 
 /** The opt-in `run_orchestration_script` tool (see orchestration-script-tool.ts); absent or disabled, it is not built. */
@@ -122,11 +123,30 @@ export interface CreateChatAutonomyToolsOptions {
   /** Capture the actual delegated view of this turn's ledger; checking it never replenishes it. */
   readonly getElasticToolCallBudget?: () => RuntimeToolCallBudget | undefined;
   readonly getElasticRunSignal?: () => AbortSignal | undefined;
+  /** Optional direct binding for callers that construct autonomy tools before the runtime attaches. */
+  readonly getHostAdmission?: () => HostResourceAdmission | undefined;
   /** Sees the tree `run_task_tree` is about to dispatch, before any lane starts (line-mode chat prints it). */
   readonly onTaskTreePlan?: TaskTreePlanObserver;
   /** The chat's workspace root: `run_task_tree` keeps a call's workstream contract only for a request about Omega there. */
   readonly workspaceRoot?: string | undefined;
   readonly orchestrationScripts?: ChatOrchestrationScriptsOption;
+}
+
+async function withHostAdmission<T>(
+  admission: HostResourceAdmission | undefined,
+  kind: HostAdmissionKind,
+  signal: AbortSignal | undefined,
+  run: () => Promise<T>,
+): Promise<T> {
+  const lease = admission === undefined ? undefined : await admission.acquire(kind, signal !== undefined ? { signal } : {});
+  if (admission !== undefined && lease === undefined) {
+    throw new Error("Host resource admission closed before work could start.");
+  }
+  try {
+    return await run();
+  } finally {
+    await lease?.release();
+  }
 }
 
 export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions): ChatAutonomyTools {
@@ -157,10 +177,19 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
     const brain = options.getSocietyBrain?.() ?? options.getElasticBrain?.();
     const sessionId = options.getSocietySessionId?.() ?? options.getElasticSessionId?.();
     const verifyNode = options.getSocietyVerifyNode?.() ?? options.getElasticVerifyNode?.();
+    const hostAdmission = options.getHostAdmission?.() ?? backgroundRuntime?.hostAdmission;
     const workerExecutor = options.createSocietyMemberRunner?.({
       ...(toolCallBudget !== undefined ? { toolCallBudget } : {}),
       ...(options.onSocietyMemberToolResult !== undefined ? { onToolResult: options.onSocietyMemberToolResult } : {}),
     });
+    const admittedWorkerExecutor: FixedSocietyMemberRunner | undefined = workerExecutor === undefined
+      ? undefined
+      : async (memberInput) => withHostAdmission(
+          hostAdmission,
+          "society-member",
+          memberInput.signal,
+          () => workerExecutor(memberInput),
+        );
     const laneHooks = options.getSocietyTaskTreeHooks?.();
     const spend = options.getSessionSpend?.()?.society({ live: true });
     const result = await runSocietyChatTurn({
@@ -176,7 +205,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
       ...(brain !== undefined ? { brain } : {}),
       ...(sessionId !== undefined ? { sessionId } : {}),
       ...(verifyNode !== undefined ? { verifyNode } : {}),
-      ...(workerExecutor !== undefined ? { workerExecutor } : {}), ...(options.getSocietyMemberCopies?.()?.memberCopies === true ? options.getSocietyMemberCopies()! : {}),
+      ...(admittedWorkerExecutor !== undefined ? { workerExecutor: admittedWorkerExecutor } : {}), ...(options.getSocietyMemberCopies?.()?.memberCopies === true ? options.getSocietyMemberCopies()! : {}),
       ...(laneHooks !== undefined
         ? {
             beforeNode: laneHooks.beforeNode,
@@ -233,10 +262,19 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
       deferredReason: "tool_budget_exhausted" as const,
     };
     const signal = options.getElasticRunSignal?.();
+    const hostAdmission = options.getHostAdmission?.() ?? backgroundRuntime?.hostAdmission;
     const memberRunner = options.createElasticMemberRunner?.({
       ...(toolCallBudget !== undefined ? { toolCallBudget } : {}),
       ...(options.onElasticMemberToolResult !== undefined ? { onToolResult: options.onElasticMemberToolResult } : {}),
     });
+    const admittedMemberRunner: ElasticMemberRunner | undefined = memberRunner === undefined
+      ? undefined
+      : async (memberInput) => withHostAdmission(
+          hostAdmission,
+          "society-member",
+          memberInput.signal,
+          async () => memberRunner(memberInput),
+        );
     const brain = options.getElasticBrain?.() ?? options.getSocietyBrain?.();
     const sessionId = options.getElasticSessionId?.() ?? options.getSocietySessionId?.();
     const verifyNode = options.getElasticVerifyNode?.() ?? options.getSocietyVerifyNode?.();
@@ -255,7 +293,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
       ...(brain !== undefined ? { brain } : {}),
       ...(sessionId !== undefined ? { sessionId } : {}),
       ...(verifyNode !== undefined ? { verifyNode } : {}),
-      ...(memberRunner !== undefined ? { memberRunner } : {}),
+      ...(admittedMemberRunner !== undefined ? { memberRunner: admittedMemberRunner } : {}),
       // Feed the live tree UI (SocietyActivityPanel / SocietySummaryLine / TodoPanel checklist) on the
       // ELASTIC route too. Previously only the society-delegate route emitted onSocietyTree, so an
       // elastic task-tree run starved the tree state → the user saw only the raw `route=elastic` receipt

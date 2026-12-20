@@ -48,6 +48,7 @@ import type { TurnToolCallBudget } from "./turn-tool-call-budget.js";
 import { delegatedToolCallBudget } from "./delegated-tool-call-budget.js";
 import { DELEGATE_SOCIETY_TOOL_PROVENANCE_SOURCE } from "./approval-orchestration.js";
 import { insideBackgroundLane } from "./reduced-run-stop.js";
+import { createHostResourceAdmission, type HostResourceAdmission } from "./host-resource-admission.js";
 
 /**
  * Bounded parallel wave execution for the direct delegate tool. The default and the ceiling are
@@ -76,6 +77,8 @@ export interface DelegateSocietyMemberBinding {
   readonly userId?: string;
   /** The captured outer TUI turn ledger shared by root and member plans. */
   readonly toolCallBudget?: TurnToolCallBudget;
+  /** Optional shared admission; absent uses the same per-user lock as background lanes. */
+  readonly hostAdmission?: HostResourceAdmission;
 }
 
 /**
@@ -103,11 +106,13 @@ export interface ChatDelegateSocietyWiring {
    * and byte-identical engine behavior.
    */
   attachTaskTreeHooks(hooks: () => SocietyLaneTreeHooks | undefined): void;
+  attachHostAdmission(admission: () => HostResourceAdmission | undefined): void;
   memberBinding(): DelegateSocietyMemberBinding | undefined;
   societyTreeSink(): ((tree: SocietyTree) => void) | undefined;
   memberToolResultSink(): ((event: SocietyMemberToolEvent) => void) | undefined;
   signal(): AbortSignal | undefined;
   taskTreeHooks(): SocietyLaneTreeHooks | undefined;
+  hostAdmission(): HostResourceAdmission | undefined;
 }
 
 export function createDelegateSocietyWiring(): ChatDelegateSocietyWiring {
@@ -116,17 +121,20 @@ export function createDelegateSocietyWiring(): ChatDelegateSocietyWiring {
   let toolResultSink: ((event: SocietyMemberToolEvent) => void) | undefined;
   let signal: (() => AbortSignal | undefined) | undefined;
   let taskTreeHooks: (() => SocietyLaneTreeHooks | undefined) | undefined;
+  let hostAdmission: (() => HostResourceAdmission | undefined) | undefined;
   return {
     attachMemberBinding(next) { binding = next; },
     attachSocietyTreeSink(next) { treeSink = next; },
     attachMemberToolResultSink(next) { toolResultSink = next; },
     attachSignal(next) { signal = next; },
     attachTaskTreeHooks(next) { taskTreeHooks = next; },
+    attachHostAdmission(next) { hostAdmission = next; },
     memberBinding: () => (typeof binding === "function" ? binding() : binding),
     societyTreeSink: () => treeSink,
     memberToolResultSink: () => toolResultSink,
     signal: () => signal?.(),
     taskTreeHooks: () => taskTreeHooks?.(),
+    hostAdmission: () => hostAdmission?.(),
   };
 }
 
@@ -333,7 +341,7 @@ export function createCooperativeDelegateSocietyTool(
       const bridge = sink !== undefined ? createSocietyEventBridge(rootTitle, sink) : undefined;
       const toolResultSink = wiring?.memberToolResultSink();
       const binding = wiring?.memberBinding();
-      const runner = binding === undefined
+      const rawRunner = binding === undefined
         ? undefined
         : createToolCapableSocietyMemberRunner({
             runtime: binding.runtime,
@@ -350,6 +358,18 @@ export function createCooperativeDelegateSocietyTool(
               toolResultSink?.(event);
             },
           });
+      const runner = rawRunner === undefined
+        ? undefined
+        : async (memberInput: Parameters<typeof rawRunner>[0]): Promise<Awaited<ReturnType<typeof rawRunner>>> => {
+            const admission = wiring?.hostAdmission() ?? binding?.hostAdmission ?? createHostResourceAdmission();
+            const lease = await admission.acquire("society-member", memberInput.signal !== undefined ? { signal: memberInput.signal } : {});
+            if (lease === undefined) throw new Error("Host resource admission closed before society work could start.");
+            try {
+              return await rawRunner(memberInput);
+            } finally {
+              await lease.release();
+            }
+          };
       // The runner routes member model calls through the SAME provider the chat runtime uses, so
       // when that provider is bound to a hard spend ledger the executor provably participates in it.
       const ledgerId = runner !== undefined ? spendBudgetLedgerForProvider(options.provider)?.id : undefined;

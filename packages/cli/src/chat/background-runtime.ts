@@ -76,6 +76,10 @@ import type { ChatBrowserAutonomy, ChatPermissionMode } from "./operator-state.j
 import type { ChatBrowserOriginPolicy } from "./browser-origin-policy.js";
 import { originForTaskPlanNode } from "./task-tree-dispatch/receipts.js";
 import {
+  createHostResourceAdmission,
+  type HostResourceAdmission,
+} from "./host-resource-admission.js";
+import {
   formatTaskTreeNodeArtifact,
   type TaskTreeNodeArtifactInput,
   type TaskTreeNodeArtifactResult
@@ -171,6 +175,9 @@ export interface ChatBackgroundRuntimeInput {
   readonly onLaneUsage?: (usage: { readonly inputTokens?: number; readonly outputTokens?: number } | undefined) => void;
   /** W2-00 test seam: injected fs effects for the orphaned-worktree sweep (default: real `$TMPDIR` root). */
   readonly worktreeSweepFs?: WorktreeSweepFsIo;
+  /** Optional injection for tests and operators; defaults to a per-user cross-session host queue. */
+  readonly hostAdmission?: HostResourceAdmission;
+  readonly onHostAdmissionWait?: (wait: { readonly kind: string; readonly reason: string }) => void;
 }
 
 export interface ChatBackgroundMergeRoute {
@@ -227,6 +234,8 @@ export interface ChatBackgroundRuntime {
   readonly continueBackgroundTask: (request: ChatBackgroundContinueRequest) => Promise<ChatBackgroundContinueResult>;
   /** Starts a lane whose body is not an agent run (a saved workflow). It is listed, cancelled and persisted like any lane. */
   readonly startExternalLane: (spec: ChatBackgroundExternalLaneSpec) => Promise<ChatBackgroundExternalLaneStart>;
+  /** Shared host admission for background lanes and society members in this chat process. */
+  readonly hostAdmission: HostResourceAdmission;
   /** Runs an external lane body again on an existing, non-running task record. */
   readonly relaunchExternalLane: (id: string, spec: ChatBackgroundExternalLaneSpec) => Promise<ChatBackgroundExternalLaneStart>;
   /** `/resume-task` on a stale or failed external lane of `target` asks this resumer for the lane body. */
@@ -335,6 +344,17 @@ export function permissionModeForChatRun(mode: ChatPermissionMode): ChatPermissi
 export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeInput): Promise<ChatBackgroundRuntime> {
   const getProvider = resolveChatProviderGetter(input);
   const getSubagents = input.getSubagents ?? (() => input.subagents ?? CHAT_SUBAGENTS);
+  let acceptingBackgroundLaunches = true;
+  const hostAdmission = input.hostAdmission ?? createHostResourceAdmission({
+    ...(input.userId !== undefined ? { userId: input.userId } : {}),
+    env: input.io.env ?? process.env,
+    isOpen: () => acceptingBackgroundLaunches,
+    onWait: (wait) => {
+      input.onHostAdmissionWait?.({ kind: wait.kind, reason: wait.reason });
+      const text = `Waiting for host capacity (${wait.reason.replaceAll("-", " ")}); ${wait.active}/${wait.limit} lanes active.\n`;
+      if (input.json) process.stderr.write(text); else writeOut(input.io, text);
+    },
+  });
   const checkToolLaneAgent = (
     agentId: string, requireReadOnly: boolean, preferredId = agentId,
     approvedRoster?: BackgroundTaskToolStartSpec["approvedScriptRoster"], scriptAgentFingerprint?: string
@@ -391,7 +411,6 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   // Shutdown closes admission synchronously, before any subsequent lane launch can reach
   // `prepareBackgroundWorktree`. The generation also makes the guard durable if launch setup ever
   // gains an await before that filesystem boundary.
-  let acceptingBackgroundLaunches = true;
   let launchGeneration = 0;
   // Launches whose `git worktree add` is still running, so shutdown can give them a bounded window.
   const pendingWorktreeLaunches = new Set<Promise<unknown>>();
@@ -647,6 +666,12 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     if (!acceptingBackgroundLaunches) {
       return undefined;
     }
+    const laneSignal = laneAborts.register(record.id);
+    const admission = await hostAdmission.acquire("background-lane", { signal: laneSignal });
+    if (admission === undefined) {
+      laneAborts.release(record.id);
+      return undefined;
+    }
     const allowsAutoEdit = input.permissionMode?.() === "auto-edit";
     // P1 — the checkout runs off the event loop with a deadline (background-worktrees.ts); the TUI
     // keeps rendering and reading keys while git works.
@@ -681,6 +706,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           // The startup sweep reclaims a checkout this could not remove.
         }
       }
+      await admission.release();
+      laneAborts.release(record.id);
       return undefined;
     }
     const worktree = worktreeResult.ok ? worktreeResult.worktree : undefined;
@@ -746,7 +773,6 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         delete record.worktreeUnavailableReason;
       }
     }
-    const laneSignal = laneAborts.register(record.id);
     // Capture once, while the spawning tool still owns its outer turn. A later turn replaces the
     // controller pointer but cannot mutate this object, so the running lane is never replenished.
     const capturedTurnBudget = capturedBudget !== undefined ? capturedBudget.turn : input.getToolCallBudget?.();
@@ -943,6 +969,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       sleep: (ms, signal) => sleepForBackgroundRetry(input.sleep, ms, signal),
     }).then(async (run) => {
       laneAborts.release(record.id); // settled on its own — drop the controller
+      await admission.release();
       executionRecorder.settle();
       record.executionReceipt = executionRecorder.snapshot();
       captureTranscript(run.messages);
@@ -1020,6 +1047,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       void sweepOrphanedWorktrees(); // W2-00 — settle-time housekeeping; self-contained + non-fatal
     }).catch(async (error) => {
       laneAborts.release(record.id); // settled (incl. by abort) — drop the controller
+      await admission.release();
       executionRecorder.settle();
       record.executionReceipt = executionRecorder.snapshot();
       if (lastCommitted !== undefined) {
@@ -1479,7 +1507,15 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     const approvalScope = laneScopeAtChatGate(input, record.id, spec.target, signal);
     const allowsAutoEdit = input.permissionMode?.() === "auto-edit";
     record.promise = Promise.resolve()
-      .then(() => runAsBackgroundLane(() => laneAutoEditAtLaunch.run(allowsAutoEdit, () => askingAsLane(approvalScope, () => spec.run(ctx)))))
+      .then(async () => {
+        const admission = await hostAdmission.acquire("background-lane", { signal });
+        if (admission === undefined) throw new Error("Host resource admission closed before work could start.");
+        try {
+          return await runAsBackgroundLane(() => laneAutoEditAtLaunch.run(allowsAutoEdit, () => askingAsLane(approvalScope, () => spec.run(ctx))));
+        } finally {
+          await admission.release();
+        }
+      })
       .then(async (outcome) => {
         laneAborts.release(record.id);
         if (detachedForExit) return;
@@ -1574,7 +1610,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     prepareMergeTask,
     recordMergeReceipt,
     checkpointBackgroundArtifacts,
-    checkpointBackgroundTasks
+    checkpointBackgroundTasks,
+    hostAdmission,
   };
 }
 

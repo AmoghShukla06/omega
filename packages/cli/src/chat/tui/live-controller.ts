@@ -7664,6 +7664,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             .catch(() => undefined);
         };
         autonomyTools.attachBackgroundRuntime(background);
+        delegateSocietyWiring.attachHostAdmission(() => background.hostAdmission);
         buildProcessSnapshot = () => ({
           backgroundTasks: background.tasks.map((t) => ({ id: t.id, label: t.task, state: t.status, startedAt: t.startedAt, detail: t.target })),
           // W2-05 — LIVE controller-owned shell children only. The process table can also include
