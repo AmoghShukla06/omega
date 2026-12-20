@@ -3,7 +3,7 @@ import { taskSnapshot, truncateOneLine } from "./status-formatters.js";
 import { backgroundObjectField } from "./background-own-fields.js";
 import { backgroundExecutionAttempts, backgroundToolDenialLabel, type BackgroundExecutionReceipt, type BackgroundExecutionToolResult } from "./background-execution-receipt.js";
 import type { ChatBackgroundTaskOrigin } from "./background-task-origin.js";
-import type { ChatSubAgentDescriptor } from "./subagents.js";
+import type { ChatRemoteA2aReceipt, ChatSubAgentDescriptor } from "./subagents.js";
 import { taskTreeBackgroundRetryEligible } from "./task-tree-background-retry.js";
 import type { ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
 import type { ChatBackgroundScriptLaneRef, ScriptLaneRefusalReason } from "./background-script-lane.js";
@@ -46,6 +46,8 @@ export interface ChatBackgroundArtifact {
    * Only set for environmental blocks — never for by-design read-only agents.
    */
   readonly worktreeUnavailableReason?: string;
+  /** Remote A2A task identifiers returned by a completed remote lane. */
+  readonly remoteA2a?: ChatRemoteA2aReceipt;
 }
 
 export type ChatBackgroundArtifactProvenance = ChatSessionBackgroundArtifactProvenance;
@@ -339,6 +341,7 @@ export function formatBackgroundTasks(
     const tail = task.status === "done"
       ? `\n      result  : ${truncateOneLine(task.result ?? "", 180)}` +
         (task.artifact?.worktree !== undefined ? `\n      branch  : ${task.artifact.worktree.branch}` : "") +
+        (task.artifact?.remoteA2a?.taskId !== undefined ? `\n      remote  : ${task.artifact.remoteA2a.taskId}` : "") +
         (task.artifact === undefined && task.workflowRun !== undefined
           ? "\n      artifact: none (workflow lane; output above)"
           : `\n      artifact: ${task.artifact?.id ?? "pending"} (${task.artifact !== undefined ? `/task ${task.id} · /merge-task ${task.id}` : "not ready"})`)
@@ -687,6 +690,7 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
     ...(liveWorktree !== undefined
       ? [`    branch    : ${liveWorktree.branch}`, `    worktree  : ${liveWorktree.path}`]
       : artifact.worktree !== undefined ? ["    worktree: released"] : []),
+    ...(artifact.remoteA2a?.taskId !== undefined ? [`    remote task: ${artifact.remoteA2a.taskId}`] : []),
     ...(artifact.worktree !== undefined
       ? [
           ...(artifact.worktree.status !== undefined && artifact.worktree.status.length > 0

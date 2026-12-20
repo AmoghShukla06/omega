@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync, type Dirent } from "node:fs";
 import path from "node:path";
-import { loadWorkspaceSubagents } from "./workspace-subagents.js";
+import { isRemoteA2aWorkspaceAgent, loadWorkspaceSubagents } from "./workspace-subagents.js";
 
 const SKILL_INVENTORY_PROTOCOL = "omega-chat-skill-inventory/v0";
 const AGENT_INVENTORY_PROTOCOL = "omega-chat-agent-inventory/v0";
@@ -448,10 +448,11 @@ function agentSpecRow(value: unknown, filePath: string): ChatAgentInventoryRow |
   if (!isObject(value)) {
     return undefined;
   }
+  const remoteA2a = isRemoteA2aWorkspaceAgent(value);
   const id = stringValue(value.id);
-  const name = stringValue(value.name);
-  const instructions = stringValue(value.instructions);
-  const model = stringValue(value.model);
+  const name = stringValue(value.name) ?? (remoteA2a ? id : undefined);
+  const instructions = stringValue(value.instructions) ?? (remoteA2a ? stringValue(value.description) : undefined);
+  const model = stringValue(value.model) ?? (remoteA2a ? "remote-a2a" : undefined);
   if (id === undefined || name === undefined || instructions === undefined || model === undefined) {
     return undefined;
   }
