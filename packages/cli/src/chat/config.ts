@@ -133,7 +133,13 @@ export interface ChatConfig {
   };
 }
 
-export type ChatConfigDiagnosticCode = "invalid-json" | "invalid-shape" | "safety-floor" | "trust-withheld";
+export type ChatConfigDiagnosticCode =
+  | "invalid-json"
+  | "invalid-shape"
+  | "unknown-key"
+  | "invalid-value"
+  | "safety-floor"
+  | "trust-withheld";
 
 /**
  * The project config's `setup` fields, every one of which applies only in a trusted directory
@@ -281,13 +287,257 @@ function pickChatGatewayConfig(raw: unknown): ChatGatewayConfig | undefined {
   return undefined;
 }
 
-export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatConfig {
-  if (raw === undefined) {
-    return {};
+const CHAT_CONFIG_KEYS = [
+  "model", "backend", "maxRetries", "plain", "learning", "memoryBlocks", "verifyGate", "verifyMode",
+  "mcpDeferLoading", "telemetry", "societyAuto", "thinking", "permissionMode", "trajectdb", "preactionDeny",
+  "tokenBudget", "costBudgetUsd", "terminalPreferences", "setup", "mcpServers", "browser", "gateway", "instructions"
+] as const;
+const INSTRUCTION_KEYS = ["maxFileChars", "maxTotalChars"] as const;
+const TERMINAL_PREFERENCE_KEYS = ["title", "theme", "statusline", "keymap", "vimMode"] as const;
+const SETUP_KEYS = [
+  "completedAt", "projectId", "projectInstructions", "commands", "mcpPolicy", "subagentPolicy", "realtimePolicy",
+  "notificationPolicy", "smokePreference", "sandboxRoots", "verification"
+] as const;
+const BROWSER_KEYS = ["allowedOrigins", "deniedOrigins", "blockIpLiterals"] as const;
+const TRAJECTDB_KEYS = ["url", "autoDetect", "recall", "storePath"] as const;
+const MCP_SERVER_KEYS = [
+  "name", "command", "args", "env", "url", "transport", "authTokenEnv", "authHeader", "authPrefix",
+  "authQueryParam", "headers", "nonSecretHeaders", "trusted", "enabled", "enabledTools", "pluginId", "disabledTools",
+  "deferLoading"
+] as const;
+const CONNECT_CONFIG_KEYS = ["version", "tosAcknowledged", "tosAcknowledgedAt", "tosAcknowledgedVendors", "credentials"] as const;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function configKeyDistance(left: string, right: string): number {
+  const previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+  for (let row = 1; row <= left.length; row += 1) {
+    let diagonal = previous[0]!;
+    previous[0] = row;
+    for (let column = 1; column <= right.length; column += 1) {
+      const above = previous[column]!;
+      previous[column] = left[row - 1]!.toLowerCase() === right[column - 1]!.toLowerCase()
+        ? diagonal
+        : Math.min(diagonal + 1, previous[column - 1]! + 1, above + 1);
+      diagonal = above;
+    }
   }
-  const chat = raw.chat !== undefined && typeof raw.chat === "object" && raw.chat !== null
-    ? (raw.chat as Record<string, unknown>)
-    : raw;
+  return previous[right.length]!;
+}
+
+function configKeyHint(key: string, allowed: readonly string[]): string | undefined {
+  const match = allowed
+    .map((candidate) => ({ candidate, distance: configKeyDistance(key, candidate) }))
+    .sort((a, b) => a.distance - b.distance)[0];
+  return match !== undefined && match.distance <= Math.max(2, Math.floor(key.length / 3)) ? match.candidate : undefined;
+}
+
+function diagnosticPath(prefix: string, key: string): string {
+  return prefix.length > 0 ? `${prefix}.${key}` : key;
+}
+
+function addConfigDiagnostic(
+  diagnostics: ChatConfigDiagnostic[],
+  context: { readonly source: ChatConfigDiagnosticSource; readonly file?: string },
+  code: ChatConfigDiagnosticCode,
+  path: string,
+  message: string
+): void {
+  diagnostics.push({ code, source: context.source, ...(context.file !== undefined ? { file: context.file } : {}), path, message });
+}
+
+function warnUnknownKeys(
+  record: Record<string, unknown>,
+  allowed: readonly string[],
+  prefix: string,
+  context: { readonly source: ChatConfigDiagnosticSource; readonly file?: string },
+  diagnostics: ChatConfigDiagnostic[]
+): void {
+  for (const key of Object.keys(record)) {
+    if (allowed.includes(key)) continue;
+    const hint = configKeyHint(key, allowed);
+    addConfigDiagnostic(
+      diagnostics,
+      context,
+      "unknown-key",
+      diagnosticPath(prefix, key),
+      `Unknown chat config key "${diagnosticPath(prefix, key)}"${hint === undefined ? "" : `; did you mean "${diagnosticPath(prefix, hint)}"`}. It was ignored.`
+    );
+  }
+}
+
+function warnInvalidValue(
+  diagnostics: ChatConfigDiagnostic[],
+  context: { readonly source: ChatConfigDiagnosticSource; readonly file?: string },
+  path: string,
+  expected: string
+): void {
+  addConfigDiagnostic(diagnostics, context, "invalid-value", path, `Invalid value for chat config key "${path}"; expected ${expected}. It was ignored.`);
+}
+
+function inspectChatConfigDiagnostics(
+  chat: Record<string, unknown>,
+  prefix: string,
+  context: { readonly source: ChatConfigDiagnosticSource; readonly file?: string },
+  diagnostics: ChatConfigDiagnostic[],
+  includeReleaseKeys = false,
+  includeUnknownKeys = true
+): void {
+  if (includeUnknownKeys) {
+    warnUnknownKeys(
+      chat,
+      includeReleaseKeys
+        ? [...CHAT_CONFIG_KEYS, "releaseBaseUrl", "releaseChannel", "autoUpdate", "_configVersion", ...CONNECT_CONFIG_KEYS]
+        : [...CHAT_CONFIG_KEYS, "_configVersion"],
+      prefix,
+      context,
+      diagnostics
+    );
+  }
+  const pathFor = (key: string) => diagnosticPath(prefix, key);
+  const has = (key: string) => Object.hasOwn(chat, key);
+  if (includeReleaseKeys) {
+    for (const key of ["releaseBaseUrl", "releaseChannel"] as const) {
+      if (has(key) && typeof chat[key] !== "string") warnInvalidValue(diagnostics, context, pathFor(key), "a string");
+    }
+    if (has("autoUpdate") && typeof chat.autoUpdate !== "boolean") warnInvalidValue(diagnostics, context, pathFor("autoUpdate"), "a boolean");
+  }
+  const finiteNonNegative = (value: unknown): boolean => typeof value === "number" && Number.isFinite(value) && value >= 0;
+  const positiveNumber = (value: unknown): boolean => typeof value === "number" && Number.isFinite(value) && value > 0;
+  const stringFields = ["model", "backend"] as const;
+  for (const key of stringFields) {
+    if (has(key) && typeof chat[key] !== "string") warnInvalidValue(diagnostics, context, pathFor(key), "a string");
+  }
+  if (has("maxRetries") && !finiteNonNegative(chat.maxRetries)) warnInvalidValue(diagnostics, context, pathFor("maxRetries"), "a non-negative number");
+  for (const key of ["plain", "learning", "memoryBlocks", "mcpDeferLoading", "telemetry", "societyAuto", "preactionDeny"] as const) {
+    if (has(key) && typeof chat[key] !== "boolean") warnInvalidValue(diagnostics, context, pathFor(key), "a boolean");
+  }
+  if (has("verifyGate") && chat.verifyGate !== "on" && chat.verifyGate !== "off") warnInvalidValue(diagnostics, context, pathFor("verifyGate"), '"on" or "off"');
+  if (has("verifyMode") && chat.verifyMode !== "off" && chat.verifyMode !== "fast" && chat.verifyMode !== "deep") warnInvalidValue(diagnostics, context, pathFor("verifyMode"), '"off", "fast" or "deep"');
+  if (has("thinking") && typeof chat.thinking !== "boolean" && !["off", "low", "medium", "high", "xhigh"].includes(chat.thinking as string)) {
+    warnInvalidValue(diagnostics, context, pathFor("thinking"), "a boolean or an effort name");
+  }
+  if (has("permissionMode") && !["default", "auto-edit", "plan", "full-access"].includes(chat.permissionMode as string)) {
+    warnInvalidValue(diagnostics, context, pathFor("permissionMode"), "a supported permission mode");
+  }
+  for (const key of ["tokenBudget", "costBudgetUsd"] as const) {
+    if (has(key) && !positiveNumber(chat[key])) warnInvalidValue(diagnostics, context, pathFor(key), "a positive number");
+  }
+
+  const inspectObject = (
+    key: string,
+    allowed: readonly string[],
+    inspect: (record: Record<string, unknown>, path: string) => void
+  ): void => {
+    if (!has(key)) return;
+    if (!isRecord(chat[key])) {
+      warnInvalidValue(diagnostics, context, pathFor(key), "an object");
+      return;
+    }
+    warnUnknownKeys(chat[key], allowed, pathFor(key), context, diagnostics);
+    inspect(chat[key], pathFor(key));
+  };
+  inspectObject("instructions", INSTRUCTION_KEYS, (record, path) => {
+    for (const key of INSTRUCTION_KEYS) {
+      if (Object.hasOwn(record, key) && !(typeof record[key] === "number" && Number.isSafeInteger(record[key]) && record[key] >= 0)) {
+        warnInvalidValue(diagnostics, context, diagnosticPath(path, key), "a non-negative integer");
+      }
+    }
+  });
+  inspectObject("gateway", ["contextWindow"], (record, path) => {
+    if (Object.hasOwn(record, "contextWindow") && !(typeof record.contextWindow === "number" && Number.isSafeInteger(record.contextWindow) && record.contextWindow > 0)) {
+      warnInvalidValue(diagnostics, context, diagnosticPath(path, "contextWindow"), "a positive integer");
+    }
+  });
+  inspectObject("terminalPreferences", TERMINAL_PREFERENCE_KEYS, (record, path) => {
+    if (Object.hasOwn(record, "title") && (typeof record.title !== "string" || record.title.trim().length === 0)) warnInvalidValue(diagnostics, context, diagnosticPath(path, "title"), "a non-empty string");
+    if (Object.hasOwn(record, "theme") && !["auto", "plain", "color"].includes(record.theme as string)) warnInvalidValue(diagnostics, context, diagnosticPath(path, "theme"), '"auto", "plain" or "color"');
+    for (const key of ["statusline", "vimMode"] as const) if (Object.hasOwn(record, key) && typeof record[key] !== "boolean") warnInvalidValue(diagnostics, context, diagnosticPath(path, key), "a boolean");
+    if (Object.hasOwn(record, "keymap") && record.keymap !== "default" && record.keymap !== "vim") warnInvalidValue(diagnostics, context, diagnosticPath(path, "keymap"), '"default" or "vim"');
+  });
+  inspectObject("setup", SETUP_KEYS, (record, path) => {
+    for (const key of ["completedAt", "projectId", "projectInstructions", "mcpPolicy", "subagentPolicy", "realtimePolicy", "notificationPolicy", "smokePreference"] as const) {
+      if (Object.hasOwn(record, key) && typeof record[key] !== "string") warnInvalidValue(diagnostics, context, diagnosticPath(path, key), "a string");
+    }
+    for (const key of ["sandboxRoots", "verification"] as const) {
+      if (Object.hasOwn(record, key) && (!Array.isArray(record[key]) || record[key].some((value) => typeof value !== "string"))) warnInvalidValue(diagnostics, context, diagnosticPath(path, key), "an array of strings");
+    }
+    if (Object.hasOwn(record, "commands")) {
+      if (!isRecord(record.commands)) {
+        warnInvalidValue(diagnostics, context, diagnosticPath(path, "commands"), "an object");
+      } else {
+        warnUnknownKeys(record.commands, ["build", "test", "lint"], diagnosticPath(path, "commands"), context, diagnostics);
+        for (const key of ["build", "test", "lint"] as const) if (Object.hasOwn(record.commands, key) && typeof record.commands[key] !== "string") warnInvalidValue(diagnostics, context, diagnosticPath(diagnosticPath(path, "commands"), key), "a string");
+      }
+    }
+  });
+  inspectObject("browser", BROWSER_KEYS, (record, path) => {
+    for (const key of ["allowedOrigins", "deniedOrigins"] as const) if (Object.hasOwn(record, key) && (!Array.isArray(record[key]) || record[key].some((value) => typeof value !== "string"))) warnInvalidValue(diagnostics, context, diagnosticPath(path, key), "an array of strings");
+    if (Object.hasOwn(record, "blockIpLiterals") && typeof record.blockIpLiterals !== "boolean") warnInvalidValue(diagnostics, context, diagnosticPath(path, "blockIpLiterals"), "a boolean");
+  });
+  inspectObject("trajectdb", TRAJECTDB_KEYS, (record, path) => {
+    for (const key of ["url", "storePath"] as const) if (Object.hasOwn(record, key) && (typeof record[key] !== "string" || record[key].trim().length === 0)) warnInvalidValue(diagnostics, context, diagnosticPath(path, key), "a non-empty string");
+    for (const key of ["autoDetect", "recall"] as const) if (Object.hasOwn(record, key) && typeof record[key] !== "boolean") warnInvalidValue(diagnostics, context, diagnosticPath(path, key), "a boolean");
+  });
+  if (has("mcpServers")) {
+    if (!Array.isArray(chat.mcpServers)) {
+      warnInvalidValue(diagnostics, context, pathFor("mcpServers"), "an array of server objects");
+    } else {
+      chat.mcpServers.forEach((entry, index) => {
+        const path = `${pathFor("mcpServers")}[${index}]`;
+        if (!isRecord(entry)) {
+          warnInvalidValue(diagnostics, context, path, "an object");
+          return;
+        }
+        warnUnknownKeys(entry, MCP_SERVER_KEYS, path, context, diagnostics);
+        if (typeof entry.name !== "string" || typeof entry.command !== "string" && typeof entry.url !== "string") warnInvalidValue(diagnostics, context, path, "an object with string name and command or url");
+        for (const key of ["command", "url", "authTokenEnv", "authHeader", "authPrefix", "authQueryParam", "pluginId"] as const) if (Object.hasOwn(entry, key) && typeof entry[key] !== "string") warnInvalidValue(diagnostics, context, diagnosticPath(path, key), "a string");
+        if (Object.hasOwn(entry, "args") && (!Array.isArray(entry.args) || entry.args.some((value) => typeof value !== "string"))) warnInvalidValue(diagnostics, context, diagnosticPath(path, "args"), "an array of strings");
+        for (const key of ["trusted", "enabled"] as const) if (Object.hasOwn(entry, key) && typeof entry[key] !== "boolean") warnInvalidValue(diagnostics, context, diagnosticPath(path, key), "a boolean");
+        for (const key of ["enabledTools", "disabledTools", "nonSecretHeaders"] as const) if (Object.hasOwn(entry, key) && (!Array.isArray(entry[key]) || entry[key].some((value) => typeof value !== "string"))) warnInvalidValue(diagnostics, context, diagnosticPath(path, key), "an array of strings");
+        if (Object.hasOwn(entry, "deferLoading") && typeof entry.deferLoading !== "boolean" && (!Array.isArray(entry.deferLoading) || entry.deferLoading.some((value) => typeof value !== "string"))) warnInvalidValue(diagnostics, context, diagnosticPath(path, "deferLoading"), "a boolean or an array of strings");
+        if (Object.hasOwn(entry, "env") && !isRecord(entry.env)) warnInvalidValue(diagnostics, context, diagnosticPath(path, "env"), "an object");
+        if (Object.hasOwn(entry, "headers") && !isRecord(entry.headers)) warnInvalidValue(diagnostics, context, diagnosticPath(path, "headers"), "an object");
+        if (Object.hasOwn(entry, "transport") && entry.transport !== "http" && entry.transport !== "sse" && entry.transport !== "auto" && entry.transport !== "stdio") warnInvalidValue(diagnostics, context, diagnosticPath(path, "transport"), '"http", "sse", "auto" or "stdio"');
+        if (!isValidMcpQueryAuth(entry) || !isValidMcpNonSecretHeaders(entry) || !isValidMcpRemoteTransport(entry)) warnInvalidValue(diagnostics, context, path, "a supported MCP authentication and transport combination");
+      });
+    }
+  }
+}
+
+export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatConfig {
+  return pickChatConfigWithDiagnostics(raw).config;
+}
+
+export function pickChatConfigWithDiagnostics(
+  raw: Record<string, unknown> | undefined,
+  options: { readonly source?: ChatConfigDiagnosticSource; readonly file?: string } = {}
+): ChatConfigLoadResult {
+  const diagnostics: ChatConfigDiagnostic[] = [];
+  if (raw === undefined) {
+    return { config: {}, diagnostics: [] };
+  }
+  const context = {
+    source: options.source ?? "user",
+    ...(options.file !== undefined ? { file: options.file } : {})
+  } satisfies { readonly source: ChatConfigDiagnosticSource; readonly file?: string };
+  const nestedChat = isRecord(raw.chat);
+  if (nestedChat) {
+    warnUnknownKeys(raw, ["chat", "releaseBaseUrl", "releaseChannel", "autoUpdate", "_configVersion", ...CONNECT_CONFIG_KEYS], "", context, diagnostics);
+  } else {
+    if (Object.hasOwn(raw, "chat")) warnInvalidValue(diagnostics, context, "chat", "an object");
+  }
+  const chat: Record<string, unknown> = nestedChat ? raw.chat as Record<string, unknown> : raw;
+  inspectChatConfigDiagnostics(
+    chat,
+    nestedChat ? "chat" : "",
+    context,
+    diagnostics,
+    !nestedChat && context.source === "user",
+    true
+  );
   const out: MutableChatConfig = {};
   const instructions = pickInstructionCaps(chat.instructions);
   if (instructions !== undefined) out.instructions = instructions;
@@ -402,7 +652,7 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
       out.mcpServers = servers;
     }
   }
-  return out;
+  return { config: out, diagnostics };
 }
 
 export function loadChatConfig(workspaceRoot: string, env: NodeJS.ProcessEnv = process.env): ChatConfig {
@@ -530,8 +780,10 @@ export function loadChatConfigWithDiagnostics(
   const projectFile = projectChatConfigPath(workspaceRoot);
   const userRead = readJsonFileWithDiagnostics(userFile, "user");
   const projectRead = readJsonFileWithDiagnostics(projectFile, "project");
-  const user = pickChatConfig(userRead.raw);
-  const projectAsRead = pickChatConfig(projectRead.raw);
+  const userPicked = pickChatConfigWithDiagnostics(userRead.raw, { source: "user", file: userFile });
+  const projectPicked = pickChatConfigWithDiagnostics(projectRead.raw, { source: "project", file: projectFile });
+  const user = userPicked.config;
+  const projectAsRead = projectPicked.config;
   // The repo's own config text reaches the prompt only in a trusted directory: outside one, the trust-gated setup fields
   // are left out of the merge, so the user's own values apply. The diagnostic names the field and holds no content.
   const dirTrusted =
@@ -564,6 +816,8 @@ export function loadChatConfigWithDiagnostics(
     diagnostics: [
       ...userRead.diagnostics,
       ...projectRead.diagnostics,
+      ...userPicked.diagnostics,
+      ...projectPicked.diagnostics,
       ...trustWithheld.diagnostics,
       ...merged.diagnostics
     ]
@@ -739,7 +993,7 @@ export function formatChatConfigDiagnostics(
   }
   return [
     "",
-    ...diagnostics.map((diagnostic) => `  ⚠ config warning: ${diagnostic.message}`),
+    ...diagnostics.map((diagnostic) => `  ⚠ config warning${diagnostic.file === undefined ? "" : ` [${diagnostic.file}]`}: ${diagnostic.message}`),
     ""
   ].join("\n");
 }
