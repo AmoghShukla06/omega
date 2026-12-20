@@ -1,4 +1,4 @@
-import type { OmegaAgent, ToolDefinition } from "@omega/core"; import { countsAsReadOnlyTool } from "./approval-tool-source.js";
+import type { ModelProvider, OmegaAgent, SandboxPolicy, ToolDefinition } from "@omega/core"; import { countsAsReadOnlyTool } from "./approval-tool-source.js";
 
 /**
  * The chat agent's focused sub-agents — the allowlist for `/delegate` and `/background`.
@@ -18,6 +18,12 @@ export interface ChatSubAgentDescriptor {
   readonly path?: string;
   /** A workspace spec's explicit `promptCaching` choice; overlays the chat base spec when set (absent keeps the base's). */
   readonly promptCaching?: boolean;
+  /** The workspace spec's model. The chat runtime must register this provider before dispatch. */
+  readonly model?: string;
+  /** The workspace spec's sandbox policy. */
+  readonly sandbox?: SandboxPolicy;
+  /** Handoff targets declared by the workspace spec. */
+  readonly handoffs?: readonly string[];
 }
 
 export interface ChatTeamCommandReference {
@@ -71,6 +77,28 @@ export function chatTeamCommandReferenceFor(subagents: readonly ChatSubAgentDesc
   return { ...CHAT_TEAM_COMMAND_REFERENCE, validAgentIds: subagents.map((agent) => agent.id) };
 }
 
+/** Register a workspace model alias against the active chat provider without changing the chat route. */
+export function registerChatSubagentModel(
+  registry: { readonly has: (id: string) => boolean; readonly register: (provider: ModelProvider) => void },
+  provider: ModelProvider,
+  model: string,
+): void {
+  if (model === provider.id || registry.has(model)) return;
+  const alias: ModelProvider = {
+    ...provider,
+    id: model,
+    async generate(request) {
+      return provider.generate(request);
+    },
+    ...(provider.stream === undefined ? {} : {
+      async *stream(request) {
+        yield* provider.stream!(request);
+      }
+    })
+  };
+  registry.register(alias);
+}
+
 /** Build a sub-agent spec by narrowing the chat agent's spec to a focused role + tool scope. */
 export function buildChatSubAgent(
   descriptor: ChatSubAgentDescriptor,
@@ -87,7 +115,10 @@ export function buildChatSubAgent(
     instructions: descriptor.instructions,
     tools: scopedTools.map((tool) => tool.name),
     ...(descriptor.scope === "read-only" ? { toolConcurrency: 4 } : {}),
-    ...(descriptor.promptCaching === undefined ? {} : { promptCaching: descriptor.promptCaching })
+    ...(descriptor.promptCaching === undefined ? {} : { promptCaching: descriptor.promptCaching }),
+    ...(descriptor.model === undefined ? {} : { model: descriptor.model }),
+    ...(descriptor.sandbox === undefined ? {} : { sandbox: descriptor.sandbox }),
+    ...(descriptor.handoffs === undefined ? {} : { handoffs: [...descriptor.handoffs] })
   };
   return { spec, tools: scopedTools };
 }

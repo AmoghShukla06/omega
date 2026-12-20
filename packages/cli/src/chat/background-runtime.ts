@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { hasControlPromptTransport, withConfirmSignal } from "./terminal-io.js";
 import {
   LocalSandbox,
+  createSandbox,
   createContextRotDetector,
   createOmega,
   policyFromSelection,
@@ -90,6 +91,7 @@ import {
 import {
   buildChatSubAgent,
   CHAT_SUBAGENTS,
+  registerChatSubagentModel,
   type ChatSubAgentDescriptor
 } from "./subagents.js";
 import { chatLaneTools } from "./tool-surface.js";
@@ -1799,7 +1801,9 @@ function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackground
   const untrustedTurnRead = createUntrustedTurnReadTracker(input.sub.tools);
   const backgroundApp = createOmega({
     providers: [input.provider],
-    sandboxFactory: () => new LocalSandbox(chatSandboxPolicy(input.sandboxRoot)),
+    sandboxFactory: (agent) => agent.sandbox === undefined
+      ? new LocalSandbox(chatSandboxPolicy(input.sandboxRoot))
+      : createSandbox(agent.sandbox),
     // A sandbox per run (each retry is a run), disposed when the run ends, so its private temp directory goes when the task settles.
     disposeSandboxAfterRun: true,
     middleware: [untrustedTurnRead.middleware],
@@ -1820,6 +1824,7 @@ function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackground
     rotDetector,
     ...(input.preActionAuthorizer !== undefined ? { preActionAuthorizer: input.preActionAuthorizer } : {})
   });
+  registerChatSubagentModel(backgroundApp.runtime.providers, input.provider, input.sub.spec.model);
   backgroundApp.registerAgent({ spec: input.sub.spec, tools: [...input.sub.tools] });
   // AUDIT §4 invariant 1: a surface must not be assemblable without becoming measurable. This lane
   // was the one local assembly left that built an agent runtime without attesting; the record rides

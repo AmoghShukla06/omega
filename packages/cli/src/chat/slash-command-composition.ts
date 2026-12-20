@@ -104,6 +104,7 @@ import {
 } from "./trajectdb-bridge.js";
 import type { VerifyTreeController } from "./verify-tree.js";
 import { createTeamSlashCommands } from "./team-surface.js";
+import { registerChatSubagentModel } from "./subagents.js";
 import { createBackgroundLaneSlashCommands } from "./background-lane-surface.js";
 import type { OrchestrationRunRegistry } from "./orchestration-script-registry.js";
 import { createOrchestrationScriptSlashCommands } from "./orchestration-script-slash.js";
@@ -1198,6 +1199,7 @@ export function createChatSlashComposition(
       historyCharCount.appendMany(messages);
     },
     runSubAgent: async (spec, task, carriedHistory) => {
+      registerChatSubagentModel(input.app.runtime.providers, input.getProvider?.() ?? input.provider, spec.model);
       const signal = input.getSignal?.();
       return input.app.runtime.run(spec, {
         input: task,

@@ -12,8 +12,8 @@ import { CHAT_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js";
  *   - a spec with no `tools` list is READ-ONLY (only tools the chat marks readOnly);
  *   - a spec with a `tools` list gets only the chat tools it names, each still under the chat's
  *     sandbox and approval gate; a name the chat does not have is ignored, never added;
- *   - the spec's instructions, id and name are used; its model, sandbox and handoffs are not (the
- *     subagent runs on the chat's model and sandbox, as the built-ins do).
+ *   - the spec's instructions, id, name, model, sandbox and handoffs are carried into the delegated
+ *     AgentSpec; the chat runtime still owns provider registration and approval policy.
  * `.claude/agents/*.md` stays inventory-only, and an id that is invalid or already taken (a built-in,
  * or an earlier file) is skipped.
  *
@@ -83,7 +83,10 @@ function readWorkspaceSubagent(file: string, readFile: (file: string) => string)
               : ("all" as const),
             toolNames: [...spec.tools]
           }),
-      ...(spec.promptCaching === undefined ? {} : { promptCaching: spec.promptCaching })
+      ...(spec.promptCaching === undefined ? {} : { promptCaching: spec.promptCaching }),
+      ...(spec.model === undefined ? {} : { model: spec.model }),
+      ...(spec.sandbox === undefined ? {} : { sandbox: spec.sandbox }),
+      ...(spec.handoffs === undefined ? {} : { handoffs: [...spec.handoffs] })
     };
   } catch {
     return undefined;

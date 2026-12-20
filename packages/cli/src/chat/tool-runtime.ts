@@ -1,11 +1,13 @@
 import {
   DockerSandbox,
   LocalSandbox,
+  createSandbox as createSandboxFromPolicy,
   createToolSearchTool,
   type JsonObject,
   type McpClient,
   type ModelProvider,
   type SandboxCommandInspection,
+  type Sandbox,
   type SandboxCommandResult,
   type SandboxExecutedVerificationAttempt,
   type SandboxExecutedVerificationAttemptOptions,
@@ -1516,7 +1518,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       : "Inspect host sandbox posture with `omega doctor sandbox` and retry once confinement is available.";
     return { reason: message, recordedAt: new Date().toISOString(), hint };
   };
-  const instrumentSandbox = <T extends LocalSandbox>(sandbox: T): T => {
+  const instrumentSandbox = <T extends Sandbox>(sandbox: T): T => {
     const baseRun = sandbox.run.bind(sandbox);
     sandbox.run = (async (commandInput) => {
       try {
@@ -1534,7 +1536,14 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     return sandbox;
   };
   const mentionSandbox = instrumentSandbox(createSandbox());
-  const sandboxFactory: SandboxFactory = () => benchmarkIsolation === undefined ? mentionSandbox : instrumentSandbox(createSandbox());
+  const sandboxFactory: SandboxFactory = (agent) => {
+    // Workspace agent specs may select a different, validated sandbox policy. The root chat keeps
+    // the session sandbox above; delegated agents opt in through their own AgentSpec.sandbox.
+    if (benchmarkIsolation === undefined && agent.sandbox !== undefined) {
+      return instrumentSandbox(createSandboxFromPolicy(agent.sandbox));
+    }
+    return benchmarkIsolation === undefined ? mentionSandbox : instrumentSandbox(createSandbox());
+  };
   const executedVerifierSandboxFactory: ChatExecutedVerifierSandboxFactory | undefined = benchmarkIsolation === undefined
     ? undefined
     : () => new BenchmarkIsolationSandbox(
