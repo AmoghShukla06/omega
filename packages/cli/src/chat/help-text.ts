@@ -92,6 +92,7 @@ export function chatHelpText(): string {
     ...helpOption("--no-auto-compact", "Disable automatic transcript summaries for this chat; /compact still works."),
     ...helpOption("--no-tui, --classic", "Use the plain line-mode chat instead of the TUI."),
     ...helpOption("--fullscreen", "Run the TUI in the terminal's alternate screen (contained app layout)."),
+    ...helpOption("--events-file <path>", "Append versioned lifecycle events as JSONL for a supervisor or extension (TUI only)."),
     ...helpOption("--no-sleep-inhibitor", "Let the machine sleep during a long turn. Default: an interactive terminal keeps it awake (OMEGA_NO_SLEEP_INHIBITOR=1 does the same)."),
     ...helpOption("--solo", "Use an isolated brain directory, <workspace>/.omega/brain-solo, and never touch the shared machine one."),
     ...helpOption("--society-auto, --no-society-auto", "Turn on or off parallel-member routing, where an engagement gate decides when a turn fans out. Default: off (OMEGA_SOCIETY_AUTO=1|0)."),
@@ -122,7 +123,7 @@ export function chatHelpText(): string {
 export const CHAT_HELP_MAX_LINE = 100;
 
 /** The approved help line budget, shared by unit and PTY help checks. It grew from 85 when every accepted flag got its line (121: `--user`). */
-export const CHAT_HELP_MAX_LINES = 143; // 137: `--worktree <name>` (+1). 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
+export const CHAT_HELP_MAX_LINES = 144; // 143: `--events-file <path>` (+1) on top of 137: `--worktree <name>` (+1). 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
 
 /** Option text starts in this column; a longer flag keeps its text on the same line, two spaces after it. */
 const CHAT_HELP_OPTION_INDENT = " ".repeat(23);
