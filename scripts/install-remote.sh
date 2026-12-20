@@ -69,16 +69,16 @@ check_linux_libc() {
   esac
   [ -f /etc/alpine-release ] && die "this Linux host appears to use musl; official Node.js ${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}+ builds require glibc ${MIN_GLIBC_MAJOR}.${MIN_GLIBC_MINOR}+. Use a compatible container image such as ghcr.io/future-agi/omega-server or an unofficial Node.js musl build from https://github.com/nodejs/unofficial-builds (see supported environments)."
 
-  _glibc_version="$(printf '%s\\n' "${_libc_line}" | sed -n 's/.*\\([0-9][0-9]*\\)\\.\\([0-9][0-9]*\\).*/\\1 \\2/p')"
+  _glibc_version="$(printf '%s\n' "${_libc_line}" | sed -n 's/.*\([0-9][0-9]*\)\.\([0-9][0-9]*\).*/\1 \2/p')"
   if [ -z "${_glibc_version}" ]; then
     _getconf="$(command -v getconf 2>/dev/null || true)"
     if [ -n "${_getconf}" ]; then
-      _glibc_version="$(${_getconf} GNU_LIBC_VERSION 2>/dev/null | sed -n 's/.*\\([0-9][0-9]*\\)\\.\\([0-9][0-9]*\\).*/\\1 \\2/p')"
+      _glibc_version="$(${_getconf} GNU_LIBC_VERSION 2>/dev/null | sed -n 's/.*\([0-9][0-9]*\)\.\([0-9][0-9]*\).*/\1 \2/p')"
     fi
   fi
-  set -- ${_glibc_version:-unknown unknown}
-  _glibc_major="$1"
-  _glibc_minor="$2"
+  _glibc_version="${_glibc_version:-unknown unknown}"
+  _glibc_major="${_glibc_version%% *}"
+  _glibc_minor="${_glibc_version#* }"
   case "${_glibc_major}:${_glibc_minor}" in
     *[!0-9:]*|:*) return 0 ;;
   esac
