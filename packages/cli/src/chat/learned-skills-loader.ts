@@ -121,6 +121,8 @@ export interface LoadLearnedSkillsOptions {
   readonly admitTool?: (tool: ToolDefinition) => boolean;
   /** `--no-learned-skills`: read no store and load nothing. */
   readonly off?: boolean;
+  /** Called after a skill is admitted so the shell can expose its root to scripts. */
+  readonly onSkillLoaded?: (entry: LearnedSkillEntry) => void;
 }
 
 /** Read the learning stores, the signed-skill store and the SKILL.md skill folders of `workspaceRoot` and the user; does not throw. */
@@ -218,7 +220,8 @@ export async function loadLearnedSkillSet(options: LoadLearnedSkillsOptions): Pr
   const loadedAt = resolvedPath(root);
   const trust: LoadSkillToolOptions = {
     projectAllowed: () => directoryTrustAllowsRelaxations({ workspaceRoot: root, env }),
-    sameWorkspace: () => resolvedPath(root) === loadedAt
+    sameWorkspace: () => resolvedPath(root) === loadedAt,
+    ...(options.onSkillLoaded !== undefined ? { onSkillLoaded: options.onSkillLoaded } : {})
   };
   const loadSkill = unique.length > 0 ? createLoadSkillTool(unique, trust) : undefined;
   const refused = loadSkill !== undefined && !(await toolPolicyAdmits(loadSkill, options, env));
@@ -522,6 +525,8 @@ export interface LoadSkillToolOptions {
   readonly sameWorkspace?: () => boolean;
   /** The project skill files directory trust withheld at load (they are not among the entries): a call naming one is told why. */
   readonly withheldFiles?: () => readonly LearnedSkillSkip[];
+  /** Called after a skill is admitted so the shell can expose its root to scripts. */
+  readonly onSkillLoaded?: (entry: LearnedSkillEntry) => void;
 }
 
 /**
@@ -606,6 +611,7 @@ export function createLoadSkillTool(entries: readonly LearnedSkillEntry[], optio
       const refused = refusal(requested);
       if (refused !== undefined) throw new Error(refused);
       const entry = byName.get(requested)!;
+      options.onSkillLoaded?.(entry);
       if (entry.kind === SKILL_FILE_KIND) {
         const scope = scopeOf(entry) ?? "project";
         // Bounded at discovery (16000 body characters plus the guidance prefix), so the text is returned whole.

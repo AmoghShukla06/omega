@@ -43,6 +43,7 @@ import {
   createCooperativeDelegateSocietyTool,
   type ChatDelegateSocietyWiring,
 } from "./delegate-society-wiring.js";
+import type { ChatShellSession } from "./session-shell.js";
 
 export const CHAT_AGENT_ID = "omega-chat";
 export { chatCapabilityOperatingInstructions };
@@ -67,6 +68,8 @@ export interface ChatToolsOptions {
    * session, and UI sinks are bound after the initial tool list has been constructed.
    */
   readonly delegateSociety?: ChatDelegateSocietyWiring;
+  /** Share one cwd/environment session with operator `!` commands. */
+  readonly shellSession?: ChatShellSession;
 }
 
 /** Broad repository discovery should return or fail with narrowing guidance before the TUI looks frozen. */
@@ -119,8 +122,11 @@ export function chatTools(
     // instead of failing execvp; the chat gate grades such a call as a shell line (approval-gate.ts).
     terminalExecShellLines: "shell", ...(options.backgroundJobs === true ? { backgroundJobs: true } : {})
   });
+  const sessionTools = options.shellSession === undefined
+    ? coreTools
+    : coreTools.map((tool) => tool.name === "shell" ? options.shellSession!.tool : tool);
   return [
-    ...coreTools,
+    ...sessionTools,
     chatSearchTool(),
     workspaceSearchTool(),
     createTaskTreePlannerTool(provider),

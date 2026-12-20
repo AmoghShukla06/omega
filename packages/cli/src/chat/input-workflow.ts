@@ -46,6 +46,18 @@ export interface QuickShellInput {
    * completion regardless. Optional — line mode has no interrupt surface and passes none.
    */
   readonly signal?: AbortSignal;
+  /** Run through the chat session shell so cwd and exported variables survive the next call. */
+  readonly sessionShell?: (
+    command: string,
+    sandbox: LocalSandbox,
+    signal?: AbortSignal
+  ) => Promise<{
+    readonly exitCode: number;
+    readonly stdout?: string;
+    readonly stderr?: string;
+    readonly timedOut?: boolean;
+    readonly session?: { readonly cwd: string };
+  }>;
 }
 
 export async function resolveFileMentions(
@@ -323,15 +335,24 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
   });
   activity.start();
   try {
-    const result = await input.sandbox.run({
-      command: program,
-      args,
-      cwd: ".",
-      ...(input.signal !== undefined ? { signal: input.signal } : {})
-    });
+    const result = input.sessionShell !== undefined
+      ? await input.sessionShell(cmd, input.sandbox, input.signal)
+      : await input.sandbox.run({
+        command: program,
+        args,
+        cwd: ".",
+        ...(input.signal !== undefined ? { signal: input.signal } : {})
+      });
     activity.stop();
     if (json) {
-      writeOut(input.io, `${JSON.stringify({ bash: cmd, exitCode: result.exitCode, timedOut: result.timedOut, ...(result.signal !== undefined ? { signal: result.signal } : {}), ...(result.cancelled === true ? { cancelled: true } : {}) })}\n`);
+      writeOut(input.io, `${JSON.stringify({
+        bash: cmd,
+        exitCode: result.exitCode,
+        timedOut: result.timedOut,
+        ...(result.signal !== undefined ? { signal: result.signal } : {}),
+        ...(result.cancelled === true ? { cancelled: true } : {}),
+        ...(result.session?.cwd !== undefined ? { cwd: result.session.cwd } : {})
+      })}\n`);
       return;
     }
     writeOut(input.io, `\n  \u250c\u2500 ! $ ${cmd}\n`);
@@ -342,6 +363,9 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     }
     if (err.length > 0) {
       writeOut(input.io, `  \u2502 ${err.split("\n").join("\n  \u2502 ")}\n`);
+    }
+    if (result.session?.cwd !== undefined) {
+      writeOut(input.io, `  \u2502 \u21b3 cwd ${result.session.cwd}\n`);
     }
     const termination = result.cancelled === true
       ? " (cancelled)"
