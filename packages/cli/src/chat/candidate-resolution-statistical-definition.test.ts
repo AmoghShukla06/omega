@@ -41,6 +41,8 @@ describe("candidate resolution statistical definitions", () => {
     });
 
     expect(validation.accepted).toBe(false);
-    expect(validation.reasons).toContain("statistical support does not preserve the requested definition");
+    expect(validation.reasons).toContain(
+      "statistical support does not preserve the requested definition",
+    );
   });
 });

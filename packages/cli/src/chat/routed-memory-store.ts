@@ -80,18 +80,21 @@ export class RoutedChatMemoryStore implements MemoryStore, ChatMemoryBackendRepo
     routes: readonly RoutedBackend[],
     private readonly notice?: (line: string) => void,
   ) {
-    this.backends = routes.length === 0
-      ? [{
-          store: defaultStore,
-          status: {
-            type: "file",
-            path: "",
-            scopes: ["*"],
-            kinds: ["*"],
-            embedder: "ambient (process default)",
-          },
-        }]
-      : routes;
+    this.backends =
+      routes.length === 0
+        ? [
+            {
+              store: defaultStore,
+              status: {
+                type: "file",
+                path: "",
+                scopes: ["*"],
+                kinds: ["*"],
+                embedder: "ambient (process default)",
+              },
+            },
+          ]
+        : routes;
     // Blocks, links, snapshots, and the audit log are still anchored to the existing catch-all
     // store. Preserve those optional connector capabilities so enabling record routes does not
     // make existing `/memory` and memory-block behavior disappear.
@@ -128,20 +131,28 @@ export class RoutedChatMemoryStore implements MemoryStore, ChatMemoryBackendRepo
     query: MemoryQuery,
     selection?: { readonly selector?: unknown; readonly pickLimit?: number },
   ): Promise<MemorySearchResult[]> {
-    const candidates = this.backends.filter(({ route }) => route === undefined || routeMayServeQuery(route, query));
-    const responses = await Promise.all(candidates.map(async (backend) => {
-      try {
-        return await backend.store.search(queryForBackend(backend.route, query), selection as Parameters<MemoryStore["search"]>[1]);
-      } catch (error) {
-        this.warn(backend, "search", error);
-        return [];
-      }
-    }));
+    const candidates = this.backends.filter(
+      ({ route }) => route === undefined || routeMayServeQuery(route, query),
+    );
+    const responses = await Promise.all(
+      candidates.map(async (backend) => {
+        try {
+          return await backend.store.search(
+            queryForBackend(backend.route, query),
+            selection as Parameters<MemoryStore["search"]>[1],
+          );
+        } catch (error) {
+          this.warn(backend, "search", error);
+          return [];
+        }
+      }),
+    );
     const byId = new Map<string, MemorySearchResult>();
     for (const results of responses) {
       for (const result of results) {
         const previous = byId.get(result.record.id);
-        if (previous === undefined || result.score > previous.score) byId.set(result.record.id, result);
+        if (previous === undefined || result.score > previous.score)
+          byId.set(result.record.id, result);
       }
     }
     const merged = [...byId.values()].sort((left, right) => right.score - left.score);
@@ -149,18 +160,28 @@ export class RoutedChatMemoryStore implements MemoryStore, ChatMemoryBackendRepo
   }
 
   async list(scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]> {
-    const candidates = this.backends.filter(({ route }) => route === undefined || scope === undefined || route.scopes === undefined || route.scopes.includes(scope));
-    const responses = await Promise.all(candidates.map(async (backend) => {
-      try {
-        const records = await backend.store.list(scope, options);
-        return backend.route === undefined
-          ? records
-          : records.filter((record) => routeMatchesRecord(backend.route!, record.scope, record.kind ?? DEFAULT_KIND));
-      } catch (error) {
-        this.warn(backend, "list", error);
-        return [];
-      }
-    }));
+    const candidates = this.backends.filter(
+      ({ route }) =>
+        route === undefined ||
+        scope === undefined ||
+        route.scopes === undefined ||
+        route.scopes.includes(scope),
+    );
+    const responses = await Promise.all(
+      candidates.map(async (backend) => {
+        try {
+          const records = await backend.store.list(scope, options);
+          return backend.route === undefined
+            ? records
+            : records.filter((record) =>
+                routeMatchesRecord(backend.route!, record.scope, record.kind ?? DEFAULT_KIND),
+              );
+        } catch (error) {
+          this.warn(backend, "list", error);
+          return [];
+        }
+      }),
+    );
     const byId = new Map<string, MemoryRecord>();
     for (const records of responses) {
       for (const record of records) byId.set(record.id, record);
@@ -169,14 +190,16 @@ export class RoutedChatMemoryStore implements MemoryStore, ChatMemoryBackendRepo
   }
 
   async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {
-    const results = await Promise.all(this.backends.map(async (backend) => {
-      try {
-        return await backend.store.delete(id, opts);
-      } catch (error) {
-        this.warn(backend, "delete", error);
-        return false;
-      }
-    }));
+    const results = await Promise.all(
+      this.backends.map(async (backend) => {
+        try {
+          return await backend.store.delete(id, opts);
+        } catch (error) {
+          this.warn(backend, "delete", error);
+          return false;
+        }
+      }),
+    );
     return results.some(Boolean);
   }
 
@@ -187,7 +210,8 @@ export class RoutedChatMemoryStore implements MemoryStore, ChatMemoryBackendRepo
     for (const backend of this.backends.slice(1)) {
       const route = backend.route;
       if (route === undefined || !routeMatchesRecord(route, scope, effectiveKind)) continue;
-      const specificity = (route.scopes === undefined ? 0 : 1) + (route.kinds === undefined ? 0 : 1);
+      const specificity =
+        (route.scopes === undefined ? 0 : 1) + (route.kinds === undefined ? 0 : 1);
       if (specificity > selectedSpecificity) {
         selected = backend;
         selectedSpecificity = specificity;
@@ -202,28 +226,34 @@ export class RoutedChatMemoryStore implements MemoryStore, ChatMemoryBackendRepo
     this.warned.add(key);
     const detail = error instanceof Error ? error.message : String(error);
     try {
-      this.notice?.(`omega: memory ${operation} backend ${backend.status.path} failed (${detail}); using the remaining backends.\n`);
+      this.notice?.(
+        `omega: memory ${operation} backend ${backend.status.path} failed (${detail}); using the remaining backends.\n`,
+      );
     } catch {
       // A closed stderr must never make memory take down a chat turn.
     }
   }
 }
 
-export function createRoutedChatMemoryStore(options: CreateRoutedChatMemoryStoreOptions): MemoryStore {
+export function createRoutedChatMemoryStore(
+  options: CreateRoutedChatMemoryStoreOptions,
+): MemoryStore {
   const defaultStore = new FileMemoryStore(options.defaultPath, { graph: true });
   const configured = options.config?.backends ?? [];
   if (configured.length === 0) return defaultStore;
 
-  const backends: RoutedBackend[] = [{
-    store: defaultStore,
-    status: {
-      type: "file",
-      path: options.defaultPath,
-      scopes: ["*"],
-      kinds: ["*"],
-      embedder: "ambient (process default)",
+  const backends: RoutedBackend[] = [
+    {
+      store: defaultStore,
+      status: {
+        type: "file",
+        path: options.defaultPath,
+        scopes: ["*"],
+        kinds: ["*"],
+        embedder: "ambient (process default)",
+      },
     },
-  }];
+  ];
   for (const route of configured) {
     const storePath = path.resolve(options.workspaceRoot, route.path);
     const embedder = resolveBackendEmbedder(route.embedder, options.env, options.notice);
@@ -246,26 +276,43 @@ export function createRoutedChatMemoryStore(options: CreateRoutedChatMemoryStore
   return new RoutedChatMemoryStore(defaultStore, backends, options.notice);
 }
 
-function routeMatchesRecord(route: ChatMemoryBackendConfig, scope: MemoryScope, kind: MemoryKind): boolean {
-  return (route.scopes === undefined || route.scopes.includes(scope))
-    && (route.kinds === undefined || route.kinds.includes(kind));
+function routeMatchesRecord(
+  route: ChatMemoryBackendConfig,
+  scope: MemoryScope,
+  kind: MemoryKind,
+): boolean {
+  return (
+    (route.scopes === undefined || route.scopes.includes(scope)) &&
+    (route.kinds === undefined || route.kinds.includes(kind))
+  );
 }
 
 function routeMayServeQuery(route: ChatMemoryBackendConfig, query: MemoryQuery): boolean {
-  const scopeMatches = route.scopes === undefined || query.scopes.some((scope) => route.scopes!.includes(scope));
-  const kindMatches = route.kinds === undefined || query.kinds === undefined || query.kinds.length === 0
-    || query.kinds.some((kind) => route.kinds!.includes(kind));
+  const scopeMatches =
+    route.scopes === undefined || query.scopes.some((scope) => route.scopes!.includes(scope));
+  const kindMatches =
+    route.kinds === undefined ||
+    query.kinds === undefined ||
+    query.kinds.length === 0 ||
+    query.kinds.some((kind) => route.kinds!.includes(kind));
   return scopeMatches && kindMatches;
 }
 
-function queryForBackend(route: ChatMemoryBackendConfig | undefined, query: MemoryQuery): MemoryQuery {
+function queryForBackend(
+  route: ChatMemoryBackendConfig | undefined,
+  query: MemoryQuery,
+): MemoryQuery {
   if (route === undefined) return query;
-  const scopes = route.scopes === undefined ? query.scopes : query.scopes.filter((scope) => route.scopes!.includes(scope));
-  const kinds = route.kinds === undefined
-    ? query.kinds
-    : query.kinds === undefined || query.kinds.length === 0
-      ? [...route.kinds]
-      : query.kinds.filter((kind) => route.kinds!.includes(kind));
+  const scopes =
+    route.scopes === undefined
+      ? query.scopes
+      : query.scopes.filter((scope) => route.scopes!.includes(scope));
+  const kinds =
+    route.kinds === undefined
+      ? query.kinds
+      : query.kinds === undefined || query.kinds.length === 0
+        ? [...route.kinds]
+        : query.kinds.filter((kind) => route.kinds!.includes(kind));
   return {
     ...query,
     scopes,
@@ -277,7 +324,10 @@ function resolveBackendEmbedder(
   configured: string | undefined,
   env: NodeJS.ProcessEnv,
   notice: ((line: string) => void) | undefined,
-): { readonly request: ReturnType<typeof resolveDefaultEmbedder> | null | undefined; readonly label: string } {
+): {
+  readonly request: ReturnType<typeof resolveDefaultEmbedder> | null | undefined;
+  readonly label: string;
+} {
   const name = configured?.trim();
   if (name === undefined) return { request: undefined, label: "ambient (process default)" };
   if (name.toLowerCase() === "lexical") return { request: null, label: "lexical (disabled)" };
@@ -286,7 +336,9 @@ function resolveBackendEmbedder(
   });
   if (embedder === undefined) {
     try {
-      notice?.(`omega: memory backend embedder ${name} is unavailable; using lexical recall for that backend.\n`);
+      notice?.(
+        `omega: memory backend embedder ${name} is unavailable; using lexical recall for that backend.\n`,
+      );
     } catch {
       // A closed stderr must not break chat startup.
     }

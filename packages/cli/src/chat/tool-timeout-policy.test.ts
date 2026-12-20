@@ -9,16 +9,18 @@ const config = {
   mcpTimeoutMs: 7_000,
   mcpTimeoutMsByServer: { docs: 4_000 },
   mcpMaxTimeoutMs: 6_000,
-  mcpMaxTimeoutMsByServer: { docs: 5_000 }
+  mcpMaxTimeoutMsByServer: { docs: 5_000 },
 };
 
 describe("chat tool timeout policy", () => {
   it("lets flags override saved defaults while preserving per-tool and per-server settings", () => {
-    expect(resolveChatToolTimeoutPolicy(
-      ["--tool-timeout-ms", "5000", "--tool-max-timeout-ms", "9000", "--mcp-timeout-ms", "3000"],
-      config,
-      60_000
-    )).toEqual({
+    expect(
+      resolveChatToolTimeoutPolicy(
+        ["--tool-timeout-ms", "5000", "--tool-max-timeout-ms", "9000", "--mcp-timeout-ms", "3000"],
+        config,
+        60_000,
+      ),
+    ).toEqual({
       toolTimeoutMs: 5_000,
       toolTimeoutMsByTool: { web_fetch: 8_000 },
       toolMaxTimeoutMs: 9_000,
@@ -26,7 +28,7 @@ describe("chat tool timeout policy", () => {
       mcpTimeoutMs: 3_000,
       mcpTimeoutMsByServer: { docs: 4_000 },
       mcpMaxTimeoutMs: 6_000,
-      mcpMaxTimeoutMsByServer: { docs: 5_000 }
+      mcpMaxTimeoutMsByServer: { docs: 5_000 },
     });
   });
 

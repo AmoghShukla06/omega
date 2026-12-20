@@ -15,7 +15,7 @@ export interface MemoryIngestSlashCommandInput {
 
 /** Ingest a document into the exact governed store that the current chat recalls. */
 export function createMemoryIngestSlashCommand<Ctx>(
-  input: MemoryIngestSlashCommandInput
+  input: MemoryIngestSlashCommandInput,
 ): ChatSlashCommand<Ctx> {
   return {
     name: "/ingest",
@@ -27,9 +27,12 @@ export function createMemoryIngestSlashCommand<Ctx>(
       const asJson = input.json || tokens.includes("--json");
       const fileArgs = tokens.filter((token) => token !== "--json");
       if (fileArgs.length !== 1 || fileArgs[0]!.startsWith("--")) {
-        writeOut(input.io, asJson
-          ? `${JSON.stringify({ ok: false, error: { code: "usage", message: "Usage: /ingest <file> [--json]" } })}\n`
-          : "Usage: /ingest <file> [--json]\n");
+        writeOut(
+          input.io,
+          asJson
+            ? `${JSON.stringify({ ok: false, error: { code: "usage", message: "Usage: /ingest <file> [--json]" } })}\n`
+            : "Usage: /ingest <file> [--json]\n",
+        );
         return;
       }
 
@@ -40,9 +43,9 @@ export function createMemoryIngestSlashCommand<Ctx>(
           store: input.memory,
           vault: new FileSystemMediaVault(path.join(input.workspaceRoot, ".omega", "media-vault")),
           tenant: { scope: "workspace", workspaceId: input.projectId },
-          ...(input.io.env !== undefined ? { env: input.io.env } : {})
-        }
+          ...(input.io.env !== undefined ? { env: input.io.env } : {}),
+        },
       );
-    }
+    },
   };
 }

@@ -20,24 +20,36 @@ describe("omega memory ingest defaults", () => {
     const workspaceRoot = mkdtempSync(path.join(tmpdir(), "omega-memory-ingest-default-"));
     tempDirs.push(workspaceRoot);
     const documentPath = path.join(workspaceRoot, "notes.txt");
-    writeFileSync(documentPath, "Default chat memory ingest keeps this workspace document recallable.");
+    writeFileSync(
+      documentPath,
+      "Default chat memory ingest keeps this workspace document recallable.",
+    );
     const output: string[] = [];
     const originalCwd = process.cwd();
 
     try {
       process.chdir(workspaceRoot);
-      expect(await memoryCommand(["ingest", documentPath, "--json"], {
-        stdout: { write: (chunk: string) => { output.push(chunk); return true; } },
-        stdin: noInput()
-      })).toBe(0);
+      expect(
+        await memoryCommand(["ingest", documentPath, "--json"], {
+          stdout: {
+            write: (chunk: string) => {
+              output.push(chunk);
+              return true;
+            },
+          },
+          stdin: noInput(),
+        }),
+      ).toBe(0);
     } finally {
       process.chdir(originalCwd);
     }
 
     const store = new FileMemoryStore(path.join(workspaceRoot, ".omega", "chat-memory.json"));
-    const records = await store.list("workspace", { identity: { workspaceId: path.basename(workspaceRoot) } });
+    const records = await store.list("workspace", {
+      identity: { workspaceId: path.basename(workspaceRoot) },
+    });
     expect(records.map((record) => record.content)).toContain(
-      "Default chat memory ingest keeps this workspace document recallable."
+      "Default chat memory ingest keeps this workspace document recallable.",
     );
     expect(output.join(""), "the command should print its receipt").toContain('"documentId"');
   });

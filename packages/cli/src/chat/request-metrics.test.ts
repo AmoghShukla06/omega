@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { formatUsageStatus } from "./status-formatters.js";
-import { appendChatRequestMetric, outputTokensPerSecond, type ChatRequestMetric } from "./request-metrics.js";
+import {
+  appendChatRequestMetric,
+  outputTokensPerSecond,
+  type ChatRequestMetric,
+} from "./request-metrics.js";
 
 const sentinel = {
   level: "ok" as const,
@@ -8,7 +12,7 @@ const sentinel = {
   stallStreak: 0,
   totalTokens: 42,
   totalCostUsd: 0,
-  summary: "healthy"
+  summary: "healthy",
 };
 
 describe("chat request metrics", () => {
@@ -21,7 +25,7 @@ describe("chat request metrics", () => {
       timeToFirstTokenMs: 250,
       inputTokens: 12,
       outputTokens: 30,
-      ...(throughput !== undefined ? { outputTokensPerSecond: throughput } : {})
+      ...(throughput !== undefined ? { outputTokensPerSecond: throughput } : {}),
     });
 
     expect(metrics[0]).toEqual({
@@ -30,7 +34,7 @@ describe("chat request metrics", () => {
       timeToFirstTokenMs: 250,
       inputTokens: 12,
       outputTokens: 30,
-      outputTokensPerSecond: 20
+      outputTokensPerSecond: 20,
     });
 
     for (let turn = 2; turn <= 51; turn += 1) {
@@ -38,7 +42,7 @@ describe("chat request metrics", () => {
         turn,
         latencyMs: 100,
         inputTokens: 1,
-        outputTokens: 1
+        outputTokens: 1,
       });
     }
     expect(metrics).toHaveLength(50);
@@ -46,21 +50,23 @@ describe("chat request metrics", () => {
   });
 
   it("exposes request count and rows in /stats JSON and the human table", () => {
-    const requestMetrics = [{
-      turn: 3,
-      latencyMs: 1_500,
-      timeToFirstTokenMs: 250,
-      inputTokens: 12,
-      outputTokens: 30,
-      outputTokensPerSecond: 20
-    }];
+    const requestMetrics = [
+      {
+        turn: 3,
+        latencyMs: 1_500,
+        timeToFirstTokenMs: 250,
+        inputTokens: 12,
+        outputTokens: 30,
+        outputTokensPerSecond: 20,
+      },
+    ];
     const input = {
       json: true,
       turn: 3,
       historyMessages: 2,
       cost: { inputTokens: 12, outputTokens: 30, usd: 0, priced: false, requestMetrics },
       sentinel,
-      backgroundTasks: []
+      backgroundTasks: [],
     };
 
     const json = JSON.parse(formatUsageStatus(input));

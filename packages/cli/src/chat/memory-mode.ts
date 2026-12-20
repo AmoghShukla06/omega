@@ -53,13 +53,15 @@ export function historyForChatMemoryMode(
   }
   if (lines.length === 0) return { messages: [], sourceTurns };
   return {
-    messages: [{
-      role: "user",
-      content: [
-        "[Earlier conversation summary — reference only; the latest user message wins]",
-        ...lines,
-      ].join("\n"),
-    }],
+    messages: [
+      {
+        role: "user",
+        content: [
+          "[Earlier conversation summary — reference only; the latest user message wins]",
+          ...lines,
+        ].join("\n"),
+      },
+    ],
     sourceTurns,
   };
 }
@@ -67,11 +69,13 @@ export function historyForChatMemoryMode(
 function messageText(content: unknown): string {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return String(content ?? "");
-  return content.map((part) => {
-    if (part !== null && typeof part === "object") {
-      const text = (part as { readonly text?: unknown }).text;
-      if (typeof text === "string") return text;
-    }
-    return "";
-  }).join(" ");
+  return content
+    .map((part) => {
+      if (part !== null && typeof part === "object") {
+        const text = (part as { readonly text?: unknown }).text;
+        if (typeof text === "string") return text;
+      }
+      return "";
+    })
+    .join(" ");
 }

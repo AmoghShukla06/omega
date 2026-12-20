@@ -11,7 +11,7 @@ export interface IncognitoSlashCommandInput {
 
 /** Enable a no-persistence chat for the rest of the current process. */
 export function createIncognitoSlashCommand<Ctx>(
-  input: IncognitoSlashCommandInput
+  input: IncognitoSlashCommandInput,
 ): ChatSlashCommand<Ctx> {
   return {
     name: "/incognito",
@@ -25,11 +25,13 @@ export function createIncognitoSlashCommand<Ctx>(
         command: "/incognito",
         ok: true,
         enabled: true,
-        detail: "Incognito is on for this chat. New turns will not be saved to the transcript, memory, learning, or trajectory store."
+        detail:
+          "Incognito is on for this chat. New turns will not be saved to the transcript, memory, learning, or trajectory store.",
       } as const;
-      writeOut(input.io, input.json
-        ? `${JSON.stringify({ incognito: result })}\n`
-        : `✓ ${result.detail}\n`);
-    }
+      writeOut(
+        input.io,
+        input.json ? `${JSON.stringify({ incognito: result })}\n` : `✓ ${result.detail}\n`,
+      );
+    },
   };
 }

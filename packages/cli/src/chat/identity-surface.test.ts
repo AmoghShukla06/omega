@@ -1,16 +1,27 @@
 import { describe, expect, it } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
-import { createIdentitySlashCommand, PERSONAL_IDENTITY_FILES, type IdentitySandbox } from "./identity-surface.js";
+import {
+  createIdentitySlashCommand,
+  PERSONAL_IDENTITY_FILES,
+  type IdentitySandbox,
+} from "./identity-surface.js";
 
 function capture() {
   const chunks: string[] = [];
   return {
-    stdout: { write(value: string): boolean { chunks.push(value); return true; } },
-    text: () => chunks.join("")
+    stdout: {
+      write(value: string): boolean {
+        chunks.push(value);
+        return true;
+      },
+    },
+    text: () => chunks.join(""),
   };
 }
 
-function fixtureSandbox(initial: Partial<Record<typeof PERSONAL_IDENTITY_FILES[number], string>> = {}) {
+function fixtureSandbox(
+  initial: Partial<Record<(typeof PERSONAL_IDENTITY_FILES)[number], string>> = {},
+) {
   const files = new Map<string, string>(Object.entries(initial));
   const sandbox: IdentitySandbox = {
     readFile: async (file) => {
@@ -18,7 +29,9 @@ function fixtureSandbox(initial: Partial<Record<typeof PERSONAL_IDENTITY_FILES[n
       if (content === undefined) throw new Error("not found");
       return content;
     },
-    writeFile: async (file, content) => { files.set(file, content); }
+    writeFile: async (file, content) => {
+      files.set(file, content);
+    },
   };
   return { files, sandbox };
 }
@@ -28,18 +41,22 @@ describe("/identity", () => {
     const out = capture();
     const fixture = fixtureSandbox();
     const registry = new ChatSlashRegistry<undefined>();
-    registry.register(createIdentitySlashCommand({
-      sandbox: fixture.sandbox,
-      workspaceRoot: "/workspace",
-      io: { stdout: out.stdout },
-      json: true
-    }));
+    registry.register(
+      createIdentitySlashCommand({
+        sandbox: fixture.sandbox,
+        workspaceRoot: "/workspace",
+        io: { stdout: out.stdout },
+        json: true,
+      }),
+    );
 
     await expect(registry.dispatch("/identity --yes --json", undefined)).resolves.toBe(true);
 
-    const receipt = JSON.parse(out.text()).identity as { files: Array<{ path: string; status: string; written: boolean }> };
+    const receipt = JSON.parse(out.text()).identity as {
+      files: Array<{ path: string; status: string; written: boolean }>;
+    };
     expect(receipt.files.map(({ path, status, written }) => ({ path, status, written }))).toEqual(
-      PERSONAL_IDENTITY_FILES.map((path) => ({ path, status: "created", written: true }))
+      PERSONAL_IDENTITY_FILES.map((path) => ({ path, status: "created", written: true })),
     );
     expect(fixture.files.get("SOUL.md")).toContain("# Soul");
     expect(fixture.files.get("IDENTITY.md")).toContain("# Identity");
@@ -52,13 +69,18 @@ describe("/identity", () => {
     const fixture = fixtureSandbox({ "SOUL.md": "# Existing soul\n" });
     let review = "";
     const registry = new ChatSlashRegistry<undefined>();
-    registry.register(createIdentitySlashCommand({
-      sandbox: fixture.sandbox,
-      workspaceRoot: "/workspace",
-      io: { stdout: out.stdout },
-      json: false,
-      confirmWrite: async (request) => { review = request.detail; return false; }
-    }));
+    registry.register(
+      createIdentitySlashCommand({
+        sandbox: fixture.sandbox,
+        workspaceRoot: "/workspace",
+        io: { stdout: out.stdout },
+        json: false,
+        confirmWrite: async (request) => {
+          review = request.detail;
+          return false;
+        },
+      }),
+    );
 
     await expect(registry.dispatch("/identity --overwrite", undefined)).resolves.toBe(true);
 
@@ -75,14 +97,19 @@ describe("/identity", () => {
     const fixture = fixtureSandbox({ "USER.md": "# User\n" });
     let reviewed = "";
     const registry = new ChatSlashRegistry<undefined>();
-    registry.register(createIdentitySlashCommand({
-      sandbox: fixture.sandbox,
-      workspaceRoot: "/workspace",
-      io: { stdout: out.stdout },
-      json: false,
-      openEditor: async () => "# User\nTimezone: UTC\n",
-      confirmWrite: async (request) => { reviewed = request.detail; return true; }
-    }));
+    registry.register(
+      createIdentitySlashCommand({
+        sandbox: fixture.sandbox,
+        workspaceRoot: "/workspace",
+        io: { stdout: out.stdout },
+        json: false,
+        openEditor: async () => "# User\nTimezone: UTC\n",
+        confirmWrite: async (request) => {
+          reviewed = request.detail;
+          return true;
+        },
+      }),
+    );
 
     await expect(registry.dispatch("/identity edit USER.md", undefined)).resolves.toBe(true);
 

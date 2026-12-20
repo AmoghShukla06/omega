@@ -7,7 +7,7 @@ const slowTool: ToolDefinition = {
   name: "slow",
   description: "slow",
   inputSchema: { type: "object", properties: {} },
-  execute: () => new Promise(() => undefined)
+  execute: () => new Promise(() => undefined),
 };
 
 describe("tool timeout ceiling", () => {
@@ -20,14 +20,14 @@ describe("tool timeout ceiling", () => {
     const pending = registry.execute("slow", {}, context, {
       timeoutMs: 1_000,
       maxTimeoutMs: 25,
-      timeoutSource: "chat.toolMaxTimeoutMs"
+      timeoutSource: "chat.toolMaxTimeoutMs",
     });
 
     await vi.advanceTimersByTimeAsync(25);
     await expect(pending).resolves.toMatchObject({
       ok: false,
       error: "Tool slow timed out after 25 ms. Limit: chat.toolMaxTimeoutMs.",
-      metadata: { timedOut: true, timeoutMs: 25, timeoutLimitSource: "chat.toolMaxTimeoutMs" }
+      metadata: { timedOut: true, timeoutMs: 25, timeoutLimitSource: "chat.toolMaxTimeoutMs" },
     });
   });
 });

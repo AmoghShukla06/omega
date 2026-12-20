@@ -16,7 +16,10 @@ describe("/ingest chat memory command", () => {
     const workspaceRoot = mkdtempSync(path.join(tmpdir(), "omega-chat-ingest-"));
     tempDirs.push(workspaceRoot);
     const documentPath = path.join(workspaceRoot, "architecture.txt");
-    writeFileSync(documentPath, "The chat recall architecture uses a governed workspace memory store.");
+    writeFileSync(
+      documentPath,
+      "The chat recall architecture uses a governed workspace memory store.",
+    );
 
     const memory = new InMemoryMemoryStore({ lexical: true, graph: true });
     let output = "";
@@ -25,7 +28,14 @@ describe("/ingest chat memory command", () => {
       workspaceRoot,
       projectId: "chat-project",
       json: false,
-      io: { stdout: { write: (chunk: string) => { output += chunk; return true; } } }
+      io: {
+        stdout: {
+          write: (chunk: string) => {
+            output += chunk;
+            return true;
+          },
+        },
+      },
     });
 
     await command.run(`/ingest ${documentPath}`, {} as never);
@@ -35,10 +45,10 @@ describe("/ingest chat memory command", () => {
       text: "governed workspace memory",
       scopes: ["workspace"],
       workspaceId: "chat-project",
-      limit: 10
+      limit: 10,
     });
     expect(recalled.map((hit) => hit.record.content)).toContain(
-      "The chat recall architecture uses a governed workspace memory store."
+      "The chat recall architecture uses a governed workspace memory store.",
     );
   });
 
@@ -50,12 +60,21 @@ describe("/ingest chat memory command", () => {
       workspaceRoot: "/tmp/omega-chat-ingest-test",
       projectId: "chat-project",
       json: false,
-      io: { stdout: { write: (chunk: string) => { output += chunk; return true; } } }
+      io: {
+        stdout: {
+          write: (chunk: string) => {
+            output += chunk;
+            return true;
+          },
+        },
+      },
     });
 
     await command.run("/ingest first.txt second.txt", {} as never);
 
     expect(output).toBe("Usage: /ingest <file> [--json]\n");
-    expect(await memory.list("workspace", { identity: { workspaceId: "chat-project" } })).toEqual([]);
+    expect(await memory.list("workspace", { identity: { workspaceId: "chat-project" } })).toEqual(
+      [],
+    );
   });
 });

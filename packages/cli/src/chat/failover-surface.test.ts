@@ -2,11 +2,19 @@ import { describe, expect, it } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
 import { createFailoverSlashCommand, type ChatFailoverRuntimeState } from "./failover-surface.js";
 
-function capture(): { readonly stdout: { write(value: string): boolean }; readonly text: () => string } {
+function capture(): {
+  readonly stdout: { write(value: string): boolean };
+  readonly text: () => string;
+} {
   const values: string[] = [];
   return {
-    stdout: { write(value: string): boolean { values.push(value); return true; } },
-    text: () => values.join("")
+    stdout: {
+      write(value: string): boolean {
+        values.push(value);
+        return true;
+      },
+    },
+    text: () => values.join(""),
   };
 }
 
@@ -15,24 +23,39 @@ describe("/failover", () => {
     const out = capture();
     let state: ChatFailoverRuntimeState = {
       enabled: true,
-      chain: "openrouter:openai/gpt-5.5, anthropic:claude-opus-4-8"
+      chain: "openrouter:openai/gpt-5.5, anthropic:claude-opus-4-8",
     };
     const registry = new ChatSlashRegistry().register(
       createFailoverSlashCommand({
         io: { stdout: out.stdout },
         json: true,
         getState: () => state,
-        setState: (next) => { state = next; }
-      })
+        setState: (next) => {
+          state = next;
+        },
+      }),
     );
 
     await expect(registry.dispatch("/failover --json", undefined)).resolves.toBe(true);
-    await expect(registry.dispatch("/failover off chain=google:gemini-2.5-flash --json", undefined)).resolves.toBe(true);
+    await expect(
+      registry.dispatch("/failover off chain=google:gemini-2.5-flash --json", undefined),
+    ).resolves.toBe(true);
 
-    const lines = out.text().split("\n").filter((line) => line.startsWith("{"))
+    const lines = out
+      .text()
+      .split("\n")
+      .filter((line) => line.startsWith("{"))
       .map((line) => JSON.parse(line) as { failover?: Record<string, unknown> });
-    expect(lines[0]?.failover).toMatchObject({ enabled: true, changed: false, chain: ["openrouter:openai/gpt-5.5", "anthropic:claude-opus-4-8"] });
-    expect(lines[1]?.failover).toMatchObject({ enabled: false, changed: true, chain: ["google:gemini-2.5-flash"] });
+    expect(lines[0]?.failover).toMatchObject({
+      enabled: true,
+      changed: false,
+      chain: ["openrouter:openai/gpt-5.5", "anthropic:claude-opus-4-8"],
+    });
+    expect(lines[1]?.failover).toMatchObject({
+      enabled: false,
+      changed: true,
+      chain: ["google:gemini-2.5-flash"],
+    });
     expect(state).toEqual({ enabled: false, chain: "google:gemini-2.5-flash" });
   });
 
@@ -44,11 +67,15 @@ describe("/failover", () => {
         io: { stdout: out.stdout },
         json: true,
         getState: () => state,
-        setState: (next) => { state = next; }
-      })
+        setState: (next) => {
+          state = next;
+        },
+      }),
     );
 
-    await expect(registry.dispatch("/failover chain=openrouter --json", undefined)).resolves.toBe(true);
+    await expect(registry.dispatch("/failover chain=openrouter --json", undefined)).resolves.toBe(
+      true,
+    );
     expect(state).toEqual({ enabled: true, chain: "openrouter:openai/gpt-5.5" });
     expect(out.text()).toContain('"reason":"invalid-failover-setting"');
   });

@@ -17,7 +17,9 @@ function positiveTimeoutFlag(args: readonly string[], flag: string): number | un
   if (raw === undefined) return undefined;
   const parsed = Number(raw);
   if (!Number.isFinite(parsed) || parsed <= 0) {
-    throw new Error(`${flag} needs a positive number of milliseconds (got ${JSON.stringify(raw)}).`);
+    throw new Error(
+      `${flag} needs a positive number of milliseconds (got ${JSON.stringify(raw)}).`,
+    );
   }
   return parsed;
 }
@@ -30,24 +32,34 @@ function positiveTimeoutFlag(args: readonly string[], flag: string): number | un
 export function resolveChatToolTimeoutPolicy(
   args: readonly string[],
   config: ChatConfig,
-  terminalToolTimeoutMs: 0 | 60_000
+  terminalToolTimeoutMs: 0 | 60_000,
 ): ChatToolTimeoutPolicy {
   if (terminalToolTimeoutMs === 0) return {};
-  const toolTimeoutMs = positiveTimeoutFlag(args, "--tool-timeout-ms")
-    ?? config.toolTimeoutMs
-    ?? (terminalToolTimeoutMs > 0 ? terminalToolTimeoutMs : undefined);
+  const toolTimeoutMs =
+    positiveTimeoutFlag(args, "--tool-timeout-ms") ??
+    config.toolTimeoutMs ??
+    (terminalToolTimeoutMs > 0 ? terminalToolTimeoutMs : undefined);
   const explicitMax = positiveTimeoutFlag(args, "--tool-max-timeout-ms") ?? config.toolMaxTimeoutMs;
   const toolMaxTimeoutMs = explicitMax ?? toolTimeoutMs;
   const mcpTimeoutMs = positiveTimeoutFlag(args, "--mcp-timeout-ms") ?? config.mcpTimeoutMs;
-  const mcpMaxTimeoutMs = positiveTimeoutFlag(args, "--mcp-max-timeout-ms") ?? config.mcpMaxTimeoutMs;
+  const mcpMaxTimeoutMs =
+    positiveTimeoutFlag(args, "--mcp-max-timeout-ms") ?? config.mcpMaxTimeoutMs;
   return {
     ...(toolTimeoutMs !== undefined ? { toolTimeoutMs } : {}),
-    ...(config.toolTimeoutMsByTool !== undefined ? { toolTimeoutMsByTool: config.toolTimeoutMsByTool } : {}),
+    ...(config.toolTimeoutMsByTool !== undefined
+      ? { toolTimeoutMsByTool: config.toolTimeoutMsByTool }
+      : {}),
     ...(toolMaxTimeoutMs !== undefined ? { toolMaxTimeoutMs } : {}),
-    ...(config.toolMaxTimeoutMsByTool !== undefined ? { toolMaxTimeoutMsByTool: config.toolMaxTimeoutMsByTool } : {}),
+    ...(config.toolMaxTimeoutMsByTool !== undefined
+      ? { toolMaxTimeoutMsByTool: config.toolMaxTimeoutMsByTool }
+      : {}),
     ...(mcpTimeoutMs !== undefined ? { mcpTimeoutMs } : {}),
-    ...(config.mcpTimeoutMsByServer !== undefined ? { mcpTimeoutMsByServer: config.mcpTimeoutMsByServer } : {}),
+    ...(config.mcpTimeoutMsByServer !== undefined
+      ? { mcpTimeoutMsByServer: config.mcpTimeoutMsByServer }
+      : {}),
     ...(mcpMaxTimeoutMs !== undefined ? { mcpMaxTimeoutMs } : {}),
-    ...(config.mcpMaxTimeoutMsByServer !== undefined ? { mcpMaxTimeoutMsByServer: config.mcpMaxTimeoutMsByServer } : {})
+    ...(config.mcpMaxTimeoutMsByServer !== undefined
+      ? { mcpMaxTimeoutMsByServer: config.mcpMaxTimeoutMsByServer }
+      : {}),
   };
 }

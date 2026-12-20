@@ -1,8 +1,5 @@
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
-import {
-  parseProviderFailoverChain,
-  type ProviderFailoverChainEntry
-} from "./durable-turn.js";
+import { parseProviderFailoverChain, type ProviderFailoverChainEntry } from "./durable-turn.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 
@@ -23,7 +20,7 @@ const FAILOVER_HELP_PROTOCOL = "omega-chat-failover-help/v0";
 const FAILOVER_STATUS_PROTOCOL = "omega-chat-failover/v0";
 
 export function createFailoverSlashCommand<Ctx>(
-  input: FailoverSlashCommandInput
+  input: FailoverSlashCommandInput,
 ): ChatSlashCommand<Ctx> {
   return {
     name: "/failover",
@@ -53,13 +50,19 @@ export function createFailoverSlashCommand<Ctx>(
       };
       input.setState(next);
       writeOut(input.io, formatFailoverStatus(line.trim(), next, parsed.json, true));
-    }
+    },
   };
 }
 
 type ParsedFailoverArgs =
   | { readonly ok: true; readonly json: boolean; readonly action: "status" | "help" }
-  | { readonly ok: true; readonly json: boolean; readonly action: "set"; readonly enabled?: boolean; readonly chain?: string }
+  | {
+      readonly ok: true;
+      readonly json: boolean;
+      readonly action: "set";
+      readonly enabled?: boolean;
+      readonly chain?: string;
+    }
   | { readonly ok: false; readonly json: boolean; readonly reason: string };
 
 function parseFailoverArgs(line: string, globalJson: boolean): ParsedFailoverArgs {
@@ -100,9 +103,18 @@ function parseFailoverArgs(line: string, globalJson: boolean): ParsedFailoverArg
     }
     if (key === "chain") {
       if (chain !== undefined) return { ok: false, json, reason: "duplicate chain setting" };
-      const raw = values.slice(index).join(" ").slice(separator + 1).trim();
+      const raw = values
+        .slice(index)
+        .join(" ")
+        .slice(separator + 1)
+        .trim();
       const parsed = parseProviderFailoverChain(raw);
-      if (!parsed.ok) return { ok: false, json, reason: parsed.reason.replace("OMEGA_BENCH_FAILOVER", "failover.chain") };
+      if (!parsed.ok)
+        return {
+          ok: false,
+          json,
+          reason: parsed.reason.replace("OMEGA_BENCH_FAILOVER", "failover.chain"),
+        };
       chain = raw;
       break;
     }
@@ -110,10 +122,21 @@ function parseFailoverArgs(line: string, globalJson: boolean): ParsedFailoverArg
   }
   return enabled === undefined && chain === undefined
     ? { ok: false, json, reason: "expected on, off, clear, or key=value" }
-    : { ok: true, json, action: "set", ...(enabled !== undefined ? { enabled } : {}), ...(chain !== undefined ? { chain } : {}) };
+    : {
+        ok: true,
+        json,
+        action: "set",
+        ...(enabled !== undefined ? { enabled } : {}),
+        ...(chain !== undefined ? { chain } : {}),
+      };
 }
 
-function formatFailoverStatus(command: string, state: ChatFailoverRuntimeState, json: boolean, changed = false): string {
+function formatFailoverStatus(
+  command: string,
+  state: ChatFailoverRuntimeState,
+  json: boolean,
+  changed = false,
+): string {
   const parsedChain = parseProviderFailoverChain(state.chain);
   const chain = parsedChain.ok ? parsedChain.entries.map(formatChainEntry) : [];
   const payload = {
@@ -123,7 +146,7 @@ function formatFailoverStatus(command: string, state: ChatFailoverRuntimeState, 
     changed,
     enabled: state.enabled,
     chain,
-    ...(chain.length === 0 ? { fallback: "configured provider order" } : {})
+    ...(chain.length === 0 ? { fallback: "configured provider order" } : {}),
   };
   if (json) return `${JSON.stringify({ failover: payload })}\n`;
   return `\n  failover ${changed ? "updated" : "status"}: ${state.enabled ? "on" : "off"} · chain ${chain.length > 0 ? chain.join(", ") : "configured provider order"}\n`;
@@ -142,10 +165,10 @@ function formatFailoverHelp(json: boolean): string {
       "/failover on|off",
       "/failover chain=<provider:model,...>",
       "/failover clear",
-      "/failover enabled=on|off chain=<provider:model,...>"
+      "/failover enabled=on|off chain=<provider:model,...>",
     ],
     setting: "chat.failover.enabled and chat.failover.chain",
-    safety: { modelTurn: false, commandExecution: false, liveNetwork: false, readsSecrets: false }
+    safety: { modelTurn: false, commandExecution: false, liveNetwork: false, readsSecrets: false },
   };
   if (json) return `${JSON.stringify({ failoverHelp: payload })}\n`;
   return [
@@ -156,7 +179,7 @@ function formatFailoverHelp(json: boolean): string {
     "  /failover chain=<...>         set ordered provider:model targets",
     "  /failover clear               use configured provider order",
     "  Persist the same values as chat.failover.enabled and chat.failover.chain in config.",
-    ""
+    "",
   ].join("\n");
 }
 
@@ -167,7 +190,7 @@ function formatFailoverError(line: string, json: boolean, reason: string): strin
     token: "/failover",
     reason: "invalid-failover-setting",
     detail: reason,
-    next: "/failover --help"
+    next: "/failover --help",
   };
   if (json) return `${JSON.stringify({ commandError: payload })}\n`;
   return `\n  Command not run: /failover ${reason}.\n  Try: /failover --help\n`;

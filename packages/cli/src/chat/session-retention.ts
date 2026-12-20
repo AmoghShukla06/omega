@@ -10,7 +10,7 @@ export const DEFAULT_CHAT_SESSION_RETENTION_POLICY = {
   maxAgeDays: 90,
   maxCount: 100,
   maxBytes: 50 * 1024 * 1024,
-  warningBytes: 40 * 1024 * 1024
+  warningBytes: 40 * 1024 * 1024,
 } as const;
 
 export interface ChatSessionRetentionPolicy {
@@ -44,13 +44,15 @@ export interface ChatSessionRetentionResult extends ChatSessionRetentionPlan {
   readonly unsupported: boolean;
 }
 
-export function chatSessionRetentionPolicy(env: NodeJS.ProcessEnv = process.env): Required<ChatSessionRetentionPolicy> {
+export function chatSessionRetentionPolicy(
+  env: NodeJS.ProcessEnv = process.env,
+): Required<ChatSessionRetentionPolicy> {
   const defaults = DEFAULT_CHAT_SESSION_RETENTION_POLICY;
   return {
     maxAgeDays: positiveSetting(env.OMEGA_CHAT_SESSION_MAX_AGE_DAYS, defaults.maxAgeDays),
     maxCount: positiveSetting(env.OMEGA_CHAT_SESSION_MAX_COUNT, defaults.maxCount),
     maxBytes: positiveSetting(env.OMEGA_CHAT_SESSION_MAX_BYTES, defaults.maxBytes),
-    warningBytes: positiveSetting(env.OMEGA_CHAT_SESSION_WARNING_BYTES, defaults.warningBytes)
+    warningBytes: positiveSetting(env.OMEGA_CHAT_SESSION_WARNING_BYTES, defaults.warningBytes),
   };
 }
 
@@ -61,12 +63,16 @@ export function planChatSessionRetention(
   currentSessionId: string | undefined,
   userId: string | undefined,
   policy: Required<ChatSessionRetentionPolicy> = DEFAULT_CHAT_SESSION_RETENTION_POLICY,
-  now = new Date()
+  now = new Date(),
 ): ChatSessionRetentionPlan {
   const scoped = records.filter((record) => isProjectSession(record, projectId, userId));
-  const newestFirst = [...scoped].sort((left, right) => activity(right).localeCompare(activity(left)));
+  const newestFirst = [...scoped].sort((left, right) =>
+    activity(right).localeCompare(activity(left)),
+  );
   const protectedIds = new Set(
-    scoped.filter((record) => isProtectedSession(record, currentSessionId)).map((record) => record.id)
+    scoped
+      .filter((record) => isProtectedSession(record, currentSessionId))
+      .map((record) => record.id),
   );
   const sizes = new Map(scoped.map((record) => [record.id, recordSizeBytes(record)]));
   const selected = new Set<string>();
@@ -96,7 +102,9 @@ export function planChatSessionRetention(
   const totalBytes = [...sizes.values()].reduce((sum, value) => sum + value, 0);
   if (policy.maxBytes !== undefined && totalBytes > policy.maxBytes) {
     let remainingBytes = totalBytes;
-    for (const record of [...scoped].sort((left, right) => activity(left).localeCompare(activity(right)))) {
+    for (const record of [...scoped].sort((left, right) =>
+      activity(left).localeCompare(activity(right)),
+    )) {
       if (remainingBytes <= policy.maxBytes) break;
       if (protectedIds.has(record.id)) continue;
       if (!selected.has(record.id)) {
@@ -117,7 +125,7 @@ export function planChatSessionRetention(
     candidateIds,
     candidateBytes,
     policy,
-    warning: totalBytes > policy.warningBytes
+    warning: totalBytes > policy.warningBytes,
   };
 }
 
@@ -132,11 +140,18 @@ export async function pruneChatSessions(
     readonly policy?: Required<ChatSessionRetentionPolicy>;
     readonly now?: Date;
     readonly records?: readonly DurableRunRecord[];
-  } = {}
+  } = {},
 ): Promise<ChatSessionRetentionResult> {
-  const records = options.records ?? await store.list();
+  const records = options.records ?? (await store.list());
   const policy = options.policy ?? chatSessionRetentionPolicy(options.env ?? process.env);
-  const plan = planChatSessionRetention(records, projectId, currentSessionId, userId, policy, options.now);
+  const plan = planChatSessionRetention(
+    records,
+    projectId,
+    currentSessionId,
+    userId,
+    policy,
+    options.now,
+  );
   const maintenance = store as Partial<ChatSessionRetentionStore>;
   const unsupported = typeof maintenance.removeSessionRecords !== "function";
   if (options.dryRun === true || plan.candidateIds.length === 0 || unsupported) {
@@ -157,25 +172,44 @@ export function sessionRetentionWarning(plan: ChatSessionRetentionPlan): string 
   return `  ⚠ saved sessions use about ${formatBytes(plan.totalBytes)}; retention is above the ${formatBytes(plan.policy.warningBytes)} warning threshold. Run /sessions prune --dry-run to preview cleanup.\n`;
 }
 
-function isProjectSession(record: DurableRunRecord, projectId: string, userId: string | undefined): boolean {
+function isProjectSession(
+  record: DurableRunRecord,
+  projectId: string,
+  userId: string | undefined,
+): boolean {
   const metadata = record.metadata;
-  return typeof metadata?.projectId === "string" && metadata.projectId === projectId &&
-    typeof metadata.chatSessionId === "string" && sessionUserMatches(
-      typeof metadata[CHAT_SESSION_USER_METADATA_KEY] === "string" ? metadata[CHAT_SESSION_USER_METADATA_KEY] : undefined,
-      userId
-    );
+  return (
+    typeof metadata?.projectId === "string" &&
+    metadata.projectId === projectId &&
+    typeof metadata.chatSessionId === "string" &&
+    sessionUserMatches(
+      typeof metadata[CHAT_SESSION_USER_METADATA_KEY] === "string"
+        ? metadata[CHAT_SESSION_USER_METADATA_KEY]
+        : undefined,
+      userId,
+    )
+  );
 }
 
-function isProtectedSession(record: DurableRunRecord, currentSessionId: string | undefined): boolean {
+function isProtectedSession(
+  record: DurableRunRecord,
+  currentSessionId: string | undefined,
+): boolean {
   const metadata = record.metadata ?? {};
   const title = metadata[CHAT_SESSION_TITLE_METADATA_KEY];
-  return metadata.chatSessionId === currentSessionId ||
+  return (
+    metadata.chatSessionId === currentSessionId ||
     (typeof title === "string" && title.trim().length > 0) ||
-    metadata[CHAT_SESSION_PINNED_METADATA_KEY] === true;
+    metadata[CHAT_SESSION_PINNED_METADATA_KEY] === true
+  );
 }
 
 function activity(record: DurableRunRecord): string {
-  return validTimestamp(record.updatedAt) ?? validTimestamp(record.createdAt) ?? "1970-01-01T00:00:00.000Z";
+  return (
+    validTimestamp(record.updatedAt) ??
+    validTimestamp(record.createdAt) ??
+    "1970-01-01T00:00:00.000Z"
+  );
 }
 
 function validTimestamp(value: string | undefined): string | undefined {

@@ -5,11 +5,19 @@ import { describe, expect, it } from "vitest";
 import { createArtifactsSlashCommand } from "./artifact-surface.js";
 import { createChatUploadAttachmentStore } from "./browser-upload-attachments.js";
 
-function capture(): { readonly stdout: { write(value: string): boolean }; readonly text: () => string } {
+function capture(): {
+  readonly stdout: { write(value: string): boolean };
+  readonly text: () => string;
+} {
   const buffer: string[] = [];
   return {
-    stdout: { write(value: string): boolean { buffer.push(value); return true; } },
-    text: () => buffer.join("")
+    stdout: {
+      write(value: string): boolean {
+        buffer.push(value);
+        return true;
+      },
+    },
+    text: () => buffer.join(""),
   };
 }
 
@@ -20,7 +28,11 @@ describe("artifacts slash surface", () => {
       const store = createChatUploadAttachmentStore({ persistenceRoot: root });
       store.add({ name: "notes.txt", mimeType: "text/plain", bytes: new Uint8Array([111, 107]) });
       const output = capture();
-      const command = createArtifactsSlashCommand<void>({ io: { stdout: output.stdout }, json: false, store });
+      const command = createArtifactsSlashCommand<void>({
+        io: { stdout: output.stdout },
+        json: false,
+        store,
+      });
 
       void command.run("/artifacts list", undefined);
       expect(output.text()).toContain("notes.txt");

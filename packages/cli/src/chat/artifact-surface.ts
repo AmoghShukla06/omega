@@ -14,11 +14,14 @@ function artifactName(line: string): string {
 }
 
 /** The local, project-scoped upload library exposed by `/artifacts`. */
-export function createArtifactsSlashCommand<Ctx>(input: ArtifactsSlashCommandInput): ChatSlashCommand<Ctx> {
+export function createArtifactsSlashCommand<Ctx>(
+  input: ArtifactsSlashCommandInput,
+): ChatSlashCommand<Ctx> {
   return {
     name: "/artifacts",
     aliases: ["/artifact"],
-    summary: "list, open, attach or delete saved uploads — /artifacts [list|open|attach|delete] <name>",
+    summary:
+      "list, open, attach or delete saved uploads — /artifacts [list|open|attach|delete] <name>",
     acceptsArgs: true,
     source: "builtin",
     run: (line) => {
@@ -32,51 +35,74 @@ export function createArtifactsSlashCommand<Ctx>(input: ArtifactsSlashCommandInp
           return;
         }
         if (items.length === 0) {
-          writeOut(input.io, "\n  No saved artifacts. Upload a file in a chat turn to save it here.\n");
+          writeOut(
+            input.io,
+            "\n  No saved artifacts. Upload a file in a chat turn to save it here.\n",
+          );
           return;
         }
-        const rows = items.map((item) => `    ${item.name} · ${item.mimeType} · ${formatSize(item.size)}`).join("\n");
-        writeOut(input.io, `\n  Saved artifacts (${items.length}):\n${rows}\n  Use /artifacts attach <name> to make one available to the next turn.\n`);
+        const rows = items
+          .map((item) => `    ${item.name} · ${item.mimeType} · ${formatSize(item.size)}`)
+          .join("\n");
+        writeOut(
+          input.io,
+          `\n  Saved artifacts (${items.length}):\n${rows}\n  Use /artifacts attach <name> to make one available to the next turn.\n`,
+        );
         return;
       }
       const name = artifactName(line);
       if (name.length === 0) {
-        writeOut(input.io, input.json
-          ? `${JSON.stringify({ artifacts: { ok: false, reason: "missing_name" } })}\n`
-          : "\n  Usage: /artifacts [list|open|attach|delete] <name>\n");
+        writeOut(
+          input.io,
+          input.json
+            ? `${JSON.stringify({ artifacts: { ok: false, reason: "missing_name" } })}\n`
+            : "\n  Usage: /artifacts [list|open|attach|delete] <name>\n",
+        );
         return;
       }
       if (action === "attach") {
         const ok = store?.queueSaved?.(name) === true;
-        writeOut(input.io, input.json
-          ? `${JSON.stringify({ artifacts: { ok, action, name, ...(ok ? {} : { reason: "not_found" }) } })}\n`
-          : ok
-            ? `\n  Queued ${name} for the next turn.\n`
-            : `\n  No saved artifact named ${name}.\n`);
+        writeOut(
+          input.io,
+          input.json
+            ? `${JSON.stringify({ artifacts: { ok, action, name, ...(ok ? {} : { reason: "not_found" }) } })}\n`
+            : ok
+              ? `\n  Queued ${name} for the next turn.\n`
+              : `\n  No saved artifact named ${name}.\n`,
+        );
         return;
       }
       if (action === "open") {
         const opened = store?.openSaved?.(name);
-        writeOut(input.io, input.json
-          ? `${JSON.stringify({ artifacts: { ok: opened !== undefined, action, name, ...(opened !== undefined ? { path: opened } : { reason: "not_found" }) } })}\n`
-          : opened !== undefined
-            ? `\n  Opened ${name} at ${opened}\n`
-            : `\n  No saved artifact named ${name}.\n`);
+        writeOut(
+          input.io,
+          input.json
+            ? `${JSON.stringify({ artifacts: { ok: opened !== undefined, action, name, ...(opened !== undefined ? { path: opened } : { reason: "not_found" }) } })}\n`
+            : opened !== undefined
+              ? `\n  Opened ${name} at ${opened}\n`
+              : `\n  No saved artifact named ${name}.\n`,
+        );
         return;
       }
       if (action === "delete") {
         const ok = store?.deleteSaved?.(name) === true;
-        writeOut(input.io, input.json
-          ? `${JSON.stringify({ artifacts: { ok, action, name, ...(ok ? {} : { reason: "not_found" }) } })}\n`
-          : ok
-            ? `\n  Deleted ${name}.\n`
-            : `\n  No saved artifact named ${name}.\n`);
+        writeOut(
+          input.io,
+          input.json
+            ? `${JSON.stringify({ artifacts: { ok, action, name, ...(ok ? {} : { reason: "not_found" }) } })}\n`
+            : ok
+              ? `\n  Deleted ${name}.\n`
+              : `\n  No saved artifact named ${name}.\n`,
+        );
         return;
       }
-      writeOut(input.io, input.json
-        ? `${JSON.stringify({ artifacts: { ok: false, reason: "unknown_action", action } })}\n`
-        : "\n  Usage: /artifacts [list|open|attach|delete] <name>\n");
-    }
+      writeOut(
+        input.io,
+        input.json
+          ? `${JSON.stringify({ artifacts: { ok: false, reason: "unknown_action", action } })}\n`
+          : "\n  Usage: /artifacts [list|open|attach|delete] <name>\n",
+      );
+    },
   };
 }
 

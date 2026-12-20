@@ -16,7 +16,14 @@ interface FilterDelta {
 }
 
 type Mode = "content" | "reasoning" | "tool" | "header";
-type TokenKind = "think-open" | "think-close" | "tool-open" | "tool-close" | "header-open" | "header-close" | "control";
+type TokenKind =
+  | "think-open"
+  | "think-close"
+  | "tool-open"
+  | "tool-close"
+  | "header-open"
+  | "header-close"
+  | "control";
 
 interface ProtocolToken {
   readonly length: number;
@@ -39,7 +46,7 @@ const STATIC_TOKENS: readonly [string, TokenKind][] = [
   ["[INST]", "control"],
   ["[/INST]", "control"],
   ["<<SYS>>", "control"],
-  ["<</SYS>>", "control"]
+  ["<</SYS>>", "control"],
 ];
 
 const TOKEN_PREFIXES = STATIC_TOKENS.map(([token]) => token).concat(["<|", "<function="]);
@@ -62,7 +69,7 @@ export class ChatCompletionsOutputFilter {
     return {
       content: this.content.slice(beforeContent),
       reasoning: this.reasoning.slice(beforeReasoning),
-      protocolResidue: !beforeResidue && this.protocolResidue
+      protocolResidue: !beforeResidue && this.protocolResidue,
     };
   }
 
@@ -82,7 +89,7 @@ export class ChatCompletionsOutputFilter {
     return {
       content: this.content.slice(beforeContent),
       reasoning: this.reasoning.slice(beforeReasoning),
-      protocolResidue: !beforeResidue && this.protocolResidue
+      protocolResidue: !beforeResidue && this.protocolResidue,
     };
   }
 
@@ -91,7 +98,7 @@ export class ChatCompletionsOutputFilter {
       content: this.content,
       reasoning: this.reasoning,
       protocolResidue: this.protocolResidue,
-      hiddenToolCall: this.hiddenToolCall
+      hiddenToolCall: this.hiddenToolCall,
     };
   }
 
@@ -169,13 +176,14 @@ function protocolTokenAtStart(value: string): ProtocolToken | undefined {
     const name = value.slice(2, end);
     if (/^[A-Za-z0-9_.:-]+$/.test(name)) {
       const lower = name.toLowerCase();
-      const kind: TokenKind = lower.includes("tool_call") || lower.includes("python_tag")
-        ? "tool-open"
-        : lower === "im_start" || lower === "start_header_id"
-          ? "header-open"
-          : lower === "im_end" || lower === "end_header_id"
-            ? "header-close"
-            : "control";
+      const kind: TokenKind =
+        lower.includes("tool_call") || lower.includes("python_tag")
+          ? "tool-open"
+          : lower === "im_start" || lower === "start_header_id"
+            ? "header-open"
+            : lower === "im_end" || lower === "end_header_id"
+              ? "header-close"
+              : "control";
       return { length: end + 2, kind };
     }
   }
@@ -191,13 +199,18 @@ function protocolTokenAtStart(value: string): ProtocolToken | undefined {
 }
 
 function isProtocolPrefix(value: string): boolean {
-  return TOKEN_PREFIXES.some((token) => token.startsWith(value))
-    || (value.startsWith("<|") && /^[A-Za-z0-9_.:-]*$/.test(value.slice(2)))
-    || (value.startsWith("<function=") && /^[A-Za-z0-9_.:-]*$/.test(value.slice("<function=".length)))
-    || isFunctionMarkerPrefix(value);
+  return (
+    TOKEN_PREFIXES.some((token) => token.startsWith(value)) ||
+    (value.startsWith("<|") && /^[A-Za-z0-9_.:-]*$/.test(value.slice(2))) ||
+    (value.startsWith("<function=") &&
+      /^[A-Za-z0-9_.:-]*$/.test(value.slice("<function=".length))) ||
+    isFunctionMarkerPrefix(value)
+  );
 }
 
 function isFunctionMarkerPrefix(value: string): boolean {
-  return /^to=(?:functions?|tools?)(?:\.[A-Za-z0-9_.:-]*)?$/i.test(value)
-    && !/^to=(?:functions?|tools?)\.[A-Za-z0-9_.:-]+$/i.test(value);
+  return (
+    /^to=(?:functions?|tools?)(?:\.[A-Za-z0-9_.:-]*)?$/i.test(value) &&
+    !/^to=(?:functions?|tools?)\.[A-Za-z0-9_.:-]+$/i.test(value)
+  );
 }

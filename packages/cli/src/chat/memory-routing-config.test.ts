@@ -10,7 +10,13 @@ describe("chat memory backend config", () => {
       chat: {
         memory: {
           backends: [
-            { type: "file", path: ".omega/preferences.json", scopes: ["user"], kinds: ["preference"], embedder: "ollama" },
+            {
+              type: "file",
+              path: ".omega/preferences.json",
+              scopes: ["user"],
+              kinds: ["preference"],
+              embedder: "ollama",
+            },
             { type: "file", path: ".omega/project.json", scopes: ["workspace"] },
             { type: "postgres", path: ".omega/nope.json" },
             { type: "file", path: "" },
@@ -20,7 +26,13 @@ describe("chat memory backend config", () => {
     });
     expect(config.memory).toEqual({
       backends: [
-        { type: "file", path: ".omega/preferences.json", scopes: ["user"], kinds: ["preference"], embedder: "ollama" },
+        {
+          type: "file",
+          path: ".omega/preferences.json",
+          scopes: ["user"],
+          kinds: ["preference"],
+          embedder: "ollama",
+        },
         { type: "file", path: ".omega/project.json", scopes: ["workspace"] },
       ],
     });
@@ -42,19 +54,28 @@ describe("chat memory backend config", () => {
     const home = await mkdtemp(path.join(os.tmpdir(), "omega-memory-home-"));
     try {
       await mkdir(path.join(workspace, ".omega"), { recursive: true });
-      await writeFile(path.join(workspace, ".omega", "chat.config.json"), JSON.stringify({
-        memory: {
-          backends: [
-            { type: "file", path: ".omega/project.json", scopes: ["workspace"] },
-            { type: "file", path: "../../outside.json", scopes: ["user"] },
-          ],
-        },
-      }));
-      const loaded = loadChatConfigWithDiagnostics(workspace, { OMEGA_HOME: home }, { migrate: false });
+      await writeFile(
+        path.join(workspace, ".omega", "chat.config.json"),
+        JSON.stringify({
+          memory: {
+            backends: [
+              { type: "file", path: ".omega/project.json", scopes: ["workspace"] },
+              { type: "file", path: "../../outside.json", scopes: ["user"] },
+            ],
+          },
+        }),
+      );
+      const loaded = loadChatConfigWithDiagnostics(
+        workspace,
+        { OMEGA_HOME: home },
+        { migrate: false },
+      );
       expect(loaded.config.memory?.backends).toEqual([
         { type: "file", path: ".omega/project.json", scopes: ["workspace"] },
       ]);
-      expect(loaded.diagnostics.some((diagnostic) => diagnostic.path === "memory.backends")).toBe(true);
+      expect(loaded.diagnostics.some((diagnostic) => diagnostic.path === "memory.backends")).toBe(
+        true,
+      );
     } finally {
       await rm(workspace, { recursive: true, force: true });
       await rm(home, { recursive: true, force: true });

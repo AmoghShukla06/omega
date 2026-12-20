@@ -3,7 +3,7 @@ import { InMemoryDurableRunStore, type AgentSpec, type DurableRunRecord } from "
 import {
   DEFAULT_CHAT_SESSION_RETENTION_POLICY,
   planChatSessionRetention,
-  pruneChatSessions
+  pruneChatSessions,
 } from "./session-retention.js";
 
 const AGENT: AgentSpec = {
@@ -11,14 +11,14 @@ const AGENT: AgentSpec = {
   name: "Omega Chat",
   instructions: "test",
   model: "fixture",
-  sandbox: { mode: "none" }
+  sandbox: { mode: "none" },
 };
 
 function record(
   id: string,
   sessionId: string,
   updatedAt: string,
-  metadata: Record<string, unknown> = {}
+  metadata: Record<string, unknown> = {},
 ): DurableRunRecord {
   return {
     id,
@@ -34,8 +34,8 @@ function record(
       chatSessionId: sessionId,
       projectId: "project-a",
       transcript: [{ role: "user", content: id }],
-      ...metadata
-    }
+      ...metadata,
+    },
   } as unknown as DurableRunRecord;
 }
 
@@ -46,7 +46,7 @@ describe("chat session retention", () => {
       record("titled", "titled", "2026-01-01T00:00:00.000Z", { sessionTitle: "Keep this" }),
       record("pinned", "pinned", "2026-01-02T00:00:00.000Z", { sessionPinned: true }),
       record("old", "old", "2026-01-03T00:00:00.000Z"),
-      record("new", "new", "2026-12-18T00:00:00.000Z")
+      record("new", "new", "2026-12-18T00:00:00.000Z"),
     ];
     const plan = planChatSessionRetention(
       records,
@@ -54,7 +54,7 @@ describe("chat session retention", () => {
       "current",
       undefined,
       { ...DEFAULT_CHAT_SESSION_RETENTION_POLICY, maxAgeDays: 30, maxCount: 3 },
-      new Date("2026-12-20T00:00:00.000Z")
+      new Date("2026-12-20T00:00:00.000Z"),
     );
 
     expect(plan.totalSessions).toBe(5);
@@ -67,13 +67,13 @@ describe("chat session retention", () => {
     const plan = planChatSessionRetention(
       [
         record("current", "current", "2026-01-01T00:00:00.000Z"),
-        record("new", "new", "2026-12-19T00:00:00.000Z")
+        record("new", "new", "2026-12-19T00:00:00.000Z"),
       ],
       "project-a",
       "current",
       undefined,
       { ...DEFAULT_CHAT_SESSION_RETENTION_POLICY, maxCount: 1 },
-      new Date("2026-12-20T00:00:00.000Z")
+      new Date("2026-12-20T00:00:00.000Z"),
     );
 
     expect(plan.candidateIds).toEqual(["new"]);
@@ -84,12 +84,12 @@ describe("chat session retention", () => {
     const old = await store.create({
       agent: AGENT,
       input: { input: "", sessionId: "old", workspaceId: "project-a" },
-      metadata: { chatSessionId: "old", projectId: "project-a", userId: "dana" }
+      metadata: { chatSessionId: "old", projectId: "project-a", userId: "dana" },
     });
     const otherUser = await store.create({
       agent: AGENT,
       input: { input: "", sessionId: "other", workspaceId: "project-a" },
-      metadata: { chatSessionId: "other", projectId: "project-a", userId: "lee" }
+      metadata: { chatSessionId: "other", projectId: "project-a", userId: "lee" },
     });
     const removable = store as InMemoryDurableRunStore & {
       removeSessionRecords(ids: readonly string[]): Promise<number>;
@@ -102,10 +102,14 @@ describe("chat session retention", () => {
     const result = await pruneChatSessions(store, "project-a", "live", "dana", {
       records: [
         { ...old, updatedAt: "2026-01-01T00:00:00.000Z", createdAt: "2026-01-01T00:00:00.000Z" },
-        { ...otherUser, updatedAt: "2026-01-01T00:00:00.000Z", createdAt: "2026-01-01T00:00:00.000Z" }
+        {
+          ...otherUser,
+          updatedAt: "2026-01-01T00:00:00.000Z",
+          createdAt: "2026-01-01T00:00:00.000Z",
+        },
       ],
       policy: { ...DEFAULT_CHAT_SESSION_RETENTION_POLICY, maxAgeDays: 30 },
-      now: new Date("2026-12-20T00:00:00.000Z")
+      now: new Date("2026-12-20T00:00:00.000Z"),
     });
 
     expect(result.removed).toBe(1);

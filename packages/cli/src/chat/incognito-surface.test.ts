@@ -6,8 +6,15 @@ import { withIncognitoMemoryWrites } from "./memory-tools.js";
 function output() {
   const chunks: string[] = [];
   return {
-    io: { stdout: { write: (value: string) => { chunks.push(value); return true; } } },
-    text: () => chunks.join("")
+    io: {
+      stdout: {
+        write: (value: string) => {
+          chunks.push(value);
+          return true;
+        },
+      },
+    },
+    text: () => chunks.join(""),
   };
 }
 
@@ -20,7 +27,10 @@ describe("/incognito", () => {
       io: out.io,
       json: false,
       isIncognito: () => enabled,
-      enableIncognito: () => { enabled = true; enableCalls += 1; }
+      enableIncognito: () => {
+        enabled = true;
+        enableCalls += 1;
+      },
     });
 
     await command.run("/incognito", {});
@@ -28,7 +38,9 @@ describe("/incognito", () => {
 
     expect(enabled).toBe(true);
     expect(enableCalls).toBe(1);
-    expect(out.text()).toContain("New turns will not be saved to the transcript, memory, learning, or trajectory store.");
+    expect(out.text()).toContain(
+      "New turns will not be saved to the transcript, memory, learning, or trajectory store.",
+    );
   });
 
   it("blocks runtime-owned memory writes when the mode is enabled", async () => {
@@ -40,7 +52,7 @@ describe("/incognito", () => {
       agentId: "omega-chat",
       content: "private fact",
       tags: ["test"],
-      importance: 0.5
+      importance: 0.5,
     };
 
     await expect(memory.put(record)).resolves.toMatchObject({ content: "private fact" });
@@ -54,16 +66,21 @@ describe("/incognito", () => {
       io: out.io,
       json: true,
       isIncognito: () => true,
-      enableIncognito: () => { throw new Error("must not be called"); }
+      enableIncognito: () => {
+        throw new Error("must not be called");
+      },
     });
 
     await command.run("/incognito", {});
 
-    expect(JSON.parse(out.text())).toEqual({ incognito: {
-      command: "/incognito",
-      ok: true,
-      enabled: true,
-      detail: "Incognito is on for this chat. New turns will not be saved to the transcript, memory, learning, or trajectory store."
-    } });
+    expect(JSON.parse(out.text())).toEqual({
+      incognito: {
+        command: "/incognito",
+        ok: true,
+        enabled: true,
+        detail:
+          "Incognito is on for this chat. New turns will not be saved to the transcript, memory, learning, or trajectory store.",
+      },
+    });
   });
 });

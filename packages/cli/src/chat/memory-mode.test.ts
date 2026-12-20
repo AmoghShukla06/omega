@@ -15,7 +15,10 @@ const history = [
 describe("chat memory modes", () => {
   it("selects isolated, inherited, and bounded summary context", () => {
     expect(historyForChatMemoryMode(history, "isolate")).toEqual({ messages: [], sourceTurns: 0 });
-    expect(historyForChatMemoryMode(history, "inherit")).toEqual({ messages: history, sourceTurns: 2 });
+    expect(historyForChatMemoryMode(history, "inherit")).toEqual({
+      messages: history,
+      sourceTurns: 2,
+    });
     const summary = historyForChatMemoryMode(history, "summary");
     expect(summary.sourceTurns).toBe(2);
     expect(summary.messages).toHaveLength(1);
@@ -37,6 +40,9 @@ describe("chat memory modes", () => {
       task: "inspect docs",
       memory: "isolate",
     });
-    expect(parseBackgroundCommand("--memory nope inspect docs", agents)).toEqual({ ok: false, reason: "invalid_memory_mode" });
+    expect(parseBackgroundCommand("--memory nope inspect docs", agents)).toEqual({
+      ok: false,
+      reason: "invalid_memory_mode",
+    });
   });
 });
