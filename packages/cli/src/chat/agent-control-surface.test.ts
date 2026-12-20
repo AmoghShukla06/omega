@@ -168,8 +168,8 @@ describe("agent control slash command", () => {
     expect(h.out.text()).toContain("Command not run: /agent expected one lane or id.");
     expect(h.out.text()).toContain("Arguments: nobody");
     expect(h.out.text()).toContain("Arguments: researcher coder");
-    expect(h.out.text()).toContain("Valid: main | omega-chat | interactive-agent | researcher | coder | --json");
-    expect(h.out.text()).toContain("Try: /agent | /agent --json | /agent main | /agent researcher --json");
+    expect(h.out.text()).toContain("Valid: main | omega-chat | interactive-agent | researcher | coder | new <description> | --json");
+    expect(h.out.text()).toContain("Try: /agent | /agent --json | /agent main | /agent new tutor for algebra | /agent researcher --json");
     expect(h.out.text()).toContain("Search: /help agent");
   });
 
