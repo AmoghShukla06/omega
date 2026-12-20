@@ -37,6 +37,8 @@ describe("ResourceManager", () => {
     expect(resourceManagerKeyAction("", { downArrow: true })).toEqual({ kind: "move", delta: 1 });
     expect(resourceManagerKeyAction("", { rightArrow: true })).toEqual({ kind: "tab", delta: 1 });
     expect(resourceManagerKeyAction("o", {})).toEqual({ kind: "open" });
+    expect(resourceManagerKeyAction("c", {})).toEqual({ kind: "create" });
+    expect(resourceManagerKeyAction("e", {})).toEqual({ kind: "edit" });
     expect(resourceManagerKeyAction("d", {})).toEqual({ kind: "delete" });
     expect(resourceManagerKeyAction("", { escape: true })).toEqual({ kind: "cancel" });
   });

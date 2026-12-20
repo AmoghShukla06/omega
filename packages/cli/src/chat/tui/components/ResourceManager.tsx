@@ -20,11 +20,13 @@ export interface ResourceManagerTab {
   readonly items: readonly ResourceManagerItem[];
   readonly loading?: boolean;
   readonly emptyLabel?: string;
-  /** A destructive action is available for the selected item (currently schedule cancellation). */
+  /** The common CRUD keys are available on every tab; these flags control destructive affordances. */
+  readonly canCreate?: boolean;
+  readonly canEdit?: boolean;
   readonly canDelete?: boolean;
 }
 
-export type ResourceManagerAction = "open" | "delete";
+export type ResourceManagerAction = "open" | "create" | "edit" | "delete";
 
 export interface ResourceManagerProps extends WithTheme {
   readonly tabs: readonly ResourceManagerTab[];
@@ -68,6 +70,8 @@ export type ResourceManagerKey = {
 export type ResourceManagerKeyAction =
   | { readonly kind: "cancel" }
   | { readonly kind: "open" }
+  | { readonly kind: "create" }
+  | { readonly kind: "edit" }
   | { readonly kind: "delete" }
   | { readonly kind: "move"; readonly delta: number }
   | { readonly kind: "tab"; readonly delta: number }
@@ -76,6 +80,8 @@ export type ResourceManagerKeyAction =
 export function resourceManagerKeyAction(input: string, key: ResourceManagerKey): ResourceManagerKeyAction {
   if (key.escape || (key.ctrl && input === "c") || input === "q") return { kind: "cancel" };
   if (key.return || input === "o") return { kind: "open" };
+  if (input === "c") return { kind: "create" };
+  if (input === "e") return { kind: "edit" };
   if (input === "d") return { kind: "delete" };
   if (key.upArrow || input === "k") return { kind: "move", delta: -1 };
   if (key.downArrow || input === "j") return { kind: "move", delta: 1 };
@@ -172,6 +178,14 @@ export function ResourceManager({ theme, tabs, columns, rows, onAction, onClose 
     const currentFiltered = filterResourceManagerItems(currentTab.items, live.current.query);
     const currentSelection = Math.min(Math.max(0, live.current.selection), Math.max(0, currentFiltered.length - 1));
     const currentSelected = currentFiltered[currentSelection];
+    if (action.kind === "create") {
+      onAction(currentTab.id, currentSelected ?? { id: "new", label: "new" }, "create");
+      return;
+    }
+    if (action.kind === "edit" && currentSelected !== undefined) {
+      onAction(currentTab.id, currentSelected, "edit");
+      return;
+    }
     if (action.kind === "open" && currentSelected !== undefined) {
       onAction(currentTab.id, currentSelected, "open");
       return;
@@ -227,7 +241,7 @@ export function ResourceManager({ theme, tabs, columns, rows, onAction, onClose 
       </Box>
       <Box marginTop={1}>
         <Text color={theme.dim} wrap="truncate-end">
-          {clip(`${activeTab?.canDelete ? "d cancel · " : ""}↑/↓ select · ←/→ tabs · / filter · enter view · esc close`)}
+          {clip(`c create · e edit · ${activeTab?.canDelete ? "d delete · " : ""}↑/↓ select · ←/→ tabs · / filter · enter view · esc close`)}
         </Text>
       </Box>
     </Box>

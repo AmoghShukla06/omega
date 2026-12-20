@@ -218,6 +218,7 @@ const REMOTE_LOCAL_UI_COMMANDS = new Set([
   "/stop",
   "/cancel",
   "/sessions",
+  "/manage",
   "/resume",
   "/theme",
   "/skin",

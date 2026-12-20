@@ -1432,18 +1432,24 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         id: "agents",
         label: "agents",
         items: SOCIETY_ROLES.map((role) => ({ id: role, label: role, detail: "standing Society role" })),
+        canCreate: true,
+        canEdit: true,
         emptyLabel: "no agents are available in this session",
       },
       {
         id: "skills",
         label: "skills",
         items: skills,
+        canCreate: true,
+        canEdit: true,
         emptyLabel: "no stored or learned skills yet — use /skills to inspect the full receipt",
       },
       {
         id: "memory",
         label: "memory",
         items: [],
+        canCreate: true,
+        canEdit: true,
         loading: controller.inspectProjectMemory !== undefined || controller.recallUserFacts !== undefined,
         emptyLabel: "no project memory yet — use /remember <fact> to add one",
       },
@@ -1451,6 +1457,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         id: "schedules",
         label: "schedules",
         items: schedules,
+        canCreate: true,
+        canEdit: true,
         canDelete: controller.cancelScheduledTask !== undefined,
         emptyLabel: "no active schedules — use /schedule to create one",
       },
@@ -1458,6 +1466,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         id: "sessions",
         label: "sessions",
         items: [],
+        canCreate: true,
+        canEdit: true,
+        canDelete: true,
         loading: controller.listSessions !== undefined,
         emptyLabel: "no saved sessions yet — they appear as you chat",
       },
@@ -1494,13 +1505,43 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
 
-  const handleResourceManagerAction = (tab: ResourceManagerTabId, item: ResourceManagerItem, action: "open" | "delete"): void => {
+  const handleResourceManagerAction = (tab: ResourceManagerTabId, item: ResourceManagerItem, action: "open" | "create" | "edit" | "delete"): void => {
     setResourceManagerOpen(false);
+    const commandFor = (command: string): void => {
+      setInput(command);
+      dispatch({ type: "system", text: `manager → ${command}  · press enter to run` });
+    };
     if (action === "delete") {
       if (tab === "schedules" && controller.cancelScheduledTask !== undefined) {
         const cancelled = controller.cancelScheduledTask(item.id);
         dispatch({ type: "system", text: cancelled ? `cancelled ${item.id}.` : `no scheduled task "${item.id}".` });
+      } else if (tab === "sessions") {
+        commandFor("/delete confirm");
+      } else {
+        dispatch({ type: "system", text: `${tab} items are managed by their existing command surface; nothing was deleted.` });
       }
+      return;
+    }
+    if (action === "create") {
+      const createCommands: Record<ResourceManagerTabId, string> = {
+        agents: "/talk ",
+        skills: "/skills",
+        memory: "/remember ",
+        schedules: "/schedule in ",
+        sessions: "/new",
+      };
+      commandFor(createCommands[tab]);
+      return;
+    }
+    if (action === "edit") {
+      const editCommands: Record<ResourceManagerTabId, string> = {
+        agents: "/talk ",
+        skills: "/skills",
+        memory: "/remember ",
+        schedules: "/schedule in ",
+        sessions: "/title ",
+      };
+      commandFor(editCommands[tab]);
       return;
     }
     if (tab === "sessions") {
