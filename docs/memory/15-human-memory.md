@@ -281,7 +281,7 @@ gist at product scale, with an honest ≈0 prediction on single-pass benchmarks.
 - Sleep daemon header, "the same way humans sleep on a schedule": `packages/core/src/sleep-daemon.ts:6-8`.
 - Reconciliation pass aiming to improve memory, not only shrink it: `packages/core/src/sleep-daemon.ts:17-23`.
 
-`memoryRestCycleTick` constructs `MemoryRestCycleRunner` and selects the apply port: `packages/cli/src/memory-command.ts:1615-1634`; `approvePlan` and `verifyPlan` hooks before apply: `packages/core/src/memory-rest-cycle-runner.ts:397-413`.
+`memoryRestCycleTick` constructs `MemoryRestCycleRunner` and selects the apply port: `packages/cli/src/memory-command.ts:1641-1650`; `approvePlan` and `verifyPlan` hooks before apply: `packages/core/src/memory-rest-cycle-runner.ts:397-413`.
 - Consolidation writer appends `observe` events: `packages/memory/src/mgmt/consolidation.ts:209-217`.
 
 </details>
