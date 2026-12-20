@@ -2882,6 +2882,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const handleProcessPanelKey = (action: Exclude<ProcessPanelKeyAction, { readonly kind: "noop" }>): void => {
     if (action.kind === "close") {
       setProcessPanelOpen(false);
+    } else if (action.kind === "followSelected") {
+      const selected = processesRef.current.find((p) => p.id === processSelIdRef.current);
+      if (selected?.kind !== "background-task") {
+        dispatch({ type: "system", text: "only background lanes have live output to follow." });
+        return;
+      }
+      setProcessPanelOpen(false);
+      controller.dispatchSlash?.(`/task ${selected.id} --follow`);
     } else if (action.kind === "move") {
       const rows = processesRef.current;
       if (rows.length === 0) { return; }

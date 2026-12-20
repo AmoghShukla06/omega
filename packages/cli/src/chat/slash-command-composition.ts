@@ -349,6 +349,8 @@ export interface ChatSlashCompositionInput {
    * /run family) forward it so the stop actually stops them. Absent (line mode) ⇒ not cancellable.
    */
   readonly getSignal?: () => AbortSignal | undefined;
+  /** Live output sink used by `/task <id> --follow` on the interactive TUI. */
+  readonly onBackgroundTaskFollowOutput?: (text: string) => void;
   /**
    * The session spend accumulator `/cost` and the session budgets read. An automatic fold adds its
    * helper call's usage here. Absent: the helper usage appears in the fold receipt only.
@@ -1225,6 +1227,9 @@ export function createChatSlashComposition(
     ...(input.backgroundRuntime.continueBackgroundTask !== undefined
       ? { continueBackgroundTask: input.backgroundRuntime.continueBackgroundTask }
       : {}),
+    followBackgroundTask: input.backgroundRuntime.followBackgroundTask,
+    ...(input.getSignal !== undefined ? { getSignal: input.getSignal } : {}),
+    ...(input.onBackgroundTaskFollowOutput !== undefined ? { onFollowOutput: input.onBackgroundTaskFollowOutput } : {}),
     routeMergeTask: (id) => {
       const routed = input.backgroundRuntime.prepareMergeTask(id);
       if ("prompt" in routed) {

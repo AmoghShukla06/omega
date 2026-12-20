@@ -810,6 +810,10 @@ export function formatWorktreeSweepFailureNote(
 export interface ChatBackgroundCancelOutcome {
   /** True when a live in-flight `runtime.run` was actually aborted by this cancel. */
   readonly abortedInFlight: boolean;
+  /** True when the cancelled lane's promise settled before the bounded wait ended. */
+  readonly settled?: boolean;
+  /** How long the cancel waited for a running lane to settle, in milliseconds. */
+  readonly waitedMs?: number;
   /** True when the cancel released the lane's isolated worktree checkout. */
   readonly worktreeReleased: boolean;
 }
@@ -820,7 +824,7 @@ export function formatBackgroundCancelled(
   json: boolean,
   // W1-10 — abort is per-cancel truth: a running lane's model fetch dies with the signal
   // (abortedInFlight: true); a stale lane has no live run, so nothing was aborted.
-  outcome: ChatBackgroundCancelOutcome = { abortedInFlight: false, worktreeReleased: false }
+  outcome: ChatBackgroundCancelOutcome = { abortedInFlight: false, settled: true, worktreeReleased: false }
 ): string {
   const receipt = {
     protocol: BACKGROUND_LANE_PROTOCOL,
@@ -834,6 +838,8 @@ export function formatBackgroundCancelled(
     reason: task.error ?? "cancelled by operator",
     runtimeAbortSupported: true,
     abortedInFlight: outcome.abortedInFlight,
+    settled: outcome.settled !== false,
+    ...(outcome.waitedMs !== undefined ? { waitedMs: outcome.waitedMs } : {}),
     worktreeReleased: outcome.worktreeReleased,
     // A worktree still on the task means the release attempt FAILED (a released one is deleted
     // from the record) — surface the leaked checkout so the operator can find it.
@@ -849,8 +855,13 @@ export function formatBackgroundCancelled(
   if (json) {
     return `${JSON.stringify({ cancelTask: receipt })}\n`;
   }
+  const waitNote = outcome.settled !== false
+    ? undefined
+    : `still stopping after ${Math.max(1, Math.ceil((outcome.waitedMs ?? 0) / 1_000))} s`;
   const headline = outcome.abortedInFlight
-    ? `✓ cancelled ${task.id} — runtime aborted; the lane stopped spending.`
+    ? waitNote === undefined
+      ? `✓ cancelled ${task.id} — runtime aborted; the lane stopped spending.`
+      : `✓ cancelled ${task.id} — ${waitNote}; runtime aborted; the lane may still be stopping.`
     : `✓ cancelled ${task.id} — no run was in flight; the durable record is closed.`;
   const worktreeNote = outcome.worktreeReleased
     ? " worktree released."
