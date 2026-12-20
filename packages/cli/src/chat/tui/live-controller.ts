@@ -4346,7 +4346,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const projectId = resolveProjectId(options.args, options.workspaceRoot);
       const uid = resolveChatUserId(options.args);
       return chatSessionSummaries(await store.list(), projectId, "", uid, {
-        liveSessions: listLiveSessions({ env: options.io.env ?? process.env })
+        liveSessions: listLiveSessions({ env: options.io.env ?? process.env, prune: false })
       });
     } catch {
       return [];
@@ -7425,7 +7425,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // MC-1 — the ● current marker names the session new turns save to, NOT the boot session:
         // after `/resume` the picker used to keep marking the session the process started in.
         listSessionsFn = async () => chatSessionSummaries(await session.sessionStore.list(), session.projectId, currentSessionId(), userId, {
-          liveSessions: listLiveSessions({ env: options.io.env ?? process.env })
+          liveSessions: listLiveSessions({ env: options.io.env ?? process.env, prune: false })
         });
         // Resume reload (SE1b): a session's persisted transcript as TUI messages.
         loadTranscriptFn = async (id: string) => {

@@ -296,8 +296,8 @@ describe("resume picker rows say what each session was about (TUI-B04 X31)", () 
     const frame = lastFrame() ?? "";
     const rows = rowLines(frame);
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toMatch(/▸\s+1\. just now\s+· launch planning for the beta\s+· 1 turn\s+chat-0ca/);
-    expect(rows[1]).toMatch(/2\. 2m ago\s+· first question about the retry policy · 2 turns\s+chat-3e9/);
+    expect(rows[0]).toMatch(/▸\s+1\. just now\s+· launch planning for the beta\s+· idle\s+· 1 turn\s+chat-0ca/);
+    expect(rows[1]).toMatch(/2\. 2m ago\s+· first question about the retry policy\s+· idle\s+· 2 turns\s+chat-3e9/);
     expect(frame).not.toContain("chat-47e");
     expect(frame).not.toContain("0 turns");
     expect(frame).not.toContain("● current");
@@ -347,7 +347,8 @@ describe("resume picker rows say what each session was about (TUI-B04 X31)", () 
     const rows = rowLines(frame);
     // One line for the one session: the age, the cut message, the turns and the id all on it.
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toContain("10m ago · please go through every failing test");
+    expect(rows[0]).toContain("10m ago · please go through every failing");
+    expect(rows[0]).toContain("· idle · 12 turns");
     expect(rows[0]).toContain("…");
     expect(rows[0]).toContain("12 turns");
     expect(rows[0]).toContain("chat-lon");

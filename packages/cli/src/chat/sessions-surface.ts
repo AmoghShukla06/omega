@@ -59,7 +59,7 @@ export function createSessionsSlashCommand<Ctx>(input: SessionsSlashCommandInput
           ...(workflow !== undefined ? { workflow } : {}),
           ...(input.userId !== undefined ? { userId: input.userId } : {}),
           ...(parsed.status !== undefined ? { status: parsed.status } : {}),
-          liveSessions: listLiveSessions({ env: input.env ?? input.io.env ?? process.env }),
+          liveSessions: listLiveSessions({ env: input.env ?? input.io.env ?? process.env, prune: false }),
           // QA #18: the human list shows the newest sessions only; `--all` lifts the cap.
           ...(parsed.all ? {} : { limit: CHAT_SESSION_LIST_DEFAULT_LIMIT })
         }

@@ -828,7 +828,7 @@ describe("session summaries carry last activity and the first user message (TUI-
       chatRecord("chat-real", [{ role: "user", content: "a private first message" }], { createdAt: "2026-10-24T10:00:00.000Z", updatedAt: "2026-10-24T10:07:00.000Z" })
     ];
     const parsed = JSON.parse(formatSessionList(records, "project-a", "chat-real", true)) as { sessions: Record<string, unknown>[] };
-    expect(parsed.sessions).toEqual([{ id: "chat-real", turns: 1, createdAt: "2026-10-24T10:00:00.000Z", current: true, status: "idle" }]);
+    expect(parsed.sessions).toEqual([{ id: "chat-real", turns: 1, createdAt: "2026-10-24T10:00:00.000Z", current: true, status: "active" }]);
   });
 });
 
