@@ -113,6 +113,82 @@ describe("chat approval gate", () => {
     expect(confirmCalls).toBe(0);
   });
 
+  it("lets the opt-in intent reviewer deny a low-risk command before auto-approval", async () => {
+    let confirmCalls = 0;
+    let reviewed: { readonly tool: string; readonly userRequest: string; readonly recentContext: readonly string[] | undefined } | undefined;
+    const approve = makeChatApproveTool(
+      {
+        confirm: async () => { confirmCalls += 1; return true; },
+        approvalIntentReviewer: async ({ request, context }) => {
+          reviewed = { tool: request.toolName, userRequest: context.userRequest, recentContext: context.recentContext };
+          return { decision: "deny", reason: "The command is unrelated to the requested documentation edit." };
+        },
+        getApprovalIntentContext: () => ({ userRequest: "Update the README", recentContext: ["The user asked for documentation only."] })
+      },
+      false,
+      fakeSandbox(),
+      true,
+      () => [],
+      undefined, undefined, undefined, undefined, trustedDirectory
+    );
+
+    const decision = await approve(approval("terminal_exec", { command: "cat", args: ["package.json"] }));
+
+    expect(decision.approved).toBe(false);
+    expect(decision.reason).toContain("unrelated");
+    expect(decision.metadata).toEqual(expect.objectContaining({
+      approvalIntentReview: expect.objectContaining({ decision: "deny" })
+    }));
+    expect(reviewed).toEqual({
+      tool: "terminal_exec",
+      userRequest: "Update the README",
+      recentContext: ["The user asked for documentation only."]
+    });
+    expect(confirmCalls).toBe(0);
+  });
+
+  it("shows the intent review reason when the reviewer asks for a human", async () => {
+    const prompts: ChatConfirmRequest[] = [];
+    const approve = makeChatApproveTool(
+      {
+        confirm: async (request) => { prompts.push(promptOf(request)); return false; },
+        approvalIntentReviewer: async () => ({ decision: "ask", reason: "The command may inspect files outside the stated task." }),
+        getApprovalIntentContext: () => ({ userRequest: "Summarize the API" })
+      },
+      false,
+      fakeSandbox(),
+      true,
+      () => [],
+      undefined, undefined, undefined, undefined, trustedDirectory
+    );
+
+    const decision = await approve(approval("terminal_exec", { command: "cat", args: ["package.json"] }));
+
+    expect(decision.approved).toBe(false);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]?.factor).toBe("approval_intent: The command may inspect files outside the stated task.");
+    expect(decision.metadata).toEqual(expect.objectContaining({
+      approvalIntentReview: expect.objectContaining({ decision: "ask" })
+    }));
+  });
+
+  it("keeps the default low-risk path unchanged when the reviewer is not configured", async () => {
+    let confirmCalls = 0;
+    const approve = makeChatApproveTool(
+      { confirm: async () => { confirmCalls += 1; return false; } },
+      false,
+      fakeSandbox(),
+      true,
+      () => [],
+      undefined, undefined, undefined, undefined, trustedDirectory
+    );
+
+    const decision = await approve(approval("terminal_exec", { command: "cat", args: ["hello.txt"] }));
+
+    expect(decision).toEqual({ approved: true, reason: "Risk low; within auto-approve limit." });
+    expect(confirmCalls).toBe(0);
+  });
+
   it("PROMPTS for moderate-risk commands (network fetch / installers) — B1 hardening: only LOW auto-runs", async () => {
     // Before: moderate auto-approved silently, so a prompt-injected model could curl/npm-install with
     // no operator involvement. Default mode's own description promises "prompt before every risky action".

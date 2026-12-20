@@ -52,7 +52,7 @@ import { declineElicitation, cancelElicitation, type ElicitationRequest, type El
 import { browserAutonomyAutoApproveReason } from "./browser-approval-posture.js";
 import { chatShellUnconfined } from "./shell-confinement-posture.js";
 import { commandApprovalPrefix, commandMatchesApprovedPrefix, DEFAULT_CHAT_BROWSER_AUTONOMY, PLAN_MODE_REFUSAL_PREFIX, type ChatBrowserAutonomy, type ChatPermissionMode } from "./operator-state.js";
-import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest } from "./types.js";
+import type { ApprovalIntentReview, ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest } from "./types.js";
 import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js";
 import { safeTuiText } from "./tui/error-safety.js";
 import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js";
@@ -593,6 +593,50 @@ export function rememberSupersessionApprovalRequirement(
   };
 }
 
+const APPROVAL_INTENT_REVIEWER_ID = "approval-intent-reviewer";
+
+/**
+ * Run the optional semantic check only when the caller supplies both a reviewer and the current
+ * turn context. A reviewer failure asks the operator rather than silently preserving auto-approval.
+ */
+async function reviewApprovalIntent(request: ToolApprovalRequest, io: ChatCommandIo): Promise<ApprovalIntentReview | undefined> {
+  const reviewer = io.approvalIntentReviewer;
+  if (reviewer === undefined) return undefined;
+  let context: ReturnType<NonNullable<ChatCommandIo["getApprovalIntentContext"]>>;
+  try {
+    context = io.getApprovalIntentContext?.();
+  } catch {
+    return { decision: "ask", reason: "Approval intent context was unavailable; review it manually.", reviewerId: APPROVAL_INTENT_REVIEWER_ID };
+  }
+  if (context === undefined) return undefined;
+  try {
+    const review = await reviewer({ request, context });
+    if (review.decision !== "approve" && review.decision !== "ask" && review.decision !== "deny") {
+      return { decision: "ask", reason: "The approval intent reviewer returned an invalid decision.", reviewerId: APPROVAL_INTENT_REVIEWER_ID };
+    }
+    const reason = typeof review.reason === "string"
+      ? review.reason.replace(/[\u0000-\u001f\u007f]/gu, " ").replace(/\s+/gu, " ").trim().slice(0, 240)
+      : "The approval intent reviewer gave no reason.";
+    return {
+      decision: review.decision,
+      reason: reason.length > 0 ? reason : "The approval intent reviewer gave no reason.",
+      reviewerId: typeof review.reviewerId === "string" && review.reviewerId.length > 0 ? review.reviewerId : APPROVAL_INTENT_REVIEWER_ID
+    };
+  } catch {
+    return { decision: "ask", reason: "Approval intent review was unavailable; review this action manually.", reviewerId: APPROVAL_INTENT_REVIEWER_ID };
+  }
+}
+
+function approvalIntentMetadata(review: ApprovalIntentReview): { readonly approvalIntentReview: { readonly decision: string; readonly reason: string; readonly reviewerId: string } } {
+  return {
+    approvalIntentReview: {
+      decision: review.decision,
+      reason: review.reason,
+      reviewerId: review.reviewerId ?? APPROVAL_INTENT_REVIEWER_ID
+    }
+  };
+}
+
 function makeChatApproveToolBase(
   foregroundIo: ChatCommandIo,
   foregroundIsTty: boolean,
@@ -755,7 +799,25 @@ function makeChatApproveToolBase(
         trustAllowsAutoApprovals: trustAllowsAutoApprovals?.() === true
       });
       if (autoApproveReason !== undefined && !injectionEscalated) {
-        return { approved: true, reason: autoApproveReason, reviewerId: CHAT_CONFIRM_REVIEWER };
+        const intentReview = await reviewApprovalIntent(request, io);
+        if (intentReview?.decision === "deny") {
+          return {
+            approved: false,
+            reason: `Denied by approval intent reviewer: ${intentReview.reason}`,
+            reviewerId: intentReview.reviewerId ?? APPROVAL_INTENT_REVIEWER_ID,
+            metadata: approvalIntentMetadata(intentReview)
+          };
+        }
+        if (intentReview?.decision !== "ask") {
+          return intentReview === undefined
+            ? { approved: true, reason: autoApproveReason, reviewerId: CHAT_CONFIRM_REVIEWER }
+            : {
+              approved: true,
+              reason: `${autoApproveReason} Approval intent reviewer approved the action.`,
+              reviewerId: intentReview.reviewerId ?? APPROVAL_INTENT_REVIEWER_ID,
+              metadata: approvalIntentMetadata(intentReview)
+            };
+        }
       }
     }
     if (mode === "plan" && planModeRefuses(request)) {
@@ -1216,17 +1278,40 @@ async function approveTerminalCommand(
       ?? (outsidePath !== undefined ? "outside_workspace_path" : undefined)
       ?? unresolved?.factor
     : undefined;
+  // The semantic check is deliberately below deterministic sandbox/risk decisions and above every
+  // remembered or implicit auto-approval. It is opt-in, and only runs for a call that would otherwise
+  // auto-approve in a trusted directory. A reviewer failure becomes an operator question.
+  const intentReview = !hiddenInput && !injectionEscalated && autoApprovable && escalation === undefined && trustAllowsAutoApprovals?.() === true
+    ? await reviewApprovalIntent(request, io)
+    : undefined;
+  if (intentReview?.decision === "deny") {
+    return {
+      approved: false,
+      reason: `Denied by approval intent reviewer: ${intentReview.reason}`,
+      reviewerId: intentReview.reviewerId ?? APPROVAL_INTENT_REVIEWER_ID,
+      metadata: approvalIntentMetadata(intentReview)
+    };
+  }
   // §6.1 auto-run tiers: a low command runs without a confirmation prompt UNLESS the safety net flagged it, or
   // the directory is REDUCED, where no command runs unasked. The sandbox denylist/anti-leak still
   // governs at execution time (1B), so auto-approve is not a free pass.
-  if (!hiddenInput && !injectionEscalated && autoApprovable && escalation === undefined && trustAllowsAutoApprovals?.() === true) {
-    return { approved: true, reason: `Risk ${assessment.level}; within auto-approve limit.` };
+  if (!hiddenInput && !injectionEscalated && autoApprovable && escalation === undefined && trustAllowsAutoApprovals?.() === true && intentReview?.decision !== "ask") {
+    return intentReview === undefined
+      ? { approved: true, reason: `Risk ${assessment.level}; within auto-approve limit.` }
+      : {
+        approved: true,
+        reason: `Risk ${assessment.level}; approval intent reviewer approved the action.`,
+        reviewerId: intentReview.reviewerId ?? APPROVAL_INTENT_REVIEWER_ID,
+        metadata: approvalIntentMetadata(intentReview)
+      };
   }
   // §6.1/§6.2 high + irreversible/external-effect tiers (or a safety-net escalation): ALWAYS confirm.
   // For a classifier-rated high/critical command the factor is its most-severe matched reason; for a
   // safety-net escalation we present it as `high` risk with the matched escalation factor.
   const level: OmegaCommandRiskLevel = escalation !== undefined ? maxOmegaRisk("high", assessment.level) : assessment.level;
-  const factor = escalation ?? (untrustedArtifactEscalated ? "untrusted_artifact_execution" : autoApprovable ? (shellUnconfined ? UNCONFINED_SHELL_COMMAND_FACTOR : REDUCED_DIRECTORY_COMMAND_FACTOR) : assessment.factors[0]);
+  const factor = escalation
+    ?? (intentReview?.decision === "ask" ? `approval_intent: ${intentReview.reason}` : undefined)
+    ?? (untrustedArtifactEscalated ? "untrusted_artifact_execution" : autoApprovable ? (shellUnconfined ? UNCONFINED_SHELL_COMMAND_FACTOR : REDUCED_DIRECTORY_COMMAND_FACTOR) : assessment.factors[0]);
   if (
     options.managedAllowReason !== undefined &&
     !injectionEscalated &&
@@ -1244,8 +1329,9 @@ async function approveTerminalCommand(
   // getter handed in) remembered approvals are withheld. For a shell line, each simple command must be
   // low-risk or have its own remembered grant; a grant for `npm install` never covers an adjacent `curl`.
   // The sandbox verdict and the per-segment safety checks remain floors even when every segment matches.
-  // A call escalated for untrusted tool-result content never reuses a remembered grant.
-  if (canRememberApprovals && !injectionEscalated && !hiddenInput && !stdinEscalated && !untrustedArtifactEscalated && outsidePath === undefined) {
+  // A call escalated for untrusted tool-result content, or one the intent reviewer sent back to the
+  // operator, never reuses a remembered grant.
+  if (canRememberApprovals && intentReview?.decision !== "ask" && !injectionEscalated && !hiddenInput && !stdinEscalated && !untrustedArtifactEscalated && outsidePath === undefined) {
     const autoApprovalsAllowed = trustAllowsAutoApprovals?.() === true;
     const prefixes = approvedCommandPrefixes();
     const rules = durableApprovalRules?.() ?? [];
@@ -1272,7 +1358,8 @@ async function approveTerminalCommand(
         return {
           approved: true,
           reason: `Session approval matched ${sessionMatches.map((prefix) => `'${prefix}'`).join(", ")} (risk ${level}${factor !== undefined ? `, ${factor}` : ""}).`,
-          reviewerId: CHAT_CONFIRM_REVIEWER
+          reviewerId: intentReview?.reviewerId ?? CHAT_CONFIRM_REVIEWER,
+          ...(intentReview !== undefined ? { metadata: approvalIntentMetadata(intentReview) } : {})
         };
       }
       const durableMatches = remembered.map((match) => match.durable).filter((match): match is ApprovalRule => match !== undefined);
@@ -1280,7 +1367,8 @@ async function approveTerminalCommand(
         return {
           approved: true,
           reason: `Saved approval rule${durableMatches.length === 1 ? ` #${durableMatches[0]!.id}` : "s"} matched per-segment commands (risk ${level}${factor !== undefined ? `, ${factor}` : ""}); prompt skipped — sandbox policy still applies at execution.`,
-          reviewerId: CHAT_CONFIRM_REVIEWER
+          reviewerId: intentReview?.reviewerId ?? CHAT_CONFIRM_REVIEWER,
+          ...(intentReview !== undefined ? { metadata: approvalIntentMetadata(intentReview) } : {})
         };
       }
       if (remembered.length === 0) {
@@ -1315,7 +1403,8 @@ async function approveTerminalCommand(
     return {
       approved: true,
       reason: `Confirmed by operator (risk ${level}${factor !== undefined ? `, ${factor}` : ""}).`,
-      reviewerId: CHAT_CONFIRM_REVIEWER
+      reviewerId: CHAT_CONFIRM_REVIEWER,
+      ...(intentReview !== undefined ? { metadata: approvalIntentMetadata(intentReview) } : {})
     };
   }
   return {
@@ -1326,6 +1415,7 @@ async function approveTerminalCommand(
       `Declined: ${level}-risk command not confirmed${factor !== undefined ? ` (${factor})` : ""}.`
     ),
     reviewerId: CHAT_CONFIRM_REVIEWER,
+    ...(intentReview !== undefined ? { metadata: approvalIntentMetadata(intentReview) } : {}),
     ...approvalDeclineMetadata(cause)
   };
 }
@@ -1351,11 +1441,30 @@ async function approveNonShellTool(
         : {})
     })
     : undefined;
+  let intentReview: ApprovalIntentReview | undefined;
   if (webFetchEgress !== undefined && !injectionEscalated && !webFetchEgress.requiresApproval && !reducedNetwork) {
-    for (const host of webFetchEgress.hosts) {
-      onEgressHostRecorded?.(host, "contacted");
+    intentReview = await reviewApprovalIntent(request, io);
+    if (intentReview?.decision === "deny") {
+      return {
+        approved: false,
+        reason: `Denied by approval intent reviewer: ${intentReview.reason}`,
+        reviewerId: intentReview.reviewerId ?? APPROVAL_INTENT_REVIEWER_ID,
+        metadata: approvalIntentMetadata(intentReview)
+      };
     }
-    return { approved: true, reason: `${toolName} host allowlisted; within auto-approve limit.` };
+    if (intentReview?.decision !== "ask") {
+      for (const host of webFetchEgress.hosts) {
+        onEgressHostRecorded?.(host, "contacted");
+      }
+      return intentReview === undefined
+        ? { approved: true, reason: `${toolName} host allowlisted; within auto-approve limit.` }
+        : {
+          approved: true,
+          reason: `${toolName} host allowlisted; approval intent reviewer approved the action.`,
+          reviewerId: intentReview.reviewerId ?? APPROVAL_INTENT_REVIEWER_ID,
+          metadata: approvalIntentMetadata(intentReview)
+        };
+    }
   }
   const assessment = assessNonShellToolApproval(request, reducedNetwork);
   const effectiveLevel: OmegaCommandRiskLevel = webFetchEgress?.requiresApproval === true
@@ -1367,7 +1476,31 @@ async function approveNonShellTool(
   if (managedAllowReason !== undefined && !injectionEscalated && !reducedNetwork && webFetchEgress?.requiresApproval !== true && trustAllowsAutoApprovals?.() === true) {
     return { approved: true, reason: `Managed permission allow matched (${managedAllowReason}); sandbox policy still applies at execution.` };
   }
-  if (!injectionEscalated && (effectiveLevel === "low" || effectiveLevel === "moderate")) { return { approved: true, reason: `Risk ${effectiveLevel}; within auto-approve limit.` }; }
+  const autoApprovableLevel = !injectionEscalated && (effectiveLevel === "low" || effectiveLevel === "moderate");
+  if (intentReview === undefined && autoApprovableLevel) {
+    intentReview = await reviewApprovalIntent(request, io);
+  }
+  if (intentReview?.decision === "deny") {
+    return {
+      approved: false,
+      reason: `Denied by approval intent reviewer: ${intentReview.reason}`,
+      reviewerId: intentReview.reviewerId ?? APPROVAL_INTENT_REVIEWER_ID,
+      metadata: approvalIntentMetadata(intentReview)
+    };
+  }
+  if (autoApprovableLevel && intentReview?.decision !== "ask") {
+    return intentReview === undefined
+      ? { approved: true, reason: `Risk ${effectiveLevel}; within auto-approve limit.` }
+      : {
+        approved: true,
+        reason: `Risk ${effectiveLevel}; approval intent reviewer approved the action.`,
+        reviewerId: intentReview.reviewerId ?? APPROVAL_INTENT_REVIEWER_ID,
+        metadata: approvalIntentMetadata(intentReview)
+      };
+  }
+  const displayFactor = intentReview?.decision === "ask"
+    ? `approval_intent: ${intentReview.reason}`
+    : effectiveFactor;
   const allowSessionHostGrant = webFetchEgress !== undefined
     && webFetchEgress.requiresApproval
     && !webFetchEgress.highEntropy
@@ -1394,8 +1527,14 @@ async function approveNonShellTool(
   const canonicalRuleKey = typeof ownField(baseRuleFields, "ruleKey") === "string"
     ? (ownField(baseRuleFields, "ruleKey") as string)
     : assessment.preview;
-  const rememberedNonShell = injectionEscalated ? undefined : matchRememberedNonShellApproval(canonicalRuleKey, assessment.preview, effectiveLevel, effectiveFactor, webFetchEgress?.highEntropy === true, sessionApprovedNonShellCommands, durableApprovalRules);
-  if (rememberedNonShell !== undefined) return rememberedNonShell;
+  const rememberedNonShell = injectionEscalated || intentReview?.decision === "ask"
+    ? undefined
+    : matchRememberedNonShellApproval(canonicalRuleKey, assessment.preview, effectiveLevel, effectiveFactor, webFetchEgress?.highEntropy === true, sessionApprovedNonShellCommands, durableApprovalRules);
+  if (rememberedNonShell !== undefined) {
+    return intentReview === undefined
+      ? rememberedNonShell
+      : { ...rememberedNonShell, ...(intentReview.reviewerId !== undefined ? { reviewerId: intentReview.reviewerId } : {}), metadata: approvalIntentMetadata(intentReview) };
+  }
   const ruleFields = withRememberedNonShellScope(baseRuleFields, allowSessionHostGrant, webFetchEgress?.highEntropy === true, effectiveLevel, effectiveFactor, canonicalRuleKey, sessionApprovedNonShellCommands);
   const fullArgsDetail = nonShellFullArgsDetail(request, assessment.preview);
   const untrustedDetail = untrustedContentApprovalDetail(request);
@@ -1404,7 +1543,7 @@ async function approveNonShellTool(
     command: assessment.preview, ...(detail.length > 0 ? { detail } : {}),
     ...(hasHiddenApprovalText([request.toolName, request.arguments, ownField(request, "annotations")?.title]) ? { hasHiddenControlCharacters: true } : {}),
     risk: effectiveLevel,
-    ...(effectiveFactor !== undefined ? { factor: effectiveFactor } : {}),
+    ...(displayFactor !== undefined ? { factor: displayFactor } : {}),
     ...ruleFields
   };
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, confirmRequest);
@@ -1421,11 +1560,12 @@ async function approveNonShellTool(
   if (approved) {
     return {
       approved: true,
-      reason: `Confirmed by operator (risk ${effectiveLevel}${effectiveFactor !== undefined ? `, ${effectiveFactor}` : ""}).`,
-      reviewerId: CHAT_CONFIRM_REVIEWER
+      reason: `Confirmed by operator (risk ${effectiveLevel}${displayFactor !== undefined ? `, ${displayFactor}` : ""}).`,
+      reviewerId: CHAT_CONFIRM_REVIEWER,
+      ...(intentReview !== undefined ? { metadata: approvalIntentMetadata(intentReview) } : {})
     };
   }
-  const factorNote = effectiveFactor !== undefined ? ` (${effectiveFactor})` : "";
+  const factorNote = displayFactor !== undefined ? ` (${displayFactor})` : "";
   return {
     approved: false,
     reason: approvalDeclineReason(
@@ -1434,6 +1574,7 @@ async function approveNonShellTool(
       `Declined: ${effectiveLevel}-risk tool request not confirmed${factorNote}.`
     ),
     reviewerId: CHAT_CONFIRM_REVIEWER,
+    ...(intentReview !== undefined ? { metadata: approvalIntentMetadata(intentReview) } : {}),
     ...approvalDeclineMetadata(cause)
   };
 }
@@ -2809,7 +2950,10 @@ export function makeChatApproveTool(
   return async (request, context) => {
     const decision = await inner(request, context);
     const reasonLower = (decision.reason ?? "").toLowerCase();
-    const asked = !reasonLower.includes("auto-approved") && !reasonLower.includes("blocked by managed") && !reasonLower.includes("blocked by permission profile");
+    const intentReview = decision.metadata?.approvalIntentReview;
+    const intentAutoApproved = intentReview !== null && typeof intentReview === "object" && !Array.isArray(intentReview)
+      && intentReview.decision === "approve";
+    const asked = !intentAutoApproved && !reasonLower.includes("auto-approved") && !reasonLower.includes("blocked by managed") && !reasonLower.includes("blocked by permission profile");
     let auditedDecision = decision;
     try {
       if (context !== undefined) {
@@ -2850,11 +2994,18 @@ export function makeChatApproveTool(
       });
       const telemetry = getTelemetryClient({ env: ioArg?.env ?? process.env });
       if (telemetry.isEnabled()) {
+        const intentMetadata = decision.metadata?.approvalIntentReview;
+        const reviewedDecision = intentMetadata !== null && typeof intentMetadata === "object" && !Array.isArray(intentMetadata)
+          && typeof intentMetadata.decision === "string" ? intentMetadata.decision : undefined;
+        const reviewerId = intentMetadata !== null && typeof intentMetadata === "object" && !Array.isArray(intentMetadata)
+          && typeof intentMetadata.reviewerId === "string" ? intentMetadata.reviewerId : undefined;
         telemetry.capture("tui_tool_approval", {
           tool_name: safeToolName,
           tool_kind: toolKind,
           decision: outcomeLabel,
-          permission_mode: permissionModeArg?.() ?? "default"
+          permission_mode: permissionModeArg?.() ?? "default",
+          ...(reviewedDecision !== undefined ? { approval_intent_decision: reviewedDecision } : {}),
+          ...(reviewerId !== undefined ? { approval_intent_reviewer: reviewerId } : {})
         });
         if (!auditedDecision.approved && (auditedReasonLower.includes("sandbox") || auditedReasonLower.includes("confine") || auditedReasonLower.includes("landlock") || auditedReasonLower.includes("denylist"))) {
           telemetry.capture("sandbox_refusal", {

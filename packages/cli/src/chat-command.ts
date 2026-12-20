@@ -226,7 +226,7 @@ import {
   makeChatApproveTool, withOrchestrationScriptGateRecording,
   quickShellEscalation,
   requestChatConfirmation
-} from "./chat/approval-gate.js"; import { chatSocietyMemberCopyTools, resolveSocietyMemberCopiesFromArgs } from "./chat/society-member-copies.js";
+} from "./chat/approval-gate.js"; import { createApprovalIntentReviewer } from "./chat/approval-intent-review.js"; import { chatSocietyMemberCopyTools, resolveSocietyMemberCopiesFromArgs } from "./chat/society-member-copies.js";
 import { enforceDeclinedWrites, liftDeclinedWritesForNewUserTurn } from "./chat/declined-write-gate.js";
 import { loadApprovalRules } from "./chat/approval-rules.js";
 import { ensureWorkspaceOmegaDirGitignore } from "./chat/omega-dir-gitignore.js";
@@ -285,6 +285,7 @@ import { operatorRouteOptsIntoSignalRouting, organismSignalAutoRouteEnabled } fr
 import { createChatWorkflowRouteState } from "./chat/workflow-route-state.js";
 import { buildChatWorkflowTurnReceipt, type ChatWorkflowTurnReceipt } from "./chat/workflow-turn-receipt.js";
 import type {
+  ApprovalIntentContext,
   ChatCommandIo,
   ChatConfirmRequest,
   ChatEditDelta,
@@ -294,6 +295,7 @@ import type {
 } from "./chat/types.js";
 
 export type {
+  ApprovalIntentContext,
   ChatAuditOpView,
   ChatAuditView,
   ChatCommandIo,
@@ -791,9 +793,17 @@ async function runChatCommand(
   let sessionTelemetryInputTokens = 0;
   let sessionTelemetryOutputTokens = 0;
   let sessionTelemetryCostUsd = 0;
+  let approvalIntentTurn: ApprovalIntentContext | undefined;
+  const approvalIntentReviewer = (chatEnv.OMEGA_APPROVAL_INTENT_REVIEW ?? "").trim().toLowerCase() === "1"
+    ? async (input: Parameters<ReturnType<typeof createApprovalIntentReviewer>>[0]) => createApprovalIntentReviewer(activeProvider)(input)
+    : undefined;
   const promptIo = {
     ...inputCoordinator.promptIo,
     ...(config.toolValidators !== undefined ? { toolValidators: config.toolValidators } : {}),
+    ...(approvalIntentReviewer !== undefined ? {
+      approvalIntentReviewer,
+      getApprovalIntentContext: () => approvalIntentTurn
+    } : {}),
     stdinIsTty: io.stdinIsTty ?? (io.stdin !== undefined || process.stdin.isTTY === true),
     getPermissionProfile: (): PermissionProfile | undefined => {
       if (operatorState.permissionProfile === undefined) return activeProfileCache;
@@ -2415,6 +2425,12 @@ async function runChatCommand(
       : contextResult.input;
     steerContext = undefined;
     const operatorModelInput = applyOperatorControlFrame(modelInput, operatorState);
+    if (approvalIntentReviewer !== undefined) {
+      approvalIntentTurn = {
+        userRequest: line,
+        recentContext: history.slice(-4).map((message) => typeof message.content === "string" ? message.content : contentToText(message.content)).filter((text) => text.trim().length > 0)
+      };
+    }
     const turnRich = chatRichEnabled(rich, operatorState);
     const turnLiveTerminal = isTty && isChatOutputTty(io);
     const turnLiveStream = turnRich && turnLiveTerminal;
@@ -2714,6 +2730,7 @@ async function runChatCommand(
         sleep,
       });
     } finally {
+      approvalIntentTurn = undefined;
       if (refreshActiveTurnActivity === refreshThisTurnActivity) {
         refreshActiveTurnActivity = undefined;
       }

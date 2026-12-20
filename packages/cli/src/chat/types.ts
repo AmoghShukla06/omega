@@ -14,6 +14,7 @@ import type {
   OutputTruncation,
   SandboxMountNamespaceReport, SandboxNetworkNoneHostInput,
   RunOutput,
+  ToolApprovalRequest,
   ToolName
 } from "@omega/core";
 import type { SentinelStatus } from "../chat-sentinel.js";
@@ -23,6 +24,25 @@ export type ChatOutputStream = Pick<NodeJS.WriteStream, "write"> & {
   readonly isTTY?: boolean;
   readonly columns?: number;
 };
+
+/** The user request and a small tail of context shown to an opt-in approval reviewer. */
+export interface ApprovalIntentContext {
+  readonly userRequest: string;
+  readonly recentContext?: readonly string[];
+}
+
+export interface ApprovalIntentReview {
+  readonly decision: "approve" | "ask" | "deny";
+  readonly reason: string;
+  readonly reviewerId?: string;
+}
+
+export interface ApprovalIntentReviewInput {
+  readonly request: ToolApprovalRequest;
+  readonly context: ApprovalIntentContext;
+}
+
+export type ApprovalIntentReviewer = (input: ApprovalIntentReviewInput) => Promise<ApprovalIntentReview>;
 
 export interface ChatCommandIo {
   readonly stdout?: ChatOutputStream;
@@ -61,6 +81,10 @@ export interface ChatCommandIo {
   readonly readControlLine?: () => Promise<string | undefined>;
   readonly withControlPrompt?: WithControlPrompt;
   readonly getControlPromptSignal?: () => AbortSignal | undefined;
+  /** Optional semantic reviewer for calls that would otherwise auto-approve. Off when unset. */
+  readonly approvalIntentReviewer?: ApprovalIntentReviewer;
+  /** Supplies the current user request and bounded recent context to the semantic reviewer. */
+  readonly getApprovalIntentContext?: () => ApprovalIntentContext | undefined;
   readonly copyText?: (text: string) => void | Promise<void>;
   /**
    * Test seam: the host probes behind the network-"none" first-run notice and the `/sandbox` and
