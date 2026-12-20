@@ -122,6 +122,8 @@ export interface ChatConfig {
   readonly preactionDeny?: boolean;
   readonly tokenBudget?: number;
   readonly costBudgetUsd?: number;
+  /** User-level root for per-project chat state; project config cannot redirect this path. */
+  readonly stateDir?: string;
   readonly terminalPreferences?: ChatTerminalPreferencesConfig;
   readonly setup?: ChatSetupConfig;
   readonly mcpServers?: readonly ChatMcpServerConfig[];
@@ -334,6 +336,9 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   }
   if (typeof chat.costBudgetUsd === "number" && Number.isFinite(chat.costBudgetUsd) && chat.costBudgetUsd > 0) {
     out.costBudgetUsd = chat.costBudgetUsd;
+  }
+  if (typeof chat.stateDir === "string" && chat.stateDir.trim().length > 0) {
+    out.stateDir = chat.stateDir.trim();
   }
   const terminalPreferences = pickChatTerminalPreferencesConfig(chat.terminalPreferences);
   if (terminalPreferences !== undefined) {
@@ -654,6 +659,19 @@ export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatCon
       message: `Project chat config requested costBudgetUsd=${project.costBudgetUsd}, but user config keeps the tighter $${user.costBudgetUsd} budget.`
     });
     config.costBudgetUsd = user.costBudgetUsd;
+  }
+
+  // State location is deliberately user-only: a checked-in project config must not redirect a
+  // user's transcripts, memory, or approvals to an arbitrary path when they open the repository.
+  if (project.stateDir !== undefined) {
+    diagnostics.push({
+      code: "safety-floor",
+      source: "project",
+      path: "stateDir",
+      message: "Project chat config declared stateDir; ignored for safety. Configure chat.stateDir in ~/.omega/config.json or use OMEGA_STATE_DIR."
+    });
+    if (user.stateDir !== undefined) config.stateDir = user.stateDir;
+    else delete config.stateDir;
   }
 
   // The project file can narrow the user's browser policy and cannot widen it: its allow list is cut to the user's,

@@ -4971,7 +4971,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // form. Built up-front (the App narrows `elicitation` out via `tuiElicitationOf`); the poll ticks
   // only while a request is open so an idle session never touches the queue file.
   const elicitationController: TuiElicitationController = createTuiElicitationController({
-    store: openElicitationQueue(options.workspaceRoot),
+    store: openElicitationQueue(options.workspaceRoot, options.io.env ?? process.env),
     sessionId: () => currentSessionId(),
     emitReceipt: (line) => handlers?.onMessage({ id: `elicit-${createIdentifierSuffix()}`, role: "system", text: line })
   });
@@ -6220,7 +6220,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // connecting them. Additive — it can only re-rank records the scope filter already admitted.
         const rawMemory: MemoryStore = withKnownCredentialMemoryWrites(
           options.io.memory === undefined
-            ? createChatMemoryStore(resolveMemoryStorePath(options.args, options.workspaceRoot))
+            ? createChatMemoryStore(resolveMemoryStorePath(options.args, options.workspaceRoot, options.io.env ?? process.env))
             : withChatMemoryWritePolicy(options.io.memory),
           options.io.env ?? process.env
         );
@@ -7756,8 +7756,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const healthRuntime = createChatHealthRuntime({
           workspaceRoot: options.workspaceRoot, projectId: session.projectId, sessionId: session.sessionId, getSessionId: currentSessionId,
           tools, mcpToolNames: toolRuntime.mcpToolNames, mcpConfigured: rt.config.mcpServers?.length ?? 0, mcpNotes: toolRuntime.mcpNotes,
-          memoryStore: options.io.memory === undefined ? resolveMemoryStorePath(options.args, options.workspaceRoot) : "injected",
-          sessionStore: options.io.sessionStore === undefined ? resolveSessionStorePath(options.args, options.workspaceRoot) : "injected",
+          memoryStore: options.io.memory === undefined ? resolveMemoryStorePath(options.args, options.workspaceRoot, options.io.env ?? process.env) : "injected",
+          sessionStore: options.io.sessionStore === undefined ? resolveSessionStorePath(options.args, options.workspaceRoot, options.io.env ?? process.env) : "injected",
           setupConfigured: rt.config.setup?.completedAt !== undefined, preactionDeny: omega.preactionDeny,
           ...(options.io.env !== undefined ? { env: options.io.env } : {}),
           ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}),

@@ -77,6 +77,7 @@ import {
   createStatusSlashCommand,
   type StatusSlashCommandInput
 } from "./status-surface.js";
+import { createStateSlashCommand, type ChatStateSlashCommandInput } from "./state-directory.js";
 import {
   createSetupSlashCommand,
   type ChatSetupSlashCommandInput
@@ -145,6 +146,7 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly workflowModes: readonly ChatSlashCommand<Ctx>[];
   readonly plan: ChatSlashCommand<Ctx>;
   readonly status: StatusSlashCommandInput;
+  readonly state?: ChatStateSlashCommandInput;
   readonly sessions: ChatSlashCommand<Ctx>;
   readonly configSafety: readonly ChatSlashCommand<Ctx>[];
   readonly setup: ChatSetupSlashCommandInput;
@@ -272,6 +274,7 @@ export function createBuiltinSlashCommands<Ctx>(
     ...input.workflowModes,
     input.plan,
     createStatusSlashCommand<Ctx>(input.status),
+    ...(input.state !== undefined ? [createStateSlashCommand<Ctx>(input.state)] : []),
     input.sessions,
     input.health.doctor,
     input.health.debug,

@@ -206,6 +206,7 @@ import {
   checkpointInterruptedTurn
 } from "./chat/turn-checkpoint.js";
 import { formatChatConfigDiagnostics, loadChatConfig } from "./chat/config.js";
+import { withConfiguredChatStateDirectory } from "./chat/state-directory.js";
 import {
   createChatSlashComposition,
   type ChatSlashContext
@@ -591,6 +592,11 @@ async function runChatCommand(
     args = promptArgument.rest;
     io = { ...io, stdin: singleTurnInput(promptArgument.text), oneShot: true }; // read by every surface below (ChatCommandIo.oneShot)
   }
+
+  // Resolve the user-level state setting before --continue and before either surface opens a store.
+  // The project config is only allowed to supply this value through the user-only safety floor in config.ts.
+  const stateWorkspace = chatWorkspaceRoot(args, io);
+  io = withConfiguredChatStateDirectory(io, stateWorkspace, loadChatConfig(stateWorkspace, io.env ?? process.env).stateDir);
 
   // W1-12 — `--continue [title]`: resolve the newest (or title-matched) saved session into an
   // explicit `--session <id>` BEFORE surface routing, so the TUI and line mode both open the same

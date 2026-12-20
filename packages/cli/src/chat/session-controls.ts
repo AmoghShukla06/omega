@@ -10,6 +10,7 @@ import type {
   MessageRole
 } from "@omega/core";
 import type { ChatPinnedContext } from "./context-files.js";
+import { resolveChatStateDirectory } from "./state-directory.js";
 import {
   parseBackgroundTaskOrigin,
   sanitizeBackgroundTaskOrigin,
@@ -831,11 +832,7 @@ export function resolveSessionStorePath(
   if (override !== undefined) {
     return path.resolve(workspaceRoot, override);
   }
-  const chatStateDir = env.OMEGA_CHAT_STATE_DIR?.trim();
-  if (chatStateDir !== undefined && chatStateDir.length > 0) {
-    return path.join(path.resolve(chatStateDir), "chat-sessions.json");
-  }
-  return path.join(workspaceRoot, ".omega", "chat-sessions.json");
+  return path.join(resolveChatStateDirectory(workspaceRoot, env), "chat-sessions.json");
 }
 
 /**

@@ -51,6 +51,7 @@ import {
 } from "./config-forensics.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
+import { resolveChatStateDirectory } from "./state-directory.js";
 
 const PERMISSIONS_READONLY_PROTOCOL = "omega-chat-permissions-readonly/v0";
 const PERMISSIONS_BRIDGE_PROTOCOL = "omega-chat-permissions-bridge/v0";
@@ -899,7 +900,7 @@ async function formatPermissionsReadOnlyBridge(
   action: PermissionsReadOnlyAction,
   sourceCommand: string
 ): Promise<string> {
-  const path = permissionStorePath(input.workspaceRoot);
+  const path = permissionStorePath(input.workspaceRoot, input.env);
   const store = new FilePermissionStore(path);
   const safety = permissionsBridgeSafety(input);
   const commands = permissionBridgeCommands(path);
@@ -951,8 +952,8 @@ async function formatPermissionsReadOnlyBridge(
   return formatPermissionsReadOnlyHuman("grants", receipt);
 }
 
-function permissionStorePath(workspaceRoot: string): string {
-  return path.join(workspaceRoot, PERMISSIONS_STORE_DEFAULT);
+function permissionStorePath(workspaceRoot: string, env?: Readonly<Record<string, string | undefined>>): string {
+  return path.join(resolveChatStateDirectory(workspaceRoot, env as NodeJS.ProcessEnv | undefined), path.basename(PERMISSIONS_STORE_DEFAULT));
 }
 
 function permissionBridgeCommands(storePath: string): {

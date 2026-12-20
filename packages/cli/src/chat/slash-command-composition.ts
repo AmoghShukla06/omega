@@ -122,6 +122,7 @@ import {
   resolveMemoryStorePath
 } from "./agent-runtime.js";
 import { countTurns, resolveSessionStorePath, persistTaskTreeReceipts, persistTranscript, persistSessionTitle } from "./session-controls.js";
+import { resolveChatStateDirectory } from "./state-directory.js";
 import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
 import type { ChatTerminalInputLayer } from "./terminal-input-layer.js";
 import { resolveNewChatResetTarget, type NewChatResetTarget } from "./new-chat-reset-target.js";
@@ -440,8 +441,8 @@ export function createChatSlashComposition(
     getSentinel: () => input.sentinel.status,
     getBackgroundTasks: () => input.backgroundTasks,
     ...(input.getSocietyLanes !== undefined ? { getSocietyLanes: input.getSocietyLanes } : {}),
-    getMemoryStore: () => io.memory === undefined ? resolveMemoryStorePath(input.args, input.workspaceRoot) : "injected",
-    getSessionStore: () => io.sessionStore === undefined ? resolveSessionStorePath(input.args, input.workspaceRoot) : "injected",
+    getMemoryStore: () => io.memory === undefined ? resolveMemoryStorePath(input.args, input.workspaceRoot, input.io.env ?? process.env) : "injected",
+    getSessionStore: () => io.sessionStore === undefined ? resolveSessionStorePath(input.args, input.workspaceRoot, input.io.env ?? process.env) : "injected",
     getLastRunId: () => input.getLastRunOutput()?.id,
     getLastTraceEvents: () => input.getLastTraceSink()?.events.length ?? 0,
     getLastCognitionClass: input.getLastCognitionClass,
@@ -1851,6 +1852,7 @@ export function createChatSlashComposition(
           provider: liveRouteProvider(),
           projectId: input.projectId,
           workspaceRoot: input.workspaceRoot,
+          stateDirectory: resolveChatStateDirectory(input.workspaceRoot, input.io.env ?? process.env, input.config.stateDir),
           turns: countTurns(input.history), // a `/compact` summary row stands for the turns it folded, a steering row is not a turn
           cost: input.sessionCost,
           operator: operatorSnapshot(input.operatorState),
@@ -1880,6 +1882,12 @@ export function createChatSlashComposition(
       },
       ...(input.getActiveTurnQueueSnapshot !== undefined ? { getQueueSnapshot: input.getActiveTurnQueueSnapshot } : {}),
       getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    },
+    state: {
+      io,
+      json: input.json,
+      workspaceRoot: input.workspaceRoot,
+      ...(input.config.stateDir !== undefined ? { configuredStateDir: input.config.stateDir } : {})
     },
     sessions: sessionsSlashCommand,
     configSafety: configSafetySlashCommands,
