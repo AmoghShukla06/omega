@@ -7636,6 +7636,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getToolCallBudget: () => activeTurnToolCallBudget,
           onLaneUsage: (usage) => sessionSpend.add(usage),
           browserOriginPolicy: toolRuntime.browserOriginPolicy,
+          onBackgroundMerged: (event) => {
+            handlers?.onStatus({
+              bgTasks: backgroundRuntime === undefined ? 0 : backgroundRuntime.tasks.filter((task) => task.status === "running").length,
+            });
+            for (const name of event.eventNames) {
+              try { schedulerService?.fireEvent(name); } catch { /* merge events are advisory */ }
+            }
+          },
           onTaskSettled: (event) => {
             // W1-01 — a lane settled: refresh the HUD's "N background" chip from the live roster
             // immediately (not just at the next turn boundary).
