@@ -23,6 +23,15 @@ import {
 export const BACKGROUND_LANE_PROTOCOL = "omega-chat-background-lane/v0";
 
 export type ChatBackgroundTaskStatus = "running" | "done" | "failed" | "stale" | "cancelled";
+export type BackgroundTaskFilter = "running" | "waiting" | "failed" | "done";
+
+/** Map the detailed lane state to the four operator-facing `/tasks` filters. */
+export function backgroundTaskMatchesFilter(task: Pick<ChatBackgroundTask, "status" | "workflowRun">, filter: BackgroundTaskFilter): boolean {
+  if (filter === "waiting") return task.workflowRun?.phase === "waiting";
+  if (filter === "running") return task.status === "running" && task.workflowRun?.phase !== "waiting";
+  if (filter === "failed") return task.status === "failed" || task.status === "stale";
+  return task.status === "done";
+}
 
 /** The last observable event from a live lane, persisted so a restarted session can explain its state. */
 export interface ChatBackgroundTaskHeartbeat {
@@ -321,18 +330,22 @@ export function formatBackgroundStarted(
 export function formatBackgroundTasks(
   tasks: readonly ChatBackgroundTask[],
   json: boolean,
-  options: { readonly workflow?: ChatWorkflowCockpitSummary } = {}
+  options: { readonly workflow?: ChatWorkflowCockpitSummary; readonly filter?: BackgroundTaskFilter } = {}
 ): string {
-  const counts = backgroundTaskCounts(tasks);
+  const visibleTasks = options.filter === undefined
+    ? tasks
+    : tasks.filter((task) => backgroundTaskMatchesFilter(task, options.filter!));
+  const counts = backgroundTaskCounts(visibleTasks);
   if (json) {
     return `${stringifyTerminalSafeJson({
-      tasks: tasks.map((task) => {
+      ...(options.filter !== undefined ? { filter: options.filter } : {}),
+      tasks: visibleTasks.map((task) => {
         const scriptLane = backgroundObjectField(task, "scriptLane");
         return { ...taskSnapshot(task), ...(scriptLane !== undefined ? { scriptLane } : {}) };
       }),
       counts,
       ...(options.workflow !== undefined ? { workflow: options.workflow } : {}),
-      team: buildTeamProtocol(tasks)
+      team: buildTeamProtocol(visibleTasks)
     })}\n`;
   }
   // GATE-CT-005 — the cockpit row carries a LABEL, like every other row this receipt prints
@@ -344,10 +357,10 @@ export function formatBackgroundTasks(
   const workflowLine = options.workflow !== undefined
     ? `  workflow: ${formatWorkflowCockpitSummary(options.workflow)}\n`
     : "";
-  if (tasks.length === 0) {
-    return `\n${workflowLine}  No background tasks in this session. Start one with /background <task>.\n`;
+  if (visibleTasks.length === 0) {
+    return `\n${workflowLine}  No${options.filter === undefined ? "" : ` ${options.filter}`} background tasks in this session. Start one with /background <task>.\n`;
   }
-  const rows = tasks.map((task) => {
+  const rows = visibleTasks.map((task) => {
     const retry = taskTreeRetryInstruction(task);
     const tail = task.status === "done"
       ? `\n      result  : ${truncateOneLine(task.result ?? "", 180)}` +
@@ -374,7 +387,7 @@ export function formatBackgroundTasks(
     const receipt = execution !== undefined ? `\n      execution: ${executionReceiptSummary(execution)}` : "";
     return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}${tail}${source}${receipt}${workflowLaneRows(task)}`;
   }).join("\n");
-  return `\n  background tasks: ${counts.running} running · ${counts.done} done · ${counts.failed} failed · ${counts.stale} stale · ${counts.cancelled} cancelled\n${workflowLine}${rows}\n`;
+  return `\n  background tasks${options.filter === undefined ? "" : ` · ${options.filter}`}: ${counts.running} running · ${counts.done} done · ${counts.failed} failed · ${counts.stale} stale · ${counts.cancelled} cancelled\n${workflowLine}${rows}\n`;
 }
 
 function formatScriptLaneOrigin(ref: ChatBackgroundScriptLaneRef): string {

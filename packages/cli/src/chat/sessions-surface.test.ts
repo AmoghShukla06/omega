@@ -215,6 +215,21 @@ describe("sessions surface", () => {
     expect((full.text().match(/sess-\d{2}/g) ?? []).length).toBe(25);
   });
 
+  it("accepts --status filters and reports status in JSON", async () => {
+    const store = new InMemoryDurableRunStore();
+    await seedSession(store, "failed-session", "project-a", 1);
+    const failedRecord = (await store.list()).find((record) => record.sessionId === "failed-session")!;
+    await store.update(failedRecord.id, { metadata: { chatSessionStatus: "failed" } });
+    const out = capture();
+    const command = createSessionsSlashCommand({
+      io: { stdout: out.stdout }, json: false, projectId: "project-a", sessionId: "current-session", listSessions: () => store.list()
+    });
+    await command.run("/sessions --status failed --json", undefined as never);
+    const parsed = JSON.parse(out.text()) as { filter: string; sessions: Array<{ id: string; status: string }> };
+    expect(parsed.filter).toBe("failed");
+    expect(parsed.sessions).toEqual([expect.objectContaining({ id: "failed-session", status: "failed" })]);
+  });
+
   it("shows a /title set in a previous process (QA #9 acceptance: set -> new process -> /sessions)", async () => {
     const store = new InMemoryDurableRunStore();
     // "Process 1": resolve the session record and set a title through the real /title command,

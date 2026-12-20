@@ -113,7 +113,7 @@ export async function checkpointInterruptedTurn(input: InterruptedTurnCheckpoint
     withChatTurnAuthor({ role: "user", content: input.userContent }, ownField(input, "userId")),
     { role: "assistant", content: input.assistantContent }
   );
-  await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
+  await persistTranscript(input.sessionStore, input.sessionRecordId, input.history, undefined, "idle");
 }
 
 export async function checkpointFailedTurn(input: FailedTurnCheckpointInput): Promise<void> {
@@ -122,7 +122,7 @@ export async function checkpointFailedTurn(input: FailedTurnCheckpointInput): Pr
     withChatTurnAuthor({ role: "user", content: input.userContent }, ownField(input, "userId")),
     failedTurnMessage(failedTurn),
   );
-  await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
+  await persistTranscript(input.sessionStore, input.sessionRecordId, input.history, undefined, "failed");
 }
 
 /** Build the bounded durable evidence for a failed turn without adding it to a transcript. */
@@ -276,7 +276,7 @@ export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInpu
     withChatTurnAuthor({ role: "user", content: input.transcriptUserContent }, ownField(input, "userId")),
     { role: "assistant", content: input.assistantContent }
   );
-  const transcript = await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
+  const transcript = await persistTranscript(input.sessionStore, input.sessionRecordId, input.history, undefined, "idle");
   const sessionFields = !transcript.saved && transcript.warning !== undefined ? { sessionWarning: transcript.warning } : {};
 
   if (
