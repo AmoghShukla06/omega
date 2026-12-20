@@ -1666,6 +1666,40 @@ describe("remote workspace ready probe (A11)", () => {
     expect(seen.messages.at(-1)?.text).toContain("session list failed");
   });
 
+  it("classifies auth, missing, incompatible, unreachable and TLS failures with next steps", async () => {
+    const tlsError = Object.assign(new TypeError("fetch failed"), { cause: { code: "UNABLE_TO_VERIFY_LEAF_SIGNATURE" } });
+    const unreachableError = Object.assign(new TypeError("fetch failed"), { cause: { code: "ENOTFOUND" } });
+    const cases: readonly {
+      readonly response?: Response;
+      readonly error?: unknown;
+      readonly expected: string;
+    }[] = [
+      { response: jsonResponse(401, {}), expected: "rejected its API key" },
+      { response: jsonResponse(404, {}), expected: "missing or outdated" },
+      { response: jsonResponse(200, { schemaVersion: "omega-workspace/v0", conversations: [] }), expected: "incompatible workspace API" },
+      { error: unreachableError, expected: "cannot reach" },
+      { error: tlsError, expected: "TLS verification failed" }
+    ];
+
+    for (const testCase of cases) {
+      const fetchMock = vi.fn(async () => {
+        if (testCase.error !== undefined) throw testCase.error;
+        return testCase.response!;
+      });
+      const seen = collectHandlers();
+      const controller = createWorkspaceTuiController({
+        baseUrl: "https://api.omega.test",
+        fetch: fetchMock as unknown as typeof fetch,
+        probeOnStart: true
+      });
+
+      controller.start(seen.handlers);
+      await vi.waitFor(() => expect(seen.status.at(-1)).toMatchObject({ busy: false, statusLabel: "error" }));
+      expect(seen.messages.at(-1)?.text).toContain(testCase.expected);
+      controller.stop();
+    }
+  });
+
   it("is enabled for CLI-resolved remote workspace sessions", () => {
     const selection = resolveWorkspaceTuiControllerSelection(["--tui", "--workspace-server", "http://127.0.0.1:8787/"], {});
     expect(selection?.options.probeOnStart).toBe(true);

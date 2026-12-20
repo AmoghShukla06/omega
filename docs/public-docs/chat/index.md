@@ -152,6 +152,24 @@ Here `--api-key` is the server's key, not a model key.
 
 Each of `--url`, `--server`, `--server-url` and `--api-key` is refused without such a transport, because nothing reads it then, and an unknown transport or `--workspace-mode` value is refused with the accepted values.
 
+### Attach to a remote SSH host
+
+Install or upgrade Omega on the host that runs the workspace server:
+
+```bash
+npm i -g @future-agi/omega
+# later, to upgrade
+npm i -g @future-agi/omega@latest
+```
+
+If the server listens only on the host's loopback interface, forward its port to your machine and attach to the forwarded URL:
+
+```bash
+ssh -N -L 8787:127.0.0.1:8787 user@host
+omega chat --tui --workspace-server http://127.0.0.1:8787
+```
+
+Use `--workspace-api-key-env <NAME>` for the server's API key. Startup diagnoses unreachable hosts, TLS failures, rejected keys, missing or outdated servers, and incompatible workspace APIs separately.
 
 `--project`, `--no-learning`, `--forge-tools` and `--forge-governed` control what the agent keeps between sessions: the memory scope, the lessons it learns, and the tools it builds for itself.
 
