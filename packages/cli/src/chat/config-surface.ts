@@ -207,6 +207,7 @@ const SETTINGS_KEYS = [
 ] as const;
 
 const SETTINGS_EDITABLE_KEYS = new Set<string>(SETTINGS_KEYS.filter((key) => !["trajectdb", "setup", "mcpServers", "browser"].includes(key)));
+const SETTINGS_KEY_BY_LOWER = new Map(SETTINGS_KEYS.map((key) => [key.toLowerCase(), key]));
 const SETTINGS_PROTOCOL = "omega-chat-settings/v1";
 
 type SettingsRow = {
@@ -363,9 +364,10 @@ function runSettingsCommand(input: ConfigSafetySlashCommandInput, line: string):
 
   const values: Record<string, unknown> = {};
   for (const assignment of parsed.assignments) {
-    const checked = parseChatConfigSetting(assignment.key, assignment.value);
+    const key = SETTINGS_KEY_BY_LOWER.get(assignment.key) ?? assignment.key;
+    const checked = parseChatConfigSetting(key, assignment.value);
     if (!checked.ok) return formatSettingsError(line, parsed.json, `${assignment.key}: ${checked.reason}`);
-    values[assignment.key] = checked.value;
+    values[key] = checked.value;
   }
   try {
     for (const [key, value] of Object.entries(values)) {
