@@ -96,6 +96,7 @@ import { loadApprovalRules, matchApprovalRule, saveApprovalRule } from "../appro
 import { directoryTrustAllowsRelaxations, directoryTrustAutoApprovalGate, directoryTrustWithheldFiles, directoryTrustWithheldLine } from "../directory-trust.js";
 import { createTuiElicitationController, openElicitationQueue, type TuiElicitationController } from "../elicitation.js";
 import { handleQuickShell, resolveFileMentions } from "../input-workflow.js";
+import { applyPinnedContext } from "../context-files.js";
 import { redactSensitiveText } from "../local-diagnostics.js";
 import { withholdRedactedText } from "../withhold-redacted.js";
 import {
@@ -4771,6 +4772,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Ruling 116: asked once before a team member's tool has its tests run (set in start(), where the approval gate is built).
   let approveForgedToolTestsImpl: ((tool: ForgedTool, tests: number) => Promise<ForgedToolTestApproval>) | undefined;
   let mentionSandbox: LocalSandbox | undefined;
+  let pinnedContexts: ChatPinnedContext[] = [];
   let abort: AbortController | undefined;
   // RESUME-AFTER-CANCEL (owner request): the input of the turn currently in flight, captured at submit
   // so interrupt() can remember what was cancelled. `lastInterruptedInput` is set ONLY when a turn is
@@ -7356,7 +7358,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           omega.app.registerAgent(agent);
         }
         lastWorkflowReceipt = restoreWorkflowReceipt(session.sessionRecord);
-        const pinnedContexts: ChatPinnedContext[] = restorePinnedContexts(session.sessionRecord);
+        pinnedContexts = restorePinnedContexts(session.sessionRecord);
         taskTreeReceipts = restoreTaskTreeReceipts(session.sessionRecord);
         autonomyTools.attachTaskTreeReceipts(() => taskTreeReceipts);
         const restoredUsage = session.restoredUsage ?? zeroChatUsageAccounting();
@@ -9338,6 +9340,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               modelInput = mentions.value.input;
               for (const notice of mentions.value.notices) {
                 h.onMessage({ id: `mention-${createIdentifierSuffix()}`, role: "system", text: notice });
+              }
+            }
+          }
+          // Keep /add and /read-only parity with line mode: pinned files are transient model input,
+          // while the durable user turn remains the clean text above. This must happen after @mentions
+          // so a pin never gets lost when the TUI takes its separate turn path.
+          if (mentionSandbox !== undefined && pinnedContexts.length > 0) {
+            const pinned = await awaitUnlessStopped(applyPinnedContext(modelInput, pinnedContexts, mentionSandbox), { signal });
+            if (pinned.kind === "value") {
+              modelInput = pinned.value.input;
+              for (const notice of pinned.value.notices) {
+                h.onMessage({ id: `pinned-${createIdentifierSuffix()}`, role: "system", text: notice });
               }
             }
           }
