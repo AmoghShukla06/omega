@@ -206,11 +206,15 @@ export interface ToolCall {
   readonly providerMetadata?: JsonValue;
 }
 
+export type ToolEffectDisposition = "confirmed_no_effect" | "effect_started" | "unknown";
+
 export interface ToolResult {
   readonly id: string;
   readonly name: ToolName;
   readonly ok: boolean;
   readonly content: JsonValue;
+  /** Whether the tool reached a boundary where an external effect may have begun. */
+  readonly effect?: ToolEffectDisposition;
   readonly artifacts?: Artifact[];
   readonly error?: string;
   readonly metadata?: JsonObject;
