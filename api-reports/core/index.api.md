@@ -55981,6 +55981,9 @@ export const OMEGA_PLAN_ACTION_TOOL_NAME = "omega_plan_action";
 export const OMEGA_PLAN_ALIGNMENT_PROTOCOL: "omega-plan-alignment/v0";
 
 // @public (undocumented)
+export const OMEGA_PLUGIN_API_VERSION: "1.0.0";
+
+// @public (undocumented)
 export const OMEGA_PLUGIN_MANIFEST_FILE: "omega.plugin.json";
 
 // @public
@@ -63291,6 +63294,10 @@ export type OmegaPluginAvailability = {
     readonly required: string;
     readonly actual: string;
 } | {
+    readonly status: "plugin-api-mismatch";
+    readonly required: string;
+    readonly actual: string;
+} | {
     readonly status: "drifted";
     readonly recorded: string;
     readonly actual: string;
@@ -63382,6 +63389,7 @@ export interface OmegaPluginManifest {
     // (undocumented)
     readonly engines: {
         readonly omega: string;
+        readonly pluginApi?: string;
     };
     // (undocumented)
     readonly homepage?: string;
@@ -86241,6 +86249,9 @@ export interface SapAiCoreServiceKey {
 
 // @public
 export function satisfiesOmegaEngine(range: string, omegaVersion: string): boolean;
+
+// @public
+export function satisfiesOmegaPluginApi(range: string, pluginApiVersion?: "1.0.0"): boolean;
 
 // @public
 export function saveClaimedWorkflowRun(store: WorkflowRunStore, continuation: WorkflowRunCreate, claimId: string): Promise<WorkflowRunRecord>;
