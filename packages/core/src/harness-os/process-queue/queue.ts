@@ -631,7 +631,7 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
         }
         const mintedLeaseId = mintLeaseId();
         const leaseId = `${leasePrefix}${mintedLeaseId}`;
-        if (wasIssuedLease(leaseId)) {
+        if (issuedLeases.has(leaseId)) {
           throw new WorkQueueError("invalid_argument", `mintLeaseId produced a duplicate lease id: ${mintedLeaseId}.`, { leaseId });
         }
         // The caller's fence rides the `leased` event itself: no second event, and a replay of the log reads it.
