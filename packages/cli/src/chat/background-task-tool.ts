@@ -3,17 +3,22 @@ import type { ChatBackgroundTaskOrigin } from "./background-task-origin.js";
 import type { ChatBackgroundScriptLaneRef } from "./background-script-lane.js";
 import type { OrchestrationRosterBinding } from "./orchestration-script-journal.js";
 import type { ChatSubAgentDescriptor } from "./subagents.js";
+import { CHAT_MEMORY_MODES, isChatMemoryMode, type ChatMemoryMode } from "./memory-mode.js";
 
 export interface BackgroundTaskToolInput {
   /** Which built-in subagent lane to start. `coder` gets an isolated worktree when available. */
   readonly agent?: string;
   /** The background task to run. */
   readonly task?: string;
+  /** Conversation context for the lane; defaults to inheriting the current chat. */
+  readonly memory?: ChatMemoryMode;
 }
 
 export interface BackgroundTaskToolStartSpec {
   readonly agentId: string;
   readonly task: string;
+  /** Conversation context for the lane; defaults to inheriting the current chat. */
+  readonly memory?: ChatMemoryMode;
   readonly origin?: ChatBackgroundTaskOrigin;
   /** Host-only: a governed original-node retry, never accepted in the public start tool input. */
   readonly retryOfTaskId?: string;
@@ -39,6 +44,7 @@ export interface BackgroundTaskToolStartResult {
   readonly agent?: string;
   readonly task?: string;
   readonly status?: string;
+  readonly memoryMode?: ChatMemoryMode;
   readonly scope?: ChatSubAgentDescriptor["scope"];
   readonly worktree?: { readonly path: string; readonly branch: string; readonly baseRef: string };
   readonly inspectCommand?: string;
@@ -69,6 +75,7 @@ export function createBackgroundTaskTool(
       properties: {
         agent: { type: "string", enum: ["researcher", "coder"], description: "background lane to run; default researcher" },
         task: { type: "string", description: "the concrete background task to run" },
+        memory: { type: "string", enum: [...CHAT_MEMORY_MODES], description: "conversation context: isolate, inherit, or a bounded summary; default inherit" },
       },
       required: ["task"],
       additionalProperties: false,
@@ -91,7 +98,10 @@ export function createBackgroundTaskTool(
       if (task.length === 0) {
         return { ok: false, error: "start_background_task needs a non-empty `task`." };
       }
-      const result = await start({ agentId, task });
+      if (input.memory !== undefined && !isChatMemoryMode(input.memory)) {
+        return { ok: false, error: "start_background_task `memory` must be isolate, inherit, or summary." };
+      }
+      const result = await start({ agentId, task, ...(input.memory !== undefined ? { memory: input.memory } : {}) });
       return result as unknown as JsonValue;
     },
   };

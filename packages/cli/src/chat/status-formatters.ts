@@ -67,6 +67,7 @@ import { displayChatCommandForHuman } from "./command-center.js";
 import { isMaintainerCommandHidden } from "./command-retirement.js";
 import type { ChatTeamCommandReference } from "./subagents.js";
 import type { ChatBackgroundTaskOrigin } from "./background-task-origin.js";
+import type { ChatMemoryMode } from "./memory-mode.js";
 import { buildChatSharedHealthRef } from "./shared-health.js";
 import { CHAT_FAILURE_RECOVERY_COMMANDS } from "./retry-surface.js";
 import { confinementReportUnconfined } from "./shell-confinement-posture.js";
@@ -82,6 +83,7 @@ export interface ChatStatusBackgroundTask {
   readonly status: "running" | "done" | "failed" | "stale" | "cancelled";
   readonly startedAt: string;
   readonly carriedTurns: number;
+  readonly memoryMode?: ChatMemoryMode;
   readonly completedAt?: string;
   readonly result?: string;
   readonly error?: string;
@@ -4192,6 +4194,7 @@ export function taskSnapshot(task: ChatStatusBackgroundTask): JsonObject {
     status: task.status,
     startedAt: task.startedAt,
     carriedTurns: task.carriedTurns,
+    ...(task.memoryMode !== undefined ? { memoryMode: task.memoryMode } : {}),
     ...(task.completedAt !== undefined ? { completedAt: task.completedAt } : {}),
     ...(task.result !== undefined ? { result: task.result } : {}),
     ...(task.error !== undefined ? { error: task.error } : {}),

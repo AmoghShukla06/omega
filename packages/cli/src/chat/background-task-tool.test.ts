@@ -28,8 +28,8 @@ describe("createBackgroundTaskTool", () => {
       };
     });
 
-    const out = await tool.execute({ agent: "coder", task: "implement the parser fix" }, {} as never);
-    expect(calls).toEqual([{ agentId: "coder", task: "implement the parser fix" }]);
+    const out = await tool.execute({ agent: "coder", task: "implement the parser fix", memory: "isolate" }, {} as never);
+    expect(calls).toEqual([{ agentId: "coder", task: "implement the parser fix", memory: "isolate" }]);
     expect(out).toMatchObject({
       ok: true,
       id: "bg-7",
@@ -37,6 +37,8 @@ describe("createBackgroundTaskTool", () => {
       scope: "all",
       mergeCommand: "/merge-task bg-7",
     });
+    expect((tool.inputSchema as { properties?: Record<string, { enum?: string[] }> }).properties?.memory?.enum)
+      .toEqual(["isolate", "inherit", "summary"]);
   });
 
   it("defaults to researcher and rejects an empty task", async () => {
@@ -48,6 +50,7 @@ describe("createBackgroundTaskTool", () => {
 
     expect(await tool.execute({ task: "inspect docs" }, {} as never)).toMatchObject({ ok: true, agent: "researcher" });
     expect(calls).toEqual([{ agentId: "researcher", task: "inspect docs" }]);
+    expect(await tool.execute({ task: "inspect docs", memory: "bogus" }, {} as never)).toMatchObject({ ok: false });
     expect(await tool.execute({ task: "   " }, {} as never)).toMatchObject({ ok: false });
   });
 });

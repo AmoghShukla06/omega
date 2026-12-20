@@ -23,6 +23,12 @@ function agentLane(overrides: Partial<ChatBackgroundTask> = {}): ChatBackgroundT
   };
 }
 
+it("shows the selected conversation memory mode in task views", () => {
+  const task = agentLane({ memoryMode: "summary" });
+  expect(formatBackgroundTasks([task], false)).toContain("memory  : summary");
+  expect(JSON.parse(formatBackgroundTasks([task], true)).tasks[0]).toMatchObject({ memoryMode: "summary" });
+});
+
 function lane(overrides: Partial<ChatBackgroundTask> = {}): ChatBackgroundTask {
   return agentLane({ target: "workflow", task: "/release-notes v1.2", workflowRun, ...overrides });
 }

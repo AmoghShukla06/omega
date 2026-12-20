@@ -15,6 +15,7 @@ import { formatWorkflowLaneProgress } from "./workflow-lane-progress.js";
 import { workflowLaneProgressChip } from "./tui/workflow-live-chip.js";
 import { stringifyTerminalSafeJson } from "./terminal-text-sanitizer.js";
 import { formatWorkflowCockpitSummary, type ChatWorkflowCockpitSummary } from "./workflow-cockpit-summary.js";
+import { isChatMemoryMode, type ChatMemoryMode } from "./memory-mode.js";
 import {
   CHAT_BACKGROUND_ARTIFACT_PROVENANCE_PROTOCOL,
   type ChatSessionBackgroundArtifactProvenance,
@@ -98,6 +99,7 @@ export interface ChatTeamTask {
   readonly agent: string;
   readonly task: string;
   readonly carriedTurns: number;
+  readonly memoryMode?: ChatMemoryMode;
   readonly startedAt: string;
   readonly completedAt?: string;
   readonly artifactId?: string;
@@ -164,6 +166,7 @@ export interface ChatBackgroundTask {
   status: ChatBackgroundTaskStatus;
   startedAt: string;
   carriedTurns: number;
+  memoryMode?: ChatMemoryMode;
   promise: Promise<void>;
   completedAt?: string;
   result?: string;
@@ -209,28 +212,48 @@ export interface ChatBackgroundArtifactProvenanceInput {
 }
 
 type ParsedBackgroundCommand =
-  | { readonly ok: true; readonly agent: ChatSubAgentDescriptor; readonly task: string }
+  | { readonly ok: true; readonly agent: ChatSubAgentDescriptor; readonly task: string; readonly memory: ChatMemoryMode }
   | { readonly ok: false; readonly reason: string };
 
 export function parseBackgroundCommand(
   raw: string,
   agents: readonly ChatSubAgentDescriptor[]
 ): ParsedBackgroundCommand {
-  const trimmed = raw.trim();
-  if (trimmed.length === 0) {
+  const tokens = raw.trim().split(/\s+/).filter((token) => token.length > 0);
+  if (tokens.length === 0) {
     return { ok: false, reason: "missing_task" };
   }
-  const [first = "", ...rest] = trimmed.split(/\s+/);
+  const taskTokens: string[] = [];
+  let memory: ChatMemoryMode = "inherit";
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index];
+    if (token === undefined) continue;
+    if (token === "--memory") {
+      const value = tokens[++index];
+      if (!isChatMemoryMode(value)) return { ok: false, reason: "invalid_memory_mode" };
+      memory = value;
+      continue;
+    }
+    if (token.startsWith("--memory=")) {
+      const value = token.slice("--memory=".length);
+      if (!isChatMemoryMode(value)) return { ok: false, reason: "invalid_memory_mode" };
+      memory = value;
+      continue;
+    }
+    taskTokens.push(token);
+  }
+  const [first = "", ...rest] = taskTokens;
   const explicit = agents.find((agent) => agent.id === first);
   if (explicit !== undefined) {
     const task = rest.join(" ").trim();
-    return task.length > 0 ? { ok: true, agent: explicit, task } : { ok: false, reason: "missing_task" };
+    return task.length > 0 ? { ok: true, agent: explicit, task, memory } : { ok: false, reason: "missing_task" };
   }
   const fallback = agents.find((agent) => agent.id === "researcher") ?? agents[0];
   if (fallback === undefined) {
     return { ok: false, reason: "no_agents" };
   }
-  return { ok: true, agent: fallback, task: trimmed };
+  const task = taskTokens.join(" ").trim();
+  return task.length > 0 ? { ok: true, agent: fallback, task, memory } : { ok: false, reason: "missing_task" };
 }
 
 export function formatBackgroundUsage(
@@ -240,9 +263,9 @@ export function formatBackgroundUsage(
 ): string {
   const roster = agents.map((agent) => agent.id).join("|");
   if (json) {
-    return `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, reason, usage: `/background [${roster}] <task>` } })}\n`;
+    return `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, reason, usage: `/background [${roster}] [--memory isolate|inherit|summary] <task>` } })}\n`;
   }
-  return `\n  /background [${roster}] <task> — start a background lane. Then use /tasks to inspect results.\n`;
+  return `\n  /background [${roster}] [--memory isolate|inherit|summary] <task> — start a background lane. Then use /tasks to inspect results.\n`;
 }
 
 /**
@@ -289,12 +312,13 @@ export function formatBackgroundStarted(
   if (json) {
     // W1-10 — artifactOnly is a per-lane fact, not a constant: a worktree lane WRITES files in its
     // isolated checkout, so claiming artifactOnly:true next to a worktree object was a contradiction.
-    return `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, id: task.id, agent: task.target, task: task.task, status: task.status, artifactOnly: task.worktree === undefined, scope: descriptor.scope, ...(task.worktree !== undefined ? { worktree: task.worktree } : {}) } })}\n`;
+    return `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, id: task.id, agent: task.target, task: task.task, status: task.status, artifactOnly: task.worktree === undefined, scope: descriptor.scope, ...(task.memoryMode !== undefined ? { memory: task.memoryMode } : {}), ...(task.worktree !== undefined ? { worktree: task.worktree } : {}) } })}\n`;
   }
   return [
     "",
     `  background task ${task.id} started → ${descriptor.name} (${descriptor.scope}${task.worktree !== undefined ? ", isolated worktree" : ", artifact-only"})`,
     `    task     : ${task.task}`,
+    `    memory   : ${task.memoryMode ?? "inherit"}`,
     `    carried  : ${task.carriedTurns} prior turn(s)`,
     ...(task.worktree !== undefined
       ? [
@@ -362,7 +386,8 @@ export function formatBackgroundTasks(
     const execution = backgroundObjectField(task, "executionReceipt")
       ?? backgroundObjectField(backgroundObjectField(task, "workflowRun"), "executionReceipt");
     const receipt = execution !== undefined ? `\n      execution: ${executionReceiptSummary(execution)}` : "";
-    return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}${tail}${source}${receipt}${workflowLaneRows(task)}`;
+    const memory = task.memoryMode === undefined ? "" : `\n      memory  : ${task.memoryMode}`;
+    return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}${memory}${tail}${source}${receipt}${workflowLaneRows(task)}`;
   }).join("\n");
   return `\n  background tasks: ${counts.running} running · ${counts.done} done · ${counts.failed} failed · ${counts.stale} stale · ${counts.cancelled} cancelled\n${workflowLine}${rows}\n`;
 }
@@ -506,6 +531,7 @@ export function backgroundTaskFromRecord(
       : record.status,
     startedAt: record.startedAt,
     carriedTurns: record.carriedTurns,
+    ...(record.memoryMode !== undefined ? { memoryMode: record.memoryMode } : {}),
     promise: Promise.resolve(),
     ...(record.completedAt !== undefined ? { completedAt: record.completedAt } : {}),
     ...(record.result !== undefined ? { result: record.result } : {}),
@@ -549,6 +575,7 @@ export function backgroundTaskToRecord(task: ChatBackgroundTask): ChatSessionBac
     status: task.status,
     startedAt: task.startedAt,
     carriedTurns: task.carriedTurns,
+    ...(task.memoryMode !== undefined ? { memoryMode: task.memoryMode } : {}),
     ...(task.completedAt !== undefined ? { completedAt: task.completedAt } : {}),
     ...(task.result !== undefined ? { result: task.result } : {}),
     ...(task.error !== undefined ? { error: task.error } : {}),
@@ -1040,6 +1067,7 @@ function toTeamTask(task: ChatBackgroundTask): ChatTeamTask {
     agent: task.target,
     task: task.task,
     carriedTurns: task.carriedTurns,
+    ...(task.memoryMode !== undefined ? { memoryMode: task.memoryMode } : {}),
     startedAt: task.startedAt,
     ...(task.completedAt !== undefined ? { completedAt: task.completedAt } : {}),
     ...(task.artifact?.id !== undefined ? { artifactId: task.artifact.id } : {}),

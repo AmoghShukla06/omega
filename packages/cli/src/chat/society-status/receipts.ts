@@ -204,6 +204,7 @@ function backgroundStatus(tasks: readonly SocietyStatusBackgroundTask[]): JsonOb
       ...(task.id !== undefined ? { id: task.id } : {}),
       ...(task.task !== undefined ? { task: task.task } : {}),
       ...(task.target !== undefined ? { target: task.target } : {}),
+      ...(task.memoryMode !== undefined ? { memoryMode: task.memoryMode } : {}),
       status: task.status ?? "unknown",
     })),
   };

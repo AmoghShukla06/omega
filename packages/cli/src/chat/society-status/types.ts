@@ -3,6 +3,7 @@ import type { SocietyBrain } from "../../society/brain.js";
 import type { SocietyLaneTree } from "../society-lane-tree.js";
 import type { ChatWorkflowTaskTreeRoute } from "../workflow-turn-route.js";
 import type { ChatWorkflowTurnReceipt } from "../workflow-turn-receipt.js";
+import type { ChatMemoryMode } from "../memory-mode.js";
 
 export const CHAT_SOCIETY_STATUS_TOOL_PROTOCOL = "omega-chat-society-status-tool/v0" as const;
 
@@ -19,6 +20,7 @@ export interface SocietyStatusBackgroundTask {
   readonly task?: string;
   readonly target?: string;
   readonly status?: string;
+  readonly memoryMode?: ChatMemoryMode;
 }
 
 export interface SocietyStatusRoutingState {
