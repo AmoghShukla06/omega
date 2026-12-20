@@ -1,0 +1,87 @@
+/** Shared runtime selection and bind-mount compatibility for Docker-compatible OCI CLIs. */
+import { accessSync, constants as fsConstants, lstatSync, readFileSync, realpathSync } from "node:fs";
+import path from "node:path";
+
+export const CONTAINER_RUNTIME_ENV = "OMEGA_CONTAINER_RUNTIME" as const;
+export type ContainerRuntime = "docker" | "podman";
+export type ContainerRuntimePreference = ContainerRuntime | "auto";
+
+export interface ResolvedContainerRuntimeExecutable {
+  readonly path: string;
+  readonly runtime: ContainerRuntime;
+  readonly device: string;
+  readonly inode: string;
+}
+
+/** Read the one user-facing runtime setting. Docker remains the default when both runtimes are installed. */
+export function containerRuntimePreference(env: Readonly<Record<string, string | undefined>> = process.env): ContainerRuntimePreference {
+  const raw = env[CONTAINER_RUNTIME_ENV]?.trim().toLowerCase() ?? "auto";
+  if (raw === "" || raw === "auto") return "auto";
+  if (raw === "docker" || raw === "podman") return raw;
+  throw new Error(`${CONTAINER_RUNTIME_ENV} must be "auto", "docker", or "podman", not ${JSON.stringify(env[CONTAINER_RUNTIME_ENV])}.`);
+}
+
+/** Resolve a trusted runtime executable from PATH, preferring Docker unless the setting selects Podman. */
+export function resolveDefaultContainerRuntimeExecutable(
+  env: Readonly<Record<string, string | undefined>> = process.env
+): ResolvedContainerRuntimeExecutable {
+  const preference = containerRuntimePreference(env);
+  const searchPath = env.PATH;
+  if (searchPath === undefined || searchPath.trim() === "") {
+    throw new Error(`Unable to resolve a trusted container runtime executable: PATH is empty (set ${CONTAINER_RUNTIME_ENV} or PATH).`);
+  }
+  const runtimes: readonly ContainerRuntime[] = preference === "auto" ? ["docker", "podman"] : [preference];
+  for (const runtime of runtimes) {
+    for (const entry of searchPath.split(path.delimiter)) {
+      if (entry.trim() === "") continue;
+      for (const executable of runtimeExecutableNames(runtime, env.PATHEXT ?? process.env.PATHEXT)) {
+        const candidate = path.join(path.resolve(entry), executable);
+        try {
+          accessSync(candidate, fsConstants.X_OK);
+          const canonical = path.normalize(realpathSync(candidate));
+          if (!path.isAbsolute(canonical)) continue;
+          const metadata = lstatSync(canonical, { bigint: true });
+          if (!metadata.isFile() || metadata.isSymbolicLink()) continue;
+          return { path: canonical, runtime, device: metadata.dev.toString(), inode: metadata.ino.toString() };
+        } catch {
+          // Keep searching deterministic PATH candidates; never invoke a shell or `which`.
+        }
+      }
+    }
+  }
+  throw new Error(`Unable to resolve a trusted ${preference === "auto" ? "Docker or Podman" : preference} executable from PATH.`);
+}
+
+/** Infer the runtime for an explicitly configured executable. */
+function runtimeExecutableNames(runtime: ContainerRuntime, pathExt: string | undefined): readonly string[] {
+  if (process.platform !== "win32") return [runtime];
+  const extensions = (pathExt ?? ".COM;.EXE;.BAT;.CMD")
+    .split(";")
+    .map((extension) => extension.trim())
+    .filter(Boolean)
+    .map((extension) => extension.startsWith(".") ? extension : `.${extension}`);
+  return [runtime, ...extensions.map((extension) => `${runtime}${extension.toLowerCase()}`)];
+}
+
+export function containerRuntimeFromExecutable(executable: string): ContainerRuntime {
+  return path.basename(executable).replace(/\.(?:exe|cmd|bat)$/iu, "").toLowerCase() === "podman" ? "podman" : "docker";
+}
+
+/** Whether the host kernel asks Podman to relabel bind mounts. */
+export function selinuxIsEnforcing(): boolean {
+  try {
+    return readFileSync("/sys/fs/selinux/enforce", "utf8").trim() === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Add Podman's private SELinux relabel to a workspace volume when SELinux is enforcing. */
+export function containerVolumeMount(source: string, target: string, runtime: ContainerRuntime): string {
+  return `${source}:${target}${runtime === "podman" && selinuxIsEnforcing() ? ":Z" : ""}`;
+}
+
+/** `--mount`'s Podman equivalent of the private `:Z` volume suffix. */
+export function containerBindRelabelOption(runtime: ContainerRuntime): string | undefined {
+  return runtime === "podman" && selinuxIsEnforcing() ? "relabel=private" : undefined;
+}

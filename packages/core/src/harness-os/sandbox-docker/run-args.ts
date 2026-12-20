@@ -14,6 +14,7 @@ import {
 } from "./types.js"; import { types as utilTypes } from "node:util";
 import type { ValidatedSensitiveEnvironment } from "../sandbox/sensitive-environment.js";
 import { validateAppArmorProfile, validateSeccompProfile } from "./seccomp.js";
+import { containerRuntimeFromExecutable, containerVolumeMount } from "../../container-runtime.js";
 
 /** Host env keys forwarded to the CLI process itself so the runtime can find its socket/config. */
 const MINIMAL_CLI_ENV_KEYS = [
@@ -56,6 +57,8 @@ export function containerSandboxEngine(): { readonly key: "DOCKER_CONTEXT" | "DO
 export interface ResolvedContainerPolicy {
   /** The container CLI to run, such as `docker` or `podman`. */
   readonly binaryPath: string;
+  /** Selected Docker-compatible runtime, used for Podman bind compatibility. */
+  readonly runtime?: "docker" | "podman";
   /** The image the container starts from. */
   readonly image: string;
   /** The container's network mode (`--network`). */
@@ -168,7 +171,7 @@ export function buildRunArgs(policy: ResolvedContainerPolicy, params: BuildRunAr
     ...(ownField(policy, "user") !== undefined ? ["--user", ownField(policy, "user")!] : []),
     ...(params.interactive === true ? ["-i"] : []),
     "-v",
-    `${params.workspaceHostRoot}:${CONTAINER_WORKSPACE_MOUNT}`,
+    containerVolumeMount(params.workspaceHostRoot, CONTAINER_WORKSPACE_MOUNT, ownField(policy, "runtime") ?? containerRuntimeFromExecutable(policy.binaryPath)),
     "-w",
     params.containerWorkdir,
     ...params.envArgs,
@@ -282,7 +285,7 @@ import { ContainerSandboxError } from "./types.js";
 /** Every field of {@link ResolvedContainerPolicy}, isolation fields first (a refusal names the first undetermined one). */
 const RESOLVED_CONTAINER_POLICY_FIELDS = [
   "readOnlyRootfs", "capDropAll", "noNewPrivileges", "seccompProfile", "apparmorProfile", "user", "userNamespace", "image", "memory", "cpus", "pidsLimit", "tmpfsSize", "network",
-  "binaryPath"
+  "binaryPath", "runtime"
 ] as const satisfies readonly (keyof ResolvedContainerPolicy)[];
 const resolvedContainerPolicyFieldsComplete: EveryField<ResolvedContainerPolicy, typeof RESOLVED_CONTAINER_POLICY_FIELDS> = true;
 void resolvedContainerPolicyFieldsComplete;
@@ -307,6 +310,7 @@ export function ownContainerPolicy(policy: ResolvedContainerPolicy): ResolvedCon
   const own = ownIsolationFields(policy, RESOLVED_CONTAINER_POLICY_FIELDS, "The container isolation policy");
   const resolved = Object.create(null) as { -readonly [K in keyof ResolvedContainerPolicy]: ResolvedContainerPolicy[K] };
   resolved.binaryPath = own.binaryPath ?? DEFAULT_CONTAINER_BINARY;
+  resolved.runtime = own.runtime ?? containerRuntimeFromExecutable(resolved.binaryPath);
   resolved.image = own.image ?? DEFAULT_CONTAINER_IMAGE;
   resolved.network = own.network ?? "none";
   resolved.memory = own.memory ?? DEFAULT_CONTAINER_MEMORY;

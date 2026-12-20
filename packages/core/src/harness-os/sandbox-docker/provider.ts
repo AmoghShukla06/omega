@@ -139,7 +139,8 @@ import {
   type SandboxVerificationWorkspaceOptions,
   type SandboxWorkspaceSpec
 } from "./types.js";
-import { ownCopy, ownField } from "../../own-fields.js"; import { ownOptionCopy, type EveryField } from "../../sandbox-request.js"; import { ownExecInput, SANDBOX_WORKSPACE_SPEC_FIELDS } from "../sandbox/exec.js"; import type { BuildRunArgsParams } from "./run-args.js"; import type { ContainerExecOverrides } from "./types.js"; import { ownIsolationFields } from "./run-args.js"; import type { SandboxWorkspaceAllocator, SandboxWorkspaceAllocationRequest, SandboxWorkspaceAllocationOutcome, SandboxWorkspaceAllocationEntry } from "../sandbox/types.js"; import type { ContainerWorkspaceAllocationCut } from "./types.js"; import { createReservedHostWorkspace, allocationOwnershipDigest } from "./workspace-fs.js"; import { ContainerWorkspaceAllocations } from "./workspace-allocation.js"; import type { ContainerWorkspaceAllocationState } from "./workspace-allocation-ledger.js"; import type { SandboxWorkspaceAllocationCleaner, SandboxWorkspaceAllocationCleanupOutcome } from "../sandbox/types.js"; import { cleanupContainerWorkspaceAllocation, workspaceFromMarker } from "./workspace-allocation.js"; import { assertWorkspaceAllocationRuntimeAbsent, readContainerDaemonUserMode } from "./container-exec.js"; import type { DockerDaemonUserMode } from "../../docker-daemon-user-mode.js"; import { validateContainerWorkspaceAllocationRequest } from "./workspace-allocation.js"; import { resolveExistingContainerWorkspaceDeletionCapability } from "./workspace-fs.js"; import { containerWorkspaceDeletionCapabilityForCleanup } from "./workspace-fs.js";
+import { ownCopy, ownField } from "../../own-fields.js"; import { ownOptionCopy, type EveryField } from "../../sandbox-request.js"; import { ownExecInput, SANDBOX_WORKSPACE_SPEC_FIELDS } from "../sandbox/exec.js"; import type { BuildRunArgsParams } from "./run-args.js"; import type { ContainerExecOverrides } from "./types.js"; import { ownIsolationFields } from "./run-args.js"; import type { SandboxWorkspaceAllocator, SandboxWorkspaceAllocationRequest, SandboxWorkspaceAllocationOutcome, SandboxWorkspaceAllocationEntry } from "../sandbox/types.js"; import type { ContainerWorkspaceAllocationCut } from "./types.js"; import { createReservedHostWorkspace, allocationOwnershipDigest } from "./workspace-fs.js";
+import { containerRuntimeFromExecutable, containerRuntimePreference, resolveDefaultContainerRuntimeExecutable } from "../../container-runtime.js"; import { ContainerWorkspaceAllocations } from "./workspace-allocation.js"; import type { ContainerWorkspaceAllocationState } from "./workspace-allocation-ledger.js"; import type { SandboxWorkspaceAllocationCleaner, SandboxWorkspaceAllocationCleanupOutcome } from "../sandbox/types.js"; import { cleanupContainerWorkspaceAllocation, workspaceFromMarker } from "./workspace-allocation.js"; import { assertWorkspaceAllocationRuntimeAbsent, readContainerDaemonUserMode } from "./container-exec.js"; import type { DockerDaemonUserMode } from "../../docker-daemon-user-mode.js"; import { validateContainerWorkspaceAllocationRequest } from "./workspace-allocation.js"; import { resolveExistingContainerWorkspaceDeletionCapability } from "./workspace-fs.js"; import { containerWorkspaceDeletionCapabilityForCleanup } from "./workspace-fs.js";
 /** True for a container user that is root: absent (the image's default, which may be root), uid 0 or `root`, with or without a group. */
 function isRootContainerUser(user: string | undefined): boolean {
   if (user === undefined) return true;
@@ -296,7 +297,12 @@ export class ContainerSandboxProvider
     containerSandboxEngine(); // a misconfigured own engine refuses here, before any runtime call
     config = ownIsolationFields(config, CONTAINER_PROVIDER_CONFIG_FIELDS, "The container sandbox provider's config"); this.providerId = createId("csbx-provider");
     this.baseDir = ownField(config, "baseDir") ? path.resolve(ownField(config, "baseDir")!) : defaultBaseDir();
-    this.binaryPath = nonEmpty(ownField(config, "binaryPath")) ?? DEFAULT_CONTAINER_BINARY;
+    const configuredRuntime = ownField(config, "containerRuntime") ?? containerRuntimePreference();
+    const configuredBinary = nonEmpty(ownField(config, "binaryPath"));
+    this.binaryPath = configuredBinary ?? (() => {
+      try { return resolveDefaultContainerRuntimeExecutable({ PATH: process.env.PATH, OMEGA_CONTAINER_RUNTIME: configuredRuntime }).path; }
+      catch (error) { if (configuredRuntime === "podman") throw error; return DEFAULT_CONTAINER_BINARY; }
+    })();
     this.defaultTimeoutMs = positiveOr(ownField(config, "defaultTimeoutMs"), DEFAULT_CONTAINER_TIMEOUT_MS);
     this.maxOutputBytes = positiveOr(ownField(config, "maxOutputBytes"), DEFAULT_CONTAINER_MAX_OUTPUT_BYTES);
     this.defaultNetwork = ownField(config, "network") ?? "none";
@@ -332,6 +338,7 @@ export class ContainerSandboxProvider
     const apparmorProfile = apparmorProfileRaw === undefined ? undefined : validateAppArmorProfile(apparmorProfileRaw);
     this.policy = {
       binaryPath: this.binaryPath,
+      runtime: containerRuntimeFromExecutable(this.binaryPath),
       image: nonEmpty(ownField(config, "image")) ?? DEFAULT_CONTAINER_IMAGE,
       network: this.defaultNetwork,
       memory: nonEmpty(ownField(config, "memory")) ?? DEFAULT_CONTAINER_MEMORY,
@@ -2584,7 +2591,7 @@ void verificationWorkspaceOptionFieldsComplete;
 /** Every field of {@link ContainerSandboxProviderConfig}, isolation fields first (a refusal names the first undetermined one). */
 const CONTAINER_PROVIDER_CONFIG_FIELDS = [
   "readOnlyRootfs", "capDropAll", "noNewPrivileges", "seccompProfile", "apparmorProfile", "user", "userNamespace", "image", "memory", "cpus", "pidsLimit", "tmpfsSize", "network",
-  "binaryPath", "workspaceDeletion", "baseDir", "defaultTimeoutMs", "maxOutputBytes", "workspaceRemovalPreparation", "workspaceAllocationCheckpoint"
+  "binaryPath", "containerRuntime", "workspaceDeletion", "baseDir", "defaultTimeoutMs", "maxOutputBytes", "workspaceRemovalPreparation", "workspaceAllocationCheckpoint"
 ] as const satisfies readonly (keyof ContainerSandboxProviderConfig)[];
 const containerProviderConfigFieldsComplete: EveryField<ContainerSandboxProviderConfig, typeof CONTAINER_PROVIDER_CONFIG_FIELDS> = true;
 void containerProviderConfigFieldsComplete;

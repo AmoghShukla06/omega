@@ -79,7 +79,7 @@ export interface OrchestrationLaunchCommand {
   readonly extraInput?: { readonly fd: typeof ORCHESTRATION_BWRAP_SECCOMP_FD; readonly bytes: Uint8Array };
 }
 
-export type OrchestrationLauncherKind = "bwrap" | "docker" | "sandbox-exec";
+export type OrchestrationLauncherKind = "bwrap" | "docker" | "podman" | "sandbox-exec";
 
 /** An OS launcher for the orchestration child. */
 export interface OrchestrationLauncher {
@@ -753,8 +753,8 @@ export async function resolveOrchestrationLauncher(options: { readonly signal?: 
   tried.push(`bwrap: ${bwrap.ok ? "not a bwrap launcher" : bwrap.message}`);
   if (options.signal?.aborted === true) return { ok: false, message: "the launcher choice was aborted", tried };
   const docker = await probeDockerOrchestrationLauncher(probeOptions).catch((error: unknown) => ({ ok: false as const, message: message(error) }));
-  if (docker.ok && docker.launcher.kind === "docker") return { ok: true, launcher: docker.launcher, tried: [...tried, "docker: probe passed"] };
-  tried.push(`docker: ${docker.ok ? "not a docker launcher" : docker.message}`);
+  if (docker.ok && (docker.launcher.kind === "docker" || docker.launcher.kind === "podman")) return { ok: true, launcher: docker.launcher, tried: [...tried, `${docker.launcher.kind}: probe passed`] };
+  tried.push(`docker/podman: ${docker.ok ? "not a Docker-compatible launcher" : docker.message}`);
   return {
     ok: false,
     message:

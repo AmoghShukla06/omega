@@ -40,11 +40,12 @@ import type {
   OrchestrationOsLimits
 } from "./orchestration-script-launcher.js";
 import { regExpTest } from "../own-fields.js";
+import { containerRuntimePreference, type ContainerRuntime } from "@omega/core";
 
 /** The node image the container runs: node 22.18.0 bookworm-slim, pinned by its multi-arch index digest. */
 export const ORCHESTRATION_DOCKER_IMAGE = "node@sha256:752ea8a2f758c34002a0461bd9f1cee4f9a3c36d48494586f60ffce1fc708e0e";
 
-/** The directories searched for the docker CLI, in order. PATH is not consulted. */
+/** The directories searched for Docker-compatible CLIs, in order. PATH is not consulted. */
 export const ORCHESTRATION_DOCKER_SEARCH_DIRS: readonly string[] = Object.freeze(["/usr/bin", "/bin", "/usr/local/bin", "/usr/sbin", "/sbin"]);
 
 /** The PATH given to the docker CLI. */
@@ -228,23 +229,34 @@ export function orchestrationSeccompProfile(arch: string = process.arch): Orches
   };
 }
 
-/** The Docker CLI in the system directories; its resolved file must be owned by root or the current user and not be group- or world-writable. */
+/** Resolve a Docker-compatible CLI, preferring Docker and falling back to Podman. */
 export function findDockerCli(): string | undefined {
-  for (const dir of ORCHESTRATION_DOCKER_SEARCH_DIRS) {
-    const candidate = path.join(dir, "docker");
-    try {
-      const stat = statSync(candidate);
-      if (!stat.isFile() || (stat.mode & 0o022) !== 0 || (stat.uid !== 0 && stat.uid !== process.getuid?.())) continue;
-      accessSync(candidate, fsConstants.X_OK);
-      return candidate;
-    } catch {
-      continue;
+  return findContainerCli(containerRuntimePreference());
+}
+
+export function findContainerCli(preference: "docker" | "podman" | "auto"): string | undefined {
+  const names = preference === "auto" ? ["docker", "podman"] : [preference];
+  for (const name of names) {
+    for (const dir of ORCHESTRATION_DOCKER_SEARCH_DIRS) {
+      const candidate = path.join(dir, name);
+      try {
+        const stat = statSync(candidate);
+        if (!stat.isFile() || (stat.mode & 0o022) !== 0 || (stat.uid !== 0 && stat.uid !== process.getuid?.())) continue;
+        accessSync(candidate, fsConstants.X_OK);
+        return candidate;
+      } catch {
+        continue;
+      }
     }
   }
   return undefined;
 }
 
-/** The env of the docker CLI process: a constant PATH plus the client variables set in `env`. */
+function runtimeOfCli(cli: string): ContainerRuntime {
+  return path.basename(cli).toLowerCase() === "podman" ? "podman" : "docker";
+}
+
+/** The env of the docker-compatible CLI process: a constant PATH plus the client variables set in `env`. */
 export function dockerOrchestrationClientEnv(env: Readonly<Record<string, string | undefined>> = process.env): Record<string, string> {
   const out: Record<string, string> = { PATH: ORCHESTRATION_DOCKER_CLIENT_PATH };
   for (const key of ORCHESTRATION_DOCKER_CLIENT_ENV_KEYS) {
@@ -270,7 +282,8 @@ export function dockerOrchestrationArgs(
   spec: OrchestrationLaunchSpec,
   seccompPath: string,
   name: string,
-  deadlineMs: number = orchestrationDockerMonotonicMs() + ORCHESTRATION_CHILD_WALL_CLOCK_MS + ORCHESTRATION_DOCKER_DEADLINE_MARGIN_MS
+  deadlineMs: number = orchestrationDockerMonotonicMs() + ORCHESTRATION_CHILD_WALL_CLOCK_MS + ORCHESTRATION_DOCKER_DEADLINE_MARGIN_MS,
+  runtime: ContainerRuntime = "docker"
 ): string[] {
   const { cpuSeconds, addressSpaceBytes, openFiles, processes, memoryBytes } = spec.limits;
   const cpu = positiveInteger("cpuSeconds", cpuSeconds);
@@ -304,7 +317,7 @@ export function dockerOrchestrationArgs(
     "--ulimit", `cpu=${cpu}:${cpu}`,
     "--ulimit", "core=0:0",
     "--ulimit", "msgqueue=0:0",
-    "--user", ORCHESTRATION_DOCKER_USER,
+    ...(runtime === "podman" ? ["--userns=keep-id"] : ["--user", ORCHESTRATION_DOCKER_USER]),
     "--ipc", "none",
     "--log-driver", "none",
     "--workdir", "/",
@@ -328,8 +341,9 @@ export function dockerOrchestrationArgs(
  * @throws Error from `command` when this architecture has no seccomp profile.
  */
 export function dockerOrchestrationLauncher(dockerPath: string): OrchestrationLauncher {
+  const runtime = runtimeOfCli(dockerPath);
   return {
-    kind: "docker",
+    kind: runtime,
     enforcement: ORCHESTRATION_DOCKER_ENFORCEMENT,
     command(spec: OrchestrationLaunchSpec): OrchestrationLaunchCommand {
       const profile = orchestrationSeccompProfile();
@@ -341,7 +355,7 @@ export function dockerOrchestrationLauncher(dockerPath: string): OrchestrationLa
       let args: string[];
       try {
         writeFileSync(seccompPath, JSON.stringify(profile), { mode: 0o600, flag: "wx" });
-        args = dockerOrchestrationArgs(spec, seccompPath, name);
+        args = dockerOrchestrationArgs(spec, seccompPath, name, undefined, runtime);
       } catch (error) {
         try {
           rmSync(dir, { recursive: true, force: true });
@@ -529,7 +543,7 @@ export const ORCHESTRATION_DOCKER_PROBE_SOURCE = [
 export const ORCHESTRATION_DOCKER_PROBE_NODE_ARGS: readonly string[] = Object.freeze(["--jitless", "--max-old-space-size=96"]);
 
 /** Why a probe report does not show a confined container, or undefined when it does. */
-export function dockerProbeReportProblem(stdout: string): string | undefined {
+export function dockerProbeReportProblem(stdout: string, runtime: ContainerRuntime = "docker"): string | undefined {
   const line = stdout.trim().split("\n").pop() ?? "";
   let report: unknown;
   try {
@@ -541,7 +555,9 @@ export function dockerProbeReportProblem(stdout: string): string | undefined {
   const r = report as Record<string, unknown>;
   if (r.input !== ORCHESTRATION_DOCKER_PROBE_INPUT) return "the probe container did not read its stdin";
   if (r.env !== 0) return `the probe container has ${String(r.env)} env variables, expected 0`;
-  if (r.uid !== 65534 || r.gid !== 65534) return `the probe container runs as ${String(r.uid)}:${String(r.gid)}, expected 65534:65534`;
+  const expectedUid = runtime === "podman" ? process.getuid?.() : 65534;
+  const expectedGid = runtime === "podman" ? process.getgid?.() : 65534;
+  if (r.uid !== expectedUid || r.gid !== expectedGid) return `the probe container runs as ${String(r.uid)}:${String(r.gid)}, expected ${String(expectedUid)}:${String(expectedGid)}`;
   if (typeof r.spawn !== "string" || r.spawn === "ran") return "the probe container could start a process (is seccomp enforced by this Docker daemon?)";
   if (typeof r.tmp !== "string" || r.tmp === "written") return "the probe container could write /tmp";
   if (typeof r.tcp !== "string" || r.tcp === "connected") return "the probe container could open a TCP connection";
@@ -568,7 +584,7 @@ export async function probeDockerOrchestrationLauncher(options: { readonly signa
   if (orchestrationSeccompProfile() === undefined) return { ok: false, message: `the docker launcher supports x64 and arm64, not ${process.arch}` };
   const docker = findDockerCli();
   if (docker === undefined) {
-    return { ok: false, message: `no docker CLI in ${ORCHESTRATION_DOCKER_SEARCH_DIRS.join(", ")}; install Docker or bubblewrap to run orchestration scripts` };
+    return { ok: false, message: `no Docker or Podman CLI in ${ORCHESTRATION_DOCKER_SEARCH_DIRS.join(", ")}; install Docker, Podman or bubblewrap to run orchestration scripts` };
   }
   const env = dockerOrchestrationClientEnv();
   await sweepExpiredOrchestrationContainers(docker, env, options.signal);
@@ -591,7 +607,7 @@ export async function probeDockerOrchestrationLauncher(options: { readonly signa
         || run.error || (run.timedOut ? "timed out" : `exit ${String(run.code ?? run.signal)}`);
       return { ok: false, message: `the confined docker probe failed (${detail})` };
     }
-    const problem = dockerProbeReportProblem(run.stdout);
+    const problem = dockerProbeReportProblem(run.stdout, runtimeOfCli(docker));
     if (problem !== undefined) return { ok: false, message: `the confined docker probe failed: ${problem}` };
     return { ok: true, launcher };
   } finally {

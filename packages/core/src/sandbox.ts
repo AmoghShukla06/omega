@@ -123,7 +123,8 @@ import {
   probeDockerWorkspaceMount,
   resolveConfiguredDockerExecutableSymlink
 } from "./sandbox-docker-preflight.js";
-import { DOCKER_DAEMON_SECURITY_OPTIONS_ARGS, dockerDaemonUserModeFromSecurityOptions, dockerSandboxUserArgs } from "./docker-daemon-user-mode.js";
+import { DOCKER_DAEMON_SECURITY_OPTIONS_ARGS, dockerDaemonUserModeFromSecurityOptions, containerRuntimeUserArgs, podmanUserModeFromInfo } from "./docker-daemon-user-mode.js";
+import { containerBindRelabelOption, containerRuntimeFromExecutable, containerVolumeMount, containerRuntimePreference, resolveDefaultContainerRuntimeExecutable, type ContainerRuntime, type ContainerRuntimePreference } from "./container-runtime.js";
 import {
   LINUX_COMMAND_ENV_RESTORE_SCRIPT,
   LINUX_MOUNT_HOST_SOCKET_PATHS,
@@ -1936,8 +1937,10 @@ export type DockerSandboxPolicy = Required<Pick<SandboxPolicy, "image" | "root">
   // would be merged with SandboxPolicy's and print the description twice in the
   // DockerSandboxPolicy table.
   readonly containerWorkspaceRoot?: string;
-  /** Absolute Docker CLI path, optionally paired with caller-captured identity and SHA-256 evidence. */
+  /** Absolute Docker-compatible CLI path, optionally paired with caller-captured identity and SHA-256 evidence. */
   readonly dockerExecutable?: string | DockerExecutableTrust;
+  /** Container runtime choice. `auto` prefers Docker and falls back to Podman when Docker is absent. */
+  readonly containerRuntime?: ContainerRuntimePreference;
   /** Memory limit for each container, passed as `docker create --memory` (for example `"512m"`). Unset means no limit. */
   readonly memory?: string;
   /** CPU limit for each container, passed as `docker create --cpus` (for example `1.5`). Unset means no limit. */
@@ -1963,6 +1966,7 @@ export class DockerSandbox implements Sandbox {
   readonly mode = "docker" as const;
   private readonly dockerCliTransport: CapturedDockerCliTransport;
   private readonly dockerExecutable: ValidatedDockerExecutable;
+  private readonly containerRuntime: ContainerRuntime;
   private readonly containerWorkspaceRoot: string;
   /** Set once a container has shown it sees and can use `root`; until then each command checks before it starts. */
   private workspaceMountVerified = false;
@@ -1986,7 +1990,13 @@ export class DockerSandbox implements Sandbox {
     this.containerWorkspaceRoot = resolveDockerContainerWorkspaceRoot(ownField(policy, "containerWorkspaceRoot"));
     dockerResourceLimitArgs(policy);
     effectiveSandboxMaxOutputBytes(undefined, ownField(policy, "maxOutputBytes"));
-    this.dockerExecutable = new ValidatedDockerExecutable(ownField(policy, "dockerExecutable"), execution === FIRST_USE_DOCKER_SANDBOX_EXECUTION);
+    const configuredExecutable = ownField(policy, "dockerExecutable");
+    this.dockerExecutable = new ValidatedDockerExecutable(
+      configuredExecutable,
+      execution === FIRST_USE_DOCKER_SANDBOX_EXECUTION,
+      configuredExecutable === undefined ? (ownField(policy, "containerRuntime") ?? containerRuntimePreference()) : containerRuntimeFromExecutable(typeof configuredExecutable === "string" ? configuredExecutable : configuredExecutable.path)
+    );
+    this.containerRuntime = this.dockerExecutable.runtime;
     this.dockerCliTransport = captureDockerCliTransport();
   }
 
@@ -2140,9 +2150,9 @@ export class DockerSandbox implements Sandbox {
       ...user.args,
       ...dockerEnvironmentArgs,
       "-v",
-      `${path.resolve(ownField(this.policy, "root")!)}:${containerWorkspaceRoot}`,
+      containerVolumeMount(path.resolve(ownField(this.policy, "root")!), containerWorkspaceRoot, this.containerRuntime),
       ...(verifierResources === undefined
-        ? await dockerReadOnlyPathMountArgs(ownField(this.policy, "root")!, containerWorkspaceRoot, ownFieldOf(ownField(this.policy, "antiLeak"), "readOnlyPaths"))
+        ? await dockerReadOnlyPathMountArgs(ownField(this.policy, "root")!, containerWorkspaceRoot, ownFieldOf(ownField(this.policy, "antiLeak"), "readOnlyPaths"), this.containerRuntime)
         : []),
       ...(this.execution.verifierPolicyMountArgs ?? []),
       "-w",
@@ -2352,7 +2362,9 @@ export class DockerSandbox implements Sandbox {
       // This start's answer replaces the last one; the workspace check after the create reads it, not a second `info`.
       const asked = docker.run({
         command: docker.executable,
-        args: [...DOCKER_DAEMON_SECURITY_OPTIONS_ARGS],
+        args: this.containerRuntime === "podman"
+          ? ["info", "--format", "{{.Host.Security.Rootless}}"]
+          : [...DOCKER_DAEMON_SECURITY_OPTIONS_ARGS],
         ...boundedDockerCommandOptions(lifecycleOperation)
       });
       this.workspaceUsernsInfo = asked;
@@ -2369,8 +2381,10 @@ export class DockerSandbox implements Sandbox {
           : { exitCode: 124, stdout: "", stderr: lifecycleOperation.timeoutMessage, timedOut: true, timeoutMs }
       };
     }
-    const mode = info.exitCode === 0 && !info.timedOut ? dockerDaemonUserModeFromSecurityOptions(info.stdout) : "default";
-    return { args: dockerSandboxUserArgs(mode, process.getuid(), process.getgid(), ownField(this.policy, "userNamespace")) };
+    const mode = info.exitCode === 0 && !info.timedOut
+      ? this.containerRuntime === "podman" ? podmanUserModeFromInfo(info.stdout) : dockerDaemonUserModeFromSecurityOptions(info.stdout)
+      : "default";
+    return { args: containerRuntimeUserArgs(this.containerRuntime, mode, process.getuid(), process.getgid(), ownField(this.policy, "userNamespace")) };
   }
 
   /**
@@ -2815,26 +2829,29 @@ class ValidatedDockerExecutable {
   private readonly expectedSha256: string | undefined;
   private readonly expectedDevice: string | undefined;
   private readonly expectedInode: string | undefined;
+  private readonly runtimeValue: ContainerRuntime;
   private lastVerifiedSignature: string | undefined;
   /** The default lookup's refusal at construction, kept to be thrown where the executable is first needed. */
   private readonly deferredRefusal: unknown;
 
-  constructor(configured: string | DockerExecutableTrust | undefined, deferDefaultRefusal = false) {
+  constructor(configured: string | DockerExecutableTrust | undefined, deferDefaultRefusal = false, runtime: ContainerRuntimePreference = "auto") {
     if (configured === undefined) {
       let resolved: ResolvedDefaultDockerExecutable | undefined;
       try {
-        resolved = resolveDefaultDockerExecutable();
+        resolved = resolveDefaultDockerExecutable(runtime);
       } catch (error) {
         if (!deferDefaultRefusal) throw error;
         this.deferredRefusal = error;
       }
       this.resolvedPath = resolved?.path;
+      this.runtimeValue = resolved?.runtime ?? (runtime === "podman" ? "podman" : "docker");
       this.expectedSha256 = undefined;
       this.expectedDevice = resolved?.device;
       this.expectedInode = resolved?.inode;
       return;
     }
     const configuredPath = typeof configured === "string" ? configured : configured.path;
+    this.runtimeValue = containerRuntimeFromExecutable(configuredPath);
     if (
       configuredPath.includes("\0") ||
       !path.isAbsolute(configuredPath) ||
@@ -2864,6 +2881,11 @@ class ValidatedDockerExecutable {
     this.expectedInode = fileIdentity === undefined
       ? undefined
       : String(fileIdentity.inode);
+  }
+
+  /** The selected runtime, inferred from the trusted executable. */
+  get runtime(): ContainerRuntime {
+    return this.runtimeValue;
   }
 
   /** The trusted executable's path; throws the default lookup's refusal when construction kept one. */
@@ -2906,49 +2928,14 @@ class ValidatedDockerExecutable {
 
 interface ResolvedDefaultDockerExecutable {
   readonly path: string;
+  readonly runtime: ContainerRuntime;
   readonly device: string;
   readonly inode: string;
 }
 
-function resolveDefaultDockerExecutable(): ResolvedDefaultDockerExecutable {
-  const searchPath = hostVariable("PATH");
-  if (searchPath === undefined || searchPath.trim() === "") {
-    throw new Error("Unable to resolve a trusted default Docker executable: PATH is empty.");
-  }
-  const executableNames = process.platform === "win32"
-    ? defaultWindowsDockerExecutableNames(hostVariable("PATHEXT"))
-    : ["docker"];
-  for (const entry of searchPath.split(path.delimiter)) {
-    if (entry.trim() === "") continue;
-    const directory = path.resolve(entry);
-    for (const executableName of executableNames) {
-      const candidate = path.join(directory, executableName);
-      try {
-        accessSync(candidate, fsConstants.X_OK);
-        const canonical = path.normalize(realpathSync(candidate));
-        if (!path.isAbsolute(canonical)) continue;
-        const metadata = lstatSync(canonical, { bigint: true });
-        if (!metadata.isFile() || metadata.isSymbolicLink()) continue;
-        return {
-          path: canonical,
-          device: metadata.dev.toString(),
-          inode: metadata.ino.toString()
-        };
-      } catch {
-        // Keep searching deterministic PATH candidates; never invoke a shell or `which`.
-      }
-    }
-  }
-  throw new Error("Unable to resolve a trusted default Docker executable from PATH.");
-}
-
-function defaultWindowsDockerExecutableNames(pathExt: string | undefined): string[] {
-  const extensions = (pathExt ?? ".COM;.EXE;.BAT;.CMD")
-    .split(";")
-    .map((extension) => extension.trim())
-    .filter(Boolean)
-    .map((extension) => extension.startsWith(".") ? extension : `.${extension}`);
-  return [...new Set(extensions.map((extension) => `docker${extension.toLowerCase()}`))];
+function resolveDefaultDockerExecutable(runtime: ContainerRuntimePreference): ResolvedDefaultDockerExecutable {
+  const resolved = resolveDefaultContainerRuntimeExecutable({ PATH: hostVariable("PATH"), OMEGA_CONTAINER_RUNTIME: runtime });
+  return { path: resolved.path, runtime: resolved.runtime, device: resolved.device, inode: resolved.inode };
 }
 
 function dockerExecutableStatSignature(metadata: BigIntStats): string {
@@ -5927,7 +5914,8 @@ async function assertReadOnlyWorkspaceSymlinksContained(
 async function dockerReadOnlyPathMountArgs(
   root: string,
   containerRoot: string,
-  readOnlyPaths: readonly string[] | undefined
+  readOnlyPaths: readonly string[] | undefined,
+  runtime: ContainerRuntime
 ): Promise<string[]> {
   const args: string[] = [];
   const resolvedRoot = path.resolve(root);
@@ -5948,7 +5936,7 @@ async function dockerReadOnlyPathMountArgs(
       }
     }
     if (throughLink || metadata === undefined || (!metadata.isFile() && !metadata.isDirectory())) continue;
-    args.push(...dockerReadOnlyBindMountArgs(source, path.posix.join(containerRoot, ...relative.split(path.sep))));
+    args.push(...dockerReadOnlyBindMountArgs(source, path.posix.join(containerRoot, ...relative.split(path.sep)), runtime));
   }
   return args;
 }
@@ -5988,10 +5976,11 @@ function verifierContainerPath(relative: string): string {
   return path.posix.join("/app", ...relative.split(path.sep));
 }
 
-function dockerReadOnlyBindMountArgs(source: string, target: string): string[] {
+function dockerReadOnlyBindMountArgs(source: string, target: string, runtime: ContainerRuntime = "docker"): string[] {
+  const relabel = containerBindRelabelOption(runtime);
   return [
     "--mount",
-    `type=bind,src=${dockerMountCsvValue(path.resolve(source))},dst=${dockerMountCsvValue(target)},readonly`
+    `type=bind,src=${dockerMountCsvValue(path.resolve(source))},dst=${dockerMountCsvValue(target)},readonly${relabel === undefined ? "" : `,${relabel}`}`
   ];
 }
 
