@@ -5876,9 +5876,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       runOutput,
       currentRunId: runOutput?.id,
       turnFailed: input.turnFailed,
-      verificationPassed: liveVerifyAcceptanceChecks.length > 0
-        ? liveLastVerifyReceipt?.verdict === "pass"
-        : undefined
+      ...(liveVerifyAcceptanceChecks.length > 0 && liveLastVerifyReceipt !== undefined
+        ? { verificationPassed: liveLastVerifyReceipt.verdict === "pass" }
+        : {})
     });
     if (result === undefined) { return; }
     h.onMessage({ id: `goal-iter-${result.iteration.iteration}-${createIdentifierSuffix()}`, role: "system", text: formatGoalLoopIteration(result.iteration) });
@@ -7786,7 +7786,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           initialMode: resolveVerifyTreeMode({ args: options.args, env: liveEnv, config: rt.config }),
           env: liveEnv,
           persistToUserConfig: options.io.provider === undefined,
-          acceptanceChecks: liveVerifyAcceptanceChecks.length > 0 ? liveVerifyAcceptanceChecks : undefined
+          ...(liveVerifyAcceptanceChecks.length > 0 ? { acceptanceChecks: liveVerifyAcceptanceChecks } : {})
         });
         const explicitMemoryStorePath = valueAfter(cfgArgs, "--memory-store");
         const memoryScopedTuiTrajectories =
