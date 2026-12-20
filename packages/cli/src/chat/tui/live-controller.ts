@@ -507,6 +507,7 @@ import {
   type TuiSteerAck,
   type TuiSteerController,
 } from "../steer-delivery.js";
+import { createSocietyRoleTakeover, type TuiSocietyTakeoverController } from "./society-takeover.js";
 import { createChatBackgroundRuntime, permissionModeForChatRun } from "../background-runtime.js";
 import { createChatHealthRuntime } from "../health-runtime.js";
 import { createChatSlashComposition } from "../slash-command-composition.js";
@@ -5167,6 +5168,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Address (Phase G): a role/solver the user is addressing. Routes the next society turn (bias folded into the
   // goal), still 1-in/1-out. Undefined = address the whole society (normal).
   let addressee: string | undefined;
+  // One explicit operator-held role. The runner returns submitted text as that member's result,
+  // so downstream members consume it through the existing dependency handoff.
+  const societyTakeover: TuiSocietyTakeoverController = createSocietyRoleTakeover();
   let autoModelMode = options.autoModel === true || valueAfter(options.args, "--model")?.trim().toLowerCase() === "auto";
   // Society recursion depth (perf knob): `--society-depth 0|1` runs far fewer sequential model calls than the
   // default 2 (full arch). undefined → runSocietyChatTurn's default (2). MUTABLE so `/society-config depth <n>` can
@@ -7163,7 +7167,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               ...(userId !== undefined ? { userId } : {}),
               ...(toolCallBudget !== undefined ? { toolCallBudget } : {}),
               ...(hooks?.onToolCall !== undefined ? { onToolCall: hooks.onToolCall } : {}),
-              ...(hooks?.onToolResult !== undefined ? { onToolResult: hooks.onToolResult } : {}), ...(societyMemberCopies ? { memberCopies: chatSocietyMemberCopyTools({ workspaceRoot: options.workspaceRoot, tools: liveTools, wrap: (sandbox) => wrapGovernedSandbox(sandbox) }) } : {}),
+              ...(hooks?.onToolResult !== undefined ? { onToolResult: hooks.onToolResult } : {}),
+              roleTakeover: societyTakeover,
+              ...(societyMemberCopies ? { memberCopies: chatSocietyMemberCopyTools({ workspaceRoot: options.workspaceRoot, tools: liveTools, wrap: (sandbox) => wrapGovernedSandbox(sandbox) }) } : {}),
             });
         };
         delegateSocietyWiring.attachMemberBinding(() => liveMemberBaseAgentSpec === undefined
@@ -14409,7 +14415,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // registers its form surface + resolves answers; the MCP client seam calls `requestElicitation`.
   const { answer, cancel, onChange, pending } = slashQuestions;
   return Object.assign(controller, { turnQueue, goalLoop, setMcpServerEnabled, elicitation: elicitationController,
-    slashQuestions: { answer, cancel, onChange, pending }, ...steerController });
+    slashQuestions: { answer, cancel, onChange, pending }, ...steerController, ...societyTakeover });
 }
 
 // SOC-S2: the per-member token line of a society recap. Imported at the end so the lines the docs cite keep their numbers.

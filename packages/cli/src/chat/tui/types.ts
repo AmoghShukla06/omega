@@ -197,6 +197,8 @@ export interface TuiStatus {
   readonly statusLabel: string;
   /** Last visible route choice: direct, organism/task-tree, or live society. */
   readonly workflow?: TuiWorkflowStatus;
+  /** The society role currently held by the operator, if any. */
+  readonly societyHeldRole?: string;
   /** Last settled workflow route receipt for audit/debug surfaces. */
   readonly workflowReceipt?: ChatWorkflowTurnReceipt | undefined;
   /**
@@ -627,6 +629,18 @@ export interface ChatTuiController {
   setAddressee?(solver: string | undefined): void;
   /** The current addressee, if any. */
   addressee?(): string | undefined;
+  /** Take over one society role; the operator's next submitted text is returned as that role's output. */
+  takeSocietyRole?(role: string): { readonly ok: boolean; readonly note: string };
+  /** Hand a held society role back to its agent. */
+  giveSocietyRole?(role: string): { readonly ok: boolean; readonly note: string };
+  /** Submit text as the currently held society role. */
+  submitSocietyRole?(text: string): { readonly ok: boolean; readonly note: string };
+  /** The society role currently held by the operator. */
+  heldSocietyRole?(): string | undefined;
+  /** Internal society runner seam for a held role. */
+  waitForSocietyRole?(role: string, signal?: AbortSignal): Promise<string | undefined>;
+  /** Internal society runner seam for resuming an agent after a handoff. */
+  lastSocietyRoleOutput?(role: string): string | undefined;
   /** List running processes/tasks for the `/processes` manager (Phase U). */
   listProcesses?(): readonly RunningProcess[];
   /** The deliberate facts Omega remembers about the user in this workspace (R14, `/memory`) — inspectable
