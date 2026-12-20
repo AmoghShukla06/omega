@@ -38,6 +38,9 @@ export function parseMcpAddArgs(argv: readonly string[]): McpAddParse {
       positional.push(...argv.slice(i + 1));
       break;
     }
+    // `--json` is the chat surface's output flag, not an MCP server argument. It is handled by
+    // the surrounding slash-command registry; accept it here so line mode and TUI share a parser.
+    if (arg === "--json") continue;
     if (arg === "--url") {
       const value = argv[i + 1];
       if (value === undefined || value.startsWith("--")) return fail(`--url needs a URL. ${USAGE}`);

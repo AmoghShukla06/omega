@@ -91,14 +91,44 @@ describe("omega mcp command", () => {
     expect(written.mcpServers[0].command).toBeUndefined(); // remote => no command
   });
 
-  it("add-json parses a server blob", async () => {
+  it("add-json accepts stdio and remote manifest shapes", async () => {
     const code = await mcpCommand(
-      ["add-json", "remote", '{"command":"node","args":["server.js"],"trusted":true}', "--scope", "project"],
+      ["add-json", "local", '{"command":"node","args":["server.js"],"trusted":true}', "--scope", "project"],
       io()
     );
     expect(code).toBe(0);
+    expect(await mcpCommand(
+      ["add-json", "remote", '{"url":"https://mcp.example/mcp","transport":"sse","headers":{"X-Tenant":"acme"},"oauth":{"clientId":"client"}}', "--scope", "project"],
+      io()
+    )).toBe(0);
     const written = JSON.parse(await readFile(cfg(), "utf8"));
-    expect(written.mcpServers[0]).toEqual({ name: "remote", command: "node", args: ["server.js"], trusted: true });
+    expect(written.mcpServers).toEqual([
+      { name: "local", command: "node", args: ["server.js"], trusted: true },
+      { name: "remote", url: "https://mcp.example/mcp", transport: "sse", headers: { "X-Tenant": "acme" }, oauth: { clientId: "client" } }
+    ]);
+  });
+
+  it("add-json imports a single common mcpServers map without an explicit name", async () => {
+    expect(await mcpCommand(
+      ["add-json", '{"mcpServers":{"remote":{"url":"https://mcp.example/mcp","headers":{"X-Org":"omega"}}}}', "--scope", "project"],
+      io()
+    )).toBe(0);
+    const written = JSON.parse(await readFile(cfg(), "utf8"));
+    expect(written.mcpServers[0]).toEqual({ name: "remote", url: "https://mcp.example/mcp", headers: { "X-Org": "omega" } });
+  });
+
+  it("preserves existing settings when re-adding a server", async () => {
+    await mcpCommand(["add-json", "remote", '{"url":"https://mcp.example/mcp","enabled":false,"enabledTools":["search"],"headers":{"X-Org":"omega"}}', "--scope", "project"], io());
+    await mcpCommand(["add", "remote", "--url", "https://mcp.example/mcp", "--scope", "project"], io());
+    const written = JSON.parse(await readFile(cfg(), "utf8"));
+    expect(written.mcpServers[0]).toMatchObject({ name: "remote", url: "https://mcp.example/mcp", enabled: false, enabledTools: ["search"], headers: { "X-Org": "omega" } });
+  });
+
+  it("edits one field without dropping credentials or tool filters", async () => {
+    await mcpCommand(["add-json", "remote", '{"url":"https://old.example/mcp","enabled":false,"disabledTools":["write"],"headers":{"Authorization":"Bearer token"}}', "--scope", "project"], io());
+    expect(await mcpCommand(["edit", "remote", "--set", "url=https://new.example/mcp", "--scope", "project"], io())).toBe(0);
+    const written = JSON.parse(await readFile(cfg(), "utf8"));
+    expect(written.mcpServers[0]).toEqual({ name: "remote", url: "https://new.example/mcp", enabled: false, disabledTools: ["write"], headers: { Authorization: "Bearer token" } });
   });
 
   it("lead ruling 183 (Q14): where trust is granted, one sentence says what it changes for the read-only tools", async () => {

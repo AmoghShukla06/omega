@@ -48,9 +48,18 @@ export interface McpServerEntry {
   authTokenEnv?: string;
   /** http: extra headers. */
   headers?: Record<string, string>;
+  authHeader?: string;
+  authPrefix?: string;
+  authQueryParam?: string;
+  nonSecretHeaders?: readonly string[];
   trusted?: boolean;
   /** W1-08 — when false, chat skips this server at startup (config kept). Toggle: `omega mcp enable|disable <name>`. */
   enabled?: boolean;
+  /** W2-07 — optional per-tool routing filters. */
+  enabledTools?: readonly string[];
+  disabledTools?: readonly string[];
+  /** Omega MCP v3.1 — keep this server eager when smart loading is enabled. */
+  deferLoading?: boolean | readonly string[];
   /** W3-01 — OAuth 2.1 provider details for `omega mcp login <name>` (http servers). Tokens live in the 0600 token store, never here. */
   oauth?: McpServerOAuthConfig;
 }
@@ -263,9 +272,9 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
   }
 
   if (sub === "add-json") {
-    const name = positionals(rest).find((a) => !a.trim().startsWith("{"));
+    const explicitName = positionals(rest).find((a) => !a.trim().startsWith("{"));
     const jsonStart = rest.findIndex((a) => a.trim().startsWith("{"));
-    if (!name || jsonStart === -1) {
+    if (jsonStart === -1) {
       out(`usage: omega mcp add-json <name> '{"command":"npx","args":["-y","pkg"],"env":{},"trusted":false}'\n`);
       return 2;
     }
@@ -287,19 +296,51 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       out(`Invalid JSON: ${maskCaughtErrorText(error, (error as Error).message)}\n`);
       return 2;
     }
-    if (typeof parsed.command !== "string") {
-      out(`add-json requires a "command" string.\n`);
+    const selected = selectMcpJsonConfig(parsed, explicitName);
+    if (selected === undefined) {
+      out(`add-json requires a server name and a config with either a "command" or "url" string.\n`);
       return 2;
     }
-    const entry: McpServerEntry = {
-      name,
-      command: parsed.command,
-      ...(Array.isArray(parsed.args) ? { args: parsed.args.filter((a): a is string => typeof a === "string") } : {}),
-      ...(parsed.env && typeof parsed.env === "object" ? { env: parsed.env as Record<string, string> } : {}),
-      ...(parsed.trusted === true ? { trusted: true } : {})
-    };
+    const entry = normalizeMcpJsonEntry(selected.name, selected.config);
+    if (entry === undefined) {
+      out(`add-json requires a server config with either a "command" or "url" string.\n`);
+      return 2;
+    }
     upsert(file, entry);
-    out(`Added MCP server '${name}' from JSON (${scope} scope).${trustedServerNote(entry.trusted)}${scope === "project" ? addScopeTail(scope) : "\n"}`); writeShortMcpCredentialWarnings("omega mcp add-json", entry, io.env ?? process.env, false);
+    out(`Added MCP server '${entry.name}' from JSON (${scope} scope).${trustedServerNote(entry.trusted)}${scope === "project" ? addScopeTail(scope) : "\n"}`); writeShortMcpCredentialWarnings("omega mcp add-json", entry, io.env ?? process.env, false);
+    return 0;
+  }
+
+  if (sub === "edit" || sub === "update") {
+    const unknown = unknownFlags(rest, MCP_EDIT_FLAGS);
+    if (unknown.length > 0) {
+      out(unknownFlagError(`omega mcp ${maskEchoedSpan(sub)}`, unknown, MCP_EDIT_FLAGS, "changed"));
+      return 2;
+    }
+    const name = positionals(rest)[0];
+    const sets = valuesFor(rest, "--set");
+    if (!name || sets.length === 0) {
+      out(`usage: omega mcp ${maskEchoedSpan(sub)} <name> --set key=value [--set key=value …] [--scope user|project] [--json]\n`);
+      return 2;
+    }
+    const servers = readServers(file);
+    const index = servers.findIndex((server) => server.name.toLowerCase() === name.toLowerCase());
+    if (index === -1) {
+      out(`No MCP server '${maskEchoedField(name)}' in ${maskEchoedSpan(scope)} scope.\n`);
+      return 1;
+    }
+    const updated = applyMcpEdits(servers[index]!, sets);
+    if (updated === undefined) {
+      out(`Nothing was changed: each --set must use a supported MCP field and a valid value.\n`);
+      return 2;
+    }
+    servers[index] = updated;
+    writeServers(file, servers);
+    if (rest.includes("--json")) {
+      out(`${JSON.stringify({ protocol: "omega-mcp-edit/v1", scope, name: updated.name, changed: sets.map((set) => set.slice(0, set.indexOf("="))), server: redactServerSecrets(updated) })}\n`);
+    } else {
+      out(`Updated MCP server '${updated.name}' (${scope} scope): ${sets.map((set) => set.slice(0, set.indexOf("="))).join(", ")}.\n`);
+    }
     return 0;
   }
 
@@ -547,7 +588,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
   }
 
   {
-    const mcpSubs = ["list", "add", "add-json", "get", "enable", "disable", "test", "login", "logout", "remove", "serve"] as const;
+    const mcpSubs = ["list", "add", "add-json", "get", "edit", "update", "enable", "disable", "test", "login", "logout", "remove", "serve"] as const;
     const target = sub.toLowerCase();
     let best: string | undefined;
     let bestDist = 3;
@@ -580,8 +621,9 @@ function mcpHelpText(): string {
       `  omega mcp list [--scope user|project] [--json]\n` +
       `  omega mcp add <name> <command> [args…] [--env KEY=VAL]… [--trusted] [--scope …] [-- <args…>]\n` +
       `  omega mcp add <name> --url <https://…> [--transport http|sse|auto] [--auth-token-env ENV] [--header K=V]… [--scope …]\n` +
-      `  omega mcp add-json <name> '{"command":"…","args":[…]}' [--scope …]\n` +
+      `  omega mcp add-json <name> '{"command":"…"|"url":"…",…}' [--scope …]\n` +
       `  omega mcp get <name> [--scope …] [--json]\n` +
+      `  omega mcp edit <name> --set key=value [--set key=value …] [--scope …] [--json]\n` +
       `  omega mcp enable <name> [--scope …]\n` +
       `  omega mcp disable <name> [--scope …]   (config kept; chat skips it until enabled)\n` +
       `  omega mcp test <name> [--scope …] [--json]   (live probe: transport/auth/latency/tool count)\n` +
@@ -717,20 +759,216 @@ function writeServers(file: string, servers: McpServerEntry[]): void {
 }
 
 function upsert(file: string, entry: McpServerEntry): void {
-  const servers = readServers(file).filter((s) => s.name !== entry.name);
-  servers.push(entry);
+  const servers = readServers(file);
+  const index = servers.findIndex((server) => server.name === entry.name);
+  if (index === -1) {
+    servers.push(entry);
+  } else {
+    const previous = servers[index]!;
+    const merged: McpServerEntry = { ...previous, ...entry };
+    // Switching transport is explicit: do not leave stale stdio or HTTP-only fields behind.
+    if (entry.url !== undefined) {
+      delete merged.command;
+      delete merged.args;
+    } else if (entry.command !== undefined) {
+      delete merged.url;
+      delete merged.transport;
+      delete merged.authTokenEnv;
+      delete merged.authHeader;
+      delete merged.authPrefix;
+      delete merged.authQueryParam;
+      delete merged.headers;
+      delete merged.oauth;
+    }
+    servers[index] = merged;
+  }
   writeServers(file, servers);
+}
+
+type McpRecord = Record<string, unknown>;
+
+function asMcpRecord(value: unknown): McpRecord | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as McpRecord : undefined;
+}
+
+function stringRecord(value: unknown): Record<string, string> | undefined {
+  const record = asMcpRecord(value);
+  if (record === undefined) return undefined;
+  const result: Record<string, string> = {};
+  for (const [key, raw] of Object.entries(record)) {
+    if (typeof raw === "string") result[key] = raw;
+    else if (typeof raw === "number" || typeof raw === "boolean") result[key] = String(raw);
+  }
+  return Object.keys(result).length > 0 ? result : undefined;
+}
+
+function stringArray(value: unknown): readonly string[] | undefined {
+  return Array.isArray(value) && value.every((item) => typeof item === "string") ? value as string[] : undefined;
+}
+
+/** Accept direct entries and the `{mcpServers: {name: entry}}` maps emitted by other MCP clients. */
+function selectMcpJsonConfig(
+  parsed: McpRecord,
+  explicitName: string | undefined
+): { readonly name: string; readonly config: unknown } | undefined {
+  const map = asMcpRecord(parsed.mcpServers) ?? asMcpRecord(parsed.servers);
+  if (map !== undefined) {
+    const name = explicitName ?? (Object.keys(map).length === 1 ? Object.keys(map)[0] : undefined);
+    if (name === undefined || !Object.hasOwn(map, name)) return undefined;
+    return { name, config: map[name] };
+  }
+  const name = explicitName ?? (typeof parsed.name === "string" ? parsed.name : undefined);
+  return name === undefined ? undefined : { name, config: parsed };
+}
+
+/** Normalize the common stdio/remote manifest shapes without copying secrets into output receipts. */
+function normalizeMcpJsonEntry(name: string, raw: unknown): McpServerEntry | undefined {
+  const config = asMcpRecord(raw);
+  if (config === undefined || name.trim().length === 0) return undefined;
+  const command = typeof config.command === "string" && config.command.length > 0 ? config.command : undefined;
+  const urlValue = config.url ?? config.serverUrl ?? config.server_url ?? config.endpoint;
+  const url = typeof urlValue === "string" && urlValue.length > 0 ? urlValue : undefined;
+  if (command === undefined && url === undefined) return undefined;
+  if (command !== undefined && url !== undefined) return undefined;
+  const transportValue = config.transport ?? config.type;
+  const transport = transportValue === "sse" || transportValue === "auto"
+    ? transportValue
+    : transportValue === "http" || transportValue === "streamable-http"
+      ? "http" as const
+      : undefined;
+  const oauth = asMcpRecord(config.oauth);
+  const oauthScopes = oauth === undefined ? undefined : stringArray(oauth.scopes);
+  const oauthConfig: McpServerOAuthConfig | undefined = oauth === undefined ? undefined : {
+    ...(typeof oauth.authorizeUrl === "string" ? { authorizeUrl: oauth.authorizeUrl } : {}),
+    ...(typeof oauth.tokenUrl === "string" ? { tokenUrl: oauth.tokenUrl } : {}),
+    ...(typeof oauth.clientId === "string" ? { clientId: oauth.clientId } : {}),
+    ...(oauthScopes !== undefined ? { scopes: oauthScopes } : {}),
+    ...(typeof oauth.resource === "string" ? { resource: oauth.resource } : {}),
+    ...(typeof oauth.redirectUri === "string" ? { redirectUri: oauth.redirectUri } : {})
+  };
+  const env = stringRecord(config.env);
+  const headers = stringRecord(config.headers);
+  const authTokenEnv = typeof config.authTokenEnv === "string" ? config.authTokenEnv : typeof config.auth_token_env === "string" ? config.auth_token_env : undefined;
+  const args = stringArray(config.args);
+  const enabledTools = stringArray(config.enabledTools);
+  const disabledTools = stringArray(config.disabledTools);
+  const nonSecretHeaders = stringArray(config.nonSecretHeaders);
+  const deferLoading = typeof config.deferLoading === "boolean" || stringArray(config.deferLoading) !== undefined ? config.deferLoading as boolean | readonly string[] : undefined;
+  return {
+    name,
+    ...(command !== undefined ? { command } : {}),
+    ...(args !== undefined ? { args } : {}),
+    ...(env !== undefined ? { env } : {}),
+    ...(url !== undefined ? { url } : {}),
+    ...(transport !== undefined && url !== undefined ? { transport } : {}),
+    ...(authTokenEnv !== undefined ? { authTokenEnv } : {}),
+    ...(typeof config.authHeader === "string" ? { authHeader: config.authHeader } : {}),
+    ...(typeof config.authPrefix === "string" ? { authPrefix: config.authPrefix } : {}),
+    ...(typeof config.authQueryParam === "string" ? { authQueryParam: config.authQueryParam } : {}),
+    ...(headers !== undefined ? { headers } : {}),
+    ...(nonSecretHeaders !== undefined ? { nonSecretHeaders } : {}),
+    ...(typeof config.trusted === "boolean" ? { trusted: config.trusted } : {}),
+    ...(typeof config.enabled === "boolean" ? { enabled: config.enabled } : {}),
+    ...(enabledTools !== undefined ? { enabledTools } : {}),
+    ...(disabledTools !== undefined ? { disabledTools } : {}),
+    ...(deferLoading !== undefined ? { deferLoading } : {}),
+    ...(oauthConfig !== undefined && Object.keys(oauthConfig).length > 0 ? { oauth: oauthConfig } : {})
+  };
+}
+
+function parseBooleanEdit(value: string): boolean | undefined {
+  return value === "true" ? true : value === "false" ? false : undefined;
+}
+
+/** Apply repeatable `--set key=value` edits while retaining every unrelated server setting. */
+function applyMcpEdits(server: McpServerEntry, edits: readonly string[]): McpServerEntry | undefined {
+  const next: McpServerEntry = { ...server };
+  const changed = new Set<string>();
+  const stringFields = new Set(["command", "url", "transport", "authTokenEnv", "authHeader", "authPrefix", "authQueryParam"]);
+  const arrayFields = new Set(["args", "enabledTools", "disabledTools", "nonSecretHeaders"]);
+  for (const edit of edits) {
+    const equals = edit.indexOf("=");
+    if (equals <= 0) return undefined;
+    const key = edit.slice(0, equals);
+    const value = edit.slice(equals + 1);
+    changed.add(key);
+    if (stringFields.has(key)) {
+      if (key === "transport" && !["http", "sse", "auto", "stdio"].includes(value)) return undefined;
+      if (value.length === 0) delete next[key as keyof McpServerEntry];
+      else (next as unknown as Record<string, unknown>)[key] = value;
+      continue;
+    }
+    if (key === "trusted" || key === "enabled") {
+      const parsed = parseBooleanEdit(value);
+      if (parsed === undefined) return undefined;
+      if (key === "enabled" && parsed) delete next.enabled;
+      else (next as unknown as Record<string, unknown>)[key] = parsed;
+      continue;
+    }
+    if (arrayFields.has(key)) {
+      let parsed: unknown;
+      try { parsed = JSON.parse(value); } catch { return undefined; }
+      const values = stringArray(parsed);
+      if (values === undefined) return undefined;
+      (next as unknown as Record<string, unknown>)[key] = values;
+      continue;
+    }
+    if (key === "env" || key === "headers" || key === "oauth") {
+      let parsed: unknown;
+      try { parsed = JSON.parse(value); } catch { return undefined; }
+      if (key === "oauth") {
+        if (asMcpRecord(parsed) === undefined) return undefined;
+        next.oauth = parsed as McpServerOAuthConfig;
+      } else {
+        const values = stringRecord(parsed);
+        if (values === undefined) return undefined;
+        (next as unknown as Record<string, unknown>)[key] = values;
+      }
+      continue;
+    }
+    const nested = /^(env|headers|oauth)\\.([A-Za-z0-9_.-]+)$/.exec(key);
+    if (nested !== null) {
+      const container = nested[1]!;
+      const field = nested[2]!;
+      if (container === "oauth") {
+        next.oauth = { ...(next.oauth ?? {}), [field]: value };
+      } else {
+        const current = { ...((next as unknown as Record<string, unknown>)[container] as Record<string, string> | undefined) };
+        if (value.length === 0) delete current[field]; else current[field] = value;
+        (next as unknown as Record<string, unknown>)[container] = current;
+      }
+      continue;
+    }
+    return undefined;
+  }
+  if (changed.has("url")) {
+    delete next.command;
+    delete next.args;
+  } else if (changed.has("command")) {
+    delete next.url;
+    delete next.transport;
+    delete next.authTokenEnv;
+    delete next.authHeader;
+    delete next.authPrefix;
+    delete next.authQueryParam;
+    delete next.headers;
+    delete next.oauth;
+  }
+  if (next.command !== undefined && next.url !== undefined) return undefined;
+  return next;
 }
 
 /** W3-01 — the OAuth-provider flags `omega mcp add` accepts on an http server (for `omega mcp login`). */
 const MCP_OAUTH_FLAGS: readonly string[] = ["--oauth-authorize", "--oauth-token", "--oauth-client-id", "--oauth-scope", "--oauth-redirect", "--oauth-resource"];
 /** Flags that consume the next argv token as their value. */
-const VALUE_FLAGS = new Set(["--env", "--scope", "--url", "--name", "--auth", "--transport", "--header", "--auth-token-env", ...MCP_OAUTH_FLAGS]);
+const VALUE_FLAGS = new Set(["--env", "--scope", "--url", "--name", "--auth", "--transport", "--header", "--auth-token-env", "--set", ...MCP_OAUTH_FLAGS]);
 const MCP_CONNECT_FLAGS: readonly string[] = ["--scope", "--url", "--name", "--auth", "--auth-token-env", "--transport", "--header", "--trusted", "--json", ...MCP_OAUTH_FLAGS];
 /** Every flag `omega mcp add` understands; anything else fails closed (QA #6). */
 const MCP_ADD_FLAGS: readonly string[] = ["--scope", "--env", "--trusted", "--url", "--transport", "--auth-token-env", "--header", ...MCP_OAUTH_FLAGS];
 /** Every flag `omega mcp add-json` understands. */
 const MCP_ADD_JSON_FLAGS: readonly string[] = ["--scope"];
+/** `edit`/`update` retain the entry and change only the requested fields. */
+const MCP_EDIT_FLAGS: readonly string[] = ["--scope", "--set", "--json"];
 /** W1-09 — every verb fails closed on unknown flags; these are the read/manage verbs' full flag sets. */
 const MCP_LIST_FLAGS: readonly string[] = ["--scope", "--json"];
 const MCP_GET_FLAGS: readonly string[] = ["--scope", "--json"];
