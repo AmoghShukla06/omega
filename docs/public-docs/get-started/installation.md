@@ -1,7 +1,7 @@
 # Installation
 <!-- page: type=how-to status=ready backed-by=examples/docs/get-started/setup.test.ts -->
 
-Install Omega `v1.8.2` from [GitHub](https://github.com/future-agi/omega), npm, PyPI, Homebrew, or GHCR, or build from source below.
+Install Omega `v1.8.2` from [GitHub](https://github.com/future-agi/omega), npm, PyPI, Homebrew, or GHCR, or build from source.
 
 ## Quick install (GA `v1.8.2`)
 
@@ -34,6 +34,8 @@ sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubu
 > Keep `FI_BASE_URL` as the Future AGI API address. With neither set, trace content and both keys go to Future AGI cloud.
 >
 > Compose publishes port 4318 only on loopback; containers and remote clients need a collector address they can reach.
+
+## [Android/Termux](termux.md)
 
 ## Before you start
 

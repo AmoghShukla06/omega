@@ -62,6 +62,12 @@
       "arch": "arm64",
       "status": "not tested",
       "note": "No CI job runs on arm64."
+    },
+    {
+      "os": "Android/Termux",
+      "arch": "arm64",
+      "status": "not tested",
+      "note": "The npm install path is documented, but no CI job runs on Android or Termux; local sandbox confinement is unavailable there."
     }
   ],
   "docker": {

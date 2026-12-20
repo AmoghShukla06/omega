@@ -24,6 +24,7 @@ The version-policy workflow's `node-lines` job runs the version-policy tests and
 | Windows x64 | Partial | `subagents-windows`, on `windows-latest`: a required setup-and-one-shell smoke plus the core and CLI subagent suites |
 | macOS arm64 | Not tested | None |
 | Linux arm64 | Not tested | None |
+| Android/Termux arm64 | Not tested | None; see [Termux install steps](../get-started/termux.md) |
 
 ## Docker
 
@@ -49,6 +50,7 @@ tested     Linux x64  (.github/workflows/ci.yml#verify, .github/workflows/ci.yml
 partial    Windows x64  (.github/workflows/ci.yml#subagents-windows)
 not tested macOS arm64
 not tested Linux arm64
+not tested Android/Termux arm64
 tested     Docker image  (.github/workflows/ci.yml#docker-image)
 ```
 
