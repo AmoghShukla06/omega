@@ -145,9 +145,49 @@ describe("telegram long-poll ingress: long runs", () => {
     expect(sent).toContain("re:back");
   });
 
+  it("reports poll errors with a retry and a recovered connection", async () => {
+    let down = true;
+    const statuses: string[] = [];
+    const fetch = (async (url: string) => {
+      if (String(url).includes("getMe")) { return { json: async () => ({ ok: true }) }; }
+      if (down) { down = false; throw new Error("ECONNRESET"); }
+      await wait(1);
+      return { json: async () => ({ ok: true, result: [] }) };
+    }) as unknown as typeof globalThis.fetch;
+    const poller = createTelegramPoller({
+      botToken: BOT, runner: createGatewayRunner({ brain: { async runTurn() { return "x"; } }, authorize: () => true }), fetch,
+      timeoutSec: 0, errorBackoffMs: 1, sleep: async () => { await wait(1); }, onStatus: (status) => { statuses.push(status.state); }
+    });
+    expect(await poller.start()).toBe(true);
+    await wait(20);
+    poller.stop();
+    expect(statuses).toEqual(expect.arrayContaining(["connected", "reconnecting"]));
+    expect(statuses.at(-1)).toBe("connected");
+  });
+
+  it("retries startup network failures and keeps the cause visible", async () => {
+    let attempts = 0;
+    const statuses: Array<{ state: string; error?: string }> = [];
+    const fetch = (async (url: string) => {
+      if (String(url).includes("getMe")) {
+        attempts += 1;
+        if (attempts === 1) { throw new Error("ENOTFOUND"); }
+      }
+      return { json: async () => ({ ok: true, result: [] }) };
+    }) as unknown as typeof globalThis.fetch;
+    const poller = createTelegramPoller({
+      botToken: BOT, runner: createGatewayRunner({ brain: { async runTurn() { return "x"; } }, authorize: () => true }), fetch,
+      startupRetries: 1, errorBackoffMs: 1, sleep: async () => undefined, onStatus: (status) => { statuses.push(status); }
+    });
+    expect(await poller.start()).toBe(true);
+    poller.stop();
+    expect(attempts).toBe(2);
+    expect(statuses).toEqual(expect.arrayContaining([{ state: "reconnecting", phase: "startup", error: "ENOTFOUND", retryInMs: 1, retryAt: expect.any(Number), failures: 1 }]));
+  });
+
   it("start() is false (not a throw) when the network is down at startup", async () => {
     const fetch = (async () => { throw new Error("ENOTFOUND"); }) as unknown as typeof globalThis.fetch;
-    const poller = createTelegramPoller({ botToken: BOT, runner: createGatewayRunner({ brain: { async runTurn() { return "x"; } }, authorize: () => true }), fetch });
+    const poller = createTelegramPoller({ botToken: BOT, runner: createGatewayRunner({ brain: { async runTurn() { return "x"; } }, authorize: () => true }), fetch, startupRetries: 0 });
     await expect(poller.start()).resolves.toBe(false);
   });
 });

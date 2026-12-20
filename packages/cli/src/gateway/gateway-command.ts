@@ -158,7 +158,18 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
   });
   // Each message's delivery starts without waiting for the one before it, so the brain sees every queued
   // message and can bound each sender's queue; the poller still confirms an update only once it settled.
-  const poller = createTelegramPoller({ botToken: config.token!, runner, concurrentDispatch: true });
+  const poller = createTelegramPoller({
+    botToken: config.token!,
+    runner,
+    concurrentDispatch: true,
+    onStatus: (status) => {
+      if (status.state === "connecting") { writeOut(io, `  · connecting to Telegram (attempt ${status.attempt})…\n`); }
+      else if (status.state === "connected") { writeOut(io, "  ✓ connected to Telegram\n"); }
+      else if (status.state === "reconnecting") {
+        writeOut(io, `  · Telegram connection lost: ${maskEchoedValue(status.error)} · retrying in ${Math.ceil(status.retryInMs / 1000)}s\n`);
+      } else { writeOut(io, `  ✗ Telegram connection failed: ${maskEchoedValue(status.error)}\n`); }
+    }
+  });
 
   const connected = await poller.start();
   if (!connected) {
