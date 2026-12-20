@@ -701,6 +701,13 @@ function makeChatApproveToolBase(
       return { approved: false, reason: `Blocked by permission profile "${activeProfile!.name}"` };
     }
     const forcedAskByPolicy = managedToolDecision.decision === "ask" || profileToolEffect === "ask";
+    const managedAllowReason = !forcedAskByPolicy
+      ? managedToolDecision.decision === "allow"
+        ? managedToolDecision.reason
+        : profileToolDecision?.decision === "allow"
+          ? profileToolDecision.reason
+          : undefined
+      : undefined;
     if (mode === "plan" && planModeRefuses(request)) {
       return {
         approved: false,
@@ -820,8 +827,8 @@ function makeChatApproveToolBase(
       }
       // auto-edit mode auto-approves the write (the sandbox anti-leak still governs WHERE it can write); the
       // /undo delta is still captured via onEditApplied. Otherwise the normal diff-review/confirm path runs.
-      const decision = mode === "auto-edit" && !forcedAskByPolicy && !injectionEscalated
-        ? { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
+      const decision = (mode === "auto-edit" || managedAllowReason !== undefined) && !forcedAskByPolicy && !injectionEscalated
+        ? { approved: true, reason: managedAllowReason !== undefined ? `Managed permission allow matched (${managedAllowReason}); sandbox policy still applies at execution.` : "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
         : await approveFileWrite(request, io, surfaceIsTty, sandbox, json);
       if (decision.approved && onEditApplied !== undefined && pathArg.length > 0) {
         onEditApplied(pathArg, before, stringField(request.arguments, "content") ?? "");
@@ -831,8 +838,8 @@ function makeChatApproveToolBase(
     // F4 — `edit_file` is a file edit like `file_write`: auto-edit mode runs it (the posture promises
     // "file edits auto-approved; delete & shell still ask"), otherwise the card shows the diff.
     if (ownFileTool && builtIn === "edit_file") {
-      return mode === "auto-edit" && !forcedAskByPolicy && !injectionEscalated
-        ? { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
+      return (mode === "auto-edit" || managedAllowReason !== undefined) && !forcedAskByPolicy && !injectionEscalated
+        ? { approved: true, reason: managedAllowReason !== undefined ? `Managed permission allow matched (${managedAllowReason}); sandbox policy still applies at execution.` : "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
         : approveFileEdit(request, io, isTty, sandbox);
     }
     // `run_orchestration_script` asks with a card that shows every byte of the script (escaped), pins its
@@ -901,18 +908,22 @@ function makeChatApproveToolBase(
       // argument to a binary the sandbox execs directly — it redirects nothing, and prompting for it
       // would be a false alarm.
       return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, addApprovedCommandPrefix,
-        lane === undefined ? durableApprovalRules : undefined, trustAllowsAutoApprovals, { escalateFileWrites: true });
+        lane === undefined ? durableApprovalRules : undefined, trustAllowsAutoApprovals, {
+          escalateFileWrites: true,
+          ...(managedAllowReason !== undefined ? { managedAllowReason } : {})
+        });
     }
     if (SHELL_LIKE_TOOL_NAMES.has(builtIn)) {
       return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, addApprovedCommandPrefix,
         lane === undefined ? durableApprovalRules : undefined, trustAllowsAutoApprovals, {
           honorRememberedApprovals: false,
-          ...SHELL_LINE_ESCALATIONS
+          ...SHELL_LINE_ESCALATIONS,
+          ...(managedAllowReason !== undefined ? { managedAllowReason } : {})
         });
     }
     return builtIn === ""
-      ? approveToolNotOmegas(request, io, isTty, sandbox, trustAllowsAutoApprovals, lane === undefined ? sessionApprovedNonShellCommands : undefined, lane === undefined ? durableApprovalRules : undefined)
-      : approveNonShellTool(request, io, isTty, sandbox, trustAllowsAutoApprovals, lane === undefined ? sessionAllowedFetchHosts : undefined, onEgressHostRecorded, lane === undefined ? sessionApprovedNonShellCommands : undefined, lane === undefined ? durableApprovalRules : undefined);
+      ? approveToolNotOmegas(request, io, isTty, sandbox, trustAllowsAutoApprovals, lane === undefined ? sessionApprovedNonShellCommands : undefined, lane === undefined ? durableApprovalRules : undefined, managedAllowReason)
+      : approveNonShellTool(request, io, isTty, sandbox, trustAllowsAutoApprovals, lane === undefined ? sessionAllowedFetchHosts : undefined, onEgressHostRecorded, lane === undefined ? sessionApprovedNonShellCommands : undefined, lane === undefined ? durableApprovalRules : undefined, managedAllowReason);
   };
 }
 
@@ -1066,6 +1077,8 @@ interface TerminalCommandApprovalOptions extends TerminalCommandEscalationOption
    *  historical behavior); false withholds BOTH — required for any tool that isn't the structured,
    *  no-shell-evaluation `terminal_exec`. */
   readonly honorRememberedApprovals?: boolean;
+  /** A managed/profile allow rule may skip the prompt after sandbox inspection. */
+  readonly managedAllowReason?: string;
 }
 
 /** Which of the safety net's optional escalations apply — see {@link terminalCommandEscalation}. */
@@ -1214,6 +1227,19 @@ async function approveTerminalCommand(
   // safety-net escalation we present it as `high` risk with the matched escalation factor.
   const level: OmegaCommandRiskLevel = escalation !== undefined ? maxOmegaRisk("high", assessment.level) : assessment.level;
   const factor = escalation ?? (untrustedArtifactEscalated ? "untrusted_artifact_execution" : autoApprovable ? (shellUnconfined ? UNCONFINED_SHELL_COMMAND_FACTOR : REDUCED_DIRECTORY_COMMAND_FACTOR) : assessment.factors[0]);
+  if (
+    options.managedAllowReason !== undefined &&
+    !injectionEscalated &&
+    !hiddenInput &&
+    !shellUnconfined &&
+    escalation === undefined &&
+    trustAllowsAutoApprovals?.() === true
+  ) {
+    return {
+      approved: true,
+      reason: `Managed permission allow matched (${options.managedAllowReason}); sandbox policy still applies at execution.`
+    };
+  }
   // Directory-trust gate: outside a trusted directory (reduced, undecided, an unverified trust log, or no
   // getter handed in) remembered approvals are withheld. For a shell line, each simple command must be
   // low-risk or have its own remembered grant; a grant for `npm install` never covers an adjacent `curl`.
@@ -1311,7 +1337,7 @@ async function approveNonShellTool(
   sandbox: LocalSandbox,
   trustAllowsAutoApprovals?: () => boolean,
   sessionAllowedFetchHosts?: Set<string>,
-  onEgressHostRecorded?: (host: string, kind: "session_grant" | "one_time_grant" | "contacted" | "granted") => void, sessionApprovedNonShellCommands?: Set<string>, durableApprovalRules?: () => readonly ApprovalRule[]
+  onEgressHostRecorded?: (host: string, kind: "session_grant" | "one_time_grant" | "contacted" | "granted") => void, sessionApprovedNonShellCommands?: Set<string>, durableApprovalRules?: () => readonly ApprovalRule[], managedAllowReason?: string
 ): Promise<ToolApprovalDecision> {
   const reducedNetwork = reducedDirectoryNetworkCall(request, trustAllowsAutoApprovals);
   const injectionEscalated = request.reason.startsWith("injection-content:");
@@ -1338,6 +1364,9 @@ async function approveNonShellTool(
   const effectiveFactor = webFetchEgress?.requiresApproval === true && webFetchEgress.factor !== undefined
     ? webFetchEgress.factor
     : assessment.factor;
+  if (managedAllowReason !== undefined && !injectionEscalated && !reducedNetwork && webFetchEgress?.requiresApproval !== true && trustAllowsAutoApprovals?.() === true) {
+    return { approved: true, reason: `Managed permission allow matched (${managedAllowReason}); sandbox policy still applies at execution.` };
+  }
   if (!injectionEscalated && (effectiveLevel === "low" || effectiveLevel === "moderate")) { return { approved: true, reason: `Risk ${effectiveLevel}; within auto-approve limit.` }; }
   const allowSessionHostGrant = webFetchEgress !== undefined
     && webFetchEgress.requiresApproval
@@ -2595,7 +2624,8 @@ async function approveToolNotOmegas(
   sandbox: LocalSandbox,
   trustAllowsAutoApprovals?: () => boolean,
   sessionApprovedNonShellCommands?: Set<string>,
-  durableApprovalRules?: () => readonly ApprovalRule[]
+  durableApprovalRules?: () => readonly ApprovalRule[],
+  managedAllowReason?: string
 ): Promise<ToolApprovalDecision> {
   const refusal = (await inspectBeforeApproval(sandbox, request))?.refusal;
   if (refusal !== undefined) {
@@ -2603,7 +2633,7 @@ async function approveToolNotOmegas(
   }
   return approveNonShellTool(
     request, io, isTty, sandbox, trustAllowsAutoApprovals,
-    undefined, undefined, sessionApprovedNonShellCommands, durableApprovalRules
+    undefined, undefined, sessionApprovedNonShellCommands, durableApprovalRules, managedAllowReason
   );
 }
 

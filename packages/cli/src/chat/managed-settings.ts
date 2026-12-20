@@ -21,7 +21,7 @@
  */
 import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import type { SandboxNetworkPolicy, SandboxShellConfinementMode } from "@omega/core";
+import { classifyOmegaCommandRisk, omegaShellCommandSegments, type SandboxNetworkPolicy, type SandboxShellConfinementMode } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import type { ChatMcpServerConfig } from "./config.js";
 import type { ChatPermissionMode } from "./operator-state.js";
@@ -44,6 +44,7 @@ export type ManagedLoginMethod =
   "api-key" | "oauth-browser" | "oauth-device" | "gateway" | "custom";
 
 export interface ManagedToolPolicy {
+  /** Rules match tool/program names and command arguments. `operation:<class>`, `path:<glob>`, and `risk:<level>` are also supported. */
   readonly allow?: readonly string[];
   readonly deny?: readonly string[];
   readonly ask?: readonly string[];
@@ -914,6 +915,41 @@ export type ManagedPolicyDecision =
   | { readonly decision: "allow"; readonly reason: string }
   | { readonly decision: "defer" };
 
+type ManagedOperation = "read" | "write" | "delete" | "network";
+
+function commandOperationCandidates(toolName: string, commandLine: string | undefined): readonly string[] {
+  const text = `${toolName} ${commandLine ?? ""}`.toLowerCase();
+  const operations = new Set<ManagedOperation>();
+  if (/(?:^|[_:-])(delete|remove|destroy|drop|truncate|rm)(?:$|[_:-])/i.test(toolName) || /\brm\b|\bgit\s+clean\b|\btruncate\b/i.test(text)) {
+    operations.add("delete");
+  }
+  if (/(?:^|[_:-])(write|edit|create|update|insert|patch|upload|send|post|put|mutate)(?:$|[_:-])/i.test(toolName) || /(?:>|>>|\b(?:cp|mv|tee|sed\s+-i|git\s+(?:commit|push)|npm\s+(?:install|i|add)|pnpm\s+(?:install|i|add))\b)/i.test(text)) {
+    operations.add("write");
+  }
+  if (/(?:\b(?:curl|wget|ssh|scp)\b|\bgit\s+(?:clone|fetch|pull|push)\b|(?:^|[_:-])(browser|fetch|network|http|request)(?:$|[_:-]))/i.test(text)) {
+    operations.add("network");
+  }
+  if (operations.size === 0) operations.add("read");
+  return [...operations].flatMap((operation) => [`operation:${operation}`, operation]);
+}
+
+function commandPathCandidates(commandLine: string | undefined): readonly string[] {
+  if (commandLine === undefined) return [];
+  return commandLine
+    .split(/\s+/u)
+    .map((token) => token.replace(/^["']|["']$/g, ""))
+    .filter((token) => token.includes("/") || token.startsWith(".") || token.startsWith("~"))
+    .map((token) => `path:${token}`);
+}
+
+function matchesCommandPolicyPattern(pattern: string, command: string): boolean {
+  if (matchesPolicyPattern(pattern, command)) return true;
+  const normalizedPattern = pattern.trim().toLowerCase();
+  const normalizedCommand = command.trim().toLowerCase();
+  return !normalizedPattern.includes("*")
+    && normalizedCommand.startsWith(`${normalizedPattern} `);
+}
+
 /** Evaluate managed tool allow/deny/ask rules. Precedence: deny > ask > allow > defer. */
 export function evaluateManagedToolPolicy(
   policy: ManagedToolPolicy | undefined,
@@ -925,14 +961,28 @@ export function evaluateManagedToolPolicy(
     commandLine !== undefined && commandLine.trim().length > 0
       ? [toolName, `${toolName}:${commandLine.trim()}`, commandLine.trim()]
       : [toolName];
+  const segments = commandLine === undefined ? [] : omegaShellCommandSegments(commandLine);
+  const pathArgument = commandLine !== undefined && /(?:^|[_:-])(file|path|read|write|delete|edit)/i.test(toolName)
+    ? [`path:${commandLine.trim()}`]
+    : [];
+  const riskCandidates = commandLine === undefined ? [] : [`risk:${classifyOmegaCommandRisk(commandLine).level}`];
+  const scopedCandidates = [...targets, ...commandOperationCandidates(toolName, commandLine), ...commandPathCandidates(commandLine), ...pathArgument, ...riskCandidates];
   const matchesAny = (patterns: readonly string[] | undefined): string | undefined => {
     if (patterns === undefined || patterns.length === 0) return undefined;
+    const candidates = [...scopedCandidates, ...segments];
     for (const pattern of patterns) {
-      if (targets.some((target) => matchesPolicyPattern(pattern, target))) {
+      if (candidates.some((target) => matchesCommandPolicyPattern(pattern, target))) {
         return pattern;
       }
     }
     return undefined;
+  };
+  const matchesAllow = (patterns: readonly string[] | undefined): string | undefined => {
+    if (patterns === undefined || patterns.length === 0) return undefined;
+    if (segments.length === 0) return matchesAny(patterns);
+    const segmentRules = segments.map((segment) => patterns.find((pattern) => matchesCommandPolicyPattern(pattern, segment)));
+    if (segmentRules.every((rule): rule is string => rule !== undefined)) return segmentRules[0];
+    return patterns.find((pattern) => scopedCandidates.some((target) => matchesCommandPolicyPattern(pattern, target)));
   };
   const denied = matchesAny(policy.deny);
   if (denied !== undefined) {
@@ -948,7 +998,7 @@ export function evaluateManagedToolPolicy(
       reason: `Tool "${toolName}" requires approval by managed policy rule "${asked}".`,
     };
   }
-  const allowed = matchesAny(policy.allow);
+  const allowed = matchesAllow(policy.allow);
   if (allowed !== undefined) {
     return {
       decision: "allow",
