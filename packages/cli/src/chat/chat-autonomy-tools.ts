@@ -62,8 +62,8 @@ import type { HostAdmissionKind, HostResourceAdmission } from "./host-resource-a
 
 type ChatAutonomyBackgroundRuntime = Pick<
   ChatBackgroundRuntime,
-  "startBackgroundTaskFromTool" | "getBackgroundTasks" | "waitForRunningBackgroundTasks" | "recordTaskTreeNodeArtifact" | "prepareMergeTask" | "hostAdmission"
-> & Partial<Pick<ChatBackgroundRuntime, "waitForBackgroundTask" | "continueBackgroundTask" | "cancelBackgroundTask">>;
+  "startBackgroundTaskFromTool" | "getBackgroundTasks" | "waitForRunningBackgroundTasks" | "recordTaskTreeNodeArtifact" | "prepareMergeTask"
+> & Partial<Pick<ChatBackgroundRuntime, "waitForBackgroundTask" | "continueBackgroundTask" | "cancelBackgroundTask" | "hostAdmission">>;
 
 /** The opt-in `run_orchestration_script` tool (see orchestration-script-tool.ts); absent or disabled, it is not built. */
 export interface ChatOrchestrationScriptsOption {
