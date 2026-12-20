@@ -1,5 +1,6 @@
 import { bindLiveTaskTreeTodoSource, createLiveTaskTreeTodoReader } from "./todo-feed.js";
 import { formatAutoModelTurnReceipt, selectAutoModelForTurn } from "../auto-model-selector.js";
+import { formatServedModelReceipt, servedModelFromTrace, servedModelMessageMetadata } from "../served-model.js";
 import { catalogModelsForVendor } from "./model-catalog.js";
 import {
   recordEgressHostSource,
@@ -4289,7 +4290,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let liftDeclinedWritesFn: () => void = () => {};
   // D1 — hoisted accessor: runTurn can't see the session-scoped `refreshSessionCost` const directly, so
   // startup binds this to it; a no-op until bound (the same pattern as modeFn/effortFn).
-  let refreshSessionCostFn: (usage?: TurnUsageTokens) => void = () => {};
+  let refreshSessionCostFn: (
+    usage?: TurnUsageTokens,
+    servedModel?: { readonly model?: string; readonly provider?: string }
+  ) => void = () => {};
   let checkpointUsageFn: () => void = () => {};
   let currentUsageAccountingFn: () => ChatUsageAccounting | undefined = () => undefined;
   // SOC-S2 — hoisted accessor to the session-scoped spend accumulator (task-tree and background lanes add to it;
@@ -7426,13 +7430,22 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // No dollar figure is ever fabricated: a session none of whose turns had a price keeps
         // priced:false, and /cost reports its tokens with "(price unknown for this model)". The rates
         // themselves live in `@omega/core`'s OMEGA_MODEL_LIST_PRICES, each with its vendor page and date.
-        const refreshSessionCost = (usage?: TurnUsageTokens): void => {
+        const refreshSessionCost = (
+          usage?: TurnUsageTokens,
+          servedModel?: { readonly model?: string; readonly provider?: string }
+        ): void => {
           sessionCost.inputTokens = sessionInputTokens;
           sessionCost.outputTokens = sessionOutputTokens;
-          // MA-N6-b: priced by how the route is billed (a subscription login unpriced, `--backend gateway` at the cost
-          // the gateway reported), and an unpriced turn is counted with the reason it has none, so `/cost` prints
-          // "(N turns unpriced)" beside the dollars and its record carries `unpricedTurns` and `reason`.
-          addChatTurnCost(sessionCost, priceChatTurn({ providerId: activeProviderId, usage, model, route: liveProvider?.route }));
+          // MA-N6-b: price by the route that actually answered when the provider reported one.
+          // A configured gateway or auto-route is not necessarily the billable model.
+          const pricedModel = servedModel?.model ?? model;
+          const pricedProvider = servedModel?.provider ?? activeProviderId;
+          addChatTurnCost(sessionCost, priceChatTurn({
+            providerId: pricedProvider,
+            usage,
+            model: pricedModel,
+            route: servedModel?.provider === undefined ? liveProvider?.route : undefined
+          }));
           // An unpriced turn adds no dollars.
         };
         refreshSessionCostFn = refreshSessionCost; // D1 — expose to runTurn (different lexical scope)
@@ -9983,8 +9996,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // messages below clear the reducer's unresolved stream buffer, so a streamed answer
               // was wiped before onStreamEnd could fold it (the lane-19 transcripts showed the
               // recap but no answer). This mirrors the normal turn's `a-final` ship path.
+              const servedModel = servedModelFromTrace(liveRuntimeTrace?.events.slice(turnTraceStart) ?? []);
+              const servedModelReceipt = formatServedModelReceipt(servedModel);
+              const servedModelMetadata = servedModelMessageMetadata(servedModel);
               h.onMessage({ id: `a-final-${turn}-${createIdentifierSuffix()}`, role: "assistant", text: presented });
-              appendHistory({ role: "assistant", content: presented });
+              appendHistory({
+                role: "assistant",
+                content: presented,
+                ...(servedModelMetadata !== undefined ? { metadata: servedModelMetadata } : {})
+              });
+              if (servedModelReceipt !== undefined) {
+                h.onMessage({ id: `served-model-${turn}-${createIdentifierSuffix()}`, role: "system", text: servedModelReceipt });
+              }
               turnAnswerCommitted = true;
               lastAssistantMessage = presented;
               showEvidence(presented, memberToolResults);
@@ -11906,13 +11929,23 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           if (finalText.length > 0) {
             // The truncation notice is presentation only: subsequent turns and /copy must retain
             // the model's answer, while the workflow receipt retains the structured outcome.
-            appendHistory({ role: "assistant", content: finalText });
+            const servedModel = servedModelFromTrace(liveRuntimeTrace?.events.slice(turnTraceStart) ?? []);
+            const servedModelReceipt = formatServedModelReceipt(servedModel);
+            const servedModelMetadata = servedModelMessageMetadata(servedModel);
+            appendHistory({
+              role: "assistant",
+              content: finalText,
+              ...(servedModelMetadata !== undefined ? { metadata: servedModelMetadata } : {})
+            });
             turnAnswerCommitted = true;
             lastAssistantMessage = finalText;
             // Replace the live stream buffer with the accepted runtime output. `onMessage` clears any
             // unresolved pre-tool stream in the reducer, and the following `onStreamEnd` therefore
             // cannot accidentally promote narration or a draft response into the final answer.
             h.onMessage({ id: `a-final-${turn}-${createIdentifierSuffix()}`, role: "assistant", text: withOutputTruncationNotice(finalText, out || undefined) });
+            if (servedModelReceipt !== undefined) {
+              h.onMessage({ id: `served-model-${turn}-${createIdentifierSuffix()}`, role: "system", text: servedModelReceipt });
+            }
             showEvidence(finalText, [...(out?.toolResults ?? []), ...memberToolResults]);
             // M10K-012 — once the final answer lands in scrollback, switch away from "thinking" so
             // post-turn verify/trajectdb/memory hooks do not flash `⠋ thinking 0s · esc to interrupt`.
@@ -12049,6 +12082,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               taskTreeReceiptOrigin,
             );
           }
+          const settledServedModel = servedModelFromTrace(lastTraceSink?.events ?? liveRuntimeTrace?.events.slice(turnTraceStart) ?? []);
           const recordTurnUsageOnce = (runOutput: RunOutput | undefined): void => {
             if (turnUsageRecorded || !runOutput || !runOutput.usage) return;
             turnUsageRecorded = true;
@@ -12059,7 +12093,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               runOutput.toolResults.length + 1
             );
             h.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
-            refreshSessionCostFn(runOutput.usage);
+            refreshSessionCostFn(runOutput.usage, settledServedModel);
           };
           // B4: emit REAL cumulative token usage (the run output's aggregated usage). No fabrication —
           // if the provider reports no usage, the totals simply don't move.
@@ -12108,11 +12142,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 });
               }
             }
-            // M10K-009 — record the actual active model (never the generic provider id "gateway") and
+            // M10K-009 — record the model that actually answered (never the generic provider id "gateway") and
             // compute real turn USD cost consistent with /cost (marking unpriced when gateway omits cost).
-            const recordedModel = model || activeProviderId;
+            const recordedModel = settledServedModel?.model ?? (model || activeProviderId);
             const trajTurnCost = priceChatTurn({
-              providerId: activeProviderId,
+              providerId: settledServedModel?.provider ?? activeProviderId,
               usage: settledRun.usage,
               model: recordedModel,
               route: liveProvider?.route
@@ -12204,7 +12238,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             sessionInputTokens += out.usage.inputTokens ?? 0;
             sessionOutputTokens += out.usage.outputTokens ?? 0;
             h.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
-            refreshSessionCostFn(out.usage);
+            refreshSessionCostFn(
+              out.usage,
+              servedModelFromTrace(lastTraceSink?.events ?? liveRuntimeTrace?.events.slice(turnTraceStart) ?? [])
+            );
             // A provider can fail after returning a usage-bearing RunOutput. It is still billed,
             // so route this settlement through the same sentinel exactly once as the success path.
             observeSentinelTurnFn({
@@ -12215,13 +12252,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             });
           }
           if (liveTrajectDb !== undefined && !signal.aborted) {
-            const failedModel = model || activeProviderId;
+            const failedServedModel = servedModelFromTrace(lastTraceSink?.events ?? liveRuntimeTrace?.events.slice(turnTraceStart) ?? []);
+            const failedModel = failedServedModel?.model ?? (model || activeProviderId);
             const failedCost = out?.usage !== undefined
               ? priceChatTurn({
-                  providerId: activeProviderId,
+                  providerId: failedServedModel?.provider ?? activeProviderId,
                   usage: out.usage,
                   model: failedModel,
-                  route: liveProvider?.route
+                  route: failedServedModel?.provider === undefined ? liveProvider?.route : undefined
                 })
               : undefined;
             void liveTrajectDb.recordTurn({
