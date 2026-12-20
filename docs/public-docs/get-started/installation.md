@@ -37,7 +37,7 @@ sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubu
 
 ## Android/Termux (best effort)
 
-See the [Termux install steps](termux.md).
+See [Termux](termux.md).
 
 ## Before you start
 

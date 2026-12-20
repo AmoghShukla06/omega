@@ -239,7 +239,7 @@ test("Installation's npm-prefix steps put a global pnpm on PATH for a user who o
 
 test("Installation links the Termux path and its no-sandbox boundary", () => {
   const installation = readFileSync(new URL("../../../docs/public-docs/get-started/installation.md", import.meta.url), "utf8");
-  assert.match(installation, /\[Termux install steps\]\(termux\.md\)/);
+  assert.match(installation, /\[Termux\]\(termux\.md\)/);
 
   const termux = readFileSync(new URL("../../../docs/public-docs/get-started/termux.md", import.meta.url), "utf8");
   assert.match(termux, /pkg update/);
