@@ -667,6 +667,8 @@ import {
   persistTaskTreeReceiptsForOrigin,
   persistTaskTreeReceipts,
   persistTranscriptToRecord,
+  persistPendingToolCall,
+  clearPendingToolCall,
   persistWorkflowReceipt,
   resolveSessionStorePath,
   restoreChatSessionSettings,
@@ -676,6 +678,9 @@ import {
   restoreWorkflowReceipt,
   restoreTranscript,
   rewindRecoveryTranscript,
+  restorePendingToolCalls,
+  pendingToolCallRecoveryMessages,
+  type ChatPendingToolCall,
   zeroChatUsageAccounting,
   type ChatSessionArchiveFilter,
   type ChatSessionSummary,
@@ -4407,6 +4412,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     physicallyStarted: boolean;
     physicallySettled: boolean;
   }>();
+  // A started mutating call remains in this map until its physical result is durable. If Esc wins
+  // before that boundary, keep the unknown outcome in model history instead of replaying blindly.
+  const pendingSideEffectingCalls = new Map<string, ChatPendingToolCall>();
   const settleOutstandingForegroundToolCalls = (output: string): void => {
     const settledAt = Date.now();
     for (const [id, call] of outstandingForegroundToolCalls) {
@@ -7475,7 +7483,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // compaction summary are not the operator's words: resumed-transcript.ts keeps them out.
         resumedTranscript = session.history.length === 0
           ? []
-          : resumedTranscriptMessages(restoreTranscript(session.sessionRecord));
+          : resumedTranscriptMessages(session.history);
         resumedTurnCount = session.restoredTurnCount;
         sessionStore = session.sessionStore;
         instructionFileEvents.restore(session.sessionId, session.sessionRecord, session.sessionStore, options.workspaceRoot);
@@ -7554,8 +7562,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           if (record === undefined) { return []; }
           // the same repaint as a startup resume: a `/compact` summary is a labelled summary
           // row (its stored text kept as is), not a user bubble; steering rows stay hidden.
+          const restored = restoreTranscript(record);
+          const pending = restorePendingToolCalls(record);
+          const lastUser = [...restored].reverse().find((message) => message.role === "user");
           return [
-            ...resumedTranscriptMessages(restoreTranscript(record)),
+            ...resumedTranscriptMessages([
+              ...restored,
+              ...(pending.length > 0
+                ? pendingToolCallRecoveryMessages(pending, lastUser?.content !== pending[0]?.userText)
+                : [])
+            ]),
             ...resumedTranscriptMessages(rewindRecoveryTranscript(record))
           ];
         };
@@ -8618,10 +8634,29 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 });
               }
             },
-            onToolExecutionStarted: (call) => {
+            onToolExecutionStarted: async (call) => {
               if (signal.aborted) return;
               const id = call.id ?? call.name;
               const preview = previewToolArgs(call.name, call.arguments);
+              const definition = liveTools.find((tool) => tool.name === call.name);
+              if (definition === undefined || !countsAsReadOnlyTool(definition)) {
+                const pending: ChatPendingToolCall = {
+                  id,
+                  name: call.name,
+                  arguments: call.arguments,
+                  userText: turnInquiryText,
+                  startedAt: new Date().toISOString(),
+                  ...(preview.length > 0 ? { detail: preview } : {})
+                };
+                const pendingStore = sessionStore;
+                const pendingRecordId = pendingStore === undefined || sessionRecordId === undefined
+                  ? undefined
+                  : resolveLiveChatSessionRecordId(pendingStore, sessionRecordId);
+                pendingSideEffectingCalls.set(id, pending);
+                if (pendingStore !== undefined && pendingRecordId !== undefined) {
+                  await persistPendingToolCall(pendingStore, pendingRecordId, pending);
+                }
+              }
               registerOutstandingForegroundToolCall(call, id, preview);
               const outstanding = outstandingForegroundToolCalls.get(id);
               if (outstanding !== undefined && !outstanding.physicallyStarted) {
@@ -8641,7 +8676,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 ...(detail !== undefined ? { detail } : {}),
               });
             },
-            onToolExecutionSettled: (result, { call }) => {
+            onToolExecutionSettled: async (result, { call }) => {
               const recorded = instructionFileEvents.record(instructionSessionId, result, call);
               if (signal.aborted) return recorded;
               const id = result.id ?? result.name;
@@ -12472,6 +12507,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               const checkpointUsage = currentUsageAccountingFn();
               const checkpointFailedTurnRecord = failedTurnRecordPromise;
               const checkpointFailedTurnMessage = failedTurnHistoryMessage;
+              const checkpointPendingCallIds = [...pendingSideEffectingCalls.keys()];
               postTurnSteps.push({
                 name: "the transcript checkpoint",
                 run: async () => {
@@ -12487,7 +12523,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                       historyCharCount.replace(history);
                     }
                   }
-                  await persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage);
+                  const persisted = await persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage);
+                  if (persisted.saved) {
+                    for (const callId of checkpointPendingCallIds) {
+                      if (await clearPendingToolCall(checkpointStore, checkpointRecordId, callId)) {
+                        pendingSideEffectingCalls.delete(callId);
+                      }
+                    }
+                  }
                   assertControllerHeldAdmission();
                 },
               });
@@ -13191,6 +13234,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // streamed reply into the visible transcript, so the same text joins model history (with an
       // interrupted marker the model can see) and the persisted transcript. Without this, "your next
       // message steers from here" is false for anything referencing the visible half-reply.
+      const interruptedSideEffects = [...pendingSideEffectingCalls.values()];
+      if (interruptedSideEffects.length > 0) {
+        appendHistory(...pendingToolCallRecoveryMessages(interruptedSideEffects, false));
+        for (const call of interruptedSideEffects) {
+          handlers?.onMessage({
+            id: `unknown-tool-${call.id}-${createIdentifierSuffix()}`,
+            role: "system",
+            text: `Unknown outcome: ${call.name}${call.detail === undefined ? "" : ` (${call.detail})`} started before interruption. Inspect the current state before retrying.`
+          });
+        }
+        pendingSideEffectingCalls.clear();
+      }
       const interruptSafeAssistantText = candidateResolutionStreamBoundaryActive ? "" : turnAcc;
       if (interruptSafeAssistantText.length > 0) {
         appendHistory({ role: "assistant", content: interruptSafeAssistantText }, { role: "system", content: "[the assistant reply above was cut off — the user interrupted the turn before it finished]" });
