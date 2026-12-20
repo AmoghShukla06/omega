@@ -38,6 +38,7 @@ describe("headless exit guard", () => {
 
   it("does not arm for interactive chat", () => {
     expect(isHeadlessChatLaunch(["chat", "--json"])).toBe(true);
+    expect(isHeadlessChatLaunch(["chat", "--backend", "echo", "hello"])).toBe(true);
     expect(isHeadlessChatLaunch(["chat", "--tui"])).toBe(false);
     expect(isHeadlessChatLaunch(["run", "--json"])).toBe(false);
   });

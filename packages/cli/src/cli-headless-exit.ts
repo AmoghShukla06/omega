@@ -51,8 +51,28 @@ export function armHeadlessExit(options: HeadlessExitOptions): ReturnType<typeof
   return timer;
 }
 
+const CHAT_VALUE_FLAGS = new Set([
+  "--backend", "--model", "--session", "--continue", "--timeout", "--workspace", "--project", "--workspace-id", "--user", "--user-id",
+  "--memory-store", "--session-store", "--learning", "--max-retries", "--max-turns", "--token-budget", "--cost-budget-usd", "--max-budget-usd",
+  "--input-format", "--output-schema", "--trust-directory", "--forged-tool-store", "--mcp", "--brain-dir", "--atif-path", "--effort",
+  "--reasoning-effort", "--context-window", "--max-output-tokens", "--permission-profile", "--sandbox-network", "--sandbox-egress-allowlist", "--org"
+]);
+
+function hasChatPromptArgument(args: readonly string[]): boolean {
+  for (let index = 1; index < args.length; index += 1) {
+    const token = args[index]!;
+    if (token === "--") return index + 1 < args.length;
+    if (token.startsWith("--")) {
+      if (!token.includes("=") && CHAT_VALUE_FLAGS.has(token) && !args[index + 1]?.startsWith("--")) index += 1;
+      continue;
+    }
+    if (!token.startsWith("-")) return true;
+  }
+  return false;
+}
+
 export function isHeadlessChatLaunch(args: readonly string[]): boolean {
   if (args[0] !== "chat" || args.includes("--tui")) return false;
   if (args.includes("--json") || args.includes("--events") || args.includes("--classic") || args.includes("--no-tui")) return true;
-  return !process.stdin.isTTY || !process.stdout.isTTY;
+  return hasChatPromptArgument(args) || !process.stdin.isTTY || !process.stdout.isTTY;
 }
