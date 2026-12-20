@@ -282,6 +282,24 @@ describe("ChatSessionStoreV2 layout and record IO", () => {
     expect(result.records.map((record) => record.id)).toEqual([matching.id]);
   });
 
+  it("indexes turns and search text from appended transcript chunks", async () => {
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    const record = await store.create({
+      agent,
+      input: { input: "", sessionId: "sess-chunk-search", workspaceId: "proj-1" },
+      metadata: { chatSessionId: "sess-chunk-search", projectId: "proj-1", transcript: [] }
+    });
+    await persistTranscript(store, record.id, [
+      { role: "user", content: "where is the haystack needle" },
+      { role: "assistant", content: "in the chunk" }
+    ]);
+
+    expect(await store.listSessionIndexEntries()).toEqual([expect.objectContaining({ id: record.id, turns: 1 })]);
+    const result = await store.searchCandidates("haystack", "proj-1");
+    expect(result.indexed).toBe(true);
+    expect(result.records.map((found) => found.id)).toEqual([record.id]);
+  });
+
   it("serializes concurrent updates through the advisory lock without losing writes and releases the lock", async () => {
     const store = new ChatSessionStoreV2(legacyPath, { notify });
     const record = await store.create({ agent, input: { input: "", sessionId: "sess-c" }, metadata: { chatSessionId: "sess-c" } });
