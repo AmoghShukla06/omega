@@ -119,7 +119,7 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
     {
       name: "/cancel-task",
       aliases: ["/stop-task"],
-      summary: "cancel a running or stale background lane \u2014 /cancel-task <id>",
+      summary: "cancel a running or stale background lane \u2014 /cancel-task <id|all>",
       acceptsArgs: true,
       source: "builtin",
       run: async (line) => {
@@ -497,9 +497,9 @@ function commandUsage(
     case "/cancel-task":
       return {
         token,
-        usage: "/cancel-task <id> [--json]",
-        valid: ["/cancel-task <id>", "/cancel-task <id> --json"],
-        examples: ["/cancel-task bg-1 --json"],
+        usage: "/cancel-task <id|all> [--json]",
+        valid: ["/cancel-task <id>", "/cancel-task all", "/cancel-task <id> --json", "/cancel-task all --json"],
+        examples: ["/cancel-task all --json"],
         safeNextCommands: ["/tasks --json"]
       };
     case "/merge-task":
