@@ -239,7 +239,7 @@ test("Installation's npm-prefix steps put a global pnpm on PATH for a user who o
 
 test("The installation and support matrix link the Termux path and its no-sandbox boundary", () => {
   const installation = readFileSync(new URL("../../../docs/public-docs/get-started/installation.md", import.meta.url), "utf8");
-  assert.match(installation, /^## \[Android\/Termux\]\(termux\.md\) \(best effort\)$/m);
+  assert.match(installation, /^## \[Android\/Termux\]\(termux\.md\)$/m);
 
   const support = readFileSync(new URL("../../../docs/public-docs/reference/supported-environments.md", import.meta.url), "utf8");
   assert.match(support, /\| Android\/Termux arm64 \| Not tested \| None; see \[Termux install steps\]\(\.\.\/get-started\/termux\.md\) \|/);

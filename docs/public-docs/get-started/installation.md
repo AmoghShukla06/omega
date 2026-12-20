@@ -35,7 +35,7 @@ sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubu
 >
 > Compose publishes port 4318 only on loopback; containers and remote clients need a collector address they can reach.
 
-## [Android/Termux](termux.md) (best effort)
+## [Android/Termux](termux.md)
 
 ## Before you start
 
