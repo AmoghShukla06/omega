@@ -1,6 +1,14 @@
 import path from "node:path"; import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER } from "./auto-compaction.js"; import { fencedJsonString } from "@omega/memory";
-import { patchDurableRunRecord, type DurableRunRecord, type DurableRunStore, type JsonObject, type JsonValue, type Message, type MessageRole, type AgentSpec } from "@omega/core";
 import { parseBackgroundExecutionReceipt, type BackgroundExecutionReceipt } from "./background-execution-receipt.js";
+import type {
+  AgentSpec,
+  DurableRunRecord,
+  DurableRunStore,
+  JsonObject,
+  JsonValue,
+  Message,
+  MessageRole
+} from "@omega/core";
 import type { ChatPinnedContext } from "./context-files.js";
 import { isChatMemoryMode, type ChatMemoryMode } from "./memory-mode.js";
 import {
@@ -216,13 +224,6 @@ interface PersistedTranscriptMessage {
   /** On a `/compact` summary row: the number of turns it folded (S7). */
   readonly compactedTurns?: number; readonly author?: string;
 }
-
-interface AtomicChatSessionStore extends DurableRunStore {
-  updateAtomically?: (id: string, mutate: (current: DurableRunRecord) => DurableRunRecord) => Promise<DurableRunRecord>;
-  backupRecord?: (id: string) => Promise<string | undefined>;
-}
-
-const transcriptWritesByStore = new WeakMap<object, Map<string, Promise<unknown>>>();
 
 export interface ChatSessionBackgroundArtifact {
   readonly id: string;
@@ -479,20 +480,14 @@ export function zeroChatUsageAccounting(): ChatUsageAccounting {
   };
 }
 
-export interface TranscriptRestoreResult {
-  readonly history: Message[];
-  readonly skippedEntries: number;
-}
-
-function restoreTranscriptDetails(record: DurableRunRecord): TranscriptRestoreResult {
+export function restoreTranscript(record: DurableRunRecord): Message[] {
   const raw = record.metadata?.[CHAT_TRANSCRIPT_METADATA_KEY];
-  if (raw === undefined) return { history: [], skippedEntries: 0 };
-  if (!Array.isArray(raw)) return { history: [], skippedEntries: 1 };
+  if (!Array.isArray(raw)) {
+    return [];
+  }
   const messages: Message[] = [];
-  let skippedEntries = 0;
   for (const entry of raw) {
     if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
-      skippedEntries += 1;
       continue;
     }
     const entryObj = entry as Record<string, unknown>;
@@ -504,55 +499,9 @@ function restoreTranscriptDetails(record: DurableRunRecord): TranscriptRestoreRe
       messages.push(restoreTranscriptMessage(
         message,
         compactedTurns, ownField(entryObj, "author")));
-    } else {
-      skippedEntries += 1;
     }
   }
-  return { history: messages, skippedEntries };
-}
-
-export function restoreTranscript(record: DurableRunRecord): Message[] {
-  return restoreTranscriptDetails(record).history;
-}
-
-function isPersistedTranscriptMessage(value: unknown): value is PersistedTranscriptMessage {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
-  const entry = value as Record<string, unknown>;
-  return (entry.role === "user" || entry.role === "assistant") && typeof entry.content === "string";
-}
-
-function samePersistedTranscriptMessage(left: PersistedTranscriptMessage, right: PersistedTranscriptMessage): boolean {
-  return left.role === right.role && left.content === right.content &&
-    left.compactedTurns === right.compactedTurns && left.author === right.author;
-}
-
-export function mergePersistedTranscript(
-  existing: unknown,
-  incoming: readonly PersistedTranscriptMessage[]
-): PersistedTranscriptMessage[] {
-  const current = Array.isArray(existing)
-    ? existing.filter(isPersistedTranscriptMessage)
-    : [];
-  const shared = Math.min(current.length, incoming.length);
-  let commonPrefix = 0;
-  while (commonPrefix < shared && samePersistedTranscriptMessage(current[commonPrefix]!, incoming[commonPrefix]!)) {
-    commonPrefix += 1;
-  }
-  if (commonPrefix === current.length) return [...incoming];
-  if (commonPrefix === incoming.length) return [...current];
-  const incomingSuffix = incoming.slice(commonPrefix);
-  const maxOverlap = Math.min(current.length - commonPrefix, incomingSuffix.length);
-  for (let size = maxOverlap; size > 0; size -= 1) {
-    let matches = true;
-    for (let index = 0; index < size; index += 1) {
-      if (!samePersistedTranscriptMessage(current[current.length - size + index]!, incomingSuffix[index]!)) {
-        matches = false;
-        break;
-      }
-    }
-    if (matches) return [...current, ...incomingSuffix.slice(size)];
-  }
-  return [...current, ...incomingSuffix];
+  return messages;
 }
 
 function parseInFlightTurn(value: unknown): ChatInFlightTurn | undefined {
@@ -670,68 +619,6 @@ export async function persistTranscript(
  * or contention failure is retried with jittered backoff, and a write that still fails comes back as
  * `{ saved: false, warning }` so the caller can say so instead of dropping the session copy silently.
  */
-function serializeTranscriptWrite<T>(store: DurableRunStore, recordId: string, operation: () => Promise<T>): Promise<T> {
-  let writes = transcriptWritesByStore.get(store);
-  if (writes === undefined) {
-    writes = new Map<string, Promise<unknown>>();
-    transcriptWritesByStore.set(store, writes);
-  }
-  const previous = writes.get(recordId) ?? Promise.resolve();
-  const current = previous.then(operation, operation);
-  const settled = current.then(() => undefined, () => undefined);
-  writes.set(recordId, settled);
-  void settled.then(() => {
-    if (writes?.get(recordId) === settled) writes.delete(recordId);
-  });
-  return current;
-}
-
-async function persistTranscriptOnce(
-  store: DurableRunStore,
-  recordId: string,
-  transcript: readonly PersistedTranscriptMessage[],
-  usage?: ChatUsageAccounting,
-  inFlightTurn?: ChatInFlightTurn | null
-): Promise<TranscriptPersistResult> {
-  const atomic = store as AtomicChatSessionStore;
-  let current: DurableRunRecord | undefined;
-  try {
-    current = await store.get(recordId);
-  } catch {
-    // The update below remains the source of truth for stores that cannot read before writing.
-  }
-  const currentRestore = current === undefined ? undefined : restoreTranscriptDetails(current);
-  if (currentRestore !== undefined && currentRestore.skippedEntries > 0 && atomic.backupRecord !== undefined) {
-    const backup = await atomic.backupRecord.call(store, recordId);
-    if (backup === undefined) {
-      return { saved: false, warning: "not saved to session transcript: malformed transcript backup failed" };
-    }
-  }
-  const patch = (record: DurableRunRecord): DurableRunRecord => patchDurableRunRecord(record, {
-    metadata: {
-      [CHAT_TRANSCRIPT_METADATA_KEY]: mergePersistedTranscript(
-        record.metadata?.[CHAT_TRANSCRIPT_METADATA_KEY], transcript
-      ) as unknown as JsonValue,
-      ...(usage !== undefined ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue } : {}),
-      ...(inFlightTurn !== undefined ? { [CHAT_IN_FLIGHT_TURN_METADATA_KEY]: inFlightTurn as unknown as JsonValue } : {})
-    }
-  });
-  if (atomic.updateAtomically !== undefined) {
-    await atomic.updateAtomically.call(store, recordId, patch);
-  } else {
-    await store.update(recordId, {
-      metadata: {
-        [CHAT_TRANSCRIPT_METADATA_KEY]: mergePersistedTranscript(
-          current?.metadata?.[CHAT_TRANSCRIPT_METADATA_KEY], transcript
-        ) as unknown as JsonValue,
-        ...(usage !== undefined ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue } : {}),
-        ...(inFlightTurn !== undefined ? { [CHAT_IN_FLIGHT_TURN_METADATA_KEY]: inFlightTurn as unknown as JsonValue } : {})
-      }
-    });
-  }
-  return { saved: true };
-}
-
 export async function persistTranscriptToRecord(
   store: DurableRunStore,
   recordId: string,
@@ -740,27 +627,32 @@ export async function persistTranscriptToRecord(
   inFlightTurn?: ChatInFlightTurn | null,
 ): Promise<TranscriptPersistResult> {
   const transcript: PersistedTranscriptMessage[] = transcriptMessages(history);
-  return serializeTranscriptWrite(store, recordId, async () => {
-    const maxAttempts = 5;
-    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-      try {
-        return await persistTranscriptOnce(store, recordId, transcript, usage, inFlightTurn);
-      } catch (error) {
-        if (attempt < maxAttempts - 1 && isTransientTranscriptStoreError(error)) {
-          const backoffMs = Math.floor((60 * (attempt + 1)) * (0.5 + Math.random()));
-          await new Promise((resolve) => setTimeout(resolve, backoffMs));
-          continue;
+  const maxAttempts = 5;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      await store.update(recordId, {
+        metadata: {
+          [CHAT_TRANSCRIPT_METADATA_KEY]: transcript as unknown as JsonValue,
+          ...(usage !== undefined ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue } : {}),
+          ...(inFlightTurn !== undefined ? { [CHAT_IN_FLIGHT_TURN_METADATA_KEY]: inFlightTurn as unknown as JsonValue } : {})
         }
-        return {
-          saved: false,
-          warning: isTransientTranscriptStoreError(error)
-            ? "not saved to session transcript: the session store is busy"
-            : "not saved to session transcript: write failed"
-        };
+      });
+      return { saved: true };
+    } catch (error) {
+      if (attempt < maxAttempts - 1 && isTransientTranscriptStoreError(error)) {
+        const backoffMs = Math.floor((60 * (attempt + 1)) * (0.5 + Math.random()));
+        await new Promise((resolve) => setTimeout(resolve, backoffMs));
+        continue;
       }
+      return {
+        saved: false,
+        warning: isTransientTranscriptStoreError(error)
+          ? "not saved to session transcript: the session store is busy"
+          : "not saved to session transcript: write failed"
+      };
     }
-    return { saved: false, warning: "not saved to session transcript: the session store is busy" };
-  });
+  }
+  return { saved: false, warning: "not saved to session transcript: the session store is busy" };
 }
 
 export function restoreBackgroundArtifacts(record: DurableRunRecord): ChatSessionBackgroundArtifact[] {
@@ -2014,8 +1906,6 @@ export type ChatSessionLoadResult =
       readonly title?: string;
       /** Additive cumulative token/cost accounting; malformed or absent metadata is ignored. */
       readonly usage?: ChatUsageAccounting;
-      /** Number of transcript rows discarded during restore; the original is backed up before writes. */
-      readonly skippedTranscriptEntries?: number;
     }
   | { readonly ok: false };
 
@@ -2036,21 +1926,13 @@ export async function loadSessionTranscript(
   }
   const title = restoreSessionTitle(record);
   const usage = restoreChatUsageAccounting(record);
-  const restored = restoreTranscriptDetails(record);
-  if (restored.skippedEntries > 0) {
-    const backupRecord = (store as AtomicChatSessionStore).backupRecord;
-    if (backupRecord !== undefined) {
-      await backupRecord.call(store, record.id).catch(() => undefined);
-    }
-  }
   return {
     ok: true,
-    history: restored.history,
+    history: restoreTranscript(record),
     recordId: record.id,
     taskTreeReceipts: restoreTaskTreeReceipts(record),
     ...(title !== undefined ? { title } : {}),
-    ...(usage !== undefined ? { usage } : {}),
-    ...(restored.skippedEntries > 0 ? { skippedTranscriptEntries: restored.skippedEntries } : {})
+    ...(usage !== undefined ? { usage } : {})
   };
 }
 

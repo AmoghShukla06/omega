@@ -17,7 +17,6 @@ import {
   persistTaskTreeReceiptsForOrigin,
   persistTaskTreeReceipts,
   persistWorkflowReceipt,
-  persistTranscript,
   restoreBackgroundArtifacts,
   restoreChatUsageAccounting,
   restorePinnedContexts,
@@ -569,30 +568,6 @@ describe("findChatSessionRecord + restoreTranscript (SE1b)", () => {
     expect(restoreTranscript(rec)).toEqual([
       { role: "user", content: "hi" },
       { role: "assistant", content: "hello" }
-    ]);
-  });
-
-  it("merges divergent transcript snapshots instead of letting the last writer erase a turn", async () => {
-    const store = new InMemoryDurableRunStore();
-    const record = await resolveSessionRecord(store, {
-      id: "omega-chat", name: "Omega Chat", instructions: "Chat.", model: "fixture"
-    }, "merge-session", "project");
-
-    await Promise.all([
-      persistTranscript(store, record.id, [
-        { role: "user", content: "first" }, { role: "assistant", content: "one" },
-        { role: "user", content: "from window A" }, { role: "assistant", content: "answer A" }
-      ]),
-      persistTranscript(store, record.id, [
-        { role: "user", content: "first" }, { role: "assistant", content: "one" },
-        { role: "user", content: "from window B" }, { role: "assistant", content: "answer B" }
-      ])
-    ]);
-
-    expect(restoreTranscript((await store.get(record.id))!)).toEqual([
-      { role: "user", content: "first" }, { role: "assistant", content: "one" },
-      { role: "user", content: "from window A" }, { role: "assistant", content: "answer A" },
-      { role: "user", content: "from window B" }, { role: "assistant", content: "answer B" }
     ]);
   });
 });
