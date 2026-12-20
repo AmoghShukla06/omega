@@ -307,6 +307,53 @@ describe("pr comments chat surface", () => {
     expect(text).toContain("safety       : does not run shell | no network fetch | no secret reads | no model turn");
   });
 
+  it("fetches a self-hosted GitLab diff and queues it as a governed review turn", async () => {
+    const out = capture();
+    const requests: { url: string; headers: Record<string, string> }[] = [];
+    let queuedPrompt: string | undefined;
+    const fetch = async (url: string, init?: { readonly headers?: Record<string, string> }) => {
+      requests.push({ url, headers: init?.headers ?? {} });
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ changes: [{ diff: "diff --git a/src/app.ts b/src/app.ts\\n@@ -1 +1 @@\\n-old\\n+new" }] })
+      } as Response;
+    };
+    const registry = new ChatSlashRegistry<undefined>().register(createPrCommentsSlashCommand<undefined>({
+      io: {
+        stdout: out.stdout,
+        env: { GITLAB_TOKEN: "gitlab-secret" },
+        fetch: fetch as unknown as typeof globalThis.fetch
+      },
+      json: false,
+      sessionId: "session-a",
+      projectId: "project-a",
+      workspaceRoot: "/workspace",
+      getProviderId: () => "fixture-provider",
+      getModel: () => "fixture-model",
+      queueModelTurn: (prompt) => { queuedPrompt = prompt; }
+    }));
+
+    await expect(registry.dispatch("/pr-comments https://git.example.com/group/project/-/merge_requests/7 --review --json", undefined)).resolves.toBe(true);
+
+    expect(requests).toEqual([{
+      url: "https://git.example.com/api/v4/projects/group%2Fproject/merge_requests/7/changes",
+      headers: { "PRIVATE-TOKEN": "gitlab-secret", Accept: "application/json" }
+    }]);
+    expect(queuedPrompt).toContain("Review the hosted merge request at https://git.example.com/group/project/-/merge_requests/7.");
+    expect(queuedPrompt).toContain("diff --git a/src/app.ts b/src/app.ts");
+    expect(JSON.parse(out.text())).toEqual({
+      hostedReview: {
+        protocol: "omega-chat-hosted-review/v0",
+        status: "queued",
+        provider: "gitlab",
+        ref: "https://git.example.com/group/project/-/merge_requests/7",
+        diff: { chars: 58, truncated: false },
+        execution: { networkFetch: true, modelTurn: true }
+      }
+    });
+  });
+
   it("threads latest workflow cockpit evidence through receipts and argument errors", async () => {
     const surface = createSurface(false, prCommentsWorkflowReceipt());
 
