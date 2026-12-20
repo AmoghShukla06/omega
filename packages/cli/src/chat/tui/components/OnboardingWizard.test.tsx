@@ -439,6 +439,37 @@ describe("OnboardingWizard (render + keystrokes)", () => {
     expect(onQuickStart).not.toHaveBeenCalled();
   });
 
+  it("Enter sends the slash line as edited, never text the user erased", async () => {
+    const onQuickStart = vi.fn();
+    const onCommand = vi.fn();
+    const onStrayInput = vi.fn();
+    const { stdin } = render(
+      <OnboardingWizard
+        theme={defaultTuiTheme}
+        options={options}
+        {...noop}
+        onQuickStart={onQuickStart}
+        onStrayInput={onStrayInput}
+        onStrayErase={() => {}}
+        onCommand={onCommand}
+      />
+    );
+    stdin.write("/x");
+    stdin.write("\u007f");
+    stdin.write("\u007f");
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onStrayInput).toHaveBeenCalledWith("\n"));
+    expect(onCommand).not.toHaveBeenCalled();
+    stdin.write("/hepl");
+    stdin.write("\u007f");
+    stdin.write("\u007f");
+    stdin.write("lp");
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onCommand).toHaveBeenCalledWith("/help"));
+    expect(onCommand).toHaveBeenCalledTimes(1);
+    expect(onQuickStart).not.toHaveBeenCalled();
+  });
+
   it("guided path (press 2) reaches the welcome step with the indicator", async () => {
     const { stdin, lastFrame } = render(<OnboardingWizard theme={defaultTuiTheme} options={options} {...noop} />);
     stdin.write("2"); // choose guided

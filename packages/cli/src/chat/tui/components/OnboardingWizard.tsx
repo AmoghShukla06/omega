@@ -450,6 +450,8 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
     // draft the wizard has been keeping for the composer; they are never wizard actions. Preserve
     // the typing barrier so erasing cannot turn a sentence into an accidental setup decision.
     if ((key.backspace === true || key.delete === true) && key.meta !== true) {
+      // Erase the same character the composer drops, so Enter never sends text the user removed.
+      setState({ ...current, strayLine: Array.from(current.strayLine ?? "").slice(0, -1).join("") });
       onStrayErase?.();
       return;
     }
