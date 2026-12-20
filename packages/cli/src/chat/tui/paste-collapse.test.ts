@@ -1,3 +1,4 @@
+import type { LocalSandbox } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import {
   collapsePaste,
@@ -12,6 +13,7 @@ import {
   splitPastePlaceholders,
   type CollapsedPaste,
 } from "./paste-collapse.js";
+import { resolveFileMentions } from "../input-workflow.js";
 import { applyComposerKey, type ComposerKey } from "./components/Composer.js";
 
 const noKeys: ComposerKey = {
@@ -120,12 +122,18 @@ describe("expandPastePlaceholders (submit-time)", () => {
     expect(out.expanded).toBe(1);
   });
 
-  it("protects @ mentions inside a collapsed paste until resolution is complete", () => {
+  it("protects @ mentions inside a collapsed paste until resolution is complete", async () => {
     const p = paste("first @src/private.ts\nsecond line\nthird line\nfourth line\nfifth line\nsixth line\nseventh line\neighth line");
     const protectedText = expandPastePlaceholders(`ask ${p.placeholder}`, [p], { protectPastedMentions: true }).text;
+    const sandbox = {
+      readFile: async () => { throw new Error("the pasted mention must not be read"); },
+      listFiles: async () => { throw new Error("the pasted directory mention must not be read"); },
+    } as unknown as LocalSandbox;
+    const resolved = await resolveFileMentions(protectedText, sandbox);
 
-    expect(protectedText).not.toMatch(/(?:^|\s)@[^\s@]+/u);
-    expect(restorePastedMentionProtection(protectedText)).toBe(`ask ${p.payload}`);
+    expect(resolved.input).toBe(protectedText);
+    expect(resolved.notices).toEqual([]);
+    expect(restorePastedMentionProtection(resolved.input)).toBe(`ask ${p.payload}`);
   });
 
   it("swaps multiple distinct tokens independently", () => {
