@@ -1385,6 +1385,13 @@ export function createChatSlashComposition(
       json: input.json,
       getLastWorkflowReceipt: input.getLastWorkflowReceipt
     },
+    build: {
+      sandbox: input.mentionSandbox,
+      io,
+      json: input.json,
+      getModel: input.getModel,
+      ...(input.promptIo.confirm !== undefined ? { confirm: input.promptIo.confirm } : {})
+    },
     home: {
       io: io,
       json: input.json,

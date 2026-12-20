@@ -7,6 +7,10 @@ import {
   type ProjectInitSlashCommandInput
 } from "./project-init-surface.js";
 import {
+  createBuildAgentSlashCommand,
+  type BuildAgentSlashCommandInput
+} from "./build-agent-surface.js";
+import {
   createHelpSlashCommand,
   createQuickstartSlashCommand,
   type ChatHelpSlashCommandInput
@@ -111,6 +115,7 @@ export interface ChatAuthSlashCommands<Ctx> {
 
 export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly projectInit: ProjectInitSlashCommandInput;
+  readonly build?: BuildAgentSlashCommandInput;
   readonly home: HomeSlashCommandInput;
   readonly now: NowSlashCommandInput;
   readonly activity: ActivitySlashCommandInput;
@@ -219,6 +224,7 @@ export function createBuiltinSlashCommands<Ctx>(
       };
   return [
     createProjectInitSlashCommand<Ctx>(input.projectInit),
+    ...(input.build !== undefined ? [createBuildAgentSlashCommand<Ctx>(input.build)] : []),
     createHomeSlashCommand<Ctx>(input.home),
     createNowSlashCommand<Ctx>(input.now),
     createActivitySlashCommand<Ctx>(input.activity),
