@@ -34,7 +34,8 @@ import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import { Readable } from "node:stream";
 import { pdfConnector } from "@omega/memory/ingest";
-import { isPublicIpAddress, normalizeUrlHostname } from "./ip-address-policy.js";
+import { isIpAddressInCidrs, isPublicIpAddress, normalizeUrlHostname } from "./ip-address-policy.js";
+import { envProxyFetch, resolveEnvProxyUrl } from "./env-proxy-fetch.js";
 import type { JsonObject, JsonValue, ToolDefinition, ToolExecutionContext } from "./types.js";
 import { linkedResults, resultRecords } from "./web-search-results.js"; import { withBuiltInToolIdentity } from "./built-in-tool-identity.js";
 import { DEFAULT_WEB_SEARCH_RETRIES, DEFAULT_WEB_SEARCH_RETRY_DELAY_MS, searchWithRetry, WebSearchAttemptsError } from "./web-search-retry.js";
@@ -58,6 +59,31 @@ export const WEB_FETCH_ARTIFACT_MAX_UNIQUE = 256;
 export const WEB_FETCH_BATCH_MAX_REQUESTS = 32;
 /** Bound network amplification while avoiding one model round trip per collection item. */
 export const WEB_FETCH_BATCH_CONCURRENCY = 8;
+/** Environment variable that names private/fake-IP ranges permitted by `web_fetch`. */
+export const OMEGA_WEB_FETCH_ALLOW_CIDRS_ENV = "OMEGA_WEB_FETCH_ALLOW_CIDRS";
+const WEB_FETCH_ALLOW_CIDR_CONFIG_HINT = "OMEGA_WEB_FETCH_ALLOW_CIDRS (or chat.webFetch.allowCidrs)";
+
+function configuredWebFetchCidrs(env: NodeJS.ProcessEnv, configured: readonly string[] | undefined): readonly string[] {
+  const fromEnv = env[OMEGA_WEB_FETCH_ALLOW_CIDRS_ENV]
+    ?.split(/[\s,]+/u)
+    .map((cidr) => cidr.trim())
+    .filter((cidr) => cidr.length > 0) ?? [];
+  return [...new Set([...(configured ?? []), ...fromEnv])];
+}
+
+function webFetchAddressIsAllowed(address: string, cidrs: readonly string[]): boolean {
+  return isPublicIpAddress(address) || isIpAddressInCidrs(address, cidrs);
+}
+
+function nonPublicWebFetchRefusal(setting: string): string {
+  return `Refusing a non-public web destination. Set ${WEB_FETCH_ALLOW_CIDR_CONFIG_HINT} to a narrow CIDR range only when this deployment requires it (for example, ${setting}).`;
+}
+
+function isBlockedWebFetchHostname(hostname: string): boolean {
+  return hostname === "localhost" || hostname.endsWith(".localhost") ||
+    hostname === "metadata" || hostname === "metadata.google.internal" || hostname === "metadata.goog" ||
+    hostname === "instance-data" || hostname === "instance-data.ec2.internal";
+}
 
 // ---------------------------------------------------------------------------
 // Result shapes
@@ -592,6 +618,10 @@ export function createHttpWebFetchPort(options: {
   readonly userAgent?: string;
   /** Maximum redirects for the native transport. Clamped to a hard ceiling of ten. */
   readonly maxRedirects?: number;
+  /** Environment used for proxy and scoped private-network configuration. Defaults to process.env. */
+  readonly env?: NodeJS.ProcessEnv;
+  /** Additional private/fake-IP CIDRs allowed without disabling the public-address guard. */
+  readonly allowCidrs?: readonly string[];
   /**
    * LOCAL TESTING ONLY. Allows native requests to loopback/private destinations while retaining
    * DNS pinning and redirect bounds. Never enable this for agent-controlled URLs.
@@ -605,6 +635,8 @@ export function createHttpWebFetchPort(options: {
   readonly browserOpen?: WebFetchBrowserOpen;
 } = {}): WebFetchPort {
   const userAgent = options.userAgent ?? "OmegaBot/1.0 (+https://docs.futureagi.com/)";
+  const environment = options.env ?? process.env;
+  const allowCidrs = configuredWebFetchCidrs(environment, options.allowCidrs);
   const headers = {
     Accept: "text/html,application/xhtml+xml,application/pdf;q=0.9,text/plain;q=0.9,*/*;q=0.8",
     // Keep the streamed byte limit meaningful without adding an unbounded decompression stage.
@@ -632,6 +664,8 @@ export function createHttpWebFetchPort(options: {
           signal: requestSignal,
           maxRedirects,
           allowPrivateNetwork: options.allowPrivateNetworkForTesting === true,
+          allowCidrs,
+          proxyEnv: environment,
           lookup: options.dnsLookupImpl ?? defaultWebFetchDnsLookup,
           request: options.nativeRequestImpl ?? performNativeWebRequest
         });
@@ -744,6 +778,8 @@ interface NativeWebFetchOptions {
   readonly signal: AbortSignal;
   readonly maxRedirects: number;
   readonly allowPrivateNetwork: boolean;
+  readonly allowCidrs: readonly string[];
+  readonly proxyEnv: NodeJS.ProcessEnv;
   readonly lookup: WebFetchDnsLookup;
   readonly request: NativeWebFetchRequest;
 }
@@ -781,32 +817,54 @@ async function fetchNativeWebPage(
     }
     seen.add(loopKey);
 
-    const destinations = await resolveWebFetchDestinations(
-      current,
-      options.lookup,
-      options.signal,
-      options.allowPrivateNetwork
-    );
+    const proxyUrl = resolveEnvProxyUrl(current, options.proxyEnv);
     let response: FetchLikeResponse | undefined;
     let lastConnectionError: unknown;
-    for (const destination of destinations) {
-      try {
-        response = await options.request({
-          url: current,
-          address: destination.address,
-          family: destination.family,
-          headers: { ...options.headers, Host: current.host },
-          signal: options.signal,
-          ...(destination.servername !== undefined ? { servername: destination.servername } : {})
-        });
-        break;
-      } catch (error) {
-        if (options.signal.aborted) throw options.signal.reason ?? error;
-        lastConnectionError = error;
+    if (proxyUrl !== undefined) {
+      // The proxy is the trusted network destination. Do not resolve the target locally: fake-IP
+      // DNS and split-horizon corporate names are precisely why proxy support exists. Loopback and
+      // metadata hostnames remain blocked by the explicit destination checks below; private literal
+      // addresses still need a matching CIDR opt-in before the proxy may receive them.
+      const hostname = normalizeUrlHostname(current.hostname);
+      const literalFamily = isIP(hostname);
+      if (isBlockedWebFetchHostname(hostname)) {
+        throw new Error("Refusing a localhost or metadata web destination.");
       }
-    }
-    if (response === undefined) {
-      throw lastConnectionError ?? new Error("Web destination had no reachable validated address.");
+      if ((literalFamily === 4 || literalFamily === 6) && !options.allowPrivateNetwork && !webFetchAddressIsAllowed(hostname, options.allowCidrs)) {
+        throw new Error(nonPublicWebFetchRefusal("198.18.0.0/15"));
+      }
+      response = await envProxyFetch(current.href, {
+        headers: { ...options.headers, Host: current.host },
+        redirect: "manual",
+        signal: options.signal
+      }, { env: options.proxyEnv });
+    } else {
+      const destinations = await resolveWebFetchDestinations(
+        current,
+        options.lookup,
+        options.signal,
+        options.allowPrivateNetwork,
+        options.allowCidrs
+      );
+      for (const destination of destinations) {
+        try {
+          response = await options.request({
+            url: current,
+            address: destination.address,
+            family: destination.family,
+            headers: { ...options.headers, Host: current.host },
+            signal: options.signal,
+            ...(destination.servername !== undefined ? { servername: destination.servername } : {})
+          });
+          break;
+        } catch (error) {
+          if (options.signal.aborted) throw options.signal.reason ?? error;
+          lastConnectionError = error;
+        }
+      }
+      if (response === undefined) {
+        throw lastConnectionError ?? new Error("Web destination had no reachable validated address.");
+      }
     }
     const location = response.headers?.get("location");
     if (!WEB_FETCH_REDIRECT_STATUSES.has(response.status) || location === null || location === undefined) {
@@ -842,18 +900,19 @@ async function resolveWebFetchDestinations(
   url: URL,
   lookup: WebFetchDnsLookup,
   signal: AbortSignal,
-  allowPrivateNetwork: boolean
+  allowPrivateNetwork: boolean,
+  allowCidrs: readonly string[]
 ): Promise<readonly (WebFetchDnsAddress & { readonly servername?: string })[]> {
   const hostname = normalizeUrlHostname(url.hostname);
   const literalFamily = isIP(hostname);
   if (literalFamily === 4 || literalFamily === 6) {
-    if (!allowPrivateNetwork && !isPublicIpAddress(hostname)) {
-      throw new Error("Refusing a non-public web destination.");
+    if (!allowPrivateNetwork && !webFetchAddressIsAllowed(hostname, allowCidrs)) {
+      throw new Error(nonPublicWebFetchRefusal("198.18.0.0/15"));
     }
     return [{ address: hostname, family: literalFamily }];
   }
-  if (hostname === "localhost" || hostname.endsWith(".localhost")) {
-    if (!allowPrivateNetwork) throw new Error("Refusing a localhost web destination.");
+  if (isBlockedWebFetchHostname(hostname)) {
+    throw new Error("Refusing a localhost or metadata web destination. Set OMEGA_WEB_FETCH_ALLOW_CIDRS only for an explicit IP range; named metadata and localhost hosts remain blocked.");
   }
 
   const answers = await awaitWithAbort(lookup(hostname), signal);
@@ -867,10 +926,10 @@ async function resolveWebFetchDestinations(
     if (isIP(answer.address) !== answer.family) {
       throw new Error("Web destination DNS returned an invalid address.");
     }
-    if (!allowPrivateNetwork && !isPublicIpAddress(answer.address)) {
+    if (!allowPrivateNetwork && !webFetchAddressIsAllowed(answer.address, allowCidrs)) {
       // Reject the complete answer set, not merely the selected address. Otherwise a mixed DNS
       // response can be reordered into a private connection by retries or address-family fallback.
-      throw new Error("Refusing a web destination whose DNS includes a non-public address.");
+      throw new Error(`Refusing a web destination whose DNS includes a non-public address. Set ${WEB_FETCH_ALLOW_CIDR_CONFIG_HINT} to a narrow CIDR range only when this deployment requires it.`);
     }
   }
   return answers.map((answer) => ({ ...answer, servername: hostname }));

@@ -1455,6 +1455,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       ...(options.config.fetchProvider === undefined ? {} : { preferred: options.config.fetchProvider }),
       ...(options.io.fetch === undefined ? {} : { fetchImpl: options.io.fetch }),
       ...(browserOpen !== undefined ? { browserOpen } : {}),
+      ...(options.config.webFetch?.allowCidrs !== undefined ? { allowCidrs: options.config.webFetch.allowCidrs } : {}),
     });
     platformNotes.push(resolvedFetch.note);
     // gate web_fetch workspace artifact writes through chat's write-approval policy so

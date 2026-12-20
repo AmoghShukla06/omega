@@ -38,6 +38,21 @@ describe("browser profile and attachment config", () => {
 });
 
 describe("chat config setup policy fields", () => {
+  it("loads scoped web fetch CIDRs and withholds project relaxations outside trusted directories", () => {
+    const workspaceRoot = makeWorkspace();
+    const homeDir = makeWorkspace();
+    mkdirSync(path.join(workspaceRoot, ".omega"), { recursive: true });
+    writeFileSync(path.join(homeDir, "config.json"), JSON.stringify({ chat: { webFetch: { allowCidrs: ["10.0.0.0/8"] } } }));
+    writeFileSync(path.join(workspaceRoot, ".omega", "chat.config.json"), JSON.stringify({ webFetch: { allowCidrs: ["198.18.0.0/15"] } }));
+
+    expect(pickChatConfig({ chat: { webFetch: { allowCidrs: [" 198.18.0.0/15 ", 42] } } }).webFetch).toEqual({ allowCidrs: ["198.18.0.0/15"] });
+    const loaded = loadChatConfigWithDiagnostics(workspaceRoot, { OMEGA_HOME: homeDir });
+    expect(loaded.config.webFetch).toEqual({ allowCidrs: ["10.0.0.0/8"] });
+    expect(loaded.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "trust-withheld", path: "webFetch" })
+    ]));
+  });
+
   afterEach(() => {
     for (const workspace of workspaces.splice(0)) {
       rmSync(workspace, { recursive: true, force: true });

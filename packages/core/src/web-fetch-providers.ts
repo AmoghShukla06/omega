@@ -27,6 +27,7 @@ export interface WebFetchProviderEntry {
     readonly env: Record<string, string | undefined>;
     readonly fetchImpl?: WebFetchProviderFetch;
     readonly browserOpen?: WebFetchProviderBrowserOpen;
+    readonly allowCidrs?: readonly string[];
   }) => WebFetchPort | null;
 }
 
@@ -72,10 +73,17 @@ function pageFromFirecrawl(url: string, page: { pageContent: string; metadata: R
   };
 }
 
-function createNativePort(fetchImpl?: WebFetchProviderFetch, browserOpen?: WebFetchProviderBrowserOpen): WebFetchPort {
+function createNativePort(options: {
+  readonly env: Record<string, string | undefined>;
+  readonly fetchImpl?: WebFetchProviderFetch;
+  readonly browserOpen?: WebFetchProviderBrowserOpen;
+  readonly allowCidrs?: readonly string[];
+}): WebFetchPort {
   return createHttpWebFetchPort({
-    ...(fetchImpl === undefined ? {} : { fetchImpl }),
-    ...(browserOpen === undefined ? {} : { browserOpen }),
+    env: options.env,
+    ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
+    ...(options.browserOpen === undefined ? {} : { browserOpen: options.browserOpen }),
+    ...(options.allowCidrs === undefined ? {} : { allowCidrs: options.allowCidrs }),
   });
 }
 
@@ -119,8 +127,8 @@ export const WEB_FETCH_PROVIDERS: readonly WebFetchProviderEntry[] = [
     label: "Native HTTP",
     needsKey: false,
     keyEnvVars: [],
-    createPort({ fetchImpl, browserOpen }) {
-      return createNativePort(fetchImpl, browserOpen);
+    createPort(options) {
+      return createNativePort(options);
     },
   },
   {
@@ -128,10 +136,11 @@ export const WEB_FETCH_PROVIDERS: readonly WebFetchProviderEntry[] = [
     label: "Firecrawl",
     needsKey: true,
     keyEnvVars: ["FIRECRAWL_API_KEY", "OMEGA_FIRECRAWL_API_KEY"],
-    createPort({ env, fetchImpl, browserOpen }) {
+    createPort(options) {
+      const { env, fetchImpl } = options;
       const apiKey = readEnvKey(env, ["FIRECRAWL_API_KEY", "OMEGA_FIRECRAWL_API_KEY"]);
       if (apiKey.length === 0) return null;
-      return createFirecrawlPort(apiKey, createNativePort(fetchImpl, browserOpen), fetchImpl);
+      return createFirecrawlPort(apiKey, createNativePort(options), fetchImpl);
     },
   },
 ];
@@ -150,12 +159,20 @@ export function resolveWebFetchProvider(options: {
   readonly preferred?: string;
   readonly fetchImpl?: WebFetchProviderFetch;
   readonly browserOpen?: WebFetchProviderBrowserOpen;
+  /** Scoped private/fake-IP ranges the native reader may reach (`chat.webFetch.allowCidrs`). */
+  readonly allowCidrs?: readonly string[];
 }): ResolvedWebFetchProvider {
   const envPreference = (options.env.OMEGA_FETCH_PROVIDER ?? "").trim();
   const requestedId = options.preferred ?? (envPreference.length > 0 ? envPreference : NATIVE_ID);
   const requested = options.preferred !== undefined || envPreference.length > 0 ? { requested: true as const } : {};
   const provider = webFetchProviderById(requestedId);
-  const native = createNativePort(options.fetchImpl, options.browserOpen);
+  const nativeOptions = {
+    env: options.env,
+    ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
+    ...(options.browserOpen === undefined ? {} : { browserOpen: options.browserOpen }),
+    ...(options.allowCidrs === undefined ? {} : { allowCidrs: options.allowCidrs }),
+  };
+  const native = createNativePort(nativeOptions);
   if (provider === undefined) {
     return {
       providerId: NATIVE_ID,
@@ -165,11 +182,7 @@ export function resolveWebFetchProvider(options: {
       ...requested,
     };
   }
-  const port = provider.createPort({
-    env: options.env,
-    ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
-    ...(options.browserOpen === undefined ? {} : { browserOpen: options.browserOpen }),
-  });
+  const port = provider.createPort(nativeOptions);
   if (port !== null) {
     return {
       providerId: provider.id,
@@ -195,6 +208,8 @@ export function createDefaultWebFetchPort(options: {
   readonly preferred?: string;
   readonly fetchImpl?: WebFetchProviderFetch;
   readonly browserOpen?: WebFetchProviderBrowserOpen;
+  /** Scoped private/fake-IP ranges the native reader may reach (`chat.webFetch.allowCidrs`). */
+  readonly allowCidrs?: readonly string[];
 }): ResolvedWebFetchProvider {
   return resolveWebFetchProvider(options);
 }

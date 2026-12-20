@@ -33,6 +33,7 @@ import { backendRefusalExitCode, resolveBackendProvider, unknownBackendError } f
 import { valueAfter } from "./chat/utils.js";
 import { parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
 import { buildLocalSurfaceTools } from "./chat/local-surface-tools.js";
+import { loadChatConfig } from "./chat/config.js";
 import { buildLocalSurfaceOrgans } from "./chat/omega-runtime.js";
 import { formatVerificationCaveat } from "./chat/interactive-verification.js";
 import { chatCompletionFileCheck } from "./chat/completion-contract-surface.js";
@@ -298,6 +299,8 @@ export interface CreateWebChatServerOptions {
   readonly fetchUrl?: Pick<BaselineBashToolOptions, "fetchUrlAllow" | "fetchUrlResolve">;
   /** Independent `web_fetch` provider (`native` or `firecrawl`); defaults to OMEGA_FETCH_PROVIDER. */
   readonly fetchProvider?: string;
+  /** Explicit scoped private/fake-IP ranges for `web_fetch`; otherwise read from chat config/env. */
+  readonly webFetchAllowCidrs?: readonly string[];
 }
 
 const LOOPBACK_HOSTNAMES: ReadonlySet<string> = new Set(["127.0.0.1", "localhost", "[::1]"]);
@@ -385,6 +388,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   // The web runtime carries the governed tool set + a sandbox rooted at the selected workspace.
   // The default chat agent declares no tools, so this remains inert for plain chat.
   const workspaceRoot = options.workspace ?? process.cwd();
+  const webFetchAllowCidrs = options.webFetchAllowCidrs ?? loadChatConfig(workspaceRoot, options.env ?? process.env).webFetch?.allowCidrs;
   process.stderr.write(webReducedTrustNotice(directoryTrustAutoApprovalGate({ workspaceRoot, env: options.env ?? process.env }), workspaceRoot)); // ruling 92
   // A TOOLKIT IS NOT A TERMINAL FEATURE EITHER. Discovery used to attach `web_search` only when a Brave key was present,
   // so on a box without one (the default) the GUI had NO web search of any kind while the terminal always had a
@@ -395,6 +399,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   const { tools: fullToolkit, notes: toolkitNotes } = await buildLocalSurfaceTools(webTools(Object.hasOwn(options, "fetchUrl") ? options.fetchUrl : undefined), {
     env: options.env ?? process.env,
     ...(options.fetchProvider === undefined ? {} : { fetchProvider: options.fetchProvider }),
+    ...(webFetchAllowCidrs !== undefined ? { webFetchAllowCidrs } : {})
   });
   // What this machine cannot offer and why (no Playwright browser, for one), for the Tools tab; notes that only say a family is on stay out.
   const unavailableToolNotes = toolkitNotes.filter((note) => /: unavailable\b/.test(note));
