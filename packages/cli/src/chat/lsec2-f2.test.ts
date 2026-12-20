@@ -36,6 +36,7 @@ it("withholds scheduling in the saved workflow before and after its approval pau
   const provider = new ScriptedProvider([capture(), capture()]);
   const tools = [
     readFixtureTool(),
+    { ...readFixtureTool(), name: "delegate_to_society" },
     ...foregroundOnly.map((name) => ({ ...readFixtureTool(), name })),
   ];
   const app = createOmega({ providers: [provider], tools });
@@ -106,7 +107,7 @@ it("withholds scheduling in the saved workflow before and after its approval pau
     expect(started).toEqual({ ok: true, id: "bg-1" });
     await vi.waitFor(() => expect(decisions.parked("bg-1")).toBe(true));
     expect(offered).toHaveLength(1);
-    expect.soft(offered[0], "initial workflow agent inventory").toEqual(["read_fixture"]);
+    expect.soft(offered[0], "initial workflow agent inventory").toEqual(["read_fixture", "delegate_to_society"]);
 
     expect(
       await decisions.resolve("bg-1", {
@@ -118,7 +119,7 @@ it("withholds scheduling in the saved workflow before and after its approval pau
     await runtime.tasks[0]!.promise;
     expect(runtime.tasks[0]).toMatchObject({ status: "done", workflowRun: { phase: "succeeded" } });
     expect(offered).toHaveLength(2);
-    expect.soft(offered[1], "resumed workflow agent inventory").toEqual(["read_fixture"]);
+    expect.soft(offered[1], "resumed workflow agent inventory").toEqual(["read_fixture", "delegate_to_society"]);
   } finally {
     await runtime.shutdown();
     await rm(workspaceRoot, { recursive: true, force: true });
