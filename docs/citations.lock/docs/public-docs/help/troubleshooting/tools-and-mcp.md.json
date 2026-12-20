@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/help/troubleshooting/tools-and-mcp.md": {
       "packages/cli/src/chat/capability-surface.ts:1131-1142": [{ "text": "// W1-08 — only `reconnect` still routes through the guidance receipt (enable/disable execute for", "sha": "b3e9d61846ed" }],
-      "packages/cli/src/chat/config.ts:748-766": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "4be59bc63141" }],
+      "packages/cli/src/chat/config.ts:674-692": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "4be59bc63141" }],
       "packages/cli/src/chat/mcp-bridge.ts:116-147": [{ "text": "", "sha": "d893ad92c9f1" }],
       "packages/cli/src/chat/mcp-bridge.ts:210-217": [{ "text": "return {", "sha": "3a62ee2eac69" }],
       "packages/cli/src/chat/mcp-bridge.ts:229-246": [{ "text": ");", "sha": "d138f93e2f59" }],
@@ -16,8 +16,8 @@
       "packages/cli/src/chat/mcp-supervisor.ts:43-48": [{ "text": "export const DEFAULT_MCP_SUPERVISOR_POLICY: McpSupervisorPolicy = {", "sha": "b1fbd8167054" }],
       "packages/cli/src/chat/plugin-mcp-servers.ts:101-103": [{ "text": "/** One human line per plugin that did not contribute, for the startup notes. */", "sha": "22504b080dab" }],
       "packages/cli/src/chat/process-registry.ts:189-207": [{ "text": "/** Compose the truthful `/processes` detail line for a supervised MCP server. */", "sha": "dd4182fc62b6" }],
-      "packages/cli/src/chat/status-formatters.ts:142-144": [{ "text": "export const AGENT_CONTROL_PROTOCOL = \"omega-chat-agent-control/v0\";", "sha": "855120222919" }],
-      "packages/cli/src/chat/status-formatters.ts:942-964": [{ "text": "export function buildMcpInventory(input: Omit<ChatMcpInventoryInput, \"json\"> & { readonly json?: boolean }): ChatMcpInventory {", "sha": "464243d10686" }],
+      "packages/cli/src/chat/status-formatters.ts:141-143": [{ "text": "export const AGENT_CONTROL_PROTOCOL = \"omega-chat-agent-control/v0\";", "sha": "855120222919" }],
+      "packages/cli/src/chat/status-formatters.ts:941-963": [{ "text": "export function buildMcpInventory(input: Omit<ChatMcpInventoryInput, \"json\"> & { readonly json?: boolean }): ChatMcpInventory {", "sha": "464243d10686" }],
       "packages/cli/src/chat/tui/error-safety.ts:75-78": [{ "text": "export function safeTuiError(code: string, action: string, cause?: unknown): string {", "sha": "94ea414dfebe" }],
       "packages/cli/src/chat/tui/live-controller.ts:6710": [{ "text": "fromLocalGate: approvalFromLocalGate(request),", "sha": "8bc785ac4c40" }],
       "packages/cli/src/chat/tui/live-controller.ts:7041-7044": [{ "text": "tools: liveTools.map((tool) => tool.name),", "sha": "94a7c6d908c1" }],

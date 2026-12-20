@@ -1805,7 +1805,7 @@ Pure JavaScript runs in-process unless given `sandbox` and `pureBodiesInSandbox:
 
 <details><summary>Source</summary>
 
-`packages/core/src/forge-tool.ts:40-43`, `packages/core/src/forge-tool.ts:96-159`, `packages/core/src/runtime-tool-forge.ts:935-962`, `packages/core/src/tool-forge-loop.ts:154-161`, `packages/cli/src/chat/help-text.ts:60`, `packages/core/src/agent-toolkit.ts:117-175`, `packages/core/src/agent-toolkit-forge.ts:82-143`.
+`packages/core/src/forge-tool.ts:40-43`, `packages/core/src/forge-tool.ts:96-159`, `packages/core/src/runtime-tool-forge.ts:935-962`, `packages/core/src/tool-forge-loop.ts:154-161`, `packages/cli/src/chat/help-text.ts:57`, `packages/core/src/agent-toolkit.ts:117-175`, `packages/core/src/agent-toolkit-forge.ts:82-143`.
 
 </details>
 
@@ -1975,7 +1975,7 @@ Measure fitness on held-out tasks. `evolveChatPopulation` and `createChatFitness
 
 <details><summary>Source</summary>
 
-`packages/core/src/evolutionary-round.ts:52-115`, `packages/core/src/local-rsi.ts:38-77`, `packages/core/src/lineage-dag.ts:67-129`, `packages/core/src/evolutionary-branch-population.ts:102-223`, `packages/core/src/multi-goal-rsi.ts:350-369`, `packages/core/src/index.ts:698-746`.
+`packages/core/src/evolutionary-round.ts:52-115`, `packages/core/src/local-rsi.ts:38-77`, `packages/core/src/lineage-dag.ts:67-129`, `packages/core/src/evolutionary-branch-population.ts:102-223`, `packages/core/src/multi-goal-rsi.ts:350-369`, `packages/core/src/index.ts:702-750`.
 
 </details>
 

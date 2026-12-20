@@ -1726,6 +1726,7 @@ interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredOutputOp
     readonly defaultMaxOutputTokens?: number;
     readonly extraBody?: JsonObject;
     readonly fetch?: typeof fetch;
+    readonly firstByteTimeoutMs?: number;
     readonly id: string;
     readonly imageDetailPolicy?: "standard" | "original";
     readonly keepsTurnHints?: boolean;
@@ -1804,6 +1805,7 @@ interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredOutputOp
     readonly replayReasoningContent?: boolean;
     readonly replayReasoningRecentTurns?: number;
     readonly requestThinkingDisableExtraBody?: JsonObject;
+    readonly streamIdleTimeoutMs?: number;
     readonly streamOptions?: JsonObject | null;
     readonly strictTools?: boolean | null;
     readonly thinkingOnlyReask?: boolean;
@@ -8627,6 +8629,7 @@ interface StructuredResponsesOptions extends OmegaNativeStructuredOutputOptions 
     readonly defaultHeaders?: Record<string, string>;
     readonly defaultPromptCacheKey?: string;
     readonly fetch?: typeof fetch;
+    readonly firstByteTimeoutMs?: number;
     readonly honorsMaxOutputTokens?: boolean;
     readonly hostedTools?: {
         readonly webSearch?: true | ResponsesWebSearchOptions;
@@ -8659,6 +8662,7 @@ interface StructuredResponsesOptions extends OmegaNativeStructuredOutputOptions 
     readonly safetyIdentifier?: string;
     readonly serviceTier?: "auto" | "default" | "flex" | "priority" | "fast" | "scale" | false;
     readonly store?: boolean;
+    readonly streamIdleTimeoutMs?: number;
     readonly strictTools?: boolean | null;
     readonly supportsOriginalImageDetail?: boolean;
     readonly supportsTemperature?: boolean;
