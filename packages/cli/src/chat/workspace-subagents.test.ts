@@ -98,6 +98,16 @@ describe("workspace subagents from .omega/agents", () => {
     expect(chatSubagentsFor(workspace({})).map((agent) => agent.id)).toEqual(["researcher", "coder"]);
   });
 
+  it("preserves a workspace model and overlays it on the delegated spec", () => {
+    const root = trustedWorkspace({
+      ".omega/agents/reviewer.json": spec({ id: "reviewer", name: "Reviewer", model: "provider-b" })
+    });
+    const reviewer = loadWorkspaceSubagents(root).find((agent) => agent.id === "reviewer")!;
+
+    expect(reviewer.model).toBe("provider-b");
+    expect(buildChatSubAgent(reviewer, BASE, TOOLS).spec.model).toBe("provider-b");
+  });
+
   it("a spec's tools list narrows the chat tools and cannot add one; no list means read-only", () => {
     const root = trustedWorkspace({
       ".omega/agents/reviewer.json": spec({ id: "reviewer", name: "Reviewer", tools: ["file_read", "file_write", "no_such_tool"] }),
@@ -107,7 +117,7 @@ describe("workspace subagents from .omega/agents", () => {
     expect(buildChatSubAgent(reviewer!, BASE, TOOLS).spec.tools).toEqual(["file_read", "file_write"]);
     expect(buildChatSubAgent(auditor!, BASE, TOOLS).spec.tools).toEqual(["file_read", "grep"]);
     const built = buildChatSubAgent(reviewer!, BASE, TOOLS).spec;
-    expect(built).toMatchObject({ id: "chat-sub-reviewer", name: "Reviewer", instructions: "Review the change.", model: "echo" });
+    expect(built).toMatchObject({ id: "chat-sub-reviewer", name: "Reviewer", instructions: "Review the change.", model: "anthropic:claude-test" });
   });
 
   it("/delegate reviewer <task> runs the workspace agent", async () => {

@@ -298,11 +298,12 @@ export function formatBackgroundStarted(
   if (json) {
     // W1-10 — artifactOnly is a per-lane fact, not a constant: a worktree lane WRITES files in its
     // isolated checkout, so claiming artifactOnly:true next to a worktree object was a contradiction.
-    return `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, id: task.id, agent: task.target, task: task.task, status: task.status, artifactOnly: task.worktree === undefined, scope: descriptor.scope, ...(task.worktree !== undefined ? { worktree: task.worktree } : {}) } })}\n`;
+    return `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, id: task.id, agent: task.target, task: task.task, status: task.status, artifactOnly: task.worktree === undefined, scope: descriptor.scope, ...(descriptor.model !== undefined ? { model: descriptor.model } : {}), ...(task.worktree !== undefined ? { worktree: task.worktree } : {}) } })}\n`;
   }
   return [
     "",
     `  background task ${task.id} started → ${descriptor.name} (${descriptor.scope}${task.worktree !== undefined ? ", isolated worktree" : ", artifact-only"})`,
+    ...(descriptor.model !== undefined ? [`    model    : ${descriptor.model}`] : []),
     `    task     : ${task.task}`,
     `    carried  : ${task.carriedTurns} prior turn(s)`,
     ...(task.worktree !== undefined

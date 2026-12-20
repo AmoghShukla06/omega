@@ -51,6 +51,7 @@ export function orchestrationAgentFingerprint(descriptor: ChatSubAgentDescriptor
     id: descriptor.id,
     instructions: descriptor.instructions,
     scope: descriptor.scope,
+    model: descriptor.model ?? null,
     toolNames: descriptor.toolNames ?? null,
     promptCaching: descriptor.promptCaching ?? null,
     // The roster covers the entire descriptor; keep the existing call keys for journal replay.
