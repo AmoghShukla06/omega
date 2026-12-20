@@ -34,13 +34,17 @@ export function projectModelRequestForProviderToolResultMedia(
   request: ModelRequest
 ): ModelRequest {
   let messagesChanged = false;
-  const messages = request.messages.map((message) => {
+  // The pending user input (no reply after it yet) is never projected: its media must still reach the
+  // modality check and fail closed on a provider that cannot read it. Only history is made safe.
+  const lastReply = request.messages.map((message) => message.role).lastIndexOf("assistant");
+  const messages = request.messages.map((message, index) => {
     if (typeof message.content === "string" ||
-      (message.role !== "tool" && message.role !== "user" && message.role !== "assistant")) return message;
+      (message.role !== "tool" && message.role !== "user" && message.role !== "assistant") ||
+      (message.role === "user" && index > lastReply)) return message;
 
     const supportsPart = message.role === "tool"
       ? (part: ContentPart) => part.type === "text" || providerSupportsToolResultMedia(provider, [part.type])
-      : (part: ContentPart) => part.type === "text" || part.type === "search_result" || provider.supports.includes(part.type);
+      : (part: ContentPart) => !isToolResultMediaPart(part) || provider.supports.includes(part.type);
     const unsupported = message.content.some((part) => !supportsPart(part));
     if (!unsupported) return message;
 
