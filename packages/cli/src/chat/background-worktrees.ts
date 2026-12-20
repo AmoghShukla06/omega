@@ -82,6 +82,7 @@ export async function exportBackgroundWorktreePatch(input: {
   } catch {
     return undefined;
   }
+}
 
 export interface BackgroundWorktreeChangeState {
   readonly status: string;

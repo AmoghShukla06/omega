@@ -177,6 +177,8 @@ describe("background worktrees — leak-proof lifecycle", () => {
     expect(contents).toContain("nested/new.txt");
     expect(contents).toContain("+changed");
     expect(contents).toContain("+new");
+  });
+
   it("protects a committed lane branch that is not merged into the workspace", async () => {
     const prepared = await prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "s1", taskId: "committed" });
     expect(prepared.ok).toBe(true);
