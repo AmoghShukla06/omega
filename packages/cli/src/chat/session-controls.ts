@@ -35,8 +35,7 @@ import {
   ChatSessionStoreV2,
   type ChatSessionIndexEntry,
   type ChatSessionIndexLookup,
-  type ChatSessionRecordLookup,
-  type ChatTranscriptAppendStore
+  type ChatSessionRecordLookup
 } from "./session-store-v2.js";
 import { boundIdentifier, createBoundedPrefixedIdentifier } from "../identifiers.js";
 import { ownField } from "../own-fields.js";
@@ -428,23 +427,15 @@ export async function persistTranscriptToRecord(
   usage?: ChatUsageAccounting
 ): Promise<TranscriptPersistResult> {
   const transcript: PersistedTranscriptMessage[] = transcriptMessages(history);
-  const metadata: JsonObject | undefined = usage !== undefined
-    ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue }
-    : undefined;
-  const append = (store as Partial<ChatTranscriptAppendStore>).appendTranscript;
   const maxAttempts = 5;
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
-      if (typeof append === "function") {
-        await append.call(store, recordId, transcript as unknown as readonly JsonValue[], metadata);
-      } else {
-        await store.update(recordId, {
-          metadata: {
-            [CHAT_TRANSCRIPT_METADATA_KEY]: transcript as unknown as JsonValue,
-            ...(metadata ?? {})
-          }
-        });
-      }
+      await store.update(recordId, {
+        metadata: {
+          [CHAT_TRANSCRIPT_METADATA_KEY]: transcript as unknown as JsonValue,
+          ...(usage !== undefined ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue } : {})
+        }
+      });
       return { saved: true };
     } catch (error) {
       if (attempt < maxAttempts - 1 && isTransientTranscriptStoreError(error)) {

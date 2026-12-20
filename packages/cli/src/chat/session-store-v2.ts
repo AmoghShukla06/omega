@@ -6,8 +6,7 @@
  * the exact `DurableRunStore` contract (so the fix-pass rebind semantics — `/new`/`/clear` rebind
  * and per-record alias redirects in `session-switch.ts`, keyed by THIS store instance — behave
  * identically) and changes only the layout: `<store>.v2/records/<record-id>.json` (one durable
- * record per file), `<store>.v2/transcripts/<record-id>/<generation>-<segment>.json` (append-only
- * transcript chunks), `<store>.v2/index.json` (derived summary index, always rebuildable from
+ * record per file), `<store>.v2/index.json` (derived summary index, always rebuildable from
  * records/), `<store>.v2/migration.json` (one-shot legacy-migration receipt).
  * Fix-pass durability conventions: atomic 0600 tmp+rename writes; corrupt files quarantined to
  * `*.corrupt-<ts>` (kept, never deleted); a corrupt index rebuilds from the record files with a
@@ -31,7 +30,6 @@ import {
   type DurableRunStatus,
   type DurableRunStore,
   type JsonObject,
-  type JsonValue,
   type Message
 } from "@omega/core";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
@@ -41,28 +39,7 @@ import { assertHeldSecretAdmission, knownSecretValues, stringifyRedacted } from 
 export const CHAT_SESSION_INDEX_PROTOCOL = "omega-chat-session-index/v1" as const;
 export const CHAT_SESSION_SEARCH_INDEX_PROTOCOL = "omega-chat-session-search-index/v1" as const;
 export const CHAT_SESSION_MIGRATION_PROTOCOL = "omega-chat-session-store-migration/v1" as const;
-export const CHAT_TRANSCRIPT_SEGMENTS_PROTOCOL = "omega-chat-transcript-segments/v1" as const;
-export const CHAT_TRANSCRIPT_SEGMENTS_METADATA_KEY = "chatTranscriptSegments" as const;
 const STORE_NAME = "chat session store v2";
-
-/** Optional store capability used to append a transcript tail without rewriting the session record. */
-export interface ChatTranscriptAppendStore {
-  appendTranscript(id: string, transcript: readonly JsonValue[], metadata?: JsonObject): Promise<DurableRunRecord>;
-}
-
-interface ChatTranscriptSegmentState {
-  readonly protocol: typeof CHAT_TRANSCRIPT_SEGMENTS_PROTOCOL;
-  readonly generation: number;
-  readonly nextSegment: number;
-  readonly messageCount: number;
-}
-
-interface ChatTranscriptSegmentFile {
-  readonly protocol: typeof CHAT_TRANSCRIPT_SEGMENTS_PROTOCOL;
-  readonly generation: number;
-  readonly segment: number;
-  readonly messages: readonly JsonValue[];
-}
 
 /** One derived index row per persisted record — identity summaries only, never transcript content. */
 export interface ChatSessionIndexEntry {
@@ -141,11 +118,6 @@ export function chatSessionRecordFileName(id: string): string {
   return safe === id ? `${safe}.json` : `${safe}-${createHash("sha256").update(id).digest("hex").slice(0, 8)}.json`;
 }
 
-/** Directory containing append-only transcript chunks for one durable record. */
-export function chatSessionTranscriptSegmentsDir(root: string, id: string): string {
-  return path.join(root, "transcripts", chatSessionRecordFileName(id).slice(0, -".json".length));
-}
-
 /** Derive the index row for a record (mirrors session-controls' metadata key contract). */
 export function chatSessionIndexEntry(record: DurableRunRecord): Omit<ChatSessionIndexEntry, "size"> & { readonly size?: number } {
   const meta: JsonObject = record.metadata ?? {};
@@ -170,11 +142,10 @@ export function chatSessionIndexEntry(record: DurableRunRecord): Omit<ChatSessio
   } as Omit<ChatSessionIndexEntry, "size"> & { readonly size?: number };
 }
 
-export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup, ChatTranscriptAppendStore, ChatSessionIndexLookup {
+export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup, ChatSessionIndexLookup {
   private readonly legacyPath: string;
   private readonly root: string;
   private readonly recordsDir: string;
-  private readonly transcriptsDir: string;
   private readonly indexPath: string;
   private readonly searchIndexPath: string;
   private readonly migrationPath: string;
@@ -187,7 +158,6 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     this.legacyPath = path.resolve(storePath);
     this.root = chatSessionStoreV2Root(storePath);
     this.recordsDir = path.join(this.root, "records");
-    this.transcriptsDir = path.join(this.root, "transcripts");
     this.indexPath = path.join(this.root, "index.json");
     this.searchIndexPath = path.join(this.root, "search-index.json");
     this.migrationPath = path.join(this.root, "migration.json");
@@ -203,10 +173,10 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     });
   }
 
-  /** O(1) record lookup: the file name is derived from the id; transcript chunks are hydrated separately. */
+  /** O(1): the file name is derived from the id — no index read, no other records touched. */
   async get(id: string): Promise<DurableRunRecord | undefined> {
     await this.ensureReady();
-    return this.readRecordFile(chatSessionRecordFileName(id), true);
+    return this.readRecordFile(chatSessionRecordFileName(id));
   }
 
   /** O(store) by contract (returns full records) — reads record files directly, never trusts the index. */
@@ -214,74 +184,12 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     await this.ensureReady();
     const records: DurableRunRecord[] = [];
     for (const file of await this.listRecordFiles()) {
-      const record = await this.readRecordFile(file, true);
+      const record = await this.readRecordFile(file);
       if (record !== undefined && (!status || record.status === status)) {
         records.push(record);
       }
     }
     return records.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  }
-
-  /**
-   * Append the transcript tail to a small per-session chunk and keep only the cursor in the record.
-   * A shorter history (normally `/compact`) starts a new generation; ordinary turns never rewrite
-   * the already persisted transcript.
-   */
-  async appendTranscript(
-    id: string,
-    transcript: readonly JsonValue[],
-    metadata?: JsonObject
-  ): Promise<DurableRunRecord> {
-    await this.ensureReady();
-    return withFileStoreLock(this.indexPath, STORE_NAME, async () => {
-      const current = await this.requireRecordLocked(id);
-      const currentMetadata = current.metadata ?? {};
-      const previous = parseTranscriptSegmentState(currentMetadata[CHAT_TRANSCRIPT_SEGMENTS_METADATA_KEY]);
-      const reset = previous !== undefined && transcript.length < previous.messageCount;
-      const generation = previous === undefined ? 1 : reset ? previous.generation + 1 : previous.generation;
-      const nextSegment = previous === undefined || reset ? 0 : previous.nextSegment;
-      const chunk = previous === undefined || reset
-        ? transcript
-        : transcript.slice(previous.messageCount);
-      let writtenNextSegment = nextSegment;
-      if (chunk.length > 0) {
-        const segmentDir = chatSessionTranscriptSegmentsDir(this.root, id);
-        await mkdir(segmentDir, { recursive: true, mode: 0o700 });
-        await chmod(segmentDir, 0o700).catch(() => undefined);
-        await this.writeJsonAtomic(path.join(segmentDir, transcriptSegmentFileName(generation, nextSegment)), {
-          protocol: CHAT_TRANSCRIPT_SEGMENTS_PROTOCOL,
-          generation,
-          segment: nextSegment,
-          messages: chunk
-        } satisfies ChatTranscriptSegmentFile);
-        writtenNextSegment += 1;
-      }
-
-      const nextState: ChatTranscriptSegmentState = {
-        protocol: CHAT_TRANSCRIPT_SEGMENTS_PROTOCOL,
-        generation,
-        nextSegment: writtenNextSegment,
-        messageCount: transcript.length
-      };
-      const nextMetadata: JsonObject = {
-        ...currentMetadata,
-        ...(metadata ?? {}),
-        [CHAT_TRANSCRIPT_SEGMENTS_METADATA_KEY]: nextState as unknown as JsonValue
-      };
-      delete nextMetadata["transcript"];
-      const metadataChanged = metadata !== undefined && Object.keys(metadata).length > 0;
-      const needsRecordWrite = previous === undefined || reset || chunk.length > 0 || metadataChanged;
-      if (!needsRecordWrite) {
-        return this.hydrateTranscript(current);
-      }
-      const updated = {
-        ...patchDurableRunRecord(current, { metadata: nextMetadata }),
-        metadata: nextMetadata
-      };
-      await this.writeRecordLocked(updated);
-      // Return the compatibility-shaped record, including the transcript assembled from chunks.
-      return this.hydrateTranscript(updated);
-    });
   }
 
   /** O(index): list identity and picker fields without opening any transcript record. */
@@ -339,7 +247,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     for (const id of candidateIds ?? []) {
       if (!eligibleIds.has(id)) continue;
       const entry = search.index.entries[id];
-      const record = entry === undefined ? undefined : await this.readRecordFile(entry.file, true);
+      const record = entry === undefined ? undefined : await this.readRecordFile(entry.file);
       if (record !== undefined) records.push(record);
     }
     return { records, sessionsSearched: eligible.length, indexed: true };
@@ -386,7 +294,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     const entry = read.index.entries
       .filter((row) => row.chatSessionId === sessionId)
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0];
-    return entry === undefined ? undefined : this.readRecordFile(entry.file, true);
+    return entry === undefined ? undefined : this.readRecordFile(entry.file);
   }
 
   /** First-load gate: dirs, one-shot legacy migration, and an index that parses (lock held once). */
@@ -410,9 +318,8 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
 
   private async ensureDirsLocked(): Promise<void> {
     await mkdir(this.recordsDir, { recursive: true, mode: 0o700 });
-    await mkdir(this.transcriptsDir, { recursive: true, mode: 0o700 });
     // mkdir's mode is unreliable (umask/recursive quirks) — tighten explicitly (owner-only transcripts).
-    for (const dir of [path.dirname(this.root), this.root, this.recordsDir, this.transcriptsDir]) {
+    for (const dir of [path.dirname(this.root), this.root, this.recordsDir]) {
       await chmod(dir, 0o700).catch(() => undefined);
     }
     // Transcripts are the first thing chat writes into `<workspace>/.omega/` (even a launch-and-quit
@@ -485,12 +392,10 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     }
     const read = await this.readIndex();
     const index = read.ok ? read.index : await this.rebuildIndexLocked(read.reason);
-    // Index rows and search grams read the full transcript, which may live in appended chunks.
-    const hydrated = await this.hydrateTranscript(record);
-    const entry = await this.indexEntryForRecord(hydrated, file);
+    const entry = await this.indexEntryForRecord(record, file);
     const kept = index.entries.filter((row) => row.id !== record.id);
     const nextIndex = await this.writeIndexLocked([...kept, entry]);
-    await this.upsertSearchIndexLocked(hydrated, file, nextIndex);
+    await this.upsertSearchIndexLocked(record, file, nextIndex);
   }
 
   private async requireRecordLocked(id: string): Promise<DurableRunRecord> {
@@ -502,12 +407,12 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   }
 
   /** Read + validate one record file; a corrupt file is quarantined (kept) and reported, never thrown. */
-  private async readRecordFile(file: string, hydrateTranscript = false): Promise<DurableRunRecord | undefined> {
+  private async readRecordFile(file: string): Promise<DurableRunRecord | undefined> {
     const filePath = path.join(this.recordsDir, file);
     try {
       const parsed = JSON.parse(await readFile(filePath, "utf8")) as unknown;
       if (isDurableRunRecord(parsed)) {
-        return hydrateTranscript ? this.hydrateTranscript(parsed) : parsed;
+        return parsed;
       }
     } catch (error) {
       if (isMissingFileError(error)) {
@@ -521,66 +426,6 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     const tail = quarantined !== undefined ? `quarantined to ${path.basename(quarantined)}` : "skipped (quarantine failed)";
     this.notify(`▲ session record ${file} unreadable — ${tail}`);
     return undefined;
-  }
-
-  private async hydrateTranscript(record: DurableRunRecord): Promise<DurableRunRecord> {
-    const state = parseTranscriptSegmentState(record.metadata?.[CHAT_TRANSCRIPT_SEGMENTS_METADATA_KEY]);
-    if (state === undefined) {
-      return record;
-    }
-    const messages = await this.readTranscriptSegments(record.id, state);
-    if (messages === undefined) {
-      return record;
-    }
-    return {
-      ...record,
-      metadata: { ...(record.metadata ?? {}), transcript: [...messages] }
-    };
-  }
-
-  private async readTranscriptSegments(
-    id: string,
-    state: ChatTranscriptSegmentState
-  ): Promise<readonly JsonValue[] | undefined> {
-    const segmentDir = chatSessionTranscriptSegmentsDir(this.root, id);
-    let files: string[];
-    try {
-      files = (await readdir(segmentDir))
-        .filter((name) => name.startsWith(`${state.generation}-`) && name.endsWith(".json"))
-        .sort();
-    } catch (error) {
-      if (isMissingFileError(error)) {
-        return state.messageCount === 0 ? [] : undefined;
-      }
-      throw error;
-    }
-    const messages: JsonValue[] = [];
-    for (const file of files) {
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(await readFile(path.join(segmentDir, file), "utf8"));
-      } catch (error) {
-        if (isMissingFileError(error)) continue;
-        if (error instanceof SyntaxError) {
-          this.notify(`▲ transcript segment ${file} unreadable — skipped`);
-          return undefined;
-        }
-        throw error;
-      }
-      if (!isTranscriptSegmentFile(parsed, state)) {
-        this.notify(`▲ transcript segment ${file} invalid — skipped`);
-        return undefined;
-      }
-      messages.push(...parsed.messages);
-      if (messages.length >= state.messageCount) {
-        break;
-      }
-    }
-    if (messages.length < state.messageCount) {
-      this.notify(`▲ transcript segments for ${id} incomplete — using the available record metadata`);
-      return undefined;
-    }
-    return messages.slice(0, state.messageCount);
   }
 
   private async listRecordFiles(): Promise<string[]> {
@@ -611,7 +456,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     const quarantined = reason === "corrupt" ? await quarantineFile(this.indexPath) : undefined;
     const entries: ChatSessionIndexEntry[] = [];
     for (const file of await this.listRecordFiles()) {
-      const record = await this.readRecordFile(file, true);
+      const record = await this.readRecordFile(file);
       if (record !== undefined) {
         entries.push(await this.indexEntryForRecord(record, file));
       }
@@ -638,7 +483,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     const added: ChatSessionIndexEntry[] = [];
     for (const file of files) {
       if (!known.has(file)) {
-        const record = await this.readRecordFile(file, true);
+        const record = await this.readRecordFile(file);
         if (record !== undefined) {
           added.push(await this.indexEntryForRecord(record, file));
         }
@@ -682,7 +527,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     const entries: Record<string, ChatSessionSearchIndexEntry> = {};
     const grams: Record<string, string[]> = {};
     for (const row of index.entries) {
-      const record = await this.readRecordFile(row.file, true);
+      const record = await this.readRecordFile(row.file);
       if (record === undefined) continue;
       const entry = searchIndexEntry(record, row.file);
       entries[row.id] = entry;
@@ -757,42 +602,6 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
       throw error;
     }
   }
-}
-
-function transcriptSegmentFileName(generation: number, segment: number): string {
-  return `${generation}-${String(segment).padStart(12, "0")}.json`;
-}
-
-function parseTranscriptSegmentState(value: unknown): ChatTranscriptSegmentState | undefined {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    return undefined;
-  }
-  const entry = value as Record<string, unknown>;
-  return entry.protocol === CHAT_TRANSCRIPT_SEGMENTS_PROTOCOL &&
-    isNonNegativeSafeInteger(entry.generation) && entry.generation > 0 &&
-    isNonNegativeSafeInteger(entry.nextSegment) &&
-    isNonNegativeSafeInteger(entry.messageCount)
-    ? {
-        protocol: CHAT_TRANSCRIPT_SEGMENTS_PROTOCOL,
-        generation: entry.generation,
-        nextSegment: entry.nextSegment,
-        messageCount: entry.messageCount
-      }
-    : undefined;
-}
-
-function isTranscriptSegmentFile(value: unknown, state: ChatTranscriptSegmentState): value is ChatTranscriptSegmentFile {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    return false;
-  }
-  const entry = value as Record<string, unknown>;
-  return entry.protocol === CHAT_TRANSCRIPT_SEGMENTS_PROTOCOL &&
-    entry.generation === state.generation && isNonNegativeSafeInteger(entry.segment) &&
-    Array.isArray(entry.messages);
-}
-
-function isNonNegativeSafeInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
 const SEARCH_GRAM_LENGTH = 3;
