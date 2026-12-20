@@ -262,6 +262,33 @@ describe("Omega VS Code / Cursor Extension", () => {
     expect(renderChatWebviewHtml("nonce")).toContain('type: "attachSelection"');
   });
 
+  it("loads the workspace session after reconnect and starts fresh when it is gone", async () => {
+    const { client } = wireInMemoryAcp();
+    const mock = createMockVsCode("/workspace/demo");
+    const state = new Map<string, unknown>([["omega.acp.session:/workspace/demo", "acp_previous"]]);
+    const context: VsCodeExtensionContext = {
+      extensionPath: "/ext",
+      subscriptions: [],
+      workspaceState: {
+        get: <T,>(key: string) => state.get(key) as T | undefined,
+        update: async (key: string, value: unknown) => {
+          if (value === undefined) state.delete(key);
+          else state.set(key, value);
+        }
+      }
+    };
+    const ext = activateWithApi(mock.vscode, context, { acpClient: client, ideBridge: false });
+
+    await ext.chatProvider.sendPrompt("reconnect me");
+
+    const sessionId = state.get("omega.acp.session:/workspace/demo");
+    expect(sessionId).toMatch(/^acp_/);
+    expect(sessionId).not.toBe("acp_previous");
+    expect(mock.vscode.window.showInformationMessage).toHaveBeenCalledWith(
+      "Omega: The previous ACP session was unavailable; started a new session."
+    );
+  });
+
   it("refuses diff writes escaping the workspace root and supports rejectDiff", async () => {
     const mock = createMockVsCode("/workspace/demo");
     const provider = new OmegaDiffProvider(mock.vscode, "/workspace/demo");

@@ -7,14 +7,15 @@
 
 import { randomBytes } from "node:crypto";
 import path from "node:path";
-import type {
-  AcpClient,
-  AcpDiffPayload,
-  AcpMode,
-  AcpPermissionPromptEvent,
-  AcpPromptBlock,
-  AcpSessionSummary,
-  AcpSessionUpdateNotification
+import {
+  AcpRequestError,
+  type AcpClient,
+  type AcpDiffPayload,
+  type AcpMode,
+  type AcpPermissionPromptEvent,
+  type AcpPromptBlock,
+  type AcpSessionSummary,
+  type AcpSessionUpdateNotification
 } from "./acpClient.js";
 import type { OmegaDiffProvider } from "./diffProvider.js";
 import type {
@@ -32,6 +33,12 @@ export interface AttachedContextFile {
   readonly endLine?: number;
 }
 
+export interface AcpSessionStore {
+  get(): string | undefined;
+  set(sessionId: string): void | PromiseLike<void>;
+  clear(): void | PromiseLike<void>;
+}
+
 export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
   public static readonly viewType = "omega.chatView";
 
@@ -39,6 +46,7 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
   private readonly acp: AcpClient;
   private readonly diffProvider: OmegaDiffProvider;
   private readonly workspaceRoot: string;
+  private readonly sessionStore: AcpSessionStore | undefined;
   private view: VsCodeWebviewView | undefined;
   private attachedFiles: AttachedContextFile[] = [];
 
@@ -47,11 +55,13 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
     readonly acp: AcpClient;
     readonly diffProvider: OmegaDiffProvider;
     readonly workspaceRoot: string;
+    readonly sessionStore?: AcpSessionStore;
   }) {
     this.vscode = options.vscode;
     this.acp = options.acp;
     this.diffProvider = options.diffProvider;
     this.workspaceRoot = options.workspaceRoot;
+    this.sessionStore = options.sessionStore;
 
     this.acp.on("update", (notification: AcpSessionUpdateNotification) => {
       this.handleAcpUpdate(notification);
@@ -92,6 +102,7 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
     this.post({ type: "sessionLoading", sessionId });
     try {
       await this.acp.loadSession(sessionId);
+      await this.rememberSession(sessionId);
       this.post({ type: "sessionLoaded", sessionId });
       await this.refreshSessions();
     } catch (error: unknown) {
@@ -148,14 +159,7 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
     if (trimmed.length === 0) return;
 
     try {
-      if (!this.acp.isConnected) {
-        await this.acp.connect();
-      }
-      if (!this.acp.currentSessionId) {
-        const cfg = this.vscode.workspace.getConfiguration("omega");
-        const mode = cfg.get<AcpMode>("acp.mode", "default") ?? "default";
-        await this.acp.newSession(this.workspaceRoot, mode);
-      }
+      await this.ensureSession();
 
       const blocks: AcpPromptBlock[] = [{ type: "text", text: trimmed }];
       for (const file of this.attachedFiles) {
@@ -177,6 +181,36 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
     } catch (error: unknown) {
       this.reportError(error);
     }
+  }
+
+  async rememberSession(sessionId = this.acp.currentSessionId): Promise<void> {
+    if (sessionId) await this.sessionStore?.set(sessionId);
+  }
+
+  private async ensureSession(): Promise<void> {
+    if (!this.acp.isConnected) {
+      await this.acp.connect();
+    }
+    if (this.acp.currentSessionId) return;
+
+    const savedSessionId = this.sessionStore?.get()?.trim();
+    if (savedSessionId) {
+      try {
+        await this.acp.loadSession(savedSessionId);
+        return;
+      } catch (error: unknown) {
+        if (!isSessionNotFound(error)) throw error;
+        await this.sessionStore?.clear();
+        void this.vscode.window.showInformationMessage(
+          "Omega: The previous ACP session was unavailable; started a new session."
+        );
+      }
+    }
+
+    const cfg = this.vscode.workspace.getConfiguration("omega");
+    const mode = cfg.get<AcpMode>("acp.mode", "default") ?? "default";
+    await this.acp.newSession(this.workspaceRoot, mode);
+    await this.rememberSession();
   }
 
   private reportError(error: unknown): void {
@@ -309,6 +343,10 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
   private post(message: Record<string, unknown>): void {
     void this.view?.webview.postMessage(message);
   }
+}
+
+function isSessionNotFound(error: unknown): boolean {
+  return error instanceof AcpRequestError && (error.code === -32001 || /Unknown sessionId/i.test(error.message));
 }
 
 export function renderChatWebviewHtml(nonce: string): string {

@@ -15,6 +15,7 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { Console } from "node:console";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -1318,11 +1319,70 @@ function parsePermissionReply(raw: unknown): AcpPermissionOutcome {
   return { outcome: "cancelled" };
 }
 
+export interface AcpStdioGuard {
+  readonly output: Writable;
+  restore(): void;
+}
+
+type AcpConsole = Pick<Console, "log" | "info" | "debug">;
+
+/** Keep protocol frames on stdout while routing accidental application output to stderr. */
+export function installAcpStdioGuard(
+  stdout: Writable = process.stdout,
+  stderr: Writable = process.stderr,
+  logger: AcpConsole = console
+): AcpStdioGuard {
+  const protocolWrite = stdout.write.bind(stdout);
+  const originalStdoutWrite = stdout.write;
+  const originalConsole = {
+    log: logger.log,
+    info: logger.info,
+    debug: logger.debug
+  };
+  const stderrConsole = new Console({ stdout: stderr, stderr });
+  const protocolOutput = new Writable({
+    write(chunk, encoding, callback) {
+      protocolWrite(chunk, encoding, callback);
+    }
+  });
+
+  const redirectWrite = (
+    chunk: string | Uint8Array,
+    encodingOrCallback?: BufferEncoding | ((error?: Error | null) => void),
+    callback?: (error?: Error | null) => void
+  ): boolean => {
+    if (encodingOrCallback === undefined) {
+      return stderr.write(chunk);
+    }
+    if (typeof encodingOrCallback === "function") {
+      return stderr.write(chunk, encodingOrCallback);
+    }
+    return stderr.write(chunk, encodingOrCallback, callback);
+  };
+  stdout.write = redirectWrite;
+  logger.log = stderrConsole.log.bind(stderrConsole);
+  logger.info = stderrConsole.info.bind(stderrConsole);
+  logger.debug = stderrConsole.debug.bind(stderrConsole);
+
+  return {
+    output: protocolOutput,
+    restore() {
+      stdout.write = originalStdoutWrite;
+      logger.log = originalConsole.log;
+      logger.info = originalConsole.info;
+      logger.debug = originalConsole.debug;
+    }
+  };
+}
+
 /** Convenience launcher for stdio ACP usage (`node dist/acp-server.js`). */
-export function startStdioAcpServer(options: Omit<AcpServerOptions, "input" | "output" | "stderr"> = {}): AcpServer {
+export function startStdioAcpServer(
+  options: Omit<AcpServerOptions, "input" | "output" | "stderr"> = {},
+  stdioGuard: AcpStdioGuard = installAcpStdioGuard()
+): AcpServer {
   const server = new AcpServer({
     input: process.stdin,
-    output: process.stdout,
+    output: stdioGuard.output,
     stderr: process.stderr,
     ...options
   });
@@ -1350,9 +1410,11 @@ function isDirectAcpEntrypoint(): boolean {
 }
 
 if (isDirectAcpEntrypoint()) {
+  const stdioGuard = installAcpStdioGuard();
   const useEchoTest =
     process.argv.includes("--echo-test") || process.env["OMEGA_ACP_ECHO_TEST"] === "1";
-  startStdioAcpServer({
-    backend: useEchoTest ? createDefaultAcpBackend() : createOmegaAcpBackend()
-  });
+  startStdioAcpServer(
+    { backend: useEchoTest ? createDefaultAcpBackend() : createOmegaAcpBackend() },
+    stdioGuard
+  );
 }

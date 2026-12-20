@@ -4,6 +4,7 @@ import {
   ACP_ERROR_CODES,
   ACP_PROTOCOL_VERSION,
   AcpServer,
+  installAcpStdioGuard,
   type AcpAgentBackend
 } from "./acp-server.js";
 
@@ -86,6 +87,39 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
 
   afterEach(() => {
     for (const s of servers.splice(0)) s.close();
+  });
+
+  it("keeps protocol stdout clean when dependencies log or write to stdout", async () => {
+    const input = new PassThrough();
+    const stdout = new PassThrough();
+    const stderr = new PassThrough();
+    const stderrChunks: Buffer[] = [];
+    const stdoutChunks: Buffer[] = [];
+    stderr.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
+    stdout.on("data", (chunk: Buffer) => stdoutChunks.push(chunk));
+    const logger = {
+      log: (..._args: unknown[]) => undefined,
+      info: (..._args: unknown[]) => undefined,
+      debug: (..._args: unknown[]) => undefined
+    };
+    const guard = installAcpStdioGuard(stdout, stderr, logger);
+    const server = new AcpServer({ input, output: guard.output, stderr });
+    servers.push(server);
+    server.start();
+
+    logger.log("dependency log");
+    stdout.write("stray stdout\n");
+    input.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } }) + "\n");
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    guard.restore();
+
+    const stdoutText = Buffer.concat(stdoutChunks).toString("utf8");
+    const stderrText = Buffer.concat(stderrChunks).toString("utf8");
+    expect(stderrText).toContain("dependency log");
+    expect(stderrText).toContain("stray stdout");
+    expect(stdoutText).not.toContain("dependency log");
+    expect(stdoutText).not.toContain("stray stdout");
+    expect(JSON.parse(stdoutText.trim()) as { id: number }).toMatchObject({ id: 1 });
   });
 
   it("enforces initialize handshake before session methods and negotiates capabilities", async () => {

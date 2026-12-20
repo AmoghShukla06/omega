@@ -76,6 +76,16 @@ export interface AcpClientOptions {
   readonly requestTimeoutMs?: number;
 }
 
+export class AcpRequestError extends Error {
+  readonly code: number | undefined;
+
+  constructor(message: string, code?: number) {
+    super(message);
+    this.name = "AcpRequestError";
+    this.code = code;
+  }
+}
+
 interface PendingRequest {
   readonly resolve: (result: unknown) => void;
   readonly reject: (err: Error) => void;
@@ -238,14 +248,15 @@ export class AcpClient extends EventEmitter {
 
   async loadSession(sessionId: string): Promise<{ sessionId: string; cwd?: string; title?: string; mode?: AcpMode }> {
     const result = (await this.sendRequest("session/load", { sessionId })) as {
-      sessionId: string;
+      sessionId?: unknown;
       cwd?: string;
       title?: string;
       modes?: { currentModeId?: AcpMode };
     };
-    this.sessionId = result.sessionId;
+    const loadedId = typeof result.sessionId === "string" ? result.sessionId : sessionId;
+    this.sessionId = loadedId;
     return {
-      sessionId: result.sessionId,
+      sessionId: loadedId,
       ...(result.cwd !== undefined ? { cwd: result.cwd } : {}),
       ...(result.title !== undefined ? { title: result.title } : {}),
       ...(result.modes?.currentModeId !== undefined ? { mode: result.modes.currentModeId } : {})
@@ -377,8 +388,13 @@ export class AcpClient extends EventEmitter {
         clearTimeout(entry.timer);
         this.pending.delete(msg["id"]);
         if (msg["error"] && typeof msg["error"] === "object") {
-          const err = msg["error"] as { message?: unknown };
-          entry.reject(new Error(typeof err.message === "string" ? err.message : "ACP JSON-RPC error"));
+          const err = msg["error"] as { code?: unknown; message?: unknown };
+          entry.reject(
+            new AcpRequestError(
+              typeof err.message === "string" ? err.message : "ACP JSON-RPC error",
+              typeof err.code === "number" ? err.code : undefined
+            )
+          );
         } else {
           entry.resolve(msg["result"]);
         }

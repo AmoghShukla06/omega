@@ -12,7 +12,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { AcpClient, type AcpMode } from "./acpClient.js";
-import { OmegaChatViewProvider } from "./chatViewProvider.js";
+import { OmegaChatViewProvider, type AcpSessionStore } from "./chatViewProvider.js";
 import { OMEGA_DIFF_SCHEME, OmegaDiffProvider } from "./diffProvider.js";
 import { createVsCodeTelemetryClient, type VsCodeTelemetryClient } from "./telemetry.js";
 import { startIdeBridgeServer, type IdeBridgeServerHandle } from "./ideBridgeServer.js";
@@ -103,6 +103,14 @@ export function activateWithApi(
 
   const telemetry = options.telemetry ?? createVsCodeTelemetryClient({ vscode });
   activeTelemetry = telemetry;
+  const sessionKey = `omega.acp.session:${workspaceRoot}`;
+  const sessionStore: AcpSessionStore | undefined = context.workspaceState
+    ? {
+        get: () => context.workspaceState?.get<string>(sessionKey),
+        set: (sessionId) => context.workspaceState?.update(sessionKey, sessionId),
+        clear: () => context.workspaceState?.update(sessionKey, undefined)
+      }
+    : undefined;
   const telemetryToggleDisposable = vscode.env?.onDidChangeTelemetryEnabled?.((enabled) => {
     telemetry.setVsCodeTelemetryEnabled(enabled);
   });
@@ -113,7 +121,7 @@ export function activateWithApi(
   });
 
   const diffProvider = new OmegaDiffProvider(vscode, workspaceRoot);
-  const chatProvider = new OmegaChatViewProvider({ vscode, acp, diffProvider, workspaceRoot });
+  const chatProvider = new OmegaChatViewProvider({ vscode, acp, diffProvider, workspaceRoot, sessionStore });
 
   context.subscriptions.push(
     vscode.workspace.registerTextDocumentContentProvider(OMEGA_DIFF_SCHEME, diffProvider),
@@ -142,6 +150,7 @@ export function activateWithApi(
       try {
         if (!acp.isConnected) await acp.connect();
         const id = await acp.newSession(workspaceRoot, defaultMode);
+        await chatProvider.rememberSession(id);
         await chatProvider.refreshSessions();
         telemetry.captureCommand("omega.newSession", "ok");
         void vscode.window.showInformationMessage(`Omega ACP session started (${id}).`);
