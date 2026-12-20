@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1723,
-    "fields": 13799
+    "fields": 13800
   },
   "types": [
     {
@@ -36479,6 +36479,11 @@
         },
         {
           "name": "probeNamespace",
+          "from": "SandboxNetworkConfinementInput",
+          "in": "packages/core/src/sandbox-network-confinement.ts"
+        },
+        {
+          "name": "probeEgressNamespace",
           "from": "SandboxNetworkConfinementInput",
           "in": "packages/core/src/sandbox-network-confinement.ts"
         }

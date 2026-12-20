@@ -81,7 +81,7 @@ test("after `omega gateway approve`, the same user is answered and the turn is m
   const status = omegaGateway(["status"], gatewayHome);
   assert.equal(status.exit, 0);
   assert.match(status.stdout, /pending pairings: 0/);
-  assert.match(status.stdout, /linked users: 1\n {4}· telegram ana → acct-ana/);
+  assert.match(status.stdout, /linked users: 1\n {4}· telegram ana \(777\) → acct-ana/); // the id is the one `omega gateway unpair` takes
 });
 
 test("a second message from an unpaired user gets the same code back, and that code approves", async () => {

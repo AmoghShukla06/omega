@@ -49,7 +49,8 @@ export function formatSessionSearchClause(recall: SessionSearchRecall): string {
 }
 
 /**
- * The TUI's recall line for a turn that ran `session_search` or used a procedural playbook.
+ * The TUI's recall line for a turn that ran `session_search` or used a procedural playbook, e.g.
+ * `◇ recalled 1 memory · session search found 2 earlier sessions`.
  * Verified playbooks name the external result that changed their trust score.
  */
 export function formatTuiRecallSourcesLine(
@@ -64,7 +65,7 @@ export function formatTuiRecallSourcesLine(
     if (name.length === 0) continue;
     parts.push(`used playbook ${name}${playbook.outcome === undefined ? "" : ` · ${playbook.outcome}`}`);
   }
-  return `\u{1F4AD} ${parts.join(" · ")}`;
+  return `◇ ${parts.join(" · ")}`;
 }
 
 function parsedContent(content: unknown): Record<string, unknown> | undefined {

@@ -172,7 +172,7 @@ so it stops being a surprise.
 
 <details><summary>Source</summary>
 
-`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1108-1127`.
+`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1088-1107`.
 
 </details>
 
@@ -1265,7 +1265,7 @@ or graph option, so it has no embedding, graph or gist leg; `SqliteVectorMemoryS
 
 <details><summary>Source</summary>
 
-`SqliteMemoryStore`: `packages/core/src/sqlite.ts:242`. `open`: `packages/core/src/sqlite.ts:249-252`. `search`: `packages/core/src/sqlite.ts:289-302`. `memoryCandidateRows`: `packages/core/src/sqlite.ts:3395-3414`. `memorySearchSql`: `packages/core/src/sqlite.ts:3421-3495`. `SqliteMemoryStoreOptions`: `packages/core/src/sqlite-memory-legs.ts:19-42`. `searchSqliteMemory`: `packages/core/src/sqlite-memory-legs.ts:75-89`. `SqliteVectorMemoryStore`: `packages/memory/src/backends/memory-sqlite-vector.ts:151`.
+`SqliteMemoryStore`: `packages/core/src/sqlite.ts:242`. `open`: `packages/core/src/sqlite.ts:249-252`. `search`: `packages/core/src/sqlite.ts:289-302`. `memoryCandidateRows`: `packages/core/src/sqlite.ts:3384-3403`. `memorySearchSql`: `packages/core/src/sqlite.ts:3410-3484`. `SqliteMemoryStoreOptions`: `packages/core/src/sqlite-memory-legs.ts:19-42`. `searchSqliteMemory`: `packages/core/src/sqlite-memory-legs.ts:75-89`. `SqliteVectorMemoryStore`: `packages/memory/src/backends/memory-sqlite-vector.ts:151`.
 
 </details>
 
@@ -1812,7 +1812,7 @@ a FRESH store recalls it: ["The user's name is Tomasz."]
 
 <details><summary>Source</summary>
 
-`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1108-1127`.
+`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1088-1107`.
 
 </details>
 

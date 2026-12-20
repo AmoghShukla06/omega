@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/production/evals.md": {
       "examples/cookbook/56-workflow-ab-gate/index.test.mjs:44-68": [{ "text": "test(\"the gate ships a candidate with no critical regression and blocks one that loses the reviewer\", () => {", "sha": "168b92530035" }],
-      "packages/cli/src/cli-main.ts:11516-11527": [{ "text": "export { printWorkflowRun };", "sha": "fc2c81ced078" }],
+      "packages/cli/src/cli-main.ts:11522-11533": [{ "text": "export { printWorkflowRun };", "sha": "fc2c81ced078" }],
       "packages/cli/src/cli-main.ts:2192": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/cli/src/cli-main.ts:2231-2259": [{ "text": "// Project-local capabilities: a spec may name tools/skills the PROJECT owns. Declared ones are", "sha": "08c159171356" }],
       "packages/cli/src/cli-main.ts:2327-2333": [{ "text": "}", "sha": "763d39ef2c32" }],

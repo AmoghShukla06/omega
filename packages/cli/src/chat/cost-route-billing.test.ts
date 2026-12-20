@@ -3,7 +3,7 @@
  *
  * (d) A subscription login is billed by the account's plan. The Codex (ChatGPT account) endpoint gives its turns no USD
  * figure, labelled "billed by your plan, not per token", even for a model the vendor list prices (gpt-4o, proven BY
- * ENDPOINT). A stored Claude subscription token is refused before any turn (decision D1, UNUSED_CLAUDE_TOKEN_REASON);
+ * ENDPOINT). A stored Claude subscription token resolves as a subscription login;
  * an Anthropic API key on the same route keeps Anthropic's list price.
  * (e) `--backend gateway` costs what the gateway billed, summed over the turn's calls; a call with no cost leaves the
  * turn without a USD figure, labelled "the gateway reported no cost for this call". Never a list price by name (the
@@ -29,7 +29,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { InMemoryDurableRunStore, InMemoryMemoryStore, type ModelProvider } from "@omega/core";
 import { resolveBackendProvider } from "../backend-provider.js";
 import { chatCommand } from "../chat-command.js";
-import { resolveConnectBackend, UNUSED_CLAUDE_TOKEN_REASON } from "../connect/backend.js";
+import { resolveConnectBackend } from "../connect/backend.js";
 import { createGatewayChatProvider, gatewayTurnCost, withGatewayRunBilling } from "./gateway-billed-cost.js";
 import { OmegaConnectStore, type ConnectVendor } from "../connect/store.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
@@ -187,7 +187,7 @@ describe("ruling 213 (d) — a subscription login is billed by its plan: no USD 
     expect(output).not.toContain(OAUTH);
   }, 120_000);
 
-  it("a stored Claude subscription token is refused before any turn; an API key on the same route keeps its price", async () => {
+  it("a stored Claude subscription token resolves as a subscription login with no request at resolve time; an API key on the same route keeps its price", async () => {
     const hosts: string[] = [];
     const dir = path.join(DIR, "connect-oauth-anthropic-claude-opus-4-8");
     const store = new OmegaConnectStore({ dir, env: {} as NodeJS.ProcessEnv });
@@ -199,18 +199,26 @@ describe("ruling 213 (d) — a subscription login is billed by its plan: no USD 
       source: "login",
       meta: { oauthFlow: "anthropic-pkce" }
     });
-    const refused = await resolveConnectBackend({
+    const resolved = await resolveConnectBackend({
       vendor: "anthropic",
       model: "claude-opus-4-8",
       store,
       env: { HOME: DIR, OMEGA_HOME: dir, CODEX_HOME: path.join(DIR, "codex-empty") } as NodeJS.ProcessEnv,
       fetch: scripted(hosts),
     });
-    expect(refused.ok).toBe(false);
-    if (refused.ok) return;
-    expect(refused.reason).toBe(UNUSED_CLAUDE_TOKEN_REASON);
+    expect(resolved.ok).toBe(true);
+    if (!resolved.ok) return;
+    expect(resolved.authMode).toBe("oauth");
     expect(hosts).toEqual([]);
-    expect(JSON.stringify(refused)).not.toContain(OAUTH);
+    expect(JSON.stringify(resolved)).not.toContain(OAUTH);
+    // A turn on the subscription login is billed by the plan: a listed model still has no USD figure.
+    const plan = await lineMode(["--model", "claude-opus-4-8", "--session", "plan-claude-sub"], { provider: resolved.provider }, ["hi"]);
+    expect(hosts).toContain("api.anthropic.com");
+    expect(plan.cost.priced, JSON.stringify(plan.cost)).toBe(false);
+    expect(plan.cost.usd).toBeUndefined();
+    expect(plan.cost.unpricedTurns).toBe(1);
+    expect(plan.cost.reason).toBe(PLAN_LABEL);
+    expect(plan.output).not.toContain(OAUTH);
 
     // Control: the same route and model with an API key is billed per token, at Anthropic's list price.
     const keyed = await apiKeyProvider("anthropic", "ANTHROPIC_API_KEY", "claude-opus-4-8", []);

@@ -86,6 +86,6 @@ describe("chat S6: the line-mode recall card counts memories and session-search 
     expect(formatTuiRecallSourcesLine(0, undefined, [
       { name: "deploy-worker-canary", outcome: "helped" },
       { name: "restart-worker", outcome: "failed" }
-    ])).toBe("💭 used playbook deploy-worker-canary · helped · used playbook restart-worker · failed");
+    ])).toBe("◇ used playbook deploy-worker-canary · helped · used playbook restart-worker · failed");
   });
 });
