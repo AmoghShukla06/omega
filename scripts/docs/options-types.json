@@ -500,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1724,
-    "fields": 13808
+    "types": 1723,
+    "fields": 13800
   },
   "types": [
     {
@@ -1306,10 +1306,7 @@
       "declaredIn": "packages/core/src/agent-mailbox-guards.ts",
       "reachedFrom": "new FileAgentMailboxStore().acknowledgeDelivery(options) (@omega/core API imported by a docs example)",
       "fields": [
-        "takeover",
-        "caller",
-        "requireCaller",
-        "requireRecipientMatch"
+        "takeover"
       ]
     },
     {
@@ -1321,8 +1318,7 @@
       "fields": [
         "leaseMs",
         "now",
-        "metadata",
-        "caller"
+        "metadata"
       ]
     },
     {
@@ -1363,16 +1359,6 @@
       ]
     },
     {
-      "id": "AgentMailboxDeliveryOptions",
-      "name": "AgentMailboxDeliveryOptions",
-      "module": "@omega/core",
-      "declaredIn": "packages/core/src/agent-mailbox.ts",
-      "reachedFrom": "new FileAgentMailboxStore().appendDelivery(options) (@omega/core API imported by a docs example)",
-      "fields": [
-        "caller"
-      ]
-    },
-    {
       "id": "AgentMailboxSessionFilter",
       "name": "AgentMailboxSessionFilter",
       "module": "@omega/core",
@@ -1400,7 +1386,6 @@
         "defaultClaimLeaseMs",
         "maxDeliveryAttempts",
         "allowedIntentKinds",
-        "allowedPeerEdges",
         "metadata"
       ]
     },
@@ -35693,7 +35678,6 @@
         "maxDepth",
         "maxWallClockMs",
         "getWorkBlockReason",
-        "control",
         "clock",
         "signal",
         "nowIso",
@@ -37804,7 +37788,6 @@
         "workerExecutorSpendLedgerId",
         "memberApproval",
         "memberTaskLifecycle",
-        "memberTaskControl",
         "onMemberEvent",
         "durableDispatch",
         "recordTo",

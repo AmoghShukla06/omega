@@ -501,7 +501,6 @@ Participants are kept in id order, and the first entry for an id wins. Being a p
 | `defaultClaimLeaseMs` | `number` | No | — | — |
 | `maxDeliveryAttempts` | `number` | No | — | — |
 | `allowedIntentKinds` | `("request" \| "response" \| "handoff" \| "delegation" \| "status" \| "approval" \| "context" \| "negotiation" \| "event")[]` | No | — | — |
-| `allowedPeerEdges` | `AgentMailboxPeerEdge[]` | No | — | Directed sender-to-recipient edges. An empty list admits no mailbox route. |
 | `metadata` | `JsonObject` | No | — | — |
 
 <!-- /fields -->
@@ -1229,7 +1228,6 @@ The third argument of `claimNextDelivery(filter, claimer, options)`. The `claime
 | `leaseMs` | `number` | No | — | — |
 | `now` | `string` | No | — | — |
 | `metadata` | `JsonObject` | No | — | — |
-| `caller` | `AgentReference` \| `AgentEndpoint` | No | — | Authenticated transport identity for this claim. |
 
 <!-- /fields -->
 
@@ -1411,9 +1409,6 @@ The third argument of `acknowledgeDelivery`. It lets an agent that does not hold
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `takeover` | `AgentMailboxClaimTakeover` | No | — | — |
-| `caller` | `AgentReference` \| `AgentEndpoint` | No | — | Authenticated transport identity for the acknowledgement. |
-| `requireCaller` | `boolean` | No | — | Require caller and acknowledgement identity to be present and equal. |
-| `requireRecipientMatch` | `boolean` | No | — | A peer-policy acknowledgement must be written by the delivery recipient. |
 
 <!-- /fields -->
 
