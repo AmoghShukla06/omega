@@ -18,6 +18,7 @@ import { chatTools } from "../chat/agent-runtime.js";
 import { makeChatApproveTool, requestChatConfirmation } from "../chat/approval-gate.js";
 import { directoryTrustAutoApprovalGate } from "../chat/directory-trust.js";
 import { chatSandboxPolicy } from "../chat/sandbox-policy.js";
+import { createLaneEnvironment } from "../chat/lane-environment.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "../chat/types.js";
 import { createPrefixedIdentifier } from "../identifiers.js";
 import {
@@ -49,9 +50,12 @@ export function createSocietyRunMemberCopies(input: {
   readonly sessionId?: string;
 }): SocietyRunMemberCopies {
   const { provider, workspaceRoot, io, isTty } = input;
+  const sessionId = input.sessionId ?? createPrefixedIdentifier("society-run");
+  const laneEnvironmentFor = (root: string): Readonly<Record<string, string>> =>
+    createLaneEnvironment({ laneId: `${sessionId}/${root}` }).variables;
   const tools = chatTools(provider).filter((tool) => SOCIETY_MEMBER_COPY_TOOL_NAMES.includes(tool.name));
   // The session sandbox the gate inspects a command in, as line-mode chat's gate has it (rooted at the workspace).
-  const gateSandbox = new LocalSandbox(chatSandboxPolicy(workspaceRoot));
+  const gateSandbox = new LocalSandbox(chatSandboxPolicy(workspaceRoot, { laneEnvironment: laneEnvironmentFor(workspaceRoot) }));
   const approveTool = makeChatApproveTool(
     io,
     isTty,
@@ -68,7 +72,7 @@ export function createSocietyRunMemberCopies(input: {
     providers: new ProviderRegistry().register(provider),
     tools: tools.reduce((registry, tool) => registry.register(tool), new ToolRegistry()),
     // A run's own sandbox, as chat's; a copy member's tools swap in a sandbox rooted at its copy.
-    sandboxFactory: () => new LocalSandbox(chatSandboxPolicy(workspaceRoot)),
+    sandboxFactory: () => new LocalSandbox(chatSandboxPolicy(workspaceRoot, { laneEnvironment: laneEnvironmentFor(workspaceRoot) })),
     approveTool,
   });
   const baseAgent: AgentSpec = {
@@ -78,7 +82,6 @@ export function createSocietyRunMemberCopies(input: {
     model: provider.id,
     tools: tools.map((tool) => tool.name),
   };
-  const sessionId = input.sessionId ?? createPrefixedIdentifier("society-run");
   const workerExecutor = createToolCapableSocietyMemberRunner({
     runtime,
     baseAgent,
@@ -88,7 +91,7 @@ export function createSocietyRunMemberCopies(input: {
     memberCopies: {
       workspaceRoot,
       tools,
-      sandboxFor: (root) => new LocalSandbox(chatSandboxPolicy(root)),
+      sandboxFor: (root) => new LocalSandbox(chatSandboxPolicy(root, { laneEnvironment: laneEnvironmentFor(root) })),
     },
   });
   return { workerExecutor, confirm: (request) => requestChatConfirmation(io, isTty, request) };

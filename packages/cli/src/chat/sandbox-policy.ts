@@ -163,6 +163,8 @@ export interface ChatSandboxPolicyOptions {
   readonly kernelReadableProtectedPaths?: readonly string[];
   /** Explicit credential names to pass to chat shell commands. */
   readonly secretEnv?: readonly string[];
+  /** Stable per-lane variables inherited by every command in an isolated lane. */
+  readonly laneEnvironment?: Readonly<Record<string, string>>;
 }
 
 export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOptions = {}): LocalSandboxPolicy {
@@ -195,7 +197,11 @@ export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOption
     // `git status` refreshes the stat cache in .git/index, which the .git mutation check reports as a
     // write, so `!git status` failed in a fresh checkout. Git's own switch for readers that must not
     // write turns that refresh off; commits, checkouts and other real writes are still refused.
-    env: { ...(containerFullAccess ? {} : { GIT_OPTIONAL_LOCKS: "0" }), ...omegaToolCallEnv("omega chat") }, // OMEGA_TOOL_CALL: `omega permissions trust-directory` refuses under it
+    env: {
+      ...(containerFullAccess ? {} : { GIT_OPTIONAL_LOCKS: "0" }),
+      ...omegaToolCallEnv("omega chat"),
+      ...(options.laneEnvironment ?? {})
+    }, // OMEGA_TOOL_CALL: `omega permissions trust-directory` refuses under it
     commandDenylist: containerFullAccess ? [] : [...CHAT_DENIED_COMMANDS],
     // Asked instead of refused ONLY while shell confinement is active; LocalSandbox checks that itself.
     confinedDeletePrograms: containerFullAccess ? [] : [...CHAT_CONFINED_DELETE_PROGRAMS],
