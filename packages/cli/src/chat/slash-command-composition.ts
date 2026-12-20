@@ -383,6 +383,7 @@ export function createChatSlashComposition(
   const liveSessionRecordId = (): string =>
     liveChatSessionRef(input.sessionStore)?.recordId ?? input.sessionRecord.id;
   const historyCharCount = input.historyCharCount ?? createHistoryCharCount(input.history);
+  const chatSubagents = [...chatSubagentsFor(input.workspaceRoot, { env: io.env ?? process.env })];
   // one reading of the live route for every diagnostic. A live `/model` switch rebinds the route in the
   // surface that owns it; the startup `--backend` in `cfgArgs` is only the fallback for a surface with no live route.
   const liveRouteBackend = (): string | undefined => {
@@ -473,7 +474,7 @@ export function createChatSlashComposition(
     ...(input.getMcpDiagnostics !== undefined ? { getMcpDiagnostics: input.getMcpDiagnostics } : {}),
     ...(input.getMcpSmartRouting !== undefined ? { getMcpSmartRouting: input.getMcpSmartRouting } : {}),
     createMcpClient: (server) => io.mcpClientFactory?.(server) ?? createChatMcpClient(server, io.env ?? process.env),
-    subagents: chatSubagentsFor(input.workspaceRoot, { env: io.env ?? process.env }),
+    subagents: chatSubagents,
     learningEnabled: input.learningEnabled,
     rsiEnabled: input.rsiEnabled,
     forgeEnabled: input.forgeEnabled, ...(input.learnedSkillRows !== undefined ? { learnedSkillRows: input.learnedSkillRows } : {}),
@@ -886,7 +887,8 @@ export function createChatSlashComposition(
     currentAgentId: input.getAgent().spec.id,
     model: input.getModel(),
     state: input.operatorState,
-    subagents: chatSubagentsFor(input.workspaceRoot, { env: io.env ?? process.env }),
+    subagents: chatSubagents,
+    workspaceRoot: input.workspaceRoot,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const processSlashCommand = createProcessSlashCommand<ChatSlashContext>({
@@ -1192,7 +1194,7 @@ export function createChatSlashComposition(
     io: io,
     json: input.json,
     workspaceRoot: input.workspaceRoot,
-    subagents: chatSubagentsFor(input.workspaceRoot, { env: io.env ?? process.env }),
+    subagents: chatSubagents,
     mainAgentId: CHAT_AGENT_ID, ...(compositionUserId !== undefined ? { userId: compositionUserId } : {}),
     tools: input.tools,
     mcpToolNames: input.mcpToolNames,
@@ -1222,7 +1224,7 @@ export function createChatSlashComposition(
   });
   const backgroundLaneSlashCommands = createBackgroundLaneSlashCommands<ChatSlashContext>({
     io: io, workspaceRoot: input.workspaceRoot,
-    json: input.json, subagents: chatSubagentsFor(input.workspaceRoot, { env: io.env ?? process.env }),
+    json: input.json, subagents: chatSubagents,
     getBackgroundTasks: () => input.backgroundTasks,
     waitForRunningBackgroundTasks: input.backgroundRuntime.waitForRunningBackgroundTasks,
     startBackgroundTask: input.backgroundRuntime.startBackgroundTask,
