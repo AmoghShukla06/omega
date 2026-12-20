@@ -9736,7 +9736,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   onEvent: onSocietyEvent,
                 }).finally(() => {
                   if (foregroundSocietyEpoch === epoch) foregroundSocietyEpoch = undefined;
-                  if (activeSocietyControl === societyControl) activeSocietyControl = undefined;
                   // The run settled (or threw): a held tree must never land after the settled one below.
                   societyTreeThrottle.cancel();
                 })
@@ -9769,6 +9768,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               onEvent: onSocietyEvent,
             }).finally(() => {
               if (foregroundSocietyEpoch === epoch) foregroundSocietyEpoch = undefined;
+              // The settled run's controls must not answer for it: Society Watch then says controls are not available.
+              if (activeSocietyControl === societyControl) activeSocietyControl = undefined;
               // The run settled (or threw): a held tree must never land after the settled one below.
               societyTreeThrottle.cancel();
             });
@@ -14288,13 +14289,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     canSteerNow: () => modelTurnActive,
   };
 
+  // Each verb says whether a live society run took it: only the fixed route binds a control, and only while it runs.
+  const withSocietyControl = (act: (control: SocietyTreeControl) => void): boolean => {
+    if (activeSocietyControl === undefined) return false;
+    act(activeSocietyControl);
+    return true;
+  };
   const societyControlSurface: TuiSocietyControl = {
-    pause: (taskId) => activeSocietyControl?.pause(taskId, "paused from Society Watch"),
-    resume: (taskId) => activeSocietyControl?.resume(taskId, "resumed from Society Watch"),
-    stop: (taskId) => activeSocietyControl?.stop(taskId, "stopped from Society Watch"),
-    hold: () => activeSocietyControl?.hold("held from Society Watch"),
-    release: () => activeSocietyControl?.release("released from Society Watch"),
-    steer: (taskId, note) => activeSocietyControl?.steer(taskId, note),
+    pause: (taskId) => withSocietyControl((control) => control.pause(taskId, "paused from Society Watch")),
+    resume: (taskId) => withSocietyControl((control) => control.resume(taskId, "resumed from Society Watch")),
+    stop: (taskId) => withSocietyControl((control) => control.stop(taskId, "stopped from Society Watch")),
+    hold: () => withSocietyControl((control) => control.hold("held from Society Watch")),
+    release: () => withSocietyControl((control) => control.release("released from Society Watch")),
+    steer: (taskId, note) => activeSocietyControl?.steer(taskId, note) ?? Promise.resolve({ status: "unavailable" }),
   };
 
   // W1-03 — expose the turn queue on the controller instance so the App renders/drains the SAME

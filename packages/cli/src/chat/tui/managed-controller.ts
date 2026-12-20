@@ -5,8 +5,8 @@ import path from "node:path";
 import type { SocietyTreeStreamEvent } from "@omega/core";
 import type { SocietyBoardEvent } from "@omega/studio-protocol";
 import { detectLocalImageAttachmentRefs } from "../image-input.js";
-import { EMPTY_SOCIETY_TREE, type SocietyEvent, type SocietyTree } from "../../society/contract.js";
-import { foldSocietyEvent } from "../../society/fold-tree.js";
+import type { SocietyEvent, SocietyTree } from "../../society/contract.js";
+import { createSocietyTreeFold, type SocietyTreeFold } from "../../society/fold-tree.js";
 import { createSocietyTreeThrottle } from "./society-tree-throttle.js";
 import {
   MANAGED_STREAM_INITIAL_CURSOR,
@@ -523,7 +523,8 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
   let taskTree: TuiManagedState["taskTree"];
   let evidence: TuiManagedState["evidence"];
   let browser: TuiManagedLink | undefined;
-  let societyTree: SocietyTree = EMPTY_SOCIETY_TREE;
+  // One mutable fold per society run: an event costs O(1), and a tree is snapshotted only when the throttle forwards.
+  let societyFold: SocietyTreeFold = createSocietyTreeFold();
   let societyRunId: string | undefined;
   let societySequence = -1;
   let societyRootId: string | undefined;
@@ -654,7 +655,7 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
   const applySocietyStreamEvent = (event: SocietyTreeStreamEvent): void => {
     if (societyRunId !== event.runId) {
       societyTreeThrottle.cancel();
-      societyTree = EMPTY_SOCIETY_TREE;
+      societyFold = createSocietyTreeFold();
       societyRunId = event.runId;
       societySequence = -1;
       societyRootId = undefined;
@@ -682,7 +683,7 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
       if (societyRootId === undefined) societyRootId = parentId ?? nodeId;
       if (parentId !== undefined && !societyPlanNodes.has(parentId)) {
         societyPlanNodes.add(parentId);
-        societyTree = foldSocietyEvent(societyTree, {
+        societyFold.apply({
           kind: "plan",
           nodeId: parentId,
           title: text("goal") ?? societyTitle,
@@ -691,7 +692,7 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
       }
       societyPlanNodes.add(nodeId);
       const isRoot = nodeId === societyRootId;
-      societyTree = foldSocietyEvent(societyTree, {
+      societyFold.apply({
         kind: "plan",
         nodeId,
         ...(parentId === undefined ? {} : { parentId }),
@@ -701,10 +702,10 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
     };
 
     ensurePlan(event.nodeId);
-    societyTreeThrottle.push(societyTree);
+    societyTreeThrottle.push(societyFold);
     const emit = (societyEvent: SocietyEvent): void => {
-      societyTree = foldSocietyEvent(societyTree, societyEvent);
-      societyTreeThrottle.push(societyTree);
+      societyFold.apply(societyEvent);
+      societyTreeThrottle.push(societyFold);
     };
     if (event.kind === "agent.task.delegated" && memberId !== undefined) {
       const objective = text("objective", "task", "subtask");
@@ -871,8 +872,8 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
                 title: String(step.title),
                 ...(Number.isFinite(at) ? { at } : {})
               };
-              societyTree = foldSocietyEvent(societyTree, societyEvent);
-              societyTreeThrottle.push(societyTree);
+              societyFold.apply(societyEvent);
+              societyTreeThrottle.push(societyFold);
             }
             void refreshAuthoritativeReferences();
           }
@@ -960,10 +961,11 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
           emitStatus({ busy: false, statusLabel: statusLabel(runStatus, phase), settledTurn: true });
         }
         societyTreeThrottle.cancel();
-        if (societyTree.rootId !== undefined) {
-          forwardSocietyTree(societyTree);
+        const settledTree: SocietyTree = societyFold.snapshot();
+        if (settledTree.rootId !== undefined) {
+          forwardSocietyTree(settledTree);
           handlers?.onSocietyTree?.(undefined);
-          societyTree = EMPTY_SOCIETY_TREE;
+          societyFold = createSocietyTreeFold();
         }
         societyRunId = undefined;
         societySequence = -1;
@@ -1043,7 +1045,7 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
     browser = undefined;
     societyTreeThrottle.cancel();
     societyTreeThrottle = createSocietyTreeThrottle(forwardSocietyTree);
-    societyTree = EMPTY_SOCIETY_TREE;
+    societyFold = createSocietyTreeFold();
     societyRunId = undefined;
     societySequence = -1;
     societyRootId = undefined;

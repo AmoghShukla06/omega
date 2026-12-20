@@ -68,11 +68,15 @@ import { CommandPalette } from "./components/CommandPalette.js";
 import { WorkingIndicator } from "./components/WorkingIndicator.js";
 import { SessionPicker } from "./components/SessionPicker.js";
 import { SocietyTreePanel } from "./components/SocietyTreePanel.js";
-import { SocietyActivityPanel } from "./components/SocietyActivityPanel.js";
+import { SocietyActivityPanel, societyCounts } from "./components/SocietyActivityPanel.js";
 import { SocietySummaryLine } from "./components/SocietySummaryLine.js";
 const SocietyWatchOverlay = lazy(() => import("./components/SocietyWatchOverlay.js").then((m) => ({ default: m.SocietyWatchOverlay })));
 import { EMPTY_WATCH_LEDGER, foldSocietyWatch, type SocietyWatchLedger } from "./society-watch-ledger.js";
 import { tuiSocietyControlOf } from "./society-control.js";
+import { SOCIETY_TREE_THROTTLE_MS } from "./society-tree-throttle.js";
+
+/** How often the live society board's stall watchdog is checked while members run. */
+const SOCIETY_WATCHDOG_INTERVAL_MS = 15_000;
 import { SocietyBoardModel, type SocietyBoardEvent } from "@omega/studio-protocol";
 import { CrewStrip } from "./components/CrewStrip.js";
 import { buildCrewStrip } from "./crew-strip.js";
@@ -1163,25 +1167,57 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // it resets when the run clears. Mounted like every overlay.
   const [societyWatchOpen, setSocietyWatchOpen] = useState(false);
   const [societyWatch, setSocietyWatch] = useState<SocietyWatchLedger>(EMPTY_WATCH_LEDGER);
-  const societyBoardRef = useRef<SocietyBoardModel | undefined>(undefined);
-  if (societyBoardRef.current === undefined) societyBoardRef.current = new SocietyBoardModel();
-  const societyBoard = societyBoardRef.current!;
+  // Society Watch v2's board. Events are applied to the CURRENT model at call time (the stream handler is registered
+  // once), a new model starts with a new run id or when a run's tree clears, and re-renders are coalesced behind the
+  // same 120 ms trailing window as the tree throttle, so a 5,000-member swarm does not re-render once per event.
+  const societyBoardRef = useRef<{ model: SocietyBoardModel; runId: string | undefined }>({ model: new SocietyBoardModel(), runId: undefined });
+  const societyBoard = societyBoardRef.current.model;
   const [, bumpSocietyBoard] = useState(0);
-  const applySocietyBoardEvent = (event: SocietyBoardEvent): void => {
-    societyBoard.apply(event);
-    bumpSocietyBoard((version) => version + 1);
+  const societyBoardRender = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const renderSocietyBoard = (): void => {
+    if (societyBoardRender.current !== undefined) return;
+    societyBoardRender.current = setTimeout(() => {
+      societyBoardRender.current = undefined;
+      bumpSocietyBoard((version) => version + 1);
+    }, SOCIETY_TREE_THROTTLE_MS);
   };
+  useEffect(() => () => clearTimeout(societyBoardRender.current), []);
+  const applySocietyBoardEvent = (event: SocietyBoardEvent): void => {
+    const current = societyBoardRef.current;
+    if (current.runId !== event.runId) societyBoardRef.current = { model: new SocietyBoardModel(), runId: event.runId };
+    societyBoardRef.current.model.apply(event);
+    renderSocietyBoard();
+  };
+  const hadSocietyTree = useRef(false);
   useEffect(() => {
     const tree = state.societyTree;
     if (tree?.rootId === undefined) {
       setSocietyWatch(EMPTY_WATCH_LEDGER);
-      societyBoardRef.current = new SocietyBoardModel();
-      bumpSocietyBoard((version) => version + 1);
+      if (hadSocietyTree.current) {
+        hadSocietyTree.current = false;
+        societyBoardRef.current = { model: new SocietyBoardModel(), runId: undefined };
+        bumpSocietyBoard((version) => version + 1);
+      }
       setSocietyWatchOpen(false);
       return;
     }
+    hadSocietyTree.current = true;
     setSocietyWatch((prev) => foldSocietyWatch(prev, tree));
   }, [state.societyTree]);
+  // A swarm that stops producing events triggers no render, so the stall watchdog is also checked on a coarse timer
+  // while the live tree has running members; the summary line then shows the no-progress alarm.
+  const societyRunning = useMemo(
+    () => state.societyTree !== undefined && societyCounts(state.societyTree).running > 0,
+    [state.societyTree],
+  );
+  useEffect(() => {
+    if (!societyRunning) return;
+    const timer = setInterval(() => {
+      societyBoardRef.current.model.updateWatchdog();
+      bumpSocietyBoard((version) => version + 1);
+    }, SOCIETY_WATCHDOG_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [societyRunning]);
   // W3-02 — the open MCP elicitation, if any. Mounted like every overlay (local state, not the
   // reducer). The controller both durably queues the request and surfaces it here; answering in the
   // form and answering out-of-band via `omega permissions` are two doors onto one queue record.
@@ -4686,7 +4722,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             </Box>
           </Box>
         ) : (
-          <SocietySummaryLine theme={theme} tree={state.societyTree} motion={motionLevel} />
+          <SocietySummaryLine theme={theme} tree={state.societyTree} motion={motionLevel} swarmAlarm={societyBoard.swarmAlarm} />
         )
       )}
 

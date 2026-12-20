@@ -147,12 +147,16 @@ describe("SocietyWatchOverlay", () => {
     await tick();
     pauseView.unmount();
     const stopView = await mount();
+    stopView.stdin.write("\r");
+    await tick();
     stopView.stdin.write("x");
     await tick();
     stopView.stdin.write("y");
     await tick();
     stopView.unmount();
     const steerView = await mount();
+    steerView.stdin.write("\r");
+    await tick();
     steerView.stdin.write("s");
     await tick();
     steerView.stdin.write("note");
@@ -171,6 +175,53 @@ describe("SocietyWatchOverlay", () => {
     expect(calls).toContain("steer:task-1:note");
     expect(calls).toContain("hold");
     expect(calls).toContain("release");
+  });
+
+  it("acts only on a selected member, names it, and never claims a control that no run took", async () => {
+    const board = new SocietyBoardModel({ clock: () => 10_000 });
+    board.apply(boardEvent(0, "agent.task.delegated", "member-1", { objective: "ship the patch", taskId: "task-1" }));
+    const calls: string[] = [];
+    const unavailable = {
+      pause: (id: string) => { calls.push(`pause:${id}`); return false; },
+      resume: () => false,
+      stop: (id: string) => { calls.push(`stop:${id}`); return false; },
+      hold: () => false,
+      release: () => false,
+      steer: async () => ({ status: "unavailable" }),
+    };
+    const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+    const view = render(<SocietyWatchOverlay theme={defaultTuiTheme} board={board} control={unavailable} onClose={() => {}} />);
+    await tick();
+    view.stdin.write("p"); // a collapsed team row is selected: nothing is sent
+    await tick();
+    expect(calls).toEqual([]);
+    expect(view.lastFrame()).toContain("press enter to expand the team");
+    view.stdin.write("\r");
+    await tick();
+    view.stdin.write("x");
+    await tick();
+    expect(view.lastFrame()).toContain("stop ship the patch? y/n");
+    view.stdin.write("y");
+    await tick();
+    expect(calls).toEqual(["stop:task-1"]);
+    expect(view.lastFrame()).toContain("controls are not available for this run");
+    expect(view.lastFrame()).not.toContain("stopping");
+    view.stdin.write("H");
+    await tick();
+    expect(view.lastFrame()).not.toContain("swarm held");
+    view.unmount();
+  });
+
+  it("paints at most five approval groups and counts the rest", () => {
+    const groups = Array.from({ length: 12 }, (_, index) => ({
+      fingerprint: `group-${index}`, tool: `tool_${index}`, shape: "{}", risk: "high" as const,
+      approvalIds: [`approval-${index}`], memberIds: [`member-${index}`], count: 1,
+    }));
+    const board = new SocietyBoardModel({ clock: () => 10_000 });
+    const out = render(<SocietyWatchOverlay theme={defaultTuiTheme} board={board} approvalGroups={groups} onClose={() => {}} />).lastFrame() ?? "";
+    expect(out).toContain("tool_4 · high risk");
+    expect(out).not.toContain("tool_5 · high risk");
+    expect(out).toContain("+7 more approval groups");
   });
 
   it("shows a control event in the Needs-you member row", () => {

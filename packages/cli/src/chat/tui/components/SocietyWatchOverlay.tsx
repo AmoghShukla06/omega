@@ -313,6 +313,16 @@ function BoardTeamRow({ theme, group, rollup, selected, expanded }: WithTheme & 
   );
 }
 
+/** Approval groups painted at once; the rest are counted. */
+const APPROVAL_GROUP_ROWS = 5;
+const NO_CONTROLS = "controls are not available for this run";
+
+interface BoardTarget { readonly taskId: string; readonly label: string }
+
+function boardTargetOf(member: SocietyBoardMember): BoardTarget {
+  return { taskId: member.taskId ?? member.id, label: member.task ?? member.id };
+}
+
 function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, approvalGroups, onClose }: SocietyWatchOverlayProps & { readonly board: SocietyBoardModel }) {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [groupBy, setGroupBy] = useState<SocietyBoardGroupBy>("node");
@@ -323,8 +333,11 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
   const inputModeRef = useRef<"filter" | "steer" | undefined>(undefined);
   const [inputText, setInputText] = useState("");
   const inputTextRef = useRef("");
-  const [confirmStop, setConfirmStop] = useState<string | undefined>();
-  const confirmStopRef = useRef<string | undefined>(undefined);
+  const [confirmStop, setConfirmStop] = useState<BoardTarget | undefined>();
+  const confirmStopRef = useRef<BoardTarget | undefined>(undefined);
+  // The member a steer goes to is fixed when `s` is pressed, so a reorder before Enter cannot redirect it.
+  const [steerTarget, setSteerTarget] = useState<BoardTarget | undefined>();
+  const steerTargetRef = useRef<BoardTarget | undefined>(undefined);
   const [, setHeld] = useState(false);
   const heldRef = useRef(false);
   const [notice, setNotice] = useState<string | undefined>();
@@ -336,10 +349,9 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
   });
   const displayRows = useMemo(() => boardDisplayRows(view, expandedGroups), [view, expandedGroups]);
   const selected = displayRows.length === 0 ? undefined : displayRows[Math.min(selectedIndex, displayRows.length - 1)];
+  // Control keys act only on a selected member row, never on a member of another team.
   const selectedMember = selected?.kind === "member" ? selected.member : undefined;
-  // A collapsed team still has an actionable first member, so p/x/s do not become dead keys before Enter expands it.
-  const actionMember = selectedMember ?? view.rows[0];
-  const selectedTaskId = actionMember?.taskId ?? actionMember?.id;
+  const selectedTaskId = selectedMember === undefined ? undefined : boardTargetOf(selectedMember).taskId;
   const memberCount = view.totals.members;
   const running = view.rollups.byStatus.find((rollup) => rollup.key === "running")?.total ?? 0;
   const cap = view.totals.spendCapUsd;
@@ -349,6 +361,8 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
     const activeInputMode = inputModeRef.current;
     if (activeInputMode !== undefined) {
       if (key.escape) {
+        steerTargetRef.current = undefined;
+        setSteerTarget(undefined);
         inputModeRef.current = undefined;
         inputTextRef.current = "";
         setInputMode(undefined);
@@ -357,11 +371,22 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
       }
       if (key.return || ch === "\r" || ch === "\n") {
         const text = inputTextRef.current.trim();
+        const target = steerTargetRef.current;
         if (activeInputMode === "filter") setFilter(text);
-        else if (selectedTaskId !== undefined && text.length > 0) {
-          void control?.steer(selectedTaskId, text);
-          setNotice("steer queued");
+        else if (target !== undefined && text.length > 0) {
+          if (control === undefined) setNotice(NO_CONTROLS);
+          else {
+            setNotice(`steer queued for ${target.label}`);
+            void Promise.resolve(control.steer(target.taskId, text)).then((outcome) => {
+              const status = (outcome as { readonly status?: unknown } | undefined)?.status;
+              if (status === "delivered") setNotice(`steer delivered to ${target.label}`);
+              else if (status === "not_running") setNotice(`${target.label} is not running; the steer was not delivered`);
+              else if (status === "unavailable") setNotice(NO_CONTROLS);
+            }, () => setNotice(`the steer for ${target.label} failed`));
+          }
         }
+        steerTargetRef.current = undefined;
+        setSteerTarget(undefined);
         inputModeRef.current = undefined;
         inputTextRef.current = "";
         setInputMode(undefined);
@@ -382,8 +407,7 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
     const pendingStop = confirmStopRef.current;
     if (pendingStop !== undefined) {
       if (ch.toLowerCase() === "y") {
-        control?.stop(pendingStop);
-        setNotice("stopping…");
+        setNotice(control?.stop(pendingStop.taskId) === false || control === undefined ? NO_CONTROLS : `stopping ${pendingStop.label}…`);
         confirmStopRef.current = undefined;
         setConfirmStop(undefined);
       } else if (ch.toLowerCase() === "n" || key.escape) {
@@ -411,7 +435,8 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
     }
     if (ch === "g") { setGroupBy((current) => BOARD_GROUPS[(BOARD_GROUPS.indexOf(current) + 1) % BOARD_GROUPS.length]!); return; }
     if (ch === "H" || ch === "h") {
-      if (heldRef.current) control?.release(); else control?.hold();
+      const took = control === undefined ? false : heldRef.current ? control.release() : control.hold();
+      if (took === false) { setNotice(NO_CONTROLS); return; }
       heldRef.current = !heldRef.current;
       setHeld(heldRef.current);
       setNotice(heldRef.current ? "swarm held: no new work" : "swarm released");
@@ -425,20 +450,28 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
       });
       return;
     }
-    if (selectedTaskId === undefined) return;
+    if (selectedMember === undefined || selectedTaskId === undefined) {
+      if (selected?.kind === "team" && ch.length === 1 && "pxsar".includes(ch)) setNotice("select a member: press enter to expand the team");
+      return;
+    }
     if (key.return || key.rightArrow) { setExpandedMember((id) => id === selectedTaskId ? undefined : selectedTaskId); return; }
     if (key.leftArrow) { setExpandedMember(undefined); return; }
+    const target = boardTargetOf(selectedMember);
+    if ((ch === "p" || ch === "x" || ch === "s") && control === undefined) { setNotice(NO_CONTROLS); return; }
     if (ch === "p") {
-      if (actionMember?.status === "paused") { control?.resume(selectedTaskId); setNotice("resume queued"); }
-      else { control?.pause(selectedTaskId); setNotice("pauses at next task"); }
+      const resuming = selectedMember.status === "paused";
+      const took = resuming ? control?.resume(target.taskId) : control?.pause(target.taskId);
+      setNotice(took === false ? NO_CONTROLS : resuming ? `resume queued for ${target.label}` : `${target.label} pauses at its next task`);
       return;
     }
     if (ch === "x") {
-      confirmStopRef.current = selectedTaskId;
-      setConfirmStop(selectedTaskId);
+      confirmStopRef.current = target;
+      setConfirmStop(target);
       return;
     }
     if (ch === "s") {
+      steerTargetRef.current = target;
+      setSteerTarget(target);
       inputModeRef.current = "steer";
       inputTextRef.current = "";
       setInputMode("steer");
@@ -462,13 +495,14 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
       <Text color={theme.highlight} bold>{"⧉ society board"}</Text>
       <Text color={theme.muted}>{header}</Text>
       {filter.length > 0 ? <Text color={theme.accent}>{`filter: ${filter}`}</Text> : null}
-      {inputMode !== undefined ? <Text color={theme.accentBright}>{`${inputMode === "filter" ? "filter" : "steer"}: ${inputText}▌`}</Text> : null}
-      {confirmStop !== undefined ? <Text color={theme.warn}>{"stop this member? y/n"}</Text> : null}
+      {inputMode !== undefined ? <Text color={theme.accentBright} wrap="truncate-end">{`${inputMode === "filter" ? "filter" : `steer ${steerTarget?.label ?? ""}`}: ${inputText}▌`}</Text> : null}
+      {confirmStop !== undefined ? <Text color={theme.warn} wrap="truncate-end">{`stop ${confirmStop.label}? y/n`}</Text> : null}
       {notice !== undefined ? <Text color={theme.muted}>{notice}</Text> : null}
       {view.needsYou.length > 0 ? <Text color={theme.warn}>{`⚑ Needs-you · ${view.needsYou.length}`}</Text> : null}
-      {groups.map((group) => (
+      {groups.slice(0, APPROVAL_GROUP_ROWS).map((group) => (
         <Text key={group.fingerprint} color={theme.text} wrap="truncate-end">{`  ${group.tool} · ${group.risk} risk · ${group.count} waiting`}</Text>
       ))}
+      {groups.length > APPROVAL_GROUP_ROWS ? <Text color={theme.dim}>{`  +${groups.length - APPROVAL_GROUP_ROWS} more approval groups`}</Text> : null}
       <Box flexDirection="column" marginTop={1}>
         {memberCount === 0 ? <Text color={theme.muted}>{"no member activity yet — the society is still forming."}</Text> : displayRows.map((row, index) =>
           row.kind === "team"
