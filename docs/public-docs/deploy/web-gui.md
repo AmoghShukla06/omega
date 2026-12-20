@@ -107,7 +107,7 @@ Every request also passes two checks first, and one that fails gets `403` with a
 - **Other websites.** A request with an `Origin` header must come from the server's own page. A browser sends `Origin` on every cross-site request, including a form post that needs no preflight. `curl` and other programs send none, so they pass this check but still need the session.
 - **DNS rebinding.** On a loopback bind, the `Host` header must name `127.0.0.1`, `localhost`, `[::1]` or the bind address.
 
-The session is what stops another program or user on the same machine: without the printed address, they get `401`. Anyone who can read that terminal can open the address once. A non-loopback `--host` exits 1 unless you add `--allow-remote`, which serves plain HTTP: put a TLS-terminating proxy in front of it, or forward the port over SSH.
+The session is what stops another program or user on the same machine: without the printed address, they get `401`. Anyone who can read that terminal can open the address once. A non-loopback `--host` exits 1 unless you add `--allow-remote`. For direct encrypted access, pass your PEM certificate and key with `--tls-cert` and `--tls-key`; the printed address then uses HTTPS. Without those flags, the server remains plain HTTP and should stay behind a TLS-terminating proxy or SSH forwarding.
 
 <details><summary>Source</summary>
 
@@ -130,6 +130,8 @@ The session is what stops another program or user on the same machine: without t
 | `--port <n>` | `0` | The port, 0 to 65535. `0` lets the system pick a free one |
 | `--host <h>` | `127.0.0.1` | The bind address. A non-loopback address needs `--allow-remote` |
 | `--allow-remote` | off | Allow a non-loopback `--host` |
+| `--tls-cert <file>` | unset | PEM certificate for direct HTTPS; must be paired with `--tls-key` |
+| `--tls-key <file>` | unset | PEM private key for direct HTTPS; must be paired with `--tls-cert` |
 | `--workspace <dir>` | the current directory | The sandbox root for the agent's file and shell tools |
 | `--mind-dir <dir>` | `OMEGA_CODE_WORKER_MIND_DIR`, else none | A memory store on disk, instead of memory in the process |
 

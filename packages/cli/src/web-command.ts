@@ -1,4 +1,5 @@
 import { createServer, type Server } from "node:http";
+import { createServer as createHttpsServer, type Server as HttpsServer } from "node:https";
 import { AddressInfo } from "node:net";
 import {
   EchoModelProvider,
@@ -279,6 +280,10 @@ export interface CreateWebChatServerOptions {
    * from the printed address's one-time token. A non-loopback bind (e.g. 0.0.0.0) is unsupported.
    */
   readonly host?: string;
+  /** PEM certificate used to serve HTTPS. Must be paired with `tlsKey`. */
+  readonly tlsCert?: string;
+  /** PEM private key used to serve HTTPS. Must be paired with `tlsCert`. */
+  readonly tlsKey?: string;
   /** Bind port; 0 = an OS-assigned ephemeral port (used by tests). */
   readonly port?: number;
   /** Environment for credential/config resolution. Defaults to process.env; tests inject a fixture. */
@@ -336,6 +341,7 @@ export function webRequestForbiddenReason(input: {
   readonly bindHost: string;
   readonly host: string | undefined;
   readonly origin?: string | undefined;
+  readonly scheme?: "http" | "https" | undefined;
   readonly secFetchSite?: string | undefined;
   readonly isApiPath?: boolean | undefined;
 }): string | undefined {
@@ -352,7 +358,8 @@ export function webRequestForbiddenReason(input: {
   }
   if (input.origin !== undefined) {
     const origin = input.origin.trim().toLowerCase();
-    if (host === undefined || host.length === 0 || (origin !== `http://${host}` && origin !== `https://${host}`)) {
+    const expectedOrigin = `${input.scheme ?? "http"}://${host}`;
+    if (host === undefined || host.length === 0 || origin !== expectedOrigin) {
       return `cross-origin request from ${JSON.stringify(input.origin)} refused (only this server's own page may call it)`;
     }
   }
@@ -467,16 +474,22 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   });
   const sessions = new Map<string, WebSession>();
   const runLog: RunLogEntry[] = [];
-
+  if ((options.tlsCert === undefined) !== (options.tlsKey === undefined)) {
+    throw new Error("--tls-cert and --tls-key must be provided together");
+  }
+  const secure = options.tlsCert !== undefined && options.tlsKey !== undefined;
+  const scheme = secure ? "https" : "http";
+  let server!: Server | HttpsServer;
   const gate = webSessionGate(() => (server.address() as AddressInfo).port);
-  const server = createServer((req, res) => {
-    const url = new URL(req.url ?? "/", `http://${host}`);
+  const requestHandler = (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse): void => {
+    const url = new URL(req.url ?? "/", `${scheme}://${host}`);
     const origin = req.headers.origin;
     const secFetchSite = req.headers["sec-fetch-site"];
     const forbidden = webRequestForbiddenReason({
       bindHost: host,
       host: req.headers.host,
       origin: typeof origin === "string" ? origin : undefined,
+      scheme,
       secFetchSite: typeof secFetchSite === "string" ? secFetchSite : undefined,
       isApiPath: url.pathname.startsWith("/api/")
     });
@@ -488,8 +501,18 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     }
     if (gate.answer(req, url, res)) return;
     if (req.method === "GET" && url.pathname === "/") {
-      const nonce = randomBytes(18).toString("base64"); res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'nonce-${nonce}'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'` });
+      const nonce = randomBytes(18).toString("base64"); res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'nonce-${nonce}'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'` });
       res.end(renderWebChatPage(model, nonce, speechProvider !== undefined));
+      return;
+    }
+    if (req.method === "GET" && url.pathname === "/manifest.webmanifest") {
+      res.writeHead(200, { "content-type": "application/manifest+json; charset=utf-8", "cache-control": "no-store" });
+      res.end(JSON.stringify({ name: "Omega Chat", short_name: "Omega", start_url: "/", display: "standalone", background_color: "#0a0b0f", theme_color: "#7c83ff", icons: [] }));
+      return;
+    }
+    if (req.method === "GET" && url.pathname === "/service-worker.js") {
+      res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store", "service-worker-allowed": "/" });
+      res.end(`self.addEventListener("install", () => self.skipWaiting()); self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));`);
       return;
     }
     if (req.method === "POST" && url.pathname === "/api/chat") {
@@ -593,7 +616,10 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     }
     res.writeHead(404, { "content-type": "application/json" });
     res.end(JSON.stringify({ error: "not found" }));
-  });
+  };
+  server = secure
+    ? createHttpsServer({ cert: readFileSync(options.tlsCert!), key: readFileSync(options.tlsKey!) }, requestHandler)
+    : createServer(requestHandler);
 
   await new Promise<void>((resolve, reject) => {
     server.on("error", reject);
@@ -604,9 +630,9 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   return {
     server,
     port,
-    url: `http://${host}:${port}`,
+    url: `${scheme}://${host}:${port}`,
     surfaceParity: attestedWebSurface.attestation,
-    launchUrl: `http://${host}:${port}/?token=${gate.launchToken}`,
+    launchUrl: `${scheme}://${host}:${port}/?token=${gate.launchToken}`,
     cookie: gate.cookie(),
     close: () =>
       new Promise<void>((resolve) => {
@@ -1125,6 +1151,8 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<meta name="theme-color" content="#7c83ff" />
 <title>Omega Chat</title>
 <style nonce="${escapeHtml(nonce)}">
   :root {
@@ -1186,6 +1214,8 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
   #attach, #voice { background: transparent; color: var(--muted); padding: 8px 10px; font-size: 16px; }
   #attach:hover:not(:disabled), #voice:hover:not(:disabled) { color: var(--fg); }
   #voice.recording { color: var(--bad); animation: pulse 1.1s ease-in-out infinite; }
+  .copy { align-self: flex-start; background: transparent; color: var(--muted); border: 1px solid var(--line); padding: 4px 8px; font-size: 11px; margin-top: 6px; }
+  .copy:hover:not(:disabled) { color: var(--fg); border-color: var(--line-2); }
   @keyframes pulse { 50% { opacity: .45; } } @media (max-width: 900px) { header { height: auto; min-height: 56px; padding: 8px 12px; flex-wrap: wrap; row-gap: 6px; } .brand { flex: none; white-space: nowrap; } header small { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .tabs { flex: 1 0 100%; margin-left: 0; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; } .tabs::-webkit-scrollbar { display: none; } .tab { flex: none; white-space: nowrap; } }
 </style>
 </head>
@@ -1345,10 +1375,23 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
     const r = document.createElement("div"); r.className = "role"; r.textContent = role === "you" ? "you" : "omega";
     const b = document.createElement("div"); b.className = "bubble"; b.textContent = webDisplayText(text);
     t.appendChild(r); t.appendChild(b);
+    if (role === "omega") {
+      const copy = document.createElement("button"); copy.className = "copy"; copy.type = "button"; copy.textContent = "Copy";
+      copy.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(b.textContent || ""); copy.textContent = "Copied"; setTimeout(() => { copy.textContent = "Copy"; }, 1200); }
+        catch (e) { copy.textContent = "Copy unavailable"; }
+      });
+      t.appendChild(copy);
+    }
     if (meta) { const m = document.createElement("div"); m.className = "meta"; m.textContent = webDisplayText(meta); t.appendChild(m); }
     log.appendChild(t); log.scrollTop = log.scrollHeight;
     return b;
   }
+  function notify(title, body) {
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+    try { new Notification(title, { body: String(body).slice(0, 160), tag: "omega-turn" }); } catch (e) {}
+  }
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/service-worker.js").catch(() => {});
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const message = input.value.trim();
@@ -1379,6 +1422,8 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
             else if (ev.error) { bubble.textContent = webDisplayText("error: " + ev.error); }
             else if (ev.done) {
               if (!acc && ev.reply) bubble.textContent = webDisplayText(ev.reply);
+              if (typeof Notification !== "undefined" && Notification.permission === "default") Notification.requestPermission().then(function(permission) { if (permission === "granted") notify("Omega finished", ev.reply || acc); }).catch(function() {});
+              else notify("Omega finished", ev.reply || acc);
               const bits = [];
               if (ev.usage) bits.push(ev.usage.totalTokens + " tok");
               if (ev.recalled) bits.push("recalled " + ev.recalled);
@@ -1647,7 +1692,7 @@ function parseWebPort(raw: string | undefined): number | undefined {
   return port <= 65535 ? port : undefined;
 }
 
-const WEB_VALUE_FLAGS = ["--backend", "--model", "--max-output-tokens", "--spec", "--tools", "--port", "--host", "--workspace", "--mind-dir", "--confine-shell", "--token-file"];
+const WEB_VALUE_FLAGS = ["--backend", "--model", "--max-output-tokens", "--spec", "--tools", "--port", "--host", "--workspace", "--mind-dir", "--confine-shell", "--token-file", "--tls-cert", "--tls-key"];
 
 /** The first argument `omega web` does not take: a flag it ignored, named only by its position, or a stray word, as typed; undefined when there is none. */
 function webArgumentProblem(args: readonly string[]): string | undefined { const confine = shellConfinementFlagProblem(args); if (confine !== undefined) return confine;
@@ -1671,7 +1716,7 @@ export async function webCommand(args: readonly string[]): Promise<number> {
   if (args.includes("--help") || args.includes("-h")) {
     process.stdout.write(
       [
-        "omega web [--backend echo|gateway|vertex|<vendor> [--model <id>]] [--spec <file>] [--tools all|core|none|<names>] [--port <n>] [--host <h> [--allow-remote]] [--workspace <dir>] [--confine-shell auto|required|off] [--mind-dir <dir>]",
+        "omega web [--backend echo|gateway|vertex|<vendor> [--model <id>]] [--spec <file>] [--tools all|core|none|<names>] [--port <n>] [--host <h> [--allow-remote]] [--tls-cert <file> --tls-key <file>] [--workspace <dir>] [--confine-shell auto|required|off] [--mind-dir <dir>]",
         "",
         "Start the Omega Chat web GUI — a dependency-free local web chat over the same runtime as",
         "`omega chat`. Binds 127.0.0.1 (local-only) by default and stops on Ctrl-C (SIGINT) or SIGTERM.",
@@ -1695,7 +1740,9 @@ export async function webCommand(args: readonly string[]): Promise<number> {
         "  --port <n>           an integer 0-65535; 0 (the default) lets the OS pick a free port.",
         "  --host <h>           the bind address (default 127.0.0.1). A non-loopback address exits 1",
         "                       unless --allow-remote is also given.",
-        "  --allow-remote       allow a non-loopback --host. It serves plain HTTP: put a TLS-terminating proxy in front of it.",
+        "  --allow-remote       allow a non-loopback --host. Pair with --tls-cert/--tls-key for direct HTTPS.",
+        "  --tls-cert <file>    PEM certificate for direct HTTPS (must be paired with --tls-key).",
+        "  --tls-key <file>     PEM private key for direct HTTPS (must be paired with --tls-cert).",
         "  --workspace <dir>    the sandbox root for the agent's file and shell tools (default: cwd).\n  --confine-shell <m>  OS confinement of the agent's shell commands: auto (the default; macOS seatbelt keeps writes\n                       in the workspace and secret paths unreadable), required (refuse a command where it is\n                       unavailable) or off. Without the flag, OMEGA_SHELL_CONFINEMENT, read as omega chat reads it.",
         "  --mind-dir <dir>     use a durable unified mind as the GUI's memory store and Tools-tab",
         "                       capabilities (default: OMEGA_CODE_WORKER_MIND_DIR; unset = in-memory).",
@@ -1705,7 +1752,7 @@ export async function webCommand(args: readonly string[]): Promise<number> {
         "The GUI has no authentication. Requests whose Host is not 127.0.0.1, localhost or [::1], or",
         "whose Origin is not this server's own page, are refused with 403 (blocks other websites and",
         "DNS rebinding). --host 0.0.0.0 (or any non-loopback address) is refused unless --allow-remote",
-        "is given; then only the Origin check applies, and omega web prints a warning on stderr.",
+        "is given; then only the Origin check applies. Use --tls-cert and --tls-key for direct HTTPS.",
         ""
       ].join("\n")
     );
@@ -1780,7 +1827,8 @@ export async function webCommand(args: readonly string[]): Promise<number> {
     );
     return 1;
   }
-  if (host !== undefined && !isLoopbackBindHost(host)) {
+  const hasTlsFlags = args.includes("--tls-cert") || args.includes("--tls-key");
+  if (host !== undefined && !isLoopbackBindHost(host) && !hasTlsFlags) {
     process.stderr.write(
       "warning: --allow-remote exposes the unauthenticated web GUI (authenticates no one) over plain HTTP, with no TLS here: put an authenticating, TLS-terminating proxy in front of it on any network you do not fully control.\n"
     );
@@ -1798,6 +1846,18 @@ export async function webCommand(args: readonly string[]): Promise<number> {
     process.stderr.write("\n  --token-file requires a path.\n");
     return 1;
   }
+  const tlsCertIndex = args.indexOf("--tls-cert");
+  const tlsCert = tlsCertIndex >= 0 ? args[tlsCertIndex + 1] : undefined;
+  const tlsKeyIndex = args.indexOf("--tls-key");
+  const tlsKey = tlsKeyIndex >= 0 ? args[tlsKeyIndex + 1] : undefined;
+  if (tlsCertIndex >= 0 && (tlsCert === undefined || tlsCert.startsWith("--")) || tlsKeyIndex >= 0 && (tlsKey === undefined || tlsKey.startsWith("--"))) {
+    process.stderr.write("\n  --tls-cert and --tls-key each require a path.\n");
+    return 1;
+  }
+  if ((tlsCert === undefined) !== (tlsKey === undefined)) {
+    process.stderr.write("\n  --tls-cert and --tls-key must be provided together.\n");
+    return 1;
+  }
   const mind = mindDir !== undefined && mindDir.length > 0 ? createLocalUnifiedMind(mindDir) : undefined;
   let handle: WebChatServerHandle;
   try {
@@ -1809,6 +1869,7 @@ export async function webCommand(args: readonly string[]): Promise<number> {
       ...(toolSelection !== undefined ? { toolSelection } : {}),
       ...(port !== undefined ? { port } : {}),
       ...(host !== undefined ? { host } : {}),
+      ...(tlsCert !== undefined && tlsKey !== undefined ? { tlsCert, tlsKey } : {}),
       ...(workspace !== undefined ? { workspace } : {}), confineShell: resolveSurfaceShellConfinement(args),
       ...(mind !== undefined ? { memory: mind.memory, mindCapabilities: mind.capabilities } : {})
     });
@@ -1896,6 +1957,7 @@ function webDisplayText(value: unknown, replace: (text: string, pattern: RegExp,
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { readFileSync } from "node:fs";
 
 // Imported last (imports are hoisted).
 import { ownField, regExpReplace } from "./own-fields.js";
