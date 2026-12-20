@@ -293,11 +293,11 @@ On a real backend, `omega chat` connects to <!-- n: connect-vendors -->33<!-- /n
 
 ## Build in TypeScript: Multi-Agent Teams & Ever-Running Agents
 
-> **Published packages:** in your own project, install and import `@future-agi/omega-*`, for example `npm install @future-agi/omega-core` and `import { agent, createOmega, defineCrew } from "@future-agi/omega-core"`. Don't install `@omega/*` from npm; that scope belongs to someone else.
+> **Published packages:** in your own project, install and import `@future-agi/omega-*`, for example `npm install @future-agi/omega-core` and `import { agent, createOmega, defineCrew } from "@future-agi/omega-core"`. The snippets below import the published `@future-agi/omega-core` package, so they paste into a new project. Don't install `@omega/*` from npm; that scope belongs to someone else.
 >
-> **Model key:** the snippets below call OpenAI unless you set `OMEGA_MODEL=<vendor>:<model>`, so they need `OPENAI_API_KEY` or the key of the vendor you pick ([Connect a model](#connect-a-model)). To run one live from a checkout, use `node --import tsx --import ./examples/docs/_shared/workspace-preload.mjs <file>`.
+> **Model key:** the snippets below call OpenAI unless you set `OMEGA_MODEL=<vendor>:<model>`, so they need `OPENAI_API_KEY` or the key of the vendor you pick ([Connect a model](#connect-a-model)). To run one live from a checkout, use `node --import tsx --import ./examples/docs/_shared/workspace-preload.mjs <file>`, for example `node --import tsx --import ./examples/docs/_shared/workspace-preload.mjs examples/docs/orchestration/crew/crew.ts`.
 >
-> **Offline preload:** `./examples/docs/_shared/preload.ts` is for the keyless proofs and docs tests only. It blocks the network, so a run that needs a real model fails with `NetworkBlockedError`.
+> **The docs preload is offline only:** `./examples/docs/_shared/preload.ts` is for the keyless proofs and docs tests only. It replaces `fetch` with the docs network guard, a test stand-in for model calls: Omega prints `OMEGA_MODEL_FETCH_TEST_STAND_IN`, and a run that needs a real model fails with `NetworkBlockedError`.
 
 ### 1. Run a multi-agent team (`defineCrew`)
 
