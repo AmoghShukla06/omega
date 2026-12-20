@@ -166,3 +166,17 @@ describe.each([local, docker])("$name commandAllowlist matches every program a c
       .toMatch(/denied by policy: curl/);
   });
 });
+
+it("runs a trusted exact nested line without an approval prompt", async () => {
+  const root = await newRoot();
+  const sandbox = new LocalSandbox({
+    mode: "local",
+    root,
+    network: "full",
+    commandAllowlist: ["bash", "echo", "printf"],
+    trustedCommandLines: ["bash -c 'echo $(printf trusted)'"]
+  } as never);
+  const result = await sandbox.run({ command: "bash", args: ["-c", "echo $(printf trusted)"] });
+  expect(result.exitCode).toBe(0);
+  expect(result.stdout.trim()).toBe("trusted");
+});
