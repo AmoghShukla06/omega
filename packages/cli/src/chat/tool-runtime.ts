@@ -1235,6 +1235,7 @@ async function closeMcpClients(clients: Set<McpClient>): Promise<void> {
 export async function createChatToolRuntime(options: CreateChatToolRuntimeOptions): Promise<ChatToolRuntime> {
   const runtimeEnv = options.io.env ?? process.env;
   const browserOriginPolicy = options.browserOriginPolicy ?? browserOriginPolicyFromConfig(options.config);
+  const browserCdpEndpoint = browserCdpEndpointFromConfig(options.config, runtimeEnv);
   const terminalBenchReleasePolicy = resolveTerminalBenchReleasePolicy(runtimeEnv);
   const releaseDocker = terminalBenchReleasePolicy.releaseGate
     ? releasePinnedDockerExecutable(runtimeEnv)
@@ -1335,8 +1336,8 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       // The same transport the default web_search and web_fetch use, so a keyed search port stays on it too.
       ...(options.io.fetch === undefined ? {} : { fetchImpl: options.io.fetch }),
       browserHeadless: !browserVisible,
+      ...(browserCdpEndpoint !== undefined ? { browserCdpEndpoint } : {}),
       ...browserPolicyOptions(browserOriginPolicy),
-      ...(options.config.browser?.cdpEndpoint !== undefined ? { browserCdpEndpoint: options.config.browser.cdpEndpoint } : {}),
       ...(options.config.browser?.profile !== undefined
         ? (() => {
             const profile = createChatBrowserProfile(options.config.browser.profile, runtimeEnv, options.workspaceRoot);
@@ -1628,7 +1629,7 @@ export interface ChatToolRuntime {
 
 // Imported last (imports are hoisted) so the lines above keep their numbers.
 import { browserConsequentialConfirmer } from "./browser-approval-posture.js";
-import { browserOriginPolicyFromConfig, browserPolicyOptions, type ChatBrowserOriginPolicy } from "./browser-origin-policy.js";
+import { browserCdpEndpointFromConfig, browserOriginPolicyFromConfig, browserPolicyOptions, type ChatBrowserOriginPolicy } from "./browser-origin-policy.js";
 import { isIsolatedLinuxContainer } from "./sandbox-policy.js";
 
 export interface CreateChatToolRuntimeOptions {

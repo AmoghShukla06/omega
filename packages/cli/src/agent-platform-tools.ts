@@ -33,6 +33,8 @@ export interface PlatformAgentToolsOptions {
   readonly enableBrowser?: boolean;
   /** Run the browser headless. Default true. */
   readonly browserHeadless?: boolean;
+  /** Attach to an already-running Chromium DevTools endpoint instead of launching a local browser. */
+  readonly browserCdpEndpoint?: string;
   /** Optional exact-origin browser network allowlist. Omit to preserve the provider default. */
   readonly browserAllowedOrigins?: readonly string[];
   /** Exact origins and `*.host` patterns the browser may not reach, even when allowed. Omit or pass an empty list for none. */
@@ -41,8 +43,6 @@ export interface PlatformAgentToolsOptions {
   readonly browserBlockIpLiterals?: boolean;
   /** A private, CLI-owned storage-state profile. Ignored when a CDP endpoint is attached. */
   readonly browserProfile?: ChatBrowserProfileStore;
-  /** Attach to an already-running Chromium/Chrome instance instead of launching one. */
-  readonly browserCdpEndpoint?: string;
   /** Asks the person whether a consequential browser call (submit, pay, send, delete, a password or card form) may run; absent, such a call is refused. */
   readonly browserConfirmConsequential?: (request: { readonly tool: string; readonly reason: string; readonly origin?: string }) => boolean | Promise<boolean>;
 }
@@ -155,7 +155,8 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
   if (options.enableBrowser !== false) {
     try {
       const mod = await import("@omega/browser-tools-provider");
-      if (!mod.chromiumExecutableAvailable()) {
+      const cdpEndpoint = browserCdpEndpoint(options);
+      if (cdpEndpoint === undefined && !mod.chromiumExecutableAvailable()) {
         notes.push("browser: unavailable (no Playwright Chromium or supported system Chrome/Chromium/Edge executable; run `npx -y playwright@1.65.1 install chromium`; `omega doctor` shows what is missing)");
       } else {
         const headless = options.browserHeadless !== false;
@@ -170,8 +171,7 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
           // to every model step. Text/DOM remains the default in both modes; any browser tool can
           // still request pixels explicitly with includeScreenshot: true.
           screenshot: false,
-          ...(options.browserCdpEndpoint !== undefined ? { cdpEndpoint: options.browserCdpEndpoint } : {}),
-          ...(options.browserProfile !== undefined && options.browserCdpEndpoint === undefined
+          ...(options.browserProfile !== undefined && cdpEndpoint === undefined
             ? { contextOptions: { storageState: options.browserProfile.load() as never } }
             : {}),
           ...(options.browserAllowedOrigins !== undefined
@@ -181,6 +181,7 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
             ? { deniedOrigins: options.browserDeniedOrigins }
             : {}),
           ...(options.browserBlockIpLiterals === true ? { blockIpLiterals: true } : {}),
+          ...(cdpEndpoint !== undefined ? { cdpEndpoint } : {}),
           ...(resolveUploadAttachment !== undefined ? { resolveUploadAttachment } : {})
         };
         // DEFECT C — two-step construction so the PROVIDER HANDLE survives. `createOmegaBrowserTools` is
@@ -192,7 +193,7 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
         const browserTools = mod.createBrowserToolsForProvider(provider, {});
         browserProvider = provider;
         uploadAttachments = store;
-        if (options.browserProfile !== undefined && options.browserCdpEndpoint === undefined) {
+        if (options.browserProfile !== undefined && cdpEndpoint === undefined) {
           browserProfile = {
             name: options.browserProfile.name,
             path: options.browserProfile.path,
@@ -207,9 +208,9 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
           };
         }
         tools.push(...browserTools);
-        notes.push(options.browserCdpEndpoint !== undefined
-          ? `browser: attached to existing Chrome via CDP (${browserTools.length} tools); tabs and cookies are shared`
-          : `browser: enabled (${options.browserHeadless === false ? "visible/headed" : "headless"} Chromium, ${browserTools.length} tools${options.browserProfile !== undefined ? `, profile ${options.browserProfile.name}` : ""})`);
+        notes.push(cdpEndpoint === undefined
+          ? `browser: enabled (${options.browserHeadless === false ? "visible/headed" : "headless"} Chromium, ${browserTools.length} tools${options.browserProfile !== undefined ? `, profile ${options.browserProfile.name}` : ""})`
+          : `browser: enabled (attached over CDP, ${browserTools.length} tools)`);
       }
     } catch (err) {
       notes.push(maskCaughtErrorText(err, browserUnavailableNote(err)));
@@ -258,6 +259,15 @@ export interface PlatformAgentTools {
 
 /** The environment variable that turns browser file uploads off. */
 export const BROWSER_UPLOADS_ENV = "OMEGA_BROWSER_UPLOADS";
+/** Environment variable for attaching chat's browser tools to a managed Chromium/CDP container. */
+export const BROWSER_CDP_ENDPOINT_ENV = "OMEGA_BROWSER_CDP_ENDPOINT";
+
+function browserCdpEndpoint(options: PlatformAgentToolsOptions): string | undefined {
+  const explicit = options.browserCdpEndpoint;
+  if (explicit !== undefined) return explicit.trim() || undefined;
+  const configured = (options.env ?? process.env)[BROWSER_CDP_ENDPOINT_ENV];
+  return configured?.trim() || undefined;
+}
 
 function browserUploadsOn(options: PlatformAgentToolsOptions): boolean {
   if (Object.hasOwn(options, "browserUploads") && options.browserUploads === false) return false;

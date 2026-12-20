@@ -76,6 +76,19 @@ describe("discoverPlatformAgentTools (graceful platform capabilities)", () => {
     expect(profile.load).not.toHaveBeenCalled();
   });
 
+  it("attaches to a configured CDP endpoint without requiring a local Chromium executable", async () => {
+    browserProviderMocks.chromiumExecutableAvailable.mockReturnValue(false);
+    const { notes } = await discoverPlatformAgentTools({
+      env: { OMEGA_BROWSER_CDP_ENDPOINT: " http://127.0.0.1:9222 " },
+      braveApiKey: "",
+      enableBrowser: true
+    });
+    expect(browserProviderMocks.createOmegaPlaywrightBrowserToolsProvider).toHaveBeenCalledWith(expect.objectContaining({
+      cdpEndpoint: "http://127.0.0.1:9222"
+    }));
+    expect(notes).toContain("browser: enabled (attached over CDP, 0 tools)");
+  });
+
   it("forwards headed mode and an optional exact-origin allowlist to the browser provider", async () => {
     const browserAllowedOrigins = ["https://example.test", "https://api.example.test"] as const;
     const { notes } = await discoverPlatformAgentTools({

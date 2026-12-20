@@ -1525,7 +1525,15 @@ export class OmegaPlaywrightBrowserToolsProvider {
     // (`HeadlessChrome` UA, `navigator.webdriver`, `--enable-automation`) and reputation-based defenses answer
     // with a challenge page instead of the site — measured as the dominant browser-family failure. Caller
     // options are spread LAST throughout, so an explicit launch/context choice always wins.
-    this.launchOptions = { ...humanBrowsingLaunchOptions(this.engine), ...(options.launchOptions ?? {}) };
+    const requestedLaunchOptions = options.launchOptions ?? {};
+    const sandboxArgs = this.engine === "chromium" ? chromiumSandboxArgs() : [];
+    this.launchOptions = {
+      ...humanBrowsingLaunchOptions(this.engine),
+      ...requestedLaunchOptions,
+      ...(sandboxArgs.length > 0
+        ? { args: [...(requestedLaunchOptions.args ?? humanBrowsingLaunchOptions(this.engine).args ?? []), ...sandboxArgs] }
+        : {})
+    };
     // Default to a roomy 1280×800 viewport (Playwright's default is a smaller 1280×720) so the live take-over
     // screencast has a crisp, large source to render in the panel. A caller-supplied viewport always wins.
     this.contextOptions = {
@@ -6266,6 +6274,11 @@ export function createOmegaPlaywrightBrowserToolsProvider(
   options: OmegaBrowserToolsProviderOptions = {}
 ): OmegaPlaywrightBrowserToolsProvider {
   return new OmegaPlaywrightBrowserToolsProvider(options);
+}
+
+/** Chromium flags required when Omega is launched as root, where the user namespace sandbox cannot initialize. */
+export function chromiumSandboxArgs(uid: number | undefined = process.getuid?.()): readonly string[] {
+  return uid === 0 ? ["--no-sandbox", "--disable-setuid-sandbox"] : [];
 }
 
 interface ChromiumExecutableResolutionOptions {

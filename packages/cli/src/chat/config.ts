@@ -85,6 +85,8 @@ export interface ChatTerminalPreferencesConfig {
 
 /** Which sites the interactive chat's browser may reach; see `browser-origin-policy.ts`. */
 export interface ChatBrowserConfig {
+  /** Existing Chromium DevTools endpoint; user-scope only because it can grant access to a running browser profile. */
+  readonly cdpEndpoint?: string;
   /** Exact http(s) origins the browser is limited to. Absent: any http(s) origin, private and loopback hosts included. */
   readonly allowedOrigins?: readonly string[];
   /** Exact http(s) origins and `*.host` patterns the browser may not reach, even when allowed. */
@@ -93,8 +95,6 @@ export interface ChatBrowserConfig {
   readonly blockIpLiterals?: boolean;
   /** Persist browser cookies and local storage under Omega's private data directory. `workspace` is workspace-scoped; other names are shared named profiles. */
   readonly profile?: string;
-  /** Explicitly attach to an already-running Chromium/Chrome CDP endpoint instead of launching one. */
-  readonly cdpEndpoint?: string;
 }
 
 /** Gateway-specific chat configuration (`~/.omega/config.json` `chat.gateway` or `.omega/chat.config.json` `gateway`). */
@@ -684,7 +684,16 @@ export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatCon
   }
 
   // The project file can narrow the user's browser policy and cannot widen it: its allow list is cut to the user's,
-  // its denials are added to the user's, and the user's IP-literal block stays.
+  // its denials are added to the user's, and the user's IP-literal block stays. A CDP endpoint is different: it
+  // grants access to a running browser profile, so only the user's config may select one.
+  if (user.browser !== undefined && project.browser?.cdpEndpoint !== undefined) {
+    diagnostics.push({
+      code: "safety-floor",
+      source: "project",
+      path: "browser.cdpEndpoint",
+      message: "Project chat config requested browser.cdpEndpoint, but only the user config may select a running browser."
+    });
+  }
   if (user.browser !== undefined && project.browser !== undefined) {
     const merged = mergeBrowserConfig(user.browser, project.browser, diagnostics);
     config.browser = merged;
@@ -995,11 +1004,11 @@ function mergeBrowserConfig(
   }
   const blockSet = user.blockIpLiterals !== undefined || project.blockIpLiterals !== undefined;
   return {
+    ...(user.cdpEndpoint !== undefined ? { cdpEndpoint: user.cdpEndpoint } : {}),
     ...(allowed !== undefined ? { allowedOrigins: allowed } : {}),
     ...(user.deniedOrigins !== undefined || project.deniedOrigins !== undefined ? { deniedOrigins: denied } : {}),
     ...(blockSet ? { blockIpLiterals: user.blockIpLiterals === true || project.blockIpLiterals === true } : {}),
-    ...(user.profile !== undefined ? { profile: user.profile } : {}),
-    ...(user.cdpEndpoint !== undefined ? { cdpEndpoint: user.cdpEndpoint } : {})
+    ...(user.profile !== undefined ? { profile: user.profile } : {})
   };
 }
 
