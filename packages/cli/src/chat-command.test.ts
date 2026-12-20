@@ -16430,7 +16430,7 @@ describe("chatCommand (Phase 3B recovery — transient retry)", () => {
     });
 
     expect(code).toBe(0);
-    expect(provider.userInputs.map((input) => input.split("\n\nPrior Omega work (reference only):")[0])).toEqual(["first prompt", "second prompt", "second prompt"]);
+    expect(provider.userInputs).toEqual(["first prompt", "second prompt", "second prompt"]);
     expect(out.text()).toContain("first ok");
     expect(out.text()).toContain("Turn failed.");
     expect(out.text()).toContain("\"excerpt\":\"second prompt\"");

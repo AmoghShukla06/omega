@@ -282,7 +282,6 @@ import { registerChatWorkflowRuntimeProvider } from "./chat/workflow-runtime-pro
 import { isUnusedClaudeToken, type ConnectVendor } from "./connect/store.js";
 import { profileConnectStore } from "./chat/profiles.js";
 import { createChatToolRuntime } from "./chat/tool-runtime.js";
-import { appendTurnPromptContext } from "./chat/turn-prompt-context.js";
 import { buildChatWorkflowRunInput } from "./chat/workflow-run-input.js";
 import { operatorRouteOptsIntoSignalRouting, organismSignalAutoRouteEnabled } from "./chat/organism-workflow-choice.js";
 import { createChatWorkflowRouteState } from "./chat/workflow-route-state.js";
@@ -2567,8 +2566,7 @@ async function runChatCommand(
     const workflowRun = buildChatWorkflowRunInput({
       // For a `/correct …`/`/learn …` command the model sees the stripped convention text; for
       // everything else `prompt === line`. `@file` mentions (X3) augment it with governed file context.
-      // Keep recalled trajectory context in the user turn so the system prompt and tool schemas stay stable.
-      input: appendTurnPromptContext(operatorModelInput, preTurnTrajectHint),
+      input: operatorModelInput,
       routeText: slashTurnInput === undefined ? prompt : line,
       backgroundMerge: turnBackgroundMerge !== undefined,
       override: workflowRouteState.getMode(),
@@ -2648,7 +2646,9 @@ async function runChatCommand(
         memberBaseAgentSpec.instructions === lastLineBaseInstructions
           ? composeChatAgent(chatAgent(activeProviderId, tools, projectInstructionText, lineChatEnvironment("detailed"))).spec
           : agent.spec;
-      let turnAgentSpec = baseTurnAgentSpec;
+      let turnAgentSpec = preTurnTrajectHint !== undefined
+        ? { ...baseTurnAgentSpec, instructions: `${baseTurnAgentSpec.instructions}\n\n${preTurnTrajectHint}` }
+        : baseTurnAgentSpec;
       if (outputSchemaFlag.schema !== undefined) {
         turnAgentSpec = {
           ...turnAgentSpec,
