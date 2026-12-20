@@ -259,6 +259,7 @@ test("the cli-bundle-update scope runs on every push and manual run, and on a ch
   const touching = [
     "packages/cli/src/update/bundle-rollback.ts", "packages/cli/scripts/bundle.mjs", "packages/cli/scripts/apply-bundle-swap.sh", "packages/studio/src/module-scope.ts",
     "packages/studio/src/index.ts", "packages/core/src/index.ts", "packages/memory/package.json", "packages/studio-ui/src/main.tsx",
+    "packages/computer-use-provider/src/index.ts",
     "install.sh", "scripts/install-remote.sh", "scripts/release/load-sites.mjs", "scripts/release/installer-update-proof.mjs", "scripts/ci/cli-bundle-update-scope.mjs",
     ".github/workflows/ci.yml", ".github/workflows/release.yml", ".github/workflows/publish.yml"
   ];
@@ -266,8 +267,7 @@ test("the cli-bundle-update scope runs on every push and manual run, and on a ch
     assert.equal(pr(["docs/public-docs/help/upgrading.md", file]).run, true, file);
     assert.equal(scopeDecision({ event: "merge_group", base, changed: [file] }).run, true, `${file} in a merge group`);
   }
-  // computer-use-provider is in the workspace but only a devDependency of the closure, so the bundle never inlines it.
-  for (const file of ["docs/public-docs/help/upgrading.md", "packages/cli-extra/a.ts", "packages/clix", "packages/core-extra/a.ts", "packages/computer-use-provider/src/index.ts", "install.sh.orig", "scripts/release-notes.md", ".github/workflows/docs-links.yml"]) {
+  for (const file of ["docs/public-docs/help/upgrading.md", "packages/cli-extra/a.ts", "packages/clix", "packages/core-extra/a.ts", "install.sh.orig", "scripts/release-notes.md", ".github/workflows/docs-links.yml"]) {
     assert.equal(pr([file]).run, false, file);
   }
   assert.deepEqual(pr(["docs/a.md"]), { run: false, reason: `this change touches none of ${BUNDLE_PATHS.join(", ")}, so this job has nothing to build or prove` });
