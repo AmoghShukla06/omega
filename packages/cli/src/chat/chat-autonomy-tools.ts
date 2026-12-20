@@ -12,6 +12,7 @@ import {
 } from "./background-merge-request-tool.js";
 import { createBackgroundContinueTool } from "./background-continue-tool.js";
 import { createBackgroundTaskInspectionTool } from "./background-task-inspection-tool.js";
+import { createDurableRunInspectionTool } from "./durable-run-inspection-tool.js";
 import { createBackgroundTaskTool } from "./background-task-tool.js";
 import { createTaskTreeAdvanceTool } from "./task-tree-advance-tool.js";
 import { createTaskTreeContinuationTool } from "./task-tree-continuation-tool.js";
@@ -422,6 +423,9 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
         await backgroundRuntime?.waitForBackgroundTask?.(id, maxMs);
       },
     }),
+    ...(options.workspaceRoot !== undefined
+      ? [createDurableRunInspectionTool({ workspaceRoot: options.workspaceRoot })]
+      : []),
     // a model-issued follow-up is always framed as the main chat agent's, never the user's.
     createBackgroundContinueTool(async (request) => {
       const runtime = backgroundRuntime;
