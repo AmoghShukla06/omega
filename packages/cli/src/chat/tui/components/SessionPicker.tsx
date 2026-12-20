@@ -223,8 +223,8 @@ export function sessionPickerRowTexts(
   const ageWidth = widest(ages);
   const turnsWidth = widest(turns);
   const suffixWidth = widest(suffixes);
-  // Border (2) + padding (2), the "▸ " marker (2), the "NN. " index (4), and two " · " separators.
-  const fixed = 4 + 2 + 4 + ageWidth + 3 + 3 + turnsWidth;
+  // Border (2) + padding (2), the row marker (2), selection marker (2), the "NN. " index (4), and two " · " separators.
+  const fixed = 4 + 2 + 2 + 4 + ageWidth + 3 + 3 + turnsWidth;
   let showSuffix = true;
   let budget = columns - fixed - 2 - suffixWidth;
   // The fewest cells a summary is ever cut to; the current session's narrow mark comes out of it.
