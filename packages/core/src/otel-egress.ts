@@ -534,7 +534,7 @@ export class OtelEgressSink implements TraceSink {
     this.url = options.appendTracesPath === false ? options.endpoint : resolveTracesUrl(options.endpoint);
     this.logsUrl = options.logsEndpoint === undefined ? undefined
       : options.appendLogsPath === false ? options.logsEndpoint : resolveLogsUrl(options.logsEndpoint);
-    this.logsEnabled = options.logsEnabled === true || (options.logsEnabled === undefined && this.logsUrl !== undefined);
+    this.logsEnabled = this.logsUrl !== undefined && (options.logsEnabled === true || options.logsEnabled === undefined);
     this.headers = { ...(options.headers ?? {}) };
     this.logsHeaders = { ...(options.logsHeaders ?? options.headers ?? {}) };
     this.protobuf = options.protocol === "http/protobuf";
@@ -739,6 +739,10 @@ export class OtelEgressSink implements TraceSink {
   /** Count events dropped before any encoding saw them, and tell `onDrop`. Never throws. */
   private drop(events: readonly TraceEvent[], reason: OtelEgressDropReason): void {
     this.drops[reason] += events.length; this.droppedEvents[reason] += events.length;
+    if (this.logsEnabled && reason !== "sampled_out") {
+      this.logsDropped += events.length;
+      recordOtelLogsDropped(events.length);
+    }
     if (this.releaseDetail) for (const event of events) releaseTraceEventDetail(event);
     if (reason === "queue_full" || reason === "closed") for (const event of events) this.detailRuns.delete(event.runId);
     if (this.onDrop === undefined || events.length === 0) return;
@@ -1050,12 +1054,15 @@ export class OtelEgressSink implements TraceSink {
     }
     return events.map((event) => {
       const message = logMessage(event);
-      const attributes: OtlpKeyValue[] = [
-        { key: "omega.run.id", value: { stringValue: event.runId } },
-        { key: "omega.trace.id", value: { stringValue: event.traceId } },
-        { key: "omega.event.kind", value: { stringValue: event.kind } },
-        ...(sessions.has(event.runId) ? [{ key: "session.id", value: { stringValue: sessions.get(event.runId)! } }] : [])
-      ];
+      const attributes: OtlpKeyValue[] = [];
+      const addAttribute = (key: string, value: OtlpAnyValue): void => {
+        if (this.attributeAllowlist.has(key)) attributes.push({ key, value });
+        else this.attributesDropped += 1;
+      };
+      addAttribute("omega.run.id", { stringValue: event.runId });
+      addAttribute("omega.trace.id", { stringValue: event.traceId });
+      addAttribute("omega.event.kind", { stringValue: event.kind });
+      if (sessions.has(event.runId)) addAttribute("session.id", { stringValue: sessions.get(event.runId)! });
       for (const [key, value] of Object.entries(event.data)) {
         if (!this.attributeAllowlist.has(key) || attributes.some((attribute) => attribute.key === key)) {
           this.attributesDropped += 1;

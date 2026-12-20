@@ -213,6 +213,8 @@ Traces carry `service.name`, `service.version` and `telemetry.sdk.name`, and an 
 | `omega_container_cpu_quota_cores` | cgroup v2 CPU quota divided by its period. |
 | `omega_container_cpu_usage_seconds_total` / `omega_container_cpu_throttled_seconds_total` | Cumulative cgroup v2 CPU and throttled seconds. |
 | `omega_metrics_export_failures_total` | Failed metrics POSTs; absent before the first failure. |
+| `omega_otel_logs_exported_total` | Structured OTLP log records acknowledged by this process. |
+| `omega_otel_logs_dropped_total` | Structured OTLP log records dropped before or after failed delivery. |
 
 With `OTEL_METRICS_EXPORTER=otlp`, the project worker also exports two GenAI client histograms, one observation per completed model call, counted before trace sampling:
 
