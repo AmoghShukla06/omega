@@ -1111,7 +1111,15 @@ async function approveTerminalCommand(
   const canRememberApprovals = honorRememberedApprovals || shellLine;
   const grantCommands = shellLine ? approvalSegments : [grantCommand];
   const segmentGrantOptions = { ...options, ...(stdin !== undefined ? { stdin } : {}), ...(cwd !== undefined ? { cwd } : {}) };
-  const reusableGrantAllowed = !shellLine || (grantCommands.length > 0 && grantCommands.every((segment) => {
+  const fullShellAssessment = shellLine ? classifyOmegaCommandRisk(command) : undefined;
+  const fullShellUnsafe = shellLine && (
+    terminalCommandEscalation(command, segmentGrantOptions) !== undefined
+    || looksUnclassifiedDestructive(command)
+    || looksOpaqueOrEgressCapable(command)
+    || fullShellAssessment?.level === "high"
+    || fullShellAssessment?.level === "critical"
+  );
+  const reusableGrantAllowed = !shellLine || (!fullShellUnsafe && grantCommands.length > 0 && grantCommands.every((segment) => {
     const segmentRisk = classifyOmegaCommandRisk(segment).level;
     return terminalCommandEscalation(segment, segmentGrantOptions) === undefined
       && !looksUnclassifiedDestructive(segment)
