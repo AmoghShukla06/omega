@@ -449,7 +449,7 @@ export function runInCheckoutSync(
 
 /**
  * The one npm command `omega update rollback` runs for a registry install: `npm i -g --prefix <prefix> <name>@<version>`,
- * as an argument list with no shell. `prefix` must be an absolute path, and the package spec a plain registry
+ * as an argument list (using cmd.exe only for the Windows npm.cmd shim). `prefix` must be an absolute path, and the package spec a plain registry
  * name and exact version (no URL, path, tag or flag), so nothing a record file holds can make npm run anything else.
  * Returns npm's exit status, its stderr and a launch error code, never throwing for a failed install.
  */
@@ -465,7 +465,7 @@ export function runRegistryRollbackNpm(
 
 /**
  * The one npm command `omega update` runs for a global registry install: `npm i -g --prefix <prefix> <name>@latest`,
- * as an argument list with no shell, with the checks {@link runRegistryRollbackNpm} makes and the `latest` tag in
+ * as an argument list (using cmd.exe only for the Windows npm.cmd shim), with the checks {@link runRegistryRollbackNpm} makes and the `latest` tag in
  * place of a version. Returns npm's exit status, its stderr (empty when `options.stdio` sends it elsewhere) and a
  * launch error code, never throwing for a failed install.
  */
@@ -478,16 +478,27 @@ export function runRegistryUpdateNpm(
   return runGlobalNpmInstall(prefix, `${packageName}@latest`, options);
 }
 
+function windowsCmdArg(arg: string): string {
+  return /^[A-Za-z0-9@+=:,./\\_-]+$/u.test(arg) ? arg : `"${arg}"`;
+}
+
 function runGlobalNpmInstall(
   prefix: string, spec: string, options: Omit<SpawnSyncOptions, "shell" | "cwd" | "encoding">
 ): { readonly status: number | null; readonly stderr: string; readonly errorCode?: string } {
-  // npm installs a .cmd shim on Windows, which needs the Windows shell when spawned by Node.
-  const result = spawnSync(process.platform === "win32" ? "npm.cmd" : "npm", ["i", "-g", "--prefix", prefix, spec], {
-    ...options,
-    shell: process.platform === "win32",
-    encoding: "utf8",
-    cwd: prefix,
-  });
+  const args = ["i", "-g", "--prefix", prefix, spec];
+  // npm installs a .cmd shim on Windows. Invoke it through cmd.exe with shell:false so the validated
+  // package spec and quoted prefix remain arguments rather than becoming a shell command.
+  const command = process.platform === "win32" ? ["npm.cmd", ...args].map(windowsCmdArg).join(" ") : undefined;
+  const result = spawnSync(
+    process.platform === "win32" ? (process.env.ComSpec ?? "cmd.exe") : "npm",
+    process.platform === "win32" ? ["/d", "/s", "/c", command!] : args,
+    {
+      ...options,
+      shell: false,
+      encoding: "utf8",
+      cwd: prefix,
+    },
+  );
   const code = result.error === undefined ? undefined : (result.error as NodeJS.ErrnoException).code ?? "failed";
   return { status: result.status, stderr: result.stderr ?? "", ...(code === undefined ? {} : { errorCode: code }) };
 }
