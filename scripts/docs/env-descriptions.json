@@ -43,6 +43,10 @@
       "group": "Model endpoints",
       "description": "Base URL of the OpenAI-compatible endpoint that `--provider chat-completions` uses when `--base-url` is not passed. The `omega model` commands and the `@omega/model-chat-provider` and `@omega/model-response-provider` factories read it too. The `gateway` backend of `omega chat` and `omega web` requires it: without it, both refuse to start instead of calling a placeholder URL (`packages/cli/src/chat/backend-resolution.ts:294`, `packages/cli/src/web-command.ts:189`)."
     },
+    "OMEGA_MODEL_BASE_URLS": {
+      "group": "Model endpoints",
+      "description": "Comma-separated OpenAI-compatible endpoint URLs for `omega worker --provider chat-completions`; concurrent calls are load-balanced across endpoints and failed endpoints are cooled down. Repeat `--base-url` is the equivalent CLI form."
+    },
     "OMEGA_MODEL": {
       "group": "Model endpoints",
       "description": "Model id that `--provider chat-completions`, the `omega model` commands and the `@omega/model-chat-provider` and `@omega/model-response-provider` factories use when `--model` is not passed."

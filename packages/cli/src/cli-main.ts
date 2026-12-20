@@ -661,6 +661,7 @@ let { mcpCommand } = {} as typeof import("./mcp-command.js");
 let { pluginCommand } = {} as typeof import("./plugin-command.js");
 import { RUNS_COMMAND_USAGE, runsCommand } from "./runs-command.js";
 import { cliUnknownProviderError, createCliModelProvider, parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
+import { createWorkerEndpointPool, workerEndpointUrls } from "./worker-provider-pool.js";
 let { learningCommand } = {} as typeof import("./learning-command.js");
 let { promptCommand } = {} as typeof import("./prompt-command.js");
 let { contextCommand } = {} as typeof import("./context-command.js");
@@ -6121,6 +6122,7 @@ async function worker(args: string[]): Promise<number> {
   });
   const watch = hasFlag(args, "--watch");
   const maxRuns = optionalInt(args, "--max-runs") ?? (watch ? undefined : 1);
+  const concurrency = optionalInt(args, "--concurrency") ?? 1;
   const idle = workerIdleTimeout(args, watch);
   const recoverStaleAfterMs = optionalInt(args, "--recover-stale-after-ms");
   const workerRunner = new DurableRunWorker({
@@ -6129,6 +6131,7 @@ async function worker(args: string[]): Promise<number> {
     pollIntervalMs: optionalInt(args, "--poll-ms") ?? 1000,
     idleTimeoutMs: idle.ms,
     ...(maxRuns !== undefined ? { maxRuns } : {}),
+    concurrency,
     ...(recoverStaleAfterMs !== undefined ? { recoverStaleAfterMs } : {}),
     metadata: {
       provider: provider.id,
@@ -7888,26 +7891,28 @@ function createUncappedProvider(
 
   if (providerKind === "chat-completions") {
     const id = valueAfter(args, "--provider-id") ?? "omega-gateway";
-    const baseUrl = valueAfter(args, "--base-url") ?? env.OMEGA_MODEL_BASE_URL;
+    const baseUrls = workerEndpointUrls(args, env);
     const model = valueAfter(args, "--model") ?? env.OMEGA_MODEL;
     const apiKeyEnv = valueAfter(args, "--api-key-env") ?? "OMEGA_MODEL_API_KEY";
     const apiKey = env[apiKeyEnv];
 
-    if (!baseUrl) {
+    if (baseUrls.length === 0) {
       throw new Error("Missing --base-url or OMEGA_MODEL_BASE_URL for chat-completions provider.");
     }
     if (!model) {
       throw new Error("Missing --model or OMEGA_MODEL for chat-completions provider.");
     }
 
-    return { label: `chat-completions (model ${model}, provider id ${id})`,
+    const providers = baseUrls.map((baseUrl, index) => withChatCompletionsRetry(new ChatCompletionsCompatibleProvider({
+      id: baseUrls.length === 1 ? id : `${id}#endpoint-${index + 1}`,
+      baseUrl,
+      model,
+      ...(apiKey ? { apiKey } : {})
+    }), env));
+    return {
+      label: `chat-completions (model ${model}, provider id ${id}, endpoints ${baseUrls.length})`,
       id,
-      provider: withChatCompletionsRetry(new ChatCompletionsCompatibleProvider({
-        id,
-        baseUrl,
-        model,
-        ...(apiKey ? { apiKey } : {})
-      }), env)
+      provider: baseUrls.length === 1 ? providers[0]! : createWorkerEndpointPool(id, providers)
     };
   }
 
@@ -10290,7 +10295,7 @@ ${renderFamilyReference(FEATURES_COMMANDS)}
   ${["omega auth <login|status|logout> [--<vendor>] [--api-key|--oauth|--reuse] [--key <value>]", "  omega auth <list|providers|switch|remove|refresh> [provider] [--json]"].join("\n")}
 ${renderFamilyReference(MEMORY_COMMANDS)}
 ${renderFamilyReference(LEARNING_COMMANDS)}
-  omega worker [--run-store .omega/runs.json|.omega/runs.sqlite | --server http://127.0.0.1:8787] [--capabilities omega.capabilities.json] [--server-api-key-env OMEGA_SERVER_API_KEY] [--max-runs 1] [--watch] [--idle-timeout-ms 30000] [--poll-ms 1000] [--recover-stale-after-ms <ms>] [--worker-id <id>] [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral|together|fireworks|cohere|bedrock|azure] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--memory-store .omega/memory.json] [--context-store .omega/contexts.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--fail-on-idle] [--no-mcp] [--json]
+  omega worker [--run-store .omega/runs.json|.omega/runs.sqlite | --server http://127.0.0.1:8787] [--capabilities omega.capabilities.json] [--server-api-key-env OMEGA_SERVER_API_KEY] [--max-runs 1] [--concurrency 1] [--watch] [--idle-timeout-ms 30000] [--poll-ms 1000] [--recover-stale-after-ms <ms>] [--worker-id <id>] [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral|together|fireworks|cohere|bedrock|azure] [--provider-id <id>] [--base-url <url> ...] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--memory-store .omega/memory.json] [--context-store .omega/contexts.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--fail-on-idle] [--no-mcp] [--json]
     Without --watch the worker drains up to --max-runs runs and exits at the first empty poll. --watch keeps polling until --max-runs is reached or the process is stopped. --idle-timeout-ms N stops either mode at the first empty poll N ms after start.
 ${workerExitCodeHelp().map((line) => `  ${line}`).join("\n")}
 ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
@@ -10301,7 +10306,7 @@ ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega eval runs compare <runA> <runB> [--eval-store <path>] [--json] [--fail-on-regression] [--junit <path>]
   omega eval suites list [--eval-store <path>] [--json]
   omega eval suites get <recordId|suiteId> [--eval-store <path>] [--json]
-    --provider defaults to echo. The runtime looks the provider up by the spec's model, so with --provider chat-completions|anthropic pass --provider-id equal to the spec's model (the ids otherwise default to omega-gateway and omega-anthropic). --base-url and --model fall back to OMEGA_MODEL_BASE_URL and OMEGA_MODEL; --api-key-env defaults to ANTHROPIC_API_KEY with --provider anthropic. A --provider kind it does not build exits 2, naming the closest kinds or, when none is close, every kind; nothing runs.
+    --provider defaults to echo. The runtime looks the provider up by the spec's model, so with --provider chat-completions|anthropic pass --provider-id equal to the spec's model (the ids otherwise default to omega-gateway and omega-anthropic). Repeat --base-url to load-balance one model across multiple OpenAI-compatible endpoints; OMEGA_MODEL_BASE_URLS accepts a comma-separated equivalent. --base-url and --model fall back to OMEGA_MODEL_BASE_URL and OMEGA_MODEL; --api-key-env defaults to ANTHROPIC_API_KEY with --provider anthropic. A --provider kind it does not build exits 2, naming the closest kinds or, when none is close, every kind; nothing runs.
     --repeats N runs each case N times and reports, per case, how many runs passed and the spread of its score; the case passes only when every run passed, and its score is the mean. --concurrency N lets N runs overlap. Both default to 1.\n    --fail-on-regression makes eval and eval runs compare a CI gate with four exit codes: 0 pass, 1 regression or failed cases, 2 usage or config error, 3 errored run (a case whose model call or run threw was not judged; a failed case outranks it). Without the flag the exit codes stay as they were: eval exits 0 or 1, and runs compare exits 0 whatever changed.\n    --junit <path> writes a JUnit XML report with one testcase per eval case: a failure for a failed case (for compare, a regressed one) with the judge reason as its message, and an error for an errored case.
   omega simulate --spec omega.agent.json --scenario omega.simulation.json [--json]
   omega optimize --plan omega.optimize.json [--json] [--selected-out selected.agent.json] [--repeats N]
@@ -10375,7 +10380,7 @@ ${renderSupplementalFamilyReferences()}
 
 The CLI can run local specs and Terminal-Bench-style tasks. Use
 --provider chat-completions with --base-url and --model, or set
-OMEGA_MODEL_BASE_URL, OMEGA_MODEL, and OMEGA_MODEL_API_KEY.
+OMEGA_MODEL_BASE_URL (or comma-separated OMEGA_MODEL_BASE_URLS), OMEGA_MODEL, and OMEGA_MODEL_API_KEY.
 Eval suites gate output text, tool trajectory, tool success, and trace events.
 Use --regression-out to materialize failed eval cases as replayable suites, or --regression all to snapshot every case.
 Use --record-run to save the result as an eval run that omega learning feedback-from-eval <run-id> can read.

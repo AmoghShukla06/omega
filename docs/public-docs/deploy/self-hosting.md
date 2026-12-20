@@ -59,14 +59,14 @@ omega worker --run-store .omega/runs.sqlite --worker-id host-1 --max-runs 1
 
 ### Point the worker at a real model
 
-The worker serves one provider: `echo`, `chat-completions`, `anthropic`, `vertex`, or a vendor such as `bedrock` with `--model`. A queued spec's `model` must equal the provider id: for `local-llm`, pass `--provider-id local-llm`.
+The worker serves one provider: `echo`, `chat-completions`, `anthropic`, `vertex`, or a vendor such as `bedrock` with `--model`. A queued spec's `model` must equal the provider id: for `local-llm`, pass `--provider-id local-llm`. For several replicas of one OpenAI-compatible model, repeat `--base-url` or set comma-separated `OMEGA_MODEL_BASE_URLS`; the worker sends concurrent runs to the least-busy healthy endpoint and temporarily skips endpoints that fail.
 
 > [!CAUTION]
 > These workers call model endpoints with your key, billing its account.
 
 ```text title="Not run by CI: a worker for an OpenAI-compatible endpoint"
-OMEGA_MODEL_BASE_URL=https://llm.internal/v1 OMEGA_MODEL=qwen3-32b OMEGA_MODEL_API_KEY="<your key>" \
-  omega worker --run-store .omega/runs.sqlite --provider chat-completions --provider-id local-llm --watch
+OMEGA_MODEL_BASE_URLS=https://llm-a.internal/v1,https://llm-b.internal/v1 OMEGA_MODEL=qwen3-32b OMEGA_MODEL_API_KEY="<your key>" \
+  omega worker --run-store .omega/runs.sqlite --provider chat-completions --provider-id local-llm --concurrency 2 --watch
 ```
 
 ### Keep state on durable storage
