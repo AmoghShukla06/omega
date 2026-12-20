@@ -16,8 +16,8 @@ npm install @future-agi/omega-studio-protocol@1.8.2
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `@omega/studio-protocol` | No module comment. | `packages/studio-protocol/src/index.ts` | `packages/studio-protocol/dist/index.js` | 776 |
-| `@omega/studio-protocol/client` | The browser-safe Studio client: `@omega/studio-protocol/client`. | `packages/studio-protocol/src/client/index.ts` | `packages/studio-protocol/dist/client/index.js` | 474 |
+| `@omega/studio-protocol` | No module comment. | `packages/studio-protocol/src/index.ts` | `packages/studio-protocol/dist/index.js` | 787 |
+| `@omega/studio-protocol/client` | The browser-safe Studio client: `@omega/studio-protocol/client`. | `packages/studio-protocol/src/client/index.ts` | `packages/studio-protocol/dist/client/index.js` | 485 |
 | `@omega/studio-protocol/zone` | No module comment. | `packages/studio-protocol/src/run-analytics-zone.ts` | `packages/studio-protocol/dist/run-analytics-zone.js` | 6 |
 | `@omega/studio-protocol/testing` | `@omega/studio-protocol/testing`: helpers for tests of Studio's views, never imported by the page or the server. | `packages/studio-protocol/src/testing/index.ts` | `packages/studio-protocol/dist/testing/index.js` | 4 |
 
@@ -68,6 +68,11 @@ npm install @future-agi/omega-studio-protocol@1.8.2
 | `SCRIPT_APPROVAL_TEXT_LIMIT` | const | The masked script text a record shows, at most this many UTF-8 bytes. | `packages/studio-protocol/src/script-approvals.ts` |
 | `SCRIPT_APPROVAL_WITHDRAW_REASONS` | const | Why a chat takes a script approval back. | `packages/studio-protocol/src/script-approvals.ts` |
 | `SCRIPT_APPROVAL_WITHHELD` | const | Why a text cannot be shown. | `packages/studio-protocol/src/script-approvals.ts` |
+| `SOCIETY_BOARD_EVENT_PROTOCOL` | const | The protocol tag of the society tree events a board folds. | `packages/studio-protocol/src/society-board.ts` |
+| `SOCIETY_BOARD_LINE_CAP` | const | Recent activity lines a board keeps per member by default. | `packages/studio-protocol/src/society-board.ts` |
+| `SOCIETY_BOARD_NO_PROGRESS_ALARM_AFTER_MS` | const | How long the whole swarm may go without progress before the no-progress alarm, by default. | `packages/studio-protocol/src/society-board.ts` |
+| `SOCIETY_BOARD_PROTOCOL` | const | The protocol tag of a board snapshot. | `packages/studio-protocol/src/society-board.ts` |
+| `SOCIETY_BOARD_STALL_AFTER_MS` | const | How long a running member may go without an event before it shows as stalled, by default. | `packages/studio-protocol/src/society-board.ts` |
 | `STUDIO_AGENT_RUNS_PROTOCOL` | const | The protocol tag every `studio.agent_run` record carries. | `packages/studio-protocol/src/agent-runs.ts` |
 | `STUDIO_AGENT_RUN_EVENT_KIND` | const | The kind of the Studio event an agent run's start or end is stored as (its `metadata` is the `StudioAgentRun`). | `packages/studio-protocol/src/agent-runs.ts` |
 | `STUDIO_ANNOTATION_QUEUE_ITEM_STATUSES` | const | The review states of a queued run. | `packages/studio-protocol/src/annotation-queue.ts` |
@@ -314,6 +319,8 @@ npm install @future-agi/omega-studio-protocol@1.8.2
 | `STUDIO_SHAPE_SKIPPED_STATUSES` | const | `operationId status` pairs the shape suite does not produce: a key a provider took, or could not be reached to check (the suite never sends a key to a provider), and a key forgotten (it never forgets a key of the session it checks). | `packages/studio-protocol/src/model-keys.ts` |
 | `STUDIO_SHARED_RUN_HEADERS` | const | The headers every answer of the public read carries. | `packages/studio-protocol/src/run-share.ts` |
 | `STUDIO_SHARED_RUN_PATH` | const | The route template of the one unauthenticated Studio route. | `packages/studio-protocol/src/run-share.ts` |
+| `STUDIO_SOCIETY_CONTROL_ACTIONS` | const | The actions a society control route takes: member actions, then the swarm's hold and release. | `packages/studio-protocol/src/society-control.ts` |
+| `STUDIO_SOCIETY_CONTROL_NOTE_MAX_CHARS` | const | The longest steer note, in characters. | `packages/studio-protocol/src/society-control.ts` |
 | `STUDIO_SOCIETY_ENTRY_KIND` | const | — | `packages/studio-protocol/src/society.ts` |
 | `STUDIO_SOCIETY_EVENT_NAME` | const | The name society frames carry in the `custom` stream mode. | `packages/studio-protocol/src/society.ts` |
 | `STUDIO_SOCIETY_FRAME_TYPES` | const | — | `packages/studio-protocol/src/society.ts` |
@@ -398,12 +405,14 @@ npm install @future-agi/omega-studio-protocol@1.8.2
 | `STUDIO_WEBHOOK_CONTEXT_MAX_TEXT` | const | The longest text value of a `webhookContext`, in characters. | `packages/studio-protocol/src/webhook.ts` |
 | `STUDIO_WEBHOOK_MAX_CHARS` | const | The longest `webhook` address, in characters. | `packages/studio-protocol/src/webhook.ts` |
 | `STUDIO_WORKER_EXIT_PREFIX` | const | How every worker-exit message starts (packages/studio worker/dev-control.ts builds the rest). | `packages/studio-protocol/src/worker-exit.ts` |
+| `SocietyBoardModel` | class | An incremental, browser-safe fold of the canonical society stream. | `packages/studio-protocol/src/society-board.ts` |
 | `StudioClient` | class | — | `packages/studio-protocol/src/client/client.ts` |
 | `StudioClientError` | class | A refused request, with the server's error code. | `packages/studio-protocol/src/client/client.ts` |
 | `StudioCronError` | class | A refusal of a cron request: its code, its HTTP status and one plain sentence that never repeats the value. | `packages/studio-protocol/src/crons.ts` |
 | `StudioEvaluatorError` | class | — | `packages/studio-protocol/src/evaluator-registry.ts` |
 | `StudioProtocolError` | class | — | `packages/studio-protocol/src/errors.ts` |
 | `StudioSchemaError` | class | — | `packages/studio-protocol/src/conformance/json-schema.ts` |
+| `StudioSocietyFoldModel` | class | Incremental society fold shared by the live screen and scrubber. | `packages/studio-protocol/src/society.ts` |
 | `StudioSseParser` | class | Incremental SSE parser: feed it text chunks as they arrive. | `packages/studio-protocol/src/client/sse.ts` |
 | `StudioStreamIdle` | class | A connection that sent nothing, not even a heartbeat, for `idleMs`: the reader drops it and reconnects. | `packages/studio-protocol/src/client/sse.ts` |
 | `StudioStreamRefused` | class | A refusal the reader does not retry (401, 403, 404, ...). | `packages/studio-protocol/src/client/sse.ts` |
@@ -648,6 +657,7 @@ npm install @future-agi/omega-studio-protocol@1.8.2
 | `parseStudioScriptRunEvent` | function | Checks the body of POST /studio/v1/script-runs/{runId}/events: a `script.approval` or a `script.receipt` event. | `packages/studio-protocol/src/script-run.ts` |
 | `parseStudioScriptRunListQuery` | function | Checks the list's query string: `limit` 1 to 200 (default 50), `offset` 0 or more (default 0) and `sessionId` 1 to 200 characters, each given at most once. | `packages/studio-protocol/src/script-run.ts` |
 | `parseStudioScriptRunRecord` | function | Checks the body of PUT /studio/v1/script-runs/{runId}. | `packages/studio-protocol/src/script-run.ts` |
+| `parseStudioSocietyControlRequest` | function | Strictly validate the control body; path scope supplies the task id. | `packages/studio-protocol/src/society-control.ts` |
 | `parseStudioSocietyFrame` | function | A society frame, validated field by field; undefined when the value is not one. | `packages/studio-protocol/src/society.ts` |
 | `parseStudioSourceSaveRequest` | function | Validate a whole-file save's base hash, allowed fields and UTF-8 size before the server checks freshness. | `packages/studio-protocol/src/source.ts` |
 | `parseStudioSourceUndoRequest` | function | Validate the current-file hash supplied for a source undo request. | `packages/studio-protocol/src/source.ts` |
@@ -707,6 +717,7 @@ npm install @future-agi/omega-studio-protocol@1.8.2
 | `serializeStudioRunNotice` | function | The notice's bytes as they are stored and sent: compact JSON, written once. | `packages/studio-protocol/src/run-notice.ts` |
 | `setModelKey` | function | Give the local server a session credential to check with its provider and retain in memory. | `packages/studio-protocol/src/model-keys.ts` |
 | `setPrice` | function | Set local input/output token rates for future calls; recorded call costs remain unchanged. | `packages/studio-protocol/src/prices.ts` |
+| `societyApprovalFingerprint` | function | A stable approval key: the tool, the risk tier and the sha256 of the whole canonical request (every field but who, where and when), so only identical requests share a group. | `packages/studio-protocol/src/society-board.ts` |
 | `spliceStudioSource` | function | The file with the node's code (the range) replaced by `code`: what the page saves after editing only the node's code. | `packages/studio-protocol/src/source.ts` |
 | `stableJson` | function | JSON with sorted keys: equal values give equal text. | `packages/studio-protocol/src/presets.ts` |
 | `studioAgentRunOfFrame` | function | The agent run an `events` mode frame carries, validated; undefined for any other frame or a malformed one. | `packages/studio-protocol/src/agent-runs.ts` |
@@ -828,6 +839,11 @@ npm install @future-agi/omega-studio-protocol@1.8.2
 | `SCRIPT_APPROVAL_TEXT_LIMIT` | const | The masked script text a record shows, at most this many UTF-8 bytes. | `packages/studio-protocol/src/script-approvals.ts` |
 | `SCRIPT_APPROVAL_WITHDRAW_REASONS` | const | Why a chat takes a script approval back. | `packages/studio-protocol/src/script-approvals.ts` |
 | `SCRIPT_APPROVAL_WITHHELD` | const | Why a text cannot be shown. | `packages/studio-protocol/src/script-approvals.ts` |
+| `SOCIETY_BOARD_EVENT_PROTOCOL` | const | The protocol tag of the society tree events a board folds. | `packages/studio-protocol/src/society-board.ts` |
+| `SOCIETY_BOARD_LINE_CAP` | const | Recent activity lines a board keeps per member by default. | `packages/studio-protocol/src/society-board.ts` |
+| `SOCIETY_BOARD_NO_PROGRESS_ALARM_AFTER_MS` | const | How long the whole swarm may go without progress before the no-progress alarm, by default. | `packages/studio-protocol/src/society-board.ts` |
+| `SOCIETY_BOARD_PROTOCOL` | const | The protocol tag of a board snapshot. | `packages/studio-protocol/src/society-board.ts` |
+| `SOCIETY_BOARD_STALL_AFTER_MS` | const | How long a running member may go without an event before it shows as stalled, by default. | `packages/studio-protocol/src/society-board.ts` |
 | `STUDIO_AGENT_RUNS_PROTOCOL` | const | The protocol tag every `studio.agent_run` record carries. | `packages/studio-protocol/src/agent-runs.ts` |
 | `STUDIO_AGENT_RUN_EVENT_KIND` | const | The kind of the Studio event an agent run's start or end is stored as (its `metadata` is the `StudioAgentRun`). | `packages/studio-protocol/src/agent-runs.ts` |
 | `STUDIO_ANNOTATION_QUEUE_ITEM_STATUSES` | const | The review states of a queued run. | `packages/studio-protocol/src/annotation-queue.ts` |
@@ -995,6 +1011,8 @@ npm install @future-agi/omega-studio-protocol@1.8.2
 | `STUDIO_SHAPE_SKIPPED_STATUSES` | const | `operationId status` pairs the shape suite does not produce: a key a provider took, or could not be reached to check (the suite never sends a key to a provider), and a key forgotten (it never forgets a key of the session it checks). | `packages/studio-protocol/src/model-keys.ts` |
 | `STUDIO_SHARED_RUN_HEADERS` | const | The headers every answer of the public read carries. | `packages/studio-protocol/src/run-share.ts` |
 | `STUDIO_SHARED_RUN_PATH` | const | The route template of the one unauthenticated Studio route. | `packages/studio-protocol/src/run-share.ts` |
+| `STUDIO_SOCIETY_CONTROL_ACTIONS` | const | The actions a society control route takes: member actions, then the swarm's hold and release. | `packages/studio-protocol/src/society-control.ts` |
+| `STUDIO_SOCIETY_CONTROL_NOTE_MAX_CHARS` | const | The longest steer note, in characters. | `packages/studio-protocol/src/society-control.ts` |
 | `STUDIO_SOCIETY_ENTRY_KIND` | const | — | `packages/studio-protocol/src/society.ts` |
 | `STUDIO_SOCIETY_EVENT_NAME` | const | The name society frames carry in the `custom` stream mode. | `packages/studio-protocol/src/society.ts` |
 | `STUDIO_SOCIETY_FRAME_TYPES` | const | — | `packages/studio-protocol/src/society.ts` |
@@ -1043,9 +1061,11 @@ npm install @future-agi/omega-studio-protocol@1.8.2
 | `STUDIO_TREE_PROTOCOL` | const | — | `packages/studio-protocol/src/tree.ts` |
 | `STUDIO_TREE_VERDICTS` | const | — | `packages/studio-protocol/src/tree.ts` |
 | `STUDIO_WORKER_EXIT_PREFIX` | const | How every worker-exit message starts (packages/studio worker/dev-control.ts builds the rest). | `packages/studio-protocol/src/worker-exit.ts` |
+| `SocietyBoardModel` | class | An incremental, browser-safe fold of the canonical society stream. | `packages/studio-protocol/src/society-board.ts` |
 | `StudioClient` | class | — | `packages/studio-protocol/src/client/client.ts` |
 | `StudioClientError` | class | A refused request, with the server's error code. | `packages/studio-protocol/src/client/client.ts` |
 | `StudioEvaluatorError` | class | — | `packages/studio-protocol/src/evaluator-registry.ts` |
+| `StudioSocietyFoldModel` | class | Incremental society fold shared by the live screen and scrubber. | `packages/studio-protocol/src/society.ts` |
 | `StudioSseParser` | class | Incremental SSE parser: feed it text chunks as they arrive. | `packages/studio-protocol/src/client/sse.ts` |
 | `StudioStreamIdle` | class | A connection that sent nothing, not even a heartbeat, for `idleMs`: the reader drops it and reconnects. | `packages/studio-protocol/src/client/sse.ts` |
 | `StudioStreamRefused` | class | A refusal the reader does not retry (401, 403, 404, ...). | `packages/studio-protocol/src/client/sse.ts` |
@@ -1200,6 +1220,7 @@ npm install @future-agi/omega-studio-protocol@1.8.2
 | `parseStudioScriptRunEvent` | function | Checks the body of POST /studio/v1/script-runs/{runId}/events: a `script.approval` or a `script.receipt` event. | `packages/studio-protocol/src/script-run.ts` |
 | `parseStudioScriptRunListQuery` | function | Checks the list's query string: `limit` 1 to 200 (default 50), `offset` 0 or more (default 0) and `sessionId` 1 to 200 characters, each given at most once. | `packages/studio-protocol/src/script-run.ts` |
 | `parseStudioScriptRunRecord` | function | Checks the body of PUT /studio/v1/script-runs/{runId}. | `packages/studio-protocol/src/script-run.ts` |
+| `parseStudioSocietyControlRequest` | function | Strictly validate the control body; path scope supplies the task id. | `packages/studio-protocol/src/society-control.ts` |
 | `parseStudioSocietyFrame` | function | A society frame, validated field by field; undefined when the value is not one. | `packages/studio-protocol/src/society.ts` |
 | `parseStudioSourceSaveRequest` | function | Validate a whole-file save's base hash, allowed fields and UTF-8 size before the server checks freshness. | `packages/studio-protocol/src/source.ts` |
 | `parseStudioSourceUndoRequest` | function | Validate the current-file hash supplied for a source undo request. | `packages/studio-protocol/src/source.ts` |
@@ -1228,6 +1249,7 @@ npm install @future-agi/omega-studio-protocol@1.8.2
 | `setModelKey` | function | Give the local server a session credential to check with its provider and retain in memory. | `packages/studio-protocol/src/model-keys.ts` |
 | `setPrice` | function | Set local input/output token rates for future calls; recorded call costs remain unchanged. | `packages/studio-protocol/src/prices.ts` |
 | `setRunBreakpoints` | function | Replace a run's before/after breakpoints for its next step or continuation. | `packages/studio-protocol/src/client/controls.ts` |
+| `societyApprovalFingerprint` | function | A stable approval key: the tool, the risk tier and the sha256 of the whole canonical request (every field but who, where and when), so only identical requests share a group. | `packages/studio-protocol/src/society-board.ts` |
 | `spliceStudioSource` | function | The file with the node's code (the range) replaced by `code`: what the page saves after editing only the node's code. | `packages/studio-protocol/src/source.ts` |
 | `stableJson` | function | JSON with sorted keys: equal values give equal text. | `packages/studio-protocol/src/presets.ts` |
 | `streamApprovals` | function | `approval.requested`, `approval.resolved` and `approval.withdrawn` as they happen; the stream stays open. | `packages/studio-protocol/src/client/approvals.ts` |
