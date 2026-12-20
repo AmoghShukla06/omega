@@ -2,9 +2,7 @@
  * memory-embedder-selection.ts — which embedder the CLI's memory recall uses once
  * `OMEGA_SEMANTIC_RECALL=1` opts in (`model-resolver.ts` checks that gate before calling here).
  *
- * THE ORDER ({@link MEMORY_EMBEDDER_AUTO_ORDER}): the first hosted provider whose settings are present wins.
- * If none is configured, the first responsive local OpenAI-compatible server (Ollama, then LM Studio) is
- * selected on the first memory request.
+ * THE ORDER ({@link MEMORY_EMBEDDER_AUTO_ORDER}): the first provider whose settings are present wins.
  *   1. vertex — a service-account key (`OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA` or
  *      `GOOGLE_APPLICATION_CREDENTIALS`) and a project. First, so a setup that opted in before the other
  *      providers existed keeps exactly the vectors it had.
@@ -20,8 +18,7 @@
  *   6. gemini — `GEMINI_API_KEY`, or `GOOGLE_API_KEY` when that is unset, on the Gemini API's
  *      OpenAI-compatible endpoint, no Google Cloud project needed. Last, so no key combination that
  *      picked a provider before it was added picks another now.
- * Local servers are probed lazily at `.../v1/models`, so a machine without either one stays lexical without a
- * long failed embedding request. `OMEGA_EMBEDDER` still names one local server explicitly when desired.
+ * Local servers (`ollama`, `lmstudio`) have no key to detect, so they are used only when named.
  *
  * `OMEGA_EMBEDDER` names one provider and skips the order. When the named provider's settings are
  * missing, recall stays lexical and one line says what is missing. `OMEGA_EMBEDDING_MODEL` and
@@ -57,10 +54,8 @@ import {
   createOpenAIEmbedder,
   openAIEmbeddingDimensions,
   vertexEmbeddingDimensions,
-  type BatchMemoryEmbedder,
-  type EmbedCallOptions
+  type BatchMemoryEmbedder
 } from "@omega/core";
-import type { MemoryEmbedding, MemoryEmbeddingKind } from "@omega/memory/machinery";
 
 /** Every value `OMEGA_EMBEDDER` takes. */
 export const MEMORY_EMBEDDER_PROVIDERS = ["vertex", "azure", "openai", "cohere", "bedrock", "gemini", "ollama", "lmstudio"] as const;
@@ -90,16 +85,6 @@ const LOCAL_SERVERS = {
   ollama: { label: "Ollama", baseUrl: "http://localhost:11434/v1", model: "nomic-embed-text", keyEnv: "OLLAMA_API_KEY" },
   lmstudio: { label: "LM Studio", baseUrl: "http://localhost:1234/v1", model: "text-embedding-nomic-embed-text-v1.5", keyEnv: "LMSTUDIO_API_KEY" }
 } as const;
-const LOCAL_AUTO_PROBE_TIMEOUT_MS = 750;
-
-type LocalProvider = keyof typeof LOCAL_SERVERS;
-interface LocalEmbedderCandidate {
-  readonly provider: LocalProvider;
-  readonly label: string;
-  readonly url: string;
-  readonly apiKey: string | undefined;
-  readonly embedder: BatchMemoryEmbedder;
-}
 
 const REQUIREMENTS: Readonly<Record<MemoryEmbedderProvider, string>> = {
   vertex: "a service-account key (an absolute path in OMEGA_VERTEX_CREDS, OMEGA_VERTEX_SA or GOOGLE_APPLICATION_CREDENTIALS) and a project",
@@ -188,7 +173,7 @@ export function selectMemoryEmbedder(options: MemoryEmbedderSelectionOptions): B
       const chosen = build(provider, settings, options, false, say);
       if (chosen !== undefined) return chosen;
     }
-    return buildAutoLocal(settings, options, say);
+    return undefined;
   } catch (error) {
     if (!(error instanceof SelectionProblem)) throw error;
     say(`omega: ${error.message}; memory recall stays lexical.\n`);
@@ -349,16 +334,15 @@ function build(
     return embedder;
   }
 
-  const local = provider === "ollama" || provider === "lmstudio" ? provider : undefined;
-  if (local !== undefined) return buildLocalCandidate(local, settings, options, named, say)?.embedder;
-  const apiKey = value(env.OPENAI_API_KEY);
-  const baseUrl = settings.baseUrl ?? value(env.OPENAI_BASE_URL);
+  const local = provider === "ollama" || provider === "lmstudio" ? LOCAL_SERVERS[provider] : undefined;
+  const apiKey = value(local !== undefined ? env[local.keyEnv] : env.OPENAI_API_KEY);
+  const baseUrl = settings.baseUrl ?? local?.baseUrl ?? value(env.OPENAI_BASE_URL);
   // OpenAI is detected by its key; a keyless server must be named, with a base URL.
-  if (apiKey === undefined && (!named || baseUrl === undefined)) return undefined;
-  const model = settings.model ?? OPENAI_EMBEDDING_DEFAULT_MODEL;
+  if (local === undefined && apiKey === undefined && (!named || baseUrl === undefined)) return undefined;
+  const model = settings.model ?? local?.model ?? OPENAI_EMBEDDING_DEFAULT_MODEL;
   requireKnownLength(model, openAIEmbeddingDimensions(model), settings);
   const url = withoutTrailingSlash(baseUrl ?? OPENAI_EMBEDDING_DEFAULT_BASE_URL);
-  const embedder = buildOrExplain("OpenAI", () =>
+  const embedder = buildOrExplain(local?.label ?? "OpenAI", () =>
     createOpenAIEmbedder({
       model,
       baseUrl: url,
@@ -367,123 +351,12 @@ function build(
       ...common
     })
   );
-  const what = `${apiKey !== undefined ? "OpenAI" : "OpenAI-compatible"} ${model}`;
-  const cost = apiKey !== undefined
+  const what = `${local?.label ?? (apiKey !== undefined ? "OpenAI" : "OpenAI-compatible")} ${model}`;
+  const cost = local === undefined && apiKey !== undefined
     ? ` using OPENAI_API_KEY; this bills the account that key belongs to.`
     : "; memory text goes to that server.";
   announced = { what, disclosure: `omega: memory recall is embedding text with ${what} at ${url}${cost} ${KEEP_LEXICAL}\n` };
   return embedder;
-}
-
-/** Build one local server without probing it; probing is deferred until memory has non-empty text. */
-function buildLocalCandidate(
-  provider: LocalProvider,
-  settings: Settings,
-  options: MemoryEmbedderSelectionOptions,
-  named: boolean,
-  say: (line: string) => void,
-  automatic = false
-): LocalEmbedderCandidate | undefined {
-  const local = LOCAL_SERVERS[provider];
-  const apiKey = value(options.env[local.keyEnv]);
-  const url = withoutTrailingSlash(settings.baseUrl ?? local.baseUrl);
-  const model = settings.model ?? local.model;
-  requireKnownLength(model, openAIEmbeddingDimensions(model), settings);
-  if (!named && provider !== "ollama" && provider !== "lmstudio") return undefined;
-
-  let told = false;
-  let fellBack = false;
-  const what = `${local.label} ${model}`;
-  const fetchImpl: typeof fetch = (input, init) => {
-    if (!told) {
-      told = true;
-      const location = automatic ? `detected ${local.label} at ${url}; ` : "";
-      say(`omega: memory recall is embedding text with ${what} at ${url}; ${location}memory text goes to that server. ${KEEP_LEXICAL}\n`);
-    }
-    return (options.fetch ?? globalThis.fetch)(input, init);
-  };
-  const embedder = buildOrExplain(local.label, () =>
-    createOpenAIEmbedder({
-      model,
-      baseUrl: url,
-      ...(apiKey !== undefined ? { apiKey } : {}),
-      ...(settings.dimensions !== undefined ? { dimensions: settings.dimensions } : {}),
-      ...{
-        fetch: fetchImpl,
-        onFallback: (reason: string) => {
-          if (fellBack) return;
-          fellBack = true;
-          say(`omega: memory recall could not embed with ${what} (${reason}); it ranks with lexical vectors until a request succeeds.\n`);
-        }
-      }
-    })
-  );
-  return { provider, label: local.label, url, apiKey, embedder };
-}
-
-/**
- * Use a local OpenAI-compatible server when no hosted provider is configured. The probe is deliberately
- * lazy and short: ordinary offline machines do not pay a long failed embedding request, while a running
- * Ollama or LM Studio instance is adopted without requiring an environment variable.
- */
-function buildAutoLocal(settings: Settings, options: MemoryEmbedderSelectionOptions, say: (line: string) => void): BatchMemoryEmbedder | undefined {
-  const candidates = (["ollama", "lmstudio"] as const)
-    .map((provider) => buildLocalCandidate(provider, settings, options, true, say, true))
-    .filter((candidate): candidate is LocalEmbedderCandidate => candidate !== undefined);
-  const first = candidates[0];
-  if (first === undefined) return undefined;
-
-  const fallback = buildOrExplain(first.label, () =>
-    createOpenAIEmbedder({
-      model: settings.model ?? LOCAL_SERVERS.ollama.model,
-      dimensions: first.embedder.dimensions,
-      fetch: async () => { throw new Error("no local embedding server detected"); }
-    })
-  );
-  let selected: LocalEmbedderCandidate | undefined;
-  let detection: Promise<LocalEmbedderCandidate | undefined> | undefined;
-  let toldUnavailable = false;
-  const fetchImpl = options.fetch ?? globalThis.fetch;
-
-  const detect = async (): Promise<LocalEmbedderCandidate | undefined> => {
-    for (const candidate of candidates) {
-      try {
-        const response = await fetchImpl(`${candidate.url}/models`, {
-          ...(candidate.apiKey !== undefined ? { headers: { authorization: `Bearer ${candidate.apiKey}` } } : {}),
-          signal: AbortSignal.timeout(LOCAL_AUTO_PROBE_TIMEOUT_MS)
-        });
-        if (response.ok) return candidate;
-      } catch {
-        // A missing or stopped local server is an expected lexical fallback, not a startup failure.
-      }
-    }
-    return undefined;
-  };
-  const getSelected = async (): Promise<LocalEmbedderCandidate | undefined> => {
-    if (selected !== undefined) return selected;
-    detection ??= detect();
-    selected = await detection;
-    return selected;
-  };
-  const embedMany = async (texts: readonly string[], kind?: MemoryEmbeddingKind, call?: EmbedCallOptions): Promise<readonly MemoryEmbedding[]> => {
-    if (!texts.some((text) => text.trim().length > 0)) return fallback.embedMany!(texts, kind, call);
-    const candidate = await getSelected();
-    if (candidate !== undefined) return candidate.embedder.embedMany!(texts, kind, call);
-    if (!toldUnavailable) {
-      toldUnavailable = true;
-      say("omega: no Ollama or LM Studio embedding server was detected; memory recall stays lexical. Start one, or set OMEGA_EMBEDDER to choose a local server.\n");
-    }
-    return fallback.embedMany!(texts, kind, call);
-  };
-  const embedBatch = async (texts: readonly string[], kind?: MemoryEmbeddingKind, call?: EmbedCallOptions): Promise<number[][]> => {
-    const embeddings = await embedMany(texts, kind, call);
-    return embeddings.map((embedding) => embedding.vector);
-  };
-  const embed = async (text: string, kind?: MemoryEmbeddingKind, call?: EmbedCallOptions): Promise<number[]> => {
-    const [vector] = await embedBatch([text], kind, call);
-    return vector ?? (await fallback.embed(text, kind, call));
-  };
-  return { id: `local-auto-embedder:${settings.model ?? "nomic-embed-text"}@${first.embedder.dimensions}`, dimensions: first.embedder.dimensions, embed, embedBatch, embedMany };
 }
 
 /** Refuses a model whose vector length is neither known nor set in `OMEGA_EMBEDDING_DIMENSIONS`. */

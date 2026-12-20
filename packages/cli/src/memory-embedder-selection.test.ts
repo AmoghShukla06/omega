@@ -81,47 +81,11 @@ describe("selectMemoryEmbedder — the provider order", () => {
     expect(MEMORY_EMBEDDER_PROVIDERS).toEqual(["vertex", "azure", "openai", "cohere", "bedrock", "gemini", "ollama", "lmstudio"]);
   });
 
-  it("builds a lazy local fallback when no hosted provider's credentials are set", () => {
+  it("picks nothing and says nothing when no provider's credentials are set", () => {
     const { embedder, notices, vertexCalls } = select({});
-    expect(embedder?.id).toBe("local-auto-embedder:nomic-embed-text@768");
+    expect(embedder).toBeUndefined();
     expect(notices).toEqual([]);
     expect(vertexCalls).toHaveLength(1);
-  });
-
-  it("detects Ollama on the first memory request and sends no hosted key", async () => {
-    const requests: string[] = [];
-    const fetch: typeof globalThis.fetch = async (input) => {
-      const url = String(input);
-      requests.push(url);
-      if (url === "http://localhost:11434/v1/models") return Response.json({ data: [{ id: "nomic-embed-text" }] });
-      return Response.json({ data: [{ index: 0, embedding: [1, ...new Array<number>(767).fill(0)] }] });
-    };
-    const { embedder, notices } = select({}, { fetch });
-    expect(await embedder?.embed("paraphrased memory")).toHaveLength(768);
-    expect(requests).toEqual(["http://localhost:11434/v1/models", "http://localhost:11434/v1/embeddings"]);
-    expect(notices).toEqual([
-      "omega: memory recall is embedding text with Ollama nomic-embed-text at http://localhost:11434/v1; " +
-        "detected Ollama at http://localhost:11434/v1; memory text goes to that server. " +
-        "To keep recall lexical, unset OMEGA_SEMANTIC_RECALL or set OMEGA_OFFLINE=1.\n"
-    ]);
-  });
-
-  it("tries LM Studio after Ollama is unavailable and stays lexical when both are absent", async () => {
-    const requests: string[] = [];
-    const fetch: typeof globalThis.fetch = async (input) => {
-      const url = String(input);
-      requests.push(url);
-      if (url.endsWith("/v1/models")) return Response.json({ error: "not running" }, { status: 503 });
-      throw new Error("embedding should not be sent without a local server");
-    };
-    const { embedder, notices } = select({}, { fetch });
-    const [result] = (await embedder?.embedMany?.(["offline paraphrase"])) ?? [];
-    expect(result?.degraded).toBe(true);
-    expect(requests).toEqual(["http://localhost:11434/v1/models", "http://localhost:1234/v1/models"]);
-    expect(notices).toEqual([
-      "omega: no Ollama or LM Studio embedding server was detected; memory recall stays lexical. " +
-        "Start one, or set OMEGA_EMBEDDER to choose a local server.\n"
-    ]);
   });
 
   it("uses OpenAI when OPENAI_API_KEY is the only key", () => {
@@ -154,8 +118,8 @@ describe("selectMemoryEmbedder — the provider order", () => {
     const bedrockKey = { AWS_BEARER_TOKEN_BEDROCK: "k", AWS_DEFAULT_REGION: "eu-west-1" };
     expect(select(bedrockKey).embedder?.id).toBe(titan);
     expect(select({ ...bedrockKey, COHERE_API_KEY: "co" }).embedder?.id).toBe("cohere-embedder:embed-v4.0@1536");
-    // A Bedrock API key without a region is not taken as a request for Bedrock; local recall remains available.
-    expect(select({ AWS_BEARER_TOKEN_BEDROCK: "k" }).embedder?.id).toBe("local-auto-embedder:nomic-embed-text@768");
+    // A Bedrock API key without a region is not taken as a request for Bedrock.
+    expect(select({ AWS_BEARER_TOKEN_BEDROCK: "k" }).embedder).toBeUndefined();
   });
 
   it("uses Gemini from GEMINI_API_KEY or GOOGLE_API_KEY alone, and last, so no other key changes provider", () => {
@@ -172,7 +136,7 @@ describe("selectMemoryEmbedder — the provider order", () => {
   it("does not pick Amazon Bedrock from AWS access keys, which are often set for other services, unless OMEGA_EMBEDDER names it", () => {
     const aws = { AWS_ACCESS_KEY_ID: "AKIDEXAMPLE", AWS_SECRET_ACCESS_KEY: "secret", AWS_REGION: "us-east-1" };
     const { embedder, notices } = select(aws);
-    expect(embedder?.id).toBe("local-auto-embedder:nomic-embed-text@768");
+    expect(embedder).toBeUndefined();
     expect(notices).toEqual([]);
     expect(select({ ...aws, OMEGA_EMBEDDER: "bedrock" }).embedder?.id).toBe("bedrock-embedder:amazon.titan-embed-text-v2:0@1024");
   });
