@@ -9837,6 +9837,7 @@ export interface AnthropicMessagesOptions extends OmegaNativeStructuredOutputOpt
     readonly defaultHeaders?: Record<string, string>;
     readonly fetch?: typeof fetch;
     readonly fineGrainedToolStreaming?: boolean;
+    readonly firstByteTimeoutMs?: number;
     readonly id: string;
     readonly interleavedThinking?: boolean;
     readonly maxTokens?: number;
@@ -9846,6 +9847,7 @@ export interface AnthropicMessagesOptions extends OmegaNativeStructuredOutputOpt
     readonly promptCacheTtl?: "5m" | "1h" | false;
     readonly promptCaching?: boolean;
     readonly serverTools?: AnthropicServerTools | false;
+    readonly streamIdleTimeoutMs?: number;
     readonly strictTools?: boolean | null;
     readonly thinkingBudget?: number;
     readonly thinkingEffort?: string;
@@ -16529,6 +16531,7 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
     readonly defaultMaxOutputTokens?: number;
     readonly extraBody?: JsonObject;
     readonly fetch?: typeof fetch;
+    readonly firstByteTimeoutMs?: number;
     readonly id: string;
     readonly imageDetailPolicy?: "standard" | "original";
     readonly keepsTurnHints?: boolean;
@@ -16607,6 +16610,7 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
     readonly replayReasoningContent?: boolean;
     readonly replayReasoningRecentTurns?: number;
     readonly requestThinkingDisableExtraBody?: JsonObject;
+    readonly streamIdleTimeoutMs?: number;
     readonly streamOptions?: JsonObject | null;
     readonly strictTools?: boolean | null;
     readonly thinkingOnlyReask?: boolean;
@@ -25264,6 +25268,7 @@ export interface CreateProviderFromModelOptions {
     readonly backgroundPoll?: StructuredResponsesOptions["backgroundPoll"];
     readonly env?: Record<string, string | undefined>;
     readonly fetch?: typeof fetch;
+    readonly firstByteTimeoutMs?: number;
     readonly mcpApproval?: StructuredResponsesOptions["mcpApproval"];
     readonly mcpApprovalBridge?: StructuredResponsesOptions["mcpApprovalBridge"];
     readonly mcpServers?: StructuredResponsesOptions["mcpServers"];
@@ -25273,6 +25278,7 @@ export interface CreateProviderFromModelOptions {
     readonly reasoningEffort?: string;
     readonly reasoningModel?: boolean;
     readonly retry?: boolean | ModelRetryOptions;
+    readonly streamIdleTimeoutMs?: number;
     readonly timeoutMs?: number;
     readonly totalTimeoutMs?: number;
 }
@@ -27901,6 +27907,12 @@ export const DEFAULT_IMPROVEMENT_THRESHOLD = 0.85;
 
 // @public
 export const DEFAULT_LEASE_VISIBILITY_MS = 30000;
+
+// @public
+export const DEFAULT_LOCAL_MODEL_FIRST_BYTE_TIMEOUT_MS = 300000;
+
+// @public
+export const DEFAULT_LOCAL_MODEL_STREAM_IDLE_TIMEOUT_MS = 300000;
 
 // @public
 export const DEFAULT_MANAGED_AGENT_TENANCY: ManagedAgentTenancy;
@@ -42393,6 +42405,9 @@ export function isHonestUngroundedMechanismAbstention(options: {
 }): boolean;
 
 // @public
+export function isHostedOllamaBaseUrl(value: string): boolean;
+
+// @public
 export function isHostLocalAddress(address: string): boolean;
 
 // @public (undocumented)
@@ -42442,6 +42457,9 @@ export function isLiveOmegaExecutionCompositionAttestation(value: unknown): valu
 
 // @public
 export function isLiveToolSource(value: unknown): value is LiveToolSource;
+
+// @public
+export function isLocalModelBaseUrl(value: string): boolean;
 
 // @public
 export function isMachineRecord(value: unknown): value is MachineRecord;
@@ -53262,6 +53280,11 @@ export interface ModelStreamStallRetryNotice {
 }
 
 // @public
+export interface ModelStreamStallRouteOptions {
+    readonly local?: boolean;
+}
+
+// @public
 export function modelStreamStallStatusOf(event: unknown): string | undefined;
 
 // @public
@@ -54992,6 +55015,7 @@ export interface OllamaChatProviderOptions {
     readonly billing?: ModelProviderBilling;
     readonly defaultHeaders?: Record<string, string>;
     readonly fetch?: typeof fetch;
+    readonly firstByteTimeoutMs?: number;
     readonly format?: "json" | JsonObject;
     readonly id?: string;
     readonly keepAlive?: string | number;
@@ -54999,6 +55023,7 @@ export interface OllamaChatProviderOptions {
     readonly nativeStructuredOutput?: boolean;
     readonly numCtx?: number;
     readonly options?: JsonObject;
+    readonly streamIdleTimeoutMs?: number;
     readonly think?: OllamaThink;
     readonly timeoutMs?: number;
     readonly token?: () => string | Promise<string>;
@@ -70669,6 +70694,8 @@ export interface OpenAIAdaptiveProviderOptions {
     // (undocumented)
     readonly fetch?: typeof fetch;
     // (undocumented)
+    readonly firstByteTimeoutMs?: number;
+    // (undocumented)
     readonly id: string;
     readonly keepsTurnHints?: boolean;
     readonly limits?: ModelLimits;
@@ -70684,6 +70711,8 @@ export interface OpenAIAdaptiveProviderOptions {
     readonly reasoningEffort?: string;
     readonly replayReasoningRecentTurns?: number;
     readonly store?: boolean;
+    // (undocumented)
+    readonly streamIdleTimeoutMs?: number;
     // (undocumented)
     readonly strictTools?: boolean | null;
     // (undocumented)
@@ -81364,7 +81393,7 @@ export function resolveManagedTaskOwner(input: ManagedTaskOwnerInput): ManagedTa
 export function resolveModelCapabilities(layers: readonly ModelCapabilityClaims[]): ModelCapabilitySet;
 
 // @public
-export function resolveModelStreamStallLimits(options?: ModelStreamStallOptions): ModelStreamStallLimits;
+export function resolveModelStreamStallLimits(options?: ModelStreamStallOptions, route?: ModelStreamStallRouteOptions): ModelStreamStallLimits;
 
 // @public
 export function resolveModelTransportRetryPolicy(options?: Pick<ModelRetryOptions, "maxRetries" | "baseDelayMs" | "maxDelayMs" | "totalRetryBudgetMs">): ModelTransportRetryPolicy;
@@ -94677,6 +94706,7 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
     readonly defaultHeaders?: Record<string, string>;
     readonly defaultPromptCacheKey?: string;
     readonly fetch?: typeof fetch;
+    readonly firstByteTimeoutMs?: number;
     readonly honorsMaxOutputTokens?: boolean;
     readonly hostedTools?: {
         readonly webSearch?: true | ResponsesWebSearchOptions;
@@ -94709,6 +94739,7 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
     readonly safetyIdentifier?: string;
     readonly serviceTier?: "auto" | "default" | "flex" | "priority" | "fast" | "scale" | false;
     readonly store?: boolean;
+    readonly streamIdleTimeoutMs?: number;
     readonly strictTools?: boolean | null;
     readonly supportsOriginalImageDetail?: boolean;
     readonly supportsTemperature?: boolean;

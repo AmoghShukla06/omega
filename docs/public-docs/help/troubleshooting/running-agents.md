@@ -85,7 +85,7 @@ A declared tool registers as a stub (`packages/core/src/project-capabilities.ts:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1471-1490`, `packages/core/src/models.ts:611-619`.
+`packages/cli/src/cli-main.ts:1471-1490`, `packages/core/src/models.ts:612-620`.
 
 </details>
 
@@ -343,7 +343,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:5937-5939`, `packages/cli/src/cli-main.ts:10160-10161`, `packages/cli/src/worker-exit-code.ts:63-72`.
+`packages/cli/src/cli-main.ts:5937-5939`, `packages/cli/src/cli-main.ts:10166-10167`, `packages/cli/src/worker-exit-code.ts:63-72`.
 
 </details>
 

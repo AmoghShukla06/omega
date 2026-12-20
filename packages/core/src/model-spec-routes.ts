@@ -23,6 +23,10 @@ export interface ModelSpecRouteOptions {
   readonly timeoutMs?: number;
   /** The wall-clock limit of each call, passed to the provider. */
   readonly totalTimeoutMs?: number;
+  /** The first streamed answer byte limit, passed to the provider. */
+  readonly firstByteTimeoutMs?: number;
+  /** The silence limit between streamed answer bytes, passed to the provider. */
+  readonly streamIdleTimeoutMs?: number;
   /** `createProviderFromModel`'s option, read by `ollama:`; `vertex:` always sends the schema and ignores it. */
   readonly nativeStructuredOutput?: boolean;
 }

@@ -68,7 +68,7 @@ This recipe has no live run, and `OMEGA_LIVE_MODEL` has no effect. `omega workfl
 
 <details><summary>Source</summary>
 
-Provider selection and id defaults (`packages/cli/src/cli-main.ts:7728-7795`, `packages/cli/src/cli-model-providers.ts:151-160`, `packages/cli/src/cli-model-providers.ts:123`, `packages/cli/src/cli-model-providers.ts:148`); `workflow eval` registers only the selected provider (`packages/cli/src/cli-main.ts:2211-2215`), and the registry refuses any other id (`packages/core/src/models.ts:324-329`); the 25 ms duration tolerance (`packages/core/src/eval-registry.ts:1366-1374`).
+Provider selection and id defaults (`packages/cli/src/cli-main.ts:7728-7795`, `packages/cli/src/cli-model-providers.ts:151-160`, `packages/cli/src/cli-model-providers.ts:123`, `packages/cli/src/cli-model-providers.ts:148`); `workflow eval` registers only the selected provider (`packages/cli/src/cli-main.ts:2211-2215`), and the registry refuses any other id (`packages/core/src/models.ts:325-330`); the 25 ms duration tolerance (`packages/core/src/eval-registry.ts:1366-1374`).
 
 </details>
 
@@ -133,7 +133,7 @@ A run record keeps the suite and workflow fingerprints, the pass status, score a
 
 <details><summary>Source</summary>
 
-Run record fields (`packages/core/src/eval-registry.ts:216-248`); `workflow eval --record-run` saves pass or fail (`packages/cli/src/cli-main.ts:2232-2256`); `.json` or `.sqlite` eval store (`packages/cli/src/cli-main.ts:10270`).
+Run record fields (`packages/core/src/eval-registry.ts:216-248`); `workflow eval --record-run` saves pass or fail (`packages/cli/src/cli-main.ts:2232-2256`); `.json` or `.sqlite` eval store (`packages/cli/src/cli-main.ts:10276`).
 
 </details>
 
