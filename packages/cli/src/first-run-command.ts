@@ -33,6 +33,7 @@ import {
   type SimulationScenario
 } from "@omega/core";
 import { checkFirstRunCredential, firstRunChecksSummary, type FirstRunCheckStatus, type FirstRunChecksSummary } from "./first-run-checks.js";
+import { checkFirstRunPrerequisites, formatFirstRunPrerequisites } from "./first-run-prerequisites.js";
 import { chooseInitSandboxForHost } from "./init-sandbox-host.js";
 
 export interface FirstRunCommandIo {
@@ -222,6 +223,10 @@ export async function firstRunCommand(args: readonly string[], io: FirstRunComma
     return 0;
   }
 
+  if (command === "preflight" || command === "prerequisites") {
+    return firstRunPreflight(args.slice(1), io);
+  }
+
   if (command === "status" || command === "check") {
     return firstRunStatus(args.slice(1), io);
   }
@@ -235,6 +240,21 @@ export async function firstRunCommand(args: readonly string[], io: FirstRunComma
   }
 
   throw new Error(`Unknown first-run command: ${maskEchoedSpan(command)}`); // boundary-strength first
+}
+
+function firstRunPreflight(args: readonly string[], io: FirstRunCommandIo): number {
+  const result = checkFirstRunPrerequisites({
+    source: hasFlag(args, "--source"),
+    python: hasFlag(args, "--python") || hasFlag(args, "--python-client"),
+    pythonCommand: valueAfter(args, "--python-command"),
+    ...(io.sandboxNetworkHost === undefined ? {} : { sandboxNetworkHost: io.sandboxNetworkHost })
+  });
+  if (hasFlag(args, "--json")) {
+    writeOut(io, `${JSON.stringify(result, null, 2)}\n`);
+  } else {
+    writeOut(io, formatFirstRunPrerequisites(result));
+  }
+  return result.ok ? 0 : 1;
 }
 
 async function firstRunStatus(args: readonly string[], io: FirstRunCommandIo): Promise<number> {
@@ -1155,6 +1175,10 @@ function printFirstRunHelp(io: FirstRunCommandIo): void {
 Setting up chat? You want: omega setup
 
 Commands:
+  omega first-run preflight [--source] [--python] [--python-command python3] [--json]
+      Check Node.js, source-install pnpm, optional Python venv/pip, and Linux sandbox prerequisites before first use.
+      Use --source for a checkout install and --python when the Python client or bridge is selected; blocked checks
+      print an exact fix and return exit code 1. Docker is accepted as the Linux sandbox fallback.
   omega first-run status [--dir .] [--evidence .omega/first-run-evidence.json] [--json] [--require-complete]
       Inspect .omega/first-run.json plus generated evidence, agent, workflow, eval, simulation, credential, sandbox, and release artifacts.
       Each item reports the verdict omega init recorded; where it now differs (a credential added, a run recorded,
