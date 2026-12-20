@@ -274,6 +274,7 @@ export class AcpClient extends EventEmitter {
     };
     const loadedId = typeof result.sessionId === "string" ? result.sessionId : sessionId;
     this.sessionId = loadedId;
+    if (result.modes?.currentModeId !== undefined) this.currentMode = result.modes.currentModeId;
     return {
       sessionId: loadedId,
       ...(result.cwd !== undefined ? { cwd: result.cwd } : {}),

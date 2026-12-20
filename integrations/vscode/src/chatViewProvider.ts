@@ -127,6 +127,8 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
     try {
       await this.acp.loadSession(sessionId);
       await this.rememberSession(sessionId);
+      this.currentMode = this.acp.currentModeId ?? this.currentMode;
+      this.post({ type: "modeChanged", modeId: this.currentMode });
       this.post({ type: "sessionLoaded", sessionId });
       await this.refreshSessions();
     } catch (error: unknown) {
