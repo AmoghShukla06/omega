@@ -4796,6 +4796,28 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // message supersedes the resumable one) or once the resume consumes it — so it never re-fires stale.
   let activeTurnInput: string | undefined;
   let lastInterruptedInput: string | undefined;
+  // Coordination events emitted by a scheduled turn must not wake another scheduled turn: that is
+  // self-triggered churn, not progress. Keep the origin only for the live turn; interruption and
+  // settlement clear it before the next operator input can arrive.
+  let activeTurnOrigin: "scheduled" | "operator" | undefined;
+  let scheduledTurnCycleNoticeShown = false;
+  // A background lane outlives the scheduled turn that launched it. Remember that causal edge
+  // until settlement so its later background:* event cannot restart the same coordination cycle.
+  const scheduledBackgroundTaskIds = new Set<string>();
+  const suppressScheduledCoordinationEvent = (scheduler: SchedulerService, event: string, causedByScheduledWork = false): boolean => {
+    if ((!causedByScheduledWork && activeTurnOrigin !== "scheduled") || !scheduler.list().some((task) => (
+      task.status === "waiting" && task.trigger.kind === "event" && task.trigger.event === event
+    ))) return false;
+    if (!scheduledTurnCycleNoticeShown) {
+      scheduledTurnCycleNoticeShown = true;
+      handlers?.onMessage({
+        id: `scheduled-cycle-${createIdentifierSuffix()}`,
+        role: "system",
+        text: "Coordination cycle paused: scheduled work emitted its own event without advancing the task."
+      });
+    }
+    return true;
+  };
   // TURN OWNERSHIP (adversarial findings 1/3/9/11/13/21/29/30) — one root cause, one mechanism: the
   // shared mutable turn state above (abort/turnAcc/turnToolCalls/…) belongs to exactly ONE submitted
   // turn at a time. Every submit takes the next epoch; every async completion path (the submit
@@ -7632,8 +7654,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             if (scheduler === undefined) {
               return;
             }
+            const causedByScheduledWork = scheduledBackgroundTaskIds.delete(event.task.id);
             for (const name of event.eventNames) {
-              scheduler.fireEvent(name);
+              if (!suppressScheduledCoordinationEvent(scheduler, name, causedByScheduledWork)) scheduler.fireEvent(name);
             }
           },
           ...(omega.preActionAuthorizer !== undefined ? { preActionAuthorizer: omega.preActionAuthorizer } : {})
@@ -8572,8 +8595,20 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // Phase V.3b — a REAL event source: a SUCCEEDING tool emits scheduler event `tool:<name>`, so a
               // task `/schedule on-event tool:<name> <prompt>` runs when that tool next succeeds (owner example
               // "when tool T succeeds"). One-shot + only fires tasks actually waiting on it, so this is cheap/quiet.
+              if (result.ok !== false && result.name === "start_background_task" && activeTurnOrigin === "scheduled") {
+                const content = typeof result.content === "string"
+                  ? (() => { try { return JSON.parse(result.content) as unknown; } catch { return undefined; } })()
+                  : result.content;
+                if (typeof content === "object" && content !== null && !Array.isArray(content)) {
+                  const taskId = (content as Record<string, unknown>).id;
+                  if (typeof taskId === "string" && taskId.length > 0) scheduledBackgroundTaskIds.add(taskId);
+                }
+              }
               if (result.ok !== false && schedulerService !== undefined) {
-                try { schedulerService.fireEvent(`tool:${result.name}`); } catch { /* never break a turn */ }
+                try {
+                  const event = `tool:${result.name}`;
+                  if (!suppressScheduledCoordinationEvent(schedulerService, event)) schedulerService.fireEvent(event);
+                } catch { /* never break a turn */ }
               }
               // An origin that served an anti-bot wall instead of the page is named ON THE CARD, next
               // to the target it refused. Detection and honest reporting only — nothing solves or
@@ -9080,6 +9115,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // prompt (the host started it; the model may have written it).
       const scheduledPending = scheduledTurnInputs.get(text.trim()) ?? 0;
       const turnOrigin: "scheduled" | "operator" = scheduledPending > 0 ? "scheduled" : "operator";
+      activeTurnOrigin = turnOrigin;
+      scheduledTurnCycleNoticeShown = false;
       if (scheduledPending > 1) scheduledTurnInputs.set(text.trim(), scheduledPending - 1);
       else scheduledTurnInputs.delete(text.trim());
       if (turnOrigin === "operator" && goalLoop.workflowRouteTextFor(text) === undefined) {
@@ -12483,6 +12520,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             } else {
               h.onStatus({ busy: false, statusLabel: "failed", ...operatorFields, ...contextFields });
             }
+            activeTurnOrigin = undefined;
+            scheduledTurnCycleNoticeShown = false;
           }
           // ── after the frame: nothing below can hold the composer ────────────────────────────────
           // Queue the captured bookkeeping FIRST, so an auto-run fold started below waits behind it.
@@ -13065,6 +13104,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // frame. No `settledTurn` here either — Esc HOLDS the queue (finding 29).
       turnEpoch += 1;
       modelTurnActive = false;
+      activeTurnOrigin = undefined;
+      scheduledTurnCycleNoticeShown = false;
       if (!strictTaskToolCap) activeTurnToolCallBudget = undefined;
       turnToolCalls = 0;
       // X-6 (b) — the disowned turn's `finally` stands down before the settle hook, so record the
@@ -14220,6 +14261,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // `/exit`. interrupt() already does this; stop() used to leave ownsTurn() true until abort settled.
       turnEpoch += 1;
       modelTurnActive = false;
+      activeTurnOrigin = undefined;
+      scheduledTurnCycleNoticeShown = false;
       activeTurnToolCallBudget = undefined;
       lastInterruptedInput = undefined;
       heldKeylessTasks.length = 0;
