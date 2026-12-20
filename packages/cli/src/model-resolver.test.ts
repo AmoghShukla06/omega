@@ -296,9 +296,9 @@ describe("installDefaultMemoryEmbedder — the ambient Vertex embedder is disclo
     expect(fetchCalls.filter((url) => url.includes("/embeddings"))).toHaveLength(0);
   });
 
-  it("no credential: no embedder, no Vertex request, no notice", async () => {
+  it("no hosted credential: lazily offers local recall without a request or notice", async () => {
     installDefaultMemoryEmbedder({ env: { OMEGA_SEMANTIC_RECALL: "1", GOOGLE_CLOUD_PROJECT: "proj" } });
-    expect(resolveDefaultMemoryEmbedder()).toBeUndefined();
+    expect(resolveDefaultMemoryEmbedder()?.id).toBe("local-auto-embedder:nomic-embed-text@768");
     expect(fetchCalls).toHaveLength(0);
     expect(stderrLines).toHaveLength(0);
   });
