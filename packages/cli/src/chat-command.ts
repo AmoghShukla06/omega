@@ -105,6 +105,7 @@ import {
 import { resolveChatCommandStartup } from "./chat-command/startup.js";
 import { chatLaunchError, maybeRunChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js";
 import { chatPromptArgument, expandBackendModelArgument, singleTurnInput } from "./chat-command/launch-args.js";
+import { CHAT_TIMEOUT_EXIT_CODE, formatChatTimeout, parseChatTimeout } from "./chat/chat-timeout.js";
 import { formatUnsupportedChatSpendFlagError, unsupportedChatSpendFlags } from "./chat/spend-cap-guard.js";
 import {
   CHAT_HARD_BUDGET_EXIT_CODE,
@@ -563,6 +564,12 @@ async function runChatCommand(
     }
   }
 
+  const timeoutSpec = parseChatTimeout(args);
+  if (timeoutSpec.error !== undefined) {
+    if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, error: timeoutSpec.error })}\n`);
+    else (io.stderr ?? process.stderr).write(`${timeoutSpec.error}\n`);
+    return 2;
+  }
   const hardBudgetFlag = parseMaxBudgetUsdFlag(args);
   if (hardBudgetFlag.error !== undefined) {
     if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, error: hardBudgetFlag.error })}\n`);
@@ -1046,6 +1053,29 @@ async function runChatCommand(
     // alive through turn settlement, even if a stuck promise has no I/O handle.
     if (eventsOutput !== undefined) timer.unref();
   });
+  let timedOut = false;
+  let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutMessage = timeoutSpec.milliseconds === undefined
+    ? undefined
+    : `omega chat timed out after ${formatChatTimeout(timeoutSpec.milliseconds)}`;
+  const startTimeout = (): void => {
+    if (timeoutSpec.milliseconds === undefined) return;
+    timeoutTimer = setTimeout(() => {
+      timedOut = true;
+      stopping = true;
+      if (ownsProcessSignals) process.exitCode = CHAT_TIMEOUT_EXIT_CODE;
+      inputCoordinator.close();
+      for (const command of liveSlashCommands) command.abort();
+      signalTurnController?.abort();
+      if (timeoutMessage !== undefined) {
+        (json ? io.stderr ?? process.stderr : io.stdout ?? process.stdout).write(`${timeoutMessage}\n`);
+      }
+      if (ownsProcessSignals) {
+        try { eventStream?.finish("failed", undefined, timeoutMessage); } catch { /* preserve the timeout exit */ }
+        process.exit(CHAT_TIMEOUT_EXIT_CODE);
+      }
+    }, timeoutSpec.milliseconds);
+  };
   const exitOnSignal = (signal: NodeJS.Signals): void => {
     const code = signal === "SIGINT" ? 130 : 143;
     // Last wins: a second signal of either kind during the shutdown exits at once with its own code.
@@ -1115,6 +1145,7 @@ async function runChatCommand(
     eventStream = newTurnEventStream();
     eventStreamProvisional = eventStream !== undefined;
   }
+  startTimeout();
 
   // Phase 2A: a PERSISTENT governed memory store so session + project memory survives across
   // sessions and processes. Injectable (tests share one store across invocations); otherwise a core
@@ -3420,6 +3451,7 @@ async function runChatCommand(
     }
     throw error;
   } finally {
+    if (timeoutTimer !== undefined) clearTimeout(timeoutTimer);
     inputCoordinator.close(); if (liveSessionTimer !== undefined) clearInterval(liveSessionTimer); liveSessionEntry?.close();
     finishLegacySignalTurn?.();
     // Society hang-on-exit (2026-08-05 live audit case 2f): background society lanes outlive the
@@ -3453,6 +3485,7 @@ async function runChatCommand(
     oneShotWorkspaceTransactions?.dispose();
     await toolRuntime.dispose().catch(() => undefined);
   }
+  if (timedOut) return CHAT_TIMEOUT_EXIT_CODE;
   if (hardBudgetExitCode !== undefined) return hardBudgetExitCode;
   if (structuredIoExitCode !== undefined) return structuredIoExitCode;
   const headlessTurnFailed = !isTty && lastTurnFailed && (json || !explicitExit);

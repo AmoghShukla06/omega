@@ -42,7 +42,7 @@ export function shouldRouteToChatTui(
  * here: it is refused with a line naming the command that reads it (`launch-flag-redirects.ts`).
  */
 export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
-  "--backend", "--model", "--session", "--continue",
+  "--backend", "--model", "--session", "--continue", "--timeout",
   "--workspace", "--project", "--workspace-id", "--memory-store", "--session-store",
   "--worktree", // start in a git worktree (chat/chat-worktree.ts; chat-command.ts turns it into --workspace)
   "--learning", "--max-retries", "--max-turns", "--token-budget", "--cost-budget-usd", "--max-budget-usd",

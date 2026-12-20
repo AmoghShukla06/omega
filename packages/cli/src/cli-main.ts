@@ -2,6 +2,7 @@ let currentProcessCommand: typeof import("@omega/studio").currentProcessCommand 
 import { SANDBOX_COMMAND_USAGE } from "./sandbox-command.js";
 import { withOutputTruncationNotice } from "./output-truncation.js";
 import { commandOwnsProcess, markBinOwnsProcess } from "./bin-process.js";
+import { armHeadlessExit, isHeadlessChatLaunch } from "./cli-headless-exit.js";
 import { cliVersion } from "./cli-version.js";
 import { randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -11231,6 +11232,7 @@ export async function runMainUntilExit(args = process.argv.slice(2)): Promise<vo
     await runMain(args);
   } finally {
     await closeDefaultTraceEgress().catch(() => undefined);
+    armHeadlessExit({ enabled: isHeadlessChatLaunch(args) });
   }
 }
 
