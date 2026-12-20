@@ -36557,7 +36557,7 @@ export function formatTraceparent(fields: TraceParentFields): string;
 // @public
 export function formatTracestate(entries: readonly TraceStateEntry[]): string;
 
-// @public (undocumented)
+// @public
 export function formatUserMessageSanitizationNotice(result: Pick<SanitizedUserMessageText, "removedControlCharacters" | "replacedInvalidUnicode">): string | undefined;
 
 // @public
@@ -49556,7 +49556,7 @@ export class McpWebSocketClient implements McpClient {
     unsubscribeResource(uri: string): Promise<void>;
 }
 
-// @public (undocumented)
+// @public
 export interface McpWebSocketClientOptions extends Omit<McpHttpClientOptions, "url" | "authQueryParam" | "fetch"> {
     readonly url: string;
 }
@@ -63464,7 +63464,7 @@ export interface OmegaPluginCommandContribution {
     readonly usage?: string;
 }
 
-// @public (undocumented)
+// @public
 export interface OmegaPluginCommandResolution {
     // (undocumented)
     readonly commands: readonly ResolvedOmegaPluginCommand[];
@@ -86378,7 +86378,7 @@ export interface SanitizedSubgoalResult<T extends SubgoalLike> {
     readonly subgoals: readonly T[];
 }
 
-// @public (undocumented)
+// @public
 export interface SanitizedUserMessageContent {
     // (undocumented)
     readonly changed: boolean;
@@ -86390,7 +86390,7 @@ export interface SanitizedUserMessageContent {
     readonly replacedInvalidUnicode: number;
 }
 
-// @public (undocumented)
+// @public
 export interface SanitizedUserMessages {
     // (undocumented)
     readonly changed: boolean;
@@ -86402,7 +86402,7 @@ export interface SanitizedUserMessages {
     readonly replacedInvalidUnicode: number;
 }
 
-// @public (undocumented)
+// @public
 export interface SanitizedUserMessageText {
     // (undocumented)
     readonly changed: boolean;
@@ -86426,13 +86426,13 @@ export function sanitizeProtectedSubgoals<T extends SubgoalLike>(subgoals: reado
 // @public
 export function sanitizeSubmitFields(names: readonly string[]): string[];
 
-// @public (undocumented)
+// @public
 export function sanitizeUserMessageContent(content: string | ContentPart[]): SanitizedUserMessageContent;
 
-// @public (undocumented)
+// @public
 export function sanitizeUserMessages(messages: readonly Message[]): SanitizedUserMessages;
 
-// @public (undocumented)
+// @public
 export function sanitizeUserMessageText(text: string): SanitizedUserMessageText;
 
 // @public
@@ -107170,7 +107170,7 @@ export function writeTranscriptCheckpointOrganActivation(workspaceRootDir: strin
 // @public
 export function writtenPathArg(toolName: string, args: JsonObject): string | undefined;
 
-// @public (undocumented)
+// @public
 export interface WslProcessRoute {
     // (undocumented)
     readonly args: readonly string[];
