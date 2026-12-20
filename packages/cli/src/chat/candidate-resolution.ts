@@ -141,6 +141,7 @@ export interface CandidateResolutionEvidenceReadiness {
     readonly coherentRatioGranularity: boolean;
     readonly collectionCardinality: boolean;
     readonly reconciliationRequired: boolean;
+    readonly statisticalDefinition?: string;
     readonly collectionOutputMode?: "aggregate" | "per-member";
     readonly expectedCollectionArity?: number;
     readonly expectedPeriodCount?: number;
@@ -228,6 +229,7 @@ interface CandidateComputationReceipt {
   readonly output: string;
   readonly operation: string;
   readonly predicate?: string;
+  readonly statisticalDefinition?: string;
   readonly requestedMemberCount?: number;
   readonly coveredMemberCount?: number;
   readonly inputArtifactDigests: readonly string[];
@@ -365,6 +367,7 @@ function parseSupport(value: unknown): SocietyCandidateResolutionReceipt["suppor
   if (!validVintageResolution) return undefined;
   const optionalStrings = [
     "quote", "operation", "output", "sourceBasis", "sourceVintage", "comparisonVintage", "predicate",
+    "statisticalDefinition",
   ] as const;
   if (optionalStrings.some((key) => input[key] !== undefined && typeof input[key] !== "string")) return undefined;
   const supersedesResultIds = stringArray(input["supersedesResultIds"]);
@@ -393,6 +396,9 @@ function parseSupport(value: unknown): SocietyCandidateResolutionReceipt["suppor
     ...(typeof input["sourceVintage"] === "string" ? { sourceVintage: input["sourceVintage"] } : {}),
     ...(typeof input["comparisonVintage"] === "string" ? { comparisonVintage: input["comparisonVintage"] } : {}),
     ...(typeof input["predicate"] === "string" ? { predicate: input["predicate"] } : {}),
+    ...(typeof input["statisticalDefinition"] === "string"
+      ? { statisticalDefinition: input["statisticalDefinition"] }
+      : {}),
     ...(requestedMemberCount !== undefined ? { requestedMemberCount } : {}),
     ...(coveredMemberCount !== undefined ? { coveredMemberCount } : {}),
     ...(matchedExamples !== undefined ? { matchedExamples } : {}),
@@ -421,7 +427,9 @@ function parseReceipt(value: unknown): SocietyCandidateResolutionReceipt | undef
   ) return undefined;
   const expectedCollectionArity = finiteInteger(contract["expectedCollectionArity"]);
   const expectedPeriodCount = finiteInteger(contract["expectedPeriodCount"]);
+  const statisticalDefinition = contract["statisticalDefinition"];
   const collectionOutputMode = contract["collectionOutputMode"];
+  if (statisticalDefinition !== undefined && typeof statisticalDefinition !== "string") return undefined;
   if (contract["expectedCollectionArity"] !== undefined && (expectedCollectionArity === undefined || expectedCollectionArity <= 0)) return undefined;
   if (contract["expectedPeriodCount"] !== undefined && (expectedPeriodCount === undefined || expectedPeriodCount <= 0)) return undefined;
   if (
@@ -444,6 +452,7 @@ function parseReceipt(value: unknown): SocietyCandidateResolutionReceipt | undef
       collectionCardinality: contract["collectionCardinality"],
       ...(collectionOutputMode !== undefined ? { collectionOutputMode } : {}),
       coherentRatioGranularity: contract["coherentRatioGranularity"],
+      ...(typeof statisticalDefinition === "string" ? { statisticalDefinition } : {}),
       ...(expectedCollectionArity !== undefined ? { expectedCollectionArity } : {}),
       ...(expectedPeriodCount !== undefined ? { expectedPeriodCount } : {}),
     },
@@ -633,6 +642,9 @@ function candidateContract(shape: AnswerContractTaskShape): SocietyCandidateReso
       ? { collectionOutputMode: shape.collectionOutputMode }
       : {}),
     coherentRatioGranularity: shape.coherentRatioGranularity,
+    ...(shape.statisticalDefinition !== undefined
+      ? { statisticalDefinition: shape.statisticalDefinition }
+      : {}),
     ...(shape.expectedCollectionArity !== undefined
       ? { expectedCollectionArity: shape.expectedCollectionArity }
       : {}),
@@ -1206,6 +1218,8 @@ function parseComputationReceipt(value: unknown): CandidateComputationReceipt | 
   ) return undefined;
   const predicate = body["predicate"];
   if (predicate !== undefined && typeof predicate !== "string") return undefined;
+  const statisticalDefinition = body["statisticalDefinition"];
+  if (statisticalDefinition !== undefined && typeof statisticalDefinition !== "string") return undefined;
   const requestedMemberCount = finiteInteger(body["requestedMemberCount"]);
   const coveredMemberCount = finiteInteger(body["coveredMemberCount"]);
   if (body["requestedMemberCount"] !== undefined && requestedMemberCount === undefined) return undefined;
@@ -1227,6 +1241,7 @@ function parseComputationReceipt(value: unknown): CandidateComputationReceipt | 
     output: body["output"],
     operation: body["operation"],
     ...(typeof predicate === "string" ? { predicate } : {}),
+    ...(typeof statisticalDefinition === "string" ? { statisticalDefinition } : {}),
     ...(requestedMemberCount !== undefined ? { requestedMemberCount } : {}),
     ...(coveredMemberCount !== undefined ? { coveredMemberCount } : {}),
     inputArtifactDigests,
@@ -4553,6 +4568,11 @@ function readinessComputationEligible(options: {
     ) return false;
   }
 
+  if (
+    options.contract.statisticalDefinition !== undefined
+    && computation.statisticalDefinition !== options.contract.statisticalDefinition
+  ) return false;
+
   if (options.contract.completePeriodPanel || options.contract.collectionCardinality) {
     const expected = options.contract.collectionCardinality
       ? options.contract.expectedCollectionArity
@@ -4809,7 +4829,7 @@ export function candidateResolutionEvidenceReadiness(options: {
     : 0;
   const computationMinimum = options.contract.collectionCardinality
     ? 2
-    : options.contract.completePeriodPanel || options.contract.coherentRatioGranularity
+    : options.contract.completePeriodPanel || options.contract.coherentRatioGranularity || options.contract.statisticalDefinition !== undefined
       ? 1
       : 0;
   const distinctFingerprintMinimum = computationMinimum;
@@ -4940,6 +4960,9 @@ export function candidateResolutionEvidenceReadiness(options: {
       coherentRatioGranularity: options.contract.coherentRatioGranularity,
       collectionCardinality: options.contract.collectionCardinality,
       reconciliationRequired,
+      ...(options.contract.statisticalDefinition !== undefined
+        ? { statisticalDefinition: options.contract.statisticalDefinition }
+        : {}),
       ...(options.contract.collectionOutputMode !== undefined
         ? { collectionOutputMode: options.contract.collectionOutputMode }
         : {}),
@@ -5461,6 +5484,7 @@ export function validateCandidateResolution(options: {
       || receipt.contract.collectionCardinality !== expectedContract.collectionCardinality
       || receipt.contract.collectionOutputMode !== expectedContract.collectionOutputMode
       || receipt.contract.coherentRatioGranularity !== expectedContract.coherentRatioGranularity
+      || receipt.contract.statisticalDefinition !== expectedContract.statisticalDefinition
       || receipt.contract.expectedCollectionArity !== expectedContract.expectedCollectionArity
       || receipt.contract.expectedPeriodCount !== expectedContract.expectedPeriodCount
     ) reasons.push("receipt contract does not match the runtime-derived task shape");
@@ -6097,6 +6121,20 @@ export function validateCandidateResolution(options: {
             : "historical snapshot computation did not run after the selected manifest settled");
         }
 
+        if (options.contract.statisticalDefinition !== undefined) {
+          const expectedDefinition = options.contract.statisticalDefinition;
+          if (support.statisticalDefinition !== expectedDefinition) {
+            reasons.push("statistical support does not preserve the requested definition");
+          }
+          if (matchingComputations.length === 0) {
+            reasons.push("statistical answer has no typed executed computation receipt");
+          } else if (!matchingComputations.some(({ computation }) => (
+            computation.statisticalDefinition === expectedDefinition
+          ))) {
+            reasons.push("statistical computation uses a different definition than the request");
+          }
+        }
+
         if (options.contract.coherentRatioGranularity) {
           if (matchingComputations.length === 0) reasons.push("ratio answer has no typed executed computation receipt");
           const ratioPredicate = support.predicate;
@@ -6217,12 +6255,12 @@ export function candidateResolutionInstruction(options: {
     `Settled failure diagnostics (not terminal blockers unless the host binds them to the selected exact proof closure or a mandatory task-axis coverage gap): ${blockers}.`,
     ...(options.evidenceCatalog !== undefined ? [`Runtime evidence catalog: ${options.evidenceCatalog}.`] : []),
     ...(options.validationReasons?.length ? [`Prior validation failures: ${options.validationReasons.join("; ")}.`] : []),
-    `For every deterministic tool result used as support, run an inline executable that actually reads every cited typed artifact path, embeds/applies the runtime semantic tokens, prints the exact candidate on its own stdout line, and then prints one single-line ${CANDIDATE_COMPUTATION_RECEIPT_MARKER} {"protocol":"${CANDIDATE_COMPUTATION_RECEIPT_PROTOCOL}","status":"supported","output":"exact terminal candidate","operation":"executed operation","predicate":"exact semantic or same-record predicate","requestedMemberCount":0,"coveredMemberCount":0,"inputArtifactDigests":["typed saved source artifact digests actually read"],"memberOutputs":["one executed output per acquired member, in host order"],"matchedExamples":[],"excludedExamples":[]} receipt. For aggregate collection counts, memberOutputs must be numeric and the host must be able to fold them to the scalar candidate; for per-member mode they must exactly equal the terminal vector. The host requires exitCode 0, timedOut false, the runtime-recorded command line, actual artifact paths as arguments to recognized read calls, executed candidate stdout, and host-derived program hashes; receipt claims alone are not evidence.`,
+    `For every deterministic tool result used as support, run an inline executable that actually reads every cited typed artifact path, embeds/applies the runtime semantic tokens, prints the exact candidate on its own stdout line, and then prints one single-line ${CANDIDATE_COMPUTATION_RECEIPT_MARKER} {"protocol":"${CANDIDATE_COMPUTATION_RECEIPT_PROTOCOL}","status":"supported","output":"exact terminal candidate","operation":"executed operation","predicate":"exact semantic or same-record predicate","statisticalDefinition":"runtime-derived requested statistical definition when present","requestedMemberCount":0,"coveredMemberCount":0,"inputArtifactDigests":["typed saved source artifact digests actually read"],"memberOutputs":["one executed output per acquired member, in host order"],"matchedExamples":[],"excludedExamples":[]} receipt. For aggregate collection counts, memberOutputs must be numeric and the host must be able to fold them to the scalar candidate; for per-member mode they must exactly equal the terminal vector. The host requires exitCode 0, timedOut false, the runtime-recorded command line, actual artifact paths as arguments to recognized read calls, executed candidate stdout, and host-derived program hashes; receipt claims alone are not evidence.`,
     ...(options.includeFinalEnvelope === false ? [
       "You are an evidence-producing member, not the terminal owner: emit computation receipts in executed stdout, but do not append the final candidate-resolution envelope.",
     ] : [
       "Return one complete answer, then append exactly one final single-line runtime block:",
-      `${SOCIETY_CANDIDATE_RESOLUTION_MARKER} {"protocol":"${SOCIETY_CANDIDATE_RESOLUTION_PROTOCOL}","status":"supported|unresolved","selectedCandidate":"exact terminal candidate","normalizedSelectedCandidate":"normalized candidate","contract":${JSON.stringify(contract)},"support":{"kind":"opened-source|source-owned-payload|deterministic-computation","resultIds":["successful settled result ids"],"artifactDigests":["digests from typed saved:true complete:true source artifact receipts"],"quote":"exact opened-source quote when required","operation":"deterministic operation","output":"exact candidate","sourceBasis":"named display/payload basis","sourceVintage":"release or timestamp","comparisonVintage":"archive/comparison release","vintageResolution":"contemporaneous|comparison-no-change|comparison-reconciled|current-explicit","predicate":"exact collection or same-record predicate","requestedMemberCount":0,"coveredMemberCount":0,"matchedExamples":[],"excludedExamples":[],"independentCrossCheck":true},"reason":"why unresolved"}`,
+      `${SOCIETY_CANDIDATE_RESOLUTION_MARKER} {"protocol":"${SOCIETY_CANDIDATE_RESOLUTION_PROTOCOL}","status":"supported|unresolved","selectedCandidate":"exact terminal candidate","normalizedSelectedCandidate":"normalized candidate","contract":${JSON.stringify(contract)},"support":{"kind":"opened-source|source-owned-payload|deterministic-computation","resultIds":["successful settled result ids"],"artifactDigests":["digests from typed saved:true complete:true source artifact receipts"],"quote":"exact opened-source quote when required","operation":"deterministic operation","output":"exact candidate","sourceBasis":"named display/payload basis","sourceVintage":"release or timestamp","comparisonVintage":"archive/comparison release","vintageResolution":"contemporaneous|comparison-no-change|comparison-reconciled|current-explicit","predicate":"exact collection or same-record predicate","statisticalDefinition":"runtime-derived requested statistical definition when present","requestedMemberCount":0,"coveredMemberCount":0,"matchedExamples":[],"excludedExamples":[],"independentCrossCheck":true},"reason":"why unresolved"}`,
       `Use only actual settled result ids and digests from typed successful artifact receipts. A supported receipt must copy the terminal FINAL ANSWER value exactly. Conflict resolution by source requires that exact value in the cited source-owned payload; routing URLs and artifact metadata are not answer evidence. Opened-source support requires a verbatim quote from the same result that the host binds to the task-named source. Acquire every cited content-addressed source artifact before running the computation that consumes it. Historical comparisons require two distinct release artifacts and an executed comparison that reads both. Collection tasks require one exact runtime-authenticated acquisition union over the runtime-derived axis; each web_fetch_many batch is bounded to ${WEB_FETCH_BATCH_MAX_REQUESTS}, batches may not overlap by settled effective identity, and computations must run after the final batch. A parsed latest-at-or-before snapshot contract instead requires the host-selected historical snapshot manifest and computations over exactly its selected artifacts; never require a selected timestamp to fall inside the named period when it is the latest eligible predecessor. Aggregate mode returns one scalar, while per-member mode returns the ordered vector, and an omitted mode is ambiguous and cannot support a concrete candidate. The host derives every durable collection or snapshot manifest; never claim or invent one in the model envelope. Independent checks must use two host-distinct executable program hashes over the same cited artifacts. Unrelated failure diagnostics grant no evidence, do not veto a complete proof, and need not be retried or cited. Do not author supersession mappings: for a failure in the selected exact proof closure or a mandatory task-axis gap, cite the successful exact retry, and the host will append a mapping only when exactly one later compatible result has the same runtime-recorded operation identity. Exact host-owned snapshot coverage does not clear a causally related partially failed acquisition: only one later complete exact retry can supersede that coverage blocker. A generic, earlier, failed, ambiguous, non-exact, or source-incompatible result does not clear any remaining blocker. If any required link is absent, return the unresolved form with status unresolved and omit support. The runtime strips this block before presentation.`,
     ]),
   ].join("\n");

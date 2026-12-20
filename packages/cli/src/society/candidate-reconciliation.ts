@@ -32,6 +32,7 @@ export interface SocietyCandidateResolutionReceipt {
     readonly collectionCardinality: boolean;
     readonly collectionOutputMode?: "aggregate" | "per-member";
     readonly coherentRatioGranularity: boolean;
+    readonly statisticalDefinition?: string;
     readonly expectedCollectionArity?: number;
     readonly expectedPeriodCount?: number;
   };
@@ -52,6 +53,7 @@ export interface SocietyCandidateResolutionReceipt {
     readonly sourceVintage?: string;
     readonly comparisonVintage?: string;
     readonly predicate?: string;
+    readonly statisticalDefinition?: string;
     readonly requestedMemberCount?: number;
     readonly coveredMemberCount?: number;
     readonly matchedExamples?: readonly string[];

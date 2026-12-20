@@ -8,12 +8,22 @@
 
 import { WEB_FETCH_BATCH_MAX_REQUESTS } from "@omega/core";
 
+export type StatisticalDefinition =
+  | "population-variance"
+  | "sample-variance"
+  | "population-standard-deviation"
+  | "sample-standard-deviation"
+  | "grouped-median"
+  | "overall-median";
+
 export interface AnswerContractTaskShape {
   readonly required: boolean;
   readonly sourceRepresentation: boolean;
   readonly completePeriodPanel: boolean;
   readonly coherentRatioGranularity: boolean;
   readonly collectionCardinality: boolean;
+  /** A user-named statistical basis that the answer and executed computation must preserve. */
+  readonly statisticalDefinition?: StatisticalDefinition;
   /** Whether a collection count returns one aggregate or one value per member; omitted if ambiguous. */
   readonly collectionOutputMode?: "aggregate" | "per-member";
   /** Host-derived input/acquisition width; it is terminal width only for per-member output. */
@@ -23,6 +33,60 @@ export interface AnswerContractTaskShape {
 }
 
 export type AnswerContractAuditGate = AnswerContractTaskShape;
+
+const STATISTICAL_DEFINITION_PATTERNS: readonly {
+  readonly definition: StatisticalDefinition;
+  readonly pattern: RegExp;
+}[] = [
+  {
+    definition: "population-standard-deviation",
+    pattern: /\b(?:population|entire|full)\s+(?:standard\s+deviation|std\.?\s*dev(?:iation)?)\b|\b(?:standard\s+deviation|std\.?\s*dev(?:iation)?)\s+of\s+(?:the\s+)?population\b/iu,
+  },
+  {
+    definition: "sample-standard-deviation",
+    pattern: /\b(?:sample|unbiased)\s+(?:standard\s+deviation|std\.?\s*dev(?:iation)?)\b|\b(?:standard\s+deviation|std\.?\s*dev(?:iation)?)\s+(?:using|with)\s+n\s*[−-]\s*1\b/iu,
+  },
+  {
+    definition: "population-variance",
+    pattern: /\b(?:population|entire|full)\s+variance\b|\bvariance\s+of\s+(?:the\s+)?population\b|\bvariance\s+(?:using|with|divid(?:e|ed)\s+by)\s+n\b/iu,
+  },
+  {
+    definition: "sample-variance",
+    pattern: /\b(?:sample|unbiased)\s+variance\b|\bvariance\s+(?:using|with|divid(?:e|ed)\s+by)\s+n\s*[−-]\s*1\b/iu,
+  },
+  {
+    definition: "grouped-median",
+    pattern: /\b(?:group(?:ed|wise)\s+median|median\b[^.!?;]{0,100}\b(?:for|within|per)\s+(?:each|every|individual)\s+(?:group|category|cohort|bucket))\b/iu,
+  },
+  {
+    definition: "overall-median",
+    pattern: /\b(?:overall|pooled|combined|all|entire)\s+median\b|\bmedian\b[^.!?;]{0,100}\b(?:across|over)\s+(?:all\s+)?(?:groups?|categories?|values?|observations?)\b/iu,
+  },
+];
+
+const STATISTICAL_DEFINITION_LABELS: Readonly<Record<StatisticalDefinition, string>> = {
+  "population-variance": "population variance (divide the squared deviations by n)",
+  "sample-variance": "sample variance (divide the squared deviations by n - 1)",
+  "population-standard-deviation": "population standard deviation (the square root of population variance, using n)",
+  "sample-standard-deviation": "sample standard deviation (the square root of sample variance, using n - 1)",
+  "grouped-median": "the median computed separately within each group",
+  "overall-median": "one overall median over the pooled values rather than one median per group",
+};
+
+export function statisticalDefinitionFromTask(taskText: string): StatisticalDefinition | undefined {
+  const affirmativeTask = String(taskText ?? "").replace(
+    /\b(?:not|rather\s+than|instead\s+of|do\s+not\s+use|don't\s+use)\s+(?:one\s+)?(?:population|sample|unbiased|overall|pooled|combined|group(?:ed|wise))?\s*(?:standard\s+deviation|std\.?\s*dev(?:iation)?|variance|median)\b/giu,
+    "",
+  );
+  const matches = STATISTICAL_DEFINITION_PATTERNS
+    .filter(({ pattern }) => pattern.test(affirmativeTask))
+    .map(({ definition }) => definition);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+function statisticalDefinitionLabel(definition: StatisticalDefinition): string {
+  return STATISTICAL_DEFINITION_LABELS[definition];
+}
 
 const SOURCE_BINDING_RE = /\baccording\s+to\b/iu;
 const REPRESENTATION_QUALIFIER_RE =
@@ -127,6 +191,7 @@ export function answerContractTaskShape(taskText: string): AnswerContractTaskSha
   const sourceRepresentation = SOURCE_BINDING_RE.test(task) && REPRESENTATION_QUALIFIER_RE.test(task);
   const completePeriodPanel = PERIOD_AXIS_RE.test(task) && PANEL_QUALIFICATION_RE.test(task);
   const coherentRatioGranularity = PERCENTAGE_RE.test(task) && RATIO_GRANULARITY_RE.test(task);
+  const statisticalDefinition = statisticalDefinitionFromTask(task);
   const collectionClauses = taskClauses(task).filter((clause) => (
     COLLECTION_COUNT_RE.test(clause) && COLLECTION_AXIS_RE.test(clause)
     && !CONJUNCTIVE_PERIOD_PREDICATE_RE.test(clause)
@@ -141,11 +206,16 @@ export function answerContractTaskShape(taskText: string): AnswerContractTaskSha
   const collectionArity = collectionArities.length === 1 ? collectionArities[0] : undefined;
   const periodCount = completePeriodPanel ? expectedPeriodCount(task) : undefined;
   return {
-    required: sourceRepresentation || completePeriodPanel || coherentRatioGranularity || collectionCardinality,
+    required: sourceRepresentation
+      || completePeriodPanel
+      || coherentRatioGranularity
+      || collectionCardinality
+      || statisticalDefinition !== undefined,
     sourceRepresentation,
     completePeriodPanel,
     coherentRatioGranularity,
     collectionCardinality,
+    ...(statisticalDefinition !== undefined ? { statisticalDefinition } : {}),
     ...(outputMode !== undefined ? { collectionOutputMode: outputMode } : {}),
     ...(collectionArity !== undefined ? { expectedCollectionArity: collectionArity } : {}),
     ...(periodCount !== undefined ? { expectedPeriodCount: periodCount } : {}),
@@ -173,6 +243,12 @@ function answerContractChecks(shape: AnswerContractTaskShape, phase: "before" | 
   const multiBatchCollection = (shape.expectedCollectionArity ?? 0) > WEB_FETCH_BATCH_MAX_REQUESTS
     ? ` The explicit axis exceeds the runtime batch bound of ${WEB_FETCH_BATCH_MAX_REQUESTS}; use multiple ordered, non-overlapping bounded acquisitions and retain every settled batch for one exact host-derived union manifest before computing.`
     : "";
+  if (shape.statisticalDefinition !== undefined) {
+    const definition = statisticalDefinitionLabel(shape.statisticalDefinition);
+    checks.push(phase === "before"
+      ? `Statistical definition: the request names ${definition}. State that exact definition in the answer and computation receipt. Do not substitute a nearby definition: population variance uses n, sample variance uses n - 1, and a median over groups must say whether it is computed per group or over pooled values. If the requested and computed definitions differ, recompute or return the unresolved form.`
+      : `Statistical-definition audit: compare the answer's stated definition and the executed computation with the requested ${definition}. A mismatch such as population variance versus sample variance, or per-group median versus pooled median, is a semantic failure even when the numeric answer has the expected shape; repair and recompute, show a visible warning, or return the unresolved form. Preserve the requested definition in the final answer.`);
+  }
   if (shape.sourceRepresentation) {
     checks.push(phase === "before"
       ? "Named-source representation: make the first retrieval wave open the exact named source through a rendered browser/UI path; use search only to locate that page. If the value is absent from extracted text, inspect the rendered display or a source-owned embedded/network payload saved with the page. Record the exact displayed value, its basis, and the relevant timestamp. A negative operation such as 'without adjusting' or 'without converting' means leave the named display unchanged unless the request explicitly asks you to construct a transformed series; do not manually apply or undo splits, conversions, or other transformations. A third-party or raw series may corroborate but must not silently substitute for the requested display. Do not propose a candidate without that named-source receipt."
@@ -227,5 +303,5 @@ export function answerContractAuditInstruction(gate: AnswerContractAuditGate): s
 }
 
 export function answerContractAuditReceipt(): string {
-  return "Answer-contract audit: checking source representation, complete-period qualification, and coherent ratio granularity before accepting the candidate.";
+  return "Answer-contract audit: checking source representation, statistical definitions, complete-period qualification, and coherent ratio granularity before accepting the candidate.";
 }

@@ -5,6 +5,7 @@ import {
   answerContractAuditReceipt,
   answerContractTaskGuidance,
   answerContractTaskShape,
+  statisticalDefinitionFromTask,
 } from "./answer-contract-audit.js";
 
 describe("answer contract audit gate", () => {
@@ -33,6 +34,21 @@ describe("answer contract audit gate", () => {
       "What percentage above the standard is this whole package with three servings?",
       "FINAL ANSWER: baseline candidate",
     )).toMatchObject({ required: true, coherentRatioGranularity: true });
+  });
+
+  it("binds population variance to its requested definition instead of accepting sample variance", () => {
+    const task = "Calculate the population variance of these observations, not sample variance.";
+    expect(statisticalDefinitionFromTask(task)).toBe("population-variance");
+    const shape = answerContractTaskShape(task);
+    expect(shape).toMatchObject({ required: true, statisticalDefinition: "population-variance" });
+    expect(answerContractTaskGuidance(shape)).toContain("population variance uses n");
+    expect(answerContractAuditInstruction(shape)).toContain("population variance versus sample variance");
+  });
+
+  it("requires the requested grouping basis for a median", () => {
+    const shape = answerContractTaskShape("Compute the median separately for each group.");
+    expect(shape).toMatchObject({ required: true, statisticalDefinition: "grouped-median" });
+    expect(answerContractAuditInstruction(shape)).toContain("per-group median versus pooled median");
   });
 
   it.each([
