@@ -216,6 +216,20 @@ describe("config and permissions chat surface", () => {
     }
   });
 
+  it("sets session PII masking without starting a model turn", async () => {
+    const workspace = await mkdtemp(path.join(tmpdir(), "omega-chat-config-pii-"));
+    try {
+      const surface = configSafetySurface(workspace);
+      await expect(surface.registry.dispatch("/config pii-masking=on --json", undefined)).resolves.toBe(true);
+      expect(surface.state.piiMasking).toBe(true);
+      expect(surface.out.text()).toContain("\"piiMasking\":true");
+      await expect(surface.registry.dispatch("/settings pii-masking=off --json", undefined)).resolves.toBe(true);
+      expect(surface.state.piiMasking).toBe(false);
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
   // GATE-RW-204 — `/config fast=off` shares the `/fast` posture transitions, so it owes the
   // displaced effort back too. Starts from `high`, not the default: from the default a restore and
   // a reset both print "medium" and the bug stays invisible.

@@ -6962,7 +6962,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             };
           }),
           isTty: true,
-          json: false, onLifecycleHookAudit: warnLifecycleHookConfig,
+          json: false,
+          piiMaskingEnabled: () => operatorState.piiMasking === true,
+          onLifecycleHookAudit: warnLifecycleHookConfig,
           io: options.io
         });
         // The same benchmark predicate the runtime applies to its tool surface and skeptic; and

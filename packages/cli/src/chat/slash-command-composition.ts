@@ -882,7 +882,8 @@ export function createChatSlashComposition(
     ...(input.getMcpServers !== undefined ? { getMcpServers: input.getMcpServers } : {}),
     ...(input.getEgressHosts !== undefined ? { getEgressHosts: input.getEgressHosts } : {}),
     ...(input.config.trajectdb?.url !== undefined ? { trajectDbUrl: input.config.trajectdb.url } : {}),
-    getProcessingLocation: liveProcessingLocation
+    getProcessingLocation: liveProcessingLocation,
+    state: input.operatorState
   });
   const externalPlatformSlashCommands = createExternalPlatformSlashCommands<ChatSlashContext>({
     io: io,

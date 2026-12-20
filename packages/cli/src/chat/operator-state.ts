@@ -171,6 +171,8 @@ export interface ChatOperatorState extends MutableChatEffortPosture {
   permissionMode: ChatPermissionMode;
   /** Browser-tool approval posture. */
   browserAutonomy: ChatBrowserAutonomy;
+  /** Session-local opt-in for masking PII in chat model/tool boundaries. */
+  piiMasking?: boolean;
   /**
    * The effort level last set per model (`/effort` on that model), keyed by `effortMemoryKey`. A model with no
    * entry takes the session's `effort`, fitted to the levels it offers (`model-effort-profile.ts`).
@@ -250,6 +252,7 @@ export function createDefaultChatOperatorState(): ChatOperatorState {
     archivedAt: undefined,
     permissionMode: "default",
     browserAutonomy: DEFAULT_CHAT_BROWSER_AUTONOMY,
+    piiMasking: false,
     permissionProfile: undefined
   };
 }
