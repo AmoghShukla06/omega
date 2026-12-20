@@ -40,7 +40,7 @@ describe("privacy surface", () => {
     const command = createPrivacySlashCommand<unknown>({ io: { stdout: out.stdout }, json: false, workspaceRoot, env, now });
     void command.run("/privacy", {});
     const text = out.text();
-    expect(text).toContain("everything stays on this machine");
+    expect(text).toContain("local data stays on this machine");
     // Product telemetry is on by default, with the controls that turn it off.
     expect(text).toContain("are ON by default");
     expect(text).toContain("omega telemetry off");
@@ -124,5 +124,59 @@ describe("privacy surface", () => {
     expect(parsed.privacy.toggled).toBe("on");
     expect(parsed.privacy.diagnostics.enabled).toBe(true);
     expect(loadLocalDiagnostics(workspaceRoot, env).enabled).toBe(true);
+  });
+
+  it("lists model, remote MCP, web search, and web fetch destinations without credential values", () => {
+    const configuredEnv = {
+      ...env,
+      ANTHROPIC_BASE_URL: "https://proxy.example.test/v1",
+      OMEGA_WEB_FETCH_ALLOWED_DOMAINS: "docs.example.test, *.trusted.example.test",
+      OMEGA_SEARCH_PROVIDER: "brave",
+      OMEGA_BRAVE_API_KEY: "brave-secret"
+    };
+    const input = {
+      io: { stdout: { write: () => true } },
+      json: false,
+      workspaceRoot,
+      env: configuredEnv,
+      now,
+      getActiveRoute: () => ({ backend: "anthropic", provider: "anthropic" }),
+      getMcpServers: () => [{
+        name: "remote-tools",
+        url: "https://mcp.example.test/mcp",
+        authTokenEnv: "MCP_TOKEN",
+        headers: { "X-Workspace": "sensitive-value" },
+        trusted: false
+      }, { name: "local-tools", command: "local-mcp" }],
+      getEgressHosts: () => ["docs.example.test", "docs.example.test"]
+    };
+    const text = runPrivacyCommand(input, "/privacy");
+    expect(text).toContain("anthropic [model]  contacts: proxy.example.test");
+    expect(text).toContain("remote-tools [mcp]  contacts: mcp.example.test");
+    expect(text).toContain("sends: tool arguments and returned tool data");
+    expect(text).toContain("credential names: MCP_TOKEN, header:X-Workspace");
+    expect(text).toContain("brave [web_search]  contacts: api.search.brave.com");
+    expect(text).toContain("web_fetch [web_fetch]  contacts: docs.example.test");
+    expect(text).toContain("allowlisted domains: docs.example.test, *.trusted.example.test");
+    expect(text).not.toContain("brave-secret");
+    expect(text).not.toContain("sensitive-value");
+    expect(text).not.toContain("local-tools [mcp]");
+
+    const parsed = JSON.parse(runPrivacyCommand({ ...input, json: true }, "/privacy --json").trim()) as {
+      privacy: { destinations: Array<{ kind: string; name: string; contacts: string; credentials?: string[] }> };
+    };
+    expect(parsed.privacy.destinations).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "model", name: "anthropic", contacts: "proxy.example.test" }),
+      expect.objectContaining({ kind: "mcp", name: "remote-tools", contacts: "mcp.example.test", credentials: ["MCP_TOKEN", "header:X-Workspace"] }),
+      expect.objectContaining({ kind: "web_search", name: "brave", contacts: "api.search.brave.com" }),
+      expect.objectContaining({ kind: "web_fetch", name: "web_fetch", contacts: "docs.example.test" })
+    ]));
+  });
+
+  it("uses safe defaults when no live route, MCP, or fetch history is supplied", () => {
+    const text = runPrivacyCommand({ io: { stdout: { write: () => true } }, json: false, workspaceRoot, env, now }, "/privacy");
+    expect(text).toContain("configured provider [model]");
+    expect(text).toContain("duckduckgo [web_search]  contacts: api.duckduckgo.com");
+    expect(text).toContain("any HTTPS host supplied to web_fetch (no host contacted yet)");
   });
 });
