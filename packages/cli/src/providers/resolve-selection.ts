@@ -73,6 +73,8 @@ export interface ResolveSelectionOptions {
   readonly store?: OmegaProviderStore;
   readonly env?: NodeJS.ProcessEnv;
   readonly fetch?: typeof fetch;
+  readonly firstByteTimeoutMs?: number;
+  readonly streamIdleTimeoutMs?: number;
   /** Allow routing to a catalogued-deprecated model (an explicit user decision). */
   readonly allowDeprecated?: boolean;
 }
@@ -122,6 +124,8 @@ export async function resolveModelSelection(
     env,
     ...(binding.account?.meta !== undefined ? { meta: binding.account.meta } : {}),
     ...(verbosity !== undefined ? { verbosity } : {}),
+    ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
+    ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
     ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
     ...(options.selection.reasoningEffort !== undefined
       ? { reasoningEffort: options.selection.reasoningEffort }
@@ -367,6 +371,8 @@ function buildTransport(input: {
   readonly env?: NodeJS.ProcessEnv;
   readonly meta?: Readonly<Record<string, string>>;
   readonly fetch?: typeof fetch;
+  readonly firstByteTimeoutMs?: number;
+  readonly streamIdleTimeoutMs?: number;
   readonly reasoningEffort?: string;
   readonly verbosity?: ResponsesTextVerbosity;
 }): ModelProvider | undefined {
@@ -392,6 +398,8 @@ function buildTransport(input: {
     baseUrl: customOpenAiBase ?? oauthRoute?.baseUrl ?? route.endpoint.baseUrl,
     token,
     ...(mergedDefaultHeaders !== undefined ? { defaultHeaders: mergedDefaultHeaders } : {}),
+    ...(input.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: input.firstByteTimeoutMs } : {}),
+    ...(input.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: input.streamIdleTimeoutMs } : {}),
     ...(input.fetch !== undefined ? { fetch: input.fetch } : {})
   };
 
@@ -464,6 +472,8 @@ function buildTransport(input: {
         authMode: material.kind === "oauth" ? "oauth" : "apiKey",
         token,
         ...(resolvedAnthropicBase !== undefined && resolvedAnthropicBase.length > 0 ? { baseUrl: resolvedAnthropicBase } : {}),
+        ...(input.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: input.firstByteTimeoutMs } : {}),
+        ...(input.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: input.streamIdleTimeoutMs } : {}),
         ...(input.fetch !== undefined ? { fetch: input.fetch } : {})
       });
     }

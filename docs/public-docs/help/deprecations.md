@@ -70,13 +70,13 @@ Declared at `packages/core/src/tool-repetition.ts:84-85`.
 
 Ignored. It set the version in the `user-agent: claude-code/<version>` header that `oauth` mode used to send. `AnthropicMessagesProvider` has stopped presenting itself as Claude Code, so no mode sends that header; remove the option. A Claude subscription works through Claude Code itself, as [Your Claude subscription through Claude Code](../chat/setup-and-login.md#your-claude-subscription-through-claude-code) shows.
 
-Declared at `packages/core/src/models.ts:3351-3356`.
+Declared at `packages/core/src/models.ts:3370-3375`.
 
 ### AnthropicMessagesProvider.usesImpersonationSystemBlock
 
 Its only value is `false`. It reported whether `oauth` mode put a Claude Code system block first in the system prompt; no mode adds one. Remove the check.
 
-Declared at `packages/core/src/models.ts:4711-4714`.
+Declared at `packages/core/src/models.ts:4734-4737`.
 
 ## @omega/bench
 
