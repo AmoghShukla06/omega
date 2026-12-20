@@ -318,12 +318,12 @@ class ReceiptKeyUnusableError extends Error {
   }
 }
 
-async function loadOrCreateReceiptKey(file: string): Promise<KeyObject> {
+async function loadOrCreateReceiptKey(file: string, create = true): Promise<KeyObject> {
   let pem: string;
   try {
     pem = await readFile(file, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+    if (!create || (error as NodeJS.ErrnoException).code !== "ENOENT")
       throw new ReceiptKeyUnusableError("cannot be read");
     return await createReceiptKey(file);
   }
@@ -346,8 +346,9 @@ async function createReceiptKey(file: string): Promise<KeyObject> {
   try {
     await writeFile(file, privatePem, { encoding: "utf8", mode: 0o600, flag: "wx" });
   } catch (error) {
+    // Something is already there (another creator's key, or a dangling link): read it, never retry the create.
     if ((error as NodeJS.ErrnoException).code === "EEXIST")
-      return await loadOrCreateReceiptKey(file);
+      return await loadOrCreateReceiptKey(file, false);
     throw error;
   }
   return generated.privateKey;

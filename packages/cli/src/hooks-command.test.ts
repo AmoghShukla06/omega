@@ -345,6 +345,21 @@ describe("Claude Code hook import", () => {
       }),
     ).toBe(1);
     expect(existsSync(path.join(project, ".omega", "hooks.json"))).toBe(false);
+
+    const unmarked = capture();
+    const { OMEGA_TOOL_CALL: _marker, ...cleanEnv } = env;
+    expect(
+      await hooksCommand(["add", "Stop", "--command", "echo stop"], {
+        ...unmarked.io,
+        workspace: project,
+        env: cleanEnv,
+        ancestry: () => [
+          { pid: 7, ppid: 1, command: "node /usr/lib/node_modules/@omega/cli/dist/index.js chat" },
+        ],
+      }),
+    ).toBe(1);
+    expect(unmarked.err()).toContain("an Omega process started it");
+    expect(existsSync(path.join(project, ".omega", "hooks.json"))).toBe(false);
   });
 
   it("replaces a link planted at .omega/hooks.json instead of writing through it", async () => {

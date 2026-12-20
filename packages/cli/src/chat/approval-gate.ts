@@ -2995,7 +2995,9 @@ function sensitivePathSpelling(value: string, key?: string): string | undefined 
   const normalized = value.trim().replaceAll("\\", "/");
   if (normalized.length === 0) return undefined;
   const isPathValue = key !== undefined && (SENSITIVE_PATH_KEYS.has(key) || COMMAND_VALUE_KEYS.has(key));
-  const envMatch = /(?:^|[\s'"=:/])\.env(?:[.\w-]*)?(?=$|[\s'"/:])/u.test(normalized);
+  // `.env.example` and its kin are committed templates; any other `.env*` file is treated as holding secrets.
+  const envMatch = [...normalized.matchAll(/(?:^|[\s'"=:/])(\.env(?:[.\w-]*)?)(?=$|[\s'"/:])/gu)]
+    .some((match) => !/^\.env\.(?:example|sample|template|dist)$/u.test(match[1] ?? ""));
   const home = os.homedir().replaceAll("\\", "/");
   const homeStore = SANDBOX_DEFAULT_HOME_SECRET_PATHS.find((entry) => {
     const store = entry.replaceAll("\\", "/");

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -105,7 +105,8 @@ describe("receipt CLI command", () => {
   });
   it("refuses a corrupt or unreadable signing key and never replaces it", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "omega-receipt-key-"));
-    const home = path.join(root, "omega-home");
+    // The Omega home sits outside the git worktree, so the receipt's changed files never include the key.
+    const home = await mkdtemp(path.join(tmpdir(), "omega-receipt-key-home-"));
     const keyFile = path.join(home, "session-receipt-signing.key");
     try {
       execFileSync("git", ["init", "-q"], { cwd: root });
@@ -143,6 +144,13 @@ describe("receipt CLI command", () => {
       expect((await stat(keyFile)).isDirectory()).toBe(true);
 
       await rm(keyFile, { recursive: true });
+      await symlink(path.join(root, "missing-key-target"), keyFile);
+      const dangling = await run();
+      expect(dangling.code).toBe(1);
+      expect(dangling.stderr).toContain("cannot be read");
+      expect((await lstat(keyFile)).isSymbolicLink()).toBe(true);
+
+      await rm(keyFile);
       expect((await run()).code).toBe(0);
       const created = await readFile(keyFile, "utf8");
       expect(created).toContain("BEGIN PRIVATE KEY");
@@ -150,6 +158,7 @@ describe("receipt CLI command", () => {
       expect(await readFile(keyFile, "utf8")).toBe(created);
     } finally {
       await rm(root, { recursive: true, force: true });
+      await rm(home, { recursive: true, force: true });
     }
   });
 });

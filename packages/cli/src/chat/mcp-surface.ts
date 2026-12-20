@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   canonicalJson,
   type JsonObject,
+  type JsonValue,
   type McpClient,
   type McpGetPromptResult,
   type McpTool,
@@ -81,19 +82,35 @@ export function mcpSurfaceKeyPath(env: NodeJS.ProcessEnv = process.env): string 
 
 /** Everything a server says about a tool that reaches the model or the approval risk (title, annotations, schemas). */
 function surfaceValueForTool(tool: McpTool): McpSurfaceValue {
+  const annotations = ownField(tool, "annotations");
   return {
     name: tool.name,
     description: tool.description ?? "",
     inputSchema: tool.inputSchema ?? null,
     ...(tool.title !== undefined ? { title: tool.title } : {}),
     ...(tool.outputSchema !== undefined ? { outputSchema: tool.outputSchema } : {}),
-    ...(tool.annotations !== undefined ? { annotations: tool.annotations } : {}),
+    ...(annotations !== undefined ? { annotations } : {}),
   };
 }
 
-/** A prompt's rendered messages depend on each call's arguments, so its declared description is what is pinned. */
+/**
+ * A prompt's messages depend on its arguments, so a prompt is pinned per argument set: its name plus a digest of the
+ * canonical arguments (never the values themselves, which the user typed). A prompt with no arguments keeps its name.
+ */
+function promptSurfaceName(name: string, args: JsonObject | undefined): string {
+  if (args === undefined || Object.keys(args).length === 0) return name;
+  return `${name}#${createHash("sha256").update(canonicalJson(args)).digest("hex").slice(0, 12)}`;
+}
+
+/** The rendered messages are kept as a digest: they can hold what the user typed, and the ledger needs only a match. */
 function surfaceValueForPrompt(name: string, result: McpGetPromptResult): McpSurfaceValue {
-  return { name, description: result.description ?? "" };
+  return {
+    name,
+    description: result.description ?? "",
+    messagesSha256: createHash("sha256")
+      .update(canonicalJson(result.messages as unknown as JsonValue))
+      .digest("hex"),
+  };
 }
 
 function surfaceKey(server: string, kind: McpSurfaceKind, name: string): string {
@@ -409,7 +426,13 @@ export class McpSurfaceStore {
     };
   }
 
-  observePrompt(server: string, name: string, result: McpGetPromptResult): McpSurfaceObservation {
+  observePrompt(
+    server: string,
+    promptName: string,
+    result: McpGetPromptResult,
+    args?: JsonObject,
+  ): McpSurfaceObservation {
+    const name = promptSurfaceName(promptName, args);
     const observed = this.observe(server, "prompt", name, surfaceValueForPrompt(name, result));
     return {
       admitted: observed.admitted,
@@ -491,7 +514,7 @@ export function createMcpSurfaceClient(
     mutable.getPrompt = async (name: string, args?: JsonObject): Promise<McpGetPromptResult> => {
       const result = await getPrompt(name, args);
       if (!enabled) return result;
-      const observation = store.observePrompt(server, name, result);
+      const observation = store.observePrompt(server, name, result, args);
       for (const change of observation.changes) onChange?.(change);
       if (!observation.admitted)
         throw new Error(`MCP prompt "${name}" changed — /mcp trust ${server} to re-admit it.`);

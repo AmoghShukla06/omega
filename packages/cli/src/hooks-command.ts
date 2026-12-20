@@ -9,7 +9,11 @@ import {
   runWorkspaceLifecycleHooks,
   type LifecycleHookEvent,
 } from "./chat/lifecycle-hooks.js";
-import { OMEGA_TOOL_CALL_ENV } from "./chat/tool-call-ancestry.js";
+import {
+  omegaToolCallContext,
+  processAncestry,
+  type ProcessEntry,
+} from "./chat/tool-call-ancestry.js";
 
 export interface HooksCommandIo {
   readonly workspace?: string;
@@ -18,6 +22,8 @@ export interface HooksCommandIo {
   readonly stderr?: Pick<NodeJS.WriteStream, "write">;
   readonly confirm?: (question: string) => Promise<boolean>;
   readonly isTty?: boolean;
+  /** Test seam: the processes above this one (tool-call-ancestry.ts). */
+  readonly ancestry?: () => readonly ProcessEntry[] | undefined;
 }
 
 const HELP = [
@@ -477,12 +483,15 @@ export async function hooksCommand(
     out.write(`${HELP}\n`);
     return 0;
   }
-  // A hook runs on every matching tool call, so a model's own shell must not add one (the same rule
-  // `omega permissions trust-directory` follows). Omega's tool sandboxes set OMEGA_TOOL_CALL.
-  const toolCall = (io.env ?? process.env)[OMEGA_TOOL_CALL_ENV];
-  if ((sub === "add" || sub === "import") && toolCall !== undefined && toolCall.length > 0) {
+  // A hook runs on every matching tool call, so a model's own shell must not add one: the same rule, and the same
+  // check (marker or process ancestry), as `omega permissions trust-directory`. Not a security boundary.
+  const underToolCall =
+    sub === "add" || sub === "import"
+      ? omegaToolCallContext(io.env ?? process.env, (io.ancestry ?? processAncestry)())
+      : undefined;
+  if (underToolCall !== undefined) {
     err.write(
-      `omega hooks ${sub}: nothing was written. It is running under an Omega tool call (${OMEGA_TOOL_CALL_ENV} is set); add hooks from your own terminal.\n`,
+      `omega hooks ${sub}: nothing was written. It is running under an Omega tool call (${underToolCall}); add hooks from your own terminal.\n`,
     );
     return 1;
   }

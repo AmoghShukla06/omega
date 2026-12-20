@@ -257,12 +257,14 @@ describe("trifecta egress approval", () => {
       tracker.middleware.beforeTool?.(call, context);
       expect(tracker.hasSensitiveTurnRead(), command).toBe(true);
     }
-    const tracker = createUntrustedTurnReadTracker();
-    const call = { id: "s", name: "terminal_exec", arguments: { command: "cat *.md" } } as ToolCall;
-    const context = middlewareContext(call);
-    tracker.middleware.beforeAgent?.({ agentId: "chat-agent", input: "", context: context as never });
-    tracker.middleware.beforeTool?.(call, context);
-    expect(tracker.hasSensitiveTurnRead()).toBe(false);
+    for (const command of ["cat *.md", "cat .env.example", "diff .env.sample .env.template"]) {
+      const tracker = createUntrustedTurnReadTracker();
+      const call = { id: "s", name: "terminal_exec", arguments: { command } } as ToolCall;
+      const context = middlewareContext(call);
+      tracker.middleware.beforeAgent?.({ agentId: "chat-agent", input: "", context: context as never });
+      tracker.middleware.beforeTool?.(call, context);
+      expect(tracker.hasSensitiveTurnRead(), command).toBe(false);
+    }
   });
 
   it("marks a sensitive read when the secret screen redacts tool output", async () => {
