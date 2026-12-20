@@ -106,7 +106,7 @@ An optimizer needs candidates that behave differently. The built-in `echo` model
 
 <details><summary>Source</summary>
 
-`EchoModelProvider` returns `Echo: ` and the last user message (`packages/core/src/models.ts:610-619`). The test checks each rule fires only when the prompt states it, and that the endpoint saw the three candidates' instructions (`examples/cookbook/61-simulation-and-optimization/index.test.mjs:31-36`, `:73-79`).
+`EchoModelProvider` returns `Echo: ` and the last user message (`packages/core/src/models.ts:611-620`). The test checks each rule fires only when the prompt states it, and that the endpoint saw the three candidates' instructions (`examples/cookbook/61-simulation-and-optimization/index.test.mjs:31-36`, `:73-79`).
 
 </details>
 

@@ -23,7 +23,7 @@
       "packages/core/src/framework.ts:5468-5475": [{ "text": "* Appends the structured-output contract block to agent instructions. A block this function appended", "sha": "35d8613c54f2" }],
       "packages/core/src/framework.ts:7836-7867": [{ "text": "readonly maxRepairs?: number;", "sha": "f79cd014b97f" }],
       "packages/core/src/framework.ts:7926-7938": [{ "text": "Object.defineProperty(memory, key, dynamicBudget", "sha": "5b4b035f9988" }],
-      "packages/core/src/models.ts:611-619": [{ "text": "async generate(request: ModelRequest): Promise<ModelResponse> {", "sha": "3110a0aa57c2" }],
+      "packages/core/src/models.ts:612-620": [{ "text": "async generate(request: ModelRequest): Promise<ModelResponse> {", "sha": "3110a0aa57c2" }],
       "packages/core/src/project-capabilities.ts:6-23": [{ "text": "/**", "sha": "c27cc64cb50c" }],
       "packages/core/src/runtime.ts:1693-1701": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
       "packages/core/src/runtime.ts:2381": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
