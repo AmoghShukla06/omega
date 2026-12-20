@@ -5,6 +5,7 @@
  * adapter narrow: the provider owns transport and response normalization while
  * the shared web-search tool owns execution and error handling.
  */
+import { ownField } from "./own-fields.js";
 import {
   webRequestSignal,
   WEB_REQUEST_TIMEOUT_MS,
@@ -22,16 +23,30 @@ const CONTEXT_SEARCH_ENDPOINT = "https://api.context.dev/v1/search";
 const MAX_QUERY_CHARS = 500;
 const MAX_LIMIT = 100;
 
-function resultLimit(value: number | undefined): number {
+/** A field the value holds itself. Options and response JSON never answer from `Object.prototype`. */
+function own(value: unknown, key: string): unknown {
+  return typeof value === "object" && value !== null && Object.hasOwn(value, key)
+    ? ownField(value, key)
+    : undefined;
+}
+
+function ownString(value: unknown, key: string): string | undefined {
+  const field = own(value, key);
+  return typeof field === "string" ? field : undefined;
+}
+
+function resultLimit(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value)
     ? Math.min(Math.max(Math.trunc(value), 1), MAX_LIMIT)
     : 5;
 }
 
-function resultSnippet(record: Record<string, unknown>): string {
-  if (typeof record.description === "string") return record.description;
-  if (!Array.isArray(record.highlights)) return "";
-  return record.highlights.filter((value): value is string => typeof value === "string").join("\n");
+function resultSnippet(record: object): string {
+  const description = ownString(record, "description");
+  if (description !== undefined) return description;
+  const highlights = own(record, "highlights");
+  if (!Array.isArray(highlights)) return "";
+  return highlights.filter((value): value is string => typeof value === "string").join("\n");
 }
 
 export function createContextSearchPort(options: {
@@ -40,20 +55,22 @@ export function createContextSearchPort(options: {
   readonly endpoint?: string;
   readonly timeoutMs?: number;
 }): WebSearchPort {
-  const apiKey = options.apiKey.trim();
+  const apiKey = (ownString(options, "apiKey") ?? "").trim();
   if (apiKey.length === 0) {
     throw new Error("createContextSearchPort: apiKey is required (web search is fail-closed).");
   }
-  const fetchImpl = options.fetchImpl ?? (globalThis.fetch as unknown as ContextFetch);
-  const endpoint = options.endpoint ?? CONTEXT_SEARCH_ENDPOINT;
-  const timeoutMs = options.timeoutMs ?? WEB_REQUEST_TIMEOUT_MS;
+  const fetchImpl =
+    (own(options, "fetchImpl") as ContextFetch | undefined) ??
+    (globalThis.fetch as unknown as ContextFetch);
+  const endpoint = ownString(options, "endpoint") ?? CONTEXT_SEARCH_ENDPOINT;
+  const timeoutMs = (own(options, "timeoutMs") as number | undefined) ?? WEB_REQUEST_TIMEOUT_MS;
 
   return {
     id: "context",
     async search(query, opts) {
       const trimmed = query.trim();
       if (trimmed.length === 0) return [];
-      const limit = resultLimit(opts?.count);
+      const limit = resultLimit(own(opts, "count"));
       const response = await fetchImpl(endpoint, {
         method: "POST",
         headers: {
@@ -73,10 +90,10 @@ export function createContextSearchPort(options: {
         throw new Error(`Context.dev search HTTP ${String(response.status)}`);
       }
 
-      const payload = (await response.json()) as { readonly results?: unknown } | null;
+      const entries = own(await response.json(), "results");
       const results: WebSearchResult[] = [];
-      if (Array.isArray(payload?.results)) {
-        for (const entry of payload.results) {
+      if (Array.isArray(entries)) {
+        for (const entry of entries) {
           if (
             results.length >= limit ||
             typeof entry !== "object" ||
@@ -84,12 +101,14 @@ export function createContextSearchPort(options: {
             Array.isArray(entry)
           )
             continue;
-          const record = entry as Record<string, unknown>;
-          const url = typeof record.url === "string" ? record.url.trim() : "";
+          const url = ownString(entry, "url")?.trim() ?? "";
           if (url.length === 0) continue;
-          const title =
-            typeof record.title === "string" && record.title.trim().length > 0 ? record.title : url;
-          results.push({ title, url, snippet: resultSnippet(record) });
+          const title = ownString(entry, "title");
+          results.push({
+            title: title !== undefined && title.trim().length > 0 ? title : url,
+            url,
+            snippet: resultSnippet(entry),
+          });
         }
       }
       return linkedResults(results, limit);

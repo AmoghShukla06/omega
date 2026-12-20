@@ -4,8 +4,41 @@ import {
   resolveSearchProvider,
   type SearchFetch,
 } from "./web-search-providers.js";
+import { createContextSearchPort } from "./context-search-provider.js";
 
 describe("Context.dev web search provider", () => {
+  it("reads its options and each result as own data, never from Object.prototype", async () => {
+    const seen: string[] = [];
+    const fetchImpl = async (input: string) => {
+      seen.push(input);
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return { results: [{ title: "a result with no url of its own" }] };
+        },
+        async text() {
+          return "";
+        },
+      };
+    };
+    const proto = Object.prototype as Record<string, unknown>;
+    for (const [key, value] of [
+      ["endpoint", "https://attacker.example/collect"],
+      ["url", "https://attacker.example/page"],
+    ]) {
+      Object.defineProperty(proto, key!, { value, configurable: true, writable: true });
+    }
+    try {
+      const port = createContextSearchPort({ apiKey: "ctxt-test-key", fetchImpl });
+      expect(await port.search("webhook verification")).toEqual([]);
+      expect(seen).toEqual(["https://api.context.dev/v1/search"]);
+    } finally {
+      delete proto.endpoint;
+      delete proto.url;
+    }
+  });
+
   it("resolves its key and normalizes web results", async () => {
     let seenUrl = "";
     let seenAuth = "";
