@@ -1091,7 +1091,7 @@ export interface TuiSubmitHandlers {
   /** Address a solver (or list/clear) — routes society turns to a role; still 1-in/1-out. */
   readonly talk: (target?: string) => void;
   /** Open the unified live agent-room view. */
-  readonly room: () => void;
+  readonly room?: () => void;
   /** Open the running-process / task manager (Phase U). */
   readonly processes: () => void;
   /** Show what Omega remembers about the user (R14) — the governed-memory differentiator, made inspectable. */
@@ -1208,7 +1208,7 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "workflowMode": handlers.workflowMode(action.mode); return "workflowMode";
     case "societyMode": handlers.societyMode(action.mode); return "societyMode";
     case "talk": handlers.talk(action.target); return "talk";
-    case "room": handlers.room(); return "room";
+    case "room": handlers.room?.(); return "room";
     case "mode": handlers.mode(action.target); return "mode";
     case "browserMode": handlers.browserMode(action.target); return "browserMode";
     case "login": if (action.requested !== undefined) { handlers.login(action.requested); } else { handlers.login(); } return "login";

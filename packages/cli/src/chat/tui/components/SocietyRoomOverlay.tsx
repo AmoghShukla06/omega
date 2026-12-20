@@ -4,7 +4,6 @@ import type { WithTheme } from "../types.js";
 import { parseMouseEvent } from "../mouse.js";
 import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
 import {
-  memberElapsedMs,
   watchMembers,
   watchRunningCount,
   type SocietyWatchLedger,
@@ -31,6 +30,12 @@ function statusGlyph(member: SocietyWatchMember): string {
 
 function statusColor(theme: WithTheme["theme"], member: SocietyWatchMember): string {
   return member.status === "ok" ? theme.success : member.status === "failed" ? theme.danger : theme.accent;
+}
+
+function memberElapsedMs(member: SocietyWatchMember, now: number): number | undefined {
+  if (member.startedAt === undefined) return undefined;
+  const end = member.status === "running" ? now : (member.endedAt ?? now);
+  return Math.max(0, end - member.startedAt);
 }
 
 function spendLabel(costUsd: number | undefined): string {

@@ -5684,7 +5684,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         <Suspense fallback={null}><SocietyRoomOverlay
           theme={theme}
           ledger={societyWatch}
-          startedAt={state.societyTree?.startedAt}
+          {...(state.societyTree?.startedAt !== undefined ? { startedAt: state.societyTree.startedAt } : {})}
           sessionCostUsd={state.status.costUsd}
           inputTokens={state.status.inputTokens}
           outputTokens={state.status.outputTokens}
