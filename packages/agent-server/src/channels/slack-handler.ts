@@ -1428,9 +1428,10 @@ export function createSlackChannelHandler(options: SlackChannelHandlerOptions): 
       return reply(400, { error: "Missing event identity" });
     }
     // Slack delivers an app_mention separately from the underlying message. Text mentions are accepted too, so an installation
-    // that subscribes only to message events still has the same gate. DMs intentionally bypass this channel-only policy.
+    // that subscribes only to message events still has the same gate. DMs intentionally default to bypassing this policy.
+    const mentionToken = `<@${config.botUserId}>`, namedMentionToken = `<@${config.botUserId}|`;
     const mention = envelope.event?.type === "app_mention" ||
-      (typeof envelope.event?.text === "string" && envelope.event.text.includes(`<@${config.botUserId}>`));
+      (typeof envelope.event?.text === "string" && (envelope.event.text.includes(mentionToken) || envelope.event.text.includes(namedMentionToken)));
     // Flat DM mode: a top-level DM is keyed by its DM channel (one thread and queue) and answered without thread_ts.
     const flat = config.directMessages === "flat" && event.source.chatType === "dm" && event.source.threadId === undefined;
     const key = createHash("sha256").update(JSON.stringify(flat ? [config.deploymentId, "slack", config.teamId, config.appId, config.entryId, event.source.chatId]
@@ -1441,9 +1442,9 @@ export function createSlackChannelHandler(options: SlackChannelHandlerOptions): 
     // An ignored channel message must not fail just because the bot token is unavailable: no delivery will be attempted.
     // Without a usable bot token, refuse an admitted event before it reaches the inbox or upstream.
     if (!botTokenReady()) return reply(500, { error: FAULT });
-    if (config.threadMentionOnly === true && mention && event.source.chatType !== "dm") rememberMentionedThread(key);
     const trimmed = event.text.trimStart();
-    const text = trimmed.startsWith(`<@${config.botUserId}>`) ? trimmed.slice(`<@${config.botUserId}>`.length).trimStart() : event.text;
+    const text = trimmed.startsWith(mentionToken) ? trimmed.slice(mentionToken.length).trimStart()
+      : trimmed.startsWith(namedMentionToken) ? trimmed.slice(trimmed.indexOf(">", namedMentionToken.length) + 1).trimStart() : event.text;
     let item: ChannelInboxItem<MessageEvent>;
     try {
       // A mention and a message can have different event ids but identify the same Slack message.
@@ -1455,6 +1456,7 @@ export function createSlackChannelHandler(options: SlackChannelHandlerOptions): 
       // A redelivery of an admitted event starts nothing new and is counted on the admission; a retry of one not admitted runs.
       inbox.recordDuplicate(admission);
       item = inbox.admit(admission);
+      if (config.threadMentionOnly === true && mention && event.source.chatType !== "dm") rememberMentionedThread(key);
     } catch { return reply(503, { error: "Channel inbox unavailable" }); }
     schedule(item);
     if (holding) runControl.heldReply(key, targetOf(item.payload));
