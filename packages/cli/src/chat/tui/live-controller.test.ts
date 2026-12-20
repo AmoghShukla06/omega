@@ -13942,6 +13942,40 @@ describe("live TUI controller — agent-callable background task tool (task dist
     expect(fired).toEqual([expectedPrompt]);
   }, 45000);
 
+  it("does not let a scheduled turn's background lane restart an on-event cycle", async () => {
+    const fired: string[] = [];
+    const provider = new BackgroundTaskToolProvider(true);
+    let backgroundStartCount = provider.backgroundStartCount;
+    const backgroundStarted = new Promise<void>((resolve) => {
+      Object.defineProperty(provider, "backgroundStartCount", {
+        get: () => backgroundStartCount,
+        set: (count: number) => { backgroundStartCount = count; resolve(); },
+      });
+    });
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: { provider, memory: new InMemoryMemoryStore(), workspace: ws },
+      args: ["--model", "fixture"],
+      workspaceRoot: ws
+    });
+    c.handlers.onApproval = (req) => { controller.resolveApproval(req.id, "once"); };
+    controller.onScheduledFire!((prompt) => { fired.push(prompt); controller.submit(prompt); });
+    await controller.start(c.handlers);
+    await controller.scheduleTask!({ prompt: "start a background researcher on the docs", trigger: { kind: "event", event: "kick" } });
+    await controller.scheduleTask!({ prompt: "continue after background completion", trigger: { kind: "event", event: "background:done" } });
+
+    controller.fireSchedulerEvent!("kick");
+    try {
+      await backgroundStarted;
+      expect(fired).toEqual(["start a background researcher on the docs"]);
+    } finally {
+      provider.releaseBackgroundTask();
+    }
+    await tick(500);
+    expect(fired).toEqual(["start a background researcher on the docs"]);
+    expect(c.messages.some((message) => message.role === "system" && message.text.includes("coordination cycle paused"))).toBe(true);
+  }, 45000);
+
   it("fires scheduled task-tree continuation through drive_task_tree instead of replanning", async () => {
     const approvals: unknown[] = [];
     const c = collector();

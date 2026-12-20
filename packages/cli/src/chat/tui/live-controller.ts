@@ -4792,8 +4792,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // settlement clear it before the next operator input can arrive.
   let activeTurnOrigin: "scheduled" | "operator" | undefined;
   let scheduledTurnCycleNoticeShown = false;
-  const suppressScheduledCoordinationEvent = (scheduler: SchedulerService, event: string): boolean => {
-    if (activeTurnOrigin !== "scheduled" || !scheduler.list().some((task) => (
+  // A background lane outlives the scheduled turn that launched it. Remember that causal edge
+  // until settlement so its later background:* event cannot restart the same coordination cycle.
+  const scheduledBackgroundTaskIds = new Set<string>();
+  const suppressScheduledCoordinationEvent = (scheduler: SchedulerService, event: string, causedByScheduledWork = false): boolean => {
+    if ((!causedByScheduledWork && activeTurnOrigin !== "scheduled") || !scheduler.list().some((task) => (
       task.status === "waiting" && task.trigger.kind === "event" && task.trigger.event === event
     ))) return false;
     if (!scheduledTurnCycleNoticeShown) {
@@ -7640,8 +7643,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             if (scheduler === undefined) {
               return;
             }
+            const causedByScheduledWork = scheduledBackgroundTaskIds.delete(event.task.id);
             for (const name of event.eventNames) {
-              if (!suppressScheduledCoordinationEvent(scheduler, name)) scheduler.fireEvent(name);
+              if (!suppressScheduledCoordinationEvent(scheduler, name, causedByScheduledWork)) scheduler.fireEvent(name);
             }
           },
           ...(omega.preActionAuthorizer !== undefined ? { preActionAuthorizer: omega.preActionAuthorizer } : {})
@@ -8577,6 +8581,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // Phase V.3b — a REAL event source: a SUCCEEDING tool emits scheduler event `tool:<name>`, so a
               // task `/schedule on-event tool:<name> <prompt>` runs when that tool next succeeds (owner example
               // "when tool T succeeds"). One-shot + only fires tasks actually waiting on it, so this is cheap/quiet.
+              if (result.ok !== false && result.name === "start_background_task" && activeTurnOrigin === "scheduled") {
+                const content = typeof result.content === "string"
+                  ? (() => { try { return JSON.parse(result.content) as unknown; } catch { return undefined; } })()
+                  : result.content;
+                if (typeof content === "object" && content !== null && !Array.isArray(content)) {
+                  const taskId = (content as Record<string, unknown>).id;
+                  if (typeof taskId === "string" && taskId.length > 0) scheduledBackgroundTaskIds.add(taskId);
+                }
+              }
               if (result.ok !== false && schedulerService !== undefined) {
                 try {
                   const event = `tool:${result.name}`;
