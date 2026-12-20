@@ -115,8 +115,9 @@ export function chatProjectNetworkSandbox(workspaceRoot: string): ChatProjectNet
   const network = ownField(sandbox, "network");
   const dockerNetwork = ownField(sandbox, "dockerNetwork");
   const dockerSocket = ownField(sandbox, "dockerSocket");
-  if (mode === "docker" && (network === "none" || dockerNetwork !== undefined || dockerSocket === "host")) {
-    return { file, mode, network: network === "none" ? network : "full", ...(dockerNetwork !== undefined ? { dockerNetwork } : {}), ...(dockerSocket === "host" ? { dockerSocket } : {}) };
+  const namedDockerNetwork = typeof dockerNetwork === "string" ? dockerNetwork : undefined;
+  if (mode === "docker" && (network === "none" || namedDockerNetwork !== undefined || dockerSocket === "host")) {
+    return { file, mode, network: network === "none" ? network : "full", ...(namedDockerNetwork !== undefined ? { dockerNetwork: namedDockerNetwork } : {}), ...(dockerSocket === "host" ? { dockerSocket } : {}) };
   }
   if (network === "egress" && mode === "local") return { file, mode, network };
   return undefined;
