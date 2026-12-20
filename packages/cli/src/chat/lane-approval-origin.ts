@@ -13,6 +13,8 @@ export interface LaneApprovalScope {
   readonly isTty: boolean;
   readonly confirm: LaneConfirm;
   readonly commandPrefixes: Set<string>;
+  /** Canonical working directories paired with the lane's session grants. */
+  readonly commandWorkingDirectories: Map<string, string>;
   readonly orchestration: { approved: boolean };
   readonly grants: WeakSet<ApprovalGrant>;
 }
