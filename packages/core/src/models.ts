@@ -9068,6 +9068,21 @@ class ChatCompletionStreamState {
         this.sawReasoningDetails = true;
         for (const detail of delta.reasoning_details) this.reasoningDetails.push(detail as JsonValue);
       }
+      const reasoning = extractChatCompletionsReasoningText(
+        delta?.reasoning_content,
+        delta?.reasoning,
+        Array.isArray(delta?.reasoning_details) ? delta.reasoning_details : undefined
+      );
+      if (reasoning.length > 0) {
+        events.push({
+          kind: "model.stream.reasoning",
+          content: reasoning,
+          metadata: {
+            source: "chat.completions.reasoning",
+            ...(typeof rawChoice.index === "number" ? { choiceIndex: rawChoice.index } : {})
+          }
+        });
+      }
       if (Array.isArray(delta?.images)) {
         for (const generated of delta.images) this.images.push(generated as JsonValue);
       }
