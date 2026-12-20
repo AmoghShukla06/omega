@@ -7,7 +7,6 @@ import {
   agentMailboxDeliveryAttemptsExhausted,
   assertAgentMailboxClaimAuthorized,
   assertAgentMailboxInboxReadAuthorized,
-  assertAgentMailboxInboxReadFilterAuthorized,
   assertAgentMailboxPeerAuthorization,
   assertAgentMailboxPolicyAdmitsDelivery,
   assertAgentMailboxSessionMayClose,
@@ -327,13 +326,6 @@ function filterAgentMailboxDeliveriesForCaller(
   filter: AgentMailboxDeliveryFilter | undefined,
   options: AgentMailboxReadOptions
 ): AgentMailboxDelivery[] {
-  const sessionId = filter !== undefined ? ownField(filter, "sessionId") : undefined;
-  if (sessionId !== undefined) {
-    const session = sessions.get(sessionId);
-    if (session !== undefined) {
-      assertAgentMailboxInboxReadFilterAuthorized(session, filter ?? {}, options.caller);
-    }
-  }
   return filterAgentMailboxDeliveries(deliveries, filter).filter((delivery) => {
     const session = sessions.get(delivery.sessionId);
     if (session?.policy?.allowedPeerEdges !== undefined) {
@@ -460,7 +452,6 @@ export class InMemoryAgentMailboxStore implements AgentMailboxStore {
 
   async snapshot(sessionId: string, options: AgentMailboxReadOptions = {}): Promise<AgentMailboxSnapshot> {
     const session = this.requireSession(sessionId);
-    assertAgentMailboxInboxReadFilterAuthorized(session, {}, options.caller);
     const deliveries = filterAgentMailboxDeliveriesForCaller(
       this.deliveriesForSession(sessionId),
       this.sessions,
@@ -670,10 +661,6 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
   ): Promise<AgentMailboxDelivery[]> {
     const view = await this.readState();
     const sessionId = filter !== undefined ? ownField(filter, "sessionId") : undefined;
-    if (sessionId !== undefined) {
-      const session = this.requireSession(view, sessionId);
-      assertAgentMailboxInboxReadFilterAuthorized(session, filter ?? {}, options.caller);
-    }
     const active = sessionId !== undefined
       ? sessionDeliveriesFromState(view, sessionId)
       : Array.from(view.deliveries.values());
@@ -769,7 +756,6 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
   async snapshot(sessionId: string, options: AgentMailboxReadOptions = {}): Promise<AgentMailboxSnapshot> {
     const view = await this.readState();
     const session = this.requireSession(view, sessionId);
-    assertAgentMailboxInboxReadFilterAuthorized(session, {}, options.caller);
     const active = sessionDeliveriesFromState(view, sessionId);
     let deliveries = active;
     if (hasArchiveData(view)) {

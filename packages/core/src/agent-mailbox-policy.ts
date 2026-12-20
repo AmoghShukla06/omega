@@ -166,27 +166,6 @@ export function assertAgentMailboxInboxReadAuthorized(
   }
 }
 
-/** Refuses an unscoped or cross-participant inbox filter in a protected session. */
-export function assertAgentMailboxInboxReadFilterAuthorized(
-  session: AgentMailboxSession,
-  filter: { readonly toId?: string; readonly participantId?: string },
-  caller: AgentReference | AgentEndpoint | undefined
-): void {
-  if (!agentMailboxSessionRequiresCaller(session)) return;
-  const callerId = caller?.id;
-  if (callerId === undefined) {
-    assertAgentMailboxCallerMatches(filter.toId ?? session.id, caller, "read", true);
-    return;
-  }
-  if (filter.toId !== undefined && filter.toId !== callerId) {
-    assertAgentMailboxCallerMatches(filter.toId, caller, "read", true);
-  }
-  if (filter.participantId !== undefined && filter.participantId !== callerId) {
-    assertAgentMailboxCallerMatches(filter.participantId, caller, "read", true);
-  }
-  assertAgentMailboxInboxReadAuthorized(session, callerId, caller);
-}
-
 /**
  * A protected session accepts only a fresh queued delivery through append. Claims and
  * acknowledgements have dedicated operations, so an authenticated sender cannot forge either
