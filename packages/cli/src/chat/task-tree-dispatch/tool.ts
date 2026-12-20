@@ -73,6 +73,7 @@ export function createTaskTreeDispatchTool(
         allowedAgents: limits.allowedAgents,
         ...(environmentSnapshot !== undefined ? { environmentSnapshot } : {}),
         ...(complexitySignals !== undefined ? { complexitySignals } : {}),
+        ...(options.claims !== undefined ? { claims: options.claims } : {}),
         ...(context?.signal !== undefined ? { signal: context.signal } : {}),
       }) as unknown as JsonValue;
     },

@@ -1227,6 +1227,10 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       carriedTurns: 0,
       promise: Promise.resolve(),
       ...(spec.origin !== undefined ? { origin: spec.origin } : {}),
+      ...(spec.worktreeScope !== undefined ? { worktreeScope: {
+        ...(spec.worktreeScope.writeScope !== undefined ? { writeScope: [...spec.worktreeScope.writeScope] } : {}),
+        ...(spec.worktreeScope.resourceClaims !== undefined ? { resourceClaims: [...spec.worktreeScope.resourceClaims] } : {}),
+      } } : {}),
       ...(scriptLane !== undefined ? { scriptLane: { ...scriptLane } } : {})
     };
     backgroundTasks.push(record);

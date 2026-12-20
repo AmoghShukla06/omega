@@ -58,6 +58,7 @@ import { createBackgroundLaneLauncher } from "./orchestration-script-lanes.js";
 import { createOrchestrationScriptTool, type CreateOrchestrationScriptToolOptions } from "./orchestration-script-tool.js";
 import { createOrchestrationRunRegistry, type OrchestrationRunRegistry } from "./orchestration-script-registry.js";
 import type { ChatSubAgentDescriptor } from "./subagents.js";
+import { createTaskTreeClaimCoordinator } from "./task-tree-claims.js";
 
 type ChatAutonomyBackgroundRuntime = Pick<
   ChatBackgroundRuntime,
@@ -132,6 +133,16 @@ export interface CreateChatAutonomyToolsOptions {
 export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions): ChatAutonomyTools {
   let backgroundRuntime: ChatAutonomyBackgroundRuntime | undefined;
   let getTaskTreeReceipts: (() => readonly ChatTaskTreeReceiptRecord[]) | undefined;
+  const claims = createTaskTreeClaimCoordinator(options.workspaceRoot);
+  const startBackground = async (spec: import("./background-task-tool.js").BackgroundTaskToolStartSpec) => {
+    const admission = await claims?.admit(spec.origin);
+    if (admission !== undefined && !admission.ok) {
+      return { ok: false, reason: admission.reason ?? "claim_conflict", claim: admission.claim as unknown as JsonObject };
+    }
+    if (backgroundRuntime === undefined) return { ok: false, reason: "background_runtime_not_ready" };
+    const result = await backgroundRuntime.startBackgroundTaskFromTool(spec);
+    return admission?.claim === undefined ? result : { ...result, claim: admission.claim as unknown as JsonObject };
+  };
   const provider = createDynamicChatModelProvider(resolveChatProviderGetter(options));
   // The planner and direct nodes call the model outside any society ledger: count those calls for the session.
   const laneProvider = createUsageCountingProvider(provider, (usage) => options.getSessionSpend?.()?.add(usage));
@@ -306,9 +317,8 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
     createTaskTreeDispatchTool({
       provider: laneProvider,
       getTools: () => tools,
-      start: (spec) => backgroundRuntime === undefined
-        ? { ok: false, reason: "background_runtime_not_ready" }
-        : backgroundRuntime.startBackgroundTaskFromTool(spec),
+      start: (spec) => startBackground(spec),
+      ...(claims !== undefined ? { claims } : {}),
     }),
     createTaskTreeRunTool({
       provider: laneProvider,
@@ -317,9 +327,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
       waitForRunningTasks: async (maxMs) => {
         await backgroundRuntime?.waitForRunningBackgroundTasks(maxMs);
       },
-      start: (spec) => backgroundRuntime === undefined
-        ? { ok: false, reason: "background_runtime_not_ready" }
-        : backgroundRuntime.startBackgroundTaskFromTool(spec),
+      start: (spec) => startBackground(spec),
       delegate: delegateTaskTreeSociety,
       runDirect: runTaskTreeDirect,
       runElastic: runTaskTreeElastic,
@@ -346,9 +354,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
       waitForRunningTasks: async (maxMs) => {
         await backgroundRuntime?.waitForRunningBackgroundTasks(maxMs);
       },
-      start: (spec) => backgroundRuntime === undefined
-        ? { ok: false, reason: "background_runtime_not_ready" }
-        : backgroundRuntime.startBackgroundTaskFromTool(spec),
+      start: (spec) => startBackground(spec),
       delegate: delegateTaskTreeSociety,
       runDirect: runTaskTreeDirect,
       runElastic: runTaskTreeElastic,
@@ -362,9 +368,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
       waitForRunningTasks: async (maxMs) => {
         await backgroundRuntime?.waitForRunningBackgroundTasks(maxMs);
       },
-      start: (spec) => backgroundRuntime === undefined
-        ? { ok: false, reason: "background_runtime_not_ready" }
-        : backgroundRuntime.startBackgroundTaskFromTool(spec),
+      start: (spec) => startBackground(spec),
       resolveDispatch: (selector) => selectTaskTreeReceipt(getTaskTreeReceipts?.() ?? [], selector)?.receipt,
     }),
     createTaskTreeAdvanceTool({
@@ -372,9 +376,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
       waitForRunningTasks: async (maxMs) => {
         await backgroundRuntime?.waitForRunningBackgroundTasks(maxMs);
       },
-      start: (spec) => backgroundRuntime === undefined
-        ? { ok: false, reason: "background_runtime_not_ready" }
-        : backgroundRuntime.startBackgroundTaskFromTool(spec),
+      start: (spec) => startBackground(spec),
       delegate: delegateTaskTreeSociety,
       runDirect: runTaskTreeDirect,
       runElastic: runTaskTreeElastic,

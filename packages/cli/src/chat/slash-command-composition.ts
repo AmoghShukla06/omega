@@ -108,6 +108,7 @@ import { createBackgroundLaneSlashCommands } from "./background-lane-surface.js"
 import type { OrchestrationRunRegistry } from "./orchestration-script-registry.js";
 import { createOrchestrationScriptSlashCommands } from "./orchestration-script-slash.js";
 import { createTaskTreeSlashCommand } from "./task-tree-surface.js";
+import { createClaimsSlashCommand } from "./claims-surface.js";
 import { createPrefixedIdentifier } from "../identifiers.js";
 import { createPlanSlashCommand } from "./plan-surface.js";
 import { createWhySlashCommand } from "./why-surface.js";
@@ -1996,6 +1997,7 @@ export function createChatSlashComposition(
         getRuns: () => input.getOrchestrationRuns?.()
       })
     ],
+    claims: createClaimsSlashCommand<ChatSlashContext>({ io, json: input.json, workspaceRoot: input.workspaceRoot }),
     taskTree: taskTreeSlashCommand,
     process: processSlashCommand,
     feedback: feedbackSlashCommand,
