@@ -33,6 +33,7 @@ import { chatTools } from "./agent-runtime.js"; import { chatBenchmarkHardIsolat
 import { flushWorkspaceInventories } from "./context-files.js";
 import { CHAT_TOOL_SEARCH_OPTIONS, searchableChatTool } from "./tool-surface.js";
 import type { ChatDelegateSocietyWiring } from "./delegate-society-wiring.js";
+import type { ChatMailbox } from "./chat-mailbox.js";
 import { createDefaultWebSearchTool } from "./web-search-providers.js";
 import { createHttpWebFetchPort, createWebFetchManyTool, createWebFetchTool } from "@omega/core";
 import { loadChatConfig, type ChatConfig } from "./config.js";
@@ -121,6 +122,7 @@ export interface CreateChatToolRuntimeOptions {
    * default base-tool builder; an explicitly supplied builder remains authoritative.
    */
   readonly delegateSociety?: ChatDelegateSocietyWiring;
+  readonly chatMailbox?: ChatMailbox;
   readonly getExtraReadDirs?: () => readonly string[];
   readonly beforeStatusWrite?: () => void;
   /** Extra tools to merge into the base set (e.g. the agent-callable schedule tool wired to the live scheduler). */
@@ -1339,7 +1341,8 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const buildBaseTools = options.buildBaseTools
     ?? ((provider: ModelProvider) => chatTools(provider, {
       defaultTimeoutMs: terminalBenchReleasePolicy.terminalToolTimeoutMs, backgroundJobs: benchmarkIsolation === undefined && !terminalBenchReleasePolicy.releaseGate,
-      ...(options.delegateSociety !== undefined ? { delegateSociety: options.delegateSociety } : {})
+      ...(options.delegateSociety !== undefined ? { delegateSociety: options.delegateSociety } : {}),
+      ...(options.chatMailbox !== undefined ? { chatMailbox: options.chatMailbox } : {})
     }));
 
   // Installed `omega plugins` contribute their declared MCP servers here, alongside the operator's own.
