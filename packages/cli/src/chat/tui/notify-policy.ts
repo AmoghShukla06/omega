@@ -16,7 +16,8 @@
  *
  * W2-15 extends the same policy with three more event kinds — lane-settled (a background lane
  * finished/failed), schedule-fired (a scheduled task's prompt just ran), merge-pending (done lane
- * work parked in a worktree, waiting for /merge-task review) — and per-event toggles. The toggles
+ * work parked in a worktree, waiting for /merge-task review) — and per-event toggles. Remote lanes
+ * add lane-stalled for a quota or rate-limit stop. The toggles
  * are DATA passed in by the caller (persisted by notify-sinks.ts); an event whose toggle is off
  * decides to nothing. Every kind defaults ON; a lane the operator cancelled stays silent (a cancel
  * is operator-initiated — they are at the keyboard).
@@ -30,6 +31,7 @@ export const NOTIFY_EVENT_KINDS = [
   "turn-failed",
   "approval",
   "lane-settled",
+  "lane-stalled",
   "schedule-fired",
   "merge-pending"
 ] as const;
@@ -80,6 +82,12 @@ export type TuiNotifyEvent =
       readonly task: string;
     }
   | {
+      /** A remote lane stopped on provider quota or rate limit. */
+      readonly kind: "lane-stalled";
+      readonly laneId: string;
+      readonly task: string;
+    }
+  | {
       /** W2-15 — a scheduled task fired (its prompt is running as a real turn). */
       readonly kind: "schedule-fired";
       readonly taskId: string;
@@ -125,6 +133,13 @@ export function decideTurnNotification(
     const preview = oneLinePreview(event.task);
     return {
       message: `Omega — background ${oneLinePreview(event.laneId)} ${event.status}${preview.length > 0 ? `: ${preview}` : ""}`,
+      bell: false
+    };
+  }
+  if (event.kind === "lane-stalled") {
+    const preview = oneLinePreview(event.task);
+    return {
+      message: `Omega — background ${oneLinePreview(event.laneId)} quota-stalled${preview.length > 0 ? `: ${preview}` : ""}`,
       bell: false
     };
   }

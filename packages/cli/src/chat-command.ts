@@ -78,6 +78,13 @@ import { checkManagedModePolicy } from "./chat/managed-settings.js";
 import { evaluateChatManagedLaunchPolicy } from "./chat/managed-launch-policy.js";
 import { resolvePermissionProfile, type PermissionProfile } from "./chat/permission-profiles.js";
 import { createNotifyRouter, fileNotifySettingsStore, notifySettingsFilePath } from "./chat/notify-sinks.js";
+import {
+  createRemoteLaneEventRelayFromEnv,
+  formatRemoteLaneEvent,
+  REMOTE_LANE_EVENT_PROTOCOL,
+  remoteLaneEventForSettlement,
+  remoteLaneEventToNotifyEvent,
+} from "./chat/remote-lane-events.js";
 import { turnFailureHeadline, type TuiNotifyEvent } from "./chat/tui/notify-policy.js";
 import { notifyTerminal, resetTerminalTitle } from "./chat/tui/notify.js";
 import type { ChatSandboxPolicyOptions } from "./chat/sandbox-policy.js";
@@ -1771,6 +1778,7 @@ async function runChatCommand(
     const target = json || !isTty || !isChatOutputTty(io) ? process.stderr : (io.stdout ?? process.stdout);
     target.write(sequence);
   };
+  const lineRemoteLaneEventRelay = createRemoteLaneEventRelayFromEnv(io.env ?? process.env);
   const lineNotifyRouter = createNotifyRouter({
     loadSettings: () => lineNotifySettingsStore.load(),
     env: io.env ?? process.env,
@@ -1781,6 +1789,12 @@ async function runChatCommand(
   const notifyLine = (event: TuiNotifyEvent): void => {
     lineNotifyTitlePending = lineNotifyRouter(event)?.title !== undefined;
   };
+  const lineRemoteLaneEventRelayHandle = lineRemoteLaneEventRelay?.start((event) => {
+    notifyLine(remoteLaneEventToNotifyEvent(event));
+    writeOut(io, json
+      ? `${JSON.stringify({ remoteLane: { protocol: REMOTE_LANE_EVENT_PROTOCOL, event } })}\n`
+      : `\n  ${formatRemoteLaneEvent(event)}\n`);
+  });
   const sentinelTokenBudget = numericValueAfter(cfgArgs, "--token-budget");
   const sentinelCostBudgetUsd = numericValueAfter(cfgArgs, "--cost-budget-usd");
   const sentinel = new ChatSentinel({
@@ -1835,6 +1849,16 @@ async function runChatCommand(
     sleep,
     getSubagents,
     onLaneUsage: (usage) => sessionSpend.add(usage),
+    onTaskSettled: (event) => {
+      if (event.status === "cancelled") return;
+      const remoteLaneEvent = remoteLaneEventForSettlement({
+        laneId: event.task.id,
+        task: event.task.task,
+        status: event.status,
+        ...(event.task.error !== undefined ? { error: event.task.error } : {}),
+      }, io.env ?? process.env);
+      if (remoteLaneEvent !== undefined) void lineRemoteLaneEventRelay?.publish(remoteLaneEvent);
+    },
     ...(preActionAuthorizer !== undefined ? { preActionAuthorizer } : {})
   });
   const backgroundTasks = backgroundRuntime.tasks;
@@ -3390,7 +3414,7 @@ async function runChatCommand(
     }
     throw error;
   } finally {
-    inputCoordinator.close(); if (liveSessionTimer !== undefined) clearInterval(liveSessionTimer); liveSessionEntry?.close();
+    inputCoordinator.close(); lineRemoteLaneEventRelayHandle?.stop(); if (liveSessionTimer !== undefined) clearInterval(liveSessionTimer); liveSessionEntry?.close();
     finishLegacySignalTurn?.();
     // Society hang-on-exit (2026-08-05 live audit case 2f): background society lanes outlive the
     // settled turn, and this line-mode exit never closed the runtime — an in-flight lane request
