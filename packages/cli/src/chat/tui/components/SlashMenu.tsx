@@ -1,6 +1,6 @@
 import { Box, Text, useStdout } from "ink";
 import {
-  SLASH_CORE_TIER,
+  localizedSlashCoreTier,
   slashDiscoveryFlowGuide,
   slashDiscoveryHasCommandCenter,
   slashDiscoveryMenuGroup,
@@ -61,6 +61,8 @@ export type SlashMatchKind = "exact" | "prefix" | "alias" | "fuzzy" | "semantic"
 export interface SlashFilterOptions {
   /** Recent use per command token (`slashRecency` over the composer history). Empty ⇒ the catalog order. */
   readonly recency?: ReadonlyMap<string, number>;
+  /** Optional locale override for deterministic hosts and tests; otherwise the process locale is used. */
+  readonly locale?: string;
 }
 
 /** Max rows shown at once; extra matches collapse into a "… N more" hint. */
@@ -197,7 +199,7 @@ export function filterSlashEntries(
   }
   const token = value.toLowerCase();
   if (token === "/") {
-    return bareSlashEntries(entries, options.recency);
+    return bareSlashEntries(entries, options.recency, options.locale);
   }
   const query = token.slice(1);
   interface Scored {
@@ -276,14 +278,18 @@ export const SLASH_MENU_RECENT_MAX = 3;
  * The curated bare-"/" view: the commands the user ran most recently (up to {@link SLASH_MENU_RECENT_MAX}),
  * then the core tier, ranked, plus the count of commands held back.
  */
-function bareSlashEntries(entries: readonly SlashMenuEntry[], recency?: ReadonlyMap<string, number>): SlashMenuEntryList {
+function bareSlashEntries(
+  entries: readonly SlashMenuEntry[],
+  recency?: ReadonlyMap<string, number>,
+  locale?: string,
+): SlashMenuEntryList {
   if (!slashDiscoveryHasCommandCenter(entries)) {
     // A small local picker (not the real catalog): list it whole, minus alias stubs.
     return entries.filter((entry) => entry.isAlias !== true);
   }
   const byName = new Map(entries.filter((entry) => entry.isAlias !== true).map((entry) => [entry.name.toLowerCase(), entry]));
   const core: SlashMenuEntry[] = [];
-  for (const { token, summary } of SLASH_CORE_TIER) {
+  for (const { token, summary } of localizedSlashCoreTier(locale)) {
     const entry = byName.get(token);
     if (entry !== undefined) {
       core.push({ ...entry, summary, coreTier: true, matchKind: "browse" });
