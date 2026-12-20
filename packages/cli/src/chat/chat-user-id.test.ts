@@ -505,11 +505,11 @@ const BASE = {
   sessionMetadata: '{"chatSessionId":"s-base","transcript":[],"chatSessionProtocol":"omega-chat-session-transcript/v0","projectId":"acme"}',
   sessionInput: '{"input":"","sessionId":"s-base","workspaceId":"acme"}',
   lineRunInput: '{"input":"hello there","sessionId":"base-line","workspaceId":"acme"}',
-  lineSessionKeys: "chatSessionComposition,chatSessionId,chatSessionProtocol,projectId,transcript,workflowReceipt",
+  lineSessionKeys: "chatSessionId,chatSessionProtocol,projectId,transcript,workflowReceipt",
   tuiRunInput: '{"input":"hello there","sessionId":"base-tui","workspaceId":"acme"}',
   tuiPreSearch: '{"text":"hello there","scopes":["workspace"],"workspaceId":"acme"}',
   tuiRuntimeRecallPrefix: '{"text":"hello there","scopes":["session","workspace"],"workspaceId":"acme","agentId":"omega-chat","sessionId":"base-tui","retrieval":',
-  tuiSessionKeys: "backgroundArtifacts,backgroundTasks,chatSessionComposition,chatSessionId,chatSessionProtocol,executionCompositionAttestation,executionCompositionObservationHistory,inFlightTurn,projectId,transcript,workflowReceipt"
+  tuiSessionKeys: "backgroundArtifacts,backgroundTasks,chatSessionId,chatSessionProtocol,executionCompositionAttestation,executionCompositionObservationHistory,inFlightTurn,projectId,transcript,workflowReceipt"
 } as const;
 
 describe("(vi) without --user the chat builds what BASE built (byte-compare)", () => {
@@ -546,9 +546,7 @@ describe("(vi) without --user the chat builds what BASE built (byte-compare)", (
 
   it("(vi) session metadata: resolveSessionRecord with no user equals BASE", async () => {
     const record = await resolveSessionRecord(new InMemoryDurableRunStore(), chatAgent("fixture", []).spec, "s-base", PROJECT);
-    // The composition snapshot is recorded for every session, with or without a user.
-    const { chatSessionComposition: _composition, ...metadata } = record.metadata ?? {};
-    expect(JSON.stringify(metadata)).toBe(BASE.sessionMetadata);
+    expect(JSON.stringify(record.metadata)).toBe(BASE.sessionMetadata);
     expect(JSON.stringify(record.input)).toBe(BASE.sessionInput);
   });
 
