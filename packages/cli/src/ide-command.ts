@@ -41,6 +41,15 @@ export interface IdeBridgeDiffRequest {
   readonly originalContent: string;
   readonly proposedContent: string;
   readonly title?: string;
+  /** Keep the request open until the editor applies or rejects the proposal. */
+  readonly waitForDecision?: boolean;
+}
+
+export interface IdeBridgeEditApproval {
+  readonly filePath: string;
+  readonly originalContent: string;
+  readonly proposedContent: string;
+  readonly title?: string;
 }
 
 export interface IdeBridgeDiffResult {
@@ -234,6 +243,29 @@ export async function requestIdeBridgeDiff(
   };
 }
 
+/**
+ * Ask the connected editor to approve a terminal edit. `undefined` means that the bridge was
+ * unavailable (or is an older bridge that cannot return a decision), so callers can keep their
+ * normal terminal approval flow.
+ */
+export async function requestIdeBridgeApproval(
+  cwd: string,
+  request: IdeBridgeEditApproval,
+  env: NodeJS.ProcessEnv = process.env,
+  fetchImpl: typeof fetch = fetch,
+): Promise<boolean | undefined> {
+  const descriptor = readIdeBridgeDescriptor(cwd, env);
+  if (descriptor === undefined) return undefined;
+  try {
+    const result = await requestIdeBridgeDiff(descriptor, { ...request, waitForDecision: true }, fetchImpl);
+    if (result.status === "applied") return true;
+    if (result.status === "rejected") return false;
+  } catch {
+    // A stale editor bridge must never block or approve the terminal's normal review path.
+  }
+  return undefined;
+}
+
 function flagValue(args: readonly string[], flag: string): string | undefined {
   const idx = args.indexOf(flag);
   if (idx === -1 || idx + 1 >= args.length) return undefined;
@@ -252,6 +284,8 @@ function ideHelpText(): string {
     "                                                  Open an inline diff review in the connected editor",
     "  omega ide disconnect [--json]                   Disconnect the saved editor bridge descriptor",
     "  omega ide acp [--echo-test]                     Start the Omega ACP JSON-RPC 2.0 stdio server",
+    "",
+    "Set OMEGA_IDE_DIFF_REVIEW=1 to let the connected editor approve terminal file edits.",
     "",
     "Editors supporting Agent Client Protocol (Zed, Neovim, JetBrains, Emacs, VS Code) can also run:",
     "  omega acp",

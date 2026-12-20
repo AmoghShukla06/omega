@@ -21,6 +21,7 @@ function makeUri(p: string): VsCodeUri {
 function mockVsCode(workspaceRoot: string): {
   vscode: VsCodeApi;
   executeCommand: ReturnType<typeof vi.fn>;
+  showInformationMessage: ReturnType<typeof vi.fn>;
 } {
   class Emitter<T> {
     readonly event = (_listener: (data: T) => void): VsCodeDisposable => ({
@@ -34,6 +35,7 @@ function mockVsCode(workspaceRoot: string): {
     }
   }
   const executeCommand = vi.fn(async () => undefined);
+  const showInformationMessage = vi.fn(async () => undefined);
   const vscode = {
     Uri: {
       file: (p: string) => makeUri(p),
@@ -77,7 +79,7 @@ function mockVsCode(workspaceRoot: string): {
         selection: { isEmpty: false, start: { line: 2 }, end: { line: 4 } },
       },
       registerWebviewViewProvider: () => ({ dispose: () => undefined }),
-      showInformationMessage: vi.fn(async () => undefined),
+      showInformationMessage,
       showWarningMessage: vi.fn(async () => undefined),
       showErrorMessage: vi.fn(async () => undefined),
     },
@@ -86,7 +88,7 @@ function mockVsCode(workspaceRoot: string): {
       executeCommand,
     },
   } as unknown as VsCodeApi;
-  return { vscode, executeCommand };
+  return { vscode, executeCommand, showInformationMessage };
 }
 
 const roots: string[] = [];
@@ -128,6 +130,7 @@ describe("IDE bridge server", () => {
       expect.anything(),
       expect.anything(),
       expect.any(String),
+      { preserveFocus: true, preview: true },
     );
     expect(diffProvider.getDiff(body.diffId)).toMatchObject({
       oldText: "a\n",
@@ -156,6 +159,36 @@ describe("IDE bridge server", () => {
 
     const denied = await fetch(`http://127.0.0.1:${handle.port}/context`);
     expect(denied.status).toBe(401);
+  });
+
+  it("returns the editor's apply/reject decision to the waiting terminal", async () => {
+    const root = await workspace();
+    const { vscode, showInformationMessage } = mockVsCode(root);
+    showInformationMessage.mockResolvedValue("Apply");
+    const diffProvider = new OmegaDiffProvider(vscode, root);
+    const handle = await startIdeBridgeServer({ vscode, workspaceRoot: root, diffProvider });
+    handles.push(handle);
+    const response = await fetch(`http://127.0.0.1:${handle.port}/diff`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${handle.token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        filePath: "src/app.ts",
+        originalContent: "before\n",
+        proposedContent: "after\n",
+        waitForDecision: true,
+      }),
+    });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ ok: true, status: "applied" });
+    expect(showInformationMessage).toHaveBeenCalledWith(
+      "Omega proposed an edit to app.ts",
+      "Apply",
+      "Reject",
+    );
+    expect(diffProvider.listPendingDiffs()).toHaveLength(0);
   });
 
   it("is started by extension activation and publishes the descriptor `omega ide` reads", async () => {

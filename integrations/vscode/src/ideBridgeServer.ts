@@ -195,6 +195,7 @@ export async function startIdeBridgeServer(options: {
           typeof body.originalContent === "string" ? body.originalContent : "";
         const proposedContent =
           typeof body.proposedContent === "string" ? body.proposedContent : "";
+        const waitForDecision = body.waitForDecision === true;
         const title =
           typeof body.title === "string" ? body.title : `Omega Diff: ${path.basename(filePath)}`;
         if (!filePath) {
@@ -216,7 +217,27 @@ export async function startIdeBridgeServer(options: {
           sendJson(res, 500, { ok: false, error: "failed to open diff preview" });
           return;
         }
-        sendJson(res, 200, { ok: true, status: "opened", filePath, diffId: diff.id });
+        if (!waitForDecision) {
+          sendJson(res, 200, { ok: true, status: "opened", filePath, diffId: diff.id });
+          return;
+        }
+        const choice = await options.vscode.window.showInformationMessage(
+          `Omega proposed an edit to ${path.basename(filePath)}`,
+          "Apply",
+          "Reject",
+        );
+        if (choice === "Apply") {
+          const accepted = options.diffProvider.acceptDiff(diff.id);
+          sendJson(res, 200, {
+            ok: accepted,
+            status: accepted ? "applied" : "rejected",
+            filePath,
+            ...(accepted ? {} : { message: "Edit was no longer pending." }),
+          });
+        } else {
+          options.diffProvider.rejectDiff(diff.id);
+          sendJson(res, 200, { ok: false, status: "rejected", filePath, message: "Edit rejected in editor." });
+        }
       } catch (error) {
         if (error instanceof PayloadTooLargeError) {
           sendJson(res, 413, { ok: false, error: "payload too large" });

@@ -1,12 +1,12 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
 import { AcpServer, createDefaultAcpBackend } from "@omega/agent-server/acp";
-import { ideCommand } from "./ide-command.js";
+import { ideCommand, requestIdeBridgeApproval } from "./ide-command.js";
 
 const servers: Server[] = [];
 const dirs: string[] = [];
@@ -144,6 +144,35 @@ describe("omega ide editor bridge and ACP server", () => {
     const out4: string[] = [];
     expect(await ideCommand(["disconnect", "--json"], { cwd, out: (s) => out4.push(s) })).toBe(0);
     expect(JSON.parse(out4.join(""))).toMatchObject({ connected: false, disconnected: true });
+  });
+
+  it("waits for a connected editor to approve an edit", async () => {
+    const cwd = mkdtempSync(path.join(tmpdir(), "omega-ide-approval-"));
+    dirs.push(cwd);
+    mkdirSync(path.join(cwd, ".omega"), { recursive: true });
+    writeFileSync(
+      path.join(cwd, ".omega", "ide-bridge.json"),
+      JSON.stringify({
+        protocol: "omega-ide-bridge/v1",
+        editor: "vscode",
+        port: 4321,
+        token: "bridge-token",
+        workspaceRoot: cwd,
+        updatedAt: new Date().toISOString(),
+      }),
+    );
+    let sent: unknown;
+    const decision = await requestIdeBridgeApproval(
+      cwd,
+      { filePath: "src/app.ts", originalContent: "before\n", proposedContent: "after\n" },
+      {},
+      async (_url, init) => {
+        sent = JSON.parse(String(init?.body));
+        return new Response(JSON.stringify({ ok: true, status: "applied" }), { status: 200 });
+      },
+    );
+    expect(decision).toBe(true);
+    expect(sent).toMatchObject({ filePath: "src/app.ts", waitForDecision: true });
   });
 
   it("answers ACP JSON-RPC 2.0 initialize handshake from bundled @omega/agent-server ACP server", async () => {

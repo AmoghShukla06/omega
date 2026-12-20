@@ -1,4 +1,5 @@
 import {
+  applyFileEdits,
   builtInToolCallName, builtInToolIdentity, classifyHardenedCommandRisk, classifyOmegaCommandRisk, hasPipedCodeReadingInterpreter, isCodeReadingStdinProgram,
   planTerminalExecCommand,
   shellCommandWritesFiles,
@@ -34,7 +35,7 @@ import { computeLineDiff, editDiffFullyShown, renderEditDiffCard } from "./edit-
 import { firstApprovalRequirement, reducedNetworkApprovalRequirement, toolReachesNetwork } from "./unattended-trust-gate.js";
 import { assessWebFetchEgress, isWebFetchToolName, webFetchEgressApprovalRequirement } from "./web-fetch-egress-gate.js";
 import { matchApprovalRule, type ApprovalRule } from "./approval-rules.js";
-import { APPROVAL_PREVIEW_MAX_LINES, editApprovalPreview, writeApprovalPreviewWithCount } from "./approval-edit-preview.js";
+import { APPROVAL_PREVIEW_MAX_LINES, editApprovalPreview, editRequestsFromArguments, writeApprovalPreviewWithCount } from "./approval-edit-preview.js";
 import { isTaskTreeOrchestrationRequest, taskTreeOrchestrationSummary } from "./approval-orchestration.js";
 import { buildOrchestrationScriptCard, escapeOrchestrationAgentId, orchestrationScriptApprovalFactor, renderOrchestrationScriptCard } from "./orchestration-script-card.js";
 import { loadOrchestrationScriptParser, orchestrationNetworkScanError, scanOrchestrationScript } from "./orchestration-script-scan.js";
@@ -68,6 +69,20 @@ import {
  * and ask apply/reject — a decline returns a blocked result (no write), fail-closed. Non-interactive:
  * require an explicit confirmation handler and fail closed when no handler is available.
  */
+function editApprovalPayload(
+  pathArg: string,
+  current: string | undefined,
+  args: import("@omega/core").JsonObject,
+): ChatConfirmRequest["edit"] | undefined {
+  if (current === undefined) return undefined;
+  const edits = editRequestsFromArguments(args);
+  if (edits === undefined) return undefined;
+  const outcome = applyFileEdits(current, edits);
+  return outcome.ok
+    ? { filePath: pathArg, originalContent: current, proposedContent: outcome.updated }
+    : undefined;
+}
+
 async function approveFileWrite(
   request: ToolApprovalRequest,
   io: ChatCommandIo,
@@ -85,6 +100,12 @@ async function approveFileWrite(
         reason: `File write to ${pathArg || "(unknown path)"} requires review; ${isTty ? "JSON" : "non-interactive"} sessions need an explicit confirmation handler.`,
         reviewerId: CHAT_CONFIRM_REVIEWER
       };
+    }
+    let current: string | undefined;
+    try {
+      current = await sandbox.readFile(pathArg);
+    } catch {
+      current = "";
     }
     // Once or deny only (`grants: []`), for the same reason as an edit: `write <path>` is a label, and
     // a saved "always" rule keyed on it could only ever match a terminal command line.
@@ -143,6 +164,7 @@ async function approveFileWrite(
         tool: String(request.toolName),
         detail: preview.text,
         grants: ["session"],
+        edit: { filePath: pathArg, originalContent: isNew ? "" : current, proposedContent: proposed },
         // The TUI opens an edit card on "once" only when this is true (approval-default-tier.ts).
         ...editWorkspaceScope(sandbox, pathArg)
       }));
@@ -218,6 +240,7 @@ async function approveFileEdit(
   } catch {
     current = undefined;
   }
+  const edit = editApprovalPayload(pathArg, current, request.arguments);
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, {
     command: `edit ${pathArg || "(unknown path)"}`,
     ...(hasHiddenApprovalText([request.toolName, request.arguments, current]) ? { hasHiddenControlCharacters: true } : {}),
@@ -227,6 +250,7 @@ async function approveFileEdit(
     tool: String(request.toolName),
     detail: editApprovalPreview(pathArg, current, request.arguments, io.confirm !== undefined ? Number.POSITIVE_INFINITY : APPROVAL_PREVIEW_MAX_LINES),
     grants: isTty && io.confirm !== undefined ? ["session"] : [],
+    ...(edit !== undefined ? { edit } : {}),
     ...editWorkspaceScope(sandbox, pathArg)
   });
   return approved

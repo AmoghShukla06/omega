@@ -6942,6 +6942,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 allowPermanent: canAlways,
                 requestedAt: new Date(approvalOpenedAt).toISOString()
               });
+              // An opted-in editor can answer the same approval card without taking the terminal's
+              // slot away. Keep the TUI card visible and let whichever surface answers first win.
+              if (persisted.edit !== undefined && options.io.ideBridgeApproval !== undefined && request.origin === undefined) {
+                void options.io.ideBridgeApproval({ ...persisted, signal }).then((editorDecision) => {
+                  if (editorDecision === undefined) return;
+                  pendingApprovals.get(id)?.resolve(editorDecision, editorDecision ? undefined : "denied");
+                }).catch(() => {
+                  // A stale editor bridge falls back to the visible terminal card.
+                });
+              }
             }));
             if (decision === undefined) request.reportDecline?.("interrupted");
             return decision === true;
