@@ -3,6 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { registerLiveSession } from "./chat/live-sessions.js";
+import { openChatSessionStore } from "./chat/session-controls.js";
+import { fileTuiInputHistoryStore, tuiInputHistoryFilePath } from "./chat/tui/input-history-store.js";
 import { sessionsCommand } from "./sessions-command.js";
 
 const roots: string[] = [];
@@ -58,6 +60,28 @@ describe("omega sessions", () => {
     const parsed = JSON.parse(io.out()) as { count: number; sessions: Array<{ id: string; folder: string }> };
     expect(parsed.count).toBe(1);
     expect(parsed.sessions[0]).toEqual(expect.objectContaining({ id: "saved", folder: workspace }));
+  });
+
+  it("rm permanently removes a saved session and its prompts", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-sessions-rm-"));
+    roots.push(root);
+    const workspace = path.join(root, "app");
+    mkdirSync(workspace, { recursive: true });
+    const env = { HOME: path.join(root, "home"), OMEGA_HOME: path.join(root, "omega") };
+    const store = openChatSessionStore([], workspace, { notify: () => {} }, env);
+    await store.create({
+      agent: { id: "omega-chat", name: "Omega", instructions: "test", model: "fixture", sandbox: { mode: "none" } },
+      input: { input: "", sessionId: "rm-me", workspaceId: path.basename(workspace) },
+      metadata: { chatSessionId: "rm-me", projectId: path.basename(workspace), transcript: [{ role: "user", content: "sensitive prompt" }] }
+    });
+    const inputHistory = fileTuiInputHistoryStore(tuiInputHistoryFilePath(env));
+    inputHistory.append("keep this");
+    inputHistory.append("sensitive prompt");
+    const io = capture();
+    expect(await sessionsCommand(["rm", "rm-me", "--confirm", "--workspace", workspace, "--json"], { ...io, env, workspace })).toBe(0);
+    expect(JSON.parse(io.out()).sessionDelete).toMatchObject({ ok: true, sessionId: "rm-me" });
+    expect(await store.list()).toEqual([]);
+    expect(fileTuiInputHistoryStore(tuiInputHistoryFilePath(env)).load()).toEqual(["keep this"]);
   });
 
   it("lists running sessions with --live", async () => {

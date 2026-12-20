@@ -91,6 +91,18 @@ describe("SessionPicker (render + keys)", () => {
     await vi.waitFor(() => expect(onResume).toHaveBeenCalledWith("7b1e04aa90"));
   });
 
+  it("requires two d presses before deleting the highlighted session", async () => {
+    const onDelete = vi.fn();
+    const { stdin, lastFrame } = render(
+      <SessionPicker theme={defaultTuiTheme} sessions={sessions} now={NOW} onResume={() => {}} onCancel={() => {}} onDelete={onDelete} />
+    );
+    stdin.write("d");
+    expect(onDelete).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("press d again to permanently delete"));
+    stdin.write("d");
+    await vi.waitFor(() => expect(onDelete).toHaveBeenCalledWith("7b1e04aa90"));
+  });
+
   it("digit quick-picks; Esc cancels", async () => {
     const onResume = vi.fn();
     const onCancel = vi.fn();

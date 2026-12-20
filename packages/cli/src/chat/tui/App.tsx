@@ -766,6 +766,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     historyRef.current = next;
     setHistory(next);
   };
+  useEffect(() => {
+    const unsubscribe = controller.subscribeSessionDeleted?.((event) => {
+      const doomed = new Set(event.prompts);
+      const next = historyRef.current.filter((entry) => !doomed.has(entry));
+      historyRef.current = next;
+      setHistory(next);
+    });
+    return () => { unsubscribe?.(); };
+  }, [controller]);
   // W3-11 — durable fired-hint set (never repeat a fired first-touch hint). Real launches persist to
   // `~/.omega/chat-first-touch-hints.json`; bare mounts (tests) stay session-only, same as the stores above.
   const firstTouchHintStoreRef = useRef<FirstTouchHintStore | undefined>(undefined);
@@ -5221,6 +5230,22 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             resumeSessionInTui(id);
           }}
           onCancel={() => setSessionPickerOpen(false)}
+          {...(controller.deleteSession !== undefined ? {
+            onDelete: (id: string) => {
+              void controller.deleteSession!(id).then((result) => {
+                if (!result.ok) {
+                  const note = result.reason === "current_session"
+                    ? "the current session cannot be deleted from the picker — use /delete confirm"
+                    : result.reason === "not_found"
+                      ? "that session is already gone"
+                      : "session deletion is unavailable";
+                  dispatch({ type: "system", text: note });
+                  return;
+                }
+                return controller.listSessions?.().then((next) => setSessions(next ?? []));
+              }).catch(() => dispatch({ type: "system", text: safeTuiError("TUI-SESSION-001", "Delete session") }));
+            }
+          } : {})}
         />
       ) : processPanelOpen ? (
         <Box flexDirection="column">

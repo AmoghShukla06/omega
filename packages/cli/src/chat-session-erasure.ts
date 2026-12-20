@@ -32,6 +32,7 @@ import { isDurableRunRecord, withFileStoreLock, type DurableRunRecord, type Json
 import { CHAT_SESSION_USER_METADATA_KEY } from "./chat/chat-user-id.js";
 import { CHAT_SESSION_METADATA_KEY, countTurns, loadSessionTranscript, restoreTranscript } from "./chat/session-controls.js";
 import { CHAT_SESSION_INDEX_PROTOCOL, ChatSessionStoreV2, chatSessionRecordFileName, chatSessionStoreV2Root } from "./chat/session-store-v2.js";
+import { fileTuiInputHistoryStore, tuiInputHistoryFilePath } from "./chat/tui/input-history-store.js";
 
 /** The session store `omega chat` writes when no `--session-store` is given, relative to the current folder. */
 export const DEFAULT_CHAT_SESSION_STORE = ".omega/chat-sessions.json";
@@ -162,6 +163,11 @@ export async function eraseChatSessions(
     }
   });
   const stored = await storedRows(storePath);
+  const prompts = records.flatMap((record) => restoreTranscript(record)
+    .filter((message): message is Message & { readonly content: string } => message.role === "user" && typeof message.content === "string")
+    .map((message) => message.content)
+    .filter((content) => content.length > 0));
+  fileTuiInputHistoryStore(tuiInputHistoryFilePath()).remove(prompts);
   const fresh = openStore(storePath);
   const erasedAt = new Date().toISOString();
   const receipts: ChatSessionErasureReceipt[] = [];

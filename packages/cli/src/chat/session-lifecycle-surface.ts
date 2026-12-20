@@ -70,7 +70,7 @@ export interface SessionLifecycleSlashCommandInput {
   readonly history: Message[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   readonly afterArchive: (archivedAt: string) => Promise<void>;
-  readonly afterDelete: () => Promise<void>;
+  readonly afterDelete: (event: { readonly sessionId: string; readonly prompts: readonly string[] }) => Promise<boolean | void>;
   readonly afterResume: (turns: number) => Promise<void>;
   /**
    * Merge the loaded session's durable task-tree receipts into the live session (returns how many were
@@ -221,15 +221,20 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       // the same unverifiable claim the privacy screen used to make about `/clear`.
       const targetRecordId = liveSessionRecordId(input);
       const activeSessionId = liveSessionId(input);
+      const prompts = input.history
+        .filter((message): message is Message & { readonly content: string } => message.role === "user" && typeof message.content === "string")
+        .map((message) => message.content)
+        .filter((content) => content.length > 0);
       const removedMessages = input.history.length;
       input.history.length = 0;
-      await input.afterDelete();
       await persistTranscript(input.sessionStore, targetRecordId, input.history, input.getChatUsageAccounting?.());
       await updateSessionMetadata(input.sessionStore, targetRecordId, { deletedAt: new Date().toISOString() });
+      const deleted = await input.afterDelete({ sessionId: activeSessionId, prompts });
       writeOut(input.io, formatDeleteReceipt({
         json: parsed.json,
         removedMessages,
         sessionId: activeSessionId,
+        sessionDeleted: deleted === true,
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
       }));
     }
@@ -1166,6 +1171,7 @@ function formatDeleteReceipt(input: {
   readonly removedMessages: number;
   /** The durable record the deletion was applied to. */
   readonly sessionId: string;
+  readonly sessionDeleted?: boolean;
   readonly workflow?: ChatWorkflowCockpitSummary;
   readonly workflowCleared?: true;
 }): string {
@@ -1174,6 +1180,7 @@ function formatDeleteReceipt(input: {
     transcriptCleared: true,
     removedMessages: input.removedMessages,
     sessionId: input.sessionId,
+    ...(input.sessionDeleted === true ? { sessionDeleted: true } : {}),
     memoryPreserved: true,
     ...(input.workflow !== undefined ? { workflow: input.workflow } : {}),
     ...(input.workflowCleared === true ? { workflowCleared: true } : {})
@@ -1183,8 +1190,8 @@ function formatDeleteReceipt(input: {
   }
   return [
     "",
-    `  Deleted the stored transcript of session ${input.sessionId}: ${input.removedMessages} message${input.removedMessages === 1 ? "" : "s"} removed from the durable record.`,
-    "  /history is now empty for this session. Project memory and files were not deleted.",
+    `  Deleted session ${input.sessionId}: ${input.removedMessages} message${input.removedMessages === 1 ? "" : "s"} removed from the durable record${input.sessionDeleted ? " and the session record was removed" : ""}.`,
+    `${input.sessionDeleted ? "  The session is gone from /sessions and the picker. " : "  /history is now empty for this session. "}Project memory and files were not deleted.`,
     ...(input.workflow !== undefined ? [
       `  Prior workflow: ${formatWorkflowCockpitSummary(input.workflow)}`,
       "  Workflow receipt cleared for deleted transcript."

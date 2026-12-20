@@ -128,6 +128,8 @@ import {
   resolveMemoryStorePath
 } from "./agent-runtime.js";
 import { countTurns, listChatSessionsEverywhere, resolveSessionStorePath, persistTaskTreeReceipts, persistTranscript, persistSessionTitle } from "./session-controls.js";
+import { deleteChatSessionRecord } from "./session-store-v2.js";
+import { fileTuiInputHistoryStore, tuiInputHistoryFilePath } from "./tui/input-history-store.js";
 import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
 import type { ChatTerminalInputLayer } from "./terminal-input-layer.js";
 import { resolveNewChatResetTarget, type NewChatResetTarget } from "./new-chat-reset-target.js";
@@ -296,6 +298,8 @@ export interface ChatSlashCompositionInput {
   readonly onRewind?: (event: { readonly remainingTurns: number; readonly removedTurns: number; readonly filesRestored: boolean }) => void;
   /** Invalidate provider usage after a command replaces or folds the live history. */
   readonly invalidateContextLedger?: () => void;
+  /** Notifies the TUI composer so deleted session prompts leave in-memory recall immediately. */
+  readonly onSessionDeleted?: (event: { readonly sessionId: string; readonly prompts: readonly string[] }) => void;
   readonly backgroundRuntime: ChatBackgroundRuntime;
   /** the session's live orchestration-script runs for `/scripts`; absent when orchestration scripts are off. */
   readonly getOrchestrationRuns?: () => OrchestrationRunRegistry | undefined;
@@ -1109,7 +1113,7 @@ export function createChatSlashComposition(
     afterArchive: async (archivedAt) => {
       input.operatorState.archivedAt = archivedAt;
     },
-    afterDelete: async () => {
+    afterDelete: async (event) => {
       input.invalidateContextLedger?.();
       historyCharCount.clear();
       input.resetChatUsageAccounting?.();
@@ -1122,6 +1126,25 @@ export function createChatSlashComposition(
       input.setLastCognitionClass(undefined);
       input.setLastWorkflowReceipt(undefined);
       input.setTurn(0);
+      const deletedRecordId = liveSessionRecordId();
+      const deleted = await deleteChatSessionRecord(input.sessionStore, deletedRecordId);
+      fileTuiInputHistoryStore(tuiInputHistoryFilePath(io.env ?? process.env)).remove(event.prompts);
+      input.onSessionDeleted?.(event);
+      if (deleted) {
+        const startup = { sessionId: input.sessionId, recordId: input.sessionRecord.id };
+        const target = await resolveNewChatResetTarget({
+          store: input.sessionStore,
+          agent: input.getAgent().spec,
+          projectId: input.projectId,
+          ...(input.userId !== undefined ? { userId: input.userId } : {}),
+          startup,
+          live: startup
+        });
+        if (target.kind !== "in-memory-only") {
+          switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId });
+        }
+      }
+      return deleted;
     },
     afterResume: async (turns) => {
       input.invalidateContextLedger?.();

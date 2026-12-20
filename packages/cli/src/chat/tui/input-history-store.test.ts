@@ -179,6 +179,15 @@ describe("fileTuiInputHistoryStore", () => {
     ]);
   });
 
+  it("removes deleted session prompts without touching unrelated history", () => {
+    const store = fileTuiInputHistoryStore(file());
+    store.append("keep");
+    store.append("private prompt");
+    store.append("keep too");
+    expect(store.remove(["private prompt"])).toBe(1);
+    expect(fileTuiInputHistoryStore(file()).load()).toEqual(["keep", "keep too"]);
+  });
+
   it("exports the byte bounds: 64 KiB per entry · 4 MiB per file", () => {
     expect(INPUT_HISTORY_MAX_ENTRY_BYTES).toBe(64 * 1024);
     expect(INPUT_HISTORY_MAX_FILE_BYTES).toBe(4 * 1024 * 1024);
@@ -206,5 +215,11 @@ describe("memoryTuiInputHistoryStore", () => {
     store.append(giant);
     store.append("also kept");
     expect(store.load()).toEqual(["kept", "also kept"]);
+  });
+
+  it("removes selected prompts from in-memory recall", () => {
+    const store = memoryTuiInputHistoryStore(["keep", "private", "keep too"]);
+    expect(store.remove(["private"])).toBe(1);
+    expect(store.load()).toEqual(["keep", "keep too"]);
   });
 });

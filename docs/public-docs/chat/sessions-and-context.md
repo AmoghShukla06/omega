@@ -113,15 +113,15 @@ Sessions belong to the workspace: two directories keep two separate histories, a
 
 A session record keeps your messages and replies, including personal data as typed. On save, the session store masks known credential patterns and selected credential values of at least eight characters from its environment and connect store. Unknown credentials can remain as typed.
 
-The memory write gate does not screen session records, so a masked-memory notice does not mean a session record was redacted. Records have no size or age limit and stay unless you delete them: `/delete confirm` empties the current session's stored transcript (`/clear` and `/new` do not), or delete the session's file under `.omega/chat-sessions.v2/records/`.
+The memory write gate does not screen session records, so a masked-memory notice does not mean a session record was redacted. Records have no size or age limit. `/delete confirm` permanently removes the current session record and its prompts from input history. In the picker, press `d` twice on a saved session to remove it, or run `omega sessions rm <session-id> --confirm`.
 
-If the workspace was upgraded from an earlier Omega, an older copy of its transcripts also stays in `.omega/chat-sessions.json`; delete that file too.
+If the workspace was upgraded from an earlier Omega, deletion removes the matching row from the older `.omega/chat-sessions.json` copy too.
 
 If you started chat with `--session-store <path>`, the records are beside that file, in the same name with `.v2/records/` in place of `.json` (for `s.json`, `s.v2/records/`), and `<path>` itself holds only the older copy. There is no setting to turn session saving off, and no memory screening on save, in this release.
 
 <details><summary>Source</summary>
 
-The store layout, atomic 0600 writes, quarantine and lock: `packages/cli/src/chat/session-store-v2.ts:1-15`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:722-723`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and connect store, at `packages/cli/src/chat/session-store-v2.ts:376-386` and `packages/cli/src/connect/known-secret-values.ts:14-32`. `/delete confirm` empties the stored transcript at `packages/cli/src/chat/session-lifecycle-surface.ts:205-209`.
+The store layout, atomic 0600 writes, quarantine and lock: `packages/cli/src/chat/session-store-v2.ts:1-15`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:722-723`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and connect store, at `packages/cli/src/chat/session-store-v2.ts:376-386` and `packages/cli/src/connect/known-secret-values.ts:14-32`. Session deletion removes the record and index row through `packages/cli/src/chat/session-store-v2.ts` and `/delete` wires it at `packages/cli/src/chat/slash-command-composition.ts`.
 
 </details>
 
@@ -133,7 +133,7 @@ The file is under `OMEGA_HOME` (`~/.omega/chat-input-history.jsonl` by default; 
 
 Each open chat trims the file to the newest 1,000 entries and 4 MiB. Configure retention in `~/.omega/config.json` under `chat.inputHistory`: `{ "retention": { "days": 30 } }` keeps recent days, `{ "retention": { "count": 200 } }` keeps a count, and `{ "retention": "off" }` disables and clears prompt history. `maskSecrets: false` can opt out of masking when needed. The file replacements are atomic, so clearing from one chat does not resurrect an older snapshot from another chat.
 
-An entry over 64 KiB is not stored, and a line repeated right after itself is stored once. The file is created readable only by you (`0600`). `/clear`, `/new` and `/delete confirm` do not touch it. Line mode writes no history file. Within one run, the arrow keys recall entries allowed by the retention policy, and a resumed session starts with its own earlier messages in that list.
+An entry over 64 KiB is not stored, and a line repeated right after itself is stored once. The file is created readable only by you (`0600`). `/clear` and `/new` do not touch it. Deleting a session removes its submitted prompts from this file; unrelated session history stays available to ↑ and ⌃R. Line mode writes no history file. Within one run, the arrow keys recall entries allowed by the retention policy, and a resumed session starts with its own earlier messages in that list.
 
 <details><summary>Source</summary>
 

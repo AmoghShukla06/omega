@@ -65,7 +65,7 @@ export const MEMORY_ERASE_FLAG_TABLE: StrictFlagTable = Object.freeze({
   booleanFlags: Object.freeze(["--dry-run", "--verbose", "--json", "--help", "-h", "--blocks", "--verify-receipts", "--transcripts"])
 });
 
-const DEFAULT_STORE = ".omega/memory.json";
+const DEFAULT_STORE = ".omega/chat-memory.json";
 const DEFAULT_RECEIPT_DIR = ".omega/erase-receipts";
 const DEFAULT_REASON = "erasure request";
 /** Receipt lines shown before the count of the rest, unless --verbose. */

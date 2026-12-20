@@ -445,6 +445,17 @@ export type TuiControllerIdentity =
  * A real controller wraps the existing chat backend (agent runtime, slash registry, tools); a mock
  * controller (scripted events) powers render tests + the first integration milestone.
  */
+export interface TuiSessionDeletedEvent {
+  readonly sessionId: string;
+  readonly prompts: readonly string[];
+}
+
+export interface TuiSessionDeletionResult {
+  readonly ok: boolean;
+  readonly sessionId: string;
+  readonly reason?: "not_found" | "current_session" | "unsupported";
+}
+
 export interface ChatTuiController {
   /**
    * Omitted by legacy/local controllers. Remote controllers expose a sanitized origin so the App never
@@ -589,6 +600,10 @@ export interface ChatTuiController {
   onScheduledFire?(cb: (prompt: string, origin: "scheduled", task?: ScheduledTask) => unknown): void;
   /** List this project's persisted sessions (for the resume picker, SE1). */
   listSessions?(): Promise<readonly ChatSessionSummary[]>;
+  /** Delete a non-current persisted session from the picker after its confirmation gesture. */
+  deleteSession?(id: string): Promise<TuiSessionDeletionResult>;
+  /** Subscribe the composer to hard-deletion events so recall drops deleted prompts immediately. */
+  subscribeSessionDeleted?(listener: (event: TuiSessionDeletedEvent) => void): () => void;
   /** the id of the session this controller runs now (local controllers), for the live session view. */
   currentSessionId?(): string;
   /** Load a session's transcript as TUI messages (for resume reload, SE1b). */

@@ -14,7 +14,7 @@
  * — never clobbers newer v2 state) and crash-safe (receipt LAST); the legacy file is never touched.
  */
 import { createHash } from "node:crypto";
-import { chmod, copyFile, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   checkpointDurableRunRecord,
@@ -60,6 +60,11 @@ export interface ChatSessionRecordLookup {
   findBySessionId(sessionId: string): Promise<DurableRunRecord | undefined>;
 }
 
+/** Capability used by destructive chat-session surfaces to remove a record and its index row. */
+export interface ChatSessionRecordDeletion {
+  deleteRecord(id: string): Promise<boolean>;
+}
+
 export interface ChatSessionStoreV2Options {
   /** Receives one-line proof notices (migration, corrupt-index rebuild, quarantines). Default: stderr. */
   readonly notify?: (line: string) => void;
@@ -92,7 +97,7 @@ export function chatSessionIndexEntry(record: DurableRunRecord): ChatSessionInde
   };
 }
 
-export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup {
+export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup, ChatSessionRecordDeletion {
   private readonly legacyPath: string;
   private readonly root: string;
   private readonly recordsDir: string;
@@ -125,6 +130,36 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   async get(id: string): Promise<DurableRunRecord | undefined> {
     await this.ensureReady();
     return this.readRecordFile(chatSessionRecordFileName(id));
+  }
+
+  /** Remove one record, its derived index row, and any legacy copy left by migration. */
+  async deleteRecord(id: string): Promise<boolean> {
+    await this.ensureReady();
+    return withFileStoreLock(this.indexPath, STORE_NAME, async () => {
+      let removed = false;
+      const recordFile = path.join(this.recordsDir, chatSessionRecordFileName(id));
+      if (await fileExists(recordFile)) {
+        await rm(recordFile, { force: true });
+        removed = true;
+      }
+      const index = await this.readIndex();
+      if (index.ok) {
+        const kept = index.index.entries.filter((entry) => entry.id !== id);
+        if (kept.length !== index.index.entries.length) {
+          await this.writeIndexLocked(kept);
+          removed = true;
+        }
+      }
+      const legacy = await readJsonArray(this.legacyPath);
+      if (legacy !== undefined) {
+        const kept = legacy.filter((row) => row === null || typeof row !== "object" || Array.isArray(row) || (row as Record<string, unknown>)["id"] !== id);
+        if (kept.length !== legacy.length) {
+          await this.writeJsonAtomic(this.legacyPath, kept);
+          removed = true;
+        }
+      }
+      return removed;
+    });
   }
 
   /** O(store) by contract (returns full records) — reads record files directly, never trusts the index. */
@@ -441,6 +476,21 @@ async function quarantineFile(filePath: string): Promise<string | undefined> {
 
 async function fileExists(filePath: string): Promise<boolean> {
   return stat(filePath).then(() => true, () => false);
+}
+
+async function readJsonArray(filePath: string): Promise<unknown[] | undefined> {
+  try {
+    const parsed = JSON.parse(await readFile(filePath, "utf8")) as unknown;
+    return Array.isArray(parsed) ? parsed : undefined;
+  } catch (error) {
+    return isMissingFileError(error) ? undefined : undefined;
+  }
+}
+
+/** Remove a session record when the backing store supports the v2 deletion capability. */
+export async function deleteChatSessionRecord(store: DurableRunStore, recordId: string): Promise<boolean> {
+  const candidate = store as Partial<ChatSessionRecordDeletion>;
+  return typeof candidate.deleteRecord === "function" ? candidate.deleteRecord.call(store, recordId) : false;
 }
 
 function isMissingFileError(error: unknown): boolean {

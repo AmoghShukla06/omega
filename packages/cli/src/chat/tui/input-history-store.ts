@@ -44,6 +44,8 @@ export interface TuiInputHistoryStore {
   readonly removeAt: (index: number) => boolean;
   /** Remove every stored entry, using an atomic replacement so other chats never write stale lines back. */
   readonly clear: () => boolean;
+  /** Remove every stored entry matching one of the supplied prompts. */
+  readonly remove: (lines: readonly string[]) => number;
 }
 
 /** The durable history file, honoring `OMEGA_HOME` like the rest of the config system. */
@@ -327,6 +329,17 @@ export function fileTuiInputHistoryStore(
         primed = true;
       }
       return saved;
+    },
+    remove: (lines) => {
+      const doomed = new Set(lines.flatMap((line) => line.length > 0 ? [line, maskHistoryText(line, maskSecrets)] : []));
+      if (doomed.size === 0) return 0;
+      const records = loadRecords();
+      const next = records.filter((record) => !doomed.has(record.text));
+      const removed = records.length - next.length;
+      if (removed === 0 || !writeRecords(next)) return 0;
+      last = next.at(-1)?.text;
+      primed = true;
+      return removed;
     }
   };
 }
@@ -364,6 +377,12 @@ export function memoryTuiInputHistoryStore(
       const changed = entries.length > 0;
       entries = [];
       return changed;
+    },
+    remove: (lines) => {
+      const doomed = new Set(lines.flatMap((line) => line.length > 0 ? [line, maskHistoryText(line, maskSecrets)] : []));
+      const before = entries.length;
+      entries = entries.filter((entry) => !doomed.has(entry));
+      return before - entries.length;
     }
   };
 }

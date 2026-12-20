@@ -82,6 +82,21 @@ describe("chatSessionRecordFileName", () => {
 });
 
 describe("ChatSessionStoreV2 layout and record IO", () => {
+  it("deletes the record file, index row, and migrated legacy row", async () => {
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    const record = await store.create({
+      agent,
+      input: { input: "", sessionId: "sess-delete", workspaceId: "proj-1" },
+      metadata: { chatSessionId: "sess-delete", transcript: [], projectId: "proj-1" }
+    });
+    await writeFile(legacyPath, JSON.stringify([record]));
+    expect(await store.deleteRecord(record.id)).toBe(true);
+    expect(await store.get(record.id)).toBeUndefined();
+    expect(await store.list()).toEqual([]);
+    expect((await readJson(v2Paths(legacyPath).index)).entries).toEqual([]);
+    expect(JSON.parse(await readFile(legacyPath, "utf8"))).toEqual([]);
+  });
+
   it("persists one file per record, round-trips create/get/update/checkpoint, and maintains the index", async () => {
     const store = new ChatSessionStoreV2(legacyPath, { notify });
     const record = await store.create({
