@@ -64,4 +64,22 @@ describe("Studio society review queue", () => {
   it("does not render while the society is still running", () => {
     expect(renderToStaticMarkup(<SocietyReviewQueue fold={{ ...fold, ended: false }} />)).toBe("");
   });
+
+  it("offers no Accept or Reject without a handler that acts on them", () => {
+    const html = renderToStaticMarkup(<SocietyReviewQueue fold={fold} />);
+    expect(html).not.toContain("Accept");
+    expect(html).not.toContain("Reject");
+    const decided = renderToStaticMarkup(
+      <SocietyReviewQueue fold={fold} onAccept={() => undefined} onReject={() => undefined} />,
+    );
+    expect(decided).toContain("Accept");
+    expect(decided).toContain("Reject");
+  });
+
+  it("bounds the rail and counts the rest", () => {
+    const many = Array.from({ length: 100 }, (_, index) => ({ ...fold.members[1]!, memberId: `member-${index}` }));
+    const html = renderToStaticMarkup(<SocietyReviewQueue fold={{ ...fold, members: many }} />);
+    expect(html.match(/data-testid="society-review-entry"/g)).toHaveLength(40);
+    expect(html).toContain("+60 more");
+  });
 });

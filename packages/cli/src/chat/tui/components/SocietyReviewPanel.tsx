@@ -107,5 +107,3 @@ export function SocietyReviewPanel({
     </Box>
   );
 }
-
-export const SocietyReviewQueuePanel = SocietyReviewPanel;

@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
-  renderSocietyConfigInspect,
-  renderSocietyConfigSetReceipt,
   renderSocietyLaunchCard,
-  renderSocietyModeSetReceipt,
-  societyLaunchCapForTui,
   societyLaunchNeedsExplicitConfirmation,
   validateSocietyLaunch,
+} from "../../society/society-launch-card.js";
+import {
+  renderSocietyConfigInspect,
+  renderSocietyConfigSetReceipt,
+  renderSocietyModeSetReceipt,
+  societyLaunchCapForTui,
 } from "./society-mode-action.js";
 
 describe("society mode action receipts", () => {
