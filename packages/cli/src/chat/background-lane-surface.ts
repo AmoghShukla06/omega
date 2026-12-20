@@ -531,7 +531,7 @@ function commandUsage(
       return {
         token,
         usage: "/task <id> [--follow] [--json]",
-        valid: ["/task <id>", "/task <id> --json", "/task <id> --follow", "/task <id> --follow --json"],
+        valid: ["/task <id>", "/task <id> --json"],
         examples: ["/task bg-1 --follow"],
         safeNextCommands: ["/tasks --json"]
       };
