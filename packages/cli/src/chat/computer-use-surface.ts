@@ -15,7 +15,7 @@ export function createComputerUseSlashCommand<Ctx>(input: ComputerUseSlashComman
     summary: "inspect or take over the sandboxed computer-use desktop",
     source: "builtin",
     match: (line) => slashToken(line) === "/computer",
-    run: (line) => {
+    run: async (line) => {
       const runtime = input.getRuntime();
       const action = line.trim().split(/\s+/u)[1]?.toLowerCase() ?? "status";
       if (runtime === undefined) {
@@ -31,22 +31,28 @@ export function createComputerUseSlashCommand<Ctx>(input: ComputerUseSlashComman
       }
       if (action === "take-over" || action === "takeover") {
         const reason = line.trim().split(/\s+/u).slice(2).join(" ") || "operator take-over";
-        void runtime.takeOver(reason).then((viewer) => {
+        try {
+          const viewer = await runtime.takeOver(reason);
           const status = runtime.status();
           const result = {
             computerUse: status,
             ...(viewer === undefined ? {} : { viewer: { ...(viewer.url !== undefined ? { url: viewer.url } : {}), host: viewer.host, port: viewer.port, password: viewer.password } })
           };
           writeOut(input.io, input.json ? `${JSON.stringify(result)}\n` : formatTakeoverResult(result));
-        }).catch((error: unknown) => writeOut(input.io, formatComputerError(input.json, error)));
+        } catch (error: unknown) {
+          writeOut(input.io, formatComputerError(input.json, error));
+        }
         return;
       }
       if (action === "hand-back" || action === "handback") {
         const note = line.trim().split(/\s+/u).slice(2).join(" ") || "operator handed desktop back";
-        void runtime.handBack(note).then(() => {
+        try {
+          await runtime.handBack(note);
           const status = runtime.status();
           writeOut(input.io, input.json ? `${JSON.stringify({ computerUse: status })}\n` : `computer use: control returned to agent · ${status.desktop} (${status.image})\n`);
-        }).catch((error: unknown) => writeOut(input.io, formatComputerError(input.json, error)));
+        } catch (error: unknown) {
+          writeOut(input.io, formatComputerError(input.json, error));
+        }
         return;
       }
       writeOut(input.io, input.json
