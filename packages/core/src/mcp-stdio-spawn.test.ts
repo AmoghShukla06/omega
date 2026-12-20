@@ -41,7 +41,7 @@ describe("mcpStdioSpawnPlan", () => {
     expect(resolveWindowsCommand("node", host)).toBe("C:\\Program Files\\nodejs\\node.EXE");
   });
 
-  it("runs a .cmd shim through cmd.exe with a quoted path and literal spaces and &", () => {
+  it("runs a .cmd shim under Program Files through cmd.exe with the path and each argument quoted", () => {
     const host = windowsHost(["C:\\Program Files\\nodejs\\npx.cmd"]);
     const plan = mcpStdioSpawnPlan(
       "npx",
@@ -52,11 +52,54 @@ describe("mcpStdioSpawnPlan", () => {
       command: "C:\\Windows\\System32\\cmd.exe",
       args: [
         "/d",
+        "/e:on",
+        "/v:off",
         "/s",
         "/c",
-        '"C:\\Program^ Files\\nodejs\\npx.CMD ^"-y^" ^"@scope/server^" ^"D:\\My^ Projects\\notes^" ^"https://x.example/^?a=1^&b=2^""',
+        '""C:\\Program Files\\nodejs\\npx.CMD" "-y" "@scope/server" "D:\\My Projects\\notes" "https://x.example/?a=1&b=2""',
       ],
       windowsVerbatimArguments: true,
     });
+    // No caret anywhere: cmd.exe would still split a caret-escaped `Program^ Files` at the space.
+    expect(plan.args.join(" ")).not.toContain("^");
+  });
+
+  it("keeps quotes balanced, so a batch file's second parse never sees a metacharacter outside quotes", () => {
+    const host = windowsHost(["C:\\Program Files\\nodejs\\npx.cmd"]);
+    const line = (arg: string) => mcpStdioSpawnPlan("npx", [arg], host).args.at(-1);
+    // A quote is doubled (never \" plus carets): `"&calc.exe` stays one literal argument.
+    expect(line('a"&calc.exe')).toBe('""C:\\Program Files\\nodejs\\npx.CMD" "a""&calc.exe""');
+    // Backslashes double only before a quote or the closing quote.
+    expect(line('C:\\dir\\"x')).toBe('""C:\\Program Files\\nodejs\\npx.CMD" "C:\\dir\\\\""x""');
+    expect(line("C:\\dir\\")).toBe('""C:\\Program Files\\nodejs\\npx.CMD" "C:\\dir\\\\""');
+    expect(line("")).toBe('""C:\\Program Files\\nodejs\\npx.CMD" """');
+    for (const arg of ['a"&calc.exe', 'x" | whoami & "', "^&|<>()!,;="]) {
+      const quotes = (line(arg)!.match(/"/g) ?? []).length;
+      expect(quotes % 2).toBe(0);
+    }
+  });
+
+  it("neutralises %VAR% expansion in the shim path and in arguments", () => {
+    const host = windowsHost(["C:\\Tools 100%\\npx.cmd"]);
+    const plan = mcpStdioSpawnPlan("C:\\Tools 100%\\npx.cmd", ["%PATH%", "50%"], host);
+    expect(plan.args.at(-1)).toBe(
+      '""C:\\Tools 100%%cd:~,%\\npx.cmd" "%%cd:~,%PATH%%cd:~,%" "50%%cd:~,%""',
+    );
+  });
+
+  it("refuses a CR or LF in an argument run through cmd.exe, since cmd.exe cannot escape it", () => {
+    const host = windowsHost(["C:\\Program Files\\nodejs\\npx.cmd"]);
+    expect(() => mcpStdioSpawnPlan("npx", ["-y", "pkg\r\ncalc.exe"], host)).toThrow(/line breaks/);
+    expect(() => mcpStdioSpawnPlan("npx", ["a\nb"], host)).toThrow(/line breaks/);
+    // A direct .exe spawn has no cmd.exe parse, so its arguments pass unchanged.
+    const exe = windowsHost(["C:\\Program Files\\nodejs\\node.exe"]);
+    expect(mcpStdioSpawnPlan("node", ["a\nb"], exe).args).toEqual(["a\nb"]);
+  });
+
+  it("finds a quoted shim name, since cmd.exe ignores quotes in command names", () => {
+    const host = windowsHost(["C:\\Program Files\\nodejs\\npx.cmd"]);
+    expect(mcpStdioSpawnPlan('"npx"', ["-y"], host).args.at(-1)).toBe(
+      '""C:\\Program Files\\nodejs\\npx.CMD" "-y""',
+    );
   });
 });

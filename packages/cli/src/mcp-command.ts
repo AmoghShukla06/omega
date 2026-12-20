@@ -1024,22 +1024,25 @@ function parseBooleanEdit(value: string): boolean | undefined {
   return value === "true" ? true : value === "false" ? false : undefined;
 }
 
-/** Apply repeatable `--set key=value` edits while retaining every unrelated server setting. */
+/** Trust and credentials bound to one server identity (command line or URL origin), never carried to another. */
+const MCP_TARGET_BOUND_FIELDS = ["trusted", "env", "headers", "authTokenEnv", "authHeader", "authPrefix", "authQueryParam", "oauth"] as const;
+
+/**
+ * Apply repeatable `--set key=value` edits while retaining every unrelated server setting. An edit that
+ * points the entry at a different server (another command, args or URL origin, by the same rule as
+ * re-adding) starts that server without the old trust and credentials: only what this same edit sets
+ * again applies to it.
+ */
 function applyMcpEdits(server: McpServerEntry, edits: readonly string[]): McpServerEntry | undefined {
+  const edited = applyMcpEditsTo(server, edits);
+  if (edited === undefined || sameMcpTarget(server, edited)) return edited;
+  const base: McpServerEntry = { ...server };
+  for (const field of MCP_TARGET_BOUND_FIELDS) delete base[field];
+  return applyMcpEditsTo(base, edits);
+}
+
+function applyMcpEditsTo(server: McpServerEntry, edits: readonly string[]): McpServerEntry | undefined {
   const next: McpServerEntry = { ...server };
-  // A new URL origin or a new command is a different server: its trust and credentials stay behind,
-  // and only what this same edit sets again applies to it.
-  const editedValue = (field: string): string | undefined =>
-    edits.filter((edit) => edit.startsWith(`${field}=`)).map((edit) => edit.slice(field.length + 1)).at(-1);
-  const nextUrl = editedValue("url");
-  if (nextUrl !== undefined && mcpUrlOrigin(nextUrl) !== mcpUrlOrigin(server.url)) {
-    for (const field of ["trusted", "headers", "authTokenEnv", "authHeader", "authPrefix", "authQueryParam", "oauth"] as const) delete next[field];
-  }
-  const nextCommand = editedValue("command");
-  if (nextCommand !== undefined && nextCommand !== server.command) {
-    delete next.trusted;
-    delete next.env;
-  }
   const changed = new Set<string>();
   const stringFields = new Set(["command", "url", "transport", "authTokenEnv", "authHeader", "authPrefix", "authQueryParam"]);
   const arrayFields = new Set(["args", "enabledTools", "disabledTools", "nonSecretHeaders"]);

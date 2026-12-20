@@ -1,9 +1,11 @@
 /**
  * How an MCP stdio server is spawned. Unix (and Windows .exe) servers spawn directly, so arguments
  * reach the server unchanged. On Windows, package-manager commands (`npx`, `npm`, `pnpm`) are .cmd or
- * .bat shims that only cmd.exe can run: those go through `cmd.exe /d /s /c` with every part quoted
- * and escaped the way cross-spawn does, so spaces stay inside one argument and cmd metacharacters
- * (`& | ^ % < >`) stay literal instead of splitting or chaining commands.
+ * .bat shims that only cmd.exe can run: those go through `cmd.exe /d /e:on /v:off /s /c` the way
+ * cross-spawn 7.1.2 runs batch files. The shim path and every argument are double-quoted (a quote
+ * inside an argument is doubled, never caret-escaped), so spaces stay inside one argument and cmd
+ * metacharacters stay literal in both cmd.exe parses (the command line and the shim's `%*`). `%` is
+ * neutralised so `%VAR%` never expands, and a CR or LF, which cmd.exe cannot escape, is refused.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -20,8 +22,6 @@ export interface McpStdioSpawnHost {
   readonly env: NodeJS.ProcessEnv;
   readonly isFile: (candidate: string) => boolean;
 }
-
-const CMD_META = /([()\][%!^"`<>&|;, *?])/g;
 
 function envValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
   const key = Object.keys(env).find((candidate) => candidate.toUpperCase() === name);
@@ -54,12 +54,44 @@ export function resolveWindowsCommand(
   return undefined;
 }
 
-function escapeCmdArgument(arg: string, doubleEscape: boolean): string {
-  // https://qntm.org/cmd: double backslashes that precede a quote or the end, escape quotes, wrap,
-  // then caret-escape cmd metacharacters (twice when a node_modules/.bin shim re-parses `%*`).
-  let quoted = arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, "$1$1");
-  quoted = `"${quoted}"`.replace(CMD_META, "^$1");
-  return doubleEscape ? quoted.replace(CMD_META, "^$1") : quoted;
+function assertNoLineBreaks(value: string): void {
+  // cmd.exe treats CR and LF as command separators and there is no way to escape them.
+  if (/[\r\n]/.test(value)) {
+    throw new TypeError(
+      "An MCP stdio command run through cmd.exe cannot contain line breaks in its path or arguments.",
+    );
+  }
+}
+
+/** `%VAR%` expands even inside double quotes; `%%cd:~,%` is an empty substring that breaks the expansion. */
+function escapePercent(value: string): string {
+  return value.replace(/%/g, "%%cd:~,%");
+}
+
+/**
+ * Quote one batch-file argument so the Microsoft C runtime parses it back verbatim: backslashes are
+ * doubled only before a quote or the closing quote, and a quote is doubled, which keeps cmd.exe's
+ * quote state balanced so no metacharacter is ever outside quotes.
+ */
+function quoteBatchArgument(arg: string): string {
+  assertNoLineBreaks(arg);
+  let quoted = '"';
+  let backslashes = 0;
+  for (const char of arg) {
+    if (char === "\\") {
+      backslashes += 1;
+      continue;
+    }
+    quoted += char === '"' ? "\\".repeat(backslashes * 2) + '""' : "\\".repeat(backslashes) + char;
+    backslashes = 0;
+  }
+  return escapePercent(`${quoted}${"\\".repeat(backslashes * 2)}"`);
+}
+
+/** Quote the resolved shim path, so cmd.exe treats it as one name even with spaces, `,`, `;` or `=`. */
+function quoteBatchCommand(file: string): string {
+  assertNoLineBreaks(file);
+  return `"${escapePercent(file)}"`;
 }
 
 export function mcpStdioSpawnPlan(
@@ -68,17 +100,20 @@ export function mcpStdioSpawnPlan(
   host: McpStdioSpawnHost,
 ): McpStdioSpawnPlan {
   if (host.platform !== "win32") return { command, args };
-  const resolved = resolveWindowsCommand(command, host);
-  if (resolved === undefined || !/\.(cmd|bat)$/i.test(resolved))
+  // Windows file names cannot contain double quotes, and cmd.exe ignores them in command names.
+  const unquoted = command.replace(/"/g, "");
+  const resolved = resolveWindowsCommand(unquoted, host);
+  if (resolved === undefined || !/\.(cmd|bat)$/i.test(resolved.replace(/[.\s]+$/, "")))
     return { command: resolved ?? command, args };
-  const doubleEscape = /node_modules[\\/]\.bin[\\/][^\\/]+\.cmd$/i.test(resolved);
   const line = [
-    path.win32.normalize(resolved).replace(CMD_META, "^$1"),
-    ...args.map((arg) => escapeCmdArgument(arg, doubleEscape)),
+    quoteBatchCommand(path.win32.normalize(resolved)),
+    ...args.map((arg) => quoteBatchArgument(arg)),
   ].join(" ");
   return {
     command: envValue(host.env, "COMSPEC") ?? "cmd.exe",
-    args: ["/d", "/s", "/c", `"${line}"`],
+    // /e:on keeps the %cd:~,% trick working when extensions are off in the registry; /v:off stops
+    // !VAR! expansion when delayed expansion is on there.
+    args: ["/d", "/e:on", "/v:off", "/s", "/c", `"${line}"`],
     windowsVerbatimArguments: true,
   };
 }

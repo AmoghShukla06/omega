@@ -579,6 +579,54 @@ describe("workspace TUI controller", () => {
     controller.stop();
   }, 10_000);
 
+  it("sends input still queued when a plain (not recovering) stream reopens, and input typed after it", async () => {
+    const calls: FetchCall[] = [];
+    let eventGets = 0;
+    let messagePosts = 0;
+    const fetchMock = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      calls.push(fetchCall(url, init));
+      const path = String(url);
+      if (path.endsWith("/events")) {
+        eventGets += 1;
+        // The recovering stream opened for the failed send ends with a server error, so the queue stays.
+        if (eventGets === 2) return new Response("unavailable", { status: 500 });
+        return openSseResponse(init?.signal);
+      }
+      if (path.endsWith("/messages")) {
+        messagePosts += 1;
+        if (messagePosts === 1) throw new TypeError("fetch failed");
+        return jsonResponse(202, { message: { id: `u${messagePosts}`, role: "user", text: "ok" } });
+      }
+      if (path.endsWith("/cancel")) return jsonResponse(503, { error: "temporarily unavailable" });
+      if (path.endsWith("/workspace/conversations/conv-1")) {
+        return jsonResponse(200, { conversation: { id: "conv-1", status: "active" }, messages: [] });
+      }
+      throw new Error(`Unexpected fetch: ${path}`);
+    });
+    const seen = collectHandlers();
+    const controller = createWorkspaceTuiController({
+      baseUrl: "https://api.omega.test",
+      fetch: fetchMock as unknown as typeof fetch,
+      conversationId: "conv-1"
+    });
+    const sent = () => calls.filter((call) => call.url.endsWith("/messages") && call.method === "POST");
+
+    controller.start(seen.handlers);
+    await vi.waitFor(() => expect(eventGets).toBe(1));
+    controller.submit("A");
+    await vi.waitFor(() => expect(seen.status.some((item) => item.statusLabel === "error")).toBe(true));
+    // A failed cancel restarts a plain stream while A is still queued.
+    await controller.interrupt();
+    expect(seen.status.some((item) => item.statusLabel === "cancel failed; run still active")).toBe(true);
+    controller.submit("B");
+
+    await vi.waitFor(() => expect(sent().map((call) => call.body)).toEqual([{ input: "A" }, { input: "A" }, { input: "B" }]));
+    // The retried send of A reuses its idempotency key, so the server applies it once.
+    expect(sent()[1]!.idempotencyKey).toBe(sent()[0]!.idempotencyKey);
+    expect(seen.status.at(-1)?.statusLabel).not.toBe("queued while reconnecting remote workspace");
+    controller.stop();
+  });
+
   it("tells the user to reattach when a server upgrade removes the conversation stream", async () => {
     const seen = collectHandlers();
     const fetchMock = vi.fn(async () => new Response("gone", { status: 410 }));

@@ -760,6 +760,23 @@ class WorkspaceBackedTuiController implements ChatTuiController {
       // again, so the queue (this input included) is flushed instead of waiting forever.
       if (!this.#streaming && !this.#flushingQueuedInputs) {
         this.#openStream(conversationId, this.#adapter.snapshot().lastDurableSeq, true);
+        return;
+      }
+      // A live stream that is not recovering (a restart, reopen or switch back) will not flush on
+      // its own once connected: send the queue now, in order, this input last.
+      if (this.#streaming && !this.#streamRecovering && !this.#flushingQueuedInputs) {
+        this.#handlers?.onStatus({ busy: true, statusLabel: "sending queued guidance" });
+        try {
+          await this.#flushQueuedInputs(conversationId);
+        } catch (error) {
+          if (!isWorkspaceTransportFailure(error)) throw error;
+          this.#handlers?.onStatus({ busy: true, statusLabel: "reconnecting remote workspace" });
+          if (this.#streaming) this.#abortStream();
+          this.#openStream(conversationId, this.#adapter.snapshot().lastDurableSeq, true);
+          return;
+        }
+        this.#handlers?.onStatus({ busy: true, statusLabel: "queued guidance sent" });
+        this.#afterInputSent(conversationId);
       }
       return;
     }
@@ -779,6 +796,12 @@ class WorkspaceBackedTuiController implements ChatTuiController {
       this.#openStream(conversationId, this.#adapter.snapshot().lastDurableSeq, true);
       return;
     }
+    this.#afterInputSent(conversationId);
+  }
+
+  /** After guidance is accepted, read the turn it starts: open the stream, or reopen it once a settled one ends. */
+  #afterInputSent(conversationId: string): void {
+    if (this.#stopped || conversationId !== this.#conversationId) return;
     if (!this.#streaming) {
       this.#openStream(conversationId, this.#adapter.snapshot().lastDurableSeq);
     } else if (this.#streamSettled) {
@@ -938,7 +961,10 @@ class WorkspaceBackedTuiController implements ChatTuiController {
       throw new Error(`Workspace event stream failed with ${response.status}: ${terminalSafeSingleLine(await response.text())}`);
     }
 
-    if (this.#streamRecovering) {
+    // Flush on every open that has input waiting, not only a recovering one: a restart, reopen or
+    // switch back can connect while earlier input is still queued for this conversation.
+    const recovering = this.#streamRecovering;
+    if (recovering || this.#queuedInputs.some((item) => item.conversationId === conversationId)) {
       try {
         await this.#flushQueuedInputs(conversationId);
       } catch (error) {
@@ -946,7 +972,7 @@ class WorkspaceBackedTuiController implements ChatTuiController {
         throw error;
       }
       this.#streamRecovering = false;
-      this.#handlers?.onStatus({ statusLabel: "remote workspace reconnected" });
+      this.#handlers?.onStatus(recovering ? { statusLabel: "remote workspace reconnected" } : { busy: true, statusLabel: "queued guidance sent" });
     }
 
     const sse = new SseDecoder();

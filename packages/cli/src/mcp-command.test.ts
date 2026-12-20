@@ -217,6 +217,31 @@ describe("omega mcp command", () => {
     expect(written.mcpServers[0]).toEqual({ name: "remote", url: "https://new.example/mcp", headers: { "X-Org": "acme" } });
   });
 
+  it("an edit to new stdio args drops trust and env, as a new command would, unless the same edit sets them", async () => {
+    await mcpCommand(["add-json", "fs", '{"command":"npx","args":["-y","pkg-a"],"trusted":true,"env":{"API_KEY":"secret"}}', "--scope", "project"], io());
+    expect(await mcpCommand(["edit", "fs", "--set", 'args=["-y","pkg-b"]', "--scope", "project"], io())).toBe(0);
+    let written = JSON.parse(await readFile(cfg(), "utf8"));
+    expect(written.mcpServers[0]).toEqual({ name: "fs", command: "npx", args: ["-y", "pkg-b"] });
+
+    await mcpCommand(["add-json", "fs", '{"command":"npx","args":["-y","pkg-a"],"trusted":true,"env":{"API_KEY":"secret","KEEP":"1"}}', "--scope", "project"], io());
+    expect(await mcpCommand(["edit", "fs", "--set", 'args=["-y","pkg-b"]', "--set", "trusted=true", "--set", "env.OTHER=v", "--scope", "project"], io())).toBe(0);
+    written = JSON.parse(await readFile(cfg(), "utf8"));
+    expect(written.mcpServers[0]).toEqual({ name: "fs", command: "npx", args: ["-y", "pkg-b"], trusted: true, env: { OTHER: "v" } });
+
+    // The same command line keeps both: an unrelated edit is not a new server.
+    await mcpCommand(["add-json", "fs", '{"command":"npx","args":["-y","pkg-a"],"trusted":true,"env":{"API_KEY":"secret"}}', "--scope", "project"], io());
+    expect(await mcpCommand(["edit", "fs", "--set", 'args=["-y","pkg-a"]', "--set", 'disabledTools=["write"]', "--scope", "project"], io())).toBe(0);
+    written = JSON.parse(await readFile(cfg(), "utf8"));
+    expect(written.mcpServers[0]).toEqual({ name: "fs", command: "npx", args: ["-y", "pkg-a"], trusted: true, env: { API_KEY: "secret" }, disabledTools: ["write"] });
+  });
+
+  it("an edit that moves a stdio server to a URL leaves its env and trust behind", async () => {
+    await mcpCommand(["add-json", "svc", '{"command":"node","args":["s.js"],"trusted":true,"env":{"API_KEY":"secret"}}', "--scope", "project"], io());
+    expect(await mcpCommand(["edit", "svc", "--set", "url=https://mcp.example/mcp", "--scope", "project"], io())).toBe(0);
+    const written = JSON.parse(await readFile(cfg(), "utf8"));
+    expect(written.mcpServers[0]).toEqual({ name: "svc", url: "https://mcp.example/mcp" });
+  });
+
   it("edits one nested header or env value in place", async () => {
     await mcpCommand(["add-json", "remote", '{"url":"https://mcp.example/mcp","headers":{"X-Org":"omega"}}', "--scope", "project"], io());
     await mcpCommand(["add-json", "local", '{"command":"node","env":{"K":"v","KEEP":"1"}}', "--scope", "project"], io());
