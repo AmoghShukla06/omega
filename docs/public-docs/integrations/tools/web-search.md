@@ -61,7 +61,7 @@ Give an agent a `web_search` tool backed by eleven search providers. `createDefa
 
 <details><summary>Source</summary>
 
-The provider table and the variables each one reads are `SEARCH_PROVIDERS` (`packages/core/src/web-search-providers.ts:518-655`), and the order of the providers a key alone selects is `SEARCH_PROVIDER_AUTO_ORDER` (`packages/core/src/web-search-providers.ts:664`). The `count` bounds are in each port: `packages/core/src/web-research.ts:189`, `packages/core/src/web-research.ts:240`, `packages/core/src/web-search-providers.ts:215` and, for Google, `packages/core/src/web-search-providers.ts:288-289`. Brave sends `freshness` as it is (`packages/core/src/web-research.ts:191`); Serper and SerpApi send it as `tbs` (`packages/core/src/serp-search-providers.ts`). The tool's annotations are `packages/core/src/web-research.ts:983-994`.
+The provider table and the variables each one reads are `SEARCH_PROVIDERS` (`packages/core/src/web-search-providers.ts:519-667`), and the order of the providers a key alone selects is `SEARCH_PROVIDER_AUTO_ORDER` (`packages/core/src/web-search-providers.ts:676`). The `count` bounds are in each port: `packages/core/src/web-research.ts:189`, `packages/core/src/web-research.ts:240`, `packages/core/src/web-search-providers.ts:216` and, for Google, `packages/core/src/web-search-providers.ts:289-290`. Brave sends `freshness` as it is (`packages/core/src/web-research.ts:191`); Serper and SerpApi send it as `tbs` (`packages/core/src/serp-search-providers.ts`). The tool's annotations are `packages/core/src/web-research.ts:983-994`.
 
 </details>
 
@@ -85,7 +85,7 @@ The key alone selects its provider. With keys for several providers set, the too
 
 <details><summary>Source</summary>
 
-The provider is `preferred`, else `OMEGA_SEARCH_PROVIDER`, else the first provider in `SEARCH_PROVIDER_AUTO_ORDER` whose key is set, else Brave, which falls back to DuckDuckGo without its key (`packages/core/src/web-search-providers.ts:728-742`). `firstKeyedSearchProvider` walks the order (`packages/core/src/web-search-providers.ts:682-695`).
+The provider is `preferred`, else `OMEGA_SEARCH_PROVIDER`, else the first provider in `SEARCH_PROVIDER_AUTO_ORDER` whose key is set, else Brave, which falls back to DuckDuckGo without its key (`packages/core/src/web-search-providers.ts:740-754`). `firstKeyedSearchProvider` walks the order (`packages/core/src/web-search-providers.ts:694-707`).
 
 </details>
 
@@ -262,7 +262,7 @@ The `note` says what happened: a provider picked from its key names the variable
 
 <details><summary>Source</summary>
 
-`resolveSearchProvider` (`packages/core/src/web-search-providers.ts:722-780`) and `createDefaultWebSearchTool` (`packages/core/src/web-search-providers.ts:804-815`).
+`resolveSearchProvider` (`packages/core/src/web-search-providers.ts:734-792`) and `createDefaultWebSearchTool` (`packages/core/src/web-search-providers.ts:816-827`).
 
 </details>
 
@@ -305,7 +305,7 @@ The Instant Answer API had nothing for this question, so the results came from D
 
 <details><summary>Source</summary>
 
-The recorder and the replay (`examples/docs/integrations/tools/it2/web-search/live/recording.ts:37-65`); the DuckDuckGo port's two endpoints (`packages/core/src/web-search-providers.ts:189-257`); the SearXNG port (`packages/core/src/web-search-providers.ts:362-389`).
+The recorder and the replay (`examples/docs/integrations/tools/it2/web-search/live/recording.ts:37-65`); the DuckDuckGo port's two endpoints (`packages/core/src/web-search-providers.ts:190-258`); the SearXNG port (`packages/core/src/web-search-providers.ts:363-390`).
 
 **Run the live tests.** The replays run in CI. The live runs need the network, and SearXNG needs the server from [Run your own SearXNG](#run-your-own-searxng):
 
@@ -386,7 +386,7 @@ fetchImpl saw: api.search.brave.com
 
 <details><summary>Source</summary>
 
-The three options and the fallback (`packages/core/src/web-search-providers.ts:722-829`); keys are trimmed and an empty one is skipped (`packages/core/src/web-search-providers.ts:510-516`).
+The three options and the fallback (`packages/core/src/web-search-providers.ts:734-841`); keys are trimmed and an empty one is skipped (`packages/core/src/web-search-providers.ts:511-517`).
 
 </details>
 
@@ -576,7 +576,7 @@ Set `PARALLEL_API_KEY` or `OMEGA_PARALLEL_API_KEY`. A Parallel key comes first i
 
 <details><summary>Source</summary>
 
-`packages/core/src/web-search-providers.ts:520-530`; `packages/core/src/web-research.ts:223-270`.
+`packages/core/src/web-search-providers.ts:521-531`; `packages/core/src/web-research.ts:223-270`.
 
 </details>
 
@@ -586,7 +586,7 @@ Set `OMEGA_BRAVE_API_KEY` or `BRAVE_API_KEY`. The key alone selects Brave when n
 
 <details><summary>Source</summary>
 
-`packages/core/src/web-search-providers.ts:531-541`; `packages/core/src/web-research.ts:171-212`.
+`packages/core/src/web-search-providers.ts:532-542`; `packages/core/src/web-research.ts:171-212`.
 
 </details>
 
@@ -596,7 +596,7 @@ Set `FIRECRAWL_API_KEY` or `OMEGA_FIRECRAWL_API_KEY`. The key alone selects Fire
 
 <details><summary>Source</summary>
 
-`packages/core/src/web-search-providers.ts:542-552`; `packages/core/src/web-research.ts:277-309`.
+`packages/core/src/web-search-providers.ts:543-553`; `packages/core/src/web-research.ts:277-309`.
 
 </details>
 
@@ -606,7 +606,7 @@ Set `EXA_API_KEY` or `OMEGA_EXA_API_KEY`. The key alone selects Exa when no Para
 
 <details><summary>Source</summary>
 
-`packages/core/src/web-search-providers.ts:553-563`; `packages/core/src/web-research.ts:316-352`.
+`packages/core/src/web-search-providers.ts:554-564`; `packages/core/src/web-research.ts:316-352`.
 
 </details>
 
@@ -616,7 +616,7 @@ Set `YOUCOM_API_KEY`, `YOU_API_KEY` or `OMEGA_YOU_API_KEY`. The key alone select
 
 <details><summary>Source</summary>
 
-`packages/core/src/web-search-providers.ts:564-574`; `packages/core/src/web-research.ts:359-393`.
+`packages/core/src/web-search-providers.ts:565-575`; `packages/core/src/web-research.ts:359-393`.
 
 </details>
 
@@ -628,7 +628,7 @@ The port GETs the Custom Search JSON API with `key`, `cx`, `q` and `num`. The ke
 
 <details><summary>Source</summary>
 
-`packages/core/src/web-search-providers.ts:575-588`; `packages/core/src/web-search-providers.ts:272-303`.
+`packages/core/src/web-search-providers.ts:576-589`; `packages/core/src/web-search-providers.ts:273-304`.
 
 </details>
 
@@ -638,7 +638,7 @@ Set `TAVILY_API_KEY`. The key alone selects Tavily when no Parallel or Brave key
 
 <details><summary>Source</summary>
 
-`packages/core/src/web-search-providers.ts:613-623`; `packages/core/src/web-search-providers.ts:317-349`.
+`packages/core/src/web-search-providers.ts:614-624`; `packages/core/src/web-search-providers.ts:318-350`.
 
 </details>
 
@@ -648,7 +648,7 @@ Set `SEARXNG_URL` to your instance, and `OMEGA_SEARCH_PROVIDER=searxng`; there i
 
 <details><summary>Source</summary>
 
-`packages/core/src/web-search-providers.ts:600-612`; `packages/core/src/web-search-providers.ts:362-389`.
+`packages/core/src/web-search-providers.ts:601-613`; `packages/core/src/web-search-providers.ts:363-390`.
 
 </details>
 
@@ -660,7 +660,7 @@ The port asks a Perplexity model, `sonar` by default, the query as one chat mess
 
 <details><summary>Source</summary>
 
-`packages/core/src/web-search-providers.ts:613-623`; `packages/core/src/web-search-providers.ts:416-493`.
+`packages/core/src/web-search-providers.ts:614-624`; `packages/core/src/web-search-providers.ts:417-494`.
 
 </details>
 
@@ -690,7 +690,7 @@ DuckDuckGo needs nothing, and is the fallback when no key in the order is set an
 
 <details><summary>Source</summary>
 
-`packages/core/src/web-search-providers.ts:646-654`; `packages/core/src/web-search-providers.ts:189-257`.
+`packages/core/src/web-search-providers.ts:658-666`; `packages/core/src/web-search-providers.ts:190-258`.
 
 </details>
 
@@ -794,7 +794,7 @@ No request was sent twice: a port does not retry, so the Brave port gave up at i
 
 <details><summary>Source</summary>
 
-The Parallel, Brave, Firecrawl, Exa and You.com ports (`packages/core/src/web-research.ts:171-393`); the DuckDuckGo, Google, Tavily, SearXNG and Perplexity ports (`packages/core/src/web-search-providers.ts:189-493`). DuckDuckGo can recover from one endpoint's failure using the other; with no results, it requires a recognized HTML results or no-results page. The other ports throw on a response that is not 2xx. The tool turns a thrown error into a failed result (`packages/core/src/web-research.ts:1001-1023`).
+The Parallel, Brave, Firecrawl, Exa and You.com ports (`packages/core/src/web-research.ts:171-393`); the DuckDuckGo, Google, Tavily, SearXNG and Perplexity ports (`packages/core/src/web-search-providers.ts:190-494`). DuckDuckGo can recover from one endpoint's failure using the other; with no results, it requires a recognized HTML results or no-results page. The other ports throw on a response that is not 2xx. The tool turns a thrown error into a failed result (`packages/core/src/web-research.ts:1001-1023`).
 
 </details>
 

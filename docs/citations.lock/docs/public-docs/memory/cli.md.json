@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/memory/cli.md": {
       "packages/cli/src/chat-command.ts:1098-1107": [{ "text": "};", "sha": "2aa0ff64cef1" }],
-      "packages/cli/src/index.ts:154-159": [{ "text": "}", "sha": "b9e35ae1e935" }],
+      "packages/cli/src/index.ts:155-160": [{ "text": "}", "sha": "b9e35ae1e935" }],
       "packages/cli/src/memory-command.ts:1189": [{ "text": "...plan.candidates.map((candidate) => `  ${candidate.record.id} ${candidate.record.scope}/${candidate.record.importance}: ${candidate.reasons.join(\"; \")}`)", "sha": "134be5ad61c8" }],
       "packages/cli/src/memory-command.ts:1211": [{ "text": "inspected: result.inspected,", "sha": "96e308988d69" }],
       "packages/cli/src/memory-command.ts:1459-1526": [{ "text": "}", "sha": "5a94ac928019" }],

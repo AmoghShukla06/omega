@@ -609,7 +609,7 @@
     },
     "OMEGA_ANTHROPIC_ADAPTIVE_MAX_TOKENS": {
       "group": "Model endpoints",
-      "description": "Floor for `max_tokens` when core's Anthropic provider uses adaptive thinking, so thinking cannot use up the whole answer budget. The default is 32000, also used for a non-numeric or `0` value (`packages/core/src/models.ts:5237`)."
+      "description": "Floor for `max_tokens` when core's Anthropic provider uses adaptive thinking, so thinking cannot use up the whole answer budget. The default is 32000, also used for a non-numeric or `0` value (`packages/core/src/models.ts:5414`)."
     },
     "OMEGA_VERTEX_PROJECT": {
       "group": "Vertex credentials",
@@ -657,7 +657,7 @@
     },
     "OMEGA_SEARCH_PROVIDER": {
       "group": "Web search",
-      "description": "Search provider id to use: for example `parallel`, `brave`, `tavily`, `exa`, `firecrawl`, `you`, `context`, `perplexity`, `google` or `searxng`. Without it, the first provider whose key is set is used, in the order Parallel, Brave, Tavily, Exa, Firecrawl, You.com, Context.dev, Perplexity, Serper, SerpApi; Google and SearXNG are used only when named, here or by the `preferred` option of `createDefaultWebSearchTool`. A named provider whose key is missing, or an unknown id, falls back to the keyless provider with a note saying so on every result the default tool returns; with no provider named and no key set, only the first result carries that note (`packages/core/src/web-search-providers.ts:664`, `packages/core/src/web-search-providers.ts:730-814`)."
+      "description": "Search provider id to use: for example `parallel`, `brave`, `tavily`, `exa`, `firecrawl`, `you`, `context`, `perplexity`, `google` or `searxng`. Without it, the first provider whose key is set is used, in the order Parallel, Brave, Tavily, Exa, Firecrawl, You.com, Context.dev, Perplexity, Serper, SerpApi; Google and SearXNG are used only when named, here or by the `preferred` option of `createDefaultWebSearchTool`. A named provider whose key is missing, or an unknown id, falls back to the keyless provider with a note saying so on every result the default tool returns; with no provider named and no key set, only the first result carries that note (`packages/core/src/web-search-providers.ts:676`, `packages/core/src/web-search-providers.ts:730-814`)."
     },
     "PARALLEL_API_KEY": {
       "group": "Web search",
@@ -829,7 +829,7 @@
     },
     "OMEGA_RUNS_SERVER": {
       "group": "Chat and the terminal CLI",
-      "description": "Studio URL for the `omega runs` actions that talk to a server (list, get, compare, cost, diff, evaluate, memory, feedback, cancel, rerun and others), and for `omega prompt` and `omega trace ship`. With neither connection flag, set this and `OMEGA_RUNS_TOKEN_FILE` together. A lone or empty value blocks profile fallback; leave both unset to use the active profile, except for actions that start, cancel or change runs, which use only the flag pair or this pair and not a profile. Local-only run actions ignore it (`packages/cli/src/runs-remote.ts:574-590`, `packages/cli/src/runs-compare.ts:239-240`, `packages/cli/src/trace-ship.ts:295`). With orchestration scripts on, `omega chat` also reads this pair, and only this pair, to record its orchestration script runs in that Studio, and records nothing with both unset (see [See script runs in Studio](../chat/orchestration-script-runs.md#see-script-runs-in-studio))."
+      "description": "Studio URL for the `omega runs` actions that talk to a server (list, get, compare, cost, diff, evaluate, memory, feedback, cancel, rerun and others), and for `omega prompt` and `omega trace ship`. With neither connection flag, set this and `OMEGA_RUNS_TOKEN_FILE` together. A lone or empty value blocks profile fallback; leave both unset to use the active profile, except for actions that start, cancel or change runs, which use only the flag pair or this pair and not a profile. Local-only run actions ignore it (`packages/cli/src/runs-remote.ts:574-590`, `packages/cli/src/runs-compare.ts:239-240`, `packages/cli/src/trace-ship.ts:296`). With orchestration scripts on, `omega chat` also reads this pair, and only this pair, to record its orchestration script runs in that Studio, and records nothing with both unset (see [See script runs in Studio](../chat/orchestration-script-runs.md#see-script-runs-in-studio))."
     },
     "OMEGA_RUNS_PROJECT_AUTH_FILE": {
       "group": "Chat and the terminal CLI",
@@ -1529,7 +1529,7 @@
     },
     "AZURE_AI_API_KEY": {
       "group": "Model endpoints",
-      "description": "For `azure-foundry:<model>` requests, core checks this key before `AZURE_OPENAI_API_KEY` and sends the selected key in the `api-key` header (`packages/core/src/model-registry/registry-vendor-routes.ts:55`, `packages/core/src/models.ts:9849-9855`)."
+      "description": "For `azure-foundry:<model>` requests, core checks this key before `AZURE_OPENAI_API_KEY` and sends the selected key in the `api-key` header (`packages/core/src/model-registry/registry-vendor-routes.ts:55`, `packages/core/src/models.ts:10116-10122`)."
     },
     "BLAND_AI_API_KEY": {
       "group": "Integrations",
@@ -2069,7 +2069,7 @@
     },
     "OMEGA_RECORD_TOOL_ARGUMENTS": {
       "group": "Chat and the terminal CLI",
-      "description": "Set to `0` to omit tool-call argument values. `omega chat --json` keeps `argumentKeys` and `argumentDigest` but omits `arguments`. In [event streams](cli/run.md#signals) (`omega run --events` or `omega chat --json --events`), `tool.started` omits `input`. Chat also accepts `--no-record-tool-arguments`; for `omega run --events`, use this variable (`packages/cli/src/chat-command.ts:950`, `packages/cli/src/cli-main.ts:1601`)."
+      "description": "Set to `0` to omit tool-call argument values. `omega chat --json` keeps `argumentKeys` and `argumentDigest` but omits `arguments`. In [event streams](cli/run.md#signals) (`omega run --events` or `omega chat --json --events`), `tool.started` omits `input`. Chat also accepts `--no-record-tool-arguments`; for `omega run --events`, use this variable (`packages/cli/src/chat-command.ts:999`, `packages/cli/src/cli-main.ts:1639`)."
     },
     "OMEGA_STUDIO_DEPLOY_CONTROL_PLANE": {
       "group": "Integrations",
@@ -2077,7 +2077,7 @@
     },
     "OMEGA_STUDIO_TOKEN": {
       "group": "Stores and paths",
-      "description": "Supplies a 43-character base64url Studio key for `omega dev` instead of reading or creating the project key file; `--new-key` is rejected when the key comes from this variable (`packages/cli/src/dev/dev-key.ts:131`). `omega dev` output that is not a terminal shows `<key>` in its links and names this variable as where the key is."
+      "description": "Supplies a 43-character base64url Studio key for `omega dev` instead of reading or creating the project key file; `--new-key` is rejected when the key comes from this variable (`packages/cli/src/dev/dev-key.ts:132`). `omega dev` output that is not a terminal shows `<key>` in its links and names this variable as where the key is."
     },
     "OMEGA_TUNNEL_COMMAND": {
       "group": "Chat and the terminal CLI",
