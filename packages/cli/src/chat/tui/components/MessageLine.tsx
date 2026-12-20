@@ -13,6 +13,7 @@ import { ReceiptBlock, TRANSCRIPT_BODY_INDENT } from "./ReceiptBlock.js";
 import { sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
 import type { JsonObject } from "@omega/core";
 import { ORCHESTRATION_NETWORK_DISABLED_MESSAGE, ORCHESTRATION_OUTCOME_TOOL_NAME } from "../../orchestration-script-outcome.js";
+import { formatChatActionReceipt } from "../../action-receipt.js";
 
 /** Speaker gutter: a left bar + space that prefixes each turn's name (`▌ you` / `▌ omega`). */
 const GUTTER = "▌ ";
@@ -342,6 +343,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
     // "Explored 3 reads" made a basic "what's in these files" turn look empty.
     // Full output bodies still live on standalone cards / `/verbose`.
     const hasDetails = group.some((t) => (t.output !== undefined && t.output.length > 0) || (t.raw !== undefined && t.raw.length > 0));
+    const hasReceipts = group.some((t) => t.actionReceipt !== undefined);
     return (
       <Box flexDirection="column" marginLeft={BODY_INDENT}>
         <Text wrap="truncate-end">
@@ -349,7 +351,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
           <Text color={theme.accent}>{grp.title}</Text>
           <Text color={theme.muted}>{` ${summary}`}</Text>
           {elapsed !== undefined ? <Text color={theme.dim} dimColor>{` · ${elapsed}`}</Text> : null}
-          {hasDetails ? <Text color={theme.dim} dimColor>{" · Ctrl+O details"}</Text> : null}
+          {hasDetails || hasReceipts ? <Text color={theme.dim} dimColor>{" · Ctrl+O details"}</Text> : null}
           {executionTarget !== undefined ? <Text color={theme.dim}>{` · on remote workspace ${executionTarget}`}</Text> : null}
         </Text>
         {group.map((tool, index) => {
@@ -361,6 +363,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
                 <Text color={theme.accent}>{toolDisplayName(tool.name)}</Text>
                 {detail !== undefined ? <Text color={theme.muted}>{` ${detail}`}</Text> : null}
                 {tool.summary !== undefined ? <Text color={theme.dim} dimColor>{` · ${tool.summary}`}</Text> : null}
+                {tool.actionReceipt !== undefined ? <Text color={theme.dim} dimColor>{` · ${formatChatActionReceipt(tool.actionReceipt)}`}</Text> : null}
                 {tool.executionTarget !== undefined ? <Text color={theme.dim}>{` · on remote workspace ${tool.executionTarget}`}</Text> : null}
               </Text>
             </Box>
@@ -384,6 +387,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
     const statusColor = failed ? theme.danger : refused ? theme.warn : theme.success;
     const verboseCard = outputMax > TOOL_OUTPUT_MAX;
     const rawOutput = message.tool.output ?? "";
+    const actionReceipt = message.tool.actionReceipt;
     // D — the FULL receipt when the controller condensed the body; the body itself otherwise (and for
     // every transcript written before `raw` existed, so resumed sessions render exactly as before).
     const rawReceipt = message.tool.raw ?? rawOutput;
@@ -429,7 +433,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
     const tints = out !== undefined && !failed && looksLikeDiff(body.text) ? commandDiffTints(body.text.split("\n")) : [];
     const sandboxUnavailable = failed && message.tool.name === "run_orchestration_script"
       && (message.tool.detail === "sandbox_unavailable" || body.text.startsWith("refused · sandbox_unavailable"));
-    const hasBody = refusal !== undefined || statusBoard.length > 0 || (diff !== undefined ? diff.rows.length > 0 : out!.lines.length > 0);
+    const hasBody = refusal !== undefined || statusBoard.length > 0 || actionReceipt !== undefined || (diff !== undefined ? diff.rows.length > 0 : out!.lines.length > 0);
     const bodyWrap = fullscreen || (out !== undefined && isProseFailureCard(failed, message.tool, body.text)) ? "wrap" : "truncate-end";
     return (
       <Box flexDirection="column" marginTop={1} marginLeft={BODY_INDENT}
@@ -453,6 +457,11 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
           </Text>
           {/* A hairline gap between the header and the body so the card reads as header + content. */}
           {hasBody ? <Text> </Text> : null}
+          {actionReceipt !== undefined ? (
+            <Box paddingLeft={OUTPUT_INDENT}>
+              <Text color={theme.dim} dimColor wrap="wrap">{formatChatActionReceipt(actionReceipt, verboseCard)}</Text>
+            </Box>
+          ) : null}
           {refusal !== undefined ? (
             <Box paddingLeft={OUTPUT_INDENT} flexDirection="column">
               <Text color={theme.muted} wrap="wrap">{refusal.cause}</Text>

@@ -659,6 +659,8 @@ import {
   persistPinnedContexts,
   persistTaskTreeReceiptsForOrigin,
   persistTaskTreeReceipts,
+  persistChatActionReceipts,
+  restoreChatActionReceipts,
   persistTranscriptToRecord,
   persistWorkflowReceipt,
   resolveSessionStorePath,
@@ -672,6 +674,7 @@ import {
   type ChatUsageAccounting
 } from "../session-controls.js";
 import { createSessionSearchTool } from "../session-search.js"; import { formatTuiRecallSourcesLine, sessionSearchRecall } from "../session-search-recall-line.js";
+import { buildChatActionReceipt, type ChatActionReceipt, type ChatActionReceiptSkill } from "../action-receipt.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "../session-switch.js";
 import { CHAT_TRACE_SINK_MAX_EVENTS, perTurnTraceSink } from "../turn-trace-sink.js";
 import {
@@ -4353,6 +4356,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let loadTranscriptFn: (id: string) => Promise<readonly TuiMessage[]> = async () => [];
   // Per-tool-call args preview captured at call time, so the settled card can show command + output (ST2b).
   const toolArgs = new Map<string, string>();
+  const toolPermissionRules = new Map<string, string>();
+  let activeActionSkill: ChatActionReceiptSkill | undefined;
   // Per-tool-call start time (UI-G6): set when a call goes "running" → an `elapsedMs` duration on completion,
   // so both the live lane AND the persisted card show "(1.2s)" (a codex/opencode-grade timing micro-interaction).
   const toolStart = new Map<string, number>();
@@ -4389,6 +4394,48 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     physicallyStarted: boolean;
     physicallySettled: boolean;
   }>();
+  const actionReceiptInstructions = (): string => agent?.spec.instructions ?? getLiveProjectInstructionText() ?? "";
+  const actionReceiptSkillFromContent = (content: unknown): ChatActionReceiptSkill | undefined => {
+    if (content === null || typeof content !== "object" || Array.isArray(content)) return undefined;
+    const value = content as Record<string, unknown>;
+    if (typeof value.name !== "string" || value.name.length === 0) return undefined;
+    return {
+      name: value.name,
+      ...(typeof value.version === "string" ? { version: value.version } : {}),
+      ...(typeof value.signature === "string" ? { signature: value.signature } : {}),
+    };
+  };
+  const actionReceiptForResult = (id: string, result: ToolResult, detail?: { readonly skill?: ChatActionReceiptSkill }): ChatActionReceipt => {
+    const metadata = result.metadata as Record<string, unknown> | undefined;
+    const approval = metadata?.approval as Record<string, unknown> | undefined;
+    const approvalMetadata = approval?.metadata as Record<string, unknown> | undefined;
+    const refused = metadata?.toolExecuted === false
+      || (approval?.approved === false)
+      || (typeof result.content === "object" && result.content !== null && !Array.isArray(result.content)
+        && (result.content as Record<string, unknown>).approval === "rejected");
+    const rule = toolPermissionRules.get(id)
+      ?? (typeof approvalMetadata?.posture === "string" ? approvalMetadata.posture : refused ? "approval gate" : "tool policy");
+    const skill = detail?.skill ?? activeActionSkill;
+    const receipt = buildChatActionReceipt({
+      callId: id,
+      tool: result.name,
+      instructions: actionReceiptInstructions(),
+      ...(skill !== undefined ? { skill } : {}),
+      permission: { mode: permissionModeFn(), rule, allowed: !refused },
+    });
+    const existing = sessionActionReceipts.findIndex((item) => item.callId === receipt.callId);
+    if (existing >= 0) sessionActionReceipts[existing] = receipt;
+    else sessionActionReceipts.push(receipt);
+    if (sessionActionReceipts.length > 1024) sessionActionReceipts.splice(0, sessionActionReceipts.length - 1024);
+    return receipt;
+  };
+  const actionReceiptForStart = (id: string, name: string): ChatActionReceipt => buildChatActionReceipt({
+    callId: id,
+    tool: name,
+    instructions: actionReceiptInstructions(),
+    ...(activeActionSkill !== undefined ? { skill: activeActionSkill } : {}),
+    permission: { mode: permissionModeFn(), rule: toolPermissionRules.get(id) ?? "pending", allowed: true },
+  });
   const settleOutstandingForegroundToolCalls = (output: string): void => {
     const settledAt = Date.now();
     for (const [id, call] of outstandingForegroundToolCalls) {
@@ -4418,6 +4465,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         state: "failed",
         ...(call.detail !== undefined ? { detail: call.detail } : {}),
         output,
+        actionReceipt: actionReceiptForStart(id, call.name),
         ...(elapsedMs !== undefined ? { elapsedMs } : {}),
       });
       toolStart.delete(id);
@@ -5177,6 +5225,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // genuinely resumable (the TUI controller previously never persisted turns; resume restored nothing).
   let sessionStore: DurableRunStore | undefined;
   let sessionRecordId: string | undefined;
+  let sessionActionReceipts: ChatActionReceipt[] = [];
   const observeAndPersistExecutionCompositionAttestation = async (
     attestation: OmegaExecutionCompositionAttestation
   ): Promise<void> => {
@@ -6756,6 +6805,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 requestedAt: new Date(approvalOpenedAt).toISOString()
               });
             }));
+            if (request.callId !== undefined) {
+              toolPermissionRules.set(request.callId, request.ruleKey ?? request.factor ?? "approval gate");
+            }
             if (decision === undefined) request.reportDecline?.("interrupted");
             return decision === true;
           }
@@ -7374,6 +7426,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         sessionStore = session.sessionStore;
         instructionFileEvents.restore(session.sessionId, session.sessionRecord, session.sessionStore, options.workspaceRoot);
         sessionRecordId = session.sessionRecord.id;
+        sessionActionReceipts = restoreChatActionReceipts(session.sessionRecord);
         activeSessionId = session.sessionId;
         activeProjectId = session.projectId;
         lastAssistantMessage = session.lastAssistantMessage;
@@ -8482,6 +8535,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 id,
                 name: call.name,
                 state: "running",
+                actionReceipt: actionReceiptForStart(id, call.name),
                 ...(detail !== undefined ? { detail } : {}),
               });
             },
@@ -8504,6 +8558,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               const presentationState = deriveToolResultState(result);
               const summary = summarizeToolResult(result.name, result.content, result.ok !== false);
               const preview = previewToolResult(result, summary);
+              const loadedSkill = result.name === LOAD_SKILL_TOOL_NAME && result.ok !== false
+                ? actionReceiptSkillFromContent(result.content)
+                : undefined;
+              if (loadedSkill !== undefined) activeActionSkill = loadedSkill;
+              const actionReceipt = actionReceiptForResult(id, result, loadedSkill !== undefined ? { skill: loadedSkill } : undefined);
               runActivityLedger.recordToolResult({
                 id,
                 name: result.name,
@@ -8519,6 +8578,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 ...(preview.output.length > 0 ? { output: preview.output } : {}),
                 ...(preview.raw !== undefined ? { raw: preview.raw } : {}),
                 ...(summary !== undefined ? { summary } : {}),
+                actionReceipt,
                 ...(elapsedMs !== undefined ? { elapsedMs } : {})
               });
               // A physically completed shell is no longer an interrupt kill target even if ordered
@@ -8578,6 +8638,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               const presentationState = deriveToolResultState(result);
               const summary = summarizeToolResult(result.name, result.content, result.ok !== false);
               const preview = previewToolResult(result, summary);
+              const loadedSkill = result.name === LOAD_SKILL_TOOL_NAME && result.ok !== false
+                ? actionReceiptSkillFromContent(result.content)
+                : undefined;
+              if (loadedSkill !== undefined) activeActionSkill = loadedSkill;
+              const actionReceipt = actionReceiptForResult(id, result, loadedSkill !== undefined ? { skill: loadedSkill } : undefined);
               turnToolTraceResults.push(result);
               turnToolTraceMessages.push({
                 role: "tool",
@@ -8622,6 +8687,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   ...(preview.output.length > 0 ? { output: preview.output } : {}),
                   ...(preview.raw !== undefined ? { raw: preview.raw } : {}),
                   ...(summary !== undefined ? { summary } : {}),
+                  actionReceipt,
                   ...(elapsedMs !== undefined ? { elapsedMs } : {})
                 });
               }
@@ -12299,6 +12365,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               postTurnSteps.push({
                 name: "the transcript checkpoint",
                 run: async () => { await persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage); assertControllerHeldAdmission(); },
+              });
+              const checkpointActionReceipts = [...sessionActionReceipts];
+              postTurnSteps.push({
+                name: "the action receipt checkpoint",
+                run: async () => { await persistChatActionReceipts(checkpointStore, checkpointRecordId, checkpointActionReceipts); assertControllerHeldAdmission(); },
               });
             }
             if (
