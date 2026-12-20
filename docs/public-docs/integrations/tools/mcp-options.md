@@ -241,6 +241,7 @@ The options and their defaults are `packages/core/src/mcp.ts:39-112` and `packag
 | `requestTimeoutMs` | `number` | No | `30000` | How long each request waits for its response, in milliseconds, at most 5 minutes. |
 | `maxResponseBytes` | `number` | No | — | Maximum decoded response bytes retained per request (default 1 MiB, maximum 16 MiB). |
 | `fetch` | `typeof fetch` | No | — | Injectable for tests (no network). |
+| `webSocket` | `McpWebSocketFactory` | No | — | WebSocket constructor used when `transport: "websocket"` is selected; native WebSocket is the default. |
 | `elicitation` | `McpElicitationOptions` | No | — | Opt-in form answers for stateless `input_required` rounds of `tools/call` (held requests stay stdio-only). |
 | `onListChanged` | `(kind: "tools" \| "resources" \| "prompts") => void` | No | — | Called after a `notifications/tools/list_changed`, `resources/list_changed` or `prompts/list_changed` notification. Tools keep their cache invalidation beside it. A throwing callback is caught and dropped. |
 | `onResourceUpdated` | `(uri: string) => void` | No | — | Called for `notifications/resources/updated` about a URI this client subscribed to with `subscribeResource`; others are ignored. A throwing callback is caught and dropped. |
@@ -380,6 +381,7 @@ It takes the `McpHttpClient` options except `authQueryParam`, and sends protocol
 | `clientInfo` | `McpClientInfo` | No | — | Name and version sent in `initialize`. When absent, `{ name: "omega", version: <this Omega release> }`. |
 | `requestTimeoutMs` | `number` | No | `30000` | How long each request waits for its response, in milliseconds, at most 5 minutes. |
 | `maxResponseBytes` | `number` | No | — | Maximum decoded response bytes retained per request (default 1 MiB, maximum 16 MiB). |
+| `webSocket` | `McpWebSocketFactory` | No | — | WebSocket constructor used when `transport: "websocket"` is selected; native WebSocket is the default. |
 | `elicitation` | `McpElicitationOptions` | No | — | Opt-in form answers for stateless `input_required` rounds of `tools/call` (held requests stay stdio-only). |
 | `onListChanged` | `(kind: "tools" \| "resources" \| "prompts") => void` | No | — | Called after a `notifications/tools/list_changed`, `resources/list_changed` or `prompts/list_changed` notification. Tools keep their cache invalidation beside it. A throwing callback is caught and dropped. |
 | `onResourceUpdated` | `(uri: string) => void` | No | — | Called for `notifications/resources/updated` about a URI this client subscribed to with `subscribeResource`; others are ignored. A throwing callback is caught and dropped. |
@@ -406,6 +408,7 @@ It takes the `McpHttpClient` options except `authQueryParam`, and sends protocol
 | `clientInfo` | `McpClientInfo` | No | — | Name and version sent in `initialize`. When absent, `{ name: "omega", version: <this Omega release> }`. |
 | `requestTimeoutMs` | `number` | No | `30000` | How long each request waits for its response, in milliseconds, at most 5 minutes. |
 | `maxResponseBytes` | `number` | No | — | Maximum decoded response bytes retained per request (default 1 MiB, maximum 16 MiB). |
+| `webSocket` | `McpWebSocketFactory` | No | — | WebSocket constructor used when `transport: "websocket"` is selected; native WebSocket is the default. |
 | `elicitation` | `McpElicitationOptions` | No | — | Opt-in form answers for stateless `input_required` rounds of `tools/call` (held requests stay stdio-only). |
 | `onListChanged` | `(kind: "tools" \| "resources" \| "prompts") => void` | No | — | Called after a `notifications/tools/list_changed`, `resources/list_changed` or `prompts/list_changed` notification. Tools keep their cache invalidation beside it. A throwing callback is caught and dropped. |
 | `onResourceUpdated` | `(uri: string) => void` | No | — | Called for `notifications/resources/updated` about a URI this client subscribed to with `subscribeResource`; others are ignored. A throwing callback is caught and dropped. |

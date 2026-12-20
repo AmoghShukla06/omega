@@ -22,7 +22,7 @@
       "packages/core/src/mcp.ts:1371-1379": [{ "text": "/**", "sha": "cc066cd66f2f" }],
       "packages/core/src/mcp.ts:1473-1577": [{ "text": "/** Lists every resource (`resources/list`), following pagination. */", "sha": "f4d717f14f0d" }],
       "packages/core/src/mcp.ts:1632-1673": [{ "text": "private async connect(): Promise<void> {", "sha": "156487b9d821" }],
-      "packages/core/src/mcp.ts:1675-1719": [{ "text": "private start(): void {", "sha": "7dea5fe0db8d" }],
+      "packages/core/src/mcp.ts:1675-1719": [{ "text": "private start(): void {", "sha": "0073ccc63049" }],
       "packages/core/src/mcp.ts:2332-2343": [{ "text": "interface McpHttpTokenAsk {", "sha": "21aab487ae52" }],
       "packages/core/src/mcp.ts:2560-2680": [{ "text": "} else {", "sha": "a379f8e2e680" }],
       "packages/core/src/mcp.ts:3125-3181": [{ "text": "}", "sha": "cbd6ec6a0d91" }],

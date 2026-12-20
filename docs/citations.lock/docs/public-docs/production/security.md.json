@@ -24,7 +24,7 @@
       "packages/core/src/harden-intrinsics.ts:87-98": [{ "text": "// RegExp.prototype is left out on purpose (ruling 57; see the module comment for the cost and what that leaves open).", "sha": "b4d088255587" }],
       "packages/core/src/harness-os/managed/agent-loop/tool-output.ts:1-52": [{ "text": "/**", "sha": "999418a498e8" }],
       "packages/core/src/mcp.ts:1066-1081": [{ "text": "function buildMcpStdioEnvironment(explicit: Readonly<Record<string, string>> | undefined): NodeJS.ProcessEnv {", "sha": "d8c4fe0b0626" }],
-      "packages/core/src/mcp.ts:1680-1689": [{ "text": "// MCP servers are third-party code. Never expose the daemon's ambient credentials.", "sha": "f0ea718ba6c8" }],
+      "packages/core/src/mcp.ts:1680-1689": [{ "text": "// MCP servers are third-party code. Never expose the daemon's ambient credentials.", "sha": "a29c2c298d9d" }],
       "packages/core/src/mcp.ts:3554-3560": [{ "text": "/**", "sha": "1ca67fa07a9b" }],
       "packages/core/src/mcp.ts:388-421": [{ "text": "export interface ImportMcpToolsOptions {", "sha": "db3858d7f522" }],
       "packages/core/src/quality-gated-evaluator-isolation.test.ts:108-139": [{ "text": "it(\"a candidate that redefines a built-in when it loads does not change the verdict (the worker realm is frozen first)\", async () => {", "sha": "24e95987cd96" }],

@@ -497,7 +497,7 @@ A downloader runs the same `plugins add` and `plugins inspect` commands on their
 
 <details><summary>Source</summary>
 
-The integrity walk includes `dist/` and `build/` and a server entry file named inside a dependency tree, and a second walk adds every installed package under `node_modules` by name, version and file content (`packages/cli/src/plugin-store.ts:180-294`). Each included file is hashed under its path relative to the plugin folder (`packages/cli/src/plugin-store.ts:39-44`, `packages/cli/src/plugin-store.ts:158-171`, `packages/cli/src/plugin-store.ts:327-354`), and the fingerprint hashes the manifest with those file hashes (`packages/core/src/plugin-manifest.ts:512-532`). `inspect` prints its first 16 hexadecimal digits (`packages/cli/src/plugin-command.ts:584`).
+The integrity walk includes `dist/` and `build/` and a server entry file named inside a dependency tree, and a second walk adds every installed package under `node_modules` by name, version and file content (`packages/cli/src/plugin-store.ts:180-294`). Each included file is hashed under its path relative to the plugin folder (`packages/cli/src/plugin-store.ts:39-44`, `packages/cli/src/plugin-store.ts:158-171`, `packages/cli/src/plugin-store.ts:327-354`), and the fingerprint hashes the manifest with those file hashes (`packages/core/src/plugin-manifest.ts:521-541`). `inspect` prints its first 16 hexadecimal digits (`packages/cli/src/plugin-command.ts:584`).
 
 </details>
 
