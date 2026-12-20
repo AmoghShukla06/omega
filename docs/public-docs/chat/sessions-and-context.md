@@ -139,7 +139,7 @@ There is no setting to turn it off in this release. Line mode writes no history 
 
 <details><summary>Source</summary>
 
-The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:18-22`, `packages/cli/src/chat/tui/input-history-store.ts:35-38` and `packages/cli/src/chat/tui/input-history-store.ts:110-147`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:166-171` and `packages/cli/src/connect/store.ts:192-196`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:735-754`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:2470-2478` and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:1949-1964`.
+The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:18-22`, `packages/cli/src/chat/tui/input-history-store.ts:35-38` and `packages/cli/src/chat/tui/input-history-store.ts:110-147`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:166-171` and `packages/cli/src/connect/store.ts:192-196`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:740-759`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:2470-2478` and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:1995-2010`.
 
 </details>
 
@@ -190,7 +190,7 @@ For project instructions, adding files to context and what the model sees after 
 
 <details><summary>Source</summary>
 
-Title matching: `packages/cli/src/chat-command.ts:598-617`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1675-1765`.
+Title matching: `packages/cli/src/chat-command.ts:598-617`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1684-1774`.
 
 </details>
 

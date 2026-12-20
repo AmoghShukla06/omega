@@ -978,7 +978,7 @@ The first line, on standard output, is the verdict: the spec is well-formed. The
 
 <details><summary>Source</summary>
 
-`omega validate` prints the schema verdict on standard output, the tools and skills it cannot resolve on standard error, and exits 1 only for an invalid spec (`packages/cli/src/cli-main.ts:1709-1761`).
+`omega validate` prints the schema verdict on standard output, the tools and skills it cannot resolve on standard error, and exits 1 only for an invalid spec (`packages/cli/src/cli-main.ts:1719-1771`).
 
 </details>
 

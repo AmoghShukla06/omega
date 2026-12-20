@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/help/background/memory-architecture.md": {
       "packages/core/src/harness-os/runtime/guarded-memory.ts:25-54": [{ "text": "export function createGuardedMemoryEventLog(log: MemoryEventLog, options: GuardedMemoryEventLogOptions = {}): MemoryEventLog {", "sha": "9ba46d9f8358" }],
-      "packages/core/src/index.ts:29-44": [{ "text": "// The memory system moved to the `@omega/memory` package (phase B of the package extraction).", "sha": "e1051c4f3a76" }],
+      "packages/core/src/index.ts:30-45": [{ "text": "// The memory system moved to the `@omega/memory` package (phase B of the package extraction).", "sha": "e1051c4f3a76" }],
       "packages/core/src/memory-vertex-vector-search-client.ts:3-4": [{ "text": "import { createServiceAccountTokenSource, type ServiceAccount } from \"./vertex-auth.js\";", "sha": "0f340dbe1a50" }],
       "packages/core/src/sqlite.ts:240": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/memory/src/backends/memory-mongodb-client.ts:6-11": [{ "text": "import { decodeBsonDocument, encodeBsonDocument, type BsonDocument } from \"./memory-mongodb-bson.js\";", "sha": "7293ba6fcef0" }],

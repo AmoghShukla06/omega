@@ -178,7 +178,7 @@ The identity arms joined the kit on 2026-10-20. That day they passed on SQLite +
 
 <details><summary>Source</summary>
 
-The kit is `packages/memory/src/memory-store-conformance.ts:386-633`, with the tenants at `packages/memory/src/memory-store-conformance.ts:324-353`, the identity arms at `packages/memory/src/memory-store-conformance-identity.ts:37-113` and the verdict at `packages/memory/src/memory-store-conformance.ts:605-645`. It is exported from `@omega/memory` and `@omega/core` (`packages/core/src/index.ts:43`). Each backend's evidence is its page's badge; [Evidence classes](#evidence-classes) defines them.
+The kit is `packages/memory/src/memory-store-conformance.ts:386-633`, with the tenants at `packages/memory/src/memory-store-conformance.ts:324-353`, the identity arms at `packages/memory/src/memory-store-conformance-identity.ts:37-113` and the verdict at `packages/memory/src/memory-store-conformance.ts:605-645`. It is exported from `@omega/memory` and `@omega/core` (`packages/core/src/index.ts:44`). Each backend's evidence is its page's badge; [Evidence classes](#evidence-classes) defines them.
 
 </details>
 
@@ -353,7 +353,7 @@ To write your own, see [Custom backends](custom-backend.md).
 
 <details><summary>Source</summary>
 
-The drivers are listed in `packages/memory/src/backends/index.ts:14-94`; Vertex AI Vector Search stays in `@omega/core` (`packages/memory/src/backends/index.ts:1-11`, `packages/core/src/index.ts:95`). `@omega/core` re-exports the other backends at `packages/core/src/index.ts:43`. The optional-package runs are recorded outside this repository (2026-08-12).
+The drivers are listed in `packages/memory/src/backends/index.ts:14-94`; Vertex AI Vector Search stays in `@omega/core` (`packages/memory/src/backends/index.ts:1-11`, `packages/core/src/index.ts:96`). `@omega/core` re-exports the other backends at `packages/core/src/index.ts:44`. The optional-package runs are recorded outside this repository (2026-08-12).
 
 </details>
 

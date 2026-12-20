@@ -59,7 +59,7 @@
       "packages/cli/src/chat/tui/live-controller.ts:8761-8780": [{ "text": "if (completion.kind === \"verified\") {", "sha": "04826f340cf7" }],
       "packages/cli/src/society/tool-member-runner.ts:191-193": [{ "text": "export function memberSafeTools(tools: readonly ToolDefinition[]): ToolDefinition[] {", "sha": "48e02834fd2f" }],
       "packages/core/src/built-in-tool-identity.ts:20-46": [{ "text": "const BUILT_IN_TOOL_IDENTITY: unique symbol = Symbol(\"omega.builtInToolIdentity\");", "sha": "4d58b38dd42e" }],
-      "packages/core/src/mcp.ts:4022-4065": [{ "text": "return latestMcpToolBridgeIntakeRecord(records, filter);", "sha": "53d27c40f047" }, { "text": "return latestMcpToolBridgeIntakeRecord(records, filter);", "sha": "53d27c40f047" }],
+      "packages/core/src/mcp.ts:4074-4117": [{ "text": "return latestMcpToolBridgeIntakeRecord(records, filter);", "sha": "53d27c40f047" }, { "text": "return latestMcpToolBridgeIntakeRecord(records, filter);", "sha": "53d27c40f047" }],
       "packages/core/src/own-fields.ts:76-85": [{ "text": "export function ownField(value: unknown, key: PropertyKey): unknown {", "sha": "85c1725c235d" }],
       "packages/core/src/runtime.ts:10360-10395": [{ "text": "turn,", "sha": "099b03045306" }],
       "packages/core/src/sandbox-shell-confinement.ts:447-458": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "e39d88e29594" }],
