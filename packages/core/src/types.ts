@@ -1394,6 +1394,17 @@ export interface SandboxPolicy {
    */
   readonly network?: "none" | "egress" | "full";
   /**
+   * Docker-only named network to join instead of the default `bridge` network. It is off by default,
+   * and cannot be combined with `network: "none"` or `network: "egress"`.
+   */
+  readonly dockerNetwork?: string;
+  /**
+   * Docker-only opt-in access to the host Docker engine. `"host"` mounts `/var/run/docker.sock` and
+   * sets `DOCKER_HOST` inside the container. Every command then requires the normal sandbox approval
+   * gate or a `commandApprover`; without one it is refused before a container starts.
+   */
+  readonly dockerSocket?: "host";
+  /**
    * Default per-command timeout in milliseconds, used when a command sets none. When unset: 30 000 in
    * `local` mode, 60 000 in `docker` mode.
    */

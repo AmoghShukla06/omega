@@ -1951,8 +1951,10 @@ export type DockerSandboxPolicy = Required<Pick<SandboxPolicy, "image" | "root">
  * default), and file operations on the host root with the same confinement as `LocalSandbox`. Needs
  * `image` and `root`.
  *
- * @remarks Security: the container's network is `bridge` unless the policy sets `network: "none"`, and
- * host variables reach a command only when `inheritEnv` is `true` or they are listed in `secretEnv`.
+ * @remarks Security: the container's network is `bridge` unless the policy sets `network: "none"` or
+ * an explicit `dockerNetwork`. A named network and host Docker socket are opt-in; the latter requires
+ * command approval before a container starts. Host variables reach a command only when `inheritEnv`
+ * is `true` or they are listed in `secretEnv`.
  */
 export class DockerSandbox implements Sandbox {
   /** Always `docker`. */
@@ -1970,11 +1972,22 @@ export class DockerSandbox implements Sandbox {
     private readonly policy: DockerSandboxPolicy,
     private readonly execution: DockerSandboxExecution = DEFAULT_DOCKER_SANDBOX_EXECUTION
   ) {
+    const dockerNetwork = ownField(policy, "dockerNetwork");
+    if (dockerNetwork !== undefined) {
+      resolveDockerNetworkName(dockerNetwork);
+      if (ownField(policy, "network") === "none") {
+        throw new Error("Docker sandbox dockerNetwork cannot be combined with network 'none'.");
+      }
+    }
     if (ownField(policy, "network") === "egress") {
       throw new Error(
         "Docker sandbox network 'egress' is refused: Docker cannot enforce an egress allow-list here, and 'egress' must not " +
           "silently mean full network. Use network 'none' for no network or 'full' for unrestricted network."
       );
+    }
+    const dockerSocket = ownField(policy, "dockerSocket");
+    if (dockerSocket !== undefined && dockerSocket !== "host") {
+      throw new Error(`Docker sandbox dockerSocket must be \"host\" or unset, not ${JSON.stringify(dockerSocket)}.`);
     }
     if (ownField(policy, "userNamespace") !== undefined && ownField(policy, "userNamespace") !== "host") {
       throw new Error(`Docker sandbox userNamespace must be "host" or unset, not ${JSON.stringify(ownField(policy, "userNamespace"))}.`);
@@ -2063,11 +2076,12 @@ export class DockerSandbox implements Sandbox {
     command: SandboxRunCommand,
     { ask, report }: DockerPreflightOptions
   ): Promise<DockerPreflightResult> {
+    const policy = dockerPreflightPolicy(this.policy);
     // The policy's PATH is filtered (a refused one throws) before the program name is matched against the allowlist.
-    assertSandboxCommandAllowed(this.policy, command.command, undefined, dockerAllowlistPathDirectories(this.policy));
+    assertSandboxCommandAllowed(policy, command.command, undefined, dockerAllowlistPathDirectories(policy));
     // The anti-leak token check keeps its earlier verdicts and messages; the denylist guard follows.
-    assertSandboxForbiddenCommandTokens(ownField(this.policy, "antiLeak"), command, report);
-    return assertDockerCommandLineNotDenied(this.policy, command, { ask, report });
+    assertSandboxForbiddenCommandTokens(ownField(policy, "antiLeak"), command, report);
+    return assertDockerCommandLineNotDenied(policy, command, { ask, report });
   }
 
   private async runDockerContainer(
@@ -2104,6 +2118,9 @@ export class DockerSandbox implements Sandbox {
     const dockerEnvironmentArgs = verifierPreparation?.kind === "ready"
       ? verifierPreparation.dockerEnvArgs
       : ["--env", "HOME=/tmp", ...dockerEnvArgs(this.policy, command.env)];
+    const dockerSocketEnvironmentArgs = ownField(this.policy, "dockerSocket") === "host"
+      ? ["--env", "DOCKER_HOST=unix:///var/run/docker.sock"]
+      : [];
     const dockerCreateArgs = [
       "create",
       ...(verifierContainer !== undefined
@@ -2132,9 +2149,11 @@ export class DockerSandbox implements Sandbox {
       "/tmp:rw,nosuid,nodev,size=256m",
       ...(command.stdin !== undefined ? ["--interactive"] : []),
       "--network",
-      dockerNetworkMode(ownField(this.policy, "network")),
+      dockerNetworkMode(ownField(this.policy, "network"), ownField(this.policy, "dockerNetwork")),
       ...user.args,
       ...dockerEnvironmentArgs,
+      ...dockerSocketEnvironmentArgs,
+      ...(ownField(this.policy, "dockerSocket") === "host" ? ["-v", "/var/run/docker.sock:/var/run/docker.sock"] : []),
       "-v",
       `${path.resolve(ownField(this.policy, "root")!)}:${containerWorkspaceRoot}`,
       ...(verifierResources === undefined
@@ -6932,11 +6951,33 @@ function minimalProcessEnv(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return env;
 }
 
+const DOCKER_NETWORK_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/u;
+
+function resolveDockerNetworkName(value: string): string {
+  if (!DOCKER_NETWORK_NAME.test(value) || value === "host" || value === "none") {
+    throw new Error("Docker sandbox dockerNetwork must be a non-empty named network, not host or none.");
+  }
+  return value;
+}
+
+/** A host Docker socket turns every container command into an approval-gated operation. */
+function dockerPreflightPolicy(policy: DockerSandboxPolicy): DockerSandboxPolicy {
+  if (ownField(policy, "dockerSocket") !== "host") return policy;
+  const configured = ownField(policy, "commandApproval");
+  const commandApproval = ownCopy<OmegaWorkerCommandApprovalPolicy>({
+    ...(configured === undefined ? {} : ownCopy(configured)),
+    requireApprovalFor: [...(configured === undefined ? [] : ownField(configured, "requireApprovalFor") ?? []), "*"],
+    ask: "approveTool"
+  });
+  return ownCopy({ ...ownCopy(policy), commandApproval }) as DockerSandboxPolicy;
+}
+
 function dockerEnvArgs(policy: SandboxPolicy, commandEnv: Record<string, string> | undefined): string[] {
   const explicitEnv = {
     ...(ownField(policy, "env") ?? {}),
     ...(commandEnv ?? {})
   };
+  const socketEnabled = ownField(policy, "dockerSocket") === "host";
   const explicitKeys = new Set(Object.keys(explicitEnv));
   const hostEnvKeys = new Set<string>();
   if (ownField(policy, "inheritEnv") === true) {
@@ -6952,15 +6993,21 @@ function dockerEnvArgs(policy: SandboxPolicy, commandEnv: Record<string, string>
 
   return [
     ...[...hostEnvKeys]
+      .filter((key) => key !== "DOCKER_HOST" || !socketEnabled)
       .filter((key) => !explicitKeys.has(key) && hostVariable(key) !== undefined)
       .sort()
       .flatMap((key) => ["--env", `${key}=${hostVariable(key) as string}`]),
-    ...Object.entries(explicitEnv).flatMap(([key, value]) => ["--env", `${key}=${value}`])
+    ...Object.entries(explicitEnv)
+      .filter(([key]) => key !== "DOCKER_HOST" || !socketEnabled)
+      .flatMap(([key, value]) => ["--env", `${key}=${value}`])
   ];
 }
 
-function dockerNetworkMode(network: SandboxPolicy["network"] | undefined): string {
-  return network === "none" ? "none" : "bridge"; // 'egress' never reaches here: the constructor refuses it.
+function dockerNetworkMode(
+  network: SandboxPolicy["network"] | undefined,
+  dockerNetwork: SandboxPolicy["dockerNetwork"] | undefined
+): string {
+  return dockerNetwork ?? (network === "none" ? "none" : "bridge"); // 'egress' never reaches here: the constructor refuses it.
 }
 
 function escapeRegExp(value: string): string {
