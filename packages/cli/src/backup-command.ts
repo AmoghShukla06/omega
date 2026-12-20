@@ -9,6 +9,7 @@ const BACKUPABLE_ROOTS = [
   { relativePath: ".omega/skills.json", kind: "skills" },
   { relativePath: ".omega/learning-skills.json", kind: "skills" },
   { relativePath: ".omega/memory.json", kind: "memory" },
+  { relativePath: ".omega/chat-memory.json", kind: "memory" },
   { relativePath: ".omega/memory.sqlite", kind: "memory" },
   { relativePath: ".omega/chat-sessions.json", kind: "sessions" },
   { relativePath: ".omega/chat-sessions.v2", kind: "sessions" }

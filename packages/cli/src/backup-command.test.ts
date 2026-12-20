@@ -26,6 +26,7 @@ async function fixture(): Promise<{ readonly home: string; readonly workspace: s
   await writeFile(path.join(workspace, "placeholder"), "not included");
   await writeFile(path.join(await mkdirOmega(workspace), "skills.json"), JSON.stringify({ skills: ["v1"] }));
   await writeFile(path.join(workspace, ".omega", "memory.json"), JSON.stringify({ records: ["memory-v1"] }));
+  await writeFile(path.join(workspace, ".omega", "chat-memory.json"), JSON.stringify({ records: ["chat-memory-v1"] }));
   await writeFile(path.join(workspace, ".omega", "chat-sessions.json"), JSON.stringify([{ id: "session-v1" }]));
   return { home, workspace };
 }
@@ -47,6 +48,7 @@ describe("backup command", () => {
     expect(summary.items.filter((item) => item.exists).map((item) => item.relativePath)).toEqual([
       ".omega/skills.json",
       ".omega/memory.json",
+      ".omega/chat-memory.json",
       ".omega/chat-sessions.json"
     ]);
     expect(summary.items.some((item) => item.relativePath.includes("credential"))).toBe(false);
@@ -59,11 +61,13 @@ describe("backup command", () => {
 
     await writeFile(path.join(workspace, ".omega", "skills.json"), JSON.stringify({ skills: ["changed"] }));
     await writeFile(path.join(workspace, ".omega", "memory.json"), JSON.stringify({ records: ["changed"] }));
+    await writeFile(path.join(workspace, ".omega", "chat-memory.json"), JSON.stringify({ records: ["changed"] }));
     await writeFile(path.join(workspace, ".omega", "new-unrelated.json"), "keep");
     const restored = output();
     expect(await backupCommand(["restore", summary.id, "--workspace", workspace, "--yes", "--json"], { stdout: restored.stdout, env })).toBe(0);
     expect(await readFile(path.join(workspace, ".omega", "skills.json"), "utf8")).toContain("v1");
     expect(await readFile(path.join(workspace, ".omega", "memory.json"), "utf8")).toContain("memory-v1");
+    expect(await readFile(path.join(workspace, ".omega", "chat-memory.json"), "utf8")).toContain("chat-memory-v1");
     expect(await readFile(path.join(workspace, ".omega", "chat-sessions.json"), "utf8")).toContain("session-v1");
     expect(await readFile(path.join(workspace, ".omega", "new-unrelated.json"), "utf8")).toBe("keep");
   });
