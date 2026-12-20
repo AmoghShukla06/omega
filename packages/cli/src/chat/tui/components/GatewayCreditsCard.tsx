@@ -89,6 +89,15 @@ export function GatewayCreditsCard({
           <Text color={theme.muted}>{"Monthly spend : "}</Text>
           <Text color={theme.text}>{fmtMoney(credits.monthlySpendUsd)}</Text>
         </Text>
+        {credits.monthlyLimitUsd !== undefined ? (
+          <Text wrap="truncate-end">
+            <Text color={theme.muted}>{"Monthly limit : "}</Text>
+            <Text color={credits.monthlyLimitUsd - credits.monthlySpendUsd <= credits.monthlyLimitUsd * 0.1 ? theme.warn : theme.text}>
+              {`${fmtMoney(credits.monthlyLimitUsd)} · ${fmtMoney(Math.max(0, credits.monthlyLimitUsd - credits.monthlySpendUsd))} remaining`}
+            </Text>
+            {credits.monthlyLimitSource !== undefined ? <Text color={theme.dim}>{` (${credits.monthlyLimitSource})`}</Text> : null}
+          </Text>
+        ) : null}
         <Text wrap="truncate-end">
           <Text color={theme.muted}>{"Top up URL    : "}</Text>
           <Text color={theme.accentBright} underline>

@@ -1,4 +1,5 @@
 import { describeKernelRules, type JsonObject, type MemoryBlock, type Message, type SandboxNetworkNoneHostInput, type ToolDefinition } from "@omega/core";
+import type { GatewayMonthlyQuota } from "../gateway-auth-store.js";
 import { ownField } from "../own-fields.js";
 import type { BackgroundExecutionReceipt } from "./background-execution-receipt.js";
 import { outcomeLine, type TurnOutcomes } from "./turn-outcomes.js";
@@ -1958,6 +1959,7 @@ export interface ChatSessionStatus {
   readonly verifyTree?: { readonly mode: VerifyTreeMode; readonly lastVerdict?: string; readonly totalRuns?: number; readonly totalRollbacks?: number };
   readonly trajectDb?: Pick<TrajectDbBridgeStatus, "mode" | "connected" | "url" | "recallEnabled" | "totalTrajectories">;
   readonly livingMemory?: LivingMemoryTelemetry;
+  readonly monthlyQuota?: GatewayMonthlyQuota;
 }
 
 export interface ChatStatusOperatorLoop {
@@ -2079,6 +2081,7 @@ export function formatSessionStatus(
         ...(status.verifyTree !== undefined ? { verifyTree: status.verifyTree } : {}),
         ...(status.trajectDb !== undefined ? { trajectDb: status.trajectDb } : {}),
         ...(status.livingMemory !== undefined ? { livingMemory: status.livingMemory } : {}),
+        ...(status.monthlyQuota !== undefined ? { monthlyQuota: status.monthlyQuota } : {}),
         ...(status.mcpSmartRouting?.active === true ? { mcpSmartRouting: status.mcpSmartRouting } : {}),
         operatorLoop,
         liveTerminalUx
@@ -2105,6 +2108,9 @@ export function formatSessionStatus(
       : []),
     ...(status.livingMemory !== undefined
       ? [`  ${formatLivingMemoryStatusLine(status.livingMemory)}`]
+      : []),
+    ...(status.monthlyQuota !== undefined
+      ? [`  monthly headroom: $${status.monthlyQuota.remainingUsd.toFixed(2)} of $${status.monthlyQuota.ceilingUsd.toFixed(2)} remaining · ${status.monthlyQuota.source}${status.monthlyQuota.warning ? " · warning" : ""}`]
       : []),
     ...(status.mcpSmartRouting?.active === true
       ? [`  mcp routing: ${status.mcpSmartRouting.receipt}`]
@@ -2904,6 +2910,7 @@ export interface ChatUsageStatusInput {
   readonly cost: { readonly outcomes?: TurnOutcomes; readonly inputTokens: number; readonly outputTokens: number; readonly usd: number; readonly priced: boolean; readonly unpricedReasons?: readonly string[] };
   readonly sentinel: SentinelStatus;
   readonly backgroundTasks: readonly ChatStatusBackgroundTask[];
+  readonly monthlyQuota?: GatewayMonthlyQuota;
   readonly health?: ChatHealthSnapshot;
 }
 
@@ -2922,6 +2929,7 @@ export function formatUsageStatus(input: ChatUsageStatusInput): string {
       totalCostUsd: Number(input.sentinel.totalCostUsd.toFixed(6))
     },
     backgroundTasks: background,
+    ...(input.monthlyQuota !== undefined ? { monthlyQuota: input.monthlyQuota } : {}),
     ...(input.health !== undefined ? {
       health: input.health,
       sharedHealth: buildChatSharedHealthRef(input.health)
@@ -2939,6 +2947,9 @@ export function formatUsageStatus(input: ChatUsageStatusInput): string {
     `    tokens/cost       : ${cost}`,
     `    sentinel          : ${input.sentinel.level} · ${input.sentinel.summary}`,
     `    background tasks  : ${background.running} running · ${background.done} done · ${background.failed} failed · ${background.stale} stale · ${background.cancelled} cancelled`,
+    ...(input.monthlyQuota !== undefined
+      ? [`    monthly headroom  : $${input.monthlyQuota.remainingUsd.toFixed(2)} of $${input.monthlyQuota.ceilingUsd.toFixed(2)} remaining · ${input.monthlyQuota.source}${input.monthlyQuota.warning ? " · warning" : ""}`]
+      : []),
     ...(input.health !== undefined ? [`    health            : ${input.health.status} · ${input.health.healthId}`] : []),
     ""
   ].join("\n");

@@ -214,6 +214,10 @@ export interface TuiStatus {
     readonly balanceUsd?: number;
     readonly sessionSpendUsd?: number;
     readonly monthlySpendUsd?: number;
+    readonly monthlyLimitUsd?: number;
+    readonly monthlyLimitSource?: string;
+    readonly monthlyRemainingUsd?: number;
+    readonly monthlyQuotaWarning?: boolean;
     readonly topUpUrl?: string;
     readonly gatewayUrl?: string;
   };

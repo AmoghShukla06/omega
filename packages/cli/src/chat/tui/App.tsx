@@ -47,10 +47,11 @@ import {
   updateStoredGatewayBalance,
   type StoredGatewayAuth
 } from "../../gateway-auth-store.js";
-import type {
-  GatewayCatalogModel,
-  GatewayCatalogTool,
-  GatewayCreditsResponse
+import {
+  gatewayMonthlyQuota,
+  type GatewayCatalogModel,
+  type GatewayCatalogTool,
+  type GatewayCreditsResponse
 } from "../../gateway-client.js";
 const loadGatewayClient = () => import("../../gateway-client.js");
 const loadMigrate = () => import("../../migrate/index.js");
@@ -4070,10 +4071,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         void loadGatewayClient().then((gw) => gw.fetchGatewayCredits({ gatewayUrl: current.gatewayUrl, accessToken: current.accessToken }))
           .then((credits) => {
-            updateStoredGatewayBalance({ balanceUsd: credits.balanceUsd, monthlySpendUsd: credits.monthlySpendUsd }, env);
+            const quota = gatewayMonthlyQuota(credits.monthlyLimitUsd, credits.monthlySpendUsd, credits.monthlyLimitSource);
+            updateStoredGatewayBalance({ balanceUsd: credits.balanceUsd, monthlySpendUsd: credits.monthlySpendUsd, ...(quota !== undefined ? { monthlyQuota: quota } : {}) }, env);
             setGatewayAuth((prev) =>
               prev !== undefined
-                ? { ...prev, cachedBalanceUsd: credits.balanceUsd, cachedMonthlySpendUsd: credits.monthlySpendUsd, topUpUrl: credits.topUpUrl }
+                ? { ...prev, cachedBalanceUsd: credits.balanceUsd, cachedMonthlySpendUsd: credits.monthlySpendUsd, ...(quota !== undefined ? { monthlyQuota: quota } : {}), topUpUrl: credits.topUpUrl }
                 : prev
             );
             setInsufficientCredits(undefined);
@@ -4100,7 +4102,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         if (current) {
           void loadGatewayClient().then((gw) => gw.fetchGatewayCredits({ gatewayUrl: current.gatewayUrl, accessToken: current.accessToken }))
             .then((live) => {
-              updateStoredGatewayBalance({ balanceUsd: live.balanceUsd, monthlySpendUsd: live.monthlySpendUsd }, env);
+              const quota = gatewayMonthlyQuota(live.monthlyLimitUsd, live.monthlySpendUsd, live.monthlyLimitSource);
+              updateStoredGatewayBalance({ balanceUsd: live.balanceUsd, monthlySpendUsd: live.monthlySpendUsd, ...(quota !== undefined ? { monthlyQuota: quota } : {}) }, env);
+              setGatewayAuth((prev) => prev !== undefined && quota !== undefined ? { ...prev, monthlyQuota: quota } : prev);
               setSubscribeOverlay((prev) =>
                 prev !== undefined
                   ? {
@@ -4493,6 +4497,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         ...(balanceUsd !== undefined ? { balanceUsd } : {}),
         sessionSpendUsd: gatewayBillingSnap.sessionSpendUsd,
         ...(gatewayAuth.cachedMonthlySpendUsd !== undefined ? { monthlySpendUsd: gatewayAuth.cachedMonthlySpendUsd } : {}),
+        ...(gatewayAuth.monthlyQuota !== undefined
+          ? {
+              monthlyLimitUsd: gatewayAuth.monthlyQuota.ceilingUsd,
+              monthlyRemainingUsd: gatewayAuth.monthlyQuota.remainingUsd,
+              monthlyLimitSource: gatewayAuth.monthlyQuota.source,
+              monthlyQuotaWarning: gatewayAuth.monthlyQuota.warning
+            }
+          : {}),
         ...(gatewayAuth.topUpUrl !== undefined ? { topUpUrl: gatewayAuth.topUpUrl } : {}),
         gatewayUrl: gatewayAuth.gatewayUrl
       },
@@ -4904,9 +4916,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             }
             void loadGatewayClient().then((gw) => gw.fetchGatewayCredits({ gatewayUrl: current.gatewayUrl, accessToken: current.accessToken }))
               .then((credits) => {
-                updateStoredGatewayBalance({ balanceUsd: credits.balanceUsd, monthlySpendUsd: credits.monthlySpendUsd }, env);
+                const quota = gatewayMonthlyQuota(credits.monthlyLimitUsd, credits.monthlySpendUsd, credits.monthlyLimitSource);
+                updateStoredGatewayBalance({ balanceUsd: credits.balanceUsd, monthlySpendUsd: credits.monthlySpendUsd, ...(quota !== undefined ? { monthlyQuota: quota } : {}) }, env);
                 setGatewayAuth((prev) =>
-                  prev !== undefined ? { ...prev, cachedBalanceUsd: credits.balanceUsd } : prev
+                  prev !== undefined ? { ...prev, cachedBalanceUsd: credits.balanceUsd, cachedMonthlySpendUsd: credits.monthlySpendUsd, ...(quota !== undefined ? { monthlyQuota: quota } : {}) } : prev
                 );
                 if (credits.balanceUsd > 0) {
                   setInsufficientCredits(undefined);
@@ -4932,7 +4945,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             if (!current) return;
             void loadGatewayClient().then((gw) => gw.fetchGatewayCredits({ gatewayUrl: current.gatewayUrl, accessToken: current.accessToken }))
               .then((credits) => {
-                updateStoredGatewayBalance({ balanceUsd: credits.balanceUsd, monthlySpendUsd: credits.monthlySpendUsd }, env);
+                const quota = gatewayMonthlyQuota(credits.monthlyLimitUsd, credits.monthlySpendUsd, credits.monthlyLimitSource);
+                updateStoredGatewayBalance({ balanceUsd: credits.balanceUsd, monthlySpendUsd: credits.monthlySpendUsd, ...(quota !== undefined ? { monthlyQuota: quota } : {}) }, env);
+                setGatewayAuth((prev) => prev !== undefined && quota !== undefined ? { ...prev, monthlyQuota: quota, cachedMonthlySpendUsd: credits.monthlySpendUsd } : prev);
                 setCreditsOverlay(credits);
               })
               .catch(() => undefined);
@@ -4968,7 +4983,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             if (!current) return;
             void loadGatewayClient().then((gw) => gw.fetchGatewayCredits({ gatewayUrl: current.gatewayUrl, accessToken: current.accessToken }))
               .then((live) => {
-                updateStoredGatewayBalance({ balanceUsd: live.balanceUsd, monthlySpendUsd: live.monthlySpendUsd }, env);
+                const quota = gatewayMonthlyQuota(live.monthlyLimitUsd, live.monthlySpendUsd, live.monthlyLimitSource);
+                updateStoredGatewayBalance({ balanceUsd: live.balanceUsd, monthlySpendUsd: live.monthlySpendUsd, ...(quota !== undefined ? { monthlyQuota: quota } : {}) }, env);
+                setGatewayAuth((prev) => prev !== undefined && quota !== undefined ? { ...prev, monthlyQuota: quota, cachedMonthlySpendUsd: live.monthlySpendUsd } : prev);
                 setSubscribeOverlay((prev) =>
                   prev !== undefined
                     ? { ...prev, activePlan: live.plan || prev.activePlan, balanceUsd: live.balanceUsd, monthlySpendUsd: live.monthlySpendUsd }
