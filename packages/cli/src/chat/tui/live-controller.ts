@@ -110,6 +110,7 @@ import {
   imageAttachmentHistoryText,
   type ChatContentPart,
 } from "../image-input.js";
+import { appendTurnPromptContext } from "../turn-prompt-context.js";
 import { formatImageAttachmentFailure } from "./image-attachment-copy.js";
 import { listMentionPathEntries } from "../input-completion.js";
 import {
@@ -8222,12 +8223,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 ).spec
               : undefined;
           const baseTurnAgentSpec = detailedSelfAwarenessSpec ?? agent!.spec;
-          const activeTurnAgentSpec = liveTurnPriorTrajectoriesHint !== undefined
-            ? { ...baseTurnAgentSpec, instructions: `${baseTurnAgentSpec.instructions}\n\n${liveTurnPriorTrajectoriesHint}` }
-            : baseTurnAgentSpec;
           const unguardedDispatchAgent = recoveryReadOnly
-            ? { ...activeTurnAgentSpec, tools: [] }
-            : activeTurnAgentSpec;
+            ? { ...baseTurnAgentSpec, tools: [] }
+            : baseTurnAgentSpec;
           const effectiveMemoryProfile = resolveChatMemoryProfile(ownField(options.io.env ?? process.env, "OMEGA_CHAT_MEMORY_PROFILE"));
           const baseDispatchAgent = dispatchMemoryForTurn(unguardedDispatchAgent, {
             trivialTurn: isTrivialChatPrompt(turnInquiryText, { hasPriorAssistantTurn: turn > 0 }),
@@ -9574,7 +9572,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             } catch { /* recall is best-effort */ }
           }
           // Closed-loop pre-turn trajectory recall (TrajectDB / local JSONL store, bounded <= 1,500 chars).
-          // Injected as turn system instructions (never mutating user prompt text or history).
+          // Kept separate until the user turn is assembled so it never mutates the stable agent instructions.
           liveTurnPriorTrajectoriesHint = undefined;
           if (liveTrajectDb !== undefined && liveSelfAwarenessLearningFn() && liveTrajectDb.isRecallEnabled() && liveTrajectDb.getStatus().totalTrajectories > 0) {
             try {
@@ -10249,6 +10247,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             parts.push(...imageParts);
             turnInput = parts;
           }
+          // Recalled context belongs to this user turn, not the agent instructions. That keeps the
+          // local server's reusable system/tool prefix byte-stable across turns.
+          turnInput = appendTurnPromptContext(turnInput, liveTurnPriorTrajectoriesHint);
           const priorHistory = directContinuationHistory ?? liveHistoryContext(history.slice(0, -1));
           const routeControl = resolveTuiWorkflowRouteControl({
             route: workflowTurnRoute,

@@ -1,6 +1,7 @@
 import type { Message } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import { taskTreeBackgroundContinuationPrompt } from "./task-tree-continuation-hint.js";
+import { appendTurnPromptContext } from "./turn-prompt-context.js";
 import { buildChatWorkflowRunInput } from "./workflow-run-input.js";
 import { parseChatWorkflowTurnRouteControl } from "./workflow-turn-route.js";
 import { parseChatWorkflowStatusInspectionControl } from "./workflow-status-inspection-control.js";
@@ -513,5 +514,23 @@ describe("workflow run input builder", () => {
       suggestedTool: "run_task_tree",
       taskTreeRoute: "elastic",
     });
+  });
+
+  it("keeps per-turn recalled context out of the stable instructions prefix", () => {
+    expect(appendTurnPromptContext("user request", "trajectory hint")).toBe(
+      "user request\n\nPrior Omega work (reference only):\ntrajectory hint",
+    );
+    expect(appendTurnPromptContext("user request", "  ")).toBe("user request");
+  });
+
+  it("adds recalled context after multimodal parts without mutating the original input", () => {
+    const imageInput = [{ type: "image" as const, url: "https://example.test/image.png" }];
+    const withContext = appendTurnPromptContext(imageInput, "trajectory hint");
+
+    expect(withContext).toEqual([
+      imageInput[0],
+      { type: "text", text: "Prior Omega work (reference only):\ntrajectory hint" },
+    ]);
+    expect(imageInput).toHaveLength(1);
   });
 });
