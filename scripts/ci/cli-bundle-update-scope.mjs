@@ -34,6 +34,7 @@ export const BUNDLE_PACKAGE_DIRS = Object.freeze([
   "packages/browser-tools-provider/",
   "packages/cli/",
   "packages/code-worker-adapter/",
+  "packages/computer-use-provider/",
   "packages/core/",
   "packages/gateway/",
   "packages/hub/",
