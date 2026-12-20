@@ -78,7 +78,7 @@ describe("work queue checkpoint and shard persistence", () => {
     expect(checkpoint.items.map((item) => item.idempotencyKey)).toEqual(["live"]);
     queue.enqueue({ idempotencyKey: "tail", kind: "job", payload: {} }, { now: 101 });
 
-    const lines = readFileSync(filePath, "utf8").trim().split("\n").map((line) => JSON.parse(line) as WorkQueueEvent);
+    const lines = readFileSync(filePath, "utf8").trim().split("\n").filter((line) => line.trim().length > 0).map((line) => JSON.parse(line) as WorkQueueEvent);
     expect(lines.map((event) => event.type)).toEqual(["checkpoint", "enqueued"]);
 
     const restarted = createWorkQueue({ filePath, now: () => 0, shardEpoch: "epoch-b" });
@@ -107,7 +107,7 @@ describe("work queue checkpoint and shard persistence", () => {
 
     expect(store.batches.some((batch) => batch.length === 2 && batch.every((event) => event.type === "expired"))).toBe(true);
     expect(() => queue.complete(first.leaseId, { now: 20 })).toThrowError(/stale/);
-    expect(() => queue.complete("not-a-lease", { now: 20 })).toThrowError(/unknown/);
+    expect(() => queue.complete("not-a-lease", { now: 20 })).toThrowError(/never issued/);
     expect(second.leaseId).not.toBe(first.leaseId);
   });
 
