@@ -133,7 +133,7 @@ A run record keeps the suite and workflow fingerprints, the pass status, score a
 
 <details><summary>Source</summary>
 
-Run record fields (`packages/core/src/eval-registry.ts:216-248`); `workflow eval --record-run` saves pass or fail (`packages/cli/src/cli-main.ts:2232-2256`); `.json` or `.sqlite` eval store (`packages/cli/src/cli-main.ts:10270`).
+Run record fields (`packages/core/src/eval-registry.ts:216-248`); `workflow eval --record-run` saves pass or fail (`packages/cli/src/cli-main.ts:2232-2256`); `.json` or `.sqlite` eval store (`packages/cli/src/cli-main.ts:10276`).
 
 </details>
 
