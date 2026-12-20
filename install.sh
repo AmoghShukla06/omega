@@ -35,7 +35,7 @@ die() { printf '\033[31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
 usage() {
   cat <<'USAGE'
 Usage:
-  ./install.sh [--tarball <url-or-path> --sha256 <hex>] [--from-source]
+  ./install.sh [--tarball <url-or-path> --sha256 <hex>] [--from-source] [--python-client]
   ./install.sh uninstall [--purge]
   ./install.sh --help
 
@@ -43,6 +43,7 @@ Options:
   --tarball <url-or-path>  Install a prebuilt Omega CLI release tarball (or set OMEGA_RELEASE_TARBALL)
   --sha256 <hex>           Required 64-hex SHA-256 checksum for --tarball (or set OMEGA_RELEASE_SHA256)
   --from-source            Build and bundle the CLI from this workspace checkout
+  --python-client          Check Python venv and pip before installing the Python bridge
   uninstall [--purge]      Atomically remove the installed CLI (and ~/.omega with --purge)
   -h, --help               Show this help text
 USAGE
@@ -51,6 +52,7 @@ USAGE
 ACTION="install"
 PURGE_USER_DATA=false
 INSTALL_FROM_SOURCE=false
+PYTHON_CLIENT=false
 PREBUILT_TARBALL="${OMEGA_RELEASE_TARBALL:-}"
 PREBUILT_SHA256="${OMEGA_RELEASE_SHA256:-}"
 
@@ -75,6 +77,10 @@ else
         PREBUILT_SHA256=""
         shift
         ;;
+      --python-client)
+        PYTHON_CLIENT=true
+        shift
+        ;;
       --tarball)
         [ "$#" -ge 2 ] || die "--tarball requires a path or URL"
         PREBUILT_TARBALL="$2"
@@ -86,7 +92,7 @@ else
         shift 2
         ;;
       *)
-        die "Usage: ./install.sh [--tarball <url-or-path> --sha256 <hex>] [--from-source] | uninstall [--purge]"
+        die "Usage: ./install.sh [--tarball <url-or-path> --sha256 <hex>] [--from-source] [--python-client] | uninstall [--purge]"
         ;;
     esac
   done
@@ -109,6 +115,22 @@ if [ "${ACTION}" = "install" ]; then
   if [ -z "${PREBUILT_TARBALL}" ] && [ -z "${OMEGA_INSTALL_TEST_BUNDLE_DIR:-}" ]; then
     corepack enable >/dev/null 2>&1 || true
     command -v pnpm >/dev/null 2>&1 || die "pnpm not found. Run: npm install -g pnpm@10.12.1 (or pass --tarball <url> --sha256 <hex>)"
+  fi
+  if [ "${PYTHON_CLIENT}" = true ]; then
+    PYTHON_COMMAND="${OMEGA_PYTHON:-python3}"
+    command -v "${PYTHON_COMMAND}" >/dev/null 2>&1 || die "Python client requires ${PYTHON_COMMAND} 3.10+ with venv and pip. Debian/Ubuntu: sudo apt install python3-venv python3-pip"
+    "${PYTHON_COMMAND}" -c 'import sys, venv, ensurepip, pip; assert sys.version_info >= (3, 10)' >/dev/null 2>&1 \
+      || die "Python client requires ${PYTHON_COMMAND} 3.10+ with venv and pip. Debian/Ubuntu: sudo apt install python3-venv python3-pip"
+    ok "Python client prerequisites are available"
+  fi
+  if [ "$(uname -s 2>/dev/null || true)" = "Linux" ]; then
+    if command -v unshare >/dev/null 2>&1 && unshare --user --map-current-user --net --pid --fork --kill-child true >/dev/null 2>&1; then
+      ok "Linux user namespaces are available for the local sandbox"
+    elif command -v docker >/dev/null 2>&1 && docker version >/dev/null 2>&1; then
+      warn "Linux user namespaces are unavailable; Docker can provide network-isolated sandboxes"
+    else
+      warn "Linux user namespaces are unavailable; local sandbox commands will be refused. Fix: run omega doctor sandbox, or enable them with sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0"
+    fi
   fi
 fi
 
