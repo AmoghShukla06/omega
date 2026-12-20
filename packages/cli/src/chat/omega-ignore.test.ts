@@ -71,12 +71,17 @@ describe(".omegaignore", () => {
     await mkdir(path.join(root, "customer-data"), { recursive: true });
     await mkdir(path.join(root, "src"), { recursive: true });
     await writeFile(path.join(root, ".omegaignore"), "customer-data/\n*.pem\n", "utf8");
-    await writeFile(path.join(root, "customer-data", "account.ts"), "export function accountSecret() {}\n", "utf8");
+    await writeFile(
+      path.join(root, "customer-data", "account.ts"),
+      "export function accountSecret() {}\n",
+      "utf8",
+    );
     await writeFile(path.join(root, "src", "server.pem"), "PEM\n", "utf8");
     await writeFile(path.join(root, "src", "app.ts"), "export function app() {}\n", "utf8");
 
     const sandbox = new LocalSandbox(chatSandboxPolicy(root, { confineShell: "off" }));
-    const names = (entries: readonly { readonly name: string }[]) => entries.map((entry) => entry.name);
+    const names = (entries: readonly { readonly name: string }[]) =>
+      entries.map((entry) => entry.name);
     expect(names(await sandbox.listEntries("."))).not.toContain("customer-data");
     expect(names(await sandbox.listEntries("src"))).toEqual(["app.ts"]);
     const bounded = await sandbox.listEntriesBounded("src", { maxEntries: 10 });
@@ -105,7 +110,9 @@ describe(".omegaignore", () => {
     const sandbox = new LocalSandbox(chatSandboxPolicy(root, { confineShell: "off" }));
     for (const alias of ["account-link.json", "data-link/account.json", "notes.txt"]) {
       await expect(sandbox.readFile(alias)).rejects.toThrow(/ignored by \.omegaignore/iu);
-      await expect(sandbox.run({ command: "cat", args: [alias] })).rejects.toThrow(/ignored by \.omegaignore/iu);
+      await expect(sandbox.run({ command: "cat", args: [alias] })).rejects.toThrow(
+        /ignored by \.omegaignore/iu,
+      );
     }
   });
 
@@ -116,7 +123,9 @@ describe(".omegaignore", () => {
     const sandbox = new LocalSandbox(chatSandboxPolicy(root, { confineShell: "off" }));
 
     await expect(sandbox.writeFile(".omegaignore", "!secret.txt\n")).rejects.toThrow(/anti-leak/iu);
-    await expect(sandbox.run({ command: "sh", args: ["-c", "printf '!secret.txt' >> .omegaignore"] })).rejects.toThrow(/anti-leak/iu);
+    await expect(
+      sandbox.run({ command: "sh", args: ["-c", "printf '!secret.txt' >> .omegaignore"] }),
+    ).rejects.toThrow(/anti-leak/iu);
     expect(await readFile(path.join(root, ".omegaignore"), "utf8")).toBe("secret.txt\n");
   });
 });
