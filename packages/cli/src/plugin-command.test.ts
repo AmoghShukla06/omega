@@ -97,6 +97,62 @@ describe("omega plugins registry safety", () => {
 });
 
 describe("omega plugins add", () => {
+  it("refuses a plugin that is incompatible with this Omega version", async () => {
+    const h = harness();
+    const code = await pluginCommand(["add", writePlugin({ engines: { omega: ">=999.0.0" } }), "--yes"], h.io);
+    expect(code).toBe(1);
+    expect(h.out()).toContain("incompatible Omega version");
+    expect(h.out()).toContain(">=999.0.0");
+    expect(readPluginRegistry(h.env).plugins).toEqual([]);
+  });
+
+  it("searches only reviewed Hub plugins and keeps the registry trust tier", async () => {
+    const h = harness({ HOME: "/tmp/omega-plugin-search-home" });
+    h.env.HOME = h.home;
+    const requests: string[] = [];
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input);
+      requests.push(url);
+      if (url.includes("/blocklist")) {
+        return new Response(JSON.stringify({ schema: "omega-hub-blocklist/v1", generatedAt: "", entries: [], digests: [] }), { status: 200 });
+      }
+      if (url.includes("/entries?")) {
+        return new Response(JSON.stringify({
+          results: [{
+            ref: "acme/wordcount",
+            publisher: { handle: "acme", tier: "community" },
+            name: "wordcount",
+            kind: "plugin",
+            title: "Word Count",
+            tagline: "Count words from a governed MCP plugin.",
+            tags: ["text"],
+            latestVersion: "1.0.0",
+            likes: 0,
+            installs30d: 0,
+            noKeyNeeded: true,
+            remixOf: null,
+            ranked: true
+          }],
+          next: null
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ error: { code: "not_found", message: "not found" } }), { status: 404 });
+    };
+    let json = "";
+    const code = await pluginCommand(["search", "word", "--registry", "https://registry.example", "--json"], { ...h.io, fetch: fetchImpl, stdout: (chunk) => { json += chunk; } });
+    expect(code).toBe(0);
+    expect(new URL(requests.find((url) => url.includes("/entries?"))!).searchParams.get("kind")).toBe("plugin");
+    const payload = JSON.parse(json) as { entries: { ref: string; publisher: { tier: string } }[] };
+    expect(payload.entries[0]).toMatchObject({ ref: "acme/wordcount", publisher: { tier: "community" } });
+  });
+
+  it("does not treat an arbitrary URL as a trusted plugin source", async () => {
+    const h = harness();
+    expect(await pluginCommand(["add", "https://example.com/plugin.tgz", "--yes"], h.io)).toBe(1);
+    expect(h.out()).toContain("approved Hub entry");
+    expect(readPluginRegistry(h.env).plugins).toEqual([]);
+  });
+
   it("installs a valid plugin and records it in the registry", async () => {
     const root = writePlugin();
     const h = harness();

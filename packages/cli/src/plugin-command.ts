@@ -20,6 +20,7 @@ import {
   OMEGA_PLUGIN_MANIFEST_FILE,
   removeOmegaPlugin,
   resolveOmegaPluginAvailability,
+  satisfiesOmegaEngine,
   resolveOmegaPluginMcpServers,
   setOmegaPluginEnabled,
   upsertOmegaPlugin,
@@ -53,26 +54,155 @@ export interface PluginCommandIo {
   readonly confirm?: (question: string) => Promise<boolean>;
   readonly now?: () => string;
   readonly isTty?: boolean;
+  /** Test seam for registry-backed search and install. */
+  readonly fetch?: typeof fetch;
   /** Test seam — inject the on-disk integrity re-digest instead of walking the plugin tree. */
   readonly integrityOf?: typeof pluginIntegrityCheck;
 }
 
-const ADD_FLAGS = ["--yes", "--disabled", "--json"] as const;
+const ADD_FLAGS = ["--yes", "--disabled", "--json", "--registry"] as const;
 const READ_FLAGS = ["--json"] as const;
 const VERIFY_FLAGS = ["--json", "--repin"] as const;
 const TOGGLE_FLAGS: readonly string[] = [];
+const HUB_PLUGIN_REFERENCE = /^(?:hub:)?[a-z][a-z0-9-]{1,38}\/[a-z][a-z0-9-]{2,39}(?:@[0-9]+\.[0-9]+\.[0-9]+)?$/u;
 
-function unknownFlags(args: readonly string[], known: readonly string[]): string[] {
+function unknownFlags(args: readonly string[], known: readonly string[], valueFlags: readonly string[] = []): string[] {
   const found: string[] = [];
   for (const arg of args) {
     if (!arg.startsWith("--") || arg === "--") continue;
-    if (known.includes(arg)) continue;
+    if (known.includes(arg) || valueFlags.some((flag) => arg.startsWith(`${flag}=`))) continue;
     if (!found.includes(arg)) found.push(arg);
   }
   return found;
 }
 
 const positional = (args: readonly string[]): string[] => args.filter((a) => !a.startsWith("--"));
+
+/** Read a value flag without treating its value as a positional argument. `null` means it was missing. */
+function optionValue(args: readonly string[], name: string): string | null | undefined {
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
+    if (arg === name) return args[index + 1] !== undefined && !args[index + 1]!.startsWith("--") ? args[index + 1]! : null;
+    if (arg?.startsWith(`${name}=`)) return arg.slice(name.length + 1) || null;
+  }
+  return undefined;
+}
+
+function positionalWithoutOption(args: readonly string[], name: string): string[] {
+  const values: string[] = [];
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
+    if (arg === name) {
+      index += 1;
+      continue;
+    }
+    if (arg?.startsWith(`${name}=`) || arg?.startsWith("--")) continue;
+    values.push(arg!);
+  }
+  return values;
+}
+
+async function registryContext(io: PluginCommandIo, registryFlag: string | undefined) {
+  const [{ RegistryClient }, { resolveRegistry, resolveToken }] = await Promise.all([
+    import("./hub/registry/client.js"),
+    import("./hub/registry/config.js")
+  ]);
+  const env = io.env ?? process.env;
+  const cwd = io.cwd ?? process.cwd();
+  const registry = resolveRegistry(registryFlag, env).url;
+  const token = resolveToken({ registry, chosen: registry, env, cwd });
+  return {
+    client: new RegistryClient(registry, io.fetch ?? fetch, undefined, "token" in token ? token.token : undefined),
+    env,
+    cwd
+  };
+}
+
+async function runRegistryPluginCommand(
+  action: (context: Awaited<ReturnType<typeof registryContext>>) => Promise<number>,
+  io: PluginCommandIo,
+  out: (text: string) => void,
+  registryFlag: string | undefined
+): Promise<number> {
+  try {
+    return await action(await registryContext(io, registryFlag));
+  } catch (error) {
+    out(`omega plugins: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
+    return 1;
+  }
+}
+
+/**
+ * Search the reviewed Hub index through the same registry client as `omega hub search`, but keep the
+ * plugin-only filter attached so a user never gets a generic agent or skill result from this command.
+ */
+async function searchPlugins(args: readonly string[], io: PluginCommandIo, out: (text: string) => void): Promise<number> {
+  const unknown = unknownFlags(args, ["--registry", "--json"], ["--registry"]);
+  if (unknown.length > 0) {
+    out(`Nothing was searched: unknown flag(s) ${unknown.map(maskEchoedValue).join(", ")}. Supported: --registry, --json\n`);
+    return 2;
+  }
+  const registry = optionValue(args, "--registry");
+  if (registry === null) {
+    out("Usage: omega plugins search <words> [--registry url] [--json]\n");
+    return 2;
+  }
+  const words = positionalWithoutOption(args, "--registry");
+  if (words.length === 0) {
+    out("Usage: omega plugins search <words> [--registry url] [--json]\n");
+    return 2;
+  }
+  return runRegistryPluginCommand(async ({ client, env }) => {
+    const [{ refreshQuietly }, { registryList }] = await Promise.all([
+      import("./hub/registry/blocklist.js"),
+      import("./hub/registry/read.js")
+    ]);
+    await refreshQuietly(client, env);
+    out(await registryList(client, { q: words.join(" "), kind: "plugin" }, args.includes("--json")));
+    return 0;
+  }, io, out, registry === undefined ? undefined : registry);
+}
+
+function isHubPluginReference(value: string, cwd: string): boolean {
+  return HUB_PLUGIN_REFERENCE.test(value) && (value.startsWith("hub:") || !existsSync(path.resolve(cwd, value)));
+}
+
+async function addHubPlugin(target: string, args: readonly string[], io: PluginCommandIo, out: (text: string) => void): Promise<number> {
+  if (args.includes("--json")) {
+    out("omega plugins add: --json is only supported for local directories; use omega hub add for a human-reviewed receipt.\n");
+    return 2;
+  }
+  const registry = optionValue(args, "--registry");
+  if (registry === null) {
+    out("Usage: omega plugins add <dir|hub:publisher/name> [--registry url] [--yes]\n");
+    return 2;
+  }
+  const reference = target.startsWith("hub:") ? target : `hub:${target}`;
+  return runRegistryPluginCommand(async ({ client, env, cwd }) => {
+    const [{ registryAdd }, { parseHubRef }] = await Promise.all([
+      import("./hub/registry/install.js"),
+      import("./hub/registry/refs.js")
+    ]);
+    const ref = parseHubRef(reference);
+    if (ref === null) {
+      out(`Nothing was installed: ${maskEchoedSpan(target)} is not a valid Hub plugin reference.\n`);
+      return 2;
+    }
+    return registryAdd(ref, { install: true, yes: args.includes("--yes"), force: false }, {
+      client,
+      checkout: null,
+      cwd,
+      env,
+      out,
+      now: io.now ?? (() => new Date().toISOString()),
+      delegates: {
+        plugins: (pluginArgs) => pluginCommand(pluginArgs, { cwd, env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) }),
+        capabilityPacks: async (packArgs) => (await import("./capability-packs-command.js")).capabilityPacksCommand(packArgs),
+        mcp: (mcpArgs) => import("./mcp-command.js").then(({ mcpCommand }) => mcpCommand(mcpArgs, { cwd, env }))
+      }
+    });
+  }, io, out, registry === undefined ? undefined : registry);
+}
 
 /**
  * Availability as the RUNTIME would decide it, integrity included. `list` and `inspect` re-digest the
@@ -97,7 +227,8 @@ function usage(): string {
     "omega plugins — install and manage third-party extensions",
     "",
     "  omega plugins list [--json]               installed plugins and whether each can run right now",
-    "  omega plugins add <dir> [--yes] [--json]  install from a directory containing omega.plugin.json",
+    "  omega plugins search <words> [--registry url] [--json]  find reviewed community plugins",
+    "  omega plugins add <dir|hub:publisher/name> [--registry url] [--yes] [--json]  install a local or reviewed plugin",
     "  omega plugins inspect <id> [--json]       the exact servers, tools-prefix, config and unsupported claims",
     "  omega plugins verify [<id>] [--json] [--repin]  re-digest the plugin on disk and report drift;",
     "                                            --repin re-records a pre-dist/ fingerprint that still matches",
@@ -129,6 +260,7 @@ export async function pluginCommand(args: readonly string[], io: PluginCommandIo
   if (sub === undefined || sub === "list" || sub === "ls") {
     return listPlugins(sub === undefined ? [] : rest, io, out);
   }
+  if (sub === "search") return searchPlugins(rest, io, out);
   if (sub === "add" || sub === "install") return addPlugin(rest, io, out);
   if (sub === "inspect" || sub === "get") return inspectPlugin(rest, io, out);
   if (sub === "verify") return verifyPlugins(rest, io, out);
@@ -216,16 +348,21 @@ export function nestedPluginManifestHint(
 }
 
 async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): Promise<number> {
-  const unknown = unknownFlags(args, ADD_FLAGS);
+  const unknown = unknownFlags(args, ADD_FLAGS, ["--registry"]);
   if (unknown.length > 0) {
     out(`Nothing was installed: unknown flag(s) ${unknown.map(maskEchoedValue).join(", ")}. Supported: ${ADD_FLAGS.join(", ")}\n`);
     return 2;
   }
   const asJson = args.includes("--json");
-  const target = positional(args)[0];
+  const target = positionalWithoutOption(args, "--registry")[0];
   if (target === undefined) {
-    out(`Usage: omega plugins add <dir>   (the directory containing ${OMEGA_PLUGIN_MANIFEST_FILE})\n`);
+    out(`Usage: omega plugins add <dir|hub:publisher/name>   (a local directory containing ${OMEGA_PLUGIN_MANIFEST_FILE}, or an approved Hub reference)\n`);
     return 2;
+  }
+  if (isHubPluginReference(target, io.cwd ?? process.cwd())) return addHubPlugin(target, args, io, out);
+  if (target.startsWith("http://") || target.startsWith("https://")) {
+    out("Nothing was installed: URL installs must name an approved Hub entry (hub:publisher/name); arbitrary URLs are not trusted plugin sources.\n");
+    return 1;
   }
   const root = path.resolve(io.cwd ?? process.cwd(), target);
   const loaded = loadPluginFromDirectory(root);
@@ -244,6 +381,16 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
     return 1;
   }
   const { manifest, integrity } = loaded;
+  const omegaVersion = omegaCliVersion();
+  if (!satisfiesOmegaEngine(manifest.engines.omega, omegaVersion)) {
+    const reason = `plugin requires omega ${manifest.engines.omega}, but this CLI is ${omegaVersion}`;
+    if (asJson) {
+      out(`${JSON.stringify({ protocol: OMEGA_PLUGINS_ADD_PROTOCOL, installed: false, root: maskEchoedField(root), id: maskEchoedField(manifest.id), version: manifest.version, errors: [reason] })}\n`);
+    } else {
+      out(`Nothing was installed — incompatible Omega version: ${reason}.\n`);
+    }
+    return 1;
+  }
 
   // `--json` is a machine surface: it must never block on an interactive prompt, so it requires the
   // same explicit `--yes` an operator gives off a TTY. Refusing is the fail-closed answer.

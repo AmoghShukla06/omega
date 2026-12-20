@@ -9,15 +9,18 @@ Add work other people wrote to Omega after you have read what it will do. A plug
 | Capability | Supported | Notes |
 | --- | --- | --- |
 | Install a plugin from a local directory | yes | `omega plugins add <dir>`, after you confirm what it will run |
+| Search reviewed community plugins | yes | `omega plugins search <words>` queries the approved Omega Hub index |
+| Install a plugin from the Hub | yes | `omega plugins add hub:<publisher>/<name>`, with the Hub bundle and plugin fingerprint verified |
 | Plugin code inside the Omega process | no | A plugin's only executable part is an MCP server: its own process, or an HTTPS URL |
 | Plugin configuration from the environment | yes | Read when the server starts; not written to the registry at any point |
 | Refuse a plugin whose files changed after approval | yes | A sha256 fingerprint of the manifest and every file |
+| Refuse an incompatible Omega version | yes | `engines.omega` is checked before anything is recorded |
 | Contribution points other than MCP servers | no | Recorded and reported as "declared, NOT loaded" |
-| Install a plugin from a registry or a URL | no | Local directories only |
+| Install a plugin from an arbitrary URL | no | Use a reviewed `hub:<publisher>/<name>` reference rather than an unverified archive |
 | Install a capability pack behind review gates | yes | Pin, provenance, permission and memory review, doctor, eval and rollback |
 | Apply, verify and roll back a pack's files | yes | Under `.omega/skillpacks/<installId>/`, with an append-only journal |
 
-- **CLI:** [`omega plugins`](../reference/cli/plugins.md) and [`omega capability-packs`](../reference/cli/capability-packs.md) (also `omega skillpacks`).
+- **CLI:** [`omega plugins`](../reference/cli/plugins.md) and [`omega capability-packs`](../reference/cli/capability-packs.md) (also `omega skillpacks`). Search the reviewed community index with `omega plugins search <words>`, then install an approved entry with `omega plugins add hub:<publisher>/<name> --yes`.
 - **Import:** `parseOmegaPluginManifest`, `parseOmegaPluginRegistry` and `resolveOmegaPluginMcpServers` from `@omega/core`; for packs in code, see [Skills](tools/skills.md#options).
 - **Files:** the plugin registry is `plugins.json` in the Omega home (`~/.omega`, or `OMEGA_HOME`, per `OMEGA_PROFILE`), written with mode 0600 through a temp file and a rename, under a lock file with updates computed from the registry read under that lock. A corrupt or foreign registry makes `add`, `enable`, `disable` and `remove` refuse and leave it untouched. Packs are recorded in `.omega/skillpacks/installations.json` and `journal.jsonl` in the working directory.
 - **Who starts plugin servers:** `omega chat` starts every available plugin's servers at startup, untrusted, behind its MCP approval gate. Your own code does the same with `resolveOmegaPluginMcpServers`.
@@ -39,7 +42,7 @@ The manifest parser and its rules (`packages/core/src/plugin-manifest.ts:17-21`,
 
 - **One server for yourself:** `omega mcp add` is enough ([The `omega mcp` command](tools/mcp.md#the-omega-mcp-command)).
 - **Code that must run inside the Omega process**, such as a provider or a hook: plugins load only MCP servers ([Limits](#limits)).
-- **Installing from a registry or a URL:** plugins install from [local directories](#read-what-it-will-do-then-install-it) only.
+- **Installing from an arbitrary URL:** plugins accept reviewed Hub references, not unverified archives. Use [local directories](#read-what-it-will-do-then-install-it) for a package you have inspected yourself.
 
 ## Set up
 
