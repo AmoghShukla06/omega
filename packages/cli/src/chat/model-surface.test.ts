@@ -98,9 +98,9 @@ describe("model chat surface", () => {
       backend: "vertex",
       processingLocation: { source: "configured-region", label: "europe-west4", provider: "vertex", region: "europe-west4" }
     });
-    await commands.models.run("/models");
+    await commands.models.run("/models", undefined as never);
     expect(out.text()).toContain("processing: europe-west4");
-    await commands.models.run("/models --json");
+    await commands.models.run("/models --json", undefined as never);
     const modelLine = out.text().split("\n").find((line) => line.startsWith("{\"model\":"));
     expect(modelLine).toBeDefined();
     expect((JSON.parse(modelLine!) as { model: { processingLocation: { label: string } } }).model.processingLocation.label).toBe("europe-west4");
