@@ -867,7 +867,11 @@ export function createChatSlashComposition(
   const privacySlashCommand = createPrivacySlashCommand<ChatSlashContext>({
     io: io,
     json: input.json,
-    workspaceRoot: input.workspaceRoot
+    workspaceRoot: input.workspaceRoot,
+    ...(input.getActiveRoute !== undefined ? { getActiveRoute: input.getActiveRoute } : {}),
+    ...(input.getMcpServers !== undefined ? { getMcpServers: input.getMcpServers } : {}),
+    ...(input.getEgressHosts !== undefined ? { getEgressHosts: input.getEgressHosts } : {}),
+    ...(input.config.trajectdb?.url !== undefined ? { trajectDbUrl: input.config.trajectdb.url } : {})
   });
   const externalPlatformSlashCommands = createExternalPlatformSlashCommands<ChatSlashContext>({
     io: io,
