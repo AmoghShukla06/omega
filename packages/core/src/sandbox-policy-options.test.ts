@@ -31,7 +31,7 @@ const alive = (pid: number): boolean => { try { process.kill(pid, 0); return tru
 describe("ignored path protection", () => {
   it("protects Git-ignored files and directories when explicitly enabled", async () => {
     execFileSync("git", ["init", "-q"], { cwd: root });
-    await writeFile(path.join(root, ".gitignore"), "ignored-dir/\\n*.log\\n", "utf8");
+    await writeFile(path.join(root, ".gitignore"), "ignored-dir/\n*.log\n", "utf8");
     await mkdir(path.join(root, "ignored-dir"), { recursive: true });
     await writeFile(path.join(root, "ignored-dir", "existing.txt"), "before", "utf8");
     await writeFile(path.join(root, "existing.log"), "before", "utf8");
@@ -45,7 +45,7 @@ describe("ignored path protection", () => {
 
   it("does not protect ignored paths unless the option is enabled", async () => {
     execFileSync("git", ["init", "-q"], { cwd: root });
-    await writeFile(path.join(root, ".gitignore"), "*.log\\n", "utf8");
+    await writeFile(path.join(root, ".gitignore"), "*.log\n", "utf8");
     const sandbox = make();
     await sandbox.writeFile("new.log", "changed");
     expect(await readFile(path.join(root, "new.log"), "utf8")).toBe("changed");
