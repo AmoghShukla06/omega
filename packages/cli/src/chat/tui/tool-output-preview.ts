@@ -156,8 +156,9 @@ function smallContainerText(
 ): string | undefined {
   const array = Array.isArray(value);
   const entries = jsonPreviewEntries(value);
-  if (entries.length > jsonEntryCap(value)) return undefined;
   if (entries.length === 0) return array ? "[]" : "{}";
+  // Every entry takes at least its separator, indent and one character.
+  if (entries.length > jsonEntryCap(value) || entries.length * (3 + 2 * (depth + 1)) > maxChars) return undefined;
   let text = array ? "[" : "{";
   active.add(value);
   try {
@@ -200,13 +201,7 @@ function minimumJsonValueLength(
 }
 
 /** The same, once later siblings must give way: strings and containers may shrink to their markers. */
-function compactJsonValueLength(
-  value: unknown,
-  depth: number,
-  active: WeakSet<object>,
-  arrayElement: boolean,
-): number {
-  const minimum = minimumJsonValueLength(value, depth, active, arrayElement);
+function compactJsonValueLength(value: unknown, depth: number, minimum: number): number {
   if (typeof value === "string" || typeof value === "bigint") return Math.min(minimum, JSON_TRUNCATED_VALUE.length);
   if (typeof value === "object" && value !== null) return Math.min(minimum, markerJsonLength(depth, Array.isArray(value)));
   return minimum;
@@ -280,25 +275,24 @@ function writeBoundedJsonContainer(
 ): boolean {
   const array = Array.isArray(value);
   const entries = jsonPreviewEntries(value);
-  const hasMore = entries.length > jsonEntryCap(value);
   const separator = `,\n${jsonIndent(depth + 1)}`;
-  const planned = (hasMore ? entries.slice(0, -1) : entries).map((entry) => ({
-    key: jsonPropertyKey(entry),
-    value: entry.value,
-    exact: minimumJsonValueLength(entry.value, depth + 1, active, array),
-    compact: compactJsonValueLength(entry.value, depth + 1, active, array),
-  }));
-  // What every later entry needs: whole when short, or (objects only) shrunk to markers.
-  let exactTail = planned.reduce((sum, entry) => sum + separator.length + entry.key.length + entry.exact, 0);
-  let compactTail = planned.reduce((sum, entry) => sum + separator.length + entry.key.length + entry.compact, 0);
   const closeReserve = depth * 2 + 2;
   const marker = array ? JSON_TRUNCATED_VALUE : JSON_TRUNCATED_PROPERTY;
   const markerReserve = separator.length + marker.length;
+  // With no room for even a one-character entry beside the marker, skip measuring the entries.
+  const roomy = writer.remaining - reservedChars >= 3 + jsonIndent(depth + 1).length + markerReserve + closeReserve;
+  const planned = (roomy ? entries.slice(0, jsonEntryCap(value)) : []).map((entry) => {
+    const exact = minimumJsonValueLength(entry.value, depth + 1, active, array);
+    return { key: jsonPropertyKey(entry), value: entry.value, exact, compact: compactJsonValueLength(entry.value, depth + 1, exact) };
+  });
+  // What every later entry needs: whole when short, or (objects only) shrunk to markers.
+  let exactTail = planned.reduce((sum, entry) => sum + separator.length + entry.key.length + entry.exact, 0);
+  let compactTail = planned.reduce((sum, entry) => sum + separator.length + entry.key.length + entry.compact, 0);
 
   const mark = writer.mark();
   if (!writer.appendWithReserve(array ? "[" : "{", reservedChars)) return false;
   let count = 0;
-  let truncated = hasMore;
+  let truncated = planned.length < entries.length;
   for (const entry of planned) {
     exactTail -= separator.length + entry.key.length + entry.exact;
     compactTail -= separator.length + entry.key.length + entry.compact;

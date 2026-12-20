@@ -160,7 +160,7 @@ describe("previewToolResult — never a raw JSON wall", () => {
     const content = { items: ["x".repeat(80_000), { exitCode: 1 }, ...lines] };
     const preview = previewToolResult(toolResult("mcp_result", content));
 
-    expect(preview.raw?.length ?? 0).toBeGreaterThan(60_000);
+    expect(preview.raw?.length ?? 0).toBeGreaterThan(62_000);
     expect(preview.raw?.length ?? 0).toBeLessThanOrEqual(64_000);
     const receipt = JSON.parse(preview.raw ?? "") as { items?: unknown[] };
     expect(receipt.items?.[0]).toEqual(expect.stringContaining("…(truncated)"));
@@ -175,7 +175,7 @@ describe("previewToolResult — never a raw JSON wall", () => {
     const content = { stdout: "x".repeat(80_000), meta: { exitCode: 1 }, ...files };
     const preview = previewToolResult(toolResult("mcp_result", content));
 
-    expect(preview.raw?.length ?? 0).toBeGreaterThan(60_000);
+    expect(preview.raw?.length ?? 0).toBeGreaterThan(62_000);
     expect(preview.raw?.length ?? 0).toBeLessThanOrEqual(64_000);
     const receipt = JSON.parse(preview.raw ?? "") as Record<string, unknown>;
     expect(receipt.stdout).toEqual(expect.stringContaining("…(truncated)"));
