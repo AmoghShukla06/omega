@@ -76,7 +76,7 @@ describe("rejected tool results say who stopped the call", () => {
       }),
       tools: new ToolRegistry().register({
         name: "shell", description: "Run a command",
-        inputSchema: { type: "object", properties: { command: { type: "string" } }, required: ["command"] },
+        inputSchema: { type: "object", properties: { command: { type: "string" } }, required: ["command"], additionalProperties: false },
         async execute() { return { ran: true }; }
       }),
       maxTurns: 3
