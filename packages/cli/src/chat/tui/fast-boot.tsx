@@ -493,6 +493,15 @@ function BootableChatRoot({
           placeholder="type a task, or /help"
         />
         {ctrlCHint ? <Text color={seed.theme.warn}>{"press Ctrl-C again to exit"}</Text> : null}
+        {/* Same place and rule as the App's tip: above the status bar, hidden while the draft holds text. */}
+        <TipsBar
+          theme={seed.theme}
+          visible={seed.tipsEnabled && rows > 12}
+          draftStore={composerDraft}
+          turnCount={0}
+          motion={seed.motionLevel}
+          columns={cols}
+        />
         <StatusBar
           theme={seed.theme}
           status={{
@@ -513,13 +522,6 @@ function BootableChatRoot({
           columns={cols}
           frames={seed.spinnerFrames}
           motion={seed.motionLevel}
-        />
-        <TipsBar
-          theme={seed.theme}
-          visible={seed.tipsEnabled && rows > 12}
-          turnCount={0}
-          motion={seed.motionLevel}
-          columns={cols}
         />
           </>
         )}
