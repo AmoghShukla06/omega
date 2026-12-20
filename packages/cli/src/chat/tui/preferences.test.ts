@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -111,10 +111,19 @@ describe("fileTuiPreferencesStore (W1-06)", () => {
     expect(fileTuiPreferencesStore(path.join(dir, "absent.json")).load()).toEqual({});
   });
 
-  it("corrupt JSON → defaults, never an error", () => {
+  it("corrupt JSON is quarantined before a save, with a recovery notice and preserved bytes", () => {
     const file = path.join(dir, "tui-preferences.json");
-    writeFileSync(file, "{not json!!");
-    expect(fileTuiPreferencesStore(file).load()).toEqual({});
+    const corrupt = "{not json!!";
+    writeFileSync(file, corrupt);
+    const store = fileTuiPreferencesStore(file);
+    expect(store.load()).toEqual({});
+    const quarantine = readdirSync(dir).find((name) => name.startsWith("tui-preferences.json.corrupt-"));
+    expect(quarantine).toBeDefined();
+    expect(readFileSync(path.join(dir, quarantine!), "utf8")).toBe(corrupt);
+    expect(store.corruptionNotice()).toBe(path.join(dir, quarantine!));
+    expect(store.save({ vim: true })).toBe(true);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ vim: true });
+    expect(store.corruptionNotice()).toBeUndefined();
   });
 
   it("sanitizes on READ; save drops invalid INCOMING values but never strips other on-disk keys", () => {

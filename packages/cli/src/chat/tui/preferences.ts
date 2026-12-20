@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync } from "node:fs";
 import { ensurePrivateOmegaDir } from "../config.js";
+import { writePrivateFileAtomic } from "../private-file-write.js";
 import path from "node:path";
 import { connectHomeDir } from "../../connect/store.js";
 import {
@@ -67,11 +68,13 @@ export interface TuiPreferencesStore {
    */
   readonly persistent: boolean;
   readonly load: () => TuiPreferences;
+  /** The quarantine path when this process found a malformed preferences file. */
+  readonly corruptionNotice: () => string | undefined;
   /**
    * Merge the given keys into the stored set (per-key last-writer-wins; see the module doc).
    * Returns whether the save actually LANDED — the file store reports `false` when the write
-   * failed (unwritable home, disk full), so receipts key "(saved)" on the real outcome instead
-   * of the store type (finding 22: a swallowed write must never print "(saved)").
+   * failed (unwritable home or disk full), so receipts key "(saved)" on the real outcome
+   * instead of the store type.
    */
   readonly save: (prefs: TuiPreferences) => boolean;
 }
@@ -79,6 +82,66 @@ export interface TuiPreferencesStore {
 /** The durable preferences file, honoring `OMEGA_HOME` like the rest of the config system. */
 export function tuiPreferencesFilePath(env: NodeJS.ProcessEnv = process.env): string {
   return path.join(connectHomeDir(env), "tui-preferences.json");
+}
+
+const preferenceCorruptionNotices = new Map<string, string>();
+
+function preferenceNoticeKey(filePath: string): string {
+  return path.resolve(filePath);
+}
+
+/** Move a malformed preferences file aside without overwriting an earlier recovery copy. */
+function quarantineTuiPreferencesFile(filePath: string): string | undefined {
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  let quarantine = `${filePath}.corrupt-${stamp}`;
+  let attempt = 1;
+  while (existsSync(quarantine)) {
+    quarantine = `${filePath}.corrupt-${stamp}-${attempt}`;
+    attempt += 1;
+  }
+  try {
+    renameSync(filePath, quarantine);
+    preferenceCorruptionNotices.set(preferenceNoticeKey(filePath), quarantine);
+    return quarantine;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Read the raw preferences object while protecting malformed data. A malformed file is moved
+ * aside before a caller can write, so a bad byte can never be silently rebuilt from defaults.
+ * Throws only when the existing file could not be quarantined; callers should fail soft or refuse
+ * the write rather than risk destroying the original.
+ */
+export function readTuiPreferencesRaw(filePath: string): Record<string, unknown> {
+  if (!existsSync(filePath)) return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(filePath, "utf8")) as unknown;
+  } catch {
+    if (quarantineTuiPreferencesFile(filePath) === undefined) {
+      throw new Error("could not quarantine malformed TUI preferences");
+    }
+    return {};
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    if (quarantineTuiPreferencesFile(filePath) === undefined) {
+      throw new Error("could not quarantine malformed TUI preferences");
+    }
+    return {};
+  }
+  preferenceCorruptionNotices.delete(preferenceNoticeKey(filePath));
+  return parsed as Record<string, unknown>;
+}
+
+/** The most recent corrupt-file recovery notice for this preferences path, if any. */
+export function tuiPreferencesCorruptionNotice(filePath: string): string | undefined {
+  return preferenceCorruptionNotices.get(preferenceNoticeKey(filePath));
+}
+
+export function clearTuiPreferencesCorruptionNotice(filePath: string): void {
+  preferenceCorruptionNotices.delete(preferenceNoticeKey(filePath));
 }
 
 /**
@@ -135,44 +198,40 @@ export function sanitizeTuiPreferences(raw: unknown): TuiPreferences {
   return out;
 }
 
-/** The real store: a small owner-only JSON file. Missing/corrupt file → defaults, never an error. */
+/** The real store: a small owner-only JSON file with atomic writes and corruption quarantine. */
 export function fileTuiPreferencesStore(filePath = tuiPreferencesFilePath()): TuiPreferencesStore {
   const omegaDirEnv: NodeJS.ProcessEnv = { OMEGA_HOME: path.dirname(filePath) };
-  // The raw on-disk object (not sanitized): unknown keys a newer binary wrote must survive a save.
-  const readRaw = (): Record<string, unknown> => {
-    try {
-      if (!existsSync(filePath)) return {};
-      const parsed = JSON.parse(readFileSync(filePath, "utf8")) as unknown;
-      return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
-        ? (parsed as Record<string, unknown>)
-        : {};
-    } catch {
-      return {};
-    }
-  };
   return {
     persistent: true,
     load: () => {
-      const sanitized = sanitizeTuiPreferences(readRaw());
-      if (sanitized.theme === undefined) {
-        const configTheme = loadPersistedThemeFromConfig(omegaDirEnv);
-        if (configTheme !== undefined && TUI_THEME_NAMES.includes(configTheme)) {
-          return { ...sanitized, theme: configTheme };
+      try {
+        const sanitized = sanitizeTuiPreferences(readTuiPreferencesRaw(filePath));
+        if (sanitized.theme === undefined) {
+          const configTheme = loadPersistedThemeFromConfig(omegaDirEnv);
+          if (configTheme !== undefined && TUI_THEME_NAMES.includes(configTheme)) {
+            return { ...sanitized, theme: configTheme };
+          }
         }
+        return sanitized;
+      } catch {
+        return {};
       }
-      return sanitized;
     },
+    corruptionNotice: () => tuiPreferencesCorruptionNotice(filePath),
     save: (prefs) => {
       try {
         // Read-merge-write: re-read the CURRENT file so another session's save between this
-        // session's mount and now is kept — only the keys being saved are overwritten.
+        // session's mount and now is kept — only the keys being saved are overwritten. A malformed
+        // file is quarantined first, then this save starts a clean document from defaults while
+        // preserving the user's original bytes in the recovery copy.
         const sanitized = sanitizeTuiPreferences(prefs);
-        const next = { ...readRaw(), ...sanitized };
+        const next = { ...readTuiPreferencesRaw(filePath), ...sanitized };
         ensurePrivateOmegaDir(path.dirname(filePath));
-        writeFileSync(filePath, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
+        writePrivateFileAtomic(filePath, `${JSON.stringify(next, null, 2)}\n`);
         if (sanitized.theme !== undefined) {
           savePersistedThemeToConfig(sanitized.theme, omegaDirEnv);
         }
+        clearTuiPreferencesCorruptionNotice(filePath);
         return true;
       } catch {
         // Fail-soft: the session keeps its live look; only persistence is lost — and the
@@ -189,6 +248,7 @@ export function memoryTuiPreferencesStore(initial: TuiPreferences = {}): TuiPref
   return {
     persistent: false,
     load: () => prefs,
+    corruptionNotice: () => undefined,
     save: (next) => {
       // Same merge contract as the file store, so tests exercise the real semantics.
       prefs = { ...prefs, ...sanitizeTuiPreferences(next) };

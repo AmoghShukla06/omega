@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -180,10 +180,13 @@ describe("persisted auto-yes opt-in (autoCompact in tui-preferences.json)", () =
     expect(fileTuiPreferencesStore(file).load().verbose).toBe(true);
   });
 
-  it("merges onto defaults when the existing file is corrupt (write still lands)", () => {
+  it("quarantines a corrupt file before saving the opt-in, preserving its bytes", () => {
     const file = tempStorePath();
     writeFileSync(file, "{corrupt");
     expect(saveAutoCompactOptIn(true, file)).toBe(true);
+    const quarantine = readdirSync(path.dirname(file)).find((name) => name.startsWith("tui-preferences.json.corrupt-"));
+    expect(quarantine).toBeDefined();
+    expect(readFileSync(path.join(path.dirname(file), quarantine!), "utf8")).toBe("{corrupt");
     expect(loadAutoCompactOptIn(file)).toBe(true);
   });
 

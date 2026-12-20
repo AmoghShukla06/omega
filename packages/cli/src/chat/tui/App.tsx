@@ -688,6 +688,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // gets the auto-deny + countdown.
   const approvalTimeoutMs = approvalTimeoutFromEnv(env ?? process.env);
   const [state, dispatch] = useReducer(applyTuiEvent, undefined, () => initialTuiState(initialStatus, onboarding));
+  useEffect(() => {
+    const quarantined = preferencesStoreRef.current?.corruptionNotice();
+    if (quarantined !== undefined) {
+      dispatch({ type: "system", text: `⚠ malformed TUI preferences were moved aside to ${quarantined}; defaults were used.` });
+    }
+  }, []);
   // The live activity line, the settled summary and the background tray, fed where events arrive (use-live-activity.ts).
   const liveActivity = useLiveActivity({ listProcesses: controller.listProcesses !== undefined ? () => controller.listProcesses!().map(safeProcessRow) : undefined, busy: state.status.busy, bgTasks: state.status.bgTasks, env: env ?? process.env });
   const activeApproval = state.approvals[0];
