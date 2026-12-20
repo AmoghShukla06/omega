@@ -8,7 +8,7 @@ import {
 } from "../chat/startup-remediation-shell.js";
 import { chatProviderCatalogEntryForBackend } from "../chat/provider-catalog.js";
 import {
-  GATEWAY_ENDPOINT_FIX, chatBackendNameForCard, chatStartupFailureExitCode, resolveChatStartupRuntime,
+  GATEWAY_ENDPOINT_FIX, chatBackendNameForCard, chatStartupFailureExitCode, formatChatProjectPrerequisites, resolveChatStartupRuntime,
   type ChatStartupActionableFailure,
   type ChatStartupFailureContext,
   type ChatStartupRuntimeResolution,
@@ -161,6 +161,10 @@ export async function resolveChatCommandStartup(
     }
   }
 
+  if (!startup.runtime.json && startup.runtime.projectPrerequisites.length > 0) {
+    startupActivity.stop();
+    writeOut(io, `${formatChatProjectPrerequisites(startup.runtime.projectPrerequisites)}\n`);
+  }
   return { kind: "ready", startup, startupActivity, stdin: continuation };
 }
 

@@ -115,7 +115,19 @@ export function formatTuiTurnError(error: unknown): string {
   if (isTlsCertificateVerificationError(error)) {
     return formatTlsSetupCard("turn", TUI_TURN_CODE);
   }
-  return `${decorateTurnError(cause)}\n[${TUI_TURN_CODE}]`;
+  const decorated = decorateTurnError(cause);
+  if (decorated.startsWith("Message failed.\nUse /model to choose another model.")) {
+    // Keep unknown failures useful without guessing a diagnosis. `causeText` has already applied
+    // the same redaction used by classified failures, so the first line is safe to show; the stable
+    // code gives support a correlation key even when the redactor withholds the cause entirely.
+    return [
+      "Message failed: the cause is not one omega recognises.",
+      "Fix: run `omega doctor`, then type /debug to inspect this session's redacted failures.",
+      `cause: ${/\[redacted(?:-[^\]]+)?\]/u.test(cause) ? "Details withheld." : cause}`,
+      `[${TUI_TURN_CODE}]`
+    ].join("\n");
+  }
+  return `${decorated}\n[${TUI_TURN_CODE}]`;
 }
 
 const TUI_CRASH_CODE = "TUI-CRASH-001";
@@ -218,7 +230,7 @@ export function formatTuiStartupException(error: unknown): string {
   }
   return line(
     "Startup failed while preparing this session, and the cause is not one omega recognises.",
-    "Fix: start omega again; if it repeats, type /debug for this session's redacted failures and /bug to report it.",
+    "Fix: run `omega doctor`, then type /debug for this session's redacted failures; use /bug to report it if it repeats.",
   );
 }
 

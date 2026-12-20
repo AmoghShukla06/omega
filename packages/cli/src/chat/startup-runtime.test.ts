@@ -6,6 +6,7 @@ import * as modelsDev from "../connect/models-dev.js";
 import type { ModelProvider, ModelResponse, ModelStreamEvent } from "@omega/core";
 import {
   buildChatStartupActionableFailure,
+  checkChatProjectPrerequisites,
   chatHelpRequested,
   formatChatStartupActionableFailure,
   resolveChatStartupRuntime
@@ -42,6 +43,23 @@ describe("chat startup runtime", () => {
     expect(chatHelpRequested(["-h"])).toBe(true);
     expect(chatHelpRequested(["help"])).toBe(true);
     expect(chatHelpRequested(["--json"])).toBe(false);
+  });
+
+  it("reports project prerequisites before a first turn without running configured commands", () => {
+    const workspace = makeWorkspace();
+    const prerequisites = checkChatProjectPrerequisites({
+      workspaceRoot: workspace,
+      config: { setup: { commands: { build: "__omega_missing_build_tool__ build" } } },
+      env: { PATH: process.env.PATH ?? "" } as NodeJS.ProcessEnv
+    });
+
+    expect(prerequisites).toEqual([
+      expect.objectContaining({
+        kind: "tool",
+        message: expect.stringContaining("__omega_missing_build_tool__"),
+        fix: expect.stringContaining("setup.commands.build")
+      })
+    ]);
   });
 
   it("folds config defaults while preserving explicit model flags", async () => {
