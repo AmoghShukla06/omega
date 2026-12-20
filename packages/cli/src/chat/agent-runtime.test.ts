@@ -1,3 +1,5 @@
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type {
@@ -346,6 +348,40 @@ describe("chat agent runtime helpers", () => {
       path: path.resolve(projA, "custom/forge.json"),
       explicit: true
     });
+  });
+
+  it("keeps a workspace project id when the folder is renamed", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-workspace-id-"));
+    const before = path.join(root, "before");
+    const after = path.join(root, "after");
+    try {
+      mkdirSync(before, { recursive: true });
+      const projectId = resolveProjectId([], before);
+      expect(readFileSync(path.join(before, ".omega", "workspace-id"), "utf8").trim()).toBe(projectId);
+
+      renameSync(before, after);
+      expect(resolveProjectId([], after)).toBe(projectId);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("adopts a legacy session project id when a workspace moved before upgrade", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-legacy-workspace-"));
+    const before = path.join(root, "before");
+    const after = path.join(root, "after");
+    try {
+      mkdirSync(path.join(before, ".omega"), { recursive: true });
+      writeFileSync(path.join(before, ".omega", "chat-sessions.json"), JSON.stringify([
+        { input: { workspaceId: "legacy-project" }, metadata: { projectId: "legacy-project" } }
+      ]));
+      renameSync(before, after);
+
+      expect(resolveProjectId([], after)).toBe("legacy-project");
+      expect(readFileSync(path.join(after, ".omega", "workspace-id"), "utf8").trim()).toBe("legacy-project");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("constructs exactly one delegate_to_society tool, wired or unwired", () => {

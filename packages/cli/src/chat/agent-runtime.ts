@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { Buffer } from "node:buffer";
+import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { TextDecoder } from "node:util";
 import type { Worker } from "node:worker_threads";
@@ -984,6 +985,8 @@ export function resolveMemoryStorePath(
   return path.join(workspaceRoot, ".omega", "chat-memory.json");
 }
 
+const WORKSPACE_ID_FILE = "workspace-id";
+
 export function resolveProjectId(args: readonly string[], workspaceRoot: string): string {
   const override = valueAfter(args, "--project") ?? valueAfter(args, "--workspace-id");
   if (override !== undefined && override.length > 0) {
@@ -991,15 +994,89 @@ export function resolveProjectId(args: readonly string[], workspaceRoot: string)
   }
   const resolvedRoot = canonicalWorkspacePath(workspaceRoot);
   const base = path.basename(resolvedRoot) || "default-project";
-  // Workspace-local stores are already isolated by directory and historically used the basename.
-  // Shared store overrides need a collision-safe, stable identity for same-named workspaces.
+  // Workspace-local stores are already isolated by directory. Persisting the historical basename
+  // beside those stores means a rename keeps the same project identity instead of stranding sessions.
   const sharedStore = valueAfter(args, "--memory-store") !== undefined ||
     valueAfter(args, "--session-store") !== undefined;
   if (!sharedStore) {
-    return base;
+    return resolveWorkspaceId(resolvedRoot, base);
   }
   const rootHash = createHash("sha256").update(resolvedRoot).digest("hex").slice(0, 12);
   return `${base}-${rootHash}`;
+}
+
+function resolveWorkspaceId(workspaceRoot: string, fallback: string): string {
+  const omegaDir = path.join(workspaceRoot, ".omega");
+  const identityFile = path.join(omegaDir, WORKSPACE_ID_FILE);
+  const persisted = readWorkspaceId(identityFile);
+  if (persisted !== undefined) {
+    return persisted;
+  }
+
+  // A missing workspace (common in pure helper tests) must stay side-effect free. Runtime
+  // workspaces get the marker created before their first session is written.
+  try {
+    if (!existsSync(workspaceRoot) || !lstatSync(workspaceRoot).isDirectory()) {
+      return fallback;
+    }
+    mkdirSync(omegaDir, { recursive: true, mode: 0o700 });
+    if (!lstatSync(omegaDir).isDirectory()) {
+      return fallback;
+    }
+    const legacyId = readLegacyWorkspaceId(omegaDir);
+    writeFileSync(identityFile, `${legacyId ?? fallback}\n`, { encoding: "utf8", flag: "wx", mode: 0o600 });
+  } catch {
+    // Read-only workspaces and concurrent first launches retain the legacy in-memory fallback.
+  }
+  return readWorkspaceId(identityFile) ?? fallback;
+}
+
+function readLegacyWorkspaceId(omegaDir: string): string | undefined {
+  const files = [
+    path.join(omegaDir, "chat-sessions.json"),
+    path.join(omegaDir, "chat-sessions.v2", "index.json")
+  ];
+  const ids = new Set<string>();
+  for (const file of files) {
+    try {
+      collectWorkspaceIds(JSON.parse(readFileSync(file, "utf8")) as unknown, ids);
+    } catch {
+      // A missing or corrupt store cannot safely establish an alias; use the current basename.
+    }
+  }
+  return ids.size === 1 ? [...ids][0] : undefined;
+}
+
+function collectWorkspaceIds(value: unknown, ids: Set<string>): void {
+  if (Array.isArray(value)) {
+    for (const entry of value) collectWorkspaceIds(entry, ids);
+    return;
+  }
+  if (value === null || typeof value !== "object") return;
+  const record = value as Record<string, unknown>;
+  for (const candidate of [
+    record.projectId,
+    (record.metadata as Record<string, unknown> | undefined)?.projectId,
+    (record.input as Record<string, unknown> | undefined)?.workspaceId
+  ]) {
+    if (typeof candidate === "string" && isWorkspaceId(candidate)) ids.add(candidate);
+  }
+  if (Array.isArray(record.entries)) {
+    for (const entry of record.entries) collectWorkspaceIds(entry, ids);
+  }
+}
+
+function readWorkspaceId(identityFile: string): string | undefined {
+  try {
+    const value = readFileSync(identityFile, "utf8").trim();
+    return isWorkspaceId(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function isWorkspaceId(value: string): boolean {
+  return value.length > 0 && value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value);
 }
 
 /** the chat's `--user` (alias `--user-id`), or undefined when absent; launch refuses a bad value first. */
