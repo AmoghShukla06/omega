@@ -654,7 +654,7 @@ export class LocalSandbox implements Sandbox {
           .map((entry) => path.resolve(entry)))]
       : [];
     const configuredAntiLeak = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "antiLeak");
-    this.antiLeak = configuredAntiLeak?.protectIgnoredPaths === true
+    this.antiLeak = ownFieldOf(configuredAntiLeak, "protectIgnoredPaths") === true
       ? {
           ...configuredAntiLeak,
           readOnlyPaths: [
