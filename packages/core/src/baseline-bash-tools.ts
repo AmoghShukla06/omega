@@ -17,6 +17,7 @@
  * string-interpolated) so a pattern/path/url cannot inject shell.
  */
 import { createHash } from "node:crypto";
+import nodePath from "node:path";
 import { assertFileEditText, readFileEditText } from "./file-edit-text.js";
 import { defineTool, ToolRegistry } from "./tools.js";
 import { createCorePersonalTools, FILE_READ_MAX_BYTES, type CorePersonalToolOptions } from "./personal-tools.js";
@@ -30,6 +31,7 @@ import { detectShellNetworkIsolation } from "./network-isolation.js";
 import { createFetchUrlTool, type FetchUrlAllowOptions, type FetchUrlResolver } from "./fetch-url-tool.js";
 import { withoutEvidenceFields } from "./tool-evidence-projection.js";
 import { guardBaselineBashTools } from "./baseline-bash-permission-guard.js";
+import { inspectWslSearch, takeWslWorkspaceNotice, wslMountSkipHint, wslSearchGlob } from "./wsl-mounts.js";
 import type { PermissionController, ToolPermissionEnforcementOptions } from "./permissions.js";
 import type { JsonObject, JsonValue, SandboxRunCommand, ToolApprovalPolicy, ToolDefinition, ToolExecutionContext } from "./types.js";
 
@@ -154,6 +156,13 @@ function optNumber(input: JsonObject, key: string): number | undefined {
 function optBool(input: JsonObject, key: string): boolean | undefined {
   const v = declaredField(input, key);
   return typeof v === "boolean" ? v : undefined;
+}
+function jsonRecord(value: Record<string, unknown>): JsonObject {
+  const result: JsonObject = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (item !== undefined) result[key] = item as JsonValue;
+  }
+  return result;
 }
 
 /**
@@ -325,6 +334,24 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
       async execute(input, context): Promise<JsonValue> {
         const searchPath = optPath(input, "path") ?? baseCwd;
         await confineSearchPath(context, searchPath);
+        const wsl = inspectWslSearch({ ...(context.sandbox.root === undefined ? {} : { workspaceRoot: context.sandbox.root }), searchPath });
+        const workspaceWarning = takeWslWorkspaceNotice(context.sandbox, wsl);
+        const notice = workspaceWarning === undefined ? {} : { warning: workspaceWarning };
+        const requestedOutsideWorkspaceMount = wsl.searchMount !== undefined && wsl.searchMount !== wsl.workspaceMount;
+        if (requestedOutsideWorkspaceMount) {
+          return jsonRecord({
+            exitCode: 0,
+            engine: "wsl",
+            matches: "",
+            matchCount: 0,
+            truncated: false,
+            skipped: true,
+            stopReason: "wsl_windows_mount",
+            ...notice,
+            hint: wslMountSkipHint(),
+            evidence: { pattern: reqString(input, "pattern"), path: searchPath, engine: "wsl" },
+          });
+        }
         const request: GrepToolRequest = {
           pattern: reqString(input, "pattern"),
           path: searchPath,
@@ -338,6 +365,20 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           ...(optNumber(input, "maxColumns") !== undefined ? { maxColumns: optNumber(input, "maxColumns") as number } : {}),
         };
         const plan = buildGrepArgs(request);
+        const wslRipgrep = [...plan.ripgrep];
+        const wslPosix = [...plan.posix];
+        const excludedPosixDirs = new Set<string>();
+        for (const mount of wsl.skippedMounts) {
+          const glob = wslSearchGlob(searchPath, mount, context.sandbox.root);
+          if (glob !== undefined) wslRipgrep.splice(Math.max(0, wslRipgrep.indexOf("--regexp")), 0, "--glob", glob);
+          const absoluteSearchPath = nodePath.resolve(context.sandbox.root ?? baseCwd, searchPath);
+          const relativeMount = nodePath.relative(absoluteSearchPath, mount).split(nodePath.sep).join("/");
+          const firstSegment = relativeMount.split("/")[0];
+          if (firstSegment !== undefined && firstSegment.length > 0) excludedPosixDirs.add(firstSegment);
+        }
+        if (excludedPosixDirs.size > 0) {
+          wslPosix.splice(1, 0, ...[...excludedPosixDirs].flatMap((directory) => ["--exclude-dir", directory]));
+        }
         const cap = String(Math.max(1, optNumber(input, "maxMatches") ?? 500));
         // $1 is the line cap; everything after it is the searcher's own argv, passed positionally so
         // no pattern, glob or path is ever interpolated into a shell string. Preserve real searcher
@@ -347,7 +388,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           `cap="$1"; shift; command -v ${binary} >/dev/null 2>&1 || exit 127; ${binary} "$@" | head -n "$cap"; rc=\${PIPESTATUS[0]}; if [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || [ "$rc" -eq 141 ]; then exit 0; fi; exit "$rc"`;
         let result = await context.sandbox.run({
           command: "bash",
-          args: [bashCommandFlag, capped("rg"), "grep", cap, ...plan.ripgrep],
+          args: [bashCommandFlag, capped("rg"), "grep", cap, ...wslRipgrep],
           cwd: baseCwd,
           timeoutMs,
           ...(context.signal !== undefined ? { signal: context.signal } : {}),
@@ -357,25 +398,27 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           engine = "grep";
           result = await context.sandbox.run({
             command: "bash",
-            args: [bashCommandFlag, capped("grep"), "grep", cap, ...plan.posix],
+            args: [bashCommandFlag, capped("grep"), "grep", cap, ...wslPosix],
             cwd: baseCwd,
             timeoutMs,
             ...(context.signal !== undefined ? { signal: context.signal } : {}),
           });
         }
         const lines = result.stdout.split("\n").filter((line) => line.length > 0);
-        return {
+        return jsonRecord({
           exitCode: result.exitCode,
           engine,
           matches: truncate(result.stdout, maxOut),
           matchCount: lines.length,
           truncated: lines.length >= Number(cap),
+          ...notice,
+          ...(wsl.skippedMounts.length > 0 ? { skippedMounts: wsl.skippedMounts, hint: wslMountSkipHint() } : {}),
           ...(engine === "grep" && plan.posixDropped.length > 0
             ? { degraded: `ripgrep is not installed; this search did not apply: ${plan.posixDropped.join("; ")}` }
             : {}),
           ...(result.stderr.length > 0 ? { stderr: truncate(result.stderr, 2_000) } : {}),
           evidence: { pattern: request.pattern, path: request.path, engine, ...(request.glob !== undefined ? { glob: request.glob } : {}) },
-        };
+        });
       },
     }),
 
@@ -409,6 +452,23 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         const name = reqString(input, "name");
         const path = optPath(input, "path") ?? baseCwd;
         await confineSearchPath(context, path);
+        const wsl = inspectWslSearch({ ...(context.sandbox.root === undefined ? {} : { workspaceRoot: context.sandbox.root }), searchPath: path });
+        const workspaceWarning = takeWslWorkspaceNotice(context.sandbox, wsl);
+        const notice = workspaceWarning === undefined ? {} : { warning: workspaceWarning };
+        const requestedOutsideWorkspaceMount = wsl.searchMount !== undefined && wsl.searchMount !== wsl.workspaceMount;
+        if (requestedOutsideWorkspaceMount) {
+          return jsonRecord({
+            count: 0,
+            paths: [],
+            engine: "wsl",
+            truncated: false,
+            skipped: true,
+            stopReason: "wsl_windows_mount",
+            ...notice,
+            hint: wslMountSkipHint(),
+            evidence: { name, path, engine: "wsl" },
+          });
+        }
         const cap = Math.max(1, optNumber(input, "maxResults") ?? 500);
         const search = {
           ...(optBool(input, "includeIgnored") === true ? { includeIgnored: true } : {}),
@@ -418,10 +478,15 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           `cap="$1"; shift; command -v ${binary} >/dev/null 2>&1 || exit 127; ${binary} "$@" | head -n "$cap"; rc=\${PIPESTATUS[0]}; if [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || [ "$rc" -eq 141 ]; then exit 0; fi; exit "$rc"`;
         const rgArgs = ripgrepFileListArgs(name, path, search);
         const rgSepIndex = rgArgs.indexOf("--");
+        const wslGlobs = wsl.skippedMounts
+          .map((mount) => wslSearchGlob(path, mount, context.sandbox.root))
+          .filter((glob): glob is string => glob !== undefined)
+          .flatMap((glob) => ["--glob", glob]);
         // Exclude `.git` inside rg itself using `[.]git` (no literal `.git` token to trip anti-leak) so
-        // `includeHidden` never traverses or starves `head` on Git internals.
+        // `includeHidden` never traverses or starves `head` on Git internals. WSL drive mounts are excluded
+        // with the same glob mechanism unless the workspace itself lives on one.
         const safeRgArgs = rgSepIndex >= 0
-          ? [...rgArgs.slice(0, rgSepIndex), "--glob", "![.]git", "--glob", "![.]git/**", ...rgArgs.slice(rgSepIndex)]
+          ? [...rgArgs.slice(0, rgSepIndex), "--glob", "![.]git", "--glob", "![.]git/**", ...wslGlobs, ...rgArgs.slice(rgSepIndex)]
           : rgArgs;
         let result = await context.sandbox.run({
           command: "bash",
@@ -441,17 +506,23 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           const findTarget = path.replace(/\/+$/u, "") || ".";
           // Unconditionally prune `.git` metadata in every search mode (using `[.]git` so no literal `.git`
           // token trips sandbox anti-leak rules) so find_files never traverses or leaks Git internals.
+          const wslFindPrunes = wsl.skippedMounts
+            .flatMap((_mount, index) => [`-path "$${index + 2}"`, `-path "$${index + 2}/*"`])
+            .join(" -o ");
+          const addWslPrunes = (base: string): string => wslFindPrunes.length === 0
+            ? base
+            : base.replace("\\)", ` -o ${wslFindPrunes} \\)`);
           const findScript =
             search.includeIgnored === true && search.includeHidden === true
-              ? 'cap="$1"; shift; find "$1" \\( -name "[.]git" \\) -prune -o -type f -print 2>/dev/null | head -n "$cap"'
+              ? addWslPrunes('cap="$1"; shift; find "$1" \\( -name "[.]git" \\) -prune -o -type f -print 2>/dev/null | head -n "$cap"')
               : search.includeIgnored === true
-              ? 'cap="$1"; shift; find "$1" \\( -name "[.]git" -o ! -path "$1" -name ".*" \\) -prune -o -type f -print 2>/dev/null | head -n "$cap"'
+              ? addWslPrunes('cap="$1"; shift; find "$1" \\( -name "[.]git" -o ! -path "$1" -name ".*" \\) -prune -o -type f -print 2>/dev/null | head -n "$cap"')
               : search.includeHidden === true
-              ? 'cap="$1"; shift; find "$1" \\( -name "[.]git" -o -name node_modules -o -name .venv -o -name __pycache__ -o -name target -o -name dist -o -name build \\) -prune -o -type f -print 2>/dev/null | head -n "$cap"'
-              : 'cap="$1"; shift; find "$1" \\( -name "[.]git" -o ! -path "$1" -name ".*" -o -name node_modules -o -name __pycache__ -o -name target -o -name dist -o -name build \\) -prune -o -type f -print 2>/dev/null | head -n "$cap"';
+              ? addWslPrunes('cap="$1"; shift; find "$1" \\( -name "[.]git" -o -name node_modules -o -name .venv -o -name __pycache__ -o -name target -o -name dist -o -name build \\) -prune -o -type f -print 2>/dev/null | head -n "$cap"')
+              : addWslPrunes('cap="$1"; shift; find "$1" \\( -name "[.]git" -o ! -path "$1" -name ".*" -o -name node_modules -o -name __pycache__ -o -name target -o -name dist -o -name build \\) -prune -o -type f -print 2>/dev/null | head -n "$cap"');
           result = await context.sandbox.run({
             command: "bash",
-            args: [bashCommandFlag, findScript, "find", String(cap * 40), findTarget],
+            args: [bashCommandFlag, findScript, "find", String(cap * 40), findTarget, ...wsl.skippedMounts],
             cwd: baseCwd,
             timeoutMs: findFilesTimeoutMs,
             ...(context.signal !== undefined ? { signal: context.signal } : {}),
@@ -475,11 +546,13 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
             return true;
           });
         }
-        return {
+        return jsonRecord({
           count: paths.length,
           paths: paths as JsonValue,
           engine,
           truncated: paths.length >= cap,
+          ...notice,
+          ...(wsl.skippedMounts.length > 0 ? { skippedMounts: wsl.skippedMounts, hint: wslMountSkipHint() } : {}),
           ...(result.timedOut
             ? {
                 timedOut: true,
@@ -498,7 +571,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
             : {}),
           ...(result.stderr.length > 0 ? { stderr: truncate(result.stderr, 2_000) } : {}),
           evidence: { name, path, engine },
-        };
+        });
       },
     }),
 

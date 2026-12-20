@@ -10,6 +10,7 @@ import { withoutEvidenceFields } from "./tool-evidence-projection.js";
 import { createPermissionGuardedTools, type PermissionController, type ToolPermissionEnforcementOptions } from "./permissions.js";
 import { COMPOUND_FILE_FORMAT, detectBinaryBytes, findNulCharacter, type BinaryFileVerdict } from "./file-text-shape.js";
 import { detectShellNetworkIsolation } from "./network-isolation.js";
+import { readFileBytesWithCancellation } from "./wsl-mounts.js";
 import { FILE_READ_DEFAULT_LINE_LIMIT, FILE_READ_HARD_CHAR_CAP, windowFileContent } from "./file-read-window.js";
 import { documentSourceMaxBytes, isDocumentTextSource } from "./document-text.js";
 import { documentFileReadResult } from "./file-read-document.js";
@@ -604,7 +605,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         const documentMaxBytes = Math.max(documentSourceMaxBytes(filePath) ?? 0, FILE_READ_MAX_BYTES);
         let bytes: Uint8Array;
         try {
-          bytes = await context.sandbox.readFileBytes(filePath, documentMaxBytes + 1);
+          bytes = await readFileBytesWithCancellation(context.sandbox, filePath, documentMaxBytes + 1, context.signal);
         } catch (error) {
           // OMEGA-QA-047 — a directory answers with a typed, actionable result, never the raw errno.
           if (isDirectoryReadError(error)) { return directoryReadResult("file_read", filePath); }
@@ -628,7 +629,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           // The ordinary text read may contain only a prefix. Re-read at the image bound before
           // emitting anything; non-image files retain their existing read bounds and behavior.
           if (bytes.byteLength > documentMaxBytes && documentMaxBytes < VIEW_IMAGE_MAX_BYTES) {
-            bytes = await context.sandbox.readFileBytes(filePath, VIEW_IMAGE_MAX_BYTES + 1);
+            bytes = await readFileBytesWithCancellation(context.sandbox, filePath, VIEW_IMAGE_MAX_BYTES + 1, context.signal);
           }
           if (bytes.byteLength > VIEW_IMAGE_MAX_BYTES) {
             return oversizedLocalReadResult("file_read", filePath, VIEW_IMAGE_MAX_BYTES, detectBinaryBytes(bytes));

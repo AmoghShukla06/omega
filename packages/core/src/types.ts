@@ -2430,6 +2430,8 @@ export interface SandboxDeleteDirectoryOptions {
 export interface Sandbox {
   /** Which kind of sandbox this is: `none`, `local`, `docker` or `remote`. */
   readonly mode: SandboxPolicy["mode"];
+  /** Absolute host workspace root when the sandbox has one. Used for platform-specific UX hints only. */
+  readonly root?: string;
   /**
    * Where tools save output too long to return, for the agent to read back: an absolute path, or one relative to the
    * root. Unset: `.tool-output` at the root. Set it when the root is itself graded or delivered, or when commands do

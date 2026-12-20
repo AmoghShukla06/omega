@@ -562,7 +562,8 @@ const DOCKER_CLI_RUNNER_SANDBOXES = new WeakSet<LocalSandbox>();
 export class LocalSandbox implements Sandbox {
   /** Always `local`. */
   readonly mode = "local" as const;
-  private readonly root: string;
+  /** Absolute workspace root, exposed so tools can give platform-specific guidance. */
+  readonly root: string;
   private readonly extraReadOnlyRoots: readonly string[];
   private readonly policy: LocalSandboxPolicy;
   private readonly antiLeak: SandboxAntiLeakPolicy | undefined;
