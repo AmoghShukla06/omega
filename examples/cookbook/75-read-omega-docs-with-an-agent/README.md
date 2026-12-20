@@ -127,7 +127,7 @@ export async function mountDocs({ site, feedbackFile, registry = new ToolRegistr
 
 <details><summary>Source</summary>
 
-The allowlist, then the catalog (`packages/core/src/mcp-registry.ts:215-228`), checked before the client is created, with the namespace and the descriptor's `trusted` passed on (`packages/core/src/mcp-registry.ts:249-268`); untrusted tools imported as `high` risk (`packages/core/src/mcp.ts:3506-3508`, `packages/core/src/mcp.ts:3534-3542`).
+The allowlist, then the catalog (`packages/core/src/mcp-registry.ts:215-228`), checked before the client is created, with the namespace and the descriptor's `trusted` passed on (`packages/core/src/mcp-registry.ts:249-268`); untrusted tools imported as `high` risk (`packages/core/src/mcp.ts:3556-3558`, `packages/core/src/mcp.ts:3584-3592`).
 
 </details>
 

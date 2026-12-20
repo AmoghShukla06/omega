@@ -28,7 +28,7 @@
       "packages/core/src/contexts.ts:840-843": [{ "text": "export interface ContextVersionRecordCreateOptions {", "sha": "f639e55c2edf" }],
       "packages/core/src/goal-stack.ts:275-293": [{ "text": "render(input: { turn: number; topK?: number }): string {", "sha": "53c81403feba" }],
       "packages/core/src/metacognition-payload.ts:118-137": [{ "text": "export function buildMetacognitionPayload(input: MetacognitionPayloadInput): MetacognitionPayload {", "sha": "ecb8abb6227c" }],
-      "packages/core/src/model-context-window.ts:38-236": [{ "text": "export const DEFAULT_CONTEXT_WINDOW_TOKENS = 180_000;", "sha": "5e3fa072a58b" }],
+      "packages/core/src/model-context-window.ts:39-242": [{ "text": "export const DEFAULT_CONTEXT_WINDOW_TOKENS = 180_000;", "sha": "94cfed148173" }],
       "packages/core/src/model-registry/builtin-models.ts:101-134": [{ "text": "function originalImageDetailModel(id: string): ModelDescriptor {", "sha": "3f0321df2f1f" }],
       "packages/core/src/model-registry/builtin-models.ts:140-147": [{ "text": "export const BUILTIN_MODELS: readonly ModelDescriptor[] = Object.freeze([", "sha": "aa52b4516997" }],
       "packages/core/src/model-registry/builtin-models.ts:148-188": [{ "text": "{", "sha": "007cf89e8447" }],

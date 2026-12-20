@@ -43,7 +43,7 @@ Run agents on a model you deployed in Azure OpenAI or Azure AI Foundry by writin
 
 <details><summary>Source</summary>
 
-The route and the variables it reads: `packages/core/src/models.ts:7164`, `packages/core/src/azure-openai-provider.ts:205-230`. The URL, the `api-version` default and the v1 endpoint: `packages/core/src/azure-openai-endpoint.ts:22`, `packages/core/src/azure-openai-endpoint.ts:84-122`. The `api-key` header and the bearer token: `packages/core/src/azure-openai-endpoint.ts:136-142`. What the provider supports and how it bills: `packages/core/src/azure-openai-provider.ts:118-125`. The body, tool names, images, streaming and usage are the Chat Completions provider's: `packages/core/src/azure-openai-provider.ts:156-166`, `packages/core/src/models.ts:8162-8187`, `packages/core/src/models.ts:7753-7762`, `packages/core/src/models.ts:8896-9002`. Declines: `packages/core/src/models.ts:1300-1306`, `packages/core/src/models.ts:9051-9060`. The body fields Azure adds: `packages/core/src/azure-openai-provider.ts:259-268`. The rows are asserted by `packages/core/src/azure-openai.test.ts:1-405` and `examples/docs/integrations/models/im2/azure-openai.test.ts:1-96`.
+The route and the variables it reads: `packages/core/src/models.ts:7209`, `packages/core/src/azure-openai-provider.ts:205-230`. The URL, the `api-version` default and the v1 endpoint: `packages/core/src/azure-openai-endpoint.ts:22`, `packages/core/src/azure-openai-endpoint.ts:84-122`. The `api-key` header and the bearer token: `packages/core/src/azure-openai-endpoint.ts:136-142`. What the provider supports and how it bills: `packages/core/src/azure-openai-provider.ts:118-125`. The body, tool names, images, streaming and usage are the Chat Completions provider's: `packages/core/src/azure-openai-provider.ts:156-166`, `packages/core/src/models.ts:8207-8232`, `packages/core/src/models.ts:7798-7807`, `packages/core/src/models.ts:8941-9047`. Declines: `packages/core/src/models.ts:1320-1326`, `packages/core/src/models.ts:9096-9105`. The body fields Azure adds: `packages/core/src/azure-openai-provider.ts:259-268`. The rows are asserted by `packages/core/src/azure-openai.test.ts:1-405` and `examples/docs/integrations/models/im2/azure-openai.test.ts:1-96`.
 
 </details>
 
@@ -205,7 +205,7 @@ AZURE_OPENAI_DEPLOYMENT=my-gpt-4o node --import tsx --test examples/docs/integra
 
 <details><summary>Source</summary>
 
-`packages/core/src/azure-openai-provider.ts:205-230`, `packages/core/src/models.ts:7199-7204`, `packages/core/src/models.ts:7245-7258`.
+`packages/core/src/azure-openai-provider.ts:205-230`, `packages/core/src/models.ts:7244-7249`, `packages/core/src/models.ts:7290-7303`.
 
 </details>
 
@@ -220,7 +220,7 @@ AZURE_OPENAI_DEPLOYMENT=my-gpt-4o node --import tsx --test examples/docs/integra
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/models.ts:6952-7048`. What the route passes on: `packages/core/src/azure-openai-provider.ts:205-230`. The provider keeps the `fetch` it was built with: `packages/core/src/azure-openai-provider.ts:161`. The `oneKey` option: `packages/core/src/models.ts:10157-10168`. Azure's exclusion and the explicit gateway route: `packages/core/src/one-key-gateway.ts:518-579`.
+The options: `packages/core/src/models.ts:6997-7093`. What the route passes on: `packages/core/src/azure-openai-provider.ts:205-230`. The provider keeps the `fetch` it was built with: `packages/core/src/azure-openai-provider.ts:161`. The `oneKey` option: `packages/core/src/models.ts:10202-10213`. Azure's exclusion and the explicit gateway route: `packages/core/src/one-key-gateway.ts:518-579`.
 
 </details>
 
@@ -418,7 +418,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-The endpoint checks: `packages/core/src/azure-openai-provider.ts:212-217`, `packages/core/src/azure-openai-endpoint.ts:84-122`. The HTTP error: `packages/core/src/models.ts:1277-1279`, `packages/core/src/models.ts:1397-1399`. The retry: `packages/core/src/models.ts:7092`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:68`. The decline: `packages/core/src/models.ts:1300-1306`, `packages/core/src/models.ts:9051-9060`. The idle limit and the wall clock: `packages/core/src/models.ts:302`, `packages/core/src/model-call-deadline.ts:76-327`. The budget: `packages/core/src/spend-budget.ts:1017-1025`. The modality check: `packages/core/src/runtime.ts:9989-9992`. What `isTransientModelError` counts as worth another attempt: `packages/core/src/model-retry.ts:109-110`, `packages/core/src/model-retry.ts:334-356`.
+The endpoint checks: `packages/core/src/azure-openai-provider.ts:212-217`, `packages/core/src/azure-openai-endpoint.ts:84-122`. The HTTP error: `packages/core/src/models.ts:1297-1299`, `packages/core/src/models.ts:1418-1420`. The retry: `packages/core/src/models.ts:7137`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:81`. The decline: `packages/core/src/models.ts:1320-1326`, `packages/core/src/models.ts:9096-9105`. The idle limit and the wall clock: `packages/core/src/models.ts:302`, `packages/core/src/model-call-deadline.ts:76-327`. The budget: `packages/core/src/spend-budget.ts:1017-1025`. The modality check: `packages/core/src/runtime.ts:9989-9992`. What `isTransientModelError` counts as worth another attempt: `packages/core/src/model-retry.ts:109-110`, `packages/core/src/model-retry.ts:334-356`.
 
 </details>
 
@@ -437,7 +437,7 @@ The endpoint checks: `packages/core/src/azure-openai-provider.ts:212-217`, `pack
 
 <details><summary>Source</summary>
 
-What the route reads: `packages/core/src/azure-openai-provider.ts:205-230`. The body fields: `packages/core/src/azure-openai-provider.ts:259-268`, `packages/core/src/models.ts:1617-1673`. What the provider reads from a reply: `packages/core/src/models.ts:1289-1347`, `packages/core/src/models.ts:8711-8779`.
+What the route reads: `packages/core/src/azure-openai-provider.ts:205-230`. The body fields: `packages/core/src/azure-openai-provider.ts:259-268`, `packages/core/src/models.ts:1642-1704`. What the provider reads from a reply: `packages/core/src/models.ts:1309-1367`, `packages/core/src/models.ts:8756-8824`.
 
 </details>
 

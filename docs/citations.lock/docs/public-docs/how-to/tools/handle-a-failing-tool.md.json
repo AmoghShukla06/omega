@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/tools/handle-a-failing-tool.md": {
       "packages/core/src/runtime-tool-result-screen.ts:401-404": [{ "text": "*/", "sha": "a0c2470e94a8" }],
-      "packages/core/src/runtime.ts:1693-1701": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
+      "packages/core/src/runtime.ts:1696-1704": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
       "packages/core/src/runtime.ts:2381": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
       "packages/core/src/runtime.ts:7134-7164": [{ "text": "|| sharedBudgetRemaining === 0", "sha": "eb91cba930b8" }],
       "packages/core/src/runtime.ts:8547-8557": [{ "text": "};", "sha": "13cc0f424f2b" }],

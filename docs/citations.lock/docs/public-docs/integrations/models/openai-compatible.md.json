@@ -7,14 +7,14 @@
       "packages/core/src/framework.ts:4354-4383": [{ "text": "supports: provider.supports,", "sha": "4e7b32523503" }],
       "packages/core/src/framework.ts:4366-4383": [{ "text": "* `chat-completions`. Pass `baseUrl`: the default is the placeholder `https://models.example/v1`.", "sha": "8fae385ca6f7" }],
       "packages/core/src/model-registry/builtin-providers.ts:348-366": [{ "text": "{", "sha": "f46fa858ae0c" }],
-      "packages/core/src/models.ts:1060-1112": [{ "text": "}", "sha": "374236026f76" }],
-      "packages/core/src/models.ts:1116-1117": [{ "text": "* provider.", "sha": "16c0c5af0a72" }],
-      "packages/core/src/models.ts:1155": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/core/src/models.ts:1237-1279": [{ "text": "get toolResultMedia(): readonly [\"image\"] | undefined {", "sha": "f64656fc812a" }],
-      "packages/core/src/models.ts:1571-1674": [{ "text": "", "sha": "6dcd4d6f8e7e" }],
-      "packages/core/src/models.ts:1661": [{ "text": "...chatCompletionsSampling(request),", "sha": "1de82240921e" }],
-      "packages/core/src/models.ts:8162-8182": [{ "text": "role: \"assistant\",", "sha": "580fbf54d8f4" }],
-      "packages/core/src/models.ts:932-943": [{ "text": "/**", "sha": "370ad267906f" }],
+      "packages/core/src/models.ts:1079-1131": [{ "text": "}", "sha": "374236026f76" }],
+      "packages/core/src/models.ts:1135-1136": [{ "text": "* provider.", "sha": "16c0c5af0a72" }],
+      "packages/core/src/models.ts:1174": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/core/src/models.ts:1256-1299": [{ "text": "get toolResultMedia(): readonly [\"image\"] | undefined {", "sha": "19ffc52ba401" }],
+      "packages/core/src/models.ts:1592-1705": [{ "text": "", "sha": "52a0ab9507bb" }],
+      "packages/core/src/models.ts:1686": [{ "text": "...chatCompletionsSampling(request),", "sha": "1de82240921e" }],
+      "packages/core/src/models.ts:8207-8227": [{ "text": "role: \"assistant\",", "sha": "580fbf54d8f4" }],
+      "packages/core/src/models.ts:942-953": [{ "text": "/**", "sha": "370ad267906f" }],
       "packages/core/src/runtime.ts:5269-5275": [{ "text": ": thinkingOnlyReaskWasTruncatedThisTurn", "sha": "0648eb21f759" }]
     }
   }

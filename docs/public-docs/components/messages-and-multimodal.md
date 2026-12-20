@@ -182,7 +182,7 @@ The runtime does not run such a call. The model gets a tool error that names the
 
 <details><summary>Source</summary>
 
-The types: `packages/core/src/types.ts:164-207`. How each route sends a tool turn: `packages/core/src/models.ts:8045-8114` (Chat Completions), `packages/core/src/models.ts:8223-8286` (Responses), `packages/core/src/models.ts:5691-5717`, `packages/core/src/models.ts:5739-5764` (Anthropic). What `providerMetadata` each route fills in and sends back: `packages/core/src/models.ts:1316-1318`, `packages/core/src/models.ts:8146-8160` (Chat Completions), `packages/core/src/models.ts:5986-5993`, `packages/core/src/models.ts:6133-6143` (Anthropic), `packages/core/src/models.ts:8565-8576`, `packages/core/src/models.ts:8685-8695`, `packages/core/src/models.ts:8592-8602`, `packages/core/src/models.ts:8652-8679` (Responses), `packages/core/src/vertex-gemini-stream.ts:554-564`, `packages/core/src/vertex-gemini-stream.ts:719-728`, `packages/core/src/bedrock-converse-answer.ts:140-147`, `packages/core/src/bedrock-converse.ts:363-367`. The Bedrock thinking blocks are kept out of `extra_content` by `packages/core/src/models.test.ts:1173-1188`.
+The types: `packages/core/src/types.ts:164-207`. How each route sends a tool turn: `packages/core/src/models.ts:8090-8159` (Chat Completions), `packages/core/src/models.ts:8268-8331` (Responses), `packages/core/src/models.ts:5736-5762`, `packages/core/src/models.ts:5784-5809` (Anthropic). What `providerMetadata` each route fills in and sends back: `packages/core/src/models.ts:1336-1338`, `packages/core/src/models.ts:8191-8205` (Chat Completions), `packages/core/src/models.ts:6031-6038`, `packages/core/src/models.ts:6178-6188` (Anthropic), `packages/core/src/models.ts:8610-8621`, `packages/core/src/models.ts:8730-8740`, `packages/core/src/models.ts:8637-8647`, `packages/core/src/models.ts:8697-8724` (Responses), `packages/core/src/vertex-gemini-stream.ts:554-564`, `packages/core/src/vertex-gemini-stream.ts:719-728`, `packages/core/src/bedrock-converse-answer.ts:140-147`, `packages/core/src/bedrock-converse.ts:363-367`. The Bedrock thinking blocks are kept out of `extra_content` by `packages/core/src/models.test.ts:1173-1188`.
 
 </details>
 
@@ -279,7 +279,7 @@ export async function main(): Promise<string> {
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:62-159`, `packages/core/src/models.ts:7564-7574`, `packages/core/src/models.ts:7726-7736`.
+`packages/core/src/types.ts:62-159`, `packages/core/src/models.ts:7609-7619`, `packages/core/src/models.ts:7771-7781`.
 
 </details>
 
@@ -334,7 +334,7 @@ gemini messages:     user: CSV, about 2 GB.
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:8207-8222`, `packages/core/src/models.ts:5687-5690`, `packages/core/src/models.ts:5770`, `packages/core/src/models.ts:8060`, `packages/core/src/models.ts:8115-8123`. The cache marker and its default `ttl`: `packages/core/src/models.ts:5244-5248`, `packages/core/src/models.ts:4646-4649`.
+`packages/core/src/models.ts:8252-8267`, `packages/core/src/models.ts:5732-5735`, `packages/core/src/models.ts:5815`, `packages/core/src/models.ts:8105`, `packages/core/src/models.ts:8160-8168`. The cache marker and its default `ttl`: `packages/core/src/models.ts:5289-5293`, `packages/core/src/models.ts:4690-4693`.
 
 </details>
 
@@ -387,7 +387,7 @@ The test checks that the second run sends the tool turn back to OpenAI as a `fun
 
 <details><summary>Source</summary>
 
-The transcript starts with one system message built from the instructions, then `history`, then the input: `packages/core/src/runtime.ts:10654-10660`. It is returned as `messages`: `packages/core/src/runtime.ts:9824`. The Responses API route joins every system message into `instructions`: `packages/core/src/models.ts:8214-8222`, `packages/core/src/models.ts:8299`. The token estimate: `packages/core/src/context-budget.ts:37-52`.
+The transcript starts with one system message built from the instructions, then `history`, then the input: `packages/core/src/runtime.ts:10654-10660`. It is returned as `messages`: `packages/core/src/runtime.ts:9824`. The Responses API route joins every system message into `instructions`: `packages/core/src/models.ts:8259-8267`, `packages/core/src/models.ts:8344`. The token estimate: `packages/core/src/context-budget.ts:37-52`.
 
 </details>
 
@@ -438,7 +438,7 @@ An agent's `modalities` list (`["text"]` by default) only declares what it handl
 
 <details><summary>Source</summary>
 
-What each provider supports: `packages/core/src/models.ts:1114-1117`, `packages/core/src/models.ts:2330-2331`, `packages/core/src/models.ts:4442-4443`. The refusal: `packages/core/src/runtime.ts:9989-9992`, `packages/core/src/models.ts:7576-7596`. Anthropic's file parts: `packages/core/src/models.ts:5833-5866`. OpenAI's: `packages/core/src/models.ts:8364-8377`. The agent's modalities: `packages/core/src/types.ts:1137-1143`, `packages/core/src/runtime.ts:5283`, `packages/core/src/agent-contract.ts:980-1005`.
+What each provider supports: `packages/core/src/models.ts:1133-1136`, `packages/core/src/models.ts:2370-2371`, `packages/core/src/models.ts:4486-4487`. The refusal: `packages/core/src/runtime.ts:9989-9992`, `packages/core/src/models.ts:7621-7641`. Anthropic's file parts: `packages/core/src/models.ts:5878-5911`. OpenAI's: `packages/core/src/models.ts:8409-8422`. The agent's modalities: `packages/core/src/types.ts:1137-1143`, `packages/core/src/runtime.ts:5283`, `packages/core/src/agent-contract.ts:980-1005`.
 
 </details>
 
@@ -628,7 +628,7 @@ anthropic:claude-sonnet-4-6                                   none      none    
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:8304-8328`, `packages/core/src/models.ts:8354-8363`, `packages/core/src/models.ts:8330-8337`, `packages/core/src/models.ts:7875-7882`, `packages/core/src/models.ts:7179`, `packages/core/src/model-registry/transport-flags.ts:82-88`.
+`packages/core/src/models.ts:8349-8373`, `packages/core/src/models.ts:8399-8408`, `packages/core/src/models.ts:8375-8382`, `packages/core/src/models.ts:7920-7927`, `packages/core/src/models.ts:7224`, `packages/core/src/model-registry/transport-flags.ts:82-88`.
 
 </details>
 
@@ -689,7 +689,7 @@ A run keeps at most 16 media parts from its tools in the model's view, and 16 Mi
 
 <details><summary>Source</summary>
 
-`emitMedia` and the per-run budget: `packages/core/src/types.ts:1763-1772`, `packages/core/src/tools.ts:59-73`, `packages/core/src/tools.ts:343-453`, `packages/core/src/runtime.ts:1730-1739`, `packages/core/src/runtime.ts:3873-3874`. Eviction of `"recent"` media: `packages/core/src/types.ts:2013-2022`, `packages/core/src/tool-media-window.ts:57-89`, `packages/core/src/tool-media-window.ts:152-171`; media an `afterTool` middleware returns takes its call's place: `packages/core/src/runtime.ts:8490`, `packages/core/src/tool-media-window.ts:92-151`. The media joins the tool message: `packages/core/src/runtime.ts:8641-8649`. Which providers carry it, and the placeholder: `packages/core/src/model-provider-media.ts:10-109`. The cloud routes that get the image bridge: `packages/core/src/model-registry/transport-flags.ts:146-168`. Tools hidden from a route that cannot carry their media: `packages/core/src/runtime.ts:4812-4816`.
+`emitMedia` and the per-run budget: `packages/core/src/types.ts:1763-1772`, `packages/core/src/tools.ts:59-73`, `packages/core/src/tools.ts:343-453`, `packages/core/src/runtime.ts:1733-1742`, `packages/core/src/runtime.ts:3873-3874`. Eviction of `"recent"` media: `packages/core/src/types.ts:2013-2022`, `packages/core/src/tool-media-window.ts:57-89`, `packages/core/src/tool-media-window.ts:152-171`; media an `afterTool` middleware returns takes its call's place: `packages/core/src/runtime.ts:8490`, `packages/core/src/tool-media-window.ts:92-151`. The media joins the tool message: `packages/core/src/runtime.ts:8641-8649`. Which providers carry it, and the placeholder: `packages/core/src/model-provider-media.ts:10-109`. The cloud routes that get the image bridge: `packages/core/src/model-registry/transport-flags.ts:146-168`. Tools hidden from a route that cannot carry their media: `packages/core/src/runtime.ts:4812-4816`.
 
 </details>
 
@@ -705,7 +705,7 @@ A run keeps at most 16 media parts from its tools in the model's view, and 16 Mi
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:9989-9992`, `packages/core/src/models.ts:1114-1117`, `packages/core/src/tools.ts:738-772`, `packages/core/src/tools.ts:879-889`, `packages/core/src/tools.ts:343-453`, `packages/core/src/models.ts:5833-5866`.
+`packages/core/src/runtime.ts:9989-9992`, `packages/core/src/models.ts:1133-1136`, `packages/core/src/tools.ts:738-772`, `packages/core/src/tools.ts:879-889`, `packages/core/src/tools.ts:343-453`, `packages/core/src/models.ts:5878-5911`.
 
 </details>
 

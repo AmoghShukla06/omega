@@ -118,7 +118,7 @@ The `tool()` call defines `lookup_order`: a name and a description the model rea
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:353-354`, `packages/core/src/types.ts:228-256`, `packages/core/src/types.ts:1163-1170`, `packages/core/src/runtime.ts:1131-1241`, `packages/core/src/runtime.ts:2705-2706`, `packages/core/src/runtime.ts:9126-9166`.
+`packages/core/src/framework.ts:353-354`, `packages/core/src/types.ts:228-256`, `packages/core/src/types.ts:1163-1170`, `packages/core/src/runtime.ts:1131-1244`, `packages/core/src/runtime.ts:2705-2706`, `packages/core/src/runtime.ts:9126-9166`.
 
 </details>
 
@@ -128,7 +128,7 @@ The `tool()` call defines `lookup_order`: a name and a description the model rea
 
 <details><summary>Source</summary>
 
-Declaration and copy: `packages/core/src/framework.ts:364-368`, `packages/core/src/framework.ts:3285-3300`; readers: `packages/core/src/models.ts:5237-5243`, `packages/core/src/models.ts:5459-5468`, `packages/core/src/models.ts:5192`, `packages/core/src/models.ts:5225-5227`, `packages/core/src/models.ts:7220-7240`, `packages/core/src/runtime.ts:12189-12208`; validation: `packages/core/src/schema.ts:1388-1396`, `packages/core/src/schema.ts:2613-2617`.
+Declaration and copy: `packages/core/src/framework.ts:364-368`, `packages/core/src/framework.ts:3285-3300`; readers: `packages/core/src/models.ts:5282-5288`, `packages/core/src/models.ts:5504-5513`, `packages/core/src/models.ts:5237`, `packages/core/src/models.ts:5270-5272`, `packages/core/src/models.ts:7265-7285`, `packages/core/src/runtime.ts:12189-12208`; validation: `packages/core/src/schema.ts:1388-1396`, `packages/core/src/schema.ts:2613-2617`.
 
 </details>
 
@@ -978,7 +978,7 @@ The first line, on standard output, is the verdict: the spec is well-formed. The
 
 <details><summary>Source</summary>
 
-`omega validate` prints the schema verdict on standard output, the tools and skills it cannot resolve on standard error, and exits 1 only for an invalid spec (`packages/cli/src/cli-main.ts:1709-1761`).
+`omega validate` prints the schema verdict on standard output, the tools and skills it cannot resolve on standard error, and exits 1 only for an invalid spec (`packages/cli/src/cli-main.ts:1716-1768`).
 
 </details>
 

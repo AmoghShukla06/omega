@@ -250,7 +250,7 @@ What the handler returns:
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:2141-2150`, `packages/core/src/runtime.ts:10174-10191`, `packages/core/src/models.ts:2729-2739`.
+`packages/core/src/types.ts:2141-2150`, `packages/core/src/runtime.ts:10174-10191`, `packages/core/src/models.ts:2769-2779`.
 
 </details>
 

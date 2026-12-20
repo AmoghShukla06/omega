@@ -506,6 +506,8 @@ Participants are kept in id order, and the first entry for an id wins. Being a p
 
 <!-- /fields -->
 
+`allowedPeerEdges` lists the directed routes the session admits, each `{ fromId, toId }`. Unset, any participant may send to any other. Set, a delivery on a route it does not list throws a mailbox guard error, an empty list admits none, and an acknowledgement must come from the delivery's recipient.
+
 <!-- include: examples/docs/options-rem/ot2/AgentMailboxSessionPolicy/policy.ts#L3-L61 -->
 ```ts
 import {
@@ -593,7 +595,7 @@ To load the file again, remove that session and its deliveries from it. Editing 
 
 <details><summary>Source</summary>
 
-The policy is normalized and stored (`packages/core/src/agent-mailbox.ts:74-81`, `:978-987`) and checked when it is created (`packages/core/src/agent-mailbox-policy.ts:50-61`) and when a stored session is loaded (`packages/core/src/agent-mailbox-policy.ts:176-181`, called at `packages/core/src/agent-mailbox.ts:1077`). Each built-in store refuses a delivery (`packages/core/src/agent-mailbox-policy.ts:69-95`, called at `packages/core/src/agent-mailbox.ts:336` and `:435`), defaults a claim's lease and dead-letters (`packages/core/src/agent-mailbox-policy.ts:98-131`, `packages/core/src/agent-mailbox.ts:1176-1200`), and refuses a close (`packages/core/src/agent-mailbox-policy.ts:140-158`, `packages/core/src/agent-mailbox.ts:1202-1214`). The claim's own lease (`packages/core/src/agent-mailbox.ts:951-968`), the CLI flags (`packages/cli/src/agent-mailbox-command.ts:487-513`) and the dispatch commands' use of them (`packages/cli/src/delegated-work-dispatch-command.ts:739-746`).
+The policy is normalized and stored (`packages/core/src/agent-mailbox.ts:83-92`, `:978-987`) and checked when it is created (`packages/core/src/agent-mailbox-policy.ts:54-79`) and when a stored session is loaded (`packages/core/src/agent-mailbox-policy.ts:323-328`, called at `packages/core/src/agent-mailbox.ts:1145`). Each built-in store refuses a delivery (`packages/core/src/agent-mailbox-policy.ts:213-242`, called at `packages/core/src/agent-mailbox.ts:336` and `:435`), defaults a claim's lease and dead-letters (`packages/core/src/agent-mailbox-policy.ts:245-278`, `packages/core/src/agent-mailbox.ts:1247-1274`), and refuses a close (`packages/core/src/agent-mailbox-policy.ts:287-305`, `packages/core/src/agent-mailbox.ts:1276-1288`). The claim's own lease (`packages/core/src/agent-mailbox.ts:1019-1036`), the CLI flags (`packages/cli/src/agent-mailbox-command.ts:500-529`) and the dispatch commands' use of them (`packages/cli/src/delegated-work-dispatch-command.ts:739-746`).
 
 </details>
 
@@ -690,7 +692,7 @@ With no filter, `listSessions()` returns every session, oldest first, then by id
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-mailbox.ts:886-900`, `:1142-1147`, `:1158-1164`.
+`packages/core/src/agent-mailbox.ts:942-956`, `:1142-1147`, `:1158-1164`.
 
 </details>
 
@@ -780,7 +782,7 @@ Closing touches no delivery: queued work stays claimable, and a claim can still 
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-mailbox.ts:225-230`, `:290-296`, `:1012-1021`, `:1166-1174`, and the guard (`packages/core/src/agent-mailbox-guards.ts:52-75`).
+`packages/core/src/agent-mailbox.ts:243-248`, `:290-296`, `:1012-1021`, `:1166-1174`, and the guard (`packages/core/src/agent-mailbox-guards.ts:56-79`).
 
 </details>
 
@@ -1022,7 +1024,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`createAgentMailboxDelivery` (`packages/core/src/agent-mailbox.ts:746-787`), appending (`packages/core/src/agent-mailbox.ts:327-340`), the derived sequence (`packages/core/src/agent-mailbox.ts:1227-1242`, `:370-372`, `:763`), the identity check (`packages/core/src/agent-mailbox.ts:1273-1298`), availability and claimability (`packages/core/src/agent-mailbox.ts:920`, `:783-791`, `:1086-1094`) and the snapshot (`packages/core/src/agent-mailbox.ts:379-382`, `:826-843`).
+`createAgentMailboxDelivery` (`packages/core/src/agent-mailbox.ts:802-843`), appending (`packages/core/src/agent-mailbox.ts:327-340`), the derived sequence (`packages/core/src/agent-mailbox.ts:1301-1316`, `:370-372`, `:763`), the identity check (`packages/core/src/agent-mailbox.ts:1347-1372`), availability and claimability (`packages/core/src/agent-mailbox.ts:976`, `:783-791`, `:1086-1094`) and the snapshot (`packages/core/src/agent-mailbox.ts:415-418`, `:826-843`).
 
 </details>
 
@@ -1212,7 +1214,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-mailbox.ts:201-217`, `:759-781`, `:1149-1164`, and the claim's filter (`packages/core/src/agent-mailbox.ts:350-361`).
+`packages/core/src/agent-mailbox.ts:212-228`, `:759-781`, `:1149-1164`, and the claim's filter (`packages/core/src/agent-mailbox.ts:376-392`).
 
 </details>
 
@@ -1303,7 +1305,7 @@ A claim sets the delivery to `claimed`, adds one to `attempts`, and records `cla
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-mailbox.ts:219-223`, `:452-469`, `:793-810`.
+`packages/core/src/agent-mailbox.ts:235-241`, `:452-469`, `:793-810`.
 
 </details>
 
@@ -1398,7 +1400,7 @@ An unknown delivery id throws `Agent mailbox delivery not found: <id>`. The stor
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-mailbox.ts:133-141`, `:333-347`, `:812-824`, `:946-959`, `:1096-1101`, and the holder check (`packages/core/src/agent-mailbox-guards.ts:101-122`).
+`packages/core/src/agent-mailbox.ts:144-152`, `:333-347`, `:812-824`, `:946-959`, `:1096-1101`, and the holder check (`packages/core/src/agent-mailbox-guards.ts:111-151`).
 
 </details>
 
@@ -1416,6 +1418,8 @@ The third argument of `acknowledgeDelivery`. It lets an agent that does not hold
 | `requireRecipientMatch` | `boolean` | No | — | A peer-policy acknowledgement must be written by the delivery recipient. |
 
 <!-- /fields -->
+
+`requireCaller` refuses an acknowledgement unless `caller` is given and names the same agent as `by`, and `requireRecipientMatch` refuses one not written by the delivery's recipient. Both are off by default; a session with `allowedPeerEdges` turns both on for its acknowledgements, and a refused acknowledgement throws a mailbox guard error.
 
 <!-- include: examples/docs/options-rem/ot2/AgentMailboxAcknowledgementGuardOptions/takeover.ts#L3-L46 -->
 ```ts
@@ -1479,7 +1483,7 @@ Use a takeover when the holder is gone and another agent finished its work, for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-mailbox-guards.ts:77-154`.
+`packages/core/src/agent-mailbox-guards.ts:81-183`.
 
 </details>
 
@@ -1641,7 +1645,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-communication.ts:5-16`, `:48-65`, `:284-287`, `:344-363`, `:555-567`, `:605-626`, and the message inside a delivery (`packages/core/src/agent-mailbox.ts:869-884`, `:935-944`).
+`packages/core/src/agent-communication.ts:5-16`, `:48-65`, `:284-287`, `:344-363`, `:555-567`, `:605-626`, and the message inside a delivery (`packages/core/src/agent-mailbox.ts:925-940`, `:935-944`).
 
 </details>
 
@@ -1734,7 +1738,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-communication.ts:19`, `:122-140`, `:301-304`, `:407-420`, and the review (`packages/memory/src/stores/memory.ts:11548-11592`, `:11368-11393`).
+`packages/core/src/agent-communication.ts:19`, `:122-140`, `:301-304`, `:407-420`, and the review (`packages/memory/src/stores/memory.ts:11555-11599`, `:11368-11393`).
 
 </details>
 
