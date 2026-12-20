@@ -513,7 +513,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         type: "object",
         properties: {
           path: { type: "string" },
-          ...(options.multiFilePatch === true ? { operations: { type: "array", minItems: 1, maxItems: 32, description: "Use alone: sequential create/update overlay, all contents preflighted before writes. Apply failure reports an acknowledged committed prefix, never rollback. newString is create content; update requires oldString.", items: { type: "object", properties: { operation: { type: "string", enum: ["create", "update"] }, path: { type: "string" }, oldString: { type: "string" }, newString: { type: "string" } }, required: ["operation", "path", "newString"], additionalProperties: false } } } : {}),
+          ...(options.multiFilePatch === true ? { operations: { type: "array", minItems: 1, maxItems: 32, description: "Use alone: sequential create/update overlay. All contents are preflighted before writes, and an apply failure rolls back every file already written. newString is create content; update requires oldString.", items: { type: "object", properties: { operation: { type: "string", enum: ["create", "update"] }, path: { type: "string" }, oldString: { type: "string" }, newString: { type: "string" } }, required: ["operation", "path", "newString"], additionalProperties: false } } } : {}),
           oldString: { type: "string", description: "The exact text to replace (include enough context to be unique)." },
           newString: { type: "string", description: "The replacement text." },
           replaceAll: { type: "boolean", description: "Replace every occurrence (default false: require a unique match)." },
@@ -702,7 +702,10 @@ async function applyMultiFilePatch(input: JsonObject, context: ToolExecutionCont
   const keys = [...new Set(keyed.map(({ key }) => key))].sort();
   const lock = (i: number, run: () => Promise<JsonValue>): Promise<JsonValue> => i === keys.length ? run() : withFileMutationLock(keys[i]!, () => lock(i + 1, run));
   return lock(0, async (): Promise<JsonValue> => {
-    const overlay = new Map<string, { path: string; content: string }>(); const committed: string[] = []; let phase = "preflight", failedPath = "";
+    const overlay = new Map<string, { path: string; content: string }>();
+    const snapshots = new Map<string, { path: string; existed: boolean; content?: string }>();
+    const committed: string[] = [];
+    let phase = "preflight", failedPath = "";
     try {
       for (const { op, path, key } of keyed) {
         context.signal?.throwIfAborted(); failedPath = path;
@@ -712,18 +715,43 @@ async function applyMultiFilePatch(input: JsonObject, context: ToolExecutionCont
         if (operation === "create") {
           if (content !== undefined || declaredField(op, "oldString") !== undefined) throw new Error("Create requires an absent file and no oldString");
           try { await readFileEditText(context.sandbox, path, FILE_READ_MAX_BYTES); throw new Error("Create target exists"); } catch (error) { if (error === null || typeof error !== "object" || !Object.hasOwn(error, "code") || (error as { code: unknown }).code !== "ENOENT") throw error; }
+          if (!snapshots.has(key)) snapshots.set(key, { path, existed: false });
           assertFileEditText(text); content = text;
         } else {
-          const plan = applyFileEdits(content ?? await readFileEditText(context.sandbox, path, FILE_READ_MAX_BYTES), readEditBatch(op));
+          if (content === undefined) {
+            content = await readFileEditText(context.sandbox, path, FILE_READ_MAX_BYTES);
+            if (!snapshots.has(key)) snapshots.set(key, { path, existed: true, content });
+          }
+          const plan = applyFileEdits(content, readEditBatch(op));
           if (!plan.ok) throw new Error(plan.error); content = plan.updated;
         }
         if (Buffer.byteLength(content, "utf8") > FILE_READ_MAX_BYTES) throw new Error("File exceeds the edit byte limit");
         overlay.set(key, { path: overlay.get(key)?.path ?? path, content });
       }
       phase = "apply";
-      for (const { path, content } of overlay.values()) { failedPath = path; context.signal?.throwIfAborted(); await context.sandbox.writeFile(path, content); committed.push(path); }
-      return { ok: true, committed, atomic: false };
-    } catch (error) { return { ok: false, phase, committed, failedPath, failedWriteMayHaveChanged: phase === "apply", error: error instanceof Error ? error.message : String(error) }; }
+      for (const [key, { path, content }] of overlay) { failedPath = path; context.signal?.throwIfAborted(); await context.sandbox.writeFile(path, content); committed.push(key); }
+      return { ok: true, committed: committed.map((key) => overlay.get(key)!.path), atomic: true };
+    } catch (error) {
+      if (phase !== "apply" || committed.length === 0) {
+        return { ok: false, phase, committed: committed.map((key) => overlay.get(key)!.path), failedPath, failedWriteMayHaveChanged: phase === "apply", error: error instanceof Error ? error.message : String(error) };
+      }
+      const rollbackErrors: string[] = [];
+      for (const key of [...committed].reverse()) {
+        const snapshot = snapshots.get(key);
+        if (snapshot === undefined) continue;
+        try {
+          if (snapshot.existed) await context.sandbox.writeFile(snapshot.path, snapshot.content!);
+          else if (typeof context.sandbox.deleteFile === "function") await context.sandbox.deleteFile(snapshot.path);
+          else throw new Error("Sandbox does not support deleting a newly created file");
+        } catch (rollbackError) {
+          rollbackErrors.push(`${snapshot.path}: ${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}`);
+        }
+      }
+      if (rollbackErrors.length === 0) {
+        return { ok: false, phase, committed: [], failedPath, attempted: [...committed].map((key) => overlay.get(key)!.path), rolledBack: true, rollback: "rolled back", atomic: true, failedWriteMayHaveChanged: false, error: `Multi-file patch failed; rolled back: ${error instanceof Error ? error.message : String(error)}` };
+      }
+      return { ok: false, phase, committed: committed.map((key) => overlay.get(key)!.path), failedPath, attempted: [...committed].map((key) => overlay.get(key)!.path), rolledBack: false, rollback: "failed", atomic: false, failedWriteMayHaveChanged: true, rollbackErrors, error: `Multi-file patch failed and could not be fully rolled back: ${error instanceof Error ? error.message : String(error)}` };
+    }
   });
 }
 
