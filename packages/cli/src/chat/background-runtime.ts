@@ -881,7 +881,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           // A continued or resumed run's history IS the prior transcript, so the capture keeps all of it.
           prompt: continuation !== undefined || resume
             ? (typeof carried[0]?.content === "string" ? carried[0].content : "")
-            : runInput.input,
+            : (typeof runInput.input === "string" ? runInput.input : ""),
           carriedCount: continuation !== undefined || resume ? 0 : carried.length,
           attempts: transcriptAttempts
         });
