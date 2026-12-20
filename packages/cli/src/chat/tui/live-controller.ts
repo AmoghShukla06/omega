@@ -534,6 +534,7 @@ import { parseForgedTools, forgedToolsAsDefinitions, type ForgedTool } from "../
 import { forgedToolRefusalFeedback, forgedToolsNotAttachedNotice, forgedToolsRefusedNotice, forgedToolsSavedNotice, type ForgedToolTestApproval } from "../forged-tool-tests.js";
 import { forgedToolTestApproval } from "../forged-tool-test-approval.js";
 import { ForgedToolStore, resolveForgedToolStorePath } from "../forged-tools-store.js"; import { LOAD_SKILL_TOOL_NAME, emptyLearnedSkillSet, fixedLiveLearnedSkillSet, learnedSkillRows, loadLiveLearnedSkillSet, type LearnedSkillSet } from "../learned-skills-loader.js";
+import { sanitizeSkillToken } from "../skills-registry.js";
 import { resolveSocietyDepth, resolveSocietyBudgetFromArgs } from "../../society/run-society.js"; import { chatSocietyMemberCopyTools, resolveSocietyMemberCopiesFromArgs } from "../society-member-copies.js";
 import { openSocietyBrain } from "../../society/brain-store.js";
 import type { SocietyBrain } from "../../society/brain.js";
@@ -13903,7 +13904,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       } catch {
         return [];
       }
-    }, listLearnedSkills: () => learnedSkillRows(liveLearnedSkills),
+    },
+    listLearnedSkills: () => learnedSkillRows(liveLearnedSkills),
+    listSkillMentionNames: () => [...new Set((liveLearnedSkills?.entries ?? [])
+      .map((entry) => sanitizeSkillToken(entry.name))
+      .filter((name): name is string => name !== undefined))],
 
     // R15 — first-class VERIFIABLE forget (`/forget <query>`): erase the user-facts matching the query and return a
     // proof (SHA-256 of the erased content, re-read-confirmed absent). Capped so a fuzzy query can't wipe the store.

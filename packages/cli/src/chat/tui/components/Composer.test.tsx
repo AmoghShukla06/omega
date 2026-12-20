@@ -756,8 +756,8 @@ describe("Composer history recall (rendered - proves the App-to-Composer history
   });
 });
 
-/** Controlled wrapper carrying a `listPathEntries` prop — mirrors how App wires Composer for `@`-paths (I4). */
-function MentionHarness(props: { listPathEntries: ChatCompletionListPathEntries }) {
+/** Controlled wrapper carrying the mention props — mirrors how App wires Composer for `@` paths and skills. */
+function MentionHarness(props: { listPathEntries?: ChatCompletionListPathEntries; skillMentionNames?: readonly string[] }) {
   const [value, setValue] = useState("");
   return (
     <Composer
@@ -765,7 +765,8 @@ function MentionHarness(props: { listPathEntries: ChatCompletionListPathEntries 
       value={value}
       onChange={setValue}
       onSubmit={() => {}}
-      listPathEntries={props.listPathEntries}
+      {...(props.listPathEntries !== undefined ? { listPathEntries: props.listPathEntries } : {})}
+      {...(props.skillMentionNames !== undefined ? { skillMentionNames: props.skillMentionNames } : {})}
       placeholder="type here"
     />
   );
@@ -783,6 +784,15 @@ describe("Composer @-mention completion (rendered — I4)", () => {
           { name: "src", kind: "directory" }
         ]
       : [];
+
+  it("typing @<prefix> offers a loaded skill alongside workspace paths", async () => {
+    const { stdin, lastFrame } = render(<MentionHarness listPathEntries={list} skillMentionNames={["repo-scanner"]} />);
+    stdin.write("@rep");
+    await vi.waitFor(() => {
+      const f = lastFrame() ?? "";
+      expect(f).toContain("@repo-scanner");
+    });
+  });
 
   it("typing @<prefix> opens a dropdown of matching workspace paths", async () => {
     const { stdin, lastFrame } = render(<MentionHarness listPathEntries={list} />);

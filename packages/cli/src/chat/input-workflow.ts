@@ -422,12 +422,12 @@ function parseLeadingJson(command: string, sessionJson: boolean): { readonly com
 }
 
 function parseLineRange(rel: string): { readonly path: string; readonly range?: { readonly start: number; readonly end: number } } {
-  const match = /^(.*):(\d+)(?:-(\d+))?$/.exec(rel);
+  const match = /^(.*?)(?::(\d+)(?:-(\d+))?|#L(\d+)(?:-L?(\d+))?)$/i.exec(rel);
   if (match === null) {
     return { path: rel };
   }
-  const start = Number(match[2]);
-  const end = match[3] !== undefined ? Number(match[3]) : start;
+  const start = Number(match[2] ?? match[4]);
+  const end = Number(match[3] ?? match[5] ?? start);
   if (start < 1 || end < start) {
     return { path: rel };
   }

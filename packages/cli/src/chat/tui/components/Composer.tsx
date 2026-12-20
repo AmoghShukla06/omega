@@ -53,6 +53,7 @@ import { bindingMatches, type KeyBindingSpec } from "../keymap.js";
 import {
   activeMentionToken,
   completeMentionPathEntries,
+  completeSkillMentions,
   splitMentionPath,
   type ChatCompletionListPathEntries,
   type ChatCompletionPathEntry
@@ -444,6 +445,8 @@ export interface ComposerProps extends WithTheme {
    * absent, the `@`-mention dropdown is simply never shown — typed `@paths` still attach on submit.
    */
   readonly listPathEntries?: ChatCompletionListPathEntries;
+  /** Bare, slash-safe skill names to offer beside file paths in the `@`-mention menu. */
+  readonly skillMentionNames?: readonly string[];
   /** Whether this controller can accept local file attachments. Defaults to true for local TUI mounts. */
   readonly attachmentsEnabled?: boolean;
   /**
@@ -988,6 +991,7 @@ export const Composer = memo(function Composer({
   argumentChoices,
   unlistedCommandTokens = NO_UNLISTED_COMMAND_TOKENS,
   listPathEntries,
+  skillMentionNames = [],
   columns,
   onHistorySearchActive,
   readClipboard,
@@ -1172,7 +1176,7 @@ export const Composer = memo(function Composer({
 
   // I4 `@`-mention completion. Detect the active `@…` token at the CURSOR (not end-of-value, so a mid-line
   // mention works after the I8 cursor moves). The directory is the fetch key; the base is filtered in-memory.
-  const mention = listPathEntries !== undefined && value.includes("@")
+  const mention = (listPathEntries !== undefined || skillMentionNames.length > 0) && value.includes("@")
     ? activeMentionToken(value.slice(0, curCursor))
     : undefined;
   const mentionDir = mention !== undefined && mention.completable
@@ -1302,9 +1306,12 @@ export const Composer = memo(function Composer({
     ? activeSlashCommandHint(`${slashArg.command} `, commandEntries)
     : undefined;
 
-  // Mention dropdown: candidates for the active `@…` token from the cached directory listing (pure filter).
+  // Mention dropdown: file paths from the cached directory listing plus active learned skills.
   const mentionMatches = mention !== undefined && !mentionDismissed
-    ? completeMentionPathEntries(mention, pathEntries)[0]
+    ? [...new Set([
+        ...completeMentionPathEntries(mention, pathEntries)[0],
+        ...completeSkillMentions(value.slice(0, curCursor), skillMentionNames)[0]
+      ])]
     : [];
   const mentionIndex = Math.min(mentionSel, Math.max(0, mentionMatches.length - 1));
 

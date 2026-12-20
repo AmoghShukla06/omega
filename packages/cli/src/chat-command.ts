@@ -235,6 +235,7 @@ import {
   resolveGitRoot
 } from "./chat/directory-trust.js";
 import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "./chat/directory-trust-argv.js"; import { lineModeTrustAnswerReader, lineModeTrustCardAsks, runLineModeTrustCard } from "./chat/directory-trust-line-card.js"; import { LOAD_SKILL_TOOL_NAME, learnedSkillRows, loadLiveLearnedSkillSet } from "./chat/learned-skills-loader.js";
+import { sanitizeSkillToken } from "./chat/skills-registry.js";
 import {
   shouldEmitSentinel,
   toChatSentinelRecord,
@@ -1977,7 +1978,10 @@ async function runChatCommand(
   };
   const completionSource = createChatCompletionSource({
     commandNames: completionNames,
-    listFiles: (relPath) => mentionSandbox.listFiles(relPath)
+    listFiles: (relPath) => mentionSandbox.listFiles(relPath),
+    skillMentionNames: learnedSkills.entries
+      .map((entry) => sanitizeSkillToken(entry.name))
+      .filter((name): name is string => name !== undefined)
   });
 
   // Two-lane non-destructive steering (lane 2): after a barge-in this carries a marker into the NEXT turn, so the
