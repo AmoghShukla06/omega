@@ -70,6 +70,7 @@ import {
   type TraceSink,
   withModelProviderOperationDeadline
 } from "@omega/core";
+import { DEFAULT_RECALL_RETRIEVAL } from "@omega/memory";
 import { chatRequestedModel, formatChatProjectPrerequisites, resolveChatStartupRuntime, type ChatRequestedModel } from "../startup-runtime.js";
 import {
   createChatToolRuntime,
@@ -989,11 +990,8 @@ function processLifetimeToken(pid: number): string | undefined {
 
 /** How long a turn waits on best-effort memory recall before asking the model without it. */
 const TUI_MEMORY_RECALL_TIMEOUT_MS = 4_000;
-/**
- * The TUI's per-turn persistent-memory recall drops weak positive matches. Only this direct search sets
- * the floor: the runtime default profile keeps it at 0, which session-summary recaps depend on.
- */
-const TUI_MEMORY_RECALL_MIN_SCORE = 0.25;
+/** Keep the TUI's direct persistent-memory recall aligned with the runtime default relevance floor. */
+const TUI_MEMORY_RECALL_MIN_SCORE = DEFAULT_RECALL_RETRIEVAL.minScore ?? 0.25;
 export const TUI_TERMINAL_BENCH_RELEASE_GATE_ENV = TERMINAL_BENCH_RELEASE_GATE_ENV;
 export const TUI_TERMINAL_BENCH_LLM_TIMEOUT_ENV = TERMINAL_BENCH_LLM_TIMEOUT_ENV;
 export const TUI_TERMINAL_BENCH_RUNTIME_LIMITS_WITNESS_ENV = "TUI_SIM_RELEASE_RUNTIME_LIMITS_WITNESS_PATH" as const;
