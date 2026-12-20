@@ -598,6 +598,11 @@ function societyInfraRetryInMs(attempts: number): number {
   return SOCIETY_INFRA_RETRY_BASE_MS * 2 ** Math.min(Math.max(0, attempts), 4);
 }
 
+function isSocietyInfrastructureFailure(reason: string | undefined): boolean {
+  if (reason === undefined) return false;
+  return /(?:lease_expired|worker_lost|worker_revoked|durable lease renewal failed|worker lease lost)/i.test(reason);
+}
+
 /** How long one peer round waits for the peer's reply: perSubtaskMs / 30, from 1 s to 10 s. */
 function societyPeerWaitMs(perSubtaskMs: number): number {
   return Math.min(10_000, Math.max(1_000, Math.floor(perSubtaskMs / 30)));
