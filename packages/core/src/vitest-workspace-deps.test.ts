@@ -54,6 +54,8 @@ describe("reachesIntoDist", () => {
       'const auth = `import { f } from ${JSON.stringify(new URL("./auth/f.js", import.meta.url).href)};`;',
       "a written module that imports the package's source by URL",
     ],
+    ['import * as $core from "@omega/core";\nvi.spyOn($core, "createOmega");', "a spy on a namespace named with a regex metacharacter"],
+    ['import $ from "node:fs";\n$.readFileSync = () => "";', "an assignment through a built-in named only by a regex metacharacter"],
   ])("is true for %s (%s)", (text) => {
     expect(reachesIntoDist(text)).toBe(true);
   });
@@ -71,6 +73,7 @@ describe("reachesIntoDist", () => {
       'const fixture = fileURLToPath(new URL("./fixtures/a.js", import.meta.url));',
       "a source URL the test reads itself",
     ],
+    ['import $ from "node:fs";\n$.readFileSync("x");', "a plain call through a built-in named only by a regex metacharacter"],
   ])("is false for %s (%s)", (text) => {
     expect(reachesIntoDist(text)).toBe(false);
   });
