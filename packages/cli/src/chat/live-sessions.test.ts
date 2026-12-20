@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { LIVE_SESSION_PROTOCOL, formatLiveSessions, formatLiveSessionsWatch, listLiveSessions, liveSessionsDir, registerLiveSession } from "./live-sessions.js";
+import { LIVE_SESSION_PROTOCOL, formatLiveSessions, formatLiveSessionsWatch, listLiveSessions, liveSessionsDir, registerLiveSession, type LiveSessionEntry } from "./live-sessions.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -42,7 +42,7 @@ describe("live sessions registry", () => {
 
   it("puts approval work first in the watch dashboard and prints a resume command", () => {
     const now = new Date("2026-12-21T00:10:00.000Z");
-    const entries = [
+    const entries: LiveSessionEntry[] = [
       {
         protocol: LIVE_SESSION_PROTOCOL,
         pid: 101,

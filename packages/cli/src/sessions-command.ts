@@ -114,7 +114,7 @@ async function runLiveSessionsWatch(ctx: {
       out: ctx.out,
       signal: supplied?.signal ?? controller!.signal,
       intervalMs: supplied?.intervalMs ?? LIVE_SESSIONS_WATCH_INTERVAL_MS,
-      sleep: supplied?.sleep,
+      ...(supplied?.sleep !== undefined ? { sleep: supplied.sleep } : {}),
       clearScreen: ctx.out.isTTY === true
     });
   } finally {
