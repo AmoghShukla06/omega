@@ -549,7 +549,9 @@ export function createRunMcpApprovalHandler(options: {
     const managedReviewMetadata = managedDecision.decision === "ask"
       ? { managedPolicy: "ask", managedPolicyReason: managedDecision.reason }
       : {};
-    const activeGrant = await controller.activeGrantForToolApproval(approval, context);
+    const activeGrant = managedDecision.decision === "ask"
+      ? undefined
+      : await controller.activeGrantForToolApproval(approval, context);
     if (activeGrant !== undefined) {
       if (activeGrant.duration !== "per-call") {
         return controller.resolveToolApproval(approval, context);
@@ -561,9 +563,24 @@ export function createRunMcpApprovalHandler(options: {
     const consumed = await consumeQueuedGrant(approval, context);
     if (consumed !== undefined) return consumed;
 
-    const decision = await controller.resolveToolApproval(approval, context, {
-      metadata: { omegaRunMcpReview: true, ...managedReviewMetadata }
-    });
+    const decision = managedDecision.decision === "ask"
+      ? (() => {
+          const request = controller.requestFromToolApproval(approval, context, {
+            omegaRunMcpReview: true,
+            ...managedReviewMetadata
+          });
+          return request.then((pending) => ({
+            approved: false,
+            reason: managedDecision.reason,
+            metadata: {
+              permissionRequestId: pending.id,
+              permissionStatus: pending.status
+            }
+          }));
+        })()
+      : controller.resolveToolApproval(approval, context, {
+          metadata: { omegaRunMcpReview: true, ...managedReviewMetadata }
+        });
     if (decision.approved) return decision;
 
     const requestId = typeof decision.metadata?.permissionRequestId === "string" ? decision.metadata.permissionRequestId : undefined;
