@@ -38,6 +38,7 @@ export type TuiSlashAction =
   | { readonly kind: "verbosity"; readonly mode: "toggle" | "compact" | "verbose" }
   | { readonly kind: "verbosityStatus" }
   | { readonly kind: "sessions" }
+  | { readonly kind: "manage" }
   | { readonly kind: "continueTurn" }
   /** Typed `/resume <n|id>` (or `/continue <id>`): the App resolves it and runs the picker's resume path. */
   | { readonly kind: "resumeSession"; readonly target: string; readonly json?: boolean }
@@ -126,7 +127,8 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/resume", summary: "pick up a past conversation" },
   { name: "/continue", summary: "resume cancelled work, or pick a past conversation" },
   { name: "/sessions", summary: "browse and resume past conversations — /sessions live lists the chats running on this machine" },
-  { name: "/stop", summary: "stop the current response", aliases: ["/cancel"] },
+  { name: "/manage", summary: "browse agents, skills, memory, schedules and sessions in one manager" },
+  { name: "/stop", summary: "stop the current response", aliases: ["/cancel"] }
   { name: "/theme", summary: `switch theme — ${TUI_THEME_NAMES.join(" · ")}` },
   { name: "/skin", summary: `branding skin — /skin ${SKIN_NAMES.join("|")}` },
   { name: "/indicator", summary: `busy-spinner style — /indicator ${SPINNER_STYLE_NAMES.join("|")}`, aliases: ["/spinner"] },
@@ -648,6 +650,8 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
       const words = slashArgWords(trimmed);
       return words.length === 1 && words[0]!.toLowerCase() === "live" ? { kind: "passthrough", text: trimmed } : { kind: "sessions" };
     }
+    case "/manage":
+      return slashArgWords(trimmed).length === 0 ? { kind: "manage" } : usageAction("/manage", trimmed);
     case "/resume":
     case "/continue": {
       // Finding 25 — the advertised `/resume <n|session-id>` form must work here too. It used to pass
@@ -1039,6 +1043,8 @@ export interface TuiSubmitHandlers {
   readonly verbosityStatus?: () => void;
   /** Open the session resume picker. */
   readonly sessions: () => void;
+  /** Open the common resource manager. */
+  readonly manage: () => void;
   /**
    * Typed `/resume <n|session-id>` / `/continue <id>`: resolve the target and resume it through the
    * picker's path (switch + transcript reload). Optional: absent ⇒ the line goes to `backendSlash`.
@@ -1171,6 +1177,7 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "verbosity": handlers.verbosity(action.mode); return "verbosity";
     case "verbosityStatus": handlers.verbosityStatus?.(); return "verbosityStatus";
     case "sessions": handlers.sessions(); return "sessions";
+    case "manage": handlers.manage(); return "manage";
     case "resumeSession": {
       if (handlers.resumeSession === undefined) {
         handlers.backendSlash(`/resume ${action.target}${action.json === true ? " --json" : ""}`);
