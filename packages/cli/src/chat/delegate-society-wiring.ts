@@ -248,7 +248,7 @@ function createSocietyEventBridge(rootTitle: string, sink: (tree: SocietyTree) =
               kind: "agent.end",
               nodeId: event.nodeId,
               agentId: memberId,
-              ok: lifecycle === "failed" ? false : md?.["ok"] !== false,
+              ok: md?.["ok"] !== false,
               ...(metaString(md, "summary") !== undefined ? { summary: metaString(md, "summary")! } : {}),
               ...(at !== undefined ? { at } : {}),
             });
