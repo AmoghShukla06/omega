@@ -51,6 +51,7 @@ import { parseLaneTranscript, type ChatBackgroundLaneTranscript } from "./lane-t
 import { parseBackgroundScriptLaneRef, type ChatBackgroundScriptLaneRef } from "./background-script-lane.js";
 import type { ChatFailedTurnRecord } from "./turn-checkpoint.js";
 export type { ChatFailedTurnRecord } from "./turn-checkpoint.js";
+import { parseChatActionReceipt, type ChatActionReceipt } from "./action-receipt.js";
 
 /** The metadata key under which a chat session's `--session <id>` is stamped on its durable record. */
 export const CHAT_SESSION_METADATA_KEY = "chatSessionId";
@@ -95,12 +96,15 @@ const CHAT_PINNED_CONTEXTS_METADATA_KEY = "pinnedContexts";
 const CHAT_TASK_TREE_RECEIPTS_METADATA_KEY = "taskTreeReceipts";
 /** The metadata key under which the latest settled workflow receipt is persisted for resume. */
 const CHAT_WORKFLOW_RECEIPT_METADATA_KEY = "workflowReceipt";
+/** The metadata key under which per-tool instruction/skill/permission receipts are persisted. */
+export const CHAT_ACTION_RECEIPTS_METADATA_KEY = "actionReceipts";
 /** The protocol tag stamped on a chat session's durable record (provenance; reuses the run store). */
 export const CHAT_SESSION_PROTOCOL = "omega-chat-session-transcript/v0";
 export const CHAT_BACKGROUND_ARTIFACT_PROVENANCE_PROTOCOL = "omega-chat-team-artifact-provenance/v0" as const;
 
 const taskTreeReceiptWritesByStore = new WeakMap<object, Map<string, Promise<unknown>>>();
 const workflowReceiptWritesByStore = new WeakMap<object, Map<string, Promise<unknown>>>();
+const actionReceiptWritesByStore = new WeakMap<object, Map<string, Promise<unknown>>>();
 
 export type TaskTreeReceiptPersistStatus = "stored" | "stale-origin" | "rejected";
 
@@ -550,6 +554,43 @@ export function restoreTaskTreeReceipts(record: DurableRunRecord): ChatTaskTreeR
     return [];
   }
   return normalizeTaskTreeReceiptRecords(raw);
+}
+
+export function restoreChatActionReceipts(record: DurableRunRecord): ChatActionReceipt[] {
+  const raw = record.metadata?.[CHAT_ACTION_RECEIPTS_METADATA_KEY];
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((value) => {
+    const receipt = parseChatActionReceipt(value);
+    return receipt === undefined ? [] : [receipt];
+  });
+}
+
+export async function persistChatActionReceipts(
+  store: DurableRunStore,
+  recordId: string,
+  receipts: readonly ChatActionReceipt[],
+): Promise<void> {
+  const byRecord = actionReceiptWritesByStore.get(store) ?? new Map<string, Promise<unknown>>();
+  actionReceiptWritesByStore.set(store, byRecord);
+  const previous = byRecord.get(recordId);
+  const operation = (previous === undefined ? Promise.resolve() : previous.catch(() => undefined)).then(async () => {
+    const record = await store.get(recordId);
+    if (record === undefined) return;
+    const merged = new Map(restoreChatActionReceipts(record).map((receipt) => [receipt.callId, receipt] as const));
+    for (const receipt of receipts) {
+      const parsed = parseChatActionReceipt(receipt);
+      if (parsed !== undefined) merged.set(parsed.callId, parsed);
+    }
+    const bounded = [...merged.values()].slice(-1024);
+    await store.update(recordId, {
+      metadata: { [CHAT_ACTION_RECEIPTS_METADATA_KEY]: bounded as unknown as JsonValue }
+    });
+  });
+  byRecord.set(recordId, operation);
+  void operation.finally(() => {
+    if (byRecord.get(recordId) === operation) byRecord.delete(recordId);
+  });
+  await operation.catch(() => undefined);
 }
 
 export async function persistTaskTreeReceipts(

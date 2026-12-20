@@ -1201,6 +1201,7 @@ async function approveTerminalCommand(
     }
   }
   const confirmRequest: ChatConfirmRequest = {
+    ...(request.callId !== undefined ? { callId: request.callId } : {}),
     command,
     ...(detail.length > 0 ? { detail } : {}),
     ...(hasHiddenApprovalText([request.toolName, request.arguments]) ? { hasHiddenControlCharacters: true } : {}),
@@ -1305,6 +1306,7 @@ async function approveNonShellTool(
   if (rememberedNonShell !== undefined) return rememberedNonShell;
   const ruleFields = withRememberedNonShellScope(baseRuleFields, allowSessionHostGrant, webFetchEgress?.highEntropy === true, effectiveLevel, effectiveFactor, canonicalRuleKey, sessionApprovedNonShellCommands); const fullArgsDetail = nonShellFullArgsDetail(request, assessment.preview);
   const confirmRequest: ChatConfirmRequest = {
+    ...(request.callId !== undefined ? { callId: request.callId } : {}),
     command: assessment.preview, ...(fullArgsDetail !== undefined ? { detail: fullArgsDetail } : {}),
     ...(hasHiddenApprovalText([request.toolName, request.arguments, ownField(request, "annotations")?.title]) ? { hasHiddenControlCharacters: true } : {}),
     risk: effectiveLevel,

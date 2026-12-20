@@ -84,6 +84,8 @@ export interface ChatConfirmRequest extends K1DisplayCarrier {
   readonly hasHiddenControlCharacters?: boolean;
   /** Display-only count of sensitive spans already masked in the preview body, so surfaces disclose the redaction. */
   readonly maskedSpanCount?: number;
+  /** Core tool-call id, when this approval came from a model tool invocation. */
+  readonly callId?: string;
   readonly command: string;
   readonly risk: OmegaCommandRiskLevel;
   readonly factor?: string;

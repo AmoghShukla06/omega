@@ -23,6 +23,7 @@ import type { ChatWorkflowTurnReceipt } from "../workflow-turn-receipt.js";
 import type { TuiOAuthLoginHooks } from "./oauth-login-relay.js";
 import type { PendingLoginInfo } from "./pending-login.js";
 import type { DiffSummary } from "./markdown-format.js";
+import type { ChatActionReceipt } from "../action-receipt.js";
 
 export type TuiRole = "user" | "assistant" | "system" | "tool";
 
@@ -44,6 +45,8 @@ export interface TuiToolCard {
   readonly diffTotalLines?: number;
   /** Trusted controller-provided host where this tool executed. */
   readonly executionTarget?: string;
+  /** Exact instruction, skill and permission provenance for this action. */
+  readonly actionReceipt?: ChatActionReceipt;
 }
 
 export interface TuiCompactionSummary {
@@ -107,6 +110,8 @@ export interface TuiTool {
   readonly elapsedMs?: number;
   /** Trusted controller-provided host where this tool executed. */
   readonly executionTarget?: string;
+  /** Exact instruction, skill and permission provenance for this action. */
+  readonly actionReceipt?: ChatActionReceipt;
 }
 
 export type TuiWorkflowMode = ChatWorkflowMode;
