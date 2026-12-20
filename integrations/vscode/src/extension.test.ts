@@ -341,6 +341,43 @@ describe("Omega VS Code / Cursor Extension", () => {
     expect(view.webview.html).toContain("activePlan?.remove()");
   });
 
+  it("shows the ACP mode picker and switches the active session mode", async () => {
+    const { client } = wireInMemoryAcp();
+    const mock = createMockVsCode("/workspace/demo");
+    const ext = activateWithApi(mock.vscode, { extensionPath: "/ext", subscriptions: [] }, { acpClient: client });
+    const posted: Array<Record<string, unknown>> = [];
+    let onMessage: ((msg: unknown) => void) | undefined;
+    const view: VsCodeWebviewView = {
+      webview: {
+        options: {},
+        html: "",
+        postMessage: async (message) => {
+          posted.push(message as Record<string, unknown>);
+          return true;
+        },
+        onDidReceiveMessage: (listener) => {
+          onMessage = listener;
+          return { dispose: () => undefined };
+        }
+      }
+    };
+
+    ext.chatProvider.resolveWebviewView(view);
+    expect(view.webview.html).toContain('<select id="mode"');
+    expect(view.webview.html).toContain('value="read-only">Ask</option>');
+    expect(view.webview.html).toContain('value="full-access">Full access</option>');
+    expect(posted).toContainEqual({ type: "modeChanged", modeId: "default" });
+
+    onMessage?.({ type: "setMode", modeId: "auto-edit" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(client.currentModeId).toBe("auto-edit");
+    expect(posted).toContainEqual({ type: "modeChanged", modeId: "auto-edit" });
+
+    onMessage?.({ type: "setMode", modeId: "full-access" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(client.currentModeId).toBe("full-access");
+  });
+
   it("refuses diff writes escaping the workspace root and supports rejectDiff", async () => {
     const mock = createMockVsCode("/workspace/demo");
     const provider = new OmegaDiffProvider(mock.vscode, "/workspace/demo");

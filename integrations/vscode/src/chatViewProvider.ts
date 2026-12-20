@@ -39,6 +39,25 @@ export interface AcpSessionStore {
   clear(): void | PromiseLike<void>;
 }
 
+export interface AcpModeOption {
+  readonly id: AcpMode;
+  readonly label: string;
+  readonly description: string;
+}
+
+/** User-facing names for the permission postures supported by the ACP server. */
+export const ACP_MODE_OPTIONS: readonly AcpModeOption[] = [
+  { id: "read-only", label: "Ask", description: "Read and answer without changing files" },
+  { id: "plan", label: "Plan", description: "Propose changes without applying them" },
+  { id: "default", label: "Agent", description: "Ask before risky edits or commands" },
+  { id: "auto-edit", label: "Auto-edit", description: "Apply workspace edits without asking" },
+  { id: "full-access", label: "Full access", description: "Automatically approve all actions" }
+];
+
+function isAcpMode(value: unknown): value is AcpMode {
+  return ACP_MODE_OPTIONS.some((option) => option.id === value);
+}
+
 export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
   public static readonly viewType = "omega.chatView";
 
@@ -47,6 +66,7 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
   private readonly diffProvider: OmegaDiffProvider;
   private readonly workspaceRoot: string;
   private readonly sessionStore: AcpSessionStore | undefined;
+  private currentMode: AcpMode;
   private view: VsCodeWebviewView | undefined;
   private attachedFiles: AttachedContextFile[] = [];
 
@@ -56,12 +76,14 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
     readonly diffProvider: OmegaDiffProvider;
     readonly workspaceRoot: string;
     readonly sessionStore?: AcpSessionStore;
+    readonly initialMode?: AcpMode;
   }) {
     this.vscode = options.vscode;
     this.acp = options.acp;
     this.diffProvider = options.diffProvider;
     this.workspaceRoot = options.workspaceRoot;
     this.sessionStore = options.sessionStore;
+    this.currentMode = options.initialMode ?? this.acp.currentModeId ?? "default";
 
     this.acp.on("update", (notification: AcpSessionUpdateNotification) => {
       this.handleAcpUpdate(notification);
@@ -84,6 +106,8 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
     if (this.acp.isConnected) {
       void this.refreshSessions().catch((error: unknown) => this.reportError(error));
     }
+    this.currentMode = this.acp.currentModeId ?? this.currentMode;
+    this.post({ type: "modeChanged", modeId: this.currentMode });
   }
 
   /** Refresh the session picker without starting a new ACP process. */
@@ -160,6 +184,8 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
 
     try {
       await this.ensureSession();
+      this.currentMode = this.acp.currentModeId ?? this.currentMode;
+      this.post({ type: "modeChanged", modeId: this.currentMode });
 
       const blocks: AcpPromptBlock[] = [{ type: "text", text: trimmed }];
       for (const file of this.attachedFiles) {
@@ -213,6 +239,20 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
     await this.rememberSession();
   }
 
+  private async setMode(modeId: AcpMode): Promise<void> {
+    if (!this.acp.isConnected) {
+      await this.acp.connect();
+    }
+    if (!this.acp.currentSessionId) {
+      await this.acp.newSession(this.workspaceRoot, modeId);
+      await this.rememberSession();
+    } else {
+      await this.acp.setMode(modeId);
+    }
+    this.currentMode = this.acp.currentModeId ?? modeId;
+    this.post({ type: "modeChanged", modeId: this.currentMode });
+  }
+
   private reportError(error: unknown): void {
     const message = error instanceof Error ? error.message : String(error);
     this.post({ type: "error", message });
@@ -221,6 +261,11 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
 
   private handleAcpUpdate(notification: AcpSessionUpdateNotification): void {
     const { update } = notification;
+    if (update.sessionUpdate === "current_mode_update" && update.currentModeId) {
+      this.currentMode = update.currentModeId;
+      this.post({ type: "modeChanged", modeId: this.currentMode });
+      return;
+    }
     if (
       update.sessionUpdate === "user_message_chunk" &&
       update.content &&
@@ -294,6 +339,11 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
         case "sendPrompt":
           if (typeof msg["text"] === "string") {
             await this.sendPrompt(msg["text"]);
+          }
+          break;
+        case "setMode":
+          if (isAcpMode(msg["modeId"])) {
+            await this.setMode(msg["modeId"]);
           }
           break;
         case "cancelTurn":
@@ -386,6 +436,10 @@ export function renderChatWebviewHtml(nonce: string): string {
   .session-meta { color: var(--vscode-descriptionForeground, #aaa); font-size: 10px; margin-top: 2px; }
   button { background: var(--vscode-button-background, #7857fc); color: var(--vscode-button-foreground, #fff); border: none; border-radius: 4px; padding: 4px 10px; cursor: pointer; font-size: 12px; }
   button.secondary { background: var(--vscode-button-secondaryBackground, #3a3d41); color: var(--vscode-button-secondaryForeground, #fff); }
+  #modeBar { display: flex; align-items: center; gap: 6px; padding-bottom: 8px; }
+  #modeBar label { font-size: 12px; color: var(--vscode-descriptionForeground, #aaa); }
+  #mode { flex: 1; min-width: 0; background: var(--vscode-dropdown-background, var(--vscode-input-background)); color: var(--vscode-dropdown-foreground, var(--vscode-input-foreground)); border: 1px solid var(--vscode-dropdown-border, var(--vscode-input-border, #444)); border-radius: 4px; padding: 4px 6px; }
+  #modeDescription { padding-bottom: 8px; }
   #composer { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--vscode-panel-border, #333); padding-top: 8px; }
   textarea { width: 100%; min-height: 60px; box-sizing: border-box; resize: vertical; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border, #444); border-radius: 4px; padding: 6px; font-family: inherit; }
 </style>
@@ -399,6 +453,17 @@ export function renderChatWebviewHtml(nonce: string): string {
     <input id="session-filter" type="search" placeholder="Filter sessions..." aria-label="Filter sessions">
     <div id="session-list"></div>
   </section>
+  <div id="modeBar">
+    <label for="mode">Mode</label>
+    <select id="mode" aria-label="Omega permission mode">
+      <option value="read-only">Ask</option>
+      <option value="plan">Plan</option>
+      <option value="default">Agent</option>
+      <option value="auto-edit">Auto-edit</option>
+      <option value="full-access">Full access</option>
+    </select>
+  </div>
+  <div id="modeDescription" class="status"></div>
   <div id="context" class="row"></div>
   <div id="messages"></div>
   <div id="composer">
@@ -414,9 +479,18 @@ export function renderChatWebviewHtml(nonce: string): string {
   const vscode = acquireVsCodeApi();
   const messages = document.getElementById("messages");
   const contextEl = document.getElementById("context");
+  const modeSelect = document.getElementById("mode");
+  const modeDescription = document.getElementById("modeDescription");
   const input = document.getElementById("input");
   const sessionList = document.getElementById("session-list");
   const sessionFilter = document.getElementById("session-filter");
+  const modeDescriptions = {
+    "read-only": "Read and answer without changing files",
+    "plan": "Propose changes without applying them",
+    "default": "Ask before risky edits or commands",
+    "auto-edit": "Apply workspace edits without asking",
+    "full-access": "Automatically approve all actions"
+  };
   let activeAssistant = null;
   let activeThought = null;
   let activeSessionId = null;
@@ -481,6 +555,11 @@ export function renderChatWebviewHtml(nonce: string): string {
     input.value = "";
     vscode.postMessage({ type: "sendPrompt", text });
   });
+  modeSelect.addEventListener("change", () => {
+    const modeId = modeSelect.value;
+    modeDescription.textContent = modeDescriptions[modeId] || "";
+    vscode.postMessage({ type: "setMode", modeId });
+  });
   document.getElementById("attach").addEventListener("click", () => vscode.postMessage({ type: "attachActiveFile" }));
   document.getElementById("attachSelection").addEventListener("click", () => vscode.postMessage({ type: "attachSelection" }));
   document.getElementById("cancel").addEventListener("click", () => vscode.postMessage({ type: "cancelTurn" }));
@@ -501,6 +580,9 @@ export function renderChatWebviewHtml(nonce: string): string {
     } else if (msg.type === "sessionLoaded") {
       activeSessionId = msg.sessionId || activeSessionId;
       renderSessionList();
+    } else if (msg.type === "modeChanged" && typeof msg.modeId === "string") {
+      modeSelect.value = msg.modeId;
+      modeDescription.textContent = modeDescriptions[msg.modeId] || "";
     } else if (msg.type === "contextUpdated") {
       contextEl.textContent = msg.files.map((f) => "@" + f.label).join(" ");
     } else if (msg.type === "plan") {

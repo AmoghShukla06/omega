@@ -113,7 +113,8 @@
             "default",
             "auto-edit",
             "plan",
-            "read-only"
+            "read-only",
+            "full-access"
           ],
           "default": "default",
           "description": "Default ACP permission mode for new sessions."

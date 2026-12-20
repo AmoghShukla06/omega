@@ -11,7 +11,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { EventEmitter } from "node:events";
 import type { Readable, Writable } from "node:stream";
 
-export type AcpMode = "default" | "auto-edit" | "plan" | "read-only";
+export type AcpMode = "default" | "auto-edit" | "plan" | "read-only" | "full-access";
 
 export interface AcpSessionSummary {
   readonly sessionId: string;
@@ -108,6 +108,7 @@ export class AcpClient extends EventEmitter {
   private buffer = "";
   private readonly pending = new Map<number, PendingRequest>();
   private sessionId: string | undefined;
+  private currentMode: AcpMode | undefined;
   private connected = false;
   private connecting = false;
 
@@ -118,6 +119,10 @@ export class AcpClient extends EventEmitter {
 
   get currentSessionId(): string | undefined {
     return this.sessionId;
+  }
+
+  get currentModeId(): AcpMode | undefined {
+    return this.currentMode;
   }
 
   get isConnected(): boolean {
@@ -132,6 +137,7 @@ export class AcpClient extends EventEmitter {
     this.connecting = true;
     this.connected = false;
     this.sessionId = undefined;
+    this.currentMode = undefined;
     this.buffer = "";
 
     let spawnError: Error | undefined;
@@ -143,6 +149,7 @@ export class AcpClient extends EventEmitter {
       this.output.on("error", () => {
         this.connected = false;
         this.sessionId = undefined;
+        this.currentMode = undefined;
       });
     } else {
       const command = this.options.command ?? "node";
@@ -169,6 +176,7 @@ export class AcpClient extends EventEmitter {
         this.connected = false;
         this.connecting = false;
         this.sessionId = undefined;
+        this.currentMode = undefined;
         this.child = undefined;
         this.rejectAllPending(wrapped);
         rejectSpawnWaiter?.(wrapped);
@@ -185,6 +193,7 @@ export class AcpClient extends EventEmitter {
         this.connected = false;
         this.connecting = false;
         this.sessionId = undefined;
+        this.currentMode = undefined;
         const exitErr = new Error(`ACP server exited (code ${code ?? "null"})`);
         this.rejectAllPending(exitErr);
         rejectSpawnWaiter?.(exitErr);
@@ -226,6 +235,7 @@ export class AcpClient extends EventEmitter {
       this.connected = false;
       this.connecting = false;
       this.sessionId = undefined;
+      this.currentMode = undefined;
       if (this.child && !this.child.killed) {
         try {
           this.child.kill("SIGTERM");
@@ -241,8 +251,10 @@ export class AcpClient extends EventEmitter {
   async newSession(cwd: string, mode: AcpMode = "default"): Promise<string> {
     const result = (await this.sendRequest("session/new", { cwd, mode, mcpServers: [] })) as {
       sessionId: string;
+      modes?: { currentModeId?: AcpMode };
     };
     this.sessionId = result.sessionId;
+    this.currentMode = result.modes?.currentModeId ?? mode;
     return result.sessionId;
   }
 
@@ -273,6 +285,7 @@ export class AcpClient extends EventEmitter {
   async setMode(modeId: AcpMode, sessionId = this.sessionId): Promise<void> {
     if (!sessionId) throw new Error("No active ACP session");
     await this.sendRequest("session/set_mode", { sessionId, modeId });
+    this.currentMode = modeId;
   }
 
   async prompt(
@@ -312,6 +325,7 @@ export class AcpClient extends EventEmitter {
     this.connected = false;
     this.connecting = false;
     this.sessionId = undefined;
+    this.currentMode = undefined;
     this.rejectAllPending(new Error("ACP client disposed"));
     if (this.child && !this.child.killed) {
       this.child.kill("SIGTERM");
@@ -370,7 +384,11 @@ export class AcpClient extends EventEmitter {
 
       if (typeof msg["method"] === "string") {
         if (msg["method"] === "session/update" && msg["params"]) {
-          this.emit("update", msg["params"] as AcpSessionUpdateNotification);
+          const notification = msg["params"] as AcpSessionUpdateNotification;
+          if (notification.update.sessionUpdate === "current_mode_update" && notification.update.currentModeId) {
+            this.currentMode = notification.update.currentModeId;
+          }
+          this.emit("update", notification);
         } else if (msg["method"] === "session/request_permission" && msg["id"] !== undefined && msg["params"]) {
           const p = msg["params"] as Record<string, unknown>;
           const event: AcpPermissionPromptEvent = {

@@ -69,7 +69,7 @@ export interface JsonRpcResponse {
   readonly error?: JsonRpcErrorObject;
 }
 
-export type AcpSessionMode = "default" | "auto-edit" | "plan" | "read-only";
+export type AcpSessionMode = "default" | "auto-edit" | "plan" | "read-only" | "full-access";
 
 export type AcpStopReason = "end_turn" | "max_tokens" | "refusal" | "cancelled" | "error";
 
@@ -229,7 +229,7 @@ const DEFAULT_PERMISSION_OPTIONS: readonly AcpPermissionOption[] = [
   { optionId: "reject_once", name: "Reject", kind: "reject_once" }
 ];
 
-const VALID_MODES: ReadonlySet<string> = new Set(["default", "auto-edit", "plan", "read-only"]);
+const VALID_MODES: ReadonlySet<string> = new Set(["default", "auto-edit", "plan", "read-only", "full-access"]);
 
 export function extractPromptText(blocks: readonly AcpPromptBlock[]): string {
   const parts: string[] = [];
@@ -1029,7 +1029,8 @@ export class AcpServer {
               { id: "default", name: "Default", description: "Ask before risky edits or shell commands" },
               { id: "auto-edit", name: "Auto Edit", description: "Automatically apply workspace file edits" },
               { id: "plan", name: "Plan", description: "Analyze and plan changes without mutating files" },
-              { id: "read-only", name: "Read Only", description: "Inspect code without editing or running commands" }
+              { id: "read-only", name: "Read Only", description: "Inspect code without editing or running commands" },
+              { id: "full-access", name: "Full Access", description: "Automatically approve all actions" }
             ]
           }
         });
