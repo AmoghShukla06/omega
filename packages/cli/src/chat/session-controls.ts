@@ -829,6 +829,11 @@ function metadataString(metadata: JsonObject | undefined, key: string): string |
   return typeof value === "string" ? value : undefined;
 }
 
+export function isChatSessionArchived(record: Pick<DurableRunRecord, "metadata">): boolean {
+  const archivedAt = metadataString(record.metadata, "archivedAt");
+  return archivedAt !== undefined && archivedAt.length > 0;
+}
+
 export function resolveSessionStorePath(
   args: readonly string[],
   workspaceRoot: string,
@@ -864,6 +869,8 @@ export function openChatSessionStore(
 }
 
 /** A typed, UI-friendly view of a persisted chat session (for the TUI session picker, SE1). */
+export type ChatSessionArchiveFilter = "active" | "archived" | "all";
+
 export interface ChatSessionSummary {
   readonly id: string;
   readonly turns: number;
@@ -888,6 +895,8 @@ export interface ChatSessionSummary {
    * characters. Absent when no user turn has text. Never part of the `/sessions --json` rows.
    */
   readonly firstMessage?: string;
+  /** Present when `/archive` marked the session; absent for active sessions. */
+  readonly archivedAt?: string;
 }
 
 /** The longest first user message a session summary carries (the picker shows about 60 of it). */
@@ -902,12 +911,14 @@ export function chatSessionSummaries(
   records: readonly DurableRunRecord[],
   currentProjectId: string,
   currentSessionId: string,
-  userId?: string
+  userId?: string,
+  archiveFilter: ChatSessionArchiveFilter = "active"
 ): ChatSessionSummary[] {
   return records
     .filter((record) => metadataString(record.metadata, "projectId") === currentProjectId &&
       metadataString(record.metadata, CHAT_SESSION_METADATA_KEY) !== undefined &&
-      sessionRecordBelongsToUser(record, userId))
+      sessionRecordBelongsToUser(record, userId) &&
+      (archiveFilter === "all" || (archiveFilter === "archived") === isChatSessionArchived(record)))
     .map((record) => {
       const id = metadataString(record.metadata, CHAT_SESSION_METADATA_KEY) ?? "";
       const transcript = record.metadata?.[CHAT_TRANSCRIPT_METADATA_KEY];
@@ -927,7 +938,8 @@ export function chatSessionSummaries(
         current: id === currentSessionId,
         ...(title !== undefined ? { title } : {}),
         updatedAt: record.updatedAt,
-        ...(firstMessage !== undefined ? { firstMessage } : {})
+        ...(firstMessage !== undefined ? { firstMessage } : {}),
+        ...(isChatSessionArchived(record) ? { archivedAt: metadataString(record.metadata, "archivedAt")! } : {})
       };
     })
     .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
@@ -964,15 +976,19 @@ export function formatSessionList(
     readonly limit?: number;
     /** The chat's user: only that user's sessions are listed. */
     readonly userId?: string;
+    /** Active sessions are shown by default; archived sessions require an explicit filter. */
+    readonly archiveFilter?: ChatSessionArchiveFilter;
   } = {}
 ): string {
-  const rows = chatSessionSummaries(records, currentProjectId, currentSessionId, options.userId);
+  const archiveFilter = options.archiveFilter ?? "active";
+  const rows = chatSessionSummaries(records, currentProjectId, currentSessionId, options.userId, archiveFilter);
   if (json) {
     return `${JSON.stringify({
       protocol: "omega-chat-sessions/v0",
       generatedAt: new Date().toISOString(),
       project: currentProjectId,
       currentSessionId,
+      archiveFilter,
       picker: {
         title: "Session picker",
         currentSessionId,
@@ -991,12 +1007,13 @@ export function formatSessionList(
         }
       },
       // The listing's rows keep their documented fields: no last-write time, no message text.
-      sessions: rows.map(({ id, turns, createdAt, current, title }) => ({
+      sessions: rows.map(({ id, turns, createdAt, current, title, archivedAt }) => ({
         id,
         turns,
         createdAt,
         current,
-        ...(title !== undefined ? { title } : {})
+        ...(title !== undefined ? { title } : {}),
+        ...(archivedAt !== undefined ? { archivedAt } : {})
       })),
       ...(options.workflow !== undefined ? { workflow: options.workflow } : {}),
       next: {
@@ -1694,6 +1711,43 @@ export async function updateSessionMetadata(store: DurableRunStore, recordId: st
   } catch {
     // Best-effort metadata: the live session state has already changed.
   }
+}
+
+export interface ChatSessionArchiveResult {
+  readonly archived: boolean;
+  readonly updated: readonly string[];
+  readonly missing: readonly string[];
+}
+
+/** Archive or restore multiple sessions without allowing a caller to cross project/user boundaries. */
+export async function setChatSessionArchiveState(
+  store: DurableRunStore,
+  records: readonly DurableRunRecord[],
+  projectId: string,
+  ids: readonly string[] | undefined,
+  archived: boolean,
+  userId?: string
+): Promise<ChatSessionArchiveResult> {
+  const candidates = records.filter((record) =>
+    metadataString(record.metadata, "projectId") === projectId &&
+    metadataString(record.metadata, CHAT_SESSION_METADATA_KEY) !== undefined &&
+    sessionRecordBelongsToUser(record, userId)
+  );
+  const requested = ids === undefined ? candidates.map((record) => metadataString(record.metadata, CHAT_SESSION_METADATA_KEY)!) : [...new Set(ids)];
+  const bySessionId = new Map(candidates.map((record) => [metadataString(record.metadata, CHAT_SESSION_METADATA_KEY)!, record]));
+  const updated: string[] = [];
+  const missing: string[] = [];
+  const archivedAt = archived ? new Date().toISOString() : null;
+  for (const id of requested) {
+    const record = bySessionId.get(id);
+    if (record === undefined) {
+      missing.push(id);
+      continue;
+    }
+    await store.update(record.id, { metadata: { archivedAt } });
+    updated.push(id);
+  }
+  return { archived, updated, missing };
 }
 
 export type ChatSessionLoadResult =
