@@ -126,6 +126,12 @@ export const MEMORY_OPERATIONS_FLAG_TABLE: StrictFlagTable = Object.freeze({
   booleanFlags: Object.freeze(["--json", "--help"])
 });
 
+export const MEMORY_REINDEX_FLAG_TABLE: StrictFlagTable = Object.freeze({
+  command: "omega memory reindex",
+  valueFlags: Object.freeze(["--store"]),
+  booleanFlags: Object.freeze(["--dry-run", "--json", "--help"])
+});
+
 export const MEMORY_PROJECT_FLAG_TABLE: StrictFlagTable = Object.freeze({
   command: "omega memory project",
   valueFlags: Object.freeze([
