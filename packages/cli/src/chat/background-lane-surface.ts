@@ -134,17 +134,17 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
     },
     {
       name: "/task",
-      summary: "show one background artifact \u2014 /task <id>",
+      summary: "show one background artifact or transcript \u2014 /task <id>",
       acceptsArgs: true,
       source: "builtin",
       run: async (line) => {
-        const parsed = parseOneIdBackgroundArgs(input, line, "/task");
+        const parsed = parseTaskInspectionArgs(input, line, "/task");
         if (!parsed.ok) {
           writeOut(input.io, formatBackgroundLaneCommandError(line, parsed, commandUsage("/task")));
           return;
         }
         await input.waitForRunningBackgroundTasks(1000);
-        writeOut(input.io, formatBackgroundArtifact(findBackgroundTask(input.getBackgroundTasks(), parsed.id), parsed.json));
+        writeOut(input.io, formatBackgroundArtifact(findBackgroundTask(input.getBackgroundTasks(), parsed.id), parsed.json, parsed.transcript));
       }
     },
     {
@@ -346,6 +346,10 @@ type ParsedBackgroundIdArgs =
   | { readonly ok: true; readonly json: boolean; readonly id: string }
   | Extract<ParsedBackgroundCommandArgs, { readonly ok: false }>;
 
+type ParsedTaskInspectionArgs =
+  | { readonly ok: true; readonly json: boolean; readonly id: string; readonly transcript: boolean }
+  | Extract<ParsedBackgroundCommandArgs, { readonly ok: false }>;
+
 function parseBackgroundStartArgs(
   input: Pick<BackgroundLaneSlashCommandsInput, "json" | "subagents">,
   line: string,
@@ -387,6 +391,31 @@ function parseJsonOnlyBackgroundArgs(
     reason: "unexpected-arguments",
     args: args.join(" "),
     detail: `${command} only accepts --json`
+  };
+}
+
+function parseTaskInspectionArgs(
+  input: Pick<BackgroundLaneSlashCommandsInput, "json">,
+  line: string,
+  command: string
+): ParsedTaskInspectionArgs {
+  const args = commandArgs(line, command);
+  let json = input.json;
+  let transcript = false;
+  const body: string[] = [];
+  for (const arg of args) {
+    if (arg === "--json") json = true;
+    else if (arg === "--transcript") transcript = true;
+    else body.push(arg);
+  }
+  if (body.length === 1) return { ok: true, json, id: body[0]!, transcript };
+  return {
+    ok: false,
+    json,
+    token: command,
+    reason: body.length === 0 ? "missing-arguments" : "unexpected-arguments",
+    args: args.join(" "),
+    detail: body.length === 0 ? "missing background task id" : "expected exactly one background task id"
   };
 }
 
@@ -481,9 +510,9 @@ function commandUsage(
     case "/task":
       return {
         token,
-        usage: "/task <id> [--json]",
-        valid: ["/task <id>", "/task <id> --json"],
-        examples: ["/task bg-1 --json"],
+        usage: "/task <id> [--transcript] [--json]",
+        valid: ["/task <id>", "/task <id> --transcript", "/task <id> --transcript --json"],
+        examples: ["/task bg-1 --transcript --json"],
         safeNextCommands: ["/tasks --json"]
       };
     case "/resume-task":

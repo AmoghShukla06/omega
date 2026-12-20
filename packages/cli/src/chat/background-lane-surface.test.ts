@@ -387,7 +387,7 @@ describe("background lane slash surface", () => {
 
   it("rejects missing task ids with typed errors before downstream side effects", async () => {
     for (const { line, token, valid } of [
-      { line: "/task --json", token: "/task", valid: ["/task <id>", "/task <id> --json"] },
+      { line: "/task --json", token: "/task", valid: ["/task <id>", "/task <id> --transcript", "/task <id> --transcript --json"] },
       { line: "/resume-task --json", token: "/resume-task", valid: ["/resume-task <id>", "/resume-task <id> --json"] },
       { line: "/cancel-task --json", token: "/cancel-task", valid: ["/cancel-task <id>", "/cancel-task <id> --json"] },
       { line: "/merge-task --json", token: "/merge-task", valid: ["/merge-task <id>", "/merge-task <id> --json"] }
@@ -431,6 +431,22 @@ describe("background lane slash surface", () => {
       ok: true,
       id: "bg-1",
       artifact: expect.objectContaining({ id: "art-bg-1" })
+    }));
+  });
+
+  it("shows a saved lane transcript with /task --transcript", async () => {
+    const h = createHarness();
+
+    await h.run("/task bg-1 --transcript --json");
+
+    expect(jsonLines(h.out.text())[0]?.task).toEqual(expect.objectContaining({
+      id: "bg-1",
+      transcript: expect.objectContaining({
+        messages: [
+          expect.objectContaining({ role: "user", content: "fix parser" }),
+          expect.objectContaining({ role: "assistant", content: "patched parser" }),
+        ],
+      }),
     }));
   });
 

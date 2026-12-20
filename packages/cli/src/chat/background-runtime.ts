@@ -717,14 +717,15 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       mode: worktree === undefined ? "artifact-only" as const : "isolated-worktree" as const,
       resumed: resume
     };
-    // A continued lane's history is its own transcript, never the parent chat's.
+    // A resumed or continued lane's history is its own transcript, never the parent chat's.
     // Own fields only: a record without its own transcript must not replay one a polluted Object.prototype holds.
-    const ownTranscript = continuation !== undefined ? ownField(record, "transcript") : undefined;
-    const carried = continuation !== undefined
+    const transcriptContinuation = continuation !== undefined || resume;
+    const ownTranscript = transcriptContinuation ? ownField(record, "transcript") : undefined;
+    const carried = transcriptContinuation
       ? laneTranscriptToHistory(ownTranscript ?? legacyLaneTranscript(record))
       : carryHistory === false ? [] : [...input.getHistory()];
-    const transcriptAttempts = continuation !== undefined ? (ownTranscript?.attempts ?? 1) + 1 : 1;
-    const priorReceipt = continuation !== undefined ? record.executionReceipt : undefined;
+    const transcriptAttempts = transcriptContinuation ? (ownTranscript?.attempts ?? 1) + 1 : 1;
+    const priorReceipt = transcriptContinuation ? record.executionReceipt : undefined;
     record.status = "running";
     record.startedAt = new Date().toISOString();
     record.carriedTurns = carried.filter((message) => message.role === "user").length;
@@ -843,13 +844,17 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     }
     let attemptLeftNoTrace = true;
     let lastCommitted: readonly Message[] | undefined;
+    const transcriptPrompt = carried[0]?.content;
+    const runPrompt = typeof runInput.input === "string" ? runInput.input : "";
     const captureTranscript = (messages: readonly Message[]): void => {
       try {
         record.transcript = captureLaneTranscript({
           messages,
           // A continued run's history IS the prior transcript, so the capture keeps all of it.
-          prompt: contentToText(continuation !== undefined ? carried[0]?.content ?? "" : runInput.input),
-          carriedCount: continuation !== undefined ? 0 : carried.length,
+          prompt: transcriptContinuation
+            ? typeof transcriptPrompt === "string" ? transcriptPrompt : ""
+            : runPrompt,
+          carriedCount: transcriptContinuation ? 0 : carried.length,
           attempts: transcriptAttempts
         });
       } catch {

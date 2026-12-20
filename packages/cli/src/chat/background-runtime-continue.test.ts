@@ -227,6 +227,35 @@ describe("continueBackgroundTask", () => {
     expect(restored.runtime.tasks[0]?.transcript).toEqual(transcript);
   });
 
+  it("/resume-task resumes a stale lane from its own transcript, not parent history", async () => {
+    const { sessionStore, sessionRecord } = await seeded([{
+      id: "bg-1", target: "researcher", task: "inspect the fixture", status: "running",
+      startedAt: "2026-11-26T00:00:00.000Z", carriedTurns: 0,
+      transcript: {
+        protocol: TRANSCRIPT_PROTOCOL, attempts: 1, capturedAt: "2026-11-26T00:00:30.000Z",
+        messages: [
+          { role: "user", content: "Run this as a background Researcher lane.\nTask: inspect the fixture" },
+          { role: "assistant", content: "partial synthetic finding" },
+        ],
+      },
+    } as ChatSessionBackgroundTaskRecord]);
+    const provider = new ScriptedProvider([reply("resumed")]);
+    const fixture = await createLaneFixture({
+      provider,
+      history: [{ role: "user", content: "synthetic parent history" }],
+      sessionStore,
+      sessionRecord,
+    });
+    expect(fixture.runtime.tasks[0]?.status).toBe("stale");
+    await expect(fixture.runtime.resumeBackgroundTask("bg-1", false)).resolves.toContain("bg-1 resumed");
+    await settle(fixture.runtime);
+    const text = JSON.stringify(provider.requests[0]);
+    expect(text).toContain("partial synthetic finding");
+    expect(text).not.toContain("synthetic parent history");
+    expect(fixture.runtime.tasks[0]?.transcript?.attempts).toBe(2);
+    expect(fixture.runtime.tasks[0]).toMatchObject({ status: "done", result: "resumed" });
+  });
+
   it("continueBackgroundTask on a stale restored lane uses the persisted transcript", async () => {
     const { sessionStore, sessionRecord } = await seeded([{
       id: "bg-1", target: "researcher", task: "inspect the fixture", status: "running",

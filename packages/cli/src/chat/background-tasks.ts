@@ -1,4 +1,5 @@
 import { ownField } from "../own-fields.js";
+import { legacyLaneTranscript, type ChatBackgroundLaneTranscript } from "./lane-transcript.js";
 import { taskSnapshot, truncateOneLine } from "./status-formatters.js";
 import { backgroundObjectField } from "./background-own-fields.js";
 import { backgroundExecutionAttempts, backgroundToolDenialLabel, type BackgroundExecutionReceipt, type BackgroundExecutionToolResult } from "./background-execution-receipt.js";
@@ -633,11 +634,58 @@ export function buildBackgroundArtifactProvenance(
   };
 }
 
-export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, json: boolean): string {
+function formatBackgroundLaneTranscript(
+  task: ChatBackgroundTask,
+  transcript: ChatBackgroundLaneTranscript,
+  json: boolean,
+): string {
+  if (json) {
+    return `${stringifyTerminalSafeJson({
+      task: {
+        protocol: BACKGROUND_LANE_PROTOCOL,
+        ok: true,
+        id: task.id,
+        status: task.status,
+        task: task.task,
+        transcript,
+      },
+    })}\n`;
+  }
+  const lines = [
+    "",
+    `  transcript ${task.id} · ${task.status} · attempt ${transcript.attempts}`,
+    `    captured : ${transcript.capturedAt}`,
+  ];
+  for (const [index, message] of transcript.messages.entries()) {
+    const label = message.role === "tool"
+      ? `tool${message.toolCallId !== undefined ? ` ${message.toolCallId}` : ""}`
+      : message.role;
+    lines.push(`    ${index + 1}. ${label}:`);
+    lines.push(indentAllLines(message.content.length > 0 ? message.content : "(empty)", "      "));
+    if (message.toolCalls !== undefined && message.toolCalls.length > 0) {
+      lines.push("      calls:");
+      for (const call of message.toolCalls) {
+        lines.push(`        ${call.name} ${truncateOneLine(JSON.stringify(call.arguments), 240)}`);
+      }
+    }
+  }
+  if (transcript.truncated !== undefined) {
+    lines.push(`    truncated: ${transcript.truncated.droppedMessages} message(s) dropped · ${transcript.truncated.clippedMessages} clipped`);
+  }
+  lines.push("");
+  return lines.join("\\n");
+}
+
+export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, json: boolean, transcriptOnly = false): string {
   if (task === undefined) {
     return json
       ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, reason: "not_found" } })}\n`
       : "\n  No background task or artifact found for that id.\n";
+  }
+  if (transcriptOnly) {
+    const transcript = backgroundObjectField(task, "transcript") as ChatBackgroundLaneTranscript | undefined
+      ?? legacyLaneTranscript(task);
+    return formatBackgroundLaneTranscript(task, transcript, json);
   }
   const workflowRun = backgroundObjectField(task, "workflowRun");
   if (workflowRun !== undefined) {
