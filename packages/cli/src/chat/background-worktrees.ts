@@ -76,7 +76,7 @@ export async function prepareBackgroundWorktree(input: {
   } catch (error) {
     // A failed or timed-out add can leave a half-made checkout and its branch behind; release both
     // so the lane degrades cleanly and a retry is not refused with `worktree_path_exists`.
-    await removeBackgroundWorktree({ workspaceRoot: topLevel, worktree: { path: root, branch } }).catch(() => false);
+    await removeBackgroundWorktree({ workspaceRoot: topLevel, worktree: { path: root, branch, baseRef } }).catch(() => false);
     return { ok: false, reason: errorSummary(error) };
   }
   return {
@@ -92,16 +92,15 @@ export async function prepareBackgroundWorktree(input: {
 }
 
 /**
- * Removes a background worktree checkout + its `omega/chat/*` branch. Best-effort and fail-soft:
- * `git worktree remove --force` first (unregisters it), then a plain `rm -rf` fallback so a broken
- * registration can't strand 136MB on disk, then `git worktree prune` to drop stale metadata.
- * Every checkout this module creates MUST eventually pass through here (merge, cancel, or the
- * age sweep below) — the missing removal path is exactly what filled a 926GB disk with leaked
- * checkouts before this existed.
+ * Removes a background worktree checkout and, when it has no commits beyond its base, its
+ * `omega/chat/*` branch. Best-effort and fail-soft: `git worktree remove --force` first
+ * (unregisters it), then a plain `rm -rf` fallback so a broken registration can't strand 136MB on
+ * disk, then `git worktree prune` to drop stale metadata. A committed lane is deliberately kept
+ * reachable from its branch even after its checkout is removed.
  */
 export async function removeBackgroundWorktree(input: {
   readonly workspaceRoot: string;
-  readonly worktree: Pick<ChatBackgroundWorktree, "path" | "branch">;
+  readonly worktree: Pick<ChatBackgroundWorktree, "path" | "branch" | "baseRef">;
 }): Promise<boolean> {
   const topLevel = await gitOutput(input.workspaceRoot, ["rev-parse", "--show-toplevel"]);
   if (topLevel === undefined) {
@@ -126,7 +125,14 @@ export async function removeBackgroundWorktree(input: {
     }
   }
   if (input.worktree.branch.startsWith("omega/chat/")) {
-    await gitOutput(topLevel, ["branch", "-D", input.worktree.branch]);
+    // A lane may have committed its work. Never make that commit unreachable just because its
+    // checkout is being released; the artifact's base-relative diff is the merge payload.
+    const commitsBeyondBase = await gitOutput(topLevel, [
+      "rev-list", "--count", `${input.worktree.baseRef}..${input.worktree.branch}`
+    ]);
+    if (commitsBeyondBase === "0") {
+      await gitOutput(topLevel, ["branch", "-D", input.worktree.branch]);
+    }
   }
   await gitOutput(topLevel, ["worktree", "prune"]);
   return removed;
@@ -188,8 +194,8 @@ export async function sweepStaleBackgroundWorktrees(input: {
 export async function summarizeBackgroundWorktree(worktree: ChatBackgroundWorktree): Promise<ChatBackgroundWorktree> {
   const [status, diffStat, diff] = await Promise.all([
     gitOutput(worktree.path, ["status", "--short", "--untracked-files=normal"]),
-    gitOutput(worktree.path, ["diff", "--stat", "HEAD"], GIT_DIFF_TIMEOUT_MS),
-    gitOutput(worktree.path, ["diff", "--color=never", "HEAD"], GIT_DIFF_TIMEOUT_MS)
+    gitOutput(worktree.path, ["diff", "--stat", worktree.baseRef], GIT_DIFF_TIMEOUT_MS),
+    gitOutput(worktree.path, ["diff", "--color=never", worktree.baseRef], GIT_DIFF_TIMEOUT_MS)
   ]);
   return {
     ...worktree,
