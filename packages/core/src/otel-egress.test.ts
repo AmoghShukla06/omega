@@ -480,7 +480,7 @@ describe("OTLP structured logs", () => {
     expect(sink).toBeDefined();
     sink?.record(event({
       traceId: "trace-log", runId: "run-log", kind: "run.failed",
-      data: { sessionId: "session-log", error: "request failed", message: "Authorization: Bearer sk-test-secret" }
+      data: { sessionId: "session-log", error: "Authorization: Bearer sk-test-secret", message: "prompt-derived text" }
     }));
     await sink?.flush();
     const index = urls.indexOf("http://collector:4318/v1/logs");
@@ -491,7 +491,7 @@ describe("OTLP structured logs", () => {
     const record = body.resourceLogs[0]!.scopeLogs[0]!.logRecords[0]!;
     const attributes = Object.fromEntries(record.attributes.map((attribute) => [attribute.key, attribute.value.stringValue]));
     expect(record.severityText).toBe("ERROR");
-    expect(record.body.stringValue).toContain("Authorization");
+    expect(record.body.stringValue).toBe("run.failed");
     expect(attributes).toMatchObject({ "omega.run.id": "run-log", "omega.trace.id": "trace-log", "omega.event.kind": "run.failed", "session.id": "session-log" });
     expect(JSON.stringify(body)).not.toContain("sk-test-secret");
     expect(sink?.stats().logsExported).toBe(1);

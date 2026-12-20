@@ -942,6 +942,7 @@ export class OtelEgressSink implements TraceSink {
     if (deferEncoding) await new Promise<void>((resolve) => setImmediate(resolve));
     const traceSampled = batch.length === 0 || this.isTraceSampled(batch[0]!.traceId);
     let requests: readonly OtelEgressEncodedRequest[] = [];
+    let logBatch = batch;
     let sentEvents = batch.length; // Held events count when sent.
     let traceEncoded = true;
     try {
@@ -950,7 +951,9 @@ export class OtelEgressSink implements TraceSink {
         const trace = Array.isArray(encoded) ? undefined : (encoded as OtelEgressEncodedTrace);
         requests = trace === undefined ? (encoded as readonly OtelEgressEncodedRequest[]) : trace.requests;
         if (!final && trace?.hold !== undefined && trace.hold.length > 0) {
-          sentEvents = Math.max(0, batch.length - trace.hold.length);
+          const held = new Set(trace.hold);
+          logBatch = batch.filter((event) => !held.has(event));
+          sentEvents = logBatch.length;
           this.rebuffer(trace.hold, firstSeenMs);
         }
       } else if (traceSampled) {
@@ -965,7 +968,7 @@ export class OtelEgressSink implements TraceSink {
     }
     let allDelivered = traceEncoded;
     for (const request of requests) if (request.spanCount > 0 && !(await this.post(request))) allDelivered = false;
-    if (this.logsEnabled && this.logsUrl !== undefined && !(await this.postLogs(batch))) allDelivered = false;
+    if (this.logsEnabled && this.logsUrl !== undefined && !(await this.postLogs(logBatch))) allDelivered = false;
     if (allDelivered) this.exportedEvents += sentEvents;
     else {
       if (!traceEncoded) this.drops.post_failed += sentEvents;
@@ -1147,11 +1150,8 @@ export class OtelEgressSink implements TraceSink {
 }
 
 function logMessage(event: TraceEvent): string {
-  for (const key of ["message", "error", "reason", "detail"] as const) {
-    const value = event.data[key];
-    const safe = genAiTextAttr(value, 2048);
-    if (safe !== undefined) return safe;
-  }
+  // Keep the body on the same closed, redaction-safe footing as span attributes. Event payloads can
+  // contain prompts, tool arguments and provider text; the kind is a stable operator-facing message.
   return event.kind;
 }
 
