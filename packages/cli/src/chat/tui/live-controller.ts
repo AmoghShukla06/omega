@@ -8512,14 +8512,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             },
             onToolExecutionSettled: async (result, { call }) => {
               const recorded = instructionFileEvents.record(instructionSessionId, result, call);
-              const pendingStore = sessionStore;
-              const pendingRecordId = pendingStore === undefined || sessionRecordId === undefined
-                ? undefined
-                : resolveLiveChatSessionRecordId(pendingStore, sessionRecordId);
-              pendingSideEffectingCalls.delete(call.id ?? call.name);
-              if (pendingStore !== undefined && pendingRecordId !== undefined) {
-                await clearPendingToolCall(pendingStore, pendingRecordId, call.id ?? call.name);
-              }
               if (signal.aborted) return recorded;
               const id = result.id ?? result.name;
               const settledAt = Date.now();
@@ -12329,9 +12321,20 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               const checkpointRecordId = resolveLiveChatSessionRecordId(sessionStore, sessionRecordId);
               const checkpointHistory = [...history];
               const checkpointUsage = currentUsageAccountingFn();
+              const checkpointPendingCallIds = [...pendingSideEffectingCalls.keys()];
               postTurnSteps.push({
                 name: "the transcript checkpoint",
-                run: async () => { await persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage); assertControllerHeldAdmission(); },
+                run: async () => {
+                  const persisted = await persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage);
+                  if (persisted.saved) {
+                    for (const callId of checkpointPendingCallIds) {
+                      if (await clearPendingToolCall(checkpointStore, checkpointRecordId, callId)) {
+                        pendingSideEffectingCalls.delete(callId);
+                      }
+                    }
+                  }
+                  assertControllerHeldAdmission();
+                },
               });
             }
             if (
