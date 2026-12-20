@@ -80,7 +80,8 @@ function parseOptions(value: unknown): AskUserOption[] {
     if (item === null || typeof item !== "object" || Array.isArray(item)) continue;
     const label = stringField(ownField(item, "label"));
     if (label.length === 0) continue;
-    const selected = stringField(ownField(item, "value"), label);
+    const rawValue = stringField(ownField(item, "value"));
+    const selected = rawValue.length > 0 ? rawValue : label;
     if (values.has(selected)) continue;
     values.add(selected);
     const description = stringField(ownField(item, "description"));
@@ -100,7 +101,7 @@ function parseAskUserRequest(input: JsonObject): AskUserRequest {
     id: createId("question"),
     question: question.slice(0, MAX_QUESTION_CHARS),
     options: parseOptions(ownField(input, "options")),
-    multiSelect: ownField(input, "multiSelect") === true,
+    multiSelect: ownField(input, "multiSelect") === true && options.length > 0,
     allowFreeText: ownField(input, "allowFreeText") === true,
   };
 }
