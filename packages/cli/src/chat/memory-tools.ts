@@ -53,6 +53,8 @@ export interface ChatMemoryToolsDeps {
    * skips the brain copy (it holds no owner); recall and forget search user scope too, as this owner.
    */
   readonly userId?: string;
+  /** Dynamic chat privacy gate; reads remain available but memory writes are refused. */
+  readonly isIncognito?: () => boolean;
 }
 export const ASSISTANT_REMEMBER_ORIGIN = "assistant-remember-tool";
 const AUTO_EVENT_TIME_WARNING = "OMEGA_MEMORY_AUTO_EVENT_TIME_UNRECOGNISED";
@@ -74,6 +76,32 @@ function autoEventTimeSwitch(deps: ChatMemoryToolsDeps): "on" | "off" | "warn" {
 }
 function activeSessionId(deps: ChatMemoryToolsDeps): string | undefined {
   return deps.getSessionId?.() ?? deps.sessionId;
+}
+
+/** Keep runtime-owned memory writers behind the same live privacy switch as the chat tools. */
+export function withIncognitoMemoryWrites<S extends MemoryStore>(inner: S, isIncognito: () => boolean): S {
+  return new Proxy(inner, {
+    get(target, property) {
+      if (property === "put" || property === "delete") {
+        return async (...args: unknown[]) => {
+          if (isIncognito()) {
+            throw new Error("Memory writes are disabled while incognito chat is enabled.");
+          }
+          const method = Reflect.get(target, property, target) as (...values: unknown[]) => unknown;
+          return method.apply(target, args);
+        };
+      }
+      if (property === "search" || property === "list") {
+        return async (...args: unknown[]) => {
+          if (isIncognito()) return [];
+          const method = Reflect.get(target, property, target) as (...values: unknown[]) => unknown;
+          return method.apply(target, args);
+        };
+      }
+      const value = Reflect.get(target, property, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    }
+  }) as S;
 }
 /** The named chat user, or undefined (an empty id names no user). */
 function chatUserId(deps: ChatMemoryToolsDeps): string | undefined {
@@ -206,6 +234,9 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
         provenance: { kind: "local", source: "@omega/cli/chat/memory-tools" }
       },
       async execute(input) {
+        if (deps.isIncognito?.()) {
+          return { ok: false, error: "NOT stored: memory writes are disabled while incognito chat is enabled." };
+        }
         const fact = requiredStringArg(input, "fact"), replaced = await ownReplacedFacts(deps, input); if (replaced === undefined) return replacesRefusal();
         const sessionId = activeSessionId(deps);
         const callerMetadata = ownField(deps, "rememberMetadata");
@@ -360,6 +391,9 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
         provenance: { kind: "local", source: "@omega/cli/chat/memory-tools" }
       },
       async execute(input) {
+        if (deps.isIncognito?.()) {
+          return { ok: false, error: "NOT erased: memory writes are disabled while incognito chat is enabled." };
+        }
         const query = requiredStringArg(input, "query");
         // `"off"` — PINNED, and the one call in this file that is. This is a DESTRUCTIVE selection made
         // from a RANKING: the cap below erases the top 5 hits, so the law that orders them decides which

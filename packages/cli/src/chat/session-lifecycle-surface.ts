@@ -1,6 +1,6 @@
 import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { AgentSpec, DurableRunRecord, DurableRunStore, Message } from "@omega/core";
+import type { AgentSpec, DurableRunRecord, DurableRunStore, MemoryStore, Message } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { formatControlReceipt } from "./operator-state.js";
 import {
@@ -57,6 +57,7 @@ export interface SessionLifecycleSlashCommandInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly sessionStore: DurableRunStore;
+  readonly memory?: MemoryStore;
   readonly agent: AgentSpec;
   readonly sessionId: string;
   readonly projectId: string; /** The chat's user: sessions listed, searched and resumed are that user's. */ readonly userId?: string;
@@ -184,12 +185,22 @@ function createArchiveSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
 function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): ChatSlashCommand<Ctx> {
   return {
     name: "/delete",
-    summary: "clear this session transcript - requires /delete confirm",
+    summary: "clear this session or preview a project-wide purge - /delete confirm | /delete --all [confirm]",
     acceptsArgs: true,
     source: "builtin",
     match: (line) => slashToken(line) === "/delete",
     run: async (line) => {
       const parsed = parseLifecycleArgs(line, input.json);
+      const all = parsed.values.includes("--all");
+      const confirmAll = all && parsed.values.includes("confirm");
+      if (all) {
+        if (parsed.values.some((value) => value !== "--all" && value !== "confirm") || (parsed.values.filter((value) => value === "confirm").length > 1)) {
+          writeOut(input.io, formatLifecycleArgumentError("/delete", parsed, "/delete --all [confirm] --json"));
+          return;
+        }
+        await runDeleteAll(input, parsed, confirmAll);
+        return;
+      }
       if (parsed.values.length === 0) {
         writeOut(input.io, formatLifecycleMissingArgumentError("/delete", parsed, {
           detail: "missing confirmation",
@@ -223,6 +234,68 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       }));
     }
   };
+}
+
+async function runDeleteAll(
+  input: SessionLifecycleSlashCommandInput,
+  parsed: ParsedLifecycleArgs,
+  confirmed: boolean
+): Promise<void> {
+  let records: DurableRunRecord[] = [];
+  try {
+    records = (await input.sessionStore.list()).filter((record) => record.metadata?.projectId === input.projectId);
+  } catch {
+    records = [];
+  }
+  const memoryRecords = input.memory === undefined
+    ? []
+    : (await Promise.all([
+        input.memory.list("workspace").catch(() => []),
+        input.memory.list("user").catch(() => [])
+      ])).flat().filter((record, index, all) =>
+        record.workspaceId === input.projectId && all.findIndex((candidate) => candidate.id === record.id) === index
+      );
+  const currentSessionId = liveSessionId(input);
+  if (!confirmed) {
+    const preview = {
+      ok: false,
+      preview: true,
+      projectId: input.projectId,
+      sessionsMatched: records.length,
+      memoryMatched: memoryRecords.length,
+      currentSessionId,
+      next: ["/export --json (optional)", "/delete --all confirm"]
+    };
+    if (parsed.json) {
+      writeOut(input.io, `${JSON.stringify({ delete: preview })}\n`);
+    } else {
+      writeOut(input.io, `\n  Delete-all preview for project ${input.projectId}: ${records.length} session${records.length === 1 ? "" : "s"} and ${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"}.\n  Export first if needed: /export --json\n  Nothing was deleted. To continue: /delete --all confirm\n\n`);
+    }
+    return;
+  }
+  const removedMessages = input.history.length;
+  input.history.length = 0;
+  await input.afterDelete();
+  let memoryDeleted = 0;
+  if (input.memory !== undefined) {
+    for (const record of memoryRecords) {
+      if (await input.memory.delete(record.id).catch(() => false)) memoryDeleted += 1;
+    }
+  }
+  let sessionsCleared = 0;
+  for (const record of records) {
+    try {
+      const persisted = await persistTranscript(input.sessionStore, record.id, []);
+      if (!persisted.saved) continue;
+      await updateSessionMetadata(input.sessionStore, record.id, { deletedAt: new Date().toISOString() });
+      sessionsCleared += 1;
+    } catch {
+      // Keep the receipt honest: a session counts only after both transcript and metadata writes succeed.
+    }
+  }
+  writeOut(input.io, parsed.json
+    ? `${JSON.stringify({ delete: { ok: true, all: true, projectId: input.projectId, sessionsMatched: records.length, sessionsCleared, memoryMatched: memoryRecords.length, memoryDeleted, removedMessages, currentSessionId } })}\n`
+    : `\n  Deleted project history for ${input.projectId}: ${sessionsCleared}/${records.length} session${records.length === 1 ? "" : "s"} cleared and ${memoryDeleted}/${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"} erased.\n  Current transcript: ${removedMessages} message${removedMessages === 1 ? "" : "s"} removed.\n\n`);
 }
 
 function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): ChatSlashCommand<Ctx> {

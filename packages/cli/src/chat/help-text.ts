@@ -14,7 +14,7 @@ export function chatHelpText(): string {
   return [
     "omega chat [--backend <backend>] [--model <model>] [--session <id> | --continue [title]]",
     "           [--workspace <dir>] [--project <id>] [--memory-store <path>] [--session-store <path>]",
-    "           [--no-learning | --learning on|off] [--json] [--tui | --no-tui | --classic] [--fullscreen]",
+    "           [--no-learning | --learning on|off] [--incognito] [--json] [--tui | --no-tui | --classic] [--fullscreen]",
     "omega chat [options] \"<prompt>\"   run one turn and exit; with --json, print its JSON record",
     "",
     "An agent chat in the terminal with file, shell and search tools.",
@@ -49,6 +49,7 @@ export function chatHelpText(): string {
     ...helpOption("--project <id>", "Project id for memory (default: the folder's name). Alias: --workspace-id."),
     ...helpOption("--user <id>", "User for memory and saved sessions; user memory follows this profile across projects. Alias: --user-id."),
     ...helpOption("--memory-store <p>", "Memory store file (default: workspace-local, or profile-wide for --user)."), ...helpOption("--no-memory-blocks", "Send no project memory block to the model."),
+    ...helpOption("--incognito", "Do not save this chat's transcript, memory, learning, or trajectory."),
     ...helpOption("--session-store <p>", "Transcript store file (default: <workspace>/.omega/chat-sessions.json)."),
     ...helpOption("--mcp <name>", "Select a configured MCP server by name for this chat session."),
     ...helpOption("--no-learning", "Save no conventions from this session (alias: --learning off)."),

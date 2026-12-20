@@ -92,6 +92,23 @@ describe("chat session runtime", () => {
     });
   });
 
+  it("keeps an incognito session entirely out of the injected durable store", async () => {
+    const durableStore = new InMemoryDurableRunStore();
+    const runtime = await createChatSessionRuntime({
+      args: ["--session", "private-session", "--project", "project"],
+      workspaceRoot: "/work/project",
+      io: { sessionStore: durableStore },
+      agent,
+      rsiEnabled: false,
+      incognito: true
+    });
+
+    expect(runtime.history).toEqual([]);
+    expect(runtime.sessionRecord.id).not.toBe("");
+    expect(await durableStore.list()).toEqual([]);
+    expect(await runtime.sessionStore.list()).toHaveLength(1);
+  });
+
   it("restores valid cumulative usage and saves transcript plus usage in one checkpoint", async () => {
     const store = new InMemoryDurableRunStore();
     const runtime = await createChatSessionRuntime({

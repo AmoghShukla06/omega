@@ -22,6 +22,7 @@ import { createScheduleSurfaceBeaconWriter } from "./schedule-daemon.js";
 import {
   estimateContextTokens,
   estimatePromptOverheadTokens,
+  InMemoryMemoryStore,
   InMemoryOmegaDurableTaskJournalStore,
   InMemoryTraceSink,
   teeWithDefaultTraceEgress,
@@ -177,7 +178,7 @@ import { createAtifTrajectoryRecorder, resolveAtifPath, resolveLaunchReasoningEf
 import { createRequire } from "node:module";
 import { CHAT_ALPHA_PARITY_COST_OPTIONS, createChatOmegaRuntime } from "./chat/omega-runtime.js";
 import { formatVerificationCaveat } from "./chat/interactive-verification.js";
-import { createChatMemoryTools } from "./chat/memory-tools.js";
+import { createChatMemoryTools, withIncognitoMemoryWrites } from "./chat/memory-tools.js";
 import { createMemoryStatusTool } from "./chat/memory-status-tool.js";
 import { createToolingStatusTool } from "./chat/tooling-status-tool.js";
 import { createSocietyStatusTool } from "./chat/society-status-tool.js";
@@ -727,6 +728,7 @@ async function runChatCommand(
   let requestedModel = startup.runtime.requestedModel !== undefined ? { name: startup.runtime.requestedModel, model } : undefined;
   let autoModelMode = startup.runtime.autoModel === true;
   let activeProvider = startupProvider;
+  let incognito = hasFlag(args, "--incognito");
   startupActivity.stop();
   // Same backfill as the TUI entry: an existing `.omega/` gets its self-ignoring `.gitignore` first.
   ensureWorkspaceOmegaDirGitignore(workspaceRoot);
@@ -1112,7 +1114,7 @@ async function runChatCommand(
   // stores. `graph: true` (associative recall, see the TUI controller) stays on every local backend:
   // non-TUI chat is the same product surface and must not have a weaker memory.
   const resolvedChatMemoryPath = resolveMemoryStorePath(args, workspaceRoot, chatEnv);
-  if (io.memory === undefined) {
+  if (io.memory === undefined && !incognito) {
     const { ensureMemoryStoreMigrated } = await import("./user-data-migration.js");
     await ensureMemoryStoreMigrated(resolvedChatMemoryPath, {
       env: io.env ?? process.env,
@@ -1121,17 +1123,24 @@ async function runChatCommand(
       }
     });
   }
-  const memory: MemoryStore = withKnownCredentialMemoryWrites(
-    io.memory ?? createRoutedChatMemoryStore({
-      defaultPath: resolvedChatMemoryPath,
-      workspaceRoot,
-      ...(config.memory !== undefined ? { config: config.memory } : {}),
-      env: io.env ?? process.env,
-      notice: (line) => process.stderr.write(line),
-    }),
-    io.env ?? process.env
+  const memory: MemoryStore = withIncognitoMemoryWrites(
+    withKnownCredentialMemoryWrites(
+      incognito
+        ? new InMemoryMemoryStore()
+        : io.memory ?? createRoutedChatMemoryStore({
+          defaultPath: resolvedChatMemoryPath,
+          workspaceRoot,
+          ...(config.memory !== undefined ? { config: config.memory } : {}),
+          env: io.env ?? process.env,
+          notice: (line) => process.stderr.write(line),
+        }),
+      io.env ?? process.env
+    ),
+    () => incognito
   );
-  sharedSocietyBrain = openSocietyBrain(args, { workspaceRoot, env: io.env ?? process.env });
+  sharedSocietyBrain = incognito
+    ? undefined
+    : openSocietyBrain(args, { workspaceRoot, env: io.env ?? process.env });
   const toolWorkspaceId = resolveProjectId(args, workspaceRoot);
   // the one resolved `--user` value for every run, tool and session call of this chat.
   const userId = resolveChatUserId(args);
@@ -1143,6 +1152,7 @@ async function runChatCommand(
     ...(userId !== undefined ? { userId } : {}),
     agentId: CHAT_AGENT_ID,
     getSessionId: () => activeToolSessionId,
+    isIncognito: () => incognito,
   });
   let activeToolProjectId = toolWorkspaceId;
   let runtimeFlagshipOrgans = false;
@@ -1677,7 +1687,9 @@ async function runChatCommand(
     workspaceRoot,
     io,
     agent: agent.spec,
-    rsiEnabled
+    rsiEnabled,
+    incognito,
+    isIncognito: () => incognito
   });
   const {
     sessionId,
@@ -1712,12 +1724,12 @@ async function runChatCommand(
       ...(userId !== undefined ? { userId } : {}), ...(resolveSocietyMemberCopiesFromArgs(cfgArgs) ? { memberCopies: chatSocietyMemberCopyTools({ workspaceRoot, tools }) } : {}),
     });
   };
-  refreshMemberToolBridge(); const memoryBlockSend = resolveChatMemoryBlockSend(cfgArgs); const readChatMemoryBlocks = chatScopeMemoryBlockReader(memory, () => ({ projectId, agentId: CHAT_AGENT_ID })); const refreshChatMemoryBlockSection = async (): Promise<void> => { const blocksPart = memoryBlockSend.enabled ? renderChatMemoryBlockSection(planChatMemoryBlockSend((await readChatMemoryBlocks().catch(() => undefined)) ?? [], memoryBlockSend.capTokens)) : ""; let livingPart = ""; if (resolveLearningEnabled(cfgArgs)) { try { const { hydrateAgentWithLivingBrief } = await import("./living-memory-hook.js"); const hydrated = await hydrateAgentWithLivingBrief({ agent: { ...agent.spec, instructions: "" }, memory, tenant: { scope: "workspace", workspaceId: projectId, agentId: CHAT_AGENT_ID, ...(userId !== undefined ? { ownerId: userId } : {}), strict: false }, enabled: true, maxTokens: 600 }); if (hydrated.injected && typeof hydrated.agent.instructions === "string") livingPart = hydrated.agent.instructions.trim(); } catch { /* fail-safe */ } } const next = [blocksPart, livingPart].filter((s) => s.length > 0).join("\n\n"); if (next === memoryBlockSection) return; memoryBlockSection = next; agent = composeChatAgent({ ...agent, spec: memberBaseAgentSpec }); app.registerAgent(agent); }; // + Wave-12 Living Wake-Up Brief: read each turn, so a block or distilled skill made mid-session reaches the next turn
+  refreshMemberToolBridge(); const memoryBlockSend = resolveChatMemoryBlockSend(cfgArgs); const readChatMemoryBlocks = chatScopeMemoryBlockReader(memory, () => ({ projectId, agentId: CHAT_AGENT_ID })); const refreshChatMemoryBlockSection = async (): Promise<void> => { const blocksPart = memoryBlockSend.enabled ? renderChatMemoryBlockSection(planChatMemoryBlockSend((await readChatMemoryBlocks().catch(() => undefined)) ?? [], memoryBlockSend.capTokens)) : ""; let livingPart = ""; if (!incognito && resolveLearningEnabled(cfgArgs)) { try { const { hydrateAgentWithLivingBrief } = await import("./living-memory-hook.js"); const hydrated = await hydrateAgentWithLivingBrief({ agent: { ...agent.spec, instructions: "" }, memory, tenant: { scope: "workspace", workspaceId: projectId, agentId: CHAT_AGENT_ID, ...(userId !== undefined ? { ownerId: userId } : {}), strict: false }, enabled: true, maxTokens: 600 }); if (hydrated.injected && typeof hydrated.agent.instructions === "string") livingPart = hydrated.agent.instructions.trim(); } catch { /* fail-safe */ } } const next = [blocksPart, livingPart].filter((s) => s.length > 0).join("\n\n"); if (next === memoryBlockSection) return; memoryBlockSection = next; agent = composeChatAgent({ ...agent, spec: memberBaseAgentSpec }); app.registerAgent(agent); }; // + Wave-12 Living Wake-Up Brief: read each turn, so a block or distilled skill made mid-session reaches the next turn
   // Phase 2B control switch: lifelong-learning capture/promotion is ON by default and disabled by
   // `--no-learning` (alias `--learning off`). With it OFF, a correction is NOT captured/promoted, so
   // no convention record is written and later sessions recall nothing — the falsifiable control that
   // proves the learning gain is the LEARNING, not the base model.
-  const learningEnabled = resolveLearningEnabled(cfgArgs);
+  let learningEnabled = !incognito && resolveLearningEnabled(cfgArgs);
   livingMemoryCoordinator = createLivingMemoryCoordinator({
     memory,
     projectId,
@@ -1936,6 +1948,12 @@ async function runChatCommand(
     mentionSandbox,
     memory,
     operatorState,
+    isIncognito: () => incognito,
+    enableIncognito: () => {
+      incognito = true;
+      learningEnabled = false;
+      sharedSocietyBrain = undefined;
+    },
     sessionStore,
     sessionRecord,
     history,
@@ -2013,7 +2031,7 @@ async function runChatCommand(
     getLastWorkflowReceipt: () => lastWorkflowReceipt,
     setLastWorkflowReceipt: (next) => {
       lastWorkflowReceipt = next;
-      void persistWorkflowReceipt(sessionStore, sessionRecord.id, next);
+      if (!incognito) void persistWorkflowReceipt(sessionStore, sessionRecord.id, next);
     }
   });
   lineSlashCommandsFn = () => slashRegistry.palette().map((entry) => entry.name);
@@ -2829,7 +2847,7 @@ async function runChatCommand(
       steerContext = { interruptedTurn: turn, partialChars: streamed.length };
       // Phase 3A: checkpoint the (partial) transcript so a kill after a barge-in still resumes — the
       // interrupted turn's user line + partial assistant text are durable for the next process.
-      await checkpointInterruptedTurn({
+      if (!incognito) await checkpointInterruptedTurn({
         history,
         sessionStore,
         sessionRecordId: sessionRecord.id,
@@ -2908,13 +2926,13 @@ async function runChatCommand(
         toolCalls: toolCalls.length,
         headline: turnFailureHeadline(message)
       });
-      await checkpointFailedTurn({
+      if (!incognito) await checkpointFailedTurn({
         history,
         sessionStore,
         sessionRecordId: sessionRecord.id,
         userContent: prompt, ...(userId !== undefined ? { userId } : {})
       });
-      if (!echoBackendOnly) {
+      if (!incognito && !echoBackendOnly) {
         await trajectDbBridge.recordTurn({
           workspace: workspaceRoot,
           goal: line,
@@ -3029,9 +3047,11 @@ async function runChatCommand(
     });
     const sentinelRecord = shouldEmitSentinel(sentinelStatus) ? toChatSentinelRecord(sentinelStatus) : undefined;
     lastWorkflowReceipt = workflowReceipt;
-    await persistWorkflowReceipt(sessionStore, sessionRecord.id, workflowReceipt);
+    if (!incognito) await persistWorkflowReceipt(sessionStore, sessionRecord.id, workflowReceipt);
     // Checkpointed before the turn is shown, so its masked-write line counts the project note this stores.
-    const checkpoint = await checkpointCompletedTurn({
+    const checkpoint = incognito
+      ? { record: undefined, memoryWarning: undefined, sessionWarning: undefined }
+      : await checkpointCompletedTurn({
       history,
       sessionStore,
       sessionRecordId: sessionRecord.id,
@@ -3058,7 +3078,7 @@ async function runChatCommand(
         }).catch(() => undefined)
       : undefined;
     const trajectDroppedBefore = trajectDbBridge.getStatus().droppedRemoteRecords;
-    const recordedTrajectory = echoBackendOnly
+    const recordedTrajectory = incognito || echoBackendOnly
       ? undefined
       : await trajectDbBridge.recordTurn({
       workspace: workspaceRoot,
@@ -3374,7 +3394,7 @@ async function runChatCommand(
     const sessionRefusals = reducedRunStop.refusals ?? [];
     writeOut(io, `\nsession ${finalSessionId} ended (${turn} ${turn === 1 ? "turn" : "turns"}` +
       `${sessionRefusals.length > 0 ? `; refused, and did not run: ${refusedToolNames(sessionRefusals)}` : ""}).\n`);
-    if (turn > 0 && !sessionRecord.id.startsWith("chat-ephemeral-")) {
+    if (turn > 0 && !incognito && !sessionRecord.id.startsWith("chat-ephemeral-")) {
       // A one-shot names its own --backend and --model: a bare --continue reopens on the configured default backend.
       const oneShotResume = io.oneShot === true ? oneShotFailureContext(cfgArgs, model, finalSessionId, sessionRecord.id).resume : undefined;
       writeOut(io, oneShotResume !== undefined

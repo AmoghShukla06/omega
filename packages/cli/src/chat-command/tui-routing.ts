@@ -72,7 +72,7 @@ const ORCHESTRATION_TOGGLE_FLAGS: readonly string[] = ["--orchestration-scripts"
 export const CHAT_TUI_BOOL_FLAGS: readonly string[] = [
   "--tui", "--classic", "--no-tui", "--json", "--events", "--demo", "--fullscreen",
   "--onboarding", "--getstarted", "--no-onboarding", "--local", "--in-process",
-  "--no-auto-compact", "--no-learning", "--no-memory-blocks", "--no-learned-skills", "--rsi", "--forge-tools", "--forge-tools-in-process", "--no-forge-tools", "--forge-governed", "--no-forge-governed",
+  "--no-auto-compact", "--no-learning", "--no-memory-blocks", "--no-learned-skills", "--incognito", "--rsi", "--forge-tools", "--forge-tools-in-process", "--no-forge-tools", "--forge-governed", "--no-forge-governed",
   ...ORCHESTRATION_TOGGLE_FLAGS,
   "--dangerously-allow-all-tools", "--yolo", "--full-access", "--plain", "--preaction-deny",
   "--workspace-remote", "--managed-agent-tui",

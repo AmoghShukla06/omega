@@ -16,6 +16,8 @@ import {
 } from "./governed-process-baseline.js";
 import {
   FileMemoryStore,
+  InMemoryDurableRunStore,
+  InMemoryMemoryStore,
   InMemoryTraceSink,
   computedResultFidelityGate,
   computedResultFidelityGateReceipt,
@@ -154,7 +156,7 @@ import {
   type TurnToolCallBudget,
 } from "../turn-tool-call-budget.js";
 import { loadTuiSimFixtureTools } from "../tui-sim-fixture-tools.js";
-import { createChatMemoryTools } from "../memory-tools.js";
+import { createChatMemoryTools, withIncognitoMemoryWrites } from "../memory-tools.js";
 import { KnownCredentialMemoryWriteRefusedError, withKnownCredentialMemoryWrites } from "../known-credential-memory.js";
 import { clearRestoredToolFailureLessons, recallWithOperationalLessons } from "./operational-lesson-recall.js";
 import {
@@ -5254,6 +5256,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // genuinely resumable (the TUI controller previously never persisted turns; resume restored nothing).
   let sessionStore: DurableRunStore | undefined;
   let sessionRecordId: string | undefined;
+  let incognito = options.args.includes("--incognito");
   const observeAndPersistExecutionCompositionAttestation = async (
     attestation: OmegaExecutionCompositionAttestation
   ): Promise<void> => {
@@ -5314,7 +5317,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     const added = appendTaskTreeReceiptsByResultIdentity(target, results, receiptTurn, origin);
     // A live dispatch is visible now, even if the foreground model or durable write still waits.
     if (added.length > 0 && currentOrigin) handlers?.onStatus({});
-    if (added.length > 0 && sessionStore !== undefined) {
+    if (added.length > 0 && !incognito && sessionStore !== undefined) {
       emitLifecycle("task-tree-receipt.persist", lifecycleDetail);
       if (origin !== undefined) {
         const status = await persistTaskTreeReceiptsForOrigin(sessionStore, origin, target);
@@ -5957,6 +5960,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   };
 
   const controller: ChatTuiController = {
+    get idleStatusLabel() {
+      return incognito ? "incognito" : undefined;
+    },
     async start(inputHandlers: TuiEventHandlers) {
       if (stopped) {
         return;
@@ -6185,7 +6191,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getColumns: () => Math.max(1, (chatOutputColumns(options.io) ?? 80) - 4),
         });
         // Open the shared brain (Phase D) — honors --solo / --brain-dir / OMEGA_BRAIN_DIR; never throws.
-        brain = openSocietyBrain(options.args, { workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env });
+        brain = incognito
+          ? undefined
+          : openSocietyBrain(options.args, { workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env });
         let runtimeFlagshipOrgans = false;
         let runtimeForgeEnabled = false;
         let runtimePreactionDeny = false;
@@ -6315,10 +6323,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // relations, so a question whose answer is split across two remembered facts can be answered by
         // connecting them. Additive — it can only re-rank records the scope filter already admitted.
         const rawMemory: MemoryStore = withKnownCredentialMemoryWrites(
-          options.io.memory ?? new FileMemoryStore(resolveMemoryStorePath(options.args, options.workspaceRoot, options.io.env ?? process.env), { graph: true }),
+          incognito
+            ? new InMemoryMemoryStore()
+            : options.io.memory ?? new FileMemoryStore(resolveMemoryStorePath(options.args, options.workspaceRoot, options.io.env ?? process.env), { graph: true }),
           options.io.env ?? process.env
         );
-        const memory: MemoryStore = createProvenanceStampingMemoryStore(rawMemory, { source: "conversation", writerAgentId: CHAT_AGENT_ID });
+        const memory: MemoryStore = withIncognitoMemoryWrites(
+          createProvenanceStampingMemoryStore(rawMemory, { source: "conversation", writerAgentId: CHAT_AGENT_ID }),
+          () => incognito
+        );
         memoryStore = memory;
         // The workspace id used for BOTH the turn's memory recall AND the `remember` tool's writes — they MUST
         // match or remembered facts won't be recalled. Same resolver the session runtime uses → consistent.
@@ -6445,6 +6458,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ...(userId !== undefined ? { userId } : {}),
           agentId: CHAT_AGENT_ID,
           getSessionId: () => currentSessionId(),
+          isIncognito: () => incognito,
         });
         toolRuntime.addSearchableTools(memoryTools);
         const memoryStatusTools = [createMemoryStatusTool({
@@ -7459,7 +7473,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           workspaceRoot: options.workspaceRoot,
           io: options.io,
           agent: agent.spec,
-          rsiEnabled: liveRsiEnabled
+          rsiEnabled: liveRsiEnabled,
+          incognito,
+          isIncognito: () => incognito
         });
         history.push(...session.history);
         historyCharCount.appendMany(session.history);
@@ -7918,7 +7934,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           workspaceRoot: options.workspaceRoot,
           agentId: CHAT_AGENT_ID,
           ...(userId !== undefined ? { userId } : {}),
-          enabled: resolveLearningEnabled(cfgArgs),
+          enabled: !incognito && resolveLearningEnabled(cfgArgs),
           dreamStateDir: path.join(options.workspaceRoot, ".omega"),
           trajectDb: liveTrajectDb
         });
@@ -7957,7 +7973,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getEgressHostEntries: () => snapshotEgressHostEntries(sessionEgressHostSources),
           trajectDb: liveTrajectDb,
           livingMemory: liveLivingMemory,
-          mentionSandbox: toolRuntime.mentionSandbox, memory, operatorState, getEffortRoute: liveEffortRoute,
+          mentionSandbox: toolRuntime.mentionSandbox,
+          memory,
+          operatorState,
+          isIncognito: () => incognito,
+          enableIncognito: () => {
+            incognito = true;
+            brain = undefined;
+            history.length = 0;
+            historyCharCount.clear();
+            contextLedger.invalidateReportedPromptTokens();
+          },
+          getEffortRoute: liveEffortRoute,
           // DEFECT C — `/browser take|give|close`. Present only when this session actually owns a
           // provider, so the command tells the truth on surfaces that have no browser.
           ...(toolRuntime.browserProvider !== undefined
@@ -7980,7 +8007,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // GATE-CMP-008 — these were hardcoded `undefined`, so `/config` reported "budgets: none
           // configured" to a user who had just launched with `--cost-budget-usd 5`.
           sentinelTokenBudget, sentinelCostBudgetUsd,
-          maxRetries: resolveMaxRetries(cfgArgs), learningEnabled: resolveLearningEnabled(cfgArgs), learnedSkillRows: () => learnedSkillRows(liveLearnedSkills),
+          maxRetries: resolveMaxRetries(cfgArgs), learningEnabled: !incognito && resolveLearningEnabled(cfgArgs), learnedSkillRows: () => learnedSkillRows(liveLearnedSkills),
           rsiEnabled: liveRsiEnabled, flagshipOrgans: omega.flagshipOrgans, forgeEnabled: omega.forgeEnabled, forgeTools: omega.forgeTools,
           preactionDeny: omega.preactionDeny, editUndoStack: structuredEditUndoStack, editRedoStack: structuredEditRedoStack,
           getEditStackSize: structuredEditUndoCursor,
@@ -8068,7 +8095,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getLastWorkflowReceipt: () => lastWorkflowReceipt,
           setLastWorkflowReceipt: (next) => {
             lastWorkflowReceipt = next;
-            if (sessionStore !== undefined && sessionRecordId !== undefined) {
+            if (!incognito && sessionStore !== undefined && sessionRecordId !== undefined) {
               const liveRecordId = liveChatSessionRef(sessionStore)?.recordId ?? sessionRecordId;
               void persistWorkflowReceipt(sessionStore, liveRecordId, next);
             }
@@ -9576,7 +9603,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // Closed-loop pre-turn trajectory recall (TrajectDB / local JSONL store, bounded <= 1,500 chars).
           // Injected as turn system instructions (never mutating user prompt text or history).
           liveTurnPriorTrajectoriesHint = undefined;
-          if (liveTrajectDb !== undefined && liveSelfAwarenessLearningFn() && liveTrajectDb.isRecallEnabled() && liveTrajectDb.getStatus().totalTrajectories > 0) {
+          if (!incognito && liveTrajectDb !== undefined && liveSelfAwarenessLearningFn() && liveTrajectDb.isRecallEnabled() && liveTrajectDb.getStatus().totalTrajectories > 0) {
             try {
               const recalledTraj = await awaitUnlessStopped(
                 liveTrajectDb.recallForPrompt(routeText, { workspace: options.workspaceRoot }),
@@ -10009,7 +10036,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               });
               lastWorkflowReceipt = workflowReceipt;
               h.onStatus({ workflowReceipt });
-              if (sessionStore !== undefined && turnWorkflowReceiptRecordId !== undefined) {
+              if (!incognito && sessionStore !== undefined && turnWorkflowReceiptRecordId !== undefined) {
                 turnTranscriptCheckpointAllowed = false;
                 await persistWorkflowReceipt(
                   sessionStore,
@@ -11991,6 +12018,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               workflowReceipt.execution.candidateResolution !== undefined
               || candidateResolutionAuthorityOpened
             )
+            && !incognito
             && sessionStore !== undefined
             && turnWorkflowReceiptRecordId !== undefined
           ) {
@@ -12128,6 +12156,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             lastWorkflowReceipt = workflowReceipt;
             if (
               !workflowReceiptPersistedBeforePresentation
+              && !incognito
               && sessionStore !== undefined
               && turnWorkflowReceiptRecordId !== undefined
             ) {
@@ -12222,7 +12251,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               model: recordedModel,
               route: liveProvider?.route
             });
-            const recordedTraj = liveTrajectDb !== undefined
+            const recordedTraj = !incognito && liveTrajectDb !== undefined
               ? await liveTrajectDb.recordTurn({
                   workspace: options.workspaceRoot,
                   goal: routeText,
@@ -12243,7 +12272,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   sessionId: currentSessionId()
                 }).catch(() => undefined)
               : undefined;
-            if (liveLivingMemory !== undefined) {
+            if (!incognito && liveLivingMemory !== undefined) {
               const episodeResult = await liveLivingMemory.captureTaskEpisode({
                 goal: routeText,
                 status: "completed",
@@ -12296,7 +12325,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               progressed: turnMadeProgress(out, turnAcc),
             });
           }
-          if (liveTrajectDb !== undefined && !signal.aborted) {
+          if (!incognito && liveTrajectDb !== undefined && !signal.aborted) {
             const failedModel = model || activeProviderId;
             const failedCost = out?.usage !== undefined
               ? priceChatTurn({
@@ -12439,7 +12468,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // Phase H: checkpoint the transcript so the session is resumable (society + normal turns
             // alike). The user message is already in `history`, so even an aborted/failed turn
             // persists the question. Ordinary IO stays best-effort; a late admission refusal must reach the post-turn reporter.
-            if (turnTranscriptCheckpointAllowed && sessionStore !== undefined && sessionRecordId !== undefined) {
+            if (!incognito && turnTranscriptCheckpointAllowed && sessionStore !== undefined && sessionRecordId !== undefined) {
               const checkpointStore = sessionStore;
               // The record THIS turn ran in, resolved now: the write lands after the frame, and a
               // `/resume` or `/fork` made meanwhile must not receive this conversation.
@@ -12454,6 +12483,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             if (
               turnCompleted &&
               turnError === undefined &&
+              !incognito &&
               liveRsiEnabled &&
               liveMemberBaseAgentSpec !== undefined &&
               sessionStore !== undefined &&
@@ -13185,7 +13215,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         candidateResolutionStreamTail = "";
         candidateResolutionStreamHidden = false;
       }
-      if (sessionStore !== undefined && sessionRecordId !== undefined) {
+      if (!incognito && sessionStore !== undefined && sessionRecordId !== undefined) {
         // Settle lane — through the post-turn lane, behind any checkpoint an earlier turn still has
         // in flight: written directly, a slower earlier checkpoint landed AFTER it and erased this
         // interrupted turn (its question and salvage). Snapshot and target record are taken now;
