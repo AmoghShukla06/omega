@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/orchestration/agent-rooms.md": {
-      "packages/core/src/agent-communication.ts:344-363": [{ "text": "export function createAgentMessage(input: CreateAgentMessageInput): AgentMessage {", "sha": "2cdbe47499af" }],
+      "packages/core/src/agent-communication.ts:363-382": [{ "text": "export function createAgentMessage(input: CreateAgentMessageInput): AgentMessage {", "sha": "2cdbe47499af" }],
       "packages/core/src/agent-room.ts:134-152": [{ "text": "export interface RoomTransport {", "sha": "23b32603629b" }],
       "packages/core/src/agent-room.ts:172-236": [{ "text": "export class InMemoryRoomTransport implements RoomTransport {", "sha": "92ec56c7c20e" }],
       "packages/core/src/agent-room.ts:274-310": [{ "text": "private _serializeEnvelope(envelope: RoomMessageEvent): Uint8Array {", "sha": "6047a1daebe1" }],
@@ -31,9 +31,9 @@
       "packages/core/src/interaction-room.ts:564-602": [{ "text": "requestFloor(id: string): FloorState {", "sha": "467642f128f9" }],
       "packages/core/src/society-member-ask.ts:159-259": [{ "text": "/** The room payload of an ask: on it, `askId` marks the delivery as a member ask. */", "sha": "c154f1a83374" }],
       "packages/core/src/society-mesh-bus.ts:154": [{ "text": "export function createSocietyMeshBus(input: {", "sha": "55519c689177" }],
-      "packages/core/src/society-runtime.ts:4002-4018": [{ "text": "const peerTurns = new Map<string, SocietyPeerTurn>();", "sha": "bbae1aed05d9" }],
-      "packages/core/src/society-runtime.ts:4730-4766": [{ "text": "", "sha": "a16cf7023207" }],
-      "packages/core/src/society-tree.ts:2130": [{ "text": "if (options.mesh?.enabled === true) {", "sha": "aa62d46babbc" }]
+      "packages/core/src/society-runtime.ts:4083-4099": [{ "text": "const peerTurns = new Map<string, SocietyPeerTurn>();", "sha": "bbae1aed05d9" }],
+      "packages/core/src/society-runtime.ts:4817-4853": [{ "text": "", "sha": "a16cf7023207" }],
+      "packages/core/src/society-tree.ts:2547": [{ "text": "if (options.mesh?.enabled === true) {", "sha": "aa62d46babbc" }]
     }
   }
 }

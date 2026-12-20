@@ -52,7 +52,7 @@
       "packages/cli/src/chat/workflow-organism-entry-provider.ts:218-254": [{ "text": "const args: JsonObject = {", "sha": "08dd0eba98a1" }],
       "packages/cli/src/connect/backend.ts:220-365": [{ "text": "readonly replaySafe = true;", "sha": "01c21a9ca810" }],
       "packages/cli/src/connect/backend.ts:77-101": [{ "text": "", "sha": "bfd6e382c67b" }],
-      "packages/cli/src/society/elastic-turn.ts:454": [{ "text": "const result = await runElasticSociety({", "sha": "0a55606de4d7" }],
+      "packages/cli/src/society/elastic-turn.ts:466": [{ "text": "const result = await runElasticSociety({", "sha": "0a55606de4d7" }],
       "packages/core/src/sandbox-shell-confinement.ts:447-499": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "1f1dc537d9ec" }],
       "packages/core/src/tool-approval-rejection.ts:10-15": [{ "text": "export const APPROVAL_REJECTION_CONTINUATION_INSTRUCTION =", "sha": "8e84454673c7" }]
     }
