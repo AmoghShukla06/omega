@@ -47,6 +47,18 @@ describe("foldSocietyTree (Phase C)", () => {
     expect(t.nodes.get("n")?.status).toBe("failed");
   });
 
+  it("folds model and per-member usage updates onto the matching agent", () => {
+    const t = foldSocietyTree([
+      { kind: "plan", nodeId: "root", title: "g" },
+      { kind: "agent.start", nodeId: "root", agentId: "m", label: "member", model: "fixture-model" },
+      { kind: "agent.usage", agentId: "m", inputTokens: 100, outputTokens: 25, costUsd: 0.001 },
+      { kind: "agent.usage", agentId: "m", inputTokens: 50, outputTokens: 10, costUsd: 0.0005 },
+    ]);
+    expect(t.nodes.get("root")?.agents[0]).toMatchObject({
+      model: "fixture-model", inputTokens: 150, outputTokens: 35, costUsd: 0.0015,
+    });
+  });
+
   it("folds agent.tool → bumps toolCount and records the tool name + ok (per-member badge)", () => {
     const t = foldSocietyTree([
       { kind: "plan", nodeId: "root", title: "do the thing" },

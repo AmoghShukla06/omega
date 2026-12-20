@@ -265,6 +265,7 @@ describe("chat status formatters", () => {
       backgroundTasks: [cancelledTask]
     });
     expect(agentsHuman).toContain("/cancel-task <id>");
+    expect(agentsHuman).toContain("model echo");
     expect(agentsHuman).toContain("1 cancelled");
 
     const agentsJson = JSON.parse(formatAgentsStatus({

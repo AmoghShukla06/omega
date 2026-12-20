@@ -152,6 +152,20 @@ function pad(label: string, width: number): string {
   return label + " ".repeat(width - label.length);
 }
 
+/** Compact token counts keep a live roster readable without hiding the raw magnitude. */
+export function formatTokenCount(tokens: number | undefined): string {
+  if (tokens === undefined || !Number.isFinite(tokens)) return "—";
+  if (Math.abs(tokens) < 1_000) return String(Math.round(tokens));
+  if (Math.abs(tokens) < 1_000_000) return `${(tokens / 1_000).toFixed(tokens >= 10_000 ? 0 : 1)}k`;
+  return `${(tokens / 1_000_000).toFixed(tokens >= 10_000_000 ? 0 : 1)}m`;
+}
+
+export function agentUsageLine(agent: SocietyTreeAgent): string {
+  if (agent.inputTokens === undefined && agent.outputTokens === undefined && agent.costUsd === undefined) return "";
+  const tokens = `${formatTokenCount(agent.inputTokens)} in/${formatTokenCount(agent.outputTokens)} out`;
+  return agent.costUsd === undefined ? `  ${tokens}` : `  ${tokens} · $${agent.costUsd.toFixed(agent.costUsd < 0.01 ? 4 : 2)}`;
+}
+
 function AgentRow({ theme, agent, prefix, labelWidth, spinner, now }: WithTheme & {
   readonly agent: SocietyTreeAgent; readonly prefix: string; readonly labelWidth: number; readonly spinner: string; readonly now: number;
 }) {
@@ -164,7 +178,9 @@ function AgentRow({ theme, agent, prefix, labelWidth, spinner, now }: WithTheme 
       <Text color={theme.dim}>{prefix}</Text>
       <Text color={statusColor(theme, agent.status)} bold={agent.status === "running"}>{`${statusGlyph(agent.status, spinner)} `}</Text>
       <Text color={dim ? theme.muted : theme.text}>{pad(agent.label, labelWidth)}</Text>
+      {agent.model !== undefined ? <Text color={theme.dim}>{`  ${agent.model}`}</Text> : null}
       {elapsed !== undefined ? <Text color={theme.dim}>{`  ${fmtDuration(elapsed)}`}</Text> : null}
+      {agentUsageLine(agent).length > 0 ? <Text color={theme.dim}>{agentUsageLine(agent)}</Text> : null}
       {detail !== undefined ? <Text color={theme.dim} wrap="truncate-end">{`  ${detail}`}</Text> : null}
       {agent.toolCount > 0 ? <Text color={agent.lastToolOk === false ? theme.danger : theme.dim} wrap="truncate-end">{toolBadge(agent)}</Text> : null}
     </Box>
@@ -303,6 +319,7 @@ export function SocietyActivityPanel({ theme, tree, frames = TUI_SPINNER_FRAMES,
         <Text color={theme.highlight} bold>{"⧉ agents"}</Text>
         <Text color={theme.muted}>{`   ${counts.total} · `}</Text>
         <Text color={phaseColor}>{phaseWord}</Text>
+        {counts.running > 0 ? <Text color={theme.dim}>{`  · waiting on ${counts.running} member${counts.running === 1 ? "" : "s"}`}</Text> : null}
         {counts.total > 0 && counts.done > 0 && counts.running > 0
           ? <Text color={theme.dim}>{`  ·  ${counts.done} done`}</Text> : null}
         {totalElapsed !== undefined ? <Text color={theme.dim}>{`  ·  ${fmtDuration(totalElapsed)}`}</Text> : null}

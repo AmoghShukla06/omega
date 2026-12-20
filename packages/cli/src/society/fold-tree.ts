@@ -24,12 +24,25 @@ function makeNode(id: string, title: string, opts: { parentId?: string; status?:
   };
 }
 
-function makeAgent(id: string, label: string, opts: { status?: SocietyStatus; activity?: string; toolCount?: number; startedAt?: number } = {}): SocietyTreeAgent {
+function makeAgent(id: string, label: string, opts: {
+  status?: SocietyStatus;
+  activity?: string;
+  model?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  costUsd?: number;
+  toolCount?: number;
+  startedAt?: number;
+} = {}): SocietyTreeAgent {
   return {
     id,
     label,
     status: opts.status ?? "running",
     toolCount: opts.toolCount ?? 0,
+    ...(opts.model !== undefined ? { model: opts.model } : {}),
+    ...(opts.inputTokens !== undefined ? { inputTokens: opts.inputTokens } : {}),
+    ...(opts.outputTokens !== undefined ? { outputTokens: opts.outputTokens } : {}),
+    ...(opts.costUsd !== undefined ? { costUsd: opts.costUsd } : {}),
     ...(opts.activity !== undefined ? { activity: opts.activity } : {}),
     ...(opts.startedAt !== undefined ? { startedAt: opts.startedAt } : {}),
   };
@@ -58,6 +71,13 @@ export function foldSocietyEvent(tree: SocietyTree, event: SocietyEvent): Societ
     }
     nodes.set(nodeId, { ...node, agents: node.agents.map((a) => (a.id === agentId ? fn(a) : a)) });
   };
+  const updateAgentEverywhere = (agentId: string, fn: (a: SocietyTreeAgent) => SocietyTreeAgent): void => {
+    for (const [nodeId, node] of nodes) {
+      if (node.agents.some((a) => a.id === agentId)) {
+        nodes.set(nodeId, { ...node, agents: node.agents.map((a) => (a.id === agentId ? fn(a) : a)) });
+      }
+    }
+  };
 
   switch (event.kind) {
     case "plan": {
@@ -82,10 +102,25 @@ export function foldSocietyEvent(tree: SocietyTree, event: SocietyEvent): Societ
       const node = nodes.get(event.nodeId) ?? makeNode(event.nodeId, event.nodeId);
       if (rootId === undefined) { rootId = event.nodeId; }
       if (!node.agents.some((a) => a.id === event.agentId)) {
-        nodes.set(event.nodeId, { ...node, agents: [...node.agents, makeAgent(event.agentId, event.label, { ...(event.task !== undefined ? { activity: event.task } : {}), ...(event.at !== undefined ? { startedAt: event.at } : {}) })] });
+        nodes.set(event.nodeId, { ...node, agents: [...node.agents, makeAgent(event.agentId, event.label, {
+          ...(event.task !== undefined ? { activity: event.task } : {}),
+          ...(event.model !== undefined ? { model: event.model } : {}),
+          ...(event.at !== undefined ? { startedAt: event.at } : {}),
+        })] });
       } else {
         nodes.set(event.nodeId, node);
       }
+      break;
+    }
+    case "agent.usage": {
+      const update = (a: SocietyTreeAgent): SocietyTreeAgent => ({
+        ...a,
+        inputTokens: (a.inputTokens ?? 0) + event.inputTokens,
+        outputTokens: (a.outputTokens ?? 0) + event.outputTokens,
+        ...(event.costUsd !== undefined ? { costUsd: (a.costUsd ?? 0) + event.costUsd } : {}),
+      });
+      if (event.nodeId !== undefined) updateAgent(event.nodeId, event.agentId, update);
+      else updateAgentEverywhere(event.agentId, update);
       break;
     }
     case "agent.delta":

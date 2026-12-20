@@ -3909,6 +3909,7 @@ export function formatAgentsStatus(input: ChatAgentsStatusInput): string {
     id: agent.id,
     name: agent.name,
     scope: agent.scope,
+    model: input.model,
     route: `/delegate ${agent.id} <task>`,
     backgroundRoute: `/background ${agent.id} <task>`
   }));
@@ -3927,7 +3928,7 @@ export function formatAgentsStatus(input: ChatAgentsStatusInput): string {
     })}\n`;
   }
   const roster = agents
-    .map((agent) => `    ${agent.id.padEnd(10)} ${agent.scope.padEnd(9)} ${agent.name} · ${agent.route}`)
+    .map((agent) => `    ${agent.id.padEnd(10)} ${agent.scope.padEnd(9)} ${agent.name} · model ${agent.model} · ${agent.route}`)
     .join("\n");
   return [
     "",

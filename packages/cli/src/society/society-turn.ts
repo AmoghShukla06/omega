@@ -440,6 +440,22 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
       : (input.signal?.aborted === true || provider.ledger.blockReason() !== undefined ? [] : await bound.run((signal) => deriveTaskRoster(provider, input.text, signal))));
 
   bound.check();
+  const nodeByAgent = new Map<string, string>();
+  provider.ledger.observeUsage((participant, role, usage, costUsd) => {
+    if (role !== "member" && role !== "peer") return;
+    const event: SocietyEvent = {
+      kind: "agent.usage",
+      ...(nodeByAgent.has(participant) ? { nodeId: nodeByAgent.get(participant)! } : {}),
+      agentId: participant,
+      inputTokens: usage?.inputTokens ?? 0,
+      outputTokens: usage?.outputTokens ?? 0,
+      ...(costUsd !== undefined ? { costUsd } : {}),
+      at: Date.now(),
+    };
+    tree = foldSocietyEvent(tree, event);
+    input.onEvent?.(event);
+    input.onTree?.(tree);
+  });
   const run = await runSociety(
     {
       text: input.text,
@@ -471,6 +487,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
       } : {}),
     },
     (event) => {
+      if (event.kind === "agent.start") nodeByAgent.set(event.agentId, event.nodeId);
       tree = foldSocietyEvent(tree, event);
       input.onEvent?.(event);
       input.onTree?.(tree);

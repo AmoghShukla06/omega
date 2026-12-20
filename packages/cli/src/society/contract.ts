@@ -15,7 +15,8 @@ export type SocietyStatus = "running" | "ok" | "failed";
  */
 export type SocietyEvent =
   | { readonly kind: "plan"; readonly nodeId: string; readonly parentId?: string; readonly title: string; readonly at?: number }
-  | { readonly kind: "agent.start"; readonly nodeId: string; readonly agentId: string; readonly label: string; readonly task?: string; readonly at?: number }
+  | { readonly kind: "agent.start"; readonly nodeId: string; readonly agentId: string; readonly label: string; readonly task?: string; readonly model?: string; readonly at?: number }
+  | { readonly kind: "agent.usage"; readonly nodeId?: string; readonly agentId: string; readonly inputTokens: number; readonly outputTokens: number; readonly costUsd?: number; readonly at?: number }
   | { readonly kind: "agent.delta"; readonly nodeId: string; readonly agentId: string; readonly text: string }
   | { readonly kind: "tool"; readonly nodeId: string; readonly agentId: string; readonly name: string; readonly state: SocietyStatus; readonly detail?: string }
   | { readonly kind: "agent.tool"; readonly nodeId: string; readonly agentId: string; readonly toolName: string; readonly ok: boolean; readonly executed?: boolean; readonly at?: number }
@@ -53,8 +54,15 @@ export interface SocietyTreeAgent {
   readonly id: string;
   readonly label: string;
   readonly status: SocietyStatus;
+  /** The model this member is using, when the provider exposes it. */
+  readonly model?: string;
   /** Latest activity line (newest delta / tool detail), for the live row. */
   readonly activity?: string;
+  /** Cumulative prompt and completion tokens reported by this member's model calls. */
+  readonly inputTokens?: number;
+  readonly outputTokens?: number;
+  /** Cumulative billed USD when the active route exposes a price; absent means unpriced. */
+  readonly costUsd?: number;
   readonly toolCount: number;
   /** Name of the most recent tool this agent invoked — powers the per-member `⎿ <tool>` badge. Absent until one fires. */
   readonly lastTool?: string;
