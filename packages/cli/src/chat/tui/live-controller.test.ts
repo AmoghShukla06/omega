@@ -5449,6 +5449,57 @@ describe("live TUI controller (real runtime turn)", () => {
     }
   }, 30000);
 
+  it("shows a timeout card when a startup step never settles", async () => {
+    const root = await createGitTestWorkspace("omega-startup-timeout-");
+    const env = { ...fileOmegaHome() };
+    await writeFile(path.join(fileHomeDir, "config.json"), JSON.stringify({
+      mcpServers: [{ name: "hung", command: "unused", trusted: true }],
+    }));
+    let mcpStarted = false;
+    const c = collector();
+    const lifecycle: LiveControllerLifecycleEvent[] = [];
+    const controller = createLiveTuiController({
+      io: {
+        provider: new FixtureProvider("ready"),
+        memory: new InMemoryMemoryStore(),
+        workspace: root,
+        env,
+        mcpClientFactory: () => {
+          mcpStarted = true;
+          return {
+            listTools: () => new Promise<never>(() => {}),
+            callTool: () => new Promise<never>(() => {}),
+          } as McpClient;
+        },
+      },
+      args: ["--model", "fixture"],
+      workspaceRoot: root,
+      startupTimeoutMs: 250,
+      onLifecycleEvent: (event) => lifecycle.push(event),
+    });
+
+    try {
+      const start = controller.start(c.handlers);
+      controller.submit("held while startup hangs");
+      await vi.waitFor(() => expect(mcpStarted).toBe(true), { timeout: 2_000 });
+      await vi.waitFor(() => {
+        const text = c.messages.map((message) => message.text).join("\n");
+        expect(text).toContain("startup timed out");
+        expect(text).toContain("held while startup hangs");
+      }, { timeout: 2_000 });
+      expect(c.status).toContainEqual(expect.objectContaining({ busy: false, statusLabel: "startup timeout" }));
+      expect(lifecycle).toContainEqual(expect.objectContaining({
+        stage: "startup.error",
+        detail: expect.stringContaining("startup timed out"),
+      }));
+      await controller.shutdown?.();
+      void start;
+    } finally {
+      await controller.shutdown?.();
+      await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }, 10_000);
+
   it("fails computed-result fidelity when the submitted-turn audit budget denies correction", () => {
     expect(computedResultFidelityCorrectionFailure({
       correctionAdmitted: false,

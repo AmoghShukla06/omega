@@ -1790,6 +1790,8 @@ export interface LiveControllerOptions {
   readonly headless?: boolean;
   /** Opt-in automatic per-turn model selection mode. */
   readonly autoModel?: boolean;
+  /** Overall startup deadline; production callers can also set OMEGA_TUI_STARTUP_TIMEOUT_MS. */
+  readonly startupTimeoutMs?: number;
 }
 
 /**
@@ -3093,6 +3095,27 @@ function formatStartupFailureCard(failure: StartupFailureCard): string {
 
 /** Stable support code of a REFUSED startup (backend/model/credential); same code the long copy used. */
 const TUI_STARTUP_REFUSED_CODE = "TUI-STARTUP-001";
+/** Stable support code for a startup that exceeded its overall deadline. */
+const TUI_STARTUP_TIMEOUT_CODE = "TUI-STARTUP-003";
+/** A startup must either reach the ready frame or explain why it did not. */
+export const TUI_STARTUP_TIMEOUT_MS = 30_000;
+
+function resolveTuiStartupTimeoutMs(
+  env: NodeJS.ProcessEnv,
+  override: number | undefined,
+): number {
+  if (override !== undefined && Number.isFinite(override) && override > 0) {
+    return Math.trunc(override);
+  }
+  const configured = Number(env.OMEGA_TUI_STARTUP_TIMEOUT_MS);
+  return Number.isFinite(configured) && configured > 0
+    ? Math.trunc(configured)
+    : TUI_STARTUP_TIMEOUT_MS;
+}
+
+function formatTuiStartupTimeout(ms: number): string {
+  return ms >= 1_000 ? `${Math.ceil(ms / 1_000)}s` : `${ms}ms`;
+}
 
 /** The latched startup failure: one line of cause, the next action, and the stable support code. */
 interface StartupFailureCard {
@@ -5914,14 +5937,49 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       h.onModelOptions(modelOptions());
       const branch = currentGitBranch(options.workspaceRoot);
       h.onStatus({ statusLabel: "starting", busy: true, ...(branch !== undefined ? { branch } : {}) });
+      const startupTimeoutMs = resolveTuiStartupTimeoutMs(options.io.env ?? process.env, options.startupTimeoutMs);
+      let startupStage = "resolving the provider and session configuration";
+      let startupTimedOut = false;
+      let startupReady = false;
+      let startupTimeoutTimer: ReturnType<typeof setTimeout> | undefined;
+      const clearStartupTimeout = (): void => {
+        if (startupTimeoutTimer !== undefined) {
+          clearTimeout(startupTimeoutTimer);
+          startupTimeoutTimer = undefined;
+        }
+      };
+      const startupStep = async <T>(stage: string, operation: Promise<T>): Promise<T | undefined> => {
+        startupStage = stage;
+        const result = await operation;
+        return startupTimedOut ? undefined : result;
+      };
+      startupTimeoutTimer = setTimeout(() => {
+        if (startupTimedOut || startupReady || stopped) return;
+        startupTimedOut = true;
+        const timeout = formatTuiStartupTimeout(startupTimeoutMs);
+        emitLifecycle("startup.error", `startup timed out after ${timeout} while ${startupStage}`);
+        recordStartupFailure(h, {
+          summary: `startup timed out after ${timeout} while ${startupStage}`,
+          fixes: [
+            "Retry: run `omega chat`",
+            "Diagnose: run `omega doctor`",
+            "Offline: run `omega chat --backend echo`"
+          ],
+          code: TUI_STARTUP_TIMEOUT_CODE,
+        });
+        h.onStatus({ busy: false, statusLabel: "startup timeout" });
+        resolveStartup();
+      }, startupTimeoutMs);
+      if (typeof startupTimeoutTimer.unref === "function") startupTimeoutTimer.unref();
       try {
         if (providerDeadlinePolicy.providerOperationDeadline === "none") {
           assertTuiTerminalBenchReleaseRequest(options.args, options.io.provider);
-          const requestedAuthRoute = await resolveBoundOpenAiAuthRoute({
+          const requestedAuthRoute = await startupStep("resolving the OpenAI auth route", resolveBoundOpenAiAuthRoute({
             provider: "openai",
             source: "connect",
             env: options.io.env ?? process.env,
-          });
+          }));
+          if (requestedAuthRoute === undefined) return;
           assertTuiTerminalBenchReleaseRoute({
             backend: "openai",
             provider: "openai",
@@ -5930,7 +5988,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             authRoute: requestedAuthRoute,
           });
         }
-        const startup = await resolveChatStartupRuntime(activeBootArgs, options.io);
+        const startup = await startupStep("resolving the provider and session configuration", resolveChatStartupRuntime(activeBootArgs, options.io));
+        if (startup === undefined) return;
         if (!startup.ok) {
           // ONE short card: the cause, the next action, the stable code. The setup-required guidance
           // and live-terminal-UX receipts (~150 lines measured for `--backend bogus`, the card then
@@ -6008,11 +6067,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         routeWitnessBackend = rt.requestedBackend ?? activeBackend;
         activeProvider = injectedProvider ? rt.provider.id : rt.chatVendor ?? activeBackend;
         activeProviderSource = !injectedProvider && rt.chatVendor !== undefined ? "connect" : "other";
-        activeOpenAiAuthRoute = await resolveBoundOpenAiAuthRoute({
+        const activeOpenAiAuthRouteResult = await startupStep("resolving the active provider auth route", resolveBoundOpenAiAuthRoute({
           provider: activeProvider,
           source: activeProviderSource,
           env: options.io.env ?? process.env,
-        });
+        }));
+        if (activeOpenAiAuthRouteResult === undefined) return;
+        activeOpenAiAuthRoute = activeOpenAiAuthRouteResult;
         if (providerDeadlinePolicy.providerOperationDeadline === "none") {
           assertTuiTerminalBenchReleaseRoute({
             backend: activeBackend,
@@ -6113,7 +6174,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           args: options.args,
           env: options.io.env ?? process.env,
           workspaceRoot: options.workspaceRoot
-        }); const learnedSkills = strictTaskToolCap ? fixedLiveLearnedSkillSet(emptyLearnedSkillSet()) : await loadLiveLearnedSkillSet({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env, off: options.args.includes("--no-learned-skills"), admitTool: (tool) => filterBenchmarkIsolationTools([tool], options.io.env ?? process.env).length > 0 }); liveLearnedSkills = learnedSkills; // SW-TOOLS-11: index + load_skill (chat/learned-skills-loader.ts). This loads while the start trust card may be open; the set reads directory trust at each use, so the card's decision (applyDirectoryTrust -> composeLiveAgent) takes project entries out of the next request and /skills
+        }); const learnedSkills = strictTaskToolCap ? fixedLiveLearnedSkillSet(emptyLearnedSkillSet()) : await startupStep("loading learned skills", loadLiveLearnedSkillSet({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env, off: options.args.includes("--no-learned-skills"), admitTool: (tool) => filterBenchmarkIsolationTools([tool], options.io.env ?? process.env).length > 0 })); if (learnedSkills === undefined) return; liveLearnedSkills = learnedSkills; // SW-TOOLS-11: index + load_skill (chat/learned-skills-loader.ts). This loads while the start trust card may be open; the set reads directory trust at each use, so the card's decision (applyDirectoryTrust -> composeLiveAgent) takes project entries out of the next request and /skills
         // Hoisted out of `extraTools`: the surface binding names the store from the SAME list that was mounted.
         // `.omega/forged-tools.json` is mounted only in a trusted folder; any other folder gets one notice instead.
         const forgedToolsTrusted = omegaStoresTrusted();
@@ -6128,7 +6189,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ?? valueAfter(options.args, "--workspace-id");
 
         const scheduleTaskTool = createScheduleTaskTool((spec) => admitAndSchedule(spec, "model"));
-        const toolRuntime = await createChatToolRuntime({
+        const toolRuntime = await startupStep("loading chat tools and MCP servers", createChatToolRuntime({
           provider: startupProvider, browserConfirm: () => scheduleMonitorConfirm, // the overlay's confirmation, once the first turn has one
           config: rt.config,
           workspaceRoot: options.workspaceRoot,
@@ -6159,7 +6220,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             ...loadedForgedTools,
             ...tuiSimFixture.tools, ...learnedSkills.registeredTools
           ]
-        });
+        }));
+        if (toolRuntime === undefined) return;
         if (strictTaskToolCap) {
           toolRuntime.removeSearchableTools(TUI_STRICT_TASK_FORGE_CONTROL_TOOL_NAMES);
         }
@@ -7366,13 +7428,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           return { ok: reconnected.ok, note: formatMcpEnabledNote(server.name, reconnected) };
         };
 
-        const session = await createChatSessionRuntime({
+        const session = await startupStep("opening the chat session", createChatSessionRuntime({
           args: options.args,
           workspaceRoot: options.workspaceRoot,
           io: options.io,
           agent: agent.spec,
           rsiEnabled: liveRsiEnabled
-        });
+        }));
+        if (session === undefined) return;
         history.push(...session.history);
         historyCharCount.appendMany(session.history);
         // X-8 — only the conversation, and only when there IS one. System/developer/tool rows carry the
@@ -7609,7 +7672,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           },
         };
 
-        const background = await createChatBackgroundRuntime({
+        const background = await startupStep("starting background task support", createChatBackgroundRuntime({
           app: omega.app, provider: startupProvider, getProvider: () => committedLiveProvider ?? startupProvider, memory, tools, io: laneRuntimeIo, isTty: true, json: false,
           // P0 — a lane's approval opens the SAME overlay a foreground approval does (labelled with the
           // lane). The raw io has no `confirm`, so lanes used to print a gate card to stdout and read
@@ -7652,7 +7715,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             }
           },
           ...(omega.preActionAuthorizer !== undefined ? { preActionAuthorizer: omega.preActionAuthorizer } : {})
-        });
+        }));
+        if (background === undefined) return;
         backgroundRuntime = background;
         bindLiveTaskTreeTodoSource(controller, createLiveTaskTreeTodoReader(() => taskTreeReceipts.at(-1), () => background.tasks, taskTreeReceipts.at(-1)?.id));
         if (stopped) {
@@ -8877,6 +8941,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           return output;
         };
 
+        startupReady = true;
+        clearStartupTimeout();
         ready = true;
         // Settle lane — `sessionReady` makes this frame a DRAIN point. start() claimed busy
         // ("starting") above, so the App queued anything typed before now; a ready frame that only
@@ -8997,6 +9063,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           if (typeof schedulerTimer.unref === "function") schedulerTimer.unref(); // don't keep the process alive
         }
       } catch (err) {
+        if (startupTimedOut) return;
         emitLifecycle("startup.error", safeTuiLifecycleErrorDetail(err));
         // X-6 (c) — a startup failure says WHAT HAPPENED and WHAT TO DO. The old copy was
         // `safeTuiError`'s one-size tail ("Check the connection and configuration, then retry"),
@@ -9017,6 +9084,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         }, false);
         h.onStatus({ busy: false, statusLabel: "error" });
       } finally {
+        clearStartupTimeout();
         resolveStartup();
       }
     },
