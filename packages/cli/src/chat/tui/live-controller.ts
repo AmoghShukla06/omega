@@ -13918,6 +13918,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return buildProcessSnapshot !== undefined ? aggregateProcesses(buildProcessSnapshot()) : [];
     },
 
+    answerLinkWorkspaces(): readonly string[] {
+      return backgroundRuntime?.tasks
+        .slice()
+        .reverse()
+        .flatMap((task) => task.worktree?.path === undefined ? [] : [task.worktree.path]) ?? [];
+    },
+
     // R14 — deliberate user-facts only (overview chip / `/forget` selection). `/memory` uses
     // inspectProjectMemory so conventions and session notes do not look vanished.
     async recallUserFacts(): Promise<readonly string[]> {
