@@ -25,6 +25,7 @@ import {
   type ChatWorkflowCockpitSummary
 } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import { formatChatProcessingLocation, type ChatProcessingLocation } from "./processing-location.js";
 
 const MODEL_PROTOCOL = "omega-chat-model/v0";
 
@@ -34,6 +35,8 @@ export interface ChatModelReceipt {
   readonly protocol: typeof MODEL_PROTOCOL;
   readonly generatedAt: string;
   readonly status: ChatModelReceiptStatus;
+  /** Non-secret route location evidence for the active model. */
+  readonly processingLocation?: ChatProcessingLocation;
   readonly autoMode?: boolean;
   readonly picker: {
     readonly title: "Model picker";
@@ -126,6 +129,7 @@ export interface ModelSlashCommandInput {
   readonly requestedModel?: ChatRequestedModelSlot;
   readonly getProviderId: () => string;
   readonly getBackend: () => string;
+  readonly getProcessingLocation?: () => ChatProcessingLocation | undefined;
   readonly isSwitchable: () => boolean;
   readonly switchModel: (target: string) => Promise<ChatModelSwitchResult>;
   readonly autoModel?: {
@@ -285,12 +289,14 @@ function buildModelReceipt(
     ? modelCatalogRows(input.catalog ?? defaultChatModelCatalog(effectiveEnv), backend, effectiveEnv)
     : undefined;
   const workflow = modelWorkflowCockpit(input);
+  const processingLocation = input.getProcessingLocation?.();
   const requestedModel = requestedModelName(input.getModel(), input.requestedModel?.get());
   const currentLabel = formatChatModelLabel(input.getModel(), requestedModel);
   return {
     protocol: MODEL_PROTOCOL,
     generatedAt: new Date().toISOString(),
     status,
+    ...(processingLocation !== undefined ? { processingLocation } : {}),
     ...(input.autoModel !== undefined ? { autoMode: input.autoModel.get() } : {}),
     picker: {
       title: "Model picker",
@@ -459,6 +465,7 @@ function formatModelReceipt(receipt: ChatModelReceipt, json: boolean, label: "mo
 	      "  model picker:",
 	      `    current   : ${receipt.picker.currentLabel}`,
       `    provider  : ${receipt.current.provider}`,
+      ...(receipt.processingLocation !== undefined ? [`    processing: ${formatChatProcessingLocation(receipt.processingLocation)}`] : []),
       `    switch    : ${receipt.picker.switchHint}`,
       `    auth      : ${receipt.picker.authHint}`,
       ...(receipt.workflow !== undefined ? [`    workflow  : ${formatWorkflowCockpitSummary(receipt.workflow)}`] : []),
@@ -474,6 +481,7 @@ function formatModelReceipt(receipt: ChatModelReceipt, json: boolean, label: "mo
     `    current   : ${formatChatModelLabel(receipt.current.model, receipt.current.requestedModel)}`,
     `    provider  : ${receipt.current.provider}`,
     `    backend   : ${receipt.current.backend}`,
+    ...(receipt.processingLocation !== undefined ? [`    processing: ${formatChatProcessingLocation(receipt.processingLocation)}`] : []),
     ...(receipt.autoMode !== undefined ? [`    auto      : ${receipt.autoMode ? "on" : "off"}`] : []),
     ...(receipt.requested !== undefined ? [`    requested : ${receipt.requested.model}`] : []),
     ...(receipt.result !== undefined ? [`    switched  : ${receipt.result.model} / ${receipt.result.provider}`] : []),

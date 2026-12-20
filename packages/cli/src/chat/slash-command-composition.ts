@@ -80,6 +80,7 @@ import { createTerminalPreferenceSlashCommands } from "./terminal-preferences-su
 import { createSafetyControlSlashCommands } from "./safety-controls-surface.js";
 import { createFeedbackSlashCommand } from "./feedback-surface.js";
 import { createPrivacySlashCommand } from "./privacy-surface.js";
+import { resolveChatProcessingLocation } from "./processing-location.js";
 import { createExternalPlatformSlashCommands } from "./external-platform-surface.js";
 import { createAgentControlSlashCommand } from "./agent-control-surface.js";
 import { createProcessSlashCommand } from "./process-surface.js";
@@ -395,6 +396,11 @@ export function createChatSlashComposition(
     }
     return liveRouteBackend() ?? providerId;
   };
+  const liveProcessingLocation = () => resolveChatProcessingLocation({
+    backend: liveRouteBackend() ?? chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")),
+    provider: liveRouteProvider(),
+    env: io.env ?? process.env
+  });
   const overlayVendor = (): string | undefined => { const route = input.getActiveRoute?.(); return route !== undefined ? overlaySessionVendor(route.provider, route.backend) : overlaySessionVendor(input.chatVendor ?? chatProviderBackendId(valueAfter(input.cfgArgs, "--backend"))); }; // the provider the model registry overlay's lookups key on (undefined: none named)
   // The model-aware `/effort` and `/fast` describe the model the session is on; the offline echo route has none,
   // so there they keep their model-agnostic receipts.
@@ -513,6 +519,7 @@ export function createChatSlashComposition(
     ...(input.autoModel !== undefined ? { autoModel: input.autoModel } : {}),
     getProviderId: input.getActiveProviderId,
     getBackend: () => liveRouteBackend() ?? chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")),
+    getProcessingLocation: liveProcessingLocation,
     isSwitchable: () => input.switchModel !== undefined || input.chatVendor !== undefined,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     switchModel: async (target): Promise<ChatModelSwitchResult> => {
@@ -860,7 +867,8 @@ export function createChatSlashComposition(
   const privacySlashCommand = createPrivacySlashCommand<ChatSlashContext>({
     io: io,
     json: input.json,
-    workspaceRoot: input.workspaceRoot
+    workspaceRoot: input.workspaceRoot,
+    getProcessingLocation: liveProcessingLocation
   });
   const externalPlatformSlashCommands = createExternalPlatformSlashCommands<ChatSlashContext>({
     io: io,
@@ -1849,6 +1857,7 @@ export function createChatSlashComposition(
           agentId: input.getAgent().spec.id,
           model: input.getModel(), requestedModel: input.requestedModel?.get(),
           provider: liveRouteProvider(),
+          processingLocation: liveProcessingLocation(),
           projectId: input.projectId,
           workspaceRoot: input.workspaceRoot,
           turns: countTurns(input.history), // a `/compact` summary row stands for the turns it folded, a steering row is not a turn

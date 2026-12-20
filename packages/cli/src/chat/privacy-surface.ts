@@ -12,6 +12,7 @@ import { APPROVAL_RULES_STORE_RELATIVE_PATH } from "./approval-rules.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 import { resolveTelemetryConfig } from "../telemetry/index.js";
+import { formatChatProcessingLocation, type ChatProcessingLocation } from "./processing-location.js";
 
 /**
  * W3-16 `/privacy` — states the local-first posture plainly and is the switch for the opt-in local
@@ -59,6 +60,8 @@ export interface PrivacySlashCommandInput {
   readonly workspaceRoot: string;
   readonly env?: NodeJS.ProcessEnv;
   readonly now?: () => Date;
+  /** Current route location, resolved without a network call or credential read. */
+  readonly getProcessingLocation?: () => ChatProcessingLocation | undefined;
 }
 
 export function createPrivacySlashCommand<Ctx>(input: PrivacySlashCommandInput): ChatSlashCommand<Ctx> {
@@ -130,12 +133,15 @@ function renderConsentChange(snapshot: LocalDiagnosticsSnapshot, value: "on" | "
 
 function renderPosture(input: PrivacySlashCommandInput, snapshot: LocalDiagnosticsSnapshot): string {
   const tracing = futureAgiTracing(input);
+  const processingLocation = input.getProcessingLocation?.();
   const lines: string[] = [
     "",
     tracing === undefined
       ? "  Privacy posture — everything stays on this machine."
       : "  Privacy posture — run traces go to Future AGI (FI_API_KEY and FI_SECRET_KEY are set); the rest stays on this machine.",
-    "",
+    ...(processingLocation === undefined
+      ? [""]
+      : [`  Current model processing location: ${formatChatProcessingLocation(processingLocation)}`, ""]),
     ...(resolveTelemetryConfig(input.env ?? process.env, { workspaceRoot: input.workspaceRoot }).enabled
       ? [
           "  Anonymous CLI/TUI product analytics and scrubbed crash reporting are ON by default (never",
@@ -214,6 +220,7 @@ function quarantineWarning(snapshot: LocalDiagnosticsSnapshot): string | undefin
 }
 
 function renderJson(input: PrivacySlashCommandInput, snapshot: LocalDiagnosticsSnapshot, extra?: { readonly toggled: "on" | "off" }): string {
+  const processingLocation = input.getProcessingLocation?.();
   return `${JSON.stringify({
     privacy: {
       protocol: "omega-chat-privacy/v0",
@@ -228,6 +235,7 @@ function renderJson(input: PrivacySlashCommandInput, snapshot: LocalDiagnosticsS
         optOut: check.optOut
       })),
       ...(extra !== undefined ? { toggled: extra.toggled } : {}),
+      ...(processingLocation !== undefined ? { processingLocation } : {}),
       ...traceExportJson(futureAgiTracing(input)),
       stored: [
         { what: "sessions", path: ".omega/", uploaded: false },
