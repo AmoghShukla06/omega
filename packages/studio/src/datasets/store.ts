@@ -19,6 +19,7 @@ import type { StudioDevStore } from "../store/dev-store.js";
 import { datasetKeySegment, datasetScopeKey, datasetStampKey, UNSTAMPED_DATASET_KEY, type StudioDatasetScope } from "./scope.js";
 import { studioLocalFiles, studioLocalFolder, withStudioFileLock, type StudioLocalFiles } from "./files.js";
 import { StudioDatasetVersions } from "./versions.js";
+import type { PostgresStudioDatasets } from "./postgres-store.js";
 
 const EXTENSION = ".jsonl";
 
@@ -42,6 +43,24 @@ export interface StudioDatasetRowChange {
   readonly output?: JsonValue | null;
   /** The row's split; null: none. */
   readonly split?: string | null;
+}
+
+export type MaybePromise<T> = T | Promise<T>;
+/** The dataset surface shared by local files and a Postgres run store. */
+export interface StudioDatasetStore {
+  readonly location: string | null;
+  list(scope?: StudioDatasetScope): MaybePromise<StudioDatasetList>;
+  get(name: string, scope?: StudioDatasetScope): MaybePromise<StudioDataset>;
+  getWithVersion(name: string, scope?: StudioDatasetScope): MaybePromise<{ readonly dataset: StudioDataset; readonly version: number }>;
+  listVersions(name: string, scope?: StudioDatasetScope): MaybePromise<StudioDatasetVersionList>;
+  getVersion(name: string, version: number | string, scope?: StudioDatasetScope): MaybePromise<StudioDatasetVersion>;
+  rows(name: string, scope?: StudioDatasetScope): MaybePromise<StudioDatasetRow[]>;
+  add(name: string, row: StudioDatasetRowInput, at: string, access?: StudioDatasetAccess): MaybePromise<{ readonly row: StudioDatasetRow; readonly rows: number }>;
+  addMany(name: string, rows: readonly StudioDatasetRowInput[], at: string, access?: StudioDatasetAccess, beforeAppend?: () => void): MaybePromise<{ readonly added: readonly StudioDatasetRow[]; readonly rows: number }>;
+  delete(name: string, rowId: string, scope?: StudioDatasetScope): MaybePromise<number>;
+  update(name: string, rowId: string, change: StudioDatasetRowChange, scope?: StudioDatasetScope): MaybePromise<{ readonly row: StudioDatasetRow; readonly rows: number }>;
+  rowIds(name: string, scope?: StudioDatasetScope): MaybePromise<ReadonlySet<string>>;
+  removeWithIds(name: string, scope?: StudioDatasetScope, options?: { readonly retainVersions?: ReadonlySet<number> }): MaybePromise<{ readonly rows: number; readonly rowIds: ReadonlySet<string> }>;
 }
 
 export type { StudioDatasetScope } from "./scope.js";
@@ -518,4 +537,9 @@ export function studioDatasets(devStore: StudioDevStore): StudioDatasets {
     }
   }
   return store;
+}
+
+/** The server-facing dataset store: Postgres when `--run-store-url` is active, local files otherwise. */
+export function studioDatasetStore(devStore: StudioDevStore): StudioDatasetStore {
+  return devStore.remoteDatasets ?? studioDatasets(devStore);
 }
