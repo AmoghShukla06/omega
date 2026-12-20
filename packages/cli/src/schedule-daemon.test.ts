@@ -10,10 +10,13 @@ import {
   createScheduleDaemon,
   createScheduleSurfaceBeaconWriter,
   isScheduleDaemonAlive,
+  isScheduleDaemonLockHeld,
   isScheduleSurfaceAlive,
   readScheduleDaemonHeartbeat,
+  readScheduleDaemonLock,
   readScheduleSurfaceBeacon,
   resolveScheduleDaemonHeartbeatPath,
+  resolveScheduleDaemonLockPath,
   resolveScheduleSurfaceBeaconPath,
   SCHEDULE_DAEMON_HEARTBEAT_MIN_TTL_MS,
   SCHEDULE_SURFACE_BEACON_TTL_MS,
@@ -327,6 +330,38 @@ describe("schedule daemon tick", () => {
     release!();
     const settled = await first;
     expect(settled.fired.map((f) => f.taskId)).toEqual(["slow"]);
+  });
+});
+
+describe("daemon single-instance lock", () => {
+  it("refuses a second armed daemon and releases the lock on stop", () => {
+    const workspaceRoot = tmpWorkspace();
+    const first = createScheduleDaemon({
+      workspaceRoot,
+      now: () => T0,
+      tickMs: 15_000,
+      pid: process.pid,
+      store: new InMemoryScheduledTaskStore(),
+      surfaceAlive: () => false,
+      runScheduledPrompt: async () => ({ status: "completed" })
+    });
+
+    first.start();
+    const lockPath = resolveScheduleDaemonLockPath(workspaceRoot);
+    expect(readScheduleDaemonLock(lockPath)).toMatchObject({ pid: process.pid, acquiredAt: T0 });
+    expect(isScheduleDaemonLockHeld(readScheduleDaemonLock(lockPath))).toBe(true);
+
+    const second = createScheduleDaemon({
+      workspaceRoot,
+      now: () => T0,
+      store: new InMemoryScheduledTaskStore(),
+      surfaceAlive: () => false,
+      runScheduledPrompt: async () => ({ status: "completed" })
+    });
+    expect(() => second.start()).toThrow(/already running/);
+
+    first.stop();
+    expect(readScheduleDaemonLock(lockPath)).toBeUndefined();
   });
 });
 

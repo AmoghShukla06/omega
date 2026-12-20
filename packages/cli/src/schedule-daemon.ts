@@ -18,7 +18,7 @@
  * atomic 0600 tmp+rename write, and an unreadable beacon simply reads as "not alive" (the next
  * tick replaces it) — quarantining a heartbeat would churn for no benefit.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
 import { drainDueScheduledTaskStore, scheduledPromptRefusal, type ScheduledTask, type ScheduledTaskStore } from "./chat/scheduler.js";
 import { FileScheduledTaskStore, resolveScheduledTaskStorePath, workspaceOmegaStoresTrusted } from "./chat/scheduler-store.js";
@@ -40,6 +40,28 @@ export const SCHEDULE_SURFACE_BEACON_WRITE_INTERVAL_MS = 10_000;
 
 export function resolveScheduleDaemonHeartbeatPath(workspaceRoot: string): string {
   return path.join(workspaceRoot, ".omega", "schedule-daemon-heartbeat.json");
+}
+
+/** The process-wide lock shared by every personal service manager. */
+export function resolveScheduleDaemonLockPath(workspaceRoot: string): string {
+  return path.join(workspaceRoot, ".omega", "schedule-daemon.lock");
+}
+
+export interface ScheduleDaemonLock {
+  readonly pid: number;
+  readonly acquiredAt: number;
+}
+
+export function readScheduleDaemonLock(file: string): ScheduleDaemonLock | undefined {
+  const parsed = readBeaconFile(file);
+  if (parsed === undefined) return undefined;
+  const { pid, acquiredAt } = parsed as Partial<ScheduleDaemonLock>;
+  if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 0 || typeof acquiredAt !== "number") return undefined;
+  return { pid, acquiredAt };
+}
+
+export function isScheduleDaemonLockHeld(lock: ScheduleDaemonLock | undefined): boolean {
+  return lock !== undefined && processIsAlive(lock.pid);
 }
 
 export function resolveScheduleSurfaceBeaconPath(workspaceRoot: string): string {
@@ -209,17 +231,19 @@ export interface ScheduleDaemonDeps {
 export interface ScheduleDaemon {
   /** One drain cycle. Deterministic under an injected clock; safe to call directly in tests. */
   tick(): Promise<ScheduleDaemonTickReceipt>;
-  /** Arm the interval loop (immediate first tick). Idempotent. */
+  /** Arm the interval loop (immediate first tick). Refuses when another daemon owns the lock. */
   start(): void;
   /** Disarm and remove the heartbeat so the armed chip drops promptly. */
   stop(): void;
   readonly heartbeatPath: string;
+  readonly lockPath: string;
 }
 
 export function createScheduleDaemon(deps: ScheduleDaemonDeps): ScheduleDaemon {
   const tickMs = deps.tickMs ?? SCHEDULE_DAEMON_DEFAULT_TICK_MS;
   const pid = deps.pid ?? process.pid;
   const heartbeatPath = resolveScheduleDaemonHeartbeatPath(deps.workspaceRoot);
+  const lockPath = resolveScheduleDaemonLockPath(deps.workspaceRoot);
   const surfaceBeaconPath = resolveScheduleSurfaceBeaconPath(deps.workspaceRoot);
   const store = deps.store ?? new FileScheduledTaskStore(resolveScheduledTaskStorePath(deps.workspaceRoot));
   // A repository can ship `.omega/scheduled-tasks.json`: the workspace file is drained only in a trusted folder.
@@ -229,6 +253,7 @@ export function createScheduleDaemon(deps: ScheduleDaemonDeps): ScheduleDaemon {
   let ticks = 0;
   let firedTotal = 0;
   let drainInFlight = false;
+  let lockFd: number | undefined;
 
   const writeHeartbeat = (at: number): void => {
     writeBeaconFile(heartbeatPath, { pid, at, tickMs, ticks, firedTotal } satisfies ScheduleDaemonHeartbeat);
@@ -316,8 +341,10 @@ export function createScheduleDaemon(deps: ScheduleDaemonDeps): ScheduleDaemon {
   return {
     tick,
     heartbeatPath,
+    lockPath,
     start() {
       if (timer !== undefined) return;
+      lockFd = acquireScheduleDaemonLock(lockPath, pid, deps.now());
       timer = setInterval(() => {
         void tick().catch(() => undefined); // a bad tick must never kill the personal service
       }, tickMs);
@@ -334,8 +361,59 @@ export function createScheduleDaemon(deps: ScheduleDaemonDeps): ScheduleDaemon {
       } catch {
         // best-effort: a stale heartbeat simply expires by TTL
       }
+      if (lockFd !== undefined) {
+        try {
+          closeSync(lockFd);
+        } catch {
+          // The process may already have closed the descriptor during shutdown.
+        }
+        lockFd = undefined;
+        try {
+          rmSync(lockPath, { force: true });
+        } catch {
+          // A stale lock is recoverable by the next start.
+        }
+      }
     }
   };
+}
+
+function acquireScheduleDaemonLock(file: string, pid: number, acquiredAt: number): number {
+  mkdirSync(path.dirname(file), { recursive: true });
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const fd = openSync(file, "wx", 0o600);
+      try {
+        writeSync(fd, `${JSON.stringify({ pid, acquiredAt } satisfies ScheduleDaemonLock)}\n`, undefined, "utf8");
+        return fd;
+      } catch (error) {
+        closeSync(fd);
+        rmSync(file, { force: true });
+        throw error;
+      }
+    } catch (error) {
+      if (!isNodeErrorCode(error, "EEXIST")) throw error;
+      const holder = readScheduleDaemonLock(file);
+      if (isScheduleDaemonLockHeld(holder)) {
+        throw new Error(`Omega personal daemon is already running (lock ${file}, pid ${holder!.pid}).`);
+      }
+      rmSync(file, { force: true });
+    }
+  }
+  throw new Error(`Could not acquire the Omega personal daemon lock at ${file}.`);
+}
+
+function processIsAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return isNodeErrorCode(error, "EPERM");
+  }
+}
+
+function isNodeErrorCode(error: unknown, code: string): boolean {
+  return typeof error === "object" && error !== null && "code" in error && (error as { code?: unknown }).code === code;
 }
 
 /** Atomic (tmp+rename), 0600, best-effort beacon write — a failed write must never crash a tick. */

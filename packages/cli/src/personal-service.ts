@@ -2,7 +2,8 @@ import path from "node:path";
 import { resolveScheduledTaskStorePath } from "./chat/scheduler-store.js";
 import {
   resolveDurableTaskSchedulesPath,
-  resolveScheduleDaemonHeartbeatPath
+  resolveScheduleDaemonHeartbeatPath,
+  resolveScheduleDaemonLockPath
 } from "./schedule-daemon.js";
 
 export type PersonalServicePlatform = "launchd" | "systemd" | "windows-task";
@@ -16,6 +17,8 @@ export interface PersonalServiceSchedulePlan {
   readonly scheduledTaskStorePath: string;
   readonly durableTaskSchedulesPath: string;
   readonly heartbeatPath: string;
+  /** A process-wide lock shared by every service manager entry point. */
+  readonly lockPath?: string | undefined;
 }
 
 export interface PersonalServiceCommand {
@@ -34,6 +37,8 @@ export interface PersonalServicePlan {
   readonly logPath?: string | undefined;
   readonly errorLogPath?: string | undefined;
   readonly content: string;
+  /** A non-zero probe means the manager already owns this label. */
+  readonly managerProbeCommand?: PersonalServiceCommand | undefined;
   readonly activateCommands: readonly PersonalServiceCommand[];
   readonly deactivateCommands: readonly PersonalServiceCommand[];
   readonly postUninstallCommands: readonly PersonalServiceCommand[];
@@ -51,7 +56,7 @@ export interface PersonalServicePlanOptions {
 }
 
 const SERVICE_VALUE_FLAGS = new Set(["--platform", "--name", "--label", "--service-dir", "--log-dir"]);
-const SERVICE_BOOLEAN_FLAGS = new Set(["--activate", "--dry-run", "--json"]);
+const SERVICE_BOOLEAN_FLAGS = new Set(["--activate", "--dry-run", "--json", "--replace"]);
 
 export function createPersonalServicePlan(args: readonly string[], options: PersonalServicePlanOptions): PersonalServicePlan {
   const platform = servicePlatform(valueAfter(args, "--platform"), options.platform);
@@ -64,7 +69,8 @@ export function createPersonalServicePlan(args: readonly string[], options: Pers
   const scheduleDaemon: PersonalServiceSchedulePlan = {
     scheduledTaskStorePath: resolveScheduledTaskStorePath(workingDirectory),
     durableTaskSchedulesPath: resolveDurableTaskSchedulesPath(workingDirectory),
-    heartbeatPath: resolveScheduleDaemonHeartbeatPath(workingDirectory)
+    heartbeatPath: resolveScheduleDaemonHeartbeatPath(workingDirectory),
+    lockPath: resolveScheduleDaemonLockPath(workingDirectory)
   };
   const paths = servicePaths(platform, {
     homeDir: options.homeDir,
@@ -96,6 +102,7 @@ export function createPersonalServicePlan(args: readonly string[], options: Pers
       logPath: paths.logPath,
       errorLogPath: paths.errorLogPath,
       content,
+      managerProbeCommand: { command: "launchctl", args: ["print", `${launchdTarget}/${label}`] },
       activateCommands: [
         { command: "launchctl", args: ["bootstrap", launchdTarget, paths.installPath] },
         { command: "launchctl", args: ["enable", `${launchdTarget}/${label}`] },
@@ -127,6 +134,10 @@ export function createPersonalServicePlan(args: readonly string[], options: Pers
       logPath: paths.logPath,
       errorLogPath: paths.errorLogPath,
       content,
+      managerProbeCommand: {
+        command: "systemctl",
+        args: ["--user", "show", path.basename(paths.installPath), "--property=LoadState", "--value"]
+      },
       activateCommands: [
         { command: "systemctl", args: ["--user", "daemon-reload"] },
         { command: "systemctl", args: ["--user", "enable", "--now", path.basename(paths.installPath)] }
@@ -152,6 +163,14 @@ export function createPersonalServicePlan(args: readonly string[], options: Pers
     command,
     args: superviseArgs,
     content,
+    managerProbeCommand: {
+      command: "powershell.exe",
+      args: [
+        "-NoProfile",
+        "-Command",
+        `Get-ScheduledTask -TaskName ${powerShellString(label)} -ErrorAction Stop | Out-Null`
+      ]
+    },
     activateCommands: [{ command: "powershell.exe", args: ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", paths.installPath] }],
     deactivateCommands: [
       {
@@ -179,11 +198,40 @@ export function formatPersonalServicePlan(plan: PersonalServicePlan): string {
     `  command: ${shellPreview([plan.command, ...plan.args])}`,
     plan.logPath ? `  stdout: ${plan.logPath}` : undefined,
     plan.errorLogPath ? `  stderr: ${plan.errorLogPath}` : undefined,
+    plan.managerProbeCommand ? `  manager probe: ${shellPreview([plan.managerProbeCommand.command, ...plan.managerProbeCommand.args])}` : undefined,
     plan.activateCommands.length ? `  activate: ${plan.activateCommands.map((command) => shellPreview([command.command, ...command.args])).join(" && ")}` : undefined,
     plan.deactivateCommands.length ? `  deactivate: ${plan.deactivateCommands.map((command) => shellPreview([command.command, ...command.args])).join(" && ")}` : undefined,
     `  schedule daemon: drains ${plan.scheduleDaemon.scheduledTaskStorePath} + durable-task due-run (${plan.scheduleDaemon.durableTaskSchedulesPath})`,
-    `  schedule heartbeat: ${plan.scheduleDaemon.heartbeatPath}`
+    `  schedule heartbeat: ${plan.scheduleDaemon.heartbeatPath}`,
+    plan.scheduleDaemon.lockPath ? `  schedule lock: ${plan.scheduleDaemon.lockPath}` : undefined
   ].filter((line): line is string => line !== undefined).join("\n");
+}
+
+export interface PersonalServiceInstallState {
+  readonly artifactExists: boolean;
+  readonly managerRegistered: boolean;
+  readonly daemonLock?: { readonly pid: number; readonly alive: boolean } | undefined;
+}
+
+/**
+ * Refuse an install that could create two supervisors. `--replace` only covers the generated
+ * artifact or manager registration; a live daemon lock is never overridden.
+ */
+export function personalServiceInstallConflict(
+  plan: PersonalServicePlan,
+  state: PersonalServiceInstallState,
+  replace: boolean
+): string | undefined {
+  if (state.daemonLock?.alive) {
+    return `Omega personal daemon is already running (lock ${state.daemonLock.pid} at ${plan.scheduleDaemon.lockPath ?? "the workspace lock"}). Stop that daemon before installing another service.`;
+  }
+  if (!replace && state.artifactExists) {
+    return `A personal service artifact already exists at ${plan.installPath}. Re-run with --replace only if you intend to replace it.`;
+  }
+  if (!replace && state.managerRegistered) {
+    return `The ${plan.platform} service manager already owns ${plan.label}. Re-run with --replace only if you intend to replace it.`;
+  }
+  return undefined;
 }
 
 export function serviceFlagEnabled(args: readonly string[], flag: string): boolean {

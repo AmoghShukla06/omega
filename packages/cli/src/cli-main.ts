@@ -628,10 +628,12 @@ import {
 import {
   createPersonalServicePlan,
   formatPersonalServicePlan,
+  personalServiceInstallConflict,
   serviceFlagEnabled,
   type PersonalServiceCommand,
   type PersonalServicePlan
 } from "./personal-service.js";
+import { isScheduleDaemonLockHeld, readScheduleDaemonLock } from "./schedule-daemon.js";
 import { createPersonalSupervisorPlan, formatPersonalSupervisorPlan, type PersonalSupervisorPlan } from "./personal-supervisor.js";
 import {
   acknowledgeRemoteAgentMailboxDelivery,
@@ -5659,6 +5661,7 @@ async function personalService(args: string[]): Promise<number> {
   const json = hasFlag(commandArgs, "--json");
   const dryRun = serviceFlagEnabled(commandArgs, "--dry-run") || command === "plan";
   const activate = serviceFlagEnabled(commandArgs, "--activate");
+  const replace = serviceFlagEnabled(commandArgs, "--replace");
 
   if (command === "plan" || dryRun) {
     printPersonalServicePlan(plan, { json, action: command });
@@ -5666,7 +5669,7 @@ async function personalService(args: string[]): Promise<number> {
   }
 
   if (command === "install") {
-    await installPersonalService(plan, activate);
+    await installPersonalService(plan, { activate, replace });
     printPersonalServicePlan(plan, { json, action: "installed", activated: activate });
     return 0;
   }
@@ -5881,7 +5884,27 @@ function exitCodeForChild(result: PersonalSupervisorChildResult): number {
   return result.error !== undefined || result.signal !== null ? 1 : 0;
 }
 
-async function installPersonalService(plan: PersonalServicePlan, activate: boolean): Promise<void> {
+async function installPersonalService(
+  plan: PersonalServicePlan,
+  options: { readonly activate: boolean; readonly replace: boolean }
+): Promise<void> {
+  const artifactExists = await pathExists(plan.installPath);
+  const managerRegistered = plan.managerProbeCommand === undefined
+    ? false
+    : await personalServiceManagerRegistered(plan.managerProbeCommand);
+  const lock = plan.scheduleDaemon.lockPath === undefined ? undefined : readScheduleDaemonLock(plan.scheduleDaemon.lockPath);
+  const conflict = personalServiceInstallConflict(plan, {
+    artifactExists,
+    managerRegistered,
+    ...(lock !== undefined ? { daemonLock: { pid: lock.pid, alive: isScheduleDaemonLockHeld(lock) } } : {})
+  }, options.replace);
+  if (conflict !== undefined) {
+    throw new Error(conflict);
+  }
+  if (options.replace && managerRegistered) {
+    await runPersonalServiceCommands(plan.deactivateCommands);
+  }
+
   await mkdir(path.dirname(plan.installPath), { recursive: true });
   if (plan.logPath) {
     await mkdir(path.dirname(plan.logPath), { recursive: true });
@@ -5890,9 +5913,26 @@ async function installPersonalService(plan: PersonalServicePlan, activate: boole
     await mkdir(path.dirname(plan.errorLogPath), { recursive: true });
   }
   await writeFile(plan.installPath, plan.content, "utf8");
-  if (activate) {
+  if (options.activate) {
     await runPersonalServiceCommands(plan.activateCommands);
   }
+}
+
+async function personalServiceManagerRegistered(command: PersonalServiceCommand): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command.command, [...command.args], {
+      stdio: "ignore",
+      env: process.env
+    });
+    child.once("error", (error) => {
+      if (isMissingFileError(error)) {
+        resolve(false);
+      } else {
+        reject(error);
+      }
+    });
+    child.once("exit", (code) => resolve(code === 0));
+  });
 }
 
 async function uninstallPersonalService(plan: PersonalServicePlan, activate: boolean): Promise<void> {
@@ -5973,7 +6013,7 @@ async function applyPersonalRecoveryPlan(
       if (context.servicePlan === undefined) {
         continue;
       }
-      await installPersonalService(context.servicePlan, options.activateService);
+      await installPersonalService(context.servicePlan, { activate: options.activateService, replace: false });
       installedService = true;
       applied.push(action.id);
       if (options.activateService) {
@@ -10491,8 +10531,8 @@ function printPersonalServiceHelp(): void {
 Commands:
   omega personal service plan --spec omega.agent.json [--platform launchd|systemd|windows-task] [--name omega-personal] [--json]
       Print the process-manager artifact that would run omega personal supervise.
-  omega personal service install --spec omega.agent.json [--activate] [--dry-run] [--json]
-      Write a user-level launchd/systemd/Windows scheduled task artifact. Use --activate to ask the platform manager to load it.
+  omega personal service install --spec omega.agent.json [--activate] [--replace] [--dry-run] [--json]
+      Write a user-level launchd/systemd/Windows scheduled task artifact. Existing artifacts or registered units are refused unless --replace is explicit.
   omega personal service uninstall [--name omega-personal] [--activate] [--dry-run] [--json]
       Remove the generated artifact. Use --activate to unload/disable it first.
 

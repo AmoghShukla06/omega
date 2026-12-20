@@ -4,7 +4,7 @@ const HEALTH_BOOLEAN_FLAGS = new Set(["--service", "--require-service", "--no-pr
 const RECOVERY_BOOLEAN_FLAGS = new Set(["--apply", "--install-service", "--activate-service"]);
 
 const SERVICE_VALUE_FLAGS = new Set(["--platform", "--name", "--label", "--service-dir", "--log-dir"]);
-const SERVICE_BOOLEAN_FLAGS = new Set(["--activate", "--dry-run", "--json"]);
+const SERVICE_BOOLEAN_FLAGS = new Set(["--activate", "--dry-run", "--json", "--replace"]);
 
 export function personalServiceArgsFromHealthArgs(args: readonly string[]): string[] {
   return stripCliOnlyFlags(args, {
