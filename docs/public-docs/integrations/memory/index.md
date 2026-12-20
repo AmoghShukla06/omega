@@ -353,7 +353,7 @@ To write your own, see [Custom backends](custom-backend.md).
 
 <details><summary>Source</summary>
 
-The drivers are listed in `packages/memory/src/backends/index.ts:14-94`; Vertex AI Vector Search stays in `@omega/core` (`packages/memory/src/backends/index.ts:1-11`, `packages/core/src/index.ts:100`). `@omega/core` re-exports the other backends at `packages/core/src/index.ts:43`. The optional-package runs are recorded outside this repository (2026-08-12).
+The drivers are listed in `packages/memory/src/backends/index.ts:14-94`; Vertex AI Vector Search stays in `@omega/core` (`packages/memory/src/backends/index.ts:1-11`, `packages/core/src/index.ts:101`). `@omega/core` re-exports the other backends at `packages/core/src/index.ts:44`. The optional-package runs are recorded outside this repository (2026-08-12).
 
 </details>
 

@@ -27,7 +27,7 @@ Add work other people wrote to Omega after you have read what it will do. A plug
 
 <details><summary>Source</summary>
 
-The manifest parser and its rules (`packages/core/src/plugin-manifest.ts:19-23`, `packages/core/src/plugin-manifest.ts:381-457`); the registry path and file mode (`packages/cli/src/plugin-store.ts:95-98`, `packages/cli/src/plugin-store.ts:558-572`, `packages/cli/src/connect/store.ts:167-197`); servers resolved as untrusted (`packages/core/src/plugin-registry.ts:215-323`, `packages/core/src/mcp.ts:1675-1690`); chat's use of it (`packages/cli/src/chat/plugin-mcp-servers.ts:72-78`); the pack store defaults (`packages/cli/src/capability-packs-command.ts:922-928`).
+The manifest parser and its rules (`packages/core/src/plugin-manifest.ts:19-23`, `packages/core/src/plugin-manifest.ts:381-457`); the registry path and file mode (`packages/cli/src/plugin-store.ts:95-98`, `packages/cli/src/plugin-store.ts:558-572`, `packages/cli/src/connect/store.ts:167-197`); servers resolved as untrusted (`packages/core/src/plugin-registry.ts:216-324`, `packages/core/src/mcp.ts:1675-1690`); chat's use of it (`packages/cli/src/chat/plugin-mcp-servers.ts:72-78`); the pack store defaults (`packages/cli/src/capability-packs-command.ts:922-928`).
 
 </details>
 
@@ -477,7 +477,7 @@ files changed  not started: drifted
 
 <details><summary>Source</summary>
 
-The options and the resolution (`packages/core/src/plugin-registry.ts:74-119`, `packages/core/src/plugin-registry.ts:199-323`); placeholders (`packages/core/src/plugin-manifest.ts:547-555`).
+The options and the resolution (`packages/core/src/plugin-registry.ts:74-119`, `packages/core/src/plugin-registry.ts:200-324`); placeholders (`packages/core/src/plugin-manifest.ts:547-555`).
 
 </details>
 
@@ -532,7 +532,7 @@ The plugin commands and their flags (`packages/cli/src/plugin-command.ts:63-277`
 
 <details><summary>Source</summary>
 
-Plugin failures (`packages/cli/src/plugin-command.ts:357-460`, `packages/core/src/plugin-registry.ts:223-248`); pack failures (`packages/cli/src/capability-packs-command.ts:349-367`, `packages/cli/src/capability-packs-command.ts:628-633`, `packages/cli/src/capability-packs-command.ts:757-766`, `packages/core/src/capability-packs.ts:863-886`).
+Plugin failures (`packages/cli/src/plugin-command.ts:357-460`, `packages/core/src/plugin-registry.ts:224-249`); pack failures (`packages/cli/src/capability-packs-command.ts:349-367`, `packages/cli/src/capability-packs-command.ts:628-633`, `packages/cli/src/capability-packs-command.ts:757-766`, `packages/core/src/capability-packs.ts:863-886`).
 
 </details>
 

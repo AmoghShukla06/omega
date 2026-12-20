@@ -356,7 +356,7 @@ A local record does not prove that a remote collector accepted a trace:
 
 <details><summary>Source</summary>
 
-Local sink selection: `packages/core/src/default-trace-sink.ts:281-309`; web trace listing: `packages/cli/src/web-command.ts:546-550`; Studio store and startup path: `packages/cli/src/dev/dev-start.ts:203-204`, `packages/cli/src/dev/dev-print.ts:96`; export failures are counted, not thrown into the run: `packages/core/src/futureagi-tracing.ts:150-158`.
+Local sink selection: `packages/core/src/default-trace-sink.ts:281-309`; web trace listing: `packages/cli/src/web-command.ts:544-548`; Studio store and startup path: `packages/cli/src/dev/dev-start.ts:203-204`, `packages/cli/src/dev/dev-print.ts:96`; export failures are counted, not thrown into the run: `packages/core/src/futureagi-tracing.ts:150-158`.
 
 </details>
 
@@ -457,7 +457,7 @@ Use the existing refusal rather than adding FI credentials: these errors concern
 
 <details><summary>Source</summary>
 
-[Web console setup and options](../../deploy/web-gui.md#options); backend resolution: `packages/cli/src/web-command.ts:165-200`; CLI validation and loopback refusal: `packages/cli/src/web-command.ts:1774-1831`; request origin checks: `packages/cli/src/web-command.ts:340-379`.
+[Web console setup and options](../../deploy/web-gui.md#options); backend resolution: `packages/cli/src/web-command.ts:165-200`; CLI validation and loopback refusal: `packages/cli/src/web-command.ts:1785-1842`; request origin checks: `packages/cli/src/web-command.ts:340-379`.
 
 Connect's vendor list: `packages/cli/src/connect/store.ts:48-83`; login vendor validation: `packages/cli/src/auth-command.ts:387-447`; native-only fallback and named configuration refusals: `packages/cli/src/backend-provider.ts:45-59`, `packages/cli/src/run-spec-file.ts:154-175`.
 

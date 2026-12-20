@@ -6525,6 +6525,7 @@ export class McpWebSocketClient implements McpClient {
   }
 }
 
+/** Options of {@link McpWebSocketClient}: those of {@link McpHttpClient} except query authentication and `fetch`. */
 export interface McpWebSocketClientOptions extends Omit<McpHttpClientOptions, "url" | "authQueryParam" | "fetch"> {
   /** The MCP server WebSocket endpoint, such as `wss://host/mcp`. */
   readonly url: string;

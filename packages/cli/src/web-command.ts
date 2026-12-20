@@ -508,13 +508,11 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
       return;
     }
     if (req.method === "GET" && url.pathname === "/manifest.webmanifest") {
-      res.writeHead(200, { "content-type": "application/manifest+json; charset=utf-8", "cache-control": "no-store" });
-      res.end(JSON.stringify({ name: "Omega Chat", short_name: "Omega", start_url: "/", display: "standalone", background_color: "#0a0b0f", theme_color: "#7c83ff", icons: [] }));
+      handleWebManifest(res);
       return;
     }
     if (req.method === "GET" && url.pathname === "/service-worker.js") {
-      res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store", "service-worker-allowed": "/" });
-      res.end(`self.addEventListener("install", () => self.skipWaiting()); self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));`);
+      handleServiceWorker(res);
       return;
     }
     if (req.method === "POST" && url.pathname === "/api/chat") {
@@ -1089,6 +1087,19 @@ function handleShip(agent: OmegaAgent, model: string, res: import("node:http").S
 
 const WEB_SPEECH_MAX_BYTES = 8 * 1024 * 1024;
 
+/** GET /manifest.webmanifest: the web app manifest, so a browser can install the page as an app. */
+function handleWebManifest(res: import("node:http").ServerResponse): void {
+  res.writeHead(200, { "content-type": "application/manifest+json; charset=utf-8", "cache-control": "no-store" });
+  res.end(JSON.stringify({ name: "Omega Chat", short_name: "Omega", start_url: "/", display: "standalone", background_color: "#0a0b0f", theme_color: "#7c83ff", icons: [] }));
+}
+
+/** GET /service-worker.js: a service worker that only claims the page, which a browser needs before it offers to install it. */
+function handleServiceWorker(res: import("node:http").ServerResponse): void {
+  res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store", "service-worker-allowed": "/" });
+  res.end(`self.addEventListener("install", () => self.skipWaiting()); self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));`);
+}
+
+/** POST /api/speech/transcribe: transcribe a recorded audio data URL with the configured speech provider. */
 async function handleSpeechTranscribe(
   body: string,
   speechProvider: OmegaSpeechProvider | undefined,

@@ -9,6 +9,7 @@
  */
 import type { ContentPart, Message } from "./types.js";
 
+/** One text with the characters {@link sanitizeUserMessageText} removed or replaced, and how many of each. */
 export interface SanitizedUserMessageText {
   readonly text: string;
   readonly removedControlCharacters: number;
@@ -16,6 +17,7 @@ export interface SanitizedUserMessageText {
   readonly changed: boolean;
 }
 
+/** One message's content after {@link sanitizeUserMessageContent}, and what was removed or replaced. */
 export interface SanitizedUserMessageContent {
   readonly content: string | ContentPart[];
   readonly removedControlCharacters: number;
@@ -23,6 +25,7 @@ export interface SanitizedUserMessageContent {
   readonly changed: boolean;
 }
 
+/** A message list after {@link sanitizeUserMessages}: user messages cleaned, every other message unchanged. */
 export interface SanitizedUserMessages {
   readonly messages: Message[];
   readonly removedControlCharacters: number;
@@ -42,6 +45,7 @@ function isUnsafeControl(codePoint: number): boolean {
   );
 }
 
+/** Remove NUL, terminal control and C1 control characters and replace lone surrogates, keeping tabs and newlines. */
 export function sanitizeUserMessageText(text: string): SanitizedUserMessageText {
   let output = "";
   let removedControlCharacters = 0;
@@ -107,6 +111,7 @@ function sanitizeContentPart(part: ContentPart): {
     : { part, removedControlCharacters: 0, replacedInvalidUnicode: 0, changed: false };
 }
 
+/** {@link sanitizeUserMessageText} over a message's text content, string or text parts; other parts are kept. */
 export function sanitizeUserMessageContent(
   content: string | ContentPart[],
 ): SanitizedUserMessageContent {
@@ -137,6 +142,7 @@ export function sanitizeUserMessageContent(
   };
 }
 
+/** {@link sanitizeUserMessageContent} over every user message of a list. */
 export function sanitizeUserMessages(messages: readonly Message[]): SanitizedUserMessages {
   let changed = false;
   let removedControlCharacters = 0;
@@ -158,6 +164,7 @@ export function sanitizeUserMessages(messages: readonly Message[]): SanitizedUse
   };
 }
 
+/** A one-line notice of what a sanitization removed or replaced, or `undefined` when it changed nothing. */
 export function formatUserMessageSanitizationNotice(
   result: Pick<SanitizedUserMessageText, "removedControlCharacters" | "replacedInvalidUnicode">,
 ): string | undefined {

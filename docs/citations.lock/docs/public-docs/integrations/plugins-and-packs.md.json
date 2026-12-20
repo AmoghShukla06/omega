@@ -32,9 +32,9 @@
       "packages/core/src/plugin-manifest.ts:470-495": [{ "text": "export function parseOmegaEngineRange(range: string): EngineRange | undefined {", "sha": "d7d270eaad45" }],
       "packages/core/src/plugin-manifest.ts:524-545": [{ "text": "export function omegaPluginIntegrity(", "sha": "64c5b2b44394" }],
       "packages/core/src/plugin-manifest.ts:547-555": [{ "text": "export function resolveOmegaPluginPlaceholders(", "sha": "e34a868e3353" }],
-      "packages/core/src/plugin-registry.ts:199-323": [{ "text": "export interface OmegaPluginResolveOptions extends OmegaPluginAvailabilityOptions {", "sha": "7ccba333f8a4" }],
-      "packages/core/src/plugin-registry.ts:215-323": [{ "text": "export function resolveOmegaPluginMcpServers(", "sha": "cef4eaa52436" }],
-      "packages/core/src/plugin-registry.ts:223-248": [{ "text": "for (const plugin of plugins) {", "sha": "7fc8b1f7ff41" }],
+      "packages/core/src/plugin-registry.ts:200-324": [{ "text": "export interface OmegaPluginResolveOptions extends OmegaPluginAvailabilityOptions {", "sha": "7ccba333f8a4" }],
+      "packages/core/src/plugin-registry.ts:216-324": [{ "text": "export function resolveOmegaPluginMcpServers(", "sha": "cef4eaa52436" }],
+      "packages/core/src/plugin-registry.ts:224-249": [{ "text": "for (const plugin of plugins) {", "sha": "7fc8b1f7ff41" }],
       "packages/core/src/plugin-registry.ts:74-119": [{ "text": "export interface OmegaPluginAvailabilityOptions {", "sha": "b083d5f3a031" }],
       "packages/core/src/plugin-registry.ts:97-119": [{ "text": "export function resolveOmegaPluginAvailability(", "sha": "48419b0cde09" }]
     }

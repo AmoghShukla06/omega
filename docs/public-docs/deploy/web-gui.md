@@ -73,7 +73,7 @@ Press Ctrl-C, or send `SIGTERM`, as a process supervisor or `docker stop` does. 
 
 <details><summary>Source</summary>
 
-The backends: `packages/cli/src/web-command.ts:165-200`. The bind address, workspace and port defaults: `packages/cli/src/web-command.ts:387`, `packages/cli/src/web-command.ts:398`, `packages/cli/src/web-command.ts:628`. The chat route and its per-session history: `packages/cli/src/web-command.ts:658-724`. The signal handlers: `packages/cli/src/web-command.ts:1890-1893`.
+The backends: `packages/cli/src/web-command.ts:165-200`. The bind address, workspace and port defaults: `packages/cli/src/web-command.ts:387`, `packages/cli/src/web-command.ts:398`, `packages/cli/src/web-command.ts:626`. The chat route and its per-session history: `packages/cli/src/web-command.ts:656-722`. The signal handlers: `packages/cli/src/web-command.ts:1901-1904`.
 
 </details>
 
@@ -111,7 +111,7 @@ The session is what stops another program or user on the same machine: without t
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:340-379` and `packages/cli/src/web-command.ts:488-503`. The refusal without `--allow-remote` and the warning with it: `packages/cli/src/web-command.ts:1823-1831`, `packages/cli/src/web-command.ts:1832-1837`. `--spec`: `packages/cli/src/web-command.ts:135-151`, `packages/cli/src/web-command.ts:1793-1807`. `--backend vertex`: `packages/cli/src/web-agent-spec.ts:37-46`.
+`packages/cli/src/web-command.ts:340-379` and `packages/cli/src/web-command.ts:488-503`. The refusal without `--allow-remote` and the warning with it: `packages/cli/src/web-command.ts:1834-1842`, `packages/cli/src/web-command.ts:1843-1848`. `--spec`: `packages/cli/src/web-command.ts:135-151`, `packages/cli/src/web-command.ts:1804-1818`. `--backend vertex`: `packages/cli/src/web-agent-spec.ts:37-46`.
 
 </details>
 
@@ -161,7 +161,7 @@ The `--backend=<name>` spelling is refused too: write `--backend <name>`.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:165-200`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1717-1893`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:51-55`.
+`packages/cli/src/web-command.ts:165-200`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1728-1904`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:51-55`.
 
 </details>
 
@@ -225,7 +225,7 @@ curl -s -b jar.txt http://127.0.0.1:8919/api/eval -H 'content-type: application/
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:106-130`, `packages/cli/src/web-command.ts:487-621`, the run-log entry `packages/cli/src/web-command.ts:208-221`, the traces route `packages/cli/src/web-command.ts:546-550`, the memory handler `packages/cli/src/web-command.ts:828-856`, `packages/cli/src/web-command.ts:244`, and the stream handler at `packages/cli/src/web-command.ts:732-821`.
+`packages/cli/src/web-command.ts:106-130`, `packages/cli/src/web-command.ts:487-619`, the run-log entry `packages/cli/src/web-command.ts:208-221`, the traces route `packages/cli/src/web-command.ts:544-548`, the memory handler `packages/cli/src/web-command.ts:826-854`, `packages/cli/src/web-command.ts:244`, and the stream handler at `packages/cli/src/web-command.ts:730-819`.
 
 </details>
 

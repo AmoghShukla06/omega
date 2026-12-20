@@ -25,8 +25,8 @@
       "packages/cli/src/plugin-store.ts:94-97": [{ "text": "/** Absolute path of the installed-plugin registry (honours `OMEGA_HOME` through `connectHomeDir`). */", "sha": "81e87ea0b399" }],
       "packages/core/src/mcp.ts:1039-1081": [{ "text": "const MCP_STDIO_MINIMAL_ENV_KEYS = [", "sha": "ff0c8ff58483" }],
       "packages/core/src/plugin-registry.ts:129-136": [{ "text": "case \"needs-config\": {", "sha": "84083c8304e3" }],
-      "packages/core/src/plugin-registry.ts:244-246": [{ "text": "note: `${plugin.id}: server name \"${name}\" is already configured; the plugin server was NOT started`", "sha": "7b24ec8816f3" }],
-      "packages/core/src/plugin-registry.ts:277": [{ "text": "...(contribution.tools !== undefined ? { enabledTools: contribution.tools } : {})", "sha": "d55eb7546eed" }],
+      "packages/core/src/plugin-registry.ts:245-247": [{ "text": "note: `${plugin.id}: server name \"${name}\" is already configured; the plugin server was NOT started`", "sha": "7b24ec8816f3" }],
+      "packages/core/src/plugin-registry.ts:278": [{ "text": "...(contribution.tools !== undefined ? { enabledTools: contribution.tools } : {})", "sha": "d55eb7546eed" }],
       "packages/core/src/plugin-registry.ts:97-118": [{ "text": "export function resolveOmegaPluginAvailability(", "sha": "e50702b75191" }]
     }
   }

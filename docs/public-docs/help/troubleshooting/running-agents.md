@@ -85,7 +85,7 @@ A declared tool registers as a stub (`packages/core/src/project-capabilities.ts:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1471-1490`, `packages/core/src/models.ts:612-620`.
+`packages/cli/src/cli-main.ts:1481-1500`, `packages/core/src/models.ts:612-620`.
 
 </details>
 

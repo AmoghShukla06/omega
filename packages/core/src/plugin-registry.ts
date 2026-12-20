@@ -176,6 +176,7 @@ export interface ResolvedOmegaPluginCommand {
   readonly argumentHint?: string;
 }
 
+/** The prompt commands of installed plugins that may be offered, and why any plugin's commands were not. */
 export interface OmegaPluginCommandResolution {
   readonly commands: readonly ResolvedOmegaPluginCommand[];
   readonly skipped: readonly OmegaPluginSkip[];

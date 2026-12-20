@@ -18,11 +18,11 @@
       "packages/cli/src/web-command.ts:132-144": [{ "text": "function webAgent(model: string): OmegaAgent {", "sha": "ee292d90590a" }],
       "packages/cli/src/web-command.ts:135-151": [{ "text": "// \"automatic\" preset would wait for promoteAfter: 3 captures, so this policy sets 1.", "sha": "edaa15450403" }],
       "packages/cli/src/web-command.ts:165-200": [{ "text": "async function resolveWebProvider(", "sha": "d04e5ca71d4e" }, { "text": "async function resolveWebProvider(", "sha": "d04e5ca71d4e" }],
-      "packages/cli/src/web-command.ts:1717-1893": [{ "text": "export async function webCommand(args: readonly string[]): Promise<number> {", "sha": "ff84b52589a9" }],
-      "packages/cli/src/web-command.ts:1793-1807": [{ "text": "const specIndex = args.indexOf(\"--spec\");", "sha": "7ba7b8ae0c2a" }],
-      "packages/cli/src/web-command.ts:1823-1831": [{ "text": "if (host !== undefined && !isLoopbackBindHost(host) && !args.includes(\"--allow-remote\")) {", "sha": "ae582bd95786" }],
-      "packages/cli/src/web-command.ts:1832-1837": [{ "text": "const hasTlsFlags = args.includes(\"--tls-cert\") || args.includes(\"--tls-key\");", "sha": "b51dfae31457" }],
-      "packages/cli/src/web-command.ts:1890-1893": [{ "text": "process.off(\"SIGTERM\", stop);", "sha": "fd3cbe910ed3" }],
+      "packages/cli/src/web-command.ts:1728-1904": [{ "text": "export async function webCommand(args: readonly string[]): Promise<number> {", "sha": "ff84b52589a9" }],
+      "packages/cli/src/web-command.ts:1804-1818": [{ "text": "const specIndex = args.indexOf(\"--spec\");", "sha": "7ba7b8ae0c2a" }],
+      "packages/cli/src/web-command.ts:1834-1842": [{ "text": "if (host !== undefined && !isLoopbackBindHost(host) && !args.includes(\"--allow-remote\")) {", "sha": "ae582bd95786" }],
+      "packages/cli/src/web-command.ts:1843-1848": [{ "text": "const hasTlsFlags = args.includes(\"--tls-cert\") || args.includes(\"--tls-key\");", "sha": "b51dfae31457" }],
+      "packages/cli/src/web-command.ts:1901-1904": [{ "text": "process.off(\"SIGTERM\", stop);", "sha": "fd3cbe910ed3" }],
       "packages/cli/src/web-command.ts:208-221": [{ "text": "interface RunLogEntry {", "sha": "cd491c436ccf" }],
       "packages/cli/src/web-command.ts:244": [{ "text": "const RUN_LOG_CAP = 100;", "sha": "c932e3c9fb2f" }],
       "packages/cli/src/web-command.ts:340-379": [{ "text": "export function webRequestForbiddenReason(input: {", "sha": "fe80cf698d97" }],
@@ -30,14 +30,14 @@
       "packages/cli/src/web-command.ts:398": [{ "text": "const workspaceRoot = options.workspace ?? process.cwd();", "sha": "30b94b2ccaa7" }],
       "packages/cli/src/web-command.ts:399": [{ "text": "process.stderr.write(webReducedTrustNotice(directoryTrustAutoApprovalGate({ workspaceRoot, env: options.env ?? process.env }), workspaceRoot)); // ruling 92", "sha": "7c0b3735179e" }],
       "packages/cli/src/web-command.ts:427": [{ "text": "});", "sha": "29576b54e255" }],
-      "packages/cli/src/web-command.ts:487-621": [{ "text": "const url = new URL(req.url ?? \"/\", `${scheme}://${host}`);", "sha": "97e63daa04ee" }],
+      "packages/cli/src/web-command.ts:487-619": [{ "text": "const url = new URL(req.url ?? \"/\", `${scheme}://${host}`);", "sha": "32fd6ccd9348" }],
       "packages/cli/src/web-command.ts:488-503": [{ "text": "const origin = req.headers.origin;", "sha": "13b99fadde00" }],
-      "packages/cli/src/web-command.ts:546-550": [{ "text": "if (req.method === \"GET\" && url.pathname === \"/api/traces\") {", "sha": "93a5ccdb59df" }],
-      "packages/cli/src/web-command.ts:628": [{ "text": "server.listen(options.port ?? 0, host, () => resolve());", "sha": "e5a8ad948d2b" }],
+      "packages/cli/src/web-command.ts:544-548": [{ "text": "if (req.method === \"GET\" && url.pathname === \"/api/traces\") {", "sha": "93a5ccdb59df" }],
+      "packages/cli/src/web-command.ts:626": [{ "text": "server.listen(options.port ?? 0, host, () => resolve());", "sha": "e5a8ad948d2b" }],
       "packages/cli/src/web-command.ts:63-102": [{ "text": "/** Paths a web agent's tools must never touch (same anti-leak posture as the terminal chat). */", "sha": "27b7936823e1" }],
-      "packages/cli/src/web-command.ts:658-724": [{ "text": "async function handleChat(", "sha": "fedd6a0dc22d" }],
-      "packages/cli/src/web-command.ts:732-821": [{ "text": "async function handleChatStream(", "sha": "fbeac8cf5795" }],
-      "packages/cli/src/web-command.ts:828-856": [{ "text": "async function handleMemory(memory: MemoryStore, res: import(\"node:http\").ServerResponse): Promise<void> {", "sha": "078a6278be9a" }]
+      "packages/cli/src/web-command.ts:656-722": [{ "text": "async function handleChat(", "sha": "fedd6a0dc22d" }],
+      "packages/cli/src/web-command.ts:730-819": [{ "text": "async function handleChatStream(", "sha": "fbeac8cf5795" }],
+      "packages/cli/src/web-command.ts:826-854": [{ "text": "async function handleMemory(memory: MemoryStore, res: import(\"node:http\").ServerResponse): Promise<void> {", "sha": "078a6278be9a" }]
     }
   }
 }

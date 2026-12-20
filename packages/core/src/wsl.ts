@@ -13,6 +13,7 @@ export interface WslWorkspace {
   readonly linuxRoot: string;
 }
 
+/** How to start a process inside a WSL distribution: `wsl.exe` with the Linux working directory in its arguments. */
 export interface WslProcessRoute {
   readonly command: "wsl.exe";
   readonly args: readonly string[];
