@@ -354,9 +354,10 @@ export function createChatSessionSpend(input: {
     blockReason,
     society(options) {
       const stopped = (reason: string): void => { societyStops.push(reason); };
+      const priceSocietyUsage = (usage: TurnUsageTokens): number | undefined => price(usage)?.usd;
       return options?.live === true
-        ? { add: (usage) => spend.add(usage, "society"), blockReason: () => blockReason(), stopped }
-        : { blockReason: (own) => blockReason(own), stopped };
+        ? { add: (usage) => spend.add(usage, "society"), blockReason: () => blockReason(), stopped, price: priceSocietyUsage }
+        : { blockReason: (own) => blockReason(own), stopped, price: priceSocietyUsage };
     },
   };
   return spend;

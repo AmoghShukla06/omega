@@ -412,7 +412,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     if (event.kind === "agent.task.delegated" && memberId !== undefined) {
       const objective = str(event.metadata?.["objective"]);
       const label = roleOfMemberLabel(memberId) ?? memberId;
-      out({ kind: "agent.start", nodeId: event.nodeId, agentId: memberId, label, ...(objective !== undefined ? { task: objective } : {}), at: Date.now() });
+      out({ kind: "agent.start", nodeId: event.nodeId, agentId: memberId, label, ...(objective !== undefined ? { task: objective } : {}), model: opts.provider.id, at: Date.now() });
     } else if (event.kind === "agent.task.progress" && memberId !== undefined) {
       // Phase M: live mid-task narration — a member streamed a chunk of work.
       const text = str(event.metadata?.["text"]);

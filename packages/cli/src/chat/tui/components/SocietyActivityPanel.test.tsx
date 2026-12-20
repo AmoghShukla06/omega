@@ -164,6 +164,19 @@ describe("SocietyActivityPanel", () => {
     expect(out).toContain("⠹");
   });
 
+  it("shows each member's model, token usage, cost, and the parent's wait reason", () => {
+    const tree = foldSocietyTree([
+      { kind: "plan", nodeId: "root", title: "compare models" },
+      { kind: "agent.start", nodeId: "root", agentId: "m1", label: "researcher", model: "claude-sonnet", task: "compare", at: 10 },
+      { kind: "agent.usage", agentId: "m1", inputTokens: 1_250, outputTokens: 320, costUsd: 0.0042 },
+    ]);
+    const out = render(<SocietyActivityPanel theme={defaultTuiTheme} tree={tree} />).lastFrame() ?? "";
+    expect(out).toContain("claude-sonnet");
+    expect(out).toContain("1.3k in/320 out");
+    expect(out).toContain("$0.0042");
+    expect(out).toContain("waiting on 1 member");
+  });
+
   it("shows the per-member tool NAME + count once a member surfaces tool calls (⎿ <tool> ·N)", () => {
     const tree = foldSocietyTree([
       { kind: "plan", nodeId: "root", title: "compare vendors" },
