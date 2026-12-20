@@ -399,6 +399,7 @@ import { PROVIDER_RECOVERY_FAILURE_HEADLINE } from "./provider-recovery-copy.js"
 import { dispatchBackendSlashCommand, offlineSlashRefusal } from "./backend-bridge.js";
 import { terminalClipboardCopyText } from "../clipboard-delivery.js";
 import { formatTuiStartupException } from "./turn-error-copy.js";
+import { formatTurnFailureBundleHint, writeTurnFailureBundle } from "./turn-failure-bundle.js";
 import { chatSkepticJudgedRun, foregroundTurnReview, formatVerificationCaveat, reconcileTurnVerdict } from "../interactive-verification.js";
 import { readWorkspaceBaseRevision, readWorkspaceDiff, workspaceDiffReviewable } from "./workspace-diff.js";
 import {
@@ -4835,6 +4836,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // drives the register/deliver/flush lifecycle at the runtime-loop io seam.
   const steerRegistry = createSteerRegistry();
   let turnAcc = "";
+  // First visible provider bytes, retained for the default failure bundle's timing breakdown.
+  let turnFirstByteAtMs: number | undefined;
   // turnAcc length up to which on-screen answer text was already labelled as progress.
   let progressLabelledLen = 0;
   // files written by shell commands carry no diff, so neither undo stack holds them. Each turn that
@@ -8350,6 +8353,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               if (event.kind === "model.stream.delta") {
                 const delta = textOf(event.content);
                 if (delta.length > 0) {
+                  turnFirstByteAtMs ??= Date.now();
                   provisionalStreamDraft.noteDelta(
                     turnAcc.length,
                     streamContext?.provisional === true,
@@ -9217,6 +9221,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const turnStartedAtMs = Date.now();
       refreshSleepInhibitor(); // W4-09 — hold the machine awake for the duration of this turn
       turnAcc = "";
+      turnFirstByteAtMs = undefined;
       candidateResolutionStreamBoundaryActive = false;
       candidateResolutionStreamTail = "";
       candidateResolutionStreamHidden = false;
@@ -12195,7 +12200,34 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               candidateResolutionStreamTail = "";
               candidateResolutionStreamHidden = false;
             }
-            h.onMessage({ id: `sys-${history.length}`, role: "system", text: controllerHeldAdmissionRefusal()?.message ?? hostOriginatedTurnFailureCard(err) ?? formatTuiTurnFailure(err, { elapsedMs: Date.now() - turnStartedAtMs, retries: stallRetries }), liveStream: disposition.liveStream });
+            const failureHttpStatus = telemetryHttpStatus(err);
+            const failureEndpoint = liveProvider?.route?.endpointId;
+            const failureFirstByteMs = turnFirstByteAtMs === undefined ? undefined : turnFirstByteAtMs - turnStartedAtMs;
+            const failureRunId = out?.id;
+            const failureTraceId = out?.traceId;
+            const failureBundle = writeTurnFailureBundle({
+              workspaceRoot: options.workspaceRoot,
+              prompt: routeText,
+              provider: activeProvider,
+              model: model || activeProviderId,
+              ...(failureEndpoint !== undefined ? { endpoint: failureEndpoint } : {}),
+              env: options.io.env ?? process.env,
+              error: err,
+              ...(failureHttpStatus !== undefined ? { httpStatus: failureHttpStatus } : {}),
+              totalMs: Date.now() - turnStartedAtMs,
+              ...(failureFirstByteMs !== undefined ? { firstByteMs: failureFirstByteMs } : {}),
+              retries: stallRetries,
+              ...(failureRunId !== undefined ? { runId: failureRunId } : {}),
+              ...(failureTraceId !== undefined ? { traceId: failureTraceId } : {}),
+              sessionId: currentSessionId()
+            });
+            const failureText = controllerHeldAdmissionRefusal()?.message ?? hostOriginatedTurnFailureCard(err) ?? formatTuiTurnFailure(err, { elapsedMs: Date.now() - turnStartedAtMs, retries: stallRetries });
+            h.onMessage({
+              id: `sys-${history.length}`,
+              role: "system",
+              text: failureBundle === undefined ? failureText : `${failureText}\n${formatTurnFailureBundleHint(failureBundle)}`,
+              liveStream: disposition.liveStream
+            });
           }
         } finally {
           // Turn ownership (finding 3): a stale finally — the turn was interrupted, or a successor
