@@ -16,7 +16,6 @@ const tools = [
   { name: "slow_lookup", description: "Read slowly.", inputSchema: { type: "object", properties: { id: { type: "string" } } }, annotations: { readOnlyHint: true } }
 ];
 const pending = new Map();
-const startupDelayMs = Number(process.env.MCP_START_DELAY_MS ?? 0);
 function call(id, name, args) {
   log({ kind: "call", name, args });
   if (name === "lookup") return send({ jsonrpc: "2.0", id, result: text(JSON.stringify(state().records[args.id] ?? null)) });
@@ -30,12 +29,7 @@ function call(id, name, args) {
 }
 readline.createInterface({ input: process.stdin }).on("line", (line) => {
   let message; try { message = JSON.parse(line); } catch { return; }
-  if (message.method === "initialize") {
-    log({ kind: "initialize", clientInfo: message.params?.clientInfo ?? null });
-    const respond = () => send({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: message.params?.protocolVersion ?? "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "records-fixture", version: "1.0.0" } } });
-    if (startupDelayMs > 0) setTimeout(respond, startupDelayMs); else respond();
-    return;
-  }
+  if (message.method === "initialize") { log({ kind: "initialize", clientInfo: message.params?.clientInfo ?? null }); return send({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: message.params?.protocolVersion ?? "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "records-fixture", version: "1.0.0" } } }); }
   if (message.method === "tools/list") return send({ jsonrpc: "2.0", id: message.id, result: { tools } });
   if (message.method === "tools/call") return call(message.id, message.params?.name, message.params?.arguments ?? {});
   if (message.method === "notifications/cancelled") { log({ kind: "cancelled", requestId: message.params?.requestId }); clearTimeout(pending.get(message.params?.requestId)); return; }

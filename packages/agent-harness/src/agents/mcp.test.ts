@@ -18,13 +18,10 @@ async function gone(pid: number, ms = 3_000): Promise<boolean> {
   while (Date.now() < end) { if (!alive(pid)) return true; await new Promise((r) => setTimeout(r, 25)); }
   return !alive(pid);
 }
-async function records(root: string, name = "records", startupDelayMs = 0) {
-  const state = path.join(root, `${name}-state.json`), log = path.join(root, `${name}-log.jsonl`);
+async function records(root: string) {
+  const state = path.join(root, "records-state.json"), log = path.join(root, "records-log.jsonl");
   await writeFile(state, JSON.stringify({ records: { a1: "alpha", b2: "beta" } }));
-  const server: OmegaAgentMcpServer = { name, command: process.execPath, args: [FIXTURE, state, log], env: {
-    RECORDS_MODE: "fixture",
-    ...(startupDelayMs > 0 ? { MCP_START_DELAY_MS: String(startupDelayMs) } : {})
-  }, readOnlyTools: ["lookup", "slow_lookup"] };
+  const server: OmegaAgentMcpServer = { name: "records", command: process.execPath, args: [FIXTURE, state, log], env: { RECORDS_MODE: "fixture" }, readOnlyTools: ["lookup", "slow_lookup"] };
   const lines = async () => (await readFile(log, "utf8")).trim().split("\n").map((l) => JSON.parse(l) as Record<string, unknown>);
   return { server, state: async () => JSON.parse(await readFile(state, "utf8")) as { records: Record<string, string> }, lines };
 }
@@ -67,24 +64,6 @@ describe("Omega Agents Phase 3 MCP", () => {
     // The server stopped when the run settled.
     expect(await gone(start.pid as number)).toBe(true);
     expect(Object.fromEntries(handle.capabilities.map((c) => [c.name, c.status]))).toMatchObject({ "MCP servers": "configured", skills: "unavailable" });
-    await handle.close();
-  });
-
-  it("initializes configured MCP servers concurrently while preserving tool order", async () => {
-    const root = await workspace(dirs);
-    const first = await records(root, "first", 500);
-    const second = await records(root, "second", 500);
-    const provider = functionModel({ respond: (request) => `tools=${request.tools.map((tool) => tool.name).join(",")}` });
-    const handle = await createOmegaAgent({ provider, workspaceRoot: root, mcp: { servers: [first.server, second.server] } });
-
-    const startedAt = performance.now();
-    const result = await handle.run("List the available tools.");
-    const elapsedMs = performance.now() - startedAt;
-
-    expect(result.status).toBe("completed");
-    expect(elapsedMs).toBeLessThan(900);
-    const names = provider.requests[0]!.tools.map((tool) => tool.name);
-    expect(names.indexOf("mcp_first_lookup")).toBeLessThan(names.indexOf("mcp_second_lookup"));
     await handle.close();
   });
 

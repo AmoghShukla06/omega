@@ -115,13 +115,6 @@ async function stopClient(client: McpClient, pid: number | undefined): Promise<v
   if (alive()) { try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ } }
 }
 
-type MountedMcpServer = {
-  readonly server: OmegaAgentMcpServer;
-  readonly entry: { client: McpClient; pid: number | undefined };
-  readonly listed: readonly { readonly name: string }[];
-  readonly imported: readonly ToolDefinition[];
-};
-
 /**
  * Start every configured server for ONE run and import its tools without trusting its annotations
  * (`trustedServer: false`). The caller must `close()` the mount when the run settles; a failed mount
@@ -134,12 +127,13 @@ export async function mountMcp(config: ResolvedMcp, workspaceRoot: string, signa
   const stopOnAbort = () => { void close(); };
   signal.addEventListener("abort", stopOnAbort, { once: true });
   try {
-    const mountServer = async (server: OmegaAgentMcpServer): Promise<MountedMcpServer> => {
+    const tools: ToolDefinition[] = [];
+    const reads = new Set<string>(), writes = new Set<string>();
+    for (const server of config.servers) {
       signal.throwIfAborted();
       const cwd = server.cwd ?? workspaceRoot;
       const info = await lstat(cwd);
       if (!info.isDirectory()) throw new Error(`mcp server "${server.name}": cwd is not a directory`);
-      signal.throwIfAborted();
       const client = new McpStdioClient({ command: server.command, args: server.args ?? [], cwd, env: { ...(server.env ?? {}) },
         clientInfo: { name: "omega-agents", version: AGENT_HARNESS_VERSION }, ...(server.requestTimeoutMs !== undefined ? { requestTimeoutMs: server.requestTimeoutMs } : {}) });
       const entry: { client: McpClient; pid: number | undefined } = { client, pid: undefined };
@@ -154,22 +148,10 @@ export async function mountMcp(config: ResolvedMcp, workspaceRoot: string, signa
       signal.throwIfAborted();
       const declared = new Set(server.readOnlyTools ?? []);
       for (const name of declared) if (!listed.some((tool) => tool.name === name)) throw new Error(`mcp server "${server.name}" does not offer the declared read-only tool "${name}"`);
-      return { server, entry, listed, imported };
-    };
-
-    // Start and initialize all servers concurrently, then flatten in configuration order so tool
-    // names, approvals and the declared read-only sets remain deterministic.
-    const results = await Promise.allSettled(config.servers.map((server) => mountServer(server)));
-    const failure = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
-    if (failure !== undefined) throw failure.reason;
-    const mounted = results.map((result) => (result as PromiseFulfilledResult<MountedMcpServer>).value);
-    const tools: ToolDefinition[] = [];
-    const reads = new Set<string>(), writes = new Set<string>();
-    for (const { server, listed, imported } of mounted) {
       for (const [index, tool] of imported.entries()) {
         if (tools.length >= MAX_MCP_TOOLS) throw new Error(`MCP servers offer more than ${MAX_MCP_TOOLS} tools`);
         const original = listed[index]!.name;
-        const readOnly = (server.readOnlyTools ?? []).includes(original);
+        const readOnly = declared.has(original);
         // Host-declared read-only tools run without approval; everything else is high risk and asks every call.
         const annotations = readOnly
           ? { ...tool.annotations, readOnly: true, destructive: false, risk: "low" as const, approval: { mode: "never" as const } }
