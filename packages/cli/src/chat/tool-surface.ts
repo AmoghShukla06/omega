@@ -53,6 +53,7 @@ export const CHAT_CORE_TOOL_NAMES: readonly string[] = Object.freeze([
   "web_search",
   "web_fetch",
   "fetch_url",
+  "create_visualization",
   "remember",
   "recall",
   "tool_search",
@@ -163,6 +164,7 @@ export const CHAT_LEAN_TOOL_NAMES: readonly string[] = Object.freeze([
   "view_image",
   "web_search",
   "web_fetch",
+  "create_visualization",
   // a headless one-shot turn that asks to remember or correct a fact must be able to store
   // it; without these the model tried file writes the REDUCED-trust run refuses.
   "remember",

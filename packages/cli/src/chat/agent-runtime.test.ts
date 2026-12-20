@@ -25,6 +25,7 @@ import {
 import { chatMemberBaseAgentSpec } from "./agent-runtime.js";
 import { buildToolCapableSocietyMemberAgent, memberSafeTools } from "../society/tool-member-runner.js";
 import { resolveChatToolSurface } from "./tool-surface.js";
+import { createChatVisualizationTool } from "./viz-tool.js";
 
 /** The `OMEGA_CHAT_TOOL_SURFACE=full` opt-out: every tool shown, every organ's guidance in the prompt. */
 function fullSurface(tools: readonly ToolDefinition[]) {
@@ -305,6 +306,23 @@ describe("chat agent runtime helpers", () => {
     expect(resolveMemoryStorePath(["--memory-store", "/var/tmp/memory.json"], "/work/omega")).toBe(
       path.resolve("/var/tmp/memory.json")
     );
+  });
+
+  it("creates a visualization tool on the normal chat surface", () => {
+    const provider: ModelProvider = {
+      id: "fake-provider",
+      supports: ["text"],
+      generate: async () => ({ content: "" }),
+    };
+    const tool = createChatVisualizationTool(provider);
+
+    expect(tool.name).toBe("create_visualization");
+    expect(tool.inputSchema.required).toEqual(["prompt"]);
+    expect(tool.mutating).toBe(true);
+    expect(tool.annotations).toMatchObject({
+      approval: { mode: "always" },
+    });
+    expect(chatTools(provider).filter((candidate) => candidate.name === tool.name)).toHaveLength(1);
   });
 
   it("constructs exactly one delegate_to_society tool, wired or unwired", () => {

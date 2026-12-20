@@ -41,6 +41,7 @@ import {
   createCooperativeDelegateSocietyTool,
   type ChatDelegateSocietyWiring,
 } from "./delegate-society-wiring.js";
+import { createChatVisualizationTool } from "./viz-tool.js";
 
 export const CHAT_AGENT_ID = "omega-chat";
 export { chatCapabilityOperatingInstructions };
@@ -121,6 +122,7 @@ export function chatTools(
   return [
     ...coreTools,
     chatSearchTool(),
+    createChatVisualizationTool(provider),
     createTaskTreePlannerTool(provider),
     // Wide research: the governed "do X for each of these N things" primitive. Per-item calls run through
     // the SAME chat provider (and thus whatever spend ledger / budget route it carries — exactly the
