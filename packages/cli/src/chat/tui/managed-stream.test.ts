@@ -26,6 +26,17 @@ function streamOf(frames: readonly ManagedStreamFrame[], failure?: Error): Async
   };
 }
 
+function stalledStream(): AsyncIterable<ManagedStreamFrame> {
+  return {
+    [Symbol.asyncIterator]() {
+      return {
+        next: () => new Promise<IteratorResult<ManagedStreamFrame>>(() => undefined),
+        return: async () => ({ done: true, value: undefined as never })
+      };
+    }
+  };
+}
+
 describe("ManagedRunStream", () => {
   it("lets two concurrent TUI windows converge on the same durable sequence", async () => {
     const source: ManagedStreamSource = {
@@ -101,6 +112,30 @@ describe("ManagedRunStream", () => {
       { expected: 1, received: 2, after: 0 }
     ]);
     expect(terminal[0]).toMatchObject({ name: "ManagedStreamGapError", expected: 1, received: 2 });
+  });
+
+  it("marks a silent stream stalled and reconnects from its last cursor", async () => {
+    const after: number[] = [];
+    const stalled: Array<{ after: number; idleMs: number }> = [];
+    let attempts = 0;
+    const source: ManagedStreamSource = {
+      streamEvents(_conversationId, options) {
+        after.push(options.after);
+        attempts += 1;
+        return attempts === 1 ? stalledStream() : streamOf([durable(1, "done")]);
+      }
+    };
+    const stream = new ManagedRunStream(source, {
+      onFrame: () => undefined,
+      onCursor: () => undefined,
+      onStalled: (details) => stalled.push(details),
+      onTerminalError: (error) => { throw error; }
+    }, { idleDeadlineMs: 10, sleep: async () => undefined });
+
+    await stream.start("conversation-1");
+
+    expect(stalled).toEqual([{ after: 0, idleMs: 10 }]);
+    expect(after).toEqual([0, 0]);
   });
 
   it("uses bounded exponential backoff for repeated disconnects", async () => {

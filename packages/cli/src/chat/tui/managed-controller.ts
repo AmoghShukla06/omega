@@ -463,6 +463,7 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
   let runStatus: ManagedConversationStatus | undefined;
   let phase: string | undefined;
   let currentTool: string | undefined;
+  let streamStalled = false;
   let stopped = false;
   let cancelConfirmed = false;
   let stream: ManagedRunStream | undefined;
@@ -500,6 +501,7 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
     ...(runStatus !== undefined ? { runStatus } : {}),
     ...(phase !== undefined ? { phase } : {}),
     ...(currentTool !== undefined ? { currentTool } : {}),
+    ...(streamStalled ? { stalled: true } : {}),
     ...(browser !== undefined ? { browser } : {}),
     artifacts: [...artifacts.values()],
     pendingAttachments,
@@ -557,6 +559,7 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
     runStatus = conversation.status;
     phase = conversation.phase;
     currentTool = conversation.currentTool;
+    streamStalled = false;
     emitStatus({
       busy: isBusy(conversation.status, conversation.phase),
       statusLabel: statusLabel(conversation.status, conversation.phase),
@@ -617,6 +620,7 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
     if (stopped) return;
     const event = frame.event;
     if (event.conversationId !== activeConversationId) return;
+    streamStalled = false;
     if (cancelConfirmed && (
       event.type === "approval_request" ||
       event.type === "approval_resolved" ||
@@ -811,9 +815,21 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
       },
       onReconnect: () => {
         streamReplayPending = true;
-        emitStatus({ statusLabel: "reconnecting managed task" });
+        emitStatus({
+          statusLabel: streamStalled
+            ? "managed task stalled; reconnecting — press esc to cancel"
+            : "reconnecting managed task"
+        });
       },
-      onGap: () => emitStatus({ statusLabel: "recovering managed task stream" }),
+      onStalled: () => {
+        streamStalled = true;
+        emitStatus({ statusLabel: "managed task stalled — press esc to cancel" });
+      },
+      onGap: () => emitStatus({
+        statusLabel: streamStalled
+          ? "managed task stalled; recovering — press esc to cancel"
+          : "recovering managed task stream"
+      }),
       onTerminalError: (error) => {
         if (stopped) return;
         emitSystem(safeFailure("keep the managed task stream connected", error));
@@ -847,6 +863,7 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
   const resetConversationProjection = (): void => {
     stream?.stop();
     stream = undefined;
+    streamStalled = false;
     cancelConfirmed = false;
     streamReplayPending = false;
     streamedText = "";

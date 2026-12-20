@@ -276,6 +276,8 @@ export interface TuiManagedState {
   readonly runStatus?: "active" | "waiting_approval" | "done" | "error" | "canceled";
   readonly phase?: string;
   readonly currentTool?: string;
+  /** True while the remote event stream missed its heartbeat deadline; cancel remains available. */
+  readonly stalled?: boolean;
   readonly browser?: TuiManagedLink;
   readonly artifacts: readonly TuiManagedArtifactLink[];
   /** Current composer selection, applied to the next managed create or follow-up only. */

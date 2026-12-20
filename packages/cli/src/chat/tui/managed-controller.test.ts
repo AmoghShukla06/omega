@@ -190,6 +190,35 @@ describe("managed TUI controller", () => {
     controller.stop();
   });
 
+  it("shows a stalled managed stream while keeping cancel available", async () => {
+    const pending = pendingFrames();
+    const sink = handlers();
+    const cancel = vi.fn(async () => ({}));
+    const controller = createManagedTuiController({
+      client: client({
+        streamEvents: () => pending.stream,
+        cancel,
+        controlStatus: async () => ({ runStatus: "canceled" as const })
+      }),
+      workspaceRoot: "/tmp/project",
+      stateStore: memoryStore(),
+      stream: { idleDeadlineMs: 10, maxReconnects: 20, sleep: async () => undefined }
+    });
+
+    await controller.start(sink.value);
+    controller.submit("watch the remote run");
+    await new Promise<void>((resolve) => setTimeout(resolve, 25));
+
+    const stalled = sink.statuses.find((status) => status.statusLabel?.includes("stalled"));
+    expect(stalled?.statusLabel).toContain("press esc to cancel");
+    expect(stalled?.managed?.stalled).toBe(true);
+
+    controller.interrupt();
+    await flush();
+    expect(cancel).toHaveBeenCalledTimes(1);
+    controller.stop();
+  });
+
   it("rejects local image mentions before managed network egress", async () => {
     const create = vi.fn(async () => ({
       conversation: CONVERSATION,
