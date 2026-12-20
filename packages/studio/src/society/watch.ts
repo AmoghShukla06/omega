@@ -68,9 +68,13 @@ export async function controlStudioSociety(request: {
   else if (request.action === "resume") control.resume(request.taskId, request.note);
   else if (request.action === "stop") control.stop(request.taskId, request.note);
   else if (request.action === "steer") {
-    // Steering is acknowledged once accepted by the live lane. Its provider-boundary delivery is reported in the stream.
-    void control.steer(request.taskId, request.note ?? "").catch(() => undefined);
-    return { ...base, status: "queued" };
+    // The control answers at once for a task that is not this run's running member. Otherwise the note is queued on
+    // the member's lane, and its provider-boundary delivery is reported in the stream.
+    const delivery = control.steer(request.taskId, request.note ?? "");
+    void delivery.catch(() => undefined);
+    const early = await Promise.race([delivery, new Promise<undefined>((resolve) => setImmediate(() => resolve(undefined)))]).catch(() => undefined);
+    if (early?.status === "not_running") return { ...base, status: "not_running" };
+    return { ...base, status: early?.status === "delivered" ? "delivered" : "queued" };
   } else return { ...base, status: "not_running" };
   return { ...base, status: "delivered" };
 }

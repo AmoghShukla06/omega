@@ -48,6 +48,7 @@ import {
   createRecordedWorkerProvider,
   getAbortedSocietyRunResult,
   OMEGA_SOCIETY_RUNTIME_PROTOCOL,
+  societyMemberSteerRunId,
 } from "./society-runtime.js";
 import type { SocietyRunResult, SocietyRuntimeOptions, SocietyMemberEvent } from "./society-runtime.js";
 
@@ -214,7 +215,8 @@ function controlAbortError(reason: unknown = "Society member stopped."): Error {
 }
 
 function resolveControlWaiters(state: SocietyTreeControlState, taskId: string): void {
-  if (state.held || state.paused.has(taskId)) return;
+  // A stopped member leaves its boundary even while held or paused, so its registration aborts it before the worker.
+  if (!state.stopReasons.has(taskId) && (state.held || state.paused.has(taskId))) return;
   const waiters = state.waiters.get(taskId);
   if (waiters === undefined) return;
   state.waiters.delete(taskId);
@@ -247,6 +249,7 @@ function createSocietyTreeControlState(state: SocietyTreeControlState): SocietyT
   };
   const stop = (taskId: string, reason = "stopped by user"): void => {
     state.stopReasons.set(taskId, reason);
+    state.paused.delete(taskId);
     emit("stopping", "member", taskId, reason);
     resolveControlWaiters(state, taskId);
     state.aborters.get(taskId)?.(controlAbortError(reason));
@@ -256,7 +259,10 @@ function createSocietyTreeControlState(state: SocietyTreeControlState): SocietyT
     state.abortAll?.(reason);
   };
   const steer = async (taskId: string, note: string): Promise<RunSteerOutcome> => {
-    const outcome = await steerRun(taskId, { message: note, from: state.actor });
+    // Only a member of this tree: its lane is registered under this run's own key, never a bare task id.
+    const task = state.active ? state.tasks.get(taskId) : undefined;
+    if (task === undefined) return { status: "not_running", runId: taskId };
+    const outcome = await steerRun(societyMemberSteerRunId(task.runId, taskId), { message: note, from: state.actor });
     // The member's own trace keeps the redacted receipt; the stream never carries the note text.
     if (outcome.status === "delivered") emit("steered", "member", taskId, "delivered");
     return outcome;
@@ -287,23 +293,41 @@ export function createSocietyTreeControl(options: { readonly actor?: string } = 
   return control;
 }
 
+/** The waiter key of tree-level work (node entry, verification, growth) parked by a swarm hold. */
+const SWARM_RELEASE_KEY = "\u0000swarm";
+
 async function awaitSocietyTreeControlBoundary(
   state: SocietyTreeControlState,
   input: SocietyMemberTaskLifecycleInput,
   signal: AbortSignal | undefined
 ): Promise<void> {
   state.tasks.set(input.taskId, input);
-  if (!state.held && !state.paused.has(input.taskId)) return;
-  await new Promise<void>((resolve, reject) => {
-    const waiters = state.waiters.get(input.taskId) ?? new Set<SocietyTreeControlWaiter>();
+  if (state.stopReasons.has(input.taskId) || (!state.held && !state.paused.has(input.taskId))) return;
+  await awaitControlRelease(state, input.taskId, signal);
+}
+
+/**
+ * A hold parks tree-level work until `release()`; it never fails it. A rejected wait (abort, deadline, finished tree)
+ * returns, and the caller's own deadline and abort checks decide what happens next.
+ */
+async function awaitSwarmRelease(options: RunSocietyTreeOptions): Promise<void> {
+  if (options.control === undefined) return;
+  const state = controlStateFor(options.control);
+  if (!state.held) return;
+  await awaitControlRelease(state, SWARM_RELEASE_KEY, options.signal ?? options.runtimeOptions?.signal).catch(() => undefined);
+}
+
+function awaitControlRelease(state: SocietyTreeControlState, key: string, signal: AbortSignal | undefined): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const waiters = state.waiters.get(key) ?? new Set<SocietyTreeControlWaiter>();
     const waiter: SocietyTreeControlWaiter = { resolve: () => { signal?.removeEventListener("abort", onAbort); resolve(); }, reject: (error) => { signal?.removeEventListener("abort", onAbort); reject(error); } };
     const onAbort = (): void => {
       waiters.delete(waiter);
-      if (waiters.size === 0) state.waiters.delete(input.taskId);
+      if (waiters.size === 0) state.waiters.delete(key);
       waiter.reject(controlAbortError(signal?.reason));
     };
     waiters.add(waiter);
-    state.waiters.set(input.taskId, waiters);
+    state.waiters.set(key, waiters);
     if (signal?.aborted === true) onAbort();
     else signal?.addEventListener("abort", onAbort, { once: true });
   });
@@ -410,7 +434,7 @@ export const SOCIETY_PROGRESS_COALESCE_WINDOW_MS = 120;
 
 export interface SocietyProgressCoalescer {
   push(event: SocietyMemberEvent): void;
-  /** Flush pending trailing deltas before a node settles. */
+  /** Flush pending trailing deltas before a node settles. It never throws; the tree re-raises a journal failure. */
   flush(): void;
 }
 
@@ -421,18 +445,17 @@ export interface SocietyProgressCoalescer {
  * release a long-running stream while it is still producing deltas. `flush` is required by the tree before a
  * member/node settles, so no text is lost even when a burst ends before the timer fires. A delta from a different
  * call of the same member flushes the pending one first, so each merged delta keeps one call's attribution.
+ * Every event is delivered: a throwing observer is swallowed, as the runtime does for member events, and the tree
+ * checks its journal after the flush, so a journal failure still rejects the run.
  */
 export function createSocietyProgressCoalescer(emit: (event: SocietyMemberEvent) => void): SocietyProgressCoalescer {
   type Delta = Extract<SocietyMemberEvent, { kind: "member.delta" }>;
   type Pending = { event: Delta; timer: ReturnType<typeof setTimeout> };
   const pending = new Map<string, Pending>();
-  let failed = false;
-  let failure: unknown;
 
   const deliver = (event: SocietyMemberEvent): void => {
-    if (failed) return;
     try { emit(event); }
-    catch (error) { failed = true; failure = error; }
+    catch { /* observational: the event is journaled before onEvent, and a journal failure is latched on the run */ }
   };
   const flushMember = (memberId: string): void => {
     const current = pending.get(memberId);
@@ -472,7 +495,6 @@ export function createSocietyProgressCoalescer(emit: (event: SocietyMemberEvent)
   };
   const flush = (): void => {
     for (const memberId of [...pending.keys()]) flushMember(memberId);
-    if (failed) throw failure;
   };
   return { push, flush };
 }
@@ -1459,13 +1481,11 @@ function treeDeadlineReason(options: RunSocietyTreeOptions): string | undefined 
 }
 
 /**
- * Why new work may not start. A held swarm refuses new nodes; inside a running node a member waits at the control
- * boundary instead (`awaitSocietyTreeControlBoundary`), so `release()` lets it go on. Member admission therefore
- * leaves the hold out (`includeHold: false`).
+ * Why new work may not start. A swarm hold is never a block reason: it parks work until `release()` (members at
+ * `awaitSocietyTreeControlBoundary`, tree-level work at `awaitSwarmRelease`), so a hold never fails anything.
  */
-function treeWorkBlockReason(options: RunSocietyTreeOptions, includeHold = true): string | undefined {
+function treeWorkBlockReason(options: RunSocietyTreeOptions): string | undefined {
   return treeDeadlineReason(options)
-    ?? (includeHold ? options.control?.getWorkBlockReason() : undefined)
     ?? options.getWorkBlockReason?.()
     ?? options.runtimeOptions?.getWorkBlockReason?.();
 }
@@ -1480,6 +1500,7 @@ function blockedNodeExecution(node: SocietyNode, options: RunSocietyTreeOptions,
 
 /** Verification cannot start or outlive the same deadline as member work. */
 async function awaitTreeWork<T>(options: RunSocietyTreeOptions, work: () => Promise<T>): Promise<T> {
+  await awaitSwarmRelease(options);
   const reason = treeWorkBlockReason(options);
   if (reason !== undefined) throw new Error(reason);
   const signal = options.signal;
@@ -1656,6 +1677,8 @@ async function executeNodeTree(
   const idGen = options.idGen ?? (() => createId("node"));
   const maxDepth = options.maxDepth ?? 8;
   const signal = options.signal ?? options.runtimeOptions?.signal;
+  // A held swarm admits no new node: it waits here until release, then the deadline and abort checks below apply.
+  await awaitSwarmRelease(options);
   if (treeDeadlineReason(options) === undefined) throwIfSocietyTreeAborted(signal);
   const entryBlockReason = treeWorkBlockReason(options);
   if (entryBlockReason !== undefined) return blockedNodeExecution(node, options, entryBlockReason);
@@ -1848,7 +1871,7 @@ async function executeNodeTree(
     ...options.runtimeOptions, ...(options.nodeWorkDirectory !== undefined ? await nodeWorkDirectoryOf(options, updatedNode, currentDepth) : {}),
     successCriteria: updatedNode.charter.successCriteria,
     ...nodeRoleOptions(options, updatedNode.id),
-    getWorkBlockReason: () => treeWorkBlockReason(options, false) ?? tokenBudget?.blockReason(),
+    getWorkBlockReason: () => treeWorkBlockReason(options) ?? tokenBudget?.blockReason(),
     termination: {
       ...options.runtimeOptions?.termination,
       maxWallClockMs: Math.min(options.runtimeOptions?.termination?.maxWallClockMs ?? Infinity,
@@ -1915,7 +1938,7 @@ async function executeNodeTree(
     progress.flush();
   } catch (err) {
     // Flush on failure too, then let the existing journal failure path decide whether to reject the run.
-    try { progress.flush(); } catch { /* journal failure is re-raised below */ }
+    progress.flush();
     // Member lifecycle boundaries are durability barriers, not ordinary society execution failures.
     // Preserve the original adapter rejection instead of translating it into a soft escalation result.
     if (memberLifecycleFailure !== undefined) throw memberLifecycleFailure.error;

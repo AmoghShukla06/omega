@@ -666,6 +666,14 @@ function abortableSocietyOperation<T>(promise: Promise<T>, signal: AbortSignal |
   });
 }
 
+/**
+ * The run-steer registry key of one member lane. It carries the tree run id, so a society that runs twice (or two
+ * societies with the same declared id) never share a lane, and a bare task id or another run's id never reaches it.
+ */
+export function societyMemberSteerRunId(runId: string, taskId: string): string {
+  return `society:${runId}:${taskId}`;
+}
+
 interface SocietyMemberSteerLane {
   readonly handle: SteerableRunHandle;
   readonly taskId: string;
@@ -6448,7 +6456,7 @@ export async function runSociety(
         if (memberTaskInput !== undefined && workerProvider !== undefined) {
           const lane: SocietyMemberSteerLane = {
             handle: registerSteerableRun({
-              runId: memberTaskInput.taskId,
+              runId: societyMemberSteerRunId(memberTaskInput.runId, memberTaskInput.taskId),
               agentId: assignee,
               agentName: `worker-${assignee}`,
             }),

@@ -6,7 +6,15 @@ import type { StudioRouteContext } from "../routes/route.js";
 import { societyControlRoutes } from "./control.js";
 
 const runView = vi.hoisted(() => ({ status: "running" as string }));
-vi.mock("../threads/run-views.js", () => ({ readRunView: vi.fn(async () => runView) }));
+const threadScope = vi.hoisted(() => ({
+  scope: undefined as Record<string, string> | undefined,
+  inScope: true,
+}));
+vi.mock("../threads/run-views.js", () => ({
+  readRunView: vi.fn(async () => runView),
+  runInThreadScopeOnSeam: vi.fn(async () => threadScope.inScope),
+}));
+vi.mock("../threads/thread-stamp.js", () => ({ studioThreadScope: vi.fn(() => threadScope.scope) }));
 
 const memberRoute = societyControlRoutes[0]!;
 const swarmRoute = societyControlRoutes[1]!;
@@ -15,6 +23,8 @@ let receipts: StudioReceiptLog;
 afterEach(() => receipts.close());
 beforeEach(async () => {
   runView.status = "running";
+  threadScope.scope = undefined;
+  threadScope.inScope = true;
   receipts = await StudioReceiptLog.open(":memory:", () => new Date("2026-12-20T00:00:00.000Z"));
 });
 
@@ -113,6 +123,15 @@ describe("society control routes", () => {
     runView.status = "succeeded";
     const made = context(swarmRoute, { action: "hold" });
     await expect(made.pending).rejects.toMatchObject({ status: 409 });
+    expect((await receipts.list()).receipts).toHaveLength(0);
+  });
+
+  it("answers 404 for a run outside the caller's thread scope, as the run steer route does", async () => {
+    threadScope.scope = { team: "a" };
+    threadScope.inScope = false;
+    const made = context(memberRoute, { action: "steer", note: "look here" });
+    await expect(made.pending).rejects.toMatchObject({ status: 404 });
+    expect(made.response.status).toBeUndefined();
     expect((await receipts.list()).receipts).toHaveLength(0);
   });
 });

@@ -72,4 +72,26 @@ describe("society tree progress stream", () => {
       },
     ]);
   });
+
+  it("keeps delivering after an observer throws, including the member's completion", () => {
+    const seen: SocietyMemberEvent[] = [];
+    const coalescer = createSocietyProgressCoalescer((event) => {
+      seen.push(event);
+      if (seen.length === 1) throw new Error("a board observer failed");
+    });
+    const completed: SocietyMemberEvent = {
+      kind: "member.completed",
+      memberId: "member-1",
+      subtaskId: "task-1",
+      ok: true,
+      summary: "done",
+    };
+
+    coalescer.push(delta("first"));
+    coalescer.flush();
+    coalescer.push(delta("second"));
+    coalescer.push(completed);
+    expect(() => coalescer.flush()).not.toThrow();
+    expect(seen).toEqual([delta("first"), delta("second"), completed]);
+  });
 });

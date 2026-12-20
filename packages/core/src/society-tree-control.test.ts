@@ -225,6 +225,101 @@ describe("society tree member control", () => {
     });
   });
 
+  it.each(["pause", "hold"] as const)("stops a member parked by %s and settles it as canceled", async (park) => {
+    const control = createSocietyTreeControl();
+    const calls: string[] = [];
+    let firstDone!: () => void;
+    const done = new Promise<void>((resolve) => {
+      firstDone = resolve;
+    });
+
+    const pending = runSocietyTree(
+      charter,
+      candidates,
+      { societyId: "control-run" },
+      {
+        runId: "control-run",
+        control,
+        maxWallClockMs: 30_000,
+        beforeMemberTask: (input) => {
+          if (input.subtaskId !== "first") return;
+          if (park === "pause") control.pause(taskId(2), "inspect before implementation");
+          else control.hold("review the first result");
+        },
+        runtimeOptions: {
+          roleSource: "fixed",
+          decompositionProvider: sequentialPlan,
+          workerExecutor: async (input) => {
+            calls.push(input.subtaskId);
+            if (input.subtaskId === "first") setTimeout(firstDone, 0);
+            return `${input.subtaskId} complete`;
+          },
+        },
+      },
+    );
+
+    await done;
+    await new Promise<void>((resolve) => setTimeout(resolve, 20));
+    expect(calls).toEqual(["first"]);
+    control.stop(taskId(2), "not needed any more");
+    const result = await pending;
+    expect(calls).toEqual(["first"]);
+    const stopped = result.events.find(
+      (event) => event.kind === "agent.control" && event.metadata?.["action"] === "stopped",
+    );
+    expect(stopped?.metadata).toMatchObject({ taskId: taskId(2), reason: "not needed any more" });
+    expect(
+      result.events.some(
+        (event) =>
+          event.kind === "agent.task.completed" &&
+          event.metadata?.["subtaskId"] === "second" &&
+          event.metadata?.["ok"] === true,
+      ),
+    ).toBe(false);
+  });
+
+  it("parks a seeded child while the swarm is held and runs it after release", async () => {
+    const control = createSocietyTreeControl();
+    const childCalls: boolean[] = [];
+    let released = false;
+
+    const result = await runSocietyTree(
+      { goal: "Gather the evidence", successCriteria: ["evidence gathered"], budget: { steps: 4, depthRemaining: 2 },
+        authorityScope: ["inspect", "implement", "review"] },
+      candidates,
+      { societyId: "control-parent" },
+      {
+        control,
+        maxWallClockMs: 30_000,
+        initialSubSocietyCharters: [{ goal: "Inspect one source", successCriteria: ["source inspected"],
+          budget: { steps: 2, depthRemaining: 1 }, authorityScope: ["inspect"] }],
+        beforeNode: (input) => {
+          if (input.depth !== 1) return;
+          control.hold("review before the child starts");
+          setTimeout(() => {
+            released = true;
+            control.release("go on");
+          }, 20);
+        },
+        runtimeOptions: {
+          roleSource: "fixed",
+          decompositionProvider: createMockDecompositionProvider([
+            { id: "inspect", objective: "Inspect the source", role: "researcher", dependsOn: [], successCriterion: "source inspected" },
+          ]),
+          workerExecutor: async (input) => {
+            if (input.societyId !== "control-parent") childCalls.push(released);
+            return "inspected the source";
+          },
+        },
+      },
+    );
+
+    expect(childCalls.length).toBeGreaterThan(0);
+    expect(childCalls.every(Boolean)).toBe(true);
+    expect(JSON.stringify(result.rootResult.terminationReason)).not.toContain("swarm held");
+    expect([...result.rootResult.subResults.values()].every((child) => child.succeeded)).toBe(true);
+  });
+
   it("answers not_running for a steer to a member that is not running", async () => {
     const control = createSocietyTreeControl();
     await expect(control.steer(taskId(9), "look at the tests first")).resolves.toEqual({

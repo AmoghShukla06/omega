@@ -34,6 +34,7 @@ import {
   createMockDecompositionProvider,
   createRecordedWorkerProvider,
   OMEGA_SOCIETY_RUNTIME_PROTOCOL,
+  societyMemberSteerRunId,
   verifySocietyCriterionReceipt,
 } from "./society-runtime.js";
 import { createFakeBiddingModel } from "./society-llm-emergence.js";
@@ -2317,10 +2318,13 @@ describe("runSociety — maxConcurrentSubtasks (bounded wave worker pool)", () =
     expect(memberB).toBeDefined();
     if (memberB === undefined) throw new Error("member B did not start");
     const note = "Prioritize the evidence table.";
-    const steer = steerRun(memberB.taskId, { message: note, from: "user:ada" });
+    // The lane is keyed by the tree run, never by the bare task id another run of the same society shares.
+    await expect(steerRun(memberB.taskId, { message: note })).resolves.toMatchObject({ status: "not_running" });
+    const laneId = societyMemberSteerRunId(memberB.runId, memberB.taskId);
+    const steer = steerRun(laneId, { message: note, from: "user:ada" });
     releaseB();
 
-    await expect(steer).resolves.toMatchObject({ status: "delivered", runId: memberB.taskId });
+    await expect(steer).resolves.toMatchObject({ status: "delivered", runId: laneId });
     const result = await run;
     const requestText = (request: ModelRequest): string => request.messages.map((message) => JSON.stringify(message.content)).join("\n");
     const memberBRequests = requests.filter((request) => requestText(request).includes("lane B"));
@@ -2344,9 +2348,9 @@ describe("runSociety — maxConcurrentSubtasks (bounded wave worker pool)", () =
       },
     });
     expect(JSON.stringify(control)).not.toContain(note);
-    await expect(steerRun(memberB.taskId, { message: "Too late." })).resolves.toEqual({
+    await expect(steerRun(laneId, { message: "Too late." })).resolves.toEqual({
       status: "not_running",
-      runId: memberB.taskId,
+      runId: laneId,
     });
   });
 

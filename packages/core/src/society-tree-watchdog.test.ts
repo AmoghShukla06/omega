@@ -1,4 +1,4 @@
-/** The swarm-wide no-progress alarm holds the existing admission seam fail-closed. */
+/** A swarm hold parks new work until release; it never fails the run. */
 import { describe, expect, it } from "vitest";
 import {
   createMockDecompositionProvider,
@@ -14,23 +14,21 @@ const charter: Charter = {
   authorityScope: ["inspect"],
 };
 
-const candidates = [{ id: "worker", name: "Worker", capabilities: "inspect" }];
+const candidates = [{ id: "researcher", name: "Researcher", capabilities: "research inspect" }];
 
-it("does not admit new work while the swarm control seam is held", async () => {
+it("parks new work while the swarm is held and completes it after release", async () => {
   const control = createSocietyTreeControl();
   control.hold("no member made progress for 10 minutes");
-  let beforeMemberTaskCalls = 0;
+  let workerCalls = 0;
 
-  const result = await runSocietyTree(
+  const pending = runSocietyTree(
     charter,
     candidates,
     {},
     {
       control,
-      beforeMemberTask: () => {
-        beforeMemberTaskCalls += 1;
-      },
       runtimeOptions: {
+        roleSource: "fixed",
         decompositionProvider: createMockDecompositionProvider([
           {
             id: "inspect",
@@ -40,15 +38,21 @@ it("does not admit new work while the swarm control seam is held", async () => {
             successCriterion: "inspected",
           },
         ]),
+        workerExecutor: async () => {
+          workerCalls += 1;
+          return "inspected";
+        },
       },
     },
   );
 
+  await new Promise<void>((resolve) => setTimeout(resolve, 20));
   expect(control.getWorkBlockReason()).toBe("swarm held: no member made progress for 10 minutes");
-  expect(beforeMemberTaskCalls).toBe(0);
-  expect(result.rootResult.terminationReason).toContain(
-    "swarm held: no member made progress for 10 minutes",
-  );
+  expect(workerCalls).toBe(0);
+  control.release("operator resumed the swarm");
+  const result = await pending;
+  expect(workerCalls).toBe(1);
+  expect(result.rootResult.terminationReason).not.toContain("swarm held");
 });
 
 describe("SocietyTreeControl watchdog contract", () => {
