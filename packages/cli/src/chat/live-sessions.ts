@@ -254,6 +254,53 @@ export function formatLiveSessions(entries: readonly LiveSessionEntry[], options
   ].join("\n");
 }
 
+/**
+ * A continuously refreshed dashboard for supervising independent local chats. Waiting approvals stay at the top,
+ * and every row includes a copyable command that resumes the exact session in its workspace.
+ */
+export function formatLiveSessionsWatch(
+  entries: readonly LiveSessionEntry[],
+  options: { readonly currentPid?: number; readonly now?: Date; readonly intervalMs?: number } = {}
+): string {
+  const now = options.now ?? new Date();
+  const ordered = [...entries].sort(compareLiveSessionAttention);
+  const interval = Math.max(1, Math.round((options.intervalMs ?? 2_000) / 1_000));
+  const lines = [
+    `Omega live sessions (${ordered.length})`,
+    `Waiting on you first · refreshes every ${interval}s · Ctrl-C to exit`,
+    ""
+  ];
+  if (ordered.length === 0) {
+    lines.push("No Omega chat sessions are running on this machine.");
+  } else {
+    lines.push("  STATE              UP       COST       APPROVALS    FOLDER");
+    for (const entry of ordered) {
+      const cost = entry.costPriced ? `$${entry.costUsd.toFixed(entry.costUsd < 1 ? 4 : 2)}` : entry.costUsd > 0 ? `$${entry.costUsd.toFixed(4)}` : "—";
+      const approvals = entry.approvalsTracked === false ? "inline" : entry.pendingApprovals > 0 ? `${entry.pendingApprovals} waiting` : "none";
+      const mark = entry.pid === options.currentPid ? "*" : " ";
+      lines.push(`${mark} ${entry.state.padEnd(18)} ${since(entry.startedAt, now).padEnd(8)} ${cost.padEnd(10)} ${approvals.padEnd(12)} ${entry.workspace}`);
+      lines.push(`    cd ${shellQuote(entry.workspace)} && omega chat --resume ${shellQuote(entry.sessionId)}`);
+    }
+  }
+  lines.push("", "Changes are read from each chat's local live-session file; no chat content is shown.", "");
+  return lines.join("\n");
+}
+
+function compareLiveSessionAttention(left: LiveSessionEntry, right: LiveSessionEntry): number {
+  const rank = (entry: LiveSessionEntry): number => entry.pendingApprovals > 0 || entry.state === "waiting-approval"
+    ? 0
+    : entry.state === "working"
+      ? 1
+      : entry.state === "starting"
+        ? 2
+        : 3;
+  return rank(left) - rank(right) || right.updatedAt.localeCompare(left.updatedAt) || right.startedAt.localeCompare(left.startedAt);
+}
+
+function shellQuote(value: string): string {
+  return /^[A-Za-z0-9_./:@%+=,-]+$/u.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
+}
+
 function since(iso: string, now: Date): string {
   const started = Date.parse(iso);
   if (!Number.isFinite(started)) return "?";

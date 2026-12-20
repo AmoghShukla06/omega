@@ -52,6 +52,26 @@ describe("omega sessions", () => {
     live.close();
   });
 
+  it("refreshes the live dashboard until its signal is aborted", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-sessions-watch-"));
+    roots.push(root);
+    const env = { HOME: root, OMEGA_HOME: path.join(root, "omega") };
+    const live = registerLiveSession({ sessionId: "chat-watch", workspace: "/work/watch", surface: "line", env, pid: process.pid });
+    const io = capture();
+    const controller = new AbortController();
+    expect(await sessionsCommand(["--live", "--watch"], {
+      ...io,
+      env,
+      watch: {
+        signal: controller.signal,
+        sleep: async () => { controller.abort(); }
+      }
+    })).toBe(0);
+    expect(io.out()).toContain("Waiting on you first");
+    expect(io.out()).toContain("cd /work/watch && omega chat --resume chat-watch");
+    live.close();
+  });
+
   it("explains usage errors", async () => {
     const io = capture();
     expect(await sessionsCommand(["import"], io)).toBe(2);
@@ -59,8 +79,11 @@ describe("omega sessions", () => {
     const other = capture();
     expect(await sessionsCommand(["import", "--from", "cursor"], other)).toBe(2);
     expect(other.err()).toContain("cannot read \"cursor\"");
+    const watchJson = capture();
+    expect(await sessionsCommand(["--live", "--watch", "--json"], watchJson)).toBe(2);
+    expect(watchJson.err()).toContain("cannot combine --json and --watch");
     const help = capture();
     expect(await sessionsCommand(["--help"], help)).toBe(0);
-    expect(help.out()).toContain("omega sessions import --from claude-code|codex");
+    expect(help.out()).toContain("omega sessions --live [--json] [--watch]");
   });
 });

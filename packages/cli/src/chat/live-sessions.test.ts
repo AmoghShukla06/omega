@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { LIVE_SESSION_PROTOCOL, formatLiveSessions, listLiveSessions, liveSessionsDir, registerLiveSession } from "./live-sessions.js";
+import { LIVE_SESSION_PROTOCOL, formatLiveSessions, formatLiveSessionsWatch, listLiveSessions, liveSessionsDir, registerLiveSession, type LiveSessionEntry } from "./live-sessions.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -38,6 +38,43 @@ describe("live sessions registry", () => {
     expect(existsSync(first.file)).toBe(false);
     expect(listLiveSessions({ env: e })).toEqual([]);
     expect(formatLiveSessions([])).toBe("No Omega chat sessions are running on this machine.\n");
+  });
+
+  it("puts approval work first in the watch dashboard and prints a resume command", () => {
+    const now = new Date("2026-12-21T00:10:00.000Z");
+    const entries: LiveSessionEntry[] = [
+      {
+        protocol: LIVE_SESSION_PROTOCOL,
+        pid: 101,
+        sessionId: "working-chat",
+        workspace: "/work/working",
+        surface: "fullscreen" as const,
+        startedAt: "2026-12-21T00:00:00.000Z",
+        updatedAt: "2026-12-21T00:09:00.000Z",
+        state: "working" as const,
+        costUsd: 0.42,
+        costPriced: true,
+        pendingApprovals: 0
+      },
+      {
+        protocol: LIVE_SESSION_PROTOCOL,
+        pid: 102,
+        sessionId: "approval-chat",
+        workspace: "/work/approval",
+        surface: "line" as const,
+        startedAt: "2026-12-21T00:01:00.000Z",
+        updatedAt: "2026-12-21T00:02:00.000Z",
+        state: "waiting-approval" as const,
+        costUsd: 0.0123,
+        costPriced: true,
+        pendingApprovals: 1
+      }
+    ];
+    const dashboard = formatLiveSessionsWatch(entries, { now, intervalMs: 2_000 });
+    expect(dashboard.indexOf("approval-chat")).toBeLessThan(dashboard.indexOf("working-chat"));
+    expect(dashboard).toContain("cd /work/approval && omega chat --resume approval-chat");
+    expect(dashboard).toContain("Waiting on you first");
+    expect(dashboard).toContain("1 waiting");
   });
 
   it("drops and deletes an entry whose process is gone (a crashed chat)", () => {
