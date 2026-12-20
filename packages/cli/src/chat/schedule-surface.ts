@@ -11,6 +11,7 @@
 import { randomBytes } from "node:crypto";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { parseScheduleCommand, type ScheduledTask } from "./scheduler.js";
+import { resolveSavedWorkflowTarget } from "./saved-workflows.js";
 import { workspaceScheduledTaskStore } from "./scheduler-store.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
@@ -19,7 +20,7 @@ const SCHEDULE_PROTOCOL = "omega-chat-schedule-availability/v0";
 const LINE_MODE_SCHEDULE_SCOPE = "monitor triggers (when-file / when / when-url) need the interactive terminal; line mode supports in / at / every / on-event.";
 
 /** What `/schedule` accepts in the interactive terminal — quoted, not re-implemented. */
-const SCHEDULE_USAGE = "/schedule in 5m <prompt> · every 1h <prompt> · at <iso> <prompt> · list · cancel <id>";
+const SCHEDULE_USAGE = "/schedule in 5m <prompt> · every 1h <prompt> · at <iso> <prompt> · workflow /name [input] · list · cancel <id>";
 
 /** Local commands that already exist in line mode and do the nearest thing. */
 const LOCAL_ALTERNATIVES = ["/tasks --json", "/background researcher <task>", "/goal <condition>"];
@@ -32,6 +33,8 @@ export interface ScheduleSlashCommandInput {
    * store the line-mode tick (and the schedule daemon) drains. Without it the command only reports availability.
    */
   readonly workspaceRoot?: string;
+  /** The slash registry's live reservation check, so a workflow can never target a built-in command. */
+  readonly isReservedWorkflowCommand?: (command: string) => boolean;
   readonly now?: () => number;
 }
 
@@ -43,14 +46,22 @@ function lineModeSupports(task: ScheduledTask): boolean {
 function describeTask(task: ScheduledTask): string {
   const t = task.trigger;
   const when = t.kind === "once" ? `once at ${new Date(t.at).toISOString()}` : t.kind === "every" ? `every ${t.intervalMs / 1000}s, next ${new Date(t.nextAt).toISOString()}` : t.kind === "event" ? `on event ${t.event}` : t.kind;
-  return `${task.id}  [${task.status}]  ${when}  ${task.prompt}`;
+  const target = task.workflow === undefined ? task.prompt : `workflow ${task.workflow.command}${task.workflow.args.length > 0 ? ` ${task.workflow.args}` : ""}`;
+  return `${task.id}  [${task.status}]  ${when}  ${target}`;
 }
 
 /**
  * `/schedule <args>` against the workspace's store (the on-disk file in a trusted folder; this session's own
  * schedules in any other folder, see `workspaceScheduledTaskStore`). Returns the text to print.
  */
-export function runLineModeSchedule(workspaceRoot: string, line: string, json: boolean, now: number, env?: NodeJS.ProcessEnv): string {
+export function runLineModeSchedule(
+  workspaceRoot: string,
+  line: string,
+  json: boolean,
+  now: number,
+  env?: NodeJS.ProcessEnv,
+  isReservedWorkflowCommand: (command: string) => boolean = () => false
+): string {
   const store = workspaceScheduledTaskStore(workspaceRoot, env);
   const argv = line.trim().split(/\s+/).slice(1).filter((a) => a !== "--json");
   const reply = (payload: Record<string, unknown>, text: string): string => (json ? `${JSON.stringify({ schedule: payload })}\n` : `${text}\n`);
@@ -70,8 +81,19 @@ export function runLineModeSchedule(workspaceRoot: string, line: string, json: b
   if (cmd.kind === "fireEvent") {
     return reply({ error: "fire-event is interactive-only" }, "fire-event works in the interactive terminal; in line mode chain tasks with `on-event task:<id> <prompt>`.");
   }
+  if (cmd.workflow !== undefined && resolveSavedWorkflowTarget(workspaceRoot, cmd.workflow.command, env, isReservedWorkflowCommand) === undefined) {
+    return reply({ error: `saved workflow ${cmd.workflow.command} was not found or is invalid` }, `saved workflow ${cmd.workflow.command} was not found or is invalid. Edit it, validate it, then schedule again.`);
+  }
   const status = cmd.trigger.kind === "every" ? "recurring" : cmd.trigger.kind === "event" ? "waiting" : "pending";
-  const task: ScheduledTask = { id: `sch_${now.toString(36)}_${randomBytes(3).toString("hex")}`, prompt: cmd.prompt, trigger: cmd.trigger, status, createdAt: now, fireCount: 0 };
+  const task: ScheduledTask = {
+    id: `sch_${now.toString(36)}_${randomBytes(3).toString("hex")}`,
+    prompt: cmd.prompt,
+    ...(cmd.workflow !== undefined ? { workflow: cmd.workflow } : {}),
+    trigger: cmd.trigger,
+    status,
+    createdAt: now,
+    fireCount: 0
+  };
   if (!lineModeSupports(task)) {
     return reply({ error: "monitor triggers need the interactive terminal" }, LINE_MODE_SCHEDULE_SCOPE);
   }
@@ -93,7 +115,7 @@ export function createScheduleSlashCommand<Ctx>(
       const json = input.json || /(^|\s)--json(\s|$)/u.test(line);
       const args = line.trim().split(/\s+/).filter((a) => a !== "--json");
       if (input.workspaceRoot !== undefined && args.length > 1) {
-        writeOut(input.io, runLineModeSchedule(input.workspaceRoot, line, json, (input.now ?? Date.now)(), input.io.env ?? process.env));
+        writeOut(input.io, runLineModeSchedule(input.workspaceRoot, line, json, (input.now ?? Date.now)(), input.io.env ?? process.env, input.isReservedWorkflowCommand ?? (() => false)));
         return;
       }
       writeOut(input.io, formatScheduleAvailabilityReceipt(json, input.workspaceRoot !== undefined));

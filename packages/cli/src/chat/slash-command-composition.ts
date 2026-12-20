@@ -167,7 +167,7 @@ import type { ChatPendingBackgroundMerge } from "./background-merge-receipt.js";
 import { createChatMcpClient, type ChatMcpBridgeDiagnostic } from "./mcp-bridge.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
 import { inspectSetupStoredCredentials } from "./setup-credentials.js";
-import { createChatSlashRuntime, type ChatSlashRuntime, type ChatSlashRuntimeContext } from "./slash-command-runtime.js";
+import { createChatSlashRuntime, savedWorkflowTokenReserved, type ChatSlashRuntime, type ChatSlashRuntimeContext } from "./slash-command-runtime.js";
 import type { ChatBuiltinSlashCommandRegistrationInput } from "./slash-command-registration.js";
 import type { ChatCommandIo, ChatEditDelta } from "./types.js";
 import { contentToText, valueAfter, writeOut } from "./utils.js";
@@ -1428,6 +1428,10 @@ export function createChatSlashComposition(
       ...(input.surfaceCommands !== undefined ? { getSurfaceCommands: () => input.surfaceCommands ?? [] } : {})
     },
     scheduleWorkspaceRoot: input.workspaceRoot,
+    isReservedWorkflowCommand: (command) => {
+      if (runtime === undefined) return false;
+      return savedWorkflowTokenReserved(runtime.registry, command);
+    },
     projectInstructions: {
       io: io,
       json: input.json,

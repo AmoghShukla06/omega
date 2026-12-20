@@ -119,6 +119,8 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly help: Omit<ChatHelpSlashCommandInput, "getPalette">;
   /** Line-mode `/schedule` writes real tasks under this workspace root (the store the tick drains). */
   readonly scheduleWorkspaceRoot?: string;
+  /** Reservation check for explicit saved-workflow schedule targets. */
+  readonly isReservedWorkflowCommand?: (command: string) => boolean;
   readonly projectInstructions: ProjectInstructionSlashCommandInput;
   readonly handoff: HandoffSlashCommandInput;
   readonly terminalSetup: TerminalSetupSlashCommandInput;
@@ -242,7 +244,12 @@ export function createBuiltinSlashCommands<Ctx>(
     createRetryStartSlashCommand<Ctx>({ io: input.help.io, json: input.help.json }),
     // OMEGA-QA-012 — the TUI resolves /schedule to its own scheduler before this registry is
     // reached; line mode gets an honest answer rather than an advertised name that cannot run.
-    createScheduleSlashCommand<Ctx>({ io: input.help.io, json: input.help.json, ...(input.scheduleWorkspaceRoot !== undefined ? { workspaceRoot: input.scheduleWorkspaceRoot } : {}) }),
+    createScheduleSlashCommand<Ctx>({
+      io: input.help.io,
+      json: input.help.json,
+      ...(input.scheduleWorkspaceRoot !== undefined ? { workspaceRoot: input.scheduleWorkspaceRoot } : {}),
+      ...(input.isReservedWorkflowCommand !== undefined ? { isReservedWorkflowCommand: input.isReservedWorkflowCommand } : {})
+    }),
     createProfilesSlashCommand<Ctx>({ io: input.help.io, json: input.help.json }),
     createProjectInstructionSlashCommand<Ctx>(input.projectInstructions),
     createHandoffSlashCommand<Ctx>(input.handoff),
