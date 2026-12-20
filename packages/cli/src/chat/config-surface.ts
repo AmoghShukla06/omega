@@ -348,6 +348,7 @@ const CONFIG_SET_KEYS = [
   // `keymap` and `vim` are refused in line mode (no vim editing): see applyConfigAssignments.
   "raw",
   "verbose",
+  "background-verify",
   "fast",
   "effort",
   "thinking",
@@ -419,6 +420,12 @@ function applyConfigAssignment(
       state.verboseMode = parsed;
       return { ok: true, applied: { verboseMode: state.verboseMode } };
     }
+    case "background-verify": {
+      const parsed = parseBooleanToggle(lower, state.backgroundLaneVerify === true);
+      if (parsed === undefined) return { ok: false, assignment, reason: "invalid-value" };
+      state.backgroundLaneVerify = parsed;
+      return { ok: true, applied: { backgroundLaneVerify: parsed } };
+    }
     case "fast": {
       const parsed = parseBooleanToggle(lower, state.fastMode);
       if (parsed === undefined) return { ok: false, assignment, reason: "invalid-value" };
@@ -488,6 +495,7 @@ function formatConfigHelp(command: string, json: boolean): string {
     `${command} --json`,
     `${command} theme=plain statusline=false --json`,
     `${command} thinking=false effort=low --json`,
+    `${command} background-verify=on`,
     "/theme auto",
     "/statusline off",
     "/title Focus"

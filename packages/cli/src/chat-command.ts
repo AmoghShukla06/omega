@@ -779,6 +779,8 @@ async function runChatCommand(
     ),
     args
   ); // --browser-approve, as the full-screen terminal applies it
+  // Keep the legacy headless opt-in, while allowing `/config background-verify=off` to turn it back off.
+  if (chatEnv.OMEGA_BACKGROUND_LANE_VERIFY === "1") operatorState.backgroundLaneVerify = true;
   let activeProfileCache: PermissionProfile | undefined = launchPolicy.profile;
   if (activeProfileCache !== undefined) {
     operatorState.permissionProfile = activeProfileCache.name;
@@ -1882,6 +1884,7 @@ async function runChatCommand(
     declinedWritePaths: operatorState.declinedWritePaths,
     permissionMode: () => operatorState.permissionMode,
     browserAutonomy: () => operatorState.browserAutonomy,
+    backgroundLaneVerify: () => operatorState.backgroundLaneVerify === true,
     // The policy object the session's browser tools were built with, so the lanes attest what the tools enforce.
     browserOriginPolicy: toolRuntime.browserOriginPolicy,
     maxRetries,

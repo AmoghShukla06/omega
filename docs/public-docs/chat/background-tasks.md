@@ -85,6 +85,22 @@ The two sub-agents and their instructions are `CHAT_SUBAGENTS` (`packages/cli/sr
 
 In the full-screen chat, running lanes also show in a tray above the status line, oldest first, with how long each has run: `◦ task  research the auth flow · 1m 04s`. The tray also lists the chat's own shell commands, MCP servers that are still connecting, and loading a session or connecting an MCP server once it takes more than a moment. A lane that stops stays a few seconds as `✓ done after 1m 12s`, `✗ failed after 8s` or `↻ stopped, resumable`. The footer says how many are running and how to stop one: `/ps` opens the process panel, where ↑ ↓ pick a row and `k` stops it. With nothing running in the background the tray takes no room.
 
+### Foreground and lane contract
+
+A background lane is not a second copy of the foreground chat. It starts with its own lane context and policy snapshot, then keeps its own transcript. Set lane verification explicitly with `/config background-verify=on` (or `off`) before launching a lane; the default is off so unattended lanes do not silently spend extra model calls. The legacy `OMEGA_BACKGROUND_LANE_VERIFY=1` environment variable remains supported for headless callers.
+
+| Concern | Foreground chat | Background lane |
+| --- | --- | --- |
+| Trust | Uses the current workspace trust decision. | Uses the same workspace trust decision, but cannot widen it or inherit a foreground grant after launch. |
+| Approvals | Foreground approval channel and its session grants. | A lane-scoped approval origin; foreground grants and saved command rules are not inherited. |
+| Sandbox | Foreground tools use the session sandbox. | A coder lane gets its own worktree and sandbox; an artifact-only lane stays proposal-only. |
+| Tool scope | The foreground tool surface. | The sub-agent's strict allowlist; foreground orchestration and merge controls are withheld. |
+| Cancel | Stops the active foreground turn. | `/cancel-task` aborts that lane and records its terminal state; an exit can leave it resumable as `stale`. |
+| Cache and context | The next foreground turn uses the current conversation context. | The lane has an independent transcript and context snapshot; later foreground history changes do not change an already-running lane. Provider cache reuse is not a correctness contract between the two surfaces. |
+| Verification | The foreground verifier follows the chat's normal policy. | Controlled by `/config background-verify=on|off` at launch. `/tasks` and `/task <id>` print `verification=on|off`; JSON receipts expose `executionReceipt.verified`. |
+
+This setting affects newly launched or continued lane runs. It does not retroactively verify a completed attempt; inspect the receipt before treating its result as verified.
+
 ### Find and run a saved workflow
 
 Run `/workflows` in `omega chat`:
@@ -159,7 +175,7 @@ Read the notice or `/tasks`, then inspect the task ID and decide:
 
 ### Lane tools and permissions
 
-Lanes use a strict tool allowlist. `OMEGA_BACKGROUND_LANE_VERIFY=1` opts into the [completion-claim check](index.md#answer-display-and-check-calls) if a verifier is available; objections can trigger repair and recheck calls.
+Lanes use a strict tool allowlist. `/config background-verify=on` opts into the [completion-claim check](index.md#answer-display-and-check-calls) if a verifier is available; `/config background-verify=off` disables it. `OMEGA_BACKGROUND_LANE_VERIFY=1` remains an equivalent headless fallback. Objections can trigger repair and recheck calls.
 
 | Lane rule | Detail |
 | --- | --- |

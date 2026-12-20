@@ -337,7 +337,7 @@ export function formatBackgroundStarted(
   if (json) {
     // W1-10 — artifactOnly is a per-lane fact, not a constant: a worktree lane WRITES files in its
     // isolated checkout, so claiming artifactOnly:true next to a worktree object was a contradiction.
-    return `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, id: task.id, agent: task.target, task: task.task, status: task.status, artifactOnly: task.worktree === undefined, scope: descriptor.scope, ...(descriptor.model !== undefined ? { model: descriptor.model } : {}), ...(task.worktree !== undefined ? { worktree: task.worktree } : {}) } })}\n`;
+    return `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, id: task.id, agent: task.target, task: task.task, status: task.status, artifactOnly: task.worktree === undefined, scope: descriptor.scope, ...(descriptor.model !== undefined ? { model: descriptor.model } : {}), verified: task.executionReceipt?.verified === true, ...(task.worktree !== undefined ? { worktree: task.worktree } : {}) } })}\n`;
   }
   return [
     "",
@@ -351,6 +351,7 @@ export function formatBackgroundStarted(
           `    worktree : ${task.worktree.path}`
         ]
       : []),
+    `    verify   : ${task.executionReceipt?.verified === true ? "on" : "off"} (adversarial completion check)`,
     "    inspect  : /tasks · /task <id> · /task <id> --follow",
     "    merge    : /merge-task <id> routes the artifact through the main governed turn",
     ""
@@ -441,6 +442,7 @@ function executionReceiptSummary(receipt: BackgroundExecutionReceipt): string {
   const attempts = backgroundExecutionAttempts(receipt);
   return [
     counted(Math.max(attempts.length, attempts.at(-1)?.ordinal ?? 0), "attempt"),
+    `verification ${receipt.verified ? "on" : "off"}`,
     `${counted(receipt.observedResults, "tool result")} in latest`,
     ...new Set(attempts.flatMap((attempt) => withheldToolRefusals(attempt.tools)))
   ].join(" · ");
@@ -449,7 +451,7 @@ function executionReceiptSummary(receipt: BackgroundExecutionReceipt): string {
 function executionReceiptDetail(receipt: BackgroundExecutionReceipt | undefined, live: boolean): string[] {
   if (receipt === undefined) return [];
   return [
-    `    execution: ${counted(receipt.availableTools.length, "tool")} offered`,
+    `    execution: ${counted(receipt.availableTools.length, "tool")} offered · verification=${receipt.verified ? "on" : "off"}`,
     ...backgroundExecutionAttempts(receipt).map((attempt) => {
       const detail = [
         attempt.settled ? "settled" : live ? "in progress" : "unsettled",
@@ -820,7 +822,7 @@ export function formatBackgroundResumed(
   json: boolean
 ): string {
   if (json) {
-    return `${JSON.stringify({ resumeTask: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, id: task.id, agent: task.target, task: task.task, status: task.status, scope: descriptor.scope, ...(task.worktree !== undefined ? { worktree: task.worktree } : {}) } })}\n`;
+    return `${JSON.stringify({ resumeTask: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, id: task.id, agent: task.target, task: task.task, status: task.status, scope: descriptor.scope, verified: task.executionReceipt?.verified === true, ...(task.worktree !== undefined ? { worktree: task.worktree } : {}) } })}\n`;
   }
   return [
     "",
@@ -833,6 +835,7 @@ export function formatBackgroundResumed(
           `    worktree : ${task.worktree.path}`
         ]
       : []),
+    `    verify   : ${task.executionReceipt?.verified === true ? "on" : "off"} (adversarial completion check)`,
     "    inspect  : /tasks · /task <id>",
     ""
   ].join("\n");

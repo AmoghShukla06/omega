@@ -36,7 +36,7 @@ afterEach(() => {
   for (const workspace of workspaces.splice(0)) rmSync(workspace, { recursive: true, force: true });
 });
 
-async function runOneArtifactOnlyLane(env: Record<string, string>, exhaustion: "fail_closed" | "deliver_refuted" = "fail_closed") {
+async function runOneArtifactOnlyLane(env: Record<string, string>, exhaustion: "fail_closed" | "deliver_refuted" = "fail_closed", setting = false) {
   const provider = new FixtureProvider();
   const memory = new InMemoryMemoryStore();
   let verifierCalls = 0;
@@ -64,6 +64,7 @@ async function runOneArtifactOnlyLane(env: Record<string, string>, exhaustion: "
   workspaces.push(nonGitWorkspace);
   const runtime = await createChatBackgroundRuntime({
     browserOriginPolicy: browserOriginPolicyFromConfig({}),
+    ...(setting ? { backgroundLaneVerify: () => true } : {}),
     app,
     provider,
     memory,
@@ -110,6 +111,12 @@ describe("background lanes and the interactive adversarial verifier", () => {
     // The repairs, then core's default 2 continuations (continueOnRefutation) on the refuted answer.
     expect(verifierCalls).toBe(6);
     expect(provider.calls).toBe(6);
-    expect(task).toMatchObject({ status: "done", result: "artifact text" });
+    expect(task).toMatchObject({ status: "done", result: "artifact text", executionReceipt: { verified: true } });
+  });
+
+  it("uses the visible setting and records verification in the lane receipt", async () => {
+    const { verifierCalls, task } = await runOneArtifactOnlyLane({}, "fail_closed", true);
+    expect(verifierCalls).toBe(4);
+    expect(task).toMatchObject({ status: "failed", executionReceipt: { verified: true } });
   });
 });

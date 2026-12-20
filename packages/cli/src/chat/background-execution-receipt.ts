@@ -28,6 +28,8 @@ export interface BackgroundExecutionReceipt {
   readonly observedResults: number;
   readonly truncatedResults: number;
   readonly settled: boolean;
+  /** Whether the adversarial completion-claim verifier was enabled for this lane run. */
+  readonly verified: boolean;
   readonly launchBudget?: TurnToolCallBudgetSnapshot;
   readonly settledBudget?: TurnToolCallBudgetSnapshot;
   /** One row per run folded into this lane (start, resume, continue). Present only on continued lanes; max 32. */
@@ -85,6 +87,7 @@ export function createBackgroundExecutionRecorder(input: {
   readonly prior?: BackgroundExecutionReceipt;
   readonly attemptKind?: BackgroundExecutionAttempt["kind"];
   readonly now?: () => string;
+  readonly verified?: boolean;
 }) {
   const availableTools = [...new Set(input.availableTools)].slice(0, MAX_TOOL_NAMES);
   const knownTools = new Set(input.knownTools);
@@ -137,6 +140,7 @@ export function createBackgroundExecutionRecorder(input: {
         protocol: BACKGROUND_EXECUTION_RECEIPT_PROTOCOL,
         availableTools: [...availableTools], tools: [...tools], observedResults,
         truncatedResults: Math.max(0, observedResults - tools.length), settled,
+        verified: input.verified === true,
         ...(launchBudget !== undefined ? { launchBudget } : {}),
         ...(settledBudget !== undefined ? { settledBudget } : {}),
         ...((): { attempts?: BackgroundExecutionAttempt[] } => {
@@ -177,6 +181,7 @@ export function parseBackgroundExecutionReceipt(value: unknown): BackgroundExecu
     protocol: BACKGROUND_EXECUTION_RECEIPT_PROTOCOL, availableTools, tools,
     observedResults: row.observedResults,
     truncatedResults: Math.max(0, row.observedResults - tools.length), settled: row.settled,
+    verified: row.verified === true,
     ...(launchBudget !== undefined ? { launchBudget } : {}),
     ...(settledBudget !== undefined ? { settledBudget } : {}),
     ...(attempts !== undefined ? { attempts } : {})
