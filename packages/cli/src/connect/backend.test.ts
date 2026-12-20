@@ -352,6 +352,38 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
     expect(authorizations).not.toContain("Bearer xai-metered-key");
   });
 
+  it("uses an Anthropic subscription sign-in stored in providers.json", async () => {
+    writeFileSync(path.join(home, "providers.json"), JSON.stringify({
+      version: 2,
+      accounts: [
+        { id: "acct_anthropic_plan", providerId: "anthropic", label: "Claude subscription", authMethod: "oauth", scope: "local", createdAt: new Date(0).toISOString(), status: "active", provenance: "providers-v2" }
+      ],
+      defaults: { anthropic: "acct_anthropic_plan" },
+      secrets: {
+        acct_anthropic_plan: { kind: "oauth", access: "anthropic-plan-access", refresh: "anthropic-plan-refresh", expiresAt: Date.now() + 3_600_000 }
+      }
+    }));
+    chmodSync(path.join(home, "providers.json"), 0o600);
+    const store = new OmegaConnectStore({ dir: home, env: {} as NodeJS.ProcessEnv });
+    const authorizations: string[] = [];
+    const fakeFetch = (async (_url: string | URL, init?: RequestInit) => {
+      authorizations.push(new Headers(init?.headers).get("authorization") ?? "");
+      return new Response("{}", { status: 500, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const result = await resolveConnectBackend({ vendor: "anthropic", store, env: {} as NodeJS.ProcessEnv, fetch: fakeFetch });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.authMode).toBe("oauth");
+    await result.provider.generate({
+      agent: { ...agent, model: result.model },
+      messages: [{ role: "user", content: "hi" }],
+      tools: [],
+      modalities: ["text"]
+    }).catch(() => undefined);
+    expect(authorizations[0]).toBe("Bearer anthropic-plan-access");
+  });
+
   it("refreshes an expired auth.json OAuth credential before its first request", async () => {
     writeFileSync(path.join(home, "auth.json"), JSON.stringify({
       schemaVersion: 2,
