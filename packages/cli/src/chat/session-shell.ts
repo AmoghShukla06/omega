@@ -3,7 +3,7 @@ import {
   createShellSessionTool,
   type JsonObject,
   type JsonValue,
-  type LocalSandbox,
+  type Sandbox,
   type ShellSessionToolOptions,
   type ToolDefinition,
   type ToolExecutionContext,
@@ -24,7 +24,11 @@ export interface ChatShellSession {
   /** The session-aware replacement for the ordinary `shell` tool. */
   readonly tool: ToolDefinition;
   /** Execute a command through the same session state as the model-facing tool. */
-  readonly run: (command: string, sandbox: LocalSandbox, signal?: AbortSignal) => Promise<ChatShellExecutionResult>;
+  readonly run: (
+    command: string,
+    sandbox: Sandbox,
+    signal?: AbortSignal,
+  ) => Promise<ChatShellExecutionResult>;
   /** Set the directory exposed to skill scripts as `OMEGA_SKILL_DIR`. */
   readonly setSkillRoot: (root: string | undefined) => void;
   /** Drop the session state at chat teardown. */
@@ -33,7 +37,12 @@ export interface ChatShellSession {
 
 export type ChatShellSessionOptions = Pick<
   ShellSessionToolOptions,
-  "defaultTimeoutMs" | "maxOutputChars" | "shellApproval" | "permissionController" | "permissionEnforcement" | "loginShell"
+  | "defaultTimeoutMs"
+  | "maxOutputChars"
+  | "shellApproval"
+  | "permissionController"
+  | "permissionEnforcement"
+  | "loginShell"
 >;
 
 /**
@@ -50,8 +59,12 @@ export function createChatShellSession(options: ChatShellSessionOptions = {}): C
     return `export OMEGA_SKILL_DIR=${shellQuote(skillRoot)}\n${command}`;
   };
   const execute = async (input: JsonObject, context: ToolExecutionContext): Promise<JsonValue> => {
-    const command = typeof input.command === "string" ? commandForExecution(input.command) : input.command;
-    return await kit.tool.execute({ ...input, ...(command === undefined ? {} : { command }) }, { ...context, runId });
+    const command =
+      typeof input.command === "string" ? commandForExecution(input.command) : input.command;
+    return await kit.tool.execute(
+      { ...input, ...(command === undefined ? {} : { command }) },
+      { ...context, runId },
+    );
   };
   const tool: ToolDefinition = { ...kit.tool, execute };
 
@@ -61,7 +74,7 @@ export function createChatShellSession(options: ChatShellSessionOptions = {}): C
       const context = {
         sandbox,
         runId,
-        ...(signal !== undefined ? { signal } : {})
+        ...(signal !== undefined ? { signal } : {}),
       } as unknown as ToolExecutionContext; // the session tool reads only sandbox, runId and signal
       const result = await execute({ command }, context);
       if (result === null || typeof result !== "object" || Array.isArray(result)) {
@@ -69,8 +82,12 @@ export function createChatShellSession(options: ChatShellSessionOptions = {}): C
       }
       return result as unknown as ChatShellExecutionResult;
     },
-    setSkillRoot: (root) => { skillRoot = root; },
-    close: () => { kit.close(runId); }
+    setSkillRoot: (root) => {
+      skillRoot = root;
+    },
+    close: () => {
+      kit.close(runId);
+    },
   };
 }
 
