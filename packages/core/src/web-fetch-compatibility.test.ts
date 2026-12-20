@@ -22,10 +22,9 @@ let server: Server;
 let base: string;
 
 function buildTextPdf(text: string): Buffer {
-  const stream = deflateSync(Buffer.from(
-    `BT /F1 12 Tf 72 720 Td (${text.replace(/([()\\])/g, "\\$1")}) Tj ET`,
-    "latin1",
-  ));
+  const stream = deflateSync(
+    Buffer.from(`BT /F1 12 Tf 72 720 Td (${text.replace(/([()\\])/g, "\\$1")}) Tj ET`, "latin1"),
+  );
   const objects: Array<string | { readonly dict: string; readonly stream: Buffer }> = [
     "<</Type/Catalog/Pages 2 0 R>>",
     "<</Type/Pages/Kids[3 0 R]/Count 1/MediaBox[0 0 612 792]>>",
@@ -38,7 +37,10 @@ function buildTextPdf(text: string): Buffer {
   let length = parts[0]?.length ?? 0;
   objects.forEach((body, index) => {
     offsets.push(length);
-    const head = Buffer.from(`${index + 1} 0 obj\n${typeof body === "string" ? body : body.dict}\n`, "latin1");
+    const head = Buffer.from(
+      `${index + 1} 0 obj\n${typeof body === "string" ? body : body.dict}\n`,
+      "latin1",
+    );
     parts.push(head);
     length += head.length;
     if (typeof body !== "string") {
@@ -52,12 +54,16 @@ function buildTextPdf(text: string): Buffer {
     length += tail.length;
   });
   const xrefStart = length;
-  const entries = offsets.map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
-  parts.push(Buffer.from(
-    `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${entries}` +
-      `trailer<</Size ${objects.length + 1}/Root 1 0 R>>\nstartxref\n${xrefStart}\n%%EOF\n`,
-    "latin1",
-  ));
+  const entries = offsets
+    .map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`)
+    .join("");
+  parts.push(
+    Buffer.from(
+      `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${entries}` +
+        `trailer<</Size ${objects.length + 1}/Root 1 0 R>>\nstartxref\n${xrefStart}\n%%EOF\n`,
+      "latin1",
+    ),
+  );
   return Buffer.concat(parts);
 }
 
@@ -70,16 +76,23 @@ beforeAll(async () => {
     const path = new URL(request.url ?? "/", "http://fixture").pathname;
     if (path === "/article") {
       response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-      response.end("<html><head><title>Compatibility article</title></head><body><article><h1>Stable heading</h1><p>Stable article prose.</p></article></body></html>");
+      response.end(
+        "<html><head><title>Compatibility article</title></head><body><article><h1>Stable heading</h1><p>Stable article prose.</p></article></body></html>",
+      );
       return;
     }
     if (path === "/shell") {
       response.writeHead(200, { "content-type": "text/html" });
-      response.end("<html><head><title>JavaScript shell</title></head><body><div id=app></div><script>document.querySelector('#app').textContent = 'runtime only';</script></body></html>");
+      response.end(
+        "<html><head><title>JavaScript shell</title></head><body><div id=app></div><script>document.querySelector('#app').textContent = 'runtime only';</script></body></html>",
+      );
       return;
     }
     if (path === "/paper.pdf") {
-      response.writeHead(200, { "content-type": "application/pdf", "content-length": String(PDF.length) });
+      response.writeHead(200, {
+        "content-type": "application/pdf",
+        "content-length": String(PDF.length),
+      });
       response.end(PDF);
       return;
     }
@@ -126,7 +139,10 @@ describe("web_fetch compatibility contract", () => {
     const shell = (await tool.execute({ url: `${base}/shell` }, context)) as JsonObject;
     const pdf = (await tool.execute({ url: `${base}/paper.pdf` }, context)) as JsonObject;
     const redirect = (await tool.execute({ url: `${base}/redirect` }, context)) as JsonObject;
-    const large = (await tool.execute({ url: `${base}/large`, maxChars: 200 }, context)) as JsonObject;
+    const large = (await tool.execute(
+      { url: `${base}/large`, maxChars: 200 },
+      context,
+    )) as JsonObject;
 
     for (const result of [article, shell, pdf, redirect, large]) resultShape(result);
     expect(article).toMatchObject({
@@ -139,11 +155,26 @@ describe("web_fetch compatibility contract", () => {
       truncated: false,
       contentType: "text/html; charset=utf-8",
     });
-    expect(shell).toMatchObject({ ok: true, title: "JavaScript shell", text: "JavaScript shell", truncated: false });
+    expect(shell).toMatchObject({
+      ok: true,
+      title: "JavaScript shell",
+      text: "JavaScript shell",
+      truncated: false,
+    });
     expect(String(shell["text"])).not.toContain("runtime only");
-    expect(pdf).toMatchObject({ ok: true, contentType: "application/pdf", pageCount: 1, droppedPageCount: 0 });
+    expect(pdf).toMatchObject({
+      ok: true,
+      contentType: "application/pdf",
+      pageCount: 1,
+      droppedPageCount: 0,
+    });
     expect(String(pdf["text"])).toContain(`[Page 1]\n${PDF_TEXT}`);
-    expect(redirect).toMatchObject({ ok: true, requestUrl: `${base}/redirect`, url: `${base}/article`, title: "Compatibility article" });
+    expect(redirect).toMatchObject({
+      ok: true,
+      requestUrl: `${base}/redirect`,
+      url: `${base}/article`,
+      title: "Compatibility article",
+    });
     expect(large).toMatchObject({ ok: true, truncated: true });
     expect(String(large["text"])).toHaveLength(200);
   });
@@ -151,33 +182,72 @@ describe("web_fetch compatibility contract", () => {
   it("keeps stable error codes for invalid input, invalid queries, and transport failures", async () => {
     const tool = localTool();
     const invalidUrl = (await tool.execute({}, context)) as JsonObject;
-    const invalidQuery = (await tool.execute({ url: `${base}/article`, query: { ids: [] } }, context)) as JsonObject;
+    const invalidQuery = (await tool.execute(
+      { url: `${base}/article`, query: { ids: [] } },
+      context,
+    )) as JsonObject;
     const missing = (await tool.execute({ url: `${base}/missing` }, context)) as JsonObject;
 
-    expect(invalidUrl).toMatchObject({ protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL, ok: false, code: "invalid_url" satisfies WebFetchErrorCode });
-    expect(invalidQuery).toMatchObject({ protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL, ok: false, code: "invalid_query" satisfies WebFetchErrorCode });
-    expect(missing).toMatchObject({ protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL, ok: false, code: "fetch_failed" satisfies WebFetchErrorCode });
+    expect(invalidUrl).toMatchObject({
+      protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
+      ok: false,
+      code: "invalid_url" satisfies WebFetchErrorCode,
+    });
+    expect(invalidQuery).toMatchObject({
+      protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
+      ok: false,
+      code: "invalid_query" satisfies WebFetchErrorCode,
+    });
+    expect(missing).toMatchObject({
+      protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
+      ok: false,
+      code: "fetch_failed" satisfies WebFetchErrorCode,
+    });
     expect(String(missing["error"])).toContain("404");
   });
 
   it("versions collection envelopes and reports the documented bounds", async () => {
-    const tool = createWebFetchManyTool(createHttpWebFetchPort({ allowPrivateNetworkForTesting: true }));
-    const out = (await tool.execute({ requests: [{ url: `${base}/article` }, { url: `${base}/missing` }] }, context)) as JsonObject;
+    const tool = createWebFetchManyTool(
+      createHttpWebFetchPort({ allowPrivateNetworkForTesting: true }),
+    );
+    const out = (await tool.execute(
+      { requests: [{ url: `${base}/article` }, { url: `${base}/missing` }] },
+      context,
+    )) as JsonObject;
     resultShape(out);
-    expect(out).toMatchObject({ ok: false, complete: false, requested: 2, succeeded: 1, failed: 1 });
+    expect(out).toMatchObject({
+      ok: false,
+      complete: false,
+      requested: 2,
+      succeeded: 1,
+      failed: 1,
+    });
     expect((out["results"] as JsonObject[]).map((result) => result["protocol"])).toEqual([
       OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
       OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
     ]);
     const invalidItem = (await tool.execute({ requests: [null] }, context)) as JsonObject;
-    expect(invalidItem).toMatchObject({ ok: false, complete: false, requested: 1, succeeded: 0, failed: 1 });
+    expect(invalidItem).toMatchObject({
+      ok: false,
+      complete: false,
+      requested: 1,
+      succeeded: 0,
+      failed: 1,
+    });
     expect((invalidItem["results"] as JsonObject[])[0]).toMatchObject({
       protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
       ok: false,
       code: "invalid_batch" satisfies WebFetchErrorCode,
     });
-    const tooMany = (await tool.execute({ requests: Array.from({ length: 33 }, () => ({ url: `${base}/article` })) }, context)) as JsonObject;
-    expect(tooMany).toMatchObject({ protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL, ok: false, code: "invalid_batch" satisfies WebFetchErrorCode });
+    const tooMany = (await tool.execute(
+      { requests: Array.from({ length: 33 }, () => ({ url: `${base}/article` })) },
+      context,
+    )) as JsonObject;
+    expect(tooMany).toMatchObject({
+      protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
+      ok: false,
+      code: "invalid_batch" satisfies WebFetchErrorCode,
+    });
     expect(WEB_FETCH_RESPONSE_MAX_BYTES).toBe(8 * 1024 * 1024);
   });
 });

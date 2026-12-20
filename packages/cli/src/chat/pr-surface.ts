@@ -54,7 +54,11 @@ export function createPrSlashCommand<Ctx>(input: PrSlashCommandInput): ChatSlash
     source: "builtin",
     run: async (line) => {
       const json = input.json || line.split(/\s+/u).includes("--json");
-      const args = line.trim().split(/\s+/u).slice(1).filter((arg) => arg !== "--json");
+      const args = line
+        .trim()
+        .split(/\s+/u)
+        .slice(1)
+        .filter((arg) => arg !== "--json");
       if (args.length > 0) {
         writePrReceipt(input.io, json, {
           protocol: PR_PROTOCOL,
@@ -62,28 +66,34 @@ export function createPrSlashCommand<Ctx>(input: PrSlashCommandInput): ChatSlash
           status: "failed",
           error: "Usage: /pr [--json]",
           approval: "not-requested",
-          safety: PR_SAFETY
+          safety: PR_SAFETY,
         });
         return;
       }
 
       const receipt = await openPullRequest(input);
       writePrReceipt(input.io, json, receipt);
-    }
+    },
   };
 }
 
 async function openPullRequest(input: PrSlashCommandInput): Promise<ChatPrReceipt> {
   let branch: string;
   try {
-    branch = (await (input.runGit === undefined
-      ? execGit(["branch", "--show-current"], { cwd: input.workspaceRoot, timeoutMs: 10_000 })
-      : input.runGit(["branch", "--show-current"]))).trim();
+    branch = (
+      await (input.runGit === undefined
+        ? execGit(["branch", "--show-current"], { cwd: input.workspaceRoot, timeoutMs: 10_000 })
+        : input.runGit(["branch", "--show-current"]))
+    ).trim();
   } catch (error) {
     return failedReceipt(errorMessage(error), "not-requested");
   }
   if (branch.length === 0 || branch === "main" || branch === "master") {
-    return failedReceipt("/pr needs a named feature branch; refusing to push the default branch", "not-requested", branch || undefined);
+    return failedReceipt(
+      "/pr needs a named feature branch; refusing to push the default branch",
+      "not-requested",
+      branch || undefined,
+    );
   }
 
   const signal = input.getSignal?.();
@@ -91,7 +101,7 @@ async function openPullRequest(input: PrSlashCommandInput): Promise<ChatPrReceip
     command: PR_COMMAND,
     risk: "high",
     factor: "open_pull_request",
-    ...(signal !== undefined ? { signal } : {})
+    ...(signal !== undefined ? { signal } : {}),
   });
   if (!approved) {
     return {
@@ -100,7 +110,7 @@ async function openPullRequest(input: PrSlashCommandInput): Promise<ChatPrReceip
       status: "denied",
       branch,
       approval: "denied",
-      safety: PR_SAFETY
+      safety: PR_SAFETY,
     };
   }
 
@@ -108,7 +118,7 @@ async function openPullRequest(input: PrSlashCommandInput): Promise<ChatPrReceip
     if (input.runGit === undefined) {
       await execGit(["push", "--set-upstream", "origin", "HEAD"], {
         cwd: input.workspaceRoot,
-        timeoutMs: 120_000
+        timeoutMs: 120_000,
       });
     } else {
       await input.runGit(["push", "--set-upstream", "origin", "HEAD"]);
@@ -128,15 +138,24 @@ async function openPullRequest(input: PrSlashCommandInput): Promise<ChatPrReceip
         branch,
         pullRequest: existing,
         approval: "approved",
-        safety: PR_SAFETY
+        safety: PR_SAFETY,
       };
     }
-    return failedReceipt(errorMessage(created.stderr || created.stdout || "gh pr create failed"), "approved", branch);
+    return failedReceipt(
+      errorMessage(created.stderr || created.stdout || "gh pr create failed"),
+      "approved",
+      branch,
+    );
   }
 
   const pullRequest = await readExistingPullRequest(input, created.stdout);
   if (pullRequest === undefined) {
-    return failedReceipt("GitHub created the pull request, but its URL could not be read", "approved", branch, created.stdout);
+    return failedReceipt(
+      "GitHub created the pull request, but its URL could not be read",
+      "approved",
+      branch,
+      created.stdout,
+    );
   }
   return {
     protocol: PR_PROTOCOL,
@@ -145,7 +164,7 @@ async function openPullRequest(input: PrSlashCommandInput): Promise<ChatPrReceip
     branch,
     pullRequest,
     approval: "approved",
-    safety: PR_SAFETY
+    safety: PR_SAFETY,
   };
 }
 
@@ -153,11 +172,19 @@ const PR_SAFETY = {
   runsShell: true,
   mutatesRemote: true,
   opensDraftPullRequest: true,
-  modelTurn: false
+  modelTurn: false,
 } as const;
 
-function failedReceipt(error: string, approval: ChatPrReceipt["approval"], branch?: string, stdout?: string): ChatPrReceipt {
-  const url = stdout?.trim().split(/\s+/u).find((part) => /^https:\/\/github\.com\/.+\/pull\/\d+\/?$/u.test(part));
+function failedReceipt(
+  error: string,
+  approval: ChatPrReceipt["approval"],
+  branch?: string,
+  stdout?: string,
+): ChatPrReceipt {
+  const url = stdout
+    ?.trim()
+    .split(/\s+/u)
+    .find((part) => /^https:\/\/github\.com\/.+\/pull\/\d+\/?$/u.test(part));
   return {
     protocol: PR_PROTOCOL,
     command: "/pr --json",
@@ -166,12 +193,18 @@ function failedReceipt(error: string, approval: ChatPrReceipt["approval"], branc
     ...(url !== undefined ? { pullRequest: { url } } : {}),
     error,
     approval,
-    safety: PR_SAFETY
+    safety: PR_SAFETY,
   };
 }
 
-async function readExistingPullRequest(input: PrSlashCommandInput, createOutput = ""): Promise<ChatPrReceipt["pullRequest"] | undefined> {
-  const result = await runGhCommand(["pr", "view", "--json", "number,url,title,baseRefName"], input);
+async function readExistingPullRequest(
+  input: PrSlashCommandInput,
+  createOutput = "",
+): Promise<ChatPrReceipt["pullRequest"] | undefined> {
+  const result = await runGhCommand(
+    ["pr", "view", "--json", "number,url,title,baseRefName"],
+    input,
+  );
   if (result.ok) {
     try {
       const value = JSON.parse(result.stdout) as Record<string, unknown>;
@@ -180,14 +213,17 @@ async function readExistingPullRequest(input: PrSlashCommandInput, createOutput 
           url: value.url,
           ...(typeof value.number === "number" ? { number: value.number } : {}),
           ...(typeof value.title === "string" ? { title: value.title } : {}),
-          ...(typeof value.baseRefName === "string" ? { base: value.baseRefName } : {})
+          ...(typeof value.baseRefName === "string" ? { base: value.baseRefName } : {}),
         };
       }
     } catch {
       // Fall through to the URL printed by `gh pr create`.
     }
   }
-  const url = createOutput.trim().split(/\s+/u).find((part) => /^https:\/\/github\.com\/.+\/pull\/\d+\/?$/u.test(part));
+  const url = createOutput
+    .trim()
+    .split(/\s+/u)
+    .find((part) => /^https:\/\/github\.com\/.+\/pull\/\d+\/?$/u.test(part));
   return url === undefined ? undefined : { url };
 }
 
@@ -195,19 +231,24 @@ function runGhCommand(args: readonly string[], input: PrSlashCommandInput): Prom
   if (input.runGh !== undefined) return input.runGh(args);
   return new Promise((resolve) => {
     const signal = input.getSignal?.();
-    execFile("gh", [...args], {
-      cwd: input.workspaceRoot,
-      encoding: "utf8",
-      timeout: 120_000,
-      maxBuffer: 2 * 1024 * 1024,
-      ...(signal !== undefined ? { signal } : {})
-    }, (error, stdout, stderr) => {
-      resolve({
-        ok: error === null,
-        stdout: typeof stdout === "string" ? stdout : "",
-        stderr: typeof stderr === "string" ? stderr : errorMessage(error)
-      });
-    });
+    execFile(
+      "gh",
+      [...args],
+      {
+        cwd: input.workspaceRoot,
+        encoding: "utf8",
+        timeout: 120_000,
+        maxBuffer: 2 * 1024 * 1024,
+        ...(signal !== undefined ? { signal } : {}),
+      },
+      (error, stdout, stderr) => {
+        resolve({
+          ok: error === null,
+          stdout: typeof stdout === "string" ? stdout : "",
+          stderr: typeof stderr === "string" ? stderr : errorMessage(error),
+        });
+      },
+    );
   });
 }
 
@@ -225,10 +266,19 @@ function writePrReceipt(io: ChatCommandIo, json: boolean, receipt: ChatPrReceipt
     "",
     `  pull request: ${receipt.status}`,
     ...(receipt.branch !== undefined ? [`    branch      : ${receipt.branch}`] : []),
-    ...(receipt.pullRequest !== undefined ? [`    url         : ${receipt.pullRequest.url}`, ...(receipt.pullRequest.number !== undefined ? [`    number      : #${receipt.pullRequest.number}`] : [])] : []),
+    ...(receipt.pullRequest !== undefined
+      ? [
+          `    url         : ${receipt.pullRequest.url}`,
+          ...(receipt.pullRequest.number !== undefined
+            ? [`    number      : #${receipt.pullRequest.number}`]
+            : []),
+        ]
+      : []),
     ...(receipt.error !== undefined ? [`    error       : ${receipt.error}`] : []),
-    receipt.status === "denied" ? "    no changes were pushed" : "    draft review required before merge",
-    ""
+    receipt.status === "denied"
+      ? "    no changes were pushed"
+      : "    draft review required before merge",
+    "",
   ];
   writeOut(io, `${lines.join("\n")}\n`);
 }

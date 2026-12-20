@@ -83,15 +83,24 @@ function audioMimeType(url: string, contentType: string | null): string {
   return "audio/wav";
 }
 
-async function readAudioResponse(fetchImpl: WebPageFetch, url: string, signal: AbortSignal | undefined): Promise<{ bytes: Uint8Array; mimeType: string }> {
+async function readAudioResponse(
+  fetchImpl: WebPageFetch,
+  url: string,
+  signal: AbortSignal | undefined,
+): Promise<{ bytes: Uint8Array; mimeType: string }> {
   const response = await fetchImpl(url, {
     signal: signal ?? AbortSignal.timeout(15_000),
     redirect: "follow",
     headers: { accept: "audio/*,video/*,application/octet-stream;q=0.8" },
   });
-  if (response.status < 200 || response.status > 299) throw new Error(`audio download returned HTTP ${response.status}`);
+  if (response.status < 200 || response.status > 299)
+    throw new Error(`audio download returned HTTP ${response.status}`);
   const contentLength = response.headers.get("content-length");
-  if (contentLength !== null && /^\d+$/u.test(contentLength) && Number(contentLength) > MAX_AUDIO_BYTES) {
+  if (
+    contentLength !== null &&
+    /^\d+$/u.test(contentLength) &&
+    Number(contentLength) > MAX_AUDIO_BYTES
+  ) {
     throw new Error(`audio download exceeds the ${MAX_AUDIO_BYTES}-byte limit`);
   }
   if (response.body === null) throw new Error("audio download returned no bounded response body");
@@ -123,7 +132,12 @@ async function readAudioResponse(fetchImpl: WebPageFetch, url: string, signal: A
   return { bytes, mimeType: audioMimeType(url, response.headers.get("content-type")) };
 }
 
-function transcriptDocumentsJson(documents: readonly { readonly pageContent: string; readonly metadata: Record<string, unknown> }[]): JsonValue {
+function transcriptDocumentsJson(
+  documents: readonly {
+    readonly pageContent: string;
+    readonly metadata: Record<string, unknown>;
+  }[],
+): JsonValue {
   return JSON.parse(JSON.stringify(documents)) as JsonValue;
 }
 
@@ -131,17 +145,23 @@ function errorResult(error: unknown): JsonObject {
   if (error instanceof TranscriptLoaderError) {
     return {
       ok: false,
-      error: error.code === "no_transcript"
-        ? "video_transcript: no captions or transcript text are available for this media."
-        : `video_transcript: ${error.code.replaceAll("_", " ")} while loading the media transcript.`,
+      error:
+        error.code === "no_transcript"
+          ? "video_transcript: no captions or transcript text are available for this media."
+          : `video_transcript: ${error.code.replaceAll("_", " ")} while loading the media transcript.`,
       code: error.code,
     };
   }
-  return { ok: false, error: `video_transcript failed: ${error instanceof Error ? error.message : String(error)}` };
+  return {
+    ok: false,
+    error: `video_transcript failed: ${error instanceof Error ? error.message : String(error)}`,
+  };
 }
 
 /** Register the deferred transcript capability backed by core's bounded transcript loaders. */
-export function createVideoTranscriptTool(options: VideoTranscriptToolOptions = {}): ToolDefinition {
+export function createVideoTranscriptTool(
+  options: VideoTranscriptToolOptions = {},
+): ToolDefinition {
   const fetchImpl = (options.fetch ?? globalThis.fetch) as unknown as WebPageFetch;
   return {
     name: "video_transcript",
@@ -163,7 +183,8 @@ export function createVideoTranscriptTool(options: VideoTranscriptToolOptions = 
           surface: "network",
           grants: ["network"],
           scope: "network",
-          reason: "Fetch caption or audio data and, for audio, call the configured speech provider.",
+          reason:
+            "Fetch caption or audio data and, for audio, call the configured speech provider.",
           risk: "low",
           duration: "per-call",
         },
@@ -179,25 +200,42 @@ export function createVideoTranscriptTool(options: VideoTranscriptToolOptions = 
         return { ok: false, error: "video_transcript: 'timestamps' must be a boolean." };
       }
       const languages = own(input, "languages");
-      if (languages !== undefined && (!Array.isArray(languages) || languages.some((language) => typeof language !== "string"))) {
-        return { ok: false, error: "video_transcript: 'languages' must be an array of language codes." };
+      if (
+        languages !== undefined &&
+        (!Array.isArray(languages) || languages.some((language) => typeof language !== "string"))
+      ) {
+        return {
+          ok: false,
+          error: "video_transcript: 'languages' must be an array of language codes.",
+        };
       }
       try {
         try {
           parseYouTubeVideoId(rawUrl);
           const documents = await loadYouTubeTranscript(rawUrl, {
-            ...(options.fetch !== undefined ? { fetch: options.fetch as unknown as WebPageFetch } : {}),
+            ...(options.fetch !== undefined
+              ? { fetch: options.fetch as unknown as WebPageFetch }
+              : {}),
             ...(languages !== undefined ? { languages: languages as string[] } : {}),
             ...(timestamps !== undefined ? { timestamps } : {}),
             ...(context.signal !== undefined ? { signal: context.signal } : {}),
           });
-          return { ok: true, media: "youtube", documentCount: documents.length, documents: transcriptDocumentsJson(documents) };
+          return {
+            ok: true,
+            media: "youtube",
+            documentCount: documents.length,
+            documents: transcriptDocumentsJson(documents),
+          };
         } catch (error) {
           if (error instanceof TranscriptLoaderError && error.code !== "invalid_input") throw error;
         }
 
         if (options.speech === undefined) {
-          return { ok: false, error: "video_transcript: audio URLs require a configured speech provider (set OMEGA_SPEECH_BASE_URL)." };
+          return {
+            ok: false,
+            error:
+              "video_transcript: audio URLs require a configured speech provider (set OMEGA_SPEECH_BASE_URL).",
+          };
         }
         const audio = await readAudioResponse(fetchImpl, rawUrl, context.signal);
         const documents = await loadAudioTranscript(audio.bytes, {
@@ -208,7 +246,12 @@ export function createVideoTranscriptTool(options: VideoTranscriptToolOptions = 
           ...(timestamps !== undefined ? { timestamps } : {}),
           ...(context.signal !== undefined ? { signal: context.signal } : {}),
         });
-        return { ok: true, media: "audio", documentCount: documents.length, documents: transcriptDocumentsJson(documents) };
+        return {
+          ok: true,
+          media: "audio",
+          documentCount: documents.length,
+          documents: transcriptDocumentsJson(documents),
+        };
       } catch (error) {
         return errorResult(error);
       }

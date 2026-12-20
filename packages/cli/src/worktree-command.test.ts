@@ -28,26 +28,58 @@ function capture() {
   let stderr = "";
   return {
     io: {
-      stdout: { write: (text: string) => { stdout += text; return true; } },
-      stderr: { write: (text: string) => { stderr += text; return true; } }
+      stdout: {
+        write: (text: string) => {
+          stdout += text;
+          return true;
+        },
+      },
+      stderr: {
+        write: (text: string) => {
+          stderr += text;
+          return true;
+        },
+      },
     },
     stdout: () => stdout,
-    stderr: () => stderr
+    stderr: () => stderr,
   };
 }
 
 describe("omega worktree", () => {
   it("lists only Omega chat worktrees with size, age and dirty state", async () => {
     const root = repo();
-    execFileSync("git", ["-C", root, "worktree", "add", "-q", "-b", "omega/worktree/clean", path.join(root, ".omega/worktrees/clean")]);
-    execFileSync("git", ["-C", root, "worktree", "add", "-q", "-b", "other", path.join(root, "other")]);
+    execFileSync("git", [
+      "-C",
+      root,
+      "worktree",
+      "add",
+      "-q",
+      "-b",
+      "omega/worktree/clean",
+      path.join(root, ".omega/worktrees/clean"),
+    ]);
+    execFileSync("git", [
+      "-C",
+      root,
+      "worktree",
+      "add",
+      "-q",
+      "-b",
+      "other",
+      path.join(root, "other"),
+    ]);
     writeFileSync(path.join(root, ".omega/worktrees/clean", "new.txt"), "dirty\n");
 
     const result = await discoverManagedWorktrees(root);
     expect("error" in result).toBe(false);
     if ("error" in result) return;
     expect(result.worktrees).toHaveLength(1);
-    expect(result.worktrees[0]).toMatchObject({ name: "clean", branch: "omega/worktree/clean", dirty: true });
+    expect(result.worktrees[0]).toMatchObject({
+      name: "clean",
+      branch: "omega/worktree/clean",
+      dirty: true,
+    });
     expect(result.worktrees[0]!.sizeBytes).toBeGreaterThan(0);
 
     const output = capture();
@@ -62,8 +94,26 @@ describe("omega worktree", () => {
     const root = repo();
     const cleanPath = path.join(root, ".omega/worktrees/clean");
     const dirtyPath = path.join(root, ".omega/worktrees/dirty");
-    execFileSync("git", ["-C", root, "worktree", "add", "-q", "-b", "omega/worktree/clean", cleanPath]);
-    execFileSync("git", ["-C", root, "worktree", "add", "-q", "-b", "omega/worktree/dirty", dirtyPath]);
+    execFileSync("git", [
+      "-C",
+      root,
+      "worktree",
+      "add",
+      "-q",
+      "-b",
+      "omega/worktree/clean",
+      cleanPath,
+    ]);
+    execFileSync("git", [
+      "-C",
+      root,
+      "worktree",
+      "add",
+      "-q",
+      "-b",
+      "omega/worktree/dirty",
+      dirtyPath,
+    ]);
     writeFileSync(path.join(dirtyPath, "uncommitted.txt"), "keep me\n");
 
     const refused = capture();
@@ -80,17 +130,36 @@ describe("omega worktree", () => {
   it("requires explicit force for --all and supports machine-readable output", async () => {
     const root = repo();
     const dirtyPath = path.join(root, ".omega/worktrees/dirty");
-    execFileSync("git", ["-C", root, "worktree", "add", "-q", "-b", "omega/worktree/dirty", dirtyPath]);
+    execFileSync("git", [
+      "-C",
+      root,
+      "worktree",
+      "add",
+      "-q",
+      "-b",
+      "omega/worktree/dirty",
+      dirtyPath,
+    ]);
     writeFileSync(path.join(dirtyPath, "uncommitted.txt"), "keep me\n");
 
     const refused = capture();
-    expect(await worktreeCommand(["prune", "--all", "--workspace", root, "--json"], refused.io)).toBe(2);
+    expect(
+      await worktreeCommand(["prune", "--all", "--workspace", root, "--json"], refused.io),
+    ).toBe(2);
     expect(existsSync(dirtyPath)).toBe(true);
 
     const forced = capture();
-    expect(await worktreeCommand(["prune", "--all", "--workspace", root, "--force", "--json"], forced.io)).toBe(0);
+    expect(
+      await worktreeCommand(
+        ["prune", "--all", "--workspace", root, "--force", "--json"],
+        forced.io,
+      ),
+    ).toBe(0);
     expect(existsSync(dirtyPath)).toBe(false);
-    expect(JSON.parse(forced.stdout())).toMatchObject({ removed: [{ name: "dirty", dirty: true }], failed: [] });
+    expect(JSON.parse(forced.stdout())).toMatchObject({
+      removed: [{ name: "dirty", dirty: true }],
+      failed: [],
+    });
   });
 
   it("prints help without touching git", async () => {

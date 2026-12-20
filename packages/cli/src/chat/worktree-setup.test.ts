@@ -1,5 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -45,15 +53,34 @@ describe("worktree setup", () => {
     const marker = path.join(worktree, "setup-marker");
     writeFileSync(path.join(source, ".omega-worktree.json"), "ignored\n");
     mkdirOmega(source);
-    writeFileSync(path.join(source, ".omega", "worktree.json"), JSON.stringify({
-      copy: [".env*"],
-      link: ["node_modules"],
-      setup: [process.execPath, "-e", `require('fs').writeFileSync(${JSON.stringify(marker)}, 'ready\\n')`]
-    }));
+    writeFileSync(
+      path.join(source, ".omega", "worktree.json"),
+      JSON.stringify({
+        copy: [".env*"],
+        link: ["node_modules"],
+        setup: [
+          process.execPath,
+          "-e",
+          `require('fs').writeFileSync(${JSON.stringify(marker)}, 'ready\\n')`,
+        ],
+      }),
+    );
 
-    const result = await setupCreatedWorktree({ sourceRoot: source, worktreeRoot: worktree, branch: "test-worktree", created: true, trusted: true });
+    const result = await setupCreatedWorktree({
+      sourceRoot: source,
+      worktreeRoot: worktree,
+      branch: "test-worktree",
+      created: true,
+      trusted: true,
+    });
 
-    expect(result).toMatchObject({ ok: true, copied: [".env.local"], linked: ["node_modules"], setupRan: true, skipped: false });
+    expect(result).toMatchObject({
+      ok: true,
+      copied: [".env.local"],
+      linked: ["node_modules"],
+      setupRan: true,
+      skipped: false,
+    });
     expect(readFileSync(path.join(worktree, ".env.local"), "utf8")).toBe("PORT=3000\n");
     expect(lstatSync(path.join(worktree, "node_modules")).isSymbolicLink()).toBe(true);
     expect(readFileSync(marker, "utf8")).toBe("ready\n");
@@ -63,14 +90,29 @@ describe("worktree setup", () => {
     const { source, worktree } = project();
     mkdirOmega(source);
     const marker = path.join(worktree, "hook-marker");
-    writeFileSync(path.join(source, ".omega", "hooks.json"), JSON.stringify({
-      WorktreeCreate: [{
-        matcher: "test-worktree",
-        command: [process.execPath, "-e", `const fs=require('fs'); const input=JSON.parse(fs.readFileSync(0, 'utf8')); fs.writeFileSync(${JSON.stringify(marker)}, input.worktreeBranch + ':' + input.worktreeCreated);`]
-      }]
-    }));
+    writeFileSync(
+      path.join(source, ".omega", "hooks.json"),
+      JSON.stringify({
+        WorktreeCreate: [
+          {
+            matcher: "test-worktree",
+            command: [
+              process.execPath,
+              "-e",
+              `const fs=require('fs'); const input=JSON.parse(fs.readFileSync(0, 'utf8')); fs.writeFileSync(${JSON.stringify(marker)}, input.worktreeBranch + ':' + input.worktreeCreated);`,
+            ],
+          },
+        ],
+      }),
+    );
 
-    const result = await setupCreatedWorktree({ sourceRoot: source, worktreeRoot: worktree, branch: "test-worktree", created: true, trusted: true });
+    const result = await setupCreatedWorktree({
+      sourceRoot: source,
+      worktreeRoot: worktree,
+      branch: "test-worktree",
+      created: true,
+      trusted: true,
+    });
 
     expect(result).toMatchObject({ ok: true, hookRan: true });
     expect(readFileSync(marker, "utf8")).toBe("test-worktree:true");
@@ -79,9 +121,18 @@ describe("worktree setup", () => {
   it("reports setup failures and does not run hooks after a failed setup command", async () => {
     const { source, worktree } = project();
     mkdirOmega(source);
-    writeFileSync(path.join(source, ".omega", "worktree.json"), JSON.stringify({ setup: [process.execPath, "-e", "process.exit(7)"] }));
+    writeFileSync(
+      path.join(source, ".omega", "worktree.json"),
+      JSON.stringify({ setup: [process.execPath, "-e", "process.exit(7)"] }),
+    );
 
-    const result = await setupCreatedWorktree({ sourceRoot: source, worktreeRoot: worktree, branch: "test-worktree", created: true, trusted: true });
+    const result = await setupCreatedWorktree({
+      sourceRoot: source,
+      worktreeRoot: worktree,
+      branch: "test-worktree",
+      created: true,
+      trusted: true,
+    });
 
     expect(result.ok).toBe(false);
     expect(result.errors.join(" ")).toContain("setup command exited 7");
@@ -91,9 +142,18 @@ describe("worktree setup", () => {
   it("withholds project setup until the source workspace is trusted", async () => {
     const { source, worktree } = project();
     mkdirOmega(source);
-    writeFileSync(path.join(source, ".omega", "worktree.json"), JSON.stringify({ copy: [".env*"] }));
+    writeFileSync(
+      path.join(source, ".omega", "worktree.json"),
+      JSON.stringify({ copy: [".env*"] }),
+    );
 
-    const result = await setupCreatedWorktree({ sourceRoot: source, worktreeRoot: worktree, branch: "test-worktree", created: true, trusted: false });
+    const result = await setupCreatedWorktree({
+      sourceRoot: source,
+      worktreeRoot: worktree,
+      branch: "test-worktree",
+      created: true,
+      trusted: false,
+    });
 
     expect(result).toMatchObject({ ok: true, skipped: true, copied: [], hookRan: false });
     expect(existsSync(path.join(worktree, ".env.local"))).toBe(false);

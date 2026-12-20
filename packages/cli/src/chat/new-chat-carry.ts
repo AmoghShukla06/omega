@@ -11,13 +11,22 @@ const RECENT_MESSAGE_LIMIT = 6;
  * This deliberately does not make a model call: the operator can inspect the exact text, edit it
  * with `--brief`, and then seed the new session without spending a turn or losing the old one.
  */
-export function buildCarryForwardBrief(history: readonly Message[], sourceSessionId: string): string {
+export function buildCarryForwardBrief(
+  history: readonly Message[],
+  sourceSessionId: string,
+): string {
   const summaries = history
     .filter(isCompactionSummaryMessage)
-    .map((message) => typeof message.content === "string" ? readableCompactSummary(message.content) : undefined)
+    .map((message) =>
+      typeof message.content === "string" ? readableCompactSummary(message.content) : undefined,
+    )
     .filter((summary): summary is string => summary !== undefined && summary.trim().length > 0);
   const recent = history
-    .filter((message) => message.role === "assistant" || (message.role === "user" && !isRuntimeGeneratedUserMessage(message)))
+    .filter(
+      (message) =>
+        message.role === "assistant" ||
+        (message.role === "user" && !isRuntimeGeneratedUserMessage(message)),
+    )
     .slice(-RECENT_MESSAGE_LIMIT)
     .map((message) => ({ role: message.role, text: messageText(message.content) }))
     .filter((message) => message.text.length > 0);
@@ -27,24 +36,26 @@ export function buildCarryForwardBrief(history: readonly Message[], sourceSessio
     `Source session: ${sourceSessionId}`,
     "",
     "Useful compacted context:",
-    ...(summaries.length > 0 ? summaries.slice(-2).flatMap((summary) => quote(summary)) : ["- none recorded"]),
+    ...(summaries.length > 0
+      ? summaries.slice(-2).flatMap((summary) => quote(summary))
+      : ["- none recorded"]),
     "",
     "Recent conversation:",
-    ...(recent.length > 0 ? recent.flatMap((message) => [`${message.role}:`, ...quote(message.text)]) : ["- none recorded"]),
+    ...(recent.length > 0
+      ? recent.flatMap((message) => [`${message.role}:`, ...quote(message.text)])
+      : ["- none recorded"]),
     "",
-    "Continue from this brief. Ask the operator when an important detail is missing."
+    "Continue from this brief. Ask the operator when an important detail is missing.",
   ];
   return truncateCarryBrief(lines.join("\n"));
 }
 
 function messageText(content: Message["content"]): string {
-  return typeof content === "string" ? content.trim() : JSON.stringify(content) ?? "";
+  return typeof content === "string" ? content.trim() : (JSON.stringify(content) ?? "");
 }
 
 function quote(text: string): string[] {
-  return text
-    .split(/\r?\n/u)
-    .map((line) => `> ${line}`);
+  return text.split(/\r?\n/u).map((line) => `> ${line}`);
 }
 
 function truncateCarryBrief(text: string): string {
@@ -59,8 +70,8 @@ export function carryBriefPreview(brief: string, json: boolean): string {
         protocol: "omega-chat-new-carry/v0",
         status: "preview",
         brief,
-        next: "/new --carry --brief <edited brief> --json"
-      }
+        next: "/new --carry --brief <edited brief> --json",
+      },
     })}\n`;
   }
   return [
@@ -70,6 +81,6 @@ export function carryBriefPreview(brief: string, json: boolean): string {
     brief,
     "",
     "  Review or edit it, then run: /new --carry --brief <edited brief>",
-    ""
+    "",
   ].join("\n");
 }

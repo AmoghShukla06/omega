@@ -33,11 +33,11 @@ interface RepositoryWorktrees {
 /** `omega worktree` manages the persistent checkouts made by `omega chat --worktree`. */
 export async function worktreeCommand(
   args: readonly string[],
-  io: WorktreeCommandIo = { stdout: process.stdout, stderr: process.stderr }
+  io: WorktreeCommandIo = { stdout: process.stdout, stderr: process.stderr },
 ): Promise<number> {
   const out = io.stdout ?? process.stdout;
   const err = io.stderr ?? process.stderr;
-  const action = args[0] === "--help" || args[0] === "-h" ? "help" : args[0] ?? "list";
+  const action = args[0] === "--help" || args[0] === "-h" ? "help" : (args[0] ?? "list");
   const parsed = parseArgs(action === "help" ? ["--help"] : args.slice(1), action);
   if (parsed.help || action === "help") {
     out.write(worktreeHelp());
@@ -58,7 +58,9 @@ export async function worktreeCommand(
     return 2;
   }
   if (action === "list") {
-    out.write(parsed.json ? `${JSON.stringify(discovered.worktrees, null, 2)}\n` : formatList(discovered));
+    out.write(
+      parsed.json ? `${JSON.stringify(discovered.worktrees, null, 2)}\n` : formatList(discovered),
+    );
     return 0;
   }
 
@@ -78,7 +80,9 @@ export async function worktreeCommand(
   const dirty = selected.filter((worktree) => worktree.dirty);
   if (dirty.length > 0 && !parsed.force) {
     const names = dirty.map((worktree) => worktree.name).join(", ");
-    err.write(`Refusing to remove dirty worktree${dirty.length === 1 ? "" : "s"}: ${names}. Re-run with --force to remove them.\n`);
+    err.write(
+      `Refusing to remove dirty worktree${dirty.length === 1 ? "" : "s"}: ${names}. Re-run with --force to remove them.\n`,
+    );
     return 2;
   }
 
@@ -86,10 +90,20 @@ export async function worktreeCommand(
   const failed: Array<{ readonly worktree: ManagedWorktree; readonly reason: string }> = [];
   for (const worktree of selected) {
     try {
-      await execGit(["-C", discovered.repo, "worktree", "remove", ...(parsed.force ? ["--force"] : []), worktree.path], {
-        cwd: discovered.repo,
-        timeoutMs: GIT_TIMEOUT_MS
-      });
+      await execGit(
+        [
+          "-C",
+          discovered.repo,
+          "worktree",
+          "remove",
+          ...(parsed.force ? ["--force"] : []),
+          worktree.path,
+        ],
+        {
+          cwd: discovered.repo,
+          timeoutMs: GIT_TIMEOUT_MS,
+        },
+      );
       removed.push(worktree);
     } catch (error) {
       failed.push({ worktree, reason: errorText(error) });
@@ -97,17 +111,23 @@ export async function worktreeCommand(
   }
   if (removed.length > 0) {
     try {
-      await execGit(["-C", discovered.repo, "worktree", "prune"], { cwd: discovered.repo, timeoutMs: GIT_TIMEOUT_MS });
+      await execGit(["-C", discovered.repo, "worktree", "prune"], {
+        cwd: discovered.repo,
+        timeoutMs: GIT_TIMEOUT_MS,
+      });
     } catch {
       // The checkout has already been removed; stale metadata is harmless and will be retried later.
     }
   }
 
   if (parsed.json) {
-    out.write(`${JSON.stringify({ removed: removed.map(worktreeJson), failed: failed.map(({ worktree, reason }) => ({ ...worktreeJson(worktree), reason })) }, null, 2)}\n`);
+    out.write(
+      `${JSON.stringify({ removed: removed.map(worktreeJson), failed: failed.map(({ worktree, reason }) => ({ ...worktreeJson(worktree), reason })) }, null, 2)}\n`,
+    );
   } else {
     for (const worktree of removed) out.write(`Removed ${worktree.name} (${worktree.path})\n`);
-    for (const { worktree, reason } of failed) err.write(`Could not remove ${worktree.name}: ${reason}\n`);
+    for (const { worktree, reason } of failed)
+      err.write(`Could not remove ${worktree.name}: ${reason}\n`);
     if (removed.length === 0 && failed.length === 0) out.write("No Omega worktrees matched.\n");
   }
   return failed.length === 0 ? 0 : 1;
@@ -122,18 +142,25 @@ export function worktreeHelp(): string {
     "Lists and removes the persistent worktrees made by omega chat --worktree.",
     "list shows each checkout's size, age and dirty state.",
     "prune refuses dirty checkouts unless --force is supplied.",
-    ""
+    "",
   ].join("\n");
 }
 
-export async function discoverManagedWorktrees(workspaceRoot = process.cwd()): Promise<RepositoryWorktrees | { readonly error: string }> {
+export async function discoverManagedWorktrees(
+  workspaceRoot = process.cwd(),
+): Promise<RepositoryWorktrees | { readonly error: string }> {
   const repo = await resolveMainRepository(workspaceRoot);
   if (repo === undefined) {
-    return { error: `${workspaceRoot} is not inside a git repository, so there are no Omega worktrees to manage` };
+    return {
+      error: `${workspaceRoot} is not inside a git repository, so there are no Omega worktrees to manage`,
+    };
   }
   let listing: string;
   try {
-    listing = await execGit(["-C", repo, "worktree", "list", "--porcelain"], { cwd: repo, timeoutMs: GIT_TIMEOUT_MS });
+    listing = await execGit(["-C", repo, "worktree", "list", "--porcelain"], {
+      cwd: repo,
+      timeoutMs: GIT_TIMEOUT_MS,
+    });
   } catch (error) {
     return { error: `Could not list git worktrees: ${errorText(error)}` };
   }
@@ -144,7 +171,12 @@ export async function discoverManagedWorktrees(workspaceRoot = process.cwd()): P
     if (branch === undefined || !branch.startsWith(CHAT_WORKTREE_BRANCH_PREFIX)) continue;
     const name = branch.slice(CHAT_WORKTREE_BRANCH_PREFIX.length);
     const worktreePath = path.resolve(registered.path);
-    if (!validChatWorktreeName(name) || path.dirname(worktreePath) !== path.resolve(root) || !existsSync(worktreePath)) continue;
+    if (
+      !validChatWorktreeName(name) ||
+      path.dirname(worktreePath) !== path.resolve(root) ||
+      !existsSync(worktreePath)
+    )
+      continue;
     let stats;
     try {
       stats = statSync(worktreePath);
@@ -158,13 +190,16 @@ export async function discoverManagedWorktrees(workspaceRoot = process.cwd()): P
       path: worktreePath,
       sizeBytes: directorySizeBytes(worktreePath),
       mtimeMs: stats.mtimeMs,
-      dirty: await isDirty(worktreePath)
+      dirty: await isDirty(worktreePath),
     });
   }
   return { repo, worktrees: worktrees.sort((a, b) => a.name.localeCompare(b.name)) };
 }
 
-function parseArgs(args: readonly string[], action: string): {
+function parseArgs(
+  args: readonly string[],
+  action: string,
+): {
   readonly help: boolean;
   readonly json: boolean;
   readonly force: boolean;
@@ -191,23 +226,48 @@ function parseArgs(args: readonly string[], action: string): {
       all = true;
     } else if (arg === "--workspace") {
       const value = args[++index];
-      if (value === undefined || value.startsWith("-")) return { help, json, force, all, names, error: "--workspace requires a directory" };
+      if (value === undefined || value.startsWith("-"))
+        return { help, json, force, all, names, error: "--workspace requires a directory" };
       workspace = value;
     } else if (arg.startsWith("--workspace=")) {
       const value = arg.slice("--workspace=".length);
-      if (value.length === 0) return { help, json, force, all, names, error: "--workspace requires a directory" };
+      if (value.length === 0)
+        return { help, json, force, all, names, error: "--workspace requires a directory" };
       workspace = value;
     } else if (arg.startsWith("-")) {
-      return { help, json, force, all, names, error: `Unknown option for omega worktree ${action}: ${arg}` };
+      return {
+        help,
+        json,
+        force,
+        all,
+        names,
+        error: `Unknown option for omega worktree ${action}: ${arg}`,
+      };
     } else {
       names.push(arg);
     }
   }
   if (action === "list" && (names.length > 0 || force || all)) {
-    return { help, json, force, all, names, workspace, error: "omega worktree list accepts only --workspace and --json" };
+    return {
+      help,
+      json,
+      force,
+      all,
+      names,
+      workspace,
+      error: "omega worktree list accepts only --workspace and --json",
+    };
   }
   if (action === "prune" && all && names.length > 0) {
-    return { help, json, force, all, names, workspace, error: "omega worktree prune accepts either names or --all, not both" };
+    return {
+      help,
+      json,
+      force,
+      all,
+      names,
+      workspace,
+      error: "omega worktree prune accepts either names or --all, not both",
+    };
   }
   return { help, json, force, all, names, workspace };
 }
@@ -216,8 +276,18 @@ async function resolveMainRepository(workspaceRoot: string): Promise<string | un
   const workspace = path.resolve(workspaceRoot);
   let repo: string;
   try {
-    repo = (await execGit(["-C", workspace, "rev-parse", "--show-toplevel"], { cwd: workspace, timeoutMs: GIT_TIMEOUT_MS })).trim();
-    const commonDir = (await execGit(["-C", repo, "rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: repo, timeoutMs: GIT_TIMEOUT_MS })).trim();
+    repo = (
+      await execGit(["-C", workspace, "rev-parse", "--show-toplevel"], {
+        cwd: workspace,
+        timeoutMs: GIT_TIMEOUT_MS,
+      })
+    ).trim();
+    const commonDir = (
+      await execGit(["-C", repo, "rev-parse", "--path-format=absolute", "--git-common-dir"], {
+        cwd: repo,
+        timeoutMs: GIT_TIMEOUT_MS,
+      })
+    ).trim();
     return path.basename(commonDir) === ".git" ? path.dirname(commonDir) : repo;
   } catch {
     return undefined;
@@ -246,7 +316,10 @@ function parseRegisteredWorktrees(listing: string): RegisteredWorktree[] {
 
 async function isDirty(worktreePath: string): Promise<boolean> {
   try {
-    const status = await execGit(["-C", worktreePath, "status", "--porcelain", "--untracked-files=all"], { cwd: worktreePath, timeoutMs: GIT_TIMEOUT_MS });
+    const status = await execGit(
+      ["-C", worktreePath, "status", "--porcelain", "--untracked-files=all"],
+      { cwd: worktreePath, timeoutMs: GIT_TIMEOUT_MS },
+    );
     return status.trim().length > 0;
   } catch {
     return true;
@@ -281,11 +354,14 @@ function directorySizeBytes(root: string): number {
 }
 
 function formatList(discovered: RepositoryWorktrees): string {
-  if (discovered.worktrees.length === 0) return `No Omega worktrees under ${path.join(discovered.repo, WORKTREE_ROOT_NAME)}.\n`;
-  return discovered.worktrees.map((worktree) => {
-    const age = formatAge(Date.now() - worktree.mtimeMs);
-    return `${worktree.name}\t${formatBytes(worktree.sizeBytes)}\t${age} old\t${worktree.dirty ? "dirty" : "clean"}\t${worktree.path}\n`;
-  }).join("");
+  if (discovered.worktrees.length === 0)
+    return `No Omega worktrees under ${path.join(discovered.repo, WORKTREE_ROOT_NAME)}.\n`;
+  return discovered.worktrees
+    .map((worktree) => {
+      const age = formatAge(Date.now() - worktree.mtimeMs);
+      return `${worktree.name}\t${formatBytes(worktree.sizeBytes)}\t${age} old\t${worktree.dirty ? "dirty" : "clean"}\t${worktree.path}\n`;
+    })
+    .join("");
 }
 
 function worktreeJson(worktree: ManagedWorktree): Record<string, unknown> {
@@ -296,7 +372,7 @@ function worktreeJson(worktree: ManagedWorktree): Record<string, unknown> {
     sizeBytes: worktree.sizeBytes,
     mtime: new Date(worktree.mtimeMs).toISOString(),
     ageMs: Math.max(0, Date.now() - worktree.mtimeMs),
-    dirty: worktree.dirty
+    dirty: worktree.dirty,
   };
 }
 
@@ -321,5 +397,7 @@ function formatAge(ageMs: number): string {
 }
 
 function errorText(error: unknown): string {
-  return (error instanceof Error ? error.message : String(error)).replace(/\s+/g, " ").slice(0, 240);
+  return (error instanceof Error ? error.message : String(error))
+    .replace(/\s+/g, " ")
+    .slice(0, 240);
 }

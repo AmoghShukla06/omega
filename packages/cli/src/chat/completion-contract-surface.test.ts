@@ -15,13 +15,13 @@ describe("chatCompletionFileCheck", () => {
             completionContract: {
               missingOutputs: [],
               missingClaimedFiles: ["missing.md"],
-              uncheckedPaths: []
-            }
+              uncheckedPaths: [],
+            },
           },
-          toolResults: []
+          toolResults: [],
         },
         root,
-        ["report.md"]
+        ["report.md"],
       );
       expect(check).toMatchObject({
         written: [path.join(root, "report.md")],
@@ -40,9 +40,14 @@ describe("chatCompletionFileCheck", () => {
     try {
       writeFileSync(path.join(root, "empty.md"), "");
       const check = chatCompletionFileCheck(
-        { metadata: { completionContract: { missingOutputs: [], missingClaimedFiles: [], uncheckedPaths: [] } }, toolResults: [] },
+        {
+          metadata: {
+            completionContract: { missingOutputs: [], missingClaimedFiles: [], uncheckedPaths: [] },
+          },
+          toolResults: [],
+        },
         root,
-        ["empty.md", "missing.md"]
+        ["empty.md", "missing.md"],
       );
       expect(check?.written).toEqual([]);
       expect(check?.notice).toBeUndefined();

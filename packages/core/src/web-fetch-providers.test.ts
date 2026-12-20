@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createDefaultWebFetchPort, resolveWebFetchProvider, webFetchProviderById } from "./web-fetch-providers.js";
+import {
+  createDefaultWebFetchPort,
+  resolveWebFetchProvider,
+  webFetchProviderById,
+} from "./web-fetch-providers.js";
 
 describe("web fetch provider resolution", () => {
   it("uses native HTTP by default, independently of search configuration", () => {

@@ -7,11 +7,7 @@
  */
 import { assertPublicHttpUrl } from "./public-url-guard.js";
 import { loadFirecrawl, type FirecrawlFetch } from "./web-site-loaders.js";
-import {
-  createHttpWebFetchPort,
-  type WebFetchPort,
-  type WebPage,
-} from "./web-research.js";
+import { createHttpWebFetchPort, type WebFetchPort, type WebPage } from "./web-research.js";
 
 type NativeWebFetchOptions = NonNullable<Parameters<typeof createHttpWebFetchPort>[0]>;
 export type WebFetchProviderFetch = NonNullable<NativeWebFetchOptions["fetchImpl"]>;
@@ -60,9 +56,14 @@ function fallbackTitle(url: string): string {
   }
 }
 
-function pageFromFirecrawl(url: string, page: { pageContent: string; metadata: Record<string, unknown> }, maxChars: number): WebPage {
+function pageFromFirecrawl(
+  url: string,
+  page: { pageContent: string; metadata: Record<string, unknown> },
+  maxChars: number,
+): WebPage {
   const source = typeof page.metadata.source === "string" ? page.metadata.source : url;
-  const title = typeof page.metadata.title === "string" ? page.metadata.title : fallbackTitle(source);
+  const title =
+    typeof page.metadata.title === "string" ? page.metadata.title : fallbackTitle(source);
   const text = page.pageContent;
   return {
     url: source,
@@ -169,7 +170,8 @@ export function resolveWebFetchProvider(options: {
 }): ResolvedWebFetchProvider {
   const envPreference = (options.env.OMEGA_FETCH_PROVIDER ?? "").trim();
   const requestedId = options.preferred ?? (envPreference.length > 0 ? envPreference : NATIVE_ID);
-  const requested = options.preferred !== undefined || envPreference.length > 0 ? { requested: true as const } : {};
+  const requested =
+    options.preferred !== undefined || envPreference.length > 0 ? { requested: true as const } : {};
   const provider = webFetchProviderById(requestedId);
   const nativeOptions = {
     env: options.env,
@@ -193,9 +195,10 @@ export function resolveWebFetchProvider(options: {
     return {
       providerId: provider.id,
       port,
-      note: provider.id === NATIVE_ID
-        ? "web_fetch: using Native HTTP."
-        : `web_fetch: using ${provider.label} (native fallback on provider errors).`,
+      note:
+        provider.id === NATIVE_ID
+          ? "web_fetch: using Native HTTP."
+          : `web_fetch: using ${provider.label} (native fallback on provider errors).`,
       ...requested,
     };
   }

@@ -46,20 +46,27 @@ const EMPTY_RESULT: WorktreeSetupResult = Object.freeze({
   setupRan: false,
   hookRan: false,
   skipped: false,
-  errors: []
+  errors: [],
 });
 
 /**
  * Apply the optional, repository-owned setup manifest to a newly-created worktree.
  * Existing worktrees are intentionally left alone: setup is a create-time operation, not an install hook.
  */
-export async function setupCreatedWorktree(input: WorktreeSetupInput): Promise<WorktreeSetupResult> {
+export async function setupCreatedWorktree(
+  input: WorktreeSetupInput,
+): Promise<WorktreeSetupResult> {
   if (!input.created) return EMPTY_RESULT;
 
   // Setup commands and WorktreeCreate hooks are executable project code. They only run when the
   // source workspace has an explicit trusted-directory decision; a first launch can trust it and
   // retry the worktree from the normal chat flow without silently executing repository code.
-  const trusted = input.trusted ?? directoryTrustAllowsRelaxations({ workspaceRoot: input.sourceRoot, ...(input.env !== undefined ? { env: input.env } : {}) });
+  const trusted =
+    input.trusted ??
+    directoryTrustAllowsRelaxations({
+      workspaceRoot: input.sourceRoot,
+      ...(input.env !== undefined ? { env: input.env } : {}),
+    });
   if (!trusted) {
     return { ...EMPTY_RESULT, skipped: true };
   }
@@ -100,7 +107,7 @@ export async function setupCreatedWorktree(input: WorktreeSetupInput): Promise<W
     if (config.submodules) {
       await execGit(["-C", input.worktreeRoot, "submodule", "update", "--init", "--recursive"], {
         cwd: input.worktreeRoot,
-        timeoutMs: SETUP_TIMEOUT_MS
+        timeoutMs: SETUP_TIMEOUT_MS,
       });
     }
 
@@ -122,7 +129,7 @@ export async function setupCreatedWorktree(input: WorktreeSetupInput): Promise<W
       hookCwd: input.worktreeRoot,
       worktreePath: input.worktreeRoot,
       worktreeBranch: input.branch,
-      worktreeCreated: true
+      worktreeCreated: true,
     });
     hookRan = hook.outcomes.length > 0;
     if (hook.blocked) errors.push(hook.blockReason ?? "WorktreeCreate hook blocked setup.");
@@ -141,21 +148,27 @@ export async function setupCreatedWorktree(input: WorktreeSetupInput): Promise<W
     setupRan,
     hookRan,
     skipped: false,
-    errors
+    errors,
   };
 }
 
 export function formatWorktreeSetupFailure(result: WorktreeSetupResult): string {
-  return result.errors.length === 0 ? "worktree setup failed" : `worktree setup failed: ${result.errors.join("; ")}`;
+  return result.errors.length === 0
+    ? "worktree setup failed"
+    : `worktree setup failed: ${result.errors.join("; ")}`;
 }
 
-async function loadWorktreeSetupConfig(root: string): Promise<{ readonly config?: WorktreeSetupConfig; readonly error?: string }> {
+async function loadWorktreeSetupConfig(
+  root: string,
+): Promise<{ readonly config?: WorktreeSetupConfig; readonly error?: string }> {
   const file = path.join(root, WORKTREE_SETUP_CONFIG_PATH);
   let raw: string;
   try {
     const info = await lstat(file);
     if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_CONFIG_BYTES) {
-      return { error: `${WORKTREE_SETUP_CONFIG_PATH} must be a regular file under ${MAX_CONFIG_BYTES} bytes` };
+      return {
+        error: `${WORKTREE_SETUP_CONFIG_PATH} must be a regular file under ${MAX_CONFIG_BYTES} bytes`,
+      };
     }
     raw = await readFile(file, "utf8");
   } catch (error) {
@@ -169,10 +182,12 @@ async function loadWorktreeSetupConfig(root: string): Promise<{ readonly config?
   } catch (error) {
     return { error: `${WORKTREE_SETUP_CONFIG_PATH} is invalid JSON: ${errorSummary(error)}` };
   }
-  if (!isPlainObject(parsed)) return { error: `${WORKTREE_SETUP_CONFIG_PATH} must contain a JSON object` };
+  if (!isPlainObject(parsed))
+    return { error: `${WORKTREE_SETUP_CONFIG_PATH} must contain a JSON object` };
   const allowed = new Set(["copy", "link", "submodules", "setup"]);
   const unsupported = Object.keys(parsed).find((key) => !allowed.has(key));
-  if (unsupported !== undefined) return { error: `${WORKTREE_SETUP_CONFIG_PATH} contains unsupported field "${unsupported}"` };
+  if (unsupported !== undefined)
+    return { error: `${WORKTREE_SETUP_CONFIG_PATH} contains unsupported field "${unsupported}"` };
 
   const copy = parsePathList(parsed.copy, "copy");
   const link = parsePathList(parsed.link, "link");
@@ -190,25 +205,42 @@ async function loadWorktreeSetupConfig(root: string): Promise<{ readonly config?
       copy: copy.paths,
       link: link.paths,
       submodules: parsed.submodules === true,
-      ...(setup !== undefined ? { setup: setup as string | readonly string[] } : {})
-    }
+      ...(setup !== undefined ? { setup: setup as string | readonly string[] } : {}),
+    },
   };
 }
 
-function parsePathList(value: unknown, field: string): { readonly paths: readonly string[]; readonly error?: string } {
+function parsePathList(
+  value: unknown,
+  field: string,
+): { readonly paths: readonly string[]; readonly error?: string } {
   if (value === undefined) return { paths: [] };
-  if (!Array.isArray(value) || value.some((item) => typeof item !== "string" || item.length === 0)) {
-    return { paths: [], error: `${WORKTREE_SETUP_CONFIG_PATH}.${field} must be an array of non-empty paths` };
+  if (
+    !Array.isArray(value) ||
+    value.some((item) => typeof item !== "string" || item.length === 0)
+  ) {
+    return {
+      paths: [],
+      error: `${WORKTREE_SETUP_CONFIG_PATH}.${field} must be an array of non-empty paths`,
+    };
   }
   for (const item of value) {
-    if (!isSafeRelativePattern(item)) return { paths: [], error: `${WORKTREE_SETUP_CONFIG_PATH}.${field} contains an unsafe path "${item}"` };
+    if (!isSafeRelativePattern(item))
+      return {
+        paths: [],
+        error: `${WORKTREE_SETUP_CONFIG_PATH}.${field} contains an unsafe path "${item}"`,
+      };
   }
   return { paths: value };
 }
 
 function isCommand(value: unknown): value is string | readonly string[] {
-  return (typeof value === "string" && value.trim().length > 0)
-    || (Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === "string" && item.length > 0));
+  return (
+    (typeof value === "string" && value.trim().length > 0) ||
+    (Array.isArray(value) &&
+      value.length > 0 &&
+      value.every((item) => typeof item === "string" && item.length > 0))
+  );
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -216,7 +248,12 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 function isSafeRelativePattern(value: string): boolean {
-  if (value.startsWith("/") || path.isAbsolute(value) || value.split(/[\\/]/u).some((part) => part === "..")) return false;
+  if (
+    value.startsWith("/") ||
+    path.isAbsolute(value) ||
+    value.split(/[\\/]/u).some((part) => part === "..")
+  )
+    return false;
   return value !== "." && value !== "";
 }
 
@@ -245,12 +282,15 @@ async function expandEntries(root: string, pattern: string): Promise<readonly st
   } catch {
     return [];
   }
-  return names.filter((name) => matcher.test(name)).map((name) => confinedPath(root, path.posix.join(parent, name)));
+  return names
+    .filter((name) => matcher.test(name))
+    .map((name) => confinedPath(root, path.posix.join(parent, name)));
 }
 
 function globRegex(pattern: string): RegExp {
   let source = "^";
-  for (const char of pattern) source += char === "*" ? ".*" : char === "?" ? "." : escapeRegex(char);
+  for (const char of pattern)
+    source += char === "*" ? ".*" : char === "?" ? "." : escapeRegex(char);
   return new RegExp(`${source}$`, "u");
 }
 
@@ -262,11 +302,16 @@ function confinedPath(root: string, relative: string): string {
   const resolvedRoot = path.resolve(root);
   const candidate = path.resolve(resolvedRoot, relative);
   const prefix = resolvedRoot.endsWith(path.sep) ? resolvedRoot : `${resolvedRoot}${path.sep}`;
-  if (candidate !== resolvedRoot && !candidate.startsWith(prefix)) throw new Error(`path escapes worktree: ${relative}`);
+  if (candidate !== resolvedRoot && !candidate.startsWith(prefix))
+    throw new Error(`path escapes worktree: ${relative}`);
   return candidate;
 }
 
-function runSetupCommand(command: string | readonly string[], cwd: string, env: NodeJS.ProcessEnv): Promise<void> {
+function runSetupCommand(
+  command: string | readonly string[],
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+): Promise<void> {
   return new Promise((resolve, reject) => {
     const argv = Array.isArray(command) ? [...command] : undefined;
     const file = argv === undefined ? "/bin/sh" : argv[0]!;
@@ -276,7 +321,7 @@ function runSetupCommand(command: string | readonly string[], cwd: string, env: 
       env,
       shell: false,
       stdio: ["ignore", "pipe", "pipe"],
-      detached: process.platform !== "win32"
+      detached: process.platform !== "win32",
     });
     const output: Buffer[] = [];
     let bytes = 0;
@@ -292,9 +337,12 @@ function runSetupCommand(command: string | readonly string[], cwd: string, env: 
     let settled = false;
     const timer = setTimeout(() => {
       try {
-        if (process.platform !== "win32" && child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
+        if (process.platform !== "win32" && child.pid !== undefined)
+          process.kill(-child.pid, "SIGKILL");
         else child.kill("SIGKILL");
-      } catch { /* process already exited */ }
+      } catch {
+        /* process already exited */
+      }
       finish(new Error(`setup command timed out after ${SETUP_TIMEOUT_MS}ms`));
     }, SETUP_TIMEOUT_MS);
     const finish = (error?: Error): void => {
@@ -307,16 +355,35 @@ function runSetupCommand(command: string | readonly string[], cwd: string, env: 
     child.on("error", (error) => finish(error));
     child.on("close", (code, signal) => {
       if (code === 0) return finish();
-      const detail = Buffer.concat(output).toString("utf8").trim().replace(/\s+/gu, " ").slice(0, 240);
-      finish(new Error(`setup command exited ${code ?? signal ?? "unknown"}${detail.length > 0 ? `: ${detail}` : ""}`));
+      const detail = Buffer.concat(output)
+        .toString("utf8")
+        .trim()
+        .replace(/\s+/gu, " ")
+        .slice(0, 240);
+      finish(
+        new Error(
+          `setup command exited ${code ?? signal ?? "unknown"}${detail.length > 0 ? `: ${detail}` : ""}`,
+        ),
+      );
     });
   });
 }
 
 function failedResult(error: string): WorktreeSetupResult {
-  return { ok: false, copied: [], linked: [], submodules: false, setupRan: false, hookRan: false, skipped: false, errors: [error] };
+  return {
+    ok: false,
+    copied: [],
+    linked: [],
+    submodules: false,
+    setupRan: false,
+    hookRan: false,
+    skipped: false,
+    errors: [error],
+  };
 }
 
 function errorSummary(error: unknown): string {
-  return (error instanceof Error ? error.message : String(error)).replace(/\s+/gu, " ").slice(0, 300);
+  return (error instanceof Error ? error.message : String(error))
+    .replace(/\s+/gu, " ")
+    .slice(0, 300);
 }

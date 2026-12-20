@@ -9,7 +9,7 @@ import { writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
   formatWorkflowCockpitSummary,
-  type ChatWorkflowCockpitSummary
+  type ChatWorkflowCockpitSummary,
 } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
@@ -75,7 +75,9 @@ type RunSummaryArgs =
   | { readonly ok: true; readonly json: boolean; readonly exportPath?: string }
   | { readonly ok: false; readonly json: boolean; readonly reason: string };
 
-export function createRunSummarySlashCommand<Ctx>(input: RunSummarySlashCommandInput): ChatSlashCommand<Ctx> {
+export function createRunSummarySlashCommand<Ctx>(
+  input: RunSummarySlashCommandInput,
+): ChatSlashCommand<Ctx> {
   return {
     name: "/run-summary",
     aliases: ["/summary"],
@@ -100,7 +102,7 @@ export function createRunSummarySlashCommand<Ctx>(input: RunSummarySlashCommandI
         return;
       }
       writeOut(input.io, formatRunSummary(summary, args.json));
-    }
+    },
   };
 }
 
@@ -113,21 +115,24 @@ export async function buildRunSummary(input: RunSummarySlashCommandInput): Promi
     id: task.id,
     target: task.target,
     status: task.status,
-    task: task.task
+    task: task.task,
   }));
-  const extras = uniqueRunFiles([...git.files.filter((file) => isExtraFile(file.path)), ...generated]);
+  const extras = uniqueRunFiles([
+    ...git.files.filter((file) => isExtraFile(file.path)),
+    ...generated,
+  ]);
   const workflowReceipt = input.getLastWorkflowReceipt?.();
   return {
     protocol: RUN_SUMMARY_PROTOCOL,
     generatedAt: new Date().toISOString(),
     session: {
       ...(startedAt !== undefined ? { startedAt } : {}),
-      editedFiles: edited.length
+      editedFiles: edited.length,
     },
     files: {
       edited,
       git: git.files,
-      extras
+      extras,
     },
     commits: git.commits,
     lanes,
@@ -135,42 +140,64 @@ export async function buildRunSummary(input: RunSummarySlashCommandInput): Promi
     boundary: {
       modelTurn: false,
       writes: false,
-      readsSecrets: false
+      readsSecrets: false,
     },
-    ...(workflowReceipt !== undefined ? { workflow: buildWorkflowCockpitSummary(workflowReceipt) } : {})
+    ...(workflowReceipt !== undefined
+      ? { workflow: buildWorkflowCockpitSummary(workflowReceipt) }
+      : {}),
   };
 }
 
-export function formatRunSummary(summary: ChatRunSummary, json: boolean, exportedTo?: string): string {
+export function formatRunSummary(
+  summary: ChatRunSummary,
+  json: boolean,
+  exportedTo?: string,
+): string {
   const receipt = exportedTo === undefined ? summary : { ...summary, exportedTo };
   if (json) {
     return `${JSON.stringify({ runSummary: receipt })}\n`;
   }
-  const workflow = summary.workflow !== undefined
-    ? [`    workflow     : ${formatWorkflowCockpitSummary(summary.workflow)}`]
-    : [];
+  const workflow =
+    summary.workflow !== undefined
+      ? [`    workflow     : ${formatWorkflowCockpitSummary(summary.workflow)}`]
+      : [];
   return [
     "",
     "  run summary:",
     `    edited       : ${summary.files.edited.length} file(s)${summary.files.edited.length === 0 ? "" : ` (${summary.files.edited.join(", ")})`}`,
     `    git changes  : ${summary.files.git.length}`,
     `    commits      : ${summary.commits.length}`,
-    ...(summary.commits.length > 0 ? summary.commits.slice(0, MAX_DISPLAY_ITEMS).map((commit) => `      ${commit.sha.slice(0, 8)} ${commit.subject}`) : ["      none recorded in this session"]),
+    ...(summary.commits.length > 0
+      ? summary.commits
+          .slice(0, MAX_DISPLAY_ITEMS)
+          .map((commit) => `      ${commit.sha.slice(0, 8)} ${commit.subject}`)
+      : ["      none recorded in this session"]),
     `    lanes        : ${summary.lanes.length}`,
-    ...(summary.lanes.length > 0 ? summary.lanes.slice(0, MAX_DISPLAY_ITEMS).map((lane) => `      ${lane.id} ${lane.status} · ${lane.target}`) : ["      none"]),
+    ...(summary.lanes.length > 0
+      ? summary.lanes
+          .slice(0, MAX_DISPLAY_ITEMS)
+          .map((lane) => `      ${lane.id} ${lane.status} · ${lane.target}`)
+      : ["      none"]),
     `    extras       : ${summary.files.extras.length}`,
-    ...(summary.files.extras.length > 0 ? summary.files.extras.slice(0, MAX_DISPLAY_ITEMS).map((file) => `      ${file.status} ${file.path}`) : ["      none detected"]),
+    ...(summary.files.extras.length > 0
+      ? summary.files.extras
+          .slice(0, MAX_DISPLAY_ITEMS)
+          .map((file) => `      ${file.status} ${file.path}`)
+      : ["      none detected"]),
     `    keep         : ${summary.actions.keep.join(" | ")}`,
     `    discard      : ${summary.actions.discard.join(" | ")}`,
     `    export       : ${summary.actions.export}`,
     ...(exportedTo !== undefined ? [`    exported     : ${exportedTo}`] : []),
     ...workflow,
     "    boundary     : local read-only summary | no model turn | no secret reads",
-    ""
+    "",
   ].join("\n");
 }
 
-async function readGitSnapshot(workspaceRoot: string, startedAt: string | undefined): Promise<{
+async function readGitSnapshot(
+  workspaceRoot: string,
+  startedAt: string | undefined,
+): Promise<{
   readonly files: readonly RunSummaryGitFile[];
   readonly commits: readonly RunSummaryCommit[];
 }> {
@@ -183,7 +210,7 @@ async function readGitFiles(workspaceRoot: string): Promise<readonly RunSummaryG
   try {
     const result = await execFileAsync("git", ["status", "--short", "--untracked-files=all"], {
       cwd: workspaceRoot,
-      maxBuffer: 1024 * 1024
+      maxBuffer: 1024 * 1024,
     });
     return result.stdout
       .split("\n")
@@ -194,7 +221,10 @@ async function readGitFiles(workspaceRoot: string): Promise<readonly RunSummaryG
   }
 }
 
-async function readGeneratedFiles(workspaceRoot: string, startedAt: string | undefined): Promise<readonly RunSummaryGitFile[]> {
+async function readGeneratedFiles(
+  workspaceRoot: string,
+  startedAt: string | undefined,
+): Promise<readonly RunSummaryGitFile[]> {
   const roots = [".tool-output", ".omega/backups", ".omega/reports", ".omega/state"];
   const found: RunSummaryGitFile[] = [];
   const since = startedAt === undefined ? undefined : Date.parse(startedAt);
@@ -227,7 +257,10 @@ async function readGeneratedFiles(workspaceRoot: string, startedAt: string | und
   return found;
 }
 
-async function readGitCommits(workspaceRoot: string, startedAt: string | undefined): Promise<readonly RunSummaryCommit[]> {
+async function readGitCommits(
+  workspaceRoot: string,
+  startedAt: string | undefined,
+): Promise<readonly RunSummaryCommit[]> {
   const args = ["log", "--format=%H%x09%s"];
   if (startedAt !== undefined) args.push(`--since=${startedAt}`);
   try {
@@ -244,25 +277,32 @@ async function readGitCommits(workspaceRoot: string, startedAt: string | undefin
   }
 }
 
-function buildActions(files: readonly RunSummaryGitFile[], extras: readonly RunSummaryGitFile[]): ChatRunSummary["actions"] {
+function buildActions(
+  files: readonly RunSummaryGitFile[],
+  extras: readonly RunSummaryGitFile[],
+): ChatRunSummary["actions"] {
   const changed = files.slice(0, MAX_DISPLAY_ITEMS).map((file) => file.path);
   const keep = changed.length > 0 ? [`/run git add -- ${changed.join(" ")}`] : ["nothing to stage"];
-  const discard = extras.length > 0
-    ? [`/run git clean -nd -- ${extras.map((file) => file.path).join(" ")}`]
-    : ["review /diff, then /run git restore -- <path>"];
+  const discard =
+    extras.length > 0
+      ? [`/run git clean -nd -- ${extras.map((file) => file.path).join(" ")}`]
+      : ["review /diff, then /run git restore -- <path>"];
   return {
     keep,
     discard,
-    export: "/run-summary --export .omega/run-summary.json"
+    export: "/run-summary --export .omega/run-summary.json",
   };
 }
 
 function isExtraFile(filePath: string): boolean {
   const normalized = filePath.toLowerCase().replaceAll("\\", "/");
-  return normalized.includes(".tool-output/")
-    || normalized.includes("/backups/")
-    || normalized.endsWith(".bak")
-    || normalized.includes("/.omega/") && (normalized.includes("report") || normalized.includes("state"));
+  return (
+    normalized.includes(".tool-output/") ||
+    normalized.includes("/backups/") ||
+    normalized.endsWith(".bak") ||
+    (normalized.includes("/.omega/") &&
+      (normalized.includes("report") || normalized.includes("state")))
+  );
 }
 
 function unique(values: readonly string[]): readonly string[] {
@@ -286,7 +326,12 @@ function parseRunSummaryArgs(line: string, globalJson: boolean): RunSummaryArgs 
     const arg = args[index];
     if (arg === "--json") {
       json = true;
-    } else if (arg === "--export" && exportPath === undefined && args[index + 1] !== undefined && args[index + 1] !== "--json") {
+    } else if (
+      arg === "--export" &&
+      exportPath === undefined &&
+      args[index + 1] !== undefined &&
+      args[index + 1] !== "--json"
+    ) {
       exportPath = args[++index];
     } else {
       return { ok: false, json, reason: "expected only --json or --export <path>" };
@@ -295,7 +340,11 @@ function parseRunSummaryArgs(line: string, globalJson: boolean): RunSummaryArgs 
   return { ok: true, json, ...(exportPath !== undefined ? { exportPath } : {}) };
 }
 
-async function exportRunSummary(workspaceRoot: string, requestedPath: string, summary: ChatRunSummary): Promise<string | undefined> {
+async function exportRunSummary(
+  workspaceRoot: string,
+  requestedPath: string,
+  summary: ChatRunSummary,
+): Promise<string | undefined> {
   const destination = path.resolve(workspaceRoot, requestedPath);
   const root = path.resolve(workspaceRoot);
   if (destination !== root && !destination.startsWith(`${root}${path.sep}`)) return undefined;
@@ -309,14 +358,24 @@ async function exportRunSummary(workspaceRoot: string, requestedPath: string, su
 }
 
 function formatRunSummaryArgumentError(reason: string, json: boolean): string {
-  const receipt = { protocol: "omega-chat-command-error/v0", command: "/run-summary", reason, valid: ["--json", "--export <path>"] };
+  const receipt = {
+    protocol: "omega-chat-command-error/v0",
+    command: "/run-summary",
+    reason,
+    valid: ["--json", "--export <path>"],
+  };
   return json
     ? `${JSON.stringify({ commandError: receipt })}\n`
     : `\n  Command not run: /run-summary ${reason}.\n  Try: /run-summary --json or /run-summary --export .omega/run-summary.json\n\n`;
 }
 
 function formatRunSummaryExportError(requestedPath: string, json: boolean): string {
-  const receipt = { protocol: RUN_SUMMARY_PROTOCOL, exported: false, path: requestedPath, reason: "path must be inside the workspace and writable" };
+  const receipt = {
+    protocol: RUN_SUMMARY_PROTOCOL,
+    exported: false,
+    path: requestedPath,
+    reason: "path must be inside the workspace and writable",
+  };
   return json
     ? `${JSON.stringify({ runSummary: receipt })}\n`
     : `\n  Could not export run summary to ${requestedPath}; use a writable path inside the workspace.\n\n`;

@@ -29,20 +29,37 @@ const IMAGE_HEIGHT_CELLS = 16;
  * operator explicitly sets OMEGA_TUI_IMAGES=on. `off` is always authoritative, which
  * gives users a reliable escape hatch when a terminal claims support but paints badly.
  */
-export function detectTerminalImageProtocol(env: TerminalImageEnvironment = process.env): TerminalImageProtocol | undefined {
+export function detectTerminalImageProtocol(
+  env: TerminalImageEnvironment = process.env,
+): TerminalImageProtocol | undefined {
   const setting = env.OMEGA_TUI_IMAGES?.trim().toLowerCase();
   if (setting === "off" || setting === "false" || setting === "0") return undefined;
 
   const forced = setting === "on" || setting === "true" || setting === "1";
-  const wrapped = env.TMUX !== undefined || env.STY !== undefined || env.SSH_CONNECTION !== undefined || env.SSH_TTY !== undefined;
+  const wrapped =
+    env.TMUX !== undefined ||
+    env.STY !== undefined ||
+    env.SSH_CONNECTION !== undefined ||
+    env.SSH_TTY !== undefined;
   if (wrapped && !forced) return undefined;
 
   const term = env.TERM?.toLowerCase() ?? "";
   const program = env.TERM_PROGRAM?.toLowerCase() ?? "";
-  if (forced && (env.KITTY_WINDOW_ID !== undefined || program === "kitty" || program === "ghostty" || program === "wezterm")) {
+  if (
+    forced &&
+    (env.KITTY_WINDOW_ID !== undefined ||
+      program === "kitty" ||
+      program === "ghostty" ||
+      program === "wezterm")
+  ) {
     return "kitty";
   }
-  if (env.KITTY_WINDOW_ID !== undefined || program === "kitty" || program === "ghostty" || program === "wezterm") {
+  if (
+    env.KITTY_WINDOW_ID !== undefined ||
+    program === "kitty" ||
+    program === "ghostty" ||
+    program === "wezterm"
+  ) {
     return "kitty";
   }
   if (program === "iterm.app" || program === "iterm2") return "iterm2";
@@ -66,10 +83,15 @@ function localImagePath(source: string): string | undefined {
 
 function isSupportedImage(bytes: Buffer): boolean {
   return (
-    (bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) ||
+    (bytes.length >= 8 &&
+      bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) ||
     (bytes.length >= 3 && bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) ||
-    (bytes.length >= 6 && (bytes.subarray(0, 6).toString("ascii") === "GIF87a" || bytes.subarray(0, 6).toString("ascii") === "GIF89a")) ||
-    (bytes.length >= 12 && bytes.subarray(0, 4).toString("ascii") === "RIFF" && bytes.subarray(8, 12).toString("ascii") === "WEBP")
+    (bytes.length >= 6 &&
+      (bytes.subarray(0, 6).toString("ascii") === "GIF87a" ||
+        bytes.subarray(0, 6).toString("ascii") === "GIF89a")) ||
+    (bytes.length >= 12 &&
+      bytes.subarray(0, 4).toString("ascii") === "RIFF" &&
+      bytes.subarray(8, 12).toString("ascii") === "WEBP")
   );
 }
 
@@ -92,14 +114,16 @@ function encodeKitty(bytes: Buffer): string {
   for (let offset = 0; offset < payload.length; offset += KITTY_CHUNK) {
     chunks.push(payload.slice(offset, offset + KITTY_CHUNK));
   }
-  return chunks.map((chunk, index) => {
-    const first = index === 0;
-    const last = index === chunks.length - 1;
-    const params = first
-      ? `a=T,f=100,c=${IMAGE_WIDTH_CELLS},r=${IMAGE_HEIGHT_CELLS},m=${last ? 0 : 1}`
-      : `m=${last ? 0 : 1}`;
-    return `${ESC}_G${params};${chunk}${ST}`;
-  }).join("");
+  return chunks
+    .map((chunk, index) => {
+      const first = index === 0;
+      const last = index === chunks.length - 1;
+      const params = first
+        ? `a=T,f=100,c=${IMAGE_WIDTH_CELLS},r=${IMAGE_HEIGHT_CELLS},m=${last ? 0 : 1}`
+        : `m=${last ? 0 : 1}`;
+      return `${ESC}_G${params};${chunk}${ST}`;
+    })
+    .join("");
 }
 
 function encodeIterm(bytes: Buffer): string {
@@ -107,7 +131,10 @@ function encodeIterm(bytes: Buffer): string {
 }
 
 /** Render a local image as a terminal graphics escape, or return undefined for text fallback. */
-export function renderTerminalImage(source: string, env: TerminalImageEnvironment = process.env): string | undefined {
+export function renderTerminalImage(
+  source: string,
+  env: TerminalImageEnvironment = process.env,
+): string | undefined {
   const protocol = detectTerminalImageProtocol(env);
   if (protocol === undefined || protocol === "sixel") return undefined;
   const image = imageBytes(source);

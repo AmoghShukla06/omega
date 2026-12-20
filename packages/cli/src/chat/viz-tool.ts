@@ -26,7 +26,8 @@ export function createChatVisualizationTool(provider: ModelProvider): ToolDefini
       properties: {
         prompt: {
           type: "string",
-          description: "What the chart or diagram should show, including data, labels, and desired comparisons.",
+          description:
+            "What the chart or diagram should show, including data, labels, and desired comparisons.",
           minLength: 1,
           maxLength: MAX_PROMPT_LENGTH,
         },
@@ -42,12 +43,14 @@ export function createChatVisualizationTool(provider: ModelProvider): ToolDefini
         },
         style: {
           type: "string",
-          description: "Optional visual style hint, such as minimal, presentation-ready, or high contrast.",
+          description:
+            "Optional visual style hint, such as minimal, presentation-ready, or high contrast.",
           maxLength: 500,
         },
         filename: {
           type: "string",
-          description: "Optional output filename, without a directory. Defaults to a title-derived filename.",
+          description:
+            "Optional output filename, without a directory. Defaults to a title-derived filename.",
           maxLength: MAX_FILENAME_LENGTH,
         },
       },
@@ -61,7 +64,10 @@ export function createChatVisualizationTool(provider: ModelProvider): ToolDefini
       idempotent: false,
       openWorld: false,
       risk: "medium",
-      approval: { mode: "always", reason: "The generated visualization is written into the active workspace." },
+      approval: {
+        mode: "always",
+        reason: "The generated visualization is written into the active workspace.",
+      },
       provenance: { kind: "local", source: "@omega/cli/chat/viz-tool" },
     },
     mutating: true,
@@ -83,14 +89,17 @@ export function createChatVisualizationTool(provider: ModelProvider): ToolDefini
       if (format !== "html" && vizGenerator.export === undefined) {
         throw new Error(`The viz generator cannot export ${format}.`);
       }
-      const content = format === "html"
-        ? vizGenerator.render(generated.spec, mode === undefined ? {} : { theme: mode })
-        : await vizGenerator.export!(generated.spec, format);
-      const bytes = typeof content === "string" ? Buffer.byteLength(content, "utf8") : content.bytes.byteLength;
+      const content =
+        format === "html"
+          ? vizGenerator.render(generated.spec, mode === undefined ? {} : { theme: mode })
+          : await vizGenerator.export!(generated.spec, format);
+      const bytes =
+        typeof content === "string" ? Buffer.byteLength(content, "utf8") : content.bytes.byteLength;
       const extension = format;
-      const filename = requestedFilename === undefined
-        ? `${slug(generated.title)}.${extension}`
-        : withExtension(requestedFilename, extension);
+      const filename =
+        requestedFilename === undefined
+          ? `${slug(generated.title)}.${extension}`
+          : withExtension(requestedFilename, extension);
       const outputPath = `${DEFAULT_OUTPUT_DIRECTORY}/${filename}`;
       const text = typeof content === "string" ? content : new TextDecoder().decode(content.bytes);
       await context.sandbox.writeFile(outputPath, text);
@@ -109,31 +118,49 @@ export function createChatVisualizationTool(provider: ModelProvider): ToolDefini
 }
 
 function readString(value: JsonValue | undefined, field: string, maxLength: number): string {
-  if (typeof value !== "string" || value.trim().length === 0) throw new Error(`${field} must be a non-empty string.`);
-  if (value.length > maxLength) throw new Error(`${field} exceeds the ${maxLength}-character limit.`);
+  if (typeof value !== "string" || value.trim().length === 0)
+    throw new Error(`${field} must be a non-empty string.`);
+  if (value.length > maxLength)
+    throw new Error(`${field} exceeds the ${maxLength}-character limit.`);
   return value.trim();
 }
 
-function readOptionalString(value: JsonValue | undefined, field: string, maxLength: number): string | undefined {
+function readOptionalString(
+  value: JsonValue | undefined,
+  field: string,
+  maxLength: number,
+): string | undefined {
   if (value === undefined) return undefined;
-  if (typeof value !== "string" || value.trim().length === 0) throw new Error(`${field} must be a non-empty string when provided.`);
-  if (value.length > maxLength) throw new Error(`${field} exceeds the ${maxLength}-character limit.`);
+  if (typeof value !== "string" || value.trim().length === 0)
+    throw new Error(`${field} must be a non-empty string when provided.`);
+  if (value.length > maxLength)
+    throw new Error(`${field} exceeds the ${maxLength}-character limit.`);
   return value.trim();
 }
 
 function readFilename(value: JsonValue | undefined): string | undefined {
   const filename = readOptionalString(value, "filename", MAX_FILENAME_LENGTH);
   if (filename === undefined) return undefined;
-  if (filename.includes("/") || filename.includes("\\") || filename.includes("\0") || filename === "." || filename === "..") {
+  if (
+    filename.includes("/") ||
+    filename.includes("\\") ||
+    filename.includes("\0") ||
+    filename === "." ||
+    filename === ".."
+  ) {
     throw new Error("filename must be a filename, not a path.");
   }
   return filename;
 }
 
 function readFormat(value: JsonValue | undefined): VizFormat {
-  return value === undefined ? "html" : value === "html" || value === "svg" || value === "json" ? value : (() => {
-    throw new Error("format must be one of html, svg, or json.");
-  })();
+  return value === undefined
+    ? "html"
+    : value === "html" || value === "svg" || value === "json"
+      ? value
+      : (() => {
+          throw new Error("format must be one of html, svg, or json.");
+        })();
 }
 
 function withExtension(filename: string, extension: VizFormat): string {
@@ -142,5 +169,11 @@ function withExtension(filename: string, extension: VizFormat): string {
 }
 
 function slug(title: string): string {
-  return title.toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "").slice(0, 80) || "visualization";
+  return (
+    title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/gu, "-")
+      .replace(/^-+|-+$/gu, "")
+      .slice(0, 80) || "visualization"
+  );
 }

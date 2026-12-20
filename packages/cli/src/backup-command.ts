@@ -1,5 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { copyFile, lstat, mkdir, readFile, readdir, rename, rm, writeFile, chmod } from "node:fs/promises";
+import {
+  copyFile,
+  lstat,
+  mkdir,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  writeFile,
+  chmod,
+} from "node:fs/promises";
 import path from "node:path";
 import { connectHomeDir } from "./connect/store.js";
 
@@ -12,7 +22,7 @@ const BACKUPABLE_ROOTS = [
   { relativePath: ".omega/chat-memory.json", kind: "memory" },
   { relativePath: ".omega/memory.sqlite", kind: "memory" },
   { relativePath: ".omega/chat-sessions.json", kind: "sessions" },
-  { relativePath: ".omega/chat-sessions.v2", kind: "sessions" }
+  { relativePath: ".omega/chat-sessions.v2", kind: "sessions" },
 ] as const;
 
 interface BackupItem {
@@ -55,12 +65,20 @@ export interface BackupSummary {
   readonly items: readonly BackupItem[];
 }
 
-export async function backupCommand(args: readonly string[], io: BackupCommandIo = {}): Promise<number> {
+export async function backupCommand(
+  args: readonly string[],
+  io: BackupCommandIo = {},
+): Promise<number> {
   const out = io.stdout ?? process.stdout;
   const err = io.stderr ?? process.stderr;
   const env = io.env ?? process.env;
   const subcommand = args[0];
-  if (subcommand === undefined || subcommand === "help" || subcommand === "--help" || subcommand === "-h") {
+  if (
+    subcommand === undefined ||
+    subcommand === "help" ||
+    subcommand === "--help" ||
+    subcommand === "-h"
+  ) {
     out.write(BACKUP_HELP);
     return 0;
   }
@@ -79,7 +97,7 @@ async function createBackup(
   args: readonly string[],
   io: BackupCommandIo,
   env: NodeJS.ProcessEnv,
-  out: { write(text: string): unknown }
+  out: { write(text: string): unknown },
 ): Promise<number> {
   const options = parseOptions(args, ["--workspace", "--label"]);
   const workspace = path.resolve(options.workspace ?? io.cwd ?? process.cwd());
@@ -108,7 +126,7 @@ async function createBackup(
       createdAt: new Date().toISOString(),
       ...(options.label !== undefined ? { label: options.label } : {}),
       workspace,
-      items
+      items,
     };
     await writeJson(path.join(temporary, "manifest.json"), manifest);
     await chmod(temporary, 0o700);
@@ -117,12 +135,27 @@ async function createBackup(
     await rm(temporary, { recursive: true, force: true });
     throw error;
   }
-  const summary: BackupSummary = { id, createdAt: (await readManifest(destination)).createdAt, workspace, ...(options.label !== undefined ? { label: options.label } : {}), items };
-  output(out, args, summary, `Created backup ${id} with ${items.filter((item) => item.exists).length} state item(s).\nStored at ${destination}\n`);
+  const summary: BackupSummary = {
+    id,
+    createdAt: (await readManifest(destination)).createdAt,
+    workspace,
+    ...(options.label !== undefined ? { label: options.label } : {}),
+    items,
+  };
+  output(
+    out,
+    args,
+    summary,
+    `Created backup ${id} with ${items.filter((item) => item.exists).length} state item(s).\nStored at ${destination}\n`,
+  );
   return 0;
 }
 
-async function listBackups(args: readonly string[], env: NodeJS.ProcessEnv, out: { write(text: string): unknown }): Promise<number> {
+async function listBackups(
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+  out: { write(text: string): unknown },
+): Promise<number> {
   const options = parseOptions(args, []);
   const root = path.join(connectHomeDir(env), "backups");
   const entries = await readdir(root, { withFileTypes: true }).catch((error: unknown) => {
@@ -145,7 +178,9 @@ async function listBackups(args: readonly string[], env: NodeJS.ProcessEnv, out:
   } else if (summaries.length === 0) {
     out.write("No Omega backups found.\n");
   } else {
-    out.write(`${summaries.map((item) => `${item.id}  ${item.createdAt}${item.label === undefined ? "" : `  ${item.label}`}  ${item.items.filter((entry) => entry.exists).length} item(s)`).join("\n")}\n`);
+    out.write(
+      `${summaries.map((item) => `${item.id}  ${item.createdAt}${item.label === undefined ? "" : `  ${item.label}`}  ${item.items.filter((entry) => entry.exists).length} item(s)`).join("\n")}\n`,
+    );
   }
   return 0;
 }
@@ -154,7 +189,7 @@ async function restoreBackup(
   args: readonly string[],
   io: BackupCommandIo,
   env: NodeJS.ProcessEnv,
-  out: { write(text: string): unknown }
+  out: { write(text: string): unknown },
 ): Promise<number> {
   const positional: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
@@ -166,9 +201,14 @@ async function restoreBackup(
     if (!arg.startsWith("-")) positional.push(arg);
   }
   const id = positional.length === 1 ? positional[0] : undefined;
-  if (id === undefined || !isSafeBackupId(id)) throw new Error("Usage: omega backup restore <id> [--workspace <dir>] --yes [--json]");
-  const options = parseOptions(args.filter((arg) => arg !== id), ["--workspace"]);
-  if (!args.includes("--yes")) throw new Error(`Restoring ${id} overwrites skills, memory, and sessions. Re-run with --yes.`);
+  if (id === undefined || !isSafeBackupId(id))
+    throw new Error("Usage: omega backup restore <id> [--workspace <dir>] --yes [--json]");
+  const options = parseOptions(
+    args.filter((arg) => arg !== id),
+    ["--workspace"],
+  );
+  if (!args.includes("--yes"))
+    throw new Error(`Restoring ${id} overwrites skills, memory, and sessions. Re-run with --yes.`);
   const workspace = path.resolve(options.workspace ?? io.cwd ?? process.cwd());
   const backupPath = path.join(connectHomeDir(env), "backups", id);
   const manifest = await readManifest(backupPath);
@@ -176,12 +216,18 @@ async function restoreBackup(
   await validateManifestFiles(manifest, sourceRoot);
   await ensureSafeOmegaDirectory(workspace);
 
-  const temporary = path.join(path.dirname(workspace), `.${path.basename(workspace)}.omega-restore-${randomUUID()}`);
+  const temporary = path.join(
+    path.dirname(workspace),
+    `.${path.basename(workspace)}.omega-restore-${randomUUID()}`,
+  );
   await mkdir(temporary, { recursive: true, mode: 0o700 });
   try {
     for (const item of manifest.items) {
       if (!item.exists) continue;
-      await copyState(path.join(sourceRoot, item.relativePath), path.join(temporary, item.relativePath));
+      await copyState(
+        path.join(sourceRoot, item.relativePath),
+        path.join(temporary, item.relativePath),
+      );
     }
     for (const item of manifest.items) {
       const target = path.join(workspace, item.relativePath);
@@ -193,12 +239,19 @@ async function restoreBackup(
   } finally {
     await rm(temporary, { recursive: true, force: true });
   }
-  const summary = { restored: id, workspace, items: manifest.items.filter((item) => item.exists).length };
+  const summary = {
+    restored: id,
+    workspace,
+    items: manifest.items.filter((item) => item.exists).length,
+  };
   output(out, args, summary, `Restored backup ${id} to ${workspace}.\n`);
   return 0;
 }
 
-function parseOptions(args: readonly string[], valueFlags: readonly string[]): { readonly workspace?: string; readonly label?: string } {
+function parseOptions(
+  args: readonly string[],
+  valueFlags: readonly string[],
+): { readonly workspace?: string; readonly label?: string } {
   let workspace: string | undefined;
   let label: string | undefined;
   for (let index = 0; index < args.length; index += 1) {
@@ -206,14 +259,22 @@ function parseOptions(args: readonly string[], valueFlags: readonly string[]): {
     if (arg === "--json" || arg === "--yes") continue;
     if (!valueFlags.includes(arg)) throw new Error(`Unknown option: ${arg}`);
     const value = args[index + 1];
-    if (value === undefined || value.startsWith("--") || (arg === "--workspace" && workspace !== undefined) || (arg === "--label" && label !== undefined)) {
+    if (
+      value === undefined ||
+      value.startsWith("--") ||
+      (arg === "--workspace" && workspace !== undefined) ||
+      (arg === "--label" && label !== undefined)
+    ) {
       throw new Error(`${arg} needs one value.`);
     }
     if (arg === "--workspace") workspace = value;
     else label = value;
     index += 1;
   }
-  return { ...(workspace !== undefined ? { workspace } : {}), ...(label !== undefined ? { label } : {}) };
+  return {
+    ...(workspace !== undefined ? { workspace } : {}),
+    ...(label !== undefined ? { label } : {}),
+  };
 }
 
 function backupId(): string {
@@ -225,28 +286,62 @@ function isSafeBackupId(value: string): boolean {
 }
 
 async function readManifest(backupPath: string): Promise<BackupManifest> {
-  const parsed = JSON.parse(await readFile(path.join(backupPath, "manifest.json"), "utf8")) as Partial<BackupManifest>;
-  if (parsed.protocol !== BACKUP_PROTOCOL || typeof parsed.id !== "string" || !isSafeBackupId(parsed.id) || !Array.isArray(parsed.items) || typeof parsed.workspace !== "string" || typeof parsed.createdAt !== "string") {
+  const parsed = JSON.parse(
+    await readFile(path.join(backupPath, "manifest.json"), "utf8"),
+  ) as Partial<BackupManifest>;
+  if (
+    parsed.protocol !== BACKUP_PROTOCOL ||
+    typeof parsed.id !== "string" ||
+    !isSafeBackupId(parsed.id) ||
+    !Array.isArray(parsed.items) ||
+    typeof parsed.workspace !== "string" ||
+    typeof parsed.createdAt !== "string"
+  ) {
     throw new Error("Invalid Omega backup manifest.");
   }
-  if (!isSafeBackupId(path.basename(backupPath)) || parsed.id !== path.basename(backupPath)) throw new Error("Backup id does not match its directory.");
+  if (!isSafeBackupId(path.basename(backupPath)) || parsed.id !== path.basename(backupPath))
+    throw new Error("Backup id does not match its directory.");
   const items = parsed.items.filter((item): item is BackupItem => isBackupItem(item));
-  if (items.length !== BACKUPABLE_ROOTS.length || new Set(items.map((item) => item.relativePath)).size !== items.length) throw new Error("Backup manifest has an invalid item list.");
-  return { protocol: BACKUP_PROTOCOL, id: parsed.id, createdAt: parsed.createdAt, workspace: parsed.workspace, ...(typeof parsed.label === "string" ? { label: parsed.label } : {}), items };
+  if (
+    items.length !== BACKUPABLE_ROOTS.length ||
+    new Set(items.map((item) => item.relativePath)).size !== items.length
+  )
+    throw new Error("Backup manifest has an invalid item list.");
+  return {
+    protocol: BACKUP_PROTOCOL,
+    id: parsed.id,
+    createdAt: parsed.createdAt,
+    workspace: parsed.workspace,
+    ...(typeof parsed.label === "string" ? { label: parsed.label } : {}),
+    items,
+  };
 }
 
 function isBackupItem(value: unknown): value is BackupItem {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
   const item = value as Partial<BackupItem>;
-  return typeof item.relativePath === "string" && BACKUPABLE_ROOTS.some((root) => root.relativePath === item.relativePath && root.kind === item.kind) && typeof item.exists === "boolean" && typeof item.bytes === "number" && Number.isSafeInteger(item.bytes) && item.bytes >= 0;
+  return (
+    typeof item.relativePath === "string" &&
+    BACKUPABLE_ROOTS.some(
+      (root) => root.relativePath === item.relativePath && root.kind === item.kind,
+    ) &&
+    typeof item.exists === "boolean" &&
+    typeof item.bytes === "number" &&
+    Number.isSafeInteger(item.bytes) &&
+    item.bytes >= 0
+  );
 }
 
 async function validateManifestFiles(manifest: BackupManifest, sourceRoot: string): Promise<void> {
   for (const item of manifest.items) {
     const source = path.join(sourceRoot, item.relativePath);
     const found = await safeStat(source);
-    if (item.exists !== (found !== undefined)) throw new Error(`Backup ${manifest.id} is incomplete for ${item.relativePath}.`);
-    if (found !== undefined && !found.isFile() && !found.isDirectory()) throw new Error(`Backup ${manifest.id} contains an unsupported file for ${item.relativePath}.`);
+    if (item.exists !== (found !== undefined))
+      throw new Error(`Backup ${manifest.id} is incomplete for ${item.relativePath}.`);
+    if (found !== undefined && !found.isFile() && !found.isDirectory())
+      throw new Error(
+        `Backup ${manifest.id} contains an unsupported file for ${item.relativePath}.`,
+      );
   }
 }
 
@@ -275,14 +370,16 @@ async function moveStagedState(source: string, destination: string): Promise<voi
 
 async function removeStateTarget(target: string): Promise<void> {
   const info = await safeStat(target);
-  if (info?.isSymbolicLink()) throw new Error(`Refusing to restore through a symbolic link: ${target}`);
+  if (info?.isSymbolicLink())
+    throw new Error(`Refusing to restore through a symbolic link: ${target}`);
   if (info !== undefined) await rm(target, { recursive: true, force: true });
 }
 
 async function ensureSafeOmegaDirectory(workspace: string): Promise<void> {
   const omega = path.join(workspace, ".omega");
   const info = await safeStat(omega);
-  if (info?.isSymbolicLink() || (info !== undefined && !info.isDirectory())) throw new Error(`Refusing to restore into unsafe workspace state: ${omega}`);
+  if (info?.isSymbolicLink() || (info !== undefined && !info.isDirectory()))
+    throw new Error(`Refusing to restore into unsafe workspace state: ${omega}`);
 }
 
 async function safeStat(filePath: string): Promise<Awaited<ReturnType<typeof lstat>> | undefined> {
@@ -295,14 +392,24 @@ async function safeStat(filePath: string): Promise<Awaited<ReturnType<typeof lst
 }
 
 function isMissing(error: unknown): boolean {
-  return error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT";
+  return (
+    error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT"
+  );
 }
 
 async function writeJson(filePath: string, value: unknown): Promise<void> {
   await mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 });
-  await writeFile(filePath, `${JSON.stringify(value, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+  await writeFile(filePath, `${JSON.stringify(value, null, 2)}\n`, {
+    encoding: "utf8",
+    mode: 0o600,
+  });
 }
 
-function output(out: { write(text: string): unknown }, args: readonly string[], value: unknown, human: string): void {
+function output(
+  out: { write(text: string): unknown },
+  args: readonly string[],
+  value: unknown,
+  human: string,
+): void {
   out.write(args.includes("--json") ? `${JSON.stringify(value, null, 2)}\n` : human);
 }
