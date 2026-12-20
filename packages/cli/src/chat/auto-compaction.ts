@@ -1,9 +1,11 @@
 /** Shared 70/90 crossing policy for chat. Both surfaces dispatch `/compact --dry-run`
  * for forecasts and `/compact` for folds; an explicit opt-out keeps folding manual.
  */
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
+import { clearTuiPreferencesCorruptionNotice, readTuiPreferencesRaw, tuiPreferencesCorruptionNotice } from "./tui/preferences.js";
+import { writePrivateFileAtomic } from "./private-file-write.js";
 
 /** Crossing this fill percentage prints the `/compact --dry-run` forecast card once (the default; see thresholds below). */
 export const AUTO_COMPACT_FORECAST_PCT = 70;
@@ -101,15 +103,12 @@ export function autoCompactOptInFilePath(env: NodeJS.ProcessEnv = process.env): 
   return path.join(connectHomeDir(env), "tui-preferences.json");
 }
 
-/** No file means no preference. An unreadable file may contain an opt-out. */
+/** No file means no preference. Malformed files are quarantined before a writer can replace them. */
 function readRawPreferences(filePath: string): Record<string, unknown> | undefined {
   try {
-    const parsed = JSON.parse(readFileSync(filePath, "utf8")) as unknown;
-    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : undefined;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ENOENT" ? {} : undefined;
+    return readTuiPreferencesRaw(filePath);
+  } catch {
+    return undefined;
   }
 }
 
@@ -142,15 +141,14 @@ export function chatAutoCompactEnabled(args: readonly string[], env: NodeJS.Proc
  * "saved" receipts on this, never on intent.
  */
 export function saveAutoCompactOptIn(on: boolean, filePath = autoCompactOptInFilePath()): boolean {
-  const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
   try {
-    const next = { ...readRawPreferences(filePath), autoCompact: on };
-    mkdirSync(path.dirname(filePath), { recursive: true });
-    writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
-    renameSync(tmp, filePath);
+    const raw = readRawPreferences(filePath);
+    if (raw === undefined && existsSync(filePath)) return false;
+    const next = { ...(raw ?? {}), autoCompact: on };
+    writePrivateFileAtomic(filePath, `${JSON.stringify(next, null, 2)}\n`);
+    clearTuiPreferencesCorruptionNotice(filePath);
     return true;
   } catch {
-    try { rmSync(tmp, { force: true }); } catch { /* best-effort tmp cleanup */ }
     return false;
   }
 }
@@ -230,9 +228,9 @@ export function formatAutoCompactLandedAfterReleaseNote(): string {
   return "the context fold you stopped waiting on landed — older turns are now a summary:";
 }
 
-/** A preferences file that exists but does not parse to an object keeps folds off; `/compact --auto status` reports it. */
+/** A preferences file that was malformed is reported even after quarantine; `/compact --auto status` names the recovery copy. */
 export function autoCompactPreferencesUnreadable(filePath = autoCompactOptInFilePath()): boolean {
-  return readRawPreferences(filePath) === undefined;
+  return readRawPreferences(filePath) === undefined || tuiPreferencesCorruptionNotice(filePath) !== undefined;
 }
 
 /** The second line of a folded summary: the model-written text follows as one JSON string, fenced like agent-written memory blocks. */
