@@ -168,7 +168,7 @@ describe("lifecycle-hooks schema validation and matchers", () => {
       modalities: ["text"]
     } as never;
     const edited = await middleware.beforeModel!(request, { agent: { id: "chat" } as never, state: new Map(), turn: 0 } as never) as { messages: Array<{ content: unknown }> };
-    expect(edited.messages.map((message) => message.content)).toEqual(["ship it", "Context from SessionStart hook:\\nsession context", "Context from UserPromptSubmit hook:\\nprompt context"]);
+    expect(edited.messages.map((message) => message.content)).toEqual(["ship it", "Context from SessionStart hook:\nsession context", "Context from UserPromptSubmit hook:\nprompt context"]);
   });
 });
 
@@ -825,7 +825,7 @@ describe("lifecycle-hooks end-to-end chat runtime and notification integration",
     const context = { agent: { id: "chat" }, state: new Map(), turn: 0, call: { name: "file_write", arguments: { path: "notes.txt" } } } as never;
     await middleware.afterTool!({ ok: true, content: "written" } as never, context);
     await middleware.afterTool!({ ok: false, content: "", error: "disk full" } as never, context);
-    expect(readFileSync(logFile, "utf8").trim().split("\\n")).toEqual(["FileChanged", "PostToolUseFailure"]);
+    expect(readFileSync(logFile, "utf8").trim().split("\n")).toEqual(["FileChanged", "PostToolUseFailure"]);
   });
 
   it("fires Notification hooks via notify router when trusted and skips when untrusted", async () => {
