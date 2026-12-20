@@ -60,8 +60,9 @@ interface ParsedPlanCommand {
   readonly goal: string;
   /** `/plan <goal> --draft`: draft and save the plan file, run nothing. */
   readonly draft?: boolean;
-  /** Exact `/plan edit`, `/plan run`, `/plan show` or `/plan adopt <session>`. */
-  readonly subcommand?: "edit" | "run" | "show" | "adopt";
+  /** Exact saved-plan controls (anything after the word makes it a goal, except retry's step ids and adopt's session). */
+  readonly subcommand?: "edit" | "run" | "show" | "resume" | "retry" | "adopt";
+  readonly retryStepIds?: readonly number[];
   readonly adoptSessionId?: string;
 }
 
@@ -76,7 +77,7 @@ export function createPlanSlashCommand<Ctx>(
     run: async (line) => {
       const parsed = parsePlanCommand(input, line);
       if (parsed.subcommand !== undefined && input.getSessionId !== undefined && input.workspaceRoot !== undefined) {
-        await runSavedPlanCommand(input, parsed.subcommand, parsed.json, parsed.adoptSessionId);
+        await runSavedPlanCommand(input, parsed.subcommand, parsed.json, parsed.retryStepIds, parsed.adoptSessionId);
         return;
       }
       if (parsed.goal.length === 0) {
@@ -167,18 +168,20 @@ export async function runPlanCommand(
   await executeReviewedPlan(input, plan, planJson, workflow);
 }
 
-/** Run a plan through the step gate and print the receipt (shared by `/plan <goal>`, `/plan run` and `/plan edit`). */
+/** Run a plan through the step gate and print the receipt (shared by `/plan <goal>`, `/plan run` and saved-plan controls). */
 async function executeReviewedPlan(
   input: PlanSlashCommandInput,
   plan: ChatPlan,
   planJson: boolean,
-  workflow: ChatWorkflowCockpitSummary | undefined
+  workflow: ChatWorkflowCockpitSummary | undefined,
+  options: { readonly retryStepIds?: readonly number[] } = {}
 ): Promise<void> {
   const runPlanStep = async (step: ChatPlanStep): Promise<ChatPlanStepRun | ChatPlanStepRunOutput> => {
     const stepInput = [
       "Execute ONLY this step of the plan, then stop:",
       `Step ${step.id}: ${step.title}`,
       `Intent: ${step.intent}`,
+      ...(step.dependsOn !== undefined ? [`Dependencies already verified: ${step.dependsOn.length > 0 ? step.dependsOn.join(", ") : "none"}`] : []),
       ...(step.preview !== undefined ? [`Suggested action: ${step.preview}`] : []),
       "Do exactly this step and report what you did in one line. Do not start later steps."
     ].join("\n");
@@ -216,10 +219,15 @@ async function executeReviewedPlan(
   const executorIo: ChatPlanExecutorIo = {
     confirm: (request) => input.confirmStep(request, planJson),
     runStep: runPlanStep,
+    ...(plan.checkpoint !== undefined ? { previousResults: plan.checkpoint.steps } : {}),
+    ...(options.retryStepIds !== undefined ? { retryStepIds: options.retryStepIds } : {}),
     ...(planJson ? {} : { writeLine: (text: string) => writeOut(input.io, `${text}\n`) }),
     ...(signal !== undefined ? { signal } : {})
   };
   const execution = await executeChatPlan(plan, executorIo);
+  if (input.getSessionId !== undefined && input.workspaceRoot !== undefined) {
+    saveChatPlanFile({ ...plan, checkpoint: { aborted: execution.aborted, steps: execution.steps } }, input.getSessionId(), input.workspaceRoot);
+  }
   await input.persistTranscript(input.getHistory());
   if (planJson) {
     writeOut(input.io, `${JSON.stringify({
@@ -244,21 +252,32 @@ function parsePlanCommand(input: Pick<PlanSlashCommandInput, "json">, line: stri
   const draft = control.bodyArgs.length > 1 && control.bodyArgs.at(-1) === "--draft";
   const body = draft ? control.bodyArgs.slice(0, -1) : control.bodyArgs;
   const only = body.length === 1 ? body[0]!.toLowerCase() : undefined;
-  const adopt = body[0]?.toLowerCase() === "adopt" && body.length === 2 ? body[1] : undefined;
-  const subcommand = !draft
-    ? only === "edit" || only === "run" || only === "show" ? only : adopt !== undefined ? "adopt" : undefined
+  const first = body[0]?.toLowerCase();
+  const adopt = first === "adopt" && body.length === 2 ? body[1] : undefined;
+  const subcommand = !draft && (only === "edit" || only === "run" || only === "show" || only === "resume" || first === "retry")
+    ? (first as ParsedPlanCommand["subcommand"])
+    : !draft && adopt !== undefined ? "adopt" : undefined;
+  const retryStepIds = subcommand === "retry"
+    ? body.slice(1).map((value) => Number(value)).filter((value) => Number.isInteger(value) && value > 0)
     : undefined;
   return {
     json: input.json || control.json,
-    goal: body.join(" ").trim(),
+    goal: subcommand === "retry" ? "" : body.join(" ").trim(),
     ...(draft ? { draft: true } : {}),
     ...(subcommand !== undefined ? { subcommand } : {}),
+    ...(retryStepIds !== undefined && retryStepIds.length > 0 ? { retryStepIds } : {}),
     ...(adopt !== undefined ? { adoptSessionId: adopt } : {})
   };
 }
 
 /** `/plan edit`, `/plan run` and `/plan show`: the session's saved plan file. */
-async function runSavedPlanCommand(input: PlanSlashCommandInput, subcommand: "edit" | "run" | "show" | "adopt", planJson: boolean, adoptSessionId?: string): Promise<void> {
+async function runSavedPlanCommand(
+  input: PlanSlashCommandInput,
+  subcommand: "edit" | "run" | "show" | "resume" | "retry" | "adopt",
+  planJson: boolean,
+  retryStepIds: readonly number[] = [],
+  adoptSessionId?: string
+): Promise<void> {
   const sessionId = input.getSessionId!();
   const workspaceRoot = input.workspaceRoot!;
   if (subcommand === "adopt") {
@@ -322,7 +341,9 @@ async function runSavedPlanCommand(input: PlanSlashCommandInput, subcommand: "ed
   } else if (planJson) {
     writeOut(input.io, `${JSON.stringify({ planFile: { action: subcommand, ok: true, file: loaded.file, plan } })}\n`);
   }
-  await executeReviewedPlan(input, plan, planJson, workflow);
+  await executeReviewedPlan(input, plan, planJson, workflow, {
+    ...(subcommand === "retry" ? { retryStepIds: retryStepIds.length > 0 ? retryStepIds : plan.steps.filter((step) => plan.checkpoint?.steps.some((result) => result.id === step.id && result.status === "failed")).map((step) => step.id) } : {})
+  });
 }
 
 function parseJsonControlArgs(args: readonly string[]): { readonly json: boolean; readonly bodyArgs: readonly string[] } {
@@ -343,7 +364,7 @@ function parseJsonControlArgs(args: readonly string[]): { readonly json: boolean
 function formatPlanMissingArgumentError(line: string, parsed: ParsedPlanCommand): string {
   const input = line.trim();
   const args = input.split(/\s+/).slice(1).join(" ");
-  const valid = ["/plan <goal>", "/plan <goal> --json", "/plan <goal> --draft", "/plan edit", "/plan run", "/plan show", "/plan adopt <session-id>"];
+  const valid = ["/plan <goal>", "/plan <goal> --json", "/plan <goal> --draft", "/plan edit", "/plan run", "/plan show", "/plan resume", "/plan retry [step]", "/plan adopt <session-id>"];
   const examples = ["/plan rename the retry budget across the chat module --json"];
   if (parsed.json) {
     return `${JSON.stringify({

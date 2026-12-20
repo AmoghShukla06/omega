@@ -13139,7 +13139,7 @@ describe("chatCommand /plan surface", () => {
           token: "/plan",
           reason: "missing-arguments",
           detail: "missing plan goal",
-          valid: ["/plan <goal>", "/plan <goal> --json", "/plan <goal> --draft", "/plan edit", "/plan run", "/plan show"]
+          valid: ["/plan <goal>", "/plan <goal> --json", "/plan <goal> --draft", "/plan edit", "/plan run", "/plan show", "/plan resume", "/plan retry [step]"]
         })
       },
       {

@@ -10,12 +10,12 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { CHAT_PLAN_KIND, ChatPlanParseError, isChatPlanRisk, type ChatPlan, type ChatPlanRisk, type ChatPlanStep } from "../chat-plan.js";
+import { CHAT_PLAN_KIND, ChatPlanParseError, isChatPlanRisk, type ChatPlan, type ChatPlanCheckpoint, type ChatPlanRisk, type ChatPlanStep, type ChatPlanStepResult } from "../chat-plan.js";
 import type { Message } from "@omega/core";
 import { splitEditorCommand } from "./input-source.js";
 import { ownField } from "../own-fields.js";
 
-export const CHAT_PLAN_FILE_MARKER = `<!-- ${CHAT_PLAN_KIND}: edit the steps below, keep each "## <n>. <title>" heading and its "- risk:" line, save and close. -->`;
+export const CHAT_PLAN_FILE_MARKER = `<!-- ${CHAT_PLAN_KIND}: edit the steps below, keep each "## <n>. <title>" heading, "- risk:" line, and optional "- depends on:" line, save and close. -->`;
 
 /** Marker used for the model-facing, persisted reference to the current plan file. */
 export const CHAT_PLAN_CONTEXT_MARKER = "[Saved Omega plan context]";
@@ -42,8 +42,19 @@ export function renderChatPlanMarkdown(plan: ChatPlan): string {
     lines.push(`- intent: ${oneLine(step.intent)}`);
     lines.push(`- risk: ${step.risk}`);
     lines.push(`- reversible: ${step.reversible ? "yes" : "no"}${step.reversibility.trim().length > 0 ? ` (${oneLine(step.reversibility)})` : ""}`);
+    if (step.dependsOn !== undefined) {
+      lines.push(`- depends on: ${step.dependsOn.length > 0 ? step.dependsOn.join(", ") : "none"}`);
+    }
     if (step.preview !== undefined && step.preview.trim().length > 0) {
       lines.push(`- action: ${oneLine(step.preview)}`);
+    }
+    lines.push("");
+  }
+  if (plan.checkpoint !== undefined) {
+    lines.push("## Run checkpoint");
+    lines.push(`- aborted: ${plan.checkpoint.aborted ? "yes" : "no"}`);
+    for (const result of plan.checkpoint.steps) {
+      lines.push(`- step ${result.id}: ${result.status}${result.wave === undefined ? "" : ` (wave ${result.wave})`}${result.detail === undefined ? "" : ` — ${oneLine(result.detail)}`}`);
     }
     lines.push("");
   }
@@ -58,8 +69,11 @@ export function parseChatPlanMarkdown(text: string): ChatPlan {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   let goal: string | undefined;
   let summary: string | undefined;
-  type Draft = { title: string; intent: string[]; stepRisk?: ChatPlanRisk; reversible?: boolean; reversibility?: string; preview?: string };
+  let checkpoint: ChatPlanCheckpoint | undefined;
+  type Draft = { title: string; intent: string[]; stepRisk?: ChatPlanRisk; reversible?: boolean; reversibility?: string; preview?: string; dependsOn?: number[] };
   const drafts: Draft[] = [];
+  const checkpointResults: ChatPlanStepResult[] = [];
+  let inCheckpoint = false;
   let inComment = false;
   for (const raw of lines) {
     const line = raw.trim();
@@ -77,9 +91,32 @@ export function parseChatPlanMarkdown(text: string): ChatPlan {
       goal = goalMatch[1]!.trim();
       continue;
     }
-    const stepMatch = /^##\s+(?:\d+[.)]\s*)?(.+)$/.exec(line);
-    if (stepMatch !== null) {
-      drafts.push({ title: stepMatch[1]!.trim(), intent: [] });
+    const stepHeading = /^##\s+(?:\d+[.)]\s*)?(.+)$/i.exec(line);
+    if (stepHeading !== null) {
+      if (stepHeading[1]!.trim().toLowerCase() === "run checkpoint") {
+        inCheckpoint = true;
+      } else {
+        inCheckpoint = false;
+        drafts.push({ title: stepHeading[1]!.trim(), intent: [] });
+      }
+      continue;
+    }
+    if (inCheckpoint) {
+      const aborted = /^[-*]\s*aborted\s*:\s*(yes|true|no|false)\s*$/i.exec(line);
+      if (aborted !== null) {
+        checkpoint = { aborted: /^(yes|true)$/i.test(aborted[1]!), steps: checkpointResults };
+        continue;
+      }
+      const result = /^[-*]\s*step\s+(\d+)\s*:\s*(verified|unverified|failed|skipped|denied|aborted|blocked)(?:\s*\(wave\s+(\d+)\))?(?:\s*—\s*(.*))?$/i.exec(line);
+      if (result !== null) {
+        checkpointResults.push({
+          id: Number(result[1]),
+          title: `step ${result[1]}`,
+          status: result[2]!.toLowerCase() as ChatPlanStepResult["status"],
+          ...(result[3] === undefined ? {} : { wave: Number(result[3]) }),
+          ...(result[4] === undefined ? {} : { detail: result[4] })
+        });
+      }
       continue;
     }
     const current = drafts.at(-1);
@@ -88,7 +125,7 @@ export function parseChatPlanMarkdown(text: string): ChatPlan {
       if (summaryMatch !== null) summary = summaryMatch[1]!.trim();
       continue;
     }
-    const field = /^[-*]\s*(intent|risk|reversible|action)\s*:\s*(.*)$/i.exec(line);
+    const field = /^[-*]\s*(intent|risk|reversible|depends on|action)\s*:\s*(.*)$/i.exec(line);
     if (field === null) {
       current.intent.push(line.replace(/^[-*]\s*/, ""));
       continue;
@@ -111,6 +148,16 @@ export function parseChatPlanMarkdown(text: string): ChatPlan {
       current.reversible = /^(yes|true)$/i.test(match[1]!);
       const note = (match[2] ?? match[3] ?? "").trim();
       if (note.length > 0) current.reversibility = note;
+    } else if (key === "depends on") {
+      if (value.toLowerCase() === "none" || value.length === 0) {
+        current.dependsOn = [];
+      } else {
+        const dependencies = value.split(",").map((item) => Number(item.trim()));
+        if (dependencies.some((item) => !Number.isInteger(item) || item < 1) || new Set(dependencies).size !== dependencies.length) {
+          throw new ChatPlanParseError(`step "${current.title}" has invalid dependencies; use comma-separated step numbers`);
+        }
+        current.dependsOn = dependencies;
+      }
     } else if (value.length > 0) {
       current.preview = value;
     }
@@ -128,9 +175,33 @@ export function parseChatPlanMarkdown(text: string): ChatPlan {
     risk: ownField(draft, "stepRisk") ?? "moderate",
     reversible: draft.reversible ?? true,
     reversibility: draft.reversibility ?? (draft.reversible === false ? "not reversible" : "not stated"),
-    ...(draft.preview !== undefined ? { preview: draft.preview } : {})
+    ...(draft.preview !== undefined ? { preview: draft.preview } : {}),
+    ...(draft.dependsOn !== undefined ? { dependsOn: draft.dependsOn } : {})
   }));
-  return { kind: CHAT_PLAN_KIND, goal, steps, ...(summary !== undefined ? { summary } : {}) };
+  const stepIds = new Set(steps.map((step) => step.id));
+  for (const step of steps) {
+    if (step.dependsOn?.some((dependency) => !stepIds.has(dependency) || dependency === step.id)) {
+      throw new ChatPlanParseError(`step "${step.title}" has a dependency outside the plan or on itself`);
+    }
+  }
+  if (hasDependencyCycle(steps)) {
+    throw new ChatPlanParseError("the plan's depends on list contains a dependency cycle");
+  }
+  return {
+    kind: CHAT_PLAN_KIND,
+    goal,
+    steps,
+    ...(summary !== undefined ? { summary } : {}),
+    ...(checkpoint !== undefined ? {
+      checkpoint: {
+        ...checkpoint,
+        steps: checkpointResults.map((result) => ({
+          ...result,
+          title: steps.find((step) => step.id === result.id)?.title ?? result.title
+        }))
+      }
+    } : {})
+  };
 }
 
 /** Save the plan as the session's current plan file; returns its path, or undefined when it could not be written. */
@@ -291,6 +362,22 @@ export function openChatPlanInEditor(
   } catch (error) {
     return { ok: false, reason: `${executable}: ${error instanceof Error ? error.message : String(error)}` };
   }
+}
+
+function hasDependencyCycle(steps: readonly ChatPlanStep[]): boolean {
+  const byId = new Map(steps.map((step) => [step.id, step]));
+  const visiting = new Set<number>();
+  const visited = new Set<number>();
+  const visit = (id: number): boolean => {
+    if (visiting.has(id)) return true;
+    if (visited.has(id)) return false;
+    visiting.add(id);
+    const cyclic = (byId.get(id)?.dependsOn ?? []).some(visit);
+    visiting.delete(id);
+    visited.add(id);
+    return cyclic;
+  };
+  return steps.some((step) => visit(step.id));
 }
 
 function oneLine(text: string): string {

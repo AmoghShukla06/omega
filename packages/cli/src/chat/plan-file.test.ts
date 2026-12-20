@@ -49,6 +49,24 @@ describe("plan file", () => {
     expect(() => parseChatPlanMarkdown("# Plan: x\n## 1. a\n- risk: spicy\n")).toThrow(/risk "spicy"/);
   });
 
+  it("round-trips dependencies and the resumable checkpoint", () => {
+    const withDependencies: ChatPlan = {
+      ...plan,
+      steps: [
+        { ...plan.steps[0]!, dependsOn: [] },
+        { ...plan.steps[1]!, dependsOn: [1] }
+      ],
+      checkpoint: {
+        aborted: true,
+        steps: [
+          { id: 1, title: "Find every use", status: "verified", wave: 1 },
+          { id: 2, title: "Rename it", status: "aborted", wave: 2, detail: "stopped" }
+        ]
+      }
+    };
+    expect(parseChatPlanMarkdown(renderChatPlanMarkdown(withDependencies))).toEqual(withDependencies);
+  });
+
   it("saves in the workspace's .omega folder per session and opens the editor on it", () => {
     const e = env();
     const ws = e.HOME!;
