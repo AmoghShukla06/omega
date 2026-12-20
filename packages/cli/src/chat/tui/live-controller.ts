@@ -128,8 +128,7 @@ import { CHAT_SESSION_USER_METADATA_KEY } from "../chat-user-id.js";
 import {
   CHAT_DENIED_COMMANDS,
   CHAT_FORBIDDEN_PATHS,
-  chatNetworkNoneHost,
-  chatOwnShell, chatSessionSandboxStartLine,
+  chatOwnShell, chatSandboxNetworkHost, chatSessionSandboxStartLine,
   resolveChatShellConfinement,
 } from "../sandbox-policy.js";
 import { assembleTuiTurnSurface } from "./tui-surface-binding.js";
@@ -646,10 +645,12 @@ import { ChatSentinel, sentinelBudgetExceeded } from "../../chat-sentinel.js";
 import {
   renderSentinelCard,
   toChatSentinelRecord,
+  toToolCallRecord,
   turnActionSignature,
   turnMadeProgress,
   usageTokenCount,
 } from "../stream-records.js";
+import { createFailedTurnRecord, failedTurnMessage } from "../turn-checkpoint.js";
 import { assertChatSpendCapsUnset } from "../spend-cap-guard.js";
 import { CHAT_SUBAGENTS } from "../subagents.js";
 import {
@@ -8929,11 +8930,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             });
           }
         }
-        // First run (nothing resumed, project setup not completed), before any held input drains below: the same one
+        // Fresh startup (nothing resumed), before any held input drains below: the same one
         // Sandbox: line the line-mode first run prints, only where chat's own shell runs here without a mount namespace or
         // the workspace's project asks for a network-none sandbox this host cannot confine (chatSandboxStartLine).
-        if (resumedTranscript.length === 0 && rt.config.setup?.completedAt === undefined) {
-          const networkNoneNotice = await chatSessionSandboxStartLine(options.workspaceRoot, () => chatNetworkNoneHost(options.io.sandboxNetworkHost), chatOwnShell(options.workspaceRoot, toolRuntime, options.io), chatOrchestrationScriptsRequested(options.args, options.io.env ?? process.env));
+        if (resumedTranscript.length === 0) {
+          const networkNoneNotice = await chatSessionSandboxStartLine(options.workspaceRoot, (project) => chatSandboxNetworkHost(project, options.io.sandboxNetworkHost), chatOwnShell(options.workspaceRoot, toolRuntime, options.io), chatOrchestrationScriptsRequested(options.args, options.io.env ?? process.env));
           if (networkNoneNotice !== undefined) {
             h.onMessage({ id: "sys-network-none", role: "system", text: networkNoneNotice });
           }
@@ -9284,6 +9285,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const replyBeforeTurn = lastAssistantMessage;
       let turnError: unknown;
       let out: RunOutput | void = undefined;
+      let failedTurnRecordPromise: Promise<Awaited<ReturnType<typeof createFailedTurnRecord>> | undefined> | undefined;
+      let failedTurnDispositionResult: ReturnType<typeof turnFailureDisposition> | undefined;
+      let failedTurnHistoryMessage: Message | undefined;
       let turnUsageRecorded = false;
       const turnTraceStart = liveRuntimeTrace?.events.length ?? 0;
       const turnTraceAnchor = liveRuntimeTrace?.events.at(-1);
@@ -12119,6 +12123,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           finalizeReleaseRuntimeWitness?.();
         } catch (err) {
           turnError = err; // W1-04 — the settle hook below notifies "turn failed" instead of "done"
+          const disposition = turnFailureDisposition({
+            error: err,
+            streamedText: turnAcc,
+            answerCommitted: turnAnswerCommitted,
+            streamHidden: candidateResolutionStreamBoundaryActive,
+          });
+          failedTurnDispositionResult = disposition;
+          failedTurnRecordPromise = createFailedTurnRecord({
+            assistantContent: disposition.salvagedReply,
+            error: err,
+            toolCalls: turnToolTraceMessages.flatMap((message) => message.toolCalls ?? []).map((call) => toToolCallRecord(call)),
+            toolResults: [...turnToolTraceResults],
+          }).catch(() => undefined);
           emitLifecycle("turn.error", safeTuiLifecycleErrorDetail(err));
           if (!signal.aborted) {
             const tuiTel = getTelemetryClient({ env: options.io.env ?? process.env, workspaceRoot: options.workspaceRoot, isTty: true });
@@ -12191,12 +12208,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // joins model history with a cut-off marker, so UI and model context agree (the finally
             // below persists `history`). A draft the HOST refused is `discard`ed: it never settles as
             // an answer anywhere. See turn-failure-disposition.ts.
-            const disposition = turnFailureDisposition({
-              error: err,
-              streamedText: turnAcc,
-              answerCommitted: turnAnswerCommitted,
-              streamHidden: candidateResolutionStreamBoundaryActive,
-            });
             if (disposition.salvagedReply.length > 0) {
               appendHistory({ role: "assistant", content: disposition.salvagedReply }, { role: "system", content: TURN_FAILED_CUT_OFF_MARKER });
               lastAssistantMessage = disposition.salvagedReply;
@@ -12205,7 +12216,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               candidateResolutionStreamTail = "";
               candidateResolutionStreamHidden = false;
             }
-            h.onMessage({ id: `sys-${history.length}`, role: "system", text: controllerHeldAdmissionRefusal()?.message ?? hostOriginatedTurnFailureCard(err) ?? formatTuiTurnFailure(err, { elapsedMs: Date.now() - turnStartedAtMs, retries: stallRetries }), liveStream: disposition.liveStream });
+            const failureCardText = controllerHeldAdmissionRefusal()?.message
+              ?? hostOriginatedTurnFailureCard(err)
+              ?? formatTuiTurnFailure(err, { elapsedMs: Date.now() - turnStartedAtMs, retries: stallRetries });
+            h.onMessage({ id: `sys-${history.length}`, role: "system", text: failureCardText, liveStream: disposition.liveStream });
+            // Reserve this turn's position before the async redaction finishes. The same object is
+            // later upgraded to the bounded failure card, so a successor cannot checkpoint a
+            // transcript that silently drops the failure while its evidence is still being built.
+            failedTurnHistoryMessage = { role: "assistant", content: failureCardText };
+            appendHistory(failedTurnHistoryMessage);
           }
         } finally {
           // Turn ownership (finding 3): a stale finally — the turn was interrupted, or a successor
@@ -12296,9 +12315,26 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               const checkpointRecordId = resolveLiveChatSessionRecordId(sessionStore, sessionRecordId);
               const checkpointHistory = [...history];
               const checkpointUsage = currentUsageAccountingFn();
+              const checkpointFailedTurnRecord = failedTurnRecordPromise;
+              const checkpointFailedTurnMessage = failedTurnHistoryMessage;
               postTurnSteps.push({
                 name: "the transcript checkpoint",
-                run: async () => { await persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage); assertControllerHeldAdmission(); },
+                run: async () => {
+                  if (checkpointFailedTurnRecord !== undefined) {
+                    const failedTurn = await checkpointFailedTurnRecord;
+                    if (failedTurn !== undefined && checkpointFailedTurnMessage !== undefined) {
+                      // A folded transport failure already has its partial reply and cut-off marker
+                      // in history. Keep the partial text in the card metadata for evidence, but do
+                      // not print it a second time in the assistant row.
+                      Object.assign(checkpointFailedTurnMessage, failedTurnMessage(failedTurn, {
+                        includePartialText: failedTurnDispositionResult?.salvagedReply.length === 0,
+                      }));
+                      historyCharCount.replace(history);
+                    }
+                  }
+                  await persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage);
+                  assertControllerHeldAdmission();
+                },
               });
             }
             if (

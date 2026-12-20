@@ -33,7 +33,8 @@
       "--max-pending": "Refuse a new queued delivery while the session already holds this many queued, unexpired deliveries.",
       "--require-ack": "Refuse to close or archive the session while a delivery that requires an acknowledgement is still queued or claimed and unexpired.",
       "--no-require-ack": "Record in the session policy that closing or archiving the session does not wait for acknowledgements.",
-      "--policy-metadata-json": "A JSON object stored as the metadata of the session policy."
+      "--policy-metadata-json": "A JSON object stored as the metadata of the session policy.",
+      "--peer-edge": "A directed route, as `sender->recipient`, admitted when the adapter-authenticated caller matches the sender. Repeat it for more routes."
     }
   },
   "flags": {
@@ -58,7 +59,8 @@
     "--by": "The participant who acknowledges the delivery.",
     "--summary": "A short summary of the outcome.",
     "--evidence-ref": "A reference to the evidence for the outcome.",
-    "--takeover-reason": "Why this participant acknowledges a delivery another participant claimed."
+    "--takeover-reason": "Why this participant acknowledges a delivery another participant claimed.",
+    "--caller": "The caller identity authenticated by the adapter. For a peer-policy session, it must match the requested sender, claimant or acknowledger; --from/--claimer/--by are not authentication."
   },
   "arguments": {
     "sessionId": "The session's id. `omega agent-mailbox list` shows them.",
