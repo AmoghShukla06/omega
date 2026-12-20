@@ -32,8 +32,12 @@ export function activeResourceNames(
  */
 export function armHeadlessExit(options: HeadlessExitOptions): ReturnType<typeof setTimeout> | undefined {
   if (!options.enabled) return undefined;
-  const getHandles = options.getActiveHandles ?? (() => process._getActiveHandles() as ActiveResource[]);
-  const getRequests = options.getActiveRequests ?? (() => process._getActiveRequests() as ActiveResource[]);
+  const runtimeProcess = process as NodeJS.Process & {
+    _getActiveHandles?: () => ActiveResource[];
+    _getActiveRequests?: () => ActiveResource[];
+  };
+  const getHandles = options.getActiveHandles ?? (() => runtimeProcess._getActiveHandles?.() ?? []);
+  const getRequests = options.getActiveRequests ?? (() => runtimeProcess._getActiveRequests?.() ?? []);
   const exit = options.exit ?? ((code: number) => process.exit(code));
   const write = options.write ?? ((text: string) => process.stderr.write(text));
   const timer = setTimeout(() => {
