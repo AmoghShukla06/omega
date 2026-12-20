@@ -14134,7 +14134,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // target, connects every configured server not yet loaded. Returns an honest note (added N tools / already
     // connected / unavailable). The actual re-bridge runs in `applyMcpReconnect`, assigned once the session is ready.
     showMcpLogs(target: string): string {
-      const configured = liveMcpServerConfig().find((server) => server.name.toLowerCase() === target.trim().toLowerCase());
+      const configured = configuredServers("user", { env: options.io.env ?? process.env, cwd: options.workspaceRoot })
+        .find((server) => server.name.toLowerCase() === target.trim().toLowerCase());
       return formatMcpServerLog(configured?.name ?? target.trim(), options.io.env ?? process.env);
     },
 
