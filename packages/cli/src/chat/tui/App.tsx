@@ -4277,6 +4277,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         const res = controller.addMcpServer(parsed.entry);
         dispatch({ type: "system", text: safeTuiText(res.note ?? (res.ok ? "MCP server added." : "could not add MCP server.")) });
       },
+      mcpLogs: (target) => {
+        dispatch({ type: "localEcho", text: `/mcp logs ${target}` });
+        const logs = controller.showMcpLogs?.(target);
+        dispatch({ type: "system", text: logs ?? `MCP logs are unavailable for "${target}".` });
+      },
       mcpReconnect: (target) => {
         // MCP.4 — `/mcp reconnect [name]`: a REAL in-session re-bridge via the controller (no restart). Async
         // because it connects to the server + imports tools; echo the command, show a pending line, then the note.

@@ -78,6 +78,7 @@ export type TuiSlashAction =
   | { readonly kind: "tools"; readonly query?: string }
   | { readonly kind: "mcpAdd"; readonly argv: readonly string[] }
   | { readonly kind: "mcpReconnect"; readonly target?: string }
+  | { readonly kind: "mcpLogs"; readonly target: string }
   | { readonly kind: "mcpToggle"; readonly enable: boolean; readonly target: string }
   | { readonly kind: "mcpKey"; readonly envVar: string }
   | { readonly kind: "schedule"; readonly argv: readonly string[] }
@@ -964,6 +965,10 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
         const target = parts[2]?.trim();
         return target !== undefined && target.length > 0 ? { kind: "mcpReconnect", target } : { kind: "mcpReconnect" };
       }
+      if (parts[1]?.toLowerCase() === "logs") {
+        const target = parts[2]?.trim();
+        if (target !== undefined && target.length > 0) return { kind: "mcpLogs", target };
+      }
       // W1-08 — `/mcp enable|disable <name>`: a REAL live toggle (config kept either way) — disable
       // unloads the server's bridged tools from this session, enable hot re-bridges them (no restart).
       // Bare (no name) stays on the backend capability surface, which lists the configured names.
@@ -1125,6 +1130,7 @@ export interface TuiSubmitHandlers {
   readonly mcpAdd: (argv: readonly string[]) => void;
   /** MCP.4 — `/mcp reconnect [name]`: load a configured server's tools into THIS session (no restart). */
   readonly mcpReconnect: (target: string | undefined) => void;
+  readonly mcpLogs?: (target: string) => void;
   /**
    * W1-08 — `/mcp enable|disable <name>`: flip the server's `enabled` config flag (kept, never removed)
    * and apply it to THIS session (disable unloads its tools live; enable hot re-bridges). Optional like
@@ -1212,6 +1218,7 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "modelRegistry": if (handlers.modelRegistry !== undefined) { handlers.modelRegistry(action.argv); } else { handlers.backendSlash(`/${action.argv[0] === "models" ? "model" : "provider"} ${action.argv.slice(1).join(" ")}`); } return "modelRegistry";
     case "mcpAdd": handlers.mcpAdd(action.argv); return "mcpAdd";
     case "mcpReconnect": handlers.mcpReconnect(action.target); return "mcpReconnect";
+    case "mcpLogs": handlers.mcpLogs?.(action.target); return "mcpLogs";
     case "mcpToggle": handlers.mcpToggle?.(action.enable, action.target); return "mcpToggle";
     case "mcpKey": handlers.mcpKey(action.envVar); return "mcpKey";
     case "schedule": handlers.schedule(action.argv); return "schedule";

@@ -139,6 +139,7 @@ describe("resolveTuiSlash", () => {
     // `/mcp reconnect [name]` is now TUI-native (MCP.4 real in-session re-bridge), not receipt-only passthrough
     expect(resolveTuiSlash("/mcp reconnect gh")).toEqual({ kind: "mcpReconnect", target: "gh" });
     expect(resolveTuiSlash("/mcp reconnect")).toEqual({ kind: "mcpReconnect" }); // no name → all not-yet-loaded
+    expect(resolveTuiSlash("/mcp logs gh")).toEqual({ kind: "mcpLogs", target: "gh" });
     // read/inspect/control stay on the receipt-only backend surface
     expect(resolveTuiSlash("/mcp list")).toEqual({ kind: "passthrough", text: "/mcp list" });
     expect(resolveTuiSlash("/mcp")).toEqual({ kind: "passthrough", text: "/mcp" });

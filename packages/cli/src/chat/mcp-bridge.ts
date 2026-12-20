@@ -34,6 +34,7 @@ import {
 import { canonicalMcpResource, getMcpBearerToken, getMcpToken, type McpTokenBinding } from "./mcp-token-store.js";
 import { buildMcpNeedsReauthResult, classifyMcpReauth, McpOAuthError, refreshMcpServerToken, resolveMcpServerBinding, type McpOAuthServerEntry } from "./mcp-oauth.js";
 import type { McpSupervisorSink } from "./mcp-supervisor.js";
+import { appendMcpServerLog, recordMcpServerFailure } from "./mcp-log-store.js";
 
 /**
  * The LIVE tool-name prefix core gives a server's bridged tools. The bridge asks for
@@ -235,14 +236,19 @@ function guardBridgedMcpTool(serverName: string, tool: ToolDefinition): ToolDefi
       }
       // supervised dispatch: a live-transport throw (child died) is reported as a strike, then
       // rethrown unchanged so the model still sees the original tool error.
+      const started = Date.now();
       let result: ReturnType<ToolDefinition["execute"]>;
       try {
         result = run(input, context);
       } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        appendMcpServerLog(serverName, `request failure: method=${tool.name} durationMs=${Date.now() - started} error=${message}\n`);
         reportMcpTransportError(serverName, error);
         throw error;
       }
       return Promise.resolve(result).catch((error: unknown): never => {
+        const message = error instanceof Error ? error.message : String(error);
+        appendMcpServerLog(serverName, `request failure: method=${tool.name} durationMs=${Date.now() - started} error=${message}\n`);
         reportMcpTransportError(serverName, error);
         throw error;
       });
@@ -483,6 +489,7 @@ async function bridgeChatMcpServer(
     const raw = error instanceof Error ? error.message : String(error);
     const shown = describeMcpError(error);
     const detail = shown.slice(0, 120);
+    recordMcpServerFailure(server.name, raw, env, Object.values(server.env ?? {}));
     options.supervisor?.observeFailure(server.name, detail);
     storedSecretNamesCache.value ??= new Set(mcpSecretNames(env));
     const hint = classifyMcpFailure(
@@ -498,7 +505,8 @@ async function bridgeChatMcpServer(
       mcpFailureCatalogHintFor(server.name),
       storedSecretNamesCache.value,
       options.hintSurface ?? "interactive",
-      shown
+      shown,
+      options.hintSurface === "line" ? `omega mcp logs ${server.name}` : `/mcp logs ${server.name}`
     );
     return {
       kind: "unavailable",
@@ -658,7 +666,8 @@ export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.Pro
   return new McpStdioClient({
     command: server.command ?? "",
     ...(server.args ? { args: server.args } : {}),
-    ...(resolvedEnv && Object.keys(resolvedEnv).length > 0 ? { env: resolvedEnv } : {})
+    ...(resolvedEnv && Object.keys(resolvedEnv).length > 0 ? { env: resolvedEnv } : {}),
+    stderr: (chunk) => appendMcpServerLog(server.name, chunk, env, Object.values(resolvedEnv ?? {}))
   });
 }
 
