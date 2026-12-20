@@ -6,7 +6,7 @@
 
 import { createHash, randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
-import { canonicalJson, envProxyFetch } from "@omega/core/leaf-utilities";
+import { canonicalJson, envProxyFetch } from "@omega/core";
 import { isPinnedBridgeImage } from "@omega/studio-protocol";
 import type { ProjectBundle } from "./bundle.js";
 import {

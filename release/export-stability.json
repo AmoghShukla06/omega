@@ -445,7 +445,7 @@
         "./oss-telemetry": {
           "tier": "experimental",
           "note": "Privacy-first anonymous OSS telemetry and scrubbed crash reporting primitives."
-        }, "./leaf-utilities": { "tier": "experimental", "note": "Helpers (secret masking, trace events, proxy fetch, ids, run control, workflow-run approvals) that the SDK and the Studio protocol import without loading the root barrel; importing any one loads all of them. No ready docs page imports it." }
+        }
       }
     },
     "@omega/sdk": {
