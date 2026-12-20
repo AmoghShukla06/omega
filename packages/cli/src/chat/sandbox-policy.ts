@@ -166,7 +166,8 @@ export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOption
       ".omega/chat-sessions.json",
       ".omega/chat-sessions.json.lock",
       ".omega/chat-sessions.v2",
-      ".omega/chat-sessions.v2.lock"
+      ".omega/chat-sessions.v2.lock",
+      ".omega/workspace-index.json"
     ]
   };
   return {
