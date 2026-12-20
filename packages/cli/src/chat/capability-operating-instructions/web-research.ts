@@ -12,7 +12,8 @@ export function webResearchCapabilityInstructions(
       ? "fetch_url"
       : undefined;
   const batchFetchTool = input.names.has("web_fetch_many") ? "web_fetch_many" : undefined;
-  if (!hasSearch && fetchTool === undefined) return [];
+  const transcriptTool = input.names.has("video_transcript") ? "video_transcript" : undefined;
+  if (!hasSearch && fetchTool === undefined && transcriptTool === undefined) return [];
 
   const lines: string[] = [
     "Before retrieval, reduce the request to a compact answer contract: entity, measure, time/edition, unit, inclusion rule, and output count/order. For time-sensitive claims, accept only evidence explicitly tied to the requested cutoff or edition.",
@@ -42,6 +43,11 @@ export function webResearchCapabilityInstructions(
   if (batchFetchTool !== undefined) {
     lines.push(
       `For a finite collection of known URLs or structured API requests, validate one representative request, then use \`${batchFetchTool}\` once for the ordered collection instead of a model-authored fetch loop. Read the returned complete artifacts locally for aggregation and require every per-request receipt to succeed; the batch tool does not invent pagination or retry failed items.`,
+    );
+  }
+  if (transcriptTool !== undefined) {
+    lines.push(
+      `When a user supplies a YouTube or public audio URL and asks for its spoken content, use \`${transcriptTool}\` before summarizing. It returns timestamped text when captions or speech transcription are available; if it reports no captions, state that gap rather than inferring the spoken content from metadata.`,
     );
   }
   if (hasSearch && fetchTool !== undefined) {

@@ -1392,6 +1392,7 @@ describe("chat tool runtime", () => {
       "web_search",
       "web_fetch",
       "web_fetch_many",
+      "video_transcript",
       "tool_search"
     ]);
     expect(runtime.baseTools.map((entry) => entry.name)).toEqual([
@@ -1400,7 +1401,8 @@ describe("chat tool runtime", () => {
       "docs_search",
       "web_search",
       "web_fetch",
-      "web_fetch_many"
+      "web_fetch_many",
+      "video_transcript"
     ]);
     expect(runtime.mcpToolNames.has("docs_search")).toBe(true);
     expect(runtime.mcpNotes).toEqual(["  + 1 tool from MCP server 'docs' (gated)"]);

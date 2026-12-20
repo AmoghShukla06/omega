@@ -35,6 +35,8 @@ import { CHAT_TOOL_SEARCH_OPTIONS, searchableChatTool } from "./tool-surface.js"
 import type { ChatDelegateSocietyWiring } from "./delegate-society-wiring.js";
 import { createDefaultWebSearchTool } from "./web-search-providers.js";
 import { createDefaultWebFetchPort, createWebFetchManyTool, createWebFetchTool } from "@omega/core";
+import { createServeSpeechProvider } from "../serve-speech-provider.js";
+import { createVideoTranscriptTool } from "./video-transcript-tool.js";
 import { loadChatConfig, type ChatConfig } from "./config.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
 import {
@@ -1476,6 +1478,29 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     if (!baseTools.some((tool) => tool.name === "web_fetch_many")) {
       baseTools.push(createWebFetchManyTool(resolvedFetch.port, { approveArtifactWrite }));
     }
+  }
+  // Transcript retrieval is deferred on the normal chat surface, but remains registered so a pasted
+  // YouTube/audio URL can load it through tool_search routing. Audio uses the same configured speech
+  // provider as the serve/realtime path; YouTube captions do not require speech credentials.
+  const benchmarkAllowsVideoTranscript = benchmarkIsolation !== undefined &&
+    toolNameAllowed("video_transcript", benchmarkIsolation.allowedTools);
+  if (
+    (benchmarkIsolation === undefined || benchmarkAllowsVideoTranscript) &&
+    !baseTools.some((tool) => tool.name === "video_transcript")
+  ) {
+    let speech: ReturnType<typeof createServeSpeechProvider>;
+    try {
+      speech = createServeSpeechProvider([], runtimeEnv, {
+        ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {})
+      });
+    } catch {
+      // A malformed optional speech configuration should leave YouTube captions usable.
+      speech = undefined;
+    }
+    baseTools.push(createVideoTranscriptTool({
+      ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}),
+      ...(speech !== undefined ? { speech: speech.provider } : {})
+    }));
   }
   // Each entry carries its input schema: `tool_search` returns full definitions, which is how the
   // model discovers and then calls a tool the default core surface withholds (`tool-surface.ts`).
