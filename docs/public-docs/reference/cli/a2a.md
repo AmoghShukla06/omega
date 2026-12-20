@@ -17,7 +17,7 @@ omega a2a task get <taskId> --card <agent-card-url> [--history-length 5] [--trac
 omega a2a task cancel <taskId> --card <agent-card-url> [--json]
 omega a2a task resubscribe <taskId> --card <agent-card-url> [--json]
 omega a2a push set <taskId> --callback-url <https://client.example/a2a-push> --card <agent-card-url> [--config-id primary] [--token opaque] [--json]
-omega a2a push verify-payload --payload-file payload.json --task-id <taskId> [--auth-scheme Bearer --auth-credentials token] [--allow-unauthenticated] [--json]
+omega a2a push verify-payload --payload-file payload.json --task-id <taskId> [--auth-scheme Bearer --auth-credentials token] [--delivery-ledger .omega/a2a-delivery-ledger.json] [--allow-unauthenticated] [--json]
 omega a2a push get <taskId> --config-id primary --card <agent-card-url> [--json]
 omega a2a push list <taskId> --card <agent-card-url> [--json]
 omega a2a push delete <taskId> --config-id primary --card <agent-card-url> [--json]

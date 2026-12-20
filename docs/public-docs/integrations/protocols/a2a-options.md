@@ -1579,7 +1579,7 @@ Task and push-config params (`packages/core/src/a2a-client.ts:1350-1435`, `packa
 - **`headers`** carry the credential and the delivery id: `X-A2A-Delivery-Id`, `X-A2A-Event-Id` or `X-Request-Id`, or `deliveryId` in the payload.
 - **`configs`** are the webhooks you registered ([`A2APushNotificationReceiverConfig`](#a2apushnotificationreceiverconfig)). The delivery must match one by task (and context, when both name one) and carry its credential.
 - **`expectedTaskIds`** lists the tasks accepted; it defaults to the configs' task ids.
-- **`seenDeliveryIds`** are ids you have processed: a match is acknowledged with 202 but `ok` is false, so you do not act twice.
+- **`seenDeliveryIds`** are ids you have processed: a match is acknowledged with 202 but `ok` is false, so you do not act twice. For an atomic durable claim across receiver processes, use `verifyA2APushNotificationWithLedger` with a `FileA2ADeliveryLedger` on a shared filesystem or a `RedisA2ADeliveryLedger` across hosts; the claim key is the task id plus delivery id.
 - **`requireAuthentication`**, `true` by default, refuses a delivery that no credentials or token of its config authenticate. The checks run in this order:
   1. A matched config whose `authentication` names a scheme checks the header first, whatever `requireAuthentication` says: a delivery with no `Authorization` header fails with `authentication_missing` and nothing else, and one with another scheme fails with `authentication_scheme_mismatch`.
   2. If that config has neither `credentials` nor a `token`, the delivery fails with `authentication_unconfigured`.

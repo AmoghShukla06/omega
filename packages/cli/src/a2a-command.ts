@@ -17,7 +17,8 @@ import {
   formatA2AAgentCardTrustProviderRotationAlertDispatchResult,
   summarizeA2AAgentCardTrustProviderRotationAlertDeliveryPlan,
   summarizeA2AAgentCardTrustProviderRotationAlertDispatchResult,
-  verifyA2APushNotification,
+  FileA2ADeliveryLedger,
+  verifyA2APushNotificationWithLedger,
   type A2AAgentCardDiscoveryResult,
   type A2AAgentCardFetchResult,
   type A2AAgentCardSignaturePolicyInput,
@@ -111,6 +112,7 @@ const A2A_VALUE_FLAGS = [
   "--dispatched-at",
   "--signature-rotation-alert-plan",
   "--seen-delivery-id",
+  "--delivery-ledger",
   "--signature-trust-kid",
   "--signature-trust-alg",
   "--signature-jwks-url",
@@ -413,7 +415,7 @@ async function a2aPushVerifyPayload(args: string[]): Promise<number> {
     throw new Error("A2A push --auth-credentials requires --auth-scheme.");
   }
   const payload = await a2aPushPayloadFromArgs(args);
-  const report = verifyA2APushNotification({
+  const report = await verifyA2APushNotificationWithLedger({
     payload,
     headers: {
       ...(headersFromArgs(args) ?? {}),
@@ -423,7 +425,8 @@ async function a2aPushVerifyPayload(args: string[]): Promise<number> {
     ...(valuesAfter(args, "--seen-delivery-id").length > 0 ? { seenDeliveryIds: valuesAfter(args, "--seen-delivery-id") } : {}),
     requireAuthentication: a2aPushVerifyRequiresAuthentication(args),
     ...(valueAfter(args, "--trace-id") !== undefined ? { traceId: valueAfter(args, "--trace-id")! } : {}),
-    metadata: { source: "omega-cli" }
+    metadata: { source: "omega-cli" },
+    deliveryLedger: new FileA2ADeliveryLedger(valueAfter(args, "--delivery-ledger") ?? ".omega/a2a-delivery-ledger.json")
   });
   const traceOut = valueAfter(args, "--trace-out");
   if (traceOut !== undefined && report.interactionTrace !== undefined) {
@@ -1597,13 +1600,13 @@ function printA2aPushHelp(): void {
 Commands:
   omega a2a push set <taskId> --callback-url <https://client.example/a2a-push> --card <agent-card-url> [--config-id primary] [--token opaque] [--auth-scheme Bearer --auth-credentials "..."] [--json]
   omega a2a push set <taskId> --config-json '{"url":"https://client.example/a2a-push"}' --card <agent-card-url> [--json]
-  omega a2a push verify-payload --payload-file payload.json --task-id <taskId> [--header Authorization="Bearer ..."] [--allow-unauthenticated] [--json]
+  omega a2a push verify-payload --payload-file payload.json --task-id <taskId> [--header Authorization="Bearer ..."] [--delivery-ledger .omega/a2a-delivery-ledger.json] [--allow-unauthenticated] [--json]
   omega a2a push get <taskId> --config-id primary --card <agent-card-url> [--json]
   omega a2a push list <taskId> --card <agent-card-url> [--json]
   omega a2a push delete <taskId> --config-id primary --card <agent-card-url> [--json]
 
 Push commands configure and verify asynchronous task updates for long-running A2A work while preserving Omega trace evidence.
-verify-payload refuses a delivery that neither --token nor --auth-scheme with --auth-credentials authenticates (exit 1, Recommended status: 401); --auth-credentials without --auth-scheme is a usage error. --allow-unauthenticated lifts only the refusal of a delivery with nothing to check it against (you give neither --token nor --auth-scheme with --auth-credentials), reported as not authenticated; every other check still applies, so wrong credentials, and a missing or wrong token where the config checks one, are refused either way. With --auth-credentials the credentials are checked and a --token is not.
+verify-payload atomically records each valid delivery before acknowledging it (default ledger: .omega/a2a-delivery-ledger.json; override with --delivery-ledger); a repeated task/delivery id is acknowledged without being acted on. It refuses a delivery that neither --token nor --auth-scheme with --auth-credentials authenticates (exit 1, Recommended status: 401); --auth-credentials without --auth-scheme is a usage error. --allow-unauthenticated lifts only the refusal of a delivery with nothing to check it against (you give neither --token nor --auth-scheme with --auth-credentials), reported as not authenticated; every other check still applies, so wrong credentials, and a missing or wrong token where the config checks one, are refused either way. With --auth-credentials the credentials are checked and a --token is not.
 push set --config-json is the whole push config: --callback-url (or --webhook-url), --config-id, --token, --auth-scheme and --auth-credentials beside it are usage errors that name the flag. A flag given with its alias (--config-json and --push-config-json, --callback-url and --webhook-url, --config-id and --push-config-id, --task-id and --id) is a usage error too, exit 2 before any request, since one would be dropped.
 `);
 }

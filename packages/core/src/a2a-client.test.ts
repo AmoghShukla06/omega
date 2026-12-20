@@ -1,4 +1,7 @@
 import { createSign, generateKeyPairSync } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   A2AHttpClient,
@@ -11,11 +14,13 @@ import {
   createA2AAgentCardTrustProviderRotationSnapshot,
   createAgentEndpoint,
   dispatchA2AAgentCardTrustProviderRotationAlertDeliveryPlan,
+  FileA2ADeliveryLedger,
   evaluateA2AAuthPolicy,
   formatA2AAgentCardTrustProviderRotationAlertDeliveryPlan,
   summarizeA2AAgentCardTrustProviderRotationAlertDispatchResult,
   summarizeA2AAgentCardTrustProviderRotationAlertDeliveryPlan,
   verifyA2APushNotification,
+  verifyA2APushNotificationWithLedger,
   verifyA2AAgentCardSignatures,
   verifyA2AAgentCardSignaturesWithTrustProviders,
   type JsonObject
@@ -1252,6 +1257,29 @@ describe("A2AHttpClient", () => {
       duplicate: true,
       issues: [expect.objectContaining({ code: "duplicate_delivery" })]
     });
+  });
+
+  it("claims valid push deliveries durably and does not let rejected copies poison the ledger", async () => {
+    const directory = mkdtempSync(path.join(tmpdir(), "omega-a2a-delivery-ledger-"));
+    const ledgerPath = path.join(directory, "deliveries.json");
+    const payload = { task: { kind: "task", id: "task-ledger", contextId: "ctx-ledger", status: { state: "completed" } } };
+    const configs = [{ id: "push_primary", taskId: "task-ledger", authentication: { scheme: "Bearer", credentials: "receiver-secret" } }];
+    const headers = { Authorization: "Bearer receiver-secret", "x-a2a-delivery-id": "delivery-ledger" };
+    try {
+      const rejected = await verifyA2APushNotificationWithLedger({
+        payload,
+        headers: { ...headers, Authorization: "Bearer wrong-secret" },
+        configs,
+        deliveryLedger: new FileA2ADeliveryLedger(ledgerPath)
+      });
+      const first = await verifyA2APushNotificationWithLedger({ payload, headers, configs, deliveryLedger: new FileA2ADeliveryLedger(ledgerPath) });
+      const second = await verifyA2APushNotificationWithLedger({ payload, headers, configs, deliveryLedger: new FileA2ADeliveryLedger(ledgerPath) });
+      expect(rejected).toMatchObject({ ok: false, duplicate: false, recommendedStatus: 401 });
+      expect(first).toMatchObject({ ok: true, duplicate: false, acknowledged: true });
+      expect(second).toMatchObject({ ok: false, duplicate: true, acknowledged: true, recommendedStatus: 202 });
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });
 
