@@ -64,7 +64,8 @@ export function probeSandboxImage(reference: string): SandboxImageProbeResult {
     maxBuffer: 64 * 1024
   });
   if (result.error !== undefined || result.status !== 0) {
-    return { reason: result.error?.code === "ENOENT" ? "docker-unavailable" : "not-present" };
+    const errorCode = (result.error as NodeJS.ErrnoException | undefined)?.code;
+    return { reason: errorCode === "ENOENT" ? "docker-unavailable" : "not-present" };
   }
   try {
     const parsed = JSON.parse(result.stdout) as Record<string, unknown>;

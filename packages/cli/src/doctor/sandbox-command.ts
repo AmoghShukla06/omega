@@ -111,7 +111,10 @@ export function buildDoctorSandboxReport(
     chatShellAvailability,
     line: chatSandboxLineFor(project, networkNone, shellOnHost ? mountNamespace : undefined) ?? null,
     ...(options.includeImages === true
-      ? { images: inspectDefaultSandboxImages({ now: options.now, probe: options.probeImage }) }
+      ? { images: inspectDefaultSandboxImages({
+          ...(options.now === undefined ? {} : { now: options.now }),
+          ...(options.probeImage === undefined ? {} : { probe: options.probeImage })
+        }) }
       : {})
   };
 }
