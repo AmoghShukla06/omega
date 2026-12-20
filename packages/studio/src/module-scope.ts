@@ -481,7 +481,14 @@ export function runRegistryUpdateNpm(
 function runGlobalNpmInstall(
   prefix: string, spec: string, options: Omit<SpawnSyncOptions, "shell" | "cwd" | "encoding">
 ): { readonly status: number | null; readonly stderr: string; readonly errorCode?: string } {
-  const result = spawnSync("npm", ["i", "-g", "--prefix", prefix, spec], { ...options, shell: false, encoding: "utf8", cwd: prefix });
+  const npmCli = process.platform === "win32"
+    ? path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js")
+    : undefined;
+  const command = npmCli !== undefined && existsSync(npmCli) ? process.execPath : "npm";
+  const args = npmCli !== undefined && existsSync(npmCli)
+    ? [npmCli, "i", "-g", "--prefix", prefix, spec]
+    : ["i", "-g", "--prefix", prefix, spec];
+  const result = spawnSync(command, args, { ...options, shell: false, encoding: "utf8", cwd: prefix });
   const code = result.error === undefined ? undefined : (result.error as NodeJS.ErrnoException).code ?? "failed";
   return { status: result.status, stderr: result.stderr ?? "", ...(code === undefined ? {} : { errorCode: code }) };
 }
