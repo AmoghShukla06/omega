@@ -348,16 +348,19 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
     rows: Math.max(1, Math.floor(viewportRows)),
   });
   const displayRows = useMemo(() => boardDisplayRows(view, expandedGroups), [view, expandedGroups]);
-  const selected = displayRows.length === 0 ? undefined : displayRows[Math.min(selectedIndex, displayRows.length - 1)];
-  // Control keys act only on a selected member row, never on a member of another team.
-  const selectedMember = selected?.kind === "member" ? selected.member : undefined;
-  const selectedTaskId = selectedMember === undefined ? undefined : boardTargetOf(selectedMember).taskId;
+  // The input handler reads the selection of the latest render through a ref: keys can arrive before ink re-binds it.
+  const selectionRef = useRef<{ readonly selected: BoardDisplayRow | undefined }>({ selected: undefined });
+  selectionRef.current = { selected: displayRows.length === 0 ? undefined : displayRows[Math.min(selectedIndex, displayRows.length - 1)] };
   const memberCount = view.totals.members;
   const running = view.rollups.byStatus.find((rollup) => rollup.key === "running")?.total ?? 0;
   const cap = view.totals.spendCapUsd;
   const groups = approvalGroups ?? view.approvalGroups;
 
   useInput((ch, key) => {
+    const { selected } = selectionRef.current;
+    // Control keys act only on a selected member row, never on a member of another team.
+    const selectedMember = selected?.kind === "member" ? selected.member : undefined;
+    const selectedTaskId = selectedMember === undefined ? undefined : boardTargetOf(selectedMember).taskId;
     const activeInputMode = inputModeRef.current;
     if (activeInputMode !== undefined) {
       if (key.escape) {
