@@ -469,15 +469,15 @@ export function SessionPicker({ theme, sessions, loadSessions, archiveFilter = "
       }
       return false;
     }
-    if (live.current.query.length === 0 && ch === "A") {
+    if (live.current.query.length === 0 && ch === "a") {
       mutateArchive(true);
       return false;
     }
-    if (live.current.query.length === 0 && ch === "U") {
+    if (live.current.query.length === 0 && ch === "u") {
       mutateArchive(false);
       return false;
     }
-    if (live.current.query.length === 0 && ch === "V") {
+    if (live.current.query.length === 0 && ch === "v") {
       const next: ChatSessionArchiveFilter = live.current.archiveFilter === "active"
         ? "archived"
         : live.current.archiveFilter === "archived" ? "all" : "active";
