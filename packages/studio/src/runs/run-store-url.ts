@@ -1,6 +1,6 @@
 // A run store URL: `omega serve --run-store-url postgres://…` puts the run path on Postgres. One URL opens
 // the Studio run store (run index, events, threads, idempotency and write keys, notices: postgres-run-store.ts) and
-// core's run records (PostgresWorkflowRunStore) in the same schema, with each run's lineage and recorded graph. HYBRID: datasets,
+// core's run records (PostgresWorkflowRunStore) in the same schema, with datasets, each run's lineage and recorded graph. HYBRID:
 // experiments and evaluators stay on the local SQLite file and its sidecar folders. Each run's policy is a row of the run store, written
 // with the run's start; the file keeps a copy of it for what only this server reads (its own queue). Retention ages runs out in Postgres.
 //

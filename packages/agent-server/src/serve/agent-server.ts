@@ -96,8 +96,8 @@ export interface AgentServerOptions {
   readonly storePath: string;
   /**
    * A postgres:// run store URL (`omega serve --run-store-url`, OMEGA_STUDIO_RUN_STORE_URL): the run path (run index,
-   * events, threads, idempotency keys, notices, core's run records) is on Postgres; datasets, experiments, evaluators,
-   * lineage, run graph and policies stay on `storePath` and its sidecar folders. Managed revisions refuse it. The URL is
+   * events, threads, idempotency keys, notices, core's run records and datasets) is on Postgres; experiments, evaluators,
+   * lineage, run graph and policies stay on `storePath` and its sidecar folders. Managed revisions accept it. The URL is
    * used to connect only: no error, log line or health output names any part of it.
    */
   readonly runStoreUrl?: string;

@@ -17,7 +17,7 @@ import { datasetRowFromStep } from "./from-step.js";
 import { redactDatasetRow, redactJson } from "./redact-row.js";
 import { studioThreadScope, studioThreadStamp } from "../threads/thread-stamp.js";
 import { studioExperiments } from "../experiments/store.js";
-import { studioDatasets, type StudioDatasetRowInput } from "./store.js";
+import { studioDatasetStore, type StudioDatasetRowInput } from "./store.js";
 import type { StudioWriteAnswerMatch } from "../idempotency/write-keys.js";
 import { likePattern } from "../projects/run-projects.js";
 
@@ -38,7 +38,7 @@ async function addRow(context: StudioRouteContext): Promise<void> {
   const row = "step" in request ? { ...editedRow(await datasetRowFromStep(context.state, request.step, access.scope), request.edited), ...split }
     : { input: request.input, output: request.output ?? null, source: null, ...split };
   // The file is written as the response shows it: never a manifest env value in the clear.
-  const added = studioDatasets(context.state.devStore).add(name, redactDatasetRow(row, context.reply.redact), timestamp(), access);
+  const added = await studioDatasetStore(context.state.devStore).add(name, redactDatasetRow(row, context.reply.redact), timestamp(), access);
   const result: StudioDatasetRowAdded = { protocol: STUDIO_DATASETS_PROTOCOL, dataset: name, row: added.row, rows: added.rows };
   context.reply.json(201, result, { location: `/studio/v1/datasets/${encodeURIComponent(name)}` });
 }
@@ -65,7 +65,7 @@ async function addRows(context: StudioRouteContext): Promise<void> {
     input: redactJson(row.input, redact), output: row.output === undefined ? null : redactJson(row.output, redact), source: null,
     ...(row.split === undefined ? {} : { split: row.split })
   }));
-  const added = studioDatasets(context.state.devStore).addMany(name, rows, timestamp(), access, context.markDatasetAppend);
+  const added = await studioDatasetStore(context.state.devStore).addMany(name, rows, timestamp(), access, context.markDatasetAppend);
   const result: StudioDatasetRowsAdded = { protocol: STUDIO_DATASETS_PROTOCOL, dataset: name, added: added.added, rows: added.rows, replayed: false };
   context.reply.json(201, result, { location: `/studio/v1/datasets/${encodeURIComponent(name)}` });
 }
@@ -108,7 +108,7 @@ async function updateRow(context: StudioRouteContext): Promise<void> {
     ...(Object.hasOwn(update, "output") ? { output: update.output === null || update.output === undefined ? null : redactJson(update.output, redact) } : {}),
     ...(Object.hasOwn(update, "split") ? { split: update.split ?? null } : {})
   };
-  const updated = studioDatasets(context.state.devStore).update(name, rowId, change, scope);
+  const updated = await studioDatasetStore(context.state.devStore).update(name, rowId, change, scope);
   const result: StudioDatasetRowUpdated = { protocol: STUDIO_DATASETS_PROTOCOL, dataset: name, row: updated.row, rows: updated.rows };
   context.reply.json(200, result);
 }
@@ -119,7 +119,7 @@ async function deleteRow(context: StudioRouteContext): Promise<void> {
   await drainRequest(context.req);
   const name = nameOf(context);
   const rowId = decodePathSegment(context.params.rowId ?? "", "row id");
-  const rows = studioDatasets(context.state.devStore).delete(name, rowId, studioThreadScope(context));
+  const rows = await studioDatasetStore(context.state.devStore).delete(name, rowId, studioThreadScope(context));
   const result: StudioDatasetRowDeleted = { protocol: STUDIO_DATASETS_PROTOCOL, dataset: name, rowId, rows };
   context.reply.json(200, result);
 }
@@ -128,7 +128,7 @@ async function deleteDataset(context: StudioRouteContext): Promise<void> {
   await drainRequest(context.req);
   const name = nameOf(context);
   const scope = studioThreadScope(context);
-  const datasets = studioDatasets(context.state.devStore);
+  const datasets = studioDatasetStore(context.state.devStore);
   const referencing = studioExperiments(context.state.devStore).list(scope, { dataset: name }).experiments;
   const retainVersions = new Set<number>();
   for (const exp of referencing) {
@@ -136,9 +136,9 @@ async function deleteDataset(context: StudioRouteContext): Promise<void> {
   }
   // The answers go before the file, so a failure in between leaves the dataset for a retry to delete (and purge) again; rows a
   // bulk add appended in between are read under the file's lock as it is deleted, and their answers go after it.
-  const before = datasets.rowIds(name, scope);
+  const before = await datasets.rowIds(name, scope);
   await removeBulkAnswers(context, name, before);
-  const { rows, rowIds } = datasets.removeWithIds(name, scope, retainVersions.size > 0 ? { retainVersions } : undefined);
+  const { rows, rowIds } = await datasets.removeWithIds(name, scope, retainVersions.size > 0 ? { retainVersions } : undefined);
   await removeBulkAnswers(context, name, new Set([...rowIds].filter((id) => !before.has(id))));
   const result: StudioDatasetDeleted = { protocol: STUDIO_DATASETS_PROTOCOL, dataset: name, rows };
   context.reply.json(200, result);
@@ -182,22 +182,22 @@ function isBulkAnswerOf(bodyJson: string, name: string, rowIds: ReadonlySet<stri
 export const datasetRoutes: readonly StudioRoute[] = [
   {
     method: "GET", path: "/studio/v1/datasets", group: "api", operationId: "listDatasets",
-    handle: (context) => context.reply.json(200, studioDatasets(context.state.devStore).list(studioThreadScope(context)))
+    handle: async (context) => context.reply.json(200, await studioDatasetStore(context.state.devStore).list(studioThreadScope(context)))
   },
   {
     method: "GET", path: "/studio/v1/datasets/{datasetName}", group: "api", operationId: "getDataset",
-    handle: (context) => context.reply.json(200, studioDatasets(context.state.devStore).get(nameOf(context), studioThreadScope(context)))
+    handle: async (context) => context.reply.json(200, await studioDatasetStore(context.state.devStore).get(nameOf(context), studioThreadScope(context)))
   },
   {
     method: "GET", path: "/studio/v1/datasets/{datasetName}/versions", group: "api", operationId: "listDatasetVersions",
-    handle: (context) => context.reply.json(200, studioDatasets(context.state.devStore).listVersions(nameOf(context), studioThreadScope(context)))
+    handle: async (context) => context.reply.json(200, await studioDatasetStore(context.state.devStore).listVersions(nameOf(context), studioThreadScope(context)))
   },
   {
     method: "GET", path: "/studio/v1/datasets/{datasetName}/versions/{version}", group: "api", operationId: "getDatasetVersion",
-    handle: (context) => {
+    handle: async (context) => {
       const name = nameOf(context);
       const version = parseStudioDatasetVersion(decodePathSegment(context.params.version ?? "", "version"), "version");
-      context.reply.json(200, studioDatasets(context.state.devStore).getVersion(name, version, studioThreadScope(context)));
+      context.reply.json(200, await studioDatasetStore(context.state.devStore).getVersion(name, version, studioThreadScope(context)));
     }
   },
   { method: "DELETE", path: "/studio/v1/datasets/{datasetName}", group: "api", operationId: "deleteDataset", handle: deleteDataset },
