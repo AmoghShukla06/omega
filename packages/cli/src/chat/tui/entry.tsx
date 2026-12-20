@@ -6,6 +6,7 @@ import { stopStartupProgress } from "../../startup-progress.js";
 import { createElement } from "react";
 import { ChatApp, type ChatAppProps } from "./App.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
+import { TUI_RENDER_OPTIONS } from "./render-options.js";
 import { getTelemetryClient } from "../../telemetry/index.js";
 import { formatTuiRenderCrash } from "./turn-error-copy.js";
 import {
@@ -925,7 +926,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
     createElement(prepared.CrashBoundaryComponent, {
       onCrash: prepared.exitOnCrash
     }, createElement(prepared.ChatAppComponent, prepared.appProps)),
-    { exitOnCtrlC: false }
+    TUI_RENDER_OPTIONS
   );
   prepared.bindUnmount(unmount);
   let exitCode = 0;

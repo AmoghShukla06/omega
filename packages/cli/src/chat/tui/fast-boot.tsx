@@ -27,6 +27,7 @@ import {
 import { resolveDesignerTheme } from "./themes.js";
 import type { PreparedChatTuiLaunch } from "./entry.js";
 import { formatTuiStartupException } from "./turn-error-copy.js";
+import { TUI_RENDER_OPTIONS } from "./render-options.js";
 
 interface QueuedBootSubmit {
   readonly text: string;
@@ -625,7 +626,7 @@ export async function tryRunFastChatTui(
       },
       onAbortEarly: abortEarly,
     }),
-    { exitOnCtrlC: false },
+    TUI_RENDER_OPTIONS,
   );
   unmountInstance = unmount;
   if (hooks?.startUpdateNotice === undefined) {
