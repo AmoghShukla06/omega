@@ -1,5 +1,8 @@
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
-import { parseAutoModelArgument } from "./auto-model-selector.js";
+import {
+  parseAutoModelArgument,
+  type AutoModelPerformance,
+} from "./auto-model-selector.js";
 import {
   chatRequestedModel,
   formatChatModelLabel,
@@ -35,6 +38,8 @@ export interface ChatModelReceipt {
   readonly generatedAt: string;
   readonly status: ChatModelReceiptStatus;
   readonly autoMode?: boolean;
+  /** Recent closed-loop results, grouped by model; present when auto mode is wired to a live tracker. */
+  readonly autoPerformance?: readonly AutoModelPerformance[];
   readonly picker: {
     readonly title: "Model picker";
     readonly currentLabel: string;
@@ -131,6 +136,7 @@ export interface ModelSlashCommandInput {
   readonly autoModel?: {
     readonly get: () => boolean;
     readonly set: (enabled: boolean) => void;
+    readonly getPerformance?: () => readonly AutoModelPerformance[];
   };
   readonly catalog?: readonly ChatModelCatalogEntry[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
@@ -292,6 +298,9 @@ function buildModelReceipt(
     generatedAt: new Date().toISOString(),
     status,
     ...(input.autoModel !== undefined ? { autoMode: input.autoModel.get() } : {}),
+    ...(input.autoModel?.getPerformance !== undefined
+      ? { autoPerformance: input.autoModel.getPerformance() }
+      : {}),
     picker: {
       title: "Model picker",
       currentLabel: `${currentLabel} via ${backend}`,
@@ -437,6 +446,16 @@ function modelCatalogEntryFromProvider(entry: ChatProviderCatalogEntry): ChatMod
   };
 }
 
+function autoPerformanceLines(performance: readonly AutoModelPerformance[] | undefined): readonly string[] {
+  if (performance === undefined || performance.length === 0) return [];
+  return [
+    "    auto outcomes:",
+    ...performance.map((row) =>
+      `      ${row.model} (${row.vendor}) · ${row.turns} turns · success ${row.successRate}% · failed-verify ${row.failedVerifyRate}% · retry ${row.retryRate}%`,
+    ),
+  ];
+}
+
 function formatModelReceipt(receipt: ChatModelReceipt, json: boolean, label: "model" | "models"): string {
   if (json) {
     return `${JSON.stringify({ model: receipt })}\n`;
@@ -462,6 +481,7 @@ function formatModelReceipt(receipt: ChatModelReceipt, json: boolean, label: "mo
       `    switch    : ${receipt.picker.switchHint}`,
       `    auth      : ${receipt.picker.authHint}`,
       ...(receipt.workflow !== undefined ? [`    workflow  : ${formatWorkflowCockpitSummary(receipt.workflow)}`] : []),
+      ...autoPerformanceLines(receipt.autoPerformance),
       `    safety    : no model turn | no network call | no credential mutation | no secret output`,
       ...catalogLines,
       ""
@@ -478,6 +498,7 @@ function formatModelReceipt(receipt: ChatModelReceipt, json: boolean, label: "mo
     ...(receipt.requested !== undefined ? [`    requested : ${receipt.requested.model}`] : []),
     ...(receipt.result !== undefined ? [`    switched  : ${receipt.result.model} / ${receipt.result.provider}`] : []),
     ...(receipt.reason !== undefined ? [`    reason    : ${receipt.reason}`] : []),
+    ...autoPerformanceLines(receipt.autoPerformance),
     `    switch    : ${receipt.picker.switchHint}`,
     `    auth      : ${receipt.picker.authHint}`,
     ...(receipt.workflow !== undefined ? [`    workflow  : ${formatWorkflowCockpitSummary(receipt.workflow)}`] : []),

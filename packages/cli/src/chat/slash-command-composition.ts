@@ -45,6 +45,7 @@ import type { ChatDebugFailure, ChatShellReadinessFailure } from "./status-forma
 import { createCapabilitySlashCommands } from "./capability-surface.js";
 import { createRealtimeSlashCommand } from "./realtime-surface.js";
 import { createModelSlashCommands, type ChatModelSwitchResult, type ChatRequestedModelSlot } from "./model-surface.js";
+import type { AutoModelPerformance } from "./auto-model-selector.js";
 import { runFeaturesCommand } from "../features/feature-slash.js";
 import { registerChatWorkflowRuntimeProvider } from "./workflow-runtime-provider.js";
 import type { ChatToolSurface } from "./tool-surface.js";
@@ -306,6 +307,7 @@ export interface ChatSlashCompositionInput {
   readonly autoModel?: {
     readonly get: () => boolean;
     readonly set: (enabled: boolean) => void;
+    readonly getPerformance?: () => readonly AutoModelPerformance[];
   };
   readonly setModel: (model: string) => void;
   readonly getActiveProviderId: () => string;

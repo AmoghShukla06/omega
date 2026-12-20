@@ -1,5 +1,11 @@
 import { bindLiveTaskTreeTodoSource, createLiveTaskTreeTodoReader } from "./todo-feed.js";
-import { formatAutoModelTurnReceipt, selectAutoModelForTurn } from "../auto-model-selector.js";
+import {
+  classifyAutoModelOutcome,
+  createAutoModelOutcomeTracker,
+  formatAutoModelTurnReceipt,
+  selectAutoModelForTurn,
+  type AutoModelTurnSelection,
+} from "../auto-model-selector.js";
 import { catalogModelsForVendor } from "./model-catalog.js";
 import {
   recordEgressHostSource,
@@ -5198,6 +5204,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // goal), still 1-in/1-out. Undefined = address the whole society (normal).
   let addressee: string | undefined;
   let autoModelMode = options.autoModel === true || valueAfter(options.args, "--model")?.trim().toLowerCase() === "auto";
+  // Closed-loop auto routing: keep a bounded, session-local outcome ledger so a bad route can
+  // escalate on the next turn and `/model status` can show the recent signal without guessing.
+  const autoModelOutcomes = createAutoModelOutcomeTracker();
   // Society recursion depth (perf knob): `--society-depth 0|1` runs far fewer sequential model calls than the
   // default 2 (full arch). undefined → runSocietyChatTurn's default (2). MUTABLE so `/society-config depth <n>` can
   // change it live (R17 — closes the "no in-chat way to see/set society depth" gap).
@@ -7987,6 +7996,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               autoModelMode = next;
               handlers?.onStatus({ autoModel: autoModelMode });
             },
+            getPerformance: () => autoModelOutcomes.performance(),
           },
           getActiveProviderId: () => activeProviderId, setActiveProviderId: (next) => { activeProviderId = next; },
           // /status, /config and /doctor read the route a live /model switch committed, not the startup --backend.
@@ -9392,6 +9402,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       emitLifecycle("turn.accepted");
       const replyBeforeTurn = lastAssistantMessage;
       let turnError: unknown;
+      let autoModelSelection: AutoModelTurnSelection | undefined;
+      let turnVerifyVerdict: string | undefined;
       let out: RunOutput | void = undefined;
       let turnUsageRecorded = false;
       const turnTraceStart = liveRuntimeTrace?.events.length ?? 0;
@@ -9402,6 +9414,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       void (async () => {
         try {
           if (autoModelMode && !signal.aborted && ownsTurn()) {
+            // User correction is feedback about the preceding route; consume it before selecting
+            // this turn so "that's wrong" cannot be treated as an ordinary short prompt.
+            autoModelOutcomes.noteUserCorrection(routeText);
+            const escalation = autoModelOutcomes.takeEscalation();
             const explicitBackend = valueAfter(options.args, "--backend")?.trim();
             const candidates = modelOptions().map((opt) => ({
               vendor: opt.vendor,
@@ -9417,6 +9433,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               currentVendor: activeProvider,
               currentModel: model,
               ...(explicitBackend !== undefined ? { pinnedVendor: explicitBackend } : {}),
+              ...(escalation !== undefined ? {
+                minimumTier: escalation.minimumTier,
+                excludeModel: escalation.fromModel,
+              } : {}),
             });
             let finalAutoPick = autoPick;
             if (autoPick.switched && !signal.aborted && ownsTurn()) {
@@ -9440,6 +9460,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 committedLiveProvider = liveProvider;
               }
             }
+            autoModelSelection = finalAutoPick;
+            autoModelOutcomes.noteSelection(finalAutoPick);
             if (!signal.aborted && ownsTurn()) {
               h.onMessage({
                 id: `auto-model-${turn + 1}-${createIdentifierSuffix()}`,
@@ -12167,6 +12189,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   baselines: turnBaselines
                 }).catch(() => undefined)
               : undefined;
+            turnVerifyVerdict = verifyReceipt?.verdict;
             // One final verdict: the independent check's caveat (refuted / abstained) leads and is never contradicted
             // by a fast-verify PASS line; a fast WARN/FAIL agrees with it and follows as detail (/verbose-only unless it failed).
             if (!signal.aborted && ownsTurn()) {
@@ -12328,6 +12351,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // ready, or emit the settle frame that drains the queue. The catch above swallowed any
           // error, so standing down here discards nothing.
           if (!ownsTurn()) { return; }
+          if (autoModelSelection !== undefined && !signal.aborted) {
+            const outcome = classifyAutoModelOutcome({
+              ...(turnVerifyVerdict !== undefined ? { verifyVerdict: turnVerifyVerdict } : {}),
+              toolResults: turnToolTraceResults,
+              turnFailed: turnError !== undefined,
+            });
+            autoModelOutcomes.record({ selection: autoModelSelection, outcome });
+            if (outcome !== "success") {
+              h.onMessage({
+                id: `auto-model-feedback-${turn}-${createIdentifierSuffix()}`,
+                role: "system",
+                text: `auto model: ${outcome} — the next turn will try a stronger route when one is configured.`,
+              });
+            }
+          }
           // ── SETTLE LANE · the settle frame is unconditional ─────────────────────────────────────
           //
           // This block used to AWAIT the background-merge receipt write, the transcript checkpoint,
