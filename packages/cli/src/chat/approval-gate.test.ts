@@ -348,7 +348,7 @@ describe("chat approval gate", () => {
     expect(prompts).toEqual([expect.objectContaining({
       command: "git -c core.sshCommand=x fetch",
       risk: "high",
-      factor: "opaque_or_egress_shape"
+      factor: "git_command_hook"
     })]);
   });
 
