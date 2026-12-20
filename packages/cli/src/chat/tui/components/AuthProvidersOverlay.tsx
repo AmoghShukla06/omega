@@ -10,7 +10,7 @@ export interface AuthProvidersOverlayProps extends WithTheme {
   readonly activeProvider: AuthProviderId;
   readonly statusMessage?: string;
   readonly columns?: number;
-  readonly onSwitch?: (provider: AuthProviderId) => void;
+  readonly onSwitch?: (provider: AuthProviderId, makeDefault: boolean) => void;
   readonly onRefresh?: (provider: AuthProviderId) => void;
   readonly onRemove?: (provider: AuthProviderId) => void;
   readonly onClose?: () => void;
@@ -76,7 +76,11 @@ export function AuthProvidersOverlay({
       }
       const selected = providers[Math.min(selectedRef.current, last)];
       if ((key.return || ch === "s" || ch === "S") && selected) {
-        onSwitch?.(selected.provider);
+        onSwitch?.(selected.provider, false);
+        return;
+      }
+      if ((ch === "p" || ch === "P") && selected) {
+        onSwitch?.(selected.provider, true);
         return;
       }
       if ((ch === "r" || ch === "R") && selected) {
@@ -154,7 +158,7 @@ export function AuthProvidersOverlay({
 
       <Box marginTop={1}>
         <Text color={tokens.dim}>
-          {"↑/↓ select · [Enter/s] active · [r] refresh OAuth · [d] remove · [Esc] close · 0 raw secrets"}
+          {"↑/↓ select · [Enter/s] this chat only · [p] make default · [r] refresh OAuth · [d] remove · [Esc] close · 0 raw secrets"}
         </Text>
       </Box>
     </Box>

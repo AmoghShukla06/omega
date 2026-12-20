@@ -125,7 +125,7 @@ import { countTurns, resolveSessionStorePath, persistTaskTreeReceipts, persistTr
 import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
 import type { ChatTerminalInputLayer } from "./terminal-input-layer.js";
 import { resolveNewChatResetTarget, type NewChatResetTarget } from "./new-chat-reset-target.js";
-import type { ChatSessionRealtimeAttachment } from "./session-controls.js";
+import type { ChatSessionRealtimeAttachment, ChatSessionSettings } from "./session-controls.js";
 import type { ChatBackgroundRuntime } from "./background-runtime.js";
 import type { ChatBackgroundTask } from "./background-tasks.js";
 import {
@@ -257,6 +257,9 @@ export interface ChatSlashCompositionInput {
   readonly getChatUsageAccounting?: (() => import("./session-controls.js").ChatUsageAccounting | undefined) | undefined;
   readonly resetChatUsageAccounting?: (() => void) | undefined;
   readonly restoreChatUsageAccounting?: ((usage: import("./session-controls.js").ChatUsageAccounting | undefined) => void) | undefined;
+  readonly getSessionSettings?: () => ChatSessionSettings | undefined;
+  /** Apply settings restored by `/resume`; returns a note when a saved route is unavailable. */
+  readonly applySessionSettings?: (settings: ChatSessionSettings) => Promise<string | undefined>;
   readonly sentinel: ChatSentinel;
   readonly sentinelTokenBudget: number | undefined;
   readonly sentinelCostBudgetUsd: number | undefined;
@@ -1064,6 +1067,8 @@ export function createChatSlashComposition(
     getChatUsageAccounting: input.getChatUsageAccounting,
     resetChatUsageAccounting: input.resetChatUsageAccounting,
     restoreChatUsageAccounting: input.restoreChatUsageAccounting,
+    ...(input.getSessionSettings !== undefined ? { getSessionSettings: input.getSessionSettings } : {}),
+    ...(input.applySessionSettings !== undefined ? { applySessionSettings: input.applySessionSettings } : {}),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     applySessionTitle: (title) => {
       input.operatorState.title = title;
