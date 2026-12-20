@@ -264,6 +264,8 @@ export const REMOTE_LOCAL_ONLY_POLICY_FIELDS = {
   confinedDeletePrograms: "refuse",
   tempDirectory: "ignore",
   dockerExecutable: "ignore",
+  // Which local container engine runs the sandbox (docker or podman): a placement setting a remote machine does not have.
+  containerRuntime: "ignore",
   memory: "ignore",
   cpus: "ignore",
   // How a local Docker daemon's user namespace meets the container user: a placement setting a remote machine does not have.
@@ -279,7 +281,7 @@ function remoteFieldIsSet(holder: unknown, key: string): boolean {
 /**
  * Refuses, at construction, every protection a remote machine cannot enforce ("refuse"), and every enforced field when this sandbox
  * was built without the line preflight that enforces it. A "refuse" error names the field and never shows its value. A resource or
- * placement hint with no security meaning on a remote machine ("ignore": memory, cpus, tempDirectory, dockerExecutable, userNamespace) is dropped
+ * placement hint with no security meaning on a remote machine ("ignore": memory, cpus, tempDirectory, dockerExecutable, containerRuntime, userNamespace) is dropped
  * with one value-free line per field per construction, written only after every refusal has been ruled out. The line goes through
  * `process.emitWarning` with a code, as core's other value-free warnings do (model-http-fetch.ts `warnTestFetch`,
  * forge-sandbox-runtime.ts `FORGE_SANDBOX_NO_WASM`).
