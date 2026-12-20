@@ -171,6 +171,10 @@ function commandPrefixPattern(pattern: string): string {
   return normalizeWhitespace(pattern).replace(/\s+\*$/u, "");
 }
 
+function isBroadCommandPrefixPattern(pattern: string): boolean {
+  return commandPrefixPattern(pattern).split(/\s+/u).filter(Boolean).length < 2;
+}
+
 /**
  * The rule matching `command`, if any. Exact rules use full-command equality after whitespace
  * normalization. Prefix rules use the same lossless argv-prefix matcher as the session `/approve`
@@ -286,6 +290,9 @@ export function saveApprovalRule(input: SaveApprovalRuleInput): SaveApprovalRule
     throw new Error("approval rule pattern is empty");
   }
   const kind = input.kind ?? "exact-command";
+  if (kind === "command-prefix" && isBroadCommandPrefixPattern(pattern)) {
+    throw new Error("saved command prefixes must contain at least two command words");
+  }
   const env = input.env ?? process.env;
   const now = input.now ?? (() => new Date());
   const snapshot = loadApprovalRules(input.workspaceRoot, env);

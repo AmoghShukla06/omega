@@ -528,7 +528,8 @@ function classifyReadRootRisk(resolvedPath: string, workspaceRoot: string): Safe
 }
 
 function isBroadCommandPrefix(command: string): boolean {
-  return command.split(/\s+/).filter(Boolean).length === 1;
+  const prefix = command.replace(/\s+\*$/u, "");
+  return prefix.split(/\s+/u).filter(Boolean).length === 1;
 }
 
 function isDestructiveApprovalRisk(factors: readonly string[]): boolean {
