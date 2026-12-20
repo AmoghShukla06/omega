@@ -298,7 +298,7 @@ void buildRunArgsParamsFieldsComplete;
 /**
  * `policy` as the builders read it, in an object with no prototype: each field by rule R ({@link ownIsolationFields}),
  * and an absent one at its secure default: read-only root filesystem, every capability dropped, no-new-privileges, image
- * `alpine:latest`, `--memory 512m`, `--cpus 1`, `--pids-limit 256`, a `64m` `/tmp`, network `none`, binary `docker`, and
+ * `ghcr.io/future-agi/omega-sandbox:latest`, `--memory 512m`, `--cpus 1`, `--pids-limit 256`, a `64m` `/tmp`, network `none`, binary `docker`, and
  * no `--user` (the image's user). The provider's resolved policy holds every field but `user` itself, so it reads as it is.
  *
  * @throws ContainerSandboxError `invalid_config` when only a Proxy's traps answer a field, naming it.

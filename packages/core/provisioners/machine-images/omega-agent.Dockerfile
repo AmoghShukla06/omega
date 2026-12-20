@@ -85,13 +85,16 @@ LABEL org.opencontainers.image.title="omega agent machine"
 LABEL org.opencontainers.image.description="Per-tenant machine image: Omega runtime + omega CLI + git/python3/curl/build tools. Idles until told to work."
 
 # The agent toolchain. build-essential is deliberate (native npm deps, C tasks); procps gives the
-# in-machine process management (`ps`, `pkill`) that agent work and diagnostics lean on.
+# in-machine process management (`ps`, `pkill`) that agent work and diagnostics lean on. uv is a
+# user-space Python tool manager; its tool, cache and managed-Python directories are configured below
+# so installs do not need root or a global write.
 # Debian's Google service credentials are unused by the session browser. Remove them before this
 # layer is committed: deleting them later would leave credentials in the saved image's history.
+COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /uvx /usr/local/bin/
 RUN apt-get update \
  && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends \
-      git python3 curl ca-certificates build-essential procps chromium \
+      git python3 python3-venv curl ca-certificates build-essential procps chromium \
  && rm -f /etc/chromium.d/apikeys \
  && test ! -e /etc/chromium.d/apikeys \
  && rm -rf /var/lib/apt/lists/*
@@ -115,14 +118,20 @@ RUN printf '#!/bin/sh\nexec node /app/packages/cli/dist/index.js "$@"\n' > /usr/
 # Workspaces and HOME must also be writable when the provisioner selects a host UID that is not
 # node's UID. Sticky directories support those numeric users without making the shipped /app tree
 # writable. This is one tenant per machine, not isolation between users or workspaces in it.
-RUN mkdir -p /workspaces /home/omega \
- && chown node:node /workspaces /home/omega \
- && chmod 1777 /workspaces /home/omega
-ENV HOME=/home/omega
+RUN mkdir -p /workspaces /home/omega/.omega-tools \
+ && chown node:node /workspaces /home/omega /home/omega/.omega-tools \
+ && chmod 1777 /workspaces /home/omega /home/omega/.omega-tools
+ENV HOME=/home/omega \
+    OMEGA_TOOLS_DIR=/home/omega/.omega-tools \
+    UV_TOOL_DIR=/home/omega/.omega-tools/tools \
+    UV_TOOL_BIN_DIR=/home/omega/.omega-tools/bin \
+    UV_CACHE_DIR=/home/omega/.omega-tools/cache \
+    UV_PYTHON_INSTALL_DIR=/home/omega/.omega-tools/python \
+    PATH=/home/omega/.omega-tools/bin:${PATH}
 
-# All system/global package installation above stays in root build steps. Project-local npm
-# installs (including native compilation) run in a workspace with the writable HOME. Bake extra
-# system/global packages into the image before this USER; runtime apt/global writes are not granted.
+# All system/global package installation above stays in root build steps. uv installs Python tools
+# into the writable per-tenant tool directory; project-local npm installs (including native
+# compilation) run in a workspace with the writable HOME. Runtime apt/global writes are not granted.
 USER node
 
 # A machine idles until told to work. The reference provisioner passes this explicitly; the CMD

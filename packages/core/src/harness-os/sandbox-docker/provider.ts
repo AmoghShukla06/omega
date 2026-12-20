@@ -289,7 +289,7 @@ export class ContainerSandboxProvider
   private execSeq = 0;
 
   /**
-   * Applies the config defaults: image `alpine:latest`, network `none`, a read-only root filesystem, all capabilities
+   * Applies the config defaults: image `ghcr.io/future-agi/omega-sandbox:latest`, network `none`, a read-only root filesystem, all capabilities
    * dropped, no-new-privileges. Each field is the config's own; a field only a Proxy's traps answer is refused (`invalid_config`).
    */
   constructor(config: ContainerSandboxProviderConfig = {}) {

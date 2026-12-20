@@ -2043,7 +2043,7 @@ The type (`packages/core/src/harness-os/sandbox/types.ts:159-189`) and the scrub
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `runtime` | `string` | No | — | Runtime CLI binary path/name; maps to the provider's `binaryPath`. |
-| `image` | `string` | No | `"alpine:latest"` | Image every workspace runs. Default `"alpine:latest"`. |
+| `image` | `string` | No | `"ghcr.io/future-agi/omega-sandbox:latest"` | Image every workspace runs. Default `"ghcr.io/future-agi/omega-sandbox:latest"`. |
 | `user` | `string` \| `null` | No | — | `--user` value (`"uid:gid"`). In the portable Linux default, an unset value uses the current uid:gid so recursive cleanup remains possible after container writes. On macOS/Colima the image default is retained because shared mounts commonly require it; the owner-private host base is still revalidated before cleanup. Dedicated-uid mode defaults to its proven numeric uid. Explicit `null` always uses the image default. |
 | `memory` | `string` | No | — | `--memory` value (e.g. `"512m"`). Swap is pinned equal to it (swap disabled). |
 | `network` | `"none"` \| `"bridge"` \| `"host"` | No | `"none"` | Default network posture. Default `"none"`. |
@@ -2070,7 +2070,7 @@ The type (`packages/core/src/harness-os/sandbox/types.ts:159-189`) and the scrub
 `apparmorProfile` (default unset (`undefined`)): Explicit `--security-opt apparmor=<profile>` name. `"unconfined"` is always refused. Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
 
 - `runtime` is the container CLI binary to run, `docker` by default. `defineHarness` passes it to the provider as `binaryPath`.
-- `image` is the image every workspace runs, `alpine:latest` by default.
+- `image` is the image every workspace runs, `ghcr.io/future-agi/omega-sandbox:latest` by default.
 - `network` is `none` by default; `bridge` and `host` open the network.
 - `memory` (`512m`), `cpus` (`1`) and `pidsLimit` (256) cap the container. Swap is pinned to `memory`, so swap is off.
 - `readOnlyRootfs` (on) mounts the image read-only with a `/tmp` tmpfs of `tmpfsSize` (`64m`). `capDropAll` (on) drops every Linux capability, and `noNewPrivileges` (on) blocks privilege escalation. Turn one off only for an image that cannot run otherwise.
@@ -2096,7 +2096,7 @@ Inherited options and harness forwarding: `packages/core/src/harness-os/sdk/type
 | `baseDir` | `string` | No | — | Base under which host `mkdtemp` workspaces are created. |
 | `workspaceDeletion` | [`ContainerWorkspaceDedicatedUidDeletionCapabilityConfig`](#workspace-deletion-workspacedeletion) \| [`ContainerWorkspacePortableDeletionCapabilityConfig`](#workspace-deletion-workspacedeletion) | No | — | Workspace lifecycle authority. Omit for the owner-private portable POSIX mode; use `dedicated-uid` for multi-user Linux production. Windows is unsupported and always fails closed. |
 | `binaryPath` | `string` | No | `"docker"` | Runtime CLI binary path/name. Default `"docker"`. Set to a bogus path to prove the daemon-unavailable path. |
-| `image` | `string` | No | `"alpine:latest"` | Image every workspace runs. Default `"alpine:latest"`. |
+| `image` | `string` | No | `"ghcr.io/future-agi/omega-sandbox:latest"` | Image every workspace runs. Default `"ghcr.io/future-agi/omega-sandbox:latest"`. |
 | `network` | `"none"` \| `"bridge"` \| `"host"` | No | `"none"` | Default network posture. Default `"none"`. |
 | `defaultTimeoutMs` | `number` | No | `60000` | Timeout for a command that sets none, in milliseconds. |
 | `maxOutputBytes` | `number` | No | `1000000` | Most bytes of stdout, and of stderr, kept per command. Output past it is dropped and the result is marked `truncated`. |
@@ -2157,14 +2157,14 @@ export async function main() {
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/sandbox/options/container-sandbox-options/container.ts -->
 ```text
-defaults: {"binaryPath":"docker","image":"alpine:latest","network":"none","memory":"512m","cpus":"1","pidsLimit":256,"readOnlyRootfs":true,"tmpfsSize":"64m","capDropAll":true,"noNewPrivileges":true}
+defaults: {"binaryPath":"docker","image":"ghcr.io/future-agi/omega-sandbox:latest","network":"none","memory":"512m","cpus":"1","pidsLimit":256,"readOnlyRootfs":true,"tmpfsSize":"64m","capDropAll":true,"noNewPrivileges":true}
 custom:   {"binaryPath":"docker","image":"node:22-slim","network":"bridge","memory":"1g","cpus":"2","pidsLimit":128,"readOnlyRootfs":false,"tmpfsSize":"64m","capDropAll":true,"noNewPrivileges":true,"user":"1000:1000"}
 runtime:  podman
 ```
 
 An option you leave unset keeps its hardened default: `custom` still drops every capability and blocks privilege escalation.
 
-The provider reads each field as the config holds it, itself or through its own class or base object. A field only `Object.prototype` holds (a prototype-pollution bug put it there) is absent, so its default applies and it changes none of a container's flags. The defaults are a read-only root filesystem with a `64m` `/tmp`, every capability dropped, `no-new-privileges`, image `alpine:latest`, `--memory 512m` with swap pinned to it, `--cpus 1`, `--pids-limit 256`, network `none` and binary `docker`. An unset `user` is chosen as described above.
+The provider reads each field as the config holds it, itself or through its own class or base object. A field only `Object.prototype` holds (a prototype-pollution bug put it there) is absent, so its default applies and it changes none of a container's flags. The defaults are a read-only root filesystem with a `64m` `/tmp`, every capability dropped, `no-new-privileges`, image `ghcr.io/future-agi/omega-sandbox:latest`, `--memory 512m` with swap pinned to it, `--cpus 1`, `--pids-limit 256`, network `none` and binary `docker`. An unset `user` is chosen as described above.
 
 `createContainerSandboxProvider` refuses a config whose Proxy get trap answers a field with no property descriptor, or a different primitive from the descriptor. This includes an ordinary config with a Proxy on its prototype chain and a Proxy whose disagreeing descriptor is on its target's `Object.create` base. An accessor or an object value is not compared.
 

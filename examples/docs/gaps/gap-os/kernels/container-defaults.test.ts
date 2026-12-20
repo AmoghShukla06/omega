@@ -8,7 +8,7 @@ test("with nothing set, a container runs with no network, a read-only root and n
   const log = t.mock.method(console, "log", () => {});
   const { policy, argv } = await main();
   assert.deepEqual(log.mock.calls.map((call) => call.arguments[0]), [
-    "docker run ... --network none --memory 512m --memory-swap 512m --cpus 1 --pids-limit 256 --read-only --tmpfs /tmp:rw,size=64m --cap-drop ALL --security-opt no-new-privileges ... alpine:latest node build.js"
+    "docker run ... --network none --memory 512m --memory-swap 512m --cpus 1 --pids-limit 256 --read-only --tmpfs /tmp:rw,size=64m --cap-drop ALL --security-opt no-new-privileges ... ghcr.io/future-agi/omega-sandbox:latest node build.js"
   ]);
   assert.equal(policy.binaryPath, "docker");
   assert.equal(policy.user, undefined, "user: null keeps the image's default user");
