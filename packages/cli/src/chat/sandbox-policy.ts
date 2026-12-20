@@ -274,7 +274,7 @@ export function chatNetworkNoneHost(networkHost?: SandboxNetworkNoneHostInput): 
 }
 
 export function chatSandboxNetworkHost(
-  project: { readonly mode: "local" | "docker"; readonly network: "none" | "egress"; readonly egressAllowlist?: readonly string[] } | undefined,
+  project: { readonly mode: "local" | "docker"; readonly network: "none" | "egress" | "full"; readonly egressAllowlist?: readonly string[] } | undefined,
   networkHost?: SandboxNetworkNoneHostInput
 ): SandboxNetworkNoneHostReport {
   if (project?.mode !== "local" || project.network !== "egress") return chatNetworkNoneHost(networkHost);

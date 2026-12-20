@@ -15,6 +15,8 @@ export interface ChatShellExecutionResult {
   readonly stdout: string;
   readonly stderr: string;
   readonly timedOut?: boolean;
+  readonly signal?: string;
+  readonly cancelled?: boolean;
   readonly session?: { readonly cwd: string };
 }
 
@@ -47,9 +49,9 @@ export function createChatShellSession(options: ChatShellSessionOptions = {}): C
     if (skillRoot === undefined) return command;
     return `export OMEGA_SKILL_DIR=${shellQuote(skillRoot)}\n${command}`;
   };
-  const execute = (input: JsonObject, context: ToolExecutionContext): Promise<JsonValue> => {
+  const execute = async (input: JsonObject, context: ToolExecutionContext): Promise<JsonValue> => {
     const command = typeof input.command === "string" ? commandForExecution(input.command) : input.command;
-    return kit.tool.execute({ ...input, ...(command === undefined ? {} : { command }) }, { ...context, runId });
+    return await kit.tool.execute({ ...input, ...(command === undefined ? {} : { command }) }, { ...context, runId });
   };
   const tool: ToolDefinition = { ...kit.tool, execute };
 
@@ -60,12 +62,12 @@ export function createChatShellSession(options: ChatShellSessionOptions = {}): C
         sandbox,
         runId,
         ...(signal !== undefined ? { signal } : {})
-      } as ToolExecutionContext;
+      } as unknown as ToolExecutionContext; // the session tool reads only sandbox, runId and signal
       const result = await execute({ command }, context);
       if (result === null || typeof result !== "object" || Array.isArray(result)) {
         throw new Error("The shell session returned an invalid result.");
       }
-      return result as ChatShellExecutionResult;
+      return result as unknown as ChatShellExecutionResult;
     },
     setSkillRoot: (root) => { skillRoot = root; },
     close: () => { kit.close(runId); }

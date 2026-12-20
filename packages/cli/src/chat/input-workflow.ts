@@ -51,13 +51,18 @@ export interface QuickShellInput {
     command: string,
     sandbox: LocalSandbox,
     signal?: AbortSignal
-  ) => Promise<{
-    readonly exitCode: number;
-    readonly stdout?: string;
-    readonly stderr?: string;
-    readonly timedOut?: boolean;
-    readonly session?: { readonly cwd: string };
-  }>;
+  ) => Promise<QuickShellResult>;
+}
+
+/** What a `!` command reports, whether it ran through the session shell or the sandbox directly. */
+interface QuickShellResult {
+  readonly exitCode: number;
+  readonly stdout?: string;
+  readonly stderr?: string;
+  readonly timedOut?: boolean;
+  readonly signal?: string;
+  readonly cancelled?: boolean;
+  readonly session?: { readonly cwd: string };
 }
 
 export async function resolveFileMentions(
@@ -335,7 +340,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
   });
   activity.start();
   try {
-    const result = input.sessionShell !== undefined
+    const result: QuickShellResult = input.sessionShell !== undefined
       ? await input.sessionShell(cmd, input.sandbox, input.signal)
       : await input.sandbox.run({
         command: program,

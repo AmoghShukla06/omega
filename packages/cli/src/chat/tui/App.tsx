@@ -588,7 +588,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const speechOutputRef = useRef<TuiSpeechOutput | undefined>(undefined);
   if (speechOutputRef.current === undefined) {
     speechOutputRef.current = createTuiSpeechOutput({
-      args: speechArgs,
+      ...(speechArgs !== undefined ? { args: speechArgs } : {}),
       env: env ?? process.env,
       ...(speechFetch !== undefined ? { fetch: speechFetch } : {})
     });
