@@ -25,7 +25,7 @@ export const CONTROL_PROTOCOL_ARGUMENTS_ERROR =
 // data there, not evidence that the model escaped its tool-call envelope. Keys are compared without case,
 // "_" or "-", so oldText, old_text and old-text are one key.
 const CONTENT_ARGUMENT_KEYS = new Set([
-  "content", "contents", "body", "patch", "code", "command", "cmd", "stdin", "args", "html", "template",
+  "content", "contents", "body", "text", "note", "notes", "patch", "code", "command", "cmd", "stdin", "args", "html", "template",
   "oldstring", "newstring", "oldstr", "newstr", "oldtext", "newtext", "filetext", "inserttext", "find", "replace",
   "pattern", "glob", "query", "q", "search", "searchtext", "sql", "soql", "sosl", "jql", "cql", "hogql", "filterbyformula"
 ]);

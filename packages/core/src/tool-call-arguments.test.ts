@@ -115,7 +115,11 @@ describe("toolCallArguments", () => {
       { path: "templates/chat.txt", oldText: "<|im_start|>assistant\n", newText: "<|im_start|>assistant\n\n" },
       { documentId: "doc", find: "<|im_start|>user", replace: "<|start_header_id|>user<|end_header_id|>" },
       { path: "templates/chat.txt", old_text: "<|im_start|>system", "new-text": "<|im_start|>system\n" },
-      { sql: "<|im_start|>assistant", jql: "[INST] text ~ \"x\"", searchText: "<|im_start|>user", fileText: "<|im_end|>" }
+      { sql: "<|im_start|>assistant", jql: "[INST] text ~ \"x\"", searchText: "<|im_start|>user", fileText: "<|im_end|>" },
+      { documentId: "doc", text: "<|im_start|>assistant\nHello<|im_end|>" },
+      { channel: "C1", text: "<|im_start|>assistant\nHello<|im_end|>" },
+      { sysId: "INC1", note: "<|im_start|>assistant\nHello<|im_end|>" },
+      { orderId: "1", notes: ["<|im_start|>assistant\nHello<|im_end|>"] }
     ];
     for (const args of cases) {
       expect(toolCallArguments(args)).toEqual({ arguments: args });
