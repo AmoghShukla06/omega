@@ -545,6 +545,17 @@ describe("background lane slash surface", () => {
     expect(commands("ready")).toEqual({ inspect: "/task ready", merge: "/merge-task ready" });
   });
 
+  it("filters /tasks to running, waiting, failed and done lanes", async () => {
+    const h = createHarness();
+    await h.run("/tasks running --json");
+    const parsed = JSON.parse(h.out.text()) as { filter: string; tasks: Array<{ status: string }> };
+    expect(parsed.filter).toBe("running");
+    expect(parsed.tasks.every((task) => task.status === "running")).toBe(true);
+    const invalid = createHarness();
+    await invalid.run("/tasks nope --json");
+    expect(jsonLines(invalid.out.text())[0]?.commandError).toBeDefined();
+  });
+
   it("includes aggregate counts and cancel commands in /tasks JSON", () => {
     const tasks: ChatBackgroundTask[] = [
       {

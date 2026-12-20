@@ -673,6 +673,7 @@ import {
 } from "../session-controls.js";
 import { createSessionSearchTool } from "../session-search.js"; import { formatTuiRecallSourcesLine, sessionSearchRecall } from "../session-search-recall-line.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "../session-switch.js";
+import { listLiveSessions } from "../live-sessions.js";
 import { CHAT_TRACE_SINK_MAX_EVENTS, perTurnTraceSink } from "../turn-trace-sink.js";
 import {
   formatChatBackgroundMergeReceiptNotice,
@@ -4344,7 +4345,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const store = options.io.sessionStore ?? openChatSessionStore(options.args, options.workspaceRoot);
       const projectId = resolveProjectId(options.args, options.workspaceRoot);
       const uid = resolveChatUserId(options.args);
-      return chatSessionSummaries(await store.list(), projectId, "", uid);
+      return chatSessionSummaries(await store.list(), projectId, "", uid, {
+        liveSessions: listLiveSessions({ env: options.io.env ?? process.env })
+      });
     } catch {
       return [];
     }
@@ -7421,7 +7424,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // Resume-picker data (SE1): the live store's sessions, summarized for this project.
         // MC-1 — the ● current marker names the session new turns save to, NOT the boot session:
         // after `/resume` the picker used to keep marking the session the process started in.
-        listSessionsFn = async () => chatSessionSummaries(await session.sessionStore.list(), session.projectId, currentSessionId(), userId);
+        listSessionsFn = async () => chatSessionSummaries(await session.sessionStore.list(), session.projectId, currentSessionId(), userId, {
+          liveSessions: listLiveSessions({ env: options.io.env ?? process.env })
+        });
         // Resume reload (SE1b): a session's persisted transcript as TUI messages.
         loadTranscriptFn = async (id: string) => {
           const record = findChatSessionRecord(await session.sessionStore.list(), id, undefined, userId);
@@ -12296,9 +12301,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               const checkpointRecordId = resolveLiveChatSessionRecordId(sessionStore, sessionRecordId);
               const checkpointHistory = [...history];
               const checkpointUsage = currentUsageAccountingFn();
+              const checkpointStatus = turnError === undefined ? "idle" as const : "failed" as const;
               postTurnSteps.push({
                 name: "the transcript checkpoint",
-                run: async () => { await persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage); assertControllerHeldAdmission(); },
+                run: async () => { await persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage, checkpointStatus); assertControllerHeldAdmission(); },
               });
             }
             if (
@@ -13019,7 +13025,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const interruptRecordId = resolveLiveChatSessionRecordId(sessionStore, sessionRecordId);
         const interruptHistory = [...history];
         const interruptUsage = currentUsageAccountingFn();
-        void postTurnWork.run(() => persistTranscriptToRecord(interruptStore, interruptRecordId, interruptHistory, interruptUsage));
+        void postTurnWork.run(() => persistTranscriptToRecord(interruptStore, interruptRecordId, interruptHistory, interruptUsage, "idle"));
       }
       // Finding 3 — DISOWN the in-flight turn: its late-settling finally must not finalize a
       // successor's stream, post its abort error, flip the HUD back to "ready", or emit the settle

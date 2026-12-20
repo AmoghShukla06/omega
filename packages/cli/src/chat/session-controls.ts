@@ -52,6 +52,10 @@ import { parseBackgroundScriptLaneRef, type ChatBackgroundScriptLaneRef } from "
 export const CHAT_SESSION_METADATA_KEY = "chatSessionId";
 /** The metadata key under which a chat session's ordered turn transcript is persisted (JSON array). */
 export const CHAT_TRANSCRIPT_METADATA_KEY = "transcript";
+/** The last settled turn state, used by session pickers after the process exits. */
+export const CHAT_SESSION_STATUS_METADATA_KEY = "chatSessionStatus";
+export type ChatSessionStatus = "active" | "waiting" | "idle" | "failed";
+
 /** Additive, versioned cumulative token/cost accounting for a chat session. */
 export const CHAT_USAGE_ACCOUNTING_METADATA_KEY = "chatUsageAccounting" as const;
 export const CHAT_USAGE_ACCOUNTING_PROTOCOL = "omega-chat-session-usage/v1" as const;
@@ -395,12 +399,13 @@ export async function persistTranscript(
   store: DurableRunStore,
   recordId: string,
   history: readonly Message[],
-  usage?: ChatUsageAccounting
+  usage?: ChatUsageAccounting,
+  status?: ChatSessionStatus
 ): Promise<TranscriptPersistResult> {
   // W1-12: persistence follows the LIVE session — a pre-switch record id redirects to it, so a
   // call site still holding the startup record keeps writing to the record `/resume`/`/fork`
   // switched to ("new turns save there" stays true without re-threading every seam).
-  return persistTranscriptToRecord(store, resolveLiveChatSessionRecordId(store, recordId), history, usage);
+  return persistTranscriptToRecord(store, resolveLiveChatSessionRecordId(store, recordId), history, usage, status);
 }
 
 /**
@@ -419,7 +424,8 @@ export async function persistTranscriptToRecord(
   store: DurableRunStore,
   recordId: string,
   history: readonly Message[],
-  usage?: ChatUsageAccounting
+  usage?: ChatUsageAccounting,
+  status?: ChatSessionStatus
 ): Promise<TranscriptPersistResult> {
   const transcript: PersistedTranscriptMessage[] = transcriptMessages(history);
   const maxAttempts = 5;
@@ -428,7 +434,8 @@ export async function persistTranscriptToRecord(
       await store.update(recordId, {
         metadata: {
           [CHAT_TRANSCRIPT_METADATA_KEY]: transcript as unknown as JsonValue,
-          ...(usage !== undefined ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue } : {})
+          ...(usage !== undefined ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue } : {}),
+          ...(status !== undefined ? { [CHAT_SESSION_STATUS_METADATA_KEY]: status } : {})
         }
       });
       return { saved: true };
@@ -868,6 +875,8 @@ export interface ChatSessionSummary {
    * `/title`, a checkpoint. The resume picker and `--continue` order by it.
    */
   readonly updatedAt?: string;
+  /** The current work state, when available from the live registry or last settled turn. */
+  readonly status?: ChatSessionStatus;
   /**
    * The first user message (TUI-B04), so the resume picker can say what a session was about: one
    * line, terminal control sequences removed, at most {@link CHAT_SESSION_FIRST_MESSAGE_MAX_LENGTH}
@@ -879,6 +888,25 @@ export interface ChatSessionSummary {
 /** The longest first user message a session summary carries (the picker shows about 60 of it). */
 export const CHAT_SESSION_FIRST_MESSAGE_MAX_LENGTH = 120;
 
+/** The small live-session projection needed to annotate a durable session row. */
+export interface ChatSessionActivity {
+  readonly sessionId: string;
+  readonly state: "starting" | "idle" | "working" | "waiting-approval";
+}
+
+function sessionStatus(record: DurableRunRecord, live: ChatSessionActivity | undefined): ChatSessionStatus {
+  if (live !== undefined) {
+    return live.state === "waiting-approval" ? "waiting" : live.state === "idle" ? "idle" : "active";
+  }
+  const saved = metadataString(record.metadata, CHAT_SESSION_STATUS_METADATA_KEY);
+  if (saved === "active" || saved === "waiting" || saved === "idle" || saved === "failed") {
+    return saved;
+  }
+  return record.status === "failed" ? "failed"
+    : record.status === "running" ? "active"
+      : record.status === "paused" || record.status === "waiting_for_input" ? "waiting" : "idle";
+}
+
 /**
  * Derive session summaries for this project from durable run records — the same id/turn-count/current
  * logic `formatSessionList` uses, exposed as typed data so the TUI can render a picker. Newest first
@@ -888,8 +916,10 @@ export function chatSessionSummaries(
   records: readonly DurableRunRecord[],
   currentProjectId: string,
   currentSessionId: string,
-  userId?: string
+  userId?: string,
+  options: { readonly liveSessions?: readonly ChatSessionActivity[] } = {}
 ): ChatSessionSummary[] {
+  const liveBySession = new Map((options.liveSessions ?? []).map((entry) => [entry.sessionId, entry]));
   return records
     .filter((record) => metadataString(record.metadata, "projectId") === currentProjectId &&
       metadataString(record.metadata, CHAT_SESSION_METADATA_KEY) !== undefined &&
@@ -911,6 +941,7 @@ export function chatSessionSummaries(
         turns,
         createdAt: record.createdAt,
         current: id === currentSessionId,
+        status: sessionStatus(record, liveBySession.get(id)),
         ...(title !== undefined ? { title } : {}),
         updatedAt: record.updatedAt,
         ...(firstMessage !== undefined ? { firstMessage } : {})
@@ -950,15 +981,23 @@ export function formatSessionList(
     readonly limit?: number;
     /** The chat's user: only that user's sessions are listed. */
     readonly userId?: string;
+    /** Limit the list to one operator-facing status. */
+    readonly status?: ChatSessionStatus;
+    /** Live local sessions, used to distinguish active work from idle durable records. */
+    readonly liveSessions?: readonly ChatSessionActivity[];
   } = {}
 ): string {
-  const rows = chatSessionSummaries(records, currentProjectId, currentSessionId, options.userId);
+  const allRows = chatSessionSummaries(records, currentProjectId, currentSessionId, options.userId, {
+    ...(options.liveSessions !== undefined ? { liveSessions: options.liveSessions } : {})
+  });
+  const rows = options.status === undefined ? allRows : allRows.filter((row) => row.status === options.status);
   if (json) {
     return `${JSON.stringify({
       protocol: "omega-chat-sessions/v0",
       generatedAt: new Date().toISOString(),
       project: currentProjectId,
       currentSessionId,
+      ...(options.status !== undefined ? { filter: options.status } : {}),
       picker: {
         title: "Session picker",
         currentSessionId,
@@ -977,11 +1016,12 @@ export function formatSessionList(
         }
       },
       // The listing's rows keep their documented fields: no last-write time, no message text.
-      sessions: rows.map(({ id, turns, createdAt, current, title }) => ({
+      sessions: rows.map(({ id, turns, createdAt, current, title, status }) => ({
         id,
         turns,
         createdAt,
         current,
+        status,
         ...(title !== undefined ? { title } : {})
       })),
       ...(options.workflow !== undefined ? { workflow: options.workflow } : {}),
@@ -1001,9 +1041,11 @@ export function formatSessionList(
   if (rows.length === 0) {
     return [
       "",
-      `  ${sectionRule("sessions", width, s)}`,
+      `  ${sectionRule(options.status === undefined ? "sessions" : `sessions · ${options.status}`, width, s)}`,
       ...(options.workflow !== undefined ? [`  ${s.muted(`workflow ${formatWorkflowCockpitSummary(options.workflow)}`)}`] : []),
-      `  ${s.muted("no resumable sessions in this project yet — type a task to start one.")}`,
+      `  ${s.muted(allRows.length === 0
+        ? "no resumable sessions in this project yet — type a task to start one."
+        : `no ${options.status} sessions in this project.`)}`,
       ""
     ].join("\n");
   }
@@ -1021,9 +1063,10 @@ export function formatSessionList(
       const id = row.current ? s.accent(row.id.padEnd(idWidth)) : row.id.padEnd(idWidth);
       const turns = s.muted(`${String(row.turns).padStart(3)} turns`);
       const when = s.muted(row.createdAt.slice(0, 10));
+      const status = s.muted(`[${row.status ?? "idle"}]`);
       const title = row.title !== undefined ? `  ${s.muted(truncateSessionTitle(row.title))}` : "";
       const cur = row.current ? `  ${s.success("current")}` : "";
-      return `   ${num} ${dot} ${id}  ${turns}  ${when}${title}${cur}`;
+      return `   ${num} ${dot} ${id}  ${status}  ${turns}  ${when}${title}${cur}`;
     })
     .join("\n");
   return [

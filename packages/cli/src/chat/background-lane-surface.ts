@@ -6,6 +6,7 @@ import {
   formatBackgroundArtifact,
   formatBackgroundMergeUnavailable,
   formatBackgroundTasks,
+  type BackgroundTaskFilter,
   type ChatBackgroundTask
 } from "./background-tasks.js";
 import type { ChatBackgroundContinueRequest, ChatBackgroundContinueResult } from "./background-runtime.js";
@@ -98,7 +99,8 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
         }
         await input.waitForRunningBackgroundTasks(100);
         writeOut(input.io, formatBackgroundTasks(input.getBackgroundTasks(), parsed.json, {
-          ...(input.getLastWorkflowReceipt !== undefined ? { workflow: buildWorkflowCockpitSummary(input.getLastWorkflowReceipt()) } : {})
+          ...(input.getLastWorkflowReceipt !== undefined ? { workflow: buildWorkflowCockpitSummary(input.getLastWorkflowReceipt()) } : {}),
+          ...(parsed.filter !== undefined ? { filter: parsed.filter } : {})
         }));
       }
     },
@@ -328,7 +330,7 @@ export function formatBackgroundContinueReceipt(result: BackgroundContinueReceip
 }
 
 type ParsedBackgroundCommandArgs =
-  | { readonly ok: true; readonly json: boolean }
+  | { readonly ok: true; readonly json: boolean; readonly filter?: BackgroundTaskFilter }
   | {
       readonly ok: false;
       readonly json: boolean;
@@ -377,8 +379,18 @@ function parseJsonOnlyBackgroundArgs(
   const args = commandArgs(line, command);
   const control = parseJsonControlArgs(args);
   const json = input.json || control.json;
-  if (control.bodyArgs.length === 0) {
+  const body = control.bodyArgs;
+  const statuses = new Set<BackgroundTaskFilter>(["running", "waiting", "failed", "done"]);
+  if (body.length === 0) {
     return { ok: true, json };
+  }
+  const filter = body.length === 1 && statuses.has(body[0] as BackgroundTaskFilter)
+    ? body[0] as BackgroundTaskFilter
+    : body.length === 2 && body[0] === "--status" && statuses.has(body[1] as BackgroundTaskFilter)
+      ? body[1] as BackgroundTaskFilter
+      : undefined;
+  if (filter !== undefined) {
+    return { ok: true, json, filter };
   }
   return {
     ok: false,
@@ -386,7 +398,7 @@ function parseJsonOnlyBackgroundArgs(
     token: command,
     reason: "unexpected-arguments",
     args: args.join(" "),
-    detail: `${command} only accepts --json`
+    detail: `${command} only accepts --json and an optional status: running, waiting, failed or done`
   };
 }
 
@@ -473,9 +485,9 @@ function commandUsage(
     case "/tasks":
       return {
         token,
-        usage: "/tasks [--json]",
-        valid: ["--json"],
-        examples: ["/tasks --json"],
+        usage: "/tasks [running|waiting|failed|done] [--json]",
+        valid: ["--json", "running", "waiting", "failed", "done", "--status <status>"],
+        examples: ["/tasks running", "/tasks --status waiting --json"],
         safeNextCommands: ["/tasks --json"]
       };
     case "/task":
