@@ -618,7 +618,7 @@ test("install-remote.sh --uninstall --purge refuses an unsafe OMEGA_HOME before 
 
 for (const [label, lddVersion, hint] of [
   ["musl", "musl libc (x86_64)", /uses musl.*glibc 2\.28\+.*container image.*unofficial Node\.js musl build/i],
-  ["old glibc", "ldd (GNU libc) 2.17", /has glibc 2\.17.*requires glibc 2\.28\+.*container image.*unofficial Node\.js older-glibc build/i]
+  ["old glibc", "ldd (GNU libc) 2.17", /has glibc 2\.17.*builds require glibc 2\.28\+.*container image.*unofficial Node\.js older-glibc build/i]
 ]) {
   test(`refuses Linux hosts with ${label} libc before downloading`, async () => {
     await withTemp(async (dir) => {
