@@ -1695,10 +1695,6 @@ export interface ChatSessionArchiveResult {
   readonly missing: readonly string[];
 }
 
-export interface ChatSessionListOptions {
-  readonly archiveFilter?: ChatSessionArchiveFilter;
-}
-
 /** Archive or restore multiple sessions without allowing a caller to cross project/user boundaries. */
 export async function setChatSessionArchiveState(
   store: DurableRunStore,

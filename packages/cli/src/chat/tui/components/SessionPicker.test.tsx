@@ -177,10 +177,10 @@ describe("SessionPicker (render + keys)", () => {
     stdin.write(" ");
     stdin.write("\x1b[B");
     stdin.write(" ");
-    stdin.write("a");
+    stdin.write("A");
     await vi.waitFor(() => expect(onArchive).toHaveBeenCalledWith(["7b1e04aa90", "0c52aa3315"], true));
     await vi.waitFor(() => expect(loadSessions).toHaveBeenCalledWith("active"));
-    stdin.write("v");
+    stdin.write("V");
     await vi.waitFor(() => {
       expect(loadSessions).toHaveBeenCalledWith("archived");
       expect(lastFrame() ?? "").toContain("resume a session · archived");
