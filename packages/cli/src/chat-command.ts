@@ -1847,6 +1847,13 @@ async function runChatCommand(
     activityIndicatorEnabled,
     workspaceRoot,
     projectId,
+    pr: {
+      io,
+      json,
+      workspaceRoot,
+      getSignal: getControlPromptSignal,
+      confirm: (request) => requestChatConfirmation(promptIo, isTty && !json, request)
+    },
     ...(userId !== undefined ? { userId } : {}),
     sessionId,
     config,

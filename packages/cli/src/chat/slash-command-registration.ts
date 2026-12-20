@@ -60,6 +60,7 @@ import {
   createPrCommentsSlashCommand,
   type PrCommentsSlashCommandInput
 } from "./pr-comments-surface.js";
+import { createPrSlashCommand, type PrSlashCommandInput } from "./pr-surface.js";
 import {
   createVerificationSlashCommand,
   type VerificationSlashCommandInput
@@ -127,6 +128,7 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly notifications: NotificationsSlashCommandInput;
   readonly auth: ChatAuthSlashCommands<Ctx>;
   readonly bug: BugSlashCommandInput;
+  readonly pr?: PrSlashCommandInput;
   readonly prComments: PrCommentsSlashCommandInput;
   readonly verification: VerificationSlashCommandInput;
   readonly dogfood: DogfoodSlashCommandInput;
@@ -254,6 +256,7 @@ export function createBuiltinSlashCommands<Ctx>(
     createNotificationsSlashCommand<Ctx>(input.notifications),
     input.auth.login,
     createBugSlashCommand<Ctx>(input.bug),
+    ...(input.pr !== undefined ? [createPrSlashCommand<Ctx>(input.pr)] : []),
     createPrCommentsSlashCommand<Ctx>(input.prComments),
     createVerificationSlashCommand<Ctx>(input.verification),
     createDogfoodSlashCommand<Ctx>(input.dogfood),
