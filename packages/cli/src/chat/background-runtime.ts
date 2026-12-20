@@ -930,9 +930,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           onModelStreamEvent: (event) => {
             if (backgroundStreamEventLeavesTrace(event)) {
               attemptLeftNoTrace = false;
-              heartbeat(event.toolCall?.name !== undefined || event.toolCallDelta?.name !== undefined
-                ? { lastTool: event.toolCall?.name ?? event.toolCallDelta?.name }
-                : {});
+              const lastTool = event.toolCall?.name ?? event.toolCallDelta?.name;
+              heartbeat(lastTool !== undefined ? { lastTool } : {});
             }
           },
           onToolResult: (result) => {
