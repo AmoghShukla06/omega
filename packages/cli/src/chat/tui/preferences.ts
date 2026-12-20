@@ -136,8 +136,17 @@ export function sanitizeTuiPreferences(raw: unknown): TuiPreferences {
 }
 
 /** The real store: a small owner-only JSON file. Missing/corrupt file → defaults, never an error. */
-export function fileTuiPreferencesStore(filePath = tuiPreferencesFilePath()): TuiPreferencesStore {
-  const omegaDirEnv: NodeJS.ProcessEnv = { OMEGA_HOME: path.dirname(filePath) };
+export function fileTuiPreferencesStore(
+  filePath = tuiPreferencesFilePath(),
+  env: NodeJS.ProcessEnv = process.env,
+): TuiPreferencesStore {
+  // OMEGA_THEME is a launch-only override. Keep the rest of env for config resolution, but anchor
+  // the persisted config beside the preferences file when callers provide an explicit path.
+  const omegaDirEnv: NodeJS.ProcessEnv = { ...env, OMEGA_HOME: path.dirname(filePath) };
+  const launchTheme = env["OMEGA_THEME"]?.trim().toLowerCase();
+  const launchThemeOverride = launchTheme !== undefined && TUI_THEME_NAMES.includes(launchTheme)
+    ? launchTheme
+    : undefined;
   // The raw on-disk object (not sanitized): unknown keys a newer binary wrote must survive a save.
   const readRaw = (): Record<string, unknown> => {
     try {
@@ -154,6 +163,11 @@ export function fileTuiPreferencesStore(filePath = tuiPreferencesFilePath()): Tu
     persistent: true,
     load: () => {
       const sanitized = sanitizeTuiPreferences(readRaw());
+      // An environment override must win over a saved TUI choice, otherwise separate sessions
+      // cannot be visually distinguished. It is intentionally not written back by save below.
+      if (launchThemeOverride !== undefined) {
+        return { ...sanitized, theme: launchThemeOverride };
+      }
       if (sanitized.theme === undefined) {
         const configTheme = loadPersistedThemeFromConfig(omegaDirEnv);
         if (configTheme !== undefined && TUI_THEME_NAMES.includes(configTheme)) {
@@ -167,11 +181,16 @@ export function fileTuiPreferencesStore(filePath = tuiPreferencesFilePath()): Tu
         // Read-merge-write: re-read the CURRENT file so another session's save between this
         // session's mount and now is kept — only the keys being saved are overwritten.
         const sanitized = sanitizeTuiPreferences(prefs);
-        const next = { ...readRaw(), ...sanitized };
+        // App persistence passes the complete in-memory preference set. Do not turn a launch-only
+        // OMEGA_THEME value into a durable choice when another preference is saved.
+        const persisted = launchThemeOverride !== undefined && sanitized.theme === launchThemeOverride
+          ? Object.fromEntries(Object.entries(sanitized).filter(([key]) => key !== "theme")) as TuiPreferences
+          : sanitized;
+        const next = { ...readRaw(), ...persisted };
         ensurePrivateOmegaDir(path.dirname(filePath));
         writeFileSync(filePath, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
-        if (sanitized.theme !== undefined) {
-          savePersistedThemeToConfig(sanitized.theme, omegaDirEnv);
+        if (persisted.theme !== undefined) {
+          savePersistedThemeToConfig(persisted.theme, omegaDirEnv);
         }
         return true;
       } catch {

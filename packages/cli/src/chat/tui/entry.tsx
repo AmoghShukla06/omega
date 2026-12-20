@@ -805,7 +805,7 @@ export async function prepareChatTuiLaunch(
   // in full, fill included. Demo stays offline+instant.
   if (!demo) {
     const env = io.env ?? process.env;
-    const preferencesStore = fileTuiPreferencesStore(tuiPreferencesFilePath(env));
+    const preferencesStore = fileTuiPreferencesStore(tuiPreferencesFilePath(env), env);
     const preferences = preferencesStore.load();
     const wantsOsc11 = !hooks?.skipOsc11Probe && shouldQueryTerminalBackground({
       theme: preferences.theme,

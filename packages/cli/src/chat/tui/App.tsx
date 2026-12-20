@@ -593,7 +593,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const pendingForgetQueryRef = useRef<string | null>(null);
   if (preferencesStoreRef.current === undefined) {
     preferencesStoreRef.current = workspaceRoot !== undefined
-      ? fileTuiPreferencesStore(tuiPreferencesFilePath(env ?? process.env))
+      ? fileTuiPreferencesStore(tuiPreferencesFilePath(env ?? process.env), env ?? process.env)
       : memoryTuiPreferencesStore();
   }
   const preferencesRef = useRef<TuiPreferences | undefined>(undefined);
