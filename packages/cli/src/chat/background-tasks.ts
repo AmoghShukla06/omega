@@ -184,6 +184,8 @@ export interface ChatBackgroundTask {
   worktreeUnavailableReason?: string;
   /** The lane's own conversation (prompt, turns, tool calls and results), persisted for /continue-task. */
   transcript?: import("./lane-transcript.js").ChatBackgroundLaneTranscript;
+  /** Follow-ups queued for the next tool boundary when the process was interrupted. */
+  pendingSteers?: import("./session-controls.js").ChatSessionBackgroundPendingSteer[];
   /** Set on a saved-workflow lane: which workflow run it drives, and its step progress. */
   workflowRun?: import("./background-workflow-ref.js").ChatBackgroundWorkflowRunRef;
   /** Set on a lane an orchestration script started: its run and step (see background-script-lane.ts). */
@@ -489,6 +491,7 @@ export function backgroundTaskFromRecord(
     ? candidateArtifact : undefined;
   const worktree = backgroundObjectField(record, "worktree");
   const transcript = backgroundObjectField(record, "transcript");
+  const pendingSteers = backgroundObjectField(record, "pendingSteers");
   const workflowRun = backgroundObjectField(record, "workflowRun");
   const scriptLane = backgroundObjectField(record, "scriptLane");
   const task: ChatBackgroundTask = {
@@ -517,6 +520,7 @@ export function backgroundTaskFromRecord(
         ? { worktreeUnavailableReason: artifact.worktreeUnavailableReason }
         : {}),
     ...(transcript !== undefined ? { transcript } : {}),
+    ...(pendingSteers !== undefined ? { pendingSteers } : {}),
     ...(workflowRun !== undefined ? { workflowRun } : {}),
     ...(scriptLane !== undefined ? { scriptLane } : {})
   };
@@ -555,6 +559,7 @@ export function backgroundTaskToRecord(task: ChatBackgroundTask): ChatSessionBac
     ...(task.worktreeUnavailableReason !== undefined
       ? { worktreeUnavailableReason: task.worktreeUnavailableReason }
       : {}),
+    ...(task.pendingSteers !== undefined ? { pendingSteers: task.pendingSteers } : {}),
     ...(transcript !== undefined ? { transcript } : {}),
     ...(workflowRun !== undefined ? { workflowRun } : {}),
     ...(scriptLane !== undefined ? { scriptLane } : {})

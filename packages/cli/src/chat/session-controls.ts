@@ -156,6 +156,12 @@ export interface ChatSessionBackgroundArtifactProvenance {
   };
 }
 
+export interface ChatSessionBackgroundPendingSteer {
+  readonly text: string;
+  readonly display: string;
+  readonly source: "operator" | "chat-agent";
+}
+
 export interface ChatSessionBackgroundTaskRecord {
   readonly id: string;
   readonly target: string;
@@ -170,6 +176,8 @@ export interface ChatSessionBackgroundTaskRecord {
   readonly artifactId?: string;
   readonly origin?: ChatBackgroundTaskOrigin;
   readonly worktree?: ChatSessionBackgroundWorktree;
+  /** Follow-ups queued for the next tool boundary when the process was interrupted. */
+  readonly pendingSteers?: readonly ChatSessionBackgroundPendingSteer[];
   /** True when the lane ran without an isolated worktree and could only propose changes. */
   readonly artifactOnly?: boolean;
   /** Environmental reason a write-scoped lane had no worktree (e.g. `not_git_workspace`). */
@@ -1298,6 +1306,7 @@ function normalizeBackgroundTaskRecords(
       : undefined;
     const executionReceipt = parseBackgroundExecutionReceipt(record.executionReceipt);
     const worktree = parseBackgroundWorktree(ownField(record, "worktree"));
+    const pendingSteers = parseBackgroundPendingSteers(ownField(record, "pendingSteers"));
     const transcript = parseLaneTranscript(ownField(record, "transcript"));
     const workflowRun = parseBackgroundWorkflowRunRef(ownField(record, "workflowRun"));
     const scriptLane = parseBackgroundScriptLaneRef(ownField(record, "scriptLane"));
@@ -1319,12 +1328,29 @@ function normalizeBackgroundTaskRecords(
       ...(record.worktreeUnavailableReason !== undefined
         ? { worktreeUnavailableReason: record.worktreeUnavailableReason }
         : {}),
+      ...(pendingSteers !== undefined ? { pendingSteers } : {}),
       ...(transcript !== undefined ? { transcript } : {}),
       ...(workflowRun !== undefined ? { workflowRun } : {}),
       ...(scriptLane !== undefined ? { scriptLane } : {})
     });
   }
   return normalized;
+}
+
+function parseBackgroundPendingSteers(value: unknown): ChatSessionBackgroundPendingSteer[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const steers: ChatSessionBackgroundPendingSteer[] = [];
+  for (const candidate of value.slice(0, 32)) {
+    if (candidate === null || typeof candidate !== "object" || Array.isArray(candidate)) continue;
+    const entry = candidate as Record<string, unknown>;
+    const text = stringField(entry, "text")?.trim();
+    const display = stringField(entry, "display")?.trim();
+    const source = stringField(entry, "source");
+    if (text === undefined || text.length === 0 || display === undefined || display.length === 0 ||
+        (source !== "operator" && source !== "chat-agent")) continue;
+    steers.push({ text: text.slice(0, 8_000), display: display.slice(0, 8_000), source });
+  }
+  return steers.length > 0 ? steers : undefined;
 }
 
 function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRecord | undefined {
@@ -1347,6 +1373,7 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
   const invalidOrigin = entry.origin !== undefined && origin === undefined;
   const worktree = parseBackgroundWorktree(ownField(entry, "worktree"));
   const worktreeUnavailableReason = stringField(entry, "worktreeUnavailableReason");
+  const pendingSteers = parseBackgroundPendingSteers(ownField(entry, "pendingSteers"));
   const transcript = parseLaneTranscript(ownField(entry, "transcript"));
   const workflowRun = parseBackgroundWorkflowRunRef(ownField(entry, "workflowRun"));
   const scriptLane = parseBackgroundScriptLaneRef(ownField(entry, "scriptLane"));
@@ -1376,6 +1403,7 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
     ...(worktree !== undefined ? { worktree } : {}),
     ...(booleanField(entry, "artifactOnly") === true ? { artifactOnly: true } : {}),
     ...(worktreeUnavailableReason !== undefined ? { worktreeUnavailableReason } : {}),
+    ...(pendingSteers !== undefined ? { pendingSteers } : {}),
     ...(transcript !== undefined ? { transcript } : {}),
     ...(workflowRun !== undefined ? { workflowRun } : {}),
     ...(scriptLane !== undefined ? { scriptLane } : {})
