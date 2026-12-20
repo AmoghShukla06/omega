@@ -429,7 +429,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
     const tints = out !== undefined && !failed && looksLikeDiff(body.text) ? commandDiffTints(body.text.split("\n")) : [];
     const sandboxUnavailable = failed && message.tool.name === "run_orchestration_script"
       && (message.tool.detail === "sandbox_unavailable" || body.text.startsWith("refused · sandbox_unavailable"));
-    const hasBody = refusal !== undefined || statusBoard.length > 0 || message.tool.interactiveView !== undefined || (diff !== undefined ? diff.rows.length > 0 : out!.lines.length > 0);
+    const hasBody = refusal !== undefined || statusBoard.length > 0 || (diff !== undefined ? diff.rows.length > 0 : out!.lines.length > 0);
     const bodyWrap = fullscreen || (out !== undefined && isProseFailureCard(failed, message.tool, body.text)) ? "wrap" : "truncate-end";
     return (
       <Box flexDirection="column" marginTop={1} marginLeft={BODY_INDENT}
@@ -453,11 +453,6 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
           </Text>
           {/* A hairline gap between the header and the body so the card reads as header + content. */}
           {hasBody ? <Text> </Text> : null}
-          {message.tool.interactiveView !== undefined ? (
-            <Box paddingLeft={OUTPUT_INDENT}>
-              <Text color={theme.accent}>Interactive view · press o</Text>
-            </Box>
-          ) : null}
           {refusal !== undefined ? (
             <Box paddingLeft={OUTPUT_INDENT} flexDirection="column">
               <Text color={theme.muted} wrap="wrap">{refusal.cause}</Text>

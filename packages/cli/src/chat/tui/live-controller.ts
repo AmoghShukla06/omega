@@ -8434,7 +8434,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               const detail = browserChallengeDetail(toolArgs.get(id), result.content);
               const presentationState = deriveToolResultState(result);
               const summary = summarizeToolResult(result.name, result.content, result.ok !== false);
-              const preview = previewToolResult(result, summary, { input: call.arguments });
+              const preview = previewToolResult(result, summary);
               runActivityLedger.recordToolResult({
                 id,
                 name: result.name,
@@ -8508,7 +8508,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               const detail = browserChallengeDetail(toolArgs.get(id), result.content);
               const presentationState = deriveToolResultState(result);
               const summary = summarizeToolResult(result.name, result.content, result.ok !== false);
-              const preview = previewToolResult(result, summary, { input: runtimeContext.call.arguments });
+              const preview = previewToolResult(result, summary);
               turnToolTraceResults.push(result);
               turnToolTraceMessages.push({
                 role: "tool",

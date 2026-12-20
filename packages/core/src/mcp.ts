@@ -184,8 +184,6 @@ export interface McpCallToolResult {
   readonly content?: JsonValue[];
   readonly structuredContent?: JsonValue;
   readonly isError?: boolean;
-  /** MCP Apps metadata. In particular, `_meta.ui.resourceUri` identifies an interactive view. */
-  readonly _meta?: JsonObject;
   readonly [key: string]: JsonValue | undefined;
 }
 
@@ -4409,9 +4407,7 @@ function createMcpTool(client: McpClient, tool: McpTool, options: ImportMcpTools
         }
         throw error;
       }
-      const masked = maskMcpFailureResult(result, secrets, `MCP tool returned an error: ${remoteName}`, defined);
-      const interactiveView = masked.isError ? undefined : await mcpInteractiveView(client, masked);
-      return normalizeMcpToolResult(masked, context, interactiveView);
+      return normalizeMcpToolResult(maskMcpFailureResult(result, secrets, `MCP tool returned an error: ${remoteName}`, defined), context);
     }
   });
   // Only a tool with input rounds may pause the run (lens #4425 P2-S2).
@@ -4790,21 +4786,7 @@ function maskMcpFailureResult(
   return masked;
 }
 
-async function mcpInteractiveView(client: McpClient, result: McpCallToolResult): Promise<JsonObject | undefined> {
-  const ui = isObject(result._meta?.ui) ? result._meta.ui : undefined;
-  const resourceUri = ui !== undefined && typeof ui.resourceUri === "string" && ui.resourceUri.startsWith("ui://")
-    ? ui.resourceUri
-    : undefined;
-  if (resourceUri === undefined) return undefined;
-  const resource = client.readResource === undefined ? undefined : await client.readResource(resourceUri).catch(() => undefined);
-  const resourceText = resource?.contents.find((item) => typeof item.text === "string")?.text;
-  return {
-    resourceUri,
-    ...(resourceText === undefined ? {} : { resourceText }),
-  };
-}
-
-function normalizeMcpToolResult(result: McpCallToolResult, context?: ToolExecutionContext, interactiveView?: JsonObject): JsonObject {
+function normalizeMcpToolResult(result: McpCallToolResult, context?: ToolExecutionContext): JsonObject {
   const emitMedia = context?.emitMedia;
   // Without a registry sink, preserve the SDK caller's existing JSON result. With a sink,
   // let its provider/budget checks decide delivery; never fall back to base64 in model text.
@@ -4824,7 +4806,6 @@ function normalizeMcpToolResult(result: McpCallToolResult, context?: ToolExecuti
   return {
     ...(content !== undefined ? { content } : {}),
     ...(result.structuredContent !== undefined ? { structuredContent: result.structuredContent } : {}),
-    ...(interactiveView !== undefined ? { interactiveView } : {}),
     isError: result.isError ?? false
   };
 }

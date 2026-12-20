@@ -3,8 +3,6 @@ import { getProviderCredential } from "../../auth/keyring.js";
 import { resolveVendorArgument, unknownVendorMessage } from "../../connect/vendor-argument.js";
 import { parseAutoModelArgument } from "../auto-model-selector.js";
 import { offlineSlashRefusal } from "./backend-bridge.js";
-import { defaultOpenBrowser } from "../../open-browser.js";
-import { startMcpInteractiveViewServer, type McpInteractiveViewServer } from "./mcp-app-surface.js";
 import { registerTuiExitEpilogue } from "./exit-epilogue.js";
 import { Box, Text, useApp, useInput, useStdin, useStdout, type DOMElement } from "ink";
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type RefObject } from "react";
@@ -691,10 +689,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // gets the auto-deny + countdown.
   const approvalTimeoutMs = approvalTimeoutFromEnv(env ?? process.env);
   const [state, dispatch] = useReducer(applyTuiEvent, undefined, () => initialTuiState(initialStatus, onboarding));
-  const mcpInteractiveServerRef = useRef<McpInteractiveViewServer | undefined>(undefined);
-  useEffect(() => () => {
-    void mcpInteractiveServerRef.current?.close();
-  }, []);
   // The live activity line, the settled summary and the background tray, fed where events arrive (use-live-activity.ts).
   const liveActivity = useLiveActivity({ listProcesses: controller.listProcesses !== undefined ? () => controller.listProcesses!().map(safeProcessRow) : undefined, busy: state.status.busy, bgTasks: state.status.bgTasks, env: env ?? process.env });
   const activeApproval = state.approvals[0];
@@ -2542,25 +2536,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     lastBusyEscAtRef.current = Date.now();
   };
 
-  const openLatestMcpInteractiveView = (): void => {
-    const view = [...state.messages].reverse().find((message) => message.tool?.interactiveView !== undefined)?.tool?.interactiveView;
-    if (view === undefined) {
-      dispatch({ type: "system", text: "no interactive view is available — run an MCP tool that returns a ui:// resource first." });
-      return;
-    }
-    void (async () => {
-      try {
-        await mcpInteractiveServerRef.current?.close();
-        const server = await startMcpInteractiveViewServer(view);
-        mcpInteractiveServerRef.current = server;
-        defaultOpenBrowser(server.url);
-        dispatch({ type: "system", text: "opened the interactive view in your browser (read-only)." });
-      } catch {
-        dispatch({ type: "system", text: "the interactive view could not be opened; the tool result remains available as text." });
-      }
-    })();
-  };
-
   // Global keys when no overlay owns input: Ctrl-C / Esc interrupt an active turn (Ctrl-C exits when idle);
   // Ctrl-P opens the fuzzy command palette (moved off Ctrl-K, which the composer owns for kill-to-EOL);
   // Ctrl-X quick-switches sessions. These are the ONLY composer-surface keys this global handler claims —
@@ -2580,10 +2555,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // I7 — while the composer's reverse-history-search is open it owns the keyboard (incl. Esc and
     // Ctrl-G); this global handler stands down entirely for that key.
     if (searchActiveRef.current) {
-      return;
-    }
-    if (_input === "o" && !key.ctrl && !key.meta && !key.shift && !state.status.busy && liveInput().length === 0) {
-      openLatestMcpInteractiveView();
       return;
     }
     // Return after a lone Esc is Option/Alt+Enter — Composer inserts a newline. Do not clear the draft,

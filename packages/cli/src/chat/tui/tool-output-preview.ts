@@ -21,7 +21,6 @@ import { NO_INTERACTIVE_CHANNEL_REFUSAL } from "../approval-decline-copy.js"; im
 import { safeTuiDetailText, safeTuiError, safeTuiText } from "./error-safety.js";
 import { toolResultBody, toolCardBody, isOmegaWireEnvelope } from "./tool-card-body.js";
 import { taskTreeResultPresentation } from "./task-tree-result-presentation.js";
-import type { TuiInteractiveView } from "./types.js";
 
 /** Bound the retained human-readable source. The compact card applies its own 4,000-character fold. */
 const OUTPUT_MAX_CHARS = 64_000;
@@ -36,8 +35,6 @@ export interface ToolOutputPreview {
   readonly output: string;
   /** The full pretty receipt for `/verbose`. Absent when `output` already IS the raw text. */
   readonly raw?: string;
-  /** A read-only MCP App view, when the server returned `_meta.ui.resourceUri`. */
-  readonly interactiveView?: TuiInteractiveView;
 }
 
 function cap(value: string, max: number): string {
@@ -57,25 +54,6 @@ function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function interactiveViewFromContent(content: unknown, input?: JsonObject): TuiInteractiveView | undefined {
-  if (!isJsonObject(content)) return undefined;
-  const embedded = isJsonObject(content.interactiveView) ? content.interactiveView : undefined;
-  const meta = isJsonObject(content._meta) && isJsonObject(content._meta.ui) ? content._meta.ui : undefined;
-  const resourceUri = embedded !== undefined && typeof embedded.resourceUri === "string"
-    ? embedded.resourceUri
-    : meta !== undefined && typeof meta.resourceUri === "string" ? meta.resourceUri : undefined;
-  if (resourceUri === undefined || !resourceUri.startsWith("ui://")) return undefined;
-  const resourceText = embedded !== undefined && typeof embedded.resourceText === "string" && embedded.resourceText.length <= 1_048_576
-    ? embedded.resourceText
-    : undefined;
-  return {
-    resourceUri,
-    ...(resourceText === undefined ? {} : { resourceText }),
-    ...(input === undefined ? {} : { input }),
-    result: content
-  };
-}
-
 /**
  * The tool result's presentation for the card (ST2c): error when failed, else a human summary of its
  * content, plus the raw receipt for `/verbose`.
@@ -83,7 +61,7 @@ function interactiveViewFromContent(content: unknown, input?: JsonObject): TuiIn
  * An edit tool's unified diff (evidence.diff) is preferred and passed through VERBATIM so the card
  * renders a clean diff (UI-G5/ST12) and `filesTouchedInDiffs` can still read `tool.output` as a diff.
  */
-export function previewToolResult(result: ToolResult, summary?: string, options?: { readonly input?: JsonObject }): ToolOutputPreview {
+export function previewToolResult(result: ToolResult, summary?: string): ToolOutputPreview {
   if (result.ok === false && result.metadata?.toolWithdrawn === true && result.error === "tool withdrawn") {
     return { output: `Tool ${safeTuiText(result.name)}: tool withdrawn. Check /mcp or /tools before retrying.` };
   }
@@ -117,12 +95,9 @@ export function previewToolResult(result: ToolResult, summary?: string, options?
   }
   const content = result.content;
   if (content === undefined || content === null) { return { output: "" }; }
-  const interactiveView = interactiveViewFromContent(content, options?.input);
-  const withView = (preview: Omit<ToolOutputPreview, "interactiveView">): ToolOutputPreview =>
-    interactiveView === undefined ? preview : { ...preview, interactiveView };
   const diff = evidenceDiff(content);
   if (diff !== undefined) {
-    return withView({ output: cap(safeTuiText(diff), OUTPUT_MAX_CHARS) });
+    return { output: cap(safeTuiText(diff), OUTPUT_MAX_CHARS) };
   }
   if (typeof content === "string") {
     // A STRING that is actually an Omega envelope (managed lane, some adapters) used to be capped
@@ -140,13 +115,13 @@ export function previewToolResult(result: ToolResult, summary?: string, options?
           const body = taskTree?.detail ?? toolResultBody(result.name, parsed, summary).text;
           const raw = cap(safeTuiText(content), RAW_MAX_CHARS);
           const output = cap(safeTuiText(body), OUTPUT_MAX_CHARS);
-          return withView({ output: output.length > 0 ? output : raw, raw });
+          return { output: output.length > 0 ? output : raw, raw };
         }
       } catch {
         // Invalid JSON — fall through to the plain-string cap.
       }
     }
-    return withView({ output: cap(safeTuiText(content), OUTPUT_MAX_CHARS) });
+    return { output: cap(safeTuiText(content), OUTPUT_MAX_CHARS) };
   }
   // STRUCTURED content: summarise the VALUE (no cap in play), then cap the prose.
   const taskTree = taskTreeResultPresentation(result.name, content, result.ok !== false);
@@ -157,7 +132,7 @@ export function previewToolResult(result: ToolResult, summary?: string, options?
   const raw = cap(safeTuiText(rawPretty), RAW_MAX_CHARS);
   const output = cap(safeTuiText(body), OUTPUT_MAX_CHARS);
   // Never emit an empty body when a receipt exists — the raw stays reachable through `/verbose`.
-  return withView({ output: output.length > 0 ? output : raw, raw });
+  return { output: output.length > 0 ? output : raw, raw };
 }
 
 /** Back-compatible single-string preview (the card body only). */

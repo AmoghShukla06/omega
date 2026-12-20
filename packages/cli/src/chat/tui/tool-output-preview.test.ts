@@ -348,21 +348,6 @@ describe("DX8-CORE-04 bounded full bodies", () => {
   });
 });
 
-it("extracts an MCP Apps ui:// resource and the tool input for the TUI affordance", () => {
-  const preview = previewToolResult(toolResult("figma_get_file", {
-    content: [{ type: "text", text: "fallback" }],
-    _meta: { ui: { resourceUri: "ui://figma/file" } },
-    interactiveView: { resourceUri: "ui://figma/file", resourceText: "<main>chart</main>" },
-    isError: false
-  }), undefined, { input: { fileKey: "abc" } });
-  expect(preview.interactiveView).toEqual({
-    resourceUri: "ui://figma/file",
-    resourceText: "<main>chart</main>",
-    input: { fileKey: "abc" },
-    result: expect.objectContaining({ isError: false })
-  });
-});
-
 it("renders the released-worktree refusal in the expanded continuation card", () => {
   const result: ToolResult = { id: "continue-1", name: "continue_background_task", ok: true,
     content: { ok: false, id: "bg-1", reason: "worktree_released", status: "done" } };

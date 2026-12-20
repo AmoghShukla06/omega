@@ -69,26 +69,6 @@ describe("DX8-REVIEW-COR-01 preview to reducer and card", () => {
   });
 });
 
-it("shows the MCP Apps affordance under a tool result", () => {
-  const frame = render(
-    <MessageLine
-      theme={defaultTuiTheme}
-      message={{
-        id: "mcp-app-1",
-        role: "tool",
-        text: "",
-        tool: {
-          name: "figma_get_file",
-          state: "ok",
-          output: "text fallback",
-          interactiveView: { resourceUri: "ui://figma/file", resourceText: "<main>app</main>", result: {} }
-        }
-      }}
-    />
-  ).lastFrame() ?? "";
-  expect(frame).toContain("Interactive view · press o");
-});
-
 describe("truncateBlock", () => {
   it("returns all lines when within max", () => {
     expect(truncateBlock("a\nb\nc", 8)).toEqual({ lines: ["a", "b", "c"], omitted: 0 });
