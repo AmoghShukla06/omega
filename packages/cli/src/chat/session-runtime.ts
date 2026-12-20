@@ -20,6 +20,8 @@ import {
   resolveSessionRecord,
   restoreSessionTitle,
   restoreTranscript,
+  restorePendingToolCalls,
+  pendingToolCallRecoveryMessages,
   restoreChatUsageAccounting,
   type ChatUsageAccounting
 } from "./session-controls.js";
@@ -122,8 +124,21 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
     ?? openChatSessionStore(options.args, options.workspaceRoot);
   const sessionRecord = await resolveSessionRecord(sessionStore, options.agent, sessionId, projectId, userId);
   const restored = restoreTranscript(sessionRecord);
-  const history: Message[] = [...restored];
-  const restoredInputHistory = restored
+  const pendingToolCalls = restorePendingToolCalls(sessionRecord);
+  const lastRestoredUser = [...restored].reverse().find((message) => message.role === "user");
+  const hasPendingRecoveryNotice = restored.some((message) => (
+    message.role === "user"
+    && typeof message.content === "string"
+    && message.content.startsWith("[interrupted tool recovery]")
+  ));
+  const pendingRecovery = pendingToolCalls.length > 0
+    ? pendingToolCallRecoveryMessages(
+      pendingToolCalls,
+      !hasPendingRecoveryNotice && lastRestoredUser?.content !== pendingToolCalls[0]?.userText,
+    )
+    : [];
+  const history: Message[] = [...restored, ...pendingRecovery];
+  const restoredInputHistory = history
     .filter((message): message is Message & { content: string } => message.role === "user" && typeof message.content === "string")
     .map((message) => message.content);
   const restoredRsiSpec = options.rsiEnabled ? restoreRsiAgentSpec(sessionRecord, options.agent.id) : undefined;

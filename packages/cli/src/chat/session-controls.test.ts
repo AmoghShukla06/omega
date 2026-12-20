@@ -15,6 +15,10 @@ import {
   persistWorkflowReceipt,
   restoreBackgroundArtifacts,
   restoreChatUsageAccounting,
+  restorePendingToolCalls,
+  pendingToolCallRecoveryMessages,
+  persistPendingToolCall,
+  clearPendingToolCall,
   restorePinnedContexts,
   restoreSessionTitle,
   restoreTaskTreeReceipts,
@@ -526,6 +530,33 @@ describe("findChatSessionRecord + restoreTranscript (SE1b)", () => {
       { role: "user", content: "hi" },
       { role: "assistant", content: "hello" }
     ]);
+  });
+
+  it("durably records a started side-effect and restores an inspect-before-retry result", async () => {
+    const store = new InMemoryDurableRunStore();
+    const record = await store.create({
+      agent: { id: "omega-chat", name: "Omega Chat", instructions: "Chat.", model: "fixture" },
+      input: { input: "", sessionId: "sess-a", workspaceId: "project-a" },
+      metadata: { chatSessionId: "sess-a", transcript: [], projectId: "project-a" }
+    });
+    const call = {
+      id: "call-1",
+      name: "terminal_exec",
+      arguments: { command: "deploy" },
+      userText: "deploy the app",
+      startedAt: "2026-12-21T00:00:00.000Z",
+      detail: "deploy"
+    } as const;
+    expect(await persistPendingToolCall(store, record.id, call)).toBe(true);
+    const restored = restorePendingToolCalls((await store.get(record.id))!);
+    expect(restored).toEqual([call]);
+    const recovery = pendingToolCallRecoveryMessages(restored);
+    expect(recovery).toEqual(expect.arrayContaining([
+      expect.objectContaining({ role: "tool", toolCallId: "call-1", content: expect.stringContaining("Outcome unknown") }),
+      expect.objectContaining({ role: "user", content: expect.stringContaining("inspect the current state") })
+    ]));
+    expect(await clearPendingToolCall(store, record.id, call.id)).toBe(true);
+    expect(restorePendingToolCalls((await store.get(record.id))!)).toEqual([]);
   });
 });
 
