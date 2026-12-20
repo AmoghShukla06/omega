@@ -304,9 +304,9 @@ describe("runs remote", () => {
   it.each(localActions.filter((action) => action !== "search"))("refuses each explicit remote flag on local-only %s before store or network I/O", async (action) => {
     const f = await fixture(), request = refuseFetch(), open = vi.spyOn(runStores, "withDurableRunStore").mockRejectedValue(new Error("unexpected store access"));
     for (const flags of [["--server", flagOrigin], ["--token-file", f.tokenFile]]) {
-      const result = await f.invoke(action, ...(action === "export" ? [] : ["fixture-id"]), ...flags);
+      const result = await f.invoke(action, "fixture-id", ...flags);
       // A lone connection flag on cancel, pause or resume is an incomplete remote pair (runs-actions.test.ts); it is refused the same way.
-      expect(result.code).toBe(2); expect(result.text).toBe(""); expect(regExpTest(action === "export" ? /local.only|only list and get/i : /complete pair/i, result.err)).toBe(true);
+      expect(result.code).toBe(2); expect(result.text).toBe(""); expect(regExpTest(/complete pair/i, result.err)).toBe(true);
       expect(request.mock.calls.length).toBe(0); expect(open.mock.calls.length).toBe(0);
     }
   });
@@ -320,12 +320,11 @@ describe("runs remote", () => {
     // Map the selected path to a disposable store, without touching the developer's default store.
     const open = vi.spyOn(runStores, "withDurableRunStore").mockImplementation(async (_path, body) => body(store));
     const request = refuseFetch();
-    const positional = action === "export" ? [] : [action === "search" ? "fixtureword" : record.id];
-    const result = await f.invoke(action, ...positional, ...(explicitStore ? ["--run-store", file] : []), ...(action === "export" ? [] : ["--json"]));
+    const positional = action === "search" ? ["fixtureword"] : [record.id];
+    const result = await f.invoke(action, ...positional, ...(explicitStore ? ["--run-store", file] : []), "--json");
     expect(request.mock.calls.length).toBe(0); expect(result.code).toBe(0);
     expect(open.mock.calls.map(([path]) => path)).toEqual([explicitStore ? file : ".omega/runs.json"]);
-    if (action === "export") expect(result.text === `${JSON.stringify(record)}\n`).toBe(true);
-    else if (action === "search") expect(result.text.includes(record.id)).toBe(true);
+    if (action === "search") expect(result.text.includes(record.id)).toBe(true);
     else expect((await store.get(record.id))?.status).toBe({ pause: "paused", resume: "queued", cancel: "cancelled" }[action]);
   });
 
