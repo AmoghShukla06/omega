@@ -36,7 +36,7 @@ describe("slash-args (S3 — pure)", () => {
   describe("filterSlashArgChoices", () => {
     it("returns all choices when nothing is typed", () => {
       const all = filterSlashArgChoices({ command: "/effort", partial: "" });
-      expect(all.map((c) => c.value)).toEqual(["low", "medium", "high", "xhigh", "max"]);
+      expect(all.map((c) => c.value)).toEqual(["off", "low", "medium", "high", "xhigh", "max"]);
     });
 
     it("prefix-filters by the partial", () => {
@@ -90,8 +90,8 @@ describe("slash-args (S3 — pure)", () => {
   });
 
   describe("registry values are the REAL ones each command accepts (no theater)", () => {
-    it("/effort -> low·medium·high·xhigh·max (operator-controls-surface; the TUI narrows it to the model's own levels)", () => {
-      expect(slashArgChoices("/effort").map((c) => c.value)).toEqual(["low", "medium", "high", "xhigh", "max"]);
+    it("/effort -> off·low·medium·high·xhigh·max (operator-controls-surface; the TUI narrows it to the model's own levels)", () => {
+      expect(slashArgChoices("/effort").map((c) => c.value)).toEqual(["off", "low", "medium", "high", "xhigh", "max"]);
     });
     it("/theme → ALL live themes incl. the 7 designer themes and legacy palettes (TUI_THEME_NAMES)", () => {
       expect(slashArgChoices("/theme").map((c) => c.value)).toEqual([

@@ -164,8 +164,8 @@ describe("config and permissions chat surface", () => {
             theme: "plain",
             statusline: false,
             thinking: false,
-            fastMode: true,
-            effort: "low",
+            fastMode: false,
+            effort: "off",
             title: "Focus"
           }),
           richRendering: false,
