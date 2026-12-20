@@ -250,7 +250,7 @@ The agent tool is `medium` risk and not destructive, so it is served without app
 
 <details><summary>Source</summary>
 
-`mcpAgentTool` is `packages/core/src/mcp-server.ts:417-439`. The command reads the spec, resolves the model and tools as `omega run` does, refuses an agent the runtime would refuse (`packages/cli/src/mcp-serve-command.ts:110-120`) and serves the agent tool (`packages/cli/src/mcp-serve-command.ts:66-193`); `omega mcp serve` is dispatched at `packages/cli/src/cli-main.ts:1299`.
+`mcpAgentTool` is `packages/core/src/mcp-server.ts:417-439`. The command reads the spec, resolves the model and tools as `omega run` does, refuses an agent the runtime would refuse (`packages/cli/src/mcp-serve-command.ts:110-120`) and serves the agent tool (`packages/cli/src/mcp-serve-command.ts:66-193`); `omega mcp serve` is dispatched at `packages/cli/src/cli-main.ts:1309`.
 
 </details>
 

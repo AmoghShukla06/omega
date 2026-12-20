@@ -32,12 +32,12 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `RemoteAgentError` | class | A request to a deployed agent that did not succeed: the server's refusal, a network failure, or an answer the client cannot use. | `./remote/index.js` | `packages/sdk/src/remote/errors.ts:8` |
 | `RemoteDefaultSetError` | class | The default preset of an entry is set, and the read of the catalog that follows was refused or failed. | `./remote/index.js` | `packages/sdk/src/remote/errors.ts:59` |
 | `SandboxError` | class | A typed error from a `SandboxProvider`. The `code` is stable for programmatic handling. | `@omega/core/harness-os-sandbox` | `packages/core/src/harness-os/sandbox/errors.ts:56` |
-| `agent` | function | Define an agent: turn `DefineAgentOptions` into the `AgentSpec` the runtime runs, plus the tool objects it brings along. | `@omega/core` | `packages/core/src/framework.ts:3261` |
+| `agent` | function | Define an agent: turn `DefineAgentOptions` into the `AgentSpec` the runtime runs, plus the tool objects it brings along. | `@omega/core/framework` | `packages/core/src/framework.ts:3289` |
 | `asTool` | function | Wraps a deployed agent as a tool in core's shape, so one agent can call another agent's deployment like a local tool. | `./remote/index.js` | `packages/sdk/src/remote/as-tool.ts:63` |
 | `connect` | function | Creates a client for a deployed Omega agent (an `omega serve` agent server) at `url` with its bearer token, without sending a request. | `./remote/index.js` | `packages/sdk/src/remote/client.ts:211` |
 | `compilePrompt` | function | Fills the `{{variables}}` of a version's template. | `./remote/index.js` | `packages/sdk/src/remote/prompts.ts:170` |
 | `createFleetClient` | function | Factory helper for creating a FleetClient. | `./fleet.js` | `packages/sdk/src/fleet.ts:2044` |
-| `createOmega` | function | Create an Omega app: a registry of agents, model providers and tools over one runtime. | `@omega/core` | `packages/core/src/framework.ts:2866` |
+| `createOmega` | function | Create an Omega app: a registry of agents, model providers and tools over one runtime. | `@omega/core/framework` | `packages/core/src/framework.ts:2894` |
 | `createRunStreamStore` | function | Creates a run stream store over `client`; nothing is sent until `submit` or `join`. | `./remote/index.js` | `packages/sdk/src/remote/stream-store.ts:222` |
 | `defineHarness` | function | Validate a harness config and return a not-yet-started definition. | `@omega/core/harness-os-sdk` | `packages/core/src/harness-os/sdk/define-harness.ts:75` |
 | `evaluate` | function | Runs `target` on each example and scores each output with `evaluators`, up to `concurrency` examples at once. | `./evaluate.js` | `packages/sdk/src/evaluate.ts:233` |
@@ -48,9 +48,9 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `PromptCompileError` | class | `compile` was given values that do not fit the template: `missing` names each required variable with no value. | `./remote/index.js` | `packages/sdk/src/remote/prompts.ts:121` |
 | `regionalBaseUrl` | function | The control-plane endpoint for `region`, from the OMEGA_DEPLOY_REGION_ENDPOINTS map in `env` (default: this process's environment), checked as `omega deploy --region` checks it: the whole map, before an endpoint is chosen. | `./deployments.js` | `packages/agent-server/src/deploy/region.ts:47` |
 | `remoteGraph` | function | A graph-shaped facade over connect(); no new transport, and state is written only as a new run on the thread. | `./remote/index.js` | `packages/sdk/src/remote/graph.ts:267` |
-| `runAgent` | function | Run a single agent once, without hand-building an app. | `@omega/core` | `packages/core/src/framework.ts:2964` |
+| `runAgent` | function | Run a single agent once, without hand-building an app. | `@omega/core/framework` | `packages/core/src/framework.ts:2992` |
 | `setTraceSink` | function | Sets the sink every traced call records to, or clears it with undefined. | `./tracing/traced.js` | `packages/sdk/src/tracing/traced.ts:45` |
-| `tool` | function | Define a tool the model can call: a name, a description the model reads, an input schema, and the `execute` function that runs. | `@omega/core` | `packages/core/src/framework.ts:3368` |
+| `tool` | function | Define a tool the model can call: a name, a description the model reads, an input schema, and the `execute` function that runs. | `@omega/core/framework` | `packages/core/src/framework.ts:3396` |
 | `toManagedAgentSpec` | function | Map a one-file agent definition + graduation options into a `ManagedAgentSpecInput`. | `@omega/core/harness-os-sdk` | `packages/core/src/harness-os/sdk/graduate.ts:62` |
 | `traced` | function | Wraps `fn` so each call records one span (name, kind, input, output, duration, status, error) to the active sink, nested under the traced call that made it. | `./tracing/traced.js` | `packages/sdk/src/tracing/traced.ts:214` |
 | `withTraceSink` | function | Runs `fn` with `sink` as the sink of every traced call made under it, however deep and however async. | `./tracing/traced.js` | `packages/sdk/src/tracing/traced.ts:48` |
@@ -67,11 +67,11 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 
 ## `@omega/core` subpath exports
 
-`packages/core/package.json` exports 82 entry points: the package root (`@omega/core`) and 81 subpaths (`@omega/core/<subpath>`). **Values** is the number of runtime exports the built module has. A summary is the module's opening comment. A module that only re-exports another is summarised by that module's opening comment, or by what it re-exports. A module with no comment is summarised by a few of its value names.
+`packages/core/package.json` exports 83 entry points: the package root (`@omega/core`) and 82 subpaths (`@omega/core/<subpath>`). **Values** is the number of runtime exports the built module has. A summary is the module's opening comment. A module that only re-exports another is summarised by that module's opening comment, or by what it re-exports. A module with no comment is summarised by a few of its value names.
 
 | Import path | Summary | Source | Values |
 | --- | --- | --- | --- |
-| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6711 |
+| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6712 |
 | `@omega/core/agent-contract` | No module comment. Values include `OMEGA_AGENT_CONTRACT_POLICIES`, `assertAgentContractPolicy`, `assertAgentContractReady`, `createAgentContract`, `createAgentContractVersion` and 10 more. | `packages/core/src/agent-contract.ts` | 15 |
 | `@omega/core/schema` | JSON Schemas and runtime validators for Omega's portable documents: the agent spec, the Agent Interaction Protocol documents, and the runtime-adapter documents. | `packages/core/src/schema.ts` | 15 |
 | `@omega/core/schema-versioning` | Schema versions for Omega's portable artifacts, and migration plans for artifacts written against an older, newer or missing version. | `packages/core/src/schema-versioning.ts` | 15 |
@@ -153,5 +153,6 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `@omega/core/prototype-readiness` | No module comment. Values include `OMEGA_NO_UI_ARTIFACT_PRODUCER_PLAN_PROTOCOL`, `OMEGA_NO_UI_PROTOTYPE_READINESS_PROTOCOL`, `createOmegaNoUiPrototypeReadiness`, `createOmegaNoUiPrototypeReadinessFromArtifacts`, `isOmegaNoUiPrototypeReadiness` and 4 more. | `packages/core/src/prototype-readiness.ts` | 9 |
 | `@omega/core/testing` | Test doubles for agents built on Omega, with no API key and no network: scripted and function-driven models, a live-or-scripted switch with a call cap, a live model matrix across vendors, vendor wire replay, wire-format reply builders, a network guard and a fake Chat Completions server. | `packages/core/src/testing.ts` | 48 |
 | `@omega/core/oss-telemetry` | Privacy-first Open-Source PostHog product analytics and scrubbed crash reporting shared by Omega Studio, Agent Server, SDKs, and editor integrations. | `packages/core/src/oss-telemetry.ts` | 21 |
+| `@omega/core/leaf-utilities` | Helpers that `@omega/sdk`, `@omega/studio-protocol` and the deploy client import without the `@omega/core` root barrel, as one entry point that loads all of them (about 270 modules) when any one is imported: secret masking and redaction, trace events, the proxy-aware fetch, canonical JSON, ids, the run-control model, the workflow-run claim key, breakpoint pauses and approval requests. | `packages/core/src/leaf-utilities.ts` | 39 |
 
 Each subpath's value export names are listed in `scripts/docs/sdk-reference.exports.json`.

@@ -22,7 +22,7 @@
       "packages/cli/src/web-command.ts:484-576": [{ "text": "if (req.method === \"GET\" && url.pathname === \"/\") {", "sha": "bb72c2732a26" }],
       "packages/cli/src/web-command.ts:60-84": [{ "text": "/** Paths a web agent's tools must never touch (same anti-leak posture as the terminal chat). */", "sha": "d03979a7c72c" }],
       "packages/cli/src/web-command.ts:628": [{ "text": "const sessionId = typeof parsed.sessionId === \"string\" && parsed.sessionId.length > 0 ? parsed.sessionId : \"web\";", "sha": "7bd17e6de018" }],
-      "packages/core/src/framework.ts:4338-4405": [{ "text": "* `chat-completions`. Pass `baseUrl`: the default is the placeholder `https://models.example/v1`.", "sha": "f3ad36a3f6e9" }]
+      "packages/core/src/framework.ts:4366-4433": [{ "text": "* `chat-completions`. Pass `baseUrl`: the default is the placeholder `https://models.example/v1`.", "sha": "f3ad36a3f6e9" }]
     }
   }
 }

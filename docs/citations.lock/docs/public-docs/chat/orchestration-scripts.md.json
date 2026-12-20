@@ -16,7 +16,7 @@
       "packages/cli/src/chat/orchestration-script-slash.ts:439-447": [{ "text": "function renderInspect(runId: string, disk: DiskRun | undefined, live: OrchestrationLiveRun | undefined, nowMs: number): string {", "sha": "aea5a66d8798" }],
       "packages/cli/src/chat/orchestration-script-tool.ts:252-260": [{ "text": "const findings = scanOrchestrationScript(script);", "sha": "a47ea12891c8" }],
       "packages/cli/src/chat/orchestration-script-tool.ts:387-403": [{ "text": "function toolResult(snapshot: OrchestrationRunSnapshot, journalPath: string | undefined): JsonObject {", "sha": "9de8fa19505e" }],
-      "packages/cli/src/chat/tui/turn-error-copy.ts:312-317": [{ "text": "`Tool ${toolName} did not run — its approval card got no answer (the turn was stopped, or the card timed out). [${TUI_TOOL_NO_ANSWER_CODE}]`,", "sha": "3ea6bb583d18" }]
+      "packages/cli/src/chat/tui/turn-error-copy.ts:336-341": [{ "text": "`Tool ${toolName} did not run — its approval card got no answer (the turn was stopped, or the card timed out). [${TUI_TOOL_NO_ANSWER_CODE}]`,", "sha": "3ea6bb583d18" }]
     }
   }
 }

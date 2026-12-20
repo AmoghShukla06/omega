@@ -88,7 +88,7 @@ node packages/cli/dist/index.js workflow evidence <runId> --run-store "$STORE"
 
 <details><summary>Source</summary>
 
-The live model is capped at two calls at `examples/cookbook/35-human-approved-release-workflow/index.mjs:46`. The CLI infers the approval id when a run has exactly one at `packages/cli/src/cli-main.ts:9442-9445`. The server remedy the CLI prints is at `packages/cli/src/omega-server-unreachable.ts:24-26`.
+The live model is capped at two calls at `examples/cookbook/35-human-approved-release-workflow/index.mjs:46`. The CLI infers the approval id when a run has exactly one at `packages/cli/src/cli-main.ts:9452-9455`. The server remedy the CLI prints is at `packages/cli/src/omega-server-unreachable.ts:24-26`.
 
 </details>
 
@@ -161,7 +161,7 @@ The graph is JSON rather than `defineWorkflow` because it has two output nodes a
 
 <details><summary>Source</summary>
 
-`executeApprovalNode` is at `packages/core/src/workflow.ts:3987-4050`, and the run's output is chosen by `finalWorkflowOutput` at `packages/core/src/workflow.ts:3771-3780`. `defineWorkflow` picks the first output node at `packages/core/src/framework.ts:3876` and `packages/core/src/framework.ts:5764-5766`.
+`executeApprovalNode` is at `packages/core/src/workflow.ts:3987-4050`, and the run's output is chosen by `finalWorkflowOutput` at `packages/core/src/workflow.ts:3771-3780`. `defineWorkflow` picks the first output node at `packages/core/src/framework.ts:3904` and `packages/core/src/framework.ts:5792-5794`.
 
 </details>
 
@@ -242,7 +242,7 @@ The recipe points `HOME` at the working directory, so the CLI never touches your
 
 <details><summary>Source</summary>
 
-`workflowApprovalQueue` is at `packages/core/src/workflow-runs.ts:972`. `omega workflow approve` is at `packages/cli/src/cli-main.ts:5029`, builds the decision at `packages/cli/src/cli-main.ts:5098-5129`, and resumes and saves at `packages/cli/src/cli-main.ts:5092-5132`. The update-check switch is read at `packages/cli/src/update/update-command.ts:705`.
+`workflowApprovalQueue` is at `packages/core/src/workflow-runs.ts:972`. `omega workflow approve` is at `packages/cli/src/cli-main.ts:5039`, builds the decision at `packages/cli/src/cli-main.ts:5108-5139`, and resumes and saves at `packages/cli/src/cli-main.ts:5102-5142`. The update-check switch is read at `packages/cli/src/update/update-command.ts:711`.
 
 </details>
 
@@ -291,7 +291,7 @@ The side effect lives in your service, not in the graph. The CLI runs the rest o
 
 <details><summary>Source</summary>
 
-An approval with `required: false` and no decision takes `approved: true` at `packages/core/src/workflow.ts:4000-4021`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7708-7786`.
+An approval with `required: false` and no decision takes `approved: true` at `packages/core/src/workflow.ts:4000-4021`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7718-7796`.
 
 </details>
 

@@ -92,8 +92,11 @@ interface OutputAccumulator {
   truncated: boolean;
 }
 
-export function createWorkspaceTuiEventAdapter(snapshot?: Partial<WorkspaceTuiEventAdapterSnapshot>): WorkspaceTuiEventAdapter {
-  return new DefaultWorkspaceTuiEventAdapter(snapshot);
+export function createWorkspaceTuiEventAdapter(
+  snapshot?: Partial<WorkspaceTuiEventAdapterSnapshot>,
+  executionTarget?: string
+): WorkspaceTuiEventAdapter {
+  return new DefaultWorkspaceTuiEventAdapter(snapshot, executionTarget);
 }
 
 class DefaultWorkspaceTuiEventAdapter implements WorkspaceTuiEventAdapter {
@@ -102,13 +105,15 @@ class DefaultWorkspaceTuiEventAdapter implements WorkspaceTuiEventAdapter {
   #activity = new Map<string, WorkspaceTuiActivityStep>();
   #output = new Map<string, OutputAccumulator>();
   #lastLiveSeq = new Map<string, number>();
+  readonly #executionTarget: string | undefined;
   #liveKeysWithState = new Set<string>();
   #reconnectSnapshotKeys = new Set<string>();
   #liveNarration = new Map<string, string>();
 
-  constructor(snapshot: Partial<WorkspaceTuiEventAdapterSnapshot> | undefined) {
+  constructor(snapshot: Partial<WorkspaceTuiEventAdapterSnapshot> | undefined, executionTarget: string | undefined) {
     this.#lastDurableSeq = Math.max(0, Math.floor(snapshot?.lastDurableSeq ?? 0));
     this.#terminalStatus = snapshot?.terminalStatus;
+    this.#executionTarget = executionTarget;
   }
 
   apply(event: WorkspaceTuiEvent): readonly TuiEvent[] {
@@ -144,6 +149,7 @@ class DefaultWorkspaceTuiEventAdapter implements WorkspaceTuiEventAdapter {
             id: event.approval.id,
             command: event.approval.proposedAction?.summary ?? event.approval.title,
             risk: event.approval.risk,
+            ...(this.#executionTarget !== undefined ? { executionTarget: this.#executionTarget } : {}),
             ...(event.approval.detail !== undefined ? { detail: event.approval.detail } : {}),
             ...(event.approval.proposedAction?.kind !== undefined ? { kind: event.approval.proposedAction.kind } : {}),
             requestedAt: event.approval.requestedAt ?? event.at,
@@ -247,7 +253,8 @@ class DefaultWorkspaceTuiEventAdapter implements WorkspaceTuiEventAdapter {
       detail: step.title,
       ...(output !== undefined ? { output } : {}),
       ...(summary !== undefined ? { summary } : {}),
-      ...(elapsedMs !== undefined ? { elapsedMs } : {})
+      ...(elapsedMs !== undefined ? { elapsedMs } : {}),
+      ...(this.#executionTarget !== undefined ? { executionTarget: this.#executionTarget } : {})
     };
   }
 }

@@ -545,6 +545,14 @@ export interface OmegaAppOptions extends Omit<OmegaRuntimeOptions, "providers" |
    */
   readonly threadStore?: ThreadStore;
   /**
+   * Controls what each completed run appends to `threadStore`.
+   * - `"summary"` (default): appends only the user request and final assistant reply.
+   * - `"full"`: appends the complete turn transcript (user request, assistant tool calls,
+   *   tool results, and final assistant reply) so multi-turn event-driven sessions retain
+   *   grounded tool observations and preserve prompt-cache prefixes across turns.
+   */
+  readonly threadHistoryMode?: "summary" | "full";
+  /**
    * Set false (an own data property; a getter or an inherited false is ignored) to disable session.rewind and
    * session.clear without disabling transcript replay. An edit reaches only this app's threadStore entry for the
    * session id, not memory records, journals, traces or other sessions; that key holds no userId or orgId, so an
@@ -1722,6 +1730,7 @@ export class OmegaApp {
   private readonly agents = new Map<AgentId, AgentSpec>();
   private readonly agentOutputs = new Map<AgentId, OmegaStructuredOutputSpec<unknown>>();
   private readonly threadStore: ThreadStore | undefined;
+  private readonly threadHistoryMode: "summary" | "full";
   private defaultAgentId: AgentId | undefined;
   // The names in `options.tools` when the app was built: an agent tool may not replace one of these.
   private readonly appToolNames: ReadonlySet<ToolName>;
@@ -1742,7 +1751,9 @@ export class OmegaApp {
     const gate = Object.getOwnPropertyDescriptor(options, "threadMutations");
     this.threadMutations = !(gate && Object.hasOwn(gate, "value") && gate.value === false);
     carryRuntimeGateOptions(options, runtimeOptions); const validateToolInput = takeOwnAppOption(options, runtimeOptions, "validateToolInput"), controller = takeOwnAppOption(options, runtimeOptions, "controller"); // the gate options as new OmegaRuntime reads them; validateToolInput and controller as the caller's options hold them (PPOLL-RUNTIME-OPTS, -b)
-    this.threadStore = takeOwnAppOption(options, runtimeOptions, "threadStore"); registerAskAgentApp(this, takeOwnAppOption(options, runtimeOptions, "askAgents"), { agents: () => [...this.agents.values()], registeredTool: (name) => outsideToolScopes(() => this.tools.get(name)), run: (agentId, input, runOptions) => this.run(agentId, input, runOptions as OmegaAppRunOptions), trace: () => this.runtime.trace }); // agents asking agents (ask-agent-app.ts): on unless askAgents is false
+    this.threadStore = takeOwnAppOption(options, runtimeOptions, "threadStore");
+    const rawThreadHistoryMode = takeOwnAppOption(options, runtimeOptions, "threadHistoryMode");
+    this.threadHistoryMode = rawThreadHistoryMode === "full" ? "full" : "summary"; registerAskAgentApp(this, takeOwnAppOption(options, runtimeOptions, "askAgents"), { agents: () => [...this.agents.values()], registeredTool: (name) => outsideToolScopes(() => this.tools.get(name)), run: (agentId, input, runOptions) => this.run(agentId, input, runOptions as OmegaAppRunOptions), trace: () => this.runtime.trace }); // agents asking agents (ask-agent-app.ts): on unless askAgents is false
     const appNodeCache: unknown = takeOwnAppOption(options, runtimeOptions, "workflowNodeCache");
     if (appNodeCache !== undefined && appNodeCache !== false && !isWorkflowNodeCache(appNodeCache)) {
       throw new TypeError("OmegaApp workflowNodeCache must be false or a cache with get and set.");
@@ -2173,6 +2184,23 @@ export class OmegaApp {
     const sessionId = ownField(input, "sessionId");
     if (sessionId === undefined || request === undefined || input.signal?.aborted || ownField(output, "handoff") !== undefined
       || output.guardrails?.some((outcome) => outcome.action === "blocked")) return;
+    if (this.threadHistoryMode === "full" && Array.isArray(output.messages) && output.messages.length > 0) {
+      const priorNonSystemCount = Array.isArray(input.history)
+        ? input.history.filter((m) => m.role !== "system").length
+        : 0;
+      const turnMessages = output.messages
+        .filter((m) => m.role !== "system")
+        .slice(priorNonSystemCount);
+      if (turnMessages.length > 0) {
+        const last = turnMessages[turnMessages.length - 1];
+        const toAppend: Message[] = [...turnMessages];
+        if (last === undefined || last.role !== "assistant" || (last.toolCalls !== undefined && last.toolCalls.length > 0)) {
+          toAppend.push({ role: "assistant", content: output.content });
+        }
+        await this.threadStore!.append(sessionId, toAppend);
+        return;
+      }
+    }
     await this.threadStore!.append(sessionId, [
       { role: "user", content: request },
       { role: "assistant", content: output.content }

@@ -85,7 +85,7 @@ describe("selector failure provenance on Route B", () => {
     const pending = app.run("orbit ledger", { workspaceId: "w" });
     await vi.advanceTimersByTimeAsync(0);
     expect(reserved).toBe(true); expect(shared.reservedSnapshot().totalTokens).toBe(1256); // selector hold: 1000 estimated input + the default 256-token output cap
-    await vi.advanceTimersByTimeAsync(4999);
+    await vi.advanceTimersByTimeAsync(19999);
     expect(generate).not.toHaveBeenCalled(); expect(settle).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(trace.events.filter((event) => event.kind === "memory.selection.fallback").map((event) => event.data))
@@ -226,7 +226,7 @@ describe("selector failure provenance on Route B", () => {
     // This is genuine physical work outside the selector's run. Its reported overrun must survive.
     await expect(sharedProvider.generate(request)).rejects.toBeInstanceOf(OmegaSpendBudgetExceededError);
     expect(shared.snapshot().totalTokens).toBe(100002); expect(generate).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(4999); expect(events).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(19999); expect(events).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(1);
     expect(await pending).toHaveLength(2); expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ reason: "selection_timeout", attempts: 1 });

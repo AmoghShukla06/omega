@@ -1479,7 +1479,7 @@ function buildProvider(
     return new StructuredResponsesProvider({
       id: model,
       model,
-      baseUrl: "https://api.openai.com/v1",
+      baseUrl: "https://api.openai.com/v1", keepsTurnHints: true, // As the core `openai:` route: hints stay out of the cached instructions.
       apiKey: credential.secret.reveal(),
       supportsOriginalImageDetail: openAiApiSupportsOriginalImageDetail(model),
       // The same registry fact the core `openai:` route reads: OpenAI 400s a temperature on these.

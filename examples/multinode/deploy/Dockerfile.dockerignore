@@ -18,6 +18,8 @@
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !tsconfig.base.json
+# pnpm applies these at install time (pnpm.patchedDependencies), so --frozen-lockfile needs them.
+!patches
 !packages/*/package.json
 !packages/*/tsconfig.json
 

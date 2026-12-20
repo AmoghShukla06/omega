@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/tools/deny-tools-by-default.md": {
-      "packages/core/src/framework.ts:1748-1756": [{ "text": "throw new TypeError(\"OmegaApp workflowNodeCache must be false or a cache with get and set.\");", "sha": "8a32e957f492" }],
-      "packages/core/src/framework.ts:2865": [{ "text": "*/", "sha": "ed9623369ff0" }],
+      "packages/core/src/framework.ts:1759-1767": [{ "text": "throw new TypeError(\"OmegaApp workflowNodeCache must be false or a cache with get and set.\");", "sha": "8a32e957f492" }],
+      "packages/core/src/framework.ts:2893": [{ "text": "*/", "sha": "ed9623369ff0" }],
       "packages/core/src/framework.ts:499": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/mcp-registry.ts:252": [{ "text": "const namespace = normalizeNamespace(options.namespace ?? `${server.id}.`);", "sha": "76fd7188964e" }],
       "packages/core/src/mcp-registry.ts:327-332": [{ "text": "function normalizeNamespace(namespace: string): string {", "sha": "2d33591f14ea" }],
@@ -15,9 +15,9 @@
       "packages/core/src/pre-action-authorization.ts:80-104": [{ "text": "export function createDefaultDenyPreActionAuthorizer(", "sha": "28fdeeaa4bad" }],
       "packages/core/src/pre-action-authorization.ts:83-88": [{ "text": "const trusted = new Set(ownField(options, \"trustedTools\") ?? []); // the caller's own list only: absent, no tool is trusted (PPOLL-RUNTIME-OPTS-b)", "sha": "cb1e319478a1" }],
       "packages/core/src/pre-action-authorization.ts:83-93": [{ "text": "const trusted = new Set(ownField(options, \"trustedTools\") ?? []); // the caller's own list only: absent, no tool is trusted (PPOLL-RUNTIME-OPTS-b)", "sha": "d8e456177357" }],
-      "packages/core/src/runtime.ts:7644-7687": [{ "text": "// The journal keys a step by the model's own call. When beforeTool edited the arguments,", "sha": "3d5a3283db12" }],
-      "packages/core/src/runtime.ts:7779-7836": [{ "text": "\"tool-result media is not persisted and cannot be replayed safely.\",", "sha": "52117b087f0f" }],
-      "packages/core/src/runtime.ts:7783-7792": [{ "text": "}", "sha": "2946db185565" }]
+      "packages/core/src/runtime.ts:7645-7688": [{ "text": "// The journal keys a step by the model's own call. When beforeTool edited the arguments,", "sha": "3d5a3283db12" }],
+      "packages/core/src/runtime.ts:7780-7837": [{ "text": "\"tool-result media is not persisted and cannot be replayed safely.\",", "sha": "52117b087f0f" }],
+      "packages/core/src/runtime.ts:7784-7793": [{ "text": "}", "sha": "2946db185565" }]
     }
   }
 }

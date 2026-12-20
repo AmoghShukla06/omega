@@ -5,7 +5,7 @@
 // Then it deletes the dataset, so the project's datasets are as it found them (the runs and the experiments it
 // made stay, like the runs every other pass makes).
 
-import { createId } from "@omega/core";
+import { createId } from "@omega/core/leaf-utilities";
 import type { StudioShapeCall } from "./shape-runs.js";
 
 interface ListedEntry { readonly id: string; readonly status: string; readonly runnable: boolean }

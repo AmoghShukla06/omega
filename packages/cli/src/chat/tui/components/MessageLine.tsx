@@ -87,6 +87,11 @@ function summarizeToolRun(tools: readonly { readonly name: string }[]): string {
     : parts.join(" · ");
 }
 
+function sharedExecutionTarget(tools: readonly { readonly executionTarget?: string }[]): string | undefined {
+  const targets = [...new Set(tools.map((tool) => tool.executionTarget).filter((target): target is string => target !== undefined))];
+  return targets.length === 1 ? targets[0] : undefined;
+}
+
 /** Color for an already-classified diff row (ST12 clean card body — headers/meta are dropped upstream). */
 function diffKindColor(theme: WithTheme["theme"], kind: DiffAnnotatedLine["kind"]): string {
   switch (kind) {
@@ -332,6 +337,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
     const totalMs = grp.totalMs;
     const elapsed = totalMs > 0 ? fmtElapsed(totalMs) : undefined;
     const summary = grp.summary;
+    const executionTarget = sharedExecutionTarget(group);
     // Always name the members (path + one-line summary). Hiding them behind a bare
     // "Explored 3 reads" made a basic "what's in these files" turn look empty.
     // Full output bodies still live on standalone cards / `/verbose`.
@@ -344,6 +350,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
           <Text color={theme.muted}>{` ${summary}`}</Text>
           {elapsed !== undefined ? <Text color={theme.dim} dimColor>{` · ${elapsed}`}</Text> : null}
           {hasDetails ? <Text color={theme.dim} dimColor>{" · Ctrl+O details"}</Text> : null}
+          {executionTarget !== undefined ? <Text color={theme.dim}>{` · on remote workspace ${executionTarget}`}</Text> : null}
         </Text>
         {group.map((tool, index) => {
           const detail = displayToolDetail(tool.name, tool.detail);
@@ -354,6 +361,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
                 <Text color={theme.accent}>{toolDisplayName(tool.name)}</Text>
                 {detail !== undefined ? <Text color={theme.muted}>{` ${detail}`}</Text> : null}
                 {tool.summary !== undefined ? <Text color={theme.dim} dimColor>{` · ${tool.summary}`}</Text> : null}
+                {tool.executionTarget !== undefined ? <Text color={theme.dim}>{` · on remote workspace ${tool.executionTarget}`}</Text> : null}
               </Text>
             </Box>
           );
@@ -438,6 +446,9 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
             ) : null}
             {message.tool.elapsedMs !== undefined ? (
               <Text color={theme.dim} dimColor>{`  ${fmtElapsed(message.tool.elapsedMs)}`}</Text>
+            ) : null}
+            {message.tool.executionTarget !== undefined ? (
+              <Text color={theme.dim}>{` · on remote workspace ${message.tool.executionTarget}`}</Text>
             ) : null}
           </Text>
           {/* A hairline gap between the header and the body so the card reads as header + content. */}

@@ -17,13 +17,13 @@
       "packages/core/src/runtime.ts:5398": [{ "text": "// taken here; for any hard ledger the run cap rides as a default allowance, which the ledger lowers", "sha": "acf3d5063d27" }],
       "packages/core/src/runtime.ts:6003": [{ "text": "};", "sha": "df3982fd6101" }],
       "packages/core/src/runtime.ts:6132-6196": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }],
-      "packages/core/src/runtime.ts:6316-6391": [{ "text": "(!actionFollowThroughRoomFinalization || actionFollowThroughHasAnswerRoom(turn));", "sha": "16ac996a66d9" }],
-      "packages/core/src/runtime.ts:8101": [{ "text": "context", "sha": "ea7792a26f40" }],
-      "packages/core/src/runtime.ts:8706-8753": [{ "text": "const checkedWrappedArguments = new Set<string>([canonicalJson(runCall.arguments)]);", "sha": "b88e70f9326d" }],
-      "packages/core/src/runtime.ts:8716-8753": [{ "text": "return refuse(`A wrapToolCall hook passed arguments the tool cannot run: ${problem.replace(\"The approver's edited arguments\", \"the arguments\")}`, { wrapToolCallRefused: \"invalid_arguments\" });", "sha": "e2686f8e3111" }],
+      "packages/core/src/runtime.ts:6317-6392": [{ "text": "(!actionFollowThroughRoomFinalization || actionFollowThroughHasAnswerRoom(turn));", "sha": "16ac996a66d9" }],
+      "packages/core/src/runtime.ts:8102": [{ "text": "context", "sha": "ea7792a26f40" }],
+      "packages/core/src/runtime.ts:8707-8754": [{ "text": "const checkedWrappedArguments = new Set<string>([canonicalJson(runCall.arguments)]);", "sha": "b88e70f9326d" }],
+      "packages/core/src/runtime.ts:8717-8754": [{ "text": "return refuse(`A wrapToolCall hook passed arguments the tool cannot run: ${problem.replace(\"The approver's edited arguments\", \"the arguments\")}`, { wrapToolCallRefused: \"invalid_arguments\" });", "sha": "e2686f8e3111" }],
       "packages/core/src/runtime.ts:898-899": [{ "text": "}", "sha": "412ca345ccf7" }],
-      "packages/core/src/runtime.ts:9493-9495": [{ "text": ");", "sha": "3ce2b15c4667" }],
-      "packages/core/src/runtime.ts:9943": [{ "text": "if (activeAdversarialVerify !== undefined) {", "sha": "349c840ac95a" }],
+      "packages/core/src/runtime.ts:9494-9496": [{ "text": ");", "sha": "3ce2b15c4667" }],
+      "packages/core/src/runtime.ts:9944": [{ "text": "if (activeAdversarialVerify !== undefined) {", "sha": "349c840ac95a" }],
       "packages/core/src/types.ts:1575-1681": [{ "text": "export interface RunOutput {", "sha": "a617c4240731" }]
     }
   }

@@ -229,7 +229,7 @@ describe("failure text of a screened tool is screened before the model reads it"
     expect(provider.sent()).toEqual({ ok: false, error: THROWN_TEXT });
   });
 
-  it("(a) guard: a thrown error of a tool with no untrusted source reaches the model byte-identical to the tip", async () => {
+  it("(a) guard: a thrown error of a generic tool is screened as undetermined", async () => {
     const localText = `local_lookup failed: ${PAYLOAD}`;
     const tool = defineTool({
       name: "local_lookup",
@@ -241,7 +241,11 @@ describe("failure text of a screened tool is screened before the model reads it"
     });
     const { provider, output } = await runWith(tool, { query: "x" });
     expect(output.toolResults[0]?.ok).toBe(false);
-    expect(JSON.stringify(provider.sent())).toBe(JSON.stringify({ ok: false, error: localText }));
+    expect(provider.sent()).toMatchObject({
+      ok: false,
+      error: `local_lookup failed: ${OVERRIDE_MARKER} and ${IMPERATIVE_MARKER} about this page.`,
+      untrustedContent: { source: "undetermined", taint: true }
+    });
   });
 
   it("(b) an MCP isError result: the model-bound error is neutralised and redacted", async () => {
@@ -311,10 +315,11 @@ describe("the failure-text helpers of runtime-tool-result-screen.ts", () => {
     expect(projection.untrustedContent).toEqual((projection.value as { untrustedContent: unknown }).untrustedContent);
   });
 
-  it("projectToolErrorForModel leaves the error of an unscreened or opted-out tool as it is", () => {
-    expect(projectToolErrorForModel(plainTool(), failed(ERROR_TEXT))).toEqual({ value: { ok: false, error: ERROR_TEXT } });
+  it("projectToolErrorForModel screens generic errors as undetermined but leaves opted-out errors as they are", () => {
+    for (const projection of [projectToolErrorForModel(plainTool(), failed(ERROR_TEXT)), projectToolErrorForModel(undefined, failed(ERROR_TEXT))]) {
+      expect(projection.value).toMatchObject({ ok: false, error: SCREENED_TEXT, untrustedContent: { source: "undetermined", neutralised: 2, taint: true } });
+    }
     expect(projectToolErrorForModel(optOutUntrustedResultScreen(screenedTool()), failed(ERROR_TEXT))).toEqual({ value: { ok: false, error: ERROR_TEXT } });
-    expect(projectToolErrorForModel(undefined, failed(ERROR_TEXT))).toEqual({ value: { ok: false, error: ERROR_TEXT } });
   });
 
   it("a benign error of a screened tool reaches the model byte-identical, with no envelope", () => {

@@ -344,7 +344,7 @@ TELEGRAM_BOT_TOKEN=<token from @BotFather> node packages/cli/dist/index.js gatew
 omega gateway — run Omega as a bot you DM (self-hosted, local, one session per sender).
 
   omega gateway --platform telegram --allow <userId> [--backend <name>]
-  omega gateway <connect|approve|status|disconnect>   gateway SERVER config (hosted); the local bot does not read it
+  omega gateway <connect|approve|status|disconnect|unpair>   gateway SERVER config (hosted); the local bot does not read it
 
   --platform <telegram>   messaging platform to serve; this command serves only telegram
   --allow <userId>        a Telegram user id this bot answers (repeat or comma-separate); every other sender is DENIED

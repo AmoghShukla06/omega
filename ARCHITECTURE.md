@@ -177,6 +177,7 @@ Start reading at the entry file; each package's `README.md` has its own guide.
 | `integrations/` | Editor and harness integrations: ACP (Zed, JetBrains, Neovim, Emacs), Harbor, VS Code |
 | `packages/` | Every workspace package (table above) |
 | `packaging/` | Distribution packaging, such as the Homebrew formula template |
+| `patches/` | pnpm patches applied to third-party dependencies at install (`pnpm.patchedDependencies` in `package.json`) |
 | `release/` | Release data: published coordinates (`distribution.json`), version policy, export stability, support matrix |
 | `rsi/` | The recursive self-improvement module; its code lives here, its docs in `docs/` |
 | `schemas/` | JSON Schemas for the agent spec, agent interaction protocol, proof receipts and runtime adapters |
