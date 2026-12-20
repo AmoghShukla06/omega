@@ -50,6 +50,7 @@ import { browserVisibilityNote, interactiveBrowserVisible } from "./browser-visi
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { ChatExecutedVerifierSandboxFactory } from "./omega-runtime.js";
 import { resolveTerminalBenchReleasePolicy } from "../terminal-bench-release-policy.js";
+import { createChatShellSession, type ChatShellSession } from "./session-shell.js";
 
 export interface ChatToolRuntime {
   /** The browser origin policy this runtime's browser tools were built with: one object, captured at creation. */
@@ -68,6 +69,8 @@ export interface ChatToolRuntime {
   /** The constructed default for terminal_exec and shell tools, captured for release evidence. */
   readonly terminalToolTimeoutMs: 0 | 60_000;
   readonly mentionSandbox: LocalSandbox;
+  /** Run operator `!` commands through the same cwd/env session as the model-facing shell tool. */
+  readonly shellSession: ChatShellSession;
   /** Extend the live `tool_search` index when a caller appends late-bound tools after startup. */
   readonly addSearchableTools: (tools: readonly ToolDefinition[]) => void;
   /** Remove provider-gated names from the live `tool_search` index after a capability downgrade. */
@@ -1336,9 +1339,15 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       browserConfirmConsequential: browserConsequentialConfirmer(() => options.browserConfirm?.())
     })
     : discoverBenchmarkPlatformTools(benchmarkIsolation, runtimeEnv, options.io.fetch));
+  const shellSession = createChatShellSession({
+    ...(terminalBenchReleasePolicy.terminalToolTimeoutMs > 0 ? { defaultTimeoutMs: terminalBenchReleasePolicy.terminalToolTimeoutMs } : {}),
+    maxOutputChars: 18_000,
+    shellApproval: { mode: "always", reason: "Shell command lines are confirmed before they run." }
+  });
   const buildBaseTools = options.buildBaseTools
     ?? ((provider: ModelProvider) => chatTools(provider, {
       defaultTimeoutMs: terminalBenchReleasePolicy.terminalToolTimeoutMs, backgroundJobs: benchmarkIsolation === undefined && !terminalBenchReleasePolicy.releaseGate,
+      shellSession,
       ...(options.delegateSociety !== undefined ? { delegateSociety: options.delegateSociety } : {})
     }));
 
@@ -1570,6 +1579,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     hardIsolationProven: benchmarkIsolation !== undefined,
     terminalToolTimeoutMs: terminalBenchReleasePolicy.terminalToolTimeoutMs,
     mentionSandbox,
+    shellSession,
     addSearchableTools,
     removeSearchableTools,
     browserVisible,
@@ -1580,6 +1590,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     ...(platform.uploadAttachments !== undefined ? { uploadAttachments: platform.uploadAttachments } : {}),
     async dispose(disposeOptions) {
       // First: the TUI stops waiting for teardown after a few seconds, and a hung close must not keep the files.
+      shellSession.close();
       platform.uploadAttachments?.clear();
       await closeMcpClients(openMcpClients);
       await platform.browserProvider?.close().catch(() => undefined);
