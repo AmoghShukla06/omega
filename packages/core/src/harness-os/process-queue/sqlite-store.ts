@@ -164,6 +164,7 @@ class WorkQueueSqliteEventStore implements WorkQueueEventStore {
       event.type === "checkpoint" ? "" : event.itemId,
       item?.state ?? "checkpoint",
       item?.idempotencyKey ?? "",
+      item?.kind ?? "",
       item === undefined ? null : sqliteNullableText(ownField(item, "tenantId")),
       item === undefined ? null : sqliteNullableText(ownField(item, "processId")),
       item?.priority ?? "low",
