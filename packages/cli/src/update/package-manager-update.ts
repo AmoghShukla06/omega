@@ -36,7 +36,7 @@ import {
   readFileSync,
 } from "node:fs";
 import path from "node:path";
-import { runRegistryUpdateNpm } from "@omega/studio";
+import { runRegistryRollbackNpm, runRegistryUpdateNpm } from "@omega/studio";
 import { hasFlag, writeOut } from "../chat/utils.js";
 import type { ChatCommandIo } from "../chat/types.js";
 import { connectHomeDir } from "../connect/store.js";
@@ -49,7 +49,12 @@ import {
   withAutoUpdateLock,
 } from "./auto-update.js";
 import { fetchHomebrewFormulaLatestVersion } from "./homebrew-formula.js";
-import { commandLine, recordRegistryInstall, visibleText } from "./registry-rollback.js";
+import {
+  commandLine,
+  installedRegistryVersion,
+  recordRegistryInstall,
+  visibleText,
+} from "./registry-rollback.js";
 import { isNewerVersion } from "./release-source.js";
 import {
   persistUpdateCheckState,
@@ -185,6 +190,14 @@ export interface PackageManagerSeams {
     env: NodeJS.ProcessEnv,
     timeoutMs: number | undefined,
   ) => StepResult;
+  /** Restore a failed global npm update to the version recorded before it ran (default: npm install of that version). */
+  readonly restoreStep?: (
+    step: Extract<PackageManagerStep, { readonly tool: "npm" }>,
+    version: string,
+    output: StepOutput,
+    env: NodeJS.ProcessEnv,
+    timeoutMs: number | undefined,
+  ) => StepResult;
   /** The version `<bin> --version` reports (default: runs it). */
   readonly probeVersion?: (omegaBin: string, env: NodeJS.ProcessEnv) => string | undefined;
   /** Can the user write this directory (default: access W_OK)? */
@@ -227,6 +240,30 @@ export function defaultRunStep(
       ? undefined
       : ((result.error as NodeJS.ErrnoException).code ?? "failed");
   return { status: result.status, ...(errorCode === undefined ? {} : { errorCode }) };
+}
+
+function defaultRestoreStep(
+  step: Extract<PackageManagerStep, { readonly tool: "npm" }>,
+  version: string,
+  output: StepOutput,
+  env: NodeJS.ProcessEnv,
+  timeoutMs: number | undefined,
+): StepResult {
+  const stdio: StdioOptions = output === "inherit" ? "inherit" : ["ignore", output.fd, output.fd];
+  const limit = timeoutMs === undefined ? {} : { timeout: timeoutMs };
+  try {
+    const result = runRegistryRollbackNpm(step.prefix, step.packageName, version, {
+      env: { ...env },
+      stdio,
+      ...limit,
+    });
+    return {
+      status: result.status,
+      ...(result.errorCode === undefined ? {} : { errorCode: result.errorCode }),
+    };
+  } catch {
+    return { status: null, errorCode: "invalid-version" };
+  }
 }
 
 function defaultProbeVersion(
@@ -432,21 +469,12 @@ function processTable(platform: NodeJS.Platform): Array<[number, string]> | unde
 }
 
 /** The version in the installed manifest of a global npm install, read from disk now; undefined when unreadable. */
-function installedNpmVersion(method: PackageManagerInstall): string | undefined {
+function installedNpmVersion(
+  method: PackageManagerInstall,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
   if (method.kind !== "npm-registry" || method.prefix === undefined) return undefined;
-  try {
-    const manifest = path.join(
-      method.prefix,
-      "lib",
-      "node_modules",
-      method.packageName,
-      "package.json",
-    );
-    const version = (JSON.parse(readFileSync(manifest, "utf8")) as { version?: unknown }).version;
-    return typeof version === "string" ? version : undefined;
-  } catch {
-    return undefined;
-  }
+  return installedRegistryVersion(method.prefix, method.packageName, platform);
 }
 
 function installedBy(method: PackageManagerInstall): "homebrew" | "npm" {
@@ -591,9 +619,17 @@ async function runUpdate(
           result.errorCode !== undefined
             ? `could not start: ${result.errorCode}`
             : `exit ${result.status ?? "signal"}`;
+        let recovery = "";
+        if (method.kind === "npm-registry" && current !== undefined && step.tool === "npm") {
+          const restored = (seams.restoreStep ?? defaultRestoreStep)(step, current, "inherit", env, undefined);
+          recovery =
+            restored.errorCode === undefined && restored.status === 0
+              ? ` omega ${current} was restored.`
+              : ` omega ${current} could not be restored; check the install.`;
+        }
         writeOut(
           io,
-          `  ✗ \`${line}\` failed (${why}). omega ${current ?? ""} is still installed${steps.length > 1 ? "; nothing after it ran" : ""}.\n`,
+          `  ✗ \`${line}\` failed (${why}).${recovery}${steps.length > 1 ? " Nothing after it ran." : ""}\n`,
         );
         return false;
       }
@@ -610,11 +646,17 @@ async function runUpdate(
   if (!locked.value) return 1;
   const bin = omegaBinOf(method, platform);
   const found =
-    bin === undefined ? undefined : (seams.probeVersion ?? defaultProbeVersion)(bin, env, platform);
+    method.kind === "npm-registry" && platform === "win32"
+      ? installedNpmVersion(method, platform)
+      : bin === undefined
+        ? undefined
+        : (seams.probeVersion ?? defaultProbeVersion)(bin, env, platform);
   if (found === undefined) {
     writeOut(
       io,
-      `  ! ${owner} finished, but \`${bin ?? "omega"} --version\` did not report a version. Check the install with \`omega doctor\`.\n`,
+      method.kind === "npm-registry" && platform === "win32"
+        ? "  ! npm finished, but the installed package manifest did not report a version. Check the install with `omega doctor`.\n"
+        : `  ! ${owner} finished, but \`${bin ?? "omega"} --version\` did not report a version. Check the install with \`omega doctor\`.\n`,
     );
     return 1;
   }
@@ -640,6 +682,7 @@ async function runUpdate(
   } else if (current !== undefined) {
     writeOut(io, `  \`omega update rollback --yes\` puts ${current} back.\n`);
   }
+  writeOut(io, "  restart omega to use the new version.\n");
   return 0;
 }
 
@@ -715,7 +758,7 @@ async function runBackgroundRefresh(
   const locked = await withAutoUpdateLock(env, async () => {
     // The wait can last hours. Decide again from what is true now: the user may have updated or rolled back by
     // hand, or turned automatic updates off, since this process started.
-    const before = installedNpmVersion(method);
+    const before = installedNpmVersion(method, platform);
     const skippedNow = readUpdateCheckState(env)?.skippedVersion;
     const refusedNow = backgroundUpdateRefusal(method, latest, env, {
       ...(skippedNow !== undefined ? { skippedVersion: skippedNow } : {}),

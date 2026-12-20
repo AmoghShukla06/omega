@@ -365,6 +365,82 @@ describe("omega update on a Homebrew install", () => {
   });
 });
 
+describe("omega update on a Windows global npm install", () => {
+  it("runs npm, verifies the Windows node_modules manifest, and tells the user to restart", async () => {
+    const root = scratch();
+    const prefix = path.join(root, "prefix");
+    const packageRoot = path.join(prefix, "node_modules", "futureagi-omega");
+    mkdirSync(packageRoot, { recursive: true });
+    writeFileSync(path.join(packageRoot, "package.json"), JSON.stringify({ version: "1.0.1" }));
+    const method: PackageManagerInstall = {
+      kind: "npm-registry",
+      packageName: "futureagi-omega",
+      version: "1.0.1",
+      prefix,
+    };
+    const env = { OMEGA_HOME: path.join(root, "home") };
+    const out = capture(env);
+    const steps: PackageManagerStep[] = [];
+    expect(
+      await runPackageManagerUpdate({
+        args: ["--yes"],
+        io: out.io,
+        env,
+        method,
+        seams: {
+          platform: "win32",
+          fetchLatestVersion: async () => "1.4.0",
+          writable: () => true,
+          runStep: (step) => {
+            steps.push(step);
+            writeFileSync(path.join(packageRoot, "package.json"), JSON.stringify({ version: "1.4.0" }));
+            return { status: 0 };
+          },
+        },
+      }),
+      out.text(),
+    ).toBe(0);
+    expect(steps).toEqual([{ tool: "npm", prefix, packageName: "futureagi-omega" }]);
+    expect(out.text()).toContain("✓ updated omega 1.0.1 → 1.4.0.");
+    expect(out.text()).toContain("restart omega to use the new version");
+  });
+
+  it("restores the recorded npm version when the Windows update fails", async () => {
+    const root = scratch();
+    const prefix = path.join(root, "prefix");
+    const method: PackageManagerInstall = {
+      kind: "npm-registry",
+      packageName: "futureagi-omega",
+      version: "1.0.1",
+      prefix,
+    };
+    const env = { OMEGA_HOME: path.join(root, "home") };
+    const out = capture(env);
+    const restored: string[] = [];
+    expect(
+      await runPackageManagerUpdate({
+        args: ["--yes"],
+        io: out.io,
+        env,
+        method,
+        seams: {
+          platform: "win32",
+          fetchLatestVersion: async () => "1.4.0",
+          writable: () => true,
+          runStep: () => ({ status: 1 }),
+          restoreStep: (step, version) => {
+            restored.push(`${step.packageName}@${version}`);
+            return { status: 0 };
+          },
+        },
+      }),
+      out.text(),
+    ).toBe(1);
+    expect(restored).toEqual(["futureagi-omega@1.0.1"]);
+    expect(out.text()).toContain("omega 1.0.1 was restored");
+  });
+});
+
 describe("the launch refresh on a global npm install", () => {
   function npmInstall(): {
     root: string;

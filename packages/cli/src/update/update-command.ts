@@ -232,7 +232,9 @@ export interface UpdateCommandSeams {
 function registryPrefix(method: Extract<InstallMethod, { kind: "npm-registry" }>, seams: UpdateCommandSeams): string | undefined {
   if (seams.registryPackageRoot === undefined && method.prefix !== undefined) return method.prefix;
   const root = seams.registryPackageRoot ?? packageDirOf(process.argv[1]);
-  return root === undefined ? undefined : npmPrefixOf(root, method.packageName);
+  return root === undefined
+    ? undefined
+    : npmPrefixOf(root, method.packageName, seams.packageManager?.platform);
 }
 
 function packageDirOf(entry: string | undefined): string | undefined {
@@ -743,10 +745,18 @@ function runRollbackCommand(input: {
   }
   if (method.kind === "npm-registry") {
     const prefix = registryPrefix(method, seams);
+    const platform = seams.packageManager?.platform ?? process.platform;
     if (prefix !== undefined) {
-      const outcome = rollbackRegistryInstall({ env, packageName: method.packageName, runningVersion: method.version, prefix, yes: confirmedYes(input.args) });
+      const outcome = rollbackRegistryInstall({
+        env,
+        packageName: method.packageName,
+        runningVersion: method.version,
+        prefix,
+        yes: confirmedYes(input.args),
+        platform,
+      });
       if (outcome.kind !== "nothing-recorded" || plan.kind !== "npm-command") {
-        const [text, code] = renderRegistryRollback(outcome, method.packageName);
+        const [text, code] = renderRegistryRollback(outcome, method.packageName, platform);
         writeOut(io, text);
         if (outcome.kind === "rolled-back" && method.version !== undefined) {
           // skippedVersion: the background npm update must not reinstall the version the user just left.
