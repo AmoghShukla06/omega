@@ -343,6 +343,39 @@ describe("session-controls adapter (W2-10)", () => {
     expect(again.id).toBe(record.id); // found via the index — no duplicate identity
   });
 
+  it("backs up malformed transcript rows before resume and merges the next checkpoint", async () => {
+    const store = openChatSessionStore([], dir, { notify });
+    const record = await resolveSessionRecord(store, agent, "damaged", "proj-1");
+    await store.update(record.id, {
+      metadata: {
+        transcript: [
+          { role: "user", content: "kept" },
+          { role: "assistant", content: 42 }
+        ] as unknown as import("@omega/core").JsonValue
+      }
+    });
+    const paths = v2Paths(path.join(dir, ".omega", "chat-sessions.json"));
+
+    const loaded = await loadSessionTranscript(store, "damaged", "proj-1");
+    expect(loaded).toMatchObject({ ok: true, history: [{ role: "user", content: "kept" }], skippedTranscriptEntries: 1 });
+    const backups = (await readdir(paths.records)).filter((name) => name.includes(".corrupt-"));
+    expect(backups).toHaveLength(1);
+    expect(JSON.parse(await readFile(path.join(paths.records, backups[0]!), "utf8"))).toMatchObject({
+      metadata: { transcript: [{ role: "user", content: "kept" }, { role: "assistant", content: 42 }] }
+    });
+
+    await persistTranscript(store, record.id, [
+      { role: "user", content: "kept" },
+      { role: "user", content: "new question" },
+      { role: "assistant", content: "new answer" }
+    ]);
+    expect((await store.get(record.id))?.metadata?.transcript).toEqual([
+      { role: "user", content: "kept" },
+      { role: "user", content: "new question" },
+      { role: "assistant", content: "new answer" }
+    ]);
+  });
+
   it("uses the O(session) findBySessionId capability for session lookup", async () => {
     const store = openChatSessionStore([], dir, { notify });
     const record = await resolveSessionRecord(store, agent, "sess-a", "proj-1");

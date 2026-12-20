@@ -11,6 +11,7 @@ import {
   type DurableRunRecord,
   type DurableRunStatus,
   type DurableRunStore,
+  type JsonValue,
   type Message
 } from "@omega/core";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
@@ -555,6 +556,35 @@ describe("session lifecycle slash commands", () => {
     h2.history.length = 0;
     await h2.run("/resume no-receipts --json");
     expect(h2.callbacks.restoredTaskTreeReceiptIds).toEqual([]);
+  });
+
+  it("does not rewrite a damaged transcript during resume and reports skipped rows", async () => {
+    const h = await createHarness(true);
+    const damaged = await h.store.create({
+      agent: AGENT,
+      input: { input: "", sessionId: "damaged-session", workspaceId: "project-a" },
+      metadata: {
+        [CHAT_SESSION_METADATA_KEY]: "damaged-session",
+        [CHAT_TRANSCRIPT_METADATA_KEY]: [
+          { role: "user", content: "kept" },
+          { role: "assistant", content: 42 }
+        ] as unknown as JsonValue,
+        projectId: "project-a"
+      }
+    });
+    h.store.resetCounts();
+
+    await h.run("/resume damaged-session --json");
+
+    expect(h.history).toEqual([{ role: "user", content: "kept" }]);
+    expect(h.store.updates).toBe(1); // title metadata only; the malformed transcript is not replaced
+    expect(jsonLines(h.output())).toEqual(expect.arrayContaining([
+      { resume: expect.objectContaining({ ok: true, skippedTranscriptEntries: 1 }) }
+    ]));
+    expect((await h.store.get(damaged.id))?.metadata?.[CHAT_TRANSCRIPT_METADATA_KEY]).toEqual([
+      { role: "user", content: "kept" },
+      { role: "assistant", content: 42 }
+    ]);
   });
 
   it("preserves valid fork, delete confirm, resume, and archive JSON behavior", async () => {

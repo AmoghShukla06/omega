@@ -14,7 +14,7 @@
  * — never clobbers newer v2 state) and crash-safe (receipt LAST); the legacy file is never touched.
  */
 import { createHash } from "node:crypto";
-import { chmod, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   checkpointDurableRunRecord,
@@ -142,6 +142,27 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
 
   async update(id: string, patch: DurableRunPatch): Promise<DurableRunRecord> {
     return this.mutateRecord(id, (current) => patchDurableRunRecord(current, patch));
+  }
+
+  /** Run a read-modify-write mutation under the same cross-process lock as ordinary updates. */
+  async updateAtomically(id: string, mutate: (current: DurableRunRecord) => DurableRunRecord): Promise<DurableRunRecord> {
+    return this.mutateRecord(id, mutate);
+  }
+
+  /** Preserve a malformed transcript before a recovery write replaces it. */
+  async backupRecord(id: string): Promise<string | undefined> {
+    await this.ensureReady();
+    return withFileStoreLock(this.indexPath, STORE_NAME, async () => {
+      const source = path.join(this.recordsDir, chatSessionRecordFileName(id));
+      const target = `${source}.corrupt-${Date.now()}-${process.pid}`;
+      try {
+        await copyFile(source, target);
+        return target;
+      } catch (error) {
+        if (isMissingFileError(error)) return undefined;
+        throw error;
+      }
+    });
   }
 
   async checkpoint(id: string, checkpoint: Omit<DurableRunCheckpoint, "id" | "createdAt">): Promise<DurableRunRecord> {

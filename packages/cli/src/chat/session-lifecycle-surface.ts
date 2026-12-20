@@ -302,7 +302,11 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       const turnCount = countTranscriptTurns(input.history); const turns = turnCount.live; // a `/compact` summary row is not a turn
       input.restoreChatUsageAccounting?.(loaded.usage);
       await input.afterResume(turnCount.live + turnCount.summarized);
-      await persistTranscript(input.sessionStore, loaded.recordId, input.history, input.getChatUsageAccounting?.());
+      // Never rewrite a damaged record from the shortened in-memory restore. The next real turn
+      // uses the merge-aware checkpoint, while the original remains in its corrupt backup.
+      if (loaded.skippedTranscriptEntries === undefined) {
+        await persistTranscript(input.sessionStore, loaded.recordId, input.history, input.getChatUsageAccounting?.());
+      }
       // QA #9: adopt the resumed session's persisted /title (or clear it, when it has none) so the
       // live operator state matches the session new turns now save to.
       await input.applySessionTitle?.(loaded.title);
@@ -318,6 +322,7 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         sessionId: target,
         previousSessionId: previous.sessionId,
         turns, ...(turnCount.summaries > 0 ? { turnCount } : {}),
+        ...(loaded.skippedTranscriptEntries !== undefined ? { skippedTranscriptEntries: loaded.skippedTranscriptEntries } : {}),
         ...(loaded.title !== undefined ? { title: loaded.title } : {}),
         ...(restoredTaskTreeReceipts > 0 ? { taskTreeReceipts: restoredTaskTreeReceipts } : {}),
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
@@ -1061,6 +1066,7 @@ type ResumeReceiptInput =
       readonly turns: number;
       /** The resumed transcript's turn count; set when it has a `/compact` summary row (S7). */
       readonly turnCount?: TranscriptTurnCount;
+      readonly skippedTranscriptEntries?: number;
       readonly title?: string;
       readonly taskTreeReceipts?: number;
       readonly workflow?: ChatWorkflowCockpitSummary;
@@ -1155,6 +1161,7 @@ function formatResumeReceipt(input: ResumeReceiptInput): string {
         turns: input.turns,
         ...(input.turnCount !== undefined ? summarizedTurnsFields(input.turnCount) : {}),
         currentSessionId: input.sessionId,
+        ...(input.skippedTranscriptEntries !== undefined ? { skippedTranscriptEntries: input.skippedTranscriptEntries } : {}),
         ...(input.title !== undefined ? { title: input.title } : {}),
         ...(input.taskTreeReceipts !== undefined ? { taskTreeReceipts: input.taskTreeReceipts } : {}),
         ...(input.workflow !== undefined ? { workflow: input.workflow } : {}),
@@ -1194,6 +1201,9 @@ function formatResumeReceipt(input: ResumeReceiptInput): string {
       ? `  ↺ switched to session ${input.sessionId} — new turns save there.`
       : `  ↺ already in session ${input.sessionId} — reloaded its saved transcript.`,
     `  Restored ${input.turns} turn(s)${input.turnCount !== undefined ? summarizedTurnsSuffix(input.turnCount) : ""}.`,
+    ...(input.skippedTranscriptEntries !== undefined
+      ? [`  ⚠ skipped ${input.skippedTranscriptEntries} malformed transcript entr${input.skippedTranscriptEntries === 1 ? "y" : "ies"}; original preserved before recovery.`]
+      : []),
     ...(input.title !== undefined ? [`  Title: ${input.title}`] : []),
     ...(input.taskTreeReceipts !== undefined
       ? [`  Restored ${input.taskTreeReceipts} task-tree receipt(s) — continue parked work with /task-tree drive.`]
