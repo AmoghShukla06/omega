@@ -1,10 +1,12 @@
 import path from "node:path";
 import {
+  MemoryIngestError,
   pdfConnector,
   PDF_DOCUMENT_MAX_SOURCE_BYTES,
   type MemoryConnectorParse,
 } from "@omega/memory/ingest";
 import { defineTool, ToolRegistry } from "./tools.js";
+import { DocumentParseError, visionOcrParser } from "./document-parsers.js";
 import { unifiedDiff } from "./unified-diff.js"; import { withBuiltInToolIdentity } from "./built-in-tool-identity.js";
 import { withoutEvidenceFields } from "./tool-evidence-projection.js";
 import { createPermissionGuardedTools, type PermissionController, type ToolPermissionEnforcementOptions } from "./permissions.js";
@@ -38,7 +40,8 @@ import type {
   ToolPermissionGrant,
   ToolPermissionRequirement,
   ToolPermissionSurface,
-  ToolRiskLevel
+  ToolRiskLevel,
+  ModelProvider
 } from "./types.js";
 
 export type BuiltInPersonalToolStatus = "ready" | "adapter-required" | "planned";
@@ -92,6 +95,8 @@ export interface CorePersonalToolOptions {
   readonly permissionEnforcement?: ToolPermissionEnforcementOptions | false;
   /** Register `view_image` only when the active model transport preserves image-bearing tool results. */
   readonly enableViewImage?: boolean;
+  /** Vision model used to OCR image-only PDF pages. It must accept `file` input. */
+  readonly pdfVisionModel?: ModelProvider;
   /**
    * What `terminal_exec` does when `command` is a whole shell line with no `args`
    * (`npm test 2>&1 | tail`, `a && b`). A plain word list such as
@@ -458,6 +463,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
   const readToolName = options.fileReadToolName ?? "file_read";
   const maxBinaryWriteBytes = resolveBinaryWriteMaxBytes(options.maxBinaryWriteBytes);
   const localPdfConnector = pdfConnector({ maxSourceBytes: EXTRACT_PDF_MAX_BYTES });
+  const pdfVisionModel = options.pdfVisionModel;
 
   const tools = [
     defineTool({
@@ -777,7 +783,48 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           mediaType: "application/pdf",
           bytes
         };
-        const parsed = localPdfConnector.parse(source);
+        let parsed: MemoryConnectorParse;
+        let ocrModel: ModelProvider | undefined;
+        let ocrUsage: JsonValue | undefined;
+        try {
+          parsed = localPdfConnector.parse(source);
+          const needsOcr = parsed.segments.length === 0 || parsed.dropped.some((drop) => pdfPageOrdinalFromDrop(drop.sample) !== undefined);
+          if (needsOcr) {
+            if (pdfVisionModel === undefined) return scannedPdfOcrUnavailable(filePath);
+            const docs = await visionOcrParser({ model: pdfVisionModel }).parse({
+              bytes,
+              mimeType: "application/pdf",
+              filename: path.basename(filePath),
+              source: filePath
+            }, context.signal === undefined ? undefined : { signal: context.signal });
+            parsed = visionOcrParse(docs);
+            ocrModel = pdfVisionModel;
+            ocrUsage = docs.find((doc) => doc.metadata.usage !== undefined)?.metadata.usage as JsonValue | undefined;
+          }
+        } catch (error) {
+          const errorCode = error instanceof MemoryIngestError
+            ? error.code
+            : error !== null && typeof error === "object"
+              ? Object.getOwnPropertyDescriptor(error, "code")?.value
+              : undefined;
+          const errorMessage = error instanceof Error ? error.message : "";
+          if (errorCode === "MEMING_EMPTY_SOURCE" || /no extractable text on any of them/iu.test(errorMessage)) {
+            if (pdfVisionModel === undefined) return scannedPdfOcrUnavailable(filePath);
+            const docs = await visionOcrParser({ model: pdfVisionModel }).parse({
+              bytes,
+              mimeType: "application/pdf",
+              filename: path.basename(filePath),
+              source: filePath
+            }, context.signal === undefined ? undefined : { signal: context.signal });
+            parsed = visionOcrParse(docs);
+            ocrModel = pdfVisionModel;
+            ocrUsage = docs.find((doc) => doc.metadata.usage !== undefined)?.metadata.usage as JsonValue | undefined;
+          } else if (error instanceof DocumentParseError && error.code === "model_unsupported") {
+            return scannedPdfOcrUnavailable(filePath, "The active model cannot accept PDF files for OCR.");
+          } else {
+            throw error;
+          }
+        }
         return extractPdfWindow(parsed, {
           path: filePath,
           sourceBytes: bytes.byteLength,
@@ -794,7 +841,12 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
             "maxChars",
             maxContentChars,
             FILE_READ_HARD_CHAR_CAP
-          )
+          ),
+          ...(ocrModel === undefined ? {} : {
+            parser: "vision-ocr",
+            ocrModel: ocrModel.id,
+            ...(ocrUsage === undefined ? {} : { usage: ocrUsage })
+          })
         });
       }
     }),
@@ -1537,6 +1589,9 @@ interface ExtractPdfWindowRequest {
   readonly pageOffset: number;
   readonly maxPages: number;
   readonly maxChars: number;
+  readonly parser?: string;
+  readonly ocrModel?: string;
+  readonly usage?: JsonValue;
 }
 
 function pdfPageOrdinalFromDrop(sample: string): number | undefined {
@@ -1544,6 +1599,34 @@ function pdfPageOrdinalFromDrop(sample: string): number | undefined {
   if (match === null) return undefined;
   const ordinal = Number(match[1]);
   return Number.isSafeInteger(ordinal) && ordinal > 0 ? ordinal : undefined;
+}
+
+function scannedPdfOcrUnavailable(path: string, detail = "Configure pdfVisionModel with a vision-capable model that accepts PDF files, then retry."): JsonObject {
+  return cleanJsonObject({
+    path,
+    ok: false,
+    ocrRequired: true,
+    error: `extract_pdf: this PDF has image-only pages and needs OCR. ${detail}`,
+    evidence: { path, ocrRequired: true }
+  });
+}
+
+type VisionOcrDocument = { readonly pageContent: string; readonly metadata: Record<string, unknown> };
+
+function visionOcrParse(docs: readonly VisionOcrDocument[]): MemoryConnectorParse {
+  const segments = docs.flatMap((doc) => {
+    const page = doc.metadata.page;
+    return typeof page === "number" && Number.isSafeInteger(page) && page > 0
+      ? [{ text: doc.pageContent, unit: { type: "page" as const, ordinal: page } }]
+      : [];
+  });
+  return {
+    connectorId: "vision-ocr",
+    sourceFormat: "application/pdf",
+    segments,
+    dropped: [],
+    warnings: []
+  };
 }
 
 /**
@@ -1566,6 +1649,9 @@ function extractPdfWindow(parsed: MemoryConnectorParse, request: ExtractPdfWindo
     return cleanJsonObject({
       path: request.path,
       title: parsed.title,
+      ...(request.parser === undefined ? {} : { parser: request.parser }),
+      ...(request.ocrModel === undefined ? {} : { ocrModel: request.ocrModel }),
+      ...(request.usage === undefined ? {} : { usage: request.usage }),
       pages: [],
       startPage: request.page,
       endPage: request.page - 1,
@@ -1644,6 +1730,9 @@ function extractPdfWindow(parsed: MemoryConnectorParse, request: ExtractPdfWindo
   return cleanJsonObject({
     path: request.path,
     title: parsed.title,
+    ...(request.parser === undefined ? {} : { parser: request.parser }),
+    ...(request.ocrModel === undefined ? {} : { ocrModel: request.ocrModel }),
+    ...(request.usage === undefined ? {} : { usage: request.usage }),
     pages,
     startPage: request.page,
     startPageOffset: request.pageOffset,

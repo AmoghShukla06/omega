@@ -18,6 +18,8 @@ import {
   type LearningItem,
   type LearningSignal,
   type MemoryRecord,
+  type ModelProvider,
+  type ModelRequest,
   type ToolExecutionContext
 } from "./index.js";
 import { sheetToXlsx } from "./harness-os/deliverables/sheet/xlsx.js";
@@ -261,6 +263,66 @@ describe("built-in personal tools", () => {
           expect.objectContaining({ page: 2, text: expect.stringContaining("Northwind Freight") }),
           expect.objectContaining({ page: 3, text: expect.stringContaining("final page marker") })
         ]
+      });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("OCRs image-only PDF pages with the configured vision model and reports its usage", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-extract-pdf-ocr-"));
+    try {
+      const requests: ModelRequest[] = [];
+      const visionModel: ModelProvider = {
+        id: "test-pdf-vision",
+        supports: ["text", "file"],
+        async generate(request) {
+          requests.push(request);
+          return {
+            content: JSON.stringify({ pages: [
+              { page: 1, text: "Scanned contract page" },
+              { page: 2, text: "Text layer page" }
+            ] }),
+            usage: { inputTokens: 100, outputTokens: 20, totalTokens: 120, costUsd: 0.0012 }
+          };
+        }
+      };
+      const registry = registerCorePersonalTools(undefined, { pdfVisionModel: visionModel });
+      const context = toolContext(new LocalSandbox(root));
+      await writeFile(path.join(root, "scan.pdf"), buildPdf(["", "Text layer page"]));
+
+      const result = await registry.execute("extract_pdf", { path: "scan.pdf" }, context);
+      expect(result.ok).toBe(true);
+      expect(result.content).toMatchObject({
+        parser: "vision-ocr",
+        ocrModel: "test-pdf-vision",
+        usage: { inputTokens: 100, outputTokens: 20, totalTokens: 120, costUsd: 0.0012 },
+        totalPages: 2,
+        pages: [
+          expect.objectContaining({ page: 1, text: "Scanned contract page" }),
+          expect.objectContaining({ page: 2, text: "Text layer page" })
+        ]
+      });
+      expect(requests).toHaveLength(1);
+      const content = requests[0]!.messages[0]!.content as { type: string; mimeType?: string }[];
+      expect(content[1]).toMatchObject({ type: "file", mimeType: "application/pdf" });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("explains how to enable OCR when a scanned PDF has no vision model", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-extract-pdf-no-ocr-"));
+    try {
+      const registry = registerCorePersonalTools();
+      const context = toolContext(new LocalSandbox(root));
+      await writeFile(path.join(root, "scan.pdf"), buildPdf([""]));
+
+      const result = await registry.execute("extract_pdf", { path: "scan.pdf" }, context);
+      expect(result.content).toMatchObject({
+        ok: false,
+        ocrRequired: true,
+        error: expect.stringContaining("Configure pdfVisionModel")
       });
     } finally {
       await rm(root, { recursive: true, force: true });
