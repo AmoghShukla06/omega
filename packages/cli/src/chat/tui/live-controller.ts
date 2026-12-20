@@ -7664,7 +7664,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         };
         autonomyTools.attachBackgroundRuntime(background);
         buildProcessSnapshot = () => ({
-          backgroundTasks: background.tasks.map((t) => ({ id: t.id, label: t.task, state: t.status, startedAt: t.startedAt, detail: t.target })),
+          backgroundTasks: background.tasks.map((t) => ({
+            id: t.id,
+            label: t.task,
+            state: t.status,
+            startedAt: t.startedAt,
+            detail: t.target,
+            ...(t.childStatus !== undefined ? { childStatus: t.childStatus } : {}),
+          })),
           // W2-05 — LIVE controller-owned shell children only. The process table can also include
           // detached test/runtime helpers, so it is not itself an ownership boundary.
           // f0000 — plus the shell work the controller itself knows is running (see liveShellJobs).

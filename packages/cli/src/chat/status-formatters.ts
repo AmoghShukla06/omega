@@ -1,6 +1,7 @@
 import { describeKernelRules, type JsonObject, type MemoryBlock, type Message, type SandboxNetworkNoneHostInput, type ToolDefinition } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import type { BackgroundExecutionReceipt } from "./background-execution-receipt.js";
+import type { ChildStatus } from "./child-status.js";
 import { outcomeLine, type TurnOutcomes } from "./turn-outcomes.js";
 import { chatStyle, sectionRule, type ChatStyle } from "./theme.js"; import { countTranscriptTurns, type TranscriptTurnCount } from "./transcript-turns.js";
 import { chatSandboxReceipt } from "./sandbox-policy.js";
@@ -80,6 +81,7 @@ export interface ChatStatusBackgroundTask {
   readonly target: string;
   readonly task: string;
   readonly status: "running" | "done" | "failed" | "stale" | "cancelled";
+  readonly childStatus?: ChildStatus;
   readonly startedAt: string;
   readonly carriedTurns: number;
   readonly completedAt?: string;
@@ -4183,6 +4185,7 @@ export function taskSnapshot(task: ChatStatusBackgroundTask): JsonObject {
     agent: task.target,
     task: task.task,
     status: task.status,
+    ...(task.childStatus !== undefined ? { childStatus: task.childStatus as unknown as JsonObject } : {}),
     startedAt: task.startedAt,
     carriedTurns: task.carriedTurns,
     ...(task.completedAt !== undefined ? { completedAt: task.completedAt } : {}),

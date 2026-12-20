@@ -3,6 +3,7 @@ import { taskSnapshot, truncateOneLine } from "./status-formatters.js";
 import { backgroundObjectField } from "./background-own-fields.js";
 import { backgroundExecutionAttempts, backgroundToolDenialLabel, type BackgroundExecutionReceipt, type BackgroundExecutionToolResult } from "./background-execution-receipt.js";
 import type { ChatBackgroundTaskOrigin } from "./background-task-origin.js";
+import { formatChildStatus, type ChildStatus } from "./child-status.js";
 import type { ChatSubAgentDescriptor } from "./subagents.js";
 import { taskTreeBackgroundRetryEligible } from "./task-tree-background-retry.js";
 import type { ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
@@ -161,6 +162,7 @@ export interface ChatBackgroundTask {
   target: string;
   task: string;
   status: ChatBackgroundTaskStatus;
+  childStatus?: ChildStatus;
   startedAt: string;
   carriedTurns: number;
   promise: Promise<void>;
@@ -356,10 +358,11 @@ export function formatBackgroundTasks(
           : `\n      cancel  : /cancel-task ${task.id}`;
     const scriptLane = backgroundObjectField(task, "scriptLane");
     const source = scriptLane === undefined ? "" : `\n      source  : ${formatScriptLaneOrigin(scriptLane)}`;
+    const childStatus = task.childStatus === undefined ? "" : `\n      child   : ${formatChildStatus(task.childStatus)}`;
     const execution = backgroundObjectField(task, "executionReceipt")
       ?? backgroundObjectField(backgroundObjectField(task, "workflowRun"), "executionReceipt");
     const receipt = execution !== undefined ? `\n      execution: ${executionReceiptSummary(execution)}` : "";
-    return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}${tail}${source}${receipt}${workflowLaneRows(task)}`;
+    return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}${tail}${childStatus}${source}${receipt}${workflowLaneRows(task)}`;
   }).join("\n");
   return `\n  background tasks: ${counts.running} running · ${counts.done} done · ${counts.failed} failed · ${counts.stale} stale · ${counts.cancelled} cancelled\n${workflowLine}${rows}\n`;
 }
@@ -500,6 +503,7 @@ export function backgroundTaskFromRecord(
     status: record.status === "running"
       ? (artifact !== undefined ? backgroundArtifactExecutionStatus(artifact) : undefined) ?? "stale"
       : record.status,
+    ...(record.childStatus !== undefined ? { childStatus: record.childStatus } : {}),
     startedAt: record.startedAt,
     carriedTurns: record.carriedTurns,
     promise: Promise.resolve(),
@@ -542,6 +546,7 @@ export function backgroundTaskToRecord(task: ChatBackgroundTask): ChatSessionBac
     target: task.target,
     task: task.task,
     status: task.status,
+    ...(task.childStatus !== undefined ? { childStatus: task.childStatus } : {}),
     startedAt: task.startedAt,
     carriedTurns: task.carriedTurns,
     ...(task.completedAt !== undefined ? { completedAt: task.completedAt } : {}),

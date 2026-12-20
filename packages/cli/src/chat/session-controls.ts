@@ -1,5 +1,6 @@
 import path from "node:path"; import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER } from "./auto-compaction.js"; import { fencedJsonString } from "@omega/memory";
 import { parseBackgroundExecutionReceipt, type BackgroundExecutionReceipt } from "./background-execution-receipt.js";
+import { normalizeChildStatus, type ChildStatus } from "./child-status.js";
 import type {
   AgentSpec,
   DurableRunRecord,
@@ -161,6 +162,7 @@ export interface ChatSessionBackgroundTaskRecord {
   readonly target: string;
   readonly task: string;
   readonly status: "running" | "done" | "failed" | "stale" | "cancelled";
+  readonly childStatus?: ChildStatus;
   readonly startedAt: string;
   readonly carriedTurns: number;
   readonly completedAt?: string;
@@ -1306,6 +1308,7 @@ function normalizeBackgroundTaskRecords(
       target: record.target,
       task: record.task,
       status: record.status,
+      ...(record.childStatus !== undefined ? { childStatus: record.childStatus } : {}),
       startedAt: record.startedAt,
       carriedTurns: normalizeNonNegativeInt(record.carriedTurns),
       ...(record.completedAt !== undefined ? { completedAt: record.completedAt } : {}),
@@ -1336,6 +1339,7 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
   const target = stringField(entry, "target");
   const task = stringField(entry, "task");
   const status = taskStatusField(entry, "status");
+  const childStatus = parseChildStatus(entry.childStatus);
   const startedAt = stringField(entry, "startedAt");
   const carriedTurns = numberField(entry, "carriedTurns");
   const completedAt = stringField(entry, "completedAt");
@@ -1364,6 +1368,7 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
     target,
     task,
     status: invalidOrigin && status === "running" ? "stale" : status,
+    ...(childStatus !== undefined ? { childStatus } : {}),
     startedAt,
     carriedTurns: carriedTurns === undefined ? 0 : normalizeNonNegativeInt(carriedTurns),
     ...(completedAt !== undefined ? { completedAt } : {}),
@@ -1587,6 +1592,16 @@ function executionModeField(entry: Record<string, unknown>, key: string): "artif
 function taskStatusField(entry: Record<string, unknown>, key: string): "running" | "done" | "failed" | "stale" | "cancelled" | undefined {
   const value = entry[key];
   return value === "running" || value === "done" || value === "failed" || value === "stale" || value === "cancelled" ? value : undefined;
+}
+
+function parseChildStatus(value: unknown): ChildStatus | undefined {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const input = value as Record<string, unknown>;
+  const state = input.state;
+  if (typeof state !== "string" || !["pending", "running", "waiting", "waiting-for-input", "waiting_for_input", "retrying", "timed_out", "failed_early", "done", "failed", "canceled", "cancelled", "stale"].includes(state)) {
+    return undefined;
+  }
+  return normalizeChildStatus(state, input.reasonCode);
 }
 
 function normalizePinnedContexts(raw: readonly unknown[]): ChatPinnedContext[] {

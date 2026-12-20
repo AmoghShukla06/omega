@@ -1,5 +1,6 @@
 import type { AgentWorkflow, AgentWorkflowStreamEvent } from "@omega/core";
 import { workflowLaneApprovalLabel } from "./workflow-lane-approval-label.js";
+import { normalizeChildReasonCode } from "./child-status.js";
 import type {
   ChatBackgroundWorkflowRunRef,
   ChatWorkflowLaneProgress,
@@ -68,6 +69,7 @@ export function reduceWorkflowLaneProgress(
       nodeId,
       ...(kind !== undefined ? { kind: clipText(kind) } : {}),
       state,
+      ...reasonCodeForEvent(event),
       ...(attempts !== undefined ? { attempts } : {}),
     };
     return { ...progress, steps: [...progress.steps, added], updatedAt: event.timestamp };
@@ -77,6 +79,7 @@ export function reduceWorkflowLaneProgress(
   steps[index] = {
     ...current,
     state,
+    ...reasonCodeForEvent(event),
     ...(attempts !== undefined ? { attempts } : {}),
   };
   return { ...progress, steps, updatedAt: event.timestamp };
@@ -97,7 +100,8 @@ export function formatWorkflowLaneProgress(
     lines.push(`  run: ${ref.runId}`);
   }
   for (const step of steps) {
-    lines.push(`  ${STATE_MARKERS[step.state]} ${stepName(step)}${step.kind !== undefined ? ` [${step.kind}]` : ""} ${step.state}${attemptsSuffix(step)}`);
+    const reason = step.reasonCode === undefined ? "" : ` [${step.reasonCode}]`;
+    lines.push(`  ${STATE_MARKERS[step.state]} ${stepName(step)}${step.kind !== undefined ? ` [${step.kind}]` : ""} ${step.state}${reason}${attemptsSuffix(step)}`);
   }
   for (const approval of ref.approvals ?? []) {
     lines.push(`  approval ${workflowLaneApprovalLabel(approval, options.displayApprovalText)}${approval.reason !== undefined && approval.reason.length > 0 ? `: ${oneLine(approval.reason)}` : ""}`);
@@ -133,6 +137,9 @@ const STATE_MARKERS: Readonly<Record<ChatWorkflowLaneStepState, string>> = {
   running: ">",
   retrying: "~",
   waiting: "?",
+  waiting_for_input: "?",
+  timed_out: "⌛",
+  failed_early: "x",
   done: "+",
   failed: "x",
   skipped: "-",
@@ -145,25 +152,28 @@ function stepStateForEvent(event: AgentWorkflowStreamEvent): ChatWorkflowLaneSte
     case "workflow.step.retrying":
       return "retrying";
     case "workflow.step.waiting":
-      return "waiting";
-    case "workflow.step.failed":
+      return "waiting_for_input";
+    case "workflow.step.failed": {
+      const reason = normalizeChildReasonCode(event.metadata?.reasonCode);
+      if (reason === "timeout" || reason === "timed_out" || reason === "deadline_exceeded") return "timed_out";
+      if (reason === "before_start" || reason === "failed_early") return "failed_early";
       return "failed";
+    }
     case "workflow.step.finished": {
       const status = event.step?.status;
-      if (status === "skipped") {
-        return "skipped";
-      }
-      if (status === "failed") {
-        return "failed";
-      }
-      if (status === "waiting") {
-        return "waiting";
-      }
+      if (status === "skipped") return "skipped";
+      if (status === "failed") return "failed";
+      if (status === "waiting") return "waiting_for_input";
       return "done";
     }
     default:
       return undefined;
   }
+}
+
+function reasonCodeForEvent(event: AgentWorkflowStreamEvent): { readonly reasonCode?: string } {
+  const code = normalizeChildReasonCode(event.metadata?.reasonCode);
+  return code === undefined ? {} : { reasonCode: code };
 }
 
 function eventAttempts(event: AgentWorkflowStreamEvent): number | undefined {

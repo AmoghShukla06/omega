@@ -20,6 +20,7 @@ import {
 import { createSocietyExecutionRecorder, type SocietyExecutionRecorder } from "./execution-diagnostics.js";
 import { foldSocietyTree, reportSocietyCheck } from "./fold-tree.js";
 import type { SocietyEvent, SocietyTree } from "./contract.js";
+import { childLifecycleState, normalizeChildReasonCode } from "../chat/child-status.js";
 import { presentSocietyFinalAnswer } from "./final-answer.js";
 import { roleOfMemberLabel } from "./roster.js";
 import type { FixedSocietyMemberRunner } from "./tool-member-runner.js";
@@ -214,6 +215,14 @@ function deriveCandidates(roles: readonly string[]): SocietyCandidate[] {
 
 function str(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function eventLifecycle(metadata: JsonObject | undefined): ReturnType<typeof childLifecycleState> {
+  return childLifecycleState(metadata?.["status"] ?? metadata?.["state"]);
+}
+
+function eventReason(metadata: JsonObject | undefined): string | undefined {
+  return normalizeChildReasonCode(metadata?.["reasonCode"]);
 }
 
 function initialTeamCharters(input: {
@@ -415,13 +424,20 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
       out({ kind: "agent.start", nodeId: event.nodeId, agentId: memberId, label, ...(objective !== undefined ? { task: objective } : {}), at: Date.now() });
     } else if (event.kind === "agent.task.progress" && memberId !== undefined) {
       // Phase M: live mid-task narration — a member streamed a chunk of work.
-      const text = str(event.metadata?.["text"]);
-      if (text !== undefined) {
-        out({ kind: "agent.delta", nodeId: event.nodeId, agentId: memberId, text });
+      const lifecycle = eventLifecycle(event.metadata);
+      if (lifecycle !== undefined && lifecycle !== "running") {
+        out({ kind: "agent.state", nodeId: event.nodeId, agentId: memberId, status: lifecycle, ...(eventReason(event.metadata) !== undefined ? { reasonCode: eventReason(event.metadata)! } : {}), at: Date.now() });
       }
+      const text = str(event.metadata?.["text"]);
+      if (text !== undefined) out({ kind: "agent.delta", nodeId: event.nodeId, agentId: memberId, text });
     } else if (event.kind === "agent.task.completed" && memberId !== undefined) {
-      const summary = str(event.metadata?.["summary"]);
-      out({ kind: "agent.end", nodeId: event.nodeId, agentId: memberId, ok: event.metadata?.["ok"] !== false, ...(summary !== undefined ? { summary } : {}), at: Date.now() });
+      const lifecycle = eventLifecycle(event.metadata);
+      if (lifecycle !== undefined && lifecycle !== "running") {
+        out({ kind: "agent.state", nodeId: event.nodeId, agentId: memberId, status: lifecycle, ...(eventReason(event.metadata) !== undefined ? { reasonCode: eventReason(event.metadata)! } : {}), at: Date.now() });
+      } else {
+        const summary = str(event.metadata?.["summary"]);
+        out({ kind: "agent.end", nodeId: event.nodeId, agentId: memberId, ok: event.metadata?.["ok"] !== false, ...(summary !== undefined ? { summary } : {}), at: Date.now() });
+      }
     } else if (event.kind === "agent.mesh.message") {
       // A member DM'd a peer — surface it live so the panel can show the cooperation happening.
       const from = str(event.metadata?.["from"]);

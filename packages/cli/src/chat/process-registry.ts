@@ -12,6 +12,9 @@
  * controller translates at the seam (see the integration hook in the slice report).
  */
 
+import type { ChildStatus } from "./child-status.js";
+import { formatChildStatus } from "./child-status.js";
+
 /** The kinds of work surfaced in the process panel. */
 export type ProcessKind = "background-task" | "shell" | "society" | "scheduled" | "mcp";
 
@@ -38,6 +41,8 @@ export interface RunningProcess {
   readonly startedAt?: string;
   /** A short one-line detail (e.g. the agent target, the command, the server transport). */
   readonly detail?: string;
+  /** Shared child lifecycle state, retained for /ps and the tray. */
+  readonly childStatus?: ChildStatus;
 }
 
 /** A background task as it appears in a snapshot (decoupled from the runtime's `ChatBackgroundTask`). */
@@ -48,6 +53,7 @@ export interface SnapshotBackgroundTask {
   readonly state: string;
   readonly startedAt?: string;
   readonly detail?: string;
+  readonly childStatus?: ChildStatus;
 }
 
 /** A governed `!cmd` / shell job in a snapshot. */
@@ -224,16 +230,17 @@ export function aggregateProcesses(snapshot: ProcessSnapshot): RunningProcess[] 
     const status = normalizeStatus(task.state);
     // W2-05 — a stale lane is resumable, and the row says so (the real command: /resume-task <id>).
     const resumeHint = status === "stale" ? `resumable — /resume-task ${task.id}` : undefined;
-    const detail = task.detail !== undefined
-      ? resumeHint !== undefined ? `${task.detail} · ${resumeHint}` : task.detail
-      : resumeHint;
+    const statusDetail = task.childStatus === undefined ? undefined : formatChildStatus(task.childStatus);
+    const detailParts = [task.detail, statusDetail, resumeHint].filter((part): part is string => part !== undefined);
+    const detail = detailParts.length > 0 ? detailParts.join(" · ") : undefined;
     out.push({
       id: task.id,
       kind: "background-task",
       label: task.label,
       status,
       ...(task.startedAt !== undefined ? { startedAt: task.startedAt } : {}),
-      ...(detail !== undefined ? { detail } : {})
+      ...(detail !== undefined ? { detail } : {}),
+      ...(task.childStatus !== undefined ? { childStatus: task.childStatus } : {})
     });
   }
 
