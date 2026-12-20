@@ -1056,7 +1056,7 @@ interface TerminalCommandApprovalOptions extends TerminalCommandEscalationOption
    *  historical behavior); false withholds BOTH — required for any tool that isn't the structured,
    *  no-shell-evaluation `terminal_exec`. */
   readonly honorRememberedApprovals?: boolean;
-  /** A managed/profile allow rule may skip low and moderate prompts after sandbox inspection. */
+  /** A managed/profile allow rule may skip the prompt after sandbox inspection. */
   readonly managedAllowReason?: string;
 }
 
@@ -1180,7 +1180,6 @@ async function approveTerminalCommand(
     !hiddenInput &&
     !shellUnconfined &&
     escalation === undefined &&
-    (assessment.level === "low" || assessment.level === "moderate") &&
     trustAllowsAutoApprovals?.() === true
   ) {
     return {
