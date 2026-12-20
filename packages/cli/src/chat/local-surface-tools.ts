@@ -31,6 +31,8 @@
 import type { ToolDefinition } from "@omega/core";
 import { createDefaultWebFetchPort, createDefaultWebSearchTool, createWebFetchManyTool, createWebFetchTool } from "@omega/core";
 import { discoverPlatformAgentTools, type PlatformAgentTools } from "../agent-platform-tools.js";
+import { createWorkspaceBrowserDownloadAcceptor } from "./browser-upload-attachments.js";
+import { webFetchUserAgentFromEnv } from "./web-fetch-settings.js";
 
 export const LOCAL_SURFACE_WEB_SEARCH_TOOL = "web_search";
 
@@ -39,6 +41,8 @@ export interface LocalSurfaceToolsOptions {
   readonly env?: NodeJS.ProcessEnv;
   /** Scoped private/fake-IP CIDRs for the native web fetch transport. */
   readonly webFetchAllowCidrs?: readonly string[];
+  /** Workspace where approved browser downloads are stored. Omit to keep them as bounded session attachments. */
+  readonly workspaceRoot?: string;
   /**
    * Pre-computed platform discovery. Injectable so a surface that already ran discovery does not run
    * it twice, and so tests can drive the seam without a network or a Playwright install.
@@ -74,7 +78,12 @@ export async function buildLocalSurfaceTools(
   options: LocalSurfaceToolsOptions = {}
 ): Promise<LocalSurfaceTools> {
   const env = options.env ?? process.env;
-  const platform = options.platform ?? (await discoverPlatformAgentTools({ env }));
+  const platform = options.platform ?? (await discoverPlatformAgentTools({
+    env,
+    ...(options.workspaceRoot !== undefined
+      ? { acceptDownloadAttachment: createWorkspaceBrowserDownloadAcceptor(options.workspaceRoot) }
+      : {})
+  }));
   const tools: ToolDefinition[] = [...baseTools, ...platform.tools];
   const notes: string[] = [...platform.notes];
 
@@ -95,6 +104,7 @@ export async function buildLocalSurfaceTools(
       ...(options.fetchProvider === undefined ? {} : { preferred: options.fetchProvider }),
       ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
       ...(options.webFetchAllowCidrs === undefined ? {} : { allowCidrs: options.webFetchAllowCidrs }),
+      userAgent: webFetchUserAgentFromEnv(env),
     });
     const approveArtifactWrite = options.approveWebFetchArtifactWrite ?? (() => false);
     tools.push(createWebFetchTool(resolvedFetch.port, { approveArtifactWrite }));

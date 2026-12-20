@@ -770,6 +770,27 @@ describe("web-research — web_fetch tool", () => {
     expect(writes.size).toBe(0);
   });
 
+  it("the HTTP adapter sends a configured user-agent and rejects unsafe values", async () => {
+    let seenUserAgent: string | undefined;
+    const port = createHttpWebFetchPort({
+      userAgent: "Mozilla/5.0 (compatible; Omega/1.0)",
+      fetchImpl: async (_url, init) => {
+        seenUserAgent = init?.headers?.["user-agent"];
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ "content-type": "text/plain" }),
+          body: new Response("ok").body,
+          async json() { return {}; },
+          async text() { return "ok"; }
+        };
+      }
+    });
+    await port.fetchPage("https://docs.example.test/page");
+    expect(seenUserAgent).toBe("Mozilla/5.0 (compatible; Omega/1.0)");
+    expect(() => createHttpWebFetchPort({ userAgent: "bad\nUser-Agent: injected" })).toThrow(TypeError);
+  });
+
   it("the HTTP adapter retains the complete body only on its internal page result", async () => {
     const body = `<html><title>Large doc</title><body>${"fact ".repeat(100)}</body></html>`;
     const response = new Response(body, { headers: { "content-type": "text/html" } });

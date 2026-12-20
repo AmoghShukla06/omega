@@ -15,11 +15,14 @@
  * `name` is a base file name only; the attached file's directory never leaves the store.
  */
 import { randomUUID } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { ToolApprovalDecision, ToolApprovalRequest } from "@omega/core";
 
 /** The largest file the store keeps, in bytes: the browser provider's upload cap (10 MiB). */
 export const CHAT_UPLOAD_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
+/** The browser provider's bounded download handoff cap (25 MiB). */
+export const CHAT_BROWSER_DOWNLOAD_MAX_BYTES = 25 * 1024 * 1024;
 /** How many attachments one chat session keeps for uploads; adding one more drops the oldest. */
 export const CHAT_UPLOAD_ATTACHMENT_MAX_COUNT = 32;
 
@@ -53,6 +56,8 @@ export interface ChatUploadAttachmentStore {
 export interface ChatUploadAttachmentStoreOptions {
   /** The browser session the store answers for. Omitted: the unbound session (the cli binds none). */
   readonly sessionId?: string;
+  /** Maximum bytes accepted by this store. Defaults to the browser upload cap. */
+  readonly maxBytes?: number;
   /** Id source, for tests. Default `randomUUID`. */
   readonly newId?: () => string;
 }
@@ -70,6 +75,10 @@ function baseName(name: string): string | undefined {
 /** A per-session store of the files the user attached, for `browser_upload_file`. */
 export function createChatUploadAttachmentStore(options: ChatUploadAttachmentStoreOptions = {}): ChatUploadAttachmentStore {
   const boundSessionId = Object.hasOwn(options, "sessionId") ? options.sessionId : undefined;
+  const maxBytes = (Object.hasOwn(options, "maxBytes") ? options.maxBytes : undefined) ?? CHAT_UPLOAD_ATTACHMENT_MAX_BYTES;
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
+    throw new TypeError("Chat attachment store maxBytes must be a non-negative safe integer.");
+  }
   const newId = (Object.hasOwn(options, "newId") ? options.newId : undefined) ?? randomUUID;
   const files = new Map<string, ChatUploadAttachment>();
   return {
@@ -78,7 +87,7 @@ export function createChatUploadAttachmentStore(options: ChatUploadAttachmentSto
       const name = typeof file.name === "string" ? baseName(file.name) : undefined;
       if (name === undefined) return undefined;
       if (typeof file.mimeType !== "string" || file.mimeType.length > 255 || !MIME_TYPE.test(file.mimeType)) return undefined;
-      if (!(file.bytes instanceof Uint8Array) || file.bytes.byteLength > CHAT_UPLOAD_ATTACHMENT_MAX_BYTES) return undefined;
+      if (!(file.bytes instanceof Uint8Array) || file.bytes.byteLength > maxBytes) return undefined;
       const id = `att-${newId()}`;
       if (files.has(id)) return undefined;
       files.set(id, { name, mimeType: file.mimeType, bytes: Uint8Array.from(file.bytes) });
@@ -117,6 +126,41 @@ export function uploadAttachmentPromptText(attachments: ReadonlyArray<{ readonly
   if (attachments.length === 0) return "";
   const list = attachments.map((attachment, index) => `${index + 1}. attachmentId "${attachment.id}" (${attachment.mimeType})`).join("; ");
   return `[Attached files the browser_upload_file tool can upload, in the order attached: ${list}]`;
+}
+
+/** A browser download handed to the chat host after the browser tool's approval. */
+export interface ChatBrowserDownloadedFile {
+  readonly name: string;
+  readonly mimeType?: string;
+  readonly bytes: Uint8Array;
+  readonly pageUrl: string;
+}
+
+export type ChatBrowserDownloadAcceptor = (
+  file: ChatBrowserDownloadedFile,
+  sessionId: string | undefined
+) => string | undefined | Promise<string | undefined>;
+
+/** Store a browser download in the workspace after the browser tool's approval has been granted. */
+export function createWorkspaceBrowserDownloadAcceptor(workspaceRoot: string): ChatBrowserDownloadAcceptor {
+  return (file) => {
+    const name = typeof file?.name === "string" ? baseName(file.name) : undefined;
+    if (
+      name === undefined ||
+      !(file.bytes instanceof Uint8Array) ||
+      file.bytes.byteLength > CHAT_BROWSER_DOWNLOAD_MAX_BYTES
+    ) return undefined;
+    const downloadName = `${randomUUID()}-${name}`;
+    const relativePath = `.omega-artifacts/browser-downloads/${downloadName}`;
+    const absolutePath = path.join(workspaceRoot, ".omega-artifacts", "browser-downloads", downloadName);
+    try {
+      mkdirSync(path.dirname(absolutePath), { recursive: true, mode: 0o700 });
+      writeFileSync(absolutePath, Buffer.from(file.bytes), { flag: "wx", mode: 0o600 });
+      return relativePath;
+    } catch {
+      return undefined;
+    }
+  };
 }
 
 /**

@@ -51,6 +51,9 @@ export type WebFetchErrorCode =
   | "structured_error_document";
 export const OMEGA_WEB_FETCH_ARTIFACT_PROTOCOL = "omega-web-fetch-artifact/v1" as const;
 export const OMEGA_WEB_FETCH_HINT_PROTOCOL = "omega-web-fetch-hint/v1" as const;
+/** Honest default identity for the native web_fetch transport. */
+export const DEFAULT_WEB_FETCH_USER_AGENT = "OmegaBot/1.0 (+https://docs.futureagi.com/)" as const;
+const WEB_FETCH_USER_AGENT_MAX_LENGTH = 256;
 /** Encoded artifacts above this on-disk bound stay preview-only instead of consuming workspace disk. */
 export const WEB_FETCH_ARTIFACT_MAX_BYTES = 8 * 1024 * 1024;
 /** No HTTP response body may cross this source-byte boundary. */
@@ -642,7 +645,14 @@ export function createHttpWebFetchPort(options: {
   /** Optional interactive-browser fallback for JavaScript, consent, or challenge pages. */
   readonly browserOpen?: WebFetchBrowserOpen;
 } = {}): WebFetchPort {
-  const userAgent = options.userAgent ?? "OmegaBot/1.0 (+https://docs.futureagi.com/)";
+  const userAgent = options.userAgent ?? DEFAULT_WEB_FETCH_USER_AGENT;
+  if (
+    userAgent.length === 0 ||
+    userAgent.length > WEB_FETCH_USER_AGENT_MAX_LENGTH ||
+    !/^[\x20-\x7e]+$/u.test(userAgent)
+  ) {
+    throw new TypeError("createHttpWebFetchPort: userAgent must be 1 to 256 printable ASCII characters.");
+  }
   const environment = options.env ?? process.env;
   const allowCidrs = configuredWebFetchCidrs(environment, options.allowCidrs);
   const headers = {

@@ -28,6 +28,7 @@ export interface WebFetchProviderEntry {
     readonly fetchImpl?: WebFetchProviderFetch;
     readonly browserOpen?: WebFetchProviderBrowserOpen;
     readonly allowCidrs?: readonly string[];
+    readonly userAgent?: string;
   }) => WebFetchPort | null;
 }
 
@@ -78,12 +79,14 @@ function createNativePort(options: {
   readonly fetchImpl?: WebFetchProviderFetch;
   readonly browserOpen?: WebFetchProviderBrowserOpen;
   readonly allowCidrs?: readonly string[];
+  readonly userAgent?: string;
 }): WebFetchPort {
   return createHttpWebFetchPort({
     env: options.env,
     ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
     ...(options.browserOpen === undefined ? {} : { browserOpen: options.browserOpen }),
     ...(options.allowCidrs === undefined ? {} : { allowCidrs: options.allowCidrs }),
+    ...(options.userAgent === undefined ? {} : { userAgent: options.userAgent }),
   });
 }
 
@@ -161,6 +164,8 @@ export function resolveWebFetchProvider(options: {
   readonly browserOpen?: WebFetchProviderBrowserOpen;
   /** Scoped private/fake-IP ranges the native reader may reach (`chat.webFetch.allowCidrs`). */
   readonly allowCidrs?: readonly string[];
+  /** Identity the native reader sends (`OMEGA_WEB_FETCH_USER_AGENT`). */
+  readonly userAgent?: string;
 }): ResolvedWebFetchProvider {
   const envPreference = (options.env.OMEGA_FETCH_PROVIDER ?? "").trim();
   const requestedId = options.preferred ?? (envPreference.length > 0 ? envPreference : NATIVE_ID);
@@ -171,6 +176,7 @@ export function resolveWebFetchProvider(options: {
     ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
     ...(options.browserOpen === undefined ? {} : { browserOpen: options.browserOpen }),
     ...(options.allowCidrs === undefined ? {} : { allowCidrs: options.allowCidrs }),
+    ...(options.userAgent === undefined ? {} : { userAgent: options.userAgent }),
   };
   const native = createNativePort(nativeOptions);
   if (provider === undefined) {
@@ -210,6 +216,8 @@ export function createDefaultWebFetchPort(options: {
   readonly browserOpen?: WebFetchProviderBrowserOpen;
   /** Scoped private/fake-IP ranges the native reader may reach (`chat.webFetch.allowCidrs`). */
   readonly allowCidrs?: readonly string[];
+  /** Identity the native reader sends (`OMEGA_WEB_FETCH_USER_AGENT`). */
+  readonly userAgent?: string;
 }): ResolvedWebFetchProvider {
   return resolveWebFetchProvider(options);
 }

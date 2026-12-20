@@ -52,6 +52,8 @@ import { browserVisibilityNote, interactiveBrowserVisible } from "./browser-visi
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { ChatExecutedVerifierSandboxFactory } from "./omega-runtime.js";
 import { resolveTerminalBenchReleasePolicy } from "../terminal-bench-release-policy.js";
+import { createWorkspaceBrowserDownloadAcceptor } from "./browser-upload-attachments.js";
+import { webFetchUserAgentFromEnv } from "./web-fetch-settings.js";
 
 export interface ChatToolRuntime {
   /** The browser origin policy this runtime's browser tools were built with: one object, captured at creation. */
@@ -1350,6 +1352,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
             return profile === undefined ? {} : { browserProfile: profile };
           })()
         : {}),
+      acceptDownloadAttachment: createWorkspaceBrowserDownloadAcceptor(options.workspaceRoot),
       browserConfirmConsequential: browserConsequentialConfirmer(() => options.browserConfirm?.())
     })
     : discoverBenchmarkPlatformTools(benchmarkIsolation, runtimeEnv, options.io.fetch));
@@ -1456,6 +1459,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       ...(options.io.fetch === undefined ? {} : { fetchImpl: options.io.fetch }),
       ...(browserOpen !== undefined ? { browserOpen } : {}),
       ...(options.config.webFetch?.allowCidrs !== undefined ? { allowCidrs: options.config.webFetch.allowCidrs } : {}),
+      userAgent: webFetchUserAgentFromEnv(runtimeEnv),
     });
     platformNotes.push(resolvedFetch.note);
     // gate web_fetch workspace artifact writes through chat's write-approval policy so
@@ -1649,12 +1653,14 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     ...(platform.browserProvider !== undefined ? { browserProvider: platform.browserProvider } : {}),
     ...(platform.browserProfile !== undefined ? { browserProfile: platform.browserProfile } : {}),
     ...(platform.uploadAttachments !== undefined ? { uploadAttachments: platform.uploadAttachments } : {}),
+    ...(platform.downloadAttachments !== undefined ? { downloadAttachments: platform.downloadAttachments } : {}),
     async dispose(disposeOptions) {
       // First: the TUI stops waiting for teardown after a few seconds, and a hung close must not keep the files.
       platform.uploadAttachments?.clear();
       // Persist cookies/local storage before closing the owned browser. CDP attachments are never
       // snapshotted: Chrome remains the source of truth and its existing profile is shared by design.
       if (platform.browserProfile !== undefined) await platform.browserProfile.save().catch(() => false);
+      platform.downloadAttachments?.clear();
       await closeMcpClients(openMcpClients);
       await platform.browserProvider?.close().catch(() => undefined);
       // The session's temp directory goes with the session. The sandbox stays usable: a later command gets a new one.
@@ -1675,6 +1681,8 @@ export interface ChatToolRuntime {
    * files the user attaches, and `browser_upload_file` resolves their ids from it. Cleared by `dispose`.
    */
   readonly uploadAttachments?: ChatUploadAttachmentStore;
+  /** Bounded browser downloads held by a custom platform discovery sink. Cleared by `dispose`. */
+  readonly downloadAttachments?: ChatUploadAttachmentStore;
   /** Omega MCP v3.1 progressive deferLoading / tool_search routing plan for bridged MCP tools. */
   readonly mcpSmartRouting?: McpSmartRoutingPlan;
   /** MCP servers contributed by installed `omega plugins` packages (each tagged with `pluginId`). */

@@ -398,6 +398,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   // once — a local surface has exactly one `web_search` — so it cannot be true of one surface only.
   const { tools: fullToolkit, notes: toolkitNotes } = await buildLocalSurfaceTools(webTools(Object.hasOwn(options, "fetchUrl") ? options.fetchUrl : undefined), {
     env: options.env ?? process.env,
+    workspaceRoot,
     ...(options.fetchProvider === undefined ? {} : { fetchProvider: options.fetchProvider }),
     ...(webFetchAllowCidrs !== undefined ? { webFetchAllowCidrs } : {})
   });
