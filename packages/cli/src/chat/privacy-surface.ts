@@ -12,6 +12,7 @@ import { APPROVAL_RULES_STORE_RELATIVE_PATH } from "./approval-rules.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 import { resolveTelemetryConfig } from "../telemetry/index.js";
+import type { ChatOperatorState } from "./operator-state.js";
 
 /**
  * W3-16 `/privacy` — states the local-first posture plainly and is the switch for the opt-in local
@@ -57,6 +58,8 @@ export interface PrivacySlashCommandInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly workspaceRoot: string;
+  /** The live session state; absent only for the standalone posture renderer. */
+  readonly state?: ChatOperatorState;
   readonly env?: NodeJS.ProcessEnv;
   readonly now?: () => Date;
 }
@@ -64,7 +67,7 @@ export interface PrivacySlashCommandInput {
 export function createPrivacySlashCommand<Ctx>(input: PrivacySlashCommandInput): ChatSlashCommand<Ctx> {
   return {
     name: "/privacy",
-    summary: "local-first posture — what is stored, where; toggle opt-in diagnostics (/privacy diagnostics on)",
+    summary: "privacy posture and session PII masking (/privacy mask on|off)",
     acceptsArgs: true,
     source: "builtin",
     run: (line) => {
@@ -73,10 +76,18 @@ export function createPrivacySlashCommand<Ctx>(input: PrivacySlashCommandInput):
   };
 }
 
-/** Route the line to a posture render or a diagnostics-consent toggle. Pure (returns the output text). */
+/** Route the line to a posture render or a session-local toggle. Pure apart from the explicit toggles. */
 export function runPrivacyCommand(input: PrivacySlashCommandInput, line: string): string {
   const env = input.env ?? process.env;
   const args = parseArgs(input, line);
+  if (args.sub === "mask" && (args.value === "on" || args.value === "off")) {
+    const enabled = args.value === "on";
+    if (input.state !== undefined) input.state.piiMasking = enabled;
+    const snapshot = loadLocalDiagnostics(input.workspaceRoot, env);
+    return args.json
+      ? renderJson(input, snapshot, { maskToggled: input.state?.piiMasking === true })
+      : renderMaskChange(input.state?.piiMasking === true);
+  }
   if (args.sub === "diagnostics" && (args.value === "on" || args.value === "off")) {
     const snapshot = setLocalDiagnosticsConsent({
       workspaceRoot: input.workspaceRoot,
@@ -112,6 +123,12 @@ function parseArgs(input: PrivacySlashCommandInput, line: string): ParsedPrivacy
   const json = input.json || parts.includes("--json");
   const positional = parts.filter((part) => part !== "--json").map((part) => part.toLowerCase());
   return { json, ...(positional[0] !== undefined ? { sub: positional[0] } : {}), ...(positional[1] !== undefined ? { value: positional[1] } : {}) };
+}
+
+function renderMaskChange(enabled: boolean): string {
+  return enabled
+    ? "\n  PII prompt masking: ON — email, phone and card matches are masked before model/tool processing.\n    Session-local only; turn it off with /privacy mask off.\n"
+    : "\n  PII prompt masking: OFF — prompts and tool I/O are sent unchanged.\n    Turn it on for this session with /privacy mask on.\n";
 }
 
 function renderConsentChange(snapshot: LocalDiagnosticsSnapshot, value: "on" | "off"): string {
@@ -165,6 +182,9 @@ function renderPosture(input: PrivacySlashCommandInput, snapshot: LocalDiagnosti
       `      ${"".padEnd(15)} off: ${check.optOut}`
     ]),
     "",
+    `  PII prompt masking: ${input.state?.piiMasking === true ? "ON" : "OFF"} (session-local; /privacy mask on|off)`,
+    "    Masks email, phone and card matches in prompts, tool arguments, tool results and replies.",
+    "",
     "  Stored on your disk only (never uploaded):",
     `    · ${privacyTranscriptStorageLine()}`,
     `    · Approval rules           ${APPROVAL_RULES_STORE_RELATIVE_PATH}  — HMAC-chained, machine-local key`,
@@ -213,7 +233,11 @@ function quarantineWarning(snapshot: LocalDiagnosticsSnapshot): string | undefin
   return `  ⚠ a prior diagnostics ledger was quarantined: ${(snapshot.quarantined ?? []).map((q) => q.file).join(", ")}`;
 }
 
-function renderJson(input: PrivacySlashCommandInput, snapshot: LocalDiagnosticsSnapshot, extra?: { readonly toggled: "on" | "off" }): string {
+function renderJson(
+  input: PrivacySlashCommandInput,
+  snapshot: LocalDiagnosticsSnapshot,
+  extra?: { readonly toggled?: "on" | "off"; readonly maskToggled?: boolean }
+): string {
   return `${JSON.stringify({
     privacy: {
       protocol: "omega-chat-privacy/v0",
@@ -227,7 +251,13 @@ function renderJson(input: PrivacySlashCommandInput, snapshot: LocalDiagnosticsS
         sendsUserData: false,
         optOut: check.optOut
       })),
-      ...(extra !== undefined ? { toggled: extra.toggled } : {}),
+      ...(extra?.toggled !== undefined ? { toggled: extra.toggled } : {}),
+      ...(extra?.maskToggled !== undefined ? { maskToggled: extra.maskToggled } : {}),
+      piiMasking: {
+        enabled: input.state?.piiMasking === true,
+        strategy: "mask",
+        boundaries: ["input", "toolArguments", "toolResult", "output"]
+      },
       ...traceExportJson(futureAgiTracing(input)),
       stored: [
         { what: "sessions", path: ".omega/", uploaded: false },
@@ -244,6 +274,8 @@ function renderJson(input: PrivacySlashCommandInput, snapshot: LocalDiagnosticsS
       controls: {
         toggleOn: "/privacy diagnostics on",
         toggleOff: "/privacy diagnostics off",
+        maskOn: "/privacy mask on",
+        maskOff: "/privacy mask off",
         export: "/feedback export"
       }
     }

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createPrivacySlashCommand, runPrivacyCommand } from "./privacy-surface.js";
 import { loadLocalDiagnostics } from "./local-diagnostics.js";
+import { createDefaultChatOperatorState } from "./operator-state.js";
 
 function capture(): { readonly stdout: { write(value: string): boolean }; readonly text: () => string } {
   const buffer: string[] = [];
@@ -100,6 +101,26 @@ describe("privacy surface", () => {
     void command.run("/privacy diagnostics off", {});
     expect(out.text()).toContain("Local diagnostics: OFF");
     expect(loadLocalDiagnostics(workspaceRoot, env).enabled).toBe(false);
+  });
+
+  it("turns session PII masking on and reports it in the posture", () => {
+    const state = createDefaultChatOperatorState();
+    const command = createPrivacySlashCommand<unknown>({ io: { stdout: { write: () => true } }, json: false, workspaceRoot, env, now, state });
+    expect(runPrivacyCommand({ io: { stdout: { write: () => true } }, json: false, workspaceRoot, env, now, state }, "/privacy")).toContain("PII prompt masking: OFF");
+    expect(runPrivacyCommand({ io: { stdout: { write: () => true } }, json: false, workspaceRoot, env, now, state }, "/privacy mask on")).toContain("PII prompt masking: ON");
+    expect(state.piiMasking).toBe(true);
+    void command.run("/privacy mask off", {});
+    expect(state.piiMasking).toBe(false);
+
+    const json = JSON.parse(runPrivacyCommand({ io: { stdout: { write: () => true } }, json: true, workspaceRoot, env, now, state }, "/privacy mask on --json").trim()) as {
+      privacy: { maskToggled: boolean; piiMasking: { enabled: boolean; strategy: string; boundaries: string[] } };
+    };
+    expect(json.privacy.maskToggled).toBe(true);
+    expect(json.privacy.piiMasking).toEqual({
+      enabled: true,
+      strategy: "mask",
+      boundaries: ["input", "toolArguments", "toolResult", "output"]
+    });
   });
 
   it("emits an honest JSON posture that says nothing leaves the machine", () => {

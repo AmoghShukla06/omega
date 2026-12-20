@@ -860,7 +860,8 @@ export function createChatSlashComposition(
   const privacySlashCommand = createPrivacySlashCommand<ChatSlashContext>({
     io: io,
     json: input.json,
-    workspaceRoot: input.workspaceRoot
+    workspaceRoot: input.workspaceRoot,
+    state: input.operatorState
   });
   const externalPlatformSlashCommands = createExternalPlatformSlashCommands<ChatSlashContext>({
     io: io,

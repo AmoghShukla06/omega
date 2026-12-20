@@ -355,7 +355,8 @@ const CONFIG_SET_KEYS = [
   "style",
   "output-style",
   "title",
-  "goal"
+  "goal",
+  "pii-masking"
 ] as const;
 
 type ConfigSetReason =
@@ -467,6 +468,12 @@ function applyConfigAssignment(
     case "goal":
       state.goal = /^(clear|reset|none|off|cancel)$/iu.test(value) ? undefined : value.slice(0, 500);
       return { ok: true, applied: { goal: state.goal ?? "none" } };
+    case "pii-masking": {
+      const parsed = parseBooleanToggle(lower, state.piiMasking === true);
+      if (parsed === undefined) return { ok: false, assignment, reason: "invalid-value" };
+      state.piiMasking = parsed;
+      return { ok: true, applied: { piiMasking: state.piiMasking } };
+    }
     default:
       return { ok: false, assignment, reason: "unknown-key" };
   }
