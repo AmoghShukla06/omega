@@ -100,6 +100,7 @@ import {
 import type { ChatCapabilitySlashCommands } from "./capability-surface.js";
 import type { ChatHealthSlashCommands } from "./health-surface.js";
 import { createComputerUseSlashCommand, type ComputerUseSlashCommandInput } from "./computer-use-surface.js";
+import { createUpdateSlashCommand, type UpdateSlashCommandInput } from "./update-surface.js";
 
 export interface ChatModelSlashCommands<Ctx> {
   readonly model: ChatSlashCommand<Ctx>;
@@ -130,6 +131,7 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly connection: ConnectionSlashCommandInput;
   readonly channels: ChannelsSlashCommandInput;
   readonly notifications: NotificationsSlashCommandInput;
+  readonly update: UpdateSlashCommandInput;
   readonly auth: ChatAuthSlashCommands<Ctx>;
   readonly bug: BugSlashCommandInput;
   readonly prComments: PrCommentsSlashCommandInput;
@@ -265,6 +267,7 @@ export function createBuiltinSlashCommands<Ctx>(
     createConnectionSlashCommand<Ctx>(input.connection),
     createChannelsSlashCommand<Ctx>(input.channels),
     createNotificationsSlashCommand<Ctx>(input.notifications),
+    createUpdateSlashCommand<Ctx>(input.update),
     input.auth.login,
     createBugSlashCommand<Ctx>(input.bug),
     createPrCommentsSlashCommand<Ctx>(input.prComments),
