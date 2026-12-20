@@ -16,9 +16,9 @@ const serverUrl = "https://omega.example.test";
 const auth = { enabled: true, headers: { authorization: "Bearer test-token" } };
 
 function transportHarness() {
-  const append = vi.fn(async () => ({}) as AgentMailboxDelivery);
-  const claim = vi.fn(async () => undefined as AgentMailboxDelivery | undefined);
-  const acknowledge = vi.fn(async () => ({}) as AgentMailboxDelivery);
+  const append = vi.fn(async (..._args: Parameters<RemoteLaneEventRelayTransport["append"]>) => ({}) as AgentMailboxDelivery);
+  const claim = vi.fn(async (..._args: Parameters<RemoteLaneEventRelayTransport["claim"]>) => undefined as AgentMailboxDelivery | undefined);
+  const acknowledge = vi.fn(async (..._args: Parameters<RemoteLaneEventRelayTransport["acknowledge"]>) => ({}) as AgentMailboxDelivery);
   const transport: RemoteLaneEventRelayTransport = {
     append: append as RemoteLaneEventRelayTransport["append"],
     claim: claim as RemoteLaneEventRelayTransport["claim"],
@@ -56,7 +56,7 @@ describe("remote lane event relay", () => {
 
     expect(await relay.publish(event())).toBe(true);
     expect(h.append).toHaveBeenCalledTimes(2);
-    const input = h.append.mock.calls[1]?.[3] as Record<string, unknown>;
+    const input = h.append.mock.calls[1]?.[3] as unknown as Record<string, unknown>;
     expect(input.id).toBe("remote-lane:worker-1:bg-4:done:1");
     expect(input.sessionId).toBe("mailbox-1");
     expect((input.message as Record<string, unknown>).intent).toBe("event");
@@ -87,7 +87,7 @@ describe("remote lane event relay", () => {
         to: { id: "chat-parent" },
         content: event(),
       },
-    } as AgentMailboxDelivery);
+    } as unknown as AgentMailboxDelivery);
     const relay = createRemoteLaneEventRelay({
       serverUrl,
       auth,
@@ -123,7 +123,7 @@ describe("remote lane event relay", () => {
         to: { id: "chat-parent" },
         content: { ...event(), parentId: "another-parent" },
       },
-    } as AgentMailboxDelivery);
+    } as unknown as AgentMailboxDelivery);
     const relay = createRemoteLaneEventRelay({
       serverUrl,
       auth,
