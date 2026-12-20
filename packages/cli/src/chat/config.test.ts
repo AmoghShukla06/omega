@@ -27,6 +27,29 @@ describe("chat config setup policy fields", () => {
     }
   });
 
+  it("parses the project shell environment and withholds it outside trusted directories", () => {
+    const workspace = makeWorkspace();
+    const env = { OMEGA_HOME: makeWorkspace() };
+    writeProjectChatConfig(workspace, {
+      setup: { shellEnvironment: { kind: "venv", path: ".python" } }
+    });
+
+    expect(pickChatConfig(readJsonFileSafely(projectChatConfigPath(workspace))).setup?.shellEnvironment).toEqual({
+      kind: "venv",
+      path: ".python"
+    });
+    expect(loadChatConfigWithDiagnostics(workspace, env).config.setup?.shellEnvironment).toBeUndefined();
+    vi.spyOn(directoryTrust, "directoryTrustAllowsRelaxations").mockReturnValue(true);
+    try {
+      expect(loadChatConfigWithDiagnostics(workspace, env).config.setup?.shellEnvironment).toEqual({
+        kind: "venv",
+        path: ".python"
+      });
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it.each([undefined, 4])("uses only home instruction limits (%s) in reduced mode", (maxFileChars) => {
     const workspaceRoot = makeWorkspace();
     const homeDir = makeWorkspace();

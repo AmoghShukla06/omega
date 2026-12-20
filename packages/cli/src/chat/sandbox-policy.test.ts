@@ -6,12 +6,50 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { LocalSandbox, SANDBOX_DEFAULT_HOME_SECRET_PATHS } from "@omega/core";
-import { CHAT_HOME_SECRET_DIRS, chatSandboxPolicy, ignoredChatKernelReadablePaths, isIsolatedLinuxContainer, resolveChatSecretEnvNames } from "./sandbox-policy.js";
+import {
+  CHAT_HOME_SECRET_DIRS,
+  chatSandboxPolicy,
+  ignoredChatKernelReadablePaths,
+  isIsolatedLinuxContainer,
+  resolveChatSecretEnvNames,
+  resolveChatShellEnvironment
+} from "./sandbox-policy.js";
 
 const roots: string[] = [];
 
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+describe("chat shell environments", () => {
+  it("projects venv and conda selections into the child environment", () => {
+    const root = "/workspace/project";
+    expect(resolveChatShellEnvironment(root, { kind: "venv", path: ".venv" }, "/usr/bin")).toEqual({
+      path: path.join(root, ".venv"),
+      env: { PATH: `${path.join(root, ".venv", "bin")}${path.delimiter}/usr/bin`, VIRTUAL_ENV: path.join(root, ".venv") }
+    });
+    expect(resolveChatShellEnvironment(root, { kind: "conda", path: "/opt/conda/envs/demo" }, "/usr/bin")).toEqual({
+      path: "/opt/conda/envs/demo",
+      env: {
+        PATH: `/opt/conda/envs/demo/bin${path.delimiter}/usr/bin`,
+        CONDA_PREFIX: "/opt/conda/envs/demo",
+        CONDA_DEFAULT_ENV: "demo"
+      }
+    });
+  });
+
+  it("sources a configured BASH_ENV for every shell command", async () => {
+    const root = await workspace();
+    const bashEnv = path.join(root, "shell-env.bash");
+    await writeFile(bashEnv, "export OMEGA_PROJECT_ENV=ready\n", "utf8");
+    const sandbox = new LocalSandbox(chatSandboxPolicy(root, {
+      confineShell: "off",
+      shellEnvironment: { kind: "bash-env", path: "shell-env.bash" }
+    }));
+
+    await expect(sandbox.run({ command: "bash", args: ["-lc", "printf '%s' \"$OMEGA_PROJECT_ENV\""] }))
+      .resolves.toMatchObject({ exitCode: 0, stdout: "ready" });
+  });
 });
 
 describe("chatSandboxPolicy terminal mutation evidence", () => {

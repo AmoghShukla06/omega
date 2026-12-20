@@ -1,5 +1,6 @@
 import os from "node:os";
 import path from "node:path"; import { omegaToolCallEnv } from "./tool-call-ancestry.js"; import { chatOwnShellOnHost, type ChatOwnShell } from "./sandbox-start-line.js"; import type { ChatCommandIo } from "./types.js";
+import type { ChatShellEnvironmentConfig } from "./config.js";
 import {
   classifyProtectedPath,
   describeSandboxNetworkNoneHost,
@@ -157,6 +158,8 @@ export function ignoredChatKernelReadablePaths(
 
 export interface ChatSandboxPolicyOptions {
   readonly confineShell?: SandboxShellConfinementMode;
+  /** Project-selected venv/conda directory or BASH_ENV file for every chat shell command. */
+  readonly shellEnvironment?: ChatShellEnvironmentConfig;
   /** Absolute paths a confined command may write to on top of the workspace and scratch dirs. */
   readonly extraWritablePaths?: readonly string[];
   /** Secret protected paths to downgrade to write-only (reads restored). */
@@ -165,6 +168,32 @@ export interface ChatSandboxPolicyOptions {
   readonly secretEnv?: readonly string[];
   /** Stable per-lane variables inherited by every command in an isolated lane. */
   readonly laneEnvironment?: Readonly<Record<string, string>>;
+}
+
+/** Resolve the configured project environment into the minimal variables a shell needs. */
+export function resolveChatShellEnvironment(
+  root: string,
+  config: ChatShellEnvironmentConfig | undefined,
+  hostPath: string | undefined = process.env.PATH
+): { readonly path: string; readonly env: Readonly<Record<string, string>> } | undefined {
+  if (config === undefined) return undefined;
+  const configuredPath = config.path ?? (config.kind === "venv" ? ".venv" : undefined);
+  if (configuredPath === undefined || configuredPath.trim().length === 0) return undefined;
+  const resolvedPath = path.resolve(root, configuredPath);
+  if (config.kind === "bash-env") {
+    return { path: resolvedPath, env: { BASH_ENV: resolvedPath } };
+  }
+  const bin = path.join(resolvedPath, process.platform === "win32" ? "Scripts" : "bin");
+  const effectivePath = [bin, hostPath].filter((entry): entry is string => entry !== undefined && entry.length > 0).join(path.delimiter);
+  return {
+    path: resolvedPath,
+    env: {
+      PATH: effectivePath,
+      ...(config.kind === "venv"
+        ? { VIRTUAL_ENV: resolvedPath }
+        : { CONDA_PREFIX: resolvedPath, CONDA_DEFAULT_ENV: path.basename(resolvedPath) })
+    }
+  };
 }
 
 export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOptions = {}): LocalSandboxPolicy {
@@ -200,6 +229,7 @@ export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOption
     env: {
       ...(containerFullAccess ? {} : { GIT_OPTIONAL_LOCKS: "0" }),
       ...omegaToolCallEnv("omega chat"),
+      ...(resolveChatShellEnvironment(root, options.shellEnvironment)?.env ?? {}),
       ...(options.laneEnvironment ?? {})
     }, // OMEGA_TOOL_CALL: `omega permissions trust-directory` refuses under it
     commandDenylist: containerFullAccess ? [] : [...CHAT_DENIED_COMMANDS],

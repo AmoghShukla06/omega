@@ -957,7 +957,10 @@ async function runChatCommand(
         beforeStatusWrite: () => startupActivity.stop(),
         extraTools: autonomyTools.tools, delegateSociety: memberToolBridge.delegateSociety,
         fullAccess: operatorState.permissionMode === "full-access",
-        sandboxPolicyOptions: launchSandboxPolicyOptions
+        sandboxPolicyOptions: {
+          ...launchSandboxPolicyOptions,
+          ...(config.setup?.shellEnvironment !== undefined ? { shellEnvironment: config.setup.shellEnvironment } : {})
+        }
       });
     } finally {
       startupActivity.stop();
