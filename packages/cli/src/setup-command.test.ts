@@ -9,11 +9,175 @@ import { DEFAULT_MODELS } from "./connect/backend.js";
 import { CONNECT_OAUTH_VENDORS } from "./connect/providers.js";
 import { OmegaConnectStore } from "./connect/store.js";
 import { setupCommand } from "./setup-command.js";
+import type { SandboxNetworkNoneHostInput } from "@omega/core";
+
+const RESTRICTED_SETUP_HOST: SandboxNetworkNoneHostInput = {
+  platform: "linux",
+  probeNamespace: () => ({
+    ok: false,
+    reason: "unshare: Operation not permitted",
+    restriction: { sysctl: "kernel.apparmor_restrict_unprivileged_userns", value: "1", allow: "0" }
+  }),
+  probeEgressNamespace: () => ({
+    ok: false,
+    reason: "no ip executable to bring up the namespace loopback",
+    missingIp: true
+  }),
+  probeDocker: () => ({ usable: false, reason: "no docker executable on PATH" })
+};
+const EGRESS_SETUP_HOST: SandboxNetworkNoneHostInput = {
+  platform: "linux",
+  probeEgressNamespace: () => ({
+    ok: true,
+    executable: "/usr/bin/unshare",
+    args: ["--user", "--map-root-user", "--net", "--pid", "--fork", "--kill-child", "--"],
+    ip: "/usr/sbin/ip",
+    setpriv: "/usr/bin/setpriv"
+  }),
+  probeDocker: () => { throw new Error("Docker must not be probed for local egress"); }
+};
+const CONFINED_SETUP_HOST: SandboxNetworkNoneHostInput = {
+  platform: "darwin",
+  hasExecutable: () => true,
+  probeDocker: () => { throw new Error("Docker must not be probed on a confined host"); }
+};
 
 function capture(): { stdout: { write(v: string): boolean }; text: () => string } {
   const buf: string[] = [];
   return { stdout: { write: (v: string) => (buf.push(v), true) }, text: () => buf.join("") };
 }
+
+describe("omega setup project sandbox readiness", () => {
+  function writeProject(workspace: string, network: "none" | "egress", completed = true, mode: "local" | "docker" = "local"): void {
+    writeFileSync(path.join(workspace, "omega.agent.json"), JSON.stringify({
+      id: "fixture-agent",
+      model: "echo",
+      sandbox: {
+        mode,
+        root: ".",
+        network,
+        ...(network === "egress" ? { egressAllowlist: ["api.example.com"] } : {})
+      }
+    }));
+    if (completed) {
+      mkdirSync(path.join(workspace, ".omega"), { recursive: true });
+      writeFileSync(path.join(workspace, ".omega", "chat.config.json"), JSON.stringify({
+        chat: { backend: "openrouter", model: DEFAULT_MODELS.openrouter, setup: { completedAt: "2026-12-19T00:00:00.000Z" } }
+      }));
+    }
+  }
+
+  it.each(["none", "egress"] as const)("does not claim ready when local network %s cannot be enforced", async (network) => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-setup-sandbox-home-"));
+    const workspace = mkdtempSync(path.join(tmpdir(), "omega-setup-sandbox-ws-"));
+    try {
+      writeProject(workspace, network);
+      const out = capture();
+      let prompted = false;
+      const code = await setupCommand([], {
+        stdout: out.stdout,
+        env: { OMEGA_HOME: home, OPENROUTER_API_KEY: "sk-or-v1-fake-env-key" } as NodeJS.ProcessEnv,
+        store: new OmegaConnectStore({ dir: home }),
+        workspaceRoot: workspace,
+        isTty: true,
+        prompt: async () => (prompted = true, "skip"),
+        sandboxNetworkHost: RESTRICTED_SETUP_HOST
+      });
+      expect(code).toBe(1);
+      expect(prompted).toBe(false);
+      expect(out.text()).toContain("Not ready to chat");
+      if (network === "none") {
+        expect(out.text()).toContain("Docker");
+        expect(out.text()).toContain("sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0");
+        expect(out.text()).toContain('network": "full"');
+      } else {
+        expect(out.text()).toContain('network "egress"');
+        expect(out.text()).toContain("no ip executable");
+        expect(out.text()).toContain('network: "full"');
+      }
+      expect(out.text()).toContain("omega doctor sandbox");
+      expect(out.text()).not.toContain("Ready to chat");
+      expect(out.text().match(/Fix:/gu)?.length).toBe(1);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+      rmSync(workspace, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps a local egress project ready only when its exact mechanism is enforceable", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-setup-sandbox-home-"));
+    const workspace = mkdtempSync(path.join(tmpdir(), "omega-setup-sandbox-ws-"));
+    try {
+      writeProject(workspace, "egress");
+      const out = capture();
+      const code = await setupCommand([], {
+        stdout: out.stdout,
+        env: { OMEGA_HOME: home, OPENROUTER_API_KEY: "sk-or-v1-fake-env-key" } as NodeJS.ProcessEnv,
+        store: new OmegaConnectStore({ dir: home }),
+        workspaceRoot: workspace,
+        isTty: false,
+        sandboxNetworkHost: EGRESS_SETUP_HOST
+      });
+      expect(code).toBe(0);
+      expect(out.text()).toContain("✓ Credentials ready for: openrouter");
+      expect(out.text()).toContain("Ready. Model:");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+      rmSync(workspace, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps a Docker project ready when Docker is usable", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-setup-sandbox-home-"));
+    const workspace = mkdtempSync(path.join(tmpdir(), "omega-setup-sandbox-ws-"));
+    try {
+      writeProject(workspace, "none", true, "docker");
+      const out = capture();
+      const code = await setupCommand([], {
+        stdout: out.stdout,
+        env: { OMEGA_HOME: home, OPENROUTER_API_KEY: "sk-or-v1-fake-env-key" } as NodeJS.ProcessEnv,
+        store: new OmegaConnectStore({ dir: home }),
+        workspaceRoot: workspace,
+        isTty: false,
+        sandboxNetworkHost: {
+          platform: "darwin",
+          hasExecutable: () => true,
+          probeDocker: () => ({ usable: true, serverVersion: "29.2.1" })
+        }
+      });
+      expect(code).toBe(0);
+      expect(out.text()).toContain("✓ Credentials ready for: openrouter");
+      expect(out.text()).toContain("Ready. Model:");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+      rmSync(workspace, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps an enforcing host ready for a completed project", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-setup-sandbox-home-"));
+    const workspace = mkdtempSync(path.join(tmpdir(), "omega-setup-sandbox-ws-"));
+    try {
+      writeProject(workspace, "none");
+      const out = capture();
+      const code = await setupCommand([], {
+        stdout: out.stdout,
+        env: { OMEGA_HOME: home, OPENROUTER_API_KEY: "sk-or-v1-fake-env-key" } as NodeJS.ProcessEnv,
+        store: new OmegaConnectStore({ dir: home }),
+        workspaceRoot: workspace,
+        isTty: false,
+        sandboxNetworkHost: CONFINED_SETUP_HOST
+      });
+      expect(code).toBe(0);
+      expect(out.text()).toContain("✓ Credentials ready for: openrouter");
+      expect(out.text()).toContain("Ready. Model:");
+      expect(out.text()).toContain("Next: omega chat");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+      rmSync(workspace, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("omega setup (non-interactive pointer)", () => {
   let home: string;
