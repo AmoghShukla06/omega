@@ -104,6 +104,7 @@ import {
 } from "./busy-input-policy.js";
 import { resolveResumeTarget } from "./resume-target.js";
 import type { RunningProcess } from "../process-registry.js";
+import { tuiSocietyTakeoverOf } from "./society-takeover.js";
 /** Standing Society solver roles (mirrors `society/run-society.ts` without eagerly importing the Society runner). */
 const SOCIETY_ROLES: readonly string[] = ["manager", "researcher", "implementer", "critic"];
 import { describePermissionMode } from "../operator-state.js";
@@ -868,6 +869,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [societyMode, setSocietyMode] = useState(initialSocietyRouting === "on" || initialSocietyRouting === "elastic");
   // L4 dual-process AUTO routing (mutually exclusive with explicit on/off): the engagement gate decides per turn.
   const [societyAuto, setSocietyAuto] = useState(initialSocietyRouting === "auto");
+  const societyTakeover = tuiSocietyTakeoverOf(controller);
+  const [societyHeldRole, setSocietyHeldRole] = useState<string | undefined>(() => societyTakeover?.heldSocietyRole());
   // Address (Phase G): the role/solver the user is addressing (undefined = the whole society). Routes society
   // turns; shown as a composer pill. Still 1 input / 1 output.
   const [addressee, setAddresseeState] = useState<string | undefined>(undefined);
@@ -3044,6 +3047,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
       });
     };
+    // A held role owns plain text, even while another society member or the synthesizer is busy. The
+    // submitted text becomes that role's output and is available to later members through the normal
+    // dependency handoff; slash commands still belong to the TUI itself.
+    if (!line.startsWith("/") && societyTakeover?.heldSocietyRole() !== undefined) {
+      dispatch({ type: "localEcho", text: line });
+      const result = societyTakeover.submitSocietyRole(full);
+      dispatch({ type: "system", text: result.note });
+      return;
+    }
     // F2 — the user accepted "send this as a message" on a line the registry did not know: it is a
     // sentence, so it bypasses every slash route below.
     if (options.asMessage === true) {
@@ -3695,6 +3707,31 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           note += `\nnote: "${t}" isn't a standing role (${SOCIETY_ROLES.join(", ")}) — it'll be used as a hint.`;
         }
         dispatch({ type: "system", text: note });
+      },
+      take: (role) => {
+        dispatch({ type: "localEcho", text: line });
+        if (societyTakeover === undefined) {
+          dispatch({ type: "system", text: "society role takeover is unavailable in this session." });
+          return;
+        }
+        const result = societyTakeover.takeSocietyRole(role ?? "");
+        if (result.ok && controller.setSocietyMode !== undefined && !societyMode) {
+          setSocietyMode(true);
+          setSocietyAuto(false);
+          controller.setSocietyMode(true);
+        }
+        setSocietyHeldRole(societyTakeover.heldSocietyRole());
+        dispatch({ type: "system", text: result.note });
+      },
+      give: (role) => {
+        dispatch({ type: "localEcho", text: line });
+        if (societyTakeover === undefined) {
+          dispatch({ type: "system", text: "society role takeover is unavailable in this session." });
+          return;
+        }
+        const result = societyTakeover.giveSocietyRole(role ?? societyTakeover.heldSocietyRole() ?? "");
+        setSocietyHeldRole(societyTakeover.heldSocietyRole());
+        dispatch({ type: "system", text: result.note });
       },
       processes: () => {
         selectProcessRow(refreshProcesses()[0]?.id); // the first row on open, as before
@@ -4486,10 +4523,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const streamingBodyLineBudget = Math.max(6, rows - 14);
 
   const effectiveStatus: TuiStatus = useMemo(() => {
-    if (state.status.gateway !== undefined) return state.status;
-    if (gatewayAuth === undefined) return state.status;
+    const withHeldRole = (status: TuiStatus): TuiStatus => societyHeldRole === undefined
+      ? status
+      : { ...status, societyHeldRole };
+    if (state.status.gateway !== undefined) return withHeldRole(state.status);
+    if (gatewayAuth === undefined) return withHeldRole(state.status);
     const balanceUsd = gatewayBillingSnap.creditsRemainingUsd ?? gatewayAuth.cachedBalanceUsd;
-    return {
+    return withHeldRole({
       ...state.status,
       gateway: {
         authenticated: true,
@@ -4504,8 +4544,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         gatewayUrl: gatewayAuth.gatewayUrl
       },
       ...(state.status.dreaming === undefined ? { dreaming: { enabled: true, status: "ready" as const } } : {})
-    };
-  }, [state.status, gatewayAuth, gatewayBillingSnap]);
+    });
+  }, [state.status, gatewayAuth, gatewayBillingSnap, societyHeldRole]);
 
   const consumedInitialSubmitsRef = useRef(false);
   const submitRef = useRef(submit);

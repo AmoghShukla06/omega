@@ -190,6 +190,13 @@ describe("StatusBar (Ink HUD) — CALM DEFAULT essential-only line", () => {
     }
   });
 
+  it("shows the role the operator is holding without exposing other society internals", () => {
+    const frame = plain(render(
+      <StatusBar theme={defaultTuiTheme} status={baseStatus({ societyHeldRole: "researcher" })} columns={120} />
+    ).lastFrame() ?? "");
+    expect(frame).toContain("holding researcher");
+  });
+
   it("does not render a persistent society/agents tag on the calm line", () => {
     const idle = plain(render(
       <StatusBar theme={defaultTuiTheme} status={baseStatus()} columns={120} frames={TUI_SPINNER_FRAMES} society />

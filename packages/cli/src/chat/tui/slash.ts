@@ -59,6 +59,7 @@ export type TuiSlashAction =
   | TuiWorkflowSlashAction
   | { readonly kind: "societyMode"; readonly mode: "toggle" | "on" | "off" | "auto" | "elastic" }
   | { readonly kind: "talk"; readonly target?: string }
+  | { readonly kind: "take" | "give"; readonly role?: string }
   | { readonly kind: "processes" }
   | { readonly kind: "memory" }
   | { readonly kind: "memorySearch"; readonly query?: string }
@@ -138,6 +139,8 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/workflow", summary: "choose how tasks run — quick answer or a team of agents", aliases: ["/workflow-mode", "/route", "/routing"] },
   { name: "/society-mode", summary: "have a team of agents work on each reply — on, off, or auto", aliases: ["/societymode", "/society_mode"] },
   { name: "/talk", summary: "talk to one agent on the team — /talk researcher", aliases: ["/address"] },
+  { name: "/take", summary: "take over a society role — /take researcher" },
+  { name: "/give", summary: "hand a society role back to its agent — /give researcher" },
   { name: "/processes", summary: "show and manage running work (also /ps)", aliases: ["/ps"] },
   { name: "/memory", summary: "project memory — facts, conventions, session notes — /memory search <q>", aliases: ["/memories"] },
   { name: "/recall", summary: "list project memory, or /recall <query> to search" },
@@ -478,6 +481,8 @@ const TUI_ARGUMENT_HINTS: Readonly<Record<string, string>> = {
   "/clear": "/clear [screen|context]",
   "/cls": "/cls (no arguments)",
   "/society-mode": "/society-mode [elastic|on|auto|off|status|last]",
+  "/take": "/take <role>",
+  "/give": "/give <role>",
   "/verbose": "/verbose [compact|verbose|status]",
   "/access": "/access [on|off|status]",
   "/society-config": "/society-config [depth <0-4>|agents <n>]",
@@ -803,6 +808,13 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
       const target = slashArgTail(trimmed);
       return target.length > 0 ? { kind: "talk", target } : { kind: "talk" };
     }
+    case "/take":
+    case "/give": {
+      const role = slashArgTail(trimmed);
+      return role.length > 0
+        ? { kind: token.slice(1) as "take" | "give", role }
+        : { kind: token.slice(1) as "take" | "give" };
+    }
     case "/processes":
     case "/ps":
       return { kind: "processes" };
@@ -1085,6 +1097,9 @@ export interface TuiSubmitHandlers {
   readonly societyMode: (mode: "toggle" | "on" | "off" | "auto" | "elastic") => void;
   /** Address a solver (or list/clear) — routes society turns to a role; still 1-in/1-out. */
   readonly talk: (target?: string) => void;
+  /** Take a live society role over, or hand it back to its agent. */
+  readonly take?: (role?: string) => void;
+  readonly give?: (role?: string) => void;
   /** Open the running-process / task manager (Phase U). */
   readonly processes: () => void;
   /** Show what Omega remembers about the user (R14) — the governed-memory differentiator, made inspectable. */
@@ -1201,6 +1216,8 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "workflowMode": handlers.workflowMode(action.mode); return "workflowMode";
     case "societyMode": handlers.societyMode(action.mode); return "societyMode";
     case "talk": handlers.talk(action.target); return "talk";
+    case "take": handlers.take?.(action.role); return "take";
+    case "give": handlers.give?.(action.role); return "give";
     case "mode": handlers.mode(action.target); return "mode";
     case "browserMode": handlers.browserMode(action.target); return "browserMode";
     case "login": if (action.requested !== undefined) { handlers.login(action.requested); } else { handlers.login(); } return "login";

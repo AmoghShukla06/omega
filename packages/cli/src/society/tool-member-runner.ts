@@ -13,6 +13,7 @@ import type {
 } from "@omega/core";
 import { createSocietyExecutorAskTools, runWithScopedTools, societyCannotAskNote, societyExecutorAskNote } from "@omega/core";
 import type { ElasticMemberRunner, ElasticMemberRunnerInput } from "./elastic-turn.js";
+import type { TuiSocietyTakeoverController } from "../chat/tui/society-takeover.js";
 import { MEMBER_SEARCH_QUERY_GUIDANCE } from "./society-turn.js"; import { countsAsReadOnlyTool, toolScopeHintsCount } from "../chat/approval-tool-source.js";
 import { createMemberToolIdentityTracker, type MemberToolIdentity, type MemberToolPlanContext, type MemberToolResultContext } from "./member-tool-identity.js";
 import { ownField } from "../own-fields.js";
@@ -139,6 +140,8 @@ export interface CreateToolCapableSocietyMemberRunnerOptions {
   /** Observe declared calls, including arguments, before member execution. */
   readonly onToolCall?: (event: SocietyMemberToolCallEvent) => Promise<void> | void;
   readonly onToolResult?: (event: SocietyMemberToolEvent) => Promise<void> | void;
+  /** Optional operator handoff. Held roles return operator text instead of invoking the model. */
+  readonly roleTakeover?: TuiSocietyTakeoverController;
 }
 
 const ELASTIC_MEMBER_AGENT_ID = "chat-elastic-member";
@@ -323,12 +326,15 @@ function subtaskContractPrompt(input: FixedSocietyMemberRunnerInput): string {
   ].join("\n");
 }
 
-function fixedSocietyMemberRuntimePrompt(input: FixedSocietyMemberRunnerInput): string {
+function fixedSocietyMemberRuntimePrompt(input: FixedSocietyMemberRunnerInput, previousOperatorOutput?: string): string {
   const blocks = [
     `Society id: ${input.societyId}`,
     `Member id: ${input.assignee}`,
     `Assigned society subtask:\n${input.objective}`,
     `Subtask contract:\n${subtaskContractPrompt(input)}`,
+    previousOperatorOutput !== undefined
+      ? `The operator previously held this role. Continue from their latest output:\n${previousOperatorOutput}`
+      : undefined,
     input.context.childHandoffContext,
     input.meshInbox.trim().length > 0 ? input.meshInbox : undefined,
     input.context.dependencyContext.trim().length > 0
@@ -425,6 +431,12 @@ export function createToolCapableSocietyMemberRunner(
   });
 
   return async (input) => {
+    const role = input.context.subtask.role.trim().toLowerCase();
+    if (options.roleTakeover !== undefined) {
+      const operatorOutput = await options.roleTakeover.waitForSocietyRole(role, input.signal);
+      if (operatorOutput !== undefined) return operatorOutput;
+    }
+    const previousOperatorOutput = options.roleTakeover?.lastSocietyRoleOutput(role);
     const identities = createMemberToolIdentityTracker();
     const plannedAt = new WeakMap<ToolCall, number>();
     // ask_member: the society's ask, mounted on the runtime's registry for this member's run only. A member that
@@ -438,7 +450,7 @@ export function createToolCapableSocietyMemberRunner(
       ...(askTools.length > 0 || copy !== undefined ? { tools: [...new Set([...(memberAgent.tools ?? []), ...askTools.map((tool) => tool.name), ...(copy?.tools ?? []).map((tool) => tool.name)])] } : {}),
     };
     const runInput: RunInput = {
-      input: fixedSocietyMemberRuntimePrompt(input),
+      input: fixedSocietyMemberRuntimePrompt(input, previousOperatorOutput),
       sessionId: `${options.sessionId}:society:${input.societyId}:${input.subtaskId}:${input.assignee}`,
       workspaceId: options.workspaceId,
       ...(options.userId !== undefined ? { userId: options.userId } : {}),
@@ -499,7 +511,8 @@ export function createToolCapableSocietyMemberRunner(
         });
       },
     }));
-    return contentToText(run.content);
+    const operatorOutput = options.roleTakeover?.consumeSocietyRoleOutput(role);
+    return operatorOutput ?? contentToText(run.content);
   };
 }
 
