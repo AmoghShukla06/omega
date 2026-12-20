@@ -5,6 +5,7 @@ import {
   createTerminalInputGuard,
   crashesInkKeyParser,
   installTerminalInputGuard,
+  decodeWin32InputRecord,
   isCtrlCEvent,
   isKittyKeyReleaseEvent,
   metaPunctuationAsKitty,
@@ -165,6 +166,35 @@ describe("createTerminalInputGuard", () => {
     clock.t += 200;
     expect(guard.filter(`${ESC}[99;5:1u`)).toBeUndefined();
     expect(onExit).toHaveBeenCalledTimes(1);
+  });
+
+  it("decodes ConPTY Win32 input records without leaking protocol bytes", () => {
+    const record = (vk: number, sc: number, unicode: number, down = 1, state = 0, repeat = 1) =>
+      `${ESC}[${vk};${sc};${unicode};${down};${state};${repeat}_`;
+
+    expect(decodeWin32InputRecord(record(65, 30, 97))).toBe("a");
+    expect(decodeWin32InputRecord(record(65, 30, 65, 1, 16))).toBe("A");
+    expect(decodeWin32InputRecord(record(13, 28, 13))).toBe("\r");
+    expect(decodeWin32InputRecord(record(37, 75, 0))).toBe(`${ESC}[D`);
+    expect(decodeWin32InputRecord(record(65, 30, 97, 0))).toBeUndefined();
+    expect(decodeWin32InputRecord(record(17, 29, 0, 1, 8))).toBeUndefined();
+    expect(decodeWin32InputRecord(record(65, 30, 0, 1, 10))).toBe(`${ESC}[65;7u`); // Ctrl+Alt+A
+    expect(decodeWin32InputRecord(record(67, 46, 0, 1, 8))).toBe("\u0003"); // Ctrl+C
+    expect(decodeWin32InputRecord(`${ESC}[65;30;97;1_`)).toBe("a");
+    expect(decodeWin32InputRecord(`${ESC}[65;30;97;1`)).toBeUndefined();
+  });
+
+  it("reassembles a split ConPTY record before dispatching it", () => {
+    const { guard } = guardAt({ t: 1_000 });
+    expect(guard.filter(`${ESC}[65;30;`)).toBeUndefined();
+    expect(guard.filter("97;1_")).toBe("a");
+    expect(guard.filter(`${ESC}[65;30;97;0;0;1_`)).toBeUndefined();
+  });
+
+  it("does not enable win32 input mode, so ordinary CSI input remains unchanged", () => {
+    const { guard } = guardAt({ t: 1_000 });
+    expect(guard.filter(`${ESC}[?9001h`)).toBeUndefined();
+    expect(guard.filter(`${ESC}[A`)).toBe(`${ESC}[A`);
   });
 
   it("normalizes xterm modifyOtherKeys and Kitty keypad Enter to Kitty CSI-u so Ink parses all modified keys", () => {

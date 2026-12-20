@@ -39,6 +39,12 @@
  *     answer as keys: `]11;rgb:ffff/ffff/ffff\` landed in the draft and reached the model. Outside a
  *     paste, the guard runs every event through `createTerminalReplyFilter` (terminal-input.ts) first.
  *
+ *  6. WIN32 INPUT RECORDS ARE NOT DRAFT TEXT. ConPTY can send the Win32 `KEY_EVENT_RECORD` VT form
+ *     (`CSI Vk;Sc;Uc;Kd;Cs;Rc _`) when a Windows Terminal is connected to WSL or another ConPTY hop.
+ *     The guard decodes key-down records into the same bytes/CSI keys Ink already understands,
+ *     drops key-up and modifier-only records, and buffers a record split across reads. The TUI does
+ *     not enable `?9001h`; this is a defensive decoder for terminals that already selected the mode.
+ *
  * The decision logic is a pure state machine ({@link createTerminalInputGuard}) so every rule is
  * tested without Ink; {@link installTerminalInputGuard} is the thin emitter hook.
  */
@@ -65,6 +71,143 @@ const CTRL_C_KITTY = /^\u001b\[99(?::\d*)*;(\d+)(?::(\d+))?(?:;[\d:]*)?u$/;
 const SGR_SEQUENCE = /^\u001b\[[0-9;:]*m$/;
 /** An SGR mouse report (press `M` / release `m`). */
 const SGR_MOUSE_EVENT = /^\u001b\[<\d+;\d+;\d+[Mm]$/;
+
+/**
+ * ConPTY's Win32 input mode (`CSI ? 9001 h`) encodes KEY_EVENT_RECORD as
+ * `CSI Vk;Sc;Uc;Kd;Cs;Rc _`. A terminal may omit trailing/default fields, so the parser accepts
+ * empty parameters and fills the defaults from Microsoft's protocol: zero for all fields except the
+ * repeat count, which defaults to one. The optional ESC covers Ink's normal event and its stripped
+ * form for an unknown CSI sequence.
+ */
+const WIN32_INPUT_RECORD = /^(?:\u001b)?\[([0-9]*(?:;[0-9]*){0,5})_$/;
+const WIN32_INPUT_MODE = /^\u001b\[\?9001[hl]$/;
+const WIN32_INPUT_PARTIAL = /^(?:\u001b)?\[[0-9;]*$/;
+const WIN32_INPUT_PREFIX = /^(?:\u001b)?\[[0-9;]+/;
+const WIN32_SHIFT = 0x10;
+const WIN32_LEFT_ALT = 0x02;
+const WIN32_RIGHT_ALT = 0x01;
+const WIN32_LEFT_CTRL = 0x08;
+const WIN32_RIGHT_CTRL = 0x04;
+
+interface Win32KeyRecord {
+  readonly virtualKey: number;
+  readonly unicodeChar: number;
+  readonly keyDown: number;
+  readonly controlKeyState: number;
+  readonly repeatCount: number;
+}
+
+function parseWin32InputRecord(event: string): Win32KeyRecord | undefined {
+  const match = WIN32_INPUT_RECORD.exec(event);
+  if (match === null) {
+    return undefined;
+  }
+  const values = match[1]!.split(";").map((value) => value === "" ? 0 : Number(value));
+  const [virtualKey = 0, , unicodeChar = 0, keyDown = 0, controlKeyState = 0, repeatCount = 1] = values;
+  if (
+    values.some((value) => !Number.isInteger(value) || value < 0)
+    || unicodeChar > 0x10_ffff
+    || (unicodeChar >= 0xd8_00 && unicodeChar <= 0xdf_ff)
+    || (keyDown !== 0 && keyDown !== 1)
+    || repeatCount < 1
+    || repeatCount > 1_000
+  ) {
+    return undefined;
+  }
+  return { virtualKey, unicodeChar, keyDown, controlKeyState, repeatCount };
+}
+
+/** True for a complete or malformed Win32 record, so malformed protocol bytes are never typed. */
+function looksLikeWin32InputRecord(event: string): boolean {
+  return /^(?:\u001b)?\[[0-9;]*_/.test(event);
+}
+
+function win32ModifierParam(controlKeyState: number): number {
+  let modifier = 1;
+  if ((controlKeyState & WIN32_SHIFT) !== 0) modifier += 1;
+  if ((controlKeyState & (WIN32_LEFT_ALT | WIN32_RIGHT_ALT)) !== 0) modifier += 2;
+  if ((controlKeyState & (WIN32_LEFT_CTRL | WIN32_RIGHT_CTRL)) !== 0) modifier += 4;
+  return modifier;
+}
+
+const WIN32_SPECIAL_KEYS: Readonly<Record<number, string>> = {
+  8: "\x7f", // VK_BACK
+  9: "\t", // VK_TAB
+  13: "\r", // VK_RETURN
+  27: ESC, // VK_ESCAPE
+  33: `${ESC}[5~`, // VK_PRIOR
+  34: `${ESC}[6~`, // VK_NEXT
+  35: `${ESC}[F`, // VK_END
+  36: `${ESC}[H`, // VK_HOME
+  37: `${ESC}[D`, // VK_LEFT
+  38: `${ESC}[A`, // VK_UP
+  39: `${ESC}[C`, // VK_RIGHT
+  40: `${ESC}[B`, // VK_DOWN
+  45: `${ESC}[2~`, // VK_INSERT
+  46: `${ESC}[3~`, // VK_DELETE
+  112: `${ESC}OP`, // VK_F1
+  113: `${ESC}OQ`, // VK_F2
+  114: `${ESC}OR`, // VK_F3
+  115: `${ESC}OS`, // VK_F4
+  116: `${ESC}[15~`, // VK_F5
+  117: `${ESC}[17~`, // VK_F6
+  118: `${ESC}[18~`, // VK_F7
+  119: `${ESC}[19~`, // VK_F8
+  120: `${ESC}[20~`, // VK_F9
+  121: `${ESC}[21~`, // VK_F10
+  122: `${ESC}[23~`, // VK_F11
+  123: `${ESC}[24~`, // VK_F12
+};
+
+const WIN32_MODIFIED_CSI_KEYS: Readonly<Record<number, string>> = {
+  35: "F", 36: "H", 37: "D", 38: "A", 39: "C", 40: "B",
+};
+
+/** Convert one Win32 KEY_EVENT_RECORD to bytes that the existing Ink reducer already handles. */
+export function decodeWin32InputRecord(event: string): string | undefined {
+  const record = parseWin32InputRecord(event);
+  if (record === undefined || record.keyDown === 0) {
+    return undefined;
+  }
+  const modifier = win32ModifierParam(record.controlKeyState);
+  if (record.unicodeChar !== 0) {
+    const text = String.fromCodePoint(record.unicodeChar);
+    const withAlt = (record.controlKeyState & (WIN32_LEFT_ALT | WIN32_RIGHT_ALT)) !== 0 && (record.controlKeyState & (WIN32_LEFT_CTRL | WIN32_RIGHT_CTRL)) === 0
+      ? `${ESC}${text}`
+      : text;
+    return withAlt.repeat(record.repeatCount);
+  }
+  const key = WIN32_SPECIAL_KEYS[record.virtualKey];
+  if (key === undefined) {
+    // ConPTY can omit UnicodeChar for Ctrl+Alt combinations. Virtual-key values for printable
+    // ASCII keys still provide enough information to preserve the chord as Kitty CSI-u.
+    if (record.virtualKey >= 0x20 && record.virtualKey <= 0x7e) {
+      const hasCtrl = (record.controlKeyState & (WIN32_LEFT_CTRL | WIN32_RIGHT_CTRL)) !== 0;
+      const hasShift = (record.controlKeyState & WIN32_SHIFT) !== 0;
+      const hasAlt = (record.controlKeyState & (WIN32_LEFT_ALT | WIN32_RIGHT_ALT)) !== 0;
+      if (record.virtualKey === 0x43 && hasCtrl && !hasShift && !hasAlt) {
+        return CTRL_C_LEGACY;
+      }
+      const chord = modifier === 1
+        ? String.fromCodePoint(record.virtualKey)
+        : `${ESC}[${record.virtualKey};${modifier}u`;
+      return chord.repeat(record.repeatCount);
+    }
+    // Modifier-only records and unsupported non-text keys have no useful character representation.
+    return undefined;
+  }
+  if (modifier === 1) {
+    return key.repeat(record.repeatCount);
+  }
+  if (record.virtualKey === 8) return `${ESC}[127;${modifier}u`;
+  if (record.virtualKey === 9) return `${ESC}[9;${modifier}u`;
+  if (record.virtualKey === 13) return `${ESC}[13;${modifier}u`;
+  const final = WIN32_MODIFIED_CSI_KEYS[record.virtualKey];
+  if (final !== undefined) return `${ESC}[1;${modifier}${final}`;
+  // Modified function keys do not have a safe Ink key name; dropping them is preferable to leaking
+  // their CSI bytes into the composer, and the unmodified key remains fully supported above.
+  return undefined;
+}
 
 // ---- A faithful replica of the part of Ink 6.8's `parseKeypress` that decides the crash ----------
 // (ink/build/parse-keypress.js). Kept literal so a reviewer can diff it against the pinned version.
@@ -163,11 +306,50 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
   let pasting = false;
   let lastEventAt = 0;
   let lastCtrlCAt: number | undefined;
+  let win32Buffer = "";
 
   return {
     filter(raw) {
+      let rawEvent = raw;
+      if (win32Buffer.length > 0) {
+        const candidate = win32Buffer + raw;
+        const decoded = decodeWin32InputRecord(candidate);
+        if (decoded !== undefined || WIN32_INPUT_RECORD.test(candidate)) {
+          win32Buffer = "";
+          if (decoded === undefined) {
+            return undefined; // key-up and modifier-only records are not key input
+          }
+          rawEvent = decoded;
+        } else if (WIN32_INPUT_PARTIAL.test(candidate)) {
+          win32Buffer = candidate;
+          return undefined;
+        } else {
+          win32Buffer = "";
+          // A malformed record must not leak its protocol bytes into the composer. Other CSI
+          // sequences, including an arrow split after `ESC[`, continue through the normal guard.
+          if (WIN32_INPUT_PREFIX.test(candidate)) {
+            return undefined;
+          }
+          rawEvent = candidate;
+        }
+      } else if (WIN32_INPUT_RECORD.test(raw)) {
+        const decoded = decodeWin32InputRecord(raw);
+        if (decoded === undefined) {
+          return undefined;
+        }
+        rawEvent = decoded;
+      } else if (looksLikeWin32InputRecord(raw)) {
+        return undefined; // malformed records are protocol noise, never printable input
+      } else if (WIN32_INPUT_PARTIAL.test(raw)) {
+        win32Buffer = raw;
+        return undefined;
+      }
+      if (WIN32_INPUT_MODE.test(rawEvent)) {
+        return undefined;
+      }
+
       // Rule 5, outside a paste only: what is pasted is the user's text, whatever it looks like.
-      const event = pasting ? raw : replies.filter(raw);
+      const event = pasting ? rawEvent : replies.filter(rawEvent);
       if (event === undefined) {
         return undefined; // a terminal's late answer to the background query
       }

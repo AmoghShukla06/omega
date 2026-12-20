@@ -25,6 +25,19 @@ The version-policy workflow's `node-lines` job runs the version-policy tests and
 | macOS arm64 | Not tested | None |
 | Linux arm64 | Not tested | None |
 
+## TUI terminal compatibility
+
+The TUI keeps its input protocol terminal-neutral. It does not enable the Windows `win32-input-mode` private mode; if a ConPTY hop selects it, the input guard decodes its `KEY_EVENT_RECORD` sequences, including records split across reads, and ignores key-up records. The rows below describe the evidence currently checked in CI, not a promise that every host has been soaked.
+
+| Terminal or transport | Input handling | Evidence |
+| --- | --- | --- |
+| Windows Terminal / ConPTY | Supported defensively | Win32 record decoder unit tests; real Windows TUI soak not run |
+| conhost / legacy Windows console | Supported defensively | Same decoder; real host soak not run |
+| VS Code integrated terminal | Standard VT input | Shared input-guard unit tests; real host soak not run |
+| iTerm2, kitty, WezTerm | Enhanced keys and bracketed paste | Shared input-guard unit tests; real host soak not run |
+| tmux, SSH | Split escape/reply handling | Shared input-guard unit tests; real transport soak not run |
+| mintty / Git Bash, Zellij | Standard VT input expected | No host-specific CI or soak |
+
 ## Docker
 
 | Image | Status | CI jobs |
