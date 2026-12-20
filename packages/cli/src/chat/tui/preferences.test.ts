@@ -126,6 +126,16 @@ describe("fileTuiPreferencesStore (W1-06)", () => {
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ theme: "matrix", vim: true });
   });
 
+  it("removes an explicitly cleared key from both preference sources", () => {
+    const file = path.join(dir, "tui-preferences.json");
+    const store = fileTuiPreferencesStore(file);
+    store.save({ theme: "nebula", vim: true });
+    expect(store.save({ theme: undefined })).toBe(true);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ vim: true });
+    expect(JSON.parse(readFileSync(path.join(dir, "config.json"), "utf8"))).toEqual({});
+    expect(fileTuiPreferencesStore(file).load()).toEqual({ vim: true });
+  });
+
   // Finding 16 — the exact lost-update: two TUIs open; session 1 runs `/theme nebula` → "(saved)";
   // session 2 (mounted earlier, stale snapshot) later runs `/vim`. The next launch must open with
   // BOTH — session 2's save must not revert session 1's receipt-backed change.
@@ -188,6 +198,12 @@ describe("memoryTuiPreferencesStore", () => {
     const store = memoryTuiPreferencesStore({ theme: "nebula" });
     store.save({ vim: true });
     expect(store.load()).toEqual({ theme: "nebula", vim: true });
+  });
+
+  it("removes an explicitly cleared key instead of retaining the old value", () => {
+    const store = memoryTuiPreferencesStore({ theme: "nebula", vim: true });
+    store.save({ theme: undefined });
+    expect(store.load()).toEqual({ vim: true });
   });
 });
 

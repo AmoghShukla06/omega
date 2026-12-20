@@ -417,24 +417,26 @@ export function loadPersistedThemeFromConfig(env: NodeJS.ProcessEnv = process.en
 }
 
 /**
- * Persist the chosen theme atomically into `~/.omega/config.json` (read-merge-write, preserving all
- * existing config keys, mode `0600`), and keep `~/.omega/tui-preferences.json` synchronized when present
- * so CLI `omega theme <name>` always takes effect in `omega chat`.
+ * Persist or clear the chosen theme atomically in `~/.omega/config.json` (read-merge-write,
+ * preserving all existing config keys, mode `0600`), and keep `~/.omega/tui-preferences.json`
+ * synchronized when present so CLI `omega theme <name>` always takes effect in `omega chat`.
  */
 export function savePersistedThemeToConfig(
-  themeName: string,
+  themeName: string | undefined,
   env: NodeJS.ProcessEnv = process.env
 ): { readonly ok: boolean; readonly configPath: string; readonly error?: string } {
   const cfgPath = resolveOmegaConfigPath(env);
-  const normalized = themeName.trim().toLowerCase();
+  const normalized = themeName?.trim().toLowerCase();
   try {
     const dir = path.dirname(cfgPath);
     ensurePrivateOmegaDir(dir);
     const existing = readConfigRecord(cfgPath);
-    const next = {
-      ...existing,
-      theme: normalized
-    };
+    const next = { ...existing };
+    if (normalized === undefined) {
+      delete next.theme;
+    } else {
+      next.theme = normalized;
+    }
     const tmp = `${cfgPath}.${process.pid}.${randomUUID()}.tmp`;
     writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
     chmodSync(tmp, 0o600);
@@ -446,7 +448,12 @@ export function savePersistedThemeToConfig(
     if (existsSync(prefsPath)) {
       try {
         const existingPrefs = readConfigRecord(prefsPath);
-        const nextPrefs = { ...existingPrefs, theme: normalized };
+        const nextPrefs = { ...existingPrefs };
+        if (normalized === undefined) {
+          delete nextPrefs.theme;
+        } else {
+          nextPrefs.theme = normalized;
+        }
         const tmpPrefs = `${prefsPath}.${process.pid}.${randomUUID()}.tmp`;
         writeFileSync(tmpPrefs, `${JSON.stringify(nextPrefs, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
         chmodSync(tmpPrefs, 0o600);
