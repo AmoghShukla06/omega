@@ -21,7 +21,7 @@ export function lineSource(
     : assembleMultilineInputLines;
   const queue = options.deferBufferedLines === true ? undefined : options.bufferedLineQueue;
   if (io.stdin !== undefined) {
-    return withBufferedQueue(wrap(readStdinLinesBounded(io.stdin)), queue);
+    return withBufferedQueue(wrap(io.stdin), queue);
   }
   if ((io.isTty ?? Boolean(process.stdin.isTTY)) && Boolean(process.stdin.isTTY)) {
     return wrap(interactiveLineSource(completion, options));

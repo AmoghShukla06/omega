@@ -249,7 +249,7 @@ describe("ChatSessionStoreV2 layout and record IO", () => {
     expect(result.records.map((record) => record.id)).toEqual([matching.id]);
   });
 
-  it("indexes turns and search text from appended transcript chunks", async () => {
+  it("indexes turns and search text from a persisted transcript", async () => {
     const store = new ChatSessionStoreV2(legacyPath, { notify });
     const record = await store.create({
       agent,
