@@ -156,6 +156,11 @@ export interface ChatSessionBackgroundArtifactProvenance {
   };
 }
 
+export interface ChatBackgroundSessionRef {
+  readonly sessionId: string;
+  readonly recordId: string;
+}
+
 export interface ChatSessionBackgroundTaskRecord {
   readonly id: string;
   readonly target: string;
@@ -167,6 +172,8 @@ export interface ChatSessionBackgroundTaskRecord {
   readonly result?: string;
   readonly error?: string;
   readonly executionReceipt?: BackgroundExecutionReceipt;
+  /** The session that owns this lane; late settlements must never follow the live session. */
+  readonly session?: ChatBackgroundSessionRef;
   readonly artifactId?: string;
   readonly origin?: ChatBackgroundTaskOrigin;
   readonly worktree?: ChatSessionBackgroundWorktree;
@@ -1312,6 +1319,7 @@ function normalizeBackgroundTaskRecords(
       ...(record.result !== undefined ? { result: record.result } : {}),
       ...(record.error !== undefined ? { error: record.error } : {}),
       ...(executionReceipt !== undefined ? { executionReceipt } : {}),
+      ...(record.session !== undefined ? { session: record.session } : {}),
       ...(record.artifactId !== undefined ? { artifactId: record.artifactId } : {}),
       ...(origin !== undefined ? { origin } : {}),
       ...(worktree !== undefined ? { worktree } : {}),
@@ -1343,6 +1351,7 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
   const error = stringField(entry, "error");
   const executionReceipt = parseBackgroundExecutionReceipt(entry.executionReceipt);
   const artifactId = stringField(entry, "artifactId");
+  const session = parseBackgroundSessionRef(entry.session);
   const origin = parseBackgroundTaskOrigin(entry.origin);
   const invalidOrigin = entry.origin !== undefined && origin === undefined;
   const worktree = parseBackgroundWorktree(ownField(entry, "worktree"));
@@ -1371,6 +1380,7 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
     ...(error !== undefined ? { error } : invalidOrigin
       ? { error: "Persisted task origin is invalid; completion and retry cannot be verified." } : {}),
     ...(executionReceipt !== undefined ? { executionReceipt } : {}),
+    ...(session !== undefined ? { session } : {}),
     ...(artifactId !== undefined ? { artifactId } : {}),
     ...(origin !== undefined ? { origin } : {}),
     ...(worktree !== undefined ? { worktree } : {}),
@@ -1441,6 +1451,13 @@ function parseRealtimeAttachment(value: unknown): ChatSessionRealtimeAttachment 
     source,
     ...(serverApiKeyEnv !== undefined ? { serverApiKeyEnv } : {})
   };
+}
+
+function parseBackgroundSessionRef(value: unknown): ChatBackgroundSessionRef | undefined {
+  const entry = objectRecord(value);
+  const sessionId = entry === undefined ? undefined : stringField(entry, "sessionId");
+  const recordId = entry === undefined ? undefined : stringField(entry, "recordId");
+  return sessionId === undefined || recordId === undefined ? undefined : { sessionId, recordId };
 }
 
 function parseBackgroundWorktree(value: unknown): ChatSessionBackgroundWorktree | undefined {

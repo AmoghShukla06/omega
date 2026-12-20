@@ -17,6 +17,7 @@ import { stringifyTerminalSafeJson } from "./terminal-text-sanitizer.js";
 import { formatWorkflowCockpitSummary, type ChatWorkflowCockpitSummary } from "./workflow-cockpit-summary.js";
 import {
   CHAT_BACKGROUND_ARTIFACT_PROVENANCE_PROTOCOL,
+  type ChatBackgroundSessionRef,
   type ChatSessionBackgroundArtifactProvenance,
   type ChatSessionBackgroundTaskRecord
 } from "./session-controls.js";
@@ -169,6 +170,8 @@ export interface ChatBackgroundTask {
   result?: string;
   error?: string;
   executionReceipt?: BackgroundExecutionReceipt;
+  /** The conversation that launched this lane; late settlements stay with this record. */
+  session?: ChatBackgroundSessionRef;
   worktree?: ChatBackgroundWorktreeArtifact;
   artifact?: ChatBackgroundArtifact;
   origin?: ChatBackgroundTaskOrigin;
@@ -508,6 +511,7 @@ export function backgroundTaskFromRecord(
     ...(record.result !== undefined ? { result: record.result } : {}),
     ...(record.error !== undefined ? { error: record.error } : {}),
     ...(record.executionReceipt !== undefined ? { executionReceipt: record.executionReceipt } : {}),
+    ...(record.session !== undefined ? { session: record.session } : {}),
     ...(record.origin !== undefined ? { origin: record.origin } : artifact?.origin !== undefined ? { origin: artifact.origin } : {}),
     ...(worktree !== undefined ? { worktree } : {}),
     ...(artifact !== undefined ? { artifact, result: artifact.result, completedAt: artifact.createdAt } : {}),
@@ -549,6 +553,7 @@ export function backgroundTaskToRecord(task: ChatBackgroundTask): ChatSessionBac
     ...(task.result !== undefined ? { result: task.result } : {}),
     ...(task.error !== undefined ? { error: task.error } : {}),
     ...(task.executionReceipt !== undefined ? { executionReceipt: task.executionReceipt } : {}),
+    ...(task.session !== undefined ? { session: task.session } : {}),
     ...(artifact !== undefined ? { artifactId: artifact.id } : {}),
     ...(task.origin !== undefined ? { origin: task.origin } : {}),
     ...(worktree !== undefined ? { worktree } : {}),
