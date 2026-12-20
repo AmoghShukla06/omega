@@ -74,6 +74,111 @@ export interface ChatUsageAccounting {
 }
 /** The metadata key under which the operator-set session title (`/title`) is persisted (QA #9). */
 const CHAT_SESSION_TITLE_METADATA_KEY = "sessionTitle";
+/** The metadata key holding the first execution conditions used by this chat session. */
+export const CHAT_SESSION_COMPOSITION_METADATA_KEY = "chatSessionComposition" as const;
+export const CHAT_SESSION_COMPOSITION_PROTOCOL = "omega.chat.session-composition/v1" as const;
+export const CHAT_SESSION_COMPOSITION_VERSION = 1 as const;
+
+export type ChatSessionCompositionField = "instructions" | "model" | "tools" | "skills";
+
+/** The replay-relevant, secret-free part of an agent spec captured when a session is created. */
+export interface ChatSessionCompositionSnapshot {
+  readonly protocol: typeof CHAT_SESSION_COMPOSITION_PROTOCOL;
+  readonly version: typeof CHAT_SESSION_COMPOSITION_VERSION;
+  readonly agent: {
+    readonly id: string;
+    readonly instructions: string;
+    readonly model: string;
+    readonly tools?: readonly string[];
+    readonly toolAccess?: "all";
+    readonly deniedTools?: readonly string[];
+    readonly skills?: readonly string[];
+  };
+}
+
+export interface ChatSessionCompositionDrift {
+  readonly changed: readonly ChatSessionCompositionField[];
+}
+
+export function chatSessionCompositionSnapshot(agent: AgentSpec): ChatSessionCompositionSnapshot {
+  return {
+    protocol: CHAT_SESSION_COMPOSITION_PROTOCOL,
+    version: CHAT_SESSION_COMPOSITION_VERSION,
+    agent: {
+      id: String(agent.id),
+      instructions: agent.instructions,
+      model: String(agent.model),
+      ...(agent.tools !== undefined ? { tools: [...agent.tools].map(String) } : {}),
+      ...(agent.toolAccess !== undefined ? { toolAccess: agent.toolAccess } : {}),
+      ...(agent.deniedTools !== undefined ? { deniedTools: [...agent.deniedTools].map(String) } : {}),
+      ...(agent.skills !== undefined ? { skills: [...agent.skills].map(String) } : {})
+    }
+  };
+}
+
+/** Restore a valid snapshot; malformed metadata is ignored so old sessions remain resumable. */
+export function restoreChatSessionComposition(record: DurableRunRecord): ChatSessionCompositionSnapshot | undefined {
+  const value = record.metadata?.[CHAT_SESSION_COMPOSITION_METADATA_KEY];
+  if (value === undefined || value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const raw = value as Record<string, unknown>;
+  const agent = raw.agent;
+  if (
+    raw.protocol !== CHAT_SESSION_COMPOSITION_PROTOCOL ||
+    raw.version !== CHAT_SESSION_COMPOSITION_VERSION ||
+    agent === null || typeof agent !== "object" || Array.isArray(agent)
+  ) return undefined;
+  const rawAgent = agent as Record<string, unknown>;
+  if (typeof rawAgent.id !== "string" || typeof rawAgent.instructions !== "string" || typeof rawAgent.model !== "string") {
+    return undefined;
+  }
+  const optionalNames = (field: string): string[] | undefined => {
+    const candidate = rawAgent[field];
+    if (candidate === undefined) return undefined;
+    return Array.isArray(candidate) && candidate.every((name) => typeof name === "string") ? [...candidate] : undefined;
+  };
+  const tools = optionalNames("tools");
+  const deniedTools = optionalNames("deniedTools");
+  const skills = optionalNames("skills");
+  if ((rawAgent.tools !== undefined && tools === undefined) ||
+      (rawAgent.deniedTools !== undefined && deniedTools === undefined) ||
+      (rawAgent.skills !== undefined && skills === undefined) ||
+      (rawAgent.toolAccess !== undefined && rawAgent.toolAccess !== "all")) return undefined;
+  return {
+    protocol: CHAT_SESSION_COMPOSITION_PROTOCOL,
+    version: CHAT_SESSION_COMPOSITION_VERSION,
+    agent: {
+      id: rawAgent.id,
+      instructions: rawAgent.instructions,
+      model: rawAgent.model,
+      ...(tools !== undefined ? { tools } : {}),
+      ...(rawAgent.toolAccess === "all" ? { toolAccess: "all" as const } : {}),
+      ...(deniedTools !== undefined ? { deniedTools } : {}),
+      ...(skills !== undefined ? { skills } : {})
+    }
+  };
+}
+
+/** Compare the current startup spec with the exact conditions captured at session creation. */
+export function detectChatSessionCompositionDrift(
+  record: DurableRunRecord,
+  current: AgentSpec
+): ChatSessionCompositionDrift | undefined {
+  const baseline = restoreChatSessionComposition(record) ?? chatSessionCompositionSnapshot(record.agent);
+  const now = chatSessionCompositionSnapshot(current);
+  const changed: ChatSessionCompositionField[] = [];
+  if (baseline.agent.instructions !== now.agent.instructions) changed.push("instructions");
+  if (baseline.agent.model !== now.agent.model) changed.push("model");
+  if (!sameOptionalNames(baseline.agent.tools, now.agent.tools) ||
+      baseline.agent.toolAccess !== now.agent.toolAccess ||
+      !sameOptionalNames(baseline.agent.deniedTools, now.agent.deniedTools)) changed.push("tools");
+  if (!sameOptionalNames(baseline.agent.skills, now.agent.skills)) changed.push("skills");
+  return changed.length > 0 ? { changed } : undefined;
+}
+
+function sameOptionalNames(left: readonly string[] | undefined, right: readonly string[] | undefined): boolean {
+  return left === undefined && right === undefined ||
+    left !== undefined && right !== undefined && left.length === right.length && left.every((name, index) => name === right[index]);
+}
 /** Longest persisted title — matches the `/title` command's own display truncation. */
 const CHAT_SESSION_TITLE_MAX_LENGTH = 120;
 /** How many sessions the line-mode `/sessions` list shows before deferring to `--all` (QA #18). */
@@ -236,6 +341,7 @@ export async function resolveSessionRecord(
       metadata: {
         [CHAT_SESSION_METADATA_KEY]: sessionId,
         [CHAT_TRANSCRIPT_METADATA_KEY]: [],
+        [CHAT_SESSION_COMPOSITION_METADATA_KEY]: chatSessionCompositionSnapshot(agent) as unknown as JsonValue,
         chatSessionProtocol: CHAT_SESSION_PROTOCOL,
         projectId,
         ...sessionUserMetadata(userId)
@@ -808,6 +914,7 @@ function ephemeralSessionRecord(agent: AgentSpec, sessionId: string, projectId: 
     metadata: {
       [CHAT_SESSION_METADATA_KEY]: sessionId,
       [CHAT_TRANSCRIPT_METADATA_KEY]: [],
+      [CHAT_SESSION_COMPOSITION_METADATA_KEY]: chatSessionCompositionSnapshot(agent) as unknown as JsonValue,
       chatSessionProtocol: CHAT_SESSION_PROTOCOL,
       projectId,
       ...sessionUserMetadata(userId)
@@ -1074,6 +1181,10 @@ export async function createForkedSession(
   if (existing !== undefined) {
     return { ok: false, sessionId, forkedFrom: baseSessionId, turns: countTurns(history), reason: "session_exists" };
   }
+  const baseRecord = await findSessionRecord(store, baseSessionId, projectId, userId);
+  const composition = baseRecord === undefined
+    ? chatSessionCompositionSnapshot(agent)
+    : restoreChatSessionComposition(baseRecord) ?? chatSessionCompositionSnapshot(baseRecord.agent);
   try {
     const record = await store.create({
       agent,
@@ -1081,6 +1192,7 @@ export async function createForkedSession(
       metadata: {
         [CHAT_SESSION_METADATA_KEY]: sessionId,
         [CHAT_TRANSCRIPT_METADATA_KEY]: transcriptMessages(history) as unknown as JsonValue,
+        [CHAT_SESSION_COMPOSITION_METADATA_KEY]: composition as unknown as JsonValue,
         ...(usage !== undefined ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue } : {}),
         chatSessionProtocol: CHAT_SESSION_PROTOCOL,
         projectId,

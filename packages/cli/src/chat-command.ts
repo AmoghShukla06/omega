@@ -1742,6 +1742,7 @@ async function runChatCommand(
     durableRunId: sessionRecord.id,
     restoredTurns: liveRestoredTurns, restoredTurnCount,
     mcpNotes,
+    ...(sessionRuntime.compositionDrift !== undefined ? { compositionDrift: sessionRuntime.compositionDrift } : {}),
     setupConfigured: setupCompleted,
     keylessFallback
   });

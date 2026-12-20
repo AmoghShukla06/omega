@@ -21,6 +21,8 @@ import {
   restoreSessionTitle,
   restoreTranscript,
   restoreChatUsageAccounting,
+  detectChatSessionCompositionDrift,
+  type ChatSessionCompositionDrift,
   type ChatUsageAccounting
 } from "./session-controls.js";
 import type { ChatCommandIo, ChatResumeRecord, ChatStartupNoticeRecord } from "./types.js";
@@ -91,6 +93,8 @@ export interface ChatSessionRuntime {
   readonly restoredTitle?: string;
   /** Additive cumulative spend restored from the session record, when valid. */
   readonly restoredUsage?: ChatUsageAccounting;
+  /** The saved session conditions differ from the environment used to resume it. */
+  readonly compositionDrift?: ChatSessionCompositionDrift;
 }
 
 export interface RenderChatSessionStartOptions {
@@ -112,6 +116,8 @@ export interface RenderChatSessionStartOptions {
   readonly setupConfigured?: boolean;
   /** True only for the implicit keyless echo fallback; the welcome model chip then says "no model yet". */
   readonly keylessFallback?: boolean;
+  /** A saved session was started with different instructions, tools, model, or skills. */
+  readonly compositionDrift?: ChatSessionCompositionDrift;
 }
 
 export async function createChatSessionRuntime(options: ChatSessionRuntimeOptions): Promise<ChatSessionRuntime> {
@@ -130,6 +136,7 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
   const restoredTitle = restoreSessionTitle(sessionRecord);
   const restoredUsage = restoreChatUsageAccounting(sessionRecord);
   const restoredCount = countTranscriptTurns(restored);
+  const compositionDrift = detectChatSessionCompositionDrift(sessionRecord, options.agent);
 
   return {
     sessionId,
@@ -144,7 +151,8 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
     lastAssistantMessage: latestAssistantMessageText(history),
     ...(restoredRsiSpec !== undefined ? { restoredRsiSpec } : {}),
     ...(restoredTitle !== undefined ? { restoredTitle } : {}),
-    ...(restoredUsage !== undefined ? { restoredUsage } : {})
+    ...(restoredUsage !== undefined ? { restoredUsage } : {}),
+    ...(compositionDrift !== undefined ? { compositionDrift } : {})
   };
 }
 
@@ -362,6 +370,10 @@ async function serializeChatExecutionCompositionPersistence<T>(
 }
 
 export function renderChatSessionStart(options: RenderChatSessionStartOptions): void {
+  const startupNotes = [
+    ...options.mcpNotes,
+    ...(options.compositionDrift !== undefined ? [formatChatSessionCompositionDrift(options.compositionDrift)] : [])
+  ];
   if (!options.json) {
     writeOut(
       options.io,
@@ -373,7 +385,7 @@ export function renderChatSessionStart(options: RenderChatSessionStartOptions): 
         ...(options.io.oneShot === true ? { oneShot: true } : {})
       })
     );
-    for (const note of options.mcpNotes) {
+    for (const note of startupNotes) {
       writeOut(options.io, `${note}\n`);
     }
     if (resumedSomething(options)) {
@@ -384,11 +396,11 @@ export function renderChatSessionStart(options: RenderChatSessionStartOptions): 
 
   // Same truth the human path prints above, on the machine path. A plugin that was installed but NOT
   // started (drifted files, unset config, disabled, engine mismatch) must say so on every surface.
-  if (options.mcpNotes.length > 0) {
+  if (startupNotes.length > 0) {
     const noticeRecord: ChatStartupNoticeRecord = {
       protocol: "omega-chat-startup-notice/v1",
       sessionId: options.sessionId,
-      notes: [...options.mcpNotes]
+      notes: startupNotes
     };
     writeOut(options.io, `${JSON.stringify(noticeRecord)}\n`);
   }
@@ -403,6 +415,11 @@ export function renderChatSessionStart(options: RenderChatSessionStartOptions): 
     };
     writeOut(options.io, `${JSON.stringify(resumeRecord)}\n`);
   }
+}
+
+export function formatChatSessionCompositionDrift(drift: ChatSessionCompositionDrift): string {
+  const changed = drift.changed.join(", ");
+  return `session conditions changed since it was created (${changed}); continuing with the current environment`;
 }
 
 /** A resume prints its line when it restored a turn or a `/compact` summary of earlier turns. */

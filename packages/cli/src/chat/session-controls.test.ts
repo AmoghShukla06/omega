@@ -4,6 +4,10 @@ import { COMPACT_SUMMARY_HEADER } from "./auto-compaction.js";
 import { InMemoryDurableRunStore, type AgentSpec, type DurableRunRecord, type DurableRunStore, type JsonValue } from "@omega/core";
 import {
   CHAT_BACKGROUND_ARTIFACT_PROVENANCE_PROTOCOL,
+  CHAT_SESSION_COMPOSITION_METADATA_KEY,
+  chatSessionCompositionSnapshot,
+  detectChatSessionCompositionDrift,
+  restoreChatSessionComposition,
   chatSessionSummaries,
   createForkedSession,
   formatSessionList,
@@ -526,6 +530,47 @@ describe("findChatSessionRecord + restoreTranscript (SE1b)", () => {
       { role: "user", content: "hi" },
       { role: "assistant", content: "hello" }
     ]);
+  });
+});
+
+describe("chat session composition snapshot", () => {
+  const original: AgentSpec = {
+    id: "omega-chat",
+    name: "Omega Chat",
+    instructions: "Follow the project instructions.",
+    model: "fixture",
+    tools: ["read_file", "write_file"],
+    skills: ["ship"],
+    deniedTools: ["shell"]
+  };
+
+  it("captures replay-relevant instructions, tools, model, and skills", async () => {
+    const store = new InMemoryDurableRunStore();
+    const record = await resolveSessionRecord(store, original, "composition", "project");
+    expect(record.metadata?.[CHAT_SESSION_COMPOSITION_METADATA_KEY]).toEqual(chatSessionCompositionSnapshot(original));
+    expect(restoreChatSessionComposition(record)).toEqual(chatSessionCompositionSnapshot(original));
+  });
+
+  it("carries the base conditions into a fork made after the environment changes", async () => {
+    const store = new InMemoryDurableRunStore();
+    await resolveSessionRecord(store, original, "base", "project");
+    const changed = { ...original, instructions: "A newer project instruction.", tools: ["read_file"] };
+    const fork = await createForkedSession(store, changed, "base", "project", [], "fork");
+    expect(fork.ok).toBe(true);
+    expect(restoreChatSessionComposition((await store.get(fork.durableRunId!))!)).toEqual(chatSessionCompositionSnapshot(original));
+  });
+
+  it("reports changed startup conditions without exposing the original prompt", async () => {
+    const store = new InMemoryDurableRunStore();
+    const record = await resolveSessionRecord(store, original, "composition", "project");
+    const changed = { ...original, instructions: "A newer project instruction.", tools: ["read_file"] };
+    expect(detectChatSessionCompositionDrift(record, changed)).toEqual({ changed: ["instructions", "tools"] });
+    expect(JSON.stringify(detectChatSessionCompositionDrift(record, changed))).not.toContain("Follow the project");
+  });
+
+  it("uses the durable agent as a compatibility baseline for legacy sessions", () => {
+    const record = recordWithMetadata({ chatSessionId: "legacy" });
+    expect(detectChatSessionCompositionDrift(record, { ...record.agent, model: "new-model" })).toEqual({ changed: ["model"] });
   });
 });
 

@@ -151,6 +151,25 @@ describe("chat session runtime", () => {
     expect(restoreChatUsageAccounting(record)).toBeUndefined();
   });
 
+  it("detects changed instructions and tools when resuming a durable session", async () => {
+    const store = new InMemoryDurableRunStore();
+    await createChatSessionRuntime({
+      args: ["--session", "drift-session", "--project", "project"],
+      workspaceRoot: "/work/project",
+      io: { sessionStore: store },
+      agent,
+      rsiEnabled: false
+    });
+    const resumed = await createChatSessionRuntime({
+      args: ["--session", "drift-session", "--project", "project"],
+      workspaceRoot: "/work/project",
+      io: { sessionStore: store },
+      agent: { ...agent, instructions: "Changed instructions.", tools: ["new_tool"] },
+      rsiEnabled: false
+    });
+    expect(resumed.compositionDrift).toEqual({ changed: ["instructions", "tools"] });
+  });
+
   it("restores transcript state but rejects an ungoverned legacy RSI spec", async () => {
     const promoted = { ...agent, instructions: "promoted instructions" };
     const store = new InMemoryDurableRunStore();
@@ -490,6 +509,7 @@ describe("chat session runtime", () => {
       durableRunId: "run-3",
       restoredTurns: 1,
       mcpNotes: ["mcp: ok"],
+      compositionDrift: { changed: ["instructions", "tools"] },
       setupConfigured: false
     });
     const text = humanOutput.join("");
@@ -506,6 +526,7 @@ describe("chat session runtime", () => {
     expect(text).not.toContain("Proof path:");
     // These come from outside the welcome and must remain
     expect(text).toContain("mcp: ok");
+    expect(text).toContain("session conditions changed since it was created (instructions, tools)");
     expect(text).toContain("resumed");
   });
 
