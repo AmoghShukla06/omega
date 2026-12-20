@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { LocalSandbox, SANDBOX_DEFAULT_HOME_SECRET_PATHS } from "@omega/core";
-import { CHAT_HOME_SECRET_DIRS, chatSandboxPolicy, ignoredChatKernelReadablePaths, isIsolatedLinuxContainer } from "./sandbox-policy.js";
+import { CHAT_HOME_SECRET_DIRS, chatSandboxPolicy, chatSandboxReceipt, ignoredChatKernelReadablePaths, isIsolatedLinuxContainer } from "./sandbox-policy.js";
 
 const roots: string[] = [];
 
