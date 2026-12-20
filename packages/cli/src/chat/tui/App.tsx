@@ -1409,7 +1409,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     let lastProjectSignature: string | undefined;
     const refresh = (baseEntries: readonly TuiSlashCommandInfo[]): void => {
       const projectEntries = remoteIdentity === undefined
-        ? projectSlashCommandEntries(workspaceRoot, env ?? process.env, new Set(baseEntries.map((entry) => entry.name)))
+        ? projectSlashCommandEntries(workspaceRoot, env ?? process.env, new Set(baseEntries.flatMap((entry) => [entry.name, ...(entry.aliases ?? [])])))
         : [];
       const projectSignature = JSON.stringify(projectEntries.map((entry) => [entry.name, entry.summary, entry.usage]));
       if (projectSignature === lastProjectSignature) return;
