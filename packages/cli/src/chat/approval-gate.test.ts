@@ -74,6 +74,27 @@ function approval(
 /** The directory-trust getter of a trusted folder: an omitted getter reads as untrusted. */
 const trustedDirectory = (): boolean => true;
 describe("chat approval gate", () => {
+  it("shows the tainting local file in the approval card detail", async () => {
+    const prompts: ChatConfirmRequest[] = [];
+    const approve = makeChatApproveTool(
+      { confirm: async (request) => { prompts.push(promptOf(request)); return false; } },
+      false,
+      fakeSandbox(),
+      true,
+      () => []
+    );
+
+    await approve(approval("write_fixture", {}, {
+      reason: "injection-content: this run read a tool result flagged for prompt injection (source undetermined; classes instruction_override; file README.md), so a call of write_fixture (risk high) needs approval.",
+      risk: "high",
+      annotations: { title: "Write fixture", risk: "high" }
+    }));
+
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]?.detail).toContain("Safety: injection-content:");
+    expect(prompts[0]?.detail).toContain("README.md");
+  });
+
   it("auto-approves low-risk terminal commands without prompting", async () => {
     let confirmCalls = 0;
     const approve = makeChatApproveTool(
@@ -1037,6 +1058,20 @@ describe("chat approval gate — permission MODES (Phase Y)", () => {
     expect(decision.approved).toBe(true);
     expect(decision.reason).toContain("auto-edit");
     expect(confirmCalls).toBe(0); // the whole point — no re-prompt on edits
+  });
+
+  it("prompt-injection taint overrides auto-edit for file writes", async () => {
+    let confirmCalls = 0;
+    const approve = makeChatApproveTool(
+      { confirm: async () => { confirmCalls += 1; return false; } },
+      false, fakeSandbox(), false, () => [], undefined, undefined, () => "auto-edit"
+    );
+    const decision = await approve(approval("file_write", { path: "x.txt", content: "hi" }, {
+      reason: "injection-content: this run read a tool result flagged for prompt injection (source undetermined; classes instruction_override; file README.md), so a call of file_write (risk high) needs approval.",
+      annotations: withBuiltInToolIdentity("file_write", { readOnly: false, risk: "high", destructive: true })
+    }));
+    expect(confirmCalls).toBe(1);
+    expect(decision.approved).toBe(false);
   });
 
   it("auto-edit mode still PROMPTS for a high-risk shell command (does not auto-approve shell)", async () => {

@@ -337,16 +337,76 @@ export function toolResultScreenOption(value: unknown, name = "redactToolResultS
   return value !== false;
 }
 
+const UNTRUSTED_MARKER_PREFIXES = [
+  "[untrusted-instruction removed:",
+  "[untrusted-content withheld:"
+] as const;
+
+function containsUntrustedMarker(value: unknown): boolean {
+  if (typeof value === "string") return UNTRUSTED_MARKER_PREFIXES.some((prefix) => value.includes(prefix));
+  if (Array.isArray(value)) return value.some((item) => containsUntrustedMarker(item));
+  if (value !== null && typeof value === "object") return Object.values(value).some((item) => containsUntrustedMarker(item));
+  return false;
+}
+
+/** The local file paths whose returned text was neutralised by the untrusted-result screen. */
+function taintedLocalFilePaths(
+  tool: ToolDefinition | undefined,
+  rawValue: JsonValue,
+  screenedValue: JsonValue,
+  taint: boolean
+): readonly string[] {
+  if (!taint || tool === undefined) return [];
+  let identity: string | undefined;
+  try {
+    identity = builtInToolCallName({ toolName: tool.name, annotations: ownField(tool, "annotations") });
+  } catch {
+    return [];
+  }
+  if (identity === "file_read") {
+    if (rawValue !== null && typeof rawValue === "object" && !Array.isArray(rawValue)) {
+      const path = ownField(rawValue as Record<string, unknown>, "path");
+      return typeof path === "string" && path.length > 0 ? [path] : [];
+    }
+    return [];
+  }
+  if (identity !== "file_search" && identity !== "grep" || screenedValue === null || typeof screenedValue !== "object" || Array.isArray(screenedValue) ||
+      rawValue === null || typeof rawValue !== "object" || Array.isArray(rawValue)) return [];
+  const screenedMatches = ownField(screenedValue as Record<string, unknown>, "matches");
+  const rawMatches = ownField(rawValue as Record<string, unknown>, "matches");
+  if (!Array.isArray(screenedMatches) || !Array.isArray(rawMatches)) return [];
+  const paths = new Set<string>();
+  for (let index = 0; index < screenedMatches.length; index += 1) {
+    const screenedMatch = screenedMatches[index];
+    const rawMatch = rawMatches[index];
+    if (!containsUntrustedMarker(screenedMatch) || rawMatch === null || typeof rawMatch !== "object" || Array.isArray(rawMatch)) continue;
+    const path = ownField(rawMatch as Record<string, unknown>, "path");
+    if (typeof path === "string" && path.length > 0) paths.add(path);
+  }
+  return [...paths].sort();
+}
+
 /**
  * The untrusted-result screen over a projected value: run for every non-opted-out tool, using recognised web/MCP
  * provenance or `undetermined` when provenance is absent. A circular value throws the screen's `TypeError`, which is not
- * a projection failure.
+ * a projection failure. Local file readers add the affected path to the envelope so the approval card can name it.
  */
 function screenUntrustedProjection(tool: ToolDefinition | undefined, value: JsonValue): ToolResultProjection {
   if (tool !== undefined && isUntrustedResultScreenOptedOut(tool)) return { value };
   const source = untrustedResultSource(tool) ?? "undetermined";
   const screened = screenUntrustedToolResult(source, value);
-  return screened.untrustedContent === undefined ? { value: screened.value } : { value: screened.value, untrustedContent: screened.untrustedContent };
+  if (screened.untrustedContent === undefined) return { value: screened.value };
+  const paths = taintedLocalFilePaths(tool, value, screened.value, screened.untrustedContent.taint);
+  if (paths.length === 0) return { value: screened.value, untrustedContent: screened.untrustedContent };
+  const untrustedContent: UntrustedContentEnvelope = Object.freeze({
+    ...screened.untrustedContent,
+    paths: Object.freeze([...paths])
+  });
+  const modelValue = screened.value;
+  const withEnvelope = modelValue !== null && typeof modelValue === "object" && !Array.isArray(modelValue)
+    ? { ...(modelValue as Record<string, JsonValue>), untrustedContent: untrustedContent as unknown as JsonValue }
+    : { result: modelValue, untrustedContent: untrustedContent as unknown as JsonValue };
+  return { value: withEnvelope as JsonValue, untrustedContent };
 }
 
 /** What {@link screenToolErrorAtSource} left on one error: the screened message, the envelope, the redacted strings. */
