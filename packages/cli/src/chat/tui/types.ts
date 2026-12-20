@@ -132,6 +132,11 @@ export interface TuiStatus {
   readonly branch?: string;
   /** Approval/patch posture: "on-request" (asks per action) · "auto-edit" (pre-approved prefixes) · "read-only". */
   readonly mode?: string;
+  /** A computer-use task's temporary posture, restored when that task settles, fails, or is canceled. */
+  readonly temporaryPermissionMode?: {
+    readonly mode: ChatPermissionMode;
+    readonly restoreTo: ChatPermissionMode;
+  };
   /** Native reasoning effort in use: "low" · "medium" · "high" · "xhigh" · "max" (from operator state; change with `/effort`). */
   readonly effort?: string;
   /**

@@ -465,6 +465,7 @@ import {
 import { splitStreamForRender } from "./stream-format.js";
 import { currentGitBranch } from "../git-branch.js";
 import { createChatOperatorState, describePermissionMode, operatorSnapshot, applyOperatorControlFrame, launchRequestsFullAccess, CHAT_PERMISSION_MODES, CHAT_PERMISSION_CYCLE, type ChatPermissionMode } from "../operator-state.js";
+import { beginTaskPermissionMode, endTaskPermissionMode, isComputerUseToolName, type TaskPermissionModeScope } from "./task-permission-mode.js";
 import { evaluateChatManagedLaunchPolicy } from "../managed-launch-policy.js";
 import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "../../telemetry/index.js";
 import { checkManagedModePolicy } from "../managed-settings.js";
@@ -3313,6 +3314,28 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // One ledger owns root calls plus every member/background runtime spawned by the turn. It is
   // replaced only at user-turn admission; off/advisory modes preserve their uncapped behavior.
   let activeTurnToolCallBudget: TurnToolCallBudget | undefined;
+  // Computer-use tasks temporarily use full-access so desktop actions do not stall on per-action
+  // approval cards or become unavailable in plan mode. The original session mode is restored at every
+  // terminal boundary (success, failure, interrupt, and stop).
+  let taskPermissionModeScope: TaskPermissionModeScope | undefined;
+  const beginComputerUseTask = (calls: readonly ToolCall[]): void => {
+    if (taskPermissionModeScope !== undefined || !calls.some((call) => isComputerUseToolName(call.name))) return;
+    const scope = beginTaskPermissionMode(permissionModeFn());
+    if (scope === undefined) return;
+    taskPermissionModeScope = scope;
+    setPermissionModeImpl(scope.mode);
+    handlers?.onStatus({ mode: scope.mode, temporaryPermissionMode: { mode: scope.mode, restoreTo: scope.restoreTo } });
+    handlers?.onMessage({ id: `task-permission-start-${createIdentifierSuffix()}`, role: "system", text: `computer-use task · ${describePermissionMode(scope.mode)} for this task · restores to ${describePermissionMode(scope.restoreTo)} when it ends` });
+  };
+  const restoreTaskPermissionMode = (): void => {
+    const restoreTo = endTaskPermissionMode(taskPermissionModeScope);
+    if (restoreTo !== undefined) {
+      taskPermissionModeScope = undefined;
+      setPermissionModeImpl(restoreTo);
+      handlers?.onStatus({ mode: restoreTo, temporaryPermissionMode: undefined });
+      handlers?.onMessage({ id: `task-permission-restore-${createIdentifierSuffix()}`, role: "system", text: `computer-use task finished · permission mode restored to ${describePermissionMode(restoreTo)}` });
+    }
+  };
   let strictTaskToolCapWitnessWritten = false;
   const persistStrictTaskToolCapWitness = (assertConsumersQuiescent: () => void): void => {
     if (!strictTaskToolCap) return;
@@ -8312,6 +8335,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               }
             },
             onToolPlan: (calls: readonly ToolCall[], context: { readonly turn: number }) => {
+              // Elevate before the approval handler sees the first desktop action. This keeps a
+              // default/plan session from stalling computer-use tasks, while the scope is restored
+              // by the turn's success/failure/cancel/stop boundaries below.
+              if (!signal.aborted && ownerId === turnEpoch) beginComputerUseTask(calls);
               if (!signal.aborted && ownerId === turnEpoch) {
                 if (activeCandidateResolutionSubmissionObservation !== undefined) {
                   // The terminal pass has a one-tool allowlist. Count every attempted call so an
@@ -12222,6 +12249,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           let turnFrameEndedPeriod = false;
           const postTurnSteps: PostTurnStep[] = [];
           try {
+            restoreTaskPermissionMode();
             if (outstandingForegroundToolCalls.size > 0) {
               settleOutstandingForegroundToolCalls(
                 signal.aborted
@@ -13035,6 +13063,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         ? killGovernedShellTree({ rootPid: process.pid, commandHints: shellKillHints })
         : undefined;
       abort.abort();
+      restoreTaskPermissionMode();
       // RESUME-AFTER-CANCEL: remember what was just cancelled so `/continue` can pick it up. The
       // salvaged partial reply is already going into history below, so a resume re-runs this input WITH
       // that context — the society (or long turn) continues from where it left off rather than vanishing.
@@ -14222,6 +14251,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       activeTurnInput = undefined;
       governedCommandShutdown.abort();
       abort?.abort();
+      restoreTaskPermissionMode();
       // A running backend slash command (a /compact summary, a /delegate run) is stopped with the
       // session rather than left spending while the process exits; `stopped` mutes its late settle.
       slashDispatches.cancelAll();

@@ -114,10 +114,13 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
   const bgProps = lightBg !== undefined ? { backgroundColor: lightBg } : {};
 
   if (status.statusline === false) {
-    if (status.mode !== "full-access") return null;
+    if (status.mode !== "full-access" && status.temporaryPermissionMode === undefined) return null;
+    const label = status.temporaryPermissionMode === undefined
+      ? permissionModeChipLabel(status.mode)
+      : `⚠ ${permissionModeChipLabel(status.temporaryPermissionMode.mode)} · this task → ${permissionModeChipLabel(status.temporaryPermissionMode.restoreTo)}`;
     return (
       <Box width={statusWidth}>
-        <Text wrap="truncate-end" color={theme.danger} bold {...bgProps}>{permissionModeChipLabel(status.mode)}</Text>
+        <Text wrap="truncate-end" color={theme.danger} bold {...bgProps}>{label}</Text>
       </Box>
     );
   }
@@ -230,9 +233,14 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
         </>
       ) : null}
 
-      {/* Full-access danger tag — the only always-on posture signal. Silent auto-approve of irreversible
-          actions must be impossible to miss; every other permission mode lives in `/status`. */}
-      {status.mode === "full-access" ? (
+      {/* A task-scoped computer-use elevation is temporary, so keep both the danger and the restore target
+          visible while it runs. */}
+      {status.temporaryPermissionMode !== undefined ? (
+        <>
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
+          <Text color={theme.danger} bold {...bgProps}>{`⚠ ${permissionModeChipLabel(status.temporaryPermissionMode.mode)} · this task → ${permissionModeChipLabel(status.temporaryPermissionMode.restoreTo)}`}</Text>
+        </>
+      ) : status.mode === "full-access" ? (
         <>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
           <Text color={theme.danger} bold {...bgProps}>{permissionModeChipLabel(status.mode)}</Text>
