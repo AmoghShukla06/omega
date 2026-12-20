@@ -677,7 +677,7 @@ export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatCon
         message: "Project chat config cannot select a persistent browser profile or attach to Chrome; set it in the user chat config instead."
       });
     }
-    config.browser = Object.keys(projectPolicy).length > 0 ? projectPolicy : undefined;
+    if (Object.keys(projectPolicy).length > 0) config.browser = projectPolicy;
   }
 
   // SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat
