@@ -73,8 +73,8 @@ export interface TuiPreferencesStore {
   /**
    * Merge the given keys into the stored set (per-key last-writer-wins; see the module doc).
    * Returns whether the save actually LANDED — the file store reports `false` when the write
-   * failed (unwritable home, disk full, or a malformed file was quarantined), so receipts key
-   * "(saved)" on the real outcome instead of the store type.
+   * failed (unwritable home or disk full), so receipts key "(saved)" on the real outcome
+   * instead of the store type.
    */
   readonly save: (prefs: TuiPreferences) => boolean;
 }
@@ -222,7 +222,8 @@ export function fileTuiPreferencesStore(filePath = tuiPreferencesFilePath()): Tu
       try {
         // Read-merge-write: re-read the CURRENT file so another session's save between this
         // session's mount and now is kept — only the keys being saved are overwritten. A malformed
-        // file is quarantined and this save refuses, preserving the user's original bytes.
+        // file is quarantined first, then this save starts a clean document from defaults while
+        // preserving the user's original bytes in the recovery copy.
         const sanitized = sanitizeTuiPreferences(prefs);
         const next = { ...readTuiPreferencesRaw(filePath), ...sanitized };
         ensurePrivateOmegaDir(path.dirname(filePath));
