@@ -27,6 +27,8 @@ export interface SocietyBoardApproval {
   readonly id: string;
   readonly memberId: string;
   readonly fingerprint: string;
+  /** Whether it may share a group: a known risk tier and a request that says what is asked. */
+  readonly groupable: boolean;
   readonly tool: string;
   readonly shape: string;
   readonly risk: SocietyBoardApprovalRisk;
@@ -277,9 +279,30 @@ function approvalSource(value: unknown): Record<string, unknown> {
   return root;
 }
 
+/** Fields that say who asked, where or when, never what is asked: the same request from two members still groups. */
+const APPROVAL_IDENTITY_FIELDS = new Set([
+  "id", "approvalId", "interruptId", "memberId", "agentId", "taskId", "subtaskId", "nodeId", "runId", "threadId",
+  "sequence", "timestamp", "at", "times", "createdAt", "updatedAt", "expiresAt", "status", "resolution", "fingerprint",
+]);
+/** Fields that name the tool or tier but not the request; a request of only these has nothing to compare. */
+const APPROVAL_DESCRIPTOR_FIELDS = new Set(["tool", "toolName", "label", "risk", "riskTier"]);
+const APPROVAL_CONTAINERS = new Set(["subject", "approval", "request"]);
+
+/** The request an approval asks for: every field but its identity ones, inside its subject too. */
+function approvalRequestOf(value: unknown): unknown {
+  const object = record(value);
+  if (object === undefined) return value;
+  return Object.fromEntries(
+    Object.entries(object)
+      .filter(([key, item]) => item !== undefined && !APPROVAL_IDENTITY_FIELDS.has(key))
+      .map(([key, item]) => [key, APPROVAL_CONTAINERS.has(key) ? approvalRequestOf(item) : item]),
+  );
+}
+
 /**
- * A stable approval key: the tool, the risk tier and the sha256 of the exact canonical arguments, so only identical
- * requests share a group. `shape` reduces argument values to their types and is for display only; it never groups.
+ * A stable approval key: the tool, the risk tier and the sha256 of the whole canonical request (every field but who,
+ * where and when), so only identical requests share a group. A request of unknown risk, or one that says nothing beyond
+ * its tool, is not `groupable`. `shape` reduces argument values to their types and is for display only; it never groups.
  */
 export function societyApprovalFingerprint(value: unknown): SocietyBoardApproval {
   const root = record(value) ?? {};
@@ -302,11 +325,10 @@ export function societyApprovalFingerprint(value: unknown): SocietyBoardApproval
   const argvValue = source.argv ?? root.argv;
   const argumentsValue =
     source.arguments ?? source.args ?? source.input ?? root.arguments ?? root.args ?? root.input;
-  // Every request field that is present takes part, so the same command with different arguments never groups.
-  const requested = Object.fromEntries(
-    Object.entries({ command: commandValue, argv: argvValue, arguments: argumentsValue }).filter(
-      ([, value]) => value !== undefined,
-    ),
+  // Every request field takes part, wherever it is, so two requests that differ in any of them never group.
+  const requested = approvalRequestOf(root);
+  const asked = Object.keys(record(approvalRequestOf(source)) ?? {}).some(
+    (key) => !APPROVAL_DESCRIPTOR_FIELDS.has(key),
   );
   return {
     id: text(root.approvalId) ?? text(root.interruptId) ?? text(root.id) ?? "",
@@ -315,6 +337,7 @@ export function societyApprovalFingerprint(value: unknown): SocietyBoardApproval
     shape: stableJson(normalizedShape(commandValue ?? argvValue ?? argumentsValue ?? null)),
     risk,
     fingerprint: `${tool}\u0000${risk}\u0000${sha256Hex(stableJson(requested))}`,
+    groupable: risk !== "unknown" && asked,
   };
 }
 
@@ -532,36 +555,29 @@ export class SocietyBoardModel {
   }
 
   public get approvalGroups(): readonly SocietyBoardApprovalGroup[] {
-    const groups = new Map<string, SocietyBoardApprovalGroup>();
+    // One pass with mutable lists: thousands of identical approvals cost O(n), not a copy per approval.
+    const groups = new Map<string, { readonly first: SocietyBoardApproval; readonly approvalIds: string[]; readonly memberIds: Set<string> }>();
     for (const approval of this.approvalsById.values()) {
-      // A request of unknown risk is never grouped: it stays its own row.
-      const key =
-        approval.risk === "unknown"
-          ? `${approval.fingerprint}\u0000${approval.id}`
-          : approval.fingerprint;
+      // A request that is not groupable (unknown risk, nothing asked) stays its own row.
+      const key = approval.groupable
+        ? approval.fingerprint
+        : `${approval.fingerprint}\u0000${approval.id}`;
       const current = groups.get(key);
-      if (current === undefined) {
-        groups.set(key, {
-          fingerprint: key,
-          tool: approval.tool,
-          shape: approval.shape,
-          risk: approval.risk,
-          approvalIds: [approval.id],
-          memberIds: [approval.memberId],
-          count: 1,
-        });
-      } else {
-        groups.set(key, {
-          ...current,
-          approvalIds: [...current.approvalIds, approval.id],
-          memberIds: current.memberIds.includes(approval.memberId)
-            ? current.memberIds
-            : [...current.memberIds, approval.memberId],
-          count: current.count + 1,
-        });
+      if (current === undefined) groups.set(key, { first: approval, approvalIds: [approval.id], memberIds: new Set([approval.memberId]) });
+      else {
+        current.approvalIds.push(approval.id);
+        current.memberIds.add(approval.memberId);
       }
     }
-    return [...groups.values()];
+    return [...groups].map(([fingerprint, group]) => ({
+      fingerprint,
+      tool: group.first.tool,
+      shape: group.first.shape,
+      risk: group.first.risk,
+      approvalIds: group.approvalIds,
+      memberIds: [...group.memberIds],
+      count: group.approvalIds.length,
+    }));
   }
 
   public get countsByNodeStatus(): ReadonlyMap<string, number> {
@@ -886,8 +902,9 @@ export class SocietyBoardModel {
     this.failed = snapshot.totals.failed;
 
     for (const entry of snapshot.sequenceByRun) this.sequenceByRun.set(entry[0], entry[1]);
+    // An approval from an older snapshot has no `groupable` (and an older, coarser key): it never groups.
     for (const approval of snapshot.approvals ?? [])
-      this.approvalsById.set(approval.id, { ...approval });
+      this.approvalsById.set(approval.id, { ...approval, groupable: approval.groupable === true });
     for (const id of snapshot.order) this.order.push(id);
     for (const source of snapshot.members) {
       const member: MutableMember = {

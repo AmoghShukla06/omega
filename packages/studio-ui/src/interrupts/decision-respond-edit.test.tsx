@@ -173,6 +173,14 @@ describe("U3: Approve all approves only rows that take a plain approve", () => {
     expect(approvable(items).map((item) => item.id)).toEqual(["a", "c"]);
     const unknown = [member("u1", "member-run-a", { command: "ls" }, "unknown"), member("u2", "member-run-b", { command: "ls" }, "unknown")];
     expect(approvable(unknown).map((item) => item.id)).toEqual(["u1"]);
+    // The step it asks for is part of the request: the same arguments under another reason or workflow never join.
+    const steps = [
+      member("s1", "member-run-a", { command: "ls" }),
+      { ...member("s2", "member-run-b", { command: "ls" }), reason: "Deploy to production" },
+      { ...member("s3", "member-run-c", { command: "ls" }), workflowId: "another-workflow" },
+      member("s4", "member-run-d", { command: "ls" }),
+    ];
+    expect(approvable(steps).map((item) => item.id)).toEqual(["s1", "s4"]);
   });
 
   it("approves identical requests across member runs without touching a different one", async () => {
