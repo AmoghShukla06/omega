@@ -185,7 +185,7 @@ export interface ChatBackgroundTask {
   /** The lane's own conversation (prompt, turns, tool calls and results), persisted for /continue-task. */
   transcript?: import("./lane-transcript.js").ChatBackgroundLaneTranscript;
   /** Follow-ups queued for the next tool boundary when the process was interrupted. */
-  pendingSteers?: import("./session-controls.js").ChatSessionBackgroundPendingSteer[];
+  pendingSteers?: readonly import("./session-controls.js").ChatSessionBackgroundPendingSteer[];
   /** Set on a saved-workflow lane: which workflow run it drives, and its step progress. */
   workflowRun?: import("./background-workflow-ref.js").ChatBackgroundWorkflowRunRef;
   /** Set on a lane an orchestration script started: its run and step (see background-script-lane.ts). */

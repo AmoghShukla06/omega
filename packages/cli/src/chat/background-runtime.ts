@@ -879,7 +879,9 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         record.transcript = captureLaneTranscript({
           messages: transcriptMessages,
           // A continued or resumed run's history IS the prior transcript, so the capture keeps all of it.
-          prompt: continuation !== undefined || resume ? contentToText(carried[0]?.content ?? "") : runInput.input,
+          prompt: continuation !== undefined || resume
+            ? contentToText(carried[0]?.content === undefined ? "" : carried[0].content)
+            : runInput.input,
           carriedCount: continuation !== undefined || resume ? 0 : carried.length,
           attempts: transcriptAttempts
         });
@@ -919,7 +921,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         role: "tool",
         name: result.name,
         toolCallId: result.id,
-        content: contentToText(result.content)
+        content: typeof result.content === "string" ? result.content : JSON.stringify(result.content) ?? ""
       });
       if (boundaryMessages !== undefined) {
         captureTranscript(boundaryMessages);
