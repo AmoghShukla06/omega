@@ -40,6 +40,7 @@ sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubu
 | You need | Why |
 | --- | --- |
 | Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later | SQLite stores use `node:sqlite` (unflagged from 22.13), and Omega loads TypeScript through type stripping (on by default from 22.18). CI tests this major; packages declare <!-- n: node-declared -->>=22.18.0<!-- /n -->. Check `node -v`; if missing or old, [install Node 22.18+ locally](#if-node-is-missing-or-old) |
+| Windows shell prerequisites | Windows is supported through the npm route, but the agent shell currently runs Bash. Install [Git for Windows](https://git-scm.com/download/win) and use its Git Bash, or install [WSL](https://learn.microsoft.com/windows/wsl/install). MCP OAuth tokens and saved MCP secrets use Windows' current-user protection and persist normally. |
 | pnpm <!-- n: pnpm-version -->10.12.1<!-- /n --> | The version pinned in the root `package.json` |
 | Git | To clone the repository |
 | Network access | Cloning the repository and downloading its dependencies need the network |

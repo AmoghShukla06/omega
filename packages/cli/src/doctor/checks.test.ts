@@ -12,6 +12,7 @@ import {
   checkMcpConfig,
   checkMcpPlaceholders,
   checkNodeVersion,
+  checkWindowsPrerequisites,
   checkUpdateCache,
   checkUserConfigFile,
   runDoctorChecks,
@@ -36,6 +37,19 @@ describe("checkNodeVersion (floor 22.18.0, matching the installer)", () => {
   });
   it("warns on an unparseable version", () => {
     expect(checkNodeVersion("weird").status).toBe("warn");
+  });
+});
+
+describe("checkWindowsPrerequisites", () => {
+  it("is not applicable away from Windows", () => {
+    expect(checkWindowsPrerequisites("linux", () => false).status).toBe("ok");
+  });
+  it("requires Git and a Bash-capable shell on Windows", () => {
+    const missing = checkWindowsPrerequisites("win32", () => false);
+    expect(missing.status).toBe("fail");
+    expect(missing.measured).toContain("Git Bash or WSL");
+    expect(checkWindowsPrerequisites("win32", (command) => command === "git").status).toBe("fail");
+    expect(checkWindowsPrerequisites("win32", (command) => command === "git" || command === "bash").status).toBe("ok");
   });
 });
 

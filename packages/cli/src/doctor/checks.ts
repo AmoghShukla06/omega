@@ -53,6 +53,7 @@ export interface DoctorCheckResult {
 /** The full registry contract: every run emits exactly these ids, in this order. */
 export const DOCTOR_CHECK_IDS = [
   "node",
+  "windows-prerequisites",
   "update-cache",
   "credentials",
   "chat-backend",
@@ -88,6 +89,33 @@ export function checkNodeVersion(version: string, min = NODE_FLOOR): DoctorCheck
     }
   }
   return { ...base, status: "ok", measured: `Node ${version}` };
+}
+
+/** Windows needs Git and a Bash-capable environment until the chat shell can honor the user's shell. */
+export function checkWindowsPrerequisites(
+  platform: NodeJS.Platform | undefined,
+  commandOnPath: (command: string) => boolean
+): DoctorCheckResult {
+  const base = {
+    id: "windows-prerequisites",
+    group: "core" as const,
+    label: "Windows shell prerequisites",
+    expected: "Windows: Git plus Git Bash or WSL; other platforms: no Windows prerequisites"
+  };
+  if (platform !== "win32") return { ...base, status: "ok", measured: "not applicable" };
+  const git = commandOnPath("git");
+  const bash = commandOnPath("bash");
+  const wsl = commandOnPath("wsl");
+  const shell = bash ? "Git Bash" : wsl ? "WSL" : undefined;
+  if (git && shell !== undefined) return { ...base, status: "ok", measured: `Git and ${shell} found on PATH` };
+  const missing = [!git ? "Git" : undefined, shell === undefined ? "Git Bash or WSL" : undefined]
+    .filter((item): item is string => item !== undefined);
+  return {
+    ...base,
+    status: "fail",
+    measured: `missing ${missing.join(" and ")}; install Git for Windows and use Git Bash, or install WSL`,
+    fixHint: "see the Windows prerequisites in the installation guide"
+  };
 }
 
 /** A JSON file read result, injected by the command so the check stays pure. */
@@ -332,6 +360,8 @@ export function checkUserConfigFile(file: DoctorJsonFile): DoctorCheckResult {
 /** Everything the checks need, injected — the command builds this from the filesystem, tests build it inline. */
 export interface DoctorContext {
   readonly nodeVersion: string;
+  /** Runtime platform; omitted by older callers/tests, which means non-Windows. */
+  readonly platform?: NodeJS.Platform;
   readonly configuredVendors: readonly string[];
   /** Vendors whose API-key env var is set (the fallback `omega auth status` reports). */
   readonly envFallbackVendors?: readonly string[];
@@ -357,6 +387,7 @@ export interface DoctorContext {
 export function runDoctorChecks(ctx: DoctorContext): readonly DoctorCheckResult[] {
   return [
     checkNodeVersion(ctx.nodeVersion),
+    checkWindowsPrerequisites(ctx.platform, ctx.commandOnPath),
     checkUpdateCache(ctx.updateCacheFile, ctx.now),
     checkCredentials(ctx.configuredVendors, ctx.envFallbackVendors ?? [], ctx.connectStoreFile),
     checkChatBackend(ctx.chatConfig, ctx.configuredVendors[0] ?? ctx.envFallbackVendors?.[0]),

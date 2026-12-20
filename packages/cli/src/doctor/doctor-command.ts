@@ -120,6 +120,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
   const userMcpEntries = rawMcpServers(userConfigFile.parsed);
   const results = runDoctorChecks({
     nodeVersion: process.version,
+    platform: process.platform,
     configuredVendors,
     envFallbackVendors,
     ...(chatConfig !== undefined ? { chatConfig } : {}),
