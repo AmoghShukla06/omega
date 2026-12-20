@@ -30,16 +30,21 @@ export function createLaneEnvironment(input: {
 }): LaneEnvironment {
   const identity = input.laneId.trim() || "lane";
   const digest = createHash("sha1").update(identity).digest("hex").slice(0, 10);
-  const readable = identity
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/gu, "-")
-    .replace(/^-+|-+$/gu, "")
-    .slice(0, LANE_SLUG_MAX_CHARS)
-    .replace(/-+$/gu, "") || "lane";
+  const readable =
+    identity
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/gu, "-")
+      .replace(/^-+|-+$/gu, "")
+      .slice(0, LANE_SLUG_MAX_CHARS)
+      .replace(/-+$/gu, "") || "lane";
   const laneId = `${readable}-${digest}`;
   const composeProjectName = `omega-${laneId}`;
   const basePort = input.basePort ?? DEFAULT_LANE_PORT_BASE;
-  if (!Number.isInteger(basePort) || basePort < 1 || basePort + LANE_PORT_OFFSET_SPAN + LANE_PORT_RANGE_SIZE > 65_535) {
+  if (
+    !Number.isInteger(basePort) ||
+    basePort < 1 ||
+    basePort + LANE_PORT_OFFSET_SPAN + LANE_PORT_RANGE_SIZE > 65_535
+  ) {
     throw new RangeError("basePort must leave room for the lane port range");
   }
   const portOffset = Number.parseInt(digest.slice(0, 8), 16) % LANE_PORT_OFFSET_SPAN;

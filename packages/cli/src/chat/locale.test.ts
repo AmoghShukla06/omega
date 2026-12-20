@@ -8,7 +8,7 @@ import {
   normalizeChatLocale,
   normalizeOmegaLocale,
   resolveChatLocale,
-  resolveOmegaLocale
+  resolveOmegaLocale,
 } from "./locale.js";
 import { pickChatConfig } from "./config.js";
 import { localizedSlashCoreTier } from "./tui/slash-discovery.js";
@@ -24,15 +24,29 @@ describe("chat locale preference", () => {
 
   it("uses an explicit locale, otherwise follows the first usable OS locale", () => {
     expect(resolveChatLocale("fr", { LANG: "de_DE.UTF-8" })).toBe("fr");
-    expect(resolveChatLocale("auto", { LC_ALL: "C", LC_MESSAGES: "ja_JP.UTF-8", LANG: "de_DE.UTF-8" })).toBe("ja");
+    expect(
+      resolveChatLocale("auto", { LC_ALL: "C", LC_MESSAGES: "ja_JP.UTF-8", LANG: "de_DE.UTF-8" }),
+    ).toBe("ja");
     expect(resolveChatLocale(undefined, { LANG: "C" })).toBe("en");
   });
 
   it("keeps the supported preference list stable and exposes translated language copy", () => {
-    expect(CHAT_LOCALE_PREFERENCES).toEqual(["auto", "en", "es", "fr", "de", "pt-BR", "ja", "zh-CN"]);
+    expect(CHAT_LOCALE_PREFERENCES).toEqual([
+      "auto",
+      "en",
+      "es",
+      "fr",
+      "de",
+      "pt-BR",
+      "ja",
+      "zh-CN",
+    ]);
     expect(chatLocaleMessages("es").languageSet).toBe("Idioma establecido en");
     expect(chatLocaleMessages("unknown", { LANG: "en_US.UTF-8" }).language).toBe("Language");
-    expect(pickChatConfig({ chat: { terminalPreferences: { locale: "es_MX.UTF-8" } } }).terminalPreferences?.locale).toBe("es");
+    expect(
+      pickChatConfig({ chat: { terminalPreferences: { locale: "es_MX.UTF-8" } } })
+        .terminalPreferences?.locale,
+    ).toBe("es");
   });
 });
 
@@ -56,13 +70,17 @@ describe("Omega locale resolution", () => {
   it("keeps English out of the prompt while providing a native-language reply instruction elsewhere", () => {
     expect(localeReplyInstruction("en")).toBeUndefined();
     expect(localeReplyInstruction("ja")).toContain("日本語");
-    expect(localizedCommandSummary("/help", "fallback", "fr")).toBe("voir ce que vous pouvez faire ici");
+    expect(localizedCommandSummary("/help", "fallback", "fr")).toBe(
+      "voir ce que vous pouvez faire ici",
+    );
   });
 });
 
 describe("localized first-run slash copy", () => {
   it("localizes curated summaries without changing command tokens", () => {
-    const shown = localizedSlashCoreTier("es").filter(({ token }) => token === "/help" || token === "/new");
+    const shown = localizedSlashCoreTier("es").filter(
+      ({ token }) => token === "/help" || token === "/new",
+    );
     expect(shown.map((entry) => entry.token)).toEqual(["/help", "/new"]);
     expect(shown.map((entry) => entry.summary)).toEqual([
       "ver qué puedes hacer aquí",

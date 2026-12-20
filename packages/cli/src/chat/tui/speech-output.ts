@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import {
   createServeSpeechProvider,
-  type ServeSpeechProviderSetup
+  type ServeSpeechProviderSetup,
 } from "../../serve-speech-provider.js";
 import type { OmegaSpeechProvider } from "@omega/core";
 
@@ -38,11 +38,9 @@ export function tuiSpeechOutputEnabled(
 }
 
 /** Keep spoken replies useful without reading markdown syntax, source dumps, or an unbounded answer. */
-export function spokenTextForReply(
-  text: string,
-  maxChars = DEFAULT_SPEECH_MAX_CHARS,
-): string {
-  const normalizedMax = Number.isSafeInteger(maxChars) && maxChars > 0 ? maxChars : DEFAULT_SPEECH_MAX_CHARS;
+export function spokenTextForReply(text: string, maxChars = DEFAULT_SPEECH_MAX_CHARS): string {
+  const normalizedMax =
+    Number.isSafeInteger(maxChars) && maxChars > 0 ? maxChars : DEFAULT_SPEECH_MAX_CHARS;
   const withoutCode = text.replace(/```[\s\S]*?```/gu, " code omitted ");
   const withoutLinks = withoutCode.replace(/\[([^\]]+)\]\([^)]*\)/gu, "$1");
   const plain = withoutLinks
@@ -51,7 +49,8 @@ export function spokenTextForReply(
     .trim();
   if (plain.length <= normalizedMax) return plain;
   const suffix = " … reply shortened for speech.";
-  if (normalizedMax <= suffix.length) return `${plain.slice(0, Math.max(0, normalizedMax - 1)).trimEnd()}…`;
+  if (normalizedMax <= suffix.length)
+    return `${plain.slice(0, Math.max(0, normalizedMax - 1)).trimEnd()}…`;
   return `${plain.slice(0, normalizedMax - suffix.length).trimEnd()}${suffix}`;
 }
 
@@ -63,9 +62,12 @@ export function createTuiSpeechOutput(options: TuiSpeechOutputOptions = {}): Tui
 
   let setup: ServeSpeechProviderSetup | undefined;
   try {
-    setup = options.provider === undefined
-      ? createServeSpeechProvider(args, env, { ...(options.fetch !== undefined ? { fetch: options.fetch } : {}) })
-      : undefined;
+    setup =
+      options.provider === undefined
+        ? createServeSpeechProvider(args, env, {
+            ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+          })
+        : undefined;
   } catch {
     return disabledSpeechOutput(true);
   }
@@ -87,9 +89,12 @@ export function createTuiSpeechOutput(options: TuiSpeechOutputOptions = {}): Tui
           const result = await provider.synthesize({ text: spoken });
           await playAudio(result.audio, result.contentType);
         });
-      queue = next.then(() => undefined, () => undefined);
+      queue = next.then(
+        () => undefined,
+        () => undefined,
+      );
       return next;
-    }
+    },
   };
 }
 
@@ -97,14 +102,16 @@ function disabledSpeechOutput(enabled: boolean): TuiSpeechOutput {
   return {
     enabled,
     configured: false,
-    speak: async () => undefined
+    speak: async () => undefined,
   };
 }
 
 function configuredMaxChars(raw: string | undefined): number {
   if (raw === undefined) return DEFAULT_SPEECH_MAX_CHARS;
   const parsed = Number(raw);
-  return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= 20_000 ? parsed : DEFAULT_SPEECH_MAX_CHARS;
+  return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= 20_000
+    ? parsed
+    : DEFAULT_SPEECH_MAX_CHARS;
 }
 
 async function playAudioOnHost(audio: Uint8Array, contentType: string): Promise<void> {
@@ -122,7 +129,15 @@ async function playAudioOnHost(audio: Uint8Array, contentType: string): Promise<
 function playbackCommand(filePath: string): readonly [string, readonly string[]] {
   if (process.platform === "darwin") return ["afplay", [filePath]];
   if (process.platform === "win32") {
-    return ["powershell", ["-NoProfile", "-NonInteractive", "-Command", `(New-Object Media.SoundPlayer '${filePath.replaceAll("'", "''")}').PlaySync()`]];
+    return [
+      "powershell",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        `(New-Object Media.SoundPlayer '${filePath.replaceAll("'", "''")}').PlaySync()`,
+      ],
+    ];
   }
   return ["ffplay", ["-nodisp", "-autoexit", "-loglevel", "quiet", filePath]];
 }

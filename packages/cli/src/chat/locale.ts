@@ -6,7 +6,16 @@
  * the boundary where it has the right environment (the CLI's injected environment in tests and
  * startup, or `process.env` for the interactive TUI).
  */
-export const CHAT_LOCALE_PREFERENCES = ["auto", "en", "es", "fr", "de", "pt-BR", "ja", "zh-CN"] as const;
+export const CHAT_LOCALE_PREFERENCES = [
+  "auto",
+  "en",
+  "es",
+  "fr",
+  "de",
+  "pt-BR",
+  "ja",
+  "zh-CN",
+] as const;
 export type ChatLocale = (typeof CHAT_LOCALE_PREFERENCES)[number];
 export type ResolvedChatLocale = Exclude<ChatLocale, "auto">;
 
@@ -19,7 +28,7 @@ const LANGUAGE_ALIASES: Readonly<Record<string, ResolvedChatLocale>> = {
   "pt-br": "pt-BR",
   ja: "ja",
   zh: "zh-CN",
-  "zh-cn": "zh-CN"
+  "zh-cn": "zh-CN",
 };
 
 export function normalizeChatLocale(value: string): ChatLocale | undefined {
@@ -30,7 +39,10 @@ export function normalizeChatLocale(value: string): ChatLocale | undefined {
   return LANGUAGE_ALIASES[normalized.split("-", 1)[0] ?? ""];
 }
 
-export function resolveChatLocale(preference: ChatLocale | string | undefined, env: NodeJS.ProcessEnv = process.env): ResolvedChatLocale {
+export function resolveChatLocale(
+  preference: ChatLocale | string | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): ResolvedChatLocale {
   const explicit = preference === undefined ? undefined : normalizeChatLocale(preference);
   if (explicit !== undefined && explicit !== "auto") return explicit;
   for (const name of ["LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"] as const) {
@@ -58,80 +70,95 @@ const LANGUAGE_MESSAGES: Readonly<Record<ResolvedChatLocale, ChatLocaleMessages>
     languageSet: "Language set to",
     languageAuto: "Language follows the operating system",
     languageInvalid: "Unknown language",
-    languageAvailable: "Available languages"
+    languageAvailable: "Available languages",
   },
   es: {
     language: "Idioma",
     languageSet: "Idioma establecido en",
     languageAuto: "El idioma sigue al sistema operativo",
     languageInvalid: "Idioma desconocido",
-    languageAvailable: "Idiomas disponibles"
+    languageAvailable: "Idiomas disponibles",
   },
   fr: {
     language: "Langue",
     languageSet: "Langue définie sur",
     languageAuto: "La langue suit le système d'exploitation",
     languageInvalid: "Langue inconnue",
-    languageAvailable: "Langues disponibles"
+    languageAvailable: "Langues disponibles",
   },
   de: {
     language: "Sprache",
     languageSet: "Sprache festgelegt auf",
     languageAuto: "Die Sprache folgt dem Betriebssystem",
     languageInvalid: "Unbekannte Sprache",
-    languageAvailable: "Verfügbare Sprachen"
+    languageAvailable: "Verfügbare Sprachen",
   },
   "pt-BR": {
     language: "Idioma",
     languageSet: "Idioma definido como",
     languageAuto: "O idioma segue o sistema operacional",
     languageInvalid: "Idioma desconhecido",
-    languageAvailable: "Idiomas disponíveis"
+    languageAvailable: "Idiomas disponíveis",
   },
   ja: {
     language: "言語",
     languageSet: "言語を設定しました",
     languageAuto: "言語はオペレーティングシステムに従います",
     languageInvalid: "不明な言語",
-    languageAvailable: "利用可能な言語"
+    languageAvailable: "利用可能な言語",
   },
   "zh-CN": {
     language: "语言",
     languageSet: "语言已设置为",
     languageAuto: "语言跟随操作系统",
     languageInvalid: "未知语言",
-    languageAvailable: "可用语言"
-  }
+    languageAvailable: "可用语言",
+  },
 };
 
-export function chatLocaleMessages(locale: ChatLocale | string | undefined, env?: NodeJS.ProcessEnv): ChatLocaleMessages {
+export function chatLocaleMessages(
+  locale: ChatLocale | string | undefined,
+  env?: NodeJS.ProcessEnv,
+): ChatLocaleMessages {
   return LANGUAGE_MESSAGES[resolveChatLocale(locale, env)] ?? LANGUAGE_MESSAGES.en;
 }
 
 /** One shared catalog entry used by the TUI's compatibility guidance. */
 const RETIRED_COMMAND_MESSAGES_ES: Readonly<Record<string, string>> = {
   "/yolo": "/mode full-access permite que Omega actúe sin preguntar; o inicia omega chat --yolo",
-  "/fewer-permission-prompts": "/approve <command> evita el aviso para ese comando; /mode auto-edit lo evita para ediciones",
+  "/fewer-permission-prompts":
+    "/approve <command> evita el aviso para ese comando; /mode auto-edit lo evita para ediciones",
   "/tui": "el diseño de pantalla completa se activa al iniciar: omega chat --fullscreen",
-  "/focus": "no existe una vista de enfoque; /verbose cambia cuánto detalle muestran las respuestas",
+  "/focus":
+    "no existe una vista de enfoque; /verbose cambia cuánto detalle muestran las respuestas",
   "/scroll-speed": "la velocidad de desplazamiento es un ajuste de tu terminal, no de Omega",
-  "/experimental": "no hay indicadores de funciones para cambiar en el chat; /config muestra los ajustes",
+  "/experimental":
+    "no hay indicadores de funciones para cambiar en el chat; /config muestra los ajustes",
   "/enable": "no hay indicadores de funciones para cambiar en el chat; /config muestra los ajustes",
-  "/disable": "no hay indicadores de funciones para cambiar en el chat; /config muestra los ajustes",
+  "/disable":
+    "no hay indicadores de funciones para cambiar en el chat; /config muestra los ajustes",
   "/voice": "no hay entrada de voz; usa el dictado de tu sistema",
-  "/image": "adjunta una imagen con @<path> (por ejemplo @screenshot.png) o pégala desde el portapapeles con Ctrl+V",
+  "/image":
+    "adjunta una imagen con @<path> (por ejemplo @screenshot.png) o pégala desde el portapapeles con Ctrl+V",
   "/heapdump": "el chat no toma volcados de memoria; /doctor comprueba su estado",
-  "/setup-bedrock": "no hay un backend de Amazon Bedrock; /models muestra los proveedores disponibles",
-  "/setup-vertex": "apunta OMEGA_VERTEX_CREDS a una clave de cuenta de servicio y luego inicia omega chat --backend vertex",
-  "/upgrade": "la facturación no está en el chat; /usage muestra los tokens y el coste de esta sesión",
-  "/usage-credits": "la facturación no está en el chat; /usage muestra los tokens y el coste de esta sesión",
+  "/setup-bedrock":
+    "no hay un backend de Amazon Bedrock; /models muestra los proveedores disponibles",
+  "/setup-vertex":
+    "apunta OMEGA_VERTEX_CREDS a una clave de cuenta de servicio y luego inicia omega chat --backend vertex",
+  "/upgrade":
+    "la facturación no está en el chat; /usage muestra los tokens y el coste de esta sesión",
+  "/usage-credits":
+    "la facturación no está en el chat; /usage muestra los tokens y el coste de esta sesión",
   "/passes": "Omega no tiene pases de cuenta; /help muestra lo que puedes hacer",
   "/stickers": "Omega no tiene extras de cuenta; /help muestra lo que puedes hacer",
-  "/claude-api": "la documentación de la API del proveedor no se abre desde el chat; /models muestra tus modelos y proveedores",
+  "/claude-api":
+    "la documentación de la API del proveedor no se abre desde el chat; /models muestra tus modelos y proveedores",
   "/privacy-settings": "/privacy muestra qué guarda Omega en este equipo y dónde",
   "/profile": "/profiles muestra tus perfiles; /profiles use <name> cambia al indicado",
-  "/reload-plugins": "no se recarga nada durante la sesión; /plugins muestra los plugins instalados",
-  "/reload-skills": "no se recarga nada durante la sesión; /skills muestra las habilidades instaladas",
+  "/reload-plugins":
+    "no se recarga nada durante la sesión; /plugins muestra los plugins instalados",
+  "/reload-skills":
+    "no se recarga nada durante la sesión; /skills muestra las habilidades instaladas",
   "/chrome": "/browser muestra las herramientas de navegador que Omega puede controlar",
   "/plugin": "/plugins muestra los plugins instalados",
   "/color": "/theme cambia los colores",
@@ -142,16 +169,19 @@ const RETIRED_COMMAND_MESSAGES_ES: Readonly<Record<string, string>> = {
   "/desktop": "no existe una aplicación de escritorio; /export guarda este chat como markdown",
   "/teleport": "no hay sesiones alojadas que importar; /resume abre una sesión guardada",
   "/remote-control": "no existe control remoto; /handoff prepara esta sesión para más tarde",
-  "/mobile": "no existe una aplicación móvil; /copy-context copia el contexto para pegarlo en otro lugar",
-  "/remote": "un espacio de trabajo remoto se conecta al iniciar: omega chat --workspace-server <url>"
+  "/mobile":
+    "no existe una aplicación móvil; /copy-context copia el contexto para pegarlo en otro lugar",
+  "/remote":
+    "un espacio de trabajo remoto se conecta al iniciar: omega chat --workspace-server <url>",
 };
 
 export function localizedRetiredChatPointer(
   command: string,
   locale: ChatLocale | string | undefined,
-  fallback: string
+  fallback: string,
 ): string {
-  if (resolveChatLocale(locale) === "es") return RETIRED_COMMAND_MESSAGES_ES[command.toLowerCase()] ?? fallback;
+  if (resolveChatLocale(locale) === "es")
+    return RETIRED_COMMAND_MESSAGES_ES[command.toLowerCase()] ?? fallback;
   return fallback;
 }
 
@@ -200,7 +230,8 @@ const ENGLISH_COMMAND_SUMMARIES: Readonly<Record<string, string>> = {
 const COPY: Readonly<Record<OmegaLocale, LocaleCopy>> = {
   en: {
     languageName: "English",
-    replyInstruction: "Use English for replies by default; follow an explicit language request from the user.",
+    replyInstruction:
+      "Use English for replies by default; follow an explicit language request from the user.",
     commandSummaries: ENGLISH_COMMAND_SUMMARIES,
     commandError: "hit an error.",
     recovery: {
@@ -213,7 +244,8 @@ const COPY: Readonly<Record<OmegaLocale, LocaleCopy>> = {
   },
   es: {
     languageName: "Spanish",
-    replyInstruction: "Responde en español de forma predeterminada; sigue una petición explícita del usuario sobre el idioma.",
+    replyInstruction:
+      "Responde en español de forma predeterminada; sigue una petición explícita del usuario sobre el idioma.",
     commandSummaries: {
       "/help": "ver qué puedes hacer aquí",
       "/new": "empezar un chat nuevo",
@@ -232,8 +264,10 @@ const COPY: Readonly<Record<OmegaLocale, LocaleCopy>> = {
     },
     commandError: "encontró un error.",
     recovery: {
-      model: "Solución: escribe /model para elegir uno o ejecuta `omega models` para ver el catálogo.",
-      sandbox: "Solución: escribe /sandbox para ver qué está permitido o /mode para cambiar los permisos.",
+      model:
+        "Solución: escribe /model para elegir uno o ejecuta `omega models` para ver el catálogo.",
+      sandbox:
+        "Solución: escribe /sandbox para ver qué está permitido o /mode para cambiar los permisos.",
       auth: "Solución: escribe /login para iniciar sesión de nuevo o elegir una clave de API.",
       network: "Solución: comprueba tu conexión a Internet y vuelve a intentarlo.",
       usage: "Prueba /help {token} para ver el uso.",
@@ -241,7 +275,8 @@ const COPY: Readonly<Record<OmegaLocale, LocaleCopy>> = {
   },
   "pt-BR": {
     languageName: "Portuguese (Brazil)",
-    replyInstruction: "Responda em português por padrão; siga um pedido explícito do usuário sobre o idioma.",
+    replyInstruction:
+      "Responda em português por padrão; siga um pedido explícito do usuário sobre o idioma.",
     commandSummaries: {
       "/help": "ver o que você pode fazer aqui",
       "/new": "iniciar um chat novo",
@@ -260,8 +295,10 @@ const COPY: Readonly<Record<OmegaLocale, LocaleCopy>> = {
     },
     commandError: "encontrou um erro.",
     recovery: {
-      model: "Correção: digite /model para escolher um ou execute `omega models` para ver o catálogo.",
-      sandbox: "Correção: digite /sandbox para ver o que é permitido ou /mode para mudar as permissões.",
+      model:
+        "Correção: digite /model para escolher um ou execute `omega models` para ver o catálogo.",
+      sandbox:
+        "Correção: digite /sandbox para ver o que é permitido ou /mode para mudar as permissões.",
       auth: "Correção: digite /login para entrar novamente ou escolher uma chave de API.",
       network: "Correção: verifique sua conexão com a internet e tente novamente.",
       usage: "Tente /help {token} para ver o uso.",
@@ -269,7 +306,8 @@ const COPY: Readonly<Record<OmegaLocale, LocaleCopy>> = {
   },
   fr: {
     languageName: "French",
-    replyInstruction: "Répondez en français par défaut ; suivez toute demande explicite de l’utilisateur concernant la langue.",
+    replyInstruction:
+      "Répondez en français par défaut ; suivez toute demande explicite de l’utilisateur concernant la langue.",
     commandSummaries: {
       "/help": "voir ce que vous pouvez faire ici",
       "/new": "démarrer une nouvelle discussion",
@@ -288,8 +326,10 @@ const COPY: Readonly<Record<OmegaLocale, LocaleCopy>> = {
     },
     commandError: "a rencontré une erreur.",
     recovery: {
-      model: "Correctif : tapez /model pour en choisir un, ou lancez `omega models` pour voir le catalogue.",
-      sandbox: "Correctif : tapez /sandbox pour voir ce qui est autorisé, ou /mode pour modifier les permissions.",
+      model:
+        "Correctif : tapez /model pour en choisir un, ou lancez `omega models` pour voir le catalogue.",
+      sandbox:
+        "Correctif : tapez /sandbox pour voir ce qui est autorisé, ou /mode pour modifier les permissions.",
       auth: "Correctif : tapez /login pour vous reconnecter ou choisir une clé API.",
       network: "Correctif : vérifiez votre connexion Internet et réessayez.",
       usage: "Essayez /help {token} pour voir l’utilisation.",
@@ -297,7 +337,8 @@ const COPY: Readonly<Record<OmegaLocale, LocaleCopy>> = {
   },
   de: {
     languageName: "German",
-    replyInstruction: "Antworte standardmäßig auf Deutsch; folge einer ausdrücklichen Sprachbitte des Benutzers.",
+    replyInstruction:
+      "Antworte standardmäßig auf Deutsch; folge einer ausdrücklichen Sprachbitte des Benutzers.",
     commandSummaries: {
       "/help": "sehen, was du hier tun kannst",
       "/new": "einen neuen Chat starten",
@@ -316,8 +357,10 @@ const COPY: Readonly<Record<OmegaLocale, LocaleCopy>> = {
     },
     commandError: "hat einen Fehler festgestellt.",
     recovery: {
-      model: "Lösung: /model eingeben, um eines auszuwählen, oder `omega models` für den Katalog ausführen.",
-      sandbox: "Lösung: /sandbox eingeben, um Erlaubtes zu sehen, oder /mode für die Berechtigungen.",
+      model:
+        "Lösung: /model eingeben, um eines auszuwählen, oder `omega models` für den Katalog ausführen.",
+      sandbox:
+        "Lösung: /sandbox eingeben, um Erlaubtes zu sehen, oder /mode für die Berechtigungen.",
       auth: "Lösung: /login eingeben, um dich erneut anzumelden oder einen API-Schlüssel zu wählen.",
       network: "Lösung: Internetverbindung prüfen und erneut versuchen.",
       usage: "Mit /help {token} die Verwendung anzeigen.",
@@ -325,7 +368,8 @@ const COPY: Readonly<Record<OmegaLocale, LocaleCopy>> = {
   },
   ja: {
     languageName: "Japanese",
-    replyInstruction: "通常は日本語で返信してください。ユーザーが明示的に指定した言語があれば従ってください。",
+    replyInstruction:
+      "通常は日本語で返信してください。ユーザーが明示的に指定した言語があれば従ってください。",
     commandSummaries: {
       "/help": "ここでできることを見る",
       "/new": "新しいチャットを始める",
@@ -353,7 +397,8 @@ const COPY: Readonly<Record<OmegaLocale, LocaleCopy>> = {
   },
   ko: {
     languageName: "Korean",
-    replyInstruction: "기본적으로 한국어로 답변하세요. 사용자가 명시한 언어 요청이 있으면 따르세요.",
+    replyInstruction:
+      "기본적으로 한국어로 답변하세요. 사용자가 명시한 언어 요청이 있으면 따르세요.",
     commandSummaries: {
       "/help": "여기서 할 수 있는 일 보기",
       "/new": "새 채팅 시작하기",
@@ -409,7 +454,8 @@ const COPY: Readonly<Record<OmegaLocale, LocaleCopy>> = {
   },
   hi: {
     languageName: "Hindi",
-    replyInstruction: "डिफ़ॉल्ट रूप से हिंदी में उत्तर दें; उपयोगकर्ता द्वारा स्पष्ट रूप से मांगी गई भाषा का पालन करें।",
+    replyInstruction:
+      "डिफ़ॉल्ट रूप से हिंदी में उत्तर दें; उपयोगकर्ता द्वारा स्पष्ट रूप से मांगी गई भाषा का पालन करें।",
     commandSummaries: {
       "/help": "देखें कि आप यहां क्या कर सकते हैं",
       "/new": "नई चैट शुरू करें",
@@ -482,7 +528,13 @@ const LOCALE_ALIASES: Readonly<Record<string, OmegaLocale>> = {
 };
 
 export function normalizeOmegaLocale(value?: string): OmegaLocale {
-  const candidate = value?.trim().split(/[,:]/u, 1)[0]?.replace(/\..*$/u, "").replace(/@.*$/u, "").replace(/_/gu, "-").toLowerCase();
+  const candidate = value
+    ?.trim()
+    .split(/[,:]/u, 1)[0]
+    ?.replace(/\..*$/u, "")
+    .replace(/@.*$/u, "")
+    .replace(/_/gu, "-")
+    .toLowerCase();
   if (candidate === undefined || candidate.length === 0) {
     return "en";
   }
@@ -492,7 +544,12 @@ export function normalizeOmegaLocale(value?: string): OmegaLocale {
 export function resolveOmegaLocale(env: NodeJS.ProcessEnv = process.env): OmegaLocale {
   for (const key of ["OMEGA_LOCALE", "LC_ALL", "LC_MESSAGES", "LANGUAGE", "LANG"]) {
     const value = env[key];
-    if (value !== undefined && value.trim().length > 0 && value.toLowerCase() !== "c" && value.toLowerCase() !== "posix") {
+    if (
+      value !== undefined &&
+      value.trim().length > 0 &&
+      value.toLowerCase() !== "c" &&
+      value.toLowerCase() !== "posix"
+    ) {
       const locale = normalizeOmegaLocale(value);
       if (locale !== "en" || /^en(?:[-_]|$)/iu.test(value)) {
         return locale;
@@ -502,12 +559,16 @@ export function resolveOmegaLocale(env: NodeJS.ProcessEnv = process.env): OmegaL
   return "en";
 }
 
-export function localeDisplayName(locale: OmegaLocale | string = resolveOmegaLocale()): string | undefined {
+export function localeDisplayName(
+  locale: OmegaLocale | string = resolveOmegaLocale(),
+): string | undefined {
   const normalized = normalizeOmegaLocale(locale);
   return normalized === "en" ? undefined : COPY[normalized].languageName;
 }
 
-export function localeReplyInstruction(locale: OmegaLocale | string = resolveOmegaLocale()): string | undefined {
+export function localeReplyInstruction(
+  locale: OmegaLocale | string = resolveOmegaLocale(),
+): string | undefined {
   const normalized = normalizeOmegaLocale(locale);
   return normalized === "en" ? undefined : COPY[normalized].replyInstruction;
 }

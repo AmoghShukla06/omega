@@ -11,7 +11,12 @@ describe("chat timeout", () => {
   });
 
   it("rejects missing, zero and malformed durations", () => {
-    for (const args of [["--timeout"], ["--timeout", "0s"], ["--timeout", "5"], ["--timeout", "-1m"]]) {
+    for (const args of [
+      ["--timeout"],
+      ["--timeout", "0s"],
+      ["--timeout", "5"],
+      ["--timeout", "-1m"],
+    ]) {
       expect(parseChatTimeout(args).error, args.join(" ")).toContain("--timeout");
     }
     expect(parseChatTimeout([])).toEqual({});

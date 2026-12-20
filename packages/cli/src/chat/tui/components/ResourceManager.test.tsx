@@ -47,20 +47,36 @@ describe("ResourceManager", () => {
     const onAction = vi.fn();
     const onClose = vi.fn();
     const view = render(
-      <ResourceManager theme={defaultTuiTheme} tabs={tabs} columns={100} rows={24} onAction={onAction} onClose={onClose} />
+      <ResourceManager
+        theme={defaultTuiTheme}
+        tabs={tabs}
+        columns={100}
+        rows={24}
+        onAction={onAction}
+        onClose={onClose}
+      />,
     );
     expect(view.lastFrame() ?? "").toContain("manage your Omega");
     expect(view.lastFrame() ?? "").toContain("[agents]");
     expect(view.lastFrame() ?? "").toContain("Researcher");
 
     view.stdin.write("\r");
-    await vi.waitFor(() => expect(onAction).toHaveBeenCalledWith("agents", tabs[0]!.items[0], "open"));
+    await vi.waitFor(() =>
+      expect(onAction).toHaveBeenCalledWith("agents", tabs[0]!.items[0], "open"),
+    );
   });
 
   it("requires a second delete keypress before cancelling a schedule", async () => {
     const onAction = vi.fn();
     const view = render(
-      <ResourceManager theme={defaultTuiTheme} tabs={tabs} columns={100} rows={24} onAction={onAction} onClose={() => {}} />
+      <ResourceManager
+        theme={defaultTuiTheme}
+        tabs={tabs}
+        columns={100}
+        rows={24}
+        onAction={onAction}
+        onClose={() => {}}
+      />,
     );
     view.stdin.write("\x1b[C"); // right arrow → schedules
     await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("[schedules]"));
@@ -68,6 +84,8 @@ describe("ResourceManager", () => {
     expect(onAction).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("press d again to cancel"));
     view.stdin.write("d");
-    await vi.waitFor(() => expect(onAction).toHaveBeenCalledWith("schedules", tabs[1]!.items[0], "delete"));
+    await vi.waitFor(() =>
+      expect(onAction).toHaveBeenCalledWith("schedules", tabs[1]!.items[0], "delete"),
+    );
   });
 });

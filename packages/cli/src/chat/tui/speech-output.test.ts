@@ -3,7 +3,7 @@ import type { OmegaSpeechProvider } from "@omega/core";
 import {
   createTuiSpeechOutput,
   spokenTextForReply,
-  tuiSpeechOutputEnabled
+  tuiSpeechOutputEnabled,
 } from "./speech-output.js";
 
 function testProvider(onSynthesize: (text: string) => void): OmegaSpeechProvider {
@@ -16,7 +16,7 @@ function testProvider(onSynthesize: (text: string) => void): OmegaSpeechProvider
     async synthesize({ text }) {
       onSynthesize(text);
       return { audio: new Uint8Array([1, 2, 3]), format: "mp3", contentType: "audio/mpeg" };
-    }
+    },
   };
 }
 
@@ -26,12 +26,19 @@ describe("TUI speech output", () => {
     expect(tuiSpeechOutputEnabled(["--speech-output"], {})).toBe(true);
     expect(tuiSpeechOutputEnabled([], { OMEGA_SPEECH_OUTPUT: "1" })).toBe(true);
     expect(tuiSpeechOutputEnabled([], { OMEGA_SPEECH_OUTPUT: "true" })).toBe(true);
-    expect(tuiSpeechOutputEnabled(["--speech-output", "--no-speech-output"], { OMEGA_SPEECH_OUTPUT: "1" })).toBe(false);
+    expect(
+      tuiSpeechOutputEnabled(["--speech-output", "--no-speech-output"], {
+        OMEGA_SPEECH_OUTPUT: "1",
+      }),
+    ).toBe(false);
   });
 
   it("turns a markdown reply into a bounded spoken sentence", () => {
-    expect(spokenTextForReply("  **Done.** See [the diff](https://example.test). ```ts\nsecret code\n```  "))
-      .toBe("Done. See the diff. code omitted");
+    expect(
+      spokenTextForReply(
+        "  **Done.** See [the diff](https://example.test). ```ts\nsecret code\n```  ",
+      ),
+    ).toBe("Done. See the diff. code omitted");
     expect(spokenTextForReply("abcdefghij", 5)).toBe("abcd…");
   });
 
@@ -41,7 +48,9 @@ describe("TUI speech output", () => {
     const output = createTuiSpeechOutput({
       args: ["--speech-output"],
       provider: testProvider((text) => spoken.push(text)),
-      playAudio: async (audio, contentType) => { played.push({ audio, contentType }); }
+      playAudio: async (audio, contentType) => {
+        played.push({ audio, contentType });
+      },
     });
 
     await output.speak("The change is ready.");
@@ -54,8 +63,10 @@ describe("TUI speech output", () => {
   it("does not invoke a provider when speech is disabled", async () => {
     let calls = 0;
     const output = createTuiSpeechOutput({
-      provider: testProvider(() => { calls += 1; }),
-      playAudio: async () => undefined
+      provider: testProvider(() => {
+        calls += 1;
+      }),
+      playAudio: async () => undefined,
     });
 
     await output.speak("Keep this text-only.");

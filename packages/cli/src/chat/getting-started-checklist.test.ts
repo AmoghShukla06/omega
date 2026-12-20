@@ -9,14 +9,14 @@ describe("getting-started checklist", () => {
       "Connect a model",
       "Run work with a team",
       "Finish and review the unit",
-      "Keep lessons for the next project"
+      "Keep lessons for the next project",
     ]);
     expect(checklist.map((item) => item.complete)).toEqual([true, false, false, false]);
     expect(checklist.map((item) => item.command)).toEqual([
       "/login",
       "/workflow · /delegate",
       "/review · /handoff",
-      "/memory · /correct"
+      "/memory · /correct",
     ]);
   });
 

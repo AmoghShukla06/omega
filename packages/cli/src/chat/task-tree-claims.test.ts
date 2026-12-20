@@ -2,7 +2,11 @@ import { mkdtemp, rm, mkdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { createOmegaDelegatedWorkArtifactRecord, createOmegaWorktreeLease, FileOmegaDelegatedWorkArtifactStore } from "@omega/core";
+import {
+  createOmegaDelegatedWorkArtifactRecord,
+  createOmegaWorktreeLease,
+  FileOmegaDelegatedWorkArtifactStore,
+} from "@omega/core";
 import { createTaskTreeClaimCoordinator, loadTaskTreeClaims } from "./task-tree-claims.js";
 import { originForTaskPlanNode } from "./task-tree-dispatch/receipts.js";
 
@@ -32,10 +36,12 @@ describe("task-tree claims", () => {
         resources: ["migration:0042"],
       });
 
-      const conflicting = await coordinator.admit(originForTaskPlanNode("other", {
-        ...node,
-        id: "other-implement",
-      }));
+      const conflicting = await coordinator.admit(
+        originForTaskPlanNode("other", {
+          ...node,
+          id: "other-implement",
+        }),
+      );
       expect(conflicting.ok).toBe(false);
       expect(conflicting.reason).toContain("claim_conflict");
 
@@ -53,13 +59,17 @@ describe("task-tree claims", () => {
   it("shows existing delegated-work leases in the same claims view", async () => {
     const workspace = await mkdtemp(path.join(os.tmpdir(), "omega-task-tree-claims-"));
     try {
-      const store = new FileOmegaDelegatedWorkArtifactStore(path.join(workspace, ".omega/delegated-work.json"));
-      await store.save(createOmegaDelegatedWorkArtifactRecord({
-        artifact: createOmegaWorktreeLease({
-          owner: { id: "other-lane", kind: "workflow_node" },
-          paths: ["packages/cli/src/chat/tui/App.tsx"],
+      const store = new FileOmegaDelegatedWorkArtifactStore(
+        path.join(workspace, ".omega/delegated-work.json"),
+      );
+      await store.save(
+        createOmegaDelegatedWorkArtifactRecord({
+          artifact: createOmegaWorktreeLease({
+            owner: { id: "other-lane", kind: "workflow_node" },
+            paths: ["packages/cli/src/chat/tui/App.tsx"],
+          }),
         }),
-      }));
+      );
       const snapshot = await loadTaskTreeClaims(workspace);
       expect(snapshot.active[0]).toMatchObject({ owner: { id: "other-lane" } });
     } finally {

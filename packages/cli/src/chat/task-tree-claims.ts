@@ -54,7 +54,9 @@ export function taskTreeNodeClaims(node: Pick<ChatTaskPlanNode, "writeScope" | "
   };
 }
 
-export function createTaskTreeClaimCoordinator(workspaceRoot: string | undefined): TaskTreeClaimCoordinator | undefined {
+export function createTaskTreeClaimCoordinator(
+  workspaceRoot: string | undefined,
+): TaskTreeClaimCoordinator | undefined {
   if (workspaceRoot === undefined || workspaceRoot.trim().length === 0) return undefined;
   const storePath = `${workspaceRoot}/.omega/delegated-work.json`;
   const store = new FileOmegaDelegatedWorkArtifactStore(storePath);
@@ -72,46 +74,72 @@ export function createTaskTreeClaimCoordinator(workspaceRoot: string | undefined
       for (const record of latest) {
         if (!isOmegaWorktreeLease(record.artifact)) continue;
         const lease = record.artifact;
-        if (lease.status === "active" && lease.expiresAt !== undefined && Date.parse(lease.expiresAt) <= now) {
+        if (
+          lease.status === "active" &&
+          lease.expiresAt !== undefined &&
+          Date.parse(lease.expiresAt) <= now
+        ) {
           expiredLeaseIds.push(lease.leaseId);
-          await store.save(createOmegaDelegatedWorkArtifactRecord({
-            artifact: transitionOmegaWorktreeLease({
-              lease,
-              status: "expired",
-              transitionedAt: new Date(now).toISOString(),
-              reason: "task-tree claim lease expired",
+          await store.save(
+            createOmegaDelegatedWorkArtifactRecord({
+              artifact: transitionOmegaWorktreeLease({
+                lease,
+                status: "expired",
+                transitionedAt: new Date(now).toISOString(),
+                reason: "task-tree claim lease expired",
+              }),
+              source: CLAIM_SOURCE,
+              metadata: { previousRecordId: record.id, reason: "task-tree claim lease expired" },
             }),
-            source: CLAIM_SOURCE,
-            metadata: { previousRecordId: record.id, reason: "task-tree claim lease expired" },
-          }));
+          );
           continue;
         }
         if (lease.status === "active") current.push(lease);
       }
 
       const leaseIdPrefix = `task-tree-claim-${stableId(`${origin.rootTask}\n${origin.node.id}`)}`;
-      const paths = [...claims.paths, ...claims.resources.map((resource) => `resource:${resource}`)];
-      const existing = current.find((lease) => lease.leaseId.startsWith(leaseIdPrefix) && samePaths(lease.paths, paths));
-      const candidate = existing ?? createOmegaWorktreeLease({
-        leaseId: `${leaseIdPrefix}-${stableId(paths.join("\n"))}`,
-        owner: { id: `task-tree:${origin.node.id}`, kind: "workflow_node" },
-        paths,
-        branch: `task-tree/${stableId(origin.rootTask).slice(0, 16)}`,
-        conflictPolicy: "block",
-        expiresAt: new Date(now + CLAIM_TTL_MS).toISOString(),
-        metadata: {
-          source: CLAIM_SOURCE,
-          rootTask: origin.rootTask,
-          nodeId: origin.node.id,
-          resources: [...claims.resources],
-        },
-      });
-      const evaluation = evaluateOmegaWorktreeLeaseConflicts([...current.filter((lease) => lease.leaseId !== candidate.leaseId), candidate]);
+      const paths = [
+        ...claims.paths,
+        ...claims.resources.map((resource) => `resource:${resource}`),
+      ];
+      const existing = current.find(
+        (lease) => lease.leaseId.startsWith(leaseIdPrefix) && samePaths(lease.paths, paths),
+      );
+      const candidate =
+        existing ??
+        createOmegaWorktreeLease({
+          leaseId: `${leaseIdPrefix}-${stableId(paths.join("\n"))}`,
+          owner: { id: `task-tree:${origin.node.id}`, kind: "workflow_node" },
+          paths,
+          branch: `task-tree/${stableId(origin.rootTask).slice(0, 16)}`,
+          conflictPolicy: "block",
+          expiresAt: new Date(now + CLAIM_TTL_MS).toISOString(),
+          metadata: {
+            source: CLAIM_SOURCE,
+            rootTask: origin.rootTask,
+            nodeId: origin.node.id,
+            resources: [...claims.resources],
+          },
+        });
+      const evaluation = evaluateOmegaWorktreeLeaseConflicts([
+        ...current.filter((lease) => lease.leaseId !== candidate.leaseId),
+        candidate,
+      ]);
       const conflicts = evaluation.conflicts
-        .filter((conflict) => conflict.rightLeaseId === candidate.leaseId || conflict.leftLeaseId === candidate.leaseId)
+        .filter(
+          (conflict) =>
+            conflict.rightLeaseId === candidate.leaseId ||
+            conflict.leftLeaseId === candidate.leaseId,
+        )
         .map((conflict) => ({
-          leaseId: conflict.leftLeaseId === candidate.leaseId ? conflict.rightLeaseId : conflict.leftLeaseId,
-          ownerId: conflict.leftLeaseId === candidate.leaseId ? conflict.rightOwnerId : conflict.leftOwnerId,
+          leaseId:
+            conflict.leftLeaseId === candidate.leaseId
+              ? conflict.rightLeaseId
+              : conflict.leftLeaseId,
+          ownerId:
+            conflict.leftLeaseId === candidate.leaseId
+              ? conflict.rightOwnerId
+              : conflict.leftOwnerId,
           overlappingPaths: conflict.overlappingPaths,
           summary: conflict.summary,
         }));
@@ -130,12 +158,17 @@ export function createTaskTreeClaimCoordinator(workspaceRoot: string | undefined
         };
       }
       if (existing === undefined) {
-        await store.save(createOmegaDelegatedWorkArtifactRecord({
-          artifact: candidate,
-          source: CLAIM_SOURCE,
-          tags: ["task-tree-claim", ...claims.resources.map((resource) => `resource:${resource}`)],
-          metadata: { rootTask: origin.rootTask, nodeId: origin.node.id },
-        }));
+        await store.save(
+          createOmegaDelegatedWorkArtifactRecord({
+            artifact: candidate,
+            source: CLAIM_SOURCE,
+            tags: [
+              "task-tree-claim",
+              ...claims.resources.map((resource) => `resource:${resource}`),
+            ],
+            metadata: { rootTask: origin.rootTask, nodeId: origin.node.id },
+          }),
+        );
       }
       return { ok: true, claim };
     },
@@ -143,21 +176,30 @@ export function createTaskTreeClaimCoordinator(workspaceRoot: string | undefined
 }
 
 export async function loadTaskTreeClaims(workspaceRoot: string): Promise<TaskTreeClaimsSnapshot> {
-  const store = new FileOmegaDelegatedWorkArtifactStore(`${workspaceRoot}/.omega/delegated-work.json`);
+  const store = new FileOmegaDelegatedWorkArtifactStore(
+    `${workspaceRoot}/.omega/delegated-work.json`,
+  );
   const records = await store.list({ kind: "worktree_lease" });
-  const latest = latestOmegaWorktreeLeaseRecords(records)
-    .flatMap((record) => isOmegaWorktreeLease(record.artifact) ? [record.artifact] : []);
+  const latest = latestOmegaWorktreeLeaseRecords(records).flatMap((record) =>
+    isOmegaWorktreeLease(record.artifact) ? [record.artifact] : [],
+  );
   const now = Date.now();
   return {
     latest,
-    active: activeOmegaWorktreeLeaseRecords(records)
-      .flatMap((record) => isOmegaWorktreeLease(record.artifact) && !isExpired(record.artifact, now) ? [record.artifact] : []),
+    active: activeOmegaWorktreeLeaseRecords(records).flatMap((record) =>
+      isOmegaWorktreeLease(record.artifact) && !isExpired(record.artifact, now)
+        ? [record.artifact]
+        : [],
+    ),
     expired: latest.filter((lease) => lease.status === "expired" || isExpired(lease, now)),
   };
 }
 
 function isExpired(lease: OmegaWorktreeLease, now: number): boolean {
-  return lease.status === "expired" || (lease.expiresAt !== undefined && Date.parse(lease.expiresAt) <= now);
+  return (
+    lease.status === "expired" ||
+    (lease.expiresAt !== undefined && Date.parse(lease.expiresAt) <= now)
+  );
 }
 
 function unique(values: readonly string[]): string[] {

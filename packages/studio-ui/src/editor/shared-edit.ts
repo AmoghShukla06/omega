@@ -4,7 +4,11 @@
 
 export type SharedSourceRead = "initial" | "same" | "advanced" | "advanced-with-draft";
 
-export function sharedSourceRead(currentHash: string | undefined, remoteHash: string, draftHash: string | undefined): SharedSourceRead {
+export function sharedSourceRead(
+  currentHash: string | undefined,
+  remoteHash: string,
+  draftHash: string | undefined,
+): SharedSourceRead {
   if (currentHash === undefined) return "initial";
   if (currentHash === remoteHash) return "same";
   return draftHash === currentHash ? "advanced-with-draft" : "advanced";

@@ -19,12 +19,16 @@ export interface NormalTurnContinuationStop {
   readonly failed?: boolean;
 }
 
-const ACTIONABLE_TASK = /\b(?:add|analy[sz]e|build|change|complete|create|debug|do|fix|implement|make|migrate|modify|prepare|refactor|repair|replace|research|run|solve|update|write)\b/iu;
+const ACTIONABLE_TASK =
+  /\b(?:add|analy[sz]e|build|change|complete|create|debug|do|fix|implement|make|migrate|modify|prepare|refactor|repair|replace|research|run|solve|update|write)\b/iu;
 const NON_ACTIONABLE_TASK = /^(?:please\s+)?(?:explain|list|plan|suggest|what|which|why|how)\b/iu;
-const UNFINISHED_STEP = /\b(?:remaining|unfinished|incomplete|not\s+(?:yet\s+)?(?:done|complete|completed|finished)|still\s+(?:need|needs|have|has|remain)|left\s+to\s+(?:do|finish)|couldn['’]?t\s+(?:complete|finish)|unable\s+to\s+(?:complete|finish)|step\s+\d+\s+(?:remains?|is\s+(?:still\s+)?(?:open|pending|unfinished)))\b/iu;
-const OPEN_WORK = /\b(?:open|pending|remaining|outstanding|unresolved)\s+(?:work|task|step|item|todo|todo item|plan|change|request)s?\b/iu;
+const UNFINISHED_STEP =
+  /\b(?:remaining|unfinished|incomplete|not\s+(?:yet\s+)?(?:done|complete|completed|finished)|still\s+(?:need|needs|have|has|remain)|left\s+to\s+(?:do|finish)|couldn['’]?t\s+(?:complete|finish)|unable\s+to\s+(?:complete|finish)|step\s+\d+\s+(?:remains?|is\s+(?:still\s+)?(?:open|pending|unfinished)))\b/iu;
+const OPEN_WORK =
+  /\b(?:open|pending|remaining|outstanding|unresolved)\s+(?:work|task|step|item|todo|todo item|plan|change|request)s?\b/iu;
 const CHECKBOX = /(?:^|\n)\s*[-*+]\s*\[\s\]\s+\S/;
-const TODO_HEADING = /(?:^|\n)\s*(?:todo|to-do|next\s+steps?|remaining\s+(?:work|steps?))\s*:?\s*$/imu;
+const TODO_HEADING =
+  /(?:^|\n)\s*(?:todo|to-do|next\s+steps?|remaining\s+(?:work|steps?))\s*:?\s*$/imu;
 const PLAN_HEADING = /(?:^|\n)\s*(?:implementation\s+)?plan\s*:?\s*$/imu;
 const NUMBERED_OPEN_STEP = /(?:^|\n)\s*\d+[.)]\s+[^\n]+(?:\n\s*\d+[.)]\s+[^\n]+)+/u;
 const STEP_PROGRESS = /\b(?:step|steps)\s+(?:\d+\s*(?:of|\/)|\d+\s*(?:and|,))\s*\d*/iu;
@@ -35,13 +39,19 @@ function clean(text: string): string {
 
 function actionableTask(task: string): boolean {
   const normalized = clean(task);
-  return normalized.length > 0 && ACTIONABLE_TASK.test(normalized) && !NON_ACTIONABLE_TASK.test(normalized);
+  return (
+    normalized.length > 0 &&
+    ACTIONABLE_TASK.test(normalized) &&
+    !NON_ACTIONABLE_TASK.test(normalized)
+  );
 }
 
 function hasOpenList(text: string): boolean {
-  return CHECKBOX.test(text)
-    || TODO_HEADING.test(text)
-    || PLAN_HEADING.test(text) && NUMBERED_OPEN_STEP.test(text);
+  return (
+    CHECKBOX.test(text) ||
+    TODO_HEADING.test(text) ||
+    (PLAN_HEADING.test(text) && NUMBERED_OPEN_STEP.test(text))
+  );
 }
 
 /**
@@ -49,7 +59,10 @@ function hasOpenList(text: string): boolean {
  * It deliberately requires either an explicit unfinished claim or an open list in an actionable
  * request; a generic "next steps" offer in an explanatory answer must not create a hidden loop.
  */
-export function assessNormalTurnContinuation(task: string, answer: string): NormalTurnContinuationAssessment {
+export function assessNormalTurnContinuation(
+  task: string,
+  answer: string,
+): NormalTurnContinuationAssessment {
   const normalizedTask = clean(task);
   const normalizedAnswer = clean(answer);
   if (!actionableTask(normalizedTask) || normalizedAnswer.length === 0) {
@@ -63,7 +76,10 @@ export function assessNormalTurnContinuation(task: string, answer: string): Norm
     };
   }
   if (hasOpenList(normalizedAnswer)) {
-    const reason = TODO_HEADING.test(normalizedAnswer) || CHECKBOX.test(normalizedAnswer) ? "open-todo" : "open-plan";
+    const reason =
+      TODO_HEADING.test(normalizedAnswer) || CHECKBOX.test(normalizedAnswer)
+        ? "open-todo"
+        : "open-plan";
     return {
       shouldContinue: true,
       reason,
@@ -84,7 +100,9 @@ export function normalTurnContinuationEnabled(
   config: { readonly autoContinue?: boolean } | undefined,
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
-  const override = String(env[NORMAL_TURN_CONTINUATION_ENV] ?? "").trim().toLowerCase();
+  const override = String(env[NORMAL_TURN_CONTINUATION_ENV] ?? "")
+    .trim()
+    .toLowerCase();
   if (override.length > 0) {
     if (["0", "false", "off", "no"].includes(override)) return false;
     if (["1", "true", "on", "yes"].includes(override)) return true;
@@ -102,7 +120,8 @@ export function normalTurnContinuationInstruction(input: {
   return [
     "[goal-oriented normal-turn continuation]",
     `This is bounded continuation pass ${input.pass} of ${input.cap}. The candidate stopped before the user's stated goal was clearly complete.`,
-    input.assessment.hint ?? "Re-read the original task and finish any explicitly requested work that remains.",
+    input.assessment.hint ??
+      "Re-read the original task and finish any explicitly requested work that remains.",
     "Take the next concrete step now; do not ask the user to type continue and do not merely describe what they could do next.",
     "If the original task is now fully complete, end the response with [[omega-goal-met]] on its own line.",
     "If the bounded pass ends and work is still open, end the response with [[omega-goal-open]] on its own line.",
@@ -134,11 +153,12 @@ export function formatNormalTurnContinuationStart(input: {
   readonly cap: number;
   readonly reason: NormalTurnContinuationReason;
 }): string {
-  const reason = input.reason === "open-todo"
-    ? "an open todo"
-    : input.reason === "open-plan"
-      ? "an open plan"
-      : "unfinished requested steps";
+  const reason =
+    input.reason === "open-todo"
+      ? "an open todo"
+      : input.reason === "open-plan"
+        ? "an open plan"
+        : "unfinished requested steps";
   return `↻ continuing toward the goal (${input.pass}/${input.cap}) — ${reason} detected; press Esc to stop.`;
 }
 

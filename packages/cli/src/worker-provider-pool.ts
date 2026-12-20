@@ -4,7 +4,7 @@ import {
   type ModelProvider,
   type ModelRequest,
   type ModelResponse,
-  type ModelStreamEvent
+  type ModelStreamEvent,
 } from "@omega/core";
 
 interface EndpointState {
@@ -18,15 +18,25 @@ interface EndpointState {
  * A request goes to the least-busy healthy endpoint; a transport failure makes that
  * endpoint ineligible briefly and retries the request on another endpoint.
  */
-export function createWorkerEndpointPool(id: string, providers: readonly ModelProvider[]): ModelProvider {
+export function createWorkerEndpointPool(
+  id: string,
+  providers: readonly ModelProvider[],
+): ModelProvider {
   if (providers.length < 2) throw new Error("An endpoint pool needs at least two providers.");
-  const endpoints: EndpointState[] = providers.map((provider) => ({ provider, active: 0, unhealthyUntil: 0 }));
+  const endpoints: EndpointState[] = providers.map((provider) => ({
+    provider,
+    active: 0,
+    unhealthyUntil: 0,
+  }));
   let tieBreaker = 0;
 
   const choose = (excluded: ReadonlySet<EndpointState>): EndpointState | undefined => {
     const now = Date.now();
-    const candidates = endpoints.filter((endpoint) => !excluded.has(endpoint) && endpoint.unhealthyUntil <= now);
-    const available = candidates.length > 0 ? candidates : endpoints.filter((endpoint) => !excluded.has(endpoint));
+    const candidates = endpoints.filter(
+      (endpoint) => !excluded.has(endpoint) && endpoint.unhealthyUntil <= now,
+    );
+    const available =
+      candidates.length > 0 ? candidates : endpoints.filter((endpoint) => !excluded.has(endpoint));
     if (available.length === 0) return undefined;
     const start = tieBreaker++ % available.length;
     return [...available.slice(start), ...available.slice(0, start)].reduce((best, endpoint) =>
@@ -38,7 +48,10 @@ export function createWorkerEndpointPool(id: string, providers: readonly ModelPr
     endpoint.unhealthyUntil = Date.now() + 5_000;
   };
 
-  const runOnEndpoint = async <T>(endpoint: EndpointState, operation: () => Promise<T>): Promise<T> => {
+  const runOnEndpoint = async <T>(
+    endpoint: EndpointState,
+    operation: () => Promise<T>,
+  ): Promise<T> => {
     endpoint.active += 1;
     try {
       return await operation();
@@ -52,14 +65,24 @@ export function createWorkerEndpointPool(id: string, providers: readonly ModelPr
 
   const pooled: ModelProvider = {
     id,
-    get supports() { return providers[0]!.supports; },
-    get toolResultMedia() { return providers[0]!.toolResultMedia; },
-    ...(providers[0]!.honorsMaxOutputTokens !== undefined ? { honorsMaxOutputTokens: providers[0]!.honorsMaxOutputTokens } : {}),
+    get supports() {
+      return providers[0]!.supports;
+    },
+    get toolResultMedia() {
+      return providers[0]!.toolResultMedia;
+    },
+    ...(providers[0]!.honorsMaxOutputTokens !== undefined
+      ? { honorsMaxOutputTokens: providers[0]!.honorsMaxOutputTokens }
+      : {}),
     ...(providers[0]!.hardBudget !== undefined ? { hardBudget: providers[0]!.hardBudget } : {}),
     ...modelProviderDeclaration(providers[0]!),
     ...(providers[0]!.billing !== undefined ? { billing: providers[0]!.billing } : {}),
-    ...(providers[0]!.smokeContract !== undefined ? { smokeContract: providers[0]!.smokeContract } : {}),
-    ...(providers[0]!.requestModel !== undefined ? { requestModel: providers[0]!.requestModel } : {}),
+    ...(providers[0]!.smokeContract !== undefined
+      ? { smokeContract: providers[0]!.smokeContract }
+      : {}),
+    ...(providers[0]!.requestModel !== undefined
+      ? { requestModel: providers[0]!.requestModel }
+      : {}),
     async generate(request: ModelRequest): Promise<ModelResponse> {
       const attempted = new Set<EndpointState>();
       let lastError: unknown;
@@ -84,7 +107,9 @@ export function createWorkerEndpointPool(id: string, providers: readonly ModelPr
         attempted.add(endpoint);
         if (endpoint.provider.stream === undefined) {
           try {
-            const response = await runOnEndpoint(endpoint, () => endpoint.provider.generate(request));
+            const response = await runOnEndpoint(endpoint, () =>
+              endpoint.provider.generate(request),
+            );
             yield { kind: "model.stream.completed", response };
             return;
           } catch (error) {
@@ -109,7 +134,7 @@ export function createWorkerEndpointPool(id: string, providers: readonly ModelPr
         }
       }
       throw lastError ?? new Error(`All endpoints in model pool ${id} are unavailable.`);
-    }
+    },
   };
   carryModelProviderDefaults(providers[0]!, pooled);
   return pooled;
@@ -122,7 +147,11 @@ export function workerEndpointUrls(
 ): string[] {
   const fromArgs: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
-    if (args[index] === "--base-url" && args[index + 1] !== undefined && !args[index + 1]!.startsWith("--")) {
+    if (
+      args[index] === "--base-url" &&
+      args[index + 1] !== undefined &&
+      !args[index + 1]!.startsWith("--")
+    ) {
       fromArgs.push(args[index + 1]!);
       index += 1;
     }

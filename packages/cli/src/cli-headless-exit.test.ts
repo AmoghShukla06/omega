@@ -8,14 +8,12 @@ describe("headless exit guard", () => {
   });
 
   it("names open handles and requests", () => {
-    expect(activeResourceNames([
-      { constructor: { name: "ChildProcess" } },
-      { constructor: { name: "Socket" } }
-    ], [{ constructor: { name: "FSReqCallback" } }])).toEqual([
-      "handle:ChildProcess",
-      "handle:Socket",
-      "request:FSReqCallback"
-    ]);
+    expect(
+      activeResourceNames(
+        [{ constructor: { name: "ChildProcess" } }, { constructor: { name: "Socket" } }],
+        [{ constructor: { name: "FSReqCallback" } }],
+      ),
+    ).toEqual(["handle:ChildProcess", "handle:Socket", "request:FSReqCallback"]);
   });
 
   it("forces the existing exit code when a completed headless run still has resources", () => {
@@ -29,10 +27,12 @@ describe("headless exit guard", () => {
       getActiveHandles: () => [{ constructor: { name: "ChildProcess" } }],
       getActiveRequests: () => [],
       exit,
-      write
+      write,
     });
     vi.advanceTimersByTime(10);
-    expect(write).toHaveBeenCalledWith("omega: headless chat completed with open resources: handle:ChildProcess\n");
+    expect(write).toHaveBeenCalledWith(
+      "omega: headless chat completed with open resources: handle:ChildProcess\n",
+    );
     expect(exit).toHaveBeenCalledWith(7);
   });
 

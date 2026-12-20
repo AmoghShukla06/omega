@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { disableKeyboardEnhance, enableKeyboardEnhance, type TtyControlStream } from "./terminal-input.js";
+import {
+  disableKeyboardEnhance,
+  enableKeyboardEnhance,
+  type TtyControlStream,
+} from "./terminal-input.js";
 import { suspendTuiToShell, type TuiSuspendProcess } from "./suspend-to-shell.js";
 
 const output: TtyControlStream & { readonly writes: string[] } = {
@@ -20,7 +24,9 @@ describe("suspendTuiToShell", () => {
     let onContinue: (() => void) | undefined;
     const signalProcess: TuiSuspendProcess = {
       pid: 42,
-      once: vi.fn((_event, listener) => { onContinue = listener; }),
+      once: vi.fn((_event, listener) => {
+        onContinue = listener;
+      }),
       kill: vi.fn(() => true),
       off: vi.fn(),
     };
@@ -30,15 +36,17 @@ describe("suspendTuiToShell", () => {
     enableKeyboardEnhance(output);
     output.writes.length = 0;
 
-    expect(suspendTuiToShell({
-      stdout: output,
-      isRawModeSupported: true,
-      setRawMode,
-      fullscreen: true,
-      mouseEnabled: true,
-      onResume,
-      process: signalProcess,
-    })).toBe(true);
+    expect(
+      suspendTuiToShell({
+        stdout: output,
+        isRawModeSupported: true,
+        setRawMode,
+        fullscreen: true,
+        mouseEnabled: true,
+        onResume,
+        process: signalProcess,
+      }),
+    ).toBe(true);
 
     expect(setRawMode).toHaveBeenNthCalledWith(1, false);
     expect(signalProcess.kill).toHaveBeenCalledWith(42, "SIGTSTP");
@@ -63,13 +71,15 @@ describe("suspendTuiToShell", () => {
       kill: vi.fn(() => true),
     };
 
-    expect(suspendTuiToShell({
-      stdout: { isTTY: false, write: vi.fn() },
-      isRawModeSupported: false,
-      setRawMode,
-      onResume: vi.fn(),
-      process: signalProcess,
-    })).toBe(false);
+    expect(
+      suspendTuiToShell({
+        stdout: { isTTY: false, write: vi.fn() },
+        isRawModeSupported: false,
+        setRawMode,
+        onResume: vi.fn(),
+        process: signalProcess,
+      }),
+    ).toBe(false);
     expect(setRawMode).not.toHaveBeenCalled();
     expect(signalProcess.kill).not.toHaveBeenCalled();
   });

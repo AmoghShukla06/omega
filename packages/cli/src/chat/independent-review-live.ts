@@ -10,7 +10,10 @@ import {
   type IndependentReviewRunner,
   type IndependentReviewRunnerRequest,
 } from "./independent-review.js";
-import { createCooperativeDelegateSocietyTool, type ChatDelegateSocietyWiring } from "./delegate-society-wiring.js";
+import {
+  createCooperativeDelegateSocietyTool,
+  type ChatDelegateSocietyWiring,
+} from "./delegate-society-wiring.js";
 import { computeReviewDiff, parseReviewScope, type ReviewScope } from "./git-diff.js";
 
 export interface LiveIndependentReviewOptions {
@@ -27,15 +30,19 @@ export interface LiveIndependentReviewOptions {
  * it never receives the author's transcript. Its typed verdict is bound to the full diff hash and
  * persisted in the same delegated-work artifact store used by other review receipts.
  */
-export function createLiveIndependentReviewRunner(options: LiveIndependentReviewOptions): IndependentReviewRunner {
+export function createLiveIndependentReviewRunner(
+  options: LiveIndependentReviewOptions,
+): IndependentReviewRunner {
   return async (request: IndependentReviewRunnerRequest) => {
     const parsed = parseReviewScope(request.scope);
-    const scope: ReviewScope = parsed.mode === "freeform"
-      ? { mode: "uncommitted", rest: parsed.rest }
-      : parsed;
+    const scope: ReviewScope =
+      parsed.mode === "freeform" ? { mode: "uncommitted", rest: parsed.rest } : parsed;
     const diff = await computeReviewDiff(options.workspaceRoot, scope);
     if (!diff.ok || diff.diff === undefined || diff.diff.trim().length === 0) {
-      return { ok: false, reason: diff.ok ? "the diff is empty" : (diff.reason ?? "git diff unavailable") };
+      return {
+        ok: false,
+        reason: diff.ok ? "the diff is empty" : (diff.reason ?? "git diff unavailable"),
+      };
     }
 
     let rubric: string | undefined;
@@ -60,12 +67,12 @@ export function createLiveIndependentReviewRunner(options: LiveIndependentReview
     });
     const delegate: IndependentReviewDelegate = {
       review: async (delegateRequest) => {
-        const rubricBlock = rubric === undefined
-          ? "No additional rubric was supplied. Use the standard correctness, security, regression, and maintainability review criteria."
-          : `Review rubric (follow this instead of inventing criteria):\n${rubric}`;
-        const focusBlock = delegateRequest.focus === undefined
-          ? ""
-          : `Reviewer focus: ${delegateRequest.focus}\n`;
+        const rubricBlock =
+          rubric === undefined
+            ? "No additional rubric was supplied. Use the standard correctness, security, regression, and maintainability review criteria."
+            : `Review rubric (follow this instead of inventing criteria):\n${rubric}`;
+        const focusBlock =
+          delegateRequest.focus === undefined ? "" : `Reviewer focus: ${delegateRequest.focus}\n`;
         const task = [
           "Perform an independent, read-only code review. You have no access to the author's conversation history.",
           `Review scope: ${delegateRequest.scope}`,
@@ -80,7 +87,9 @@ export function createLiveIndependentReviewRunner(options: LiveIndependentReview
           "```diff",
           delegateRequest.diff,
           "```",
-        ].filter((part) => part.length > 0).join("\n\n");
+        ]
+          .filter((part) => part.length > 0)
+          .join("\n\n");
         const output = await delegateTool.execute(
           { task } as JsonObject,
           {} as ToolExecutionContext,
@@ -88,9 +97,12 @@ export function createLiveIndependentReviewRunner(options: LiveIndependentReview
         const record = asJsonRecord(output);
         const artifact = record?.["mergedArtifact"];
         const message = record?.["message"];
-        const text = typeof artifact === "string" && artifact.trim().length > 0
-          ? artifact
-          : typeof message === "string" ? `VERDICT: fail\nSUMMARY: ${message}` : "VERDICT: fail\nSUMMARY: independent reviewer returned no artifact";
+        const text =
+          typeof artifact === "string" && artifact.trim().length > 0
+            ? artifact
+            : typeof message === "string"
+              ? `VERDICT: fail\nSUMMARY: ${message}`
+              : "VERDICT: fail\nSUMMARY: independent reviewer returned no artifact";
         return { text, model: provider.id };
       },
     };
@@ -104,14 +116,19 @@ export function createLiveIndependentReviewRunner(options: LiveIndependentReview
     };
     const run = await withDelegatedWorkArtifactStore(
       path.join(options.workspaceRoot, ".omega", "delegated-work.json"),
-      async (store) => runIndependentReview({
-        request: requestForReview,
-        delegate,
-        reviewer: { label: "independent society delegate", freshContext: true, model: provider.id },
-        artifactSink: createDelegatedWorkArtifactSink(store, {
-          ...(options.sessionId !== undefined ? { sessionId: options.sessionId() } : {}),
+      async (store) =>
+        runIndependentReview({
+          request: requestForReview,
+          delegate,
+          reviewer: {
+            label: "independent society delegate",
+            freshContext: true,
+            model: provider.id,
+          },
+          artifactSink: createDelegatedWorkArtifactSink(store, {
+            ...(options.sessionId !== undefined ? { sessionId: options.sessionId() } : {}),
+          }),
         }),
-      }),
     );
     return request.json
       ? { ok: true, receipt: run.receipt, json: run.json }
@@ -121,6 +138,6 @@ export function createLiveIndependentReviewRunner(options: LiveIndependentReview
 
 function asJsonRecord(value: JsonValue): Record<string, JsonValue> | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? value as Record<string, JsonValue>
+    ? (value as Record<string, JsonValue>)
     : undefined;
 }

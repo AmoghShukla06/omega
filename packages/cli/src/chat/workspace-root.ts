@@ -3,13 +3,11 @@ import path from "node:path";
 import { valueAfter } from "./utils.js";
 
 /** The resolved workspace used by chat, including an injected workspace in library callers. */
-export function chatLaunchWorkspaceRoot(
-  args: readonly string[],
-  workspace?: string,
-): string {
-  const explicit = workspace ?? valueAfter(args, "--workspace") ?? args
-    .find((token) => token.startsWith("--workspace="))
-    ?.slice("--workspace=".length);
+export function chatLaunchWorkspaceRoot(args: readonly string[], workspace?: string): string {
+  const explicit =
+    workspace ??
+    valueAfter(args, "--workspace") ??
+    args.find((token) => token.startsWith("--workspace="))?.slice("--workspace=".length);
   return path.resolve(explicit ?? process.cwd());
 }
 

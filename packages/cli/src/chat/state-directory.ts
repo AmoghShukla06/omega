@@ -34,7 +34,7 @@ function projectKey(workspaceRoot: string): string {
 export function resolveChatStateLocation(
   workspaceRoot: string,
   env: NodeJS.ProcessEnv = process.env,
-  configuredStateDir?: string
+  configuredStateDir?: string,
 ): ChatStateLocation {
   const legacy = nonEmpty(env[LEGACY_CHAT_STATE_DIR_ENV]);
   if (legacy !== undefined) {
@@ -43,17 +43,29 @@ export function resolveChatStateLocation(
   const explicit = nonEmpty(env[CHAT_STATE_DIR_ENV]);
   if (explicit !== undefined) {
     const key = projectKey(workspaceRoot);
-    return { directory: path.join(path.resolve(explicit), "projects", key), source: "env", projectKey: key };
+    return {
+      directory: path.join(path.resolve(explicit), "projects", key),
+      source: "env",
+      projectKey: key,
+    };
   }
   const configured = nonEmpty(configuredStateDir);
   if (configured !== undefined) {
     const key = projectKey(workspaceRoot);
-    return { directory: path.join(path.resolve(configured), "projects", key), source: "config", projectKey: key };
+    return {
+      directory: path.join(path.resolve(configured), "projects", key),
+      source: "config",
+      projectKey: key,
+    };
   }
   const xdg = nonEmpty(env.XDG_STATE_HOME);
   if (xdg !== undefined) {
     const key = projectKey(workspaceRoot);
-    return { directory: path.join(path.resolve(xdg), "omega", "projects", key), source: "xdg", projectKey: key };
+    return {
+      directory: path.join(path.resolve(xdg), "omega", "projects", key),
+      source: "xdg",
+      projectKey: key,
+    };
   }
   return { directory: path.join(path.resolve(workspaceRoot), ".omega"), source: "workspace" };
 }
@@ -61,7 +73,7 @@ export function resolveChatStateLocation(
 export function resolveChatStateDirectory(
   workspaceRoot: string,
   env: NodeJS.ProcessEnv = process.env,
-  configuredStateDir?: string
+  configuredStateDir?: string,
 ): string {
   return resolveChatStateLocation(workspaceRoot, env, configuredStateDir).directory;
 }
@@ -74,21 +86,32 @@ export function resolveChatStateDirectory(
 export function withConfiguredChatStateDirectory<T extends { readonly env?: NodeJS.ProcessEnv }>(
   io: T,
   workspaceRoot: string,
-  configuredStateDir?: string
+  configuredStateDir?: string,
 ): T {
   const baseEnv = io.env ?? process.env;
-  if (nonEmpty(baseEnv[CHAT_STATE_DIR_ENV]) !== undefined
-    || nonEmpty(baseEnv[LEGACY_CHAT_STATE_DIR_ENV]) !== undefined
-    || nonEmpty(baseEnv.XDG_STATE_HOME) !== undefined
-    || nonEmpty(configuredStateDir) === undefined) {
+  if (
+    nonEmpty(baseEnv[CHAT_STATE_DIR_ENV]) !== undefined ||
+    nonEmpty(baseEnv[LEGACY_CHAT_STATE_DIR_ENV]) !== undefined ||
+    nonEmpty(baseEnv.XDG_STATE_HOME) !== undefined ||
+    nonEmpty(configuredStateDir) === undefined
+  ) {
     return io;
   }
-  const environment = { ...baseEnv, [LEGACY_CHAT_STATE_DIR_ENV]: resolveChatStateDirectory(workspaceRoot, {}, configuredStateDir) };
+  const environment = {
+    ...baseEnv,
+    [LEGACY_CHAT_STATE_DIR_ENV]: resolveChatStateDirectory(workspaceRoot, {}, configuredStateDir),
+  };
   return { ...io, env: environment };
 }
 
 const SHAREABLE_TOP_LEVEL = new Set([
-  ".gitignore", "team-policy.md", "skills", "slash-commands", "first-run.json", "first-run-evidence.json", "framework"
+  ".gitignore",
+  "team-policy.md",
+  "skills",
+  "slash-commands",
+  "first-run.json",
+  "first-run-evidence.json",
+  "framework",
 ]);
 
 function shouldCopyEntry(name: string, parentName: string): boolean {
@@ -97,7 +120,13 @@ function shouldCopyEntry(name: string, parentName: string): boolean {
   return !name.endsWith(".json") && !name.endsWith(".md");
 }
 
-function copyStateEntry(source: string, target: string, parentName: string, copied: string[], skipped: string[]): void {
+function copyStateEntry(
+  source: string,
+  target: string,
+  parentName: string,
+  copied: string[],
+  skipped: string[],
+): void {
   const name = path.basename(source);
   if (!shouldCopyEntry(name, parentName)) return;
   if (existsSync(target)) {
@@ -131,17 +160,31 @@ export interface ChatStateMoveResult {
 export function copyWorkspaceChatState(
   workspaceRoot: string,
   env: NodeJS.ProcessEnv = process.env,
-  configuredStateDir?: string
+  configuredStateDir?: string,
 ): ChatStateMoveResult {
   const source = path.join(path.resolve(workspaceRoot), ".omega");
   const target = resolveChatStateDirectory(workspaceRoot, env, configuredStateDir);
   const copied: string[] = [];
   const skipped: string[] = [];
   if (resolveChatStateLocation(workspaceRoot, env, configuredStateDir).source === "workspace") {
-    return { ok: false, source, target, copied, skipped, error: "configure OMEGA_STATE_DIR, XDG_STATE_HOME, or chat.stateDir first" };
+    return {
+      ok: false,
+      source,
+      target,
+      copied,
+      skipped,
+      error: "configure OMEGA_STATE_DIR, XDG_STATE_HOME, or chat.stateDir first",
+    };
   }
   if (target === source || target.startsWith(`${source}${path.sep}`)) {
-    return { ok: false, source, target, copied, skipped, error: "the configured state directory is inside the project .omega directory" };
+    return {
+      ok: false,
+      source,
+      target,
+      copied,
+      skipped,
+      error: "the configured state directory is inside the project .omega directory",
+    };
   }
   if (!existsSync(source) || !statSync(source).isDirectory()) {
     return { ok: true, source, target, copied, skipped };
@@ -153,7 +196,14 @@ export function copyWorkspaceChatState(
     }
     return { ok: true, source, target, copied, skipped };
   } catch (error) {
-    return { ok: false, source, target, copied, skipped, error: error instanceof Error ? error.message : String(error) };
+    return {
+      ok: false,
+      source,
+      target,
+      copied,
+      skipped,
+      error: error instanceof Error ? error.message : String(error),
+    };
   }
 }
 
@@ -164,7 +214,9 @@ export interface ChatStateSlashCommandInput {
   readonly configuredStateDir?: string;
 }
 
-export function createStateSlashCommand<Ctx>(input: ChatStateSlashCommandInput): ChatSlashCommand<Ctx> {
+export function createStateSlashCommand<Ctx>(
+  input: ChatStateSlashCommandInput,
+): ChatSlashCommand<Ctx> {
   return {
     name: "/state",
     summary: "show or copy project chat state",
@@ -175,20 +227,54 @@ export function createStateSlashCommand<Ctx>(input: ChatStateSlashCommandInput):
       const args = line.trim().split(/\s+/u).slice(1);
       const json = input.json || args.includes("--json");
       const extras = args.filter((arg) => arg !== "--json");
-      const location = resolveChatStateLocation(input.workspaceRoot, input.io.env ?? process.env, input.configuredStateDir);
+      const location = resolveChatStateLocation(
+        input.workspaceRoot,
+        input.io.env ?? process.env,
+        input.configuredStateDir,
+      );
       if (extras.length > 1 || (extras.length === 1 && extras[0] !== "move")) {
-        const error = { protocol: "omega-chat-command-error/v0", token: "/state", reason: "unexpected-arguments", args: extras.join(" "), valid: ["move", "--json"] };
-        writeOut(input.io, json ? `${JSON.stringify({ commandError: error })}\n` : "  Command not run: /state accepts only `move` and `--json`.\n");
+        const error = {
+          protocol: "omega-chat-command-error/v0",
+          token: "/state",
+          reason: "unexpected-arguments",
+          args: extras.join(" "),
+          valid: ["move", "--json"],
+        };
+        writeOut(
+          input.io,
+          json
+            ? `${JSON.stringify({ commandError: error })}\n`
+            : "  Command not run: /state accepts only `move` and `--json`.\n",
+        );
         return;
       }
       if (extras[0] !== "move") {
-        const record = { protocol: "omega-chat-state/v0", directory: location.directory, source: location.source, projectKey: location.projectKey };
-        writeOut(input.io, json ? `${JSON.stringify({ state: record })}\n` : `\n  state: ${location.directory} (${location.source})\n\n`);
+        const record = {
+          protocol: "omega-chat-state/v0",
+          directory: location.directory,
+          source: location.source,
+          projectKey: location.projectKey,
+        };
+        writeOut(
+          input.io,
+          json
+            ? `${JSON.stringify({ state: record })}\n`
+            : `\n  state: ${location.directory} (${location.source})\n\n`,
+        );
         return;
       }
-      const result = copyWorkspaceChatState(input.workspaceRoot, input.io.env ?? process.env, input.configuredStateDir);
+      const result = copyWorkspaceChatState(
+        input.workspaceRoot,
+        input.io.env ?? process.env,
+        input.configuredStateDir,
+      );
       const record = { protocol: "omega-chat-state-move/v0", ...result };
-      writeOut(input.io, json ? `${JSON.stringify({ stateMove: record })}\n` : `\n  ${result.ok ? "Copied" : "State copy failed"} chat state to ${result.target}.${result.error === undefined ? "" : ` ${result.error}`}\n\n`);
-    }
+      writeOut(
+        input.io,
+        json
+          ? `${JSON.stringify({ stateMove: record })}\n`
+          : `\n  ${result.ok ? "Copied" : "State copy failed"} chat state to ${result.target}.${result.error === undefined ? "" : ` ${result.error}`}\n\n`,
+      );
+    },
   };
 }

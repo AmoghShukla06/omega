@@ -32,7 +32,11 @@ export interface ResourceManagerProps extends WithTheme {
   readonly tabs: readonly ResourceManagerTab[];
   readonly columns?: number;
   readonly rows?: number;
-  readonly onAction: (tab: ResourceManagerTabId, item: ResourceManagerItem, action: ResourceManagerAction) => void;
+  readonly onAction: (
+    tab: ResourceManagerTabId,
+    item: ResourceManagerItem,
+    action: ResourceManagerAction,
+  ) => void;
   readonly onClose: () => void;
 }
 
@@ -43,11 +47,12 @@ export function filterResourceManagerItems(
 ): readonly ResourceManagerItem[] {
   const needle = query.trim().toLowerCase();
   if (needle.length === 0) return items;
-  return items.filter((item) =>
-    item.id.toLowerCase().includes(needle) ||
-    item.label.toLowerCase().includes(needle) ||
-    (item.detail?.toLowerCase().includes(needle) ?? false) ||
-    (item.status?.toLowerCase().includes(needle) ?? false)
+  return items.filter(
+    (item) =>
+      item.id.toLowerCase().includes(needle) ||
+      item.label.toLowerCase().includes(needle) ||
+      (item.detail?.toLowerCase().includes(needle) ?? false) ||
+      (item.status?.toLowerCase().includes(needle) ?? false),
   );
 }
 
@@ -77,7 +82,10 @@ export type ResourceManagerKeyAction =
   | { readonly kind: "tab"; readonly delta: number }
   | { readonly kind: "noop" };
 
-export function resourceManagerKeyAction(input: string, key: ResourceManagerKey): ResourceManagerKeyAction {
+export function resourceManagerKeyAction(
+  input: string,
+  key: ResourceManagerKey,
+): ResourceManagerKeyAction {
   if (key.escape || (key.ctrl && input === "c") || input === "q") return { kind: "cancel" };
   if (key.return || input === "o") return { kind: "open" };
   if (input === "c") return { kind: "create" };
@@ -98,37 +106,53 @@ const MANAGER_MAX_WIDTH = 112;
  * It deliberately delegates mutations to the host: the manager owns navigation, filtering and the
  * confirmation gesture, while the existing slash/controller commands remain the source of truth.
  */
-export function ResourceManager({ theme, tabs, columns, rows, onAction, onClose }: ResourceManagerProps) {
+export function ResourceManager({
+  theme,
+  tabs,
+  columns,
+  rows,
+  onAction,
+  onClose,
+}: ResourceManagerProps) {
   const { stdout } = useStdout();
   const [tabIndex, setTabIndex] = useState(0);
   const [query, setQuery] = useState("");
   const [filtering, setFiltering] = useState(false);
   const [selection, setSelection] = useState(0);
   const [confirmId, setConfirmId] = useState<string | undefined>(undefined);
-  const live = useRef({ tabIndex: 0, query: "", filtering: false, selection: 0, confirmId: undefined as string | undefined });
+  const live = useRef({
+    tabIndex: 0,
+    query: "",
+    filtering: false,
+    selection: 0,
+    confirmId: undefined as string | undefined,
+  });
   const sync = (patch: Partial<typeof live.current>): void => {
     live.current = { ...live.current, ...patch };
     if (patch.tabIndex !== undefined) setTabIndex(patch.tabIndex);
     if (patch.query !== undefined) setQuery(patch.query);
     if (patch.filtering !== undefined) setFiltering(patch.filtering);
     if (patch.selection !== undefined) setSelection(patch.selection);
-    if (patch.confirmId !== undefined || Object.hasOwn(patch, "confirmId")) setConfirmId(patch.confirmId);
+    if (patch.confirmId !== undefined || Object.hasOwn(patch, "confirmId"))
+      setConfirmId(patch.confirmId);
   };
 
   const safeTabIndex = Math.min(Math.max(0, tabIndex), Math.max(0, tabs.length - 1));
   const activeTab = tabs[safeTabIndex];
-  const filtered = activeTab === undefined ? [] : filterResourceManagerItems(activeTab.items, query);
+  const filtered =
+    activeTab === undefined ? [] : filterResourceManagerItems(activeTab.items, query);
   const safeSelection = Math.min(Math.max(0, selection), Math.max(0, filtered.length - 1));
   const selected = filtered[safeSelection];
   const width = boundedOverlayWidth(columns ?? stdout?.columns, MANAGER_MAX_WIDTH);
   const innerWidth = width === undefined ? undefined : Math.max(20, width - 4);
-  const clip = (text: string, reserve = 0): string => innerWidth === undefined
-    ? text
-    : truncateText(text, Math.max(1, innerWidth - reserve));
-  const visibleRows = rows !== undefined
-    ? Math.max(3, Math.min(MAX_VISIBLE_ROWS, rows - 10))
-    : MAX_VISIBLE_ROWS;
-  const start = Math.min(Math.max(0, filtered.length - visibleRows), Math.max(0, safeSelection - visibleRows + 1));
+  const clip = (text: string, reserve = 0): string =>
+    innerWidth === undefined ? text : truncateText(text, Math.max(1, innerWidth - reserve));
+  const visibleRows =
+    rows !== undefined ? Math.max(3, Math.min(MAX_VISIBLE_ROWS, rows - 10)) : MAX_VISIBLE_ROWS;
+  const start = Math.min(
+    Math.max(0, filtered.length - visibleRows),
+    Math.max(0, safeSelection - visibleRows + 1),
+  );
   const visible = filtered.slice(start, start + visibleRows);
   const above = start;
   const below = Math.max(0, filtered.length - start - visible.length);
@@ -168,7 +192,13 @@ export function ResourceManager({ theme, tabs, columns, rows, onAction, onClose 
       return;
     }
     if (action.kind === "move") {
-      sync({ selection: Math.min(Math.max(0, live.current.selection + action.delta), Math.max(0, filtered.length - 1)), confirmId: undefined });
+      sync({
+        selection: Math.min(
+          Math.max(0, live.current.selection + action.delta),
+          Math.max(0, filtered.length - 1),
+        ),
+        confirmId: undefined,
+      });
       return;
     }
     if (input === "/") {
@@ -176,7 +206,10 @@ export function ResourceManager({ theme, tabs, columns, rows, onAction, onClose 
       return;
     }
     const currentFiltered = filterResourceManagerItems(currentTab.items, live.current.query);
-    const currentSelection = Math.min(Math.max(0, live.current.selection), Math.max(0, currentFiltered.length - 1));
+    const currentSelection = Math.min(
+      Math.max(0, live.current.selection),
+      Math.max(0, currentFiltered.length - 1),
+    );
     const currentSelected = currentFiltered[currentSelection];
     if (action.kind === "create") {
       onAction(currentTab.id, currentSelected ?? { id: "new", label: "new" }, "create");
@@ -201,20 +234,39 @@ export function ResourceManager({ theme, tabs, columns, rows, onAction, onClose 
   });
 
   return (
-    <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1} {...(width !== undefined ? { width } : {})}>
-      <Text bold color={theme.accent}>{"manage your Omega"}</Text>
-      <Text color={theme.muted} wrap="truncate-end">{clip("one place to browse the things you use — the same keys work in every tab")}</Text>
+    <Box
+      borderStyle="round"
+      borderColor={theme.glow}
+      backgroundColor={theme.panel}
+      flexDirection="column"
+      paddingX={1}
+      {...(width !== undefined ? { width } : {})}
+    >
+      <Text bold color={theme.accent}>
+        {"manage your Omega"}
+      </Text>
+      <Text color={theme.muted} wrap="truncate-end">
+        {clip("one place to browse the things you use — the same keys work in every tab")}
+      </Text>
       <Box marginTop={1}>
         {tabs.map((tab, index) => (
-          <Text key={tab.id} color={index === safeTabIndex ? theme.accentBright : theme.muted} bold={index === safeTabIndex}>
+          <Text
+            key={tab.id}
+            color={index === safeTabIndex ? theme.accentBright : theme.muted}
+            bold={index === safeTabIndex}
+          >
             {`${index > 0 ? "  " : ""}${index === safeTabIndex ? `[${tab.label}]` : tab.label}`}
           </Text>
         ))}
       </Box>
       {filtering ? (
-        <Text color={theme.muted} wrap="truncate-end">{clip(`filter: ${query || "type to filter"}`)}</Text>
+        <Text color={theme.muted} wrap="truncate-end">
+          {clip(`filter: ${query || "type to filter"}`)}
+        </Text>
       ) : query.length > 0 ? (
-        <Text color={theme.muted} wrap="truncate-end">{clip(`${filtered.length} match${filtered.length === 1 ? "" : "es"} for ${query}`)}</Text>
+        <Text color={theme.muted} wrap="truncate-end">
+          {clip(`${filtered.length} match${filtered.length === 1 ? "" : "es"} for ${query}`)}
+        </Text>
       ) : null}
       <Box flexDirection="column" marginTop={1}>
         {activeTab?.loading ? <Text color={theme.muted}>{"loading…"}</Text> : null}
@@ -232,7 +284,9 @@ export function ResourceManager({ theme, tabs, columns, rows, onAction, onClose 
           return (
             <Text key={item.id} wrap="truncate-end">
               <Text color={active ? theme.accentBright : theme.dim}>{active ? "▸ " : "  "}</Text>
-              <Text color={active ? theme.accentBright : theme.text} bold={active} inverse={active}>{clip(label, 2)}</Text>
+              <Text color={active ? theme.accentBright : theme.text} bold={active} inverse={active}>
+                {clip(label, 2)}
+              </Text>
               {pendingDelete ? <Text color={theme.warn}>{"  press d again to cancel"}</Text> : null}
             </Text>
           );
@@ -241,7 +295,9 @@ export function ResourceManager({ theme, tabs, columns, rows, onAction, onClose 
       </Box>
       <Box marginTop={1}>
         <Text color={theme.dim} wrap="truncate-end">
-          {clip(`c create · e edit · ${activeTab?.canDelete ? "d delete · " : ""}↑/↓ select · ←/→ tabs · / filter · enter view · esc close`)}
+          {clip(
+            `c create · e edit · ${activeTab?.canDelete ? "d delete · " : ""}↑/↓ select · ←/→ tabs · / filter · enter view · esc close`,
+          )}
         </Text>
       </Box>
     </Box>

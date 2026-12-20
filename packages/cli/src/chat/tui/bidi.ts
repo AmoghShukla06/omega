@@ -56,7 +56,7 @@ function unitDirection(text: string): BidiUnit["direction"] {
 
 function resolveNeutralDirections(units: readonly BidiUnit[], base: BidiDirection): BidiUnit[] {
   const resolved = units.slice();
-  for (let i = 0; i < resolved.length;) {
+  for (let i = 0; i < resolved.length; ) {
     if (resolved[i]?.direction !== "neutral") {
       i += 1;
       continue;
@@ -65,11 +65,12 @@ function resolveNeutralDirections(units: readonly BidiUnit[], base: BidiDirectio
     while (i < resolved.length && resolved[i]?.direction === "neutral") i += 1;
     const before = start > 0 ? resolved[start - 1]?.direction : undefined;
     const after = i < resolved.length ? resolved[i]?.direction : undefined;
-    const direction = before !== undefined && before !== "neutral" && before === after
-      ? before
-      : after !== undefined && after !== "neutral" && after === before
-        ? after
-        : base;
+    const direction =
+      before !== undefined && before !== "neutral" && before === after
+        ? before
+        : after !== undefined && after !== "neutral" && after === before
+          ? after
+          : base;
     for (let j = start; j < i; j += 1) {
       resolved[j] = { ...resolved[j]!, direction };
     }
@@ -87,7 +88,7 @@ function identityLayout(text: string): BidiLayout {
     logicalBoundaryToVisual: boundaries.concat(segments.length),
     visualBoundaryToLogical: boundaries.concat(segments.length),
     logicalOffsets: offsets,
-    visualOffsets: offsets
+    visualOffsets: offsets,
   };
 }
 
@@ -96,16 +97,28 @@ function identityLayout(text: string): BidiLayout {
  * grapheme-based: emoji, combining marks and Arabic combining signs remain atomic while LTR runs
  * (including numbers and code-like punctuation) keep their order.
  */
-export function bidiLayout(text: string, options: { readonly mode?: TuiBidiMode; readonly direction?: BidiDirection } = {}): BidiLayout {
+export function bidiLayout(
+  text: string,
+  options: { readonly mode?: TuiBidiMode; readonly direction?: BidiDirection } = {},
+): BidiLayout {
   if (!bidiEnabled(options.mode) || options.direction === "ltr") return identityLayout(text);
   const segments = [...GRAPHEMES.segment(text)];
-  const units: BidiUnit[] = segments.map((segment) => ({ text: segment.segment, direction: unitDirection(segment.segment) }));
+  const units: BidiUnit[] = segments.map((segment) => ({
+    text: segment.segment,
+    direction: unitDirection(segment.segment),
+  }));
   const hasRtl = units.some((unit) => unit.direction === "rtl");
   if (!hasRtl) return identityLayout(text);
-  const base: BidiDirection = options.direction ?? (units.find((unit) => unit.direction !== "neutral")?.direction === "rtl" ? "rtl" : "ltr");
+  const base: BidiDirection =
+    options.direction ??
+    (units.find((unit) => unit.direction !== "neutral")?.direction === "rtl" ? "rtl" : "ltr");
   const resolved = resolveNeutralDirections(units, base);
-  const runs: Array<{ readonly direction: BidiDirection; readonly start: number; readonly end: number }> = [];
-  for (let i = 0; i < resolved.length;) {
+  const runs: Array<{
+    readonly direction: BidiDirection;
+    readonly start: number;
+    readonly end: number;
+  }> = [];
+  for (let i = 0; i < resolved.length; ) {
     const direction = resolved[i]!.direction as BidiDirection;
     const start = i;
     while (i < resolved.length && resolved[i]!.direction === direction) i += 1;
@@ -140,7 +153,7 @@ export function bidiLayout(text: string, options: { readonly mode?: TuiBidiMode;
     logicalBoundaryToVisual,
     visualBoundaryToLogical,
     logicalOffsets,
-    visualOffsets
+    visualOffsets,
   };
 }
 
@@ -196,14 +209,23 @@ export function moveBidiCursor(value: string, cursor: number, delta: -1 | 1): nu
   const layout = bidiLayout(line);
   const logicalBoundary = logicalBoundaryAtOffset(layout, localCursor);
   const visualBoundary = layout.logicalBoundaryToVisual[logicalBoundary] ?? 0;
-  const nextVisual = Math.max(0, Math.min(layout.visualBoundaryToLogical.length - 1, visualBoundary + delta));
+  const nextVisual = Math.max(
+    0,
+    Math.min(layout.visualBoundaryToLogical.length - 1, visualBoundary + delta),
+  );
   const nextLogical = layout.visualBoundaryToLogical[nextVisual] ?? 0;
   return lineStart + (layout.logicalOffsets[nextLogical] ?? 0);
 }
 
 /** Render a single paragraph or a multiline message in terminal visual order. */
-export function bidiVisualText(text: string, options: { readonly direction?: BidiDirection; readonly mode?: TuiBidiMode } = {}): string {
-  return text.split("\n").map((line) => bidiLayout(line, options).text).join("\n");
+export function bidiVisualText(
+  text: string,
+  options: { readonly direction?: BidiDirection; readonly mode?: TuiBidiMode } = {},
+): string {
+  return text
+    .split("\n")
+    .map((line) => bidiLayout(line, options).text)
+    .join("\n");
 }
 
 /** Preserve source order for fenced code, shell commands and other explicitly LTR rows. */

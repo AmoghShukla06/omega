@@ -15,9 +15,13 @@ function response(content: string): ModelResponse {
 describe("worker provider endpoint pool", () => {
   it("uses a second endpoint while the first endpoint is busy", async () => {
     let releaseFirst!: () => void;
-    const first = provider("first", () => new Promise<ModelResponse>((resolve) => {
-      releaseFirst = () => resolve(response("first"));
-    }));
+    const first = provider(
+      "first",
+      () =>
+        new Promise<ModelResponse>((resolve) => {
+          releaseFirst = () => resolve(response("first"));
+        }),
+    );
     const calls: string[] = [];
     const second = provider("second", async () => {
       calls.push("second");
@@ -44,17 +48,30 @@ describe("worker provider endpoint pool", () => {
       return response("ok");
     });
 
-    await expect(createWorkerEndpointPool("local-model", [first, second]).generate(request)).resolves.toEqual(response("ok"));
+    await expect(
+      createWorkerEndpointPool("local-model", [first, second]).generate(request),
+    ).resolves.toEqual(response("ok"));
     expect(calls).toEqual(["first", "second"]);
   });
 
   it("accepts repeated --base-url flags and ignores empty values", () => {
-    expect(workerEndpointUrls([
-      "--provider", "chat-completions",
-      "--base-url", "http://one/v1",
-      "--base-url", " ",
-      "--base-url", "http://two/v1"
-    ], {})).toEqual(["http://one/v1", "", "http://two/v1"].filter(Boolean));
-    expect(workerEndpointUrls([], { OMEGA_MODEL_BASE_URL: " http://one/v1 " })).toEqual(["http://one/v1"]);
+    expect(
+      workerEndpointUrls(
+        [
+          "--provider",
+          "chat-completions",
+          "--base-url",
+          "http://one/v1",
+          "--base-url",
+          " ",
+          "--base-url",
+          "http://two/v1",
+        ],
+        {},
+      ),
+    ).toEqual(["http://one/v1", "", "http://two/v1"].filter(Boolean));
+    expect(workerEndpointUrls([], { OMEGA_MODEL_BASE_URL: " http://one/v1 " })).toEqual([
+      "http://one/v1",
+    ]);
   });
 });

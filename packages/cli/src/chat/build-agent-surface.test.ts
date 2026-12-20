@@ -2,16 +2,19 @@ import { describe, expect, it } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
 import { createBuildAgentSlashCommand, type BuildAgentSandbox } from "./build-agent-surface.js";
 
-function capture(): { readonly stdout: { write(value: string): boolean }; readonly text: () => string } {
+function capture(): {
+  readonly stdout: { write(value: string): boolean };
+  readonly text: () => string;
+} {
   const chunks: string[] = [];
   return {
     stdout: {
       write(value: string): boolean {
         chunks.push(value);
         return true;
-      }
+      },
     },
-    text: () => chunks.join("")
+    text: () => chunks.join(""),
   };
 }
 
@@ -24,7 +27,7 @@ function sandbox(files: Map<string, string>): BuildAgentSandbox {
     },
     async writeFile(path, content) {
       files.set(path, content);
-    }
+    },
   };
 }
 
@@ -34,18 +37,22 @@ describe("agent build slash surface", () => {
     const out = capture();
     const confirmations: string[] = [];
     const registry = new ChatSlashRegistry<undefined>();
-    registry.register(createBuildAgentSlashCommand({
-      sandbox: sandbox(files),
-      io: { stdout: out.stdout },
-      json: false,
-      getModel: () => "echo",
-      confirm: async (request) => {
-        confirmations.push(request.detail ?? "");
-        return true;
-      }
-    }));
+    registry.register(
+      createBuildAgentSlashCommand({
+        sandbox: sandbox(files),
+        io: { stdout: out.stdout },
+        json: false,
+        getModel: () => "echo",
+        confirm: async (request) => {
+          confirmations.push(request.detail ?? "");
+          return true;
+        },
+      }),
+    );
 
-    await expect(registry.dispatch("/build triage support tickets with approval", undefined)).resolves.toBe(true);
+    await expect(
+      registry.dispatch("/build triage support tickets with approval", undefined),
+    ).resolves.toBe(true);
 
     expect(files.has("omega.agent.json")).toBe(true);
     expect(files.has("omega.workflow.json")).toBe(true);
@@ -61,18 +68,22 @@ describe("agent build slash surface", () => {
     const files = new Map<string, string>();
     const out = capture();
     const registry = new ChatSlashRegistry<undefined>();
-    registry.register(createBuildAgentSlashCommand({
-      sandbox: sandbox(files),
-      io: { stdout: out.stdout },
-      json: false,
-      getModel: () => "echo",
-      confirm: async () => {
-        files.set("omega.agent.json", "edited by another process");
-        return true;
-      }
-    }));
+    registry.register(
+      createBuildAgentSlashCommand({
+        sandbox: sandbox(files),
+        io: { stdout: out.stdout },
+        json: false,
+        getModel: () => "echo",
+        confirm: async () => {
+          files.set("omega.agent.json", "edited by another process");
+          return true;
+        },
+      }),
+    );
 
-    await expect(registry.dispatch("/build answer customer questions", undefined)).resolves.toBe(true);
+    await expect(registry.dispatch("/build answer customer questions", undefined)).resolves.toBe(
+      true,
+    );
 
     expect(files.get("omega.agent.json")).toBe("edited by another process");
     expect(files.has("omega.workflow.json")).toBe(false);
@@ -84,16 +95,20 @@ describe("agent build slash surface", () => {
     const out = capture();
     let confirmed = false;
     const registry = new ChatSlashRegistry<undefined>();
-    registry.register(createBuildAgentSlashCommand({
-      sandbox: sandbox(files),
-      io: { stdout: out.stdout },
-      json: false,
-      getModel: () => "echo",
-      confirm: async (request) => {
-        confirmed = request.risk === "high" && request.detail?.includes("overwrite omega.agent.json") === true;
-        return false;
-      }
-    }));
+    registry.register(
+      createBuildAgentSlashCommand({
+        sandbox: sandbox(files),
+        io: { stdout: out.stdout },
+        json: false,
+        getModel: () => "echo",
+        confirm: async (request) => {
+          confirmed =
+            request.risk === "high" &&
+            request.detail?.includes("overwrite omega.agent.json") === true;
+          return false;
+        },
+      }),
+    );
 
     await expect(registry.dispatch("/build summarize documents", undefined)).resolves.toBe(true);
 

@@ -31,7 +31,8 @@ export function resolveChatInitiator(
   env: NodeJS.ProcessEnv = process.env,
 ): ChatInitiator | undefined {
   const explicit = valueAfter(args, "--initiator");
-  if (explicit !== undefined) return parseCandidate({ value: explicit, source: "cli", defaultKind: "human" });
+  if (explicit !== undefined)
+    return parseCandidate({ value: explicit, source: "cli", defaultKind: "human" });
 
   const configured = nonEmpty(env.OMEGA_INITIATOR);
   if (configured !== undefined) {
@@ -59,7 +60,8 @@ export function resolveChatInitiator(
 export function chatInitiatorLaunchRefusal(args: readonly string[]): string | undefined {
   for (let index = 0; index < args.length; index += 1) {
     const token = args[index]!;
-    if (token === "--initiator=") return "omega chat did not start: --initiator needs a non-empty identity.\n";
+    if (token === "--initiator=")
+      return "omega chat did not start: --initiator needs a non-empty identity.\n";
     if (token !== "--initiator") continue;
     const value = args[index + 1];
     if (value === undefined || value.startsWith("--") || nonEmpty(value) === undefined) {
@@ -97,7 +99,11 @@ function valueAfter(args: readonly string[], flag: string): string | undefined {
       return value !== undefined && !value.startsWith("--") ? value : undefined;
     }
     if (token.startsWith(`${flag}=`)) return token.slice(flag.length + 1);
-    if (token.startsWith("--") && !token.includes("=") && chatLaunchFlagTakesValue(token, CHAT_INITIATOR_FLAGS)) {
+    if (
+      token.startsWith("--") &&
+      !token.includes("=") &&
+      chatLaunchFlagTakesValue(token, CHAT_INITIATOR_FLAGS)
+    ) {
       index += 1;
     }
   }
@@ -110,7 +116,7 @@ function nonEmpty(value: string | undefined): string | undefined {
 }
 
 function firstNonEmpty(
-  values: readonly [string, string | undefined, string][]
+  values: readonly [string, string | undefined, string][],
 ): { readonly value: string; readonly source: string } | undefined {
   for (const [source, value, label] of values) {
     const candidate = nonEmpty(value);

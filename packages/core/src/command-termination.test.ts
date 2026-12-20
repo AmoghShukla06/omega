@@ -8,7 +8,13 @@ import { LocalSandbox } from "./sandbox.js";
 import type { AgentSpec, LearningItem, MemoryRecord, ToolExecutionContext } from "./types.js";
 
 const roots: string[] = [];
-const agent: AgentSpec = { id: "command-termination", name: "Command termination", instructions: "x", model: "test", sandbox: { mode: "local" } };
+const agent: AgentSpec = {
+  id: "command-termination",
+  name: "Command termination",
+  instructions: "x",
+  model: "test",
+  sandbox: { mode: "local" },
+};
 
 function context(sandbox: LocalSandbox): ToolExecutionContext {
   return {
@@ -17,7 +23,8 @@ function context(sandbox: LocalSandbox): ToolExecutionContext {
     agent,
     sessionId: "session",
     sandbox,
-    remember: async (record) => ({ id: "m", createdAt: "t", updatedAt: "t", ...record }) as MemoryRecord,
+    remember: async (record) =>
+      ({ id: "m", createdAt: "t", updatedAt: "t", ...record }) as MemoryRecord,
     learn: async (): Promise<LearningItem | undefined> => undefined,
   };
 }
@@ -40,10 +47,18 @@ describe("command termination details", () => {
     });
 
     const toolkit = createFullAccessAgentToolkit();
-    const terminal = await toolkit.registry.execute("terminal_exec", { command: process.execPath, args }, context(sandbox));
+    const terminal = await toolkit.registry.execute(
+      "terminal_exec",
+      { command: process.execPath, args },
+      context(sandbox),
+    );
     expect(terminal.content).toMatchObject({ exitCode: 1, signal: "SIGKILL", timedOut: false });
 
-    const shell = await toolkit.registry.execute("shell", { command: "kill -KILL $$" }, context(sandbox));
+    const shell = await toolkit.registry.execute(
+      "shell",
+      { command: "kill -KILL $$" },
+      context(sandbox),
+    );
     expect(shell.content).toMatchObject({ exitCode: 1, signal: "SIGKILL", timedOut: false });
   });
 });
