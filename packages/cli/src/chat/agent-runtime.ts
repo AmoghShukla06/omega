@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { Buffer } from "node:buffer";
+import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { TextDecoder } from "node:util";
 import type { Worker } from "node:worker_threads";
@@ -975,6 +976,8 @@ export function resolveMemoryStorePath(args: readonly string[], workspaceRoot: s
   return path.join(workspaceRoot, ".omega", "chat-memory.json");
 }
 
+const WORKSPACE_ID_FILE = "workspace-id";
+
 export function resolveProjectId(args: readonly string[], workspaceRoot: string): string {
   const override = valueAfter(args, "--project") ?? valueAfter(args, "--workspace-id");
   if (override !== undefined && override.length > 0) {
@@ -982,15 +985,49 @@ export function resolveProjectId(args: readonly string[], workspaceRoot: string)
   }
   const resolvedRoot = path.resolve(workspaceRoot);
   const base = path.basename(resolvedRoot) || "default-project";
-  // Workspace-local stores are already isolated by directory and historically used the basename.
-  // Shared store overrides need a collision-safe, stable identity for same-named workspaces.
+  // Workspace-local stores are already isolated by directory. Persisting the historical basename
+  // beside those stores means a rename keeps the same project identity instead of stranding sessions.
   const sharedStore = valueAfter(args, "--memory-store") !== undefined ||
     valueAfter(args, "--session-store") !== undefined;
   if (!sharedStore) {
-    return base;
+    return resolveWorkspaceId(resolvedRoot, base);
   }
   const rootHash = createHash("sha256").update(resolvedRoot).digest("hex").slice(0, 12);
   return `${base}-${rootHash}`;
+}
+
+function resolveWorkspaceId(workspaceRoot: string, fallback: string): string {
+  const omegaDir = path.join(workspaceRoot, ".omega");
+  const identityFile = path.join(omegaDir, WORKSPACE_ID_FILE);
+  const persisted = readWorkspaceId(identityFile);
+  if (persisted !== undefined) {
+    return persisted;
+  }
+
+  // A missing workspace (common in pure helper tests) must stay side-effect free. Runtime
+  // workspaces get the marker created before their first session is written.
+  try {
+    if (!existsSync(workspaceRoot) || !lstatSync(workspaceRoot).isDirectory()) {
+      return fallback;
+    }
+    mkdirSync(omegaDir, { recursive: true, mode: 0o700 });
+    if (!lstatSync(omegaDir).isDirectory()) {
+      return fallback;
+    }
+    writeFileSync(identityFile, `${fallback}\n`, { encoding: "utf8", flag: "wx", mode: 0o600 });
+  } catch {
+    // Read-only workspaces and concurrent first launches retain the legacy in-memory fallback.
+  }
+  return readWorkspaceId(identityFile) ?? fallback;
+}
+
+function readWorkspaceId(identityFile: string): string | undefined {
+  try {
+    const value = readFileSync(identityFile, "utf8").trim();
+    return value.length > 0 && value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** the chat's `--user` (alias `--user-id`), or undefined when absent; launch refuses a bad value first. */

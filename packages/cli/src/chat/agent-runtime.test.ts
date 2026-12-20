@@ -1,3 +1,5 @@
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type {
@@ -305,6 +307,22 @@ describe("chat agent runtime helpers", () => {
     expect(resolveMemoryStorePath(["--memory-store", "/var/tmp/memory.json"], "/work/omega")).toBe(
       path.resolve("/var/tmp/memory.json")
     );
+  });
+
+  it("keeps a workspace project id when the folder is renamed", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-workspace-id-"));
+    const before = path.join(root, "before");
+    const after = path.join(root, "after");
+    try {
+      mkdirSync(before, { recursive: true });
+      const projectId = resolveProjectId([], before);
+      expect(readFileSync(path.join(before, ".omega", "workspace-id"), "utf8").trim()).toBe(projectId);
+
+      renameSync(before, after);
+      expect(resolveProjectId([], after)).toBe(projectId);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("constructs exactly one delegate_to_society tool, wired or unwired", () => {
