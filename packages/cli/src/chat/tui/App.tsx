@@ -3001,6 +3001,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // submit empties the composer, so the entries are done whether or not their tokens survived
     // editing (a line remembered in token form keeps its own copy for recall).
     const full = rememberInputLine(line);
+    // Keep @ signs in collapsed paste payloads out of the controller's file-mention pass. The
+    // controller restores this transient protection after resolving explicit mentions in the prompt.
+    const protectedFull = expandPastePlaceholders(line, composerDraft.pastes(), { protectPastedMentions: true }).text;
     composerDraft.retainCurrentPastes();
     // A model turn for `text` (echo) carrying `payload`. Enter while busy always queues. Immediate
     // course correction is explicit via Ctrl+S or `/steer`, so a side question can never silently
@@ -3046,7 +3049,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // F2 — the user accepted "send this as a message" on a line the registry did not know: it is a
     // sentence, so it bypasses every slash route below.
     if (options.asMessage === true) {
-      sendAsMessage(line, full);
+      sendAsMessage(line, protectedFull);
       return;
     }
     // `!cmd` quick-shell (Gemini CLI / Claude Code parity): run through the governed sandbox.
@@ -4452,7 +4455,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       },
       task: (text) => {
         // W1-13 — run/queue/steer the EXPANDED payload; the echo keeps the short token line.
-        sendAsMessage(text, text === line ? full : text);
+        sendAsMessage(text, text === line ? protectedFull : text);
       }
     });
   };
