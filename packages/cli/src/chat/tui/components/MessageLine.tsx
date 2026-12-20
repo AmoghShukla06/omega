@@ -276,6 +276,23 @@ function SpeakerHeader({ theme, color, name, meta }: WithTheme & { readonly colo
   );
 }
 
+function thoughtDurationLabel(durationMs: number | undefined): string {
+  if (durationMs === undefined) return "0s";
+  const seconds = Math.max(0, durationMs) / 1000;
+  return seconds < 10 ? `${seconds.toFixed(1)}s` : `${Math.round(seconds)}s`;
+}
+
+function ThoughtRow({ theme, text, durationMs, expanded }: WithTheme & { readonly text: string; readonly durationMs?: number; readonly expanded: boolean }) {
+  return (
+    <Box flexDirection="column" marginBottom={1}>
+      <Text color={theme.muted} wrap="truncate-end">
+        {`Thought for ${thoughtDurationLabel(durationMs)}${expanded ? "" : " · Ctrl-T to inspect"}`}
+      </Text>
+      {expanded ? <Text color={theme.muted} wrap="wrap">{text}</Text> : null}
+    </Box>
+  );
+}
+
 export const MessageLine = memo(function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, columns, plain = false, fullscreen = false, progressGrouping = true }: MessageLineProps) {
   if (message.role === "user") {
     // You: magenta gutter + label, text indented under it so the turn reads as one block.
@@ -299,6 +316,14 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
       <Box flexDirection="column" marginTop={1}>
         <SpeakerHeader theme={theme} color={theme.brand} name="omega" />
         <Box paddingLeft={BODY_INDENT} flexDirection="column">
+          {message.reasoning !== undefined && message.reasoning.length > 0 ? (
+            <ThoughtRow
+              theme={theme}
+              text={message.reasoning}
+              {...(message.reasoningDurationMs !== undefined ? { durationMs: message.reasoningDurationMs } : {})}
+              expanded={fullscreen}
+            />
+          ) : null}
           {/(?:https?:\/\/|[\w.-]+\/[\w./-]+\.\w+\b|\b[\w-]+\.(?:md|tsx?|jsx?|py|json)\b)/iu.test(message.text)
             ? <Text color={theme.muted}>/links · open or copy references</Text> : null}
           {plain ? (

@@ -84,6 +84,37 @@ describe("buildTranscriptEntries — durable record + live view merge", () => {
     expect(source.entries[1]!.source).toBe("record");
   });
 
+  it("keeps settled reasoning on the assistant entry and exposes it to pager search", () => {
+    const assistant: TuiMessage = {
+      ...msg("assistant", "answer"),
+      reasoning: "I checked the config before answering.",
+      reasoningDurationMs: 1800,
+    };
+    const source = buildTranscriptEntries([assistant], undefined);
+    expect(source.entries[0]).toMatchObject({
+      rawText: "answer",
+      reasoning: "I checked the config before answering.",
+      reasoningDurationMs: 1800,
+    });
+    const lines = pagerLines(source.entries, false);
+    expect(lines.map((line) => line.text)).toContain("Thought for 1.8s");
+    expect(searchMatches(lines, "checked the config")).toHaveLength(1);
+  });
+
+  it("preserves live reasoning when the answer source is overlaid from the durable record", () => {
+    const liveAssistant: TuiMessage = {
+      ...msg("assistant", "answer"),
+      reasoning: "live reasoning survives the record overlay",
+      reasoningDurationMs: 2300,
+    };
+    const source = buildTranscriptEntries([liveAssistant], [msg("assistant", "answer")]);
+    expect(source.entries[0]).toMatchObject({
+      rawText: "answer",
+      source: "record",
+      reasoning: "live reasoning survives the record overlay",
+    });
+  });
+
   it("slash/! echoes never consume a durable turn (they are not persisted turns)", () => {
     const live = [msg("user", "/theme nebula"), msg("user", "hi"), msg("assistant", "yo")];
     const durable = [msg("user", "hi"), msg("assistant", "yo")];

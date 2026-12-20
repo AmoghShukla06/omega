@@ -43,6 +43,9 @@ export interface TranscriptEntry {
   readonly title: string;
   /** The exact copy source: durable record content where matched, else the live text/output. */
   readonly rawText: string;
+  /** Retained provider reasoning attached to an assistant entry, shown in the pager and search. */
+  readonly reasoning?: string;
+  readonly reasoningDurationMs?: number;
   /** "record" when the durable session record supplied the raw source; "live" otherwise. */
   readonly source: "record" | "live";
 }
@@ -85,6 +88,16 @@ function toolTitle(message: TuiMessage): string {
   return `tool ${glyph} ${tool.name}${detail}${elapsed}`;
 }
 
+function reasoningFields(message: TuiMessage): Pick<TranscriptEntry, "reasoning" | "reasoningDurationMs"> {
+  if (message.role !== "assistant" || message.reasoning === undefined || message.reasoning.length === 0) {
+    return {};
+  }
+  return {
+    reasoning: message.reasoning,
+    ...(message.reasoningDurationMs !== undefined ? { reasoningDurationMs: message.reasoningDurationMs } : {})
+  };
+}
+
 /**
  * Merge the live transcript with the durable record. Alignment runs BACKWARD from the newest
  * turn: the live view shows the conversation's tail (a `/clear` empties the screen, never the
@@ -124,7 +137,7 @@ export function buildTranscriptEntries(
     const summary = message.compactionSummary;
     entries.push(summary !== undefined
       ? { n: entries.length + 1, role: "system", title: summary.label, rawText: summary.text, source: "record" }
-      : { n: entries.length + 1, role: message.role, title: message.role, rawText: message.text, source: "record" });
+      : { n: entries.length + 1, role: message.role, title: message.role, rawText: message.text, source: "record", ...reasoningFields(message) });
   }
   for (let i = 0; i < live.length; i += 1) {
     const message = live[i]!;
@@ -158,7 +171,8 @@ export function buildTranscriptEntries(
       role: message.role,
       title: message.role,
       rawText: raw ?? message.text,
-      source: raw !== undefined ? "record" : "live"
+      source: raw !== undefined ? "record" : "live",
+      ...reasoningFields(message)
     });
   }
   return {
@@ -200,6 +214,12 @@ function classifyLine(text: string, inCode: boolean): PagerLineKind {
   return "body";
 }
 
+function thoughtDurationLabel(durationMs: number | undefined): string {
+  if (durationMs === undefined) return "0s";
+  const seconds = Math.max(0, durationMs) / 1000;
+  return seconds < 10 ? `${seconds.toFixed(1)}s` : `${Math.round(seconds)}s`;
+}
+
 /**
  * Flatten entries into display lines: a numbered header per entry, then its FULL body (tool cards
  * included — the retro-expand promise), a blank separator between entries. `raw` renders every
@@ -216,6 +236,26 @@ export function pagerLines(entries: readonly TranscriptEntry[], raw: boolean): r
       kind: "header",
       entryN: entry.n
     });
+    if (entry.reasoning !== undefined && entry.reasoning.length > 0) {
+      lines.push({
+        text: `Thought for ${thoughtDurationLabel(entry.reasoningDurationMs)}`,
+        kind: "heading",
+        entryN: entry.n
+      });
+      let thoughtInCode = false;
+      for (const thoughtLine of entry.reasoning.split("\n")) {
+        if (raw) {
+          lines.push({ text: thoughtLine, kind: "body", entryN: entry.n });
+          continue;
+        }
+        const fence = /^\s*(```|~~~)/.test(thoughtLine);
+        const kind = fence ? "code" : classifyLine(thoughtLine, thoughtInCode);
+        if (fence) {
+          thoughtInCode = !thoughtInCode;
+        }
+        lines.push({ text: thoughtLine, kind, entryN: entry.n });
+      }
+    }
     let inCode = false;
     // Keep the pager's default view consistent with tool cards, while `/raw` remains an exact source view.
     const displayText = !raw && entry.role === "tool" ? formatToolOutput(entry.rawText) : entry.rawText;

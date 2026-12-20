@@ -4935,6 +4935,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Keep streamed reasoning isolated to its owning turn; this feeds the live thinking panel and a
   // short status phrase without allowing an unbounded provider stream to grow in memory.
   let turnReasoning = "";
+  let turnReasoningStartedAt: number | undefined;
+  const settledReasoning = (): Pick<TuiMessage, "reasoning" | "reasoningDurationMs"> => {
+    if (turnReasoning.length === 0) return {};
+    const durationMs = turnReasoningStartedAt === undefined
+      ? undefined
+      : Math.max(0, Date.now() - turnReasoningStartedAt);
+    return { reasoning: turnReasoning, ...(durationMs !== undefined ? { reasoningDurationMs: durationMs } : {}) };
+  };
   // UXC-8 — how much of `turnAcc` has been SETTLED into the UI as an assistant block. The narration that precedes
   // a tool call is flushed as its own message BEFORE the tool card (so the turn reads top-to-bottom). `turnAcc`
   // remains a live/recovery trace only; the runtime's accepted RunOutput is the sole final-answer authority.
@@ -8417,6 +8425,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 // live typed-submission capability token. It obeys the same presentation boundary
                 // as streamed answer text and is never buffered for later disclosure.
                 if (thought.length > 0 && !candidateResolutionStreamBoundaryActive) {
+                  if (turnReasoning.length === 0) turnReasoningStartedAt = Date.now();
                   turnReasoning += thought;
                   if (turnReasoning.length > 4000) { turnReasoning = turnReasoning.slice(-4000); }
                   h.onThinking?.({ text: turnReasoning, streaming: true });
@@ -9262,6 +9271,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       candidateResolutionStreamTail = "";
       candidateResolutionStreamHidden = false;
       turnReasoning = "";
+      turnReasoningStartedAt = undefined;
       h.onThinking?.({ text: "", streaming: false });
       uiSettledLen = 0;
       progressLabelledLen = 0;
@@ -9969,7 +9979,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // messages below clear the reducer's unresolved stream buffer, so a streamed answer
               // was wiped before onStreamEnd could fold it (the lane-19 transcripts showed the
               // recap but no answer). This mirrors the normal turn's `a-final` ship path.
-              h.onMessage({ id: `a-final-${turn}-${createIdentifierSuffix()}`, role: "assistant", text: presented });
+              h.onMessage({ id: `a-final-${turn}-${createIdentifierSuffix()}`, role: "assistant", text: presented, ...settledReasoning() });
               appendHistory({ role: "assistant", content: presented });
               turnAnswerCommitted = true;
               lastAssistantMessage = presented;
@@ -11904,7 +11914,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // Replace the live stream buffer with the accepted runtime output. `onMessage` clears any
             // unresolved pre-tool stream in the reducer, and the following `onStreamEnd` therefore
             // cannot accidentally promote narration or a draft response into the final answer.
-            h.onMessage({ id: `a-final-${turn}-${createIdentifierSuffix()}`, role: "assistant", text: withOutputTruncationNotice(finalText, out || undefined) });
+            h.onMessage({ id: `a-final-${turn}-${createIdentifierSuffix()}`, role: "assistant", text: withOutputTruncationNotice(finalText, out || undefined), ...settledReasoning() });
             showEvidence(finalText, [...(out?.toolResults ?? []), ...memberToolResults]);
             // M10K-012 — once the final answer lands in scrollback, switch away from "thinking" so
             // post-turn verify/trajectdb/memory hooks do not flash `⠋ thinking 0s · esc to interrupt`.

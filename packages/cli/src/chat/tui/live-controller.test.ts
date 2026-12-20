@@ -8428,8 +8428,11 @@ describe("live TUI controller (real runtime turn)", () => {
     await vi.waitFor(() => expect(settledTurnCount(c.status)).toBe(1), { timeout: 15_000 });
 
     expect(thinking.join("\n")).toContain("ORDINARY_REASONING_VISIBLE");
-    expect(c.messages.filter((message) => message.role === "assistant").at(-1)?.text)
-      .toBe("ordinary answer");
+    const settled = c.messages.filter((message) => message.role === "assistant").at(-1);
+    expect(settled?.text).toBe("ordinary answer");
+    expect(settled?.reasoning).toBe("ORDINARY_REASONING_VISIBLE");
+    expect(settled?.reasoningDurationMs).toBeGreaterThanOrEqual(0);
+
   }, 30000);
 
   it("does not present a supported candidate when its terminal workflow receipt is not durable", async () => {

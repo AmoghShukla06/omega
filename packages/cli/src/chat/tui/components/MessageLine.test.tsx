@@ -10,6 +10,31 @@ import { buildTranscriptEntries, pagerLines, resolveCopyTarget } from "../transc
 import { formatToolOutput } from "../tool-card-body.js";
 import type { ToolResult } from "@omega/core";
 
+describe("settled assistant reasoning", () => {
+  const message = {
+    id: "thought-answer",
+    role: "assistant" as const,
+    text: "The answer",
+    reasoning: "I inspected the relevant config and checked the fallback.",
+    reasoningDurationMs: 1200,
+  };
+
+  it("is collapsed in scrollback and expanded in fullscreen", () => {
+    const compact = render(<MessageLine theme={defaultTuiTheme} message={message} />);
+    const compactFrame = compact.lastFrame() ?? "";
+    compact.unmount();
+    expect(compactFrame).toContain("Thought for 1.2s");
+    expect(compactFrame).toContain("Ctrl-T to inspect");
+    expect(compactFrame).not.toContain("I inspected the relevant config");
+
+    const fullscreen = render(<MessageLine theme={defaultTuiTheme} message={message} fullscreen />);
+    const fullscreenFrame = fullscreen.lastFrame() ?? "";
+    fullscreen.unmount();
+    expect(fullscreenFrame).toContain("Thought for 1.2s");
+    expect(fullscreenFrame).toContain("I inspected the relevant config");
+  });
+});
+
 describe("DX8-REVIEW-COR-01 preview to reducer and card", () => {
   it.each(["shell", "terminal_exec"])("keeps %s successful while retaining a quoted nonzero exit beyond the compact fold", (name) => {
     const tail = "example: exit 1 is used in this script";

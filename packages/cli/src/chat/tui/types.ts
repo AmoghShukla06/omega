@@ -59,6 +59,10 @@ export interface TuiMessage {
   readonly role: TuiRole;
   /** Markdown text (assistant) or plain text (user/system). */
   readonly text: string;
+  /** The provider's bounded reasoning stream, retained after an assistant turn settles. */
+  readonly reasoning?: string;
+  /** How long the provider spent emitting retained reasoning, when known. */
+  readonly reasoningDurationMs?: number;
   /**
    * A restored `/compact` summary row: its label (`summary (turns 1–2)`) and the summary
    * text exactly as the session store holds it. Painted as a muted system block, not as a user turn.
