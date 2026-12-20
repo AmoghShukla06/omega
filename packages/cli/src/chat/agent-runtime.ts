@@ -37,6 +37,7 @@ import {
   valueAfter
 } from "./utils.js";
 import { createTaskTreePlannerTool } from "./task-tree-tool.js";
+import { resolveChatStateDirectory } from "./state-directory.js";
 import { searchWorkspaceInventory } from "./context-files.js";
 import {
   createCooperativeDelegateSocietyTool,
@@ -1029,11 +1030,7 @@ export function resolveMemoryStorePath(
   if (override !== undefined) {
     return path.resolve(workspaceRoot, override);
   }
-  const chatStateDir = env.OMEGA_CHAT_STATE_DIR?.trim();
-  if (chatStateDir !== undefined && chatStateDir.length > 0) {
-    return path.join(path.resolve(chatStateDir), "chat-memory.json");
-  }
-  return path.join(workspaceRoot, ".omega", "chat-memory.json");
+  return path.join(resolveChatStateDirectory(workspaceRoot, env), "chat-memory.json");
 }
 
 export function resolveProjectId(args: readonly string[], workspaceRoot: string): string {

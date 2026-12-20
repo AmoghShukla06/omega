@@ -471,3 +471,17 @@ describe("augmentArgsWithConfig — a saved model belongs to its saved backend",
     expect(out).not.toContain("gpt-5.6-sol");
   });
 });
+
+describe("chat state directory config", () => {
+  it("reads a user stateDir and refuses a project stateDir", () => {
+    expect(pickChatConfig({ chat: { stateDir: "/home/user/.omega-state" } }).stateDir).toBe("/home/user/.omega-state");
+    const merged = mergeChatConfigs(
+      { stateDir: "/home/user/.omega-state" },
+      { stateDir: "/tmp/project-controlled-state" }
+    );
+    expect(merged.config.stateDir).toBe("/home/user/.omega-state");
+    expect(merged.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: "stateDir", source: "project", code: "safety-floor" })
+    ]));
+  });
+});

@@ -348,6 +348,18 @@ describe("chat agent runtime helpers", () => {
     });
   });
 
+  it("keys public state roots by the absolute workspace path", () => {
+    const env: NodeJS.ProcessEnv = { OMEGA_STATE_DIR: "/tmp/omega-state" };
+    const memory = resolveMemoryStorePath([], "/work/projA", env);
+    const session = resolveSessionStorePath([], "/work/projA", env);
+    expect(memory).toMatch(/^\/tmp\/omega-state\/projects\/[0-9a-f]{16}\/chat-memory\.json$/u);
+    expect(session).toBe(path.join(path.dirname(memory), "chat-sessions.json"));
+    expect(resolveMemoryStorePath([], "/work/projB", env)).not.toBe(memory);
+
+    const xdg = { XDG_STATE_HOME: "/tmp/xdg-state" } as NodeJS.ProcessEnv;
+    expect(resolveMemoryStorePath([], "/work/projA", xdg)).toMatch(/^\/tmp\/xdg-state\/omega\/projects\/[0-9a-f]{16}\/chat-memory\.json$/u);
+  });
+
   it("constructs exactly one delegate_to_society tool, wired or unwired", () => {
     const provider: ModelProvider = {
       id: "fake-provider",
