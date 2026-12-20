@@ -113,6 +113,7 @@ import {
 import {
   buildChatSubAgent,
   CHAT_SUBAGENTS,
+  remoteA2aReceiptFromRun,
   type ChatSubAgentDescriptor
 } from "./subagents.js";
 import { chatLaneTools } from "./tool-surface.js";
@@ -892,7 +893,9 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
             ])
     ];
     const runInput: RunInput = {
-      input: (continuation !== undefined
+      input: descriptor.remoteA2a !== undefined
+        ? (continuation?.message ?? record.task)
+        : (continuation !== undefined
         ? [
             `Continue background ${descriptor.name} lane ${record.id}.`,
             continuation.source === "operator" ? "Follow-up from the operator:" : "Follow-up from the main chat agent:",
@@ -1156,6 +1159,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       // window wins, and the lane never reports done.
       const cancelledMeanwhile = (): boolean => record.status === "cancelled";
       const result = contentToText(run.content).trim();
+      const remoteA2a = remoteA2aReceiptFromRun(run);
       let completedWorktree: ChatBackgroundArtifact["worktree"];
       if (record.worktree !== undefined) {
         completedWorktree = await summarizeBackgroundWorktree(record.worktree);
@@ -1208,7 +1212,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         ...(record.artifactOnly === true ? { artifactOnly: true } : {}),
         ...(record.worktreeUnavailableReason !== undefined
           ? { worktreeUnavailableReason: record.worktreeUnavailableReason }
-          : {})
+          : {}),
+        ...(remoteA2a !== undefined ? { remoteA2a } : {})
       };
       await checkpointBackgroundArtifacts();
       await checkpointBackgroundTasks();

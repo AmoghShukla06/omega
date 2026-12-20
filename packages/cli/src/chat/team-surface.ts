@@ -32,6 +32,7 @@ import {
   CHAT_TEAM_COMMAND_REFERENCE,
   chatTeamCommandReferenceFor,
   formatDelegationCard,
+  remoteA2aReceiptFromRun,
   type ChatSubAgentDescriptor,
   type ChatTeamCommandReference
 } from "./subagents.js";
@@ -256,9 +257,10 @@ async function runDelegateCommand(input: TeamSlashCommandInput, line: string): P
     { role: "assistant", content: resultText }
   );
   await input.persistTranscript(history);
+  const remoteA2a = remoteA2aReceiptFromRun(delegated);
   writeOut(input.io, parsed.json
-    ? formatDelegateReceipt(delegateSuccessReceipt(descriptor, parsed.task, carried.length, input.getModel(), resultText))
-    : formatDelegationCard(descriptor, parsed.task, carried.length, input.getModel(), resultText));
+    ? formatDelegateReceipt(delegateSuccessReceipt(descriptor, parsed.task, carried.length, input.getModel(), resultText, remoteA2a))
+    : formatDelegationCard(descriptor, parsed.task, carried.length, input.getModel(), resultText, undefined, remoteA2a));
 }
 
 function parseDelegateArgs(input: TeamSlashCommandInput, line: string): ParsedDelegateArgs {
@@ -1560,17 +1562,19 @@ function delegateSuccessReceipt(
   task: string,
   carriedTurns: number,
   model: string,
-  resultText: string
+  resultText: string,
+  remoteA2a?: ReturnType<typeof remoteA2aReceiptFromRun>
 ): object {
   return {
     protocol: DELEGATE_PROTOCOL,
     ok: true,
     status: "success",
-    target: { id: descriptor.id, name: descriptor.name, scope: descriptor.scope, agentId: `chat-sub-${descriptor.id}` },
+    target: { id: descriptor.id, name: descriptor.name, scope: descriptor.scope, agentId: descriptor.remoteA2a === undefined ? `chat-sub-${descriptor.id}` : descriptor.id },
     task,
     carriedTurns,
     model,
     result: resultText,
+    ...(remoteA2a !== undefined ? { remoteA2a } : {}),
     transcriptPersisted: true,
     mainModelTurn: false,
     delegatedModelTurn: true
