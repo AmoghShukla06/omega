@@ -128,7 +128,7 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/continue", summary: "resume cancelled work, or pick a past conversation" },
   { name: "/sessions", summary: "browse and resume past conversations — /sessions live lists the chats running on this machine" },
   { name: "/manage", summary: "browse agents, skills, memory, schedules and sessions in one manager" },
-  { name: "/stop", summary: "stop the current response", aliases: ["/cancel"] }
+  { name: "/stop", summary: "stop the current response", aliases: ["/cancel"] },
   { name: "/theme", summary: `switch theme — ${TUI_THEME_NAMES.join(" · ")}` },
   { name: "/skin", summary: `branding skin — /skin ${SKIN_NAMES.join("|")}` },
   { name: "/indicator", summary: `busy-spinner style — /indicator ${SPINNER_STYLE_NAMES.join("|")}`, aliases: ["/spinner"] },

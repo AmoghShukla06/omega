@@ -64,7 +64,7 @@ describe("ResourceManager", () => {
     await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("[schedules]"));
     view.stdin.write("d");
     expect(onAction).not.toHaveBeenCalled();
-    expect(view.lastFrame() ?? "").toContain("press d again to cancel");
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("press d again to cancel"));
     view.stdin.write("d");
     await vi.waitFor(() => expect(onAction).toHaveBeenCalledWith("schedules", tabs[1]!.items[0], "delete"));
   });
