@@ -53,6 +53,7 @@ import {
   secretValueSpellings, secretValueSpellingsOf
 } from "./provider-secret-mask.js";
 import { isSensitiveSecretFieldName, REDACTED_PLACEHOLDER } from "./secret-redaction.js";
+import type { A2ADeliveryLedger } from "./a2a-delivery-ledger.js";
 import type { ContentPart, JsonObject, JsonValue, TraceEvent, TraceSink } from "./types.js";
 
 export type A2AJsonRpcId = string | number;
@@ -622,6 +623,11 @@ export interface A2APushNotificationVerificationInput {
   readonly endpoint?: AgentEndpoint;
   readonly traceId?: string;
   readonly metadata?: JsonObject;
+}
+
+export interface A2APushNotificationVerificationWithLedgerInput extends A2APushNotificationVerificationInput {
+  /** Atomically claims a valid delivery before the receiver acts on it. */
+  readonly deliveryLedger: A2ADeliveryLedger;
 }
 
 export interface A2APushNotificationVerificationReport {
@@ -3165,6 +3171,27 @@ export function verifyA2APushNotification(
     issues: dedupeA2APushVerificationIssues(issues),
     ...(task !== undefined ? { task } : {}),
     ...(interactionTrace !== undefined ? { interactionTrace } : {})
+  };
+}
+
+/** Verify and atomically claim a valid push before any caller acts on it. */
+export async function verifyA2APushNotificationWithLedger(
+  input: A2APushNotificationVerificationWithLedgerInput
+): Promise<A2APushNotificationVerificationReport> {
+  const report = verifyA2APushNotification(input);
+  if (!report.ok || report.taskId === undefined || report.deliveryId === undefined) return report;
+  if (await input.deliveryLedger.claim(report.taskId, report.deliveryId)) return report;
+  const duplicateIssue: A2APushNotificationVerificationIssue = {
+    code: "duplicate_delivery",
+    taskId: report.taskId,
+    ...(report.matchedConfigId !== undefined ? { configId: report.matchedConfigId } : {}),
+    message: `A2A push notification delivery ${report.deliveryId} was already processed.`
+  };
+  return {
+    ...report,
+    ok: false,
+    duplicate: true,
+    issues: dedupeA2APushVerificationIssues([...report.issues, duplicateIssue])
   };
 }
 
