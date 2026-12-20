@@ -92,7 +92,7 @@ describe("pluginMcpServers", () => {
     const home = mkdtempSync(path.join(tmpdir(), "omega-plugin-registry-"));
     try {
       writeFileSync(path.join(home, "plugins.json"), "{not json");
-      const env = { ...process.env, OMEGA_HOME: home };
+      const env: NodeJS.ProcessEnv = { ...process.env, OMEGA_HOME: home };
       delete env.OMEGA_PROFILE;
       const result = pluginMcpServers({ env });
       expect(result.servers).toEqual([]);
