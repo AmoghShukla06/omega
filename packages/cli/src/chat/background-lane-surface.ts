@@ -464,9 +464,9 @@ function commandUsage(
     case "/background":
       return {
         token,
-        usage: "/background [agent] <task> [--json]",
-        valid: ["/background <task>", "/background <agent> <task>", "--json"],
-        examples: ["/background researcher inspect docs --json"],
+        usage: "/background [agent] [--from <ref>] <task> [--json]",
+        valid: ["/background <task>", "/background <agent> <task>", "/background coder --from origin/main <task>", "--json"],
+        examples: ["/background coder --from origin/main inspect docs --json"],
         validAgentIds: CHAT_TEAM_COMMAND_REFERENCE.validAgentIds,
         safeNextCommands: CHAT_TEAM_COMMAND_REFERENCE.safeNextCommands
       };

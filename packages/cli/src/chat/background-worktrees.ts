@@ -4,6 +4,7 @@ import { mkdir, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
+import { resolveGitStartPoint } from "./chat-worktree.js";
 import { boundIdentifier, createIdentifierSuffix } from "../identifiers.js";
 import { formatWorktreeSetupFailure, setupCreatedWorktree } from "./worktree-setup.js";
 
@@ -49,13 +50,21 @@ export async function prepareBackgroundWorktree(input: {
    * `commitTaskTreeLaneBase`) instead of `HEAD`; `from` names the work it holds.
    */
   readonly base?: { readonly commit: string; readonly from: string };
+  /** Operator-selected base ref. It may be local or remote and is fetched when it is not cached. */
+  readonly baseRef?: string;
 }): Promise<ChatBackgroundWorktreeResult> {
   const topLevel = await gitOutput(input.workspaceRoot, ["rev-parse", "--show-toplevel"]);
   if (topLevel === undefined) {
     return { ok: false, reason: "not_git_workspace" };
   }
-  const startPoint = input.base?.commit ?? "HEAD";
-  const baseRef = (await gitOutput(topLevel, ["rev-parse", "--short", startPoint])) ?? startPoint;
+  let startPoint = input.base?.commit ?? "HEAD";
+  let baseRef = (await gitOutput(topLevel, ["rev-parse", "--short", startPoint])) ?? startPoint;
+  if (input.baseRef !== undefined) {
+    const resolved = await resolveGitStartPoint(topLevel, input.baseRef);
+    if (!resolved.ok) return { ok: false, reason: resolved.reason };
+    startPoint = resolved.commit;
+    baseRef = resolved.display;
+  }
   const safeSession = sanitizeRefPart(input.sessionId);
   const branch = `omega/chat/${safeSession}/${input.taskId}-${createIdentifierSuffix()}`;
   const root = path.join(

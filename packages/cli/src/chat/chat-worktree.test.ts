@@ -36,6 +36,14 @@ describe("omega chat --worktree", () => {
     expect(inside).toMatchObject({ ok: true, created: false, path: path.join(root, ".omega", "worktrees", "fix-login") });
   });
 
+  it("starts from a selected ref on an independently named branch", async () => {
+    const root = repo();
+    execFileSync("git", ["branch", "feature/base"], { cwd: root, stdio: "pipe" });
+    const made = await prepareChatWorktree({ workspaceRoot: root, name: "login", from: "feature/base", branch: "team/login" });
+    expect(made).toMatchObject({ ok: true, created: true, baseRef: "feature/base", branch: "team/login" });
+    expect(execFileSync("git", ["-C", path.join(root, ".omega", "worktrees", "login"), "rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8" }).trim()).toBe("team/login");
+  });
+
   it("keeps the new checkout out of the main repo's git status and never makes one through a linked .omega", async () => {
     const root = repo();
     const made = await prepareChatWorktree({ workspaceRoot: root, name: "clean" });

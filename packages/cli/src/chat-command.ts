@@ -3465,7 +3465,7 @@ function createCapturingTraceSink(
 // (appended so no line above moves): `omega chat --worktree <name>`, the live session view and the `/cd` relaunch.
 import { listConcurrentLiveSessions, registerLiveSession } from "./chat/live-sessions.js";
 import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js";
-import { chatWorktreeArg, formatChatWorktreeNotice, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";
+import { chatWorktreeOptions, formatChatWorktreeNotice, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";
 
 function warnAboutConcurrentChatSessions(args: readonly string[], io: ChatCommandIo): void {
   const workspace = chatWorkspaceRoot(args, io);
@@ -3496,17 +3496,29 @@ async function applyChatWorktreeLaunch(
   args: readonly string[],
   io: ChatCommandIo
 ): Promise<{ readonly args: readonly string[]; readonly io: ChatCommandIo; readonly exitCode?: number }> {
-  const flag = chatWorktreeArg(args);
-  if (!flag.present || chatHelpRequested(args)) return { args, io };
+  const options = chatWorktreeOptions(args);
+  if (chatHelpRequested(args)) return { args, io };
   const json = hasFlag(args, "--json");
   const fail = (message: string): { readonly args: readonly string[]; readonly io: ChatCommandIo; readonly exitCode: number } => {
     if (json) writeOut(io, `${JSON.stringify({ ok: false, error: message })}\n`);
     else process.stderr.write(`omega chat did not start: ${message}\n`);
     return { args, io, exitCode: 2 };
   };
-  if (flag.value === undefined) return fail("--worktree needs a name, for example omega chat --worktree fix-login");
+  if (!options.worktree.present) {
+    if (options.from.present) return fail("--from requires --worktree, for example omega chat --worktree fix-login --from origin/main");
+    if (options.branch.present) return fail("--branch requires --worktree, for example omega chat --worktree fix-login --branch feature/login");
+    return { args, io };
+  }
+  if (options.worktree.value === undefined) return fail("--worktree needs a name, for example omega chat --worktree fix-login");
+  if (options.from.present && options.from.value === undefined) return fail("--from needs a ref, for example --from origin/main");
+  if (options.branch.present && options.branch.value === undefined) return fail("--branch needs a name, for example --branch feature/login");
   const base = path.resolve(io.workspace ?? valueAfter(args, "--workspace") ?? process.cwd());
-  const prepared = await prepareChatWorktree({ workspaceRoot: base, name: flag.value });
+  const prepared = await prepareChatWorktree({
+    workspaceRoot: base,
+    name: options.worktree.value,
+    ...(options.from.value !== undefined ? { from: options.from.value } : {}),
+    ...(options.branch.value !== undefined ? { branch: options.branch.value } : {})
+  });
   if (!prepared.ok) return fail(prepared.reason);
   if (!json) writeOut(io, formatChatWorktreeNotice(prepared));
   return { args: [...withoutWorktreeAndWorkspaceArgs(args), "--workspace", prepared.path], io: { ...io, workspace: prepared.path } };

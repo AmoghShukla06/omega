@@ -316,7 +316,7 @@ export type ChatBackgroundExternalLaneResumer = (task: ChatBackgroundTask) => Ch
 interface ChatBackgroundLaunchExtras {
   readonly continuation?: { readonly message: string; readonly source: ChatBackgroundMessageSource };
   readonly laneOptions?: Pick<BackgroundTaskToolStartSpec,
-    "maxToolCalls" | "carryHistory" | "requireReadOnly" | "approvedScriptRoster" | "scriptAgentFingerprint" | "isScriptPermissionApprovalRequired">;
+    "maxToolCalls" | "carryHistory" | "requireReadOnly" | "approvedScriptRoster" | "scriptAgentFingerprint" | "isScriptPermissionApprovalRequired" | "baseRef">;
   readonly admittedModel?: { readonly provider: ModelProvider; readonly base: AgentSpec };
 }
 
@@ -640,6 +640,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     const laneOptions = extras === undefined ? undefined : ownField(extras, "laneOptions");
     const maxToolCalls = laneOptions === undefined ? undefined : ownField(laneOptions, "maxToolCalls");
     const carryHistory = laneOptions === undefined ? undefined : ownField(laneOptions, "carryHistory");
+    const requestedBaseRef = laneOptions === undefined ? undefined : ownField(laneOptions, "baseRef");
     const approvedRoster = laneOptions === undefined ? undefined : ownField(laneOptions, "approvedScriptRoster");
     const scriptAgentFingerprint = laneOptions === undefined ? undefined : ownField(laneOptions, "scriptAgentFingerprint");
     const isScriptPermissionApprovalRequired = laneOptions === undefined ? undefined : ownField(laneOptions, "isScriptPermissionApprovalRequired");
@@ -656,12 +657,13 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       ? Promise.resolve({ ok: true as const, worktree: record.worktree })
       : continuation !== undefined // a continued lane never gets a new checkout: same worktree, or artifact-only again
         ? Promise.resolve({ ok: false as const, reason: record.worktreeUnavailableReason ?? "read_only_agent" })
-        : descriptor.scope === "all" || laneBase !== undefined
+        : descriptor.scope === "all" || laneBase !== undefined || requestedBaseRef !== undefined
         ? prepareBackgroundWorktree({
             workspaceRoot: input.workspaceRoot,
             sessionId: input.sessionId,
             taskId: record.id,
-            ...(laneBase !== undefined ? { base: laneBase } : {})
+            ...(laneBase !== undefined ? { base: laneBase } : {}),
+            ...(laneBase === undefined && requestedBaseRef !== undefined ? { baseRef: requestedBaseRef } : {})
           })
         : Promise.resolve({ ok: false as const, reason: "read_only_agent" });
     pendingWorktreeLaunches.add(preparing);
@@ -1080,7 +1082,14 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       promise: Promise.resolve()
     };
     backgroundTasks.push(record);
-    const backgroundDescriptor = await launchBackgroundTask(record, parsed.agent, false);
+    const backgroundDescriptor = await launchBackgroundTask(
+      record,
+      parsed.agent,
+      false,
+      undefined,
+      undefined,
+      parsed.baseRef === undefined ? undefined : { laneOptions: { baseRef: parsed.baseRef } }
+    );
     if (backgroundDescriptor === undefined) {
       // A lane cancelled before its checkout landed keeps its record: its receipt already went out.
       if (record.status !== "cancelled") {

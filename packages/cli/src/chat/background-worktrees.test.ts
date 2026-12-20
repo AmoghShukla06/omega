@@ -3,6 +3,8 @@ import { chmodSync, existsSync, mkdtempSync, rmSync, utimesSync, writeFileSync }
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { parseBackgroundCommand } from "./background-tasks.js";
+import { CHAT_SUBAGENTS } from "./subagents.js";
 import {
   prepareBackgroundWorktree,
   removeBackgroundWorktree,
@@ -30,6 +32,15 @@ async function loopTurnsDuring<T>(work: () => T | Promise<T>): Promise<{ readonl
 }
 
 describe("background worktrees — leak-proof lifecycle", () => {
+  it("parses a base ref without putting the option in the lane task", () => {
+    expect(parseBackgroundCommand("coder --from origin/main inspect the login flow", CHAT_SUBAGENTS)).toMatchObject({
+      ok: true,
+      agent: { id: "coder" },
+      baseRef: "origin/main",
+      task: "inspect the login flow"
+    });
+  });
+
   let repo: string;
 
   beforeEach(() => {
@@ -62,6 +73,15 @@ describe("background worktrees — leak-proof lifecycle", () => {
     // And the registration is pruned — the same session/task path can be prepared again.
     const again = await prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "s1", taskId: "t1" });
     expect(again.ok).toBe(true);
+  });
+
+  it("starts a lane from an operator-selected base ref", async () => {
+    git(repo, ["branch", "feature/base"]);
+    const prepared = await prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "selected-base", taskId: "t1", baseRef: "feature/base" });
+    expect(prepared).toMatchObject({ ok: true });
+    if (!prepared.ok) return;
+    expect(prepared.worktree.baseRef).toBe("feature/base");
+    expect(git(prepared.worktree.path, ["rev-parse", "HEAD"])).toBe(git(repo, ["rev-parse", "feature/base"]));
   });
 
   it("keeps long UUID-backed session keys distinct after filesystem-safe truncation", async () => {

@@ -205,29 +205,51 @@ export interface ChatBackgroundArtifactProvenanceInput {
   readonly resumed: boolean;
 }
 
-type ParsedBackgroundCommand =
-  | { readonly ok: true; readonly agent: ChatSubAgentDescriptor; readonly task: string }
+export type ParsedBackgroundCommand =
+  | { readonly ok: true; readonly agent: ChatSubAgentDescriptor; readonly task: string; readonly baseRef?: string }
   | { readonly ok: false; readonly reason: string };
 
 export function parseBackgroundCommand(
   raw: string,
   agents: readonly ChatSubAgentDescriptor[]
 ): ParsedBackgroundCommand {
-  const trimmed = raw.trim();
-  if (trimmed.length === 0) {
+  const tokens = raw.trim().split(/\s+/u).filter(Boolean);
+  if (tokens.length === 0) {
     return { ok: false, reason: "missing_task" };
   }
-  const [first = "", ...rest] = trimmed.split(/\s+/);
+  let baseRef: string | undefined;
+  const taskTokens: string[] = [];
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index]!;
+    if (token === "--from" || token === "--base" || token === "--base-ref") {
+      const value = tokens[index + 1];
+      if (value === undefined || value.startsWith("--")) return { ok: false, reason: `${token}_needs_ref` };
+      baseRef = value;
+      index += 1;
+      continue;
+    }
+    if (token.startsWith("--from=") || token.startsWith("--base=") || token.startsWith("--base-ref=")) {
+      const value = token.slice(token.indexOf("=") + 1);
+      if (value.length === 0) return { ok: false, reason: `${token.slice(0, token.indexOf("="))}_needs_ref` };
+      baseRef = value;
+      continue;
+    }
+    taskTokens.push(token);
+  }
+  if (taskTokens.length === 0) {
+    return { ok: false, reason: "missing_task" };
+  }
+  const [first = "", ...rest] = taskTokens;
   const explicit = agents.find((agent) => agent.id === first);
   if (explicit !== undefined) {
     const task = rest.join(" ").trim();
-    return task.length > 0 ? { ok: true, agent: explicit, task } : { ok: false, reason: "missing_task" };
+    return task.length > 0 ? { ok: true, agent: explicit, task, ...(baseRef !== undefined ? { baseRef } : {}) } : { ok: false, reason: "missing_task" };
   }
   const fallback = agents.find((agent) => agent.id === "researcher") ?? agents[0];
   if (fallback === undefined) {
     return { ok: false, reason: "no_agents" };
   }
-  return { ok: true, agent: fallback, task: trimmed };
+  return { ok: true, agent: fallback, task: taskTokens.join(" "), ...(baseRef !== undefined ? { baseRef } : {}) };
 }
 
 export function formatBackgroundUsage(
@@ -237,9 +259,9 @@ export function formatBackgroundUsage(
 ): string {
   const roster = agents.map((agent) => agent.id).join("|");
   if (json) {
-    return `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, reason, usage: `/background [${roster}] <task>` } })}\n`;
+    return `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, reason, usage: `/background [${roster}] [--from <ref>] <task>` } })}\n`;
   }
-  return `\n  /background [${roster}] <task> — start a background lane. Then use /tasks to inspect results.\n`;
+  return `\n  /background [${roster}] [--from <ref>] <task> — start a background lane from a chosen git ref. Then use /tasks to inspect results.\n`;
 }
 
 /**
@@ -296,6 +318,7 @@ export function formatBackgroundStarted(
     ...(task.worktree !== undefined
       ? [
           `    branch   : ${task.worktree.branch}`,
+          `    base     : ${task.worktree.baseRef}`,
           `    worktree : ${task.worktree.path}`
         ]
       : []),
@@ -653,8 +676,17 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
   const executionTail = executionRows.length > 0 ? `${executionRows.join("\n")}\n` : "";
   if (task.status === "running") {
     return json
-      ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: task.id, status: task.status, reason: "running", ...scriptFields, ...execution } })}\n`
-      : `\n  ${task.id} is still running. Try /tasks again shortly.\n${sourceLine}${executionTail}`;
+      ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: task.id, status: task.status, reason: "running", ...scriptFields, ...execution, ...(task.worktree !== undefined ? { worktree: task.worktree } : {}) } })}\n`
+      : [
+          "",
+          `  ${task.id} is still running. Try /tasks again shortly.`,
+          ...(source !== undefined ? [source] : []),
+          ...(task.worktree !== undefined
+            ? [`    branch    : ${task.worktree.branch}`, `    base      : ${task.worktree.baseRef}`, `    worktree  : ${task.worktree.path}`]
+            : []),
+          executionTail.trimEnd(),
+          ""
+        ].filter((line) => line.length > 0).join("\n") + "\n";
   }
   if (task.status === "stale") {
     return json
@@ -685,8 +717,8 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
     ...(source !== undefined ? [source] : []),
     `    created   : ${artifact.createdAt}`,
     ...(liveWorktree !== undefined
-      ? [`    branch    : ${liveWorktree.branch}`, `    worktree  : ${liveWorktree.path}`]
-      : artifact.worktree !== undefined ? ["    worktree: released"] : []),
+      ? [`    branch    : ${liveWorktree.branch}`, `    base      : ${liveWorktree.baseRef}`, `    worktree  : ${liveWorktree.path}`]
+      : artifact.worktree !== undefined ? [`    worktree: released (base ${artifact.worktree.baseRef})`] : []),
     ...(artifact.worktree !== undefined
       ? [
           ...(artifact.worktree.status !== undefined && artifact.worktree.status.length > 0
@@ -762,6 +794,7 @@ export function formatBackgroundResumed(
     ...(task.worktree !== undefined
       ? [
           `    branch   : ${task.worktree.branch}`,
+          `    base     : ${task.worktree.baseRef}`,
           `    worktree : ${task.worktree.path}`
         ]
       : []),
