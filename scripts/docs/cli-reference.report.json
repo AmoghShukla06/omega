@@ -4,8 +4,8 @@
   "heuristic": "A family's `--help` counts as EXECUTED when it creates files in its scratch working directory or scratch HOME, or does not exit within the timeout. Other signals (non-zero exit, printing the whole reference, never naming the command, a line over the help line limit) are listed per family. The page shows each public family's slice of `help --all`, and one sentence for each internal family.",
   "counts": {
     "families": 97,
-    "publicFamilies": 96,
-    "internalFamilies": 1,
+    "publicFamilies": 97,
+    "internalFamilies": 0,
     "familiesWithAliases": 31,
     "eeLabelledFamilies": 9,
     "eeWholeFamilies": 4,
@@ -16,21 +16,12 @@
   },
   "executedInsteadOfHelp": [],
   "familiesWithHelpDefects": [],
-  "internalFamilies": [
-    "project"
-  ],
-  "dispatchedButNotInHelpInternal": [
-    "project"
-  ],
+  "internalFamilies": [],
+  "dispatchedButNotInHelpInternal": [],
   "inHelpAllButNotDispatched": [],
   "eeDataProblems": [],
   "experimentalDataProblems": [],
-  "internalDataProblems": [
-    {
-      "entry": "project",
-      "problem": "internal family with no sentence"
-    }
-  ],
+  "internalDataProblems": [],
   "families": [
     {
       "family": "agents",
@@ -76,7 +67,7 @@
       "createdInCwd": [],
       "createdInHome": [],
       "signals": [],
-      "pageSource": "internal (one sentence)",
+      "pageSource": "omega help --all",
       "expandedUsage": [],
       "collapsedUsage": []
     },
