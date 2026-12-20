@@ -10671,7 +10671,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
         token: "/task",
         reason: "missing-arguments",
         detail: "missing background task id",
-        valid: ["/task <id>", "/task <id> --json"]
+        valid: ["/task <id>", "/task <id> --json", "/task <id> shell", "/task <id> open"]
       }),
       expect.objectContaining({
         protocol: "omega-chat-command-error/v0",
@@ -16430,7 +16430,7 @@ describe("chatCommand (Phase 3B recovery — transient retry)", () => {
     });
 
     expect(code).toBe(0);
-    expect(provider.userInputs).toEqual(["first prompt", "second prompt", "second prompt"]);
+    expect(provider.userInputs.map((input) => input.split("\n\nPrior Omega work (reference only):")[0])).toEqual(["first prompt", "second prompt", "second prompt"]);
     expect(out.text()).toContain("first ok");
     expect(out.text()).toContain("Turn failed.");
     expect(out.text()).toContain("\"excerpt\":\"second prompt\"");

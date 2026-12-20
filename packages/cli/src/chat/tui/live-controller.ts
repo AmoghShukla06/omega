@@ -9560,9 +9560,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       emitLifecycle("turn.accepted");
       const replyBeforeTurn = lastAssistantMessage;
       let turnError: unknown;
+      let out: RunOutput | void = undefined;
       let autoModelSelection: AutoModelTurnSelection | undefined;
       let turnVerifyVerdict: string | undefined;
-      let out: RunOutput | void = undefined;
       let turnUsageRecorded = false;
       const turnTraceStart = liveRuntimeTrace?.events.length ?? 0;
       const turnTraceAnchor = liveRuntimeTrace?.events.at(-1);
