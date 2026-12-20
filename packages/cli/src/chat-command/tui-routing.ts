@@ -6,6 +6,7 @@ import { CHAT_USER_FLAGS, chatUserIdLaunchRefusal, formatChatRefusal, type ChatR
 import { CHAT_TUI_HARNESS_VALUE_FLAGS, chatHarnessFlagsAllowed, chatLaunchFlagRedirect, chatLaunchFlagTakesValue } from "./launch-flag-redirects.js";
 import { hasEmptyChatPromptArgument } from "./launch-args.js";
 import { loadWithProductionReact } from "../chat/tui/react-production-load.js";
+import { workspaceRootLaunchError } from "../chat/workspace-root.js";
 
 export function shouldRouteToChatTui(
   args: readonly string[],
@@ -194,7 +195,7 @@ export async function maybeRunChatTui(
     return undefined;
   }
   // Validate BEFORE mounting Ink: the failure must read as a plain CLI error, not a flashing UI.
-  const refusal = chatLaunchError(args, io.env ?? process.env);
+  const refusal = chatLaunchError(args, io.env ?? process.env, io.workspace);
   if (refusal !== undefined) {
     // The exit-2 usage error goes to stderr and leaves stdout empty; the exit-1 refusals print to stdout.
     if (refusal.exitCode === 2 && refusal.stdout !== true) process.stderr.write(refusal.message);
@@ -218,7 +219,8 @@ export function chatLaunchRefusal(args: readonly string[], env?: NodeJS.ProcessE
 
 export function chatLaunchError(
   args: readonly string[],
-  env?: NodeJS.ProcessEnv
+  env?: NodeJS.ProcessEnv,
+  workspace?: string,
 ): { message: string; exitCode: 1 | 2; refusal?: ChatRefusal; stdout?: true } | undefined {
   const json = hasFlag(args, "--json");
   if (hasFlag(args, "--events") && !json) {
@@ -239,6 +241,17 @@ export function chatLaunchError(
       };
     }
     return { message, exitCode: 1 };
+  }
+  const workspaceError = workspaceRootLaunchError(args, workspace);
+  if (workspaceError !== undefined) {
+    if (json) {
+      return {
+        message: `${JSON.stringify({ ok: false, error: workspaceError.trim() })}\n`,
+        exitCode: 2,
+        stdout: true
+      };
+    }
+    return { message: workspaceError, exitCode: 2 };
   }
   if (hasEmptyChatPromptArgument(args)) {
     const msg = "omega chat did not start: prompt must not be empty.";

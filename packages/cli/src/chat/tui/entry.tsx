@@ -41,6 +41,7 @@ import { loadGatewayAuth } from "../../gateway-auth-store.js";
 import { CONNECT_VENDORS, defaultModelForVendor } from "../../connect/backend.js";
 import { hasUsableStoredCredential, isUnusedClaudeToken, type ConnectVendor } from "../../connect/store.js";
 import { fileTuiPreferencesStore, tuiPreferencesFilePath } from "./preferences.js";
+import { chatLaunchWorkspaceRoot } from "../workspace-root.js";
 import {
   nodeTerminalBackgroundIo,
   persistTerminalBackgroundProfile,
@@ -527,7 +528,7 @@ function valueAfter(args: readonly string[], flag: string): string | undefined {
  * mounting Ink. (Before this, the TUI ignored `--workspace` and silently used cwd — QA-confirmed.)
  */
 export function resolveTuiWorkspaceRoot(args: readonly string[], workspace?: string): string {
-  return workspace ?? valueAfter(args, "--workspace") ?? process.cwd();
+  return chatLaunchWorkspaceRoot(args, workspace);
 }
 
 /**
