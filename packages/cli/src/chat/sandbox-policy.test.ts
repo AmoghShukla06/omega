@@ -40,7 +40,7 @@ describe("chat shell environments", () => {
   it("sources a configured BASH_ENV for every shell command", async () => {
     const root = await workspace();
     const bashEnv = path.join(root, "shell-env.bash");
-    await writeFile(bashEnv, "export OMEGA_PROJECT_ENV=ready\\n", "utf8");
+    await writeFile(bashEnv, "export OMEGA_PROJECT_ENV=ready\n", "utf8");
     const sandbox = new LocalSandbox(chatSandboxPolicy(root, {
       confineShell: "off",
       shellEnvironment: { kind: "bash-env", path: "shell-env.bash" }
