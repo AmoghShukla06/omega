@@ -4151,6 +4151,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   } = () => ({ mode: "local workspace", isolated: false });
   let liveSelfAwarenessLearningFn: () => boolean = () => true;
   let liveVerifyTree: VerifyTreeController | undefined;
+  let liveVerifyAcceptanceChecks: readonly VerifyTreeAcceptanceCheck[] = [];
+  let liveLastVerifyReceipt: VerifyTreeReceipt | undefined;
   let liveTrajectDb: TrajectDbBridge | undefined;
   let liveTurnPriorTrajectoriesHint: string | undefined;
   let liveLivingMemory: LivingMemoryCoordinator | undefined;
@@ -5862,14 +5864,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // a loop is active it records the just-settled iteration (honest token spend + objective/blocked/
   // failed detection), prints the iteration receipt, and either submits the next real turn or prints
   // the terminal stop receipt. A no-op when no loop is running.
-  const advanceGoalLoopOnSettle = (h: TuiEventHandlers, input: { readonly assistantText: string; readonly turnFailed: boolean }, runOutput?: RunOutput): void => {
+  const advanceGoalLoopOnSettle = (
+    h: TuiEventHandlers,
+    input: { readonly assistantText: string; readonly turnFailed: boolean; readonly verificationPassed?: boolean },
+    runOutput?: RunOutput
+  ): void => {
     if (!goalLoop.isActive()) { return; }
     const result = goalLoop.recordSettledIteration({
       assistantText: input.assistantText,
       tokensNow: goalLoopSessionTokens(),
       runOutput,
       currentRunId: runOutput?.id,
-      turnFailed: input.turnFailed
+      turnFailed: input.turnFailed,
+      verificationPassed: liveVerifyAcceptanceChecks.length > 0
+        ? liveLastVerifyReceipt?.verdict === "pass"
+        : undefined
     });
     if (result === undefined) { return; }
     h.onMessage({ id: `goal-iter-${result.iteration.iteration}-${createIdentifierSuffix()}`, role: "system", text: formatGoalLoopIteration(result.iteration) });
@@ -7772,10 +7781,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
         const liveEnv = options.io.env ?? process.env;
         liveMcpSmartRoutingFn = () => toolRuntime.mcpSmartRouting;
+        liveVerifyAcceptanceChecks = configuredVerifyTreeAcceptanceChecks(rt.config);
         liveVerifyTree = createVerifyTreeController({
           initialMode: resolveVerifyTreeMode({ args: options.args, env: liveEnv, config: rt.config }),
           env: liveEnv,
-          persistToUserConfig: options.io.provider === undefined
+          persistToUserConfig: options.io.provider === undefined,
+          acceptanceChecks: liveVerifyAcceptanceChecks.length > 0 ? liveVerifyAcceptanceChecks : undefined
         });
         const explicitMemoryStorePath = valueAfter(cfgArgs, "--memory-store");
         const memoryScopedTuiTrajectories =
@@ -12056,6 +12067,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   baselines: turnBaselines
                 }).catch(() => undefined)
               : undefined;
+            liveLastVerifyReceipt = verifyReceipt;
             // One final verdict: the independent check's caveat (refuted / abstained) leads and is never contradicted
             // by a fast-verify PASS line; a fast WARN/FAIL agrees with it and follows as detail (/verbose-only unless it failed).
             if (!signal.aborted && ownsTurn()) {
@@ -14440,13 +14452,16 @@ import type { McpSmartRoutingPlan } from "../mcp-tool-selection.js";
 import { createTrajectDbBridge, formatPriorTrajectoriesHint, type TrajectDbBridge } from "../trajectdb-bridge.js";
 import { ownField } from "../../own-fields.js";
 import {
+  configuredVerifyTreeAcceptanceChecks,
   createVerifyTreeController,
   extractChangedFilesFromToolResults,
   extractShellWrittenFilesFromToolResults,
   plannedWritePathsForToolCall,
   rememberTurnBaseline,
   resolveVerifyTreeMode,
-  type VerifyTreeController
+  type VerifyTreeAcceptanceCheck,
+  type VerifyTreeController,
+  type VerifyTreeReceipt
 } from "../verify-tree.js";
 
 function tagSyntheticHistoryTurns(messages: readonly Message[]): Message[] {

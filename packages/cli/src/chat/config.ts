@@ -73,6 +73,8 @@ export interface ChatSetupConfig {
   readonly smokePreference?: string;
   readonly sandboxRoots?: readonly string[];
   readonly verification?: readonly string[];
+  /** Shell commands run as acceptance gates after implementation turns in deep verification. */
+  readonly verificationCommands?: readonly string[];
 }
 
 export interface ChatTerminalPreferencesConfig {
@@ -141,11 +143,12 @@ export type ChatConfigDiagnosticCode = "invalid-json" | "invalid-shape" | "safet
  * `/instructions`, `sandboxRoots` widens the sandbox's read roots, `commands` are the build, test and lint commands
  * setup checks name, and the rest change what the session does too: `completedAt` decides whether the setup wizard
  * opens, `smokePreference` and `verification` which setup checks run, `projectId` and the policy labels what setup and
- * status report. Outside a trusted directory the user's own values (`~/.omega/config.json`) apply.
+ * status report. `verificationCommands` is trust-gated because it executes project-provided shell commands as acceptance
+ * gates. Outside a trusted directory the user's own values (`~/.omega/config.json`) apply.
  */
 export const TRUST_GATED_PROJECT_SETUP_FIELDS = [
   "completedAt", "projectId", "projectInstructions", "commands", "mcpPolicy", "subagentPolicy", "realtimePolicy",
-  "notificationPolicy", "smokePreference", "sandboxRoots", "verification"
+  "notificationPolicy", "smokePreference", "sandboxRoots", "verification", "verificationCommands"
 ] as const;
 export type ChatConfigDiagnosticSource = "user" | "project";
 
@@ -1098,6 +1101,7 @@ function pickChatSetupConfig(raw: unknown): ChatSetupConfig | undefined {
     smokePreference?: string;
     sandboxRoots?: readonly string[];
     verification?: readonly string[];
+    verificationCommands?: readonly string[];
   } = {};
   if (typeof input.completedAt === "string") out.completedAt = input.completedAt;
   if (typeof input.projectId === "string") out.projectId = input.projectId;
@@ -1122,6 +1126,10 @@ function pickChatSetupConfig(raw: unknown): ChatSetupConfig | undefined {
   }
   if (Array.isArray(input.verification)) {
     out.verification = input.verification.filter((value): value is string => typeof value === "string");
+  }
+  if (Array.isArray(input.verificationCommands)) {
+    const commands = input.verificationCommands.filter((value): value is string => typeof value === "string" && value.trim().length > 0);
+    if (commands.length > 0) out.verificationCommands = commands;
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }

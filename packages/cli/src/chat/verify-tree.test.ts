@@ -8,6 +8,7 @@ import { createRewindCheckpointStore } from "./rewind-checkpoints.js";
 import { createVerificationSlashCommand } from "./verification-surface.js";
 import {
   collectWorkspaceDiffStats,
+  configuredVerifyTreeAcceptanceChecks,
   countLineDiff,
   createRewindCheckpointDriver,
   createVerifyTreeController,
@@ -81,6 +82,35 @@ describe("OMEGA-VERIFY-TREE launch flags and mode resolution", () => {
       env: { OMEGA_VERIFY_TREE_MODE: "deep" },
       config: { verifyMode: "off" }
     })).toBe("fast");
+  });
+});
+
+describe("configured acceptance gates", () => {
+  it("turns trusted chat config commands into deduplicated executable checks", () => {
+    const checks = configuredVerifyTreeAcceptanceChecks({
+      setup: {
+        commands: { test: "pnpm test", lint: "pnpm lint", build: "  " },
+        verificationCommands: ["pnpm typecheck", "pnpm test", ""]
+      }
+    });
+    expect(checks.map((check) => check.id)).toEqual(["config:test", "config:lint", "config:gate-1"]);
+    expect(checks.map((check) => check.command)).toEqual(["pnpm test", "pnpm lint", "pnpm typecheck"]);
+  });
+
+  it("runs configured checks through the deep controller and exposes their receipt", async () => {
+    const ws = makeTempDir("omega-vt-config-gates-");
+    const checks = configuredVerifyTreeAcceptanceChecks({ setup: { verificationCommands: ["pnpm typecheck"] } });
+    const controller = createVerifyTreeController({ initialMode: "deep", acceptanceChecks: checks });
+    const receipt = await controller.evaluateTurn({
+      workspaceRoot: ws,
+      goal: "fix the implementation",
+      filesChanged: [],
+      runCommand: async (command) => ({ passed: command === "pnpm typecheck", exitCode: 0, detail: "ok" })
+    });
+    expect(receipt.verdict).toBe("pass");
+    expect(receipt.checks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "config:gate-1", description: "configured acceptance gate 1", passed: true })
+    ]));
   });
 });
 
