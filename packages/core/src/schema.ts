@@ -2321,6 +2321,8 @@ function validateSandboxPolicy(value: JsonValue | undefined, path: string, issue
   optionalString(value, "root", issues, path);
   validateContainerWorkspaceRoot(value, path, issues);
   enumString(value, "network", ["none", "egress", "full"], issues, path, true);
+  optionalString(value, "dockerNetwork", issues, path);
+  enumString(value, "dockerSocket", ["host"], issues, path, true);
   optionalPositiveInteger(value, "timeoutMs", issues, path);
   if (value.env !== undefined && (!isObject(value.env) || Object.values(value.env).some((item) => typeof item !== "string"))) {
     issues.push({ path: `${path}.env`, message: "env must be an object of string values." });
@@ -2363,7 +2365,7 @@ function validateSandboxPolicy(value: JsonValue | undefined, path: string, issue
  */
 const SANDBOX_POLICY_ALLOWED_PROPERTIES = {
   mode: true, provider: true, egressAllowlist: true, image: true, containerWorkspaceRoot: true, root: true, network: true,
-  timeoutMs: true, env: true, inheritEnv: true, secretEnv: true, commandAllowlist: true, commandDenylist: true, maxOutputBytes: true,
+  dockerNetwork: true, dockerSocket: true, timeoutMs: true, env: true, inheritEnv: true, secretEnv: true, commandAllowlist: true, commandDenylist: true, maxOutputBytes: true,
   // Not on the type, but documented for an in-process spec (`"shared"` opts out of the private temp directory): the one local-only key kept.
   tempDirectory: true
 } as const satisfies Record<keyof SandboxPolicy | "tempDirectory", true>;
@@ -2390,6 +2392,18 @@ function validateSandboxProviderAndEgress(value: Record<string, JsonValue>, path
     }
   } else if (value.provider !== undefined) {
     issues.push({ path: `${path}.provider`, message: "sandbox provider applies only to mode 'remote'." });
+  }
+  if (value.dockerNetwork !== undefined) {
+    if (value.mode !== "docker") {
+      issues.push({ path: `${path}.dockerNetwork`, message: "dockerNetwork applies only to mode 'docker'." });
+    } else if (typeof value.dockerNetwork !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/u.test(value.dockerNetwork) || value.dockerNetwork === "host" || value.dockerNetwork === "none") {
+      issues.push({ path: `${path}.dockerNetwork`, message: "dockerNetwork must be a named Docker network, not host or none." });
+    } else if (value.network === "none" || value.network === "egress") {
+      issues.push({ path: `${path}.dockerNetwork`, message: "dockerNetwork cannot be combined with network 'none' or 'egress'." });
+    }
+  }
+  if (value.dockerSocket !== undefined && value.mode !== "docker") {
+    issues.push({ path: `${path}.dockerSocket`, message: "dockerSocket applies only to mode 'docker'." });
   }
   const allowlist = value.egressAllowlist;
   const hasAllowlist = allowlist !== undefined;
