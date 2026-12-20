@@ -6,7 +6,7 @@
 <!-- glance -->
 - **Command:** `omega chat`, part of `@omega/cli`; in a checkout, `omega` is `node packages/cli/dist/index.js`
 - **Surfaces:** a full-screen terminal interface when you type into a terminal; line mode (`--no-tui`) and one JSON record per line (`--json`) for scripts
-- **Models:** 35 cloud and local vendors (33 cloud + local Ollama and LM Studio), including Anthropic, OpenAI, Gemini, OpenRouter, plus any OpenAI-compatible endpoint and Vertex AI ([Set up and log in](setup-and-login.md)); `--backend echo` runs offline with no key
+- **Models:** 41 cloud and local vendors (39 cloud + local Ollama and LM Studio), including Anthropic, OpenAI, Gemini, OpenRouter, plus any OpenAI-compatible endpoint and Vertex AI ([Set up and log in](setup-and-login.md)); `--backend echo` runs offline with no key
 - **Evidence:** tested in CI: every transcript on this page is the built CLI running in a temporary directory with no API key
 - **Run it:** `pnpm docs:snippets --only chat/ch1`
 - **Errors:** an unknown flag exits 1 before a session starts; a missing credential opens the session in setup mode and sends nothing. See [How it behaves under failure](#how-it-behaves-under-failure)
