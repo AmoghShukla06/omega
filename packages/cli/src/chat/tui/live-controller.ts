@@ -5812,7 +5812,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     const live = queuePersistenceStore === undefined ? undefined : liveChatSessionRef(queuePersistenceStore);
     if (live !== undefined) queuePersistenceRecordId = live.recordId;
     const restored = turnQueue.restore(value);
-    persistTurnQueue();
+    if (value !== undefined) persistTurnQueue();
     return restored;
   };
   turnQueue.onChanged(() => persistTurnQueue());

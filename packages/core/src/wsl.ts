@@ -93,9 +93,10 @@ export function routeWslProcess(
   env: NodeJS.ProcessEnv,
   options: { readonly platform?: NodeJS.Platform; readonly hostCwd?: string } = {},
 ): WslProcessRoute | undefined {
-  const workspace = wslWorkspaceForPath(cwd, options.platform ?? process.platform);
+  const platform = Object.hasOwn(options, "platform") ? options.platform : undefined;
+  const workspace = wslWorkspaceForPath(cwd, platform ?? process.platform);
   if (workspace === undefined) return undefined;
-  const hostCwd = options.hostCwd ?? process.env.SystemRoot ?? process.env.WINDIR ?? process.cwd();
+  const hostCwd = (Object.hasOwn(options, "hostCwd") ? options.hostCwd : undefined) ?? process.env.SystemRoot ?? process.env.WINDIR ?? process.cwd();
   return {
     command: "wsl.exe",
     args: [

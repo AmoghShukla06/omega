@@ -17,7 +17,7 @@ const declaring = {
   engines: { omega: "*" },
   contributes: {
     mcpServers: [{ name: "probe", command: "node", args: ["./server.mjs"] }],
-    commands: [{ name: "hello" }],
+    providers: [{ name: "hello" }],
     hooks: { preToolUse: "./hook.mjs" }
   }
 };
@@ -34,14 +34,14 @@ const roundTrip = (manifest: OmegaPluginManifest): unknown => JSON.parse(JSON.st
 describe("restoreRecordedOmegaPluginManifest", () => {
   it("restores what the record carried but the parser could no longer derive", () => {
     const installed = parseOk(declaring);
-    expect(installed.unsupportedContributions).toEqual(["commands", "hooks"]);
+    expect(installed.unsupportedContributions).toEqual(["hooks", "providers"]);
 
     const stored = roundTrip(installed);
     // Measured before: re-parsing the stored copy answers [] — `contributes` now holds only mcpServers.
     expect(parseOk(stored).unsupportedContributions).toEqual([]);
 
     expect(restoreRecordedOmegaPluginManifest(parseOk(stored), stored).unsupportedContributions)
-      .toEqual(["commands", "hooks"]);
+      .toEqual(["hooks", "providers"]);
   });
 
   it("ignores a record that names a SUPPORTED contribution point as unsupported", () => {
@@ -52,14 +52,14 @@ describe("restoreRecordedOmegaPluginManifest", () => {
   it("ignores a missing, non-array or non-string recorded claim rather than throwing", () => {
     const manifest = parseOk(declaring);
     for (const record of [undefined, null, "commands", { unsupportedContributions: "commands" }, { unsupportedContributions: [1, ""] }]) {
-      expect(restoreRecordedOmegaPluginManifest(manifest, record).unsupportedContributions).toEqual(["commands", "hooks"]);
+      expect(restoreRecordedOmegaPluginManifest(manifest, record).unsupportedContributions).toEqual(["hooks", "providers"]);
     }
   });
 
   it("unions the recorded names with any the parser still derived, deduped and sorted", () => {
     const manifest = parseOk(declaring);
-    const merged = restoreRecordedOmegaPluginManifest(manifest, { unsupportedContributions: ["hooks", "providers"] });
-    expect(merged.unsupportedContributions).toEqual(["commands", "hooks", "providers"]);
+    const merged = restoreRecordedOmegaPluginManifest(manifest, { unsupportedContributions: ["hooks", "themes"] });
+    expect(merged.unsupportedContributions).toEqual(["hooks", "providers", "themes"]);
   });
 });
 
@@ -85,6 +85,6 @@ describe("parseOmegaPluginRegistry", () => {
         return parsed.ok ? parsed.manifest : undefined;
       }
     );
-    expect(registry.plugins[0]?.manifest.unsupportedContributions).toEqual(["commands", "hooks"]);
+    expect(registry.plugins[0]?.manifest.unsupportedContributions).toEqual(["hooks", "providers"]);
   });
 });
