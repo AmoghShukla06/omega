@@ -336,43 +336,45 @@ describe("discoverPlatformAgentTools picks the search provider from its key alon
     expect(webSearchNote(overParallel.notes)).toBe("web_search: enabled (Tavily Search, named by OMEGA_SEARCH_PROVIDER)");
   });
 
-  it("gives a named provider without its key, or an unknown name, DuckDuckGo even with a Parallel or Brave key", async () => {
+  it("fails over from a named or unknown provider to a configured provider", async () => {
     const missingKey = await discoverPlatformAgentTools({
       env: { OMEGA_SEARCH_PROVIDER: "exa", PARALLEL_API_KEY: "k", BRAVE_API_KEY: "k" },
       enableBrowser: false
     });
-    expect(missingKey.tools.some((t) => t.name === "web_search")).toBe(false);
-    expect(webSearchNote(missingKey.notes)).toBe("web_search: using duckduckgo (keyless) — set EXA_API_KEY for Exa Search.");
+    expect(missingKey.tools.some((t) => t.name === "web_search")).toBe(true);
+    expect(webSearchNote(missingKey.notes)).toContain("web_search: enabled (Parallel Search, named by OMEGA_SEARCH_PROVIDER)");
+    expect(webSearchNote(missingKey.notes)).toContain("Exa Search is unavailable");
     const unknown = await discoverPlatformAgentTools({
       env: { OMEGA_SEARCH_PROVIDER: "bogus", PARALLEL_API_KEY: "k", BRAVE_API_KEY: "k" },
       enableBrowser: false
     });
-    expect(unknown.tools.some((t) => t.name === "web_search")).toBe(false);
-    expect(webSearchNote(unknown.notes)).toMatch(/^web_search: unknown search provider "bogus"; using duckduckgo \(keyless\)/u);
+    expect(unknown.tools.some((t) => t.name === "web_search")).toBe(true);
+    expect(webSearchNote(unknown.notes)).toMatch(/^web_search: enabled \(Parallel Search, named by OMEGA_SEARCH_PROVIDER\); unknown search provider "bogus"/u);
   });
 
-  it("never picks Google from its key: the Google key and CX alone attach nothing", async () => {
+  it("picks Google when its key and CX are configured", async () => {
     const { tools, notes } = await discoverPlatformAgentTools({
       env: { GOOGLE_SEARCH_API_KEY: "k", GOOGLE_SEARCH_CX: "cx" },
       enableBrowser: false
     });
-    expect(tools.some((t) => t.name === "web_search")).toBe(false);
-    expect(webSearchNote(notes)).toMatch(/^web_search: set /);
+    expect(tools.some((t) => t.name === "web_search")).toBe(true);
+    expect(webSearchNote(notes)).toBe("web_search: enabled (Google Programmable Search, from GOOGLE_SEARCH_API_KEY)");
   });
 
-  it("attaches nothing when the named provider has no key, and says which variable to set", async () => {
+  it("fails over when the named provider has no key, and says which variable to set", async () => {
     const { tools, notes } = await discoverPlatformAgentTools({
       env: { OMEGA_SEARCH_PROVIDER: "exa", TAVILY_API_KEY: "k" },
       enableBrowser: false
     });
-    expect(tools.some((t) => t.name === "web_search")).toBe(false);
-    expect(webSearchNote(notes)).toBe("web_search: using duckduckgo (keyless) — set EXA_API_KEY for Exa Search.");
+    expect(tools.some((t) => t.name === "web_search")).toBe(true);
+    expect(webSearchNote(notes)).toContain("web_search: enabled (Tavily Search, named by OMEGA_SEARCH_PROVIDER)");
+    expect(webSearchNote(notes)).toContain("Exa Search is unavailable");
   });
 
   it("lists the variable of every provider in the auto order when no key is set", async () => {
     const { notes } = await discoverPlatformAgentTools({ env: {}, enableBrowser: false });
     expect(webSearchNote(notes)).toBe(
-      "web_search: set PARALLEL_API_KEY, OMEGA_BRAVE_API_KEY, TAVILY_API_KEY, EXA_API_KEY, FIRECRAWL_API_KEY, YOUCOM_API_KEY, PERPLEXITY_API_KEY, SERPER_API_KEY or SERPAPI_API_KEY to enable"
+      "web_search: set PARALLEL_API_KEY, OMEGA_BRAVE_API_KEY, TAVILY_API_KEY, EXA_API_KEY, FIRECRAWL_API_KEY, YOUCOM_API_KEY, PERPLEXITY_API_KEY, SERPER_API_KEY, SERPAPI_API_KEY or GOOGLE_SEARCH_API_KEY to enable"
     );
   });
 

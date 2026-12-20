@@ -120,10 +120,31 @@ export interface WebPage {
 // Injected backends (ports) — real adapters below; tests inject mocks
 // ---------------------------------------------------------------------------
 
+/** One configured search provider that failed before another provider answered. */
+export interface WebSearchProviderFailure {
+  readonly providerId: string;
+  readonly provider: string;
+  readonly reason: string;
+}
+
+/** The per-call metadata emitted by a provider chain. */
+export interface WebSearchExecution {
+  readonly results: readonly WebSearchResult[];
+  /** Backend id of the provider that answered, kept compatible with the direct-port result. */
+  readonly backend: string;
+  readonly provider?: string;
+  readonly failures?: WebSearchProviderFailure[];
+}
+
 /** Search backend. The Brave adapter is one implementation; a mock satisfies it in tests. */
 export interface WebSearchPort {
   readonly id: string;
   search(query: string, opts?: { count?: number; freshness?: string }): Promise<readonly WebSearchResult[]>;
+  /** Optional per-call metadata used by a fallback chain; direct ports need only implement `search`. */
+  readonly searchWithMetadata?: (
+    query: string,
+    opts?: { count?: number; freshness?: string }
+  ) => Promise<WebSearchExecution>;
 }
 
 /** Page-reading backend. */
@@ -1102,21 +1123,32 @@ export function createWebSearchTool(port: WebSearchPort, opts?: WebSearchToolOpt
       }
       const count = typeof declaredField(input, "count") === "number" ? (declaredField(input, "count") as number) : undefined;
       try {
-        const { value: results, attempts } = await withWebDeadline(
-          searchWithRetry(() => port.search(query, count !== undefined ? { count } : undefined), {
-            retries,
-            retryDelayMs,
-            deadlineAt: Date.now() + deadlineMs
-          }),
+        const executeSearch = async (): Promise<WebSearchExecution> => {
+          if (port.searchWithMetadata) {
+            return port.searchWithMetadata(query, count !== undefined ? { count } : undefined);
+          }
+          return { results: await port.search(query, count !== undefined ? { count } : undefined), backend: port.id };
+        };
+        const { value: execution, attempts } = await withWebDeadline(
+          searchWithRetry(executeSearch, {
+              retries,
+              retryDelayMs,
+              deadlineAt: Date.now() + deadlineMs
+            }
+          ),
           deadlineMs,
           "web_search"
         );
         return {
           ok: true,
-          backend: port.id,
+          backend: execution.backend,
+          ...(execution.provider !== undefined ? { provider: execution.provider } : {}),
+          ...(execution.failures !== undefined && execution.failures.length > 0
+            ? { failures: execution.failures.map((failure) => ({ providerId: failure.providerId, provider: failure.provider, reason: failure.reason })) }
+            : {}),
           query,
-          resultCount: results.length,
-          results: results.map((r) => ({ title: r.title, url: r.url, snippet: r.snippet, ...(r.age ? { age: r.age } : {}) })),
+          resultCount: execution.results.length,
+          results: execution.results.map((r) => ({ title: r.title, url: r.url, snippet: r.snippet, ...(r.age ? { age: r.age } : {}) })),
           ...(attempts > 1 ? { attempts } : {}),
           ...noted()
         };
