@@ -181,6 +181,7 @@ function policyCases(adapter: "LocalSandbox" | "DockerSandbox"): Record<string, 
     maxOutputBytes: { poison: () => 1 },
     network: { poison: () => "none" },
     provider: { poison: () => "ppoll-inherited-provider" },
+    programCapabilityGrants: { poison: () => [{ program: PROBE_NAME, envVars: ["PPOLL_POLICY_ENV"] }] },
     secretEnv: { poison: () => [HOST_ONLY] },
     tempDirectory: { poison: () => "private" },
     timeoutMs: { poison: () => 1 }

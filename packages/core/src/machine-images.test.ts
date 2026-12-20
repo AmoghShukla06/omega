@@ -28,7 +28,7 @@ describe("repository sandbox and machine image users", () => {
     const all = instructions(machine);
     const runtime = all.slice(all.findIndex((line) => /^FROM .* AS runtime$/u.test(line)));
     nonRootAfterInstall(runtime);
-    expect(runtime.some((line) => line.includes("git python3 curl ca-certificates build-essential procps chromium"))).toBe(true);
+    expect(runtime.some((line) => line.includes("git python3 python3-venv curl ca-certificates build-essential procps chromium"))).toBe(true);
     expect(runtime.findIndex((line) => line.includes("npm install --global"))).toBeLessThan(runtime.indexOf("USER node"));
     expect(all.some((line) => line.includes("pnpm install --frozen-lockfile"))).toBe(true);
     expect(runtime).toContain('CMD ["sleep", "infinity"]');
@@ -36,7 +36,7 @@ describe("repository sandbox and machine image users", () => {
 
   it("allows host-matching UIDs to create workspaces and install project-local packages with a writable home", () => {
     const runtime = instructions(machine).slice(instructions(machine).findIndex((line) => /^FROM .* AS runtime$/u.test(line)));
-    expect(runtime).toContain("ENV HOME=/home/omega");
+    expect(runtime.some((line) => line.startsWith("ENV HOME=/home/omega "))).toBe(true);
     expect(runtime.some((line) => line.includes("mkdir -p /workspaces /home/omega") &&
       line.includes("chmod 1777 /workspaces /home/omega"))).toBe(true);
     expect(runtime.some((line) => line.startsWith("COPY --from=build /runtime"))).toBe(true);
