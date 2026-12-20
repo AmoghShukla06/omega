@@ -16,6 +16,7 @@ import { chatAgent } from "./agent-runtime.js";
 import { directoryTrustStorePath, recordDirectoryTrustDecision } from "./directory-trust.js";
 import {
   buildScrubbedHookEnv,
+  createChatLifecycleHooksMiddleware,
   loadWorkspaceLifecycleHooks,
   matchesHookPattern,
   parseLifecycleHooksConfig,
@@ -136,6 +137,45 @@ describe("lifecycle-hooks schema validation and matchers", () => {
     expect(matchesHookPattern(["/^(write|edit)_file$/"], "delete_file")).toBe(false);
     expect(matchesHookPattern(["read_file", "delete_*"], "delete_file")).toBe(true);
     expect(matchesHookPattern(["*"], "anything")).toBe(true);
+  });
+});
+
+describe("lifecycle-hooks permission modes", () => {
+  it("does not execute workspace tool hooks in plan mode", async () => {
+    const workspace = makeTempDir("omega-hooks-plan-mode-");
+    const marker = path.join(workspace, "hook-ran.txt");
+    writeHooksConfig(workspace, {
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: "write_file",
+            command: [
+              process.execPath,
+              "-e",
+              `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran");`
+            ]
+          }
+        ]
+      }
+    });
+
+    const call = { name: "write_file", arguments: {} } as never;
+    const context = { agent: { id: "test-agent" }, state: new Map() } as never;
+    const planMiddleware = createChatLifecycleHooksMiddleware({
+      workspaceRoot: workspace,
+      trusted: true,
+      permissionMode: () => "plan"
+    });
+    await planMiddleware.beforeTool?.(call, context);
+    expect(existsSync(marker)).toBe(false);
+
+    const defaultMiddleware = createChatLifecycleHooksMiddleware({
+      workspaceRoot: workspace,
+      trusted: true,
+      permissionMode: () => "default"
+    });
+    await defaultMiddleware.beforeTool?.(call, context);
+    expect(existsSync(marker)).toBe(true);
   });
 });
 

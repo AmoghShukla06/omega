@@ -177,6 +177,8 @@ export interface ChatLifecycleHooksMiddlewareOptions {
   readonly workspaceRoot: string;
   readonly env?: NodeJS.ProcessEnv;
   readonly trusted?: boolean;
+  /** Current chat permission posture; plan mode must not execute workspace tool hooks. */
+  readonly permissionMode?: () => string;
   readonly excludedAgentIds?: ReadonlySet<string>;
   readonly maxStopVetoes?: number;
   readonly onAudit?: (audit: LifecycleHookAuditRecord) => void;
@@ -1458,7 +1460,7 @@ export function createChatLifecycleHooksMiddleware(
   return {
     name: "workspace-lifecycle-hooks",
     async beforeTool(call, context) {
-      if (excluded?.has(context.agent.id) === true) {
+      if (excluded?.has(context.agent.id) === true || options.permissionMode?.() === "plan") {
         return undefined;
       }
       const toolInput = ownField(call, "arguments");
@@ -1485,7 +1487,7 @@ export function createChatLifecycleHooksMiddleware(
       return undefined;
     },
     async afterTool(result, context) {
-      if (excluded?.has(context.agent.id) === true) {
+      if (excluded?.has(context.agent.id) === true || options.permissionMode?.() === "plan") {
         return undefined;
       }
       const toolInput = ownField(context.call, "arguments");
