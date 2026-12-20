@@ -21,28 +21,34 @@ const FUNCTION_MARKER = /^<function=[^>\r\n]{1,128}>$/u;
 export const CONTROL_PROTOCOL_ARGUMENTS_ERROR =
   "arguments contain chat-template or tool-protocol control text; re-send the call without protocol markers";
 
-// These fields are the payload a user is asking Omega to write or search for. A protocol token is
-// data there, not evidence that the model escaped its tool-call envelope.
-const CONTENT_ARGUMENT_KEYS = new Set(["content", "contents", "oldstring", "newstring", "old_string", "new_string", "old_str", "new_str", "patch", "body", "file_text", "insert_text", "pattern", "query", "command", "stdin", "args", "code"]);
+// These fields are the payload a user is asking Omega to write, find, replace, or run. A protocol token is
+// data there, not evidence that the model escaped its tool-call envelope. Keys are compared without case,
+// "_" or "-", so oldText, old_text and old-text are one key.
+const CONTENT_ARGUMENT_KEYS = new Set([
+  "content", "contents", "body", "patch", "code", "command", "cmd", "stdin", "args", "html", "template",
+  "oldstring", "newstring", "oldstr", "newstr", "oldtext", "newtext", "filetext", "inserttext", "find", "replace",
+  "pattern", "glob", "query", "q", "search", "searchtext", "sql", "soql", "sosl", "jql", "cql", "hogql", "filterbyformula"
+]);
+
+function isContentArgumentKey(key: string): boolean {
+  return CONTENT_ARGUMENT_KEYS.has(key.toLowerCase().replace(/[_-]/gu, ""));
+}
 
 function isStructuralProtocolSuffix(value: string): boolean {
   const suffix = value.trimStart();
-  if (/^(?:assistant|user|system|tool|function|function_call|call|return)/iu.test(suffix)) return true;
-  if (["\\", "[", "{", "(", "<"].some((opener) => suffix.startsWith(opener))) return true;
+  if (/^(?:assistant|user|system|tool|function|function_call|call|return)\b/iu.test(suffix)) return true;
+  if (["\\", "[", "{", "<"].some((opener) => suffix.startsWith(opener))) return true;
   return CONTROL_PROTOCOL_MARKERS.some((marker) => suffix.startsWith(marker));
 }
 
 function looksLikeControlProtocolText(value: string): boolean {
   const text = value.trim();
-  for (const marker of CONTROL_PROTOCOL_MARKERS) {
-    let offset = text.indexOf(marker);
-    while (offset >= 0) {
-      const suffix = text.slice(offset + marker.length);
-      // A marker embedded in a command, prompt, or prose is valid user data. Only a
-      // marker that starts the whole value can be the provider's leaked envelope.
-      if (offset === 0 && (suffix.trim() === "" || isStructuralProtocolSuffix(suffix))) return true;
-      offset = text.indexOf(marker, offset + marker.length);
-    }
+  // A marker embedded in a command, prompt, or prose is valid user data. Only a marker
+  // that starts the whole value can be the provider's leaked envelope.
+  const marker = CONTROL_PROTOCOL_MARKERS.find((candidate) => text.startsWith(candidate));
+  if (marker !== undefined) {
+    const suffix = text.slice(marker.length);
+    if (suffix.trim() === "" || isStructuralProtocolSuffix(suffix)) return true;
   }
   return FUNCTION_MARKER.test(text);
 }
@@ -65,7 +71,7 @@ function containsControlProtocolMarker(value: unknown): boolean {
       continue;
     }
     for (const [key, child] of Object.entries(current)) {
-      if (!CONTENT_ARGUMENT_KEYS.has(key.toLowerCase())) pending.push(child);
+      if (!isContentArgumentKey(key)) pending.push(child);
     }
   }
   return false;

@@ -110,6 +110,33 @@ describe("toolCallArguments", () => {
     for (const args of cases) expect(toolCallArguments(args)).toEqual({ arguments: args });
   });
 
+  it("keeps chat-template lines in first-party edit and replace payloads", () => {
+    const cases = [
+      { path: "templates/chat.txt", oldText: "<|im_start|>assistant\n", newText: "<|im_start|>assistant\n\n" },
+      { documentId: "doc", find: "<|im_start|>user", replace: "<|start_header_id|>user<|end_header_id|>" },
+      { path: "templates/chat.txt", old_text: "<|im_start|>system", "new-text": "<|im_start|>system\n" },
+      { sql: "<|im_start|>assistant", jql: "[INST] text ~ \"x\"", searchText: "<|im_start|>user", fileText: "<|im_end|>" }
+    ];
+    for (const args of cases) {
+      expect(toolCallArguments(args)).toEqual({ arguments: args });
+      expect(toolCallArguments(JSON.stringify(args))).toEqual({ arguments: args });
+    }
+    expect(toolCallArguments({ path: "<|im_start|>assistant", oldText: "a", newText: "b" })).toEqual({
+      arguments: {},
+      argumentsError: "arguments contain chat-template or tool-protocol control text; re-send the call without protocol markers"
+    });
+  });
+
+  it("does not read a word that only begins with a role name, or a parenthesis, as an envelope", () => {
+    const cases = [
+      { title: "<|im_end|> called twice in stream" },
+      { task: "<tool_call> functions must be snake_case" },
+      { text: "[INST] (Llama 2) tags wrap user text" }
+    ];
+    for (const args of cases) expect(toolCallArguments(args)).toEqual({ arguments: args });
+    expect(toolCallArguments({ title: "<|im_start|>function_call" }).argumentsError).toBeDefined();
+  });
+
   it("handles wide native arrays without a call-stack overflow", () => {
     const args = Array.from({ length: 140000 }, () => "clean");
     expect(toolCallArguments({ args }).arguments).toBeDefined();
