@@ -266,6 +266,16 @@ import {
   submittedTurnPostAnswerAuditBudgetExhaustedReceipt,
 } from "./automatic-continuation-budget.js";
 import {
+  NORMAL_TURN_CONTINUATION_MAX_PASSES,
+  assessNormalTurnContinuation,
+  formatNormalTurnContinuationStart,
+  formatNormalTurnContinuationStop,
+  normalTurnContinuationEnabled,
+  normalTurnContinuationGoalMet,
+  normalTurnContinuationInstruction,
+  stripNormalTurnContinuationMarker,
+} from "./normal-turn-continuation.js";
+import {
   createBrowserGroundingLedger,
   groundingGate,
   groundingGateReceipt,
@@ -3282,6 +3292,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Bound when the runtime is assembled (start): `proportional` for an interactive assembly,
   // `full` for a benchmark one or under OMEGA_CHAT_COMPLETION_AUDIT=always. `full` until then.
   let completionAudit: ChatCompletionAudit = "full";
+  // Normal turns get one bounded goal-oriented continuation when the candidate explicitly leaves
+  // requested work open. The setting is read from the effective chat config at startup.
+  let normalTurnContinuationOn = true;
   // The RunInput objects the CURRENT submitted turn handed the runtime (runTurn). The skeptic's turn
   // review (the turn's reproducer, red→green and diff) answers only for these: a delegated member or
   // elastic lane shares the turn's abort signal, never its RunInput. Replaced with the guard at each
@@ -5941,6 +5954,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           return;
         }
         const rt = startup.runtime;
+        normalTurnContinuationOn = normalTurnContinuationEnabled(rt.config, options.io.env ?? process.env);
         const tuiLaunchPolicy = evaluateChatManagedLaunchPolicy({
           args: activeBootArgs,
           workspaceRoot: options.workspaceRoot,
@@ -10678,6 +10692,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
              * answer without executor evidence), which must never settle (turn-failure-disposition.ts).
              */
             readonly labelShownAnswerAsProgress?: boolean;
+            /** Normal goal continuation is an operator-facing bounded-pass receipt, not a verbose audit detail. */
+            readonly showVisibleReceipt?: boolean;
           }
           interface AutomaticContinuationDispatch {
             readonly ran: boolean;
@@ -10755,7 +10771,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               return { ran: false };
             }
             h.onStatus({ statusLabel: options.statusLabel });
-            h.onMessage({ id: `${options.id}-${turn}-${createIdentifierSuffix()}`, role: "system", text: options.visibleReceipt, verboseOnly: true });
+            h.onMessage({
+              id: `${options.id}-${turn}-${createIdentifierSuffix()}`,
+              role: "system",
+              text: options.visibleReceipt,
+              ...(options.showVisibleReceipt === true ? {} : { verboseOnly: true }),
+            });
             // an answer already on screen ("Fixed … all tests pass") is not the turn's result once the
             // completion audit runs after it: settle it as its own block and label it as progress, so the final
             // answer and its verdict read as the result.
@@ -11394,6 +11415,51 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 failureLabel: "Response scope audit could not continue",
                 noTools: true,
               });
+            }
+          }
+
+          // Ordinary turns should not silently stop with their own answer admitting unfinished
+          // work. This is deliberately conservative and host-detected: only an actionable request
+          // plus an explicit open step/plan/todo gets one bounded continuation. Explicit `/goal`
+          // iterations already have their own cap and settlement receipts.
+          if (
+            out !== undefined
+            && out.handoff === undefined
+            && !providerRecoveryFailed
+            && !suppressAutomaticContinuations
+            && normalTurnContinuationOn
+            && goalLoop.workflowRouteTextFor(text) === undefined
+            && societyTaskTreeEntry === undefined
+          ) {
+            const assessment = assessNormalTurnContinuation(routeText, textOf(out.content));
+            if (assessment.shouldContinue && assessment.reason !== undefined) {
+              const pass = 1;
+              const cap = NORMAL_TURN_CONTINUATION_MAX_PASSES;
+              const continuationRan = await runAutomaticContinuation({
+                id: "normal-turn-goal-continuation",
+                statusLabel: "continuing toward the goal",
+                visibleReceipt: formatNormalTurnContinuationStart({ pass, cap, reason: assessment.reason }),
+                modelInstruction: normalTurnContinuationInstruction({
+                  task: routeText,
+                  candidate: textOf(out.content),
+                  assessment,
+                  pass,
+                  cap,
+                }),
+                failureLabel: "Goal continuation could not continue",
+                labelShownAnswerAsProgress: true,
+                showVisibleReceipt: true,
+              });
+              if (continuationRan && out !== undefined) {
+                const continuationText = textOf(out.content);
+                const goalMet = normalTurnContinuationGoalMet(continuationText);
+                out = { ...out, content: stripNormalTurnContinuationMarker(continuationText) };
+                h.onMessage({
+                  id: `normal-turn-goal-stop-${turn}-${createIdentifierSuffix()}`,
+                  role: "system",
+                  text: formatNormalTurnContinuationStop({ pass, cap, goalMet }),
+                });
+              }
             }
           }
 
