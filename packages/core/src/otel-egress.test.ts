@@ -509,6 +509,17 @@ describe("OTLP structured logs", () => {
     expect(urls).toEqual(["http://collector:4318/v1/logs"]);
     sink?.close();
   });
+
+  it("counts records dropped when the logs collector fails", async () => {
+    const fetch = (async () => ({ ok: false, status: 503 }) as Response) as typeof globalThis.fetch;
+    const sink = resolveOtelEgressFromEnv({
+      OTEL_LOGS_EXPORTER: "otlp", OTEL_EXPORTER_OTLP_ENDPOINT: "http://collector:4318"
+    }, { fetch, flushOnExit: false, retry: { maxAttempts: 1, backoffMs: 0, retryOn: "any" } });
+    sink?.record(event({ traceId: "trace-log-fail", runId: "run-log-fail", kind: "run.finished" }));
+    await sink?.flush();
+    expect(sink?.stats().logsDropped).toBe(1);
+    sink?.close();
+  });
 });
 
 describe("resolveDefaultTraceSinkDetail — the unconfigured path is unchanged", () => {
