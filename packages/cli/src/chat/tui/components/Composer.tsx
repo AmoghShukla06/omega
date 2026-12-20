@@ -484,6 +484,8 @@ export interface ComposerProps extends WithTheme {
    * keypress, in an order Ink does not fix, so it asks after the fact and stands down.
    */
   readonly onEscapeConsumed?: () => void;
+  /** Return true when Ctrl-Z was handled as a terminal suspend instead of composer undo. */
+  readonly onSuspend?: () => boolean;
   /**
    * F2 — a line App put back into the composer because the command registry did not know its first
    * token (`/fix the bug`). While the draft is still exactly this text, the footer offers ⏎ to send
@@ -993,6 +995,7 @@ export const Composer = memo(function Composer({
   onPasteCollapsed,
   onQuickHelp,
   onEscapeConsumed,
+  onSuspend,
   messageDraft,
   attachmentsEnabled = true,
   hardwareCursor = false,
@@ -1889,6 +1892,11 @@ export const Composer = memo(function Composer({
 
   useInput((input, key) => {
     if (key.eventType === "release") {
+      return;
+    }
+    // POSIX terminals deliver Ctrl-Z to raw-mode programs as input. Let the App hand it to the
+    // shell; standalone Composer mounts without this callback and retain their editing behavior.
+    if (key.ctrl && !key.meta && !key.shift && input === "z" && onSuspend?.() === true) {
       return;
     }
     if (flushTimer.current !== undefined) {

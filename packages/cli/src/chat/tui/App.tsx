@@ -17,6 +17,7 @@ import { createLiveStreamStore, type LiveStreamStore } from "./live-stream-store
 import { TipsBar } from "./components/TipsBar.js";
 import { useLiveBlockBudget } from "./use-live-block-budget.js";
 import { COMPOSER_ALT_ENTER_MS, disableKeyboardEnhance, enableKeyboardEnhance, sanitizePastedText, writeTtyControlSequence } from "./terminal-input.js";
+import { suspendTuiToShell } from "./suspend-to-shell.js";
 import { Composer, modelArgSource, type ComposerSubmitOptions } from "./components/Composer.js";
 import { QuickHelp } from "./components/QuickHelp.js";
 import { StatusBar } from "./components/StatusBar.js";
@@ -1286,6 +1287,20 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       editorOpenRef.current = false;
     }
   };
+
+  // Ctrl-Z is a terminal control key, not a composer edit. Leave raw mode and the alternate screen
+  // before SIGTSTP so the shell is usable; SIGCONT restores them and forces Ink to repaint the frame.
+  const suspendToShell = (): boolean => suspendTuiToShell({
+    stdout,
+    isRawModeSupported,
+    setRawMode,
+    fullscreen,
+    mouseEnabled: mouseOverlayActiveRef.current,
+    onResume: () => {
+      clearScreen();
+      setTranscriptKey((key) => key + 1);
+    },
+  });
 
   // A session-replacing command (/new, /clear, resume, /rewind, /delete confirm, /undo, /redo) never
   // runs under live work: it would change the transcript or history the running turn still writes to.
@@ -5679,6 +5694,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onSubmit={slashQuestion === undefined ? stableComposerSubmit : stableQuestionSubmit}
           onHistorySearchActive={stableHistorySearchActive}
           onEscapeConsumed={stableEscapeConsumed}
+          onSuspend={suspendToShell}
           {...(slashQuestion === undefined ? {
             history, commands: commandNames, commandEntries, unlistedCommandTokens,
             argumentChoices: modelArgSource(state.modelOptions, { vendor: state.status.vendor, model: state.status.model }),
