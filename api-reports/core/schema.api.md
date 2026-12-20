@@ -418,7 +418,7 @@ interface AgentTask {
     // (undocumented)
     readonly parentTaskId?: string;
     // (undocumented)
-    readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "commandDenylist">;
+    readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "trustedCommandLines" | "commandDenylist">;
     // (undocumented)
     readonly status: AgentTaskStatus;
     // (undocumented)
@@ -2071,6 +2071,7 @@ export const omegaAgentSpecSchema: {
                 };
                 secretEnv: JsonObject;
                 commandAllowlist: JsonObject;
+                trustedCommandLines: JsonObject;
                 commandDenylist: JsonObject;
                 maxOutputBytes: {
                     type: string;
@@ -3361,6 +3362,7 @@ interface SandboxPolicy {
     readonly root?: string;
     readonly secretEnv?: string[];
     readonly timeoutMs?: number;
+    readonly trustedCommandLines?: string[];
 }
 
 // @public

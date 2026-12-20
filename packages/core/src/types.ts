@@ -1416,6 +1416,13 @@ export interface SandboxPolicy {
    * `*` is a wildcard, and arguments are never matched.
    */
   readonly commandAllowlist?: string[];
+  /**
+   * Exact shell command lines trusted by the operator. A matching line may contain constructs the
+   * allowlist cannot inspect (such as `bash -c`, `eval` or `$(...)`), but its visible programs still
+   * need to be in `commandAllowlist`. Lines are compared in the canonical form used in approval
+   * messages, for example `bash -lc 'npm run build'`.
+   */
+  readonly trustedCommandLines?: string[];
   /** Commands that may never run, matched like `commandAllowlist`. The denylist is checked first. */
   readonly commandDenylist?: string[];
   /**

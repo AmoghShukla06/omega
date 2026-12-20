@@ -493,6 +493,7 @@ export const omegaAgentSpecSchema = {
         inheritEnv: { type: "boolean" },
         secretEnv: stringArraySchema,
         commandAllowlist: stringArraySchema,
+        trustedCommandLines: stringArraySchema,
         commandDenylist: stringArraySchema,
         maxOutputBytes: { type: "integer", minimum: 1, maximum: 268435456 }
       }
@@ -2328,6 +2329,7 @@ function validateSandboxPolicy(value: JsonValue | undefined, path: string, issue
   optionalBoolean(value, "inheritEnv", issues, path);
   optionalStringArray(value, "secretEnv", issues, path);
   optionalStringArray(value, "commandAllowlist", issues, path);
+  optionalStringArray(value, "trustedCommandLines", issues, path);
   optionalStringArray(value, "commandDenylist", issues, path);
   // The spec's sandbox IS the policy on the runtime's default path, so it names only the keys of the policy type.
   // The knob that reopens reads of a protected secret belongs to the operator (the CLI reads it from the process environment,
@@ -2363,7 +2365,7 @@ function validateSandboxPolicy(value: JsonValue | undefined, path: string, issue
  */
 const SANDBOX_POLICY_ALLOWED_PROPERTIES = {
   mode: true, provider: true, egressAllowlist: true, image: true, containerWorkspaceRoot: true, root: true, network: true,
-  timeoutMs: true, env: true, inheritEnv: true, secretEnv: true, commandAllowlist: true, commandDenylist: true, maxOutputBytes: true,
+  timeoutMs: true, env: true, inheritEnv: true, secretEnv: true, commandAllowlist: true, trustedCommandLines: true, commandDenylist: true, maxOutputBytes: true,
   // Not on the type, but documented for an in-process spec (`"shared"` opts out of the private temp directory): the one local-only key kept.
   tempDirectory: true
 } as const satisfies Record<keyof SandboxPolicy | "tempDirectory", true>;
