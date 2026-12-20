@@ -32,6 +32,10 @@ export interface SlackChannelHandlerConfig extends SlackChannelPostConfig {
   readonly allowedBots?: readonly string[];
   /** Opt in to DMs from allowed users without a channel allow-list entry. Defaults to false. */
   readonly allowDirectMessages?: boolean;
+  /** Require an explicit @mention before a message runs. Defaults to true in channels and false in DMs. */
+  readonly requireMention?: boolean;
+  /** After a mention activates a thread, allow unmentioned replies in that thread only. Defaults to false. */
+  readonly threadMentionOnly?: boolean;
   /**
    * How a top-level DM (one not inside a Slack thread) is answered. `"threaded"` (the default) replies in the
    * message's own thread and starts a conversation per message. `"flat"` replies without `thread_ts` and keys the
@@ -271,6 +275,8 @@ const stringList = (value: unknown): value is readonly string[] => Array.isArray
 /** Validate an installation's config; throws the fixed fault. Shared with the `omega serve` mount. */
 export function checkSlackChannelConfig(config: SlackChannelHandlerConfig): void {
   if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(config.entryId)) throw fault();
+  if (config.requireMention !== undefined && typeof config.requireMention !== "boolean") throw fault();
+  if (config.threadMentionOnly !== undefined && typeof config.threadMentionOnly !== "boolean") throw fault();
   if (config.directMessages !== undefined && config.directMessages !== "threaded" && config.directMessages !== "flat") throw fault();
   if (config.indicatorReaction !== undefined && !/^[a-z0-9_+-]{1,100}$/.test(config.indicatorReaction)) throw fault();
   if (config.format !== undefined && config.format !== "markdown" && config.format !== "plain") throw fault();
@@ -370,6 +376,17 @@ export function createSlackChannelHandler(options: SlackChannelHandlerOptions): 
 
   let disabled = false;
   const inbox = options.inbox ?? new ChannelInbox(), installation = createHash("sha256").update(JSON.stringify([config.deploymentId, config.teamId, config.appId, config.entryId])).digest("hex");
+  // A thread mention is durable with the channel inbox, so a restart does not make a previously activated thread noisy again.
+  const mentionCursor = `${installation}:thread-mentions`, mentionedThreads = new Set<string>();
+  try {
+    const stored = inbox.getCursor("slack", mentionCursor), parsed: unknown = stored === undefined ? undefined : JSON.parse(stored);
+    if (Array.isArray(parsed)) for (const key of parsed) if (typeof key === "string" && key.length === 64) mentionedThreads.add(key);
+  } catch { /* a corrupt optional cursor must not disable the channel */ }
+  const rememberMentionedThread = (key: string): void => {
+    if (!mentionedThreads.has(key)) mentionedThreads.add(key);
+    while (mentionedThreads.size > 2_048) mentionedThreads.delete(mentionedThreads.values().next().value!);
+    try { inbox.setCursor("slack", mentionCursor, JSON.stringify([...mentionedThreads])); } catch { /* the admission still works; the next mention can retry persistence */ }
+  };
   const active = new Set<string>(), jobs = new Set<Promise<void>>(), queues = new Map<string, Promise<void>>(), closing = new AbortController();
   const unavailable = () => disabled || closing.signal.aborted;
   // Approval callbacks retain this event object until the final reply; posting buttons is not delivery.
@@ -1388,7 +1405,10 @@ export function createSlackChannelHandler(options: SlackChannelHandlerOptions): 
   const events = (request: Request) => guarded(request, raw => {
     const challenge = slackUrlVerificationIntercept(raw);
     if (challenge) return reply(challenge.status, challenge.body);
-    const event = decodeSlackEvent(raw), envelope = JSON.parse(raw) as { team_id?: string; api_app_id?: string; event_id?: string };
+    const event = decodeSlackEvent(raw), envelope = JSON.parse(raw) as {
+      team_id?: string; api_app_id?: string; event_id?: string;
+      event?: { type?: unknown; text?: unknown };
+    };
     if (!event || event.source.userId === config.botUserId) return reply(200, { ok: true });
     const channelAllowed = event.source.chatType === "dm"
       ? config.allowDirectMessages === true : config.allowedChannels.includes(event.source.chatId);
@@ -1402,19 +1422,28 @@ export function createSlackChannelHandler(options: SlackChannelHandlerOptions): 
     // answered once in its thread; without one nothing is admitted: Slack retries the event, and one that arrives after resume runs.
     const holding = stopped() && runControl.holding();
     if (stopped() && !holding) return reply(503, { error: "Deployment stopped" });
-    // Without a usable bot token nothing could be delivered: refuse before admitting or calling the upstream.
-    if (!botTokenReady()) return reply(500, { error: FAULT });
     const eventId = envelope.event_id, messageId = event.messageId, root = event.source.threadId ?? messageId;
     if (typeof eventId !== "string" || !eventId || typeof messageId !== "string" || !messageId ||
       typeof root !== "string" || !root) {
       return reply(400, { error: "Missing event identity" });
     }
+    // Slack delivers an app_mention separately from the underlying message. Text mentions are accepted too, so an installation
+    // that subscribes only to message events still has the same gate. DMs intentionally bypass this channel-only policy.
+    const mention = envelope.event?.type === "app_mention" ||
+      (typeof envelope.event?.text === "string" && envelope.event.text.includes(`<@${config.botUserId}>`));
     // Flat DM mode: a top-level DM is keyed by its DM channel (one thread and queue) and answered without thread_ts.
     const flat = config.directMessages === "flat" && event.source.chatType === "dm" && event.source.threadId === undefined;
     const key = createHash("sha256").update(JSON.stringify(flat ? [config.deploymentId, "slack", config.teamId, config.appId, config.entryId, event.source.chatId]
       : [config.deploymentId, "slack", config.teamId, config.appId, config.entryId, event.source.chatId, root])).digest("hex");
-    const mention = `<@${config.botUserId}>`, trimmed = event.text.trimStart();
-    const text = trimmed.startsWith(mention) ? trimmed.slice(mention.length).trimStart() : event.text;
+    const mentionRequired = config.requireMention ?? event.source.chatType !== "dm";
+    const threadActivated = config.threadMentionOnly === true && mentionedThreads.has(key);
+    if (mentionRequired && !mention && !threadActivated) return reply(200, { ok: true });
+    // An ignored channel message must not fail just because the bot token is unavailable: no delivery will be attempted.
+    // Without a usable bot token, refuse an admitted event before it reaches the inbox or upstream.
+    if (!botTokenReady()) return reply(500, { error: FAULT });
+    if (config.threadMentionOnly === true && mention && event.source.chatType !== "dm") rememberMentionedThread(key);
+    const trimmed = event.text.trimStart();
+    const text = trimmed.startsWith(`<@${config.botUserId}>`) ? trimmed.slice(`<@${config.botUserId}>`.length).trimStart() : event.text;
     let item: ChannelInboxItem<MessageEvent>;
     try {
       // A mention and a message can have different event ids but identify the same Slack message.
