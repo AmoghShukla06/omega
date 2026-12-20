@@ -131,6 +131,8 @@ Getting started:
 
 Build & run agents:
   omega init [dir]                       scaffold an agent project (spec, workflow, eval)
+  omega project export <archive> [--json]  export local chat state as a portable snapshot
+  omega project import <archive> [--json]  import a snapshot into the current workspace
   omega export --definition <omega-agent.json> --out <dir> [--json]  export an archive as a runnable project
   omega run --spec <file> --input "..."  run an agent spec
   omega validate --spec <file>           validate an agent spec
@@ -172,9 +174,10 @@ Source: `omega help --all`.
 ### `omega login`
 
 ```text
-omega login <vendor> --api-key [--key <value>]  store a model API key (vendors: anthropic, openai, google, groq, openrouter, xai, deepseek, mistral, qwen,
-    moonshot, zai, nvidia, together, fireworks, cerebras, perplexity, huggingface, baseten, nebius, upstage, ai21, siliconflow, sarvam, deepinfra, sambanova,
-    aimlapi, clova, featherless, telnyx, apertis, doubleword, github-copilot, opencode; ollama and lmstudio are local model servers and need no key)
+omega login <vendor> --api-key [--key <value>]  store a model API key (vendors: anthropic, openai, openai-chatgpt, google, groq, openrouter, poe, xai,
+    deepseek, mistral, qwen, moonshot, zai, nvidia, together, fireworks, cerebras, perplexity, huggingface, baseten, nebius, upstage, ai21, siliconflow,
+    sarvam, deepinfra, sambanova, aimlapi, clova, featherless, telnyx, apertis, doubleword, github-copilot, snowflake-cortex, opencode, azure, gitlab,
+    digitalocean; ollama and lmstudio are local model servers and need no key)
 omega login [--device | --api-key <key>] [--gateway-url <url>] [--json]
 omega login --provider <id> [options]
 omega login [claude|anthropic|openai] [--api-key | --reuse | --oauth] [--key <value>]
@@ -228,7 +231,7 @@ Source: `omega help --all`.
 ```text
 omega profiles list [--json]
 omega profiles show [name] [--json]
-omega profiles create <name> [--label <text>]
+omega profiles create|new <name> [--label <text>]
 omega profiles use <name>
 omega profiles connection set [name] [--studio-server <url>] [--control-plane <url>] [--token-file <absolute-path>]
 omega profiles connection show [name] [--json]
@@ -384,6 +387,7 @@ omega sandbox list [--provider omega|modal|e2b|daytona] [--metadata <key=value>]
 omega sandbox create [--provider omega|modal|e2b|daytona] [--name <name>] [--template <tpl>] [--image <imgId>] [--size small|medium|large|xl] [--gpu T4|L4|A10G|L40S|A100|H100] [--network none|egress|open] [--idle-ttl <sec>] [--metadata <key=value>]... [--json]
 omega sandbox info <sandboxId> [--provider omega|modal|e2b|daytona] [--json]
 omega sandbox exec <sandboxId> [--provider omega|modal] [--cwd <dir>] [--timeout <sec>] [--json] -- <cmd...>
+omega sandbox shell <sandboxId> [--cmd <command>] [--cwd <dir>] [--tty|-t|--no-tty] [--provider omega] [--json]
 omega sandbox code <sandboxId> --code <snippet> [--lang python|js|bash] [--context <id>] [--provider omega] [--json]
 omega sandbox processes list|start|logs|stop <sandboxId> [processId] [--cmd <command>] [--provider omega] [--json]
 omega sandbox auth-proxy list|set <sandboxId> [--host <pattern>] [--secret-ref <ref>] [--scheme bearer|header|aws_sigv4] [--provider omega] [--json]
@@ -535,6 +539,7 @@ Scores alternative approaches to a goal with a deterministic evaluator and picks
 Aliases: `omega experiments`.
 
 ```text
+omega experiment import <result.json> --dataset <name> --workflow <id> [--id <id>] [--name <text>] [--server <url> --token-file <path>] [--timeout <s>] [--json]
 omega experiment list [--server <url> --token-file <path>] [--timeout <s>] [--json]
 omega experiment get <id> [--server <url> --token-file <path>] [--timeout <s>] [--json]
 omega experiment compare <id> --baseline <id> [--server <url> --token-file <path>] [--timeout <s>] [--fail-on-regression] [--json]
@@ -721,7 +726,6 @@ Source: `omega help --all`.
 - **Needs a hosted server:** `omega gateway approve`. Links a pairing code for the gateway hosted by the Omega server daemon (part of the hosted Future AGI product).
 - **Needs a hosted server:** `omega gateway status`. Shows the configuration of the gateway hosted by the Omega server daemon (part of the hosted Future AGI product).
 - **Needs a hosted server:** `omega gateway disconnect`. Removes a platform from the gateway hosted by the Omega server daemon (part of the hosted Future AGI product).
-- `omega gateway unpair` revokes a linked platform user's access from the shared gateway home.
 
 ```text
 omega gateway --platform telegram --allow <userId> [--allow <userId>…]
@@ -731,6 +735,7 @@ omega gateway disconnect <platform>
 omega gateway approve <CODE> [--account <id>]
 omega gateway status
 omega gateway list
+omega gateway unpair <platform> <user-id>
 ```
 
 Source: `omega help --all`.
@@ -794,6 +799,9 @@ Source: `omega help --all`.
 ### `omega fleet`
 
 ```text
+omega fleet approvals list [--conversation <id>] [--status <status>] [--state <state>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]
+omega fleet approvals approve <id>
+omega fleet approvals reject <id>
 omega fleet list [--status <status>] [--workspace] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]
 omega fleet get <agent> [--workspace] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]
 omega fleet inspect <agent> [--workspace] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]
@@ -804,7 +812,6 @@ omega fleet runs [agent] [--status <status>] [--limit <n>] [--workspace] [--url 
 omega fleet logs <runId> [--since <iso>] [--limit <n>] [--os] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]
 omega fleet rewind <runId> --step <n|msgId> [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]
 omega fleet fork <runId> [--step <n|msgId>] [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]
-omega fleet approvals [--conversation <id>] [--status <status>] [--state <state>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]
 omega fleet approve <approvalId> [--reason <text>] [--edit <json>] [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]
 omega fleet reject <approvalId> --reason <text> [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]
 omega fleet pause <agentOrRun> [--run | --process] [--reason <text>] [--workspace] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]
@@ -990,6 +997,9 @@ Source: `omega help --all`.
 omega assistants list [--entry <id>] [--json] [--server <url> --token-file <path>]
 omega assistants search [--entry <id>] [--name <text>] [--metadata <json>] [--sort-by id|entry|name|created|updated] [--sort-order asc|desc] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]
 omega assistants count [--entry <id>] [--name <text>] [--metadata <json>] [--json] [--server <url> --token-file <path>]
+omega assistants create --entry <id> [--id <id>] [--name <text>] [--description <text>] [--config <json>] [--metadata <json>] [--note <text>] [--if-exists raise|do_nothing] [--default] [--json] [--server <url> --token-file <path>]
+omega assistants update <id> [--name <text>] [--description <text>] [--config <json>] [--metadata <json>] [--note <text>] [--json] [--server <url> --token-file <path>]
+omega assistants delete <id> [--delete-threads] [--json] [--server <url> --token-file <path>]
 ```
 
 Source: `omega help --all`.
@@ -1037,6 +1047,8 @@ Source: `omega help --all`.
 ```text
 omega store namespaces [--prefix <json array>] [--suffix <json array>] [--max-depth <n>] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]
 omega store get <key> --namespace <json array> [--json] [--server <url> --token-file <path>]
+omega store put <key> --namespace <json array> --value <json object> [--ttl-seconds <n>] [--json] [--server <url> --token-file <path>]
+omega store delete <key> --namespace <json array> [--json] [--server <url> --token-file <path>]
 omega store search --namespace-prefix <json array> [--query <text>] [--filter <json object>] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]
 ```
 
@@ -1130,7 +1142,7 @@ The message store that delegated workers and their supervisor use to exchange ta
 Aliases: `omega mailbox`, `omega mailboxes`, `omega agent-bus`.
 
 ```text
-omega agent-mailbox open --objective "..." [--participant main:agent:main --participant worker:agent:worker] [--worker agent:worker] [--max-pending 10] [--allowed-intent delegation ...] [--claim-lease-ms 300000] [--max-attempts 3] [--require-ack|--no-require-ack] [--policy-metadata-json '{...}'] [--store .omega/agent-mailboxes.json] [--json]
+omega agent-mailbox open --objective "..." [--participant main:agent:main --participant worker:agent:worker] [--worker agent:worker] [--peer-edge agent:main->agent:worker] [--max-pending 10] [--allowed-intent delegation ...] [--claim-lease-ms 300000] [--max-attempts 3] [--require-ack|--no-require-ack] [--policy-metadata-json '{...}'] [--store .omega/agent-mailboxes.json] [--json]
 omega agent-mailbox list [--store .omega/agent-mailboxes.json] [--status open] [--participant-id agent:worker] [--json]
 omega agent-mailbox get <sessionId> [--store .omega/agent-mailboxes.json] [--json]
 omega agent-mailbox send <sessionId> --from agent:main --to agent:worker --intent delegation --content "..." [--thread-id work-1] [--store .omega/agent-mailboxes.json] [--json]
@@ -1664,7 +1676,8 @@ Source: `omega help --all`.
 ### `omega evolve`
 
 ```text
-omega evolve [--dry-run] [--apply] [status] [--json]
+omega evolve [--dry-run] [--apply] [--json]
+omega evolve status [--state <evolution-state.json>] [--json]
 ```
 
 Source: `omega help --all`.
@@ -1676,7 +1689,7 @@ Source: `omega help --all`.
 ```text
 omega mcp add <name> <command> [args…] [--env K=V] [--trusted] [--scope user|project]   (local/stdio MCP server)
 omega mcp add <name> --url https://… [--auth-token-env ENV] [--header K=V] [--trusted]   (remote/http MCP server)
-omega mcp list | get <name> | remove <name> | add-json <name> '{…}'
+omega mcp list | get <name> | remove <name> | connect <name> | add-json <name> '{…}'
 omega mcp enable <name> [--scope user|project]
 omega mcp disable <name> [--scope user|project]
 omega mcp test <name> [--scope user|project] [--json]
@@ -1923,3 +1936,9 @@ omega runtime-session get <sessionId|recordId> --server http://127.0.0.1:8787 [-
 ```
 
 Source: `omega help --all`.
+
+## Internal and experimental commands
+
+The CLI also dispatches these families. They are benchmark, research and operator tooling that Omega's own development uses, and they are not part of the public command set: their flags, output and exit codes can change without notice. `omega <family> --help` prints one of them; `omega help --internal` lists them all.
+
+### `omega project`
