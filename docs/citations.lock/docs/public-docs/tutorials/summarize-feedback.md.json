@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/tutorials/summarize-feedback.md": {
-      "packages/core/src/framework.ts:2294-2306": [{ "text": "if (\"raw\" in answered) {", "sha": "6d084fa8ceb2" }],
+      "packages/core/src/framework.ts:2322-2334": [{ "text": "if (\"raw\" in answered) {", "sha": "6d084fa8ceb2" }],
       "packages/core/src/structured-output-native.ts:244-254": [{ "text": "const OPENAI_RULES: ShapeRules = {", "sha": "b2e2b9318570" }],
       "packages/core/src/structured-output-native.ts:94-110": [{ "text": "/**", "sha": "735b8889b1cc" }],
       "packages/core/src/workflow-nested.ts:144-191": [{ "text": "export async function executeMapStep(context: NestedStepContext): Promise<NestedStepResult> {", "sha": "6fd54ba5b1ef" }, { "text": "export async function executeMapStep(context: NestedStepContext): Promise<NestedStepResult> {", "sha": "6fd54ba5b1ef" }, { "text": "export async function executeMapStep(context: NestedStepContext): Promise<NestedStepResult> {", "sha": "6fd54ba5b1ef" }],

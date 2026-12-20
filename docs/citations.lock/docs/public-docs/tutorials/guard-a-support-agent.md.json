@@ -6,7 +6,7 @@
       "packages/cli/src/permissions-command.ts:321-386": [{ "text": "readonly json: boolean;", "sha": "1e8d7b464a38" }],
       "packages/core/src/approval-arguments.ts:133-144": [{ "text": "export function editedCallMessage(", "sha": "f3acea67e031" }],
       "packages/core/src/approval-arguments.ts:55-88": [{ "text": "export function settleApprovalDecision(", "sha": "95023c093f29" }],
-      "packages/core/src/framework.ts:5248-5251": [{ "text": "options: OmegaRuntimeRunOptions", "sha": "39f7647ffc8c" }],
+      "packages/core/src/framework.ts:5276-5279": [{ "text": "options: OmegaRuntimeRunOptions", "sha": "39f7647ffc8c" }],
       "packages/core/src/guardrails.ts:100-111": [{ "text": "export class OmegaGuardrailBlockedError extends Error {", "sha": "ff2611d3f046" }],
       "packages/core/src/guardrails.ts:240-317": [{ "text": "export async function runGuardrailStage(options: GuardrailStageOptions): Promise<GuardrailStageResult | undefined> {", "sha": "3d16daa09638" }],
       "packages/core/src/guardrails.ts:304-307": [{ "text": "if (guardrail.severity !== \"block\") {", "sha": "be60660a3fe9" }],
@@ -19,9 +19,9 @@
       "packages/core/src/runtime-middleware.ts:441-468": [{ "text": "export class RuntimeToolCallLimiter {", "sha": "1100264dd786" }],
       "packages/core/src/runtime.ts:3057-3082": [{ "text": "};", "sha": "bac334279918" }],
       "packages/core/src/runtime.ts:4601-4608": [{ "text": "}", "sha": "cf63f1ce43e3" }],
-      "packages/core/src/runtime.ts:7206-7220": [{ "text": "};", "sha": "9a35d4298d0c" }],
-      "packages/core/src/runtime.ts:7221-7224": [{ "text": "name: call.name,", "sha": "e2f33317eb85" }],
-      "packages/core/src/runtime.ts:9608-9644": [{ "text": "lastAction: (responseToolCalls(response, capturedResponseHandoffs) ?? []).map((call) => call.name).join(\", \") || \"model response\",", "sha": "87ab2e6cf42e" }]
+      "packages/core/src/runtime.ts:7207-7221": [{ "text": "};", "sha": "9a35d4298d0c" }],
+      "packages/core/src/runtime.ts:7222-7225": [{ "text": "name: call.name,", "sha": "e2f33317eb85" }],
+      "packages/core/src/runtime.ts:9609-9645": [{ "text": "lastAction: (responseToolCalls(response, capturedResponseHandoffs) ?? []).map((call) => call.name).join(\", \") || \"model response\",", "sha": "87ab2e6cf42e" }]
     }
   }
 }

@@ -32,7 +32,7 @@ Where an attached check does not reach:
 
 <details><summary>Source</summary>
 
-Agent guardrail checks are attached separately from the spec (`packages/core/src/framework.ts:3286-3299`). Stage selection and the built-in default stages: `packages/core/src/guardrails.ts:189-200`, `packages/core/src/guardrails.ts:235-251`. Tool stages: `packages/core/src/guardrails.ts:648-701` (the checks), `packages/core/src/runtime.ts:7748-7777` (call), `packages/core/src/runtime.ts:8565-8570` (result), `packages/core/src/runtime.ts:7501-7507` (journal replay); the stage union is `packages/core/src/types.ts:2704`. Input checks: `packages/core/src/runtime.ts:3057-3067`. Middleware precedes output checks (`packages/core/src/runtime.ts:5959-5966`, `packages/core/src/runtime.ts:9608-9617`). Hold selection and release: `packages/core/src/runtime.ts:5597-5602`, `packages/core/src/runtime.ts:9746-9750`. Segmented voice consumes arriving text and can fall back to returned text (`packages/core/src/voice-turn-sentences.ts:133-152`). A workflow fails a step whose agent run was blocked (`packages/core/src/workflow.ts:2721-2726`). Generated-agent defaults include the builtin `no-secrets` guardrail (`packages/core/src/builder.ts:360`, `packages/core/src/builder.ts:2457`).
+Agent guardrail checks are attached separately from the spec (`packages/core/src/framework.ts:3314-3327`). Stage selection and the built-in default stages: `packages/core/src/guardrails.ts:189-200`, `packages/core/src/guardrails.ts:235-251`. Tool stages: `packages/core/src/guardrails.ts:648-701` (the checks), `packages/core/src/runtime.ts:7749-7778` (call), `packages/core/src/runtime.ts:8566-8571` (result), `packages/core/src/runtime.ts:7502-7508` (journal replay); the stage union is `packages/core/src/types.ts:2704`. Input checks: `packages/core/src/runtime.ts:3057-3067`. Middleware precedes output checks (`packages/core/src/runtime.ts:5959-5966`, `packages/core/src/runtime.ts:9609-9618`). Hold selection and release: `packages/core/src/runtime.ts:5597-5602`, `packages/core/src/runtime.ts:9747-9751`. Segmented voice consumes arriving text and can fall back to returned text (`packages/core/src/voice-turn-sentences.ts:133-152`). A workflow fails a step whose agent run was blocked (`packages/core/src/workflow.ts:2721-2726`). Generated-agent defaults include the builtin `no-secrets` guardrail (`packages/core/src/builder.ts:360`, `packages/core/src/builder.ts:2457`).
 
 </details>
 
@@ -43,7 +43,7 @@ Agent guardrail checks are attached separately from the spec (`packages/core/src
 
 <details><summary>Source</summary>
 
-`omega run` passes the policy file as the runtime's `routePolicyStore` (`packages/cli/src/cli-main.ts:1521`, `packages/cli/src/run-route-policy.ts:4-8`). The runtime applies the newest promoted policy only when it has one (`packages/core/src/runtime.ts:2477-2509`).
+`omega run` passes the policy file as the runtime's `routePolicyStore` (`packages/cli/src/cli-main.ts:1531`, `packages/cli/src/run-route-policy.ts:4-8`). The runtime applies the newest promoted policy only when it has one (`packages/core/src/runtime.ts:2477-2509`).
 
 </details>
 
@@ -73,7 +73,7 @@ The key and network error lines of the CLI and the library end with a link to a 
 
 <details><summary>Source</summary>
 
-An `output` on an agent adds the contract to its instructions (`packages/core/src/framework.ts:3254-3266`, `packages/core/src/framework.ts:5440-5447`), and each model request of such an agent carries the schema as `responseFormat` (`packages/core/src/runtime.ts:5282`, `packages/core/src/structured-output-native.ts:31-35`). Only `runJson` parses and checks the reply (`packages/core/src/framework.ts:2188-2202`, `packages/core/src/framework.ts:5244-5278`).
+An `output` on an agent adds the contract to its instructions (`packages/core/src/framework.ts:3282-3294`, `packages/core/src/framework.ts:5468-5475`), and each model request of such an agent carries the schema as `responseFormat` (`packages/core/src/runtime.ts:5282`, `packages/core/src/structured-output-native.ts:31-35`). Only `runJson` parses and checks the reply (`packages/core/src/framework.ts:2216-2230`, `packages/core/src/framework.ts:5272-5306`).
 
 </details>
 
@@ -125,7 +125,7 @@ Masking is by shape and by name, so it has a limit. It catches known key shapes 
 
 The assigned-value detector and its entropy rules are in `packages/memory/src/guards/secret-scan.ts`.
 
-A successful result goes into the tool message as it is, after the tool's projection (`packages/core/src/runtime.ts:8559-8563`, `packages/core/src/runtime.ts:7818-7824`).
+A successful result goes into the tool message as it is, after the tool's projection (`packages/core/src/runtime.ts:8560-8564`, `packages/core/src/runtime.ts:7819-7825`).
 
 </details>
 
@@ -137,7 +137,7 @@ A successful result goes into the tool message as it is, after the tool's projec
 
 <details><summary>Source</summary>
 
-Project-scope servers are dropped at load (`packages/cli/src/chat/config.ts:662-680`). The bridge: `runMcpMode`, `missingTools`, `bridgeRunMcpServers` and `bridgeWorkerMcpServers` (`packages/cli/src/run-mcp.ts:16-195`), called from `packages/cli/src/cli-main.ts:1529` and `packages/cli/src/cli-main.ts:5914`.
+Project-scope servers are dropped at load (`packages/cli/src/chat/config.ts:662-680`). The bridge: `runMcpMode`, `missingTools`, `bridgeRunMcpServers` and `bridgeWorkerMcpServers` (`packages/cli/src/run-mcp.ts:16-195`), called from `packages/cli/src/cli-main.ts:1529` and `packages/cli/src/cli-main.ts:5924`.
 
 </details>
 
@@ -171,7 +171,7 @@ An `approveTool` handler can answer a gated call without running the tool: it re
 
 <details><summary>Source</summary>
 
-`response` and `result` answer the call and the tool does not run (`packages/core/src/runtime.ts:7691-7728`). The 16 KiB, `arguments` and `outputSchema` checks are in `packages/core/src/approval-arguments.ts:90-96` and `packages/core/src/approval-arguments.ts:277-286`. A remote MCP call drops them (`packages/core/src/runtime.ts:10437-10438`).
+`response` and `result` answer the call and the tool does not run (`packages/core/src/runtime.ts:7692-7729`). The 16 KiB, `arguments` and `outputSchema` checks are in `packages/core/src/approval-arguments.ts:90-96` and `packages/core/src/approval-arguments.ts:277-286`. A remote MCP call drops them (`packages/core/src/runtime.ts:10437-10438`).
 
 </details>
 
@@ -208,9 +208,9 @@ Set up Docker first on Linux for the orchestration script child. Bubblewrap need
 
 `commandAllowlist` reads the command line before it runs and refuses what it cannot check program by program. It is a security boundary only together with operating-system confinement: seatbelt on macOS, the container for `docker`, and the Linux mount-namespace work. Hold untrusted input to that confinement, not to the allowlist alone. On Linux 5.13+ with Landlock enabled, `local` shell writes are confined to the workspace and temp directory, while arbitrary reads remain open unless an unprivileged mount namespace hides credential stores and Unix sockets; on hosts without Landlock or Seatbelt, the allowlist is the only guard, so do not give untrusted input to a host without container isolation. A listed interpreter or exec-capable tool can still start any program. See [Sandbox options](../components/sandbox-options.md#commandallowlist-and-commanddenylist).
 
-### LocalSandbox confines shell reads only of secrets, and only on macOS
+### LocalSandbox confines shell writes on macOS and Linux, and secret reads only on macOS
 
-`LocalSandbox` confines shell writes on macOS (Seatbelt) and Linux 5.13+ (Landlock), to the root and the sandbox's own temp directory (and the host's shared temp directories with `tempDirectory: "shared"`). On macOS, Seatbelt also denies reads of the secret protected paths and of the home directory's credential stores, `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud`, `~/.kube`, `~/.docker/config.json`, `~/.netrc`, `~/.git-credentials`, `~/.config/gh`, `~/.npmrc`, `~/.pypirc`, `~/.cargo/credentials`, `~/.cargo/credentials.toml`, `~/.azure`, `~/.terraform.d`, `~/.config/op` and `~/Library/Keychains`, whatever the policy names (`kernelReadableProtectedPaths`, which the operator sets in code or, in the CLI, through `OMEGA_SHELL_KERNEL_READABLE`, not in a spec file, restores reads of one; `npm` reading `~/.npmrc` needs that). The deny covers a store at its own path and denies contents only: a hardlink or copy of a store made before the run, outside that path, is not covered, and file names and sizes stay visible. Every other read is unconfined. A symlink inside a directory store is read through by the kernel's resolved-path match, so its target is denied too; a link whose target cannot be resolved, holds the workspace, or sits in a store too big to scan is reported. A store that holds the workspace is not denied whole: its other children are denied and the sandbox plans again before every command, so a key made mid-session is denied for the next command; where the children cannot all be listed (over 512, an unreadable directory, a name the profile cannot express), `confineShell: "required"` refuses and `auto` warns that reads inside the store are not confined. A home store the kernel cannot deny whole (it holds the workspace, holds an unresolvable symlink, or is a symlink or at a path the profile cannot express) is listed by name in `report.shell.unconfinedHomeStores` and in a warning. On Linux and Windows the kernel confines no read: a command can read every file your user can, those credentials included. The text guard checks only the protected paths the policy names (chat names the home stores; a plain `LocalSandbox` does not), and a program that starts another program can reach any of them; the confinement report's warnings and the first-run checklist say so. One Linux exception exists and is unproven: with `confineShell` set to `"auto"` (its default is `"off"`; `"required"` does not enable it on Linux, where it refuses every command) and unprivileged user namespaces allowed, a command runs in a mount namespace that hides the home credential stores (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud`), the host's Docker, systemd-resolved, nscd and D-Bus system-bus sockets, the sockets under `$XDG_RUNTIME_DIR` (`systemd/private`, `bus`, `docker.sock`, `podman/podman.sock`, `gnupg/S.*`), the one `$SSH_AUTH_SOCK` names, and every other Unix socket under `/run`, `/var/run` and `/tmp`; every other read stays open. Mount confinement hides filesystem sockets only. With network "full" the command shares the host network namespace and can reach abstract unix sockets; network "none" and "egress" add a network namespace. That is covered by unit and stand-in tests only, the live tests are skipped where the host forbids unprivileged user namespaces (Ubuntu 24.04 by default), and `describeConfinement().shell.mountNamespace` reports `enforced: false` with the reason where the namespace cannot be made. See [Sandbox](../components/sandbox.md).
+`LocalSandbox` confines shell writes on macOS (Seatbelt) and Linux 5.13+ (Landlock), to the root and the sandbox's own temp directory (and the host's shared temp directories with `tempDirectory: "shared"`). On macOS, Seatbelt also denies reads of the secret protected paths and of the home directory's credential stores, `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud`, `~/.kube`, `~/.docker/config.json`, `~/.netrc`, `~/.git-credentials`, `~/.config/gh`, `~/.npmrc`, `~/.pypirc`, `~/.cargo/credentials`, `~/.cargo/credentials.toml`, `~/.azure`, `~/.terraform.d`, `~/.config/op` and `~/Library/Keychains`, whatever the policy names (`kernelReadableProtectedPaths`, which the operator sets in code or, in the CLI, through `OMEGA_SHELL_KERNEL_READABLE`, not in a spec file, restores reads of one; `npm` reading `~/.npmrc` needs that). The deny covers a store at its own path and denies contents only: a hardlink or copy of a store made before the run, outside that path, is not covered, and file names and sizes stay visible. Every other read is unconfined. A symlink inside a directory store is read through by the kernel's resolved-path match, so its target is denied too; a link whose target cannot be resolved, holds the workspace, or sits in a store too big to scan is reported. A store that holds the workspace is not denied whole: its other children are denied and the sandbox plans again before every command, so a key made mid-session is denied for the next command; where the children cannot all be listed (over 512, an unreadable directory, a name the profile cannot express), `confineShell: "required"` refuses and `auto` warns that reads inside the store are not confined. A home store the kernel cannot deny whole (it holds the workspace, holds an unresolvable symlink, or is a symlink or at a path the profile cannot express) is listed by name in `report.shell.unconfinedHomeStores` and in a warning. On Linux and Windows the kernel confines no read: a command can read every file your user can, those credentials included. The text guard checks only the protected paths the policy names (chat names the home stores; a plain `LocalSandbox` does not), and a program that starts another program can reach any of them; the confinement report's warnings and the first-run checklist say so. One Linux exception exists and is unproven: with `confineShell` set to `"auto"` (its default is `"off"`) and unprivileged user namespaces allowed, a command runs in a mount namespace that hides the home credential stores (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud`), the host's Docker, systemd-resolved, nscd and D-Bus system-bus sockets, the sockets under `$XDG_RUNTIME_DIR` (`systemd/private`, `bus`, `docker.sock`, `podman/podman.sock`, `gnupg/S.*`), the one `$SSH_AUTH_SOCK` names, and every other Unix socket under `/run`, `/var/run` and `/tmp`; every other read stays open. Mount confinement hides filesystem sockets only. With network "full" the command shares the host network namespace and can reach abstract unix sockets; network "none" and "egress" add a network namespace. That is covered by unit and stand-in tests only, the live tests are skipped where the host forbids unprivileged user namespaces (Ubuntu 24.04 by default), and `describeConfinement().shell.mountNamespace` reports `enforced: false` with the reason where the namespace cannot be made. See [Sandbox](../components/sandbox.md).
 
 <details><summary>Source</summary>
 
@@ -442,7 +442,7 @@ A record naming another organization is refused with `MemorySnapshotOrgRehomeErr
 
 <details><summary>Source</summary>
 
-An apply stamps a receipt's added record that names no `orgId` with `identity.orgId`, or blocks with `receipt_records_name_org` when the store's records name an organization or its own `tenancy` is not `"single-org"` (`packages/memory/src/stores/memory.ts:15874-15923`, called at `packages/memory/src/stores/memory.ts:7467`). A receipt's added record carries its `orgId` in this version's JSON (`packages/memory/src/stores/memory.ts:15404`), and so does a bundle's (`packages/memory/src/stores/memory.ts:15645`). A restore refuses to move a record the store holds to another organization, or to place one in an organization that a bundle whose fingerprint does not cover `orgId` names, other than the caller's (`packages/memory/src/stores/memory.ts:15786-15856`, with `packages/memory/src/stores/memory.ts:15724-15757`); an apply or rollback checks the same first (`packages/memory/src/stores/memory.ts:15936-15969`). The durable undo passes its record's organization (`packages/core/src/durable-task.ts:3116-3125`).
+An apply stamps a receipt's added record that names no `orgId` with `identity.orgId`, or blocks with `receipt_records_name_org` when the store's records name an organization or its own `tenancy` is not `"single-org"` (`packages/memory/src/stores/memory.ts:15912-15961`, called at `packages/memory/src/stores/memory.ts:7503`). A receipt's added record carries its `orgId` in this version's JSON (`packages/memory/src/stores/memory.ts:15404`), and so does a bundle's (`packages/memory/src/stores/memory.ts:15645`). A restore refuses to move a record the store holds to another organization, or to place one in an organization that a bundle whose fingerprint does not cover `orgId` names, other than the caller's (`packages/memory/src/stores/memory.ts:15786-15856`, with `packages/memory/src/stores/memory.ts:15724-15757`); an apply or rollback checks the same first (`packages/memory/src/stores/memory.ts:15936-15969`). The durable undo passes its record's organization (`packages/core/src/durable-task.ts:3116-3125`).
 
 </details>
 
@@ -536,7 +536,7 @@ Nothing rewrites stored records. To make such a record follow its owner, write i
 
 <details><summary>Source</summary>
 
-The automatic writes of a run with a `userId` name the run's session only at `session` scope and keep it in `metadata.sessionId` otherwise (`packages/core/src/runtime.ts:9714-9728`, `packages/core/src/runtime.ts:9749-9764`). A record and a query that both name a session and differ are withheld by `session_mismatch` (`packages/memory/src/stores/memory.ts:13154-13167`).
+The automatic writes of a run with a `userId` name the run's session only at `session` scope and keep it in `metadata.sessionId` otherwise (`packages/core/src/runtime.ts:9715-9729`, `packages/core/src/runtime.ts:9750-9765`). A record and a query that both name a session and differ are withheld by `session_mismatch` (`packages/memory/src/stores/memory.ts:13154-13167`).
 
 </details>
 
@@ -548,7 +548,7 @@ A wait or approval step with `expiresAfterMs` records its deadline as `expiresAt
 
 <details><summary>Source</summary>
 
-The sweep resumes each due run under a claim (`packages/core/src/workflow-expiry-sweep.ts:131-179`, `packages/core/src/framework.ts:2361-2372`). The `omega workflow` reads open the store through one helper that only writes the `expiry` mark (`packages/cli/src/run-stores.ts:22-34`). The read status is `workflowRunDisplayStatus` (`packages/core/src/workflow-expiry-sweep.ts:99-107`). Studio's run summaries take the stored status (`packages/studio/src/runs/run-view.ts:219-226`) and its interrupts fill `expiresAt` (`packages/studio/src/interrupts/projection.ts:38`, `:67`).
+The sweep resumes each due run under a claim (`packages/core/src/workflow-expiry-sweep.ts:131-179`, `packages/core/src/framework.ts:2389-2400`). The `omega workflow` reads open the store through one helper that only writes the `expiry` mark (`packages/cli/src/run-stores.ts:22-34`). The read status is `workflowRunDisplayStatus` (`packages/core/src/workflow-expiry-sweep.ts:99-107`). Studio's run summaries take the stored status (`packages/studio/src/runs/run-view.ts:219-226`) and its interrupts fill `expiresAt` (`packages/studio/src/interrupts/projection.ts:38`, `:67`).
 
 </details>
 
@@ -558,7 +558,7 @@ The sweep resumes each due run under a claim (`packages/core/src/workflow-expiry
 
 <details><summary>Source</summary>
 
-The CLI user and the `approvers` check, made before the run is claimed: `packages/cli/src/workflow-approver-identity.ts:53-81`, `packages/cli/src/cli-main.ts:5102-5129`. The CLI's default run store is the file `.omega/workflow-runs.json`: `packages/cli/src/workflow-run-store-path.ts:14`.
+The CLI user and the `approvers` check, made before the run is claimed: `packages/cli/src/workflow-approver-identity.ts:53-81`, `packages/cli/src/cli-main.ts:5112-5139`. The CLI's default run store is the file `.omega/workflow-runs.json`: `packages/cli/src/workflow-run-store-path.ts:14`.
 
 </details>
 

@@ -4,10 +4,10 @@
   "docs": {
     "README.md": {
       "packages/core/src/azure-openai-endpoint.ts:136-142": [{ "text": "export async function azureOpenAIAuthHeaders(auth: AzureOpenAIAuth): Promise<Record<string, string>> {", "sha": "07b94c7a9bb3" }],
-      "packages/core/src/framework.ts:2964-2992": [{ "text": "export async function runAgent(", "sha": "d1ce5e21a5a4" }],
-      "packages/core/src/models.ts:6919-6929": [{ "text": "requiredModalities: [...report.requiredModalities],", "sha": "8e4712782701" }],
-      "packages/core/src/models.ts:7125-7215": [{ "text": "}", "sha": "49054c31603d" }],
-      "packages/core/src/runtime.ts:11695-11728": [{ "text": "const mcpDeniedWarned = new WeakSet<RuntimeContext>();", "sha": "c086538d2c51" }],
+      "packages/core/src/framework.ts:2992-3020": [{ "text": "export async function runAgent(", "sha": "d1ce5e21a5a4" }],
+      "packages/core/src/models.ts:6970-6980": [{ "text": "requiredModalities: [...report.requiredModalities],", "sha": "8e4712782701" }],
+      "packages/core/src/models.ts:7176-7266": [{ "text": "}", "sha": "49054c31603d" }],
+      "packages/core/src/runtime.ts:11696-11729": [{ "text": "const mcpDeniedWarned = new WeakSet<RuntimeContext>();", "sha": "c086538d2c51" }],
       "packages/core/src/runtime.ts:2446": [{ "text": "this.executedVerifierSandboxFactory = runtimeGateOption(options, \"executedVerifierSandboxFactory\");", "sha": "9bf994d1c6af" }]
     }
   }

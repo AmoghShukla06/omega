@@ -36,8 +36,8 @@
       "packages/cli/src/chat/gateway-billed-cost.ts:116-148": [{ "text": "sessionSpendUsd: latestGatewayBilling.sessionSpendUsd + (addedCost ?? 0),", "sha": "d97e4b69b85f" }],
       "packages/cli/src/chat/gateway-billed-cost.ts:233-266": [{ "text": "", "sha": "b3fecd508caa" }],
       "packages/cli/src/chat/help-text.ts:32": [{ "text": "\"  /getstarted                    connect a model\",", "sha": "bda6cc1402d7" }],
-      "packages/cli/src/chat/model-surface.ts:218-222": [{ "text": "if (switched.ok) {", "sha": "aa1786d2bf41" }],
-      "packages/cli/src/chat/model-surface.ts:285-286": [{ "text": "const requestedModel = requestedModelName(input.getModel(), input.requestedModel?.get());", "sha": "b9ff3519a98c" }],
+      "packages/cli/src/chat/model-surface.ts:221-225": [{ "text": "if (switched.ok) {", "sha": "aa1786d2bf41" }],
+      "packages/cli/src/chat/model-surface.ts:288-289": [{ "text": "const requestedModel = requestedModelName(input.getModel(), input.requestedModel?.get());", "sha": "b9ff3519a98c" }],
       "packages/cli/src/chat/omega-runtime.ts:981-1000": [{ "text": "return input;", "sha": "b04be3b5987e" }],
       "packages/cli/src/chat/onboarding-steps.ts:24-32": [{ "text": "/** The ordered onboarding steps — the one sequence both surfaces render. */", "sha": "85fe830cc068" }],
       "packages/cli/src/chat/onboarding-wizard.ts:162-164": [{ "text": "connectAuthModes: ReadonlyMap<ConnectVendor, \"oauth\" | \"apiKey\"> = connectConfiguredVendorAuthModes(env)", "sha": "d1baaa84c93c" }],
@@ -126,7 +126,7 @@
       "packages/code-worker-adapter/src/claude-code-worker.ts:197-256": [{ "text": "/**", "sha": "830e02807865" }],
       "packages/code-worker-adapter/src/claude-code-worker.ts:294-493": [{ "text": "/**", "sha": "8caaafb0785b" }],
       "packages/code-worker-adapter/src/claude-code-worker.ts:84-195": [{ "text": "export function findClaudeCodeBinary(options: FindClaudeCodeBinaryOptions = {}): ClaudeCodeBinaryLookup {", "sha": "f695408f4ffd" }],
-      "packages/core/src/framework.ts:4661-4672": [{ "text": "baseUrl: options.baseUrl ?? \"https://models.example/v1\"", "sha": "1ac6aabdf86e" }],
+      "packages/core/src/framework.ts:4689-4700": [{ "text": "baseUrl: options.baseUrl ?? \"https://models.example/v1\"", "sha": "1ac6aabdf86e" }],
       "packages/core/src/runtime-context-manager.ts:843-871": [{ "text": "private resolveContextWindow(): ModelContextWindow {", "sha": "6026affcf7c3" }],
       "packages/core/src/vertex-credentials.ts:3-18": [{ "text": "export const VERTEX_CREDENTIAL_ENV_KEYS = [", "sha": "8084985d4df3" }]
     }

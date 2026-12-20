@@ -11,6 +11,8 @@ export type ModuleNamespace = Readonly<Record<string, unknown>>;
 export type CanonicalPath = string;
 
 export type SourceFormat = "module" | "commonjs" | "module-typescript" | "commonjs-typescript";
+/** What the worker's load hook evaluates: a code format, or "json" for a `.json` file Node itself resolved as JSON. Load edges stay code-only. */
+export type LoadFormat = SourceFormat | "json";
 export type RouteClass = "runtime" | "entry" | "companion" | "project-core" | "transitive" | "require";
 export type Phase = "bootstrap" | "project" | "cleanup";
 
@@ -51,7 +53,7 @@ export interface LoadEdge {
   readonly format: SourceFormat;
 }
 export interface VerifiedSource {
-  readonly format: SourceFormat;
+  readonly format: LoadFormat;
   readonly source: Uint8Array;
   readonly sha256: Sha256;
   readonly byteLength: number;

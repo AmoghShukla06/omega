@@ -9,7 +9,7 @@ import type { ConnectOAuthProviderConfig, OAuthHeadlessMode } from "./providers.
  * OAuth 2.0 runtime for Connect providers:
  *   1. RFC 7636 + RFC 8252 Authorization Code + PKCE (S256) with localhost loopback redirect;
  *   2. RFC 8628 Device Authorization Grant for headless/SSH/CI/container sessions and device-first
- *      providers (GitHub Copilot, xAI, OpenAI, Google);
+ *      providers (GitHub Copilot, xAI, Google), plus OpenAI's compatible deviceauth flow;
  *   3. Headless manual PKCE code-paste fallback (Anthropic, OpenRouter);
  *   4. Automatic token refresh (form-urlencoded and JSON token endpoints) with secret-screened errors.
  *
@@ -503,7 +503,8 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
   const untilCancelled = <T>(work: Promise<T>): Promise<T> => (cancelled === undefined ? work : Promise.race([work, cancelled]));
   const fetchSignal = options.signal !== undefined ? { signal: options.signal } : {};
 
-  const useJson = options.provider.tokenContentType === "json";
+  const isOpenAiDeviceAuth = options.provider.deviceFlowStyle === "openai-deviceauth";
+  const useJson = options.provider.tokenContentType === "json" || isOpenAiDeviceAuth;
   const extraHeaders = options.provider.extraHeaders ?? {};
   const requestHeaders: Record<string, string> = {
     ...extraHeaders,
@@ -511,15 +512,17 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
     accept: "application/json"
   };
   const scopeStr = options.provider.scopes.length > 0 ? options.provider.scopes.join(" ") : undefined;
-  const startBody = useJson
-    ? JSON.stringify({
-        client_id: options.provider.clientId,
-        ...(scopeStr !== undefined ? { scope: scopeStr } : {})
-      })
-    : new URLSearchParams({
-        client_id: options.provider.clientId,
-        ...(scopeStr !== undefined ? { scope: scopeStr } : {})
-      }).toString();
+  const startBody = isOpenAiDeviceAuth
+    ? JSON.stringify({ client_id: options.provider.clientId })
+    : useJson
+      ? JSON.stringify({
+          client_id: options.provider.clientId,
+          ...(scopeStr !== undefined ? { scope: scopeStr } : {})
+        })
+      : new URLSearchParams({
+          client_id: options.provider.clientId,
+          ...(scopeStr !== undefined ? { scope: scopeStr } : {})
+        }).toString();
   const startResp = await untilCancelled(fetchImpl(deviceUrl, {
     method: "POST",
     headers: requestHeaders,
@@ -553,13 +556,21 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
       : undefined;
   const verificationUriComplete =
     rawVerificationUriComplete !== undefined ? resolveVerificationUri(rawVerificationUriComplete, deviceUrl) : undefined;
+  const expiresAt =
+    typeof started.expires_at === "string" ? Date.parse(started.expires_at) : Number.NaN;
+  const expiresInFromTimestamp = Number.isFinite(expiresAt) && expiresAt > now()
+    ? Math.ceil((expiresAt - now()) / 1000)
+    : undefined;
   const expiresIn =
     typeof started.expires_in === "number" && Number.isFinite(started.expires_in) && started.expires_in > 0
       ? started.expires_in
-      : 900;
-  const rawInterval = typeof started.interval === "number" && Number.isFinite(started.interval) && started.interval > 0
-    ? started.interval
-    : 5;
+      : expiresInFromTimestamp ?? 900;
+  const rawInterval =
+    typeof started.interval === "number" && Number.isFinite(started.interval) && started.interval > 0
+      ? started.interval
+      : typeof started.interval === "string" && Number.isFinite(Number(started.interval)) && Number(started.interval) > 0
+        ? Number(started.interval)
+        : 5;
 
   if (!deviceCode || !userCode || !verificationUri) {
     throw new OAuthError("device authorization response was missing device_code, user_code, or verification_uri.");
@@ -583,20 +594,24 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
 
   let intervalMs = options.pollIntervalMs ?? Math.max(50, rawInterval * 1000);
   const deadline = now() + (options.timeoutMs ?? expiresIn * 1000);
+  const pollUrl = options.provider.deviceTokenUrl ?? options.provider.tokenUrl;
+  const deviceRedirectUri = `${new URL(deviceUrl).origin}/deviceauth/callback`;
 
   while (now() < deadline) {
-    const pollBody = useJson
-      ? JSON.stringify({
-          grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-          device_code: deviceCode,
-          client_id: options.provider.clientId
-        })
-      : new URLSearchParams({
-          grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-          device_code: deviceCode,
-          client_id: options.provider.clientId
-        }).toString();
-    const pollResp = await untilCancelled(fetchImpl(options.provider.tokenUrl, {
+    const pollBody = isOpenAiDeviceAuth
+      ? JSON.stringify({ device_auth_id: deviceCode, user_code: userCode })
+      : useJson
+        ? JSON.stringify({
+            grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+            device_code: deviceCode,
+            client_id: options.provider.clientId
+          })
+        : new URLSearchParams({
+            grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+            device_code: deviceCode,
+            client_id: options.provider.clientId
+          }).toString();
+    const pollResp = await untilCancelled(fetchImpl(pollUrl, {
       method: "POST",
       headers: requestHeaders,
       body: pollBody,
@@ -611,7 +626,12 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
       )) as Record<string, unknown>;
     } else {
       // RFC 8628 returns 400 JSON with `error: "authorization_pending"` or `"slow_down"`.
-      const rawText = await safeText(pollResp, [deviceCode]);
+      // OpenAI's deviceauth endpoint uses 403/404 while the user is still authorizing.
+      const rawText = await safeText(pollResp, [deviceCode, userCode]);
+      if (isOpenAiDeviceAuth && (pollResp.status === 403 || pollResp.status === 404)) {
+        await untilCancelled(sleep(intervalMs));
+        continue;
+      }
       try {
         const parsed = JSON.parse(rawText) as unknown;
         if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
@@ -620,17 +640,43 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
       } catch {
         // Non-JSON HTTP failure
       }
-      if (data === undefined || typeof data.error !== "string") {
+      if (data === undefined) {
         throw new OAuthError(`device token polling failed: ${pollResp.status} ${rawText}`, pollResp.status);
       }
     }
 
+    if (data === undefined) {
+      throw new OAuthError("device token polling returned no response data.");
+    }
+
+    if (
+      isOpenAiDeviceAuth &&
+      typeof data.authorization_code === "string" &&
+      data.authorization_code.trim().length > 0 &&
+      typeof data.code_verifier === "string" &&
+      data.code_verifier.trim().length > 0
+    ) {
+      return await exchangeCodeForTokens({
+        provider: options.provider,
+        code: data.authorization_code,
+        verifier: data.code_verifier,
+        redirectUri: deviceRedirectUri,
+        fetch: fetchImpl,
+        now
+      });
+    }
     if (typeof data.access_token === "string" && data.access_token.trim().length > 0) {
       return tokenResultFromResponse(data, now, options.provider.resultAuthMode);
     }
 
-    const errCode = typeof data.error === "string" ? data.error : "";
-    if (errCode === "authorization_pending") {
+    const rawError = data.error;
+    const errCode =
+      typeof rawError === "string"
+        ? rawError
+        : rawError !== null && typeof rawError === "object" && typeof (rawError as Record<string, unknown>).code === "string"
+          ? String((rawError as Record<string, unknown>).code)
+          : "";
+    if (errCode === "authorization_pending" || errCode === "deviceauth_authorization_pending") {
       await untilCancelled(sleep(intervalMs));
       continue;
     }
@@ -645,7 +691,12 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
     if (errCode === "access_denied") {
       throw new OAuthError("device authorization was declined by the user.", 403);
     }
-    const desc = typeof data.error_description === "string" ? ` (${data.error_description})` : "";
+    const desc =
+      typeof data.error_description === "string"
+        ? ` (${data.error_description})`
+        : rawError !== null && typeof rawError === "object" && typeof (rawError as Record<string, unknown>).message === "string"
+          ? ` (${String((rawError as Record<string, unknown>).message)})`
+          : "";
     throw new OAuthError(`device token polling failed: ${errCode || "unknown_error"}${desc}`, pollResp.status);
   }
 

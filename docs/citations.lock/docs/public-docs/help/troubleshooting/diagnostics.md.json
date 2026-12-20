@@ -10,8 +10,8 @@
       "packages/cli/src/auth-command.ts:614-633": [{ "text": "`                            OAuth / subscription sign-in for: ${CONNECT_OAUTH_VENDORS.join(\", \")}`,", "sha": "fc4207e39eff" }],
       "packages/cli/src/backend-provider.ts:45-59": [{ "text": "async function resolveUncapped(args: readonly string[], env: NodeJS.ProcessEnv, options: BackendProviderOptions): Promise<BackendProviderResolution> {", "sha": "814be02eeacd" }],
       "packages/cli/src/chat/backend-resolution.ts:529-538": [{ "text": "endpointIds: (providerId) => registry.endpointIds(providerId),", "sha": "de8870d24002" }],
-      "packages/cli/src/cli-main.ts:1006-1023": [{ "text": "return;", "sha": "e42442c0989b" }],
-      "packages/cli/src/cli-main.ts:1514-1517": [{ "text": "}", "sha": "756d4bf22e7d" }],
+      "packages/cli/src/cli-main.ts:1016-1033": [{ "text": "return;", "sha": "e42442c0989b" }],
+      "packages/cli/src/cli-main.ts:1524-1527": [{ "text": "}", "sha": "756d4bf22e7d" }],
       "packages/cli/src/connect/backend.ts:1417-1480": [{ "text": "// safe. It shares the same transport-retry state and does not reset the replay budget.", "sha": "ce4804383515" }],
       "packages/cli/src/connect/models-dev.ts:176": [{ "text": "const cachePath = path.join(dir, CACHE_FILE);", "sha": "a4ab9219981e" }],
       "packages/cli/src/connect/redacted-secret.ts:63-69": [{ "text": "* Build the redacted preview for a secret: the label plus the last 4 chars (or `…` alone when the value is shorter than", "sha": "eb7173f4b41b" }],
@@ -56,7 +56,7 @@
       "packages/core/src/futureagi-tracing.ts:58-82": [{ "text": "const OFF_VALUES = new Set([\"off\", \"false\", \"0\", \"no\", \"disabled\"]);", "sha": "1c95bf84f355" }],
       "packages/core/src/futureagi-tracing.ts:68-94": [{ "text": "export function resolveFutureAgiTracingConfig(env: Env = process.env): FutureAgiTracingConfig | undefined {", "sha": "ebe9b82bb1a1" }],
       "packages/core/src/models.ts:611-619": [{ "text": "async generate(request: ModelRequest): Promise<ModelResponse> {", "sha": "3110a0aa57c2" }],
-      "packages/core/src/models.ts:7121-7122": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }],
+      "packages/core/src/models.ts:7172-7173": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }],
       "packages/core/src/runtime.ts:2374-2376": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }],
       "packages/core/src/runtime.ts:2374-2377": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "16393b55828c" }]
     }

@@ -168,7 +168,7 @@ The model called `getOrder` with `{ "path": { "id": "A-2" } }`. It is a `GET`, s
 
 <details><summary>Source</summary>
 
-`apiTools` calls `importOpenApiTools` (`packages/core/src/framework.ts:3439-3441`), which reads the document's first server when there is no `baseUrl` (`packages/core/src/openapi.ts:306-327`, `packages/core/src/openapi.ts:1967-1993`) and makes one tool per operation (`packages/core/src/openapi.ts:329-367`). A call builds the request and returns `{ status, ok, headers, body }` (`packages/core/src/openapi.ts:514-615`).
+`apiTools` calls `importOpenApiTools` (`packages/core/src/framework.ts:3467-3469`), which reads the document's first server when there is no `baseUrl` (`packages/core/src/openapi.ts:306-327`, `packages/core/src/openapi.ts:1967-1993`) and makes one tool per operation (`packages/core/src/openapi.ts:329-367`). A call builds the request and returns `{ status, ok, headers, body }` (`packages/core/src/openapi.ts:514-615`).
 
 </details>
 

@@ -68,7 +68,7 @@ This recipe has no live run, and `OMEGA_LIVE_MODEL` has no effect. `omega workfl
 
 <details><summary>Source</summary>
 
-Provider selection and id defaults (`packages/cli/src/cli-main.ts:7718-7785`, `packages/cli/src/cli-model-providers.ts:151-160`, `packages/cli/src/cli-model-providers.ts:123`, `packages/cli/src/cli-model-providers.ts:148`); `workflow eval` registers only the selected provider (`packages/cli/src/cli-main.ts:2201-2205`), and the registry refuses any other id (`packages/core/src/models.ts:324-329`); the 25 ms duration tolerance (`packages/core/src/eval-registry.ts:1366-1374`).
+Provider selection and id defaults (`packages/cli/src/cli-main.ts:7728-7795`, `packages/cli/src/cli-model-providers.ts:151-160`, `packages/cli/src/cli-model-providers.ts:123`, `packages/cli/src/cli-model-providers.ts:148`); `workflow eval` registers only the selected provider (`packages/cli/src/cli-main.ts:2211-2215`), and the registry refuses any other id (`packages/core/src/models.ts:324-329`); the 25 ms duration tolerance (`packages/core/src/eval-registry.ts:1366-1374`).
 
 </details>
 
@@ -105,7 +105,7 @@ Workflow suites have their own judge kinds. They check run status and failed ste
 
 <details><summary>Source</summary>
 
-An empty `tools` list enables the strict allowlist for these steps (`packages/core/src/workflow.ts:2656-2659`, `packages/core/src/agent-tool-allowlist.ts:16-22`); the registry lists all tools if given no names (`packages/core/src/tools.ts:567-583`); multi-agent steps with no `tools` default to `[]` unless `toolAccess: "all"` is set (`packages/core/src/workflow.ts:2644-2647`, `packages/core/src/agent-tool-allowlist.ts:24-33`), and `workflow eval` and `optimize` give the run the workflow's inline agents (`packages/core/src/workflow-evals.ts:408-421`); the CLI registers `remember` for every run, `workflow eval` included (`packages/cli/src/contract-registries.ts:30-33`, `packages/cli/src/contract-registries.ts:143-156`, `packages/cli/src/cli-main.ts:2182`); the workflow judge kinds (`packages/core/src/workflow-evals.ts:38-90`).
+An empty `tools` list enables the strict allowlist for these steps (`packages/core/src/workflow.ts:2656-2659`, `packages/core/src/agent-tool-allowlist.ts:16-22`); the registry lists all tools if given no names (`packages/core/src/tools.ts:567-583`); multi-agent steps with no `tools` default to `[]` unless `toolAccess: "all"` is set (`packages/core/src/workflow.ts:2644-2647`, `packages/core/src/agent-tool-allowlist.ts:24-33`), and `workflow eval` and `optimize` give the run the workflow's inline agents (`packages/core/src/workflow-evals.ts:408-421`); the CLI registers `remember` for every run, `workflow eval` included (`packages/cli/src/contract-registries.ts:30-33`, `packages/cli/src/contract-registries.ts:143-156`, `packages/cli/src/cli-main.ts:2192`); the workflow judge kinds (`packages/core/src/workflow-evals.ts:38-90`).
 
 </details>
 
@@ -133,7 +133,7 @@ A run record keeps the suite and workflow fingerprints, the pass status, score a
 
 <details><summary>Source</summary>
 
-Run record fields (`packages/core/src/eval-registry.ts:216-248`); `workflow eval --record-run` saves pass or fail (`packages/cli/src/cli-main.ts:2222-2246`); `.json` or `.sqlite` eval store (`packages/cli/src/cli-main.ts:10258`).
+Run record fields (`packages/core/src/eval-registry.ts:216-248`); `workflow eval --record-run` saves pass or fail (`packages/cli/src/cli-main.ts:2232-2256`); `.json` or `.sqlite` eval store (`packages/cli/src/cli-main.ts:10270`).
 
 </details>
 
@@ -171,7 +171,7 @@ export function compareRuns(dir, baselineRunId, candidateRunId, { failOn = "crit
 
 <details><summary>Source</summary>
 
-The comparison and its severities (`packages/core/src/eval-registry.ts:1271-1402`); a numeric regression without a stated severity is a warning (`packages/core/src/eval-registry.ts:2656-2688`), and an identity change is `changed` (`packages/core/src/eval-registry.ts:2690-2710`); the two exit flags (`packages/cli/src/cli-main.ts:2317-2322`).
+The comparison and its severities (`packages/core/src/eval-registry.ts:1271-1402`); a numeric regression without a stated severity is a warning (`packages/core/src/eval-registry.ts:2656-2688`), and an identity change is `changed` (`packages/core/src/eval-registry.ts:2690-2710`); the two exit flags (`packages/cli/src/cli-main.ts:2327-2332`).
 
 </details>
 
@@ -198,7 +198,7 @@ The comparison and its severities (`packages/core/src/eval-registry.ts:1271-1402
 
 <details><summary>Source</summary>
 
-The baseline, the selection and `accepted` (`packages/core/src/workflow-optimization.ts:397-399`); the selection rule (`packages/core/src/workflow-optimization.ts:1503-1513`) and the constraint violations (`packages/core/src/workflow-optimization.ts:1515-1531`); the selected workflow file and the exit code (`packages/cli/src/cli-main.ts:2425-2439`).
+The baseline, the selection and `accepted` (`packages/core/src/workflow-optimization.ts:397-399`); the selection rule (`packages/core/src/workflow-optimization.ts:1503-1513`) and the constraint violations (`packages/core/src/workflow-optimization.ts:1515-1531`); the selected workflow file and the exit code (`packages/cli/src/cli-main.ts:2435-2449`).
 
 </details>
 
@@ -227,7 +227,7 @@ The baseline, the selection and `accepted` (`packages/core/src/workflow-optimiza
 
 <details><summary>Source</summary>
 
-The CLI passes no tolerance to the comparison (`packages/cli/src/cli-main.ts:2295-2300`); the status rule (`packages/core/src/eval-registry.ts:1404-1413`); the sequence-mode check (`packages/core/src/workflow-evals.ts:5775-5792`, `packages/core/src/workflow-evals.ts:8206-8213`).
+The CLI passes no tolerance to the comparison (`packages/cli/src/cli-main.ts:2305-2310`); the status rule (`packages/core/src/eval-registry.ts:1404-1413`); the sequence-mode check (`packages/core/src/workflow-evals.ts:5775-5792`, `packages/core/src/workflow-evals.ts:8206-8213`).
 
 </details>
 

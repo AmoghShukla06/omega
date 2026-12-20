@@ -253,7 +253,7 @@ The test restarts the desk between two messages, and the second request still ca
 
 <details><summary>Source</summary>
 
-The `"session"` preset recalls from the `session` and `agent` scopes, at most six records, and writes both sides of each turn (`packages/core/src/framework.ts:7679-7681`).
+The `"session"` preset recalls from the `session` and `agent` scopes, at most six records, and writes both sides of each turn (`packages/core/src/framework.ts:7707-7709`).
 
 </details>
 
@@ -317,7 +317,7 @@ Without `--account`, the account is `owner`. An unknown code exits 1 with `unkno
 
 <details><summary>Source</summary>
 
-`createPairingGate` is `packages/gateway/src/gate.ts:75-108`, and `defaultChallengeMessage` is `packages/gateway/src/gate.ts:43-49`. The file stores read through on every call (`packages/gateway/src/fs-stores.ts:54-63`) and share the persisted salt (`packages/gateway/src/fs-stores.ts:114-127`, `packages/gateway/src/fs-stores.ts:143-145`). `approve` is `packages/cli/src/gateway/gateway-manage.ts:136-156`, and the default account is `packages/cli/src/gateway/gateway-manage.ts:33`.
+`createPairingGate` is `packages/gateway/src/gate.ts:75-108`, and `defaultChallengeMessage` is `packages/gateway/src/gate.ts:43-49`. The file stores read through on every call (`packages/gateway/src/fs-stores.ts:54-63`) and share the persisted salt (`packages/gateway/src/fs-stores.ts:114-127`, `packages/gateway/src/fs-stores.ts:143-145`). `approve` is `packages/cli/src/gateway/gateway-manage.ts:157-177`, and the default account is `packages/cli/src/gateway/gateway-manage.ts:34`.
 
 </details>
 
@@ -347,13 +347,14 @@ The files are `packages/gateway/src/fs-stores.ts:67`, `packages/gateway/src/fs-s
 | `omega gateway connect <platform> --bot-token <t> [--webhook-secret <s>] [--verify-token <t>] [--phone-number-id <id>]` | Merges the values into the platform's entry in `gateway.json` |
 | `omega gateway disconnect <platform>` | Removes the platform from `gateway.json`; exits 1 when it was not there |
 | `omega gateway approve <CODE> [--account <id>]` | Claims the code and links its sender to the account |
-| `omega gateway status`, or `omega gateway list` | Prints the configured platforms with shortened secrets, the pending pairings and the linked users; it only reads, and creates no file |
+| `omega gateway unpair <platform> <platform-user-id>` | Removes a linked user so their next message must pair again; exits 1 when no link exists |
+| `omega gateway status`, or `omega gateway list` | Prints the configured platforms with shortened secrets, the pending pairings and the linked users, including each linked user's platform ID; it only reads, and creates no file |
 
 `gateway.json` is for the gateway server of the managed Future AGI product; in the open-source repository only `omega gateway status` reads it. `approve` and `status` work on any gateway home, including your own pairing gate's.
 
 <details><summary>Source</summary>
 
-The subcommands and their usage text, which names the server that reads `gateway.json`, are `packages/cli/src/gateway/gateway-manage.ts:29`, `packages/cli/src/gateway/gateway-manage.ts:65-77` and `packages/cli/src/gateway/gateway-manage.ts:95-185`; `status` shortens secrets with `packages/cli/src/gateway/gateway-manage.ts:79-82`.
+The subcommands and their usage text, which names the server that reads `gateway.json`, are `packages/cli/src/gateway/gateway-manage.ts:30`, `packages/cli/src/gateway/gateway-manage.ts:71-84` and `packages/cli/src/gateway/gateway-manage.ts:102-208`; `status` shortens secrets with `packages/cli/src/gateway/gateway-manage.ts:86-89`.
 
 </details>
 
@@ -687,7 +688,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The fields are `packages/gateway/src/types.ts:10-40`. The runner builds the brain's input without `replyToMessageId` at `packages/gateway/src/runner.ts:122-129`, and `deliverStreaming` replies to `messageId` at `packages/gateway/src/delivery.ts:71-73`. A pairing code keeps the name at `packages/gateway/src/pairing.ts:122`, and `approve` prints it at `packages/cli/src/gateway/gateway-manage.ts:153-154`.
+The fields are `packages/gateway/src/types.ts:10-40`. The runner builds the brain's input without `replyToMessageId` at `packages/gateway/src/runner.ts:122-129`, and `deliverStreaming` replies to `messageId` at `packages/gateway/src/delivery.ts:71-73`. A pairing code keeps the name at `packages/gateway/src/pairing.ts:122`, and `approve` prints it at `packages/cli/src/gateway/gateway-manage.ts:174-175`.
 
 </details>
 
@@ -854,7 +855,7 @@ export function main(home: string) {
 
 <details><summary>Source</summary>
 
-`createFsPairingStore` spreads `overrides` after the home's persistence and salt (`packages/gateway/src/fs-stores.ts:143-145`), and `omega gateway approve` calls it with the environment alone (`packages/cli/src/gateway/gateway-manage.ts:140`). `omega gateway status` reads the pending pairings with `listPendingGatewayPairings`, which needs no salt (`packages/cli/src/gateway/gateway-manage.ts:162`, `packages/gateway/src/fs-stores.ts:134-136`).
+`createFsPairingStore` spreads `overrides` after the home's persistence and salt (`packages/gateway/src/fs-stores.ts:143-145`), and `omega gateway approve` calls it with the environment alone (`packages/cli/src/gateway/gateway-manage.ts:161`). `omega gateway status` reads the pending pairings with `listPendingGatewayPairings`, which needs no salt (`packages/cli/src/gateway/gateway-manage.ts:183`, `packages/gateway/src/fs-stores.ts:134-136`).
 
 </details>
 
@@ -874,7 +875,7 @@ export function main(home: string) {
 - `persistence` works as for the pairing store: `load()` and `save(links)`, in memory by default, read on every call.
 - `now` stamps `linkedAt`, `Date.now` by default.
 
-A platform user has at most one link, so linking again moves the user to the new account. A link is per platform user, not per chat: a linked user is allowed in every chat the bot is in. `unlink` is how you revoke access; the CLI has no command for it.
+A platform user has at most one link, so linking again moves the user to the new account. A link is per platform user, not per chat: a linked user is allowed in every chat the bot is in. `unlink` is how you revoke access; `omega gateway unpair` removes the link from the shared gateway home.
 
 <!-- include: examples/docs/integrations/channels/options/gateway-identity-store-options/identity-store.ts#L2-L27 -->
 ```ts
@@ -969,7 +970,7 @@ export async function main(home = mkdtempSync(join(tmpdir(), "omega-gateway-")))
 
 <details><summary>Source</summary>
 
-`packages/gateway/src/fs-stores.ts:155-218`, and the long-poll label in `packages/cli/src/gateway/gateway-manage.ts:171`.
+`packages/gateway/src/fs-stores.ts:155-218`, and the long-poll label in `packages/cli/src/gateway/gateway-manage.ts:192`.
 
 </details>
 
@@ -1137,7 +1138,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`PlatformAdapter` is `packages/gateway/src/types.ts:102-150`. `deliverStreaming` cuts and formats streamed text, reading only `messageId` from a send, at `packages/gateway/src/delivery.ts:85-101`, offers `onProgress` only with `edit` at `packages/gateway/src/delivery.ts:108-110`, and cuts the final reply with `formatChunks` at `packages/gateway/src/delivery.ts:121`. `formatChunks` (`packages/gateway/src/format/markdown.ts:473-488`) cuts with `chunkMessage` and, when the adapter has `formatMessage`, formats each chunk. Typing failures are dropped at `packages/gateway/src/delivery.ts:76`. `chunkMessage` is `packages/gateway/src/chunk.ts:7-33`. A send's missing `messageId` keeps the pump sending (`packages/gateway/src/delivery.ts:91-93`), and the final reply then takes the no-streamed-message branch (`packages/gateway/src/delivery.ts:148-150`). The Slack, Telegram, WhatsApp and Teams channels of `omega serve` send a reply's files with `sendReplyChunks` (`packages/agent-server/src/serve/mounts/channel-send.ts:397`), which gives a missing `sendFile` or a refusal that is not `retryable` a not-sent notice (`packages/agent-server/src/serve/mounts/channel-send.ts:449-502`). The Slack one is `createSlackChannelHandler`, which passes the Slack adapter's `sendFile` at `packages/agent-server/src/channels/slack-handler.ts:853` and `packages/agent-server/src/channels/slack-handler.ts:912-914`, and `@omega/agent-server` exports it at `packages/agent-server/src/index.ts:31-34`; the `omega serve` Slack channel is built on it (`packages/agent-server/src/serve/mounts/channels-slack.ts:203-205`). The Teams adapter's `sendFile` calls `fileRefusal` at `packages/gateway/src/adapters/teams.ts:288-291`, and the Teams channel applies `teamsFileRefusal` at `packages/agent-server/src/serve/mounts/channels-teams.ts:199`.
+`PlatformAdapter` is `packages/gateway/src/types.ts:102-150`. `deliverStreaming` cuts and formats streamed text, reading only `messageId` from a send, at `packages/gateway/src/delivery.ts:85-101`, offers `onProgress` only with `edit` at `packages/gateway/src/delivery.ts:108-110`, and cuts the final reply with `formatChunks` at `packages/gateway/src/delivery.ts:121`. `formatChunks` (`packages/gateway/src/format/markdown.ts:473-488`) cuts with `chunkMessage` and, when the adapter has `formatMessage`, formats each chunk. Typing failures are dropped at `packages/gateway/src/delivery.ts:76`. `chunkMessage` is `packages/gateway/src/chunk.ts:7-33`. A send's missing `messageId` keeps the pump sending (`packages/gateway/src/delivery.ts:91-93`), and the final reply then takes the no-streamed-message branch (`packages/gateway/src/delivery.ts:148-150`). The Slack, Telegram, WhatsApp and Teams channels of `omega serve` send a reply's files with `sendReplyChunks` (`packages/agent-server/src/serve/mounts/channel-send.ts:397`), which gives a missing `sendFile` or a refusal that is not `retryable` a not-sent notice (`packages/agent-server/src/serve/mounts/channel-send.ts:449-502`). The Slack one is `createSlackChannelHandler`, which passes the Slack adapter's `sendFile` at `packages/agent-server/src/channels/slack-handler.ts:853` and `packages/agent-server/src/channels/slack-handler.ts:912-914`, and `@omega/agent-server` exports it at `packages/agent-server/src/index.ts:46-57`; the `omega serve` Slack channel is built on it (`packages/agent-server/src/serve/mounts/channels-slack.ts:203-205`). The Teams adapter's `sendFile` calls `fileRefusal` at `packages/gateway/src/adapters/teams.ts:288-291`, and the Teams channel applies `teamsFileRefusal` at `packages/agent-server/src/serve/mounts/channels-teams.ts:199`.
 
 </details>
 

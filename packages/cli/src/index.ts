@@ -225,6 +225,14 @@ if (isMainModule()) {
     }
     process.exit(typeof process.exitCode === "number" ? process.exitCode : 0);
   });
+  // stderr carries diagnostics, not the command's result. When its reader is gone (a parent that closed the pipe),
+  // the command still finishes and exits with its own code; Node crashed on the unhandled `write EPIPE` instead and
+  // exited 1. Later writes to the closed stream report nothing. Any other stream error still throws.
+  process.stderr.on("error", (error: NodeJS.ErrnoException) => {
+    if (error.code !== "EPIPE") {
+      throw error;
+    }
+  });
 }
 
 /**

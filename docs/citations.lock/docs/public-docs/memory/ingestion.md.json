@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/ingestion.md": {
-      "packages/core/src/contexts.ts:163-173": [{ "text": "export const RUNTIME_DEFAULT_RECALL = Object.freeze({", "sha": "f5efaef56831" }],
+      "packages/core/src/contexts.ts:163-173": [{ "text": "export const RUNTIME_DEFAULT_RECALL = Object.freeze({", "sha": "8a10799bc823" }],
       "packages/core/src/contexts.ts:204-214": [{ "text": "// The query copy of the profile: no assembly-only key reaches a store query.", "sha": "1a9242678604" }],
       "packages/memory/src/default-recall-retrieval.ts:12-20": [{ "text": "export const DEFAULT_RECALL_RETRIEVAL: Readonly<MemoryRetrievalPolicy> = Object.freeze({", "sha": "1b0ff27d8a0c" }],
       "packages/memory/src/ingest/chunk-code.ts:1-38": [{ "text": "/**", "sha": "3932a9c7f0af" }],

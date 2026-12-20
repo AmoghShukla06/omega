@@ -13,7 +13,7 @@
       "packages/core/src/harness-os/sdk/define-harness.ts:75": [{ "text": "export function defineHarness(config: HarnessConfig): HarnessDefinition {", "sha": "71adb65c1ed6" }],
       "packages/core/src/runtime.ts:11252-11256": [{ "text": "if (handoff === undefined || handoff === null) {", "sha": "60083f11347f" }],
       "packages/core/src/runtime.ts:6132-6196": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }],
-      "packages/core/src/runtime.ts:8879": [{ "text": "throwIfRuntimeAborted(runSignal);", "sha": "deeda171f8ae" }],
+      "packages/core/src/runtime.ts:8880": [{ "text": "throwIfRuntimeAborted(runSignal);", "sha": "deeda171f8ae" }],
       "packages/core/src/tool-approval-rejection.ts:10-15": [{ "text": "export const APPROVAL_REJECTION_CONTINUATION_INSTRUCTION =", "sha": "8e84454673c7" }]
     }
   }

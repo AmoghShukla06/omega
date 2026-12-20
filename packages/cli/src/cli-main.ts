@@ -914,6 +914,16 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
+  if (command === "project") {
+    const { projectArchiveCommand, projectArchiveHelp } = await import("./project-archive.js");
+    if (requestsHelp(args.slice(1))) {
+      process.stdout.write(`${projectArchiveHelp()}\n`);
+      return;
+    }
+    process.exitCode = await projectArchiveCommand(args.slice(1));
+    return;
+  }
+
   // Automatic, backup-before-migrate, idempotent `~/.omega/` user-data upgrade on first real
   // CLI/TUI invocation. Never runs on help/version/schema/completion or `memory key` inspection.
   const skipAutoMigration =
@@ -10010,6 +10020,8 @@ First-run chat path:
   omega chat
 
   omega init my-agent [--name "My Agent"] [--model echo] [--brief "..."] [--json]
+  omega project export <archive> [--json]            export local chat state as a portable snapshot
+  omega project import <archive> [--json]            import a snapshot into the current workspace
   omega export (--definition <omega-agent.json> | --archive <omega-agent.zip> | --server <url> --agent <id> --token-file <path>) --out <dir> [--json]
 ${SANDBOX_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega evaluators add <file.json> --name <name> [--force] [--store <dir>]

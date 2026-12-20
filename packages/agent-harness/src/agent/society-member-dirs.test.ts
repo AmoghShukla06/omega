@@ -726,15 +726,15 @@ const PIN_CASES: Readonly<Record<string, readonly [SocietyConfig, boolean]>> = {
 const PINNED: Readonly<Record<string, readonly string[]>> = {
   "a task workdir, width unset": [
     "task 0 d07025b481eee41c", "task 1 9b604f6c62a61d48", "task 2 0a44fed2f7afabf0", "runSociety d147aaec07d2068f",
-    "planner 30a53ca00b2ecccb", "started abd6a3dbadf44f07", "result 4d55fa0b254fcd35"
+    "planner 5ff13badf5e2066a", "started abd6a3dbadf44f07", "result 4d55fa0b254fcd35"
   ],
   "a task workdir, width 1": [
     "task 0 d07025b481eee41c", "task 1 9b604f6c62a61d48", "task 2 0a44fed2f7afabf0", "runSociety 3d5f6d5b0c622484",
-    "planner 30a53ca00b2ecccb", "started abd6a3dbadf44f07", "result 85f73fb2fbb99118"
+    "planner 5ff13badf5e2066a", "started abd6a3dbadf44f07", "result 85f73fb2fbb99118"
   ],
   "a task workdir in a workspace the caller declares shared, width 3": [
     "task 0 d07025b481eee41c", "task 1 9b604f6c62a61d48", "task 2 0a44fed2f7afabf0", "runSociety 3d5f6d5b0c622484",
-    "planner 30a53ca00b2ecccb", "started abd6a3dbadf44f07", "result 238b28b59917216c"
+    "planner 5ff13badf5e2066a", "started abd6a3dbadf44f07", "result 238b28b59917216c"
   ]
 };
 

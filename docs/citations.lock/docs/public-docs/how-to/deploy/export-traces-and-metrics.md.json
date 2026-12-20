@@ -30,7 +30,7 @@
       "packages/core/src/otel-genai-metrics.ts:26-44": [{ "text": "function milliseconds(raw: string | undefined, fallback: number): number {", "sha": "d30e0f4b07df" }],
       "packages/core/src/otel-genai-metrics.ts:66-73": [{ "text": "if (latest) definitions.push(", "sha": "f2ebb227c0f5" }],
       "packages/core/src/otel-genai-spans.ts:487-505": [{ "text": "return {", "sha": "c59c80567348" }],
-      "packages/core/src/runtime.ts:2374-2376": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }],
+      "packages/core/src/runtime.ts:2426-2428": [{ "text": "const localTrace = options.trace ?? (options.autoTracing === false", "sha": "84e3060a26b3" }],
       "packages/core/src/workflow.ts:1998-2004": [{ "text": "await this.runtime.trace.record(", "sha": "4104ad85147a" }],
       "packages/studio/src/worker/worker-runtime.ts:304-320": [{ "text": "return steerRun(runId, from === undefined ? { message } : { message, from });", "sha": "04de7197730b" }],
       "packages/studio/src/worker/worker-runtime.ts:80-84": [{ "text": "lifecycle.confirmExit(code === 0);", "sha": "74ce1322769c" }]

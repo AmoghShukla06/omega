@@ -61,6 +61,8 @@ import {
   CHAT_RSI_AGENT_SPEC_METADATA_KEY
 } from "../rsi-session.js";
 import { recordDirectoryTrustDecision } from "../directory-trust.js";
+import { setManagedSettingsSystemPathForTests } from "../managed-settings.js";
+import { startTuiModelSwitch } from "./model-switch-action.js";
 
 interface TestBackgroundWorktreeRecord {
   readonly path: string;
@@ -17914,6 +17916,45 @@ describe("live TUI controller — turn ownership (adversarial findings 1/3/9/11/
     expect(c.status.slice(statusFloor).filter((s) => s.settledTurn === true)).toHaveLength(1); // exactly ONE drain signal (B's)
     expect(c.deltas.join("")).not.toContain("OLD-AOLD-A"); // A's late replay never re-entered the stream
   }, 45000);
+});
+
+describe("managed model policy at the live TUI rebind boundary", () => {
+  let workspaceRoot: string;
+  beforeEach(async () => { workspaceRoot = await createGitTestWorkspace("omega-managed-model-rebind-"); });
+  afterEach(async () => {
+    setManagedSettingsSystemPathForTests(undefined);
+    await removeTestWorkspace(workspaceRoot);
+  });
+
+  it("refuses a denied canonical rebind before mutation or project persistence", async () => {
+    const managedPath = path.join(workspaceRoot, "managed-settings.json");
+    await writeFile(managedPath, JSON.stringify({ models: { denylist: ["echo"] } }), "utf8");
+    setManagedSettingsSystemPathForTests(managedPath);
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: {
+        provider: new FixtureProvider("initial provider"),
+        memory: new InMemoryMemoryStore(),
+        sessionStore: new InMemoryDurableRunStore(),
+        workspace: workspaceRoot,
+        env: { ...fileOmegaHome() },
+      },
+      args: ["--model", "fixture", "--no-society-auto"],
+      workspaceRoot,
+    });
+    await controller.start(c.handlers);
+    const persistModelChoice = vi.fn();
+    const action = startTuiModelSwitch(
+      controller,
+      "echo",
+      "echo",
+      { workspaceRoot, persistModelChoice },
+    );
+    await expect(action.kind === "controller-switch" ? action.result : Promise.reject(new Error("switch unavailable")))
+      .resolves.toMatchObject({ ok: false, reason: expect.stringContaining("blocked by managed policy") });
+    expect(persistModelChoice).not.toHaveBeenCalled();
+    expect(c.status.at(-1)?.model).not.toBe("echo");
+  }, 30_000);
 });
 
 /** The workspace's `.omega` stores (scheduled tasks, forged tools) load only in a trusted folder: record `trusted`. */

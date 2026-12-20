@@ -24,7 +24,7 @@ export interface ResponsesTransportFlags {
   /** The model reasons, so an unstored request asks for its encrypted reasoning to replay it. */
   readonly reasoningModel: boolean;
   /** The endpoint's pinned `parallel_tool_calls` (`EndpointRequestDefaults`); absent ⇒ no field. */
-  readonly parallelToolCalls?: boolean;
+  readonly parallelToolCalls?: boolean; readonly keepsTurnHints?: true; // Set on every Responses route: a turn hint stays in `input` where shown.
 }
 
 /**
@@ -44,7 +44,7 @@ export function responsesTransportFlags(
     supportsTemperature: capabilities.temperature.value === "yes",
     supportsOriginalImageDetail: capabilities.originalImageDetail.value === "yes",
     reasoningModel: capabilities.reasoning.value === "yes",
-    store: capabilities.serverSidePersistence.value === "yes",
+    store: capabilities.serverSidePersistence.value === "yes", keepsTurnHints: true,
     // The route refuses a non-streaming POST, so generate() must drain its own stream().
     requireStream: capabilities.nonStreaming.value !== "yes",
     ...(parallelToolCalls !== undefined ? { parallelToolCalls } : {})

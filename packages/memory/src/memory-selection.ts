@@ -134,17 +134,17 @@ export const DEFAULT_MEMORY_SELECTION_POOL = 100;
  * supported, rejects output-limit stops and retries at most once within the original deadline.
  * 2048 is a safety ceiling, not an expected cost or a guarantee that a provider never truncates.
  */
-export const DEFAULT_MEMORY_SELECTION_MAX_OUTPUT_TOKENS = 2048;
+export const DEFAULT_MEMORY_SELECTION_MAX_OUTPUT_TOKENS = 4096;
 
 /** Hard per-call bounds; not a token-price estimate. */
 export const MAX_MEMORY_SELECTION_POOL = 100;
-const MAX_CANDIDATE_CONTENT = 2048;
+const MAX_CANDIDATE_CONTENT = 1200;
 const MAX_QUERY_CONTENT = 2048;
 const MAX_LABEL_CONTENT = 128;
 const MAX_DATE_CONTENT = 64;
 export const MAX_SELECTION_REPLY = 16384; // The longest reply the seam accepts; a longer one is `selection_bounds` and is never cached.
 /** Unconfigured selection and standalone deadline calls retain the five-second wait. */
-export const DEFAULT_MEMORY_SELECTION_TIMEOUT_MS = 5000;
+export const DEFAULT_MEMORY_SELECTION_TIMEOUT_MS = 20000;
 
 /** Finite waits are clamped to [250, 120000] ms; nonfinite settings use the default. */
 export function clampMemorySelectionTimeout(timeoutMs: number): number {
