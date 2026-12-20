@@ -600,26 +600,26 @@ export async function main() {
   const fellBack = await offline.search(query); // (3)
 
   const embedder = { id: "down", embed: async () => { throw new Error("embedder offline"); } };
-  const embedError = await (await fill(new InMemoryMemoryStore({ embedder }))).search(query)
-    .catch((error: unknown) => error); // (4)
+  const withoutEmbeddings = await fill(new InMemoryMemoryStore({ embedder }));
+  const lexicalOnly = await withoutEmbeddings.search(query); // (4)
 ```
 
 <!-- annotations -->
 1. An invalid graph setting rejects the search with a `MemoryGraphError`.
 2. A selector that throws: the retrieval order, marked as a fallback.
 3. A vector backend that throws: the store's own embedding leg, here none.
-4. An embedder that throws rejects the search.
+4. An embedder that throws: the search runs without the embedding leg.
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/memory/retrieval/failure.ts -->
 ```text
 graph depth -1: MEMGRAPH_INVALID_CONFIG
 selector threw: full, selector_error
 vector source threw: 1 result, Refund approval needs a manager.
-embedder threw: embedder offline
+embedder threw: 1 result, Refund approval needs a manager.
 ```
 
 - A graph `depth` that is not a whole number of 0 or more, a `specificity.maxShare` outside (0, 1], or a `specificity.minSupport` that is not a whole number of 1 or more makes every search throw a `MemoryGraphError` with code `MEMGRAPH_INVALID_CONFIG`.
-- An embedder that throws fails the search; a fail-soft one, such as Vertex AI with a fallback, returns degraded vectors that rank that search and are not cached ([Embeddings](embeddings.md#degraded-vectors)).
+- An embedder that throws does not fail the search: that search drops the embedding leg and ranks with the other legs, unless the thrown error's `code` is `MEMORY_EMBEDDING_FAILED`, which still rejects it. A fail-soft one, such as Vertex AI with a fallback, returns degraded vectors that rank that search and are not cached ([Embeddings](embeddings.md#degraded-vectors)).
 - A vector source that throws, declines or returns an empty query vector hands the leg back to the store's own embedder.
 - A selector that throws, runs past its deadline or names no candidate yields the retrieval order, with `selection.fallback: "full"`. `selection.error` is `selector_error` for a throw, not the thrown message, and `selection_timeout` for a selector still running at the deadline.
 - A query whose words match nothing returns an empty list, not an error.
