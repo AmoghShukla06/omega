@@ -99,12 +99,14 @@ describe("configured acceptance gates", () => {
 
   it("runs configured checks through the deep controller and exposes their receipt", async () => {
     const ws = makeTempDir("omega-vt-config-gates-");
+    writeFileSync(`${ws}/index.ts`, "export const ok = true;\n", "utf8");
     const checks = configuredVerifyTreeAcceptanceChecks({ setup: { verificationCommands: ["pnpm typecheck"] } });
     const controller = createVerifyTreeController({ initialMode: "deep", acceptanceChecks: checks });
     const receipt = await controller.evaluateTurn({
       workspaceRoot: ws,
       goal: "fix the implementation",
-      filesChanged: [],
+      filesChanged: ["index.ts"],
+      diffStats: [{ path: "index.ts", added: 1, removed: 0 }],
       runCommand: async (command) => ({ passed: command === "pnpm typecheck", exitCode: 0, detail: "ok" })
     });
     expect(receipt.verdict).toBe("pass");
