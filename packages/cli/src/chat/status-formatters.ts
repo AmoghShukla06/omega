@@ -79,7 +79,7 @@ export interface ChatStatusBackgroundTask {
   readonly id: string;
   readonly target: string;
   readonly task: string;
-  readonly status: "running" | "done" | "failed" | "stale" | "cancelled";
+  readonly status: "running" | "waiting" | "done" | "failed" | "stale" | "cancelled";
   readonly startedAt: string;
   readonly carriedTurns: number;
   readonly completedAt?: string;
@@ -1237,6 +1237,7 @@ export interface ChatHealthSnapshot {
   };
   readonly backgroundTasks: {
     readonly running: number;
+    readonly waiting: number;
     readonly done: number;
     readonly failed: number;
     readonly stale: number;
@@ -3492,10 +3493,10 @@ export function formatProcessStatus(input: {
     return `\n  ps:\n    foreground  idle after ${input.turn} turn(s)\n${workflow}    background  none\n`;
   }
   const rows = tasks.map((task) => {
-    const cancel = task.status === "running" || task.status === "stale" ? ` · /cancel-task ${String(task.id)}` : "";
+    const cancel = task.status === "running" || task.status === "waiting" || task.status === "stale" ? ` · /cancel-task ${String(task.id)}` : "";
     return `    ${String(task.id).padEnd(6)} ${String(task.status).padEnd(9)} ${String(task.agent)} · ${String(task.task)}${cancel}`;
   }).join("\n");
-  return `\n  ps:\n    foreground  idle after ${input.turn} turn(s)\n${workflow}    background  ${backgroundCounts.running} running · ${backgroundCounts.done} done · ${backgroundCounts.failed} failed · ${backgroundCounts.stale} stale · ${backgroundCounts.cancelled} cancelled:\n${rows}\n`;
+  return `\n  ps:\n    foreground  idle after ${input.turn} turn(s)\n${workflow}    background  ${backgroundCounts.running} running · ${backgroundCounts.waiting} waiting · ${backgroundCounts.done} done · ${backgroundCounts.failed} failed · ${backgroundCounts.stale} stale · ${backgroundCounts.cancelled} cancelled:\n${rows}\n`;
 }
 
 export function formatAgentControlStatus(input: {
@@ -4207,6 +4208,7 @@ function workflowRunSnapshot(ref: import("./background-workflow-ref.js").ChatBac
 
 function backgroundTaskCounts(tasks: readonly ChatStatusBackgroundTask[]): {
   readonly running: number;
+  readonly waiting: number;
   readonly done: number;
   readonly failed: number;
   readonly stale: number;
@@ -4215,6 +4217,7 @@ function backgroundTaskCounts(tasks: readonly ChatStatusBackgroundTask[]): {
 } {
   const counts = {
     running: 0,
+    waiting: 0,
     done: 0,
     failed: 0,
     stale: 0,

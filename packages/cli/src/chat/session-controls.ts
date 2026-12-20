@@ -160,7 +160,7 @@ export interface ChatSessionBackgroundTaskRecord {
   readonly id: string;
   readonly target: string;
   readonly task: string;
-  readonly status: "running" | "done" | "failed" | "stale" | "cancelled";
+  readonly status: "running" | "waiting" | "done" | "failed" | "stale" | "cancelled";
   readonly startedAt: string;
   readonly carriedTurns: number;
   readonly completedAt?: string;
@@ -1584,9 +1584,9 @@ function executionModeField(entry: Record<string, unknown>, key: string): "artif
   return value === "artifact-only" || value === "isolated-worktree" ? value : undefined;
 }
 
-function taskStatusField(entry: Record<string, unknown>, key: string): "running" | "done" | "failed" | "stale" | "cancelled" | undefined {
+function taskStatusField(entry: Record<string, unknown>, key: string): "running" | "waiting" | "done" | "failed" | "stale" | "cancelled" | undefined {
   const value = entry[key];
-  return value === "running" || value === "done" || value === "failed" || value === "stale" || value === "cancelled" ? value : undefined;
+  return value === "running" || value === "waiting" || value === "done" || value === "failed" || value === "stale" || value === "cancelled" ? value : undefined;
 }
 
 function normalizePinnedContexts(raw: readonly unknown[]): ChatPinnedContext[] {

@@ -36,6 +36,19 @@ describe("workflow lane rows", () => {
     expect(stale).toContain("omega workflow approve run-1 --run-store /tmp/fixture/.omega/workflow-runs.json");
   });
 
+  it("shows a parked reply lane with the resume --value command", () => {
+    const task = lane({
+      status: "waiting",
+      workflowRun: { ...workflowRun, approvals: [], resumeKeys: ["customer-reply"] }
+    });
+    for (const text of [formatBackgroundTasks([task], false), formatBackgroundArtifact(task, false)]) {
+      expect(text).toContain("waiting for input");
+      expect(text).toContain("reply   : omega workflow resume run-1 --run-store /tmp/fixture/.omega/workflow-runs.json --value <reply>");
+      expect(text).not.toContain("omega workflow approve run-1");
+    }
+    expect(formatBackgroundTasks([task], false)).toContain("bg-4 waiting");
+  });
+
   it("includes the approval selector in both task views for multiple approvals", () => {
     const task = lane({ workflowRun: { ...workflowRun, approvals: [...workflowRun.approvals, { approvalId: "docs-signoff", nodeId: "docs" }] } });
     for (const text of [formatBackgroundTasks([task], false), formatBackgroundArtifact(task, false)]) {

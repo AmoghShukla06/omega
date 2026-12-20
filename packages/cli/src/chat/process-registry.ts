@@ -22,11 +22,10 @@ export type ProcessKind = "background-task" | "shell" | "society" | "scheduled" 
 export type McpLifecycleState = "starting" | "ready" | "degraded" | "restarting" | "dead";
 
 /**
- * The 4-value display status. The aggregator maps every richer source status into exactly one of
- * these. W2-05: "stale" is its OWN state — a lane whose process died but whose durable record can
- * resume (`/resume-task`) is not a failure and must not wear the ✗ glyph.
+ * The display status. The aggregator preserves a parked workflow's "waiting" state so it is
+ * visibly distinct from both active work and completed work.
  */
-export type ProcessStatus = "running" | "done" | "stale" | "failed";
+export type ProcessStatus = "running" | "waiting" | "done" | "stale" | "failed";
 
 /** One normalized row in the process panel. */
 export interface RunningProcess {
@@ -129,14 +128,13 @@ export const PROCESS_KIND_ORDER: readonly ProcessKind[] = [
   "mcp"
 ];
 
-/** Status sort weight: running sorts before done before stale before failed. */
-const STATUS_WEIGHT: Readonly<Record<ProcessStatus, number>> = { running: 0, done: 1, stale: 2, failed: 3 };
+/** Status sort weight: live work, parked work, then terminal rows. */
+const STATUS_WEIGHT: Readonly<Record<ProcessStatus, number>> = { running: 0, waiting: 1, done: 2, stale: 3, failed: 4 };
 
 /**
- * Map any source status string into the 4-value display domain. This is the seam's core normalization:
- * the runtime's wider status set (`running|done|failed|stale|cancelled`) collapses deterministically —
- * `stale` keeps its identity (W2-05: resumable, not failed); `cancelled`/anything-unknown → `failed`
- * (terminal, not-success); unset/empty → `running` (a live job that hasn't reported a terminal state yet).
+ * Map any source status string into the display domain. This is the seam's core normalization:
+ * `waiting` is a parked workflow lane awaiting an external reply; `stale` keeps its identity
+ * (W2-05: resumable, not failed); `cancelled`/anything-unknown → `failed`; unset/empty → `running`.
  */
 export function normalizeStatus(raw: string | undefined): ProcessStatus {
   switch ((raw ?? "running").toLowerCase()) {
@@ -144,6 +142,8 @@ export function normalizeStatus(raw: string | undefined): ProcessStatus {
     case "active":
     case "pending":
       return "running";
+    case "waiting":
+      return "waiting";
     case "done":
     case "ok":
     case "complete":
@@ -172,6 +172,8 @@ export function processStatusGlyph(status: ProcessStatus): string {
       return "✗";
     case "stale":
       return "↻";
+    case "waiting":
+      return "…";
     default:
       return "⟳";
   }
@@ -224,9 +226,8 @@ export function aggregateProcesses(snapshot: ProcessSnapshot): RunningProcess[] 
     const status = normalizeStatus(task.state);
     // W2-05 — a stale lane is resumable, and the row says so (the real command: /resume-task <id>).
     const resumeHint = status === "stale" ? `resumable — /resume-task ${task.id}` : undefined;
-    const detail = task.detail !== undefined
-      ? resumeHint !== undefined ? `${task.detail} · ${resumeHint}` : task.detail
-      : resumeHint;
+    const waitingHint = status === "waiting" ? "waiting for reply" : undefined;
+    const detail = [task.detail, waitingHint, resumeHint].filter((value): value is string => value !== undefined).join(" · ") || undefined;
     out.push({
       id: task.id,
       kind: "background-task",
@@ -323,7 +324,7 @@ export function summarizeProcesses(list: readonly RunningProcess[]): ProcessSumm
   let running = 0;
   for (const p of list) {
     byKind[p.kind] += 1;
-    if (p.status === "running") running += 1;
+    if (p.status === "running" || p.status === "waiting") running += 1;
   }
   return { total: list.length, running, byKind };
 }

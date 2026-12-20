@@ -22,7 +22,7 @@ import {
 
 export const BACKGROUND_LANE_PROTOCOL = "omega-chat-background-lane/v0";
 
-export type ChatBackgroundTaskStatus = "running" | "done" | "failed" | "stale" | "cancelled";
+export type ChatBackgroundTaskStatus = "running" | "waiting" | "done" | "failed" | "stale" | "cancelled";
 
 export interface ChatBackgroundArtifact {
   readonly id: string;
@@ -361,7 +361,7 @@ export function formatBackgroundTasks(
     const receipt = execution !== undefined ? `\n      execution: ${executionReceiptSummary(execution)}` : "";
     return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}${tail}${source}${receipt}${workflowLaneRows(task)}`;
   }).join("\n");
-  return `\n  background tasks: ${counts.running} running · ${counts.done} done · ${counts.failed} failed · ${counts.stale} stale · ${counts.cancelled} cancelled\n${workflowLine}${rows}\n`;
+  return `\n  background tasks: ${counts.running} running · ${counts.waiting} waiting · ${counts.done} done · ${counts.failed} failed · ${counts.stale} stale · ${counts.cancelled} cancelled\n${workflowLine}${rows}\n`;
 }
 
 function formatScriptLaneOrigin(ref: ChatBackgroundScriptLaneRef): string {
@@ -412,12 +412,12 @@ function workflowLaneRows(task: ChatBackgroundTask): string {
   const rows = [`\n      workflow: ${workflowLaneProgressChip(ref, workflowApprovalDisplayText).label}`];
   if (ref.phase === "waiting") {
     const approvalCount = ref.approvals?.length ?? 0;
-    if (task.status === "running") {
-      rows.push(approvalCount > 0
-        ? `\n      approve : ${workflowLaneApprovalCommand(task.id, approvalCount)}`
-        : `\n      reply   : omega workflow resume ${ref.runId ?? "<run-id>"} --run-store ${ref.storePath}`);
+    if (approvalCount === 0 && ref.runId !== undefined) {
+      rows.push(`\n      reply   : omega workflow resume ${ref.runId} --run-store ${ref.storePath} --value <reply>`);
+    } else if (task.status === "running") {
+      rows.push(`\n      approve : ${workflowLaneApprovalCommand(task.id, approvalCount)}`);
     } else if (ref.runId !== undefined) {
-      // A parked lane that no longer runs (stale or cancelled) is decided from the CLI run store.
+      // A parked approval lane that no longer runs (stale or cancelled) is decided from the CLI run store.
       rows.push(`\n      approve : omega workflow approve ${ref.runId} --run-store ${ref.storePath}${approvalCount > 1 ? " --approval <id>" : ""}`);
     }
   }
@@ -1055,10 +1055,12 @@ function backgroundTaskCounts(tasks: readonly ChatBackgroundTask[]): {
   readonly failed: number;
   readonly stale: number;
   readonly cancelled: number;
+  readonly waiting: number;
 } {
   const counts = {
     total: tasks.length,
     running: 0,
+    waiting: 0,
     done: 0,
     failed: 0,
     stale: 0,

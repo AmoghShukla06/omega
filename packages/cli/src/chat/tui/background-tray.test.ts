@@ -93,6 +93,15 @@ describe("advanceTray", () => {
     expect(expireTray(done, T0 + 65_000 + TRAY_LINGER_MS).entries).toEqual([]);
   });
 
+  it("keeps a parked reply lane visible and labels it waiting", () => {
+    const entries = trayEntriesFromProcesses([lane("waiting")], T0);
+    expect(entries[0]).toMatchObject({ status: "waiting", label: "research the auth flow · waiting for reply" });
+    const state = advanceTray(EMPTY_TRAY, entries, T0);
+    expect(trayView(state, T0 + 5_000, 80).rows[0]).toMatchObject({ tone: "waiting", time: "waiting for reply" });
+    expect(trayView(state, T0 + 5_000, 80).footer).toBe("1 active in background · /ps to see or stop (k)");
+    expect(advanceTray(state, [], T0 + 5_000).entries[0]).toMatchObject({ status: "done" });
+  });
+
   it("shows a failure as ✗ and a resumable stop as ↻", () => {
     const running = advanceTray(
       EMPTY_TRAY,

@@ -29,6 +29,9 @@ describe("normalizeStatus (5-value source → 4-value display seam)", () => {
   it("keeps stale as its OWN status — resumable, not failed (W2-05)", () => {
     expect(normalizeStatus("stale")).toBe("stale");
   });
+  it("keeps a parked workflow as waiting", () => {
+    expect(normalizeStatus("waiting")).toBe("waiting");
+  });
   it("treats missing/empty status as a still-running job", () => {
     expect(normalizeStatus(undefined)).toBe("running");
   });
@@ -37,6 +40,7 @@ describe("normalizeStatus (5-value source → 4-value display seam)", () => {
 describe("processStatusGlyph (W2-05 — stale ≠ failed glyphs)", () => {
   it("stale wears ↻ (resumable), never the failure ✗", () => {
     expect(processStatusGlyph("stale")).toBe("↻");
+    expect(processStatusGlyph("waiting")).toBe("…");
     expect(processStatusGlyph("failed")).toBe("✗");
     expect(processStatusGlyph("done")).toBe("✓");
     expect(processStatusGlyph("running")).toBe("⟳");
@@ -58,6 +62,14 @@ describe("stale background lanes (W2-05)", () => {
       backgroundTasks: [{ id: "bg-8", label: "orphaned lane", state: "stale" }]
     });
     expect(list.find((p) => p.id === "bg-8")?.detail).toBe("resumable — /resume-task bg-8");
+  });
+
+  it("shows a reply-wait lane as waiting instead of failed or running", () => {
+    const row = aggregateProcesses({
+      backgroundTasks: [{ id: "bg-9", label: "saved workflow", state: "waiting", detail: "workflow" }]
+    })[0];
+    expect(row).toMatchObject({ status: "waiting", detail: "workflow · waiting for reply" });
+    expect(summarizeProcesses([row!]).running).toBe(1);
   });
 
   it("stale sorts after done but before failed", () => {
