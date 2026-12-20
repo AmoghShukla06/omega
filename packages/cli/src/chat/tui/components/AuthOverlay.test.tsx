@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
-import { AuthOverlay, authOverlayAction, AUTH_METHODS, orderAuthMethods, SubscriptionTermsCard, subscriptionTermsAction } from "./AuthOverlay.js";
+import { AuthOverlay, authOverlayAction, AUTH_METHODS, OAUTH_PROVIDER_METHODS, orderAuthMethods, SubscriptionTermsCard, subscriptionTermsAction } from "./AuthOverlay.js";
 import { defaultTuiTheme } from "../theme.js";
 
 describe("a typed line must not pick an auth method", () => {
@@ -131,11 +131,12 @@ describe("AuthOverlay (render + keystrokes)", () => {
     const { stdin, lastFrame } = render(
       <AuthOverlay theme={defaultTuiTheme} onChoose={() => {}} initialStep="oauth-providers" />
     );
-    stdin.write("\u001b[B");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("connects: direct OAuth"));
+    const openAiRow = OAUTH_PROVIDER_METHODS.findIndex((entry) => entry.method === "oauth-openai");
+    for (let step = 0; step < openAiRow; step += 1) stdin.write("\u001b[B");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("works: ChatGPT (OpenAI) chat · tools · models"));
     const frame = lastFrame() ?? "";
+    expect(frame).toContain("connects: direct OAuth");
     expect(frame).not.toContain("best-effort");
-    expect(frame).toContain("works: ChatGPT (OpenAI) chat · tools · models");
     expect(frame).toContain("limits: ChatGPT plan limits and availability apply");
   });
 
