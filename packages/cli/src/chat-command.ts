@@ -2012,8 +2012,10 @@ async function runChatCommand(
       stopActiveTurnActivity?.();
       try {
         slashCtx.pendingTurnInput = undefined;
+        slashCtx.replaceLatestTurn = undefined;
         const handled = await dispatchHoldingReducedRunStop(() => dispatchLineCommand(activeLine), reducedRunStop); // a stop is held for the turn to end on
         slashCtx.pendingTurnInput = undefined;
+        slashCtx.replaceLatestTurn = undefined;
         if (!handled && activeLine.startsWith("/") && detectCorrection(activeLine) === undefined) {
           writeOut(io, renderUnknownSlashCommand(activeLine, slashRegistry.palette(), { json }));
         }
@@ -2194,12 +2196,14 @@ async function runChatCommand(
     await tickLineModeSchedules(); // W2-08 — tick only after checking for operator quit
     if (stopping) break;
     let slashTurnInput: string | undefined;
+    let slashTurnReplacesLatestTurn = false;
     if (operatorInput && !jsonlTypedMessage) {
       if (line.length === 0) {
         // A bare Enter advances an in-flight /getstarted wizard instead of doing nothing.
         const wizardAdvance = emptyLineWizardCommand();
         if (wizardAdvance !== undefined) {
           slashCtx.pendingTurnInput = undefined;
+          slashCtx.replaceLatestTurn = undefined;
           await dispatchHoldingReducedRunStop(() => dispatchLineCommand(wizardAdvance), reducedRunStop); if (endsOnReducedStop(wizardAdvance)) break;
         }
         continue;
@@ -2237,6 +2241,7 @@ async function runChatCommand(
         }
         writeOut(io, `\nshortcut ${line} -> ${homeShortcutCommand}\n`);
         slashCtx.pendingTurnInput = undefined;
+        slashCtx.replaceLatestTurn = undefined;
         const handled = await dispatchHoldingReducedRunStop(() => dispatchLineCommand(homeShortcutCommand), reducedRunStop); if (endsOnReducedStop(line)) break;
         if (handled && slashCtx.pendingTurnInput === undefined) {
           continue;
@@ -2253,6 +2258,7 @@ async function runChatCommand(
       // that no command claims falls through to the correction/turn logic below — behavior-identical.
       const armsHomeShortcut = !json && isTty && isHomeControlCenterCommand(line);
       slashCtx.pendingTurnInput = undefined;
+      slashCtx.replaceLatestTurn = undefined;
       // Direct commands can run a tree before beginTurn binds the model turn's plan sink.
       const restoreTaskTreePlan = memberToolBridge.bindTaskTreePlan({
         io, json: json || hasFlag(line.split(/\s+/u), "--json"),
@@ -2287,6 +2293,8 @@ async function runChatCommand(
       }
       // For an extension command, the model sees the injected prompt; the rendered `you` line stays `line`.
       slashTurnInput = slashCtx.pendingTurnInput;
+      slashTurnReplacesLatestTurn = slashCtx.replaceLatestTurn === true;
+      slashCtx.replaceLatestTurn = undefined;
     }
     if (line.length === 0) continue;
 
@@ -2495,7 +2503,9 @@ async function runChatCommand(
       // only when the query carries the matching workspaceId (memory.ts matchesScopedIdentity).
       workspaceId: projectId,
       ...(userId !== undefined ? { userId } : {}),
-      history, workspaceRoot,
+      // /retry --replace keeps the prompt row for durable history but must not send it twice to the model.
+      history: slashTurnReplacesLatestTurn && history.at(-1)?.role === "user" ? history.slice(0, -1) : history,
+      workspaceRoot,
     });
     const { runInput } = workflowRun;
 
@@ -2760,7 +2770,9 @@ async function runChatCommand(
         sessionStore,
         sessionRecordId: sessionRecord.id,
         userContent: line,
-        assistantContent: streamed, ...(userId !== undefined ? { userId } : {})
+        assistantContent: streamed,
+        reuseExistingUser: slashTurnReplacesLatestTurn,
+        ...(userId !== undefined ? { userId } : {})
       });
       renderChatTurnStatusline({
         io,
@@ -2831,7 +2843,9 @@ async function runChatCommand(
         history,
         sessionStore,
         sessionRecordId: sessionRecord.id,
-        userContent: prompt, ...(userId !== undefined ? { userId } : {})
+        userContent: prompt,
+        reuseExistingUser: slashTurnReplacesLatestTurn,
+        ...(userId !== undefined ? { userId } : {})
       });
       if (!echoBackendOnly) {
         await trajectDbBridge.recordTurn({
@@ -2963,6 +2977,7 @@ async function runChatCommand(
       transcriptUserContent: prompt,
       userInputForMemory: line,
       assistantContent: content,
+      reuseExistingUser: slashTurnReplacesLatestTurn,
       skipQuestionOnlyWorkspaceMemory: true, // a question stays in the transcript, not in project memory
       ...(correction !== undefined ? { correction } : {})
     });

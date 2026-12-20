@@ -769,9 +769,35 @@ describe("session lifecycle slash commands", () => {
     });
   });
 
+  it("forks from a requested turn without copying later turns", async () => {
+    const h = await createHarness(true);
+    h.history.push(
+      { role: "user", content: "second request" },
+      { role: "assistant", content: "second answer" },
+      { role: "user", content: "third request" },
+      { role: "assistant", content: "third answer" }
+    );
+
+    await h.run("/fork branch-at-two 2 --json");
+
+    const forked = (await h.store.list()).find((record) => record.metadata?.chatSessionId === "branch-at-two");
+    expect(forked?.metadata?.transcript).toEqual([
+      { role: "user", content: "first persistent turn" },
+      { role: "assistant", content: "first reply" },
+      { role: "user", content: "second request" },
+      { role: "assistant", content: "second answer" }
+    ]);
+    expect(h.history.map((message) => message.content)).toEqual([
+      "first persistent turn", "first reply", "second request", "second answer"
+    ]);
+    expect(jsonLines(h.output())[0]).toMatchObject({
+      fork: { ok: true, sessionId: "branch-at-two", turns: 2, switched: true }
+    });
+  });
+
   it("emits typed JSON command errors for malformed lifecycle arguments before mutating", async () => {
     for (const line of [
-      "/fork a b --json",
+      "/fork a b c --json",
       "/delete confirm extra --json",
       "/delete extra",
       "/resume a b"

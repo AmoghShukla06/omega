@@ -115,7 +115,7 @@ import { adoptChatPlanFile, ensureChatPlanContext } from "./plan-file.js";
 import { createWhySlashCommand } from "./why-surface.js";
 import { COMPACT_HELPER_INSTRUCTIONS, COMPACT_KEPT_TURNS, COMPACT_TOO_SHORT_REASON, COMPACT_TRANSCRIPT_HEADER, buildCompactPrompt, buildCompactReceipt, compactArgsForModel, compactFoldedTurnsText, compactKeepRecentMessages, compactSpanTooShort, compactTooShortReceipt, estimateCompactionOnLiveHistory, landCompactionOnLiveHistory } from "./compact-surface.js";
 // W2-01 — anti-stale summary framing + the persisted auto-compaction opt-in behind `/compact --auto`.
-import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER, autoCompactOptInFilePath, autoCompactPreferencesUnreadable, autoCompactSavedOptIn, autoCompactionThresholdsFor, loadAutoCompactOptIn, saveAutoCompactOptIn } from "./auto-compaction.js"; import { compactionSummaryMetadata, turnsFoldedBy } from "./transcript-turns.js";
+import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER, autoCompactOptInFilePath, autoCompactPreferencesUnreadable, autoCompactSavedOptIn, autoCompactionThresholdsFor, loadAutoCompactOptIn, saveAutoCompactOptIn } from "./auto-compaction.js"; import { compactionSummaryMetadata, opensTranscriptTurn, turnsFoldedBy } from "./transcript-turns.js";
 import {
   CHAT_AGENT_ID,
   chatAgent,
@@ -1075,6 +1075,34 @@ export function createChatSlashComposition(
     io: io,
     json: input.json,
     getHistory: () => input.history,
+    replaceLatestTurn: async ({ historyIndex }) => {
+      const userIndex = historyIndex - 1;
+      if (userIndex < 0 || userIndex >= input.history.length || !opensTranscriptTurn(input.history[userIndex]!)) {
+        return false;
+      }
+      for (let index = input.history.length - 1; index > userIndex; index -= 1) {
+        const message = input.history[index];
+        if (message !== undefined && opensTranscriptTurn(message)) return false;
+      }
+      const removedMessages = input.history.length - userIndex - 1;
+      if (removedMessages <= 0) return false;
+      input.history.splice(userIndex + 1, removedMessages);
+      historyCharCount.removeLast(removedMessages);
+      input.editUndoStack.length = 0;
+      input.editRedoStack.length = 0;
+      input.setLastAssistantMessage(latestAssistantMessageText(input.history));
+      input.setLastRunOutput(undefined);
+      input.setLastTraceSink(undefined);
+      input.setLastCognitionClass(undefined);
+      input.setLastWorkflowReceipt(undefined);
+      const remainingTurns = Math.max(0, countTurns(input.history) - 1);
+      input.setTurn(remainingTurns);
+      input.invalidateContextLedger?.();
+      input.onRewind?.({ remainingTurns, removedTurns: 1, filesRestored: false });
+      await pruneRewoundSessionMemory(1, input.history.length === 0);
+      await persistTranscript(input.sessionStore, liveSessionRecordId(), input.history);
+      return true;
+    },
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const sessionLifecycleSlashCommands = createSessionLifecycleSlashCommands<ChatSlashContext>({
@@ -1115,6 +1143,16 @@ export function createChatSlashComposition(
     },
     afterResume: async (turns) => {
       refreshPlanContext();
+      historyCharCount.replace(input.history);
+      input.setLastAssistantMessage(latestAssistantMessageText(input.history));
+      input.setLastRunOutput(undefined);
+      input.setLastTraceSink(undefined);
+      input.setLastCognitionClass(undefined);
+      input.setLastWorkflowReceipt(undefined);
+      input.setTurn(turns);
+    },
+    afterFork: async (turns) => {
+      input.invalidateContextLedger?.();
       historyCharCount.replace(input.history);
       input.setLastAssistantMessage(latestAssistantMessageText(input.history));
       input.setLastRunOutput(undefined);
