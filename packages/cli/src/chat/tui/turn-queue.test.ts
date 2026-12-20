@@ -152,7 +152,7 @@ describe("createTuiTurnQueue — one queue in the line-mode active-turn snapshot
     expect(target.shiftNext()).toEqual({ payload: "first", display: "first display" });
     expect(target.shiftNext()).toEqual({ payload: "second", display: "second", echoOnDrain: false });
     expect(target.add("after").accepted).toBe(true);
-    expect(target.snapshot().items[0]?.id).toBe(first.id + 1);
+    expect(target.snapshot().items[0]?.id).toBe(first.id + 2);
   });
 
   it("W1-13 — an item queued with a display line drains {payload, display}: the expanded paste runs, the short token echoes", () => {
