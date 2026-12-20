@@ -889,6 +889,8 @@ export async function prepareChatTuiLaunch(
         : {}),
       ...(trustCeremony !== undefined ? { trustCeremony } : {}),
       workspaceRoot: path.resolve(workspaceRoot),
+      speechArgs: cfgArgs,
+      ...(io.fetch !== undefined ? { speechFetch: io.fetch } : {}),
       ...(fullscreen ? { fullscreen: true } : {}),
       ...(plain ? { plain: true } : {}),
       ...(io.env !== undefined ? { env: io.env } : {}), ...launchMotionProps(io.env ?? process.env, process.stdout.isTTY === true),

@@ -86,6 +86,7 @@ import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod }
 import { CONNECT_OAUTH_PROVIDERS, configuredOAuthProviderLabel } from "../../connect/providers.js";
 import { TERMS_DECLINED_LINE, type SubscriptionTermsRequest } from "./oauth-login-relay.js";
 import { createStreamEventBatcher, isLabelOnlyStatusPatch } from "./stream-event-batcher.js";
+import { createTuiSpeechOutput, type TuiSpeechOutput } from "./speech-output.js";
 import { ApiKeyOverlay } from "./components/ApiKeyOverlay.js";
 import { McpSecretOverlay } from "./components/McpSecretOverlay.js";
 import { Configurator, type ConfiguratorOption } from "./components/Configurator.js";
@@ -326,6 +327,10 @@ export interface ChatAppProps {
   readonly fullscreen?: boolean; readonly plain?: boolean;
   readonly workspaceRoot?: string;
   readonly env?: NodeJS.ProcessEnv;
+  /** Speech provider flags shared with `omega serve`; output remains opt-in via OMEGA_SPEECH_OUTPUT=1. */
+  readonly speechArgs?: readonly string[];
+  /** Test/embedding seam for the configured speech provider's HTTP transport. */
+  readonly speechFetch?: typeof fetch;
   /** Backend slash-command bridge (real registry). Injectable for tests; defaults to the live bridge. */
   readonly dispatchBackend?: (command: string, signal?: AbortSignal) => Promise<string>;
   /**
@@ -572,10 +577,36 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
   );
 });
 
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride, onRenderCrash }: ChatAppProps) {
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, speechArgs, speechFetch, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride, onRenderCrash }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
     : undefined;
+  const speechOutputRef = useRef<TuiSpeechOutput | undefined>(undefined);
+  if (speechOutputRef.current === undefined) {
+    speechOutputRef.current = createTuiSpeechOutput({
+      args: speechArgs,
+      env: env ?? process.env,
+      ...(speechFetch !== undefined ? { fetch: speechFetch } : {})
+    });
+  }
+  const speechOutput = speechOutputRef.current!;
+  const speechNoticeShownRef = useRef(false);
+  const speakIfEnabled = (text: string): void => {
+    if (!speechOutput.enabled) return;
+    if (!speechOutput.configured) {
+      if (!speechNoticeShownRef.current) {
+        speechNoticeShownRef.current = true;
+        dispatch({ type: "system", text: "speech output is enabled but no speech provider is configured — set OMEGA_SPEECH_BASE_URL and OMEGA_SPEECH_API_KEY, then restart." });
+      }
+      return;
+    }
+    void speechOutput.speak(text).catch(() => {
+      if (!speechNoticeShownRef.current) {
+        speechNoticeShownRef.current = true;
+        dispatch({ type: "system", text: "speech output failed; the text reply is still available." });
+      }
+    });
+  };
   const remoteOrigin = remoteIdentity?.origin;
   // Switchable theme (T1/K4). Seeded from the saved preferences (prop as fallback), or plain when NO_COLOR is set.
   // T3 — capability detection (NO_COLOR → mono keeps every surface hex-free, incl. /skin below).
@@ -1627,6 +1658,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // Model-steering machinery (gates, guards, audit receipts) is /verbose-only: the compact
         // transcript is the conversation, not the controller's notes to the model.
         liveActivity.handle.message(message.role, message.text);
+        if (message.role === "assistant" && message.id.startsWith("a-final-")) {
+          speakIfEnabled(message.text);
+        }
         if (message.verboseOnly === true && !verboseRef.current) return;
         flushStream();
         const disposition = message.liveStream ?? (message.role === "assistant" ? "discard" : "keep");
@@ -1699,7 +1733,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         dispatch({ type: "status", status });
       },
-      onApproval: (request) => { liveActivity.handle.touch(); flushStream(); dispatch({ type: "approval", request }); },
+      onApproval: (request) => {
+        liveActivity.handle.touch();
+        flushStream();
+        speakIfEnabled(`Approval requested. ${request.command}`);
+        dispatch({ type: "approval", request });
+      },
       onApprovalResolved: (id) => {
         liveActivity.handle.touch();
         flushStream();
