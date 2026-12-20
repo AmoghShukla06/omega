@@ -27,6 +27,17 @@ describe("chatPromptArgument", () => {
     expect(chatPromptArgument(["--json", "  "])).toBeUndefined();
   });
 
+  it("treats every token after -- as positional prompt text, even when starting with -", () => {
+    expect(chatPromptArgument(["--json", "--events", "--", "- You are given a PyTorch state dictionary"])).toEqual({
+      text: "- You are given a PyTorch state dictionary",
+      rest: ["--json", "--events"]
+    });
+    expect(chatPromptArgument(["--json", "--", "--not-a-flag", "rest"])).toEqual({
+      text: "--not-a-flag rest",
+      rest: ["--json"]
+    });
+  });
+
   it("yields the prompt as the only line of input", async () => {
     const lines: string[] = [];
     for await (const line of singleTurnInput("hello")) {

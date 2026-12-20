@@ -547,6 +547,8 @@ export interface ChatTuiController {
    * without a credential, with `reason` as the one line to show.
    */
   loginOAuth?(vendor: string, hooks?: TuiOAuthLoginWaitHooks): Promise<TuiOAuthLoginResult>;
+  /** Phase AUTH — import the current official Azure CLI Entra token read-only. */
+  loginAzureCli?(): Promise<{ ok: boolean; vendor?: string; reason?: string }>;
   /**
    * Stop the browser or device login that is waiting: its callback listener closes (or polling stops), nothing
    * is stored, and its `loginOAuth` settles with `cancelled`. `cancelled: false` when no login was waiting.

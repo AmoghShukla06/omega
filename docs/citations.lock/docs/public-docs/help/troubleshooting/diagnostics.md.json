@@ -56,7 +56,7 @@
       "packages/core/src/futureagi-tracing.ts:58-82": [{ "text": "const OFF_VALUES = new Set([\"off\", \"false\", \"0\", \"no\", \"disabled\"]);", "sha": "1c95bf84f355" }],
       "packages/core/src/futureagi-tracing.ts:68-94": [{ "text": "export function resolveFutureAgiTracingConfig(env: Env = process.env): FutureAgiTracingConfig | undefined {", "sha": "ebe9b82bb1a1" }],
       "packages/core/src/models.ts:611-619": [{ "text": "async generate(request: ModelRequest): Promise<ModelResponse> {", "sha": "3110a0aa57c2" }],
-      "packages/core/src/models.ts:7121-7122": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }],
+      "packages/core/src/models.ts:7172-7173": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }],
       "packages/core/src/runtime.ts:2374-2376": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }],
       "packages/core/src/runtime.ts:2374-2377": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "16393b55828c" }]
     }

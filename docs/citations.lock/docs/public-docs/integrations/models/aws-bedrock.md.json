@@ -51,7 +51,7 @@
       "packages/core/src/bedrock-provider.ts:473-482": [{ "text": "function hideSecrets(options: BedrockProviderOptions): BedrockProviderOptions {", "sha": "24c4accd4691" }],
       "packages/core/src/model-call-deadline.ts:76-327": [{ "text": "/**", "sha": "b44530e09eb1" }],
       "packages/core/src/model-retry.ts:376-382": [{ "text": "", "sha": "b9db17d2befb" }],
-      "packages/core/src/models.ts:7114": [{ "text": "if (gateway !== undefined) refuseResponsesOnlyOptions(modelSpec, options);", "sha": "0c1d37a6f5ac" }, { "text": "if (gateway !== undefined) refuseResponsesOnlyOptions(modelSpec, options);", "sha": "0c1d37a6f5ac" }],
+      "packages/core/src/models.ts:7165": [{ "text": "if (gateway !== undefined) refuseResponsesOnlyOptions(modelSpec, options);", "sha": "0c1d37a6f5ac" }, { "text": "if (gateway !== undefined) refuseResponsesOnlyOptions(modelSpec, options);", "sha": "0c1d37a6f5ac" }],
       "packages/core/src/runtime.ts:9989-9992": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "0b72f6565a92" }]
     }
   }

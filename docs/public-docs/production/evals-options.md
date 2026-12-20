@@ -351,7 +351,7 @@ A scenario's persona, session and judges are part of its content, so changing an
 
 <details><summary>Source</summary>
 
-The input: `packages/core/src/eval-registry.ts:350-358`. Building a version: `packages/core/src/eval-registry.ts:2125-2159`. The shorthand builder: `packages/core/src/framework.ts:3585-3629`. The validation: `packages/core/src/simulation.ts:415-438`.
+The input: `packages/core/src/eval-registry.ts:350-358`. Building a version: `packages/core/src/eval-registry.ts:2125-2159`. The shorthand builder: `packages/core/src/framework.ts:3613-3657`. The validation: `packages/core/src/simulation.ts:415-438`.
 
 </details>
 

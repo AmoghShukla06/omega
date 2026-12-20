@@ -14,8 +14,8 @@
       "packages/core/src/harness-os/runtime/verified-memory-promotion.ts:176": [{ "text": "quorum: input.quorum ?? DEFAULT_VERIFIED_QUORUM", "sha": "7f018e025acc" }],
       "packages/core/src/harness-os/runtime/verified-promotion.ts:135": [{ "text": "const quorum = input.quorum ?? (hasRefuter ? ADVERSARIAL_VERIFIED_QUORUM : SINGLE_ORACLE_VERIFIED_QUORUM);", "sha": "a67fedcef546" }],
       "packages/core/src/harness-os/runtime/verified-promotion.ts:64-65": [{ "text": "/** @deprecated The single-oracle floor, `{ minDecisiveOracles: 1, minIndependentOracles: 1 }`: pass that object as `quorum` where you mean it. */", "sha": "4a05e91be408" }],
-      "packages/core/src/models.ts:3300-3305": [{ "text": "if (option === false) return undefined;", "sha": "e464a9eab9d1" }],
-      "packages/core/src/models.ts:4660-4663": [{ "text": "* no gateway evidence that forbids sending a request again. The continuation is a new request, not a resend of a failed one.", "sha": "1108d6dec788" }],
+      "packages/core/src/models.ts:3351-3356": [{ "text": "if (option === false) return undefined;", "sha": "e464a9eab9d1" }],
+      "packages/core/src/models.ts:4711-4714": [{ "text": "* no gateway evidence that forbids sending a request again. The continuation is a new request, not a resend of a failed one.", "sha": "1108d6dec788" }],
       "packages/core/src/tool-repetition.ts:55-57": [{ "text": "/** @deprecated Stable compatibility literal; use `finalizationBasis` for current semantics. */", "sha": "79e379b9f863" }],
       "packages/core/src/tool-repetition.ts:84-85": [{ "text": "/** @deprecated Alias for `computeObserved`. */", "sha": "67539a34a24d" }]
     }

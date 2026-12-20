@@ -6,16 +6,16 @@
       "packages/core/src/model-registry/models-dev-providers.ts:50": [{ "text": "{\"id\":\"cerebras\",\"name\":\"Cerebras\",\"npm\":\"@ai-sdk/cerebras\",\"env\":[\"CEREBRAS_API_KEY\"],\"doc\":\"https://inference-docs.cerebras.ai/models/overview\",\"protocol\":\"openai-compatible\",\"urlEnv\":[],\"keyEnv\":[\"CEREBRAS_API_KEY\"],\"note\":\"models.dev lists no base URL\"},", "sha": "89890e3231f5" }],
       "packages/core/src/model-registry/models-dev-routes.ts:107-115": [{ "text": "export function modelsDevBaseUrl(route: ModelsDevRoute, env: Readonly<Record<string, string | undefined>>, modelSpec: string): string {", "sha": "3becf37c51bb" }],
       "packages/core/src/model-registry/models-dev-routes.ts:83-101": [{ "text": "export function modelsDevRoute(provider: ModelsDevProvider): ModelsDevRoute | ModelsDevNoRoute {", "sha": "5213477db265" }],
-      "packages/core/src/models.ts:6828-6849": [{ "text": "challengePassed: false", "sha": "7d746c54835e" }],
-      "packages/core/src/models.ts:6886-6903": [{ "text": "const status = modelProviderConformanceStatus(finalGates);", "sha": "67940a1a44e1" }],
-      "packages/core/src/models.ts:6939-6959": [{ "text": "metadata: mergeJsonObjects(options.metadata, {", "sha": "1ed2f1def890" }],
-      "packages/core/src/models.ts:6973-6975": [{ "text": "/** `false`: `anthropic:`, `claude:` and `vertex-anthropic:` models send cache markers with no one-hour `ttl`. */", "sha": "f31e068740a9" }],
-      "packages/core/src/models.ts:7028-7030": [{ "text": "* builds. When absent, or 0 or less, there is none.", "sha": "5545e8ef4906" }],
-      "packages/core/src/models.ts:7031-7079": [{ "text": "/**", "sha": "d553d72da34e" }],
-      "packages/core/src/models.ts:7093-7095": [{ "text": "const [name] = Object.keys(responsesOnlyOptionsSet(options));", "sha": "95cdff6bad60" }],
-      "packages/core/src/models.ts:7124-7136": [{ "text": "return wrapped;", "sha": "bcda7697bdcb" }],
-      "packages/core/src/models.ts:9845-9849": [{ "text": "", "sha": "43aef85995dd" }],
-      "packages/core/src/models.ts:9969-9991": [{ "text": "const capped = envelope && isObject(value.incomplete_details)", "sha": "db26852e1467" }]
+      "packages/core/src/models.ts:10054-10076": [{ "text": "const capped = envelope && isObject(value.incomplete_details)", "sha": "db26852e1467" }],
+      "packages/core/src/models.ts:6879-6900": [{ "text": "challengePassed: false", "sha": "7d746c54835e" }],
+      "packages/core/src/models.ts:6937-6954": [{ "text": "const status = modelProviderConformanceStatus(finalGates);", "sha": "67940a1a44e1" }],
+      "packages/core/src/models.ts:6990-7010": [{ "text": "metadata: mergeJsonObjects(options.metadata, {", "sha": "1ed2f1def890" }],
+      "packages/core/src/models.ts:7024-7026": [{ "text": "/** `false`: `anthropic:`, `claude:` and `vertex-anthropic:` models send cache markers with no one-hour `ttl`. */", "sha": "f31e068740a9" }],
+      "packages/core/src/models.ts:7079-7081": [{ "text": "* builds. When absent, or 0 or less, there is none.", "sha": "5545e8ef4906" }],
+      "packages/core/src/models.ts:7082-7130": [{ "text": "/**", "sha": "d553d72da34e" }],
+      "packages/core/src/models.ts:7144-7146": [{ "text": "const [name] = Object.keys(responsesOnlyOptionsSet(options));", "sha": "95cdff6bad60" }],
+      "packages/core/src/models.ts:7175-7187": [{ "text": "return wrapped;", "sha": "bcda7697bdcb" }],
+      "packages/core/src/models.ts:9930-9934": [{ "text": "", "sha": "43aef85995dd" }]
     }
   }
 }

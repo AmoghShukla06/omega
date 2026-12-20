@@ -74,7 +74,7 @@ describe("jointAnswerSupport reachable from agent.memory.retrieval", () => {
       expect(queries).toHaveLength(1);
       expect(queries[0]!.retrieval).toMatchObject({ mode: "hybrid", gistRescue: true });
       expect(Object.hasOwn(queries[0]!.retrieval!, "jointAnswerSupport")).toBe(false);
-      expect(queries[0]!.limit).toBe(10);
+      expect(queries[0]!.limit).toBe(12);
     }
   });
 

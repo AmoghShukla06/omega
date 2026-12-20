@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/how-to/workflows/wait-for-a-reply.md": {
       "packages/cli/src/workflow-run-store-command.ts:44-53": [{ "text": "async function workflowList(args: string[]): Promise<number> {", "sha": "cdf127f155d4" }],
-      "packages/core/src/framework.ts:4231-4245": [{ "text": "}", "sha": "d45fa8548292" }],
-      "packages/core/src/framework.ts:4268-4277": [{ "text": "return {", "sha": "5f4736457a7b" }],
+      "packages/core/src/framework.ts:4259-4273": [{ "text": "}", "sha": "d45fa8548292" }],
+      "packages/core/src/framework.ts:4296-4305": [{ "text": "return {", "sha": "5f4736457a7b" }],
       "packages/core/src/sqlite.ts:1863-2011": [{ "text": "export class SqliteWorkflowRunStore implements WorkflowRunStore {", "sha": "b64f340eb97d" }],
       "packages/core/src/workflow-run-claim.ts:157-261": [{ "text": "export async function claimWaitingWorkflowRun(", "sha": "44608aefe073" }],
       "packages/core/src/workflow-run-lineage.ts:121-177": [{ "text": "/**", "sha": "059de33e693c" }],

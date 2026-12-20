@@ -21,7 +21,7 @@
       "packages/core/src/agent-self-modification.ts:58-190": [{ "text": "export interface AgentSpecModificationSignals {", "sha": "2031af3005b4" }],
       "packages/core/src/agent-self-modification.ts:668-679": [{ "text": "export function rollbackAgentSpecModification(applied: AppliedAgentSpecModification): AgentSpec {", "sha": "a8a6a9f8fa4f" }],
       "packages/core/src/eval-registry.ts:880": [{ "text": "async recordRun(input: EvalRunRecordInput): Promise<EvalRunRecord> {", "sha": "dc71bd782abf" }],
-      "packages/core/src/framework.ts:2950-2955": [{ "text": "*   name: \"get_weather\",", "sha": "a7556ee26bab" }],
+      "packages/core/src/framework.ts:2978-2983": [{ "text": "*   name: \"get_weather\",", "sha": "a7556ee26bab" }],
       "packages/core/src/framework.ts:456-458": [{ "text": "/** Where the check runs: `input` and `output` when absent; list `tool_call` and `tool_result` to opt in. An empty list throws. With `builtin` (and no `check`), these are the policy stages of the built-in check. */", "sha": "042bdb654289" }],
       "packages/core/src/learning.ts:3679-3692": [{ "text": "if (options.saveWithoutReview !== true) {", "sha": "2eeadd331d44" }],
       "packages/core/src/learning.ts:3753-3760": [{ "text": "if (options.saveWithoutReview !== true) {", "sha": "60b73cafd4b6" }],
@@ -30,7 +30,7 @@
       "packages/core/src/learning.ts:6030-6041": [{ "text": "if (event.kind === \"tool.finished\") {", "sha": "3fc6f540be02" }],
       "packages/core/src/learning.ts:6748-6758": [{ "text": "function learningArtifactGates(item: LearningItem, risk: LearningArtifactRisk, evidenceRefs: readonly string[]): string[] {", "sha": "2700d64e1916" }],
       "packages/core/src/runtime-tool-result-screen.ts:56-61": [{ "text": "*/", "sha": "b0265f63cdc8" }],
-      "packages/core/src/runtime.ts:8546-8556": [{ "text": "};", "sha": "13cc0f424f2b" }]
+      "packages/core/src/runtime.ts:8547-8557": [{ "text": "};", "sha": "13cc0f424f2b" }]
     }
   }
 }

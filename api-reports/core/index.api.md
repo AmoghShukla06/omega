@@ -27718,6 +27718,7 @@ export function decomposeSocietyGoal(input: DecomposeSocietyGoalInput): Promise<
 // @public
 export interface DecomposeSocietyGoalInput extends DecomposeTbTaskInput {
     readonly fixedPlan?: boolean;
+    readonly hasIntegrator?: boolean;
     readonly maxConcurrentSubtasks?: number;
     readonly memberExecution?: SocietyMemberExecution;
     readonly members?: readonly SocietyPlannerMember[];
@@ -54623,6 +54624,9 @@ export class NoopSandbox implements Sandbox {
 export function normaliseForgedToolName(raw: string): string | undefined;
 
 // @public
+export function normalizeChatToolParameterSchema(schema: JsonObject): JsonObject;
+
+// @public
 export function normalizeCitationUrl(raw: string): string;
 
 // @public
@@ -58551,6 +58555,7 @@ export interface OmegaAppOptions extends Omit<OmegaRuntimeOptions, "providers" |
     readonly controller?: OmegaAppControllerOptions;
     readonly defaultAgent?: AgentId;
     readonly providers?: ProviderRegistry | readonly ModelProvider[];
+    readonly threadHistoryMode?: "summary" | "full";
     readonly threadMutations?: boolean;
     readonly threadStore?: ThreadStore;
     readonly tools?: ToolRegistry | readonly ToolDefinition[] | LiveToolSource;
@@ -84343,7 +84348,7 @@ export function runTenantLeaseConformance(options: TenantLeaseConformanceOptions
 export const RUNTIME_DEFAULT_RECALL: Readonly<{
     readonly mode: "hybrid";
     readonly gistRescue: true;
-    readonly limit: 10;
+    readonly limit: 12;
     readonly answerFromRecalledEvidence: true;
     readonly derivedNotes: true;
     readonly preferenceProfile: true;
@@ -91620,6 +91625,7 @@ export function societyPlannerMembers(assignments: readonly {
 
 // @public
 export interface SocietyPlannerPromptOptions {
+    readonly hasIntegrator?: boolean;
     readonly maxConcurrentSubtasks?: number;
 }
 

@@ -44,7 +44,7 @@ Run agents on Amazon Bedrock models (Claude, Llama, Mistral, Amazon Nova) with `
 
 <details><summary>Source</summary>
 
-The prefix: `packages/core/src/models.ts:7114`. The provider and what it declares: `packages/core/src/bedrock-provider.ts:151-160`. The URL and the signature: `packages/core/src/bedrock-provider.ts:307-326`. The request body: `packages/core/src/bedrock-converse.ts:171-243`. Images and documents: `packages/core/src/bedrock-converse.ts:301-343`. Usage and declines: `packages/core/src/bedrock-converse-answer.ts:10`, `packages/core/src/bedrock-converse-answer.ts:149-151`, `packages/core/src/bedrock-converse-answer.ts:192-219`. The matrix is asserted by `packages/core/src/bedrock-converse.test.ts` and `packages/core/src/bedrock-provider.test.ts`. Audio and video are refused by the run's modality check, `packages/core/src/runtime.ts:9989-9992`, before the provider is called; `packages/core/src/bedrock-provider.test.ts:287-300` asserts it.
+The prefix: `packages/core/src/models.ts:7165`. The provider and what it declares: `packages/core/src/bedrock-provider.ts:151-160`. The URL and the signature: `packages/core/src/bedrock-provider.ts:307-326`. The request body: `packages/core/src/bedrock-converse.ts:171-243`. Images and documents: `packages/core/src/bedrock-converse.ts:301-343`. Usage and declines: `packages/core/src/bedrock-converse-answer.ts:10`, `packages/core/src/bedrock-converse-answer.ts:149-151`, `packages/core/src/bedrock-converse-answer.ts:192-219`. The matrix is asserted by `packages/core/src/bedrock-converse.test.ts` and `packages/core/src/bedrock-provider.test.ts`. Audio and video are refused by the run's modality check, `packages/core/src/runtime.ts:9989-9992`, before the provider is called; `packages/core/src/bedrock-provider.test.ts:287-300` asserts it.
 
 </details>
 
@@ -270,7 +270,7 @@ A hard spend budget reserves every input token at the dearest rate its price set
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/bedrock-provider.ts:38-133`. What `createProviderFromModel` passes on: `packages/core/src/models.ts:7114`, `packages/core/src/bedrock-provider.ts:408-425`. A profile skips the variables: `packages/core/src/aws-credentials.ts:56-63`, `packages/core/src/bedrock-provider.ts:388`. Keys, credentials and `env` are kept out of `JSON.stringify` and `util.inspect`: `packages/core/src/bedrock-provider.ts:473-482`.
+The options: `packages/core/src/bedrock-provider.ts:38-133`. What `createProviderFromModel` passes on: `packages/core/src/models.ts:7165`, `packages/core/src/bedrock-provider.ts:408-425`. A profile skips the variables: `packages/core/src/aws-credentials.ts:56-63`, `packages/core/src/bedrock-provider.ts:388`. Keys, credentials and `env` are kept out of `JSON.stringify` and `util.inspect`: `packages/core/src/bedrock-provider.ts:473-482`.
 
 </details>
 

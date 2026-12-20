@@ -15,8 +15,8 @@
       "packages/core/src/evals.ts:407-416": [{ "text": "}", "sha": "a136f3c5b084" }],
       "packages/core/src/evals.ts:451-453": [{ "text": "sessionId: string,", "sha": "7e02a05c4106" }],
       "packages/core/src/evals.ts:534-574": [{ "text": "kind: judgeResult.kind,", "sha": "78a6180c72dd" }],
-      "packages/core/src/framework.ts:1145": [{ "text": "/** The turns to send, in order, in one session. */", "sha": "eb945ef3a1a9" }],
-      "packages/core/src/framework.ts:2443-2455": [{ "text": "const own: unknown = ownField(options, \"nodeCache\");", "sha": "40d04d8755c0" }],
+      "packages/core/src/framework.ts:1153": [{ "text": "/** The turns to send, in order, in one session. */", "sha": "eb945ef3a1a9" }],
+      "packages/core/src/framework.ts:2471-2483": [{ "text": "const own: unknown = ownField(options, \"nodeCache\");", "sha": "40d04d8755c0" }],
       "packages/core/src/models.ts:610-619": [{ "text": "/** Returns `Echo: ` followed by the text of the last caller message (a protected-origin generated message is never the caller's words). */", "sha": "7b565ee6fcda" }]
     }
   }

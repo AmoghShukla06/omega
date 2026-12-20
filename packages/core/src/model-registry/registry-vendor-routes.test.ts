@@ -176,7 +176,11 @@ describe("runpod: (a serverless vLLM endpoint)", () => {
 
 describe("the Connect names and the table cannot drift from the prefixes", () => {
   // github-copilot authenticates via Device OAuth in Connect rather than bare GITHUB_TOKEN in createProviderFromModel (see models-dev-routes.test.ts).
-  const nonHand = BUILTIN_PROVIDERS.filter((provider) => !["anthropic", "openai", "ollama", "github-copilot"].includes(provider.id));
+  // azure and snowflake-cortex need the user's own resource or account in their base URL, and gitlab exchanges its
+  // OAuth token for a Duo gateway token in Connect, so none of them can post from a bare key.
+  const nonHand = BUILTIN_PROVIDERS.filter(
+    (provider) => !["anthropic", "openai", "ollama", "github-copilot", "azure", "snowflake-cortex", "gitlab"].includes(provider.id)
+  );
 
   for (const provider of nonHand) {
     const names = [provider.id, ...(provider.aliases ?? [])].filter((name) => name !== "claude" && name !== "gpt" && name !== "codex");

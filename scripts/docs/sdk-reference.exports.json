@@ -144,7 +144,7 @@
       "name": "agent",
       "kind": "function",
       "from": "@omega/core/framework",
-      "declaredAt": "packages/core/src/framework.ts:3261",
+      "declaredAt": "packages/core/src/framework.ts:3289",
       "summary": "Define an agent: turn `DefineAgentOptions` into the `AgentSpec` the runtime runs, plus the tool objects it brings along.",
       "chain": [
         "packages/core/src/framework.ts"
@@ -197,7 +197,7 @@
       "name": "createOmega",
       "kind": "function",
       "from": "@omega/core/framework",
-      "declaredAt": "packages/core/src/framework.ts:2866",
+      "declaredAt": "packages/core/src/framework.ts:2894",
       "summary": "Create an Omega app: a registry of agents, model providers and tools over one runtime.",
       "chain": [
         "packages/core/src/framework.ts"
@@ -319,7 +319,7 @@
       "name": "runAgent",
       "kind": "function",
       "from": "@omega/core/framework",
-      "declaredAt": "packages/core/src/framework.ts:2964",
+      "declaredAt": "packages/core/src/framework.ts:2992",
       "summary": "Run a single agent once, without hand-building an app.",
       "chain": [
         "packages/core/src/framework.ts"
@@ -339,7 +339,7 @@
       "name": "tool",
       "kind": "function",
       "from": "@omega/core/framework",
-      "declaredAt": "packages/core/src/framework.ts:3368",
+      "declaredAt": "packages/core/src/framework.ts:3396",
       "summary": "Define a tool the model can call: a name, a description the model reads, an input schema, and the `execute` function that runs.",
       "chain": [
         "packages/core/src/framework.ts"
@@ -394,7 +394,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6711,
+      "valueCount": 6712,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -5517,6 +5517,7 @@
         "nominateMemoryDialogueGroups",
         "nonVacuousProof",
         "normaliseForgedToolName",
+        "normalizeChatToolParameterSchema",
         "normalizeCitationUrl",
         "normalizeClaimTokens",
         "normalizeCrawlUrl",

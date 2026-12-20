@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/chat/approvals-and-safety.md": {
       "packages/agent-harness/src/agent/governance.ts:89-93": [{ "text": "const preActionAuthorizer = config.preActionDeny", "sha": "549d2e478652" }],
-      "packages/cli/src/chat-command.ts:1278-1301": [{ "text": "const componentTools = [createComponentStatusTool({", "sha": "bef0ca10eeb5" }, { "text": "const componentTools = [createComponentStatusTool({", "sha": "bef0ca10eeb5" }],
-      "packages/cli/src/chat-command.ts:710-717": [{ "text": "let { model, activeProviderId } = startup.runtime;", "sha": "549acc752ec2" }],
+      "packages/cli/src/chat-command.ts:1300-1323": [{ "text": "const componentTools = [createComponentStatusTool({", "sha": "bef0ca10eeb5" }, { "text": "const componentTools = [createComponentStatusTool({", "sha": "bef0ca10eeb5" }],
+      "packages/cli/src/chat-command.ts:726-733": [{ "text": "let { model, activeProviderId } = startup.runtime;", "sha": "549acc752ec2" }],
       "packages/cli/src/chat/approval-edit-preview.ts:26": [{ "text": "export const APPROVAL_PREVIEW_MAX_LINES = 80;", "sha": "5cd651a06106" }],
       "packages/cli/src/chat/approval-edit-preview.ts:36-42": [{ "text": "function capLines(lines: readonly string[], maxLines: number): string {", "sha": "fb359adb3fbe" }],
       "packages/cli/src/chat/approval-gate.ts:129": [{ "text": "let cause: ChatConfirmDeclineCause | undefined;", "sha": "1924cde210e5" }],

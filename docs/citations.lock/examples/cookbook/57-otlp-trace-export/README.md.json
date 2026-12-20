@@ -33,7 +33,7 @@
       "packages/core/src/runtime.ts:2374-2376": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }],
       "packages/core/src/runtime.ts:5672-5736": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "0a6535b76166" }],
       "packages/core/src/runtime.ts:840-846": [{ "text": "}", "sha": "57453359e14a" }],
-      "packages/core/src/runtime.ts:9925-9939": [{ "text": "// another callback mutated the array still held by the response and transcript.", "sha": "f665e98c6e1e" }],
+      "packages/core/src/runtime.ts:9926-9940": [{ "text": "// another callback mutated the array still held by the response and transcript.", "sha": "f665e98c6e1e" }],
       "packages/core/src/simulation.ts:287-293": [{ "text": "const listedTraceEvents = await listTraceEvents(this.options.runtime.trace, output.traceId);", "sha": "270f3ad27658" }],
       "packages/core/src/testing/live-model.ts:185-190": [{ "text": "export function liveOrScripted(options: LiveOrScriptedOptions): ScriptedModel | CallBudgetedModel {", "sha": "816392c11e38" }],
       "packages/core/src/tracing.ts:112-124": [{ "text": "export class CompositeTraceSink implements TraceSink {", "sha": "38131f86d3af" }],

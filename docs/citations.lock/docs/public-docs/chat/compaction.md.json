@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/compaction.md": {
-      "packages/cli/src/chat-command.ts:2785-2822": [{ "text": "toolCount: tools.length,", "sha": "0d8d87c91016" }],
+      "packages/cli/src/chat-command.ts:2841-2879": [{ "text": "toolCount: tools.length,", "sha": "06780d6877da" }],
       "packages/cli/src/chat/auto-compaction.ts:104-156": [{ "text": "/** No file means no preference. An unreadable file may contain an opt-out. */", "sha": "3dc4ebd84722" }],
       "packages/cli/src/chat/auto-compaction.ts:167-199": [{ "text": "/**", "sha": "93a96fda1e0c" }],
       "packages/cli/src/chat/auto-compaction.ts:39-65": [{ "text": "export interface AutoCompactionPressure {", "sha": "0d999fa03a19" }],
