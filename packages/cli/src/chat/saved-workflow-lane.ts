@@ -132,12 +132,12 @@ export function savedWorkflowRunStorePath(workspaceRoot: string): string {
  * 1. `directory_reduced`: a workspace workflow needs the directory-trust posture that admitted it.
  * 2. `workflow_scan_limit:depth|nodes`: the scan of the whole workflow ({@link scanSavedWorkflow}) hit its
  *    depth or node budget, so part of the workflow went uninspected and it is refused rather than run.
- * 3. `tool_step:<id>`: a tool step runs through the registry directly, outside the chat approval gate, plan
- *    mode and diff review, so a workflow holding one anywhere (any child workflow or map step at any nesting
- *    level, any node config, an inline agent spec) is refused rather than run ungated.
- * 4. `unknown_agent:<id>`: agent steps at every nesting level may only name the chat agent. An inline
+ * 3. `unknown_agent:<id>`: agent steps at every nesting level may only name the chat agent. An inline
  *    `config.agent` spec is refused even when it reuses the chat agent's id, since core runs the inline spec
  *    as written (its own instructions, model and tools), not the registered chat agent.
+ *
+ * Tool steps are allowed: the workflow runner sends them through the runtime's normal approval resolver,
+ * so shell and other effectful tools keep the same gate and sandbox as agent tool calls.
  */
 export function savedWorkflowStartRefusal(descriptor: SavedWorkflowDescriptor, input: SavedWorkflowSlashInput): string | undefined {
   if (descriptor.scope === "workspace" && !directoryTrustAllowsRelaxations({ workspaceRoot: input.workspaceRoot, env: input.env })) {
@@ -145,8 +145,6 @@ export function savedWorkflowStartRefusal(descriptor: SavedWorkflowDescriptor, i
   }
   const scan = scanSavedWorkflow(descriptor.workflow);
   if (scan.limit !== undefined) return `workflow_scan_limit:${scan.limit}`;
-  const toolStep = scan.toolStepIds[0];
-  if (toolStep !== undefined) return `tool_step:${toolStep}`;
   const chatAgentId = input.getAgentSpec().id;
   const foreign = scan.agents.find((agent) => agent.inline || agent.id !== chatAgentId);
   if (foreign === undefined) return undefined;
@@ -180,8 +178,6 @@ export interface SavedWorkflowAgentRef {
 export interface SavedWorkflowScan {
   /** Set when the scan hit a budget; the lists are then partial and the workflow is refused. */
   readonly limit?: "depth" | "nodes";
-  /** The ids of every `kind: "tool"` object found ("tool" for one without a string id), in walk order. */
-  readonly toolStepIds: readonly string[];
   /** Every agent named by an object with a string `kind` and an object `config`, in walk order. */
   readonly agents: readonly SavedWorkflowAgentRef[];
 }
@@ -189,14 +185,12 @@ export interface SavedWorkflowScan {
 /**
  * Inspects every object and array reachable from `workflow` through own enumerable fields, with an
  * explicit stack (no recursion, so no call-stack cut): every node of every child workflow and map step at
- * any nesting level, every node config and every inline agent spec. Any object with own `kind: "tool"` is a
- * tool step; any object with an own string `kind` and an own object `config` is a node whose agent fields
- * are read. Each container is inspected once (a shared or cyclic reference ends there). Hitting
- * {@link SAVED_WORKFLOW_SCAN_MAX_DEPTH} or {@link SAVED_WORKFLOW_SCAN_MAX_NODES} stops the scan and sets
- * `limit`, which {@link savedWorkflowStartRefusal} refuses (fail closed).
+ * any nesting level, every node config and every inline agent spec. An object with an own string `kind` and
+ * an own object `config` is a node whose agent fields are read. Each container is inspected once (a shared or
+ * cyclic reference ends there). Hitting {@link SAVED_WORKFLOW_SCAN_MAX_DEPTH} or {@link SAVED_WORKFLOW_SCAN_MAX_NODES}
+ * stops the scan and sets `limit`, which {@link savedWorkflowStartRefusal} refuses (fail closed).
  */
 export function scanSavedWorkflow(workflow: unknown): SavedWorkflowScan {
-  const toolStepIds: string[] = [];
   const agents: SavedWorkflowAgentRef[] = [];
   const seen = new Set<object>();
   const stack: { readonly value: object; readonly depth: number }[] = [];
@@ -210,29 +204,24 @@ export function scanSavedWorkflow(workflow: unknown): SavedWorkflowScan {
     stack.push({ value, depth });
     return undefined;
   };
-  const stopped = (limit: "depth" | "nodes"): SavedWorkflowScan => ({ limit, toolStepIds, agents });
+  const stopped = (limit: "depth" | "nodes"): SavedWorkflowScan => ({ limit, agents });
   const first = push(workflow, 0);
   if (first !== undefined) return stopped(first);
   for (let entry = stack.pop(); entry !== undefined; entry = stack.pop()) {
     const { value, depth } = entry;
     const children: unknown[] = Array.isArray(value) ? value : Object.keys(value).map((key) => ownField(value, key));
-    if (!Array.isArray(value)) inspectScannedObject(value, toolStepIds, agents);
+    if (!Array.isArray(value)) inspectScannedObject(value, agents);
     // Reverse, so the first child is inspected first: ids come out in document order.
     for (let index = children.length - 1; index >= 0; index -= 1) {
       const limit = push(children[index], depth + 1);
       if (limit !== undefined) return stopped(limit);
     }
   }
-  return { toolStepIds, agents };
+  return { agents };
 }
 
-function inspectScannedObject(record: object, toolStepIds: string[], agents: SavedWorkflowAgentRef[]): void {
+function inspectScannedObject(record: object, agents: SavedWorkflowAgentRef[]): void {
   const kind = ownField(record, "kind");
-  if (kind === "tool") {
-    const id = ownField(record, "id");
-    const toolId = typeof id === "string" ? id : "tool";
-    if (!toolStepIds.includes(toolId)) toolStepIds.push(toolId);
-  }
   const config = ownField(record, "config");
   if (typeof kind !== "string" || config === null || typeof config !== "object" || Array.isArray(config)) return;
   const agentId = ownField(config, "agentId");
@@ -806,8 +795,7 @@ class SavedWorkflowResumeRefusal extends Error {
 function refusalHint(refusal: string): string {
   if (refusal === "directory_reduced") return "This directory runs reduced; workspace workflows are not run.";
   if (refusal.startsWith("unknown_agent:")) return "Workflow agent steps run on the chat agent only; remove the agentId or inline config.agent, or use omega workflow run.";
-  if (refusal.startsWith("tool_step:")) return "Replace this tool step with an agent step that uses the chat agent, so its tool calls go through the chat approval gate.";
-  if (refusal.startsWith("workflow_scan_limit:")) return "The workflow is too deep or too large to check for tool steps and agents, so it is not run; use omega workflow run.";
+  if (refusal.startsWith("workflow_scan_limit:")) return "The workflow is too deep or too large to check its agent steps, so it is not run; use omega workflow run.";
   return "";
 }
 

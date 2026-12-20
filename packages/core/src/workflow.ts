@@ -2808,10 +2808,25 @@ export class AgentWorkflowRunner {
           const scope = this.parentLink === undefined && currentStreamWriterScope() !== undefined ? undefined
             : { nodeId: node.id, path: this.#streamPath, workflowRunId };
           const call = () => runWithWorkflowInterrupts(interrupts,
-            () => runWithActiveTraceHeaders(traceHeaders, () => executeToolNodeTool(this.runtime, toolName, toolDefinition, runArgs, callId, context).then((executed) => {
-              toolThrew = toolResultFailure(executed);
-              return executed;
-            })));
+            async () => runWithActiveTraceHeaders(traceHeaders, async () => {
+              const approval = await this.runtime.approveWorkflowTool(toolDefinition, { id: callId, name: toolName, arguments: runArgs }, context, input.signal);
+              if (!approval.approved) {
+                const refused: ToolResult = {
+                  id: callId,
+                  name: toolName,
+                  ok: false,
+                  content: null,
+                  error: approval.reason ?? "Tool call was not approved."
+                };
+                toolThrew = toolResultFailure(refused);
+                return refused;
+              }
+              const approvedArgs = approval.arguments ?? runArgs;
+              return executeToolNodeTool(this.runtime, toolName, toolDefinition, approvedArgs, callId, context).then((executed) => {
+                toolThrew = toolResultFailure(executed);
+                return executed;
+              });
+            }));
           const execute = scope === undefined ? call : () => withStreamWriterScope(scope, call);
           result = maskedToolResult(supplied ?? await withToolNodeProgress(progress, () => journalSlot === undefined || journal === undefined || lineage === undefined
             ? execute()
