@@ -77,15 +77,24 @@ for (const [vendor, providerId] of Object.entries(VENDOR_MAP)) {
     ids.push(pinnedDefault);
   }
   const rates = {};
+  const lifecycle = {};
   for (const id of ids) {
-    const cost = models[id]?.cost ?? {};
+    const entry = models[id] ?? {};
+    const cost = entry.cost ?? {};
     const input = cost.input;
     const output = cost.output;
     if (typeof input === "number" && typeof output === "number" && (input > 0 || output > 0)) {
       rates[id] = [Math.round(input * 1e4) / 1e4, Math.round(output * 1e4) / 1e4];
     }
+    if (entry.status === "stable" || entry.status === "beta" || entry.status === "alpha" || entry.status === "deprecated") {
+      lifecycle[id] = {
+        status: entry.status,
+        ...(typeof entry.last_updated === "string" ? { lastUpdated: entry.last_updated } : {}),
+        ...(typeof entry.replacement === "string" && entry.replacement.length > 0 ? { replacement: entry.replacement } : {})
+      };
+    }
   }
-  snapshot[vendor] = { models: ids, rates };
+  snapshot[vendor] = { models: ids, rates, ...(Object.keys(lifecycle).length > 0 ? { lifecycle } : {}) };
 }
 
 const body = `/**
@@ -101,9 +110,16 @@ const body = `/**
 export const MODELS_DEV_SNAPSHOT_GENERATED_AT = ${JSON.stringify(generatedAt)};
 
 /** \`[inputPer1MUsd, outputPer1MUsd]\` per model id (a 2-element pair by convention). */
+export interface BundledModelLifecycle {
+  readonly status: "stable" | "beta" | "alpha" | "deprecated";
+  readonly lastUpdated?: string;
+  readonly replacement?: string;
+}
+
 export interface BundledVendorCatalog {
   readonly models: readonly string[];
   readonly rates: Readonly<Record<string, readonly number[]>>;
+  readonly lifecycle?: Readonly<Record<string, BundledModelLifecycle>>;
 }
 
 export const MODELS_DEV_SNAPSHOT: Readonly<Record<string, BundledVendorCatalog>> = ${JSON.stringify(snapshot, null, 0)};

@@ -271,17 +271,17 @@ describe("ModelPicker two-level (M1)", () => {
 
 describe("ModelPicker cost-aware picking (W3-10)", () => {
   // A single-vendor list whose default is already a real id. Row 1 is that default; the vendor's own
-  // default and catalog follow, so gemini-2.5-pro's quick-pick digit is read from the same list the
+  // default and catalog follow, so gemini-3-pro-image's quick-pick digit is read from the same list the
   // picker renders rather than assumed.
   const costOptions: readonly TuiModelOption[] = [
     { vendor: "google", label: "Google", defaultModel: "gemini-2.5-flash", configured: true, via: "connect" }
   ];
-  const proRow = String(modelsForVendor("google", "gemini-2.5-flash").indexOf("gemini-2.5-pro") + 1);
+  const proRow = String(modelsForVendor("google", "gemini-2.5-flash").indexOf("gemini-3-pro-image") + 1);
   // Injected rates that price the ids the google catalog actually yields (gemini-2.5-flash/pro).
   // In production the lead injects the ratified @omega/billing table.
   const rates: ModelRateTable = {
     "gemini-2.5-flash": { inputPer1MUsd: 0.15, outputPer1MUsd: 0.6, provisional: true },
-    "gemini-2.5-pro": { inputPer1MUsd: 1.25, outputPer1MUsd: 5.0, provisional: true }
+    "gemini-3-pro-image": { inputPer1MUsd: 1.25, outputPer1MUsd: 5.0, provisional: true }
   };
   // 100M tokens over the default 7-day window → flash ≈ $3.43/day, pro ≈ $28.57/day.
   const usageVolume: UsageVolume = { totalTokens: 100_000_000 };
@@ -332,7 +332,7 @@ describe("ModelPicker cost-aware picking (W3-10)", () => {
     stdin.write("\r"); // → google models
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
     expect(Number(proRow)).toBeGreaterThan(1);
-    stdin.write(proRow); // quick-pick gemini-2.5-pro (expensive)
+    stdin.write(proRow); // quick-pick gemini-3-pro-image (expensive)
     await vi.waitFor(() => {
       const f = lastFrame() ?? "";
       expect(f).toContain("confirm model switch");
@@ -340,7 +340,7 @@ describe("ModelPicker cost-aware picking (W3-10)", () => {
     });
     expect(onSelectModel).not.toHaveBeenCalled(); // NOT switched yet
     stdin.write("y");
-    await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("google", "gemini-2.5-pro"));
+    await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("google", "gemini-3-pro-image"));
   });
 
   it("'c' in the confirm switches to the did-you-mean cheaper model instead", async () => {
@@ -358,7 +358,7 @@ describe("ModelPicker cost-aware picking (W3-10)", () => {
     );
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
-    stdin.write(proRow); // gemini-2.5-pro → confirm
+    stdin.write(proRow); // gemini-3-pro-image → confirm
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("cheaper: gemini-2.5-flash"));
     stdin.write("c"); // take the cheaper suggestion
     await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("google", "gemini-2.5-flash"));
@@ -406,7 +406,7 @@ describe("ModelPicker opens on the current model; Enter on it keeps it (F31)", (
     const row = highlighted(lastFrame() ?? "");
     expect(row).toContain("gpt-4.1");
     expect(row).toContain("● current");
-    expect(row).not.toContain("gpt-5.5");
+    expect(row).toContain("→ gpt-5.5");
   });
 
   it("Enter on the model list as it opened keeps the current model: onKeep, never onSelectModel", async () => {
@@ -463,7 +463,7 @@ describe("ModelPicker opens on the current model; Enter on it keeps it (F31)", (
     ];
     const rates: ModelRateTable = {
       "gemini-2.5-flash": { inputPer1MUsd: 0.15, outputPer1MUsd: 0.6, provisional: true },
-      "gemini-2.5-pro": { inputPer1MUsd: 1.25, outputPer1MUsd: 5.0, provisional: true }
+      "gemini-3-pro-image": { inputPer1MUsd: 1.25, outputPer1MUsd: 5.0, provisional: true }
     };
     const onSelectModel = vi.fn();
     const onKeep = vi.fn();
@@ -472,7 +472,7 @@ describe("ModelPicker opens on the current model; Enter on it keeps it (F31)", (
         theme={defaultTuiTheme}
         options={costOptions}
         currentVendor="google"
-        currentModel="gemini-2.5-pro"
+        currentModel="gemini-3-pro-image"
         onSelect={() => {}}
         onSelectModel={onSelectModel}
         onKeep={onKeep}
@@ -482,9 +482,9 @@ describe("ModelPicker opens on the current model; Enter on it keeps it (F31)", (
     );
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
-    expect(highlighted(lastFrame() ?? "")).toContain("gemini-2.5-pro");
+    expect(highlighted(lastFrame() ?? "")).toContain("gemini-3-pro-image");
     stdin.write("\r");
-    await vi.waitFor(() => expect(onKeep).toHaveBeenCalledWith("google", "gemini-2.5-pro"));
+    await vi.waitFor(() => expect(onKeep).toHaveBeenCalledWith("google", "gemini-3-pro-image"));
     expect(lastFrame() ?? "").not.toContain("confirm model switch");
     expect(onSelectModel).not.toHaveBeenCalled();
   });

@@ -75,6 +75,20 @@ describe("the fields we used to throw away", () => {
   it("keeps the cost we already ingested", () => {
     expect(descriptor.price).toEqual({ inputPerMillionUsd: 1.25, outputPerMillionUsd: 10 });
   });
+
+  it("retains lifecycle replacement metadata for migration messages", () => {
+    const retired = modelDescriptorFromCatalog(
+      "openai",
+      "old-model",
+      { status: "deprecated", replacement: "current-model", last_updated: "2026-12-01" },
+      "2026-12-20",
+    );
+    expect(retired).toMatchObject({
+      status: "deprecated",
+      replacement: "current-model",
+      lastUpdated: "2026-12-01",
+    });
+  });
 });
 
 describe("absence is not a claim", () => {

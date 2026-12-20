@@ -63,7 +63,18 @@ export const MODELS_DEV_VENDOR_MAP: Partial<Record<ConnectVendor, string>> = {
   lmstudio: "lmstudio"
 };
 
-/** A per-vendor catalog: real model ids + `[inputPer1MUsd, outputPer1MUsd]` rates. */
+/** Lifecycle information retained from models.dev for picker and launch diagnostics. */
+export type ModelLifecycleStatus = "stable" | "beta" | "alpha" | "deprecated";
+
+export interface ModelLifecycle {
+  readonly status: ModelLifecycleStatus;
+  /** Catalog last_updated date, used as the only date we can honestly display. */
+  readonly lastUpdated?: string;
+  /** Optional upstream replacement id, when the catalog supplies one. */
+  readonly replacement?: string;
+}
+
+/** A per-vendor catalog: real model ids + rates + lifecycle metadata. */
 export type VendorCatalog = BundledVendorCatalog;
 
 /** The raw models.dev api.json shape (only the fields we read). */
@@ -72,6 +83,9 @@ interface ModelsDevApi {
     readonly models?: {
       readonly [modelId: string]: {
         readonly cost?: { readonly input?: number; readonly output?: number };
+        readonly status?: string;
+        readonly last_updated?: string;
+        readonly replacement?: string;
       };
     };
   };
@@ -88,20 +102,46 @@ function isConnectVendorKey(vendor: string): vendor is ConnectVendor {
   return vendor in MODELS_DEV_VENDOR_MAP || vendor === "ollama";
 }
 
-/** Fold a models.dev api payload into per-Omega-vendor catalogs (ids + rates), capped + deterministic. */
+function lifecycleOf(entry: {
+  readonly status?: string;
+  readonly last_updated?: string;
+  readonly replacement?: string;
+}): ModelLifecycle | undefined {
+  const status = entry.status;
+  if (status !== "stable" && status !== "beta" && status !== "alpha" && status !== "deprecated") {
+    return undefined;
+  }
+  return {
+    status,
+    ...(typeof entry.last_updated === "string" ? { lastUpdated: entry.last_updated } : {}),
+    ...(typeof entry.replacement === "string" && entry.replacement.length > 0
+      ? { replacement: entry.replacement }
+      : {})
+  };
+}
+
+/** Fold a models.dev api payload into per-Omega-vendor catalogs (ids + rates + lifecycle), capped + deterministic. */
 export function foldModelsDevApi(api: ModelsDevApi): Partial<Record<ConnectVendor, VendorCatalog>> {
   const out: Partial<Record<ConnectVendor, VendorCatalog>> = {};
   for (const [vendor, providerId] of Object.entries(MODELS_DEV_VENDOR_MAP)) {
     const models = api[providerId]?.models ?? {};
     const ids = Object.keys(models).sort().slice(0, VENDOR_MODEL_CAP);
     const rates: Record<string, readonly number[]> = {};
+    const lifecycle: Record<string, ModelLifecycle> = {};
     for (const id of ids) {
-      const cost = models[id]?.cost ?? {};
+      const entry = models[id]!;
+      const cost = entry.cost ?? {};
       if (typeof cost.input === "number" && typeof cost.output === "number" && (cost.input > 0 || cost.output > 0)) {
         rates[id] = [cost.input, cost.output];
       }
+      const modelLifecycle = lifecycleOf(entry);
+      if (modelLifecycle !== undefined) lifecycle[id] = modelLifecycle;
     }
-    out[vendor as ConnectVendor] = { models: ids, rates };
+    out[vendor as ConnectVendor] = {
+      models: ids,
+      rates,
+      ...(Object.keys(lifecycle).length > 0 ? { lifecycle } : {})
+    };
   }
   return out;
 }
@@ -111,19 +151,30 @@ export function bundledCatalogForVendor(vendor: string): VendorCatalog | undefin
   return isConnectVendorKey(vendor) ? MODELS_DEV_SNAPSHOT[vendor] : undefined;
 }
 
+/** The freshest catalog available synchronously for a vendor. */
+function selectedCatalogForVendor(vendor: string): VendorCatalog | undefined {
+  if (!isConnectVendorKey(vendor)) return undefined;
+  const live = refreshedCatalog[vendor];
+  if (live !== undefined && live.models.length > 0) return live;
+  return MODELS_DEV_SNAPSHOT[vendor];
+}
+
 /**
  * SYNC: known model ids for a vendor — the freshest async refresh if one landed, else the bundled
- * snapshot, else `[]`. Deterministic order. This is what the model picker reads (no await).
+ * snapshot, else `[]`. Deprecated catalog models are excluded from selectable ids.
  */
 export function catalogModelIdsForVendor(vendor: string): readonly string[] {
-  if (!isConnectVendorKey(vendor)) {
-    return [];
-  }
-  const live = refreshedCatalog[vendor];
-  if (live !== undefined && live.models.length > 0) {
-    return withProviderListed(vendor, live.models);
-  }
-  return withProviderListed(vendor, MODELS_DEV_SNAPSHOT[vendor]?.models ?? []);
+  const catalog = selectedCatalogForVendor(vendor);
+  if (catalog === undefined) return [];
+  return withProviderListed(vendor as ConnectVendor, catalog.models)
+    .filter((id) => catalog.lifecycle?.[id]?.status !== "deprecated");
+}
+
+/** Lifecycle metadata for a model, including deprecated models omitted from the picker ids. */
+export function catalogModelLifecycleForVendor(
+  vendor: string,
+): Readonly<Record<string, ModelLifecycle>> {
+  return selectedCatalogForVendor(vendor)?.lifecycle ?? {};
 }
 
 /**

@@ -47,6 +47,26 @@ describe("foldModelsDevApi", () => {
     expect(folded.groq?.models).toEqual(["groq-free"]);
     expect(folded.groq?.rates["groq-free"]).toBeUndefined();
   });
+
+  it("keeps lifecycle metadata and removes deprecated ids from picker access", () => {
+    const folded = foldModelsDevApi({
+      groq: {
+        models: {
+          "current-model": {},
+          "old-model": {
+            status: "deprecated",
+            last_updated: "2026-12-01",
+            replacement: "current-model",
+          },
+        },
+      },
+    });
+    expect(folded.groq?.lifecycle?.["old-model"]).toEqual({
+      status: "deprecated",
+      lastUpdated: "2026-12-01",
+      replacement: "current-model",
+    });
+  });
 });
 
 describe("foldModelsDevApi catalog size", () => {

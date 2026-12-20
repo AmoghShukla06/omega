@@ -217,8 +217,8 @@ describe("catalog layering", () => {
     expect(fresh.route.modelKnown).toBe(true);
   });
 
-  it("refuses a deprecated model unless explicitly allowed", () => {
-    const api = { groq: { models: { "old-model": { status: "deprecated" } } } };
+  it("refuses a deprecated model with its replacement unless explicitly allowed", () => {
+    const api = { groq: { models: { "old-model": { status: "deprecated", replacement: "current-model" } } } };
     const registry = createBuiltinModelRegistry().withModels(
       modelDescriptorsFromCatalog(api, "groq", "groq", "2026-07-26")
     );
@@ -226,6 +226,8 @@ describe("catalog layering", () => {
     expect(blocked.ok).toBe(false);
     if (blocked.ok) return;
     expect(blocked.code).toBe("model_retired");
+    expect(blocked.message).toContain('Pick "current-model" instead');
+    expect(blocked.message).not.toContain("allow-deprecated");
     const allowed = registry.resolveRoute({
       ref: { providerId: "groq", modelId: "old-model" },
       allowDeprecated: true

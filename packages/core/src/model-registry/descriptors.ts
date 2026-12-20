@@ -132,6 +132,8 @@ export interface ModelDescriptor {
   readonly limits: ModelLimits;
   readonly price?: ModelPrice;
   readonly status?: ModelStatus;
+  /** A catalog-provided current model to use instead of this one, when available. */
+  readonly replacement?: string;
   /** Catalog `last_updated`; a change expires learned probe constraints for this model. */
   readonly lastUpdated?: string;
   readonly source: ModelCapabilitySource;

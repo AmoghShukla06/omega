@@ -12,7 +12,13 @@
 import { VENDOR_PROFILES, isCodexBackend } from "../../connect/backend.js";
 import { codexSupportedModels } from "../../connect/codex-models.js";
 import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-aliases.js";
-import { catalogModelIdsForVendor, catalogRatesForVendor, isNewCatalogModel } from "../../connect/models-dev.js";
+import {
+  catalogModelIdsForVendor,
+  catalogModelLifecycleForVendor,
+  catalogRatesForVendor,
+  isNewCatalogModel,
+  type ModelLifecycle,
+} from "../../connect/models-dev.js";
 import { rememberedLocalServerModels } from "../../connect/local-server-probe.js";
 import { checkManagedModelPolicy, loadManagedSettings } from "../managed-settings.js";
 import {
@@ -38,6 +44,14 @@ function isConnectVendor(vendor: string): vendor is ConnectVendor {
   return vendor in VENDOR_PROFILES;
 }
 
+function lifecycleVendor(vendor: string): string {
+  return vendor === "claude-code" ? "anthropic" : vendor;
+}
+
+function isDeprecatedModel(vendor: string, modelId: string): boolean {
+  return catalogModelLifecycleForVendor(lifecycleVendor(vendor))[modelId]?.status === "deprecated";
+}
+
 /**
  * Canonical known model ids for a vendor: the alias-table targets FIRST (curated, memorable ids like
  * `claude-opus-4-8`), then the live models.dev catalog ids (a dated real snapshot, refreshed at
@@ -52,7 +66,8 @@ export function catalogModelsForVendor(
     const aliasIds = modelAliasNames("anthropic").map((name) =>
       canonicalizeModelAlias("anthropic", name),
     );
-    const ids = [...new Set([...aliasIds, ...catalogModelIdsForVendor("anthropic")])];
+    const ids = [...new Set([...aliasIds, ...catalogModelIdsForVendor("anthropic")])]
+      .filter((id) => !isDeprecatedModel(vendor, id));
     return registry.hide.length === 0 && !registry.models.some((model) => model.hidden === true)
       ? ids
       : ids.filter((id) => !isModelHidden(vendor, id, registry));
@@ -66,12 +81,15 @@ export function catalogModelsForVendor(
   // only offers picks that 400. Restrict the list so the picker shows only what actually works; the
   // api-key path keeps the full catalog (those -pro models DO work with an OpenAI API key).
   if (isCodexBackend(vendor, authMode)) {
-    return [...codexSupportedModels()].filter((id) => !isModelHidden(vendor, id, registry));
+    return [...codexSupportedModels()]
+      .filter((id) => !isDeprecatedModel(vendor, id))
+      .filter((id) => !isModelHidden(vendor, id, registry));
   }
   const aliasIds = modelAliasNames(vendor).map((name) => canonicalizeModelAlias(vendor, name));
   // The overlay layers over the catalog at read time: its models join the list, its `hide` entries leave it.
   const overlayIds = overlayModelsForVendor(vendor, registry).map((model) => model.id);
-  const ids = [...new Set([...aliasIds, ...overlayIds, ...catalogModelIdsForVendor(vendor)])];
+  const ids = [...new Set([...aliasIds, ...overlayIds, ...catalogModelIdsForVendor(vendor)])]
+    .filter((id) => !isDeprecatedModel(vendor, id));
   return registry.hide.length === 0 && !registry.models.some((model) => model.hidden === true)
     ? ids
     : ids.filter((id) => !isModelHidden(vendor, id, registry));
@@ -155,6 +173,8 @@ export interface ModelCatalogRow {
    * new row, or any row when costs are shown) instead of a figure. Never set for a priced model.
    */
   readonly priceUnknown?: true;
+  /** Lifecycle from models.dev; deprecated rows only remain when they are the configured default. */
+  readonly lifecycle?: ModelLifecycle;
   /** Present when managed settings make this row unavailable; the row stays visible so the reason is clear. */
   readonly managedPolicyReason?: string;
 }
@@ -177,13 +197,18 @@ export function modelRowsForVendor(
   // ratified billing table) still wins.
   const rateTable = rates ?? ratesForVendor(vendor);
   const now = Date.now();
+  const lifecycle = catalogModelLifecycleForVendor(lifecycleVendor(vendor));
   const managed = loadManagedSettings(env ?? process.env);
   const managedPolicyReason = (id: string): string | undefined => {
     if (managed.failClosed === true) return "Model switching is blocked because managed settings failed closed.";
     const check = checkManagedModelPolicy(managed.settings, id, vendor);
     return check.allowed ? undefined : check.reason;
   };
-  return modelsForVendor(vendor, defaultModel, authMode).map((id) => {
+  const modelIds = modelsForVendor(vendor, defaultModel, authMode);
+  const fallbackReplacement = modelIds.find((candidate) =>
+    !isCustomModelEntry(candidate) && !isDeprecatedModel(vendor, candidate),
+  );
+  return modelIds.map((id) => {
     const policyReason = isCustomModelEntry(id) ? undefined : managedPolicyReason(id);
     if (isCustomModelEntry(id)) {
       return { id, custom: true };
@@ -191,12 +216,19 @@ export function modelRowsForVendor(
     const cost = estimateModelDailyCost(id, usageVolume, rateTable);
     // A rate is known only when the table carries this exact id; there is no family or prefix guess.
     const priced = Object.hasOwn(rateTable, id);
+    const modelLifecycle = lifecycle[id];
+    const replacement = modelLifecycle?.status === "deprecated"
+      ? (modelLifecycle.replacement ?? fallbackReplacement)
+      : modelLifecycle?.replacement;
     return {
       id,
       custom: false,
       ...(cost !== undefined ? { cost } : {}),
       ...(isNewCatalogModel(vendor, id, now) ? { isNew: true as const } : {}),
       ...(priced ? {} : { priceUnknown: true as const }),
+      ...(modelLifecycle !== undefined
+        ? { lifecycle: { ...modelLifecycle, ...(replacement !== undefined ? { replacement } : {}) } }
+        : {}),
       ...(policyReason !== undefined ? { managedPolicyReason: policyReason } : {})
     };
   });

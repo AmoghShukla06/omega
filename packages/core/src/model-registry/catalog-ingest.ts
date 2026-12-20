@@ -29,6 +29,7 @@ export const CATALOG_FIELDS = [
   "attachment",
   "modalities",
   "status",
+  "replacement",
   "experimental",
   "last_updated"
 ] as const;
@@ -54,6 +55,7 @@ export interface CatalogModelEntry {
     readonly output?: readonly string[];
   };
   readonly status?: string;
+  readonly replacement?: string;
   readonly experimental?: boolean;
   readonly last_updated?: string;
 }
@@ -156,6 +158,9 @@ export function modelDescriptorFromCatalog(
     limits: limitsOf(entry),
     ...(price !== undefined ? { price } : {}),
     ...(status !== undefined ? { status } : {}),
+    ...(typeof entry.replacement === "string" && entry.replacement.length > 0
+      ? { replacement: entry.replacement }
+      : {}),
     ...(typeof entry.last_updated === "string" ? { lastUpdated: entry.last_updated } : {}),
     source: "catalog"
   };
