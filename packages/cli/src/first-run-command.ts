@@ -243,10 +243,11 @@ export async function firstRunCommand(args: readonly string[], io: FirstRunComma
 }
 
 function firstRunPreflight(args: readonly string[], io: FirstRunCommandIo): number {
+  const pythonCommand = valueAfter(args, "--python-command");
   const result = checkFirstRunPrerequisites({
     source: hasFlag(args, "--source"),
     python: hasFlag(args, "--python") || hasFlag(args, "--python-client"),
-    pythonCommand: valueAfter(args, "--python-command"),
+    ...(pythonCommand === undefined ? {} : { pythonCommand }),
     ...(io.sandboxNetworkHost === undefined ? {} : { sandboxNetworkHost: io.sandboxNetworkHost })
   });
   if (hasFlag(args, "--json")) {
