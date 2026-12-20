@@ -441,6 +441,12 @@ function modelKeptLine(status: TuiStatus, modelId: string): string {
     : `model unchanged — kept ${modelId}`;
 }
 
+/** A remote session's HUD never shows this machine's checkout: its path and branch are local facts. */
+function withoutLocalWorkspace(status: TuiStatus): TuiStatus {
+  const { branch: _branch, workspacePath: _workspacePath, ...rest } = status;
+  return rest;
+}
+
 /** Resolved once the launch trust card is answered; the controller starts after it (the card blocks repo content). */
 function launchTrustAnswerSignal(): { readonly answered: Promise<void>; readonly answer: () => void } {
   let answer: () => void = () => {};
@@ -5692,7 +5698,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       ) : null}
       <StatusBar
         theme={theme}
-        status={effectiveStatus}
+        status={remoteIdentity === undefined ? effectiveStatus : withoutLocalWorkspace(effectiveStatus)}
         columns={cols}
         frames={spinnerFrames}
         motion={motionLevel}

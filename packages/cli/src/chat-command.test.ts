@@ -9607,7 +9607,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
         reset: { mode: "reused", sessionId: "x-new-json", preservedTranscript: false }
       }
     });
-    expect(out.text()).toContain("Command not run: /new only accepts --json.");
+    expect(out.text()).toContain("Command not run: /new arguments are invalid.");
     expect(out.text()).toContain("Extra arguments: now");
     const errorLine = out.text().split("\n").find((item) => item.startsWith("{\"commandError\":"));
     expect(errorLine, "a /reset invalid-args JSON line was emitted").toBeDefined();
@@ -9618,8 +9618,13 @@ describe("chatCommand (X7 /init + command palette)", () => {
         token: "/reset",
         reason: "unexpected-arguments",
         args: "now --json",
-        valid: ["--json"],
-        examples: ["/new --json", "/reset --json"]
+        valid: ["--json", "--carry", "--carry --brief <edited brief>", "--adopt-plan <session-id>"],
+        examples: [
+          "/new --json",
+          "/new --carry --json",
+          "/new --carry --brief Goal: continue the rollback work --json",
+          "/new --adopt-plan chat-123 --json"
+        ]
       })
     });
     expect(provider.lastUserInput).toBe("");
@@ -9702,20 +9707,19 @@ describe("chatCommand (X7 /init + command palette)", () => {
       release: "/release checklist --json",
       handoff: "/handoff --json"
     });
-    expect(text).toContain("Command not run: /diff only accepts --json.");
-    expect(text).toContain("Extra arguments: now");
+    // An argument other than --json names the file to focus; one with no recorded edit is reported.
+    expect(text).toContain("No agent edit recorded for now.");
+    expect(text).toContain("Changed files: note.txt");
     const errorLine = text.split("\n").find((line) => line.startsWith("{\"commandError\":"));
-    expect(errorLine, "a /diff invalid-args JSON line was emitted").toBeDefined();
+    expect(errorLine, "a /diff missing-path JSON line was emitted").toBeDefined();
     expect(JSON.parse(errorLine!) as unknown).toEqual({
-      commandError: expect.objectContaining({
+      commandError: {
         protocol: "omega-chat-command-error/v0",
-        input: "/diff now --json",
         token: "/diff",
-        reason: "unexpected-arguments",
-        args: "now --json",
-        valid: ["--json"],
-        examples: ["/diff --json"]
-      })
+        reason: "path-not-found",
+        path: "now",
+        available: ["note.txt"]
+      }
     });
   });
 
@@ -13139,7 +13143,7 @@ describe("chatCommand /plan surface", () => {
           token: "/plan",
           reason: "missing-arguments",
           detail: "missing plan goal",
-          valid: ["/plan <goal>", "/plan <goal> --json", "/plan <goal> --draft", "/plan edit", "/plan run", "/plan show", "/plan resume", "/plan retry [step]"]
+          valid: ["/plan <goal>", "/plan <goal> --json", "/plan <goal> --draft", "/plan edit", "/plan run", "/plan show", "/plan resume", "/plan retry [step]", "/plan adopt <session-id>"]
         })
       },
       {

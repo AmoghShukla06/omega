@@ -213,7 +213,7 @@ describe("managed TUI controller", () => {
 
     expect(create).not.toHaveBeenCalled();
     expect(sink.messages.map((message) => message.text).join("\n"))
-      .toContain("attach the image from the managed Library");
+      .toContain("attach the file from the managed Library");
     controller.stop();
   });
 
