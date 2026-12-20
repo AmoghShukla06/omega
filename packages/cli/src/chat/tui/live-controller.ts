@@ -14,7 +14,6 @@ import {
   type CompactedGovernedProcessBaseline,
 } from "./governed-process-baseline.js";
 import {
-  FileMemoryStore,
   InMemoryTraceSink,
   computedResultFidelityGate,
   computedResultFidelityGateReceipt,
@@ -153,6 +152,7 @@ import {
 } from "../turn-tool-call-budget.js";
 import { loadTuiSimFixtureTools } from "../tui-sim-fixture-tools.js";
 import { createChatMemoryTools } from "../memory-tools.js";
+import { createChatMemoryStore, withChatMemoryWritePolicy } from "../chat-memory-policy.js";
 import { KnownCredentialMemoryWriteRefusedError, withKnownCredentialMemoryWrites } from "../known-credential-memory.js";
 import { clearRestoredToolFailureLessons, recallWithOperationalLessons } from "./operational-lesson-recall.js";
 import {
@@ -209,6 +209,9 @@ import { persistOnboardingProviderChoice } from "../onboarding-persistence.js";
 import { importAgentsScanText, importedProviderKeysNote, reuseExistingLogin, storeProviderApiKey } from "../auth-actions.js";
 import { emptyTurnOutcomes } from "../turn-outcomes.js";
 import { isAuthError } from "../auth-error-hint.js";
+import { readAzureCliCredential } from "../../connect/azure-cli.js";
+import { CONNECT_OAUTH_PROVIDERS } from "../../connect/providers.js";
+import { defaultModelForVendor } from "../../connect/backend.js";
 import { OmegaConnectStore, isTosAcknowledgedForVendor, type ConnectVendor } from "../../connect/store.js";
 import { hasOnlyQuarantinedAnthropicCredential } from "../../auth-claude-routes.js";
 import { ANTHROPIC_CONSOLE_API_KEYS_URL, defaultOpenBrowser, loginViaOAuth } from "../../auth-command.js";
@@ -643,10 +646,12 @@ import { ChatSentinel, sentinelBudgetExceeded } from "../../chat-sentinel.js";
 import {
   renderSentinelCard,
   toChatSentinelRecord,
+  toToolCallRecord,
   turnActionSignature,
   turnMadeProgress,
   usageTokenCount,
 } from "../stream-records.js";
+import { createFailedTurnRecord, failedTurnMessage } from "../turn-checkpoint.js";
 import { assertChatSpendCapsUnset } from "../spend-cap-guard.js";
 import { CHAT_SUBAGENTS } from "../subagents.js";
 import {
@@ -2138,6 +2143,14 @@ function dispatchMemoryForTurn(
     };
   }
   return next;
+}
+
+/** A write gate can refuse automatic promotion without making an already-presented turn fail. */
+function isSkippableAcceptedMemoryWriteError(error: unknown): boolean {
+  return error instanceof KnownCredentialMemoryWriteRefusedError
+    || (error !== null
+      && (typeof error === "object" || typeof error === "function")
+      && (error as { readonly code?: unknown }).code === "MEMORY_WRITE_BLOCKED");
 }
 
 /** Promote only the host-accepted presentation after provisional high-risk passes have settled. */
@@ -6207,7 +6220,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // relations, so a question whose answer is split across two remembered facts can be answered by
         // connecting them. Additive — it can only re-rank records the scope filter already admitted.
         const rawMemory: MemoryStore = withKnownCredentialMemoryWrites(
-          options.io.memory ?? new FileMemoryStore(resolveMemoryStorePath(options.args, options.workspaceRoot), { graph: true }),
+          options.io.memory === undefined
+            ? createChatMemoryStore(resolveMemoryStorePath(options.args, options.workspaceRoot))
+            : withChatMemoryWritePolicy(options.io.memory),
           options.io.env ?? process.env
         );
         const memory: MemoryStore = createProvenanceStampingMemoryStore(rawMemory, { source: "conversation", writerAgentId: CHAT_AGENT_ID });
@@ -9271,6 +9286,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const replyBeforeTurn = lastAssistantMessage;
       let turnError: unknown;
       let out: RunOutput | void = undefined;
+      let failedTurnRecordPromise: Promise<Awaited<ReturnType<typeof createFailedTurnRecord>> | undefined> | undefined;
+      let failedTurnDispositionResult: ReturnType<typeof turnFailureDisposition> | undefined;
+      let failedTurnHistoryMessage: Message | undefined;
       let turnUsageRecorded = false;
       const turnTraceStart = liveRuntimeTrace?.events.length ?? 0;
       const turnTraceAnchor = liveRuntimeTrace?.events.at(-1);
@@ -11910,9 +11928,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 isCurrent: () => !signal.aborted && ownsTurn(),
               });
             } catch (error) {
-              // A held credential is never promoted to memory; the answer was already delivered, so the
-              // turn stays successful and only the automatic memory write is skipped.
-              if (!(error instanceof KnownCredentialMemoryWriteRefusedError)) throw error;
+              // A held credential or refused memory-gate write is never promoted to memory; the answer
+              // was already delivered, so the turn stays successful and only the automatic write is skipped.
+              if (!isSkippableAcceptedMemoryWriteError(error)) throw error;
               acceptedMemories = [];
             }
             if (signal.aborted || !ownsTurn()) {
@@ -12106,6 +12124,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           finalizeReleaseRuntimeWitness?.();
         } catch (err) {
           turnError = err; // W1-04 — the settle hook below notifies "turn failed" instead of "done"
+          const disposition = turnFailureDisposition({
+            error: err,
+            streamedText: turnAcc,
+            answerCommitted: turnAnswerCommitted,
+            streamHidden: candidateResolutionStreamBoundaryActive,
+          });
+          failedTurnDispositionResult = disposition;
+          failedTurnRecordPromise = createFailedTurnRecord({
+            assistantContent: disposition.salvagedReply,
+            error: err,
+            toolCalls: turnToolTraceMessages.flatMap((message) => message.toolCalls ?? []).map((call) => toToolCallRecord(call)),
+            toolResults: [...turnToolTraceResults],
+          }).catch(() => undefined);
           emitLifecycle("turn.error", safeTuiLifecycleErrorDetail(err));
           if (!signal.aborted) {
             const tuiTel = getTelemetryClient({ env: options.io.env ?? process.env, workspaceRoot: options.workspaceRoot, isTty: true });
@@ -12178,12 +12209,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // joins model history with a cut-off marker, so UI and model context agree (the finally
             // below persists `history`). A draft the HOST refused is `discard`ed: it never settles as
             // an answer anywhere. See turn-failure-disposition.ts.
-            const disposition = turnFailureDisposition({
-              error: err,
-              streamedText: turnAcc,
-              answerCommitted: turnAnswerCommitted,
-              streamHidden: candidateResolutionStreamBoundaryActive,
-            });
             if (disposition.salvagedReply.length > 0) {
               appendHistory({ role: "assistant", content: disposition.salvagedReply }, { role: "system", content: TURN_FAILED_CUT_OFF_MARKER });
               lastAssistantMessage = disposition.salvagedReply;
@@ -12192,7 +12217,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               candidateResolutionStreamTail = "";
               candidateResolutionStreamHidden = false;
             }
-            h.onMessage({ id: `sys-${history.length}`, role: "system", text: controllerHeldAdmissionRefusal()?.message ?? hostOriginatedTurnFailureCard(err) ?? formatTuiTurnFailure(err, { elapsedMs: Date.now() - turnStartedAtMs, retries: stallRetries }), liveStream: disposition.liveStream });
+            const failureCardText = controllerHeldAdmissionRefusal()?.message
+              ?? hostOriginatedTurnFailureCard(err)
+              ?? formatTuiTurnFailure(err, { elapsedMs: Date.now() - turnStartedAtMs, retries: stallRetries });
+            h.onMessage({ id: `sys-${history.length}`, role: "system", text: failureCardText, liveStream: disposition.liveStream });
+            // Reserve this turn's position before the async redaction finishes. The same object is
+            // later upgraded to the bounded failure card, so a successor cannot checkpoint a
+            // transcript that silently drops the failure while its evidence is still being built.
+            failedTurnHistoryMessage = { role: "assistant", content: failureCardText };
+            appendHistory(failedTurnHistoryMessage);
           }
         } finally {
           // Turn ownership (finding 3): a stale finally — the turn was interrupted, or a successor
@@ -12283,9 +12316,26 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               const checkpointRecordId = resolveLiveChatSessionRecordId(sessionStore, sessionRecordId);
               const checkpointHistory = [...history];
               const checkpointUsage = currentUsageAccountingFn();
+              const checkpointFailedTurnRecord = failedTurnRecordPromise;
+              const checkpointFailedTurnMessage = failedTurnHistoryMessage;
               postTurnSteps.push({
                 name: "the transcript checkpoint",
-                run: async () => { await persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage); assertControllerHeldAdmission(); },
+                run: async () => {
+                  if (checkpointFailedTurnRecord !== undefined) {
+                    const failedTurn = await checkpointFailedTurnRecord;
+                    if (failedTurn !== undefined && checkpointFailedTurnMessage !== undefined) {
+                      // A folded transport failure already has its partial reply and cut-off marker
+                      // in history. Keep the partial text in the card metadata for evidence, but do
+                      // not print it a second time in the assistant row.
+                      Object.assign(checkpointFailedTurnMessage, failedTurnMessage(failedTurn, {
+                        includePartialText: failedTurnDispositionResult?.salvagedReply.length === 0,
+                      }));
+                      historyCharCount.replace(history);
+                    }
+                  }
+                  await persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage);
+                  assertControllerHeldAdmission();
+                },
               });
             }
             if (
@@ -13590,6 +13640,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // `cancelOAuthLogin` (Esc or `/login cancel`) aborts the flow, which closes its callback listener (or stops
     // polling) and stores nothing. A cancelled or timed-out login gives one line of its own; the flow's generic
     // "OAuth login failed" line is not relayed after it.
+    async loginAzureCli() {
+      const env = options.io.env ?? process.env;
+      const result = await readAzureCliCredential({ env });
+      if (!result.ok || result.credential === undefined) {
+        return { ok: false, reason: result.reason ?? "Azure CLI sign-in did not complete." };
+      }
+      const store = new OmegaConnectStore({ env });
+      await store.setCredential(result.credential);
+      persistDefaultUserChatBackend(store.dir, "azure", defaultModelForVendor("azure", "oauth"), { onlyIfUnset: true });
+      handlers?.onModelOptions(modelOptions());
+      return { ok: true, vendor: "azure" };
+    },
+
     async loginOAuth(vendor: string, hooks?: TuiOAuthLoginWaitHooks) {
       const v = vendor.trim().toLowerCase() as ConnectVendor;
       const refusal = oauthLoginGate.begin(v);
@@ -13631,6 +13694,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           { ...login.io, env, openBrowser: defaultOpenBrowser },
           {
             ...(signal !== undefined ? { signal } : {}),
+            ...(v === "vertex" ? { forceAdc: true } : {}),
             ...(waiting.flow === "browser" ? { timeoutMs: OAUTH_BROWSER_LOGIN_TIMEOUT_MS } : {}),
             onFailure: (reported) => { failure = reported; },
           }

@@ -13,13 +13,16 @@ import { MODELS_DEV_VENDOR_MAP } from "../connect/models-dev.js";
  */
 describe("the registry and the Connect vendor table cannot drift", () => {
   const registry = builtinModelRegistry();
+  // openai-chatgpt is a ChatGPT subscription sign-in for OpenAI's own registry route: resolveConnectBackend
+  // maps it to "openai", so it has no registry provider of its own.
+  const REGISTRY_VENDORS = CONNECT_VENDORS.filter((vendor) => vendor !== "openai-chatgpt");
 
   it("covers every Connect vendor, and adds nothing that Connect does not know except Vertex", () => {
     const registryProviders = registry.listProviders().map((provider) => provider.id).sort();
-    expect(registryProviders).toEqual([...CONNECT_VENDORS].sort());
+    expect(registryProviders).toEqual([...REGISTRY_VENDORS].sort());
   });
 
-  for (const vendor of CONNECT_VENDORS) {
+  for (const vendor of REGISTRY_VENDORS) {
     const profile = VENDOR_PROFILES[vendor];
     it(`${vendor}: base URL, default model, model env, aliases and keyless all match`, () => {
       const endpoint = registry.endpoint(vendor, "api");

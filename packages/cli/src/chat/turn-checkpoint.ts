@@ -1,12 +1,24 @@
 import {
+  screenToolResultSecrets,
   type DurableRunStore,
   type MemoryRecord,
   type MemoryStore,
-  type Message
+  type Message,
+  type ToolResult,
+  type JsonObject,
+  type JsonValue
 } from "@omega/core";
 import { assertHeldSecretAdmission, knownSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
+import { toToolResultRecord } from "./stream-records.js";
+import type { ChatToolCallRecord, ChatToolResultRecord } from "./types.js";
 import { isQuestionOnlyUserInput } from "./question-only.js";
-import { persistTranscript } from "./session-controls.js";
+import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import {
+  CHAT_FAILED_TURN_METADATA_KEY,
+  CHAT_FAILED_TURN_PROTOCOL,
+  CHAT_FAILED_TURN_VERSION,
+  persistTranscript
+} from "./session-controls.js";
 
 export { isQuestionOnlyUserInput } from "./question-only.js";
 
@@ -21,11 +33,39 @@ export interface InterruptedTurnCheckpointInput {
   readonly assistantContent: string; readonly userId?: string;
 }
 
+export interface ChatFailedTurnOutput {
+  readonly id: string;
+  readonly name: string;
+  readonly stdout?: string;
+  readonly stderr?: string;
+  readonly exitCode?: number;
+  readonly timedOut?: boolean;
+  readonly stdoutFile?: string;
+  readonly stderrFile?: string;
+}
+
+export interface ChatFailedTurnRecord {
+  readonly protocol: typeof CHAT_FAILED_TURN_PROTOCOL;
+  readonly version: typeof CHAT_FAILED_TURN_VERSION;
+  readonly partialText: string;
+  readonly error: string;
+  readonly cause?: string;
+  readonly toolCalls: readonly ChatToolCallRecord[];
+  readonly toolResults: readonly ChatToolResultRecord[];
+  readonly outputs: readonly ChatFailedTurnOutput[];
+}
+
 export interface FailedTurnCheckpointInput {
   readonly history: Message[];
   readonly sessionStore: DurableRunStore;
   readonly sessionRecordId: string;
-  readonly userContent: string; readonly userId?: string;
+  readonly userContent: string;
+  readonly assistantContent?: string;
+  readonly error: unknown;
+  readonly cause?: string;
+  readonly toolCalls?: readonly ChatToolCallRecord[];
+  readonly toolResults?: readonly ToolResult[];
+  readonly userId?: string;
 }
 
 export interface CompletedTurnCheckpointInput {
@@ -77,8 +117,158 @@ export async function checkpointInterruptedTurn(input: InterruptedTurnCheckpoint
 }
 
 export async function checkpointFailedTurn(input: FailedTurnCheckpointInput): Promise<void> {
-  input.history.push(withChatTurnAuthor({ role: "user", content: input.userContent }, ownField(input, "userId")));
+  const failedTurn = await createFailedTurnRecord(input);
+  input.history.push(
+    withChatTurnAuthor({ role: "user", content: input.userContent }, ownField(input, "userId")),
+    failedTurnMessage(failedTurn),
+  );
   await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
+}
+
+/** Build the bounded durable evidence for a failed turn without adding it to a transcript. */
+export async function createFailedTurnRecord(
+  input: Pick<FailedTurnCheckpointInput, "assistantContent" | "error" | "cause" | "toolCalls" | "toolResults">,
+): Promise<ChatFailedTurnRecord> {
+  const failedTurn = await failedTurnRecord(input);
+  return trimFailedTurnRecord(failedTurn);
+}
+
+/** Turn a failure record into the assistant message persisted in a chat transcript. */
+export function failedTurnMessage(
+  failedTurn: ChatFailedTurnRecord,
+  options: { readonly includePartialText?: boolean } = {},
+): Message {
+  const partial = options.includePartialText === false || failedTurn.partialText.length === 0
+    ? ""
+    : `\n\nPartial answer:\n${failedTurn.partialText}`;
+  return {
+    role: "assistant",
+    content: `Turn failed: ${failedTurn.error}${partial}`,
+    metadata: { [CHAT_FAILED_TURN_METADATA_KEY]: failedTurn as unknown as JsonValue },
+  };
+}
+
+const FAILED_TURN_TEXT_MAX_CHARS = 4_000;
+const FAILED_TURN_ERROR_MAX_CHARS = 1_000;
+const FAILED_TURN_OUTPUT_MAX_CHARS = 4_000;
+const FAILED_TURN_MAX_TOOL_ROWS = 32;
+const FAILED_TURN_CALL_ID_MAX_CHARS = 256;
+const FAILED_TURN_CALL_KEY_MAX_CHARS = 128;
+const FAILED_TURN_CALL_MAX_KEYS = 64;
+const FAILED_TURN_CALL_ARGUMENT_MAX_JSON_CHARS = 8_000;
+const FAILED_TURN_RECORD_MAX_JSON_CHARS = 120_000;
+
+async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistantContent" | "error" | "cause" | "toolCalls" | "toolResults">): Promise<ChatFailedTurnRecord> {
+  const secrets = await knownSecretValues().catch(() => [] as string[]);
+  const safe = (value: string, max: number): string => {
+    const screened = sanitizeExternalTerminalText(String(screenToolResultSecrets(value).value));
+    const serialized = stringifyRedacted(screened, secrets);
+    const redacted = (() => {
+      try {
+        const parsed: unknown = JSON.parse(serialized);
+        return typeof parsed === "string" ? parsed : screened;
+      } catch {
+        return screened;
+      }
+    })();
+    return redacted.length <= max ? redacted : `${redacted.slice(0, Math.max(0, max - 1))}…`;
+  };
+  const rawError = input.error instanceof Error ? input.error.message : String(input.error);
+  const rawResults = (input.toolResults ?? []).slice(-FAILED_TURN_MAX_TOOL_ROWS);
+  const toolResults = rawResults.map(toToolResultRecord).map((result) => ({
+    ...result,
+    id: safe(result.id, FAILED_TURN_CALL_ID_MAX_CHARS),
+    name: safe(result.name, FAILED_TURN_CALL_ID_MAX_CHARS),
+    summary: safe(result.summary, FAILED_TURN_ERROR_MAX_CHARS),
+    ...(result.error !== undefined ? { error: safe(result.error, FAILED_TURN_ERROR_MAX_CHARS) } : {}),
+    ...(result.refusal !== undefined ? {
+      refusal: {
+        code: safe(result.refusal.code, FAILED_TURN_ERROR_MAX_CHARS),
+        cause: safe(result.refusal.cause, FAILED_TURN_ERROR_MAX_CHARS),
+        next: safe(result.refusal.next, FAILED_TURN_ERROR_MAX_CHARS),
+      }
+    } : {})
+  }));
+  const outputs = rawResults.flatMap((result): ChatFailedTurnOutput[] => {
+    if (result.content === null || typeof result.content !== "object" || Array.isArray(result.content)) return [];
+    const content = result.content as Record<string, unknown>;
+    const isShell = result.name === "shell" || result.name === "terminal_exec";
+    if (!isShell) return [];
+    const stdout = typeof content.stdout === "string" ? safe(content.stdout, FAILED_TURN_OUTPUT_MAX_CHARS) : undefined;
+    const stderr = typeof content.stderr === "string" ? safe(content.stderr, FAILED_TURN_OUTPUT_MAX_CHARS) : undefined;
+    const evidence = content.evidence !== null && typeof content.evidence === "object" && !Array.isArray(content.evidence)
+      ? content.evidence as Record<string, unknown> : undefined;
+    const stdoutFile = typeof evidence?.stdoutFile === "string" ? safe(evidence.stdoutFile, 512) : undefined;
+    const stderrFile = typeof evidence?.stderrFile === "string" ? safe(evidence.stderrFile, 512) : undefined;
+    return [{
+      id: safe(result.id, FAILED_TURN_CALL_ID_MAX_CHARS),
+      name: safe(result.name, FAILED_TURN_CALL_ID_MAX_CHARS),
+      ...(stdout !== undefined ? { stdout } : {}),
+      ...(stderr !== undefined ? { stderr } : {}),
+      ...(typeof content.exitCode === "number" ? { exitCode: content.exitCode } : {}),
+      ...(typeof content.timedOut === "boolean" ? { timedOut: content.timedOut } : {}),
+      ...(stdoutFile !== undefined ? { stdoutFile } : {}),
+      ...(stderrFile !== undefined ? { stderrFile } : {})
+    }];
+  });
+  return {
+    protocol: CHAT_FAILED_TURN_PROTOCOL,
+    version: CHAT_FAILED_TURN_VERSION,
+    partialText: safe(input.assistantContent ?? "", FAILED_TURN_TEXT_MAX_CHARS),
+    error: safe(rawError, FAILED_TURN_ERROR_MAX_CHARS),
+    ...(input.cause !== undefined ? { cause: safe(input.cause, FAILED_TURN_ERROR_MAX_CHARS) } : {}),
+    toolCalls: (input.toolCalls ?? []).slice(-FAILED_TURN_MAX_TOOL_ROWS).map((call) => {
+      let argumentsValue: JsonObject | undefined;
+      if (call.arguments !== undefined) {
+        try {
+          const screened = screenToolResultSecrets(call.arguments).value;
+          if (JSON.stringify(screened).length <= FAILED_TURN_CALL_ARGUMENT_MAX_JSON_CHARS) {
+            argumentsValue = screened as JsonObject;
+          }
+        } catch {
+          // A malformed provider object must not make failure persistence fail.
+        }
+      }
+      return {
+        id: safe(call.id, FAILED_TURN_CALL_ID_MAX_CHARS),
+        name: safe(call.name, FAILED_TURN_CALL_ID_MAX_CHARS),
+        argumentKeys: call.argumentKeys.slice(0, FAILED_TURN_CALL_MAX_KEYS).map((key) => safe(key, FAILED_TURN_CALL_KEY_MAX_CHARS)),
+        ...(call.argumentDigest !== undefined ? { argumentDigest: safe(call.argumentDigest, FAILED_TURN_ERROR_MAX_CHARS) } : {}),
+        ...(argumentsValue !== undefined ? { arguments: argumentsValue } : {})
+      };
+    }),
+    toolResults,
+    outputs,
+  };
+}
+
+function trimFailedTurnRecord(record: ChatFailedTurnRecord): ChatFailedTurnRecord {
+  let outputs = [...record.outputs];
+  let toolResults = [...record.toolResults];
+  let toolCalls = [...record.toolCalls];
+  const size = (candidate: ChatFailedTurnRecord): number => {
+    try {
+      return JSON.stringify(candidate).length;
+    } catch {
+      return Number.POSITIVE_INFINITY;
+    }
+  };
+  while (size({ ...record, outputs, toolResults, toolCalls }) > FAILED_TURN_RECORD_MAX_JSON_CHARS) {
+    // Keep the newest evidence: old shell receipts are the least useful when a turn is unusually noisy.
+    if (outputs.length > 0) outputs = outputs.slice(1);
+    else if (toolResults.length > 0) toolResults = toolResults.slice(1);
+    else if (toolCalls.length > 0) toolCalls = toolCalls.slice(1);
+    else break;
+  }
+  let candidate = { ...record, outputs, toolResults, toolCalls };
+  if (size(candidate) <= FAILED_TURN_RECORD_MAX_JSON_CHARS) return candidate;
+  // A direct caller may provide many bounded rows whose argument objects still fill the budget.
+  // Keep the call identity/digest, but never let arguments defeat the durable record cap.
+  candidate = {
+    ...candidate,
+    toolCalls: candidate.toolCalls.map(({ arguments: _arguments, ...call }) => call)
+  };
+  return candidate;
 }
 
 export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInput): Promise<CompletedTurnCheckpointResult> {

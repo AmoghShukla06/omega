@@ -207,7 +207,7 @@ omega auth logout anthropic
 `omega auth status` shows each vendor's stored credential with the key masked, and `omega auth logout anthropic` removes it.
 
 > [!IMPORTANT]
-> Omega does not sign in to a Claude plan or present itself as Claude Code, because Anthropic does not permit third-party applications to route requests through Claude plan credentials. Stored Claude plan OAuth tokens are ignored.
+> Omega supports Anthropic Claude Pro/Max native subscription OAuth through the official PKCE flow (`omega login anthropic --oauth`) and sends the resulting bearer token to Anthropic's Messages API. API keys remain available with `omega login anthropic --api-key`.
 
 In code, `authMode: "oauth"` sends a bearer token, for a gateway; see [Credentials](../../components/models-and-providers-options.md#credentials).
 
