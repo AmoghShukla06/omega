@@ -1,7 +1,7 @@
 import { suspendableTool } from "./tool-suspension.js"; import { omegaVersion } from "./omega-version.js";
 import { createHash, randomUUID } from "node:crypto";
 import { spawn, type ChildProcessWithoutNullStreams, type SpawnOptionsWithoutStdio } from "node:child_process";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises"; import { defaultMcpStdioSpawnHost, mcpStdioSpawnPlan, terminateMcpStdioChild } from "./mcp-stdio-spawn.js";
 import { activeTraceHeaders } from "./trace-context/active-trace-headers.js";
 import path from "node:path";
 import { nowIso } from "./id.js";
@@ -936,8 +936,8 @@ function mcpJsonObjectKeys(value: JsonValue): string[] {
 interface PendingRequest {
   readonly resolve: (value: JsonValue) => void;
   readonly reject: (error: Error) => void;
-  /** Restarted by a valid progress notification when the call asked for it. */
-  timeout: NodeJS.Timeout;
+  /** Restarted, with its full duration, by a valid progress notification when the call asked for it, and once a person answered a form. */
+  timeout: NodeJS.Timeout; readonly restartTimeout: () => void;
   /** The credential values known when a stdio request was sent: its JSON-RPC error text is masked with them too. */
   readonly known?: McpStdioKnownValues;
 }
@@ -1623,7 +1623,7 @@ export class McpStdioClient implements McpClient {
     this.stdoutBuffer = "";
     child.stdout.removeAllListeners("data");
     child.stdout.destroy();
-    child.kill();
+    terminateMcpStdioChild(child);
     this.rejectAll(new Error("MCP stdio client closed."));
     // Embedder abort listeners may synchronously reconnect; old requests must already be settled.
     this.abortElicitations(child);
@@ -1677,16 +1677,17 @@ export class McpStdioClient implements McpClient {
       return;
     }
 
+    // MCP servers are third-party code. Never expose the daemon's ambient credentials.
+    const env = buildMcpStdioEnvironment(this.options.env);
+    // Direct spawn everywhere; only a Windows .cmd/.bat shim (npx, npm) runs via a quoted cmd.exe line.
+    const plan = mcpStdioSpawnPlan(this.options.command, this.options.args ?? [], defaultMcpStdioSpawnHost(env));
     const spawnOptions: SpawnOptionsWithoutStdio = {
       stdio: "pipe",
       ...(this.options.cwd !== undefined ? { cwd: this.options.cwd } : {}),
-      // MCP servers are third-party code. Never expose the daemon's ambient credentials.
-      env: buildMcpStdioEnvironment(this.options.env),
-      // npm/npx and other package-manager commands are .cmd/.bat shims on Windows. A shell is
-      // required for PATHEXT resolution there; on Unix, keep the argument-safe direct spawn.
-      ...(process.platform === "win32" ? { shell: true } : {})
+      env,
+      ...(plan.windowsVerbatimArguments === true ? { windowsVerbatimArguments: true } : {})
     };
-    const child = spawn(this.options.command, [...(this.options.args ?? [])], spawnOptions);
+    const child = spawn(plan.command, [...plan.args], spawnOptions);
     this.child = child;
     this.stdoutBuffer = "";
 
@@ -1789,15 +1790,20 @@ export class McpStdioClient implements McpClient {
         }
         reject(new Error(`MCP request timed out: ${method}`));
       };
-      const onProgress = (update: unknown): void => {
-        if (progress === undefined || !progress.accept(update) || !progress.resetTimeout) return;
+      const restartTimeout = (): void => {
         const pending = this.pending.get(id);
         if (pending === undefined) return;
         clearTimeout(pending.timeout);
         pending.timeout = setTimeout(expire, timeoutMs);
       };
+      const onProgress = (update: unknown): void => {
+        if (progress === undefined || !progress.accept(update) || !progress.resetTimeout) return;
+        restartTimeout();
+      };
+      // While a person fills in a form for this server, its requests wait for them, not for the clock.
       const timeout = setTimeout(expire, timeoutMs);
-      this.pending.set(id, { resolve: settle(resolve), reject: settle(reject), timeout, known });
+      if ((this.elicitationInFlight.get(child)?.size ?? 0) > 0) clearTimeout(timeout);
+      this.pending.set(id, { resolve: settle(resolve), reject: settle(reject), timeout, restartTimeout, known });
       if (progress !== undefined) {
         this.progressHandlers.set(progress.token, onProgress);
         totalTimeout = setTimeout(expire, progress.maxTotalTimeoutMs);
@@ -1978,6 +1984,9 @@ export class McpStdioClient implements McpClient {
       return { error: { code: -32603, message: "MCP elicitation request refused." } };
     }
     const controller = new AbortController();
+    // The tools/call that triggered this form is still in flight: hold its timer (and every other
+    // request's) while a person reads and answers, then give them their full time back.
+    if (pending.size === 0) for (const request of this.pending.values()) clearTimeout(request.timeout);
     pending.add(controller);
     let onAbort: () => void = () => undefined;
     const aborted = new Promise<undefined>((resolve) => {
@@ -1995,6 +2004,7 @@ export class McpStdioClient implements McpClient {
     } finally {
       controller.signal.removeEventListener("abort", onAbort);
       pending.delete(controller);
+      if (pending.size === 0 && this.child === child) for (const request of this.pending.values()) request.restartTimeout();
     }
   }
 
@@ -2041,7 +2051,7 @@ export class McpStdioClient implements McpClient {
 
   private failAndTerminateChild(child: ChildProcessWithoutNullStreams, error: Error): void {
     if (this.failChild(child, error)) {
-      child.kill();
+      terminateMcpStdioChild(child);
     }
   }
 }

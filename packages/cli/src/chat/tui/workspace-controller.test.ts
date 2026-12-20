@@ -541,6 +541,44 @@ describe("workspace TUI controller", () => {
     controller.stop();
   });
 
+  it("sends input queued after the reconnect budget ran out once the network is back", async () => {
+    const calls: FetchCall[] = [];
+    const settled = deferred<void>();
+    let online = false;
+    const fetchMock = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      calls.push(fetchCall(url, init));
+      if (!online) throw new TypeError("fetch failed");
+      const path = String(url);
+      if (path.endsWith("/events")) {
+        return sseResponse([eventFor("conv-1", { seq: 1, type: "done" })]);
+      }
+      if (path.endsWith("/messages")) {
+        return jsonResponse(202, { message: { id: "u", role: "user", text: "ok" } });
+      }
+      throw new Error(`Unexpected fetch: ${path}`);
+    });
+    const seen = collectHandlers({ onSettled: () => settled.resolve() });
+    const controller = createWorkspaceTuiController({
+      baseUrl: "https://api.omega.test",
+      fetch: fetchMock as unknown as typeof fetch,
+      conversationId: "conv-1"
+    });
+    const eventGets = () => calls.filter((call) => call.url.endsWith("/events")).length;
+
+    controller.start(seen.handlers);
+    controller.submit("first");
+    // The recovering stream spends its whole reconnect budget and ends with an error.
+    await vi.waitFor(() => expect(seen.status.some((item) => item.statusLabel === "error")).toBe(true), { timeout: 5_000 });
+    expect(eventGets()).toBeGreaterThanOrEqual(4);
+    online = true;
+    controller.submit("second");
+    await settled.promise;
+
+    expect(calls.filter((call) => call.url.endsWith("/messages") && call.method === "POST").slice(-2).map((call) => call.body))
+      .toEqual([{ input: "first" }, { input: "second" }]);
+    controller.stop();
+  }, 10_000);
+
   it("tells the user to reattach when a server upgrade removes the conversation stream", async () => {
     const seen = collectHandlers();
     const fetchMock = vi.fn(async () => new Response("gone", { status: 410 }));

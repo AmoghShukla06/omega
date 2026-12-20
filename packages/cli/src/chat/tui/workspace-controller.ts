@@ -756,6 +756,11 @@ class WorkspaceBackedTuiController implements ChatTuiController {
     if (this.#streamRecovering || this.#flushingQueuedInputs || this.#queuedInputs.some((item) => item.conversationId === conversationId)) {
       this.#queuedInputs.push({ conversationId, input, idempotencyKey });
       this.#handlers?.onStatus({ busy: true, statusLabel: "queued while reconnecting remote workspace" });
+      // The reconnect budget may already be spent and the stream gone: start a recovering stream
+      // again, so the queue (this input included) is flushed instead of waiting forever.
+      if (!this.#streaming && !this.#flushingQueuedInputs) {
+        this.#openStream(conversationId, this.#adapter.snapshot().lastDurableSeq, true);
+      }
       return;
     }
 

@@ -211,9 +211,9 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
         ...(oauth !== undefined ? { oauth } : {}),
         ...(pre.includes("--trusted") ? { trusted: true } : {})
       };
-      upsert(addFile, entry);
-      const oauthTail = oauth !== undefined ? ` OAuth configured — run 'omega mcp login ${name}' to authorize.` : "";
-      out(`Added remote MCP server '${name}' → ${url} (${entry.transport ?? "http"}, ${addScope} scope, ${entry.trusted ? "trusted" : "gated"}).${trustedServerNote(entry.trusted)}${oauthTail}${addScopeTail(addScope)}`); writeShortMcpCredentialWarnings("omega mcp add", entry, io.env ?? process.env, false);
+      const written = upsert(addFile, entry);
+      const oauthTail = written.oauth !== undefined ? ` OAuth configured — run 'omega mcp login ${name}' to authorize.` : "";
+      out(`Added remote MCP server '${name}' → ${url} (${written.transport ?? "http"}, ${addScope} scope, ${written.trusted ? "trusted" : "gated"}).${trustedServerNote(written.trusted)}${oauthTail}${addScopeTail(addScope)}`); writeShortMcpCredentialWarnings("omega mcp add", written, io.env ?? process.env, false);
       return 0;
     }
     const command = positional[1];
@@ -231,8 +231,8 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       ...(Object.keys(env).length ? { env } : {}),
       ...(pre.includes("--trusted") ? { trusted: true } : {})
     };
-    upsert(addFile, entry);
-    out(`Added MCP server '${name}' (${addScope} scope, ${entry.trusted ? "trusted" : "gated"}).${trustedServerNote(entry.trusted)}${addScopeTail(addScope)}`); writeShortMcpCredentialWarnings("omega mcp add", entry, io.env ?? process.env, false);
+    const written = upsert(addFile, entry);
+    out(`Added MCP server '${name}' (${addScope} scope, ${written.trusted ? "trusted" : "gated"}).${trustedServerNote(written.trusted)}${addScopeTail(addScope)}`); writeShortMcpCredentialWarnings("omega mcp add", written, io.env ?? process.env, false);
     return 0;
   }
 
@@ -874,9 +874,28 @@ function writeServers(file: string, servers: McpServerEntry[]): void {
   writeFileSync(file, JSON.stringify(raw, null, 2) + "\n", { mode: 0o600 });
 }
 
+function mcpUrlOrigin(url: string | undefined): string | undefined {
+  if (url === undefined) return undefined;
+  try {
+    return new URL(url).origin;
+  } catch {
+    return url;
+  }
+}
+
+/** The same server: one URL origin for remote servers, one command line (and directory) for stdio servers. */
+function sameMcpTarget(existing: McpServerEntry, incoming: McpServerEntry): boolean {
+  if (incoming.url !== undefined || existing.url !== undefined) {
+    return incoming.url !== undefined && existing.url !== undefined && mcpUrlOrigin(existing.url) === mcpUrlOrigin(incoming.url);
+  }
+  return existing.command === incoming.command && existing.cwd === incoming.cwd &&
+    JSON.stringify(existing.args ?? []) === JSON.stringify(incoming.args ?? []);
+}
+
 function mergeMcpServerEntry(existing: McpServerEntry, incoming: McpServerEntry): McpServerEntry {
+  const { trusted: _trusted, ...kept } = existing;
   return {
-    ...existing,
+    ...kept,
     ...incoming,
     // Flags are partial edits. Keep values the caller did not repeat, while allowing a repeated
     // key to update just that key instead of discarding the rest of the configured headers/env.
@@ -892,31 +911,21 @@ function mergeMcpServerEntry(existing: McpServerEntry, incoming: McpServerEntry)
   };
 }
 
-function upsert(file: string, entry: McpServerEntry): void {
+/**
+ * Add or re-add a server and return the entry written. Re-adding the same target keeps the settings
+ * the caller did not repeat; a different command line or URL origin starts from the new entry alone,
+ * so no credential follows the name to a new host or binary. Trust is never carried over: it holds
+ * only when this add passes --trusted.
+ */
+function upsert(file: string, entry: McpServerEntry): McpServerEntry {
   const servers = readServers(file);
   const index = servers.findIndex((server) => server.name === entry.name);
-  if (index === -1) {
-    servers.push(entry);
-  } else {
-    const merged = mergeMcpServerEntry(servers[index]!, entry);
-    // Switching transport is explicit: do not leave stale stdio or HTTP-only fields behind.
-    if (entry.url !== undefined) {
-      delete merged.command;
-      delete merged.args;
-      delete merged.cwd;
-    } else if (entry.command !== undefined) {
-      delete merged.url;
-      delete merged.transport;
-      delete merged.authTokenEnv;
-      delete merged.authHeader;
-      delete merged.authPrefix;
-      delete merged.authQueryParam;
-      delete merged.headers;
-      delete merged.oauth;
-    }
-    servers[index] = merged;
-  }
+  const existing = index === -1 ? undefined : servers[index]!;
+  const written = existing !== undefined && sameMcpTarget(existing, entry) ? mergeMcpServerEntry(existing, entry) : entry;
+  if (index === -1) servers.push(written);
+  else servers[index] = written;
   writeServers(file, servers);
+  return written;
 }
 
 type McpRecord = Record<string, unknown>;
@@ -1018,6 +1027,19 @@ function parseBooleanEdit(value: string): boolean | undefined {
 /** Apply repeatable `--set key=value` edits while retaining every unrelated server setting. */
 function applyMcpEdits(server: McpServerEntry, edits: readonly string[]): McpServerEntry | undefined {
   const next: McpServerEntry = { ...server };
+  // A new URL origin or a new command is a different server: its trust and credentials stay behind,
+  // and only what this same edit sets again applies to it.
+  const editedValue = (field: string): string | undefined =>
+    edits.filter((edit) => edit.startsWith(`${field}=`)).map((edit) => edit.slice(field.length + 1)).at(-1);
+  const nextUrl = editedValue("url");
+  if (nextUrl !== undefined && mcpUrlOrigin(nextUrl) !== mcpUrlOrigin(server.url)) {
+    for (const field of ["trusted", "headers", "authTokenEnv", "authHeader", "authPrefix", "authQueryParam", "oauth"] as const) delete next[field];
+  }
+  const nextCommand = editedValue("command");
+  if (nextCommand !== undefined && nextCommand !== server.command) {
+    delete next.trusted;
+    delete next.env;
+  }
   const changed = new Set<string>();
   const stringFields = new Set(["command", "url", "transport", "authTokenEnv", "authHeader", "authPrefix", "authQueryParam"]);
   const arrayFields = new Set(["args", "enabledTools", "disabledTools", "nonSecretHeaders"]);
@@ -1061,7 +1083,7 @@ function applyMcpEdits(server: McpServerEntry, edits: readonly string[]): McpSer
       }
       continue;
     }
-    const nested = /^(env|headers|oauth)\\.([A-Za-z0-9_.-]+)$/.exec(key);
+    const nested = /^(env|headers|oauth)\.([A-Za-z0-9_.-]+)$/.exec(key);
     if (nested !== null) {
       const container = nested[1]!;
       const field = nested[2]!;

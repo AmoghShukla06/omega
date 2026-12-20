@@ -166,7 +166,7 @@ Deselected tools are not bridged: no model offer, agent call or schema context c
 
 <details><summary>Source</summary>
 
-The entry's fields are `ChatMcpServerConfig`, `packages/cli/src/chat/config.ts:15-58`. The selection rules and the checklist defaults are `packages/cli/src/chat/mcp-tool-selection.ts:1-30`, and the checklist builders are `packages/cli/src/chat/mcp-tool-selection.ts:114-160`.
+The entry's fields are `ChatMcpServerConfig`, `packages/cli/src/chat/config.ts:15-58`. The selection rules and the checklist defaults are `packages/cli/src/chat/mcp-tool-selection.ts:1-30`, and the checklist builders are `packages/cli/src/chat/mcp-tool-selection.ts:114-170`.
 
 </details>
 

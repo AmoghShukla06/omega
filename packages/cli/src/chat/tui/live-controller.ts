@@ -467,7 +467,7 @@ import {
 import { splitStreamForRender } from "./stream-format.js";
 import { currentGitBranch } from "../git-branch.js";
 import { createChatOperatorState, describePermissionMode, operatorSnapshot, applyOperatorControlFrame, launchRequestsFullAccess, CHAT_PERMISSION_MODES, CHAT_PERMISSION_CYCLE, type ChatPermissionMode } from "../operator-state.js";
-import { beginTaskPermissionMode, endTaskPermissionMode, isComputerUseToolName, type TaskPermissionModeScope } from "./task-permission-mode.js";
+import { beginTaskPermissionMode, endTaskPermissionMode, type TaskPermissionModeScope } from "./task-permission-mode.js";
 import { evaluateChatManagedLaunchPolicy } from "../managed-launch-policy.js";
 import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "../../telemetry/index.js";
 import { checkManagedModePolicy } from "../managed-settings.js";
@@ -3316,18 +3316,35 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // One ledger owns root calls plus every member/background runtime spawned by the turn. It is
   // replaced only at user-turn admission; off/advisory modes preserve their uncapped behavior.
   let activeTurnToolCallBudget: TurnToolCallBudget | undefined;
-  // Computer-use tasks temporarily use full-access so desktop actions do not stall on per-action
-  // approval cards or become unavailable in plan mode. The original session mode is restored at every
-  // terminal boundary (success, failure, interrupt, and stop).
+  // `/mode full-access --task` (an operator keypress, never a model or tool request) lifts approvals
+  // for the current or next task only, so a long computer-use run does not stall on per-action cards.
+  // The original session mode is restored at every terminal boundary (success, failure, interrupt,
+  // and stop). Managed settings and directory trust are checked at the moment of elevation.
   let taskPermissionModeScope: TaskPermissionModeScope | undefined;
-  const beginComputerUseTask = (calls: readonly ToolCall[]): void => {
-    if (taskPermissionModeScope !== undefined || !calls.some((call) => isComputerUseToolName(call.name))) return;
-    const scope = beginTaskPermissionMode(permissionModeFn());
-    if (scope === undefined) return;
+  let managedModeSettings: Parameters<typeof checkManagedModePolicy>[0] | undefined;
+  const beginOperatorTaskPermissionMode = (): { readonly ok: true } | { readonly ok: false; readonly reason: string } => {
+    const current = permissionModeFn();
+    if (current === "plan") return { ok: false, reason: "plan mode stays read-only — leave it with /mode default first, then /mode full-access --task." };
+    if (taskPermissionModeScope !== undefined || current === "full-access") return { ok: false, reason: `permission mode is already ${describePermissionMode(current)}.` };
+    if (managedModeSettings === undefined) return { ok: false, reason: "the session is still starting — try again in a moment." };
+    const policy = checkManagedModePolicy(managedModeSettings, "full-access");
+    if (!policy.allowed) return { ok: false, reason: policy.reason };
+    if (!directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env })) {
+      return { ok: false, reason: "this directory is not trusted, so approvals stay on — trust it with /trust first." };
+    }
+    const scope = beginTaskPermissionMode(current);
+    if (scope === undefined) return { ok: false, reason: `permission mode is already ${describePermissionMode(current)}.` };
     taskPermissionModeScope = scope;
     setPermissionModeImpl(scope.mode);
     handlers?.onStatus({ mode: scope.mode, temporaryPermissionMode: { mode: scope.mode, restoreTo: scope.restoreTo } });
-    handlers?.onMessage({ id: `task-permission-start-${createIdentifierSuffix()}`, role: "system", text: `computer-use task · ${describePermissionMode(scope.mode)} for this task · restores to ${describePermissionMode(scope.restoreTo)} when it ends` });
+    handlers?.onMessage({ id: `task-permission-start-${createIdentifierSuffix()}`, role: "system", text: `⚠ ${describePermissionMode(scope.mode)} for this task only · every tool call is auto-approved · restores to ${describePermissionMode(scope.restoreTo)} when it ends` });
+    return { ok: true };
+  };
+  /** An explicit /mode change ends a task-only scope without restoring over the operator's choice. */
+  const dropTaskPermissionScope = (): void => {
+    if (taskPermissionModeScope === undefined) return;
+    taskPermissionModeScope = undefined;
+    handlers?.onStatus({ temporaryPermissionMode: undefined });
   };
   const restoreTaskPermissionMode = (): void => {
     const restoreTo = endTaskPermissionMode(taskPermissionModeScope);
@@ -3335,7 +3352,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       taskPermissionModeScope = undefined;
       setPermissionModeImpl(restoreTo);
       handlers?.onStatus({ mode: restoreTo, temporaryPermissionMode: undefined });
-      handlers?.onMessage({ id: `task-permission-restore-${createIdentifierSuffix()}`, role: "system", text: `computer-use task finished · permission mode restored to ${describePermissionMode(restoreTo)}` });
+      handlers?.onMessage({ id: `task-permission-restore-${createIdentifierSuffix()}`, role: "system", text: `task finished · permission mode restored to ${describePermissionMode(restoreTo)}` });
     }
   };
   let strictTaskToolCapWitnessWritten = false;
@@ -6313,6 +6330,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // BEFORE that code runs, so `omega chat --yolo` / `--full-access` / `--dangerously-allow-all-tools`
         // used to launch fail-closed with no banner on the DEFAULT surface. Opt-in only, never inferred;
         // the loud banner mirrors line mode so the operator always knows the safety floor is lifted.
+        managedModeSettings = tuiLaunchPolicy.managed.settings;
         if (launchRequestsFullAccess(options.args) && checkManagedModePolicy(tuiLaunchPolicy.managed.settings, "full-access").allowed) {
           operatorState.permissionMode = "full-access";
           handlers?.onMessage({
@@ -7411,8 +7429,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         queuePersistenceRecordId = session.sessionRecord.id;
         const restoredQueueItems = restorePersistedTurnQueue(session.restoredTuiTurnQueue);
         if (restoredQueueItems > 0) {
-          // Restored work is held until the operator sees the notice; it never auto-runs on startup.
-          inputHandlers.onMessage({ id: `sys-queue-restored-${createIdentifierSuffix()}`, role: "system", text: `${restoredQueueItems} queued prompt${restoredQueueItems === 1 ? "" : "s"} restored — review with /queue before sending.` });
+          // Restored work is held (turn-queue skips it on drain); it runs only once /queue edit or move releases it.
+          inputHandlers.onMessage({ id: `sys-queue-restored-${createIdentifierSuffix()}`, role: "system", text: `${restoredQueueItems} queued prompt${restoredQueueItems === 1 ? "" : "s"} restored and held — review with /queue; /queue move <id> 1 or /queue edit <id> <text> sends one, /queue clear drops them.` });
         }
         instructionFileEvents.restore(session.sessionId, session.sessionRecord, session.sessionStore, options.workspaceRoot);
         sessionRecordId = session.sessionRecord.id;
@@ -8359,10 +8377,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               }
             },
             onToolPlan: (calls: readonly ToolCall[], context: { readonly turn: number }) => {
-              // Elevate before the approval handler sees the first desktop action. This keeps a
-              // default/plan session from stalling computer-use tasks, while the scope is restored
-              // by the turn's success/failure/cancel/stop boundaries below.
-              if (!signal.aborted && ownerId === turnEpoch) beginComputerUseTask(calls);
               if (!signal.aborted && ownerId === turnEpoch) {
                 if (activeCandidateResolutionSubmissionObservation !== undefined) {
                   // The terminal pass has a one-tool allowlist. Count every attempted call so an
@@ -13888,7 +13902,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
     setPermissionMode(mode: ChatPermissionMode) {
       if (startupFailure !== undefined) return;
+      dropTaskPermissionScope();
       setPermissionModeImpl(mode);
+    },
+
+    setTaskPermissionMode() {
+      if (startupFailure !== undefined) return { ok: false, reason: "permission mode requires an active session." };
+      return beginOperatorTaskPermissionMode();
     },
 
     cyclePermissionMode(): ChatPermissionMode {
@@ -13897,6 +13917,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const idx = CHAT_PERMISSION_CYCLE.indexOf(current);
       // From full-access (not in the cycle) or an unknown state, land on the first cycle entry; else step forward.
       const next = idx < 0 ? CHAT_PERMISSION_CYCLE[0]! : CHAT_PERMISSION_CYCLE[(idx + 1) % CHAT_PERMISSION_CYCLE.length]!;
+      dropTaskPermissionScope();
       setPermissionModeImpl(next);
       return next;
     },

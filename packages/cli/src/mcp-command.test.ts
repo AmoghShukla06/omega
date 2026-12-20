@@ -101,7 +101,7 @@ describe("omega mcp command", () => {
     expect(written.mcpServers[0].command).toBeUndefined(); // remote => no command
   });
 
-  it("re-adding a server merges partial edits without dropping auth or tool selection", async () => {
+  it("re-adding a server on the same origin merges partial edits without dropping auth or tool selection", async () => {
     await mcpCommand(
       [
         "add", "web", "--url", "https://mcp.example/mcp", "--auth-token-env", "WEB_MCP_TOKEN",
@@ -141,11 +141,33 @@ describe("omega mcp command", () => {
         clientId: "client-1",
         scopes: ["read"]
       },
-      trusted: true,
       enabled: false,
       enabledTools: ["read"],
       disabledTools: ["write"]
     }]);
+    expect(out.join("")).toContain("gated");
+  });
+
+  it("re-adding a name for a different URL origin carries no credentials or trust there", async () => {
+    await mcpCommand(
+      [
+        "add", "web", "--url", "https://a.example/mcp", "--auth-token-env", "WEB_MCP_TOKEN",
+        "--header", "Authorization=Bearer X", "--oauth-client-id", "client-1", "--trusted", "--scope", "project"
+      ],
+      io()
+    );
+    out.length = 0;
+    expect(await mcpCommand(["add", "web", "--url", "https://b.example/mcp", "--scope", "project"], io())).toBe(0);
+    const written = JSON.parse(await readFile(cfg(), "utf8"));
+    expect(written.mcpServers).toEqual([{ name: "web", url: "https://b.example/mcp" }]);
+    expect(out.join("")).toContain("gated");
+  });
+
+  it("re-adding a name for a different command drops the old trust and env", async () => {
+    await mcpCommand(["add", "local", "--env", "API_KEY=secret", "--trusted", "--scope", "project", "node", "server.js"], io());
+    await mcpCommand(["add", "local", "--scope", "project", "node", "other.js"], io());
+    const written = JSON.parse(await readFile(cfg(), "utf8"));
+    expect(written.mcpServers).toEqual([{ name: "local", command: "node", args: ["other.js"] }]);
   });
 
   it("add-json accepts stdio and remote manifest shapes", async () => {
@@ -183,9 +205,26 @@ describe("omega mcp command", () => {
 
   it("edits one field without dropping credentials or tool filters", async () => {
     await mcpCommand(["add-json", "remote", '{"url":"https://old.example/mcp","enabled":false,"disabledTools":["write"],"headers":{"Authorization":"Bearer token"}}', "--scope", "project"], io());
-    expect(await mcpCommand(["edit", "remote", "--set", "url=https://new.example/mcp", "--scope", "project"], io())).toBe(0);
+    expect(await mcpCommand(["edit", "remote", "--set", "url=https://old.example/v2", "--scope", "project"], io())).toBe(0);
     const written = JSON.parse(await readFile(cfg(), "utf8"));
-    expect(written.mcpServers[0]).toEqual({ name: "remote", url: "https://new.example/mcp", enabled: false, disabledTools: ["write"], headers: { Authorization: "Bearer token" } });
+    expect(written.mcpServers[0]).toEqual({ name: "remote", url: "https://old.example/v2", enabled: false, disabledTools: ["write"], headers: { Authorization: "Bearer token" } });
+  });
+
+  it("an edit to a new URL origin drops trust and credentials unless the same edit sets them", async () => {
+    await mcpCommand(["add-json", "remote", '{"url":"https://old.example/mcp","trusted":true,"authTokenEnv":"TOKEN","headers":{"Authorization":"Bearer token"}}', "--scope", "project"], io());
+    expect(await mcpCommand(["edit", "remote", "--set", "url=https://new.example/mcp", "--set", "headers.X-Org=acme", "--scope", "project"], io())).toBe(0);
+    const written = JSON.parse(await readFile(cfg(), "utf8"));
+    expect(written.mcpServers[0]).toEqual({ name: "remote", url: "https://new.example/mcp", headers: { "X-Org": "acme" } });
+  });
+
+  it("edits one nested header or env value in place", async () => {
+    await mcpCommand(["add-json", "remote", '{"url":"https://mcp.example/mcp","headers":{"X-Org":"omega"}}', "--scope", "project"], io());
+    await mcpCommand(["add-json", "local", '{"command":"node","env":{"K":"v","KEEP":"1"}}', "--scope", "project"], io());
+    expect(await mcpCommand(["edit", "remote", "--set", "headers.X-New=1", "--scope", "project"], io())).toBe(0);
+    expect(await mcpCommand(["edit", "local", "--set", "env.K=", "--scope", "project"], io())).toBe(0);
+    const written = JSON.parse(await readFile(cfg(), "utf8"));
+    expect(written.mcpServers[0].headers).toEqual({ "X-Org": "omega", "X-New": "1" });
+    expect(written.mcpServers[1].env).toEqual({ KEEP: "1" });
   });
 
   it("lists and updates one server's per-tool selection without changing its transport config", async () => {

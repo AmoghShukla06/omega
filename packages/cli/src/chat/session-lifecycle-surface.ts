@@ -306,7 +306,7 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       const restoredQueueItems = input.restoreActiveTurnQueue?.(loaded.tuiTurnQueue) ?? 0;
       await input.afterResume(turnCount.live + turnCount.summarized);
       if (restoredQueueItems > 0) {
-        writeOut(input.io, `\n  ↺ restored ${restoredQueueItems} queued prompt${restoredQueueItems === 1 ? "" : "s"} for this session — review with /queue before sending.\n`);
+        writeOut(input.io, `\n  ↺ restored ${restoredQueueItems} queued prompt${restoredQueueItems === 1 ? "" : "s"} for this session, held — review with /queue; /queue move <id> 1 or /queue edit <id> <text> sends one.\n`);
       }
       await persistTranscript(input.sessionStore, loaded.recordId, input.history, input.getChatUsageAccounting?.());
       // QA #9: adopt the resumed session's persisted /title (or clear it, when it has none) so the

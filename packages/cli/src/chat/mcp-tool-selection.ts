@@ -150,13 +150,30 @@ const sortTools = (tools: readonly string[]): string[] =>
   [...tools].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
 
 /**
- * Compact config shape for a confirmed checklist. All rows on → `{}` (no restriction — a tool the
- * server adds later bridges by default); otherwise the UNCHECKED rows become `disabledTools`, so
- * config stays a readable diff of what the user turned off.
+ * Config shape for a confirmed checklist, in the mode the server already uses. An allowlist stays an
+ * allowlist (`enabledTools` = checked rows), so a tool the server adds later still stays off. Otherwise
+ * all rows on → `{}` (no restriction) and the UNCHECKED rows become `disabledTools`, a readable diff of
+ * what the user turned off. Configured names the probe did not report are kept either way.
  */
-export function selectionFromMcpChecklist(items: readonly McpToolChecklistItem[]): McpToolSelectionConfig {
-  const off = items.filter((item) => !item.checked).map((item) => item.tool);
+export function selectionFromMcpChecklist(
+  items: readonly McpToolChecklistItem[],
+  existing: McpToolSelectionConfig = {}
+): McpToolSelectionConfig {
+  const listed = new Set(items.map((item) => item.tool));
+  const unlisted = (tools: readonly string[] | undefined): string[] => (tools ?? []).filter((tool) => !listed.has(tool));
+  if (existing.enabledTools !== undefined) {
+    const on = items.filter((item) => item.checked).map((item) => item.tool);
+    return { enabledTools: sortTools([...on, ...unlisted(existing.enabledTools)]) };
+  }
+  const off = [...items.filter((item) => !item.checked).map((item) => item.tool), ...unlisted(existing.disabledTools)];
   return off.length === 0 ? {} : { disabledTools: sortTools(off) };
+}
+
+/** True when two selections bridge the same tools in the same mode (list order aside). */
+export function sameMcpToolSelection(a: McpToolSelectionConfig, b: McpToolSelectionConfig): boolean {
+  const key = (selection: McpToolSelectionConfig): string =>
+    JSON.stringify([selection.enabledTools && sortTools(selection.enabledTools), selection.disabledTools && sortTools(selection.disabledTools)]);
+  return key(a) === key(b);
 }
 
 /** A parsed `server:tool` reference (`notion:create-page`). */

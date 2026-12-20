@@ -131,7 +131,8 @@ interface ShellToken {
 /**
  * Read terminal-pasted tokens while undoing the quoting used by common drag-and-drop producers.
  * This is intentionally a small path parser rather than a shell parser: it only needs single and
- * double quotes plus escaped whitespace, and it never executes or expands anything.
+ * double quotes plus escaped whitespace, and it never executes or expands anything. A quote opens
+ * only at the start of a token and only when it closes later; anywhere else (`here's`) it is text.
  */
 function shellPathTokens(text: string): ShellToken[] {
   const tokens: ShellToken[] = [];
@@ -157,7 +158,7 @@ function shellPathTokens(text: string): ShellToken[] {
 
       if (quote === undefined) {
         if (/\s/.test(character)) break;
-        if (character === '"' || character === "'") {
+        if (index === start && (character === '"' || character === "'") && text.includes(character, index + 1)) {
           quote = character;
           index += 1;
           continue;
@@ -278,8 +279,11 @@ export function detectImageRefs(text: string): { refs: ImageRef[]; cleanedText: 
 
   // 4) Rooted paths pasted by terminals. Unlike ordinary words, these can be quoted or have spaces
   // escaped with backslashes, so parse the whole token before checking its image extension. An
-  // unrooted name (`logo.png`, `public/hero.jpg`) is prose, never an attachment.
-  for (const token of shellPathTokens(text)) {
+  // unrooted name (`logo.png`, `public/hero.jpg`) is prose, never an attachment — quoted or not, so
+  // a quoted sentence (`"look at /tmp/a.png"`) is re-read word by word instead of taken as a path.
+  const pending = shellPathTokens(text);
+  while (pending.length > 0) {
+    const token = pending.shift() as ShellToken;
     if (isConsumed(token.start, token.end)) {
       continue;
     }
@@ -290,18 +294,27 @@ export function detectImageRefs(text: string): { refs: ImageRef[]; cleanedText: 
     if (token.quotedEnd === undefined) {
       while (consumedEnd > token.start) {
         const lastSourceCharacter = text[consumedEnd - 1] ?? "";
-        if (!/[.,;:!?)]/.test(lastSourceCharacter) || !value.endsWith(lastSourceCharacter)) break;
+        if (!/[.,;:!?)\]}'"]/.test(lastSourceCharacter) || !value.endsWith(lastSourceCharacter)) break;
         value = value.slice(0, -1);
         consumedEnd -= 1;
       }
     }
-    const quotedPath = token.quotedEnd !== undefined;
     if (value.length === 0 || value.startsWith("@") || /^https?:\/\//.test(value)) {
       continue;
     }
-    if (looksLikeImagePath(value) && (isUnambiguousBareLocalPath(value) || quotedPath)) {
+    if (looksLikeImagePath(value) && isUnambiguousBareLocalPath(value)) {
       refs.push({ kind: "file", value });
       consumed.push({ start: token.start, end: consumedEnd });
+    } else if (token.quotedEnd !== undefined) {
+      const innerStart = token.start + 1;
+      pending.unshift(
+        ...shellPathTokens(text.slice(innerStart, token.quotedEnd - 1)).map((inner) => ({
+          start: inner.start + innerStart,
+          end: inner.end + innerStart,
+          ...(inner.quotedEnd === undefined ? {} : { quotedEnd: inner.quotedEnd + innerStart }),
+          value: inner.value
+        }))
+      );
     }
   }
 

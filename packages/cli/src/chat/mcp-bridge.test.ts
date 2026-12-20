@@ -92,7 +92,7 @@ describe("chat MCP bridge", () => {
       await expect(client.listTools()).resolves.toHaveLength(1);
       await expect(client.callTool("ask", {})).resolves.toMatchObject({ content: [{ type: "text", text: expect.stringContaining('"name":"Ada"') }] });
       expect(asked).toHaveLength(1);
-      expect(asked[0]).toContain("Your name?");
+      expect(asked[0]).toBe("prompt:Your name?");
     } finally {
       await client.close?.();
     }

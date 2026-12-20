@@ -1,5 +1,5 @@
 import { Box, Text, useInput } from "ink";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import type { McpToolChecklistItem } from "../../mcp-tool-selection.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
@@ -14,7 +14,11 @@ export interface McpToolsChecklistOverlayProps extends WithTheme {
   readonly maxVisible?: number;
 }
 
-/** Interactive per-server MCP tool checklist. Space toggles; Enter saves; Esc cancels. */
+/**
+ * Interactive per-server MCP tool checklist. Space toggles; Enter saves; Esc cancels. The overlay
+ * opens after an async probe, so Enter does nothing until a move or Space shows the person is here:
+ * the trailing Enter of the next message they type can never save a selection.
+ */
 export function McpToolsChecklistOverlay({
   theme,
   server,
@@ -26,6 +30,7 @@ export function McpToolsChecklistOverlay({
   maxVisible = 12,
 }: McpToolsChecklistOverlayProps) {
   const [selectedIdx, setSelectedIdx] = useState(0);
+  const armed = useRef(false);
   const clampedIdx = items.length === 0 ? 0 : Math.min(selectedIdx, items.length - 1);
   const windowStart = Math.max(
     0,
@@ -44,18 +49,21 @@ export function McpToolsChecklistOverlay({
         return;
       }
       if (key.return) {
-        onSave();
+        if (armed.current) onSave();
         return;
       }
       if (key.upArrow) {
+        armed.current = true;
         setSelectedIdx((index) => Math.max(0, index - 1));
         return;
       }
       if (key.downArrow) {
+        armed.current = true;
         setSelectedIdx((index) => Math.min(Math.max(0, items.length - 1), index + 1));
         return;
       }
       if (ch === " " && items.length > 0) {
+        armed.current = true;
         onToggle(clampedIdx);
       }
     },

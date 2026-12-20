@@ -5,7 +5,7 @@
  * same check has identical argv and environment on Windows and macOS.
  */
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,7 +14,24 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const bundle = path.join(root, "packages", "cli", "dist-bundle");
 const installRoot = mkdtempSync(path.join(os.tmpdir(), "omega-platform-install-"));
 const home = mkdtempSync(path.join(os.tmpdir(), "omega-platform-smoke-"));
-const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+// Run npm's own entry point with this Node: Node refuses to spawn the Windows npm.cmd shim without a
+// shell (EINVAL since CVE-2024-27980), and a shell would re-parse the paths below.
+const npmCli = [
+  path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js"),
+  path.join(
+    path.dirname(process.execPath),
+    "..",
+    "lib",
+    "node_modules",
+    "npm",
+    "bin",
+    "npm-cli.js",
+  ),
+].find((candidate) => existsSync(candidate));
+const npm = (args, options) =>
+  npmCli === undefined
+    ? spawnSync("npm", args, options)
+    : spawnSync(process.execPath, [npmCli, ...args], options);
 const packageManifest = JSON.parse(readFileSync(path.join(bundle, "package.json"), "utf8"));
 const installedBin = path.join(
   installRoot,
@@ -64,7 +81,7 @@ function run(args) {
 }
 
 try {
-  const pack = spawnSync(npm, ["pack", "--silent", "--pack-destination", installRoot], {
+  const pack = npm(["pack", "--silent", "--pack-destination", installRoot], {
     cwd: bundle,
     encoding: "utf8",
     timeout: 120_000,
@@ -72,8 +89,7 @@ try {
   if (pack.error || pack.status !== 0)
     throw new Error(`npm pack failed: ${pack.stderr || pack.error?.message || pack.status}`);
   const tarball = path.join(installRoot, pack.stdout.trim().split(/\r?\n/u).at(-1));
-  const install = spawnSync(
-    npm,
+  const install = npm(
     ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--prefix", installRoot, tarball],
     {
       encoding: "utf8",

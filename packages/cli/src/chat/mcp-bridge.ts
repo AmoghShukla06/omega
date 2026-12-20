@@ -712,6 +712,12 @@ export function createChatMcpClient(
   env: NodeJS.ProcessEnv,
   callbacks: ChatMcpClientCallbacks = {}
 ): McpClient {
+  // Core names a stdio server by its command (`npx`); a form must carry the configured name, the
+  // only label that tells two servers launched the same way apart.
+  const elicitation = callbacks.elicitation;
+  if (elicitation !== undefined) {
+    callbacks = { ...callbacks, elicitation: { ask: (request, context) => elicitation.ask(request, { ...context, server: server.name }) } };
+  }
   if (!isValidMcpQueryAuth(server)) throw new TypeError("MCP HTTP query authentication is invalid.");
   if (!isValidMcpRemoteTransport(server)) throw new TypeError(`MCP query authentication needs the Streamable HTTP transport, not "sse" or "auto".`);
   if (!isValidMcpNonSecretHeaders(server)) throw new TypeError("MCP HTTP non-secret header declarations are invalid.");

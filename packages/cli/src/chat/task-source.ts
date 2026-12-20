@@ -75,13 +75,45 @@ export function createToolTaskSource(options: {
   };
 }
 
-/** Convert the compact result of the built-in Jira or Linear search tools to task rows. */
+/**
+ * Unwrap a bridged MCP tool result (`{ content, structuredContent?, isError }`) to the payload the
+ * server returned: its structured content, else the JSON in its text content. Any other output
+ * (a native connector's object) is returned as it is. An MCP error result throws.
+ */
+export function mcpToolPayload(output: JsonValue): JsonValue {
+  if (typeof output !== "object" || output === null || Array.isArray(output)) return output;
+  const result = output as JsonObject;
+  if (!Array.isArray(result["content"]) || typeof result["isError"] !== "boolean") return output;
+  const text = result["content"]
+    .flatMap((part) =>
+      typeof part === "object" &&
+      part !== null &&
+      !Array.isArray(part) &&
+      typeof part["text"] === "string"
+        ? [part["text"]]
+        : [],
+    )
+    .join("");
+  if (result["isError"]) throw new Error(text.slice(0, 240) || "the task tool returned an error");
+  if (result["structuredContent"] !== undefined) return result["structuredContent"];
+  try {
+    return JSON.parse(text) as JsonValue;
+  } catch {
+    return null;
+  }
+}
+
+/** Convert the result of a Jira or Linear issue-listing tool (native or bridged MCP) to task rows. */
 export function issueTrackerItems(
   output: JsonValue,
   sourceId: string,
 ): readonly ChatTaskSourceItem[] {
-  if (typeof output !== "object" || output === null || Array.isArray(output)) return [];
-  const rows = (output as JsonObject)["issues"];
+  const payload = mcpToolPayload(output);
+  const rows = Array.isArray(payload)
+    ? payload
+    : typeof payload === "object" && payload !== null
+      ? (payload as JsonObject)["issues"]
+      : undefined;
   if (!Array.isArray(rows)) return [];
   return rows.flatMap((row): ChatTaskSourceItem[] => {
     if (typeof row !== "object" || row === null || Array.isArray(row)) return [];
@@ -125,17 +157,30 @@ export function issueTrackerItems(
 }
 
 /**
- * Discover the built-in issue tools already registered for this chat. This is the zero-config bridge
- * for a configured Jira/Linear MCP server or native connector: `/tasks` does not need a second task copy.
+ * `/tasks` calls a tool directly, outside the runtime approval gate, so it may only use tools that
+ * gate would pass without asking: read-only with approval "never" (a native connector, or an MCP
+ * tool whose trusted server marks it read-only). A tool from a gated server is never called here.
+ */
+function runsWithoutApproval(tool: ToolDefinition): boolean {
+  return (
+    tool.annotations?.readOnly === true &&
+    tool.annotations.destructive !== true &&
+    tool.annotations.approval?.mode === "never"
+  );
+}
+
+/**
+ * Discover the issue tools already registered for this chat. This is the zero-config bridge for a
+ * configured Jira/Linear MCP server or native connector: `/tasks` does not need a second task copy.
  */
 export function taskSourcesFromTools(tools: readonly ToolDefinition[]): readonly ChatTaskSource[] {
   const sources: ChatTaskSource[] = [];
   for (const tool of tools) {
-    const match = /(?:^|__)(jira|linear)(?:__|_)(?:search|list)_issues$/u.exec(
+    const match = /(?:^|__)(?:(jira)(?:__|_)search|(linear)(?:__|_)list)_issues$/u.exec(
       tool.name.toLowerCase(),
     );
-    if (match === null) continue;
-    const id = match[1]!;
+    if (match === null || !runsWithoutApproval(tool)) continue;
+    const id = match[1] ?? match[2]!;
     if (sources.some((source) => source.id === id)) continue;
     const source =
       id === "jira"
@@ -143,14 +188,18 @@ export function taskSourcesFromTools(tools: readonly ToolDefinition[]): readonly
             id,
             name: "Jira",
             tool,
-            buildInput: ({ limit }) => ({ jql: "ORDER BY updated DESC", maxResults: limit }),
+            buildInput: ({ limit }) => ({
+              jql: "assignee = currentUser() ORDER BY updated DESC",
+              maxResults: limit,
+            }),
             readItems: (output) => issueTrackerItems(output, id),
           })
         : createToolTaskSource({
             id,
             name: "Linear",
             tool,
-            buildInput: ({ limit }) => ({ query: "updated", first: limit }),
+            // The user's own issues, most recently updated first (not a text search for a word).
+            buildInput: ({ limit }) => ({ assignee: "me", orderBy: "updatedAt", limit }),
             readItems: (output) => issueTrackerItems(output, id),
           });
     sources.push(source);

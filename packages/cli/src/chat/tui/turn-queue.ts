@@ -75,7 +75,10 @@ export interface TuiTurnQueue {
    * form pass just the text. The result is explicit so callers cannot silently drop a rejected turn.
    */
   readonly add: (text: string, display?: string, options?: TuiTurnQueueAddOptions) => TuiTurnQueueAddResult;
-  /** Dequeue the OLDEST item for the next turn (drain order preserved). Undefined when empty. */
+  /**
+   * Dequeue the OLDEST item that is not held for the next turn (drain order preserved). Items
+   * restored from an earlier session are held until /queue edit or /queue move releases them.
+   */
   readonly shiftNext: () => TuiTurnQueueDrainedItem | undefined;
   /** Remove + return the NEWEST item's text (alt+↑ pop-to-edit). Undefined when empty. */
   readonly popLast: () => string | undefined;
@@ -89,7 +92,10 @@ export interface TuiTurnQueue {
   readonly clear: () => ChatActiveTurnQueueMutationReceipt;
   /** Return only the durable queue state; payloads are local prompts, never model output. */
   readonly persistedState: () => TuiTurnQueuePersistedState;
-  /** Replace the queue from a validated session record. Invalid or oversized state is ignored. */
+  /**
+   * Replace the queue from a validated session record. Invalid or oversized state is ignored.
+   * Restored items are held: they never drain on their own until /queue edit or /queue move.
+   */
   readonly restore: (value: unknown) => number;
   /** Mirror the App's busy flag so snapshot.activeTurn/status stay honest for /queue. */
   readonly noteTurnActive: (active: boolean) => void;
@@ -103,6 +109,9 @@ export function createTuiTurnQueue(): TuiTurnQueue {
   // the items so the /queue snapshot shape stays byte-identical to the line-mode contract.
   const displays = new Map<number, string>();
   const suppressDrainEcho = new Set<number>();
+  // Restored prompts from an earlier session wait for the operator instead of draining on the
+  // next settle; an explicit /queue edit or /queue move releases one.
+  const held = new Set<number>();
   const listeners = new Set<(snapshot: ChatActiveTurnQueueSnapshot) => void>();
   let queuedPayloadBytes = 0;
   let nextId = 1;
@@ -174,10 +183,11 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       return { accepted: true, item };
     },
     shiftNext() {
-      const item = items.shift();
-      if (item === undefined) {
+      const index = items.findIndex((candidate) => !held.has(candidate.id));
+      if (index < 0) {
         return undefined;
       }
+      const [item] = items.splice(index, 1) as [ChatActiveTurnQueueItem];
       queuedPayloadBytes -= utf8ByteLength(item.input);
       const display = displays.get(item.id) ?? item.input;
       displays.delete(item.id);
@@ -193,6 +203,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       queuedPayloadBytes -= utf8ByteLength(item.input);
       displays.delete(item.id);
       suppressDrainEcho.delete(item.id);
+      held.delete(item.id);
       notify();
       return item.input;
     },
@@ -210,6 +221,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       queuedPayloadBytes -= utf8ByteLength(removed[0]?.input ?? "");
       displays.delete(id);
       suppressDrainEcho.delete(id);
+      held.delete(id);
       const out = receipt({ action: "remove", status: "removed", requestedId: id, removed, before });
       notify();
       return out;
@@ -238,6 +250,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       queuedPayloadBytes += nextBytes - currentBytes;
       displays.delete(id);
       suppressDrainEcho.delete(id);
+      held.delete(id);
       const out = receipt({ action: "edit", status: "edited", requestedId: id, removed: [], edited: [edited], before });
       notify();
       return out;
@@ -257,8 +270,9 @@ export function createTuiTurnQueue(): TuiTurnQueue {
         items.splice(to, 0, item!);
       }
       const moved = items[to] as ChatActiveTurnQueueItem;
+      const released = held.delete(id);
       const out = receipt({ action: "move", status: "moved", requestedId: id, removed: [], edited: [moved], before });
-      if (from !== to) {
+      if (from !== to || released) {
         notify();
       }
       return out;
@@ -269,6 +283,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       queuedPayloadBytes = 0;
       displays.clear();
       suppressDrainEcho.clear();
+      held.clear();
       const out = receipt({ action: "clear", status: removed.length > 0 ? "cleared" : "empty", removed, before });
       if (removed.length > 0) {
         notify();
@@ -297,6 +312,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
           queuedPayloadBytes = 0;
           displays.clear();
           suppressDrainEcho.clear();
+          held.clear();
           notify();
         }
         return 0;
@@ -305,6 +321,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       queuedPayloadBytes = 0;
       displays.clear();
       suppressDrainEcho.clear();
+      held.clear();
       let highestId = 0;
       for (const persisted of parsed.items) {
         const item = buildTuiQueueItem(persisted.id, persisted.input);
@@ -317,6 +334,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
         if (persisted.echoOnDrain === false) {
           suppressDrainEcho.add(item.id);
         }
+        held.add(item.id);
       }
       nextId = highestId < Number.MAX_SAFE_INTEGER ? highestId + 1 : 1;
       if (parsed.items.length > 0 || value !== undefined) {

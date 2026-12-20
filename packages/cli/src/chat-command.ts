@@ -2617,7 +2617,7 @@ async function runChatCommand(
       if (json && eventsOutput === undefined) legacyTurnAwaitingRecord = { turn, line, sessionId: liveSessionId };
       turnRuntime = await runChatCommandTurnRuntime({
         run: async (hooks) => {
-          let currentRunInput = runInput;
+          let currentRunInput = runInput; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
           for (;;) {
             const output = await turnActivityTrace.run(hooks.onTraceEvent, () => app.runtime.run(turnAgentSpec, currentRunInput, {
           // One stable run id per turn: when the turn is re-run after a transient model failure, the
@@ -2651,8 +2651,8 @@ async function runChatCommand(
             }));
             if (outputSchemaFlag.schema === undefined) return output;
             const check = validateJsonAgainstOutputSchema(contentToText(output.content), outputSchemaFlag.schema);
-            if (check.ok || structuredOutputRepairs >= 1) return output;
-            structuredOutputRepairs += 1;
+            if (check.ok || structuredOutputRepairs >= 1) return withEarlierAttemptUsage(output, earlierAttempts);
+            earlierAttempts.push(output); structuredOutputRepairs += 1;
             const priorOmega = currentRunInput.metadata?.omega;
             const omega = priorOmega !== null && typeof priorOmega === "object" && !Array.isArray(priorOmega)
               ? priorOmega as JsonObject
@@ -3553,4 +3553,16 @@ async function applyChatWorktreeLaunch(
   if (!prepared.ok) return fail(prepared.reason);
   if (!json) writeOut(io, formatChatWorktreeNotice(prepared));
   return { args: [...withoutWorktreeAndWorkspaceArgs(args), "--workspace", prepared.path], io: { ...io, workspace: prepared.path } };
+}
+
+/** A turn's spend is every attempt's usage: a schema-repair re-run adds to the first run, never replaces it. */
+function withEarlierAttemptUsage(output: RunOutput, earlier: readonly RunOutput[]): RunOutput {
+  if (earlier.length === 0) return output;
+  const usage: Record<string, unknown> = { ...output.usage };
+  for (const attempt of earlier) {
+    for (const [key, value] of Object.entries(attempt.usage ?? {})) {
+      if (typeof value === "number") usage[key] = (typeof usage[key] === "number" ? (usage[key] as number) : 0) + value;
+    }
+  }
+  return { ...output, usage: usage as NonNullable<RunOutput["usage"]> };
 }

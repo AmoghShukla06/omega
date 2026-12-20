@@ -358,8 +358,10 @@ export function webRequestForbiddenReason(input: {
   }
   if (input.origin !== undefined) {
     const origin = input.origin.trim().toLowerCase();
-    const expectedOrigin = `${input.scheme ?? "http"}://${host}`;
-    if (host === undefined || host.length === 0 || origin !== expectedOrigin) {
+    // A TLS server accepts only its https origin. A plain-HTTP server may sit behind a TLS-terminating
+    // proxy, where the browser's page (and so its Origin) is https://<host>: accept both schemes there.
+    const expectedOrigins = input.scheme === "https" ? [`https://${host}`] : [`http://${host}`, `https://${host}`];
+    if (host === undefined || host.length === 0 || !expectedOrigins.includes(origin)) {
       return `cross-origin request from ${JSON.stringify(input.origin)} refused (only this server's own page may call it)`;
     }
   }

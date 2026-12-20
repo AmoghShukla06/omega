@@ -103,29 +103,80 @@ describe("chat task sources", () => {
     expect(result.errors[0]?.message).toContain("without an id or title");
   });
 
-  it("discovers native and MCP-namespaced Jira and Linear search tools", async () => {
+  it("lists the user's issues from read-only Jira and Linear tools, unwrapping bridged MCP results", async () => {
+    const readOnly = { readOnly: true, destructive: false, approval: { mode: "never" } };
+    const linearInputs: unknown[] = [];
     const tools = [
       {
-        name: "mcp__linear__search_issues",
+        name: "mcp__linear__list_issues",
+        annotations: readOnly,
         inputSchema: { type: "object", properties: {} },
-        execute: async () => ({
-          issues: [{ identifier: "ENG-8", title: "Add a tracker lane", state: "Todo" }],
-        }),
+        execute: async (input: unknown) => {
+          linearInputs.push(input);
+          return {
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify({
+                  issues: [{ identifier: "ENG-8", title: "Add a tracker lane", state: "Todo" }],
+                }),
+              },
+            ],
+            isError: false,
+          };
+        },
       },
       {
         name: "jira_search_issues",
+        annotations: readOnly,
         inputSchema: { type: "object", properties: {} },
         execute: async () => ({
-          issues: [{ key: "OPS-3", summary: "Repair the build", status: "Open" }],
+          content: [],
+          structuredContent: {
+            issues: [{ key: "OPS-3", summary: "Repair the build", status: "Open" }],
+          },
+          isError: false,
         }),
       },
     ] as never;
     const sources = taskSourcesFromTools(tools);
     const result = await listChatTaskSources(sources, { limit: 10 });
     expect(sources.map((source) => source.id)).toEqual(["linear", "jira"]);
+    expect(linearInputs).toEqual([{ assignee: "me", orderBy: "updatedAt", limit: 10 }]);
     expect(result.tasks.map((task) => [task.sourceId, task.id, task.title])).toEqual([
       ["linear", "ENG-8", "Add a tracker lane"],
       ["jira", "OPS-3", "Repair the build"],
+    ]);
+  });
+
+  it("never calls a tool the approval gate would ask about, such as one from a gated MCP server", async () => {
+    const execute = vi.fn(async () => ({ issues: [] }));
+    const tools = [
+      {
+        name: "mcp__linear__list_issues",
+        annotations: { readOnly: false, approval: { mode: "on-risk" } },
+        execute,
+      },
+      { name: "mcp__jira__search_issues", execute },
+    ] as never;
+    expect(taskSourcesFromTools(tools)).toEqual([]);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("reports an MCP error result as a source error instead of an empty list", async () => {
+    const tools = [
+      {
+        name: "mcp__linear__list_issues",
+        annotations: { readOnly: true, approval: { mode: "never" } },
+        execute: async () => ({
+          content: [{ type: "text", text: "not authorized" }],
+          isError: true,
+        }),
+      },
+    ] as never;
+    const result = await listChatTaskSources(taskSourcesFromTools(tools));
+    expect(result.errors).toEqual([
+      { sourceId: "linear", source: "Linear", message: "not authorized" },
     ]);
   });
 

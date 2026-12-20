@@ -675,6 +675,9 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
           content: JSON.stringify(calls === 1
             ? { status: "ok", count: "not-an-int" }
             : { status: "ok", count: 7 }),
+          usage: calls === 1
+            ? { inputTokens: 100, outputTokens: 10, totalTokens: 110 }
+            : { inputTokens: 200, outputTokens: 20, totalTokens: 220 },
         };
       },
     };
@@ -713,5 +716,8 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
       schema,
     });
     expect(out.text()).toContain('"structured_output":{"mode":"native","repairs":1}');
+    // The repair attempt adds to the first run's spend; it never replaces it.
+    expect(out.text()).toContain('"type":"turn.completed"');
+    expect(out.text()).toContain('"usage":{"inputTokens":300,"outputTokens":30,"totalTokens":330}');
   }, 15_000);
 });

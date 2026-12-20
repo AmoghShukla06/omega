@@ -37,7 +37,7 @@ describe("McpToolsChecklistOverlay", () => {
     expect(view.lastFrame()).toContain("Space toggle");
   });
 
-  it("sends keyboard actions to the matching callbacks", async () => {
+  it("sends keyboard actions to the matching callbacks, ignoring Enter until a key arms it", async () => {
     const onToggle = vi.fn();
     const onSave = vi.fn();
     const onClose = vi.fn();
@@ -51,6 +51,9 @@ describe("McpToolsChecklistOverlay", () => {
         onClose={onClose}
       />,
     );
+    view.stdin.write("\r");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(onSave).not.toHaveBeenCalled();
     view.stdin.write(" ");
     await vi.waitFor(() => expect(onToggle).toHaveBeenCalledWith(0));
     view.stdin.write(" ");

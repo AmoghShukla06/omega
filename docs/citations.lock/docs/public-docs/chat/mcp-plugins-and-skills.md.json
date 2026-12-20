@@ -41,7 +41,7 @@
       "packages/cli/src/chat/mcp-secrets.ts:1-14": [{ "text": "/**", "sha": "261d4043b51e" }],
       "packages/cli/src/chat/mcp-supervisor.ts:43-48": [{ "text": "export const DEFAULT_MCP_SUPERVISOR_POLICY: McpSupervisorPolicy = {", "sha": "b1fbd8167054" }],
       "packages/cli/src/chat/mcp-tool-selection.ts:1-30": [{ "text": "/**", "sha": "cec85d6ef975" }],
-      "packages/cli/src/chat/mcp-tool-selection.ts:114-160": [{ "text": "export function buildMcpToolChecklist(", "sha": "46f8befd8b50" }],
+      "packages/cli/src/chat/mcp-tool-selection.ts:114-170": [{ "text": "export function buildMcpToolChecklist(", "sha": "77facf8612dd" }],
       "packages/cli/src/chat/omega-runtime.ts:1078-1087": [{ "text": "// no store unless --forged-tool-store names one, so nothing is written into the current directory.", "sha": "2ab61c38fcf3" }],
       "packages/cli/src/chat/plugin-mcp-servers.ts:1-104": [{ "text": "/**", "sha": "ceae4d5167e8" }, { "text": "/**", "sha": "ceae4d5167e8" }],
       "packages/cli/src/chat/skill-files.ts:1-310": [{ "text": "import { constants } from \"node:fs\";", "sha": "95c887628e64" }],

@@ -87,7 +87,7 @@ import { TERMS_DECLINED_LINE, type SubscriptionTermsRequest } from "./oauth-logi
 import { createStreamEventBatcher, isLabelOnlyStatusPatch } from "./stream-event-batcher.js";
 import { ApiKeyOverlay } from "./components/ApiKeyOverlay.js";
 import { McpSecretOverlay } from "./components/McpSecretOverlay.js";
-import { selectionFromMcpChecklist, toggleMcpChecklistItem, type McpToolChecklistItem, type McpToolSelectionConfig } from "../mcp-tool-selection.js";
+import { sameMcpToolSelection, selectionFromMcpChecklist, toggleMcpChecklistItem, type McpToolChecklistItem, type McpToolSelectionConfig } from "../mcp-tool-selection.js";
 import { Configurator, type ConfiguratorOption } from "./components/Configurator.js";
 import { ElicitationForm } from "./components/ElicitationForm.js";
 import { tuiElicitationOf, acceptElicitation, declineElicitation, cancelElicitation, type ElicitationRequest, type ElicitationResult } from "../elicitation.js";
@@ -913,6 +913,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [mcpToolsChecklist, setMcpToolsChecklist] = useState<{
     readonly server: string;
     readonly items: readonly McpToolChecklistItem[];
+    /** The configured selection the checklist opened with: its mode (allowlist or blocklist) is kept. */
+    readonly selection?: McpToolSelectionConfig;
   } | undefined>(undefined);
   const [insufficientCredits, setInsufficientCredits] = useState<InsufficientCreditsInfo | undefined>(undefined);
   const [migrateOverlay, setMigrateOverlay] = useState<{
@@ -4275,6 +4277,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           dispatch({ type: "system", text: offlineSlashRefusal("/mode") ?? "permission mode requires an active session." });
           return;
         }
+        if (resolved.kind === "set-for-task") {
+          const result = controller.setTaskPermissionMode?.(resolved.mode) ?? { ok: false, reason: "task-only full access is unavailable in this controller." };
+          if (!result.ok) dispatch({ type: "system", text: result.reason });
+          return;
+        }
         controller.setPermissionMode?.(resolved.mode);
         dispatch({ type: "system", text: `permission mode → ${describePermissionMode(resolved.mode)}` });
       },
@@ -4349,7 +4356,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               dispatch({ type: "system", text: safeTuiText(result.note) });
               return;
             }
-            setMcpToolsChecklist({ server: result.server, items: result.items });
+            setMcpToolsChecklist({ server: result.server, items: result.items, ...(result.selection !== undefined ? { selection: result.selection } : {}) });
           })
           .catch((error: unknown) => { dispatch({ type: "system", text: mcpCommandFailureText(error, "TUI-MCP-007", "MCP tool selection") }); });
       },
@@ -5161,8 +5168,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onSave={() => {
             const current = mcpToolsChecklist;
             if (current === undefined) return;
-            const selection: McpToolSelectionConfig = selectionFromMcpChecklist(current.items);
             setMcpToolsChecklist(undefined);
+            const selection: McpToolSelectionConfig = selectionFromMcpChecklist(current.items, current.selection);
+            if (sameMcpToolSelection(selection, current.selection ?? {})) {
+              dispatch({ type: "system", text: `"${current.server}" tool selection unchanged.` });
+              return;
+            }
             if (controller.setMcpToolSelection === undefined) {
               dispatch({ type: "system", text: "MCP tool selection cannot be saved in this session." });
               return;

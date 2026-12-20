@@ -705,6 +705,8 @@ describe("omega web — refuses cross-origin and DNS-rebinding requests", () => 
     expect(webRequestForbiddenReason({ bindHost: "0.0.0.0", host: "192.168.1.5:8919", scheme: "https", origin: "https://192.168.1.5:8919" })).toBeUndefined();
     expect(webRequestForbiddenReason({ bindHost: "0.0.0.0", host: "192.168.1.5:8919", scheme: "https", origin: "http://192.168.1.5:8919" })).toMatch(/cross-origin/);
     expect(webRequestForbiddenReason({ bindHost: "0.0.0.0", host: "192.168.1.5:8919", origin: "https://evil.example" })).toMatch(/cross-origin/);
+    // Plain HTTP behind a TLS-terminating proxy: the page, and so its Origin, is https://<host>.
+    expect(webRequestForbiddenReason({ bindHost: "0.0.0.0", host: "chat.example.com", origin: "https://chat.example.com" })).toBeUndefined();
     expect(webRequestForbiddenReason({ bindHost: "127.0.0.1", host: "127.0.0.1@evil.example:8919" })).toMatch(/Host/);
     expect(webRequestForbiddenReason({ bindHost: "127.0.0.1", host: "[::1]:8919", origin: "http://[::1]:8919" })).toBeUndefined();
     expect(webRequestForbiddenReason({ bindHost: "127.0.0.1", host: "localhost:8919", origin: "null" })).toMatch(/cross-origin/);

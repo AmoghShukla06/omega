@@ -307,42 +307,39 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
   let lastEventAt = 0;
   let lastCtrlCAt: number | undefined;
   let win32Buffer = "";
+  let win32Seen = false;
 
   return {
     filter(raw) {
       let rawEvent = raw;
-      if (win32Buffer.length > 0) {
-        const candidate = win32Buffer + raw;
-        const decoded = decodeWin32InputRecord(candidate);
-        if (decoded !== undefined || WIN32_INPUT_RECORD.test(candidate)) {
-          win32Buffer = "";
-          if (decoded === undefined) {
-            return undefined; // key-up and modifier-only records are not key input
-          }
-          rawEvent = decoded;
-        } else if (WIN32_INPUT_PARTIAL.test(candidate)) {
-          win32Buffer = candidate;
-          return undefined;
-        } else {
-          win32Buffer = "";
-          // A malformed record must not leak its protocol bytes into the composer. Other CSI
-          // sequences, including an arrow split after `ESC[`, continue through the normal guard.
-          if (WIN32_INPUT_PREFIX.test(candidate)) {
+      // Rule 5: what is pasted is the user's text, so Win32 records are never decoded inside a paste.
+      if (!pasting) {
+        // A new escape sequence (a paste marker, an arrow) can never continue a split record.
+        const buffered = raw.startsWith(ESC) ? "" : win32Buffer;
+        win32Buffer = "";
+        const candidate = buffered + raw;
+        const escaped = candidate.startsWith(ESC);
+        // A bare `[…` chunk is a record only once this terminal has sent a real ESC-prefixed one;
+        // before that it is the person's typing (`[2024_Q3] report`, `[1]`).
+        if (escaped || win32Seen) {
+          if (WIN32_INPUT_RECORD.test(candidate)) {
+            if (escaped) win32Seen = true;
+            const decoded = decodeWin32InputRecord(candidate);
+            if (decoded === undefined) {
+              return undefined; // key-up and modifier-only records are not key input
+            }
+            rawEvent = decoded;
+          } else if (WIN32_INPUT_PARTIAL.test(candidate)) {
+            win32Buffer = candidate;
             return undefined;
+          } else if (looksLikeWin32InputRecord(candidate) || (escaped && buffered.length > 0 && WIN32_INPUT_PREFIX.test(candidate))) {
+            // A malformed record must not leak its protocol bytes into the composer. Other CSI
+            // sequences, including an arrow split after `ESC[`, continue through the normal guard.
+            return undefined;
+          } else {
+            rawEvent = candidate; // not a record after all: typed bytes pass through
           }
-          rawEvent = candidate;
         }
-      } else if (WIN32_INPUT_RECORD.test(raw)) {
-        const decoded = decodeWin32InputRecord(raw);
-        if (decoded === undefined) {
-          return undefined;
-        }
-        rawEvent = decoded;
-      } else if (looksLikeWin32InputRecord(raw)) {
-        return undefined; // malformed records are protocol noise, never printable input
-      } else if (WIN32_INPUT_PARTIAL.test(raw)) {
-        win32Buffer = raw;
-        return undefined;
       }
       if (WIN32_INPUT_MODE.test(rawEvent)) {
         return undefined;

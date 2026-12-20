@@ -133,7 +133,7 @@ export interface TuiStatus {
   readonly branch?: string;
   /** Approval/patch posture: "on-request" (asks per action) · "auto-edit" (pre-approved prefixes) · "read-only". */
   readonly mode?: string;
-  /** A computer-use task's temporary posture, restored when that task settles, fails, or is canceled. */
+  /** An operator-requested task-only posture (`/mode full-access --task`), restored when that task settles, fails, or is canceled. */
   readonly temporaryPermissionMode?: {
     readonly mode: ChatPermissionMode;
     readonly restoreTo: ChatPermissionMode;
@@ -679,6 +679,12 @@ export interface ChatTuiController {
   permissionMode?(): ChatPermissionMode;
   /** Set the named permission mode (Phase Y) — drives the approval-gate policy + HUD tag. */
   setPermissionMode?(mode: ChatPermissionMode): void;
+  /**
+   * Operator-only `/mode full-access --task`: full access until the current (or next) task ends,
+   * then the session mode returns. Refused from plan mode, by managed settings, or by an untrusted
+   * directory; the string is the reason.
+   */
+  setTaskPermissionMode?(mode: "full-access"): { readonly ok: true } | { readonly ok: false; readonly reason: string };
   /** Cycle the permission mode (Phase W, Shift+Tab) through default→auto-edit→plan; returns the new mode. */
   cyclePermissionMode?(): ChatPermissionMode;
   /** Current browser-autonomy posture. */
