@@ -553,7 +553,7 @@ async function runChatCommand(
       const { writeChatUnknownFlagRefusal } = await import("./chat-command/provider-flag-refusal.js");
       return writeChatUnknownFlagRefusal(io, unknownFlags, args);
     }
-    const launchRefusal = chatLaunchError(args, io.env ?? process.env);
+    const launchRefusal = chatLaunchError(args, io.env ?? process.env, io.workspace);
     if (launchRefusal !== undefined) {
       // The exit-2 usage error goes to stderr and leaves stdout empty (a --json refusal envelope prints to stdout); the exit-1 refusals print to stdout.
       if (launchRefusal.exitCode === 2 && launchRefusal.stdout !== true) process.stderr.write(launchRefusal.message);

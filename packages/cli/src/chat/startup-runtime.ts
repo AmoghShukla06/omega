@@ -1,4 +1,3 @@
-import path from "node:path";
 import type { ModelProvider } from "@omega/core";
 import type { ConnectVendor } from "../connect/store.js";
 import { UNUSED_CLAUDE_TOKEN_REASON } from "../connect/backend.js";
@@ -38,6 +37,7 @@ import { CHAT_FAILURE_RECOVERY_COMMANDS } from "./retry-surface.js";
 import { requestedChatBackend } from "./requested-backend.js";
 import { chatRequestedModel } from "./session-model-label.js";
 import { isRichChatMode } from "./terminal-io.js";
+import { chatLaunchWorkspaceRoot } from "./workspace-root.js";
 
 // The startup runtime names the session's model and the name typed for it; its consumers read the label helpers here.
 export { chatRequestedModel, formatChatModelLabel, requestedModelName, type ChatRequestedModel } from "./session-model-label.js";
@@ -433,7 +433,7 @@ export function chatHelpRequested(args: readonly string[]): boolean {
 
 /** The directory a chat session runs in: the injected workspace, `--workspace`, or the current directory. */
 export function chatWorkspaceRoot(args: readonly string[], io: Pick<ChatCommandIo, "workspace">): string {
-  return path.resolve(io.workspace ?? valueAfter(args, "--workspace") ?? process.cwd());
+  return chatLaunchWorkspaceRoot(args, io.workspace);
 }
 
 export async function resolveChatStartupRuntime(
