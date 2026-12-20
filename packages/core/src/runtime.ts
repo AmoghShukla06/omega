@@ -1772,12 +1772,16 @@ export interface OmegaRuntimeOptions extends RuntimeMiddlewareOptions, ContextRe
    */
   readonly unboundedTurns?: boolean;
   /**
-   * The longest one tool call may run, in milliseconds. A call still running then gets a failed
-   * result (`Tool <name> timed out after <n> ms.`), the model sees that error, and the call's
-   * `context.signal` is aborted so a tool that honours it stops. A tool's own `annotations.timeoutMs`
-   * wins. No limit when absent.
+   * The default time one tool call may run, in milliseconds. A call still running then gets a failed
+   * result and its `context.signal` is aborted so a tool that honours it stops. No limit when absent.
    */
   readonly toolTimeoutMs?: number;
+  /** Per-tool defaults. These take precedence over `toolTimeoutMs`, while annotations still win. */
+  readonly toolTimeoutMsByTool?: Readonly<Record<string, number>>;
+  /** Hard ceiling for every tool timeout, including annotations and model-provided requests. */
+  readonly toolMaxTimeoutMs?: number;
+  /** Per-tool hard ceilings, keyed by registered tool name. */
+  readonly toolMaxTimeoutMsByTool?: Readonly<Record<string, number>>;
   /**
    * How much tool media (screenshots, images) a run keeps in the model's view: at most `maxParts`
    * parts and `maxEncodedBytes` bytes of them as JSON, counted across the whole run, since every later
@@ -2300,6 +2304,12 @@ export class OmegaRuntime {
   readonly unboundedTurns: boolean;
   /** The `toolTimeoutMs` option; see {@link OmegaRuntimeOptions.toolTimeoutMs}. */
   readonly toolTimeoutMs: number | undefined;
+  /** The per-tool timeout defaults; see {@link OmegaRuntimeOptions.toolTimeoutMsByTool}. */
+  readonly toolTimeoutMsByTool: Readonly<Record<string, number>>;
+  /** The hard timeout ceiling; see {@link OmegaRuntimeOptions.toolMaxTimeoutMs}. */
+  readonly toolMaxTimeoutMs: number | undefined;
+  /** Per-tool hard timeout ceilings; see {@link OmegaRuntimeOptions.toolMaxTimeoutMsByTool}. */
+  readonly toolMaxTimeoutMsByTool: Readonly<Record<string, number>>;
   /** The resolved `toolMediaBudget` option; see {@link OmegaRuntimeOptions.toolMediaBudget}. */
   readonly toolMediaBudget: ToolMediaAdmissionLimits;
   /** The resolved `sandboxFactory` option; see {@link OmegaRuntimeOptions.sandboxFactory}. */
@@ -2438,7 +2448,28 @@ export class OmegaRuntime {
     if (options.toolTimeoutMs !== undefined && (!Number.isFinite(options.toolTimeoutMs) || options.toolTimeoutMs <= 0)) {
       throw new Error(`toolTimeoutMs must be a positive number of milliseconds, got ${String(options.toolTimeoutMs)}.`);
     }
-    this.toolTimeoutMs = options.toolTimeoutMs; this.contextRepairPolicies = options.contextRepairPolicies;
+    if (options.toolMaxTimeoutMs !== undefined && (!Number.isFinite(options.toolMaxTimeoutMs) || options.toolMaxTimeoutMs <= 0)) {
+      throw new Error(`toolMaxTimeoutMs must be a positive number of milliseconds, got ${String(options.toolMaxTimeoutMs)}.`);
+    }
+    const toolTimeoutMsByTool: Record<string, number> = {};
+    for (const [name, timeoutMs] of Object.entries(options.toolTimeoutMsByTool ?? {})) {
+      if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+        throw new Error(`toolTimeoutMsByTool.${name} must be a positive number of milliseconds, got ${String(timeoutMs)}.`);
+      }
+      toolTimeoutMsByTool[name] = timeoutMs;
+    }
+    this.toolTimeoutMs = options.toolTimeoutMs;
+    this.toolTimeoutMsByTool = Object.freeze(toolTimeoutMsByTool);
+    const toolMaxTimeoutMsByTool: Record<string, number> = {};
+    for (const [name, timeoutMs] of Object.entries(options.toolMaxTimeoutMsByTool ?? {})) {
+      if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+        throw new Error(`toolMaxTimeoutMsByTool.${name} must be a positive number of milliseconds, got ${String(timeoutMs)}.`);
+      }
+      toolMaxTimeoutMsByTool[name] = timeoutMs;
+    }
+    this.toolMaxTimeoutMsByTool = Object.freeze(toolMaxTimeoutMsByTool);
+    this.toolMaxTimeoutMs = options.toolMaxTimeoutMs;
+    this.contextRepairPolicies = options.contextRepairPolicies;
     this.toolMediaBudget = resolveToolMediaBudget(options.toolMediaBudget);
     const ownSandboxFactory = runtimeGateOption(options, "sandboxFactory"); this.sandboxFactory = ownSandboxFactory ?? ((sandboxAgent) => {
       // On the default path the spec's sandbox IS the policy: validate it first (an operator who needs a floor passes sandboxFactory).
@@ -8545,7 +8576,15 @@ export class OmegaRuntime {
                 await this.trace.record(traceEvent(traceId, runId, "learning.captured", { learningItemId: item.id }));
               }
               return item;
-            }, ...withNestedToolCallRunner({ withheldToolNames, run: (nested, args, sequence, nestedContext) => runNestedRuntimeToolCall({ outerCallId: call.id, getRegistry: () => typeof nested !== "string" && (verifyBeforeFinishMax > 0 || verifyGate !== undefined) ? verificationObservingRegistry(this.tools, nested, observeVerificationExecution) : this.tools, timeoutMs: this.toolTimeoutMs, limiter: toolCallLimiter, turn, withheldToolNames, checkNestedAvailability: availability.checkNestedAvailability, middleware: typeof nested !== "string" && this.tools.get(nested.name) === nested ? this.callControls.middleware : this.hostMiddleware, middlewareContext: middlewareContext(turn), approve: (tool, nestedCall) => this.resolveToolApproval(tool, nestedCall, context, runSignal), preActionAuthorizer: this.preActionAuthorizer, runContext: context, signal: runSignal, syscall: this.syscallTable !== undefined && this.syscallPrincipal !== undefined ? { table: this.syscallTable, principal: this.syscallPrincipal, taskId: sessionId, agentId: agent.id } : undefined, trace: (kind, data) => this.trace.record(traceEvent(traceId, runId, kind, data)) }, nested, args, sequence, nestedContext) }) // A call this tool makes to another tool (a composite's step) goes through this loop's checks, as the model's own call of it would (nested-tool-call.ts).
+            }, ...withNestedToolCallRunner({ withheldToolNames, run: (nested, args, sequence, nestedContext) => runNestedRuntimeToolCall({ outerCallId: call.id, getRegistry: () => typeof nested !== "string" && (verifyBeforeFinishMax > 0 || verifyGate !== undefined) ? verificationObservingRegistry(this.tools, nested, observeVerificationExecution) : this.tools, ...(this.toolTimeoutMs !== undefined ? { timeoutMs: this.toolTimeoutMs } : {}), timeoutMsForTool: (name) => this.toolTimeoutMsByTool[name] ?? this.toolTimeoutMs, maxTimeoutMsForTool: (name) => this.toolMaxTimeoutMsByTool[name] ?? this.toolMaxTimeoutMs,
+            timeoutSourceForTool: (name) => this.toolMaxTimeoutMsByTool[name] !== undefined
+              ? "chat.toolMaxTimeoutMsByTool"
+              : this.toolMaxTimeoutMs !== undefined
+                ? "chat.toolMaxTimeoutMs"
+                : this.toolTimeoutMsByTool[name] !== undefined
+                  ? "chat.toolTimeoutMsByTool"
+                  : this.toolTimeoutMs !== undefined ? "chat.toolTimeoutMs" : undefined,
+            limiter: toolCallLimiter, turn, withheldToolNames, checkNestedAvailability: availability.checkNestedAvailability, middleware: typeof nested !== "string" && this.tools.get(nested.name) === nested ? this.callControls.middleware : this.hostMiddleware, middlewareContext: middlewareContext(turn), approve: (tool, nestedCall) => this.resolveToolApproval(tool, nestedCall, context, runSignal), preActionAuthorizer: this.preActionAuthorizer, runContext: context, signal: runSignal, syscall: this.syscallTable !== undefined && this.syscallPrincipal !== undefined ? { table: this.syscallTable, principal: this.syscallPrincipal, taskId: sessionId, agentId: agent.id } : undefined, trace: (kind, data) => this.trace.record(traceEvent(traceId, runId, kind, data)) }, nested, args, sequence, nestedContext) }) // A call this tool makes to another tool (a composite's step) goes through this loop's checks, as the model's own call of it would (nested-tool-call.ts).
           };
           let result: ToolResult; defineRunTranscript(toolContext, toolTurnTranscript);
           let resultProducedAtMs: number | undefined;
@@ -8612,6 +8651,8 @@ export class OmegaRuntime {
             const onRetryAttempt = (attempt: JsonObject) => { retryAttempts.push(attempt); };
             // `attemptErrors` is set for one toolRetry attempt the runtime runs itself (see executeToolChecked): the registry
             // then runs the body once, with that attempt's error capture, and does not retry.
+            const configuredTimeoutMs = this.toolTimeoutMsByTool[call.name] ?? this.toolTimeoutMs;
+            const configuredMaxTimeoutMs = this.toolMaxTimeoutMsByTool[call.name] ?? this.toolMaxTimeoutMs;
             const registryExecute = (runArguments: JsonObject, attemptErrors?: ToolErrorPolicy) => withModelStreamForward(nestedModelStreamForward(ownField(options, "onModelStreamEvent") as RuntimeModelStreamEventHandler | undefined, context), () => withRunInjectionParent(context, () => this.tools.execute( // a run this call starts (an agent-as-tool child) shares this run's taint
                 call.name,
                 { ...runArguments, callId: call.id },
@@ -8622,7 +8663,21 @@ export class OmegaRuntime {
                   ...(toolRetry !== undefined && attemptErrors === undefined ? { toolRetry, onRetryAttempt } : {}),
                   supportsResultMedia: (modalities) =>
                     providerSupportsToolResultMedia(runProvider, modalities),
-                  ...(this.toolTimeoutMs !== undefined ? { timeoutMs: this.toolTimeoutMs } : {})
+                  ...(configuredTimeoutMs !== undefined ? { timeoutMs: configuredTimeoutMs } : {}),
+                  ...(configuredMaxTimeoutMs !== undefined ? { maxTimeoutMs: configuredMaxTimeoutMs } : {}),
+                  ...(configuredMaxTimeoutMs !== undefined
+                    ? {
+                        timeoutSource: this.toolMaxTimeoutMsByTool[call.name] !== undefined
+                          ? "chat.toolMaxTimeoutMsByTool"
+                          : "chat.toolMaxTimeoutMs"
+                      }
+                    : configuredTimeoutMs !== undefined
+                      ? {
+                          timeoutSource: this.toolTimeoutMsByTool[call.name] !== undefined
+                            ? "chat.toolTimeoutMsByTool"
+                            : "chat.toolTimeoutMs"
+                        }
+                      : {})
                 }
               )));
             const executeTool = (runArguments: JsonObject) => observeVerificationExecution(runCall, () => registryExecute(runArguments));

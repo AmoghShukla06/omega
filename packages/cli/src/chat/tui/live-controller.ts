@@ -6152,6 +6152,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const scheduleTaskTool = createScheduleTaskTool((spec) => admitAndSchedule(spec, "model"));
         const toolRuntime = await createChatToolRuntime({
           provider: startupProvider, browserConfirm: () => scheduleMonitorConfirm, // the overlay's confirmation, once the first turn has one
+          args: rt.cfgArgs,
           config: rt.config,
           workspaceRoot: options.workspaceRoot,
           io: options.io,
@@ -6852,6 +6853,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           args: runtimeArgs, cfgArgs, provider: startupProvider, getProvider: () => committedLiveProvider ?? startupProvider, model: activeProviderId,
           transportRetryPolicy: providerTransportRetryPolicy,
           tools: runtimeTools,
+          ...(toolRuntime.toolTimeoutPolicy.toolTimeoutMs !== undefined ? { toolTimeoutMs: toolRuntime.toolTimeoutPolicy.toolTimeoutMs } : {}),
+          ...(toolRuntime.toolTimeoutPolicy.toolTimeoutMsByTool !== undefined ? { toolTimeoutMsByTool: toolRuntime.toolTimeoutPolicy.toolTimeoutMsByTool } : {}),
+          ...(toolRuntime.toolTimeoutPolicy.toolMaxTimeoutMs !== undefined ? { toolMaxTimeoutMs: toolRuntime.toolTimeoutPolicy.toolMaxTimeoutMs } : {}),
+          ...(toolRuntime.toolTimeoutPolicy.toolMaxTimeoutMsByTool !== undefined ? { toolMaxTimeoutMsByTool: toolRuntime.toolTimeoutPolicy.toolMaxTimeoutMsByTool } : {}),
           // Operator-enabled tools the default core surface always sends (`tool-surface.ts`).
           // Omega MCP v3.1 smart routing auto-defers >12 MCP tools behind `tool_search` unless opted out.
           alwaysVisibleToolNames: [

@@ -142,7 +142,17 @@ export interface NestedRuntimeCallControls {
   /** The runtime's registry, with verification observation if enabled. */
   readonly getRegistry: () => ToolRegistry;
   /** The runtime's `toolTimeoutMs`. */
-  readonly timeoutMs: number | undefined;
+  readonly timeoutMs?: number;
+  /** Optional per-tool timeout default, used before the runtime-wide default. */
+  readonly timeoutMsForTool?: (name: string) => number | undefined;
+  /** Hard ceiling for this call, including tool annotations and model requests. */
+  readonly maxTimeoutMs?: number;
+  /** Optional per-tool hard ceiling, used before the runtime-wide ceiling. */
+  readonly maxTimeoutMsForTool?: (name: string) => number | undefined;
+  /** Human-readable timeout setting name for failed results. */
+  readonly timeoutSource?: string;
+  /** Optional per-tool timeout setting name for failed results. */
+  readonly timeoutSourceForTool?: (name: string) => string | undefined;
   /** The run's `toolCallLimits` counter: an inner call counts like a call from the model. */
   readonly limiter: { admit(calls: readonly ToolCall[], turn: number): void } | undefined;
   readonly turn: number;
@@ -240,11 +250,18 @@ export async function runNestedRuntimeToolCall(
   // A journaled suspension belongs to the outer call's own body, never to a call it makes. A nested call cannot pause the
   // run either: the outer call would be journaled as resumable with the nested call's state and rerun from its start.
   const { suspended: _outerSuspension, ...nestedContext } = context;
+  const nestedTimeoutMs = controls.timeoutMsForTool?.(tool.name) ?? controls.timeoutMs;
+  const nestedMaxTimeoutMs = controls.maxTimeoutMsForTool?.(tool.name) ?? controls.maxTimeoutMs;
+  const nestedTimeoutSource = controls.timeoutSourceForTool?.(tool.name) ?? controls.timeoutSource;
   const executeTool = (runArguments: JsonObject) => registry.execute(
     tool.name,
     { ...runArguments, callId: call.id },
     nestedContext,
-    controls.timeoutMs !== undefined ? { timeoutMs: controls.timeoutMs } : {}
+    {
+      ...(nestedTimeoutMs === undefined ? {} : { timeoutMs: nestedTimeoutMs }),
+      ...(nestedMaxTimeoutMs === undefined ? {} : { maxTimeoutMs: nestedMaxTimeoutMs }),
+      ...(nestedTimeoutSource === undefined ? {} : { timeoutSource: nestedTimeoutSource })
+    }
   ).catch((error: unknown): ToolResult => {
     if (!isToolSuspension(error)) throw error;
     return { id: call.id, name: tool.name, ok: false, content: null,

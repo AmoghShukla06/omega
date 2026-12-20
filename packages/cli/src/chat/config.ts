@@ -40,6 +40,10 @@ export interface ChatMcpServerConfig {
   readonly pluginId?: string;
   /** W2-07 — per-tool blocklist: these raw tool names never bridge (wins over `enabledTools`). */
   readonly disabledTools?: readonly string[];
+  /** Per-server MCP request timeout in milliseconds. */
+  readonly timeoutMs?: number;
+  /** Per-server hard ceiling for MCP requests in milliseconds. */
+  readonly maxTimeoutMs?: number;
   /** Omega MCP v3.1 — false keeps this server's tools eagerly loaded even when smart deferLoading triggers (>12 MCP tools). */
   readonly deferLoading?: boolean | readonly string[];
 }
@@ -128,6 +132,22 @@ export interface ChatConfig {
   readonly preactionDeny?: boolean;
   readonly tokenBudget?: number;
   readonly costBudgetUsd?: number;
+  /** Default timeout for every chat tool call, in milliseconds. */
+  readonly toolTimeoutMs?: number;
+  /** Hard ceiling for every chat tool timeout, including model-selected values. */
+  readonly toolMaxTimeoutMs?: number;
+  /** Per-tool default timeout overrides, keyed by registered tool name. */
+  readonly toolTimeoutMsByTool?: Readonly<Record<string, number>>;
+  /** Per-tool hard ceilings, keyed by registered tool name. */
+  readonly toolMaxTimeoutMsByTool?: Readonly<Record<string, number>>;
+  /** Default MCP request timeout, in milliseconds. */
+  readonly mcpTimeoutMs?: number;
+  /** Per-MCP-server request timeout overrides, keyed by configured server name. */
+  readonly mcpTimeoutMsByServer?: Readonly<Record<string, number>>;
+  /** Hard ceiling for MCP requests. */
+  readonly mcpMaxTimeoutMs?: number;
+  /** Per-MCP-server hard ceilings, keyed by configured server name. */
+  readonly mcpMaxTimeoutMsByServer?: Readonly<Record<string, number>>;
   readonly terminalPreferences?: ChatTerminalPreferencesConfig;
   readonly setup?: ChatSetupConfig;
   readonly mcpServers?: readonly ChatMcpServerConfig[];
@@ -277,6 +297,19 @@ function pickInstructionCaps(raw: unknown): ChatConfig["instructions"] {
   return Object.keys(caps).length > 0 ? caps : undefined;
 }
 
+function positiveTimeoutMs(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
+function pickTimeoutMap(raw: unknown): Readonly<Record<string, number>> | undefined {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const out: Record<string, number> = {};
+  for (const [name, value] of Object.entries(raw)) {
+    if (name.length > 0 && positiveTimeoutMs(value)) out[name] = value;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 function pickChatGatewayConfig(raw: unknown): ChatGatewayConfig | undefined {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const record = raw as Record<string, unknown>;
@@ -351,6 +384,18 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   if (typeof chat.costBudgetUsd === "number" && Number.isFinite(chat.costBudgetUsd) && chat.costBudgetUsd > 0) {
     out.costBudgetUsd = chat.costBudgetUsd;
   }
+  if (positiveTimeoutMs(chat.toolTimeoutMs)) out.toolTimeoutMs = chat.toolTimeoutMs;
+  if (positiveTimeoutMs(chat.toolMaxTimeoutMs)) out.toolMaxTimeoutMs = chat.toolMaxTimeoutMs;
+  const toolTimeoutMsByTool = pickTimeoutMap(chat.toolTimeoutMsByTool);
+  if (toolTimeoutMsByTool !== undefined) out.toolTimeoutMsByTool = toolTimeoutMsByTool;
+  const toolMaxTimeoutMsByTool = pickTimeoutMap(chat.toolMaxTimeoutMsByTool);
+  if (toolMaxTimeoutMsByTool !== undefined) out.toolMaxTimeoutMsByTool = toolMaxTimeoutMsByTool;
+  if (positiveTimeoutMs(chat.mcpTimeoutMs)) out.mcpTimeoutMs = chat.mcpTimeoutMs;
+  const mcpTimeoutMsByServer = pickTimeoutMap(chat.mcpTimeoutMsByServer);
+  if (mcpTimeoutMsByServer !== undefined) out.mcpTimeoutMsByServer = mcpTimeoutMsByServer;
+  if (positiveTimeoutMs(chat.mcpMaxTimeoutMs)) out.mcpMaxTimeoutMs = chat.mcpMaxTimeoutMs;
+  const mcpMaxTimeoutMsByServer = pickTimeoutMap(chat.mcpMaxTimeoutMsByServer);
+  if (mcpMaxTimeoutMsByServer !== undefined) out.mcpMaxTimeoutMsByServer = mcpMaxTimeoutMsByServer;
   const terminalPreferences = pickChatTerminalPreferencesConfig(chat.terminalPreferences);
   if (terminalPreferences !== undefined) {
     out.terminalPreferences = terminalPreferences;
@@ -407,6 +452,8 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
             ...(Array.isArray(e.disabledTools)
               ? { disabledTools: e.disabledTools.filter((t): t is string => typeof t === "string") }
               : {}),
+            ...(positiveTimeoutMs(e.timeoutMs) ? { timeoutMs: e.timeoutMs } : {}),
+            ...(positiveTimeoutMs(e.maxTimeoutMs) ? { maxTimeoutMs: e.maxTimeoutMs } : {}),
             ...(Object.hasOwn(e, "deferLoading") && (typeof e.deferLoading === "boolean" || Array.isArray(e.deferLoading))
               ? {
                   deferLoading: typeof e.deferLoading === "boolean"
@@ -817,6 +864,18 @@ export function augmentArgsWithConfig(
   }
   if (config.costBudgetUsd !== undefined && valueAfter(args, "--cost-budget-usd") === undefined) {
     out.push("--cost-budget-usd", String(config.costBudgetUsd));
+  }
+  if (config.toolTimeoutMs !== undefined && valueAfter(args, "--tool-timeout-ms") === undefined) {
+    out.push("--tool-timeout-ms", String(config.toolTimeoutMs));
+  }
+  if (config.toolMaxTimeoutMs !== undefined && valueAfter(args, "--tool-max-timeout-ms") === undefined) {
+    out.push("--tool-max-timeout-ms", String(config.toolMaxTimeoutMs));
+  }
+  if (config.mcpTimeoutMs !== undefined && valueAfter(args, "--mcp-timeout-ms") === undefined) {
+    out.push("--mcp-timeout-ms", String(config.mcpTimeoutMs));
+  }
+  if (config.mcpMaxTimeoutMs !== undefined && valueAfter(args, "--mcp-max-timeout-ms") === undefined) {
+    out.push("--mcp-max-timeout-ms", String(config.mcpMaxTimeoutMs));
   }
   return out;
 }

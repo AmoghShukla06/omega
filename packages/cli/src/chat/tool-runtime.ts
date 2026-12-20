@@ -51,6 +51,7 @@ import { browserVisibilityNote, interactiveBrowserVisible } from "./browser-visi
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { ChatExecutedVerifierSandboxFactory } from "./omega-runtime.js";
 import { resolveTerminalBenchReleasePolicy } from "../terminal-bench-release-policy.js";
+import { resolveChatToolTimeoutPolicy, type ChatToolTimeoutPolicy } from "./tool-timeout-policy.js";
 
 export interface ChatToolRuntime {
   /** The browser origin policy this runtime's browser tools were built with: one object, captured at creation. */
@@ -68,6 +69,8 @@ export interface ChatToolRuntime {
   readonly hardIsolationProven: boolean;
   /** The constructed default for terminal_exec and shell tools, captured for release evidence. */
   readonly terminalToolTimeoutMs: 0 | 60_000;
+  /** Resolved limits applied to every interactive tool call. */
+  readonly toolTimeoutPolicy: ChatToolTimeoutPolicy;
   readonly mentionSandbox: LocalSandbox;
   /** Extend the live `tool_search` index when a caller appends late-bound tools after startup. */
   readonly addSearchableTools: (tools: readonly ToolDefinition[]) => void;
@@ -100,6 +103,8 @@ export interface ChatBrowserProviderHandle {
 export interface CreateChatToolRuntimeOptions {
   readonly provider: ModelProvider;
   readonly config: ChatConfig;
+  /** Raw launch arguments, used for timeout flags that override saved config. */
+  readonly args?: readonly string[];
   /**
    * The resolved browser origin policy, when the caller already holds one. Absent: resolved once from `config`. Either way the
    * object is returned as `ChatToolRuntime.browserOriginPolicy` so the TUI binding and the lanes attest the very policy the tools got.
@@ -1234,6 +1239,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const runtimeEnv = options.io.env ?? process.env;
   const browserOriginPolicy = options.browserOriginPolicy ?? browserOriginPolicyFromConfig(options.config);
   const terminalBenchReleasePolicy = resolveTerminalBenchReleasePolicy(runtimeEnv);
+  const toolTimeoutPolicy = resolveChatToolTimeoutPolicy(options.args ?? [], options.config, terminalBenchReleasePolicy.terminalToolTimeoutMs);
   const releaseDocker = terminalBenchReleasePolicy.releaseGate
     ? releasePinnedDockerExecutable(runtimeEnv)
     : undefined;
@@ -1358,7 +1364,11 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     {
       hintSurface: options.mcpHintSurface ?? "interactive",
       onClient: (client) => { openMcpClients.add(client); },
-      ...(options.config.mcpDeferLoading !== undefined ? { deferLoading: options.config.mcpDeferLoading } : {})
+      ...(options.config.mcpDeferLoading !== undefined ? { deferLoading: options.config.mcpDeferLoading } : {}),
+      ...(toolTimeoutPolicy.mcpTimeoutMs !== undefined ? { timeoutMs: toolTimeoutPolicy.mcpTimeoutMs } : {}),
+      ...(toolTimeoutPolicy.mcpTimeoutMsByServer !== undefined ? { timeoutMsByServer: toolTimeoutPolicy.mcpTimeoutMsByServer } : {}),
+      ...(toolTimeoutPolicy.mcpMaxTimeoutMs !== undefined ? { maxTimeoutMs: toolTimeoutPolicy.mcpMaxTimeoutMs } : {}),
+      ...(toolTimeoutPolicy.mcpMaxTimeoutMsByServer !== undefined ? { maxTimeoutMsByServer: toolTimeoutPolicy.mcpMaxTimeoutMsByServer } : {})
     }
   );
   if (pluginServers !== undefined) mcp.notes.push(...pluginMcpSkipNotes(pluginServers.plugins));
@@ -1577,6 +1587,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     ...(executedVerifierSandboxFactory !== undefined ? { executedVerifierSandboxFactory } : {}),
     hardIsolationProven: benchmarkIsolation !== undefined,
     terminalToolTimeoutMs: terminalBenchReleasePolicy.terminalToolTimeoutMs,
+    toolTimeoutPolicy,
     mentionSandbox,
     addSearchableTools,
     removeSearchableTools,

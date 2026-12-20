@@ -52,9 +52,10 @@ export function assertToolTimeoutMs(value: number | undefined, label: string): v
 export class ToolTimeoutError extends Error {
   constructor(
     readonly toolName: string,
-    readonly timeoutMs: number
+    readonly timeoutMs: number,
+    readonly limitSource?: string
   ) {
-    super(`Tool ${toolName} timed out after ${timeoutMs} ms.`);
+    super(`Tool ${toolName} timed out after ${timeoutMs} ms.${limitSource === undefined ? "" : ` Limit: ${limitSource}.`}`);
     this.name = "ToolTimeoutError";
   }
 }
@@ -73,14 +74,20 @@ export interface ToolTimeout {
  * @param toolName - For the error message.
  * @param timeoutMs - A positive number of milliseconds.
  * @param parent - The caller's signal (the run's), forwarded into the combined signal.
+ * @param limitSource - Human-readable setting that supplied or clamped the limit.
  * @throws Error - When `timeoutMs` is not a positive finite number.
  */
-export function createToolTimeout(toolName: string, timeoutMs: number, parent: AbortSignal | undefined): ToolTimeout {
+export function createToolTimeout(
+  toolName: string,
+  timeoutMs: number,
+  parent: AbortSignal | undefined,
+  limitSource?: string
+): ToolTimeout {
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
     throw new Error(`Tool timeoutMs must be a positive number of milliseconds, got ${String(timeoutMs)}.`);
   }
   const controller = new AbortController();
-  const error = new ToolTimeoutError(toolName, timeoutMs);
+  const error = new ToolTimeoutError(toolName, timeoutMs, limitSource);
   let rejectRace: ((reason: unknown) => void) | undefined;
   const timer = setTimeout(() => {
     controller.abort(error);
