@@ -1,6 +1,6 @@
 import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { createTenantLeaseSqliteStore, type JsonObject } from "@omega/core";
+import { createTenantLeaseSqliteStore, createWorkQueue, type JsonObject } from "@omega/core";
 import type { ServeMountContext } from "./types.js";
 import { createSwarmMount, createSwarmHub } from "./swarm.js";
 
@@ -114,6 +114,32 @@ describe("swarm hub", () => {
     });
     expect(done.state).toBe("done");
     expect(hub.results("alpha")).toHaveLength(1);
+    hub.close();
+  });
+
+  it("extends a lease on heartbeat without writing a durable event", async () => {
+    let now = 1_000;
+    const queue = createWorkQueue({ now: () => now });
+    const hub = createSwarmHub({ ownerId: "server-a", shardCount: 1, queue, now: () => now });
+    hub.createSwarm("alpha", "swarm-token");
+    hub.enqueue({
+      swarmId: "alpha",
+      nodeId: "node-a",
+      subtaskId: "task-a",
+      kind: "check",
+      payload: payload("one"),
+    });
+    const lease = await hub.lease({ swarmId: "alpha", workerId: "worker-a", waitMs: 0 });
+    const logged = queue.listEvents().length;
+    now += 10_000;
+    const beat = hub.heartbeat({
+      swarmId: "alpha",
+      workerId: "worker-a",
+      leases: [{ leaseId: lease!.leaseId, fence: lease!.fence }],
+    });
+    expect(beat).toEqual({ renewed: 1, lost: 0 });
+    expect(queue.listEvents()).toHaveLength(logged);
+    expect(queue.get(lease!.item.id)?.leaseExpiresAt).toBeGreaterThan(lease!.leaseExpiresAt);
     hub.close();
   });
 

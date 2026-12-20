@@ -593,7 +593,8 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
           }
           const shard = shardForKey(meta.nodeId, shardCount);
           assertOwned(id, shard, lease.fence);
-          queue.renewLease(lease.leaseId, { now: now() });
+          // Heartbeats stay in memory; a takeover gives live leases a fresh grace window instead.
+          queue.heartbeat(lease.leaseId, { now: now() });
           renewed += 1;
         } catch {
           lost += 1;
