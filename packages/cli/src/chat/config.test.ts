@@ -26,8 +26,7 @@ describe("chat config diagnostics", () => {
     const picked = pickChatConfigWithDiagnostics({
       chat: {
         backend: "echo",
-        contxtWindow: 1000,
-        gateway: { contextWindow: "too-small" },
+        gateway: { contextWinodw: 1000, contextWindow: "too-small" },
         unknownSetting: true
       }
     }, { source: "user", file: "/tmp/config.json" });
@@ -35,7 +34,7 @@ describe("chat config diagnostics", () => {
     expect(picked.config.backend).toBe("echo");
     expect(picked.config.gateway).toBeUndefined();
     expect(picked.diagnostics).toEqual(expect.arrayContaining([
-      expect.objectContaining({ code: "unknown-key", path: "chat.contxtWindow", file: "/tmp/config.json", message: expect.stringContaining("contextWindow") }),
+      expect.objectContaining({ code: "unknown-key", path: "chat.gateway.contextWinodw", file: "/tmp/config.json", message: expect.stringContaining("contextWindow") }),
       expect.objectContaining({ code: "invalid-value", path: "chat.gateway.contextWindow", file: "/tmp/config.json" }),
       expect.objectContaining({ code: "unknown-key", path: "chat.unknownSetting", file: "/tmp/config.json" })
     ]));
