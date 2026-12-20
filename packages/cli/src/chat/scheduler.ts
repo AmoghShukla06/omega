@@ -199,7 +199,10 @@ export function dueTasks(tasks: readonly ScheduledTask[], now: number): readonly
 export function afterFire(task: ScheduledTask, now: number): ScheduledTask {
   const base = { ...task, lastFiredAt: now, fireCount: task.fireCount + 1 };
   if (task.trigger.kind === "every") {
-    return { ...base, status: "recurring", trigger: { ...task.trigger, nextAt: now + task.trigger.intervalMs } };
+    // Keep the schedule anchored to its original cadence. Advancing from `now` silently drops every
+    // interval missed while the TUI was closed; preserving the old slot leaves it due for the next
+    // daemon/surface drain instead.
+    return { ...base, status: "recurring", trigger: { ...task.trigger, nextAt: task.trigger.nextAt + task.trigger.intervalMs } };
   }
   // once + monitor are one-shot → fired (a monitor fires when its condition is first met).
   return { ...base, status: "fired" };

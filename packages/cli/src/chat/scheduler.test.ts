@@ -261,13 +261,13 @@ describe("dueTasks / nextFireOf / afterFire", () => {
     expect(fired.fireCount).toBe(1);
     expect(dueTasks([fired], T0 + 10_000)).toHaveLength(0);
   });
-  it("afterFire: an every task re-arms to now+interval", () => {
+  it("afterFire: an every task stays anchored to its cadence after a delayed fire", () => {
     const every = task({ trigger: { kind: "every", intervalMs: 1_000, nextAt: T0 + 1_000 } });
-    const advanced = afterFire(every, T0 + 1_000);
+    const advanced = afterFire(every, T0 + 5_000);
     expect(advanced.status).toBe("recurring");
     expect(advanced.trigger).toEqual({ kind: "every", intervalMs: 1_000, nextAt: T0 + 2_000 });
-    expect(dueTasks([advanced], T0 + 1_000)).toHaveLength(0); // not due again yet
-    expect(dueTasks([advanced], T0 + 2_000)).toHaveLength(1); // due at next interval
+    expect(dueTasks([advanced], T0 + 1_999)).toHaveLength(0);
+    expect(dueTasks([advanced], T0 + 2_000)).toHaveLength(1); // the missed slot remains due
   });
 });
 
