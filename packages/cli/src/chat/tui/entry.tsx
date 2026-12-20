@@ -771,7 +771,7 @@ export async function prepareChatTuiLaunch(
             MANAGED_TUI_AUTH_CONFIGURATION_REQUIRED_MESSAGE
           )
     : createLiveTuiController({
-        io,
+        io: config?.toolValidators !== undefined ? { ...io, toolValidators: config.toolValidators } : io,
         args: cfgArgs,
         workspaceRoot: path.resolve(workspaceRoot),
         ...(lifecycleObservers.length > 0

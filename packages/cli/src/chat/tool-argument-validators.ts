@@ -1,0 +1,345 @@
+import { ownField } from "../own-fields.js";
+
+/** A deliberately small, JSON-only subset of JSON Schema for pre-tool-call policy. */
+export type ToolArgumentSchema = Readonly<Record<string, unknown>>;
+
+export interface ToolArgumentValidator {
+  readonly toolPattern: string;
+  readonly schema: ToolArgumentSchema;
+  readonly rule: string;
+}
+
+export interface ParsedToolArgumentValidators {
+  readonly validators: readonly ToolArgumentValidator[];
+  readonly errors: readonly string[];
+}
+
+const MAX_VALIDATORS = 128;
+const MAX_SCHEMA_DEPTH = 8;
+const MAX_PATTERN_LENGTH = 512;
+const SCHEMA_KEYS = new Set([
+  "type", "properties", "required", "additionalProperties", "items", "enum", "const",
+  "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf",
+  "minLength", "maxLength", "pattern", "patternFlags", "pathGlob", "allOf", "anyOf"
+]);
+const TYPES = new Set(["object", "array", "string", "number", "integer", "boolean", "null"]);
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+type PlainObject = Record<string, unknown>;
+
+function isPlainObject(value: unknown): value is PlainObject {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isSchemaObject(value: PlainObject): boolean {
+  return Object.keys(value).some((key) => SCHEMA_KEYS.has(key));
+}
+
+function matchesToolPattern(pattern: string, toolName: string): boolean {
+  const p = pattern.trim().toLowerCase();
+  const v = toolName.trim().toLowerCase();
+  if (p === "*") return true;
+  if (!p.includes("*")) return p === v;
+  const parts = p.split("*");
+  let cursor = 0;
+  for (let index = 0; index < parts.length; index += 1) {
+    const part = parts[index]!;
+    if (part.length === 0) continue;
+    if (index === 0) {
+      if (!v.startsWith(part)) return false;
+      cursor = part.length;
+    } else if (index === parts.length - 1) {
+      if (!v.endsWith(part) || v.length - part.length < cursor) return false;
+    } else {
+      const found = v.indexOf(part, cursor);
+      if (found < 0) return false;
+      cursor = found + part.length;
+    }
+  }
+  return true;
+}
+
+function readFiniteNumber(schema: PlainObject, key: string): number | undefined {
+  const value = ownField(schema, key);
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function validateSchemaShape(schema: PlainObject, path: string, depth: number, errors: string[]): boolean {
+  if (depth > MAX_SCHEMA_DEPTH) {
+    errors.push(`${path} exceeds the maximum validator depth of ${MAX_SCHEMA_DEPTH}.`);
+    return false;
+  }
+  const type = ownField(schema, "type");
+  if (type !== undefined && (typeof type !== "string" || !TYPES.has(type))) {
+    errors.push(`${path}.type must be one of ${[...TYPES].join(", ")}.`);
+    return false;
+  }
+  const properties = ownField(schema, "properties");
+  if (properties !== undefined && !isPlainObject(properties)) {
+    errors.push(`${path}.properties must be an object.`);
+    return false;
+  }
+  if (isPlainObject(properties)) {
+    for (const key of Object.keys(properties)) {
+      if (FORBIDDEN_KEYS.has(key)) continue;
+      const child = ownField(properties, key);
+      if (!isPlainObject(child) || !validateSchemaShape(child, `${path}.properties.${key}`, depth + 1, errors)) {
+        return false;
+      }
+    }
+  }
+  const required = ownField(schema, "required");
+  if (required !== undefined && (!Array.isArray(required) || required.some((key) => typeof key !== "string" || key.length === 0))) {
+    errors.push(`${path}.required must be an array of non-empty strings.`);
+    return false;
+  }
+  const additionalProperties = ownField(schema, "additionalProperties");
+  if (additionalProperties !== undefined && typeof additionalProperties !== "boolean") {
+    errors.push(`${path}.additionalProperties must be a boolean.`);
+    return false;
+  }
+  const items = ownField(schema, "items");
+  if (items !== undefined && (!isPlainObject(items) || !validateSchemaShape(items, `${path}.items`, depth + 1, errors))) {
+    errors.push(`${path}.items must be a schema object.`);
+    return false;
+  }
+  const enumValues = ownField(schema, "enum");
+  if (enumValues !== undefined && (!Array.isArray(enumValues) || enumValues.length === 0)) {
+    errors.push(`${path}.enum must be a non-empty array.`);
+    return false;
+  }
+  for (const key of ["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minLength", "maxLength"]) {
+    if (ownField(schema, key) !== undefined && readFiniteNumber(schema, key) === undefined) {
+      errors.push(`${path}.${key} must be a finite number.`);
+      return false;
+    }
+  }
+  const pattern = ownField(schema, "pattern");
+  if (pattern !== undefined && (typeof pattern !== "string" || pattern.length > MAX_PATTERN_LENGTH)) {
+    errors.push(`${path}.pattern must be a string of at most ${MAX_PATTERN_LENGTH} characters.`);
+    return false;
+  }
+  const patternFlags = ownField(schema, "patternFlags");
+  if (patternFlags !== undefined && (typeof patternFlags !== "string" || !/^[dgimsuvy]*$/u.test(patternFlags))) {
+    errors.push(`${path}.patternFlags contains unsupported regular-expression flags.`);
+    return false;
+  }
+  const pathGlob = ownField(schema, "pathGlob");
+  if (pathGlob !== undefined && (typeof pathGlob !== "string" || pathGlob.length === 0 || pathGlob.length > MAX_PATTERN_LENGTH)) {
+    errors.push(`${path}.pathGlob must be a non-empty string of at most ${MAX_PATTERN_LENGTH} characters.`);
+    return false;
+  }
+  for (const combinator of ["allOf", "anyOf"]) {
+    const entries = ownField(schema, combinator);
+    if (entries !== undefined && (!Array.isArray(entries) || entries.length === 0 || entries.some((entry) => !isPlainObject(entry)))) {
+      errors.push(`${path}.${combinator} must be a non-empty array of schema objects.`);
+      return false;
+    }
+    if (Array.isArray(entries)) {
+      for (let index = 0; index < entries.length; index += 1) {
+        if (!validateSchemaShape(entries[index] as PlainObject, `${path}.${combinator}[${index}]`, depth + 1, errors)) return false;
+      }
+    }
+  }
+  return true;
+}
+
+/** Parse the `toolValidators` object accepted by managed and project settings. */
+export function parseToolArgumentValidators(raw: unknown): ParsedToolArgumentValidators {
+  if (raw === undefined) return { validators: [], errors: [] };
+  if (!isPlainObject(raw)) return { validators: [], errors: ["toolValidators must be an object keyed by tool name or pattern."] };
+  const validators: ToolArgumentValidator[] = [];
+  const errors: string[] = [];
+  for (const toolPattern of Object.keys(raw)) {
+    if (FORBIDDEN_KEYS.has(toolPattern)) continue;
+    if (validators.length >= MAX_VALIDATORS) {
+      errors.push(`toolValidators may contain at most ${MAX_VALIDATORS} entries.`);
+      break;
+    }
+    const entry = ownField(raw, toolPattern);
+    if (!isPlainObject(entry)) {
+      errors.push(`toolValidators.${toolPattern} must be a schema object.`);
+      continue;
+    }
+    const schema = isSchemaObject(entry)
+      ? entry
+      : { type: "object", properties: entry };
+    const schemaErrors: string[] = [];
+    if (!validateSchemaShape(schema, `toolValidators.${toolPattern}`, 0, schemaErrors)) {
+      errors.push(...schemaErrors);
+      continue;
+    }
+    try {
+      const pattern = ownField(schema, "pattern");
+      const flags = ownField(schema, "patternFlags");
+      if (typeof pattern === "string") new RegExp(pattern, typeof flags === "string" ? flags : "u");
+    } catch {
+      errors.push(`toolValidators.${toolPattern}.pattern is not a valid regular expression.`);
+      continue;
+    }
+    validators.push({
+      toolPattern,
+      schema,
+      rule: `toolValidators.${toolPattern}`
+    });
+  }
+  return { validators, errors };
+}
+
+function globMatches(pattern: string, value: string): boolean {
+  const p = pattern.toLowerCase();
+  const v = value.toLowerCase();
+  if (!p.includes("*")) return p === v;
+  const parts = p.split("*");
+  let cursor = 0;
+  for (let index = 0; index < parts.length; index += 1) {
+    const part = parts[index]!;
+    if (part.length === 0) continue;
+    if (index === 0) {
+      if (!v.startsWith(part)) return false;
+      cursor = part.length;
+    } else if (index === parts.length - 1) {
+      if (!v.endsWith(part) || v.length - part.length < cursor) return false;
+    } else {
+      const found = v.indexOf(part, cursor);
+      if (found < 0) return false;
+      cursor = found + part.length;
+    }
+  }
+  return true;
+}
+
+function sameJsonValue(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (typeof left !== "object" || left === null || typeof right !== "object" || right === null) return false;
+  try {
+    return JSON.stringify(left) === JSON.stringify(right);
+  } catch {
+    return false;
+  }
+}
+
+function typeMatches(value: unknown, expected: string): boolean {
+  if (expected === "null") return value === null;
+  if (expected === "object") return isPlainObject(value);
+  if (expected === "array") return Array.isArray(value);
+  if (expected === "string") return typeof value === "string";
+  if (expected === "boolean") return typeof value === "boolean";
+  if (expected === "integer") return typeof value === "number" && Number.isSafeInteger(value);
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function describe(value: unknown): string {
+  if (typeof value === "string") return JSON.stringify(value.length > 80 ? `${value.slice(0, 77)}...` : value);
+  if (typeof value === "number" || typeof value === "boolean" || value === null) return String(value);
+  return Array.isArray(value) ? "array" : "object";
+}
+
+function validateSchema(value: unknown, schema: ToolArgumentSchema, path: string): string | undefined {
+  const type = ownField(schema, "type");
+  if (typeof type === "string" && !typeMatches(value, type)) return `${path} must be a ${type}; received ${describe(value)}.`;
+  const constant = ownField(schema, "const");
+  if (constant !== undefined && !sameJsonValue(value, constant)) return `${path} must equal ${describe(constant)}.`;
+  const enumValues = ownField(schema, "enum");
+  if (Array.isArray(enumValues) && !enumValues.some((candidate) => sameJsonValue(value, candidate))) {
+    return `${path} must be one of ${enumValues.map(describe).join(", ")}.`;
+  }
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const minimum = readFiniteNumber(schema, "minimum");
+    if (minimum !== undefined && value < minimum) return `${path} must be at least ${minimum}.`;
+    const maximum = readFiniteNumber(schema, "maximum");
+    if (maximum !== undefined && value > maximum) return `${path} must be at most ${maximum}.`;
+    const exclusiveMinimum = readFiniteNumber(schema, "exclusiveMinimum");
+    if (exclusiveMinimum !== undefined && value <= exclusiveMinimum) return `${path} must be greater than ${exclusiveMinimum}.`;
+    const exclusiveMaximum = readFiniteNumber(schema, "exclusiveMaximum");
+    if (exclusiveMaximum !== undefined && value >= exclusiveMaximum) return `${path} must be less than ${exclusiveMaximum}.`;
+    const multipleOf = readFiniteNumber(schema, "multipleOf");
+    if (multipleOf !== undefined && multipleOf > 0 && Math.abs(value / multipleOf - Math.round(value / multipleOf)) > Number.EPSILON * 10) {
+      return `${path} must be a multiple of ${multipleOf}.`;
+    }
+  }
+  if (typeof value === "string") {
+    const minLength = readFiniteNumber(schema, "minLength");
+    if (minLength !== undefined && value.length < minLength) return `${path} must contain at least ${minLength} characters.`;
+    const maxLength = readFiniteNumber(schema, "maxLength");
+    if (maxLength !== undefined && value.length > maxLength) return `${path} must contain at most ${maxLength} characters.`;
+    const pattern = ownField(schema, "pattern");
+    if (typeof pattern === "string") {
+      try {
+        const flags = ownField(schema, "patternFlags");
+        const expression = new RegExp(pattern, typeof flags === "string" ? flags : "u");
+        if (!expression.test(value)) return `${path} must match the configured pattern.`;
+      } catch {
+        return `${path} has an invalid configured pattern.`;
+      }
+    }
+    const pathGlob = ownField(schema, "pathGlob");
+    if (typeof pathGlob === "string" && !globMatches(pathGlob, value)) return `${path} must match path glob ${JSON.stringify(pathGlob)}.`;
+  }
+  if (isPlainObject(value)) {
+    const required = ownField(schema, "required");
+    if (Array.isArray(required)) {
+      for (const key of required) {
+        if (typeof key === "string" && !Object.hasOwn(value, key)) return `${path}.${key} is required.`;
+      }
+    }
+    const properties = ownField(schema, "properties");
+    if (isPlainObject(properties)) {
+      for (const key of Object.keys(properties)) {
+        if (!Object.hasOwn(value, key) || FORBIDDEN_KEYS.has(key)) continue;
+        const child = ownField(properties, key);
+        if (isPlainObject(child)) {
+          const failure = validateSchema(ownField(value, key), child, `${path}.${key}`);
+          if (failure !== undefined) return failure;
+        }
+      }
+      if (ownField(schema, "additionalProperties") === false) {
+        for (const key of Object.keys(value)) {
+          if (!Object.hasOwn(properties, key)) return `${path}.${key} is not an allowed argument.`;
+        }
+      }
+    }
+  }
+  if (Array.isArray(value)) {
+    const items = ownField(schema, "items");
+    if (isPlainObject(items)) {
+      for (let index = 0; index < value.length; index += 1) {
+        const failure = validateSchema(value[index], items, `${path}[${index}]`);
+        if (failure !== undefined) return failure;
+      }
+    }
+  }
+  const allOf = ownField(schema, "allOf");
+  if (Array.isArray(allOf)) {
+    for (const child of allOf) {
+      if (isPlainObject(child)) {
+        const failure = validateSchema(value, child, path);
+        if (failure !== undefined) return failure;
+      }
+    }
+  }
+  const anyOf = ownField(schema, "anyOf");
+  if (Array.isArray(anyOf) && anyOf.length > 0 && !anyOf.some((child) => isPlainObject(child) && validateSchema(value, child, path) === undefined)) {
+    return `${path} did not satisfy any allowed form.`;
+  }
+  return undefined;
+}
+
+export interface ToolArgumentValidationFailure {
+  readonly rule: string;
+  readonly reason: string;
+}
+
+/** Return the first matching failed rule. Every matching rule is enforced. */
+export function validateToolArguments(
+  toolName: string,
+  argumentsValue: unknown,
+  validators: readonly ToolArgumentValidator[]
+): ToolArgumentValidationFailure | undefined {
+  for (const validator of validators) {
+    if (!matchesToolPattern(validator.toolPattern, toolName)) continue;
+    const reason = validateSchema(argumentsValue, validator.schema, "arguments");
+    if (reason !== undefined) return { rule: validator.rule, reason };
+  }
+  return undefined;
+}

@@ -56,6 +56,7 @@ import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest } from 
 import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js";
 import { safeTuiText } from "./tui/error-safety.js";
 import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js";
+import { validateToolArguments } from "./tool-argument-validators.js";
 import { getTelemetryClient } from "../telemetry/index.js";
 import { recordToolApprovalAudit } from "./tool-approval-audit.js";
 import {
@@ -662,6 +663,19 @@ function makeChatApproveToolBase(
       };
     }
     const managedSettings = loadedManaged.settings;
+    const argumentValidationFailure = validateToolArguments(
+      request.toolName,
+      request.arguments,
+      [...(io.toolValidators ?? []), ...(managedSettings.toolValidators ?? [])]
+    );
+    if (argumentValidationFailure !== undefined) {
+      return {
+        approved: false,
+        reason: `Blocked by argument validator ${argumentValidationFailure.rule}: ${argumentValidationFailure.reason}`,
+        reviewerId: CHAT_CONFIRM_REVIEWER,
+        metadata: { refusal: "tool_argument_validator", rule: argumentValidationFailure.rule }
+      };
+    }
     const toolTargetLine = commandLineFromArgs(request.arguments) ?? stringField(request.arguments, "path") ?? undefined;
     const managedToolDecision = evaluateManagedToolPolicy(managedSettings.tools, request.toolName, toolTargetLine);
     if (managedToolDecision.decision === "deny") {
