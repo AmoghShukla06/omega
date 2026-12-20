@@ -1045,9 +1045,8 @@ export class OtelEgressSink implements TraceSink {
   private logRecords(events: readonly TraceEvent[]): OtlpLogRecord[] {
     const sessions = new Map<string, string>();
     for (const event of events) {
-      if (event.kind !== "run.started") continue;
       const sessionId = event.data.sessionId;
-      if (typeof sessionId === "string" && sessionId !== "") sessions.set(event.runId, sessionId);
+      if (typeof sessionId === "string" && sessionId !== "" && !sessions.has(event.runId)) sessions.set(event.runId, sessionId);
     }
     return events.map((event) => {
       const message = logMessage(event);
