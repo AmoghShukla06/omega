@@ -2124,6 +2124,7 @@ async function runChatCommand(
         store: workspaceScheduledTaskStore(workspaceRoot, io.env ?? process.env),
         now: nowMs,
         admit: (task) => {
+          if (task.workflow !== undefined) return true;
           const refusal = scheduledLineRefusal(task.prompt);
           if (refusal === undefined) return true;
           // Coalesce refusal notices for the same task and prompt in this session.
@@ -2133,7 +2134,13 @@ async function runChatCommand(
           }
           return false;
         },
-        fire: (task) => {
+        fire: async (task) => {
+          if (task.workflow !== undefined) {
+            const command = `${task.workflow.command}${task.workflow.args.length > 0 ? ` ${task.workflow.args}` : ""}`;
+            const handled = await dispatchLineCommand(command);
+            if (!handled && !json) writeOut(io, `\n  scheduled workflow not run: ${command} is not a loaded saved workflow. Save it and schedule it again.\n`);
+            return;
+          }
           // A scheduled prompt is plain prompt text: a line this loop would read as a command is not enqueued.
           const refusal = scheduledPromptRefusal(task.prompt);
           if (refusal !== undefined) {

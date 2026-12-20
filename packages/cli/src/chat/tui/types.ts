@@ -10,7 +10,7 @@ import type { rememberVerifiedUserFact } from "../memory-operator.js";
 import type { ConnectorStatus } from "../connectors.js";
 import type { McpServerEntry } from "../../mcp-command.js";
 import type { McpAddProbeOutcome } from "../mcp-probe.js";
-import type { ScheduledTask, ScheduleTrigger } from "../scheduler.js";
+import type { ScheduledTask, ScheduledWorkflowTarget, ScheduleTrigger } from "../scheduler.js";
 import type { ChatFailedTurnRecord, ChatSessionSummary } from "../session-controls.js";
 import type { ChatCompletionListPathEntries } from "../input-completion.js";
 import type { SocietyTree } from "../../society/contract.js";
@@ -575,7 +575,7 @@ export interface ChatTuiController {
    * command monitor is inspected by the sandbox first and may be confirmed on the approval card; a
    * refusal REJECTS with the reason (`ScheduleRefusedError`) and nothing is scheduled.
    */
-  scheduleTask?(spec: { readonly prompt: string; readonly trigger: ScheduleTrigger }): Promise<ScheduledTask>;
+  scheduleTask?(spec: { readonly prompt: string; readonly workflow?: ScheduledWorkflowTarget; readonly trigger: ScheduleTrigger }): Promise<ScheduledTask>;
   /** Phase V — list scheduled tasks (for `/schedule list` + the process panel). */
   listScheduledTasks?(): readonly ScheduledTask[];
   /** Phase V — cancel a scheduled task by id. */
@@ -588,7 +588,7 @@ export interface ChatTuiController {
   fireSchedulerEvent?(name: string): readonly ScheduledTask[];
   /** Phase V — register the handler that runs a fired task's prompt (the App enqueues it as a turn). */
   /** `origin` is "scheduled" for every fired prompt: the host fired it, and it is not the operator's turn. */
-  onScheduledFire?(cb: (prompt: string, origin: "scheduled") => void): void;
+  onScheduledFire?(cb: (prompt: string, origin: "scheduled", workflow?: ScheduledWorkflowTarget) => void): void;
   /** List this project's persisted sessions (for the resume picker, SE1). */
   listSessions?(): Promise<readonly ChatSessionSummary[]>;
   /** the id of the session this controller runs now (local controllers), for the live session view. */

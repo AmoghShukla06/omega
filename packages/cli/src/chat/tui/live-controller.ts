@@ -301,8 +301,10 @@ function applyEditDiffs(diffs: readonly string[], cwd: string, reverse: boolean)
   }
   return { applied, failed };
 }
-import { SchedulerService, nextFireOf, scheduledLineRefusal, scheduledPromptRefusal, type ScheduledTask, type ScheduleTrigger } from "../scheduler.js";
+import { SchedulerService, nextFireOf, scheduledLineRefusal, scheduledPromptRefusal, type ScheduledTask, type ScheduledWorkflowTarget, type ScheduleTrigger } from "../scheduler.js";
 import { setMcpSecret } from "../mcp-secrets.js";
+import { resolveSavedWorkflowTarget } from "../saved-workflows.js";
+import { savedWorkflowTokenReserved } from "../slash-command-runtime.js";
 import { createScheduleTaskTool } from "../schedule-tool.js";
 import { admitScheduleTrigger, checkMonitorTick, ScheduleRefusedError, type MonitorOrigin } from "../schedule-monitor-admission.js";
 import { createChatAutonomyTools } from "../chat-autonomy-tools.js";
@@ -4980,7 +4982,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Phase V — scheduler: a deps-injected service (file-backed) + a wall-clock tick + the App-supplied fire handler
   // (which enqueues the prompt as a real turn). Lazily built so the controller's scheduler methods work pre-start.
   let schedulerService: SchedulerService | undefined;
-  let scheduledFireHandler: ((prompt: string, origin: "scheduled") => void) | undefined;
+  let scheduledFireHandler: ((prompt: string, origin: "scheduled", workflow?: ScheduledWorkflowTarget) => void) | undefined;
+  let isReservedWorkflowCommand = (_command: string): boolean => false;
   // GATE-CT-018 — prompts a scheduled task handed to the App to run as a turn (directly or through its
   // queue). Such a turn is the HOST speaking, not the operator: `submit` must not let it lift the
   // declined writes of earlier turns (a model can schedule a prompt). Consumed when the turn starts.
@@ -5040,7 +5043,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         },
         run: (task) => {
           // W2-15 — a fired schedule is notify-worthy: you may be away from the terminal entirely.
-          // A scheduled prompt is plain prompt text: one the composer would read as a command is not handed over.
+          // Saved workflow schedules are routed through the live slash registry; ordinary schedules remain plain prompt text.
+          if (task.workflow !== undefined) {
+            notifyRouter({ kind: "schedule-fired", taskId: task.id, prompt: `workflow ${task.workflow.command}${task.workflow.args.length > 0 ? ` ${task.workflow.args}` : ""}` });
+            if (scheduledFireHandler !== undefined) {
+              scheduledFireHandler(task.prompt, "scheduled", task.workflow);
+            }
+            return;
+          }
           const refusal = scheduledPromptRefusal(task.prompt);
           if (refusal !== undefined) {
             handlers?.onMessage({ id: `sched-refused-${task.id}-${createIdentifierSuffix()}`, role: "system", text: `⏰ scheduled task ${task.id} not run: ${refusal}.` });
@@ -5050,7 +5060,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           if (scheduledFireHandler !== undefined) {
             const key = task.prompt.trim();
             scheduledTurnInputs.set(key, (scheduledTurnInputs.get(key) ?? 0) + 1);
-            scheduledFireHandler(task.prompt, "scheduled");
+            scheduledFireHandler(task.prompt, "scheduled", task.workflow);
           }
         },
         // Monitor evaluator: V.2a file existence (read-only); V.2b a command's success via the GOVERNED sandbox
@@ -5090,7 +5100,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   };
   // Every schedule is created through here: a command monitor is inspected by the sandbox and, when
   // it needs a person, confirmed on the approval card first (`schedule-monitor-admission.ts`).
-  const admitAndSchedule = async (spec: { readonly prompt: string; readonly trigger: ScheduleTrigger }, origin: MonitorOrigin): Promise<ScheduledTask> => {
+  const admitAndSchedule = async (spec: { readonly prompt: string; readonly workflow?: ScheduledWorkflowTarget; readonly trigger: ScheduleTrigger }, origin: MonitorOrigin): Promise<ScheduledTask> => {
+    if (spec.workflow !== undefined && resolveSavedWorkflowTarget(options.workspaceRoot, spec.workflow.command, options.io.env ?? process.env, isReservedWorkflowCommand) === undefined) {
+      throw new ScheduleRefusedError(`not scheduled: saved workflow ${spec.workflow.command} was not found or is invalid.`);
+    }
     if (spec.trigger.kind === "monitor" && spec.trigger.check.kind === "url" && !omegaStoresTrusted()) {
       throw new ScheduleRefusedError("not scheduled: this folder is not trusted, so url monitors are refused. Trust it with /trust to use them.");
     }
@@ -5099,7 +5112,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       inspect: sandbox === undefined ? undefined : (command) => sandbox.inspectCommand(command),
       confirm: scheduleMonitorConfirm
     }, origin);
-    return getScheduler().add({ prompt: spec.prompt, trigger });
+    return getScheduler().add({ prompt: spec.prompt, ...(spec.workflow !== undefined ? { workflow: spec.workflow } : {}), trigger });
   };
   let approvalSeq = 0;
   // The live model provider. Provider-bound organs read this ref so onboarding/model switches reach society,
@@ -8050,6 +8063,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
         });
 
+        isReservedWorkflowCommand = (command) => savedWorkflowTokenReserved(composition.registry, command);
         resolveSlashResultChannel = (line: string) => composition.registry.resolve(line)?.command.resultChannel;
         liveRegisteredSlashCommandsFn = () => [
           ...new Set([
@@ -14426,7 +14440,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
     // Phase V — scheduler surface. The App parses `/schedule …` and calls these; firing routes through
     // onScheduledFire → the App's queue → a real turn.
-    scheduleTask(spec: { prompt: string; trigger: ScheduleTrigger }) {
+    scheduleTask(spec: { prompt: string; workflow?: ScheduledWorkflowTarget; trigger: ScheduleTrigger }) {
       return admitAndSchedule(spec, "operator");
     },
     listScheduledTasks() {
@@ -14499,7 +14513,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (setter === undefined) throw new Error("chat secret injection is unavailable while the shell is starting");
       setter.call(mentionSandbox, envVarName, value);
     },
-    onScheduledFire(cb: (prompt: string, origin: "scheduled") => void) {
+    onScheduledFire(cb: (prompt: string, origin: "scheduled", workflow?: ScheduledWorkflowTarget) => void) {
       scheduledFireHandler = cb;
     }
   };

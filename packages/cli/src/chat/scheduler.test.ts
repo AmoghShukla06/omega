@@ -45,6 +45,11 @@ describe("parseScheduleCommand", () => {
     const r = parseScheduleCommand(["every", "1h", "check", "ci"], T0);
     expect(r).toEqual({ kind: "create", prompt: "check ci", trigger: { kind: "every", intervalMs: 3_600_000, nextAt: T0 + 3_600_000 } });
   });
+  it("accepts a saved workflow target with text input", () => {
+    expect(parseScheduleCommand(["in", "5m", "workflow", "/nightly", "release", "notes"], T0)).toEqual({
+      kind: "create", prompt: "workflow /nightly release notes", workflow: { command: "/nightly", args: "release notes" }, trigger: { kind: "once", at: T0 + 300_000 }
+    });
+  });
   it("`at <iso> <prompt>` → a once trigger at that absolute time", () => {
     const iso = new Date(T0 + 10_000).toISOString();
     const r = parseScheduleCommand(["at", iso, "ping"], T0);
@@ -272,6 +277,14 @@ describe("dueTasks / nextFireOf / afterFire", () => {
 });
 
 describe("SchedulerService (fake clock + fake runner)", () => {
+  it("keeps a scheduled workflow target through firing", () => {
+    const fired: ScheduledTask[] = [];
+    const svc = new SchedulerService({ now: () => T0, run: (t) => fired.push(t) });
+    svc.add({ prompt: "workflow /nightly notes", workflow: { command: "/nightly", args: "notes" }, trigger: { kind: "once", at: T0 } });
+    svc.tick();
+    expect(fired[0]?.workflow).toEqual({ command: "/nightly", args: "notes" });
+  });
+
   it("fires due tasks exactly once on tick and persists the advance", () => {
     let now = T0;
     const fired: string[] = [];
