@@ -6,6 +6,7 @@ import { InMemoryTraceSink } from "./tracing.js";
 import { agent, createOmega, defineTeam } from "./framework.js";
 import { InMemoryOmegaDurableTaskJournalStore } from "./durable-task-journal-store.js";
 import type { RuntimeMiddleware } from "./runtime-middleware.js";
+import { registerCorePersonalTools } from "./personal-tools.js";
 import type {
   AgentSpec,
   JsonObject,
@@ -302,7 +303,9 @@ describe("runtime middleware", () => {
       { content: "", toolCalls: [{ ...call("c1", "file_write", {}), argumentsError: "arguments are not valid JSON (Unexpected token; 16000 characters)" }] },
       { content: "Retrying." }
     ]);
-    const { runtime } = runtimeWith(provider, []);
+    const tools = registerCorePersonalTools(new ToolRegistry({ validateInput: true }));
+    tools.register(lookupTool([]));
+    const { runtime } = runtimeWith(provider, [], { tools });
     const output = await runtime.run({ ...supportAgent, tools: ["file_write"] }, { input: "Write a large file." });
 
     expect(output.toolResults[0]!.ok).toBe(false);
