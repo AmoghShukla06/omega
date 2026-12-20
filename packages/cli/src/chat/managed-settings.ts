@@ -25,6 +25,7 @@ import type { SandboxNetworkPolicy, SandboxShellConfinementMode } from "@omega/c
 import { ownField } from "../own-fields.js";
 import type { ChatMcpServerConfig } from "./config.js";
 import type { ChatPermissionMode } from "./operator-state.js";
+import { parseToolArgumentValidators, type ToolArgumentValidator } from "./tool-argument-validators.js";
 
 export const MANAGED_SETTINGS_PROTOCOL = "omega-managed-settings/v1";
 export const MANAGED_SETTINGS_ENV_VAR = "OMEGA_MANAGED_SETTINGS_PATH";
@@ -103,6 +104,8 @@ export interface ManagedSettings {
   readonly allowManagedHooksOnly?: boolean;
   readonly disableHooks?: boolean;
   readonly hooks?: Record<string, unknown>;
+  /** Declarative pre-execution argument rules; every matching rule must pass. */
+  readonly toolValidators?: readonly ToolArgumentValidator[];
   readonly tools?: ManagedToolPolicy;
   readonly mcp?: ManagedMcpPolicy;
   readonly auth?: ManagedAuthPolicy;
@@ -298,6 +301,15 @@ export function parseManagedSettingsObject(raw: unknown): {
   const hooks = isPlainObject(rawHooks) ? rawHooks : undefined;
 
   const tools = normalizeToolPolicy(ownField(raw, "tools"));
+  // `tools.validators` is accepted as a convenient co-location with allow/deny/ask;
+  // `toolValidators` is the canonical top-level form and wins when both are present.
+  const nestedToolValidators = isPlainObject(ownField(raw, "tools"))
+    ? ownField(ownField(raw, "tools") as Record<string, unknown>, "validators")
+    : undefined;
+  const parsedToolValidators = parseToolArgumentValidators(
+    ownField(raw, "toolValidators") ?? ownField(raw, "toolArgumentValidators") ?? nestedToolValidators
+  );
+  errors.push(...parsedToolValidators.errors.map((error) => `Managed ${error}`));
 
   let mcp: ManagedMcpPolicy | undefined;
   const rawMcp = ownField(raw, "mcp");
@@ -447,6 +459,7 @@ export function parseManagedSettingsObject(raw: unknown): {
       ...(disableHooks !== undefined ? { disableHooks } : {}),
       ...(defaultPermissionProfile !== undefined ? { defaultPermissionProfile } : {}),
       ...(hooks !== undefined ? { hooks } : {}),
+      ...(parsedToolValidators.validators.length > 0 ? { toolValidators: parsedToolValidators.validators } : {}),
       ...(tools !== undefined ? { tools } : {}),
       ...(mcp !== undefined ? { mcp } : {}),
       ...(auth !== undefined ? { auth } : {}),
@@ -512,6 +525,8 @@ function mergeManagedSettingsRestrictive(
           ...(toolsAsk !== undefined ? { ask: toolsAsk } : {}),
         }
       : undefined;
+  // Validators are deny-style policy. Additive overlays can only add checks, never replace one.
+  const toolValidators = [...(base.toolValidators ?? []), ...(extra.toolValidators ?? [])];
 
   const modelsAllow = intersectStrings(base.models?.allowlist, extra.models?.allowlist);
   const modelsDeny = unionStrings(base.models?.denylist, extra.models?.denylist);
@@ -657,6 +672,7 @@ function mergeManagedSettingsRestrictive(
     ...((base.hooks ?? extra.hooks) !== undefined
       ? { hooks: { ...(extra.hooks ?? {}), ...(base.hooks ?? {}) } }
       : {}),
+    ...(toolValidators.length > 0 ? { toolValidators } : {}),
     ...(tools !== undefined ? { tools } : {}),
     ...(mcp !== undefined ? { mcp } : {}),
     ...(auth !== undefined ? { auth } : {}),

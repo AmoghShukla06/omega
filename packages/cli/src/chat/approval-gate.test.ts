@@ -13,6 +13,7 @@ import {
 import { createChatInputCoordinator, withControlPrompt } from "./terminal-io.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { ApprovalRule } from "./approval-rules.js";
+import type { ToolArgumentValidator } from "./tool-argument-validators.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 
 function capture(): { readonly stdout: { write(value: string): boolean }; readonly text: () => string } {
@@ -1089,6 +1090,42 @@ describe("chat approval gate — permission MODES (Phase Y)", () => {
     expect(approved.approved).toBe(true);
     expect(approved.reason).toContain("full-access");
     expect(confirmCalls).toBe(0);
+  });
+});
+
+describe("declarative argument approval validators", () => {
+  const validator: ToolArgumentValidator = {
+    toolPattern: "deploy",
+    schema: {
+      type: "object",
+      properties: { replicas: { type: "integer", maximum: 10 } },
+    },
+    rule: "toolValidators.deploy",
+  };
+
+  it("blocks a range violation before the default approval prompt", async () => {
+    let confirmCalls = 0;
+    const approve = makeChatApproveTool({
+      toolValidators: [validator],
+      confirm: async () => { confirmCalls += 1; return true; },
+    }, false, fakeSandbox(), true, () => []);
+    const decision = await approve(approval("deploy", { replicas: 11 }));
+    expect(decision.approved).toBe(false);
+    expect(decision.reason).toContain("toolValidators.deploy");
+    expect(decision.reason).toContain("at most 10");
+    expect(confirmCalls).toBe(0);
+  });
+
+  it("blocks the same violation in full-access mode", async () => {
+    const approve = makeChatApproveTool({ toolValidators: [validator] }, false, fakeSandbox(), true, () => [], undefined, undefined, () => "full-access");
+    const decision = await approve(approval("deploy", { replicas: 11 }));
+    expect(decision.approved).toBe(false);
+    expect(decision.metadata).toEqual({ refusal: "tool_argument_validator", rule: "toolValidators.deploy" });
+  });
+
+  it("does not block a valid argument", async () => {
+    const approve = makeChatApproveTool({ toolValidators: [validator] }, false, fakeSandbox(), true, () => []);
+    expect((await approve(approval("deploy", { replicas: 10 }))).approved).toBe(true);
   });
 });
 

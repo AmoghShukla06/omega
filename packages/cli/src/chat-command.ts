@@ -793,6 +793,7 @@ async function runChatCommand(
   let sessionTelemetryCostUsd = 0;
   const promptIo = {
     ...inputCoordinator.promptIo,
+    ...(config.toolValidators !== undefined ? { toolValidators: config.toolValidators } : {}),
     stdinIsTty: io.stdinIsTty ?? (io.stdin !== undefined || process.stdin.isTTY === true),
     getPermissionProfile: (): PermissionProfile | undefined => {
       if (operatorState.permissionProfile === undefined) return activeProfileCache;

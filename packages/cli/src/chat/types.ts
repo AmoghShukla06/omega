@@ -49,6 +49,8 @@ export interface ChatCommandIo {
   readonly mcpClientFactory?: (server: { readonly name: string; readonly command?: string; readonly args?: readonly string[]; readonly env?: Record<string, string>; readonly url?: string; readonly authTokenEnv?: string; readonly headers?: Record<string, string>; readonly trusted?: boolean }) => McpClient;
   readonly provider?: ModelProvider;
   readonly workspace?: string;
+  /** Project/user declarative argument validators, supplied by the chat assembly. */
+  readonly toolValidators?: readonly import("./tool-argument-validators.js").ToolArgumentValidator[];
   readonly memory?: MemoryStore;
   readonly sessionStore?: DurableRunStore;
   readonly onTurnStart?: (turn: number, abort: () => void) => void;
