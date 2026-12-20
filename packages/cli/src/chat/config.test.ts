@@ -533,6 +533,8 @@ describe("chat config cross-process read-modify-write locking", () => {
     await Promise.all([first, runWriter("second")]);
 
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ chat: { first: true, second: true } });
-    expect(JSON.parse(readFileSync(`${file}.bak`, "utf8"))).toEqual({ chat: { first: true } });
+    // Either writer may take the lock first (child start-up time varies); the backup is the state the
+    // later writer replaced, which holds only the earlier writer's change.
+    expect([{ chat: { first: true } }, { chat: { second: true } }]).toContainEqual(JSON.parse(readFileSync(`${file}.bak`, "utf8")));
   }, 10_000);
 });
