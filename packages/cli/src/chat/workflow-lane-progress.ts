@@ -101,7 +101,8 @@ export function formatWorkflowLaneProgress(
   }
   for (const step of steps) {
     const reason = step.reasonCode === undefined ? "" : ` [${step.reasonCode}]`;
-    lines.push(`  ${STATE_MARKERS[step.state]} ${stepName(step)}${step.kind !== undefined ? ` [${step.kind}]` : ""} ${step.state}${reason}${attemptsSuffix(step)}`);
+    const displayState = step.state === "waiting" ? "waiting_for_input" : step.state;
+    lines.push(`  ${STATE_MARKERS[step.state]} ${stepName(step)}${step.kind !== undefined ? ` [${step.kind}]` : ""} ${displayState}${reason}${attemptsSuffix(step)}`);
   }
   for (const approval of ref.approvals ?? []) {
     lines.push(`  approval ${workflowLaneApprovalLabel(approval, options.displayApprovalText)}${approval.reason !== undefined && approval.reason.length > 0 ? `: ${oneLine(approval.reason)}` : ""}`);
@@ -124,7 +125,8 @@ export function formatWorkflowLaneStepNotice(input: {
   if (input.step === undefined) {
     return `${input.taskId} ${input.ref.command}: workflow ${input.ref.phase}${count}`;
   }
-  const notice = `${input.taskId} ${input.ref.command}: step ${stepName(input.step)} ${input.step.state}${attemptsSuffix(input.step)}${count}`;
+  const displayState = input.step.state === "waiting" ? "waiting_for_input" : input.step.state;
+  const notice = `${input.taskId} ${input.ref.command}: step ${stepName(input.step)} ${displayState}${attemptsSuffix(input.step)}${count}`;
   if (input.denials === undefined) return notice;
   const { count: deniedCount, labels } = input.denials;
   const shown = [...labels].slice(0, 4);
