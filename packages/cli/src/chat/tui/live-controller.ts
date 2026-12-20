@@ -186,7 +186,7 @@ import { createComponentStatusTool } from "../component-status-tool.js";
 import { createRealtimeStatusTool } from "../realtime-status-tool.js";
 import { createSafetyStatusTool } from "../safety-status-tool.js";
 import { aggregateProcesses, type ProcessSnapshot, type RunningProcess, type SnapshotMcpServer, type SnapshotShellJob } from "../process-registry.js";
-import { governedShellCommandHint, killGovernedShellTree, readProcessTable, type PsProcessRow, withKilledProcesses } from "../kill-tree.js";
+import { governedShellCommandHint, killGovernedShellTree, readProcessTable, readProcessTableAsync, type PsProcessRow, withKilledProcesses } from "../kill-tree.js";
 import {
   createQuickShellCancelRegistry,
   formatQuickShellCancelNote,
@@ -232,7 +232,7 @@ import { McpProcessSupervisor, ingestMcpBridgeOutcomes } from "../mcp-supervisor
 import { formatMcpAddProbeNote, probeMcpServer, type McpAddProbeOutcome } from "../mcp-probe.js";
 import { computeReviewDiff, parseReviewScope } from "../git-diff.js";
 import { formatReviewDiffFailure } from "../git-diff-failure.js";
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { createSleepInhibitor } from "./sleep-inhibitor.js";
 import { writeTuiAgentParityEvidenceResult } from "./agent-parity-evidence.js";
@@ -283,22 +283,24 @@ import {
 } from "../response-scope-fidelity.js";
 import { concatMemoriesMasked, formatMemoryMaskedNotice, withHostMemoryWrites, withMaskedMemoryWrites } from "../memory-masked-notice.js"; import { formatRememberSecretsNotice, takeToolSecretNotice } from "../tool-secret-notice.js";
 /** Apply (or reverse with `-R`) a batch of unified diffs via `git apply` in `cwd` (UI-G1 undo/redo). Reverting
- *  applies newest-first so later edits unwind before earlier ones. Fail-soft per-diff; returns counts. */
-function applyEditDiffs(diffs: readonly string[], cwd: string, reverse: boolean): { applied: number; failed: number } {
+ * applies newest-first so later edits unwind before earlier ones. Fail-soft per-diff; returns counts.
+ * The child process is asynchronous so a large patch never pauses the Ink event loop. */
+async function applyEditDiffs(diffs: readonly string[], cwd: string, reverse: boolean): Promise<{ applied: number; failed: number }> {
   let applied = 0;
   let failed = 0;
   const ordered = reverse ? [...diffs].reverse() : [...diffs];
   for (const diff of ordered) {
-    try {
+    const ok = await new Promise<boolean>((resolve) => {
       // `git apply` requires the patch to END with a newline (the stored diff omits it so the card renders clean).
-      execFileSync("git", ["apply", ...(reverse ? ["-R"] : []), "--recount", "-"], {
+      const child = execFile("git", ["apply", ...(reverse ? ["-R"] : []), "--recount", "-"], {
         cwd,
-        input: diff.endsWith("\n") ? diff : `${diff}\n`,
-        stdio: ["pipe", "ignore", "ignore"],
-        timeout: 5_000
-      });
+        timeout: 5_000,
+      }, (error) => resolve(error === null));
+      child.stdin?.end(diff.endsWith("\n") ? diff : `${diff}\n`);
+    });
+    if (ok) {
       applied += 1;
-    } catch {
+    } else {
       failed += 1;
     }
   }
@@ -396,6 +398,7 @@ import {
   writeFileSync,
   writeSync,
 } from "node:fs";
+import { readFile as readFileAsync } from "node:fs/promises";
 import path from "node:path";
 import { resetTerminalTitle } from "./notify.js";
 import { turnFailureHeadline } from "./notify-policy.js";
@@ -1665,6 +1668,98 @@ function governedProcessSnapshot(
       provenance: darwinMetadata === undefined ? processProvenanceToken(row.pid) : metadata?.provenance,
     };
   });
+}
+
+function execFileOutput(
+  file: string,
+  args: readonly string[],
+  options: { readonly timeout: number; readonly maxBuffer: number }
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(file, [...args], {
+      ...options,
+      encoding: "utf8",
+    }, (error, stdout) => {
+      if (error !== null) {
+        reject(error);
+        return;
+      }
+      resolve(stdout);
+    });
+  });
+}
+
+async function darwinProcessMetadataAsync(): Promise<ReadonlyMap<number, ProcessLifetimeAndProvenance>> {
+  const metadata = new Map<number, ProcessLifetimeAndProvenance>();
+  try {
+    // One same-user table read supplies both launch lifetime and inherited provenance, without
+    // synchronously stopping Ink while a large host process table is being assembled.
+    const output = await execFileOutput("ps", ["-Eww", "-x", "-o", "pid=,lstart=,command="], {
+      timeout: 2_000,
+      maxBuffer: 32 * 1024 * 1024,
+    });
+    for (const line of output.split("\n")) {
+      const match = /^\s*(\d+)\s+(.{24})\s+(.+)$/u.exec(line);
+      if (match === null) {
+        continue;
+      }
+      metadata.set(Number.parseInt(match[1]!, 10), {
+        lifetime: `ps:${match[2]!.trim()}`,
+        provenance: provenanceFromProcessText(match[3]!),
+      });
+    }
+  } catch {
+    // An incomplete snapshot cannot authorize a process-group signal.
+  }
+  return metadata;
+}
+
+async function processLifetimeTokenAsync(pid: number): Promise<string | undefined> {
+  if (!Number.isInteger(pid) || pid <= 0 || process.platform !== "linux") {
+    return undefined;
+  }
+  try {
+    const stat = await readFileAsync(`/proc/${pid}/stat`, "utf8");
+    const close = stat.lastIndexOf(")");
+    const fields = close >= 0 ? stat.slice(close + 1).trim().split(/\s+/u) : [];
+    const startTicks = fields[19];
+    return startTicks !== undefined ? `linux:${startTicks}` : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function processProvenanceTokenAsync(pid: number): Promise<string | undefined> {
+  if (!Number.isInteger(pid) || pid <= 0 || process.platform !== "linux") {
+    return undefined;
+  }
+  try {
+    const prefix = `${GOVERNED_PROCESS_PROVENANCE_ENV}=`;
+    return (await readFileAsync(`/proc/${pid}/environ`, "utf8"))
+      .split("\0")
+      .find((entry) => entry.startsWith(prefix))
+      ?.slice(prefix.length);
+  } catch {
+    return undefined;
+  }
+}
+
+async function governedProcessSnapshotAsync(
+  rows?: readonly PsProcessRow[]
+): Promise<GovernedProcessLifetimeRow[]> {
+  if (!governedProcessObservationAvailable()) {
+    return [];
+  }
+  const processRows = rows ?? await readProcessTableAsync();
+  const darwinMetadata = process.platform === "darwin" ? await darwinProcessMetadataAsync() : undefined;
+  return Promise.all(processRows.map(async (row) => {
+    const metadata = darwinMetadata?.get(row.pid);
+    return {
+      ...row,
+      lifetime: darwinMetadata === undefined ? await processLifetimeTokenAsync(row.pid) : metadata?.lifetime,
+      provenance: darwinMetadata === undefined ? await processProvenanceTokenAsync(row.pid) : metadata?.provenance,
+    };
+  }));
 }
 
 /**
@@ -3525,17 +3620,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       }
     }
   };
-  const snapshotProcessLifetimes = (
-    rows: readonly GovernedProcessLifetimeRow[]
-  ): ReadonlyMap<number, string> => {
-    const baseline = new Map<number, string>();
-    for (const row of rows) {
-      if (row.lifetime !== undefined) {
-        baseline.set(row.pid, row.lifetime);
-      }
-    }
-    return baseline;
-  };
   const couldBeBaselineProcess = (
     lifecycle: GovernedCommandLifecycle,
     row: GovernedProcessLifetimeRow
@@ -3638,13 +3722,24 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       ownedGovernedChildGroups.set(pgid, ownership);
     }
   };
+  const captureGovernedCommandOwnershipAsync = async (lifecycle: GovernedCommandLifecycle): Promise<void> => {
+    if (governedCommandShutdownFinalized) {
+      return;
+    }
+    const snapshot = await governedProcessSnapshotAsync();
+    if (!governedCommandShutdownFinalized) {
+      captureGovernedCommandOwnership(lifecycle, snapshot);
+    }
+  };
   const beginGovernedCommandLifecycle = (command: SandboxRunCommand): GovernedCommandLifecycle => {
-    const baseline = governedProcessSnapshot();
     const lifecycle: GovernedCommandLifecycle = {
       id: ++governedCommandLifecycleSequence,
       expectedCommand: [command.command, ...(command.args ?? [])].join(" "),
       provenance: `${process.pid}:${governedCommandLifecycleSequence}:${randomUUID()}`,
-      baselineProcessLifetimes: snapshotProcessLifetimes(baseline),
+      // Provenance is unique per admission, so a pre-admission process cannot match. Avoid taking a
+      // blocking baseline snapshot before launching the command; the first async observation supplies
+      // the process lifetime and ownership evidence.
+      baselineProcessLifetimes: new Map(),
       compactedBaseline: undefined,
       knownDescendants: new Map(),
       observationImmediate: undefined,
@@ -3682,13 +3777,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       clearSettledGovernedCommandObservation();
     }
     settledGovernedCommandObservationDueAt = dueAt;
-    settledGovernedCommandObservation = setTimeout(observeSettledGovernedCommands, gapMs);
+    settledGovernedCommandObservation = setTimeout(() => {
+      void observeSettledGovernedCommands().catch(() => undefined);
+    }, gapMs);
     settledGovernedCommandObservation.unref?.();
   };
   // A descendant can fork and call setsid after its command settled, so a settled command keeps its
   // provenance discoverable while any descendant may live, and is retired only on positive evidence
-  // that all of them exited. ONE synchronous snapshot per observation serves every settled command.
-  function observeSettledGovernedCommands(): void {
+  // that all of them exited. The process-table read is async so a survivor sweep never freezes Ink.
+  async function observeSettledGovernedCommands(): Promise<void> {
     settledGovernedCommandObservation = undefined;
     if (governedCommandShutdownFinalized) {
       return;
@@ -3704,7 +3801,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       }
       return;
     }
-    const rows = governedProcessSnapshot();
+    const rows = await governedProcessSnapshotAsync();
+    if (governedCommandShutdownFinalized) {
+      return;
+    }
     const observed = governedSnapshotObservedController(rows);
     if (observed) {
       for (const lifecycle of settled) {
@@ -3757,31 +3857,25 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     clearGovernedCommandObservation(lifecycle);
     lifecycle.observationImmediate = setImmediate(() => {
       lifecycle.observationImmediate = undefined;
-      if (!governedCommandShutdownFinalized) {
-        captureGovernedCommandOwnership(lifecycle);
-      }
+      void captureGovernedCommandOwnershipAsync(lifecycle).catch(() => undefined);
     });
     lifecycle.observationImmediate.unref?.();
   };
   const finishGovernedCommandLifecycle = async (lifecycle: GovernedCommandLifecycle): Promise<void> => {
     clearGovernedCommandObservation(lifecycle);
     if (!governedCommandShutdownFinalized) {
-      captureGovernedCommandOwnership(lifecycle);
+      await captureGovernedCommandOwnershipAsync(lifecycle);
       // spawn(2) can return just before a newly exec'd child is visible with its final environment.
-      // Keep settlement tracked through one event-loop turn and take one final bounded snapshot.
+      // Keep settlement tracking off the result promise, then take one final bounded async snapshot.
       await new Promise<void>((resolve) => {
         lifecycle.observationImmediate = setImmediate(() => {
           lifecycle.observationImmediate = undefined;
-          if (!governedCommandShutdownFinalized) {
-            captureGovernedCommandOwnership(lifecycle);
-          }
-          resolve();
+          void captureGovernedCommandOwnershipAsync(lifecycle).then(resolve, resolve);
         });
       });
     }
-    // A descendant can fork and call setsid after its parent has settled and after the final
-    // immediate observation. The shared settled-command observation keeps this provenance
-    // discoverable while descendants survive, and retires it once they have all exited.
+    // A descendant can fork and call setsid after its command has settled. The shared settled-command
+    // observation keeps this provenance discoverable while descendants survive.
     if (!governedCommandShutdownFinalized) {
       lifecycle.settled = true;
       settledGovernedCommandObservationGapMs = GOVERNED_PROCESS_POST_EXIT_OBSERVATION_MS;
@@ -3821,6 +3915,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   };
   const ownedGovernedChildren = (rows: readonly PsProcessRow[]): PsProcessRow[] => (
     reconcileOwnedGovernedChildren(governedProcessSnapshot(rows))
+  );
+  const ownedGovernedChildrenAsync = async (): Promise<PsProcessRow[]> => (
+    reconcileOwnedGovernedChildren(await governedProcessSnapshotAsync())
   );
   const cancelledSandboxResult = (): SandboxCommandResult => ({
     exitCode: 130,
@@ -3866,12 +3963,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     } catch (error) {
       operation = Promise.reject(error);
     }
-    // Snapshot once immediately after admission and once on the next event-loop turn. Settlement and
-    // shutdown provide the remaining observations of a running command. No lifecycle owns a timer:
-    // after settlement, the one shared settled-command observation covers surviving descendants.
-    captureGovernedCommandOwnership(lifecycle);
+    // Admission and settlement observations run after yielding to the event loop. The command result
+    // must reach the model before any process-table cleanup work starts.
     scheduleGovernedCommandObservation(lifecycle);
-    const tracked = operation.finally(() => finishGovernedCommandLifecycle(lifecycle));
+    const finish = (): void => {
+      setImmediate(() => { void finishGovernedCommandLifecycle(lifecycle).catch(() => undefined); }).unref?.();
+    };
+    const tracked = operation.then(
+      (result) => { finish(); return result; },
+      (error: unknown) => { finish(); throw error; },
+    );
     let settlement: Promise<void>;
     settlement = tracked.then(
       () => undefined,
@@ -3937,7 +4038,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     if (!governedProcessObservationAvailable()) {
       return { targetedGroups: 0, killedProcesses: 0, escalatedGroups: 0 };
     }
-    const initialSnapshot = governedProcessSnapshot();
+    const initialSnapshot = await governedProcessSnapshotAsync();
     const initialTargets = reconcileOwnedGovernedChildren(initialSnapshot)
       .filter((target) => requestedPgids === undefined || requestedPgids.has(target.pgid));
     const targetPgids = new Set(initialTargets.map((target) => target.pgid));
@@ -5400,6 +5501,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let lastRecallSig = ""; let turnRecalledFactCount = 0; // active route chat S6: facts this turn's recall put in front of the model, for the turn-end recall line
   // Builds a live process snapshot (Phase U) from background tasks + society + MCP — set at startup.
   let buildProcessSnapshot: (() => ProcessSnapshot) | undefined;
+  let buildProcessSnapshotAsync: (() => Promise<ProcessSnapshot>) | undefined;
   // R23 — per-process kill: set during start (the background runtime is start-scoped), so `/processes` can cancel a
   // specific background task by id (not just interrupt the active turn).
   let cancelBackgroundTaskImpl: ((id: string) => void) | undefined;
@@ -7752,12 +7854,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         };
         autonomyTools.attachBackgroundRuntime(background);
         delegateSocietyWiring.attachHostAdmission(() => background.hostAdmission);
+        let asyncGovernedShellJobs: readonly SnapshotShellJob[] | undefined;
+        let asyncProcessSnapshotInFlight: Promise<ProcessSnapshot> | undefined;
         buildProcessSnapshot = () => ({
           backgroundTasks: background.tasks.map((t) => ({ id: t.id, label: t.task, state: t.status, startedAt: t.startedAt, detail: t.target })),
           // W2-05 — LIVE controller-owned shell children only. The process table can also include
           // detached test/runtime helpers, so it is not itself an ownership boundary.
           // f0000 — plus the shell work the controller itself knows is running (see liveShellJobs).
-          shellJobs: liveShellJobs(ownedGovernedChildren(readProcessTable())),
+          shellJobs: asyncGovernedShellJobs ?? liveShellJobs(ownedGovernedChildren(readProcessTable())),
           societyActive: (foregroundSocietyEpoch === turnEpoch && modelTurnActive) || societyLaneTree.summary().running > 0,
           // W1-09 — per-SERVER bridge truth for `/processes`: one row per configured/bridged server
           // (imported + LIVE tool count, or unavailable + why), not one always-green row per tool.
@@ -7808,6 +7912,23 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               };
             }),
         });
+        buildProcessSnapshotAsync = () => {
+          if (asyncProcessSnapshotInFlight !== undefined) {
+            return asyncProcessSnapshotInFlight;
+          }
+          const snapshot = (async (): Promise<ProcessSnapshot> => {
+            // Keep the async process-table result scoped to this one snapshot; the legacy sync method
+            // remains for non-panel callers and test controllers.
+            asyncGovernedShellJobs = liveShellJobs(await ownedGovernedChildrenAsync());
+            try {
+              return buildProcessSnapshot!();
+            } finally {
+              asyncGovernedShellJobs = undefined;
+            }
+          })();
+          asyncProcessSnapshotInFlight = snapshot.finally(() => { asyncProcessSnapshotInFlight = undefined; });
+          return asyncProcessSnapshotInFlight;
+        };
 
         // W1-01 — bind the context-ledger status feed: measure the LIVE prompt inputs (agent
         // instructions · pinned files · history · tool schemas), snapshot the ledger, and hand
@@ -13665,7 +13786,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         handlers?.onMessage({ id, role: "system", text: `/diff could not run: ${error instanceof Error ? error.message : String(error)}` });
       });
     },
-    undoEdits() {
+    async undoEdits() {
       const id = `undo-${createIdentifierSuffix()}`;
       // the latest turn that wrote files through the shell is newer than every edit /undo can revert:
       // say so and revert nothing, never an older turn under "the last turn". A second /undo moves past it.
@@ -13712,7 +13833,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const entry = undoStack.pop();
       // GATE-RW-205 — an empty stack still owes a next step (empty-state-next-steps.ts).
       if (entry === undefined) { handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("undo") }); return; }
-      const r = applyEditDiffs(entry.diffs, options.workspaceRoot, true);
+      const r = await applyEditDiffs(entry.diffs, options.workspaceRoot, true);
       if (r.applied > 0) {
         redoStack.push(entry);
         handlers?.onMessage({ id, role: "system", text: `↩ undid ${r.applied} file change${r.applied === 1 ? "" : "s"} from the last turn${r.failed > 0 ? ` (${r.failed} couldn't be reverted — file changed since)` : ""} · /redo to restore${shellNote}` });
@@ -13721,7 +13842,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         handlers?.onMessage({ id, role: "system", text: "couldn't undo — needs a git repo, and the edited files must be unchanged since the turn" });
       }
     },
-    redoEdits() {
+    async redoEdits() {
       const id = `redo-${createIdentifierSuffix()}`;
       const structured = structuredEditRedoStack.pop();
       if (structured !== undefined) {
@@ -13739,7 +13860,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const entry = redoStack.pop();
       // GATE-RW-205 — /redo's only source is a successful /undo, so the next step routes through it.
       if (entry === undefined) { handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("redo") }); return; }
-      const r = applyEditDiffs(entry.diffs, options.workspaceRoot, false);
+      const r = await applyEditDiffs(entry.diffs, options.workspaceRoot, false);
       if (r.applied > 0) {
         undoStack.push(entry);
         handlers?.onMessage({ id, role: "system", text: `↪ redid ${r.applied} file change${r.applied === 1 ? "" : "s"}${r.failed > 0 ? ` (${r.failed} couldn't be reapplied)` : ""}` });
@@ -14040,6 +14161,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         .slice()
         .reverse()
         .flatMap((task) => task.worktree?.path === undefined ? [] : [task.worktree.path]) ?? [];
+    },
+
+    async listProcessesAsync(): Promise<readonly RunningProcess[]> {
+      return buildProcessSnapshotAsync !== undefined
+        ? aggregateProcesses(await buildProcessSnapshotAsync())
+        : [];
     },
 
     // R14 — deliberate user-facts only (overview chip / `/forget` selection). `/memory` uses
@@ -14469,8 +14596,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (!Number.isInteger(pid) || pid <= 0) {
         return { ok: false, note: `no such process "${id}"` };
       }
-      const rows = readProcessTable();
-      const child = ownedGovernedChildren(rows).find((row) => row.pid === pid);
+      const child = (await ownedGovernedChildrenAsync()).find((row) => row.pid === pid);
       if (child === undefined) {
         return { ok: false, note: `process ${pid} is not a governed shell child of this session — nothing killed.` };
       }

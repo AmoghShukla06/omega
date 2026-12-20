@@ -681,7 +681,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const approvalTimeoutMs = approvalTimeoutFromEnv(env ?? process.env);
   const [state, dispatch] = useReducer(applyTuiEvent, undefined, () => initialTuiState(initialStatus, onboarding));
   // The live activity line, the settled summary and the background tray, fed where events arrive (use-live-activity.ts).
-  const liveActivity = useLiveActivity({ listProcesses: controller.listProcesses !== undefined ? () => controller.listProcesses!().map(safeProcessRow) : undefined, busy: state.status.busy, bgTasks: state.status.bgTasks, env: env ?? process.env });
+  const liveActivity = useLiveActivity({
+    // The live controller exposes an async process snapshot; do not let this compact activity view
+    // accidentally fall back to its legacy synchronous `ps` read.
+    listProcesses: controller.listProcessesAsync === undefined && controller.listProcesses !== undefined
+      ? () => controller.listProcesses!().map(safeProcessRow)
+      : undefined,
+    busy: state.status.busy,
+    bgTasks: state.status.bgTasks,
+    env: env ?? process.env
+  });
   const activeApproval = state.approvals[0];
   // P0 — the decision's round-trip to the controller is bounded and escapable (see the hook).
   const approvalSubmission = useApprovalSubmission({
@@ -894,6 +903,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     processesRef.current = rows;
     setProcesses(rows);
     setProcessResources(processResourceSamplerRef.current(workspaceRoot));
+    return rows;
+  };
+  const refreshProcessesAsync = async (): Promise<readonly RunningProcess[]> => {
+    const rows = (controller.listProcessesAsync !== undefined
+      ? await controller.listProcessesAsync()
+      : controller.listProcesses?.() ?? []).map(safeProcessRow);
+    processesRef.current = rows;
+    setProcesses(rows);
     return rows;
   };
   const [authOverlayOpen, setAuthOverlayOpen] = useState(false); const pendingLogin = usePendingLogin(controller.cancelOAuthLogin !== undefined ? () => controller.cancelOAuthLogin!() : undefined); // the waiting browser/device login's status line, Esc and /login cancel
@@ -2182,10 +2199,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // motion — it must refresh with animations off too.
   const processPanelVisible = processPanelOpen && !approvalShown;
   useEffect(() => {
-    if (!processPanelVisible || controller.listProcesses === undefined) { return; }
-    // The selection is an id, so a refresh never moves it (see processSelId).
-    refreshProcesses();
-    const timer = setInterval(refreshProcesses, PROCESS_PANEL_REFRESH_MS);
+    if (!processPanelVisible || (controller.listProcesses === undefined && controller.listProcessesAsync === undefined)) { return; }
+    // The selection is an id, so a refresh never moves it (see processSelId). Process-table reads use
+    // the async controller path so a busy host cannot freeze Ink once per refresh.
+    void refreshProcessesAsync();
+    const timer = setInterval(() => { void refreshProcessesAsync(); }, PROCESS_PANEL_REFRESH_MS);
     return () => { clearInterval(timer); };
   }, [processPanelVisible, controller]);
   // At 20x40 the welcome (14 rows), managed summary (2), trust card (14), and status (1)
@@ -2864,7 +2882,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       void liveActivity.handle.track("stopping a process", controller.killProcess(proc.id))
         .then((res) => {
           dispatch({ type: "system", text: safeTuiText(res.note) });
-          refreshProcesses();
+          void refreshProcessesAsync();
         })
         .catch(() => {
           dispatch({ type: "system", text: safeTuiError("TUI-PROCESS-001", "Process cancellation") });
@@ -2874,7 +2892,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     } else if (proc.kind === "society") {
       dispatch({ type: "system", text: "the society runs inside the active turn — esc interrupts it." });
     }
-    refreshProcesses();
+    void refreshProcessesAsync();
   };
   // f0000 — `k` acts on the row the user PICKED, by id. The row must still be on screen AND still be in
   // the live list: one that finished (or turned into a different row) since stops nothing and says so.
@@ -2885,14 +2903,22 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       return;
     }
     const onScreen = processesRef.current.find((p) => p.id === id);
-    const live = onScreen === undefined
-      ? undefined
-      : controller.listProcesses === undefined ? onScreen : refreshProcesses().find((p) => p.id === id);
-    if (live === undefined) {
+    if (onScreen === undefined) {
       dispatch({ type: "system", text: "that row is no longer listed — it finished or changed; nothing was stopped." });
       return;
     }
-    killSelectedProcess(live);
+    if (controller.listProcessesAsync !== undefined) {
+      void refreshProcessesAsync().then((rows) => {
+        const live = rows.find((p) => p.id === id);
+        if (live === undefined) {
+          dispatch({ type: "system", text: "that row is no longer listed — it finished or changed; nothing was stopped." });
+          return;
+        }
+        killSelectedProcess(live);
+      }).catch(() => dispatch({ type: "system", text: safeTuiError("TUI-PROCESS-001", "Process cancellation") }));
+      return;
+    }
+    killSelectedProcess(onScreen);
   };
 
   // Process-manager overlay (Phase U) input: Esc/Ctrl-C close; bare `k`/`c` cancel the SELECTED row
@@ -3728,8 +3754,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "system", text: note });
       },
       processes: () => {
-        selectProcessRow(refreshProcesses()[0]?.id); // the first row on open, as before
         setProcessPanelOpen(true);
+        void refreshProcessesAsync().then((rows) => selectProcessRow(rows[0]?.id));
       },
       memory: () => {
         dispatch({ type: "localEcho", text: line });

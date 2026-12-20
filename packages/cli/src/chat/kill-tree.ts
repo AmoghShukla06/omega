@@ -18,7 +18,7 @@
  * active turn's in-flight command lines as `commandHints`; only children whose command line matches
  * a hint are targeted. (`/processes` row kill targets one explicit pid instead, so it needs no hints.)
  */
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 
 /** One row of the live process table (the subset the kill-tree needs). */
 export interface PsProcessRow {
@@ -30,8 +30,8 @@ export interface PsProcessRow {
 
 /** Injectable effect seams; every field has a real default (ps / process.kill / setTimeout). */
 export interface KillTreeIo {
-  /** Read the live process table (default: `ps -axo pid=,pgid=,ppid=,command=`; [] on win32/error). */
-  readonly listProcessTable?: () => readonly PsProcessRow[];
+  /** Read the live process table (default: async `ps -axo pid=,pgid=,ppid=,command=`; [] on win32/error). */
+  readonly listProcessTable?: () => readonly PsProcessRow[] | Promise<readonly PsProcessRow[]>;
   /** Send a signal (default `process.kill`); MUST throw for a dead pid so signal-0 aliveness works. */
   readonly kill?: (pid: number, signal: NodeJS.Signals | 0) => void;
   readonly sleep?: (ms: number) => Promise<void>;
@@ -90,6 +90,22 @@ export function readProcessTable(): PsProcessRow[] {
   } catch {
     return [];
   }
+}
+
+/** Read the process table without blocking the TUI event loop. */
+export async function readProcessTableAsync(): Promise<PsProcessRow[]> {
+  if (process.platform === "win32") {
+    return [];
+  }
+  return new Promise((resolve) => {
+    execFile("ps", ["-axo", "pid=,pgid=,ppid=,command="], {
+      encoding: "utf8",
+      timeout: 2_000,
+      maxBuffer: 4 * 1024 * 1024
+    }, (error, stdout) => {
+      resolve(error === null ? parsePsProcessTable(stdout) : []);
+    });
+  });
 }
 
 /**
@@ -299,7 +315,9 @@ export async function killGovernedShellTree(opts: {
   if (hints.length === 0) {
     return { targetedGroups: 0, killedProcesses: 0, escalatedGroups: 0 };
   }
-  const rows = io.listProcessTable !== undefined ? [...io.listProcessTable()] : readProcessTable();
+  const rows = io.listProcessTable !== undefined
+    ? [...await io.listProcessTable()]
+    : await readProcessTableAsync();
   const targets = selectGovernedShellChildren(rows, { rootPid: opts.rootPid, commandHints: hints });
   if (targets.length === 0) {
     return { targetedGroups: 0, killedProcesses: 0, escalatedGroups: 0 };
@@ -315,6 +333,17 @@ export function listGovernedShellChildren(opts: {
   readonly listProcessTable?: () => readonly PsProcessRow[];
 }): PsProcessRow[] {
   const rows = opts.listProcessTable !== undefined ? [...opts.listProcessTable()] : readProcessTable();
+  return selectGovernedShellChildren(rows, { rootPid: opts.rootPid });
+}
+
+/** Async counterpart used by the live process panel. */
+export async function listGovernedShellChildrenAsync(opts: {
+  readonly rootPid: number;
+  readonly listProcessTable?: () => readonly PsProcessRow[] | Promise<readonly PsProcessRow[]>;
+}): Promise<PsProcessRow[]> {
+  const rows = opts.listProcessTable !== undefined
+    ? [...await opts.listProcessTable()]
+    : await readProcessTableAsync();
   return selectGovernedShellChildren(rows, { rootPid: opts.rootPid });
 }
 

@@ -567,9 +567,9 @@ export interface ChatTuiController {
   /** UI-G4 — `/diff [args]`: compute the working-tree diff + render it into the transcript as a clean diff card. */
   showDiff?(argv: readonly string[]): void;
   /** UI-G1 — `/undo`: reverse-apply the last turn's file edits (git apply -R). */
-  undoEdits?(): void;
+  undoEdits?(): void | Promise<void>;
   /** UI-G1 — `/redo`: re-apply the last undone turn's file edits. */
-  redoEdits?(): void;
+  redoEdits?(): void | Promise<void>;
   /**
    * Phase V — schedule a prompt to run later/recurring (persisted, fires through onScheduledFire). A
    * command monitor is inspected by the sandbox first and may be confirmed on the approval card; a
@@ -633,6 +633,8 @@ export interface ChatTuiController {
   listProcesses?(): readonly RunningProcess[];
   /** Roots of live background worktrees, tried before the main workspace for `/links` file references. */
   answerLinkWorkspaces?(): readonly string[];
+  /** Async process snapshot for the live panel; avoids running `ps` on the Ink event loop. */
+  listProcessesAsync?(): Promise<readonly RunningProcess[]>;
   /** The deliberate facts Omega remembers about the user in this workspace (R14, `/memory`) — inspectable
    *  governed memory. Resolves to the stored `user-fact` contents (newest-ish first), or [] if none / no store. */
   recallUserFacts?(): Promise<readonly string[]>;
