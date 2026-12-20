@@ -118,6 +118,10 @@ export interface SocietyRunOptions {
   readonly capabilityPlane?: SocietyRuntimeOptions["capabilityPlane"];
   /** Approval settings for members' tool calls (core `memberApproval`), forwarded to every node's runtime. */
   readonly memberApproval?: SocietyRuntimeOptions["memberApproval"];
+  /** Use the durable swarm dispatch path instead of the chat-only in-memory queue. */
+  readonly swarm?: boolean;
+  /** Optional hub-backed dispatch configuration supplied by the caller. */
+  readonly durableDispatch?: SocietyRuntimeOptions["durableDispatch"];
 }
 
 /** Default recursion ceiling + Darwinian carrying capacity when no cap-only budget is given (prior behavior). */
@@ -351,9 +355,9 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     },
     // Chat-appropriate backstop: a stalled subtask fails in 60s, not the 180s global default.
     termination: { perSubtaskMs: 60_000 },
-    // Nothing in the CLI resumes a society run, so each node keeps its work queue in memory: no file under
-    // .omega/societies to write, lock or prune per subtask, and none left behind when a run fails.
-    durableDispatch: { inMemory: true },
+    // Chat stays ephemeral, while --swarm and explicit callers use the durable dispatch path so unfinished
+    // work can be resumed by another process instead of disappearing with the TUI turn.
+    durableDispatch: opts.durableDispatch ?? (opts.swarm ? { enabled: true, resume: true } : { inMemory: true }),
     // Members ask each other (ask_member) by default in chat; no peer review rounds run (core's maxPeerRounds 0).
     askMember: opts.askMember ?? true,
     // Bounded parallel waves — the shared core fan-out contract (same source as the direct delegate

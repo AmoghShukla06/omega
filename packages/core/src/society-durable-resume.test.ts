@@ -343,7 +343,7 @@ describe("two default-id society runs on one queue file (audit p1c)", () => {
       expect(result.status).toBe("completed");
       expect(result.durableDispatch).toMatchObject({ submitted: 2, deduped: 0, leased: 2, completed: 2, errors: [] });
     }
-    const keys = createWorkQueue({ filePath: queueFilePath }).list({ state: "done" })
+    const keys = createWorkQueue({ filePath: queueFilePath }).list({ state: "done", kind: "society-work" })
       .map((item) => item.payload["workItemId"]).sort();
     expect(keys).toEqual([`${a.societyId}/s1`, `${a.societyId}/s2`, `${b.societyId}/s1`, `${b.societyId}/s2`].sort());
   });

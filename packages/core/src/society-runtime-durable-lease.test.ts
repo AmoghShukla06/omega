@@ -49,7 +49,7 @@ it("keeps the default 30-second lease live for a verified 45-second member", asy
   const queue = createWorkQueue({ filePath: queueFilePath });
   const lease = queue.listEvents().find((event) => event.type === "leased")!;
   expect(lease.item.leaseExpiresAt! - lease.at).toBe(30_000);
-  expect(queue.list({ state: "done" })).toHaveLength(2);
+  expect(queue.list({ state: "done", kind: "society-work" })).toHaveLength(2);
   const finished = readFileSync(queueFilePath, "utf8");
   await vi.advanceTimersByTimeAsync(90_000);
   expect(readFileSync(queueFilePath, "utf8")).toBe(finished);
@@ -84,7 +84,7 @@ it("settles a 60-second deadline as one completed and one failed durable item", 
   expect(canceled).toBe(true);
   expect(result.rootResult.runResult.durableDispatch).toMatchObject({ completed: 1, failed: 1, drained: true, errors: [] });
   const queue = createWorkQueue({ filePath: queueFilePath });
-  expect(queue.list({ state: "done" })).toHaveLength(1);
+  expect(queue.list({ state: "done", kind: "society-work" })).toHaveLength(1);
   expect(queue.list({ state: "failed" })).toHaveLength(1);
   const finished = readFileSync(queueFilePath, "utf8");
   await vi.advanceTimersByTimeAsync(90_000);

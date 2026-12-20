@@ -571,6 +571,33 @@ interface DurableSubtaskWork {
   readonly parts: Readonly<Partial<Record<(typeof DURABLE_WORK_PARTS)[number][0], string>>>;
 }
 
+const SOCIETY_PLAN_KIND = "society.plan";
+const SOCIETY_PLAN_MAX_ATTEMPTS = 1;
+const SOCIETY_INFRA_MAX_ATTEMPTS = 3;
+const SOCIETY_INFRA_RETRY_BASE_MS = 1_000;
+
+function societyPlanHash(input: {
+  readonly goal: string;
+  readonly subtasks: readonly OrderedSubtask[];
+  readonly waves: readonly (readonly string[])[];
+}): string {
+  return createHash("sha256").update(JSON.stringify({
+    goal: input.goal,
+    subtasks: input.subtasks.map((subtask) => ({
+      id: subtask.id,
+      objective: subtask.objective,
+      role: subtask.role,
+      dependsOn: [...subtask.dependsOn],
+      successCriterion: subtask.successCriterion,
+    })),
+    waves: input.waves.map((wave) => [...wave]),
+  })).digest("hex");
+}
+
+function societyInfraRetryInMs(attempts: number): number {
+  return SOCIETY_INFRA_RETRY_BASE_MS * 2 ** Math.min(Math.max(0, attempts), 4);
+}
+
 /** How long one peer round waits for the peer's reply: perSubtaskMs / 30, from 1 s to 10 s. */
 function societyPeerWaitMs(perSubtaskMs: number): number {
   return Math.min(10_000, Math.max(1_000, Math.floor(perSubtaskMs / 30)));
@@ -1556,6 +1583,8 @@ export interface SocietyDurableDispatchRuntimeOptions {
    * default id is random, so it can never name an earlier run).
    */
   readonly resume?: boolean;
+  /** Allow a resumed swarm to replace its cached decomposition when the plan hash changed. Default false. */
+  readonly replan?: boolean;
   /** Worker id that holds the lease while a subtask executes. Defaults to `sr-worker:{societyId}`. */
   readonly workerId?: string;
   /**
@@ -1572,6 +1601,8 @@ export interface SocietyDurableDispatchRuntimeOptions {
 export interface SocietyDurableDispatchReceipt {
   /** The society whose work went through the queue. */
   readonly societyId: string;
+  /** SHA-256 of the cached decomposition and dependency waves. */
+  readonly planHash?: string;
   /**
    * The queue's log file: `queueFilePath`, or the run's default file under `.omega/societies/<societyId>/`, which the
    * run has removed when it ended `completed` or its `societyId` was not declared. Absent when the queue was in memory.
@@ -2027,6 +2058,8 @@ export interface SocietyRuntimeOptions {
     readonly subtaskId: string;
     readonly objective: string;
     readonly assignee: string;
+    /** Tree node that owns this subtask; remote executors use it in their idempotency key. */
+    readonly nodeId?: string;
     readonly societyId: string;
     readonly meshInbox: string;
     readonly context: SocietyWorkerExecutorContext;
@@ -4410,6 +4443,7 @@ export async function runSociety(
             subtaskId,
             objective: subtaskObjective,
             assignee: memberId,
+            ...(memberTaskLifecycle?.nodeId !== undefined ? { nodeId: memberTaskLifecycle.nodeId } : {}),
             societyId, ...memberStreamInput(memberStream("subtask", memberId, subtaskId, memberId === toId)),
             meshInbox: withDebate(workerExecutorInbox),
             context: debate !== undefined ? { ...workerExecutorContext, debate } : workerExecutorContext,
@@ -4493,7 +4527,8 @@ export async function runSociety(
               .then((result) => (typeof result.content === "string" ? result.content : JSON.stringify(result.content)))
         : executorRevision
           ? (review: SocietyPeerReviewContext, revisionSignal: AbortSignal): Promise<string> => workerExecutor({
-              subtaskId, objective: subtaskObjective, assignee: toId, societyId,
+              subtaskId, objective: subtaskObjective, assignee: toId,
+              ...(memberTaskLifecycle?.nodeId !== undefined ? { nodeId: memberTaskLifecycle.nodeId } : {}), societyId,
               meshInbox: societyPeerReviewExecutorInbox(workerExecutorInbox, review),
               context: { ...workerExecutorContext, peerReview: review }, signal: revisionSignal, ...memberStreamInput(memberStream("review", toId, subtaskId)),
             })
@@ -6024,6 +6059,49 @@ export async function runSociety(
     }
   }
 
+  // A plan is a first-class durable item. It is written only after the optional human review, so a resume
+  // compares the exact plan that would be dispatched rather than a planner's transient response.
+  const durablePlanHash = societyPlanHash({ goal, subtasks, waves });
+  const durablePlanItemKey = `society:${societyId}:plan:${durablePlanHash}`;
+  if (durablePlane !== undefined) {
+    const cachedPlans = durablePlane.queue.list({ kind: SOCIETY_PLAN_KIND, tenantId: societyId, state: "done" })
+      .filter((item) => item.payload["societyId"] === societyId);
+    const latestPlan = cachedPlans.at(-1);
+    const cachedPlanHash = latestPlan?.result?.["planHash"] ?? latestPlan?.payload["planHash"];
+    if (durableResume && latestPlan !== undefined && cachedPlanHash !== durablePlanHash && durableOptions?.replan !== true) {
+      if (durableDefaultQueueFile && durableQueueFilePath !== undefined) releaseSocietyDurableQueueFile(durableQueueFilePath);
+      throw new Error(
+        `society resume refused: cached plan hash ${String(cachedPlanHash)} differs from current plan hash ${durablePlanHash}; ` +
+        "pass durableDispatch.replan: true to explicitly replace the plan"
+      );
+    }
+    const planPayload = JSON.parse(JSON.stringify({
+      societyId,
+      planHash: durablePlanHash,
+      goal,
+      subtasks,
+      waves,
+    })) as JsonObject;
+    const submittedPlan = durablePlane.queue.enqueue({
+      idempotencyKey: durablePlanItemKey,
+      kind: SOCIETY_PLAN_KIND,
+      tenantId: societyId,
+      payload: planPayload,
+      maxAttempts: SOCIETY_PLAN_MAX_ATTEMPTS,
+    });
+    if (submittedPlan.item.state !== "done") {
+      const planLease = durablePlane.queue.lease(durableWorkerId, {
+        kind: SOCIETY_PLAN_KIND,
+        tenantId: societyId,
+        idempotencyKey: durablePlanItemKey,
+      });
+      if (planLease === undefined) {
+        throw new Error(`society plan cache could not lease ${durablePlanHash} for persistence`);
+      }
+      durablePlane.queue.complete(planLease.leaseId, { result: { planHash: durablePlanHash } });
+    }
+  }
+
   /** Map a subtask's declared priority to a queue priority; falls back to the configured default. */
   const durablePriorityFor = (subtask: OrderedSubtask): WorkQueueItemPriority => {
     const declared = (subtask as { readonly priority?: unknown }).priority;
@@ -6170,7 +6248,11 @@ export async function runSociety(
         // The in-process run already chose the owner; record it even past the seated default capacity.
         durablePlane.scheduler.assign(workItem, { memberId: assignee, withinCapacity: false });
       }
-      const submitted = durablePlane.dispatch.submitWork({ workItem, priority: durablePriorityFor(subtask) });
+      const submitted = durablePlane.dispatch.submitWork({
+        workItem,
+        priority: durablePriorityFor(subtask),
+        maxAttempts: SOCIETY_INFRA_MAX_ATTEMPTS,
+      });
       durableSubmitted += 1;
       if (submitted.deduped) durableDeduped += 1;
       // Lease THIS subtask's item, never "whatever is next": on a re-run over the same queue, an expired item
@@ -6226,8 +6308,25 @@ export async function runSociety(
     const grant = durableGrants.get(subtaskId);
     if (grant === undefined) return;
     durableGrants.delete(subtaskId);
-    // A lost lease belongs to expiry/recovery. Do not mutate its society assignment or reacquire it.
-    if (durableLeaseFailures.has(subtaskId)) return;
+    const infraFailure = durableLeaseFailures.get(subtaskId);
+    if (infraFailure !== undefined) {
+      // Infrastructure loss is recoverable work. Prefer the normal dispatch settlement so the queue records
+      // attempts and backoff; when the visibility deadline already passed, its expiry sweep owns recovery.
+      const retryInMs = societyInfraRetryInMs(grant.lease.item.attempts);
+      try {
+        const settled = durablePlane.dispatch.completeDispatch(grant.lease.leaseId, {
+          result: "failed",
+          error: infraFailure,
+          retryable: true,
+          retryInMs,
+        }, { now: clock() });
+        if (settled.item.state === "dead") durableFailed += 1;
+      } catch {
+        // An already-expired lease is intentionally left for the queue's next claim/expiry sweep. Reacquiring
+        // it here would let the crashed worker's run consume its own retry and could race a remote worker.
+      }
+      return;
+    }
     const prog = progressLedger.perSubtask.get(subtaskId);
     // Degraded advisory artifacts may feed a dependent that can independently recover/verify them, but they do
     // not fulfill the leased assignment. Only exact criterion-verified `done` work settles as completed.
@@ -6254,12 +6353,15 @@ export async function runSociety(
         });
         durableCompleted += 1;
       } else {
-        durablePlane.dispatch.completeDispatch(grant.lease.leaseId, {
+        const failure = prog?.failReason ?? `subtask ${subtaskId} did not reach a verified done state`;
+        const retryable = isSocietyInfrastructureFailure(failure);
+        const settled = durablePlane.dispatch.completeDispatch(grant.lease.leaseId, {
           result: "failed",
-          error: prog?.failReason ?? `subtask ${subtaskId} did not reach a verified done state`,
-          retryable: false,
+          error: failure,
+          retryable,
+          ...(retryable ? { retryInMs: societyInfraRetryInMs(grant.lease.item.attempts) } : {}),
         });
-        durableFailed += 1;
+        if (settled.item.state === "failed" || settled.item.state === "dead") durableFailed += 1;
       }
     } catch (err) {
       durableErrors.push(`settle ${subtaskId}: ${err instanceof Error ? err.message : String(err)}`);
@@ -7059,6 +7161,7 @@ export async function runSociety(
         subtaskId: subtask.id,
         objective: subtask.objective,
         assignee: memberId,
+        ...(memberTaskLifecycle?.nodeId !== undefined ? { nodeId: memberTaskLifecycle.nodeId } : {}),
         societyId, ...memberStreamInput(memberStream("fix", memberId, subtask.id)),
         meshInbox: fixBlock,
         context: {
@@ -7355,6 +7458,7 @@ export async function runSociety(
     const ledgerEvents = durablePlane?.scheduler.getLedger().length ?? 0;
     durableDispatchReceipt = {
       societyId,
+      planHash: durablePlanHash,
       ...(durableQueueFilePath !== undefined ? { queueFilePath: durableQueueFilePath } : {}),
       submitted: durableSubmitted,
       deduped: durableDeduped,

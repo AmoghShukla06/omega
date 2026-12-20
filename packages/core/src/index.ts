@@ -628,6 +628,7 @@ export * from "./society-answer-qualification.js";
 export * from "./society-receipt-carry.js";
 export * from "./society-child-handoff.js";
 export * from "./society-runtime.js";
+export * from "./society-swarm-executor.js";
 export * from "./named-team.js";
 export type {
   SocietyDebateAnswer,
