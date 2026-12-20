@@ -510,6 +510,7 @@ import {
 import { createChatBackgroundRuntime, permissionModeForChatRun } from "../background-runtime.js";
 import { createChatHealthRuntime } from "../health-runtime.js";
 import { createChatSlashComposition } from "../slash-command-composition.js";
+import { createLiveIndependentReviewRunner } from "../independent-review-live.js";
 import { createHistoryCharCount } from "./history-char-count.js";
 import { liveHistoryContext } from "./history-window.js";
 import { refreshInstructionSpec, restoreInstructionSpec, trackMemberInstructionFiles } from "../instruction-prompt-refresh.js";
@@ -7813,6 +7814,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
         const composition = createChatSlashComposition({
           args: options.args, cfgArgs, io: captureIo, promptIo: captureIo, json: false, isTty: true,
+          independentReviewer: createLiveIndependentReviewRunner({
+            workspaceRoot: options.workspaceRoot,
+            provider: () => committedLiveProvider ?? startupProvider,
+            delegateSociety: delegateSocietyWiring,
+            sessionId: currentSessionId,
+          }),
           // Esc / Ctrl-C / /stop: the dispatching command's own cancel, read from its scope at call
           // time — never a global, so a `/cost` beside a `/delegate` cannot pick up the other's stop.
           getSignal: () => commandScopes.current()?.signal,

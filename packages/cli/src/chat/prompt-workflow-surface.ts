@@ -240,7 +240,7 @@ export function createPromptWorkflowSlashCommands<Ctx extends PromptWorkflowSlas
       // `--independent` is named only where a fresh-context reviewer is wired; elsewhere the flag
       // degrades to a normal review, so offering it would advertise something this surface cannot do.
       summary: input.independentReviewer !== undefined
-        ? "code-review a diff \u2014 /review [--independent] [--uncommitted|--staged|--base [ref]|--commit <ref>|scope]"
+        ? "code-review a diff \u2014 /review [--independent] [--rubric <file>] [--uncommitted|--staged|--base [ref]|--commit <ref>|scope]"
         : "code-review a diff \u2014 /review [--uncommitted|--staged|--base [ref]|--commit <ref>|scope]",
       acceptsArgs: true,
       source: "builtin",
@@ -449,7 +449,12 @@ async function runIndependentReviewCommand<Ctx extends PromptWorkflowSlashContex
     });
     return;
   }
-  const result = await surfaceInput.independentReviewer({ scope: parsed.body, json: parsed.json });
+  const independentArgs = extractIndependentRubric(parsed.body);
+  const result = await surfaceInput.independentReviewer({
+    scope: independentArgs.scope,
+    json: parsed.json,
+    ...(independentArgs.rubric !== undefined ? { rubric: independentArgs.rubric } : {})
+  });
   if (!result.ok) {
     writeOut(surfaceInput.io, formatIndependentNoDiff(opts.command, result.reason));
     return;
@@ -483,6 +488,25 @@ function formatIndependentNoDiff(command: string, reason: string | undefined): s
     "  Try a scope: /review --independent --uncommitted (or --staged | --base [ref] | --commit <ref>).",
     ""
   ].join("\n");
+}
+
+function extractIndependentRubric(body: string): { readonly scope: string; readonly rubric?: string } {
+  const tokens = body.trim().split(/\s+/u).filter(Boolean);
+  const kept: string[] = [];
+  let rubric: string | undefined;
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index];
+    if (token === "--rubric") {
+      const next = tokens[index + 1];
+      if (next !== undefined && !next.startsWith("--")) {
+        rubric = next;
+        index += 1;
+      }
+      continue;
+    }
+    kept.push(token);
+  }
+  return { scope: kept.join(" "), ...(rubric !== undefined ? { rubric } : {}) };
 }
 
 interface ParsedPromptWorkflowArgs {
