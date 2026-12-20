@@ -42,7 +42,7 @@ describe("per-program capability grants", () => {
       programCapabilityGrants: [
         {
           program: path.basename(process.execPath),
-          credentialPaths: [path.join(process.env.HOME ?? "/home/unknown", ".config", "gh")],
+          credentialPaths: [path.join(process.env.HOME ?? "/home/alice", ".config", "gh")],
           socketPaths: ["/var/run/docker.sock"],
           envVars: ["OMEGA_TEST_PROGRAM_TOKEN"],
         },
@@ -51,7 +51,7 @@ describe("per-program capability grants", () => {
     const direct = await sandbox.inspectCommand({ command: process.execPath, args: ["-e", ""] });
     expect(direct.capabilityGrant).toMatchObject({
       program: path.basename(process.execPath),
-      credentialPaths: [path.join(process.env.HOME ?? "/home/unknown", ".config", "gh")],
+      credentialPaths: [path.join(process.env.HOME ?? "/home/alice", ".config", "gh")],
       socketPaths: ["/var/run/docker.sock"],
     });
     const wrapped = await sandbox.inspectCommand({
