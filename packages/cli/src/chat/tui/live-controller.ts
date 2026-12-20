@@ -94,6 +94,7 @@ import { enforceDeclinedWrites, liftDeclinedWritesForNewUserTurn } from "../decl
 import { loadApprovalRules, matchApprovalRule, saveApprovalRule } from "../approval-rules.js";
 import { directoryTrustAllowsRelaxations, directoryTrustAutoApprovalGate, directoryTrustWithheldFiles, directoryTrustWithheldLine } from "../directory-trust.js";
 import { createTuiElicitationController, openElicitationQueue, type TuiElicitationController } from "../elicitation.js";
+import { createAskUserController, type AskUserController } from "../ask-user.js";
 import { handleQuickShell, resolveFileMentions } from "../input-workflow.js";
 import { redactSensitiveText } from "../local-diagnostics.js";
 import { withholdRedactedText } from "../withhold-redacted.js";
@@ -4974,6 +4975,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     sessionId: () => currentSessionId(),
     emitReceipt: (line) => handlers?.onMessage({ id: `elicit-${createIdentifierSuffix()}`, role: "system", text: line })
   });
+  // First-party ask_user uses the same native form grammar but does not write a permission record.
+  // The callback is attached by App after startup, so a headless/line surface fails closed instead
+  // of leaving the model turn waiting for an operator who cannot answer.
+  const askUserController: AskUserController = createAskUserController();
   let elicitationPollTimer: ReturnType<typeof setInterval> | undefined = setInterval(() => {
     if (elicitationController.pendingElicitations().length > 0) {
       void elicitationController.pollElicitations();
@@ -6124,6 +6129,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getExtraReadDirs: () => extraReadDirsFn(),
           sandboxPolicyOptions: tuiLaunchPolicy.sandboxPolicyOptions,
           delegateSociety: delegateSocietyWiring,
+          askUser: { requestAskUser: (request, signal) => askUserController.requestAskUser(request, signal) },
           benchmarkIdentity: {
             solo: hasFlag(options.args, "--solo"),
             sharedBrain: brain?.shared ?? true,
@@ -14371,7 +14377,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // W3-02 — `elicitation` is attached the same way (`tuiElicitationOf` narrows it back out): the App
   // registers its form surface + resolves answers; the MCP client seam calls `requestElicitation`.
   const { answer, cancel, onChange, pending } = slashQuestions;
-  return Object.assign(controller, { turnQueue, goalLoop, setMcpServerEnabled, elicitation: elicitationController,
+  return Object.assign(controller, { turnQueue, goalLoop, setMcpServerEnabled, elicitation: elicitationController, askUser: askUserController,
     slashQuestions: { answer, cancel, onChange, pending }, ...steerController });
 }
 

@@ -64,6 +64,8 @@ export interface ElicitationRequest {
   readonly serverName: string;
   readonly message: string;
   readonly fields: readonly ElicitationField[];
+  /** Native first-party question surface; omitted for MCP elicitation. */
+  readonly source?: "mcp" | "ask_user";
 }
 
 /** The raw `elicitation/create` params an MCP server sends (schema is JSON, hence `unknown`). */

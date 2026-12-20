@@ -42,6 +42,7 @@ import {
   createCooperativeDelegateSocietyTool,
   type ChatDelegateSocietyWiring,
 } from "./delegate-society-wiring.js";
+import { createAskUserTool, type AskUserToolOptions } from "./ask-user.js";
 
 export const CHAT_AGENT_ID = "omega-chat";
 export { chatCapabilityOperatingInstructions };
@@ -66,6 +67,8 @@ export interface ChatToolsOptions {
    * session, and UI sinks are bound after the initial tool list has been constructed.
    */
   readonly delegateSociety?: ChatDelegateSocietyWiring;
+  /** A live user-input bridge; omitted in headless/line runs, where ask_user fails closed. */
+  readonly askUser?: AskUserToolOptions;
 }
 
 /** Broad repository discovery should return or fail with narrowing guidance before the TUI looks frozen. */
@@ -136,7 +139,8 @@ export function chatTools(
         maxWallClockMs: 5 * 60_000,
         perSubtaskMs: 3 * 60_000,
       },
-    })
+    }),
+    createAskUserTool(options.askUser)
   ];
 }
 
