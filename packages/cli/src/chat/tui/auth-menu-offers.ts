@@ -169,7 +169,7 @@ export const OAUTH_PROVIDER_MENU_ENTRIES: readonly OAuthProviderMenuEntry[] = [
         coverage: {
           connection: vendor === "openrouter"
             ? "direct OAuth → user-owned API key"
-            : `direct OAuth${cfg.bestEffort === true ? " (best-effort)" : ""}`,
+            : "direct OAuth",
           works: `${vendor === "openrouter" ? "routed" : cfg.label ?? vendor} chat · tools · models`,
           limits: vendor === "openai"
             ? "ChatGPT plan limits and availability apply"

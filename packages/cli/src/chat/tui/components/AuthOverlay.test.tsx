@@ -127,8 +127,9 @@ describe("AuthOverlay (render + keystrokes)", () => {
       <AuthOverlay theme={defaultTuiTheme} onChoose={() => {}} initialStep="oauth-providers" />
     );
     stdin.write("\u001b[B");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("connects: direct OAuth (best-effort)"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("connects: direct OAuth"));
     const frame = lastFrame() ?? "";
+    expect(frame).not.toContain("best-effort");
     expect(frame).toContain("works: ChatGPT (OpenAI) chat · tools · models");
     expect(frame).toContain("limits: ChatGPT plan limits and availability apply");
   });
