@@ -183,6 +183,55 @@ describe("previewToolResult — never a raw JSON wall", () => {
     expect(receipt).toMatchObject(files);
   });
 
+  describe("a cut never shows a credential that redaction hides", () => {
+    // Placeholders assembled at runtime. Each is recognised only once the text after the cut is in view.
+    const password = ["placeholder", "Pw", "7q".repeat(6)].join("");
+    const jwt = ["eyJ", "hbGciOiJub25lIn0", ".", "eyJ", "zdWIiOiJwbGFjZWhvbGRlciIsInJvbGUiOiJhZG1pbiJ9", ".", "c2lnbmF0dXJl".repeat(3)].join("");
+    const githubToken = ["gh", "p_", "Pl4c3h0ld3r".repeat(3), "Tok3n0"].join("");
+    const lines = Array.from({ length: 60 }, (_, index) => `line-${index}-${"y".repeat(905)}`);
+    const shapes = [
+      { shape: "the string cap", content: (text: string) => ({ stdout: text }), read: (receipt: { stdout?: unknown }) => receipt.stdout },
+      { shape: "sibling pressure", content: (text: string) => ({ items: [text, ...lines] }), read: (receipt: { items?: unknown[] }) => receipt.items?.[0] },
+    ];
+    const secrets = [
+      { name: "a URL password", before: "postgres://appuser:", secret: password, after: "@db.internal:5432/app", cuts: [8, password.length] },
+      { name: "a bare JWT", before: "token ", secret: jwt, after: "", cuts: [12, jwt.lastIndexOf(".")] },
+      { name: "a prefixed key", before: "", secret: githubToken, after: "", cuts: [10, 19] },
+    ];
+    const cases = shapes.flatMap((shape) => secrets.flatMap((secret) => secret.cuts.map((cut) => ({ ...shape, ...secret, cut }))));
+
+    function rawOf(content: unknown): string {
+      return previewToolResult(toolResult("mcp_result", content)).raw ?? "";
+    }
+
+    it.each(cases)("hides $name cut after $cut chars under $shape", ({ content, read, before, secret, after, cut }) => {
+      // Where this shape cuts a long string, measured on filler that has nothing to redact.
+      const kept = read(JSON.parse(rawOf(content("x".repeat(200_000)))) as never);
+      const cutAt = typeof kept === "string" ? kept.indexOf("…(truncated)") : -1;
+      expect(cutAt).toBeGreaterThan(1_000);
+
+      const prefix = `${"x".repeat(cutAt - before.length - cut - 1)} ${before}`;
+      const raw = rawOf(content(`${prefix}${secret}${after} ${"x".repeat(70_000)}`));
+
+      expect(raw).not.toContain(secret.slice(0, cut));
+      const value = read(JSON.parse(raw) as never);
+      expect(value).toEqual(expect.stringContaining("x".repeat(1_000)));
+      expect(value).toEqual(expect.stringContaining("…(truncated)"));
+    });
+
+    it("hides a credential at the end of the redaction window when redaction shortens the text before it", () => {
+      // Each home path redacts to `~`, so the redacted window is far shorter than the raw one.
+      const paths = "/home/alice/ ".repeat(1_200);
+      const windowEnd = 60_000 + 8_192;
+      const before = "postgres://appuser:";
+      const filler = "x".repeat(windowEnd - paths.length - before.length - password.length - 1);
+      const raw = rawOf({ stdout: `${paths}${filler} ${before}${password}@db.internal:5432/app ${"x".repeat(70_000)}` });
+
+      expect(raw).not.toContain(password.slice(0, 8));
+      expect(JSON.parse(raw).stdout).toEqual(expect.stringContaining("…(truncated)"));
+    });
+  });
+
   it("condenses a large non-status receipt instead of dumping the envelope", () => {
     const results = Array.from({ length: 40 }, (_, i) => ({
       title: `Result number ${i} about the thing you searched for`,

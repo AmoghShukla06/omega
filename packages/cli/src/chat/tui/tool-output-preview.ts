@@ -19,6 +19,8 @@ import type { JsonObject, ToolResult } from "@omega/core";
 import { ownField } from "../../own-fields.js";
 import { NO_INTERACTIVE_CHANNEL_REFUSAL } from "../approval-decline-copy.js"; import { toolAllowlistRefusal } from "../tool-allowlist-refusal.js";
 import { safeTuiDetailText, safeTuiError, safeTuiText } from "./error-safety.js";
+import { redactVisibleCredentialAndPathText } from "../sensitive-text-redaction.js";
+import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
 import { toolResultBody, toolCardBody, isOmegaWireEnvelope } from "./tool-card-body.js";
 import { taskTreeResultPresentation } from "./task-tree-result-presentation.js";
 
@@ -76,7 +78,7 @@ class BoundedJsonWriter {
   }
 }
 
-function boundedJsonText(value: string, maxChars = BOUNDED_JSON_MAX_STRING_CHARS): string {
+function boundedJsonText(value: string, maxChars: number): string {
   return value.length > maxChars ? `${value.slice(0, maxChars)}${BOUNDED_JSON_TRUNCATION}` : value;
 }
 
@@ -207,26 +209,43 @@ function compactJsonValueLength(value: unknown, depth: number, minimum: number):
   return minimum;
 }
 
+/**
+ * How far past a string cut redaction looks. Some credentials are recognised only by the text after them
+ * (a URL password by its `@host`, a JWT by its last segment, a key by its full length), and the receipt's
+ * final safeTuiText pass cannot see past the cut. 8 KiB covers any credential that fits in an HTTP header.
+ */
+const REDACTION_LOOKAHEAD_CHARS = 8_192;
+
+/** What the receipt's final safeTuiText pass does to one JSON string value, applied before a cut instead. */
+function redactedJsonString(value: string): string {
+  return redactVisibleCredentialAndPathText(JSON.parse(sanitizeExternalTerminalText(JSON.stringify(value))) as string);
+}
+
 function boundedStringJson(
   writer: BoundedJsonWriter,
   value: string,
   reservedChars: number,
 ): boolean {
-  const bounded = JSON.stringify(boundedJsonText(value));
-  if (writer.appendWithReserve(bounded, reservedChars)) return true;
-
+  if (value.length <= BOUNDED_JSON_MAX_STRING_CHARS && writer.appendWithReserve(JSON.stringify(value), reservedChars)) {
+    return true;
+  }
   const available = writer.remaining - reservedChars;
   if (available < JSON_TRUNCATED_VALUE.length) return false;
+
+  // Cut redacted text only, redacted with the text after the cut in view. The window's own end is a raw
+  // cut, so its last lookahead's worth is never shown.
+  const maxChars = Math.min(available - JSON_TRUNCATED_VALUE.length, BOUNDED_JSON_MAX_STRING_CHARS);
+  const window = value.slice(0, Math.max(0, maxChars) + REDACTION_LOOKAHEAD_CHARS);
+  const head = maxChars > 0 ? redactedJsonString(window) : "";
+  const truncated = (length: number): string => JSON.stringify(`${head.slice(0, length)}${BOUNDED_JSON_TRUNCATION}`);
   let low = 0;
-  let high = Math.min(value.length, BOUNDED_JSON_MAX_STRING_CHARS);
+  let high = Math.max(0, Math.min(maxChars, window.length < value.length ? head.length - REDACTION_LOOKAHEAD_CHARS : head.length));
   while (low < high) {
     const candidateLength = Math.ceil((low + high) / 2);
-    const candidate = JSON.stringify(`${value.slice(0, candidateLength)}${BOUNDED_JSON_TRUNCATION}`);
-    if (candidate.length <= available) low = candidateLength;
+    if (truncated(candidateLength).length <= available) low = candidateLength;
     else high = candidateLength - 1;
   }
-  const truncated = JSON.stringify(`${value.slice(0, low)}${BOUNDED_JSON_TRUNCATION}`);
-  return writer.appendWithReserve(truncated, reservedChars);
+  return writer.appendWithReserve(truncated(low), reservedChars);
 }
 
 /**
