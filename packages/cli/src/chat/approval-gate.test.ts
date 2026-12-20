@@ -323,7 +323,7 @@ describe("chat approval gate", () => {
 
     expect(looksUnclassifiedDestructive("find . -delete")).toBe(true);
     expect(looksUnclassifiedDestructive("find . -name note.txt")).toBe(false);
-    expect(prompts).toEqual([{ command: "find . -delete", risk: "high", factor: "find_delete" }]);
+    expect(prompts).toEqual([{ command: "find . -delete", risk: "high", factor: "find_delete", grants: [] }]);
     expect(decision.approved).toBe(false);
     expect(decision.reason).toBe("Declined: high-risk command not confirmed (find_delete).");
   });
