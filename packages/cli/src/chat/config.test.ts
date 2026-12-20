@@ -345,6 +345,48 @@ describe("chat config setup policy fields", () => {
     expect(merged.diagnostics).toEqual([]);
   });
 
+  it("keeps provider and session policy on the user config in an untrusted directory", () => {
+    const workspace = makeWorkspace();
+    const home = makeWorkspace();
+    const projectFile = projectChatConfigPath(workspace);
+    mkdirSync(path.dirname(projectFile), { recursive: true });
+    writeFileSync(projectFile, JSON.stringify({
+      chat: {
+        backend: "project-backend",
+        model: "project-model",
+        verifyGate: "off",
+        societyAuto: true
+      }
+    }), "utf8");
+    writeFileSync(path.join(home, "config.json"), JSON.stringify({
+      chat: {
+        backend: "user-backend",
+        model: "user-model",
+        verifyGate: "on",
+        societyAuto: false
+      }
+    }), "utf8");
+
+    const trust = vi.spyOn(directoryTrust, "directoryTrustAllowsRelaxations").mockReturnValue(false);
+    try {
+      const loaded = loadChatConfigWithDiagnostics(workspace, { OMEGA_HOME: home } as NodeJS.ProcessEnv);
+
+      expect(loaded.config).toMatchObject({
+        backend: "user-backend",
+        model: "user-model",
+        verifyGate: "on",
+        societyAuto: false
+      });
+      const withheld = loaded.diagnostics.find((diagnostic) => diagnostic.path === "chat");
+      expect(withheld).toMatchObject({ code: "trust-withheld", source: "project" });
+      expect(withheld?.message).toContain("backend, model, verifyGate, societyAuto");
+      expect(withheld?.message).toContain("/trust");
+      expect(withheld?.message).toContain("omega chat --trust-directory trusted");
+    } finally {
+      trust.mockRestore();
+    }
+  });
+
   it("surfaces malformed project config as a diagnostic while keeping defaults usable", () => {
     const workspace = makeWorkspace();
     const home = makeWorkspace();
