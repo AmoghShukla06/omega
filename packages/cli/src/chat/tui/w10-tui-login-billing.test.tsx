@@ -60,6 +60,9 @@ function gatewayStatus(overrides: Partial<TuiStatus> = {}): TuiStatus {
       balanceUsd: 24.82,
       sessionSpendUsd: 0.014,
       monthlySpendUsd: 1.48,
+      monthlyLimitUsd: 10,
+      monthlyLimitSource: "workspace cap",
+      monthlyRemainingUsd: 8.52,
       topUpUrl: "https://app.futureagi.com/billing/credits"
     },
     dreaming: {
@@ -78,6 +81,7 @@ describe("Wave-10 10x Omega TUI components & slash commands", () => {
     expect(wide).toContain("Alex · Future AGI");
     expect(wide).toContain("anthropic/claude-sonnet-4-5");
     expect(wide).toContain("$24.82 cr · -$0.014");
+    expect(wide).toContain("$8.52 / $10.00 mo");
     expect(wide).toContain("dream ready");
     expect(wide).toContain("2,048 tools");
 
@@ -167,6 +171,8 @@ describe("Wave-10 10x Omega TUI components & slash commands", () => {
             currency: "USD",
             balanceUsd: 24.82,
             monthlySpendUsd: 1.48,
+            monthlyLimitUsd: 10,
+            monthlyLimitSource: "workspace cap",
             topUpUrl: "https://app.futureagi.com/billing/credits",
             transactions: [
               {
@@ -195,6 +201,8 @@ describe("Wave-10 10x Omega TUI components & slash commands", () => {
     expect(frame).toContain("-$0.01");
     expect(frame).toContain("anthropic/claude-sonnet-4-5");
     expect(frame).toContain("Pro monthly credits");
+    expect(frame).toContain("Monthly limit");
+    expect(frame).toContain("$8.52 remaining");
     for (const columns of [20, 16]) {
       const narrow = plain(
         render(

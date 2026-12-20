@@ -514,6 +514,7 @@ import { createChatBackgroundRuntime, permissionModeForChatRun } from "../backgr
 import { createChatHealthRuntime } from "../health-runtime.js";
 import { createChatSlashComposition } from "../slash-command-composition.js";
 import { createLiveIndependentReviewRunner } from "../independent-review-live.js";
+import { loadGatewayAuth } from "../../gateway-auth-store.js";
 import { createHistoryCharCount } from "./history-char-count.js";
 import { liveHistoryContext } from "./history-window.js";
 import { refreshInstructionSpec, restoreInstructionSpec, trackMemberInstructionFiles } from "../instruction-prompt-refresh.js";
@@ -7927,6 +7928,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             if (text.trim().length > 0) handlers?.onMessage({ id: `bg-follow-${createIdentifierSuffix()}`, role: "system", text });
           },
           getSessionSpend: () => sessionSpendFn(), // an automatic fold's helper call counts toward /cost and the budgets
+          getGatewayMonthlyQuota: () => loadGatewayAuth(liveEnv)?.monthlyQuota,
           // OMEGA-QA-042 — readline is not in play, but Ink's raw-mode reader is: name the layer
           // so /terminal-setup reports the capability this session actually has.
           usingReadline: false, inputLayer: "ink" as const, rich: true, activityIndicatorEnabled: false,

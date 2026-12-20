@@ -362,6 +362,7 @@ export interface ChatSlashCompositionInput {
   readonly getSessionSpend?: () => Pick<import("./turn-cost.js").ChatSessionSpend, "add"> | undefined;
   /** Fresh-context reviewer used by `/review --independent`, when the live surface can spawn one. */
   readonly independentReviewer?: IndependentReviewRunner;
+  readonly getGatewayMonthlyQuota?: () => import("../gateway-auth-store.js").GatewayMonthlyQuota | undefined;
 }
 
 export function createChatSlashComposition(
@@ -459,6 +460,7 @@ export function createChatSlashComposition(
     getCost: () => input.sessionCost,
     getSentinel: () => input.sentinel.status,
     getBackgroundTasks: () => input.backgroundTasks,
+    ...(input.getGatewayMonthlyQuota !== undefined ? { getGatewayMonthlyQuota: input.getGatewayMonthlyQuota } : {}),
     ...(input.getSocietyLanes !== undefined ? { getSocietyLanes: input.getSocietyLanes } : {}),
     getMemoryStore: () => io.memory === undefined ? resolveMemoryStorePath(input.args, input.workspaceRoot, input.io.env ?? process.env) : "injected",
     getSessionStore: () => io.sessionStore === undefined ? resolveSessionStorePath(input.args, input.workspaceRoot, input.io.env ?? process.env) : "injected",
@@ -1882,6 +1884,7 @@ export function createChatSlashComposition(
         const vtStats = input.verifyTree?.getStats();
         const tdbStatus = input.trajectDb?.getStatus();
         const lmTelemetry = input.livingMemory?.telemetry();
+        const monthlyQuota = input.getGatewayMonthlyQuota?.();
         const smartRouting = input.getMcpSmartRouting?.();
         return {
           sessionId: liveSessionId(),
@@ -1915,6 +1918,7 @@ export function createChatSlashComposition(
             };
           })() : {}),
           ...(lmTelemetry !== undefined ? { livingMemory: lmTelemetry } : {}),
+          ...(monthlyQuota !== undefined ? { monthlyQuota } : {}),
           ...(smartRouting?.active === true ? { mcpSmartRouting: smartRouting } : {})
         };
       },

@@ -16,6 +16,7 @@ import {
   type ChatStatusBackgroundTask,
   type ChatUsageStatusInput
 } from "./status-formatters.js";
+import type { GatewayMonthlyQuota } from "../gateway-auth-store.js";
 import type { ChatCommandIo } from "./types.js";
 import { valueAfter, writeOut } from "./utils.js";
 import { buildDoctorReport, collectDoctorChecks, doctorBrowserProbe, formatDoctorCheckRows } from "../doctor/doctor-command.js";
@@ -55,6 +56,7 @@ export interface ChatHealthSlashCommandInput {
   readonly getCost: () => ChatUsageStatusInput["cost"];
   readonly getSentinel: () => ChatUsageStatusInput["sentinel"];
   readonly getBackgroundTasks: () => readonly ChatStatusBackgroundTask[];
+  readonly getGatewayMonthlyQuota?: () => GatewayMonthlyQuota | undefined;
   /** Local society lane counts for the `/framework` society line. Absent ⇒ the line is unchanged. */
   readonly getSocietyLanes?: () => SocietyLaneTreeSummary | undefined;
   readonly getMemoryStore: () => string;
@@ -90,6 +92,7 @@ export function createHealthSlashCommands<Ctx>(
         writeOut(input.io, formatJsonOnlyStatusArgumentError(line, parsed.token, parsed.args, parsed.json));
         return;
       }
+      const monthlyQuota = input.getGatewayMonthlyQuota?.();
       writeOut(input.io, formatUsageStatus({
         json: parsed.json,
         turn: input.getTurn(),
@@ -97,6 +100,7 @@ export function createHealthSlashCommands<Ctx>(
         cost: input.getCost(),
         sentinel: input.getSentinel(),
         backgroundTasks: input.getBackgroundTasks(),
+        ...(monthlyQuota !== undefined ? { monthlyQuota } : {}),
         health: await input.buildHealthSnapshot()
       }));
     }
