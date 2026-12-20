@@ -247,6 +247,8 @@ type ChatPhysicalIterator = AsyncIterator<string> & {
 export interface ChatInputCoordinator {
   readonly promptIo: ChatCommandIo;
   stampPhysicalSubmission(result: IteratorYieldResult<string>): void;
+  /** Deliver a line from a local session broadcast while the composer is idle. */
+  injectComposerLine(line: string): void;
   setActiveIterator(iterator: ChatPhysicalIterator, dequeueComposerLine?: () => string | undefined): void;
   activeLineIterable(): AsyncIterable<string>;
   close(): void;
@@ -393,6 +395,11 @@ export function createChatInputCoordinator(io: ChatCommandIo): ChatInputCoordina
     },
     stampPhysicalSubmission(result) {
       stamped.set(result, physical?.retired ?? physical?.ticketAtStart ?? ticket);
+    },
+    injectComposerLine(line) {
+      if (stopped || inputEnded || line.length === 0) return;
+      heldComposerLines.push(line);
+      pump();
     },
     setActiveIterator(iterator, dequeue) {
       activeIterator = iterator;

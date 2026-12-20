@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { LIVE_SESSION_PROTOCOL, formatLiveSessions, listLiveSessions, liveSessionsDir, registerLiveSession } from "./live-sessions.js";
+import { LIVE_SESSION_PROTOCOL, formatLiveSessions, listLiveSessions, liveSessionsDir, registerLiveSession, takeLiveSessionMessages, writeLiveSessionMessage } from "./live-sessions.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -53,5 +53,12 @@ describe("live sessions registry", () => {
     expect(listed.map((entry) => entry.sessionId)).toEqual(["chat-live"]);
     expect(existsSync(stale)).toBe(false);
     alive.close();
+  });
+
+  it("writes and consumes a one-shot message inbox", () => {
+    const e = env();
+    expect(writeLiveSessionMessage(process.pid, "hello", { env: e })).toBe(true);
+    expect(takeLiveSessionMessages(process.pid, { env: e })).toEqual(["hello"]);
+    expect(takeLiveSessionMessages(process.pid, { env: e })).toEqual([]);
   });
 });

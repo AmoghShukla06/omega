@@ -146,6 +146,8 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly plan: ChatSlashCommand<Ctx>;
   readonly status: StatusSlashCommandInput;
   readonly sessions: ChatSlashCommand<Ctx>;
+  readonly sessionGroups?: ChatSlashCommand<Ctx>;
+  readonly broadcast?: ChatSlashCommand<Ctx>;
   readonly configSafety: readonly ChatSlashCommand<Ctx>[];
   readonly setup: ChatSetupSlashCommandInput;
   readonly readiness: ReadinessSlashCommandInput<Ctx>;
@@ -272,6 +274,8 @@ export function createBuiltinSlashCommands<Ctx>(
     ...input.workflowModes,
     input.plan,
     createStatusSlashCommand<Ctx>(input.status),
+    ...(input.sessionGroups !== undefined ? [input.sessionGroups] : []),
+    ...(input.broadcast !== undefined ? [input.broadcast] : []),
     input.sessions,
     input.health.doctor,
     input.health.debug,
