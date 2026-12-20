@@ -984,6 +984,7 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
         sequence = resume.sequence;
         attachDetail(detail);
         emitStatus({
+          busy: isBusy(detail.conversation.status, detail.conversation.phase),
           statusLabel: isBusy(detail.conversation.status, detail.conversation.phase)
             ? "managed task restored from durable state"
             : "managed conversation restored from durable state"
