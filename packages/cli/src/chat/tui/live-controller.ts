@@ -89,6 +89,7 @@ import {
 } from "../tui-self-awareness.js";
 import { TUI_NATIVE_COMMANDS, tuiNativeHelpCommands } from "./slash.js";
 import { chatApprovalPosture, chatReducedTrustNotice, makeChatApproveTool, looksUnclassifiedDestructive, looksOpaqueOrEgressCapable, quickShellEscalation, withOrchestrationScriptGateRecording } from "../approval-gate.js";
+import { createApprovalIntentReviewer } from "../approval-intent-review.js";
 import { taskTreeOrchestrationRequested } from "../approval-orchestration.js";
 import { enforceDeclinedWrites, liftDeclinedWritesForNewUserTurn } from "../declined-write-gate.js";
 import { loadApprovalRules, matchApprovalRule, saveApprovalRule } from "../approval-rules.js";
@@ -691,7 +692,7 @@ import {
   societyMemberToolEventId,
 } from "../elastic-member-tool-events.js";
 import type { ChatPinnedContext } from "../context-files.js";
-import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest, ChatEditDelta } from "../types.js";
+import type { ApprovalIntentContext, ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest, ChatEditDelta } from "../types.js";
 import type { ChatBackgroundRuntime } from "../background-runtime.js";
 import type {
   ChatTuiController,
@@ -5374,6 +5375,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const orchestrationRequestedThisTurn = (): boolean =>
     modelTurnActive && turnOrchestrationConsent.epoch === turnEpoch && turnOrchestrationConsent.requested;
   const history: Message[] = [];
+  let approvalIntentTurn: ApprovalIntentContext | undefined;
   const historyCharCount = createHistoryCharCount();
   const appendHistory = (...messages: Message[]): void => {
     // Keep this array complete. It is the durable transcript as well as the model's source history;
@@ -6619,8 +6621,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         }
 
         // A capturing io for slash output (its stdout feeds the running command's own scope); confirm → TUI overlay.
+        const approvalIntentEnabled = (options.io.env?.OMEGA_APPROVAL_INTENT_REVIEW ?? process.env.OMEGA_APPROVAL_INTENT_REVIEW ?? "").trim().toLowerCase() === "1";
         const captureIo: ChatCommandIo = {
           ...options.io,
+          ...(approvalIntentEnabled ? {
+            approvalIntentReviewer: async (input) => createApprovalIntentReviewer(committedLiveProvider ?? startupProvider)(input),
+            getApprovalIntentContext: () => approvalIntentTurn
+          } : {}),
           stdout: { write: (value: string) => { writeCommandOutput(value); return true; } },
           // `/copy-context` must reach the REAL clipboard: its OSC-52 fallback writes to `stdout`, which
           // here is the transcript capture (sanitised), so it used to report a copy that never happened.
@@ -8116,6 +8123,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const remainingToolCallBudget = activeTurnToolCallBudget?.snapshot().remaining;
           const toolCallBudgetExhaustedForRun = remainingToolCallBudget === 0;
           const turnInquiryText = typeof input.input === "string" ? input.input : textOf(input.input);
+          if (approvalIntentEnabled) {
+            approvalIntentTurn = {
+              userRequest: turnInquiryText,
+              recentContext: history.slice(-4).map((message) => typeof message.content === "string" ? message.content : textOf(message.content)).filter((text) => text.trim().length > 0)
+            };
+          }
           const detailedSelfAwarenessSpec =
             !recoveryReadOnly &&
             liveToolSurface?.mode !== "full" &&
