@@ -50,7 +50,9 @@ export function spokenTextForReply(
     .replace(/\s+/gu, " ")
     .trim();
   if (plain.length <= normalizedMax) return plain;
-  return `${plain.slice(0, Math.max(1, normalizedMax - 25)).trimEnd()} … reply shortened for speech.`;
+  const suffix = " … reply shortened for speech.";
+  if (normalizedMax <= suffix.length) return `${plain.slice(0, Math.max(0, normalizedMax - 1)).trimEnd()}…`;
+  return `${plain.slice(0, normalizedMax - suffix.length).trimEnd()}${suffix}`;
 }
 
 export function createTuiSpeechOutput(options: TuiSpeechOutputOptions = {}): TuiSpeechOutput {

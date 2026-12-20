@@ -32,7 +32,7 @@ describe("TUI speech output", () => {
   it("turns a markdown reply into a bounded spoken sentence", () => {
     expect(spokenTextForReply("  **Done.** See [the diff](https://example.test). ```ts\nsecret code\n```  "))
       .toBe("Done. See the diff. code omitted");
-    expect(spokenTextForReply("abcdefghij", 5)).toBe("abcde … reply shortened for speech.");
+    expect(spokenTextForReply("abcdefghij", 5)).toBe("abcd…");
   });
 
   it("synthesizes and plays the final reply through the configured provider", async () => {
