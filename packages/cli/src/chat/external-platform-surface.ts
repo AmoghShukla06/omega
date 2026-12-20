@@ -1382,7 +1382,7 @@ const CLAUDE_CODE_COMMAND_PARITY_ROWS: readonly ExternalPlatformParityRowSpec[] 
   { externalCommand: "/usage-credits", omegaCommand: "/usage-credits", coverage: "posture", note: "usage-credit changes stay external account work" },
   { externalCommand: "/verify", omegaCommand: "/verify <target>", coverage: "native", note: "verification intent has a native command-only plan receipt for setup, tests, lint, release proof, and handoff" },
   { externalCommand: "/vim", omegaCommand: "/vim [on|off]", coverage: "native", note: "the full-screen terminal's /vim on|off turns vim keys on or off; line mode has no vim editing, shows the preference and refuses to set it" },
-  { externalCommand: "/voice", omegaCommand: "/voice [hold|tap|off]", coverage: "workflow-equivalent", note: "terminal uses system dictation; omega web records and transcribes with OMEGA_SPEECH_BASE_URL" },
+  { externalCommand: "/voice", omegaCommand: "/voice [hold|tap|off]", coverage: "posture", note: "terminal uses system dictation; omega web records and transcribes with OMEGA_SPEECH_BASE_URL" },
   { externalCommand: "/web-setup", omegaCommand: "/web-setup", coverage: "posture", note: "hosted web setup maps to login, app, plugin, and doctor receipts" },
   { externalCommand: "/workflows", omegaCommand: "/workflows --json", coverage: "native", note: "local workflow inventory is native" }
 ];
