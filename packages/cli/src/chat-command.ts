@@ -3448,7 +3448,7 @@ async function resolveContinueSessionArgs(
     return { args };
   }
   const json = hasFlag(args, "--json");
-  const workspaceRoot = path.resolve(io.workspace ?? valueAfter(args, "--workspace") ?? process.cwd());
+  const workspaceRoot = chatWorkspaceRoot(args, io);
   const sessionStore = io.sessionStore ?? openChatSessionStore(args, workspaceRoot, {}, io.env ?? process.env);
   const projectId = resolveProjectId(args, workspaceRoot);
   let summaries: ReturnType<typeof chatSessionSummaries> = [];

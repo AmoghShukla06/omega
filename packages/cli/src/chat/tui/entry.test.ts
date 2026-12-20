@@ -276,7 +276,7 @@ describe("W1-11 — onboarding decline sticks (setup.dismissedAt round-trip)", (
   });
 });
 
-describe("resolveTuiWorkspaceRoot (--workspace honored, matching line-mode)", () => {
+describe("resolveTuiWorkspaceRoot (workspace discovery and --workspace override)", () => {
   it("uses the --workspace CLI arg when io.workspace is absent", () => {
     expect(resolveTuiWorkspaceRoot(["--tui", "--workspace", "/tmp/proj-a"])).toBe("/tmp/proj-a");
   });
@@ -285,8 +285,8 @@ describe("resolveTuiWorkspaceRoot (--workspace honored, matching line-mode)", ()
     expect(resolveTuiWorkspaceRoot(["--workspace", "/tmp/proj-a"], "/tmp/proj-b")).toBe("/tmp/proj-b");
   });
 
-  it("falls back to process.cwd() when neither is given", () => {
-    expect(resolveTuiWorkspaceRoot(["--tui"])).toBe(process.cwd());
+  it("uses the git root when neither workspace override is given", () => {
+    expect(resolveTuiWorkspaceRoot(["--tui"])).toBe(path.resolve(process.cwd(), "../.."));
   });
 });
 

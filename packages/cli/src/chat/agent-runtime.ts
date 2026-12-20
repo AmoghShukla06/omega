@@ -18,6 +18,7 @@ import {
 } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { parseChatUserId } from "./chat-user-id.js";
+import { canonicalWorkspacePath } from "./workspace-root.js";
 import { chatCapabilityOperatingInstructions } from "./capability-operating-instructions/index.js";
 import {
   renderOmegaTuiSelfAwareness,
@@ -988,7 +989,7 @@ export function resolveProjectId(args: readonly string[], workspaceRoot: string)
   if (override !== undefined && override.length > 0) {
     return override;
   }
-  const resolvedRoot = path.resolve(workspaceRoot);
+  const resolvedRoot = canonicalWorkspacePath(workspaceRoot);
   const base = path.basename(resolvedRoot) || "default-project";
   // Workspace-local stores are already isolated by directory and historically used the basename.
   // Shared store overrides need a collision-safe, stable identity for same-named workspaces.
