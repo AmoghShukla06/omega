@@ -48,7 +48,7 @@ export const CHAT_RETIRED_COMMANDS: Readonly<Record<string, string>> = {
   "/desktop": "there is no desktop app; /export saves this chat as markdown",
   "/teleport": "there are no hosted sessions to pull in; /resume opens a saved session",
   "/remote-control": "there is no remote control; /handoff packages this session for later",
-  "/mobile": "there is no mobile app; /copy-context copies this chat's context to paste elsewhere",
+  "/mobile": "phone chat uses a Telegram, Slack or WhatsApp gateway bot; start it with `omega gateway` after setup",
   "/remote": "a remote workspace attaches at launch: omega chat --workspace-server <url>"
 };
 
