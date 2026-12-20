@@ -133,7 +133,7 @@ Some commands separate a usage or input error (2) from a failure (1). This is pe
 | --- | --- | --- | --- |
 | `omega account` | 0 | `omega account` | Bare `omega account` prints its help. |
 | `omega os serve` | 1 | `omega os serve is not included in the public CLI` | The Omega OS daemon is part of the hosted Future AGI product. The other `omega os` subcommands talk to one over `--url` or `OMEGA_OS_URL`. |
-| `omega personal start` | 1 | `omega personal start is not included in the public CLI` | `personal supervise` and `personal service` refuse the same way. `personal health` and `personal recover` are in the public CLI. |
+| `omega personal start` | 1 | `omega personal start is not included in the public CLI` | `personal supervise`, service installation/planning, and recovery service flags refuse the same way. `personal health`, `personal recover`, and `personal service uninstall` are in the public CLI. |
 | `omega account status` | 1 | `Not signed in` | No stored session (`packages/cli/src/account-command.ts:188`). When a server cannot be reached, `account` subcommands exit 2 and name the URL they tried. |
 
 ## Erase a user's memory records
