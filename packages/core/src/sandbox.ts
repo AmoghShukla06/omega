@@ -160,7 +160,7 @@ import {
 import { buildLinuxLandlockCommand } from "./sandbox-linux-landlock.js";
 import { SandboxTempDirectory, type SandboxTempDirectoryMode, type SandboxTempDirectoryOptions, type SandboxTempDirectoryReport } from "./sandbox-temp-directory.js";
 import { applySandboxNpmCache } from "./sandbox-npm-cache.js";
-import { SandboxOutputCapture, effectiveSandboxMaxOutputBytes } from "./sandbox-output-capture.js";
+import { SandboxOutputCapture, effectiveSandboxMaxOutputBytes, effectiveSandboxOutputEncoding, validatedSandboxOutputEncoding } from "./sandbox-output-capture.js";
 import {
   EGRESS_PROXY_BYPASS_VARIABLES,
   describeSandboxNetwork,
@@ -191,7 +191,8 @@ import type {
   SandboxListEntriesOptions,
   SandboxMoveOptions,
   SandboxPolicy,
-  SandboxRunCommand
+  SandboxRunCommand,
+  SandboxOutputEncoding
 } from "./types.js";
 
 /** Stable implementation identity for core-observed Docker verifier attempts. */
@@ -594,6 +595,7 @@ export class LocalSandbox implements Sandbox {
     this.antiLeak = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "antiLeak");
     this.commandApproval = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "commandApproval");
     effectiveSandboxMaxOutputBytes(undefined, ownField(this.policy, "maxOutputBytes"));
+    validatedSandboxOutputEncoding(ownField(this.policy, "outputEncoding"), "the sandbox policy's outputEncoding");
     // Made in `os.tmpdir()` read now. With confinement, a command may write this directory and not
     // the shared temp tree around it, where other sandboxes' roots and temp files live.
     this.tempDirectory = new SandboxTempDirectory(
@@ -843,6 +845,7 @@ export class LocalSandbox implements Sandbox {
     const { cwd, env, shell, proxyPort } = await this.preflightCommand(command, true);
     const timeoutMs = effectiveSandboxTimeout(command.timeoutMs, ownField(this.policy, "timeoutMs"), 30_000), commandLine = [command.command, ...(command.args ?? [])].join(" ");
     const maxOutputBytes = effectiveSandboxMaxOutputBytes(command.maxOutputBytes, ownField(this.policy, "maxOutputBytes"));
+    const outputEncoding = effectiveSandboxOutputEncoding(command.outputEncoding, ownField(this.policy, "outputEncoding"));
     // Without the kernel rule (no active confinement), the read-only paths are copied first and put
     // back after the command, so a write to them does not survive it.
     const protectedPathSnapshot = await this.snapshotAntiLeakProtectedPaths(!shell.active);
@@ -864,7 +867,9 @@ export class LocalSandbox implements Sandbox {
         args: [...confined.args],
         cwd,
         timeoutMs,
-        maxOutputBytes, onSpawn: (pid: number) => notifySandboxSpawn(command, { pid }),
+        maxOutputBytes,
+        outputEncoding,
+        onSpawn: (pid: number) => notifySandboxSpawn(command, { pid }),
         // A wrapped Linux command starts without the variables that run code before a program starts (see `linuxWrapped`).
         env: ownCopy({ ...(ownField(confined, "env") ?? env), [SANDBOX_REAP_TOKEN_ENV]: getSandboxReapToken(this) }),
         // A Linux network namespace holds nothing past the command; the bridge's channel is this command's alone.
@@ -6044,6 +6049,7 @@ interface SpawnOptions {
   readonly cwd: string;
   readonly timeoutMs: number;
   readonly env: NodeJS.ProcessEnv;
+  readonly outputEncoding: SandboxOutputEncoding;
   readonly stdin?: string;
   readonly signal?: AbortSignal;
   readonly onStdoutChunk?: (chunk: string) => void | Promise<void>;
@@ -6221,8 +6227,8 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
       return;
     }
 
-    const stdout = new SandboxOutputCapture("stdout", options.maxOutputBytes);
-    const stderr = new SandboxOutputCapture("stderr", options.maxOutputBytes);
+    const stdout = new SandboxOutputCapture("stdout", options.maxOutputBytes, options.outputEncoding);
+    const stderr = new SandboxOutputCapture("stderr", options.maxOutputBytes, options.outputEncoding);
     const stdoutObserver = new SandboxOutputObserverDispatcher(options.onStdoutChunk);
     const stderrObserver = new SandboxOutputObserverDispatcher(options.onStderrChunk);
     // Settled results carry the captured text; `truncated` and the byte totals only when bytes were dropped.

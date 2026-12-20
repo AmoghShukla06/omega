@@ -64,6 +64,14 @@ describe("LocalSandbox output cap", () => {
     expect(result).not.toHaveProperty("stdoutTotalBytes");
   });
 
+  it("decodes legacy Windows console code pages when requested", async () => {
+    const command = { command: process.execPath, args: ["-e", "process.stdout.write(Buffer.from([0x9b]))"] };
+    expect((await (await sandbox()).run({ ...command, outputEncoding: "cp437" })).stdout).toBe("¢");
+    expect((await (await sandbox()).run({ ...command, outputEncoding: "windows-1252" })).stdout).toBe("›");
+    expect((await (await sandbox({ outputEncoding: "cp850" })).run(command)).stdout).toBe("ø");
+    expect((await (await sandbox({ outputEncoding: "cp850" })).run({ ...command, outputEncoding: "cp437" })).stdout).toBe("¢");
+  });
+
   it("caps stderr the same way, separately from stdout", async () => {
     const result = await (await sandbox()).run({ ...emit(200_000, "stderr"), maxOutputBytes: 1000 });
     expect(result.truncated).toBe(true);

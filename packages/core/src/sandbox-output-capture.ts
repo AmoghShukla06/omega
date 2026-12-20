@@ -22,7 +22,66 @@
  * byte for byte as before. The `onStdoutChunk`/`onStderrChunk` observers still see every chunk as it
  * arrives.
  */
+import { execFileSync } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
+import type { SandboxOutputEncoding } from "./types.js";
+
+/** Detects the legacy Windows console code page through the Windows command interpreter. */
+export function detectWindowsSandboxOutputEncoding(): SandboxOutputEncoding | undefined {
+  if (process.platform !== "win32") return undefined;
+  try {
+    const output = execFileSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", "chcp"], { encoding: "ascii", stdio: ["ignore", "pipe", "ignore"], timeout: 1_000, windowsHide: true });
+    const codePage = /(?:code page|codepage)[:\s]+(\d+)/i.exec(output)?.[1] ?? /\b(\d{3,5})\b/.exec(output)?.[1];
+    return codePage === "437" ? "cp437" : codePage === "850" ? "cp850" : codePage === "1252" ? "windows-1252" : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const CP437 = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ";
+const CP850 = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ðÐÊËÈıÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµþÞÚÛÙýÝ¯´­±‗¾¶§÷¸°¨·¹³²■ ";
+const WINDOWS_1252 = "€�‚ƒ„…†‡ˆ‰Š‹Œ�Ž��‘’“”•–—˜™š›œ�žŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿ";
+
+const LEGACY_CODE_PAGE: Readonly<Record<Exclude<SandboxOutputEncoding, "utf8">, string>> = {
+  "cp437": CP437,
+  "cp850": CP850,
+  "windows-1252": WINDOWS_1252
+};
+
+class OutputDecoder {
+  private readonly utf8: StringDecoder | undefined;
+
+  constructor(private readonly encoding: SandboxOutputEncoding) {
+    this.utf8 = encoding === "utf8" ? new StringDecoder("utf8") : undefined;
+  }
+
+  write(bytes: Buffer): string {
+    if (this.utf8 !== undefined) return this.utf8.write(bytes);
+    const table = LEGACY_CODE_PAGE[this.encoding as Exclude<SandboxOutputEncoding, "utf8">];
+    let text = "";
+    for (const byte of bytes) text += byte < 0x80 ? String.fromCharCode(byte) : table[byte - 0x80]!;
+    return text;
+  }
+
+  end(): string {
+    return this.utf8?.end() ?? "";
+  }
+}
+
+export function validatedSandboxOutputEncoding(value: SandboxOutputEncoding | undefined, label: string): SandboxOutputEncoding | undefined {
+  if (value === undefined) return undefined;
+  if (value !== "utf8" && value !== "cp437" && value !== "cp850" && value !== "windows-1252") {
+    throw new Error(`Sandbox ${label} must be one of utf8, cp437, cp850, or windows-1252; received ${String(value)}.`);
+  }
+  return value;
+}
+
+export function effectiveSandboxOutputEncoding(commandValue: SandboxOutputEncoding | undefined, policyValue: SandboxOutputEncoding | undefined): SandboxOutputEncoding {
+  return validatedSandboxOutputEncoding(commandValue, "the command's outputEncoding")
+    ?? validatedSandboxOutputEncoding(policyValue, "the sandbox policy's outputEncoding")
+    ?? detectWindowsSandboxOutputEncoding()
+    ?? "utf8";
+}
 
 /** What `maxOutputBytes` is when neither the policy nor the command sets it: 16 MiB per stream. */
 export const DEFAULT_SANDBOX_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
@@ -70,14 +129,14 @@ export interface SandboxCapturedOutput {
 }
 
 /**
- * One stream's bounded capture. {@link push} takes raw chunks and returns them decoded (for the live
- * observers); {@link finish} returns what was kept.
+ * One stream's bounded capture. {@link push} takes raw chunks and returns them decoded with the
+ * selected output encoding (for the live observers); {@link finish} returns what was kept.
  */
 export class SandboxOutputCapture {
   private readonly headLimit: number;
   private readonly tailLimit: number;
-  private readonly headDecoder = new StringDecoder("utf8");
-  private readonly liveDecoder = new StringDecoder("utf8");
+  private readonly headDecoder: OutputDecoder;
+  private readonly liveDecoder: OutputDecoder;
   private head = "";
   private headBytes = 0;
   private headClosed = false;
@@ -86,12 +145,14 @@ export class SandboxOutputCapture {
   private total = 0;
 
   /** `maxBytes` is the stream's cap, already validated ({@link effectiveSandboxMaxOutputBytes}). */
-  constructor(private readonly stream: "stdout" | "stderr", private readonly maxBytes: number) {
+  constructor(private readonly stream: "stdout" | "stderr", private readonly maxBytes: number, private readonly encoding: SandboxOutputEncoding = "utf8") {
+    this.headDecoder = new OutputDecoder(this.encoding);
+    this.liveDecoder = new OutputDecoder(this.encoding);
     this.headLimit = Math.ceil(maxBytes / 2);
     this.tailLimit = maxBytes - this.headLimit;
   }
 
-  /** Records one chunk and returns it decoded as UTF-8 for the stream's observer. */
+  /** Records one chunk and returns it decoded with the selected output encoding for the observer. */
   push(chunk: Buffer): string {
     this.total += chunk.length;
     let rest = chunk;
@@ -112,7 +173,7 @@ export class SandboxOutputCapture {
     return this.liveDecoder.write(chunk);
   }
 
-  /** The observers' last characters: a UTF-8 sequence the stream ended in the middle of, as U+FFFD. */
+  /** The observers' final characters, including an incomplete UTF-8 sequence as U+FFFD. */
   endLive(): string {
     return this.liveDecoder.end();
   }
@@ -131,7 +192,7 @@ export class SandboxOutputCapture {
       `\n[omega sandbox: ${omitted} bytes of ${this.stream} omitted here; kept the first ${this.headBytes} and the last ` +
       `${tail.length} of ${this.total} bytes (maxOutputBytes ${this.maxBytes})]\n`;
     const headText = this.head + this.headDecoder.end();
-    return { text: headText + marker + decodeFromCharacterBoundary(tail), totalBytes: this.total, truncated: true };
+    return { text: headText + marker + decodeFromCharacterBoundary(tail, this.encoding), totalBytes: this.total, truncated: true };
   }
 
   /** Drops the oldest tail bytes past the tail limit, so memory stays bounded. */
@@ -151,7 +212,8 @@ export class SandboxOutputCapture {
 }
 
 /** Decodes UTF-8 that may start in the middle of a character: leading continuation bytes are skipped. */
-function decodeFromCharacterBoundary(bytes: Buffer): string {
+function decodeFromCharacterBoundary(bytes: Buffer, encoding: SandboxOutputEncoding = "utf8"): string {
+  if (encoding !== "utf8") return new OutputDecoder(encoding).write(bytes);
   let start = 0;
   while (start < bytes.length && start < 3 && (bytes[start]! & 0xc0) === 0x80) start += 1;
   return bytes.subarray(start).toString("utf8");
