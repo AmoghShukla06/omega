@@ -33,8 +33,17 @@ export interface SwarmDispatchResult {
 /** The small hub contract needed by a remote worker executor. */
 export interface SwarmDispatchHubClient {
   enqueue(request: SwarmDispatchRequest): Promise<unknown>;
-  waitForResult(request: Pick<SwarmDispatchRequest, "swarmId" | "nodeId" | "subtaskId" | "idempotencyKey" | "signal">): Promise<SwarmDispatchResult | string>;
-  fail?(request: Pick<SwarmDispatchRequest, "swarmId" | "nodeId" | "subtaskId" | "idempotencyKey"> & { readonly error: string }): Promise<void>;
+  waitForResult(
+    request: Pick<
+      SwarmDispatchRequest,
+      "swarmId" | "nodeId" | "subtaskId" | "idempotencyKey" | "signal"
+    >,
+  ): Promise<SwarmDispatchResult | string>;
+  fail?(
+    request: Pick<SwarmDispatchRequest, "swarmId" | "nodeId" | "subtaskId" | "idempotencyKey"> & {
+      readonly error: string;
+    },
+  ): Promise<void>;
 }
 
 /**
@@ -44,7 +53,7 @@ export interface SwarmDispatchHubClient {
  */
 export function createSwarmDispatchExecutor(
   hubClient: SwarmDispatchHubClient,
-  options: { readonly swarmId?: string } = {}
+  options: { readonly swarmId?: string } = {},
 ): (input: SwarmDispatchExecutorInput) => Promise<string> {
   return async (input) => {
     const swarmId = options.swarmId ?? input.societyId;
