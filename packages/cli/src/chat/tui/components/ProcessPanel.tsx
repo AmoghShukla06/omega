@@ -10,6 +10,7 @@
 import { Box, Text, useInput } from "ink";
 import type { WithTheme } from "../types.js";
 import { processStatusGlyph, summarizeProcesses, type ProcessStatus, type RunningProcess } from "../../process-registry.js";
+import { formatHostResourceUsage, type HostResourceUsage } from "../../process-resource-usage.js";
 import { parseMouseEvent } from "../mouse.js";
 
 /** What a key means while the panel is on screen. */
@@ -104,6 +105,8 @@ function ProcessRow({
 
 export interface ProcessPanelProps extends WithTheme {
   readonly processes: readonly RunningProcess[];
+  /** Current resource sample for the main Omega process and its workspace filesystem. */
+  readonly resources?: HostResourceUsage;
   /** Highlight the selected row (the controller drives selection + the kill on it). */
   readonly selectedId?: string;
   /** Cancel/kill callback — surfaced in the hint row; the integrator invokes it from the live controller. */
@@ -121,7 +124,7 @@ export interface ProcessPanelProps extends WithTheme {
  * fixed-width kind tag, the label, and an optional detail. Empty list → a single muted line. The kill hint
  * appears only when `onCancel` is wired (the integrator owns the actual interrupt).
  */
-export function ProcessPanel({ theme, processes, selectedId, onCancel, onKey }: ProcessPanelProps) {
+export function ProcessPanel({ theme, processes, resources, selectedId, onCancel, onKey }: ProcessPanelProps) {
   const summary = summarizeProcesses(processes);
   useInput((input, key) => {
     const action = processPanelKeyAction(input, key);
@@ -136,6 +139,9 @@ export function ProcessPanel({ theme, processes, selectedId, onCancel, onKey }: 
         <Text color={theme.accent} bold>{"◇ running work"}</Text>
         <Text color={theme.dim}>{`  ${summary.running} active · ${summary.total} total`}</Text>
       </Box>
+      {resources !== undefined ? (
+        <Text color={theme.dim}>{formatHostResourceUsage(resources)}</Text>
+      ) : null}
       <Box flexDirection="column" marginTop={1}>
         {processes.length === 0 ? (
           <Text color={theme.muted}>{"nothing running right now"}</Text>
