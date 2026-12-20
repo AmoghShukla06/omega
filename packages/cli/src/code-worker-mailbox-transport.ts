@@ -1,5 +1,6 @@
 import {
   FileAgentMailboxStore,
+  type AgentMailboxAcknowledgementGuardOptions,
   type AgentMailboxClaimOptions,
   type AgentMailboxDelivery,
   type AgentMailboxDeliveryFilter,
@@ -53,7 +54,8 @@ export async function claimCodeWorkerMailboxDelivery(
 export async function acknowledgeCodeWorkerMailboxDelivery(
   transport: CodeWorkerMailboxTransport,
   deliveryId: string,
-  acknowledgement: CreateAgentMailboxAcknowledgementInput
+  acknowledgement: CreateAgentMailboxAcknowledgementInput,
+  options: Pick<AgentMailboxAcknowledgementGuardOptions, "caller"> = {}
 ): Promise<AgentMailboxDelivery> {
   if (transport.kind === "server") {
     return acknowledgeRemoteAgentMailboxDelivery(transport.serverUrl, transport.auth, deliveryId, toJsonObject(acknowledgement));
@@ -61,19 +63,21 @@ export async function acknowledgeCodeWorkerMailboxDelivery(
   return acknowledgeMailboxWithLockRetry(() =>
     new FileAgentMailboxStore(transport.mailboxStorePath).acknowledgeDelivery(
       deliveryId,
-      acknowledgement
+      acknowledgement,
+      options
     )
   );
 }
 
 export async function codeWorkerMailboxSnapshot(
   transport: CodeWorkerMailboxTransport,
-  sessionId: string
+  sessionId: string,
+  options: { readonly caller?: AgentReference } = {}
 ): Promise<AgentMailboxSnapshot> {
   if (transport.kind === "server") {
     return getRemoteAgentMailboxSnapshot(transport.serverUrl, transport.auth, sessionId);
   }
-  return new FileAgentMailboxStore(transport.mailboxStorePath).snapshot(sessionId);
+  return new FileAgentMailboxStore(transport.mailboxStorePath).snapshot(sessionId, options);
 }
 
 function toJsonObject(value: unknown): JsonObject {

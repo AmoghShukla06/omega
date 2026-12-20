@@ -1332,8 +1332,14 @@ async function codeWorkerMailboxRunOnce(
     now
   }) as unknown as Parameters<FileAgentMailboxStore["claimNextDelivery"]>[0];
   const claimer = agentRefFromId(claimerId, valueAfter(args, "--claimer-kind") ?? valueAfter(args, "--to-kind") ?? "agent");
+  const callerId = valueAfter(args, "--caller");
+  const caller = callerId !== undefined
+    ? agentRefFromId(callerId, valueAfter(args, "--caller-kind") ?? "agent")
+    : undefined;
+  const callerOptions = caller !== undefined ? { caller } : {};
   const claimOptions = cleanJsonObject({
     ...(numberArg(args, "--lease-ms") !== undefined ? { leaseMs: numberArg(args, "--lease-ms")! } : {}),
+    ...(caller !== undefined ? { caller } : {}),
     now,
     metadata: cleanJsonObject({
       source: "omega-cli",
@@ -1353,7 +1359,7 @@ async function codeWorkerMailboxRunOnce(
       claimed,
       hasFlag(args, "--include-mailbox-context") || hasFlag(args, "--with-mailbox-context")
         ? {
-            deliveries: (await codeWorkerMailboxSnapshot(input.transport, input.sessionId)).deliveries,
+            deliveries: (await codeWorkerMailboxSnapshot(input.transport, input.sessionId, callerOptions)).deliveries,
             maxDeliveries: Math.max(0, Math.floor(numberArg(args, "--context-deliveries") ?? 8)),
             maxChars: Math.max(500, Math.floor(numberArg(args, "--context-max-chars") ?? 6000))
           }
@@ -1382,7 +1388,7 @@ async function codeWorkerMailboxRunOnce(
       exitCode: chatExitCode,
       now
     });
-    const acknowledged = await acknowledgeCodeWorkerMailboxDelivery(input.transport, claimed.id, acknowledgement);
+    const acknowledged = await acknowledgeCodeWorkerMailboxDelivery(input.transport, claimed.id, acknowledgement, callerOptions);
     return { claimedDelivery: claimed, acknowledgedDelivery: acknowledged, run, exitCode: chatExitCode };
   } catch (error) {
     const run = codeWorkerMailboxRunChildFailurePacket({
@@ -1396,7 +1402,7 @@ async function codeWorkerMailboxRunOnce(
       now,
       error
     });
-    const acknowledged = await acknowledgeCodeWorkerMailboxDelivery(input.transport, claimed.id, acknowledgement);
+    const acknowledged = await acknowledgeCodeWorkerMailboxDelivery(input.transport, claimed.id, acknowledgement, callerOptions);
     return { claimedDelivery: claimed, acknowledgedDelivery: acknowledged, run, exitCode: 1 };
   }
 }
