@@ -191,6 +191,27 @@ describe("IDE bridge server", () => {
     expect(diffProvider.listPendingDiffs()).toHaveLength(0);
   });
 
+  it("records a public host for remote and reverse-proxy clients", async () => {
+    const root = await workspace();
+    const { vscode } = mockVsCode(root);
+    const diffProvider = new OmegaDiffProvider(vscode, root);
+    const handle = await startIdeBridgeServer({
+      vscode,
+      workspaceRoot: root,
+      diffProvider,
+      publicHost: "editor.example.test"
+    });
+    handles.push(handle);
+    const descriptor = JSON.parse(await readFile(path.join(root, ".omega", "ide-bridge.json"), "utf8")) as {
+      host: string;
+    };
+    expect(descriptor.host).toBe("editor.example.test");
+    const health = await fetch(`http://127.0.0.1:${handle.port}/health`, {
+      headers: { authorization: `Bearer ${handle.token}` }
+    });
+    expect(health.status).toBe(200);
+  });
+
   it("is started by extension activation and publishes the descriptor `omega ide` reads", async () => {
     const root = await workspace();
     const { vscode } = mockVsCode(root);
@@ -206,10 +227,12 @@ describe("IDE bridge server", () => {
       await new Promise((r) => setTimeout(r, 10));
     const descriptor = JSON.parse(await readFile(descriptorPath, "utf8")) as {
       protocol: string;
+      host: string;
       port: number;
       token: string;
     };
     expect(descriptor.protocol).toBe("omega-ide-bridge/v1");
+    expect(descriptor.host).toBe("127.0.0.1");
     const health = await fetch(`http://127.0.0.1:${descriptor.port}/health`, {
       headers: { authorization: `Bearer ${descriptor.token}` },
     });

@@ -28,6 +28,8 @@ export interface AttachedContextFile {
   readonly label: string;
   readonly text: string;
   readonly languageId?: string;
+  readonly startLine?: number;
+  readonly endLine?: number;
 }
 
 export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
@@ -97,19 +99,42 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
     }
   }
 
-  /** Attach the active editor's file (or selection) as embedded ACP resource context. */
+  /** Attach the active editor's full file as embedded ACP resource context. */
   attachActiveFile(): AttachedContextFile | undefined {
     const editor = this.vscode.window.activeTextEditor;
     if (!editor) return undefined;
-    const doc = editor.document;
-    const text = doc.getText();
-    const label = path.relative(this.workspaceRoot, doc.uri.fsPath) || path.basename(doc.uri.fsPath);
-    const entry: AttachedContextFile = {
-      uri: doc.uri.toString(),
-      label,
-      text,
-      languageId: doc.languageId
-    };
+    return this.attachContext({
+      uri: editor.document.uri.toString(),
+      label: this.relativeLabel(editor.document.uri.fsPath),
+      text: editor.document.getText(),
+      languageId: editor.document.languageId
+    });
+  }
+
+  /** Attach only the active editor selection, preserving the source path and line range. */
+  attachSelection(): AttachedContextFile | undefined {
+    const editor = this.vscode.window.activeTextEditor;
+    const selection = editor?.selection;
+    if (!editor || !selection || selection.isEmpty || selection.start === undefined || selection.end === undefined) {
+      return undefined;
+    }
+    const startLine = selection.start.line + 1;
+    const endLine = selection.end.line + 1;
+    return this.attachContext({
+      uri: editor.document.uri.toString(),
+      label: `${this.relativeLabel(editor.document.uri.fsPath)}:${startLine}-${endLine}`,
+      text: editor.document.getText(selection),
+      languageId: editor.document.languageId,
+      startLine,
+      endLine
+    });
+  }
+
+  private relativeLabel(filePath: string): string {
+    return path.relative(this.workspaceRoot, filePath) || path.basename(filePath);
+  }
+
+  private attachContext(entry: AttachedContextFile): AttachedContextFile {
     this.attachedFiles = [...this.attachedFiles.filter((f) => f.uri !== entry.uri), entry];
     this.post({
       type: "contextUpdated",
@@ -134,9 +159,12 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
 
       const blocks: AcpPromptBlock[] = [{ type: "text", text: trimmed }];
       for (const file of this.attachedFiles) {
+        const uri = file.startLine !== undefined && file.endLine !== undefined
+          ? `${file.uri}#L${file.startLine}-L${file.endLine}`
+          : file.uri;
         blocks.push({
           type: "resource",
-          resource: { uri: file.uri, text: file.text }
+          resource: { uri, text: file.text }
         });
       }
       this.attachedFiles = [];
@@ -244,6 +272,9 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
         case "attachActiveFile":
           this.attachActiveFile();
           break;
+        case "attachSelection":
+          this.attachSelection();
+          break;
         case "previewDiff":
           if (typeof msg["diffId"] === "string") {
             await this.diffProvider.previewDiff(msg["diffId"]);
@@ -329,6 +360,7 @@ export function renderChatWebviewHtml(nonce: string): string {
     <div class="row">
       <button id="send">Send</button>
       <button id="attach" class="secondary">+ Active File</button>
+      <button id="attachSelection" class="secondary">+ Selection</button>
       <button id="cancel" class="secondary">Cancel</button>
     </div>
   </div>
@@ -374,6 +406,7 @@ export function renderChatWebviewHtml(nonce: string): string {
     vscode.postMessage({ type: "sendPrompt", text });
   });
   document.getElementById("attach").addEventListener("click", () => vscode.postMessage({ type: "attachActiveFile" }));
+  document.getElementById("attachSelection").addEventListener("click", () => vscode.postMessage({ type: "attachSelection" }));
   document.getElementById("cancel").addEventListener("click", () => vscode.postMessage({ type: "cancelTurn" }));
 
   window.addEventListener("message", (event) => {

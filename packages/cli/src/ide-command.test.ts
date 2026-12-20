@@ -88,6 +88,8 @@ describe("omega ide editor bridge and ACP server", () => {
           String(bridge.port),
           "--token",
           bridge.token,
+          "--host",
+          "127.0.0.1",
           "--editor",
           "vscode",
           "--json",
@@ -101,6 +103,7 @@ describe("omega ide editor bridge and ACP server", () => {
     expect(JSON.parse(out1.join(""))).toMatchObject({
       connected: true,
       editor: "vscode",
+      host: "127.0.0.1",
       diagnosticsCount: 1,
       selection: { text: "const x = 1;", startLine: 3, endLine: 3 },
     });
@@ -173,6 +176,35 @@ describe("omega ide editor bridge and ACP server", () => {
     );
     expect(decision).toBe(true);
     expect(sent).toMatchObject({ filePath: "src/app.ts", waitForDecision: true });
+  });
+
+  it("uses the configured host when connecting through a remote editor route", async () => {
+    const cwd = mkdtempSync(path.join(tmpdir(), "omega-ide-remote-"));
+    dirs.push(cwd);
+    const urls: string[] = [];
+    const fetchImpl: typeof fetch = async (input) => {
+      urls.push(String(input));
+      return new Response(JSON.stringify({
+        editor: "vscode",
+        workspaceRoot: cwd,
+        activeFile: null,
+        selection: null,
+        diagnostics: []
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    };
+    const output: string[] = [];
+    expect(await ideCommand([
+      "connect",
+      "--host",
+      "editor.example.test",
+      "--port",
+      "4100",
+      "--token",
+      "token",
+      "--json"
+    ], { cwd, fetch: fetchImpl, out: (text) => output.push(text) })).toBe(0);
+    expect(urls).toEqual(["http://editor.example.test:4100/context"]);
+    expect(JSON.parse(output.join(""))).toMatchObject({ host: "editor.example.test" });
   });
 
   it("answers ACP JSON-RPC 2.0 initialize handshake from bundled @omega/agent-server ACP server", async () => {

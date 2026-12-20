@@ -8,6 +8,7 @@ export const IDE_BRIDGE_PROTOCOL = "omega-ide-bridge/v1";
 export interface IdeBridgeDescriptor {
   readonly protocol: typeof IDE_BRIDGE_PROTOCOL;
   readonly editor: string;
+  readonly host?: string;
   readonly port: number;
   readonly token: string;
   readonly workspaceRoot: string;
@@ -67,6 +68,23 @@ export interface IdeCommandIo {
   readonly err?: (text: string) => void;
 }
 
+const IDE_BRIDGE_HOST_RE = /^(?:[a-z0-9.-]+|\[[0-9a-f:.]+\]|[0-9a-f:]+)$/iu;
+
+export function isValidIdeBridgeHost(host: string): boolean {
+  return IDE_BRIDGE_HOST_RE.test(host.trim()) && !host.includes("..") && !host.startsWith(".");
+}
+
+function ideBridgeHost(descriptor: IdeBridgeDescriptor): string {
+  const host = descriptor.host?.trim();
+  return host && isValidIdeBridgeHost(host) ? host : "127.0.0.1";
+}
+
+function ideBridgeUrl(descriptor: IdeBridgeDescriptor, pathname: string): string {
+  const host = ideBridgeHost(descriptor);
+  const urlHost = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+  return `http://${urlHost}:${descriptor.port}${pathname}`;
+}
+
 export function ideBridgeDescriptorPath(cwd: string, env: NodeJS.ProcessEnv = process.env): string {
   const override = env.OMEGA_IDE_BRIDGE?.trim();
   if (override) return path.resolve(cwd, override);
@@ -88,6 +106,7 @@ export function readIdeBridgeDescriptor(
     const port = ownField(obj, "port");
     const token = ownField(obj, "token");
     const workspaceRoot = ownField(obj, "workspaceRoot");
+    const host = ownField(obj, "host");
     const updatedAt = ownField(obj, "updatedAt");
     const pid = ownField(obj, "pid");
     if (
@@ -101,13 +120,15 @@ export function readIdeBridgeDescriptor(
       typeof token !== "string" ||
       token.trim() === "" ||
       typeof workspaceRoot !== "string" ||
-      workspaceRoot.trim() === ""
+      workspaceRoot.trim() === "" ||
+      (host !== undefined && (typeof host !== "string" || !isValidIdeBridgeHost(host)))
     ) {
       return undefined;
     }
     return {
       protocol: IDE_BRIDGE_PROTOCOL,
       editor: editor.trim(),
+      ...(typeof host === "string" ? { host: host.trim() } : {}),
       port,
       token: token.trim(),
       workspaceRoot,
@@ -144,7 +165,7 @@ export async function fetchIdeBridgeContext(
   descriptor: IdeBridgeDescriptor,
   fetchImpl: typeof fetch = fetch,
 ): Promise<IdeBridgeContext> {
-  const res = await fetchImpl(`http://127.0.0.1:${descriptor.port}/context`, {
+  const res = await fetchImpl(ideBridgeUrl(descriptor, "/context"), {
     method: "GET",
     headers: {
       accept: "application/json",
@@ -216,7 +237,7 @@ export async function requestIdeBridgeDiff(
   request: IdeBridgeDiffRequest,
   fetchImpl: typeof fetch = fetch,
 ): Promise<IdeBridgeDiffResult> {
-  const res = await fetchImpl(`http://127.0.0.1:${descriptor.port}/diff`, {
+  const res = await fetchImpl(ideBridgeUrl(descriptor, "/diff"), {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -277,8 +298,8 @@ function ideHelpText(): string {
     "omega ide — connect Omega to a running editor or start the ACP stdio server.",
     "",
     "  omega ide [status] [--json]                     Show editor bridge status and active context",
-    "  omega ide connect --port <n> --token <t> [--editor vscode|cursor|zed] [--json]",
-    "                                                  Connect to a running local editor bridge",
+    "  omega ide connect --port <n> --token <t> [--host <host>] [--editor vscode|cursor|zed] [--json]",
+    "                                                  Connect to a running editor bridge (local or remote)",
     "  omega ide context [--json]                      Read active file, selection, and diagnostics",
     "  omega ide diff --file <path> --proposed <path> [--title <text>] [--json]",
     "                                                  Open an inline diff review in the connected editor",
@@ -353,17 +374,19 @@ export async function ideCommand(args: readonly string[], io: IdeCommandIo = {})
   if (sub === "connect") {
     const portText = flagValue(args, "--port") ?? env.OMEGA_IDE_PORT;
     const token = flagValue(args, "--token") ?? env.OMEGA_IDE_TOKEN;
+    const host = (flagValue(args, "--host") ?? env.OMEGA_IDE_HOST ?? "127.0.0.1").trim();
     const editor = flagValue(args, "--editor") ?? "vscode";
     const port = portText !== undefined ? Number(portText) : Number.NaN;
-    if (!Number.isInteger(port) || port < 1 || port > 65535 || !token) {
+    if (!Number.isInteger(port) || port < 1 || port > 65535 || !token || !isValidIdeBridgeHost(host)) {
       out(
-        "usage: omega ide connect --port <1-65535> --token <token> [--editor vscode|cursor|zed] [--json]\n",
+        "usage: omega ide connect --port <1-65535> --token <token> [--host <host>] [--editor vscode|cursor|zed] [--json]\n",
       );
       return 2;
     }
     const descriptor: IdeBridgeDescriptor = {
       protocol: IDE_BRIDGE_PROTOCOL,
       editor,
+      host,
       port,
       token,
       workspaceRoot: cwd,
@@ -379,17 +402,17 @@ export async function ideCommand(args: readonly string[], io: IdeCommandIo = {})
       writeIdeBridgeDescriptor(cwd, saved, env);
       if (json) {
         out(
-          `${JSON.stringify({ protocol: IDE_BRIDGE_PROTOCOL, connected: true, editor: ctx.editor, port, activeFile: ctx.activeFile, selection: ctx.selection, diagnosticsCount: ctx.diagnostics.length })}\n`,
+          `${JSON.stringify({ protocol: IDE_BRIDGE_PROTOCOL, connected: true, editor: ctx.editor, host, port, activeFile: ctx.activeFile, selection: ctx.selection, diagnosticsCount: ctx.diagnostics.length })}\n`,
         );
       } else {
         out(
-          `Connected to ${ctx.editor} bridge on 127.0.0.1:${port}${ctx.activeFile ? ` (active: ${ctx.activeFile})` : ""}.\n`,
+          `Connected to ${ctx.editor} bridge on ${host}:${port}${ctx.activeFile ? ` (active: ${ctx.activeFile})` : ""}.\n`,
         );
       }
       return 0;
     } catch (error) {
       out(
-        `Could not connect to editor bridge on 127.0.0.1:${port}: ${error instanceof Error ? error.message : String(error)}\n`,
+        `Could not connect to editor bridge on ${host}:${port}: ${error instanceof Error ? error.message : String(error)}\n`,
       );
       return 1;
     }
@@ -414,11 +437,11 @@ export async function ideCommand(args: readonly string[], io: IdeCommandIo = {})
       const ctx = await fetchIdeBridgeContext(descriptor, fetchImpl);
       if (json) {
         out(
-          `${JSON.stringify({ protocol: IDE_BRIDGE_PROTOCOL, connected: true, editor: ctx.editor, port: descriptor.port, acpCommand: "omega acp", activeFile: ctx.activeFile, selection: ctx.selection, diagnosticsCount: ctx.diagnostics.length })}\n`,
+          `${JSON.stringify({ protocol: IDE_BRIDGE_PROTOCOL, connected: true, editor: ctx.editor, host: ideBridgeHost(descriptor), port: descriptor.port, acpCommand: "omega acp", activeFile: ctx.activeFile, selection: ctx.selection, diagnosticsCount: ctx.diagnostics.length })}\n`,
         );
       } else {
         out(
-          `IDE bridge: connected to ${ctx.editor} (127.0.0.1:${descriptor.port})\n  active file: ${ctx.activeFile ?? "(none)"}\n  diagnostics: ${ctx.diagnostics.length}\n  ACP server:  omega acp\n`,
+          `IDE bridge: connected to ${ctx.editor} (${ideBridgeHost(descriptor)}:${descriptor.port})\n  active file: ${ctx.activeFile ?? "(none)"}\n  diagnostics: ${ctx.diagnostics.length}\n  ACP server:  omega acp\n`,
         );
       }
       return 0;
@@ -429,7 +452,7 @@ export async function ideCommand(args: readonly string[], io: IdeCommandIo = {})
         );
       } else {
         out(
-          `IDE bridge descriptor found (${descriptor.editor} on 127.0.0.1:${descriptor.port}), but editor is not reachable.\n`,
+          `IDE bridge descriptor found (${descriptor.editor} on ${ideBridgeHost(descriptor)}:${descriptor.port}), but editor is not reachable.\n`,
         );
       }
       return 1;

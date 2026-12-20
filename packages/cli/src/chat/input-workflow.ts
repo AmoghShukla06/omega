@@ -1,3 +1,4 @@
+import path from "node:path";
 import {
   classifyOmegaCommandRisk,
   planTerminalExecCommand,
@@ -22,6 +23,17 @@ const QUICK_SHELL_EXAMPLES = ["!git status --short", "! --json npm test"] as con
 export interface ResolveFileMentionsResult {
   readonly input: string;
   readonly notices: readonly string[];
+}
+
+export interface EditorSelectionMention {
+  readonly activeFile?: string | null;
+  readonly workspaceRoot?: string;
+  readonly selection?: {
+    readonly text: string;
+    readonly startLine: number;
+    readonly endLine: number;
+  } | null;
+  readonly error?: string;
 }
 
 export interface QuickShellInput {
@@ -49,7 +61,8 @@ export interface QuickShellInput {
 
 export async function resolveFileMentions(
   prompt: string,
-  sandbox: LocalSandbox
+  sandbox: LocalSandbox,
+  options: { readonly editorSelection?: EditorSelectionMention } = {}
 ): Promise<ResolveFileMentionsResult> {
   const mentions = [...prompt.matchAll(/(?:^|\s)@([^\s@]+)/g)]
     .map((m) => m[1])
@@ -72,6 +85,34 @@ export async function resolveFileMentions(
       continue;
     }
     seen.add(rel);
+    if (rel.toLowerCase() === "selection") {
+      const editorSelection = options.editorSelection;
+      if (editorSelection?.selection) {
+        const selectionLines = editorSelection.selection.text.split("\n");
+        const shownLines = selectionLines.slice(0, FILE_MENTION_MAX_LINES);
+        const endLine = Math.min(
+          editorSelection.selection.endLine,
+          editorSelection.selection.startLine + shownLines.length - 1
+        );
+        const relativePath = editorSelection.activeFile
+          ? editorSelection.workspaceRoot
+            ? path.relative(editorSelection.workspaceRoot, editorSelection.activeFile) || path.basename(editorSelection.activeFile)
+            : editorSelection.activeFile
+          : "active editor";
+        const truncated = selectionLines.length > shownLines.length;
+        blocks.push(
+          `<selection path="${relativePath}" lines="${editorSelection.selection.startLine}-${endLine}">\n${shownLines.join("\n")}\n</selection>`
+        );
+        notices.push(
+          truncated
+            ? `  \u21b3 included editor selection ${relativePath} (truncated to first ${FILE_MENTION_MAX_LINES} lines)`
+            : `  \u21b3 included editor selection ${relativePath} (lines ${editorSelection.selection.startLine}-${endLine})`
+        );
+      } else {
+        notices.push(`  \u21b3 could not include @selection: ${editorSelection?.error ?? "no active editor selection"}`);
+      }
+      continue;
+    }
     if (rel.endsWith("/")) {
       try {
         includeDir(rel, await sandbox.listFiles(rel));

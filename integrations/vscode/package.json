@@ -23,6 +23,7 @@
     "onView:omega.chatView",
     "onCommand:omega.openChat",
     "onCommand:omega.attachActiveFile",
+    "onCommand:omega.attachSelection",
     "onCommand:omega.newSession"
   ],
   "main": "./dist/extension.js",
@@ -61,6 +62,10 @@
         "title": "Omega: Attach Active File to Chat"
       },
       {
+        "command": "omega.attachSelection",
+        "title": "Omega: Send Selection to Omega"
+      },
+      {
         "command": "omega.newSession",
         "title": "Omega: New ACP Session"
       },
@@ -77,6 +82,15 @@
         "title": "Omega: Apply Proposed Diff"
       }
     ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "omega.attachSelection",
+          "when": "editorHasSelection",
+          "group": "navigation@omega"
+        }
+      ]
+    },
     "configuration": {
       "title": "Omega",
       "properties": {
@@ -112,7 +126,17 @@
         "omega.ideBridge.enabled": {
           "type": "boolean",
           "default": true,
-          "description": "Start the loopback bridge that lets `omega ide` in this workspace's terminal read the active file and open diff previews."
+          "description": "Start the bridge that lets `omega ide` in this workspace's terminal read the active file and open diff previews."
+        },
+        "omega.ideBridge.host": {
+          "type": "string",
+          "default": "127.0.0.1",
+          "description": "Host address to bind the IDE bridge to. Keep the default for local use; remote setups can use a reachable bind address."
+        },
+        "omega.ideBridge.publicHost": {
+          "type": "string",
+          "default": "",
+          "description": "Hostname or IP that terminal clients should use when it differs from the bind host, such as behind SSH or a reverse proxy."
         }
       }
     }
