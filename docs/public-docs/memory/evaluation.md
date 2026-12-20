@@ -1345,6 +1345,29 @@ omega-memory-eval — arm flags
   --context-keys <on|off>        discovery from validated context-sidecar gist terms; omitted = off (ignored in exact mode)
   --query-centered-window <on|off> query-centred long-candidate views for answer-time selection; omitted = off
   --recency-from-valid-time <on|off> use eligible timed envelopes' validFrom for recency; omitted = off
+  --budget-first-recall <on|off> budget-first recall ordering; omitted = off
+  --reason-over-memories <on|off|question-type> private reasoning over recalled memories; omitted = off
+  --preference-answer-contract <on|off> preference-aware answer contract; omitted = off
+  --derived-notes <on|off>       include derived notes during recall; omitted = off
+  --joint-answer-support <on|off> joint answer support selection; omitted = off
+  --preference-profile <on|off>  user preference profile recall; omitted = off
+  --session-grouped-context <on|off> group recalled memories by session; omitted = off
+  --record-times <on|off>        include record timestamps in context; omitted = off
+  --aggregate-expansion <on|off> aggregate query expansion; omitted = off
+  --predicate-pair-recall <on|off> predicate-pair recall; omitted = off
+  --event-range-execute <on|off> event-range query execution; omitted = off
+  --keyword-stem <on|off>        stem keywords during lexical matching; omitted = off
+  --query-morphology <on|off>    morphological query expansion; omitted = off
+  --reply-query-gate <on|off>    gate reply promotion by query overlap; omitted = off
+  --turn-neighbours <1|2|3>      adjacent turn neighbour radius; omitted = off
+  --session-summaries <on|off>   include session summaries in recall; omitted = off
+  --gist-blend <on|off>          blend gist vectors into ranking; omitted = off
+  --fact-source-fusion <on|off>  fold conversation facts onto source turns; omitted = off
+  --fact-augmented-key <on|off>  fact-augmented key ranking; omitted = off
+  --selection-no-pad <on|off>    avoid padding selection pool; omitted = off
+  --supersession-demotion <on|off> demote superseded facts; omitted = off
+  --echo-demotion <on|off>       demote echoed turns; omitted = off
+  --supersession-order <on|off>  order supersession chains; omitted = off
   --lexical <on|off>            BM25 leg.                 omitted = product default (off)
   --embedder <id>               vertex | offline-hashing | off. omitted = process default
   --embedding-weight <n>        cosine weight.            omitted = 120
@@ -1369,7 +1392,7 @@ omega-memory-eval — arm flags
   --leg-interleave <on|off>     embedding-leg interleave. omitted = off (needs an embedder)
   --rank-fusion <on|off|rrf|linear>  omitted = off
   --rank-fusion-ties <r>        position | competition | average. omitted = average
-  --retrieval-weight <f>=<n>    repeatable. f = keywordWeight | entityWeight | tagWeight | importanceWeight | recencyWeight | exactPhraseWeight | minScore | kindBoosts.<kind>
+  --retrieval-weight <f>=<n>    repeatable. f = keywordWeight | entityWeight | tagWeight | importanceWeight | recencyWeight | decayWeight | exactPhraseWeight | minScore | kindBoosts.<kind>
   --term-specificity            pay the keyword leg per matched term's corpus IDF
   --no-graph                    disable associative recall
 

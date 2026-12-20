@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/help/troubleshooting/running-agents.md": {
-      "packages/cli/src/cli-main.ts:10160-10161": [{ "text": "crons that delete each new thread on completion cannot run now (cron_run_unavailable).", "sha": "d9e3712fa368" }],
+      "packages/cli/src/cli-main.ts:10166-10167": [{ "text": "crons that delete each new thread on completion cannot run now (cron_run_unavailable).", "sha": "d9e3712fa368" }],
       "packages/cli/src/cli-main.ts:1471-1490": [{ "text": "const { sandboxCommand } = await import(\"./sandbox-command.js\");", "sha": "90c94529c895" }],
       "packages/cli/src/cli-main.ts:1741-1756": [{ "text": "// signal aborts the real operation so its ordinary cleanup runs before the terminal record, and sets", "sha": "16edd7547f79" }],
       "packages/cli/src/cli-main.ts:5937-5939": [{ "text": "action: options.action,", "sha": "e0e1d1919ad6" }],
