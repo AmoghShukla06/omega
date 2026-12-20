@@ -72,18 +72,20 @@ describe("standing learned rules recall without keyword overlap and opt-in conso
       input: { input: "What is the weather station code?" },
       context: { sessionId: "s-1" },
     });
-    const procedural = (pack: Awaited<ReturnType<typeof assemble>>) => pack.entries.filter(({ record }) => record.kind === "procedural").length;
+    // Always-rows carry an infinite score; ranked rows keep their retrieval score.
+    const alwaysRows = (pack: Awaited<ReturnType<typeof assemble>>) => pack.entries.filter(({ score }) => score === Number.POSITIVE_INFINITY).length;
 
     const ranked = await assemble({ enabled: true, scopes: ["agent"], topK: 8 });
     expect(ranked.entries.map(({ record }) => record.content)).toContain("The weather station code is KX41.");
 
     const withTopK = await assemble({ enabled: true, scopes: ["agent"], alwaysKinds: ["procedural"], topK: 8 });
     expect(withTopK.entries.map(({ record }) => record.content)).toContain("The weather station code is KX41.");
-    expect(procedural(withTopK)).toBeLessThanOrEqual(8);
+    expect(alwaysRows(withTopK)).toBe(8);
+    expect(withTopK.entries.length - alwaysRows(withTopK)).toBe(ranked.entries.length);
 
     const unbounded = await assemble({ enabled: true, scopes: ["agent"], alwaysKinds: ["procedural"] });
     expect(unbounded.entries.map(({ record }) => record.content)).toContain("The weather station code is KX41.");
-    expect(procedural(unbounded)).toBeLessThanOrEqual(8);
+    expect(alwaysRows(unbounded)).toBe(8);
   });
 
   it("runs bounded DreamingEngine consolidation once threshold and cooldown interval are met", async () => {
