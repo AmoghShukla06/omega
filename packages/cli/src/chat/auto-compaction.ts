@@ -106,7 +106,8 @@ export function autoCompactOptInFilePath(env: NodeJS.ProcessEnv = process.env): 
 /** No file means no preference. Malformed files are quarantined before a writer can replace them. */
 function readRawPreferences(filePath: string): Record<string, unknown> | undefined {
   try {
-    return readTuiPreferencesRaw(filePath);
+    const raw = readTuiPreferencesRaw(filePath);
+    return tuiPreferencesCorruptionNotice(filePath) === undefined ? raw : undefined;
   } catch {
     return undefined;
   }
