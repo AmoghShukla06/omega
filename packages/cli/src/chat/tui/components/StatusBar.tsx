@@ -116,7 +116,7 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
   if (status.statusline === false) {
     if (status.mode !== "full-access" && status.temporaryPermissionMode === undefined) return null;
     const label = status.temporaryPermissionMode === undefined
-      ? permissionModeChipLabel(status.mode)
+      ? permissionModeChipLabel("full-access")
       : `⚠ ${permissionModeChipLabel(status.temporaryPermissionMode.mode)} · this task → ${permissionModeChipLabel(status.temporaryPermissionMode.restoreTo)}`;
     return (
       <Box width={statusWidth}>

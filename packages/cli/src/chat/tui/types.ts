@@ -137,7 +137,7 @@ export interface TuiStatus {
   readonly temporaryPermissionMode?: {
     readonly mode: ChatPermissionMode;
     readonly restoreTo: ChatPermissionMode;
-  };
+  } | undefined;
   /** Native reasoning effort in use: "low" · "medium" · "high" · "xhigh" · "max" (from operator state; change with `/effort`). */
   readonly effort?: string;
   /**

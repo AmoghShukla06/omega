@@ -53,8 +53,10 @@ async function connectUserScope(env: NodeJS.ProcessEnv, stderr: (text: string) =
   // stored MCP secrets and `omega mcp login` tokens.
   const connection = await connectOmegaMcpServers(servers, {
     env,
-    clientFactory: (server: OmegaMcpServerConfig) => createChatMcpClient({
+    clientFactory: ({ transport, ...server }: OmegaMcpServerConfig) => createChatMcpClient({
       ...server,
+      // Chat config has no "websocket" value: a ws:// or wss:// URL picks that transport by itself.
+      ...(transport !== undefined && transport !== "websocket" ? { transport } : {}),
       ...(server.env !== undefined ? { env: { ...server.env } } : {}),
       ...(server.headers !== undefined ? { headers: { ...server.headers } } : {})
     }, env)
