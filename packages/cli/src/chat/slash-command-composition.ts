@@ -122,7 +122,17 @@ import {
   nthLatestAssistantMessageText,
   resolveMemoryStorePath
 } from "./agent-runtime.js";
-import { countTurns, resolveSessionStorePath, persistTaskTreeReceipts, persistTranscript, persistSessionTitle } from "./session-controls.js";
+import {
+  countTurns,
+  createRewindRecovery,
+  persistRewindRecovery,
+  clearRewindRecovery,
+  resolveSessionStorePath,
+  persistTaskTreeReceipts,
+  persistTranscript,
+  persistSessionTitle,
+  rewindRecoveryHistory
+} from "./session-controls.js";
 import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
 import type { ChatTerminalInputLayer } from "./terminal-input-layer.js";
 import { resolveNewChatResetTarget, type NewChatResetTarget } from "./new-chat-reset-target.js";
@@ -1010,6 +1020,7 @@ export function createChatSlashComposition(
   };
 
   let rewindRestoredFilesThisCall = false;
+  let rewindRecovery: Message[] | undefined = rewindRecoveryHistory(input.sessionRecord);
   const rewindSlashCommand = createRewindSlashCommand<ChatSlashContext>({
     io: io,
     json: input.json,
@@ -1019,6 +1030,42 @@ export function createChatSlashComposition(
       ? io.confirm(request)
       : requestChatConfirmation(input.promptIo, input.isTty && !input.json, request),
     getHistory: () => input.history,
+    beforeRewind: async (history, count) => {
+      const preview = [...history];
+      const removed: Message[] = [];
+      let turns = 0;
+      while (turns < count && preview.length > 0) {
+        let start = preview.length - 1;
+        while (start >= 0 && preview[start]?.role !== "user") start -= 1;
+        if (start < 0) break;
+        removed.unshift(...preview.splice(start));
+        turns += 1;
+      }
+      if (removed.length === 0) return true;
+      const recovery = createRewindRecovery(history, removed, turns);
+      const saved = await persistRewindRecovery(input.sessionStore, liveSessionRecordId(), recovery);
+      if (saved) rewindRecovery = [...history];
+      return saved;
+    },
+    undoRewind: async () => {
+      const restored = rewindRecovery ?? rewindRecoveryHistory(await input.sessionStore.get(liveSessionRecordId()) ?? input.sessionRecord);
+      if (restored.length === 0) return undefined;
+      const removedMessages = Math.max(0, restored.length - input.history.length);
+      const restoredTurns = countTurns(restored) - countTurns(input.history);
+      input.history.length = 0;
+      input.history.push(...restored);
+      await persistTranscript(input.sessionStore, liveSessionRecordId(), input.history);
+      await clearRewindRecovery(input.sessionStore, liveSessionRecordId());
+      rewindRecovery = undefined;
+      return { restoredTurns: Math.max(0, restoredTurns), restoredMessages: removedMessages, totalMessages: restored.length };
+    },
+    afterRewindUndo: (result) => {
+      historyCharCount.replace(input.history);
+      input.setLastAssistantMessage(latestAssistantMessageText(input.history));
+      input.setTurn(countTurns(input.history));
+      input.invalidateContextLedger?.();
+      input.onRewind?.({ remainingTurns: countTurns(input.history), removedTurns: -result.restoredTurns, filesRestored: false });
+    },
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     afterFilesRestored: ({ turns, mode }) => {
       // Clear stale line-mode undo/redo entries whenever disk files are restored by rewind (SC-001).
@@ -1071,6 +1118,7 @@ export function createChatSlashComposition(
     workspaceRoot: input.workspaceRoot,
     sessionRecordId: input.sessionRecord.id,
     history: input.history,
+    getHistoryForDisplay: () => rewindRecovery ?? input.history,
     getChatUsageAccounting: input.getChatUsageAccounting,
     resetChatUsageAccounting: input.resetChatUsageAccounting,
     restoreChatUsageAccounting: input.restoreChatUsageAccounting,

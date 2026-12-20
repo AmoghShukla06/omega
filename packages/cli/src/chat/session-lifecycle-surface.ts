@@ -61,6 +61,7 @@ export interface SessionLifecycleSlashCommandInput {
   readonly restoreChatUsageAccounting?: ((usage: import("./session-controls.js").ChatUsageAccounting | undefined) => void) | undefined;
   readonly recordFileUndo?: (delta: { readonly path: string; readonly before: string | null; readonly after: string }) => void;
   readonly history: Message[];
+  readonly getHistoryForDisplay?: () => readonly Message[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   readonly afterArchive: (archivedAt: string) => Promise<void>;
   readonly afterDelete: () => Promise<void>;
@@ -379,7 +380,7 @@ function createHistorySlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
         json: parsed.json,
         sessionId: liveSessionId(input),
         projectId: input.projectId,
-        history: input.history,
+        history: input.getHistoryForDisplay?.() ?? input.history,
         ...(workflow !== undefined ? { workflow } : {}),
         ...(parsed.query !== undefined ? { query: parsed.query } : {})
       }));

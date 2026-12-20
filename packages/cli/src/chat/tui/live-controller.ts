@@ -673,6 +673,7 @@ import {
   restoreTaskTreeReceipts,
   restoreWorkflowReceipt,
   restoreTranscript,
+  rewindRecoveryTranscript,
   zeroChatUsageAccounting,
   type ChatSessionArchiveFilter,
   type ChatSessionSummary,
@@ -7495,7 +7496,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           if (record === undefined) { return []; }
           // the same repaint as a startup resume: a `/compact` summary is a labelled summary
           // row (its stored text kept as is), not a user bubble; steering rows stay hidden.
-          return resumedTranscriptMessages(restoreTranscript(record));
+          return [
+            ...resumedTranscriptMessages(restoreTranscript(record)),
+            ...resumedTranscriptMessages(rewindRecoveryTranscript(record))
+          ];
         };
         // GATE-CMP-008 — the launch spend caps. `chatCommand` routes an interactive launch here and
         // returns early, ~500 lines above the line-mode `new ChatSentinel({ tokenBudget, costBudgetUsd })`,
