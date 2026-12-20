@@ -12,8 +12,9 @@ import { workflowApprovalDisplayText } from "../workflow-approval-display.js";
 import { workflowLaneApprovalCommand } from "./workflow-lane-approval-label.js";
 import { formatWorkflowLaneProgress } from "./workflow-lane-progress.js";
 import { workflowLaneProgressChip } from "./tui/workflow-live-chip.js";
-import { stringifyTerminalSafeJson } from "./terminal-text-sanitizer.js";
+import { sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "./terminal-text-sanitizer.js";
 import { formatWorkflowCockpitSummary, type ChatWorkflowCockpitSummary } from "./workflow-cockpit-summary.js";
+import { CHAT_TASK_SOURCE_PROTOCOL, taskSourceItemSnapshot, type ChatTaskSourceError, type ChatTaskSourceItem } from "./task-source.js";
 import {
   CHAT_BACKGROUND_ARTIFACT_PROVENANCE_PROTOCOL,
   type ChatSessionBackgroundArtifactProvenance,
@@ -308,9 +309,22 @@ export function formatBackgroundStarted(
 export function formatBackgroundTasks(
   tasks: readonly ChatBackgroundTask[],
   json: boolean,
-  options: { readonly workflow?: ChatWorkflowCockpitSummary } = {}
+  options: {
+    readonly workflow?: ChatWorkflowCockpitSummary;
+    readonly externalTasks?: readonly ChatTaskSourceItem[];
+    readonly taskSourceErrors?: readonly ChatTaskSourceError[];
+  } = {}
 ): string {
   const counts = backgroundTaskCounts(tasks);
+  const externalTasks = options.externalTasks ?? [];
+  const taskSourceErrors = options.taskSourceErrors ?? [];
+  const sourcePayload = externalTasks.length > 0 || taskSourceErrors.length > 0
+    ? {
+        taskSourceProtocol: CHAT_TASK_SOURCE_PROTOCOL,
+        externalTasks: externalTasks.map(taskSourceItemSnapshot),
+        ...(taskSourceErrors.length > 0 ? { taskSourceErrors } : {})
+      }
+    : {};
   if (json) {
     return `${stringifyTerminalSafeJson({
       tasks: tasks.map((task) => {
@@ -318,6 +332,7 @@ export function formatBackgroundTasks(
         return { ...taskSnapshot(task), ...(scriptLane !== undefined ? { scriptLane } : {}) };
       }),
       counts,
+      ...sourcePayload,
       ...(options.workflow !== undefined ? { workflow: options.workflow } : {}),
       team: buildTeamProtocol(tasks)
     })}\n`;
@@ -331,7 +346,7 @@ export function formatBackgroundTasks(
   const workflowLine = options.workflow !== undefined
     ? `  workflow: ${formatWorkflowCockpitSummary(options.workflow)}\n`
     : "";
-  if (tasks.length === 0) {
+  if (tasks.length === 0 && externalTasks.length === 0 && taskSourceErrors.length === 0) {
     return `\n${workflowLine}  No background tasks in this session. Start one with /background <task>.\n`;
   }
   const rows = tasks.map((task) => {
@@ -361,7 +376,24 @@ export function formatBackgroundTasks(
     const receipt = execution !== undefined ? `\n      execution: ${executionReceiptSummary(execution)}` : "";
     return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}${tail}${source}${receipt}${workflowLaneRows(task)}`;
   }).join("\n");
-  return `\n  background tasks: ${counts.running} running · ${counts.done} done · ${counts.failed} failed · ${counts.stale} stale · ${counts.cancelled} cancelled\n${workflowLine}${rows}\n`;
+  const externalRows = externalTasks.map((task) => {
+    const id = sanitizeExternalTerminalText(taskSourceItemSnapshot(task).id as string);
+    const source = sanitizeExternalTerminalText(task.sourceId);
+    const status = sanitizeExternalTerminalText(task.status);
+    const title = sanitizeExternalTerminalText(truncateOneLine(task.title, 76));
+    const url = task.url === undefined ? "" : `\n      url     : ${sanitizeExternalTerminalText(task.url)}`;
+    return `    ${id.padEnd(18)} ${status.padEnd(11)} ${source.padEnd(12)} ${title}${url}`;
+  }).join("\n");
+  const sourceErrors = taskSourceErrors.map((error) =>
+    `    ${sanitizeExternalTerminalText(error.sourceId).padEnd(18)} unavailable ${sanitizeExternalTerminalText(truncateOneLine(error.message, 180))}`
+  ).join("\n");
+  const externalSection = externalRows.length > 0 || sourceErrors.length > 0
+    ? `\n  tracker tasks: ${externalTasks.length} available${sourceErrors.length > 0 ? ` · ${taskSourceErrors.length} source error${taskSourceErrors.length === 1 ? "" : "s"}` : ""}\n${externalRows}${sourceErrors.length > 0 ? `${externalRows.length > 0 ? "\n" : ""}${sourceErrors}` : ""}`
+    : "";
+  const backgroundSection = rows.length > 0
+    ? `\n  background tasks: ${counts.running} running · ${counts.done} done · ${counts.failed} failed · ${counts.stale} stale · ${counts.cancelled} cancelled\n${workflowLine}${rows}`
+    : workflowLine;
+  return `${backgroundSection}${externalSection}\n`;
 }
 
 function formatScriptLaneOrigin(ref: ChatBackgroundScriptLaneRef): string {
