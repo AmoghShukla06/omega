@@ -117,7 +117,7 @@ describe("workspace subagents from .omega/agents", () => {
     expect(buildChatSubAgent(reviewer!, BASE, TOOLS).spec.tools).toEqual(["file_read", "file_write"]);
     expect(buildChatSubAgent(auditor!, BASE, TOOLS).spec.tools).toEqual(["file_read", "grep"]);
     const built = buildChatSubAgent(reviewer!, BASE, TOOLS).spec;
-    expect(built).toMatchObject({ id: "chat-sub-reviewer", name: "Reviewer", instructions: "Review the change.", model: "echo" });
+    expect(built).toMatchObject({ id: "chat-sub-reviewer", name: "Reviewer", instructions: "Review the change.", model: "anthropic:claude-test" });
   });
 
   it("/delegate reviewer <task> runs the workspace agent", async () => {
