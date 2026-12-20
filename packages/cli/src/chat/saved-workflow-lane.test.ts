@@ -142,7 +142,7 @@ function fakeBackgroundRuntime() {
   return { runtime, tasks, notes, checkpoints: () => checkpoints };
 }
 
-async function fixture(workflows: Record<string, unknown>, tools: ToolDefinition[] = [], options: { readonly trusted?: boolean } = {}) {
+async function fixture(workflows: Record<string, unknown>, tools: ToolDefinition[] = [], options: { readonly trusted?: boolean; readonly approve?: boolean } = {}) {
   const home = dir("omega-swl-home-");
   const files = Object.fromEntries(Object.entries(workflows).map(([name, body]) => [`.omega/workflows/${name}.workflow.json`, JSON.stringify(body)]));
   const root = dir("omega-swl-ws-", files);
@@ -150,7 +150,10 @@ async function fixture(workflows: Record<string, unknown>, tools: ToolDefinition
   // The operator trusted this workspace: an undecided directory runs reduced and admits no workspace workflow.
   if (options.trusted !== false) recordDirectoryTrustDecision({ workspaceRoot: root, decision: "trusted", sessionId: "fixture-trusted", env });
   const provider = new ScriptedProvider();
-  const app = createOmega({ providers: [provider], memory: new InMemoryMemoryStore(), tools, approveTool: () => ({ approved: false }) });
+  const app = createOmega({
+    providers: [provider], memory: new InMemoryMemoryStore(), tools,
+    approveTool: () => ({ approved: options.approve === true })
+  });
   const agent: AgentSpec = { id: "omega-chat", name: "Omega Chat", instructions: "fixture", model: provider.id, tools: tools.map((tool) => tool.name) };
   const out: string[] = [];
   const background = fakeBackgroundRuntime();
@@ -430,7 +433,7 @@ describe("saved workflow lanes", { timeout: 120_000 }, () => {
     expect(f.provider.calls).toBe(0);
   });
 
-  it("a workflow with a tool step is refused with tool_step, since a tool step would run outside the chat approval gate", async () => {
+  it("runs a saved workflow tool step through the normal approval gate", async () => {
     const toolStep = {
       ...SIMPLE,
       id: "fixture-tool",
@@ -440,15 +443,47 @@ describe("saved workflow lanes", { timeout: 120_000 }, () => {
         { id: "final", kind: "output", config: { inputFrom: "nodes.draft" } }
       ]
     };
-    const f = await fixture({ "fixture-tool": toolStep });
-    const receipt = await f.run("/fixture-tool");
-    expect(receipt).toContain("tool_step:draft");
-    expect(receipt).toContain("Replace this tool step with an agent step that uses the chat agent, so its tool calls go through the chat approval gate.");
-    expect(f.background.tasks).toHaveLength(0);
-    expect(f.provider.calls).toBe(0);
+    let executions = 0;
+    const shell: ToolDefinition = {
+      name: "fixture_shell", description: "Fixture shell", inputSchema: { type: "object" },
+      annotations: { approval: { mode: "always" } },
+      execute: () => { executions += 1; return "fixture output"; }
+    };
+    const f = await fixture({ "fixture-tool": toolStep }, [shell], { approve: true });
+    await f.run("/fixture-tool");
+    const task = f.background.tasks[0]!;
+    await task.promise;
+    expect(task.status).toBe("done");
+    expect(task.result).toBe("fixture output");
+    expect(executions).toBe(1);
   });
 
-  it("a tool step nested inside a node's config is refused with tool_step as well", async () => {
+  it("does not execute a refused saved workflow tool step", async () => {
+    const toolStep = {
+      ...SIMPLE,
+      id: "fixture-tool-refused",
+      nodes: [
+        { id: "input", kind: "input" },
+        { id: "draft", kind: "tool", label: "Run", config: { tool: "fixture_shell", arguments: { command: "echo fixture" } } },
+        { id: "final", kind: "output", config: { inputFrom: "nodes.draft.content" } }
+      ]
+    };
+    let executions = 0;
+    const shell: ToolDefinition = {
+      name: "fixture_shell", description: "Fixture shell", inputSchema: { type: "object" },
+      annotations: { approval: { mode: "always" } },
+      execute: () => { executions += 1; return "must not run"; }
+    };
+    const f = await fixture({ "fixture-tool-refused": toolStep }, [shell]);
+    await f.run("/fixture-tool-refused");
+    const task = f.background.tasks[0]!;
+    await task.promise;
+    expect(task.status).toBe("failed");
+    expect(task.error).toContain("Tool approval is required");
+    expect(executions).toBe(0);
+  });
+
+  it("allows a tool step nested inside a node's config", async () => {
     const { savedWorkflowStartRefusal } = await loadLane();
     const nested = {
       ...SIMPLE,
@@ -462,7 +497,7 @@ describe("saved workflow lanes", { timeout: 120_000 }, () => {
       { command: "/fixture-nested", name: "fixture-nested", summary: "", scope: "user", path: "/tmp/fixture-nested.workflow.json", workflow: nested as never },
       { workspaceRoot: "/tmp", env: {}, getAgentSpec: () => ({ id: "fixture-chat" }) } as never
     );
-    expect(refusal).toBe("tool_step:inner");
+    expect(refusal).toBeUndefined();
   });
 });
 
