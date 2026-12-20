@@ -41,6 +41,25 @@ export interface ChatBackgroundTaskHeartbeat {
   readonly outputTokens?: number;
 }
 
+/** Bounded, in-process activity for `/task <id> --follow`. It is intentionally not durable: a new process can resume a lane, but cannot replay its old live stream. */
+export interface ChatBackgroundLiveEvent {
+  readonly sequence: number;
+  readonly at: string;
+  readonly kind: "status" | "assistant" | "reasoning" | "tool_call" | "tool_result";
+  readonly text: string;
+}
+
+export interface ChatBackgroundLiveState {
+  readonly startedAt: string;
+  readonly events: ChatBackgroundLiveEvent[];
+  nextSequence: number;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+  costPriced: boolean;
+  unpricedReason?: string;
+}
+
 export interface ChatBackgroundArtifact {
   readonly id: string;
   readonly taskId: string;
@@ -205,6 +224,8 @@ export interface ChatBackgroundTask {
   worktreeUnavailableReason?: string;
   /** The lane's own conversation (prompt, turns, tool calls and results), persisted for /continue-task. */
   transcript?: import("./lane-transcript.js").ChatBackgroundLaneTranscript;
+  /** Bounded live activity for `/task <id> --follow`; this is session-local and is not persisted. */
+  live?: ChatBackgroundLiveState;
   /** Set on a saved-workflow lane: which workflow run it drives, and its step progress. */
   workflowRun?: import("./background-workflow-ref.js").ChatBackgroundWorkflowRunRef;
   /** Set on a lane an orchestration script started: its run and step (see background-script-lane.ts). */
@@ -321,7 +342,7 @@ export function formatBackgroundStarted(
           `    worktree : ${task.worktree.path}`
         ]
       : []),
-    "    inspect  : /tasks · /task <id>",
+    "    inspect  : /tasks · /task <id> · /task <id> --follow",
     "    merge    : /merge-task <id> routes the artifact through the main governed turn",
     ""
   ].join("\n");
@@ -684,7 +705,7 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
   if (task.status === "running") {
     return json
       ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: task.id, status: task.status, reason: "running", ...scriptFields, ...execution } })}\n`
-      : `\n  ${task.id} is still running. Try /tasks again shortly.\n${sourceLine}${executionTail}`;
+      : `\n  ${task.id} is still running. Try /tasks again shortly or /task ${task.id} --follow.\n${sourceLine}${executionTail}`;
   }
   if (task.status === "stale") {
     return json

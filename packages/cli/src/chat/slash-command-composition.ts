@@ -1249,6 +1249,9 @@ export function createChatSlashComposition(
     startBackgroundTask: input.backgroundRuntime.startBackgroundTask,
     resumeBackgroundTask: input.backgroundRuntime.resumeBackgroundTask,
     cancelBackgroundTask: input.backgroundRuntime.cancelBackgroundTask,
+    ...(input.backgroundRuntime.followBackgroundTask !== undefined
+      ? { followBackgroundTask: input.backgroundRuntime.followBackgroundTask }
+      : {}),
     // `/continue-task`; absent on runtime doubles that predate it, so the command is not registered there.
     ...(input.backgroundRuntime.continueBackgroundTask !== undefined
       ? { continueBackgroundTask: input.backgroundRuntime.continueBackgroundTask }

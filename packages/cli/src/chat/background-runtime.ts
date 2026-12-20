@@ -56,6 +56,18 @@ import {
   type ChatBackgroundTaskHeartbeat
 } from "./background-tasks.js";
 import {
+  appendBackgroundLiveEvent,
+  createBackgroundLiveState,
+  formatBackgroundLiveEvent,
+  formatBackgroundLiveHeader,
+  formatBackgroundLiveNotFound,
+  formatBackgroundLiveSummary,
+  liveEventCursor,
+  recordBackgroundModelEvent,
+  recordBackgroundToolResult,
+  recordBackgroundUsage,
+} from "./background-live-follow.js";
+import {
   backgroundTaskSettlementEventNames,
   type ChatBackgroundTaskSettlementHandler,
   type ChatBackgroundTaskSettlementStatus,
@@ -206,6 +218,8 @@ export interface ChatBackgroundRuntime {
   readonly waitForRunningBackgroundTasks: (maxMs: number) => Promise<void>;
   /** Bounded wait for one selected live lane; unrelated running lanes are never part of the wait. */
   readonly waitForBackgroundTask: (id: string, maxMs: number) => Promise<void>;
+  /** Streams the selected lane's bounded live transcript until it settles. */
+  readonly followBackgroundTask?: (id: string, json: boolean, io: ChatCommandIo) => Promise<void>;
   /**
    * Closes this runtime to new lane launches, aborts every live lane, releases registered
    * worktrees, and checkpoints the resulting terminal state. Safe to await more than once.
@@ -574,6 +588,33 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     }
   };
 
+  const followBackgroundTask = async (id: string, json: boolean, io: ChatCommandIo): Promise<void> => {
+    let task = findBackgroundTask(backgroundTasks, id);
+    if (task === undefined) {
+      writeOut(io, formatBackgroundLiveNotFound(id, json));
+      return;
+    }
+    writeOut(io, formatBackgroundLiveHeader(task, json));
+    let cursor = 0;
+    for (;;) {
+      task = findBackgroundTask(backgroundTasks, id) ?? task;
+      const live = task.live;
+      if (live !== undefined && live.events.length > 0) {
+        const first = live.events[0];
+        if (first !== undefined && cursor < first.sequence) cursor = first.sequence;
+        for (const event of live.events) {
+          if (event.sequence >= cursor) writeOut(io, formatBackgroundLiveEvent(task.id, event, json));
+        }
+        cursor = liveEventCursor(task);
+      }
+      if (task.status !== "running") {
+        writeOut(io, formatBackgroundLiveSummary(task, json));
+        return;
+      }
+      await input.sleep(100);
+    }
+  };
+
   const releaseRegisteredWorktree = async (task: ChatBackgroundTask): Promise<void> => {
     if (task.worktree === undefined) {
       return;
@@ -770,6 +811,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     const priorReceipt = continuation !== undefined ? record.executionReceipt : undefined;
     record.status = "running";
     record.startedAt = new Date().toISOString();
+    record.live = createBackgroundLiveState(record.startedAt);
+    appendBackgroundLiveEvent(record, "status", "lane started", record.startedAt);
     record.carriedTurns = carried.filter((message) => message.role === "user").length;
     record.promise = Promise.resolve();
     delete record.completedAt;
@@ -962,6 +1005,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
               ...(response.usage?.inputTokens !== undefined ? { inputTokens: response.usage.inputTokens } : {}),
               ...(response.usage?.outputTokens !== undefined ? { outputTokens: response.usage.outputTokens } : {}),
             });
+            recordBackgroundUsage(record, response.usage, provider, sub.spec.model);
             input.onLaneUsage?.(response.usage);
           },
           ...(laneToolCallBudget !== undefined ? { toolCallBudget: laneToolCallBudget } : {}),
@@ -970,6 +1014,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           // A background agent may execute only the schemas in its scoped sub-agent definition.
           strictToolAllowlist: true,
           onModelStreamEvent: (event) => {
+            recordBackgroundModelEvent(record, event);
             if (backgroundStreamEventLeavesTrace(event)) {
               attemptLeftNoTrace = false;
               const lastTool = event.toolCall?.name ?? event.toolCallDelta?.name;
@@ -979,6 +1024,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           onToolResult: (result) => {
             attemptLeftNoTrace = false;
             heartbeat({ lastTool: result.name });
+            recordBackgroundToolResult(record, result);
             executionRecorder.observe(result);
             const deliveries = laneSteers.deliverLaneBoundary(steerOwner, record.id);
             if (deliveries.length > 0) {
@@ -1051,6 +1097,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       }
       record.status = "done";
       record.completedAt = new Date().toISOString();
+      appendBackgroundLiveEvent(record, "status", "lane done", record.completedAt);
       record.result = result;
       record.artifact = {
         id: `artifact-${record.id}`,
@@ -1096,6 +1143,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       }
       record.status = "failed";
       record.completedAt = new Date().toISOString();
+      appendBackgroundLiveEvent(record, "status", `lane failed: ${error instanceof Error ? error.message : String(error)}`, record.completedAt);
       if (error instanceof OrchestrationRosterChangedError || error instanceof ScriptPermissionApprovalRequiredError) {
         record.scriptLaneRefusal = {
           reason: error instanceof OrchestrationRosterChangedError ? AGENT_DEFINITION_CHANGED : SCRIPT_NOT_APPROVED,
@@ -1671,6 +1719,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   return {
     tasks: backgroundTasks,
     getBackgroundTasks: () => backgroundTasks,
+    followBackgroundTask,
     continueBackgroundTask,
     startExternalLane,
     relaunchExternalLane,
