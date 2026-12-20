@@ -4099,7 +4099,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           text: landed ? `${formatAutoCompactLandedAfterReleaseNote()}${receipt !== undefined ? `\n${receipt}` : ""}` : formatAutoCompactStoppedNote(),
         });
       } else if (failure !== undefined) {
-        h.onMessage({ id: `autocompact-failed-${createIdentifierSuffix()}`, role: "system", text: `${formatAutoCompactFailedNote()}\n${formatSlashCommandFailure("/compact", failure.error)}` });
+        h.onMessage({ id: `autocompact-failed-${createIdentifierSuffix()}`, role: "system", text: `${formatAutoCompactFailedNote()}\n${formatSlashCommandFailure("/compact", failure.error, activeLocale)}` });
       } else if (receipt !== undefined) {
         h.onMessage({ id: `autocompact-receipt-${createIdentifierSuffix()}`, role: "system", text: receipt });
       }
@@ -4230,7 +4230,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       deployCliAvailable: true,
     };
   };
-  const replyLanguageInstruction = localeReplyInstruction(resolveOmegaLocale(options.io.env ?? process.env));
+  const activeLocale = resolveOmegaLocale(options.io.env ?? process.env);
+  const replyLanguageInstruction = localeReplyInstruction(activeLocale);
   const liveChatEnvironment = (
     modelId = model || activeProviderId,
     tuiSelfAwarenessDetail?: "compact" | "detailed",
@@ -12763,7 +12764,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // A stopped command's rejection is reported by interrupt()'s verification: "stopped /x"
           // when it is the stop taking effect, the real failure card when it is not.
           if (!slashDispatches.owns(ticket)) { return; }
-          h.onMessage({ id: `cmd-err-${createIdentifierSuffix()}`, role: "system", text: formatSlashCommandFailure(line, err) });
+          h.onMessage({ id: `cmd-err-${createIdentifierSuffix()}`, role: "system", text: formatSlashCommandFailure(line, err, activeLocale) });
         })
         // Re-emit mode + effort so commands that mutate operator state (`/effort`, `/model`, approvals)
         // update the bottom bar immediately.
@@ -12968,7 +12969,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // A command that failed for a REAL reason just after the stop (a network error, a bad
               // config) shows that failure; only the stop itself reads "stopped /x".
               const note = verdict.outcome === "failed"
-                ? formatSlashCommandFailure(ticket.line, verdict.error)
+                ? formatSlashCommandFailure(ticket.line, verdict.error, activeLocale)
                 : formatSlashCancelNote(ticket.command, verdict.outcome);
               if (note !== undefined && !stopped) {
                 handlers?.onMessage({ id: `cmd-stop-${ticket.id}-${createIdentifierSuffix()}`, role: "system", text: note });
