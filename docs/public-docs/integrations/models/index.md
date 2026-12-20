@@ -139,7 +139,7 @@ Three more prefixes speak the vendor's own API, not Chat Completions. watsonx.ai
 
 <details><summary>Source</summary>
 
-`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6871-7045`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:9919-9974`.
+`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6922-7096`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:10004-10059`.
 
 </details>
 
@@ -553,7 +553,7 @@ These have no route in Omega today:
 
 <details><summary>Source</summary>
 
-The routes: `packages/core/src/models.ts:6871-6881`, `packages/core/src/models.ts:7091-7119`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1056-1058`. What each provider accepts: `packages/core/src/models.ts:1072-1073`, `packages/core/src/models.ts:1111`, `packages/core/src/models.ts:2280`, `packages/core/src/models.ts:4392`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5188-5197`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`.
+The routes: `packages/core/src/models.ts:6922-6932`, `packages/core/src/models.ts:7142-7170`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1056-1058`. What each provider accepts: `packages/core/src/models.ts:1116-1117`, `packages/core/src/models.ts:1155`, `packages/core/src/models.ts:2331`, `packages/core/src/models.ts:4443`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5239-5248`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`.
 
 </details>
 

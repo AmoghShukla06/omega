@@ -37,6 +37,7 @@ import {
   valueAfter
 } from "./utils.js";
 import { createTaskTreePlannerTool } from "./task-tree-tool.js";
+import { searchWorkspaceInventory } from "./context-files.js";
 import {
   createCooperativeDelegateSocietyTool,
   type ChatDelegateSocietyWiring,
@@ -120,6 +121,7 @@ export function chatTools(
   return [
     ...coreTools,
     chatSearchTool(),
+    workspaceSearchTool(),
     createTaskTreePlannerTool(provider),
     // Wide research: the governed "do X for each of these N things" primitive. Per-item calls run through
     // the SAME chat provider (and thus whatever spend ledger / budget route it carries — exactly the
@@ -684,6 +686,57 @@ export function chatSearchTool(): ToolDefinition {
   });
 }
 
+export function workspaceSearchTool(): ToolDefinition {
+  return defineTool({
+    name: "workspace_search",
+    description:
+      "Search the persistent workspace path inventory by path substring. Read-only; returns bounded " +
+      "file and directory metadata from the active sandbox without rescanning file contents. The inventory " +
+      "is reused until /map-refresh or a new session observes a refresh.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Case-insensitive substring to match in indexed paths." },
+        path: { type: "string", description: "Optional directory prefix, relative to the workspace root." },
+        maxHits: { type: "number", description: "Maximum matching paths to return, capped at 200." }
+      },
+      required: ["query"],
+      additionalProperties: false
+    },
+    annotations: withBuiltInToolIdentity("workspace_search", {
+      title: "Search workspace paths",
+      readOnly: true,
+      destructive: false,
+      idempotent: true,
+      openWorld: false,
+      risk: "low",
+      approval: { mode: "never", reason: "Workspace inventory search is read-only and sandbox-scoped." },
+      provenance: { kind: "local", source: "@omega/cli/chat/workspace-inventory" },
+      repeatPolicy: "reuse-until-mutation"
+    }),
+    async execute(input, context) {
+      const query = requiredStringArg(input, "query");
+      const pathPrefix = optionalStringArg(input, "path");
+      const maxHits = optionalNumberArg(input, "maxHits") ?? 50;
+      const result = await searchWorkspaceInventory(context.sandbox, query, pathPrefix, maxHits, context.signal);
+      return {
+        query: result.query,
+        path: result.path,
+        total: result.total,
+        truncated: result.truncated,
+        inventory: { ...result.inventory },
+        matches: result.matches.map((entry) => ({
+          path: entry.path,
+          kind: entry.kind,
+          ...(entry.size !== undefined ? { size: entry.size } : {}),
+          ...(entry.modifiedAt !== undefined ? { modifiedAt: entry.modifiedAt } : {}),
+          ...(entry.hash !== undefined ? { hash: entry.hash } : {})
+        }))
+      };
+    }
+  });
+}
+
 export type ChatMemoryProfile = "off" | "conversational-fixed50" | "conversational-model100";
 
 export interface ChatOperatingEnvironment {
@@ -967,10 +1020,18 @@ export function chatMemoryPolicy(
   };
 }
 
-export function resolveMemoryStorePath(args: readonly string[], workspaceRoot: string): string {
+export function resolveMemoryStorePath(
+  args: readonly string[],
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv = process.env
+): string {
   const override = valueAfter(args, "--memory-store");
   if (override !== undefined) {
     return path.resolve(workspaceRoot, override);
+  }
+  const chatStateDir = env.OMEGA_CHAT_STATE_DIR?.trim();
+  if (chatStateDir !== undefined && chatStateDir.length > 0) {
+    return path.join(path.resolve(chatStateDir), "chat-memory.json");
   }
   return path.join(workspaceRoot, ".omega", "chat-memory.json");
 }

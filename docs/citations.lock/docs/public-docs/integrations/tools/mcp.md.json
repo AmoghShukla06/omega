@@ -30,9 +30,9 @@
       "packages/core/src/mcp.ts:4349-4371": [{ "text": "const annotations = mcpToolAnnotations(tool, options);", "sha": "e1c028fe9ef8" }],
       "packages/core/src/mcp.ts:4408-4412": [{ "text": "throw error;", "sha": "f7b4d10d3e79" }],
       "packages/core/src/mcp.ts:4709-4771": [{ "text": "duration: \"per-call\"", "sha": "c0812bd3262c" }],
-      "packages/core/src/models.ts:1587-1590": [{ "text": ")),", "sha": "a3ecce800c6e" }],
-      "packages/core/src/models.ts:3103-3106": [{ "text": "private responsesBody(request: ModelRequest, stream = false): JsonObject {", "sha": "15629f252a2c" }],
-      "packages/core/src/models.ts:5134-5137": [{ "text": "...base,", "sha": "8d3e5700e876" }],
+      "packages/core/src/models.ts:1638-1641": [{ "text": ")),", "sha": "a3ecce800c6e" }],
+      "packages/core/src/models.ts:3154-3157": [{ "text": "private responsesBody(request: ModelRequest, stream = false): JsonObject {", "sha": "15629f252a2c" }],
+      "packages/core/src/models.ts:5185-5188": [{ "text": "...base,", "sha": "8d3e5700e876" }],
       "packages/core/src/runtime.ts:10461-10477": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }],
       "packages/core/src/runtime.ts:2400": [{ "text": "/**", "sha": "8d64a30d9de1" }]
     }

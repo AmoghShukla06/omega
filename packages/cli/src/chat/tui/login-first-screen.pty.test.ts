@@ -245,10 +245,10 @@ describe.skipIf(process.platform === "win32")("the first screen's login menu in 
     expect(storedTermsAcknowledgment(machine)).toBe(false);
   }, 300_000);
 
-  it("60x24: the four rows fit, reuse is not offered, and the digit past them opens nothing", async () => {
+  it("60x24: the five rows fit, and the digit past them opens nothing", async () => {
     const machine = freshMachine();
     const run = drive(machine, 60, 24, [
-      ["send", "5"], ["wait", "your typing is kept", 30], ["quiet", 0.8, 15]
+      ["send", "6"], ["wait", "your typing is kept", 30], ["quiet", 0.8, 15]
     ]);
     expect(run.failedWait, plain(run.raw)).toBeNull();
     const viewport = (await screenAt(run.raw, 60, 24)).viewport;
@@ -258,7 +258,8 @@ describe.skipIf(process.platform === "win32")("the first screen's login menu in 
     expect(all).toContain("2. Sign in with a subscription / OAuth");
     expect(all).toContain("3. Sign in to the Anthropic Console");
     expect(all).toContain("4. Future AGI AI Gateway");
-    expect(all).not.toMatch(/Reuse existing login|subscription login terms/);
+    expect(all).toContain("5. Reuse existing login");
+    expect(all).not.toContain("subscription login terms");
     expect(browserCalls(machine)).toEqual([]);
     expect(storedTermsAcknowledgment(machine)).toBe(false);
   }, 300_000);

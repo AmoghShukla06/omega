@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/production/self-improvement-learning.md": {
-      "packages/cli/src/chat-command.ts:1260": [{ "text": "const realtimeTools = [createRealtimeStatusTool({", "sha": "4c4f20d7f4b4" }],
+      "packages/cli/src/chat-command.ts:1282": [{ "text": "const realtimeTools = [createRealtimeStatusTool({", "sha": "4c4f20d7f4b4" }],
       "packages/cli/src/chat/approval-gate.ts:1455-1456": [{ "text": "const command = typeof args[\"command\"] === \"string\" ? args[\"command\"] : undefined;", "sha": "a663eea48c3c" }],
       "packages/cli/src/chat/approval-gate.ts:329-340": [{ "text": "const unknownRun = card.runId !== undefined ? orchestrationRunNotFound(card.runId, workspaceRoot, owner?.sessionId) : undefined;", "sha": "277bbfeffa46" }],
       "packages/cli/src/chat/approval-gate.ts:415-425": [{ "text": "reason: consoleApprover === undefined", "sha": "520d0c8d2c0f" }],

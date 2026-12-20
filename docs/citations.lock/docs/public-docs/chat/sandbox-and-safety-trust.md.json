@@ -3,12 +3,12 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/sandbox-and-safety-trust.md": {
-      "packages/cli/src/chat-command.ts:1839": [{ "text": "promptIo,", "sha": "aee31aecb93a" }],
-      "packages/cli/src/chat-command.ts:2386-2390": [{ "text": "pinnedContexts: pinnedContexts.length,", "sha": "b9e219feaf0d" }],
-      "packages/cli/src/chat-command.ts:2528": [{ "text": "json,", "sha": "d34bcd5e4252" }],
-      "packages/cli/src/chat-command.ts:2564": [{ "text": "const turnToolJournal = new InMemoryOmegaDurableTaskJournalStore();", "sha": "847859410bd7" }],
-      "packages/cli/src/chat-command.ts:2693": [{ "text": "fusionModel: fusionModelName,", "sha": "ab5cf3b7b308" }],
-      "packages/cli/src/chat-command.ts:604-670": [{ "text": "// U1: on a real interactive launch, print an INSTANT cached \"update available\" notice and refresh in the", "sha": "5c6186d93a94" }],
+      "packages/cli/src/chat-command.ts:1890": [{ "text": "promptIo,", "sha": "aee31aecb93a" }],
+      "packages/cli/src/chat-command.ts:2437-2441": [{ "text": "pinnedContexts: pinnedContexts.length,", "sha": "b9e219feaf0d" }],
+      "packages/cli/src/chat-command.ts:2579": [{ "text": "json,", "sha": "d34bcd5e4252" }],
+      "packages/cli/src/chat-command.ts:2615": [{ "text": "const turnToolJournal = new InMemoryOmegaDurableTaskJournalStore();", "sha": "847859410bd7" }],
+      "packages/cli/src/chat-command.ts:2748": [{ "text": "fusionModel: fusionModelName,", "sha": "ab5cf3b7b308" }],
+      "packages/cli/src/chat-command.ts:607-673": [{ "text": "// U1: on a real interactive launch, print an INSTANT cached \"update available\" notice and refresh in the", "sha": "5c6186d93a94" }],
       "packages/cli/src/chat/approval-gate.ts:2285-2292": [{ "text": "allowLineSourceFallback: lineRequest.origin === undefined && io.stdin !== undefined", "sha": "24b802451f86" }],
       "packages/cli/src/chat/approval-gate.ts:2314-2326": [{ "text": "if (io.confirm !== undefined) await confirmOutcome(io, request);", "sha": "66d73c9b2d03" }],
       "packages/cli/src/chat/approval-gate.ts:233-260": [{ "text": "approved: false,", "sha": "fe0087c16d4c" }],

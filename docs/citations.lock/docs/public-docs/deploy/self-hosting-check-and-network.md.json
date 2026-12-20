@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/deploy/self-hosting-check-and-network.md": {
-      "packages/cli/src/chat-command.ts:598": [{ "text": "if (resolved.exitCode !== undefined) {", "sha": "837f497356b7" }],
+      "packages/cli/src/chat-command.ts:601": [{ "text": "if (resolved.exitCode !== undefined) {", "sha": "837f497356b7" }],
       "packages/cli/src/chat-command/update-notice.ts:31-48": [{ "text": "export async function maybeShowChatUpdateNotice(", "sha": "057795887e63" }],
       "packages/cli/src/chat/privacy-surface.ts:31-54": [{ "text": "/** Every automatic (not user-invoked) network request the local CLI makes, with its opt-out. */", "sha": "824a0943b5c4" }],
       "packages/cli/src/chat/tui/App.tsx:1351-1355": [{ "text": ".catch(() => dispatch({ type: \"system\", text: safeTuiError(\"TUI-SESSION-002\", \"Session resume\") }));", "sha": "00ab6e939cc0" }],

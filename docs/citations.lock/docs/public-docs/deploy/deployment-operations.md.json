@@ -35,7 +35,7 @@
       "packages/studio/src/deployment-stop.ts:53-72": [{ "text": "export const STUDIO_WORK_OPERATIONS: ReadonlySet<string> = new Set([", "sha": "f803a7b7c072" }],
       "packages/studio/src/deployment-stop.ts:703-752": [{ "text": "recover(): Promise<StudioStopState> {", "sha": "1a4be1d4faa2" }],
       "packages/studio/src/deployment-stop.ts:711-736": [{ "text": "assertRunning(admitted = true): void {", "sha": "59f3885eda06" }],
-      "packages/studio/src/threads/run-start.ts:128-131": [{ "text": "// Only a run the serve's own channel client starts may say it waited for a deployment stop (`channelHeldByStop`), who sent", "sha": "58447733c80f" }]
+      "packages/studio/src/threads/run-start.ts:129-132": [{ "text": "// Only a run the serve's own channel client starts may say it waited for a deployment stop (`channelHeldByStop`), who sent", "sha": "58447733c80f" }]
     }
   }
 }

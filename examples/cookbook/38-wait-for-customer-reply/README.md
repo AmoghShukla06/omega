@@ -149,7 +149,7 @@ The asker and the resolver are specs with `tools: []`, so each is offered no too
 
 <details><summary>Source</summary>
 
-`waitStep` is at `packages/core/src/framework.ts:4268`, and `executeWaitNode` at `packages/core/src/workflow.ts:3936-3985`. The resume value is looked up under the resume key, then the node id, at `packages/core/src/workflow.ts:4167-4176`. The agent specs are at `examples/cookbook/38-wait-for-customer-reply/index.mjs:46-51`.
+`waitStep` is at `packages/core/src/framework.ts:4296`, and `executeWaitNode` at `packages/core/src/workflow.ts:3936-3985`. The resume value is looked up under the resume key, then the node id, at `packages/core/src/workflow.ts:4167-4176`. The agent specs are at `examples/cookbook/38-wait-for-customer-reply/index.mjs:46-51`.
 
 </details>
 

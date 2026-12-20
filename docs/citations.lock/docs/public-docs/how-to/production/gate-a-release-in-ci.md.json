@@ -16,8 +16,8 @@
       "packages/cli/src/release-command.ts:423-430": [{ "text": "// Same contract-readiness evaluation - and the same tool/skill registries -", "sha": "51a86d296e9c" }],
       "packages/cli/src/release-command.ts:591": [{ "text": "return release.status === \"blocked\" ? 1 : 0;", "sha": "0878d2c0bc33" }],
       "packages/core/src/evals.ts:496-532": [{ "text": "judgeResults,", "sha": "ef9c78624a82" }],
-      "packages/core/src/models.ts:6951-6961": [{ "text": "const MODEL_VENDOR_ROUTES: Record<string, { readonly baseUrl: string; readonly apiKeyEnv: string; readonly apiKeyEnvAliases?: readonly string[]; readonly kind: \"openai-responses\" | \"openai-compatible\" }> = {", "sha": "1a2a09188d68" }],
-      "packages/core/src/models.ts:7171-7189": [{ "text": "if (vendor === \"anthropic\" || vendor === \"claude\") {", "sha": "1b3d19082769" }]
+      "packages/core/src/models.ts:7002-7012": [{ "text": "const MODEL_VENDOR_ROUTES: Record<string, { readonly baseUrl: string; readonly apiKeyEnv: string; readonly apiKeyEnvAliases?: readonly string[]; readonly kind: \"openai-responses\" | \"openai-compatible\" }> = {", "sha": "1a2a09188d68" }],
+      "packages/core/src/models.ts:7222-7240": [{ "text": "if (vendor === \"anthropic\" || vendor === \"claude\") {", "sha": "1b3d19082769" }]
     }
   }
 }

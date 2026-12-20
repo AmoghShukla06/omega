@@ -135,6 +135,9 @@
       "source-map-js": "1.2.2",
       "vite": "~6.4.6",
       "ws@>=8.0.0 <8.23.0": "8.23.1"
+    },
+    "patchedDependencies": {
+      "ink@6.8.0": "patches/ink@6.8.0.patch"
     }
   },
   "packageManager": "pnpm@10.12.1",

@@ -9,7 +9,7 @@
       "packages/cli/src/cli-main.ts:7718-7727": [{ "text": "sandboxMode,", "sha": "832bfcd0dcd6" }],
       "packages/cli/src/cli-main.ts:9452-9455": [{ "text": "return undefined;", "sha": "780bf6f5f8a4" }],
       "packages/cli/src/workflow-run-store-path.ts:14": [{ "text": "export const DEFAULT_WORKFLOW_RUN_STORE_PATH = \".omega/workflow-runs.json\";", "sha": "d9627d910f29" }],
-      "packages/core/src/framework.ts:3274-3275": [{ "text": "id: options.id ?? slugId(options.name),", "sha": "86f330c53c02" }],
+      "packages/core/src/framework.ts:3302-3303": [{ "text": "id: options.id ?? slugId(options.name),", "sha": "86f330c53c02" }],
       "packages/core/src/workflow-runs.ts:608-860": [{ "text": "/**", "sha": "8f9a614223c5" }],
       "packages/core/src/workflow-runs.ts:968-987": [{ "text": "/**", "sha": "0ca91124dc82" }],
       "packages/core/src/workflow-scheduling.ts:106-112": [{ "text": "export function matchedOutgoingEdges(outgoing: readonly AgentWorkflowEdge[], output: JsonValue | ContentPart[] | null): readonly AgentWorkflowEdge[] {", "sha": "51b092c284b3" }],

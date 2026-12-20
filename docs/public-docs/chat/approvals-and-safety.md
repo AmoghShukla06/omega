@@ -140,7 +140,7 @@ The modes and their descriptions: `packages/cli/src/chat/operator-state.ts:26-10
 
 <details><summary>Source</summary>
 
-`describePermissionMode` and the refused aliases: `packages/cli/src/chat/operator-state.ts:82-118`. Plan mode keeps only tools that declare `readOnly: true`, from a source whose own hints count: `planModeRefuses`, `packages/cli/src/chat/approval-gate.ts:330-341`, and the sources, `packages/core/src/tool-source.ts:1-49`. The launch warning: `packages/cli/src/chat-command.ts:710-717`.
+`describePermissionMode` and the refused aliases: `packages/cli/src/chat/operator-state.ts:82-118`. Plan mode keeps only tools that declare `readOnly: true`, from a source whose own hints count: `planModeRefuses`, `packages/cli/src/chat/approval-gate.ts:330-341`, and the sources, `packages/core/src/tool-source.ts:1-49`. The launch warning: `packages/cli/src/chat-command.ts:726-733`.
 
 </details>
 
@@ -208,7 +208,7 @@ These sets do not change what the gate decides for a call.
 
 The rule, which reuses the gate's sources and reads a tool's annotations the same way: `countsAsReadOnlyTool`, `packages/core/src/tool-source.ts:51-91`, which the CLI re-exports (`packages/cli/src/chat/approval-tool-source.ts:1-19`). A trusted server is an entry with `trusted: true`, which the chat's MCP bridge passes to `importMcpTools` (`packages/cli/src/chat/mcp-bridge.ts:336-340`); core records that trust on each tool it imports (`packages/core/src/mcp.ts:4022-4065`). The read-only sub-agent scope: `packages/cli/src/chat/subagents.ts:80-82`. The team's tools: `memberSafeTools`, `packages/cli/src/society/tool-member-runner.ts:191-193`. `--preaction-deny`: `packages/cli/src/chat/omega-runtime.ts:479-491`. The review turn: when `decideOrganismWorkflowChoice` keeps a broad read-only review of the repository direct (`packages/cli/src/chat/organism-workflow-choice/decision.ts:60-77`) and the turn's route mode is not `organism`, `society` or `elastic`, the full-screen terminal offers that turn only the tools whose `readOnly: true` counts, less its coordination tools (`packages/cli/src/chat/tui/live-controller.ts:8761-8780`). The agent harness: `buildGovernance`, `packages/agent-harness/src/agent/governance.ts:89-93`. The approval gate still decides each call.
 
-The task-tree question, skipped for the turn's request or after a `session` answer, outside a reduced directory: `packages/cli/src/chat/approval-gate.ts:235-284`; line mode passes no turn request (`packages/cli/src/chat-command.ts:1278-1301`).
+The task-tree question, skipped for the turn's request or after a `session` answer, outside a reduced directory: `packages/cli/src/chat/approval-gate.ts:235-284`; line mode passes no turn request (`packages/cli/src/chat-command.ts:1300-1323`).
 
 </details>
 
@@ -349,7 +349,7 @@ The scripted model's plan and the checks on what it was sent are in `examples/do
 
 <details><summary>Source</summary>
 
-Headless decisions: `packages/cli/src/chat/approval-gate.ts:71-93` and `:449-479`. Line mode builds its gate with no orchestration request (`packages/cli/src/chat-command.ts:1278-1301`), which a task-tree call needs to skip its question (`packages/cli/src/chat/approval-gate.ts:526-532`, `packages/cli/src/chat/approval-gate.ts:247`). Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:879-887`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:19-24` and `packages/cli/src/chat/directory-trust.ts:20-30`. The unattended auto-deny, its unit, default and markers: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:129-181`.
+Headless decisions: `packages/cli/src/chat/approval-gate.ts:71-93` and `:449-479`. Line mode builds its gate with no orchestration request (`packages/cli/src/chat-command.ts:1300-1323`), which a task-tree call needs to skip its question (`packages/cli/src/chat/approval-gate.ts:526-532`, `packages/cli/src/chat/approval-gate.ts:247`). Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:879-887`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:19-24` and `packages/cli/src/chat/directory-trust.ts:20-30`. The unattended auto-deny, its unit, default and markers: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:129-181`.
 
 </details>
 

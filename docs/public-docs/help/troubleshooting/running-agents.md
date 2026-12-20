@@ -146,7 +146,7 @@ export async function main(maxTurns = 8) {
 
 <details><summary>Source</summary>
 
-The error: `packages/core/src/runtime.ts:913-942`. A final-response turn is sent with `toolChoice: "none"` (`packages/core/src/runtime.ts:5284-5285`), an empty turn gets one retry with thinking off (`packages/core/src/runtime.ts:6347-6357`), and a second empty turn throws (`packages/core/src/runtime.ts:6391`).
+The error: `packages/core/src/runtime.ts:913-942`. A final-response turn is sent with `toolChoice: "none"` (`packages/core/src/runtime.ts:5284-5285`), an empty turn gets one retry with thinking off (`packages/core/src/runtime.ts:6348-6358`), and a second empty turn throws (`packages/core/src/runtime.ts:6392`).
 
 </details>
 
@@ -220,7 +220,7 @@ export async function main(question = "What is the capital of Portugal?") {
 
 <details><summary>Source</summary>
 
-The checks and their messages: `packages/core/src/framework.ts:5244-5278`, `packages/core/src/framework.ts:7898-7910`. The repair turns: `packages/core/src/framework.ts:7808-7839`. The schema goes into the instructions as text: `packages/core/src/framework.ts:5416-5438`, `packages/core/src/framework.ts:5440-5447`.
+The checks and their messages: `packages/core/src/framework.ts:5272-5306`, `packages/core/src/framework.ts:7926-7938`. The repair turns: `packages/core/src/framework.ts:7836-7867`. The schema goes into the instructions as text: `packages/core/src/framework.ts:5444-5466`, `packages/core/src/framework.ts:5468-5475`.
 
 </details>
 

@@ -336,7 +336,8 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
       if (shouldStepAsideForChatFastBoot(rest, process.env, process.cwd())) {
         return false;
       }
-      const { tryRunFastChatTui } = await import("./chat/tui/fast-boot.js");
+      const { loadWithProductionReact } = await import("./chat/tui/react-production-load.js");
+      const { tryRunFastChatTui } = await loadWithProductionReact(() => import("./chat/tui/fast-boot.js"));
       return await tryRunFastChatTui(rest);
     }
     return false;

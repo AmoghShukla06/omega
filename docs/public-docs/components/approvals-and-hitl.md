@@ -118,7 +118,7 @@ See [Answer an approval over HTTP](../deploy/answer-an-approval.md#approve-or-re
 <details><summary>Source</summary>
 
 - `packages/core/src/runtime.ts:11331-11363`
-- `packages/core/src/runtime.ts:7729-7743`
+- `packages/core/src/runtime.ts:7730-7744`
 - `packages/core/src/runtime.ts:10390-10393`
 - `packages/core/src/workflow.ts:3881-3912`
 - `packages/studio/src/interrupts/decision.ts:31-34`
@@ -258,7 +258,7 @@ If approval pauses again, save the new payload. It carries [the previous offer l
 
 <details><summary>Source</summary>
 
-Runtime options: `packages/core/src/runtime.ts:1427-1430`. Resume test: `packages/core/src/tool-withdrawal-nested.test.ts:313-326`. The runtime rechecks availability (`packages/core/src/runtime.ts:4776-4807`) and adds the notice for prior offers (`packages/core/src/runtime.ts:4914-4918`). On an approval error, the catch checks cancellation and rethrows the original error if checkpoint processing succeeds (`packages/core/src/runtime.ts:7681-7686`); the callback and abort-aware await are in `packages/core/src/runtime.ts:7600-7643`.
+Runtime options: `packages/core/src/runtime.ts:1427-1430`. Resume test: `packages/core/src/tool-withdrawal-nested.test.ts:313-326`. The runtime rechecks availability (`packages/core/src/runtime.ts:4776-4807`) and adds the notice for prior offers (`packages/core/src/runtime.ts:4914-4918`). On an approval error, the catch checks cancellation and rethrows the original error if checkpoint processing succeeds (`packages/core/src/runtime.ts:7682-7687`); the callback and abort-aware await are in `packages/core/src/runtime.ts:7601-7644`.
 
 </details>
 
@@ -314,7 +314,7 @@ The call ran on staging, and the model reported the edit. See [ToolApprovalDecis
 
 <details><summary>Source</summary>
 
-The handler gets a copy of the call's arguments (`packages/core/src/runtime.ts:10387`). The decision is kept, and an edit checked against the schema, by `settleApprovalDecision` (`packages/core/src/approval-arguments.ts:54-78`), called at `packages/core/src/runtime.ts:10493`; the trace's edit fields are added at `packages/core/src/runtime.ts:10507-10519`. A `beforeTool` middleware edits the call before approval (`packages/core/src/runtime.ts:7206-7220`). The tool loop runs the edited call (`packages/core/src/runtime.ts:7744-7746`) and gives it to `afterTool` (`packages/core/src/runtime.ts:8459-8491`), marks its result (`packages/core/src/runtime.ts:8496`, `packages/core/src/approval-arguments.ts:108-127`) and builds what the model reads (`packages/core/src/runtime.ts:8574-8578`, `packages/core/src/approval-arguments.ts:133-144`). The Future AGI exporter reads the arguments of `tool.started` (`packages/core/src/futureagi-spans.ts:323`).
+The handler gets a copy of the call's arguments (`packages/core/src/runtime.ts:10387`). The decision is kept, and an edit checked against the schema, by `settleApprovalDecision` (`packages/core/src/approval-arguments.ts:54-78`), called at `packages/core/src/runtime.ts:10493`; the trace's edit fields are added at `packages/core/src/runtime.ts:10507-10519`. A `beforeTool` middleware edits the call before approval (`packages/core/src/runtime.ts:7207-7221`). The tool loop runs the edited call (`packages/core/src/runtime.ts:7745-7747`) and gives it to `afterTool` (`packages/core/src/runtime.ts:8460-8492`), marks its result (`packages/core/src/runtime.ts:8497`, `packages/core/src/approval-arguments.ts:108-127`) and builds what the model reads (`packages/core/src/runtime.ts:8575-8579`, `packages/core/src/approval-arguments.ts:133-144`). The Future AGI exporter reads the arguments of `tool.started` (`packages/core/src/futureagi-spans.ts:323`).
 
 </details>
 
@@ -379,7 +379,7 @@ The terminal card's cut, notice, Ctrl-O and labels (`packages/cli/src/chat/tui/c
 
 <details><summary>Source</summary>
 
-`app.run` asks `approveHandoff` about a route whose policy sets `requireApproval`, and holds it without an approval (`packages/core/src/framework.ts:1996-1997`, `packages/core/src/framework.ts:2007-2013`, `packages/core/src/framework.ts:8251-8307`). `approvalStep` adds an `approval` node (`packages/core/src/framework.ts:4279-4289`). `omega permissions watch` reads the prompt stream of a personal-process server (`packages/cli/src/permissions-command.ts:94-122`).
+`app.run` asks `approveHandoff` about a route whose policy sets `requireApproval`, and holds it without an approval (`packages/core/src/framework.ts:2007-2008`, `packages/core/src/framework.ts:2018-2024`, `packages/core/src/framework.ts:8279-8335`). `approvalStep` adds an `approval` node (`packages/core/src/framework.ts:4307-4317`). `omega permissions watch` reads the prompt stream of a personal-process server (`packages/cli/src/permissions-command.ts:94-122`).
 
 </details>
 

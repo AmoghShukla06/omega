@@ -46,7 +46,7 @@ export async function main(baseUrl = "http://localhost:11434/v1") {
 
 <details><summary>Source</summary>
 
-The prefixes are `MODEL_VENDOR_ROUTES` plus `anthropic` and `claude` (`packages/core/src/models.ts:6871-6881`, `packages/core/src/models.ts:7091-7104`); `cohere`, `sap-ai-core`, `vertex-anthropic` and `watsonx` are the routes `packages/core/src/native-protocol-routes.ts:32-45` records, and `ollama` and `vertex` the two at `packages/core/src/native-protocol-routes.ts:50-51`, tried after `azure` and `bedrock` (`packages/core/src/models.ts:7113-7116`); any other prefix goes to the models.dev catalog (`packages/core/src/models.ts:7117-7119`), which throws for an id it does not have (`packages/core/src/models.ts:9949-9953`).
+The prefixes are `MODEL_VENDOR_ROUTES` plus `anthropic` and `claude` (`packages/core/src/models.ts:6922-6932`, `packages/core/src/models.ts:7142-7155`); `cohere`, `sap-ai-core`, `vertex-anthropic` and `watsonx` are the routes `packages/core/src/native-protocol-routes.ts:32-45` records, and `ollama` and `vertex` the two at `packages/core/src/native-protocol-routes.ts:50-51`, tried after `azure` and `bedrock` (`packages/core/src/models.ts:7164-7167`); any other prefix goes to the models.dev catalog (`packages/core/src/models.ts:7168-7170`), which throws for an id it does not have (`packages/core/src/models.ts:10034-10038`).
 
 </details>
 
@@ -109,7 +109,7 @@ export async function main(model = "openai:gpt-4o-mini") {
 
 <details><summary>Source</summary>
 
-`runAgent` infers a provider only for a string with a colon, and only when no `providers` are passed (`packages/core/src/framework.ts:2961-2967`). The contract check's message is `packages/core/src/agent-contract.ts:1006-1012`.
+`runAgent` infers a provider only for a string with a colon, and only when no `providers` are passed (`packages/core/src/framework.ts:2989-2995`). The contract check's message is `packages/core/src/agent-contract.ts:1006-1012`.
 
 </details>
 
@@ -130,7 +130,7 @@ Invalid model spec 'openai:'. Use 'vendor:model' (e.g. 'openai:gpt-4o-mini').
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7081-7083`.
+`packages/core/src/models.ts:7132-7134`.
 
 </details>
 
@@ -166,7 +166,7 @@ The message names the vendor and the variable to set, for every built-in vendor.
 
 <details><summary>Source</summary>
 
-The variables are `packages/core/src/models.ts:6871-6881` and `packages/core/src/models.ts:7091-7092`. With no key the provider sends no `Authorization` header (`packages/core/src/models.ts:1195-1198`, `packages/core/src/models.ts:2974`), and Anthropic's `x-api-key` is the empty string (`packages/core/src/models.ts:7092`, `packages/core/src/models.ts:5067`).
+The variables are `packages/core/src/models.ts:6922-6932` and `packages/core/src/models.ts:7142-7143`. With no key the provider sends no `Authorization` header (`packages/core/src/models.ts:1239-1242`, `packages/core/src/models.ts:3025`), and Anthropic's `x-api-key` is the empty string (`packages/core/src/models.ts:7143`, `packages/core/src/models.ts:5118`).
 
 </details>
 

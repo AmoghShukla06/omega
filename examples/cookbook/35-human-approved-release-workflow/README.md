@@ -161,7 +161,7 @@ The graph is JSON rather than `defineWorkflow` because it has two output nodes a
 
 <details><summary>Source</summary>
 
-`executeApprovalNode` is at `packages/core/src/workflow.ts:3987-4050`, and the run's output is chosen by `finalWorkflowOutput` at `packages/core/src/workflow.ts:3771-3780`. `defineWorkflow` picks the first output node at `packages/core/src/framework.ts:3876` and `packages/core/src/framework.ts:5764-5766`.
+`executeApprovalNode` is at `packages/core/src/workflow.ts:3987-4050`, and the run's output is chosen by `finalWorkflowOutput` at `packages/core/src/workflow.ts:3771-3780`. `defineWorkflow` picks the first output node at `packages/core/src/framework.ts:3904` and `packages/core/src/framework.ts:5792-5794`.
 
 </details>
 

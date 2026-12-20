@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/sessions-and-context.md": {
-      "packages/cli/src/chat-command.ts:2951-2952": [{ "text": "...(turnTokens !== undefined ? { tokens: turnTokens } : {}),", "sha": "6be8f075d385" }],
-      "packages/cli/src/chat-command.ts:584-594": [{ "text": "const promptArgument = chatPromptArgument(args);", "sha": "9a67f27945af" }, { "text": "const promptArgument = chatPromptArgument(args);", "sha": "9a67f27945af" }],
-      "packages/cli/src/chat-command.ts:706-707": [{ "text": "keylessFallback", "sha": "7be7d2f8892d" }],
+      "packages/cli/src/chat-command.ts:3013-3014": [{ "text": "...(turnTokens !== undefined ? { tokens: turnTokens } : {}),", "sha": "6be8f075d385" }],
+      "packages/cli/src/chat-command.ts:587-597": [{ "text": "const promptArgument = chatPromptArgument(args);", "sha": "9a67f27945af" }, { "text": "const promptArgument = chatPromptArgument(args);", "sha": "9a67f27945af" }],
+      "packages/cli/src/chat-command.ts:722-723": [{ "text": "keylessFallback", "sha": "7be7d2f8892d" }],
       "packages/cli/src/chat/auto-compaction.ts:71-89": [{ "text": "evaluate(pressure: AutoCompactionPressure, isOptedIn: () => boolean): AutoCompactionAction | undefined {", "sha": "b6c67366e75f" }],
       "packages/cli/src/chat/session-lifecycle-surface.ts:205-209": [{ "text": "const removedMessages = input.history.length;", "sha": "ef339e52a1cd" }],
       "packages/cli/src/chat/session-store-v2.ts:1-15": [{ "text": "/**", "sha": "2c8924f9c1f6" }],

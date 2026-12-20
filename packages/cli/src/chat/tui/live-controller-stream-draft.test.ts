@@ -5,8 +5,10 @@
 import { describe, expect, it } from "vitest";
 import {
   RUN_FAILED_RETRACTION_REASON,
+  STREAM_CUT_AFTER_OUTPUT_REASON,
   VERIFICATION_NOT_PASSED_RETRACTION_REASON,
   createProvisionalStreamDraft,
+  createReplaceableStreamDraft,
   streamRetractionReason,
 } from "./live-controller-stream-draft.js";
 
@@ -49,6 +51,38 @@ describe("provisional draft withdrawal", () => {
     draft.noteDelta(0, true, true);
     draft.noteDelta(5, false, true);
     expect(draft.withdraw("verification_not_passed", 9, 0)).toBeUndefined();
+  });
+});
+
+describe("replaceable draft after a mid-answer stream cut", () => {
+  it("withdraws the cut attempt's painted text once, then anchors the resend afresh", () => {
+    const draft = createReplaceableStreamDraft();
+    draft.noteDelta(1, 0, true);
+    draft.noteDelta(1, 5, true);
+    expect(draft.withdraw(STREAM_CUT_AFTER_OUTPUT_REASON, 10, 0)).toEqual({ keepLength: 0, painted: true });
+    // Nothing of the cut attempt is left to withdraw.
+    expect(draft.withdraw(STREAM_CUT_AFTER_OUTPUT_REASON, 10, 0)).toBeUndefined();
+    draft.noteDelta(1, 0, true);
+    expect(draft.withdraw(STREAM_CUT_AFTER_OUTPUT_REASON, 7, 0)).toEqual({ keepLength: 0, painted: true });
+  });
+
+  it("withdraws only the current model call, never an earlier call's narration or settled text", () => {
+    const draft = createReplaceableStreamDraft();
+    draft.noteDelta(1, 0, true);
+    draft.noteDelta(2, 12, false);
+    expect(draft.withdraw(STREAM_CUT_AFTER_OUTPUT_REASON, 20, 0)).toEqual({ keepLength: 12, painted: false });
+    draft.noteDelta(3, 20, true);
+    expect(draft.withdraw(STREAM_CUT_AFTER_OUTPUT_REASON, 30, 24)).toEqual({ keepLength: 24, painted: true });
+  });
+
+  it("ignores every other retraction reason", () => {
+    const draft = createReplaceableStreamDraft();
+    draft.noteDelta(1, 0, true);
+    expect(draft.withdraw(RUN_FAILED_RETRACTION_REASON, 8, 0)).toBeUndefined();
+    expect(draft.withdraw("canonical_response_changed", 8, 0)).toBeUndefined();
+    expect(draft.withdraw(undefined, 8, 0)).toBeUndefined();
+    draft.reset();
+    expect(draft.withdraw(STREAM_CUT_AFTER_OUTPUT_REASON, 8, 0)).toBeUndefined();
   });
 });
 

@@ -32,7 +32,7 @@
       "packages/core/src/eval-registry.ts:471-481": [{ "text": "export interface AppProofBundleRecordFilter {", "sha": "89974261bd2d" }],
       "packages/core/src/eval-registry.ts:655-1038": [{ "text": "export interface EvalRegistry {", "sha": "ee38c00af6ef" }],
       "packages/core/src/eval-registry.ts:846-853": [{ "text": "/**", "sha": "5bb20ecc90aa" }],
-      "packages/core/src/framework.ts:3585-3629": [{ "text": "id,", "sha": "51beb1564e5b" }],
+      "packages/core/src/framework.ts:3613-3657": [{ "text": "id,", "sha": "51beb1564e5b" }],
       "packages/core/src/simulation.ts:415-438": [{ "text": "export function assertSimulationScenario(value: unknown): asserts value is SimulationScenario {", "sha": "dd232956717d" }],
       "packages/core/src/sqlite.ts:1371-1382": [{ "text": "export class SqliteEvalRegistry implements EvalRegistry {", "sha": "9b8cae573286" }]
     }

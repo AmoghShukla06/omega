@@ -20,7 +20,7 @@
       "packages/cli/src/gateway/gateway-manage.ts:34": [{ "text": "export const GATEWAY_DEFAULT_ACCOUNT = \"owner\";", "sha": "339465880be2" }],
       "packages/cli/src/gateway/gateway-manage.ts:71-84": [{ "text": "const GATEWAY_MANAGE_USAGE = [", "sha": "622af8d958bc" }],
       "packages/cli/src/gateway/gateway-manage.ts:86-89": [{ "text": "function redact(secret: string | undefined): string { // the CLI's last-4 display convention", "sha": "499e5fd164dc" }],
-      "packages/core/src/framework.ts:7679-7681": [{ "text": "if (preset === \"session\") {", "sha": "6625ba2cfb60" }],
+      "packages/core/src/framework.ts:7707-7709": [{ "text": "if (preset === \"session\") {", "sha": "6625ba2cfb60" }],
       "packages/gateway/src/adapters/teams.ts:288-291": [{ "text": "const refused = fileRefusal(file);", "sha": "1f068907bf48" }],
       "packages/gateway/src/chunk.ts:7-33": [{ "text": "export function chunkMessage(text: string, max: number): string[] {", "sha": "40b2485e8011" }, { "text": "export function chunkMessage(text: string, max: number): string[] {", "sha": "40b2485e8011" }],
       "packages/gateway/src/delivery.ts:108-110": [{ "text": "const onProgress = canEdit", "sha": "c18eefa10945" }],

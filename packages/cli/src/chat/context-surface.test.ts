@@ -4,7 +4,7 @@ import path from "node:path";
 import { LocalSandbox } from "@omega/core";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
-import { LOAD_PROMPT_MAX_LINES, type ChatPinnedContext } from "./context-files.js";
+import { flushWorkspaceInventories, LOAD_PROMPT_MAX_LINES, type ChatPinnedContext } from "./context-files.js";
 import { createContextSlashCommands } from "./context-surface.js";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
 import { renderChatShareHtml } from "./share-surface.js";
@@ -64,7 +64,7 @@ function contextSurface(root: string, options: {
   });
   const registry = new ChatSlashRegistry<TestContext>().registerAll(commands);
   const ctx: TestContext = { pendingTurnInput: undefined };
-  return { out, registry, ctx, pinnedContexts, copied, persisted: () => persisted };
+  return { out, registry, ctx, sandbox, pinnedContexts, copied, persisted: () => persisted };
 }
 
 function parseJsonLine(text: string): unknown {
@@ -890,6 +890,45 @@ describe("context chat surface", () => {
     });
     expect(readFileSync(path.join(root, ".omega/workflows/handoff.workflow.json"), "utf8")).toContain('"id": "handoff"');
     expect(surface.ctx.pendingTurnInput).toBeUndefined();
+  });
+
+  it("/context next answers from the bounded cold map without waiting for the full inventory scan", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-context-next-cold-"));
+    let releaseScan: () => void = () => undefined;
+    const scanGate = new Promise<void>((resolve) => {
+      releaseScan = resolve;
+    });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const surface = contextSurface(root);
+    let dispatched: Promise<"done"> | undefined;
+    try {
+      mkdirSync(path.join(root, "src"), { recursive: true });
+      writeFileSync(path.join(root, "src", "order-service.ts"), "export function runOrderService() { return true; }\n");
+      writeFileSync(path.join(root, "README.md"), "# Project\n");
+      // The persistent inventory scan lists directories through listEntriesBounded; hold it open so an
+      // unbounded wait for the scan would never return before the timeout below.
+      let scanListings = 0;
+      const originalList = surface.sandbox.listEntriesBounded.bind(surface.sandbox);
+      surface.sandbox.listEntriesBounded = async (dirPath, options) => {
+        scanListings += 1;
+        await scanGate;
+        return originalList(dirPath, options);
+      };
+      dispatched = surface.registry.dispatch("/context next --json", surface.ctx).then(() => "done" as const);
+      const timeout = new Promise<"timeout">((resolve) => {
+        timer = setTimeout(() => resolve("timeout"), 2_000);
+      });
+      await expect(Promise.race([dispatched, timeout])).resolves.toBe("done");
+      expect(scanListings).toBeGreaterThan(0);
+      const parsed = parseJsonLine(surface.out.text()) as { contextNext?: { command?: string } };
+      expect(parsed.contextNext?.command).toBe("/context next --json");
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+      releaseScan();
+      await dispatched?.catch(() => undefined);
+      await flushWorkspaceInventories(surface.sandbox, { timeoutMs: 0 });
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("strips inline --json before loading or importing a file into the next turn", async () => {

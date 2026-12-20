@@ -645,7 +645,7 @@ triage: passed true, stoppedEarly false; ran 1 eval, 0 workflow, 0 simulation
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:810-822`, `packages/core/src/framework.ts:2506-2580`.
+`packages/core/src/framework.ts:818-830`, `packages/core/src/framework.ts:2534-2608`.
 
 </details>
 
@@ -705,7 +705,7 @@ export async function main(file = "proof.json") {
 
 <details><summary>Source</summary>
 
-`app.prove`: `packages/core/src/framework.ts:2506-2581`. `createOmegaAppProofReleaseEvidence`: `packages/core/src/framework.ts:3675-3711`. The CLI reads the file at `packages/cli/src/release-command.ts:1613-1634` and `packages/cli/src/release-command.ts:2116-2156`.
+`app.prove`: `packages/core/src/framework.ts:2534-2609`. `createOmegaAppProofReleaseEvidence`: `packages/core/src/framework.ts:3703-3739`. The CLI reads the file at `packages/cli/src/release-command.ts:1613-1634` and `packages/cli/src/release-command.ts:2116-2156`.
 
 </details>
 

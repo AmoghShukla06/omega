@@ -253,7 +253,7 @@ The test restarts the desk between two messages, and the second request still ca
 
 <details><summary>Source</summary>
 
-The `"session"` preset recalls from the `session` and `agent` scopes, at most six records, and writes both sides of each turn (`packages/core/src/framework.ts:7679-7681`).
+The `"session"` preset recalls from the `session` and `agent` scopes, at most six records, and writes both sides of each turn (`packages/core/src/framework.ts:7707-7709`).
 
 </details>
 
