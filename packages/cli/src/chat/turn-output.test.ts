@@ -123,12 +123,35 @@ describe("successful turn output", () => {
     });
 
     const parsed = JSON.parse(out.text()) as { content: string; toolCalls: unknown[]; toolResults: Array<{ summary: string }>; learned?: unknown; sentinel?: unknown };
+    expect(parsed).toMatchObject({
+      protocol: "omega-headless-result/v1",
+      scope: "turn",
+      status: "completed",
+      exitCode: 0,
+      changedFiles: [],
+      toolCalls,
+    });
     expect(parsed.content).toBe("assistant reply");
     expect(parsed.toolCalls).toEqual(toolCalls);
     expect(parsed.toolResults).toEqual([{ id: "result-1", name: "file_read", ok: true, summary: "read 2 lines" }]);
     expect(parsed.learned).toEqual(learned);
     expect(parsed.sentinel).toEqual(sentinel);
     expect(out.text()).not.toContain("recovered after");
+  });
+
+  it("includes usage, cost, and changed files in the versioned JSON result", () => {
+    const out = capture();
+    renderSuccessfulTurnOutput({
+      io: { stdout: out.stdout }, json: true, isTty: false, turnRich: false, turnLiveStream: false,
+      streamed: "", turn: 1, line: "edit it", events: [],
+      run: run({ usage: { inputTokens: 12, outputTokens: 7, totalTokens: 19 } }),
+      content: "done", toolCalls: [], changedFiles: ["src/a.ts", "docs/a.md"], turnCostUsd: 0.0042,
+      attempt: 1, sessionCost: { priced: true, usd: 0.0042 }
+    });
+    expect(JSON.parse(out.text())).toMatchObject({
+      protocol: "omega-headless-result/v1", status: "completed", exitCode: 0,
+      changedFiles: ["src/a.ts", "docs/a.md"], usage: { inputTokens: 12, outputTokens: 7, totalTokens: 19 }, costUsd: 0.0042
+    });
   });
 
   it("renders human assistant, recall, recovery, context, learned, cost, and sentinel cards", () => {
