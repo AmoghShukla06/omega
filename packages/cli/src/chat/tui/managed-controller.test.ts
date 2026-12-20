@@ -597,6 +597,24 @@ describe("managed TUI controller", () => {
     controller.stop();
   });
 
+  it("keeps managed turn and usage metadata in session rows", async () => {
+    const managed = { id: "conversation-usage", status: "done" as const, phase: "done", createdAt: "2026-07-15T02:00:00.000Z", turns: 4, totalTokens: 2400, costUsd: 0.0245, costPriced: true };
+    const sdk = client({
+      list: async () => ({ conversations: [managed] }),
+      get: async () => ({ conversation: managed, messages: [], artifacts: [] })
+    });
+    const controller = createManagedTuiController({ client: sdk, workspaceRoot: "/tmp/project", stateStore: memoryStore() });
+    await controller.start(handlers().value);
+    await expect(controller.listSessions!()).resolves.toEqual([{
+      id: managed.id,
+      turns: 4,
+      createdAt: managed.createdAt,
+      current: false,
+      usage: { totalTokens: 2400, costUsd: 0.0245, costPriced: true }
+    }]);
+    controller.stop();
+  });
+
   it("lists and selects durable managed sessions, then restores the selection after restart", async () => {
     const selected = { id: "conversation-2", status: "active" as const, phase: "thinking", title: "Second run", createdAt: "2026-07-15T02:00:00.000Z" };
     const store = memoryStore();

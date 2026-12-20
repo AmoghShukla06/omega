@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { JsonObject } from "@omega/core";
 import { SseDecoder } from "../../permission-watch.js";
-import type { ChatSessionSummary } from "../session-controls.js";
+import type { ChatSessionSummary, ChatSessionUsageSummary } from "../session-controls.js";
 import { hasHiddenApprovalText, sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
 import type { TuiEvent } from "./state.js";
 import type {
@@ -516,6 +516,16 @@ class WorkspaceBackedTuiController implements ChatTuiController {
   async #runManagedCommand(command: RemoteManagedCommand, signal: AbortSignal): Promise<string> {
     const origin = this.controllerIdentity.origin;
     switch (command.kind) {
+      case "cost":
+        if (this.#conversationId === undefined) {
+          return formatRemoteCost(await this.#getJson("/workspace/conversations"), undefined, command.json, origin);
+        }
+        return formatRemoteCost(
+          await this.#getJson(`/workspace/conversations/${segment(this.#conversationId)}`),
+          this.#conversationId,
+          command.json,
+          origin
+        );
       case "connectors":
         return formatRemoteConnectors(await this.#managedRequestJson("/os/connectors", { method: "GET", signal }), origin);
       case "connector":
@@ -1112,6 +1122,7 @@ type RemoteConnectorAuthCommand =
     };
 
 type RemoteManagedCommand =
+  | { readonly kind: "cost"; readonly json: boolean }
   | { readonly kind: "connectors" }
   | { readonly kind: "connector"; readonly id: string }
   | { readonly kind: "connectorTools"; readonly id: string }
@@ -1268,6 +1279,13 @@ function parseRemoteManagedCommand(line: string): RemoteManagedCommandResolution
   }
   if (trimmed.length > REMOTE_MANAGED_MAX_INPUT_CHARS) {
     return { kind: "usage", message: "managed command input is too long; no request was sent" };
+  }
+  if (token === "/cost" || token === "/tokens") {
+    const args = trimmed.slice(token.length).trim().split(/\s+/u).filter((arg) => arg.length > 0);
+    if (args.some((arg) => arg !== "--json")) {
+      return { kind: "usage", message: `usage: ${token} [--json]` };
+    }
+    return { kind: "cost", json: args.includes("--json") };
   }
   if (token === "/webhooks") {
     return parseRemoteWebhookCommand(trimmed.slice(token.length).trim());
@@ -1510,6 +1528,7 @@ function formatRemoteManagedError(
 }
 
 function remoteManagedTarget(command: RemoteManagedCommand): string {
+  if (command.kind === "cost") return "remote session cost";
   if (command.kind === "connectors") return "connector inventory";
   if (command.kind === "connector" || command.kind === "connectorTools") {
     return `connector "${safeField(command.id, REMOTE_INVENTORY_MAX_ID_CHARS)}"`;
@@ -2233,6 +2252,63 @@ function isTerminalWorkspaceConversationStatus(
   return status === "done" || status === "error" || status === "canceled";
 }
 
+function finiteNonNegative(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+function workspaceUsageSummary(value: JsonObject): ChatSessionUsageSummary | undefined {
+  const usage = isJsonObject(value.usage) ? value.usage : value;
+  const inputTokens = nonNegativeInteger(usage.inputTokens ?? usage.input_tokens);
+  const outputTokens = nonNegativeInteger(usage.outputTokens ?? usage.output_tokens);
+  const reportedTokens = nonNegativeInteger(usage.totalTokens ?? usage.total_tokens ?? usage.tokens);
+  const totalTokens = reportedTokens ?? (inputTokens !== undefined && outputTokens !== undefined ? inputTokens + outputTokens : undefined);
+  const costUsd = finiteNonNegative(usage.costUsd ?? usage.cost_usd ?? usage.totalCostUsd ?? usage.total_cost_usd);
+  const explicitPriced = typeof usage.costPriced === "boolean" ? usage.costPriced : typeof usage.priced === "boolean" ? usage.priced : undefined;
+  if (totalTokens === undefined && costUsd === undefined && explicitPriced === undefined) return undefined;
+  return {
+    ...(totalTokens !== undefined ? { totalTokens } : {}),
+    ...(costUsd !== undefined ? { costUsd } : {}),
+    ...(explicitPriced !== undefined ? { costPriced: explicitPriced } : costUsd !== undefined ? { costPriced: costUsd > 0 } : {})
+  };
+}
+
+function formatRemoteCost(
+  response: JsonObject,
+  currentConversationId: string | undefined,
+  json: boolean,
+  origin: string
+): string {
+  const rawRows = Array.isArray(response.conversations)
+    ? response.conversations
+    : isJsonObject(response.conversation)
+      ? [{ ...response.conversation, ...(isJsonObject(response.usage) ? { usage: response.usage } : {}) }]
+      : [];
+  const rows = rawRows
+    .map((value) => workspaceConversationSummary(value, currentConversationId))
+    .filter((value): value is ChatSessionSummary => value !== undefined);
+  const current = rows.find((row) => row.current) ?? (currentConversationId === undefined ? undefined : rows.find((row) => row.id === currentConversationId));
+  const usage = current?.usage;
+  if (json) {
+    return `${JSON.stringify({
+      cost: {
+        protocol: "omega-chat-cost/v0",
+        remote: true,
+        origin,
+        ...(current !== undefined ? { sessionId: current.id } : {}),
+        ...(usage?.totalTokens !== undefined ? { totalTokens: usage.totalTokens } : {}),
+        ...(usage?.costPriced !== undefined ? { priced: usage.costPriced } : {}),
+        ...(usage?.costUsd !== undefined && usage.costPriced !== false ? { usd: Number(usage.costUsd.toFixed(4)) } : {})
+      }
+    })}\n`;
+  }
+  if (current === undefined) return `\n  remote ${origin}: no active session cost was reported.\n`;
+  const tokens = usage?.totalTokens !== undefined ? `${usage.totalTokens.toLocaleString("en-US")} tok` : "tokens unavailable";
+  const cost = usage?.costUsd !== undefined && usage.costPriced !== false
+    ? ` · ${usage.costUsd >= 1 ? `~$${usage.costUsd.toFixed(2)}` : `~$${usage.costUsd.toFixed(4)}`}`
+    : usage?.costPriced === false ? " · price unavailable" : "";
+  return `\n  remote session: ${tokens}${cost}\n`;
+}
+
 function workspaceConversationSummary(
   value: unknown,
   currentConversationId: string | undefined
@@ -2254,6 +2330,7 @@ function workspaceConversationSummary(
   const updatedAt = typeof value.updatedAt === "string" && !Number.isNaN(Date.parse(value.updatedAt))
     ? value.updatedAt
     : undefined;
+  const usage = workspaceUsageSummary(value);
   return {
     id,
     turns,
@@ -2261,7 +2338,8 @@ function workspaceConversationSummary(
     createdAt: value.createdAt,
     ...(updatedAt !== undefined ? { updatedAt } : {}),
     current: id === currentConversationId,
-    ...(title !== undefined ? { title } : {})
+    ...(title !== undefined ? { title } : {}),
+    ...(usage !== undefined ? { usage } : {})
   };
 }
 

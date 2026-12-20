@@ -865,10 +865,19 @@ export function openChatSessionStore(
   return new ChatSessionStoreV2(resolveSessionStorePath(args, workspaceRoot), options);
 }
 
+/** Usage reported by a remote session, when the server includes it in a list or detail response. */
+export interface ChatSessionUsageSummary {
+  readonly totalTokens?: number;
+  readonly costUsd?: number;
+  readonly costPriced?: boolean;
+}
+
 /** A typed, UI-friendly view of a persisted chat session (for the TUI session picker, SE1). */
 export interface ChatSessionSummary {
   readonly id: string;
   readonly turns: number;
+  /** Usage from a remote server; absent when that server does not report it. */
+  readonly usage?: ChatSessionUsageSummary;
   /**
    * True when the list this row came from carries no turn count (the hosted conversation lists):
    * `turns` is then a 0 placeholder, the picker shows no count, and the row is never taken for an

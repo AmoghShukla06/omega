@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "
 import path from "node:path";
 
 import { detectLocalImageAttachmentRefs } from "../image-input.js";
+import type { ChatSessionSummary, ChatSessionUsageSummary } from "../session-controls.js";
 import { EMPTY_SOCIETY_TREE, type SocietyEvent, type SocietyTree } from "../../society/contract.js";
 import { foldSocietyEvent } from "../../society/fold-tree.js";
 import {
@@ -37,8 +38,14 @@ interface ManagedConversation {
   readonly status: ManagedConversationStatus;
   readonly title?: string;
   readonly createdAt?: string;
+  readonly updatedAt?: string;
   readonly phase?: string;
   readonly currentTool?: string;
+  readonly turns?: number;
+  readonly tokens?: number;
+  readonly totalTokens?: number;
+  readonly costUsd?: number;
+  readonly costPriced?: boolean;
 }
 
 interface ManagedMessage {
@@ -90,6 +97,12 @@ interface ManagedDetail {
   readonly messages: readonly ManagedMessage[];
   readonly artifacts: readonly ManagedArtifact[];
   readonly pendingApproval?: ManagedApproval;
+  readonly usage?: {
+    readonly tokens?: number;
+    readonly totalTokens?: number;
+    readonly costUsd?: number;
+    readonly costPriced?: boolean;
+  };
 }
 
 interface ManagedConversationList {
@@ -1115,14 +1128,37 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
         }));
         // A detail that failed to load gives no turn count: the row says so (never a made-up 0), so
         // the resume picker does not drop it as an empty launch.
-        return conversations.map((conversation, index) => ({
+        return conversations.map((conversation, index) => {
+          const detail = details[index];
+          const usage = detail?.usage ?? conversation;
+          const totalTokens = typeof usage.totalTokens === "number" && Number.isSafeInteger(usage.totalTokens) && usage.totalTokens >= 0
+            ? usage.totalTokens
+            : typeof usage.tokens === "number" && Number.isSafeInteger(usage.tokens) && usage.tokens >= 0
+              ? usage.tokens
+              : undefined;
+          const costUsd = typeof usage.costUsd === "number" && Number.isFinite(usage.costUsd) && usage.costUsd >= 0
+            ? usage.costUsd
+            : undefined;
+          const usageSummary: ChatSessionUsageSummary | undefined = totalTokens !== undefined || costUsd !== undefined
+            ? {
+                ...(totalTokens !== undefined ? { totalTokens } : {}),
+                ...(costUsd !== undefined ? { costUsd } : {}),
+                ...(typeof usage.costPriced === "boolean" ? { costPriced: usage.costPriced } : costUsd !== undefined ? { costPriced: costUsd > 0 } : {})
+              }
+            : undefined;
+          const turns = conversation.turns ?? detail?.messages.filter((message) => message.role === "user").length ?? 0;
+          const turnsUnknown = detail === undefined && conversation.turns === undefined;
+          return {
             id: conversation.id,
-            turns: details[index]?.messages.filter((message) => message.role === "user").length ?? 0,
-            ...(details[index] === undefined ? { turnsUnknown: true } : {}),
+            turns,
+            ...(turnsUnknown ? { turnsUnknown: true } : {}),
             createdAt: conversation.createdAt ?? now().toISOString(),
+            ...(conversation.updatedAt !== undefined ? { updatedAt: conversation.updatedAt } : {}),
             current: conversation.id === activeConversationId,
-            ...(conversation.title !== undefined && conversation.title.length > 0 ? { title: conversation.title } : {})
-          }));
+            ...(conversation.title !== undefined && conversation.title.length > 0 ? { title: conversation.title } : {}),
+            ...(usageSummary !== undefined ? { usage: usageSummary } : {})
+          };
+        });
       } catch (error) {
         emitSystem(safeFailure("list managed sessions", error));
         return [];

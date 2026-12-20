@@ -103,7 +103,7 @@ describe("workspace TUI controller", () => {
       if (String(url).endsWith("/workspace/conversations")) {
         return jsonResponse(200, {
           conversations: [
-            { id: "conv-new", title: "Newest run", createdAt: "2026-07-09T02:00:00.000Z" },
+            { id: "conv-new", title: "Newest run", createdAt: "2026-07-09T02:00:00.000Z", turns: 3, usage: { totalTokens: 1200, costUsd: 0.0123, costPriced: true } },
             { id: "conv-current", title: "Current run", createdAt: "2026-07-09T01:00:00.000Z" }
           ]
         });
@@ -128,7 +128,7 @@ describe("workspace TUI controller", () => {
     const transcript = await controller.loadSessionTranscript!("conv-new");
 
     expect(sessions).toEqual([
-      { id: "conv-new", title: "Newest run", turns: 0, turnsUnknown: true, createdAt: "2026-07-09T02:00:00.000Z", current: false },
+      { id: "conv-new", title: "Newest run", turns: 3, createdAt: "2026-07-09T02:00:00.000Z", current: false, usage: { totalTokens: 1200, costUsd: 0.0123, costPriced: true } },
       { id: "conv-current", title: "Current run", turns: 0, turnsUnknown: true, createdAt: "2026-07-09T01:00:00.000Z", current: true }
     ]);
     expect(transcript).toEqual([
@@ -149,6 +149,59 @@ describe("workspace TUI controller", () => {
         accept: "application/json"
       })
     ]);
+  });
+
+  it("includes server-reported usage in the picker data and /cost receipt", async () => {
+    const seen = collectHandlers();
+    const fetchMock = vi.fn(async (url: string | URL) => {
+      if (String(url).endsWith("/workspace/conversations")) {
+        return jsonResponse(200, {
+          conversations: [{
+            id: "conv-current",
+            createdAt: "2026-07-09T01:00:00.000Z",
+            turns: 2,
+            usage: { totalTokens: 900, costUsd: 0.0042, costPriced: true }
+          }]
+        });
+      }
+      if (String(url).endsWith("/workspace/conversations/conv-current")) {
+        return jsonResponse(200, {
+          conversation: {
+            id: "conv-current",
+            createdAt: "2026-07-09T01:00:00.000Z",
+            turns: 2,
+            usage: { totalTokens: 900, costUsd: 0.0042, costPriced: true }
+          },
+          messages: []
+        });
+      }
+      if (String(url).endsWith("/workspace/conversations/conv-current/events")) {
+        return sseResponse([
+          eventFor("conv-current", { seq: 1, type: "status", status: "done" }),
+          eventFor("conv-current", { seq: 2, type: "done" })
+        ]);
+      }
+      throw new Error(`Unexpected fetch: ${String(url)}`);
+    });
+    const controller = createWorkspaceTuiController({
+      baseUrl: "https://api.omega.test",
+      fetch: fetchMock as unknown as typeof fetch,
+      conversationId: "conv-current"
+    });
+
+    await expect(controller.listSessions!()).resolves.toEqual([{
+      id: "conv-current",
+      turns: 2,
+      createdAt: "2026-07-09T01:00:00.000Z",
+      current: true,
+      usage: { totalTokens: 900, costUsd: 0.0042, costPriced: true }
+    }]);
+    controller.start(seen.handlers);
+    controller.dispatchSlash!("/cost --json");
+    await vi.waitFor(() => expect(seen.messages).toHaveLength(1));
+    expect(seen.messages[0]?.text).toContain('"totalTokens":900');
+    expect(seen.messages[0]?.text).toContain('"usd":0.0042');
+    controller.stop();
   });
 
   // TUI-B04 verify MEDIUM-3: the hosted list has no turn field, the controller reported 0 turns, and
