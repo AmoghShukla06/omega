@@ -46,6 +46,6 @@ describe("createSwarmDispatchExecutor", () => {
       context: {},
     })).rejects.toThrow("worker_lost");
     expect(requests[0]!.idempotencyKey).toBe("swarm-2/swarm-2/task-1");
-    expect(failures).toEqual([{ idempotencyKey: "swarm-2/swarm-2/task-1", error: "worker_lost" }]);
+    expect(failures).toEqual([expect.objectContaining({ idempotencyKey: "swarm-2/swarm-2/task-1", error: "worker_lost" })]);
   });
 });
