@@ -30,6 +30,7 @@ export interface InstructionFileSource {
 type Location = Pick<InstructionFileSource, "layer" | "path">;
 type Skip = NonNullable<InstructionFileSource["omittedReason"]>;
 const COMPAT = ["CLAUDE.md", "GEMINI.md", ".cursorrules", ".cursor/rules.md", ".github/copilot-instructions.md", ".omega/instructions.md", ".omega/team-policy.md"];
+const PERSONAL_IDENTITY_FILES = ["SOUL.md", "IDENTITY.md", "USER.md", "BOOTSTRAP.md"];
 // Bound discovery and expansion even for empty imports, sparse files, and enormous directories.
 const MAX_ENTRIES = 4096;
 const MAX_READ_BYTES = 4 * 1024 * 1024;
@@ -353,7 +354,7 @@ export function loadInstructionFiles(options: InstructionFileOptions) {
       const top = folder === root;
       // One AGENTS file per folder; at the top, every compatibility file that exists loads after it.
       const own = ["AGENTS.override.md", "AGENTS.md"].map(n => path.join(folder, n)).find(exists);
-      const files = [...(own ? [own] : []), ...(top ? COMPAT.map(n => path.join(folder, n)).filter(exists) : [])];
+      const files = [...(own ? [own] : []), ...(top ? [...COMPAT, ...PERSONAL_IDENTITY_FILES].map(n => path.join(folder, n)).filter(exists) : [])];
       const layer = top ? "project" : `folder ${path.relative(root, folder).split(path.sep).join("/")}`;
       for (const file of files) load(file, { layer, path: relative(file) }, base, sources);
     }

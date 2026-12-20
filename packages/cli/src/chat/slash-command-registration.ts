@@ -26,6 +26,7 @@ import {
   createProjectInstructionSlashCommand,
   type ProjectInstructionSlashCommandInput
 } from "./project-instructions.js";
+import { createIdentitySlashCommand, type IdentitySlashCommandInput } from "./identity-surface.js";
 import {
   createHandoffSlashCommand,
   createRecapSlashCommand,
@@ -120,6 +121,7 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   /** Line-mode `/schedule` writes real tasks under this workspace root (the store the tick drains). */
   readonly scheduleWorkspaceRoot?: string;
   readonly projectInstructions: ProjectInstructionSlashCommandInput;
+  readonly identity: IdentitySlashCommandInput;
   readonly handoff: HandoffSlashCommandInput;
   readonly terminalSetup: TerminalSetupSlashCommandInput;
   readonly connection: ConnectionSlashCommandInput;
@@ -247,6 +249,7 @@ export function createBuiltinSlashCommands<Ctx>(
     createScheduleSlashCommand<Ctx>({ io: input.help.io, json: input.help.json, ...(input.scheduleWorkspaceRoot !== undefined ? { workspaceRoot: input.scheduleWorkspaceRoot } : {}) }),
     createProfilesSlashCommand<Ctx>({ io: input.help.io, json: input.help.json }),
     createProjectInstructionSlashCommand<Ctx>(input.projectInstructions),
+    createIdentitySlashCommand<Ctx>(input.identity),
     createHandoffSlashCommand<Ctx>(input.handoff),
     createRecapSlashCommand<Ctx>(input.handoff),
     createTerminalSetupSlashCommand<Ctx>(input.terminalSetup),

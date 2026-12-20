@@ -165,6 +165,7 @@ import {
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import type { ChatProjectInstructionStatus } from "./project-instructions.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
+import { type IdentitySlashCommandInput } from "./identity-surface.js";
 import type { ChatHealthRuntime } from "./health-runtime.js";
 import type { ChatPendingBackgroundMerge } from "./background-merge-receipt.js";
 import { createChatMcpClient, type ChatMcpBridgeDiagnostic } from "./mcp-bridge.js";
@@ -1462,6 +1463,14 @@ export function createChatSlashComposition(
       getStatus: input.getProjectInstructionStatus,
       reload: input.reloadProjectInstructions,
       ...(input.learnedSkillRows !== undefined ? { getLearnedSkillRows: input.learnedSkillRows } : {}),
+      getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    },
+    identity: {
+      sandbox: input.mentionSandbox,
+      workspaceRoot: input.workspaceRoot,
+      io: io,
+      json: input.json,
+      name: input.getAgent().spec.name,
       getLastWorkflowReceipt: input.getLastWorkflowReceipt
     },
     handoff: {
