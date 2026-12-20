@@ -1114,7 +1114,7 @@ function applyMcpEditsTo(server: McpServerEntry, edits: readonly string[]): McpS
     delete next.headers;
     delete next.oauth;
   }
-  if (next.command !== undefined && next.url !== undefined) return undefined;
+  if ((next.command === undefined) === (next.url === undefined)) return undefined;
   return next;
 }
 

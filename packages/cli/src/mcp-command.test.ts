@@ -252,6 +252,13 @@ describe("omega mcp command", () => {
     expect(written.mcpServers[1].env).toEqual({ KEEP: "1" });
   });
 
+  it("refuses an edit that would leave a server with neither a command nor a URL", async () => {
+    await mcpCommand(["add-json", "remote", '{"url":"https://mcp.example/mcp"}', "--scope", "project"], io());
+    expect(await mcpCommand(["edit", "remote", "--set", "url=", "--scope", "project"], io())).toBe(2);
+    const written = JSON.parse(await readFile(cfg(), "utf8"));
+    expect(written.mcpServers[0]).toEqual({ name: "remote", url: "https://mcp.example/mcp" });
+  });
+
   it("lists and updates one server's per-tool selection without changing its transport config", async () => {
     await mcpCommand(["add", "demo", "demo-mcp", "--scope", "project"], io());
     out.length = 0;

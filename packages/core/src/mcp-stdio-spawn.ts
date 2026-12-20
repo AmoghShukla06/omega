@@ -21,6 +21,8 @@ export interface McpStdioSpawnHost {
   readonly platform: NodeJS.Platform;
   readonly env: NodeJS.ProcessEnv;
   readonly isFile: (candidate: string) => boolean;
+  /** The server's working directory; a relative command path is resolved against it, as the spawn does. */
+  readonly cwd?: string;
 }
 
 function envValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
@@ -44,9 +46,13 @@ export function resolveWindowsCommand(
   const directories = hasDirectory
     ? [""]
     : (envValue(host.env, "PATH") ?? "").split(";").filter((dir) => dir.length > 0);
+  const base =
+    host.cwd !== undefined && !path.win32.isAbsolute(command)
+      ? path.win32.join(host.cwd, command)
+      : command;
   for (const directory of directories) {
     for (const candidate of withExtensions(
-      directory === "" ? command : path.win32.join(directory, command),
+      directory === "" ? base : path.win32.join(directory, command),
     )) {
       if (host.isFile(candidate)) return candidate;
     }
@@ -118,8 +124,13 @@ export function mcpStdioSpawnPlan(
   };
 }
 
-export function defaultMcpStdioSpawnHost(env: NodeJS.ProcessEnv): McpStdioSpawnHost {
-  return { platform: process.platform, env, isFile: (candidate) => existsSync(candidate) };
+export function defaultMcpStdioSpawnHost(env: NodeJS.ProcessEnv, cwd?: string): McpStdioSpawnHost {
+  return {
+    platform: process.platform,
+    env,
+    isFile: (candidate) => existsSync(candidate),
+    ...(cwd !== undefined ? { cwd } : {}),
+  };
 }
 
 /**

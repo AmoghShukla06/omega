@@ -102,4 +102,11 @@ describe("mcpStdioSpawnPlan", () => {
       '""C:\\Program Files\\nodejs\\npx.CMD" "-y""',
     );
   });
+
+  it("finds a relative command path in the server's working directory, where it runs", () => {
+    const host = { ...windowsHost(["D:\\repo\\tools\\server.cmd"]), cwd: "D:\\repo" };
+    const plan = mcpStdioSpawnPlan(".\\tools\\server", ["--stdio"], host);
+    expect(plan.command).toBe("C:\\Windows\\System32\\cmd.exe");
+    expect(plan.args.at(-1)).toBe('""D:\\repo\\tools\\server.CMD" "--stdio""');
+  });
 });

@@ -123,6 +123,34 @@ describe("McpToolsChecklistOverlay", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(onSave).not.toHaveBeenCalled();
   });
+
+  it("drops a typed-ahead burst of any length, arrow keys and Enter included", async () => {
+    const onToggle = vi.fn();
+    const onSave = vi.fn();
+    const view = render(
+      <McpToolsChecklistOverlay
+        theme={theme}
+        server="notion"
+        items={items}
+        onToggle={onToggle}
+        onSave={onSave}
+        onClose={vi.fn()}
+      />,
+    );
+    // A steady stream of keys, one every 100 ms, runs well past the first 300 ms.
+    for (const key of ["f", "i", "x", "\u001b[B", " ", "i", "t", "\r"]) {
+      view.stdin.write(key);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    expect(onToggle).not.toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
+    // Once the typing pauses, the checklist answers.
+    await settleTypeAhead();
+    view.stdin.write("\u001b[B");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    view.stdin.write("\r");
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+  });
 });
 
 function settleTypeAhead(): Promise<void> {

@@ -915,11 +915,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     readonly initialQuery?: string;
   } | undefined>(undefined);
   const [mcpToolsChecklist, setMcpToolsChecklist] = useState<{
+    /** Distinct per open: a second probe's result mounts a new checklist, never one already armed. */
+    readonly opened: number;
     readonly server: string;
     readonly items: readonly McpToolChecklistItem[];
     /** The configured selection the checklist opened with: its mode (allowlist or blocklist) is kept. */
     readonly selection?: McpToolSelectionConfig;
   } | undefined>(undefined);
+  const mcpToolsChecklistOpens = useRef(0);
   const [insufficientCredits, setInsufficientCredits] = useState<InsufficientCreditsInfo | undefined>(undefined);
   const [migrateOverlay, setMigrateOverlay] = useState<{
     readonly plan: MigrationPlan;
@@ -4364,7 +4367,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               dispatch({ type: "system", text: safeTuiText(result.note) });
               return;
             }
-            setMcpToolsChecklist({ server: result.server, items: result.items, ...(result.selection !== undefined ? { selection: result.selection } : {}) });
+            mcpToolsChecklistOpens.current += 1;
+            setMcpToolsChecklist({ opened: mcpToolsChecklistOpens.current, server: result.server, items: result.items, ...(result.selection !== undefined ? { selection: result.selection } : {}) });
           })
           .catch((error: unknown) => { dispatch({ type: "system", text: mcpCommandFailureText(error, "TUI-MCP-007", "MCP tool selection") }); });
       },
@@ -5172,6 +5176,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         /></Suspense>
       ) : mcpToolsChecklist !== undefined ? (
         <Suspense fallback={null}><McpToolsChecklistOverlay
+          key={mcpToolsChecklist.opened}
           theme={theme}
           server={mcpToolsChecklist.server}
           items={mcpToolsChecklist.items}

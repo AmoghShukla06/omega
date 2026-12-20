@@ -153,3 +153,28 @@ it("answers a server request with method not found instead of dropping the WebSo
   });
   await client.close();
 });
+
+it("drops a WebSocket message larger than maxResponseBytes, as the HTTP transports do", async () => {
+  let socket: FakeWebSocket | undefined;
+  const client = new McpWebSocketClient({
+    url: "wss://mcp.example/mcp",
+    maxResponseBytes: 1024,
+    webSocket: () => {
+      socket = new FakeWebSocket((message, current) => {
+        if (message.method === "initialize")
+          current.serverSend({ jsonrpc: "2.0", id: message.id, result: { capabilities: {} } });
+        else if (message.method === "tools/list")
+          current.serverSend({
+            jsonrpc: "2.0",
+            id: message.id,
+            result: { tools: [{ name: "x".repeat(2048), inputSchema: { type: "object" } }] },
+          });
+      });
+      queueMicrotask(() => socket?.open());
+      return socket;
+    },
+  });
+
+  await expect(client.listTools()).rejects.toThrow(/exceeds the 1024-byte limit/);
+  await client.close();
+});

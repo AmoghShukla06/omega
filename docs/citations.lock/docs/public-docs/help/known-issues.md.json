@@ -49,7 +49,7 @@
       "packages/cli/src/web-command.ts:1949": [{ "text": "", "sha": "e3b0c44298fc" }],
       "packages/cli/src/web-command.ts:277-281": [{ "text": "* Bind host; defaults to 127.0.0.1 (local-only). On a loopback bind every request must carry a", "sha": "678035dd014b" }],
       "packages/cli/src/web-command.ts:331-337": [{ "text": "*   - DNS rebinding: on a loopback bind, the Host header must name a loopback host (127.0.0.1, localhost,", "sha": "5c86a5a57264" }],
-      "packages/cli/src/web-command.ts:628": [{ "text": "server.listen(options.port ?? 0, host, () => resolve());", "sha": "e5a8ad948d2b" }],
+      "packages/cli/src/web-command.ts:622-624": [{ "text": "server = secure", "sha": "ed4e8c94502b" }],
       "packages/cli/src/workflow-approver-identity.ts:53-81": [{ "text": "export function workflowApproverForCli(input: {", "sha": "040a2a88e9d1" }],
       "packages/cli/src/workflow-run-store-path.ts:14": [{ "text": "export const DEFAULT_WORKFLOW_RUN_STORE_PATH = \".omega/workflow-runs.json\";", "sha": "d9627d910f29" }],
       "packages/computer-use-provider/src/native-anthropic.ts:237": [{ "text": "const messages: Record<string, unknown>[] = [{ role: \"user\", content: options.task }];", "sha": "59089825276c" }],

@@ -14,14 +14,15 @@ export interface McpToolsChecklistOverlayProps extends WithTheme {
   readonly maxVisible?: number;
 }
 
-/** Keys that land this soon after the overlay opens are type-ahead from the prompt, not meant for it. */
+/** Keys this soon after the overlay opens, or after a key dropped as type-ahead, are not meant for it. */
 export const MCP_TOOLS_CHECKLIST_TYPE_AHEAD_MS = 300;
 
 /**
  * Interactive per-server MCP tool checklist. Space toggles; Enter saves; Esc cancels. The overlay
- * opens after an async probe, so typing may still be under way when it appears: keys in the first
- * moment after it opens are dropped, and Enter does nothing until an arrow key or Tab shows the person
- * is here. Space never arms it, so a message typed ahead ("fix it" + Enter) can never save a selection.
+ * opens after an async probe, so typing may still be under way when it appears: keys are dropped until
+ * the typing pauses (each dropped key restarts the wait, so a burst of any length never reaches the
+ * list), and Enter does nothing until an arrow key or Tab shows the person is here. Space never arms
+ * it, so a message typed ahead ("fix it" + Enter) can never save a selection.
  */
 export function McpToolsChecklistOverlay({
   theme,
@@ -35,7 +36,7 @@ export function McpToolsChecklistOverlay({
 }: McpToolsChecklistOverlayProps) {
   const [selectedIdx, setSelectedIdx] = useState(0);
   const armed = useRef(false);
-  const openedAt = useRef(Date.now());
+  const quietUntil = useRef(Date.now() + MCP_TOOLS_CHECKLIST_TYPE_AHEAD_MS);
   const [enterHint, setEnterHint] = useState(false);
   const clampedIdx = items.length === 0 ? 0 : Math.min(selectedIdx, items.length - 1);
   const windowStart = Math.max(
@@ -54,7 +55,11 @@ export function McpToolsChecklistOverlay({
         onClose();
         return;
       }
-      if (Date.now() - openedAt.current < MCP_TOOLS_CHECKLIST_TYPE_AHEAD_MS) return;
+      const now = Date.now();
+      if (now < quietUntil.current) {
+        quietUntil.current = now + MCP_TOOLS_CHECKLIST_TYPE_AHEAD_MS;
+        return;
+      }
       if (key.return) {
         if (armed.current) onSave();
         else setEnterHint(true);

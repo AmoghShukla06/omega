@@ -134,9 +134,15 @@ describe("parseOmegaPluginManifest", () => {
   it("records declared-but-unimplemented contribution points instead of silently dropping them", () => {
     const manifest = parseOk({
       ...valid,
-      contributes: { ...valid.contributes, hooks: { llmInput: "./h.mjs" } }
+      contributes: { ...valid.contributes, commands: [{ name: "x" }], hooks: { llmInput: "./h.mjs" } }
     });
-    expect(manifest.unsupportedContributions).toEqual(["hooks"]);
+    expect(manifest.unsupportedContributions).toEqual(["commands", "hooks"]);
+  });
+
+  it("keeps a manifest that lists command names, as before prompt commands, installable", () => {
+    const manifest = parseOk({ ...valid, contributes: { ...valid.contributes, commands: ["notes"] } });
+    expect(manifest.contributes.commands).toEqual([]);
+    expect(manifest.unsupportedContributions).toEqual(["commands"]);
   });
 
   it("accepts a declarative prompt command without loading plugin code", () => {

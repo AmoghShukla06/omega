@@ -1680,7 +1680,7 @@ export class McpStdioClient implements McpClient {
     // MCP servers are third-party code. Never expose the daemon's ambient credentials.
     const env = buildMcpStdioEnvironment(this.options.env);
     // Direct spawn everywhere; only a Windows .cmd/.bat shim (npx, npm) runs via a quoted cmd.exe line.
-    const plan = mcpStdioSpawnPlan(this.options.command, this.options.args ?? [], defaultMcpStdioSpawnHost(env));
+    const plan = mcpStdioSpawnPlan(this.options.command, this.options.args ?? [], defaultMcpStdioSpawnHost(env, this.options.cwd));
     const spawnOptions: SpawnOptionsWithoutStdio = {
       stdio: "pipe",
       ...(this.options.cwd !== undefined ? { cwd: this.options.cwd } : {}),
@@ -6131,6 +6131,14 @@ function defaultMcpWebSocketFactory(url: string, options: { readonly headers: He
   return new WebSocketConstructor(url);
 }
 
+/** A message's size before it is decoded; a shape no branch knows counts 0 and fails later as malformed. */
+function mcpWebSocketMessageBytes(data: unknown): number {
+  if (typeof data === "string") return Buffer.byteLength(data, "utf8");
+  if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) return data.byteLength;
+  if (typeof Blob !== "undefined" && data instanceof Blob) return data.size;
+  return 0;
+}
+
 /**
  * Remote MCP client over a WebSocket. This is intentionally a frame transport rather than an HTTP
  * emulation: initialize, notifications and tool calls are JSON-RPC messages sent on one long-lived
@@ -6143,6 +6151,7 @@ export class McpWebSocketClient implements McpClient {
   private readonly protocolVersion: string;
   private readonly clientInfo: McpClientInfo;
   private readonly requestTimeoutMs: number;
+  private readonly maxResponseBytes: number;
   private readonly secretValues = new Set<string>();
   private readonly failureHeaderValues: readonly string[];
   private readonly baseHeaders: Headers;
@@ -6178,6 +6187,7 @@ export class McpWebSocketClient implements McpClient {
     this.protocolVersion = options.protocolVersion ?? "2025-06-18";
     this.clientInfo = options.clientInfo ?? { name: "omega", version: omegaVersion() };
     this.requestTimeoutMs = boundedMcpHttpOption("requestTimeoutMs", options.requestTimeoutMs, 30_000, MAX_MCP_HTTP_TIMEOUT_MS);
+    this.maxResponseBytes = boundedMcpHttpOption("maxResponseBytes", options.maxResponseBytes, DEFAULT_MCP_HTTP_RESPONSE_BYTES, MAX_MCP_HTTP_RESPONSE_BYTES);
     this.toolsListCache = new McpToolsListCache(Object.hasOwn(options, "cacheToolsList") && options.cacheToolsList === true);
     this.notificationOptions = {
       ...(options.onListChanged ? { onListChanged: options.onListChanged } : {}),
@@ -6398,6 +6408,10 @@ export class McpWebSocketClient implements McpClient {
   }
 
   private async routeData(connection: McpWebSocketConnection, data: unknown): Promise<void> {
+    if (mcpWebSocketMessageBytes(data) > this.maxResponseBytes) {
+      this.dropConnection(connection, new McpHttpTransportError(`MCP WebSocket message exceeds the ${this.maxResponseBytes}-byte limit.`, { server: this.serverLabel }));
+      return;
+    }
     try {
       let text: string;
       if (typeof data === "string") text = data;

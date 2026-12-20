@@ -328,6 +328,14 @@ function parseMcpServers(
   return out;
 }
 
+/**
+ * Entries with a `prompt` are prompt commands. A `commands` list with none, such as the list of names
+ * manifests declared before prompt commands existed, is recorded as declared and not loaded, as it was.
+ */
+function declaresPromptCommands(raw: unknown): boolean {
+  return Array.isArray(raw) && raw.some((entry) => isRecord(entry) && entry["prompt"] !== undefined);
+}
+
 function parseCommands(raw: unknown, errors: string[]): OmegaPluginCommandContribution[] {
   if (raw === undefined) return [];
   if (!Array.isArray(raw)) {
@@ -420,9 +428,10 @@ export function parseOmegaPluginManifest(value: unknown): OmegaPluginManifestPar
       errors.push("contributes must be an object");
     } else {
       mcpServers = parseMcpServers(contributesRaw["mcpServers"], declaredConfig, errors);
-      commands = parseCommands(contributesRaw["commands"], errors);
+      const promptCommands = declaresPromptCommands(contributesRaw["commands"]);
+      if (promptCommands) commands = parseCommands(contributesRaw["commands"], errors);
       for (const key of Object.keys(contributesRaw)) {
-        if (!OMEGA_PLUGIN_SUPPORTED_CONTRIBUTIONS.includes(key)) unsupported.push(key);
+        if (!OMEGA_PLUGIN_SUPPORTED_CONTRIBUTIONS.includes(key) || (key === "commands" && !promptCommands)) unsupported.push(key);
       }
     }
   }
