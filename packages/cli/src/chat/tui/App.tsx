@@ -234,6 +234,7 @@ import {
 } from "../steer-delivery.js";
 import { collapsePaste, expandPastePlaceholders, type CollapsedPaste } from "./paste-collapse.js";
 import { deliverClipboardText } from "../clipboard-delivery.js";
+import { formatTurnFailureBugReport, formatTurnFailureDetails, readTurnFailureBundle, readLatestTurnFailureBundle } from "./turn-failure-bundle.js";
 import { useLiveState } from "./live-state.js";
 import {
   fileTuiInputHistoryStore,
@@ -3115,6 +3116,25 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (line.trim() === "/paste") {
       dispatch({ type: "localEcho", text: line });
       pasteClipboardIntoPrompt();
+      return;
+    }
+    const failureCommand = /^\/failure(?:\s+(\S+))?(?:\s+(--copy))?\s*$/u.exec(line);
+    if (failureCommand !== null) {
+      dispatch({ type: "localEcho", text: line });
+      const failureId = failureCommand[1] ?? "last";
+      const failureWorkspaceRoot = workspaceRoot ?? process.cwd();
+      const ref = failureId === "last"
+        ? readLatestTurnFailureBundle(failureWorkspaceRoot)
+        : readTurnFailureBundle(failureWorkspaceRoot, failureId);
+      if (ref === undefined) {
+        dispatch({ type: "system", text: "No failure bundle found. Usage: /failure [last|failure-id] [--copy]." });
+      } else if (failureCommand[2] === "--copy") {
+        const delivery = deliverCopy(formatTurnFailureBugReport(ref.bundle));
+        const result = delivery === "clipboard" ? "Copied" : delivery === "osc52" ? "Sent to terminal clipboard" : "Copy manually";
+        dispatch({ type: "system", text: `${result} failure bundle ${ref.id}.` });
+      } else {
+        dispatch({ type: "system", text: formatTurnFailureDetails(ref) });
+      }
       return;
     }
     if (/^\/links(?:\s|$)/u.test(line)) {
