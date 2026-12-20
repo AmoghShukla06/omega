@@ -199,6 +199,10 @@ describe("SocietyBoardModel", () => {
     expect(fingerprint({ path: "/workspace/a" }, "low")).not.toBe(
       fingerprint({ path: "/workspace/a" }),
     );
+    const commandWith = (input: unknown) =>
+      societyApprovalFingerprint({ toolName: "bash", command: "deploy", arguments: input, risk: "high" })
+        .fingerprint;
+    expect(commandWith({ env: "staging" })).not.toBe(commandWith({ env: "prod" }));
     // The display shape still reduces values to their types.
     expect(
       societyApprovalFingerprint({ toolName: "bash", arguments: { command: "ls" } }).shape,
@@ -213,7 +217,7 @@ describe("SocietyBoardModel", () => {
       "x".repeat(119),
       "ünïcode ✓".repeat(40),
     ]) {
-      expect(fingerprint(text).split("\u0000")[2]).toBe(digest(JSON.stringify(text)));
+      expect(fingerprint(text).split("\u0000")[2]).toBe(digest(`{"arguments":${JSON.stringify(text)}}`));
     }
 
     const model = new SocietyBoardModel({ clock: () => 10_000 });

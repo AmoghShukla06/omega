@@ -217,6 +217,35 @@ describe("SocietyWatchOverlay", () => {
     view.unmount();
   });
 
+  it("sends no control for a member whose task id is not known yet", async () => {
+    const board = new SocietyBoardModel({ clock: () => 10_000 });
+    board.apply(boardEvent(0, "agent.task.delegated", "member-1", { objective: "queued work" }));
+    const calls: string[] = [];
+    const control = {
+      pause: (id: string) => { calls.push(`pause:${id}`); },
+      resume: (id: string) => { calls.push(`resume:${id}`); },
+      stop: (id: string) => { calls.push(`stop:${id}`); },
+      hold: () => { calls.push("hold"); },
+      release: () => { calls.push("release"); },
+      steer: (id: string, note: string) => { calls.push(`steer:${id}:${note}`); },
+    };
+    const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+    const view = render(<SocietyWatchOverlay theme={defaultTuiTheme} board={board} control={control} onClose={() => {}} />);
+    const frameShows = async (text: string): Promise<string> => {
+      for (let attempt = 0; attempt < 150 && !(view.lastFrame() ?? "").includes(text); attempt += 1) await wait(20);
+      return view.lastFrame() ?? "";
+    };
+    await frameShows("society board");
+    await wait(50);
+    view.stdin.write("\r");
+    await frameShows("▸ ◐");
+    await wait(50);
+    view.stdin.write("p");
+    expect(await frameShows("has not started a task yet")).toContain("queued work has not started a task yet");
+    expect(calls).toEqual([]);
+    view.unmount();
+  });
+
   it("paints at most five approval groups and counts the rest", () => {
     const groups = Array.from({ length: 12 }, (_, index) => ({
       fingerprint: `group-${index}`, tool: `tool_${index}`, shape: "{}", risk: "high" as const,

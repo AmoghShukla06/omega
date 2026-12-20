@@ -461,6 +461,11 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
     if (key.leftArrow) { setExpandedMember(undefined); return; }
     const target = boardTargetOf(selectedMember);
     if ((ch === "p" || ch === "x" || ch === "s") && control === undefined) { setNotice(NO_CONTROLS); return; }
+    // The controls take the member's task id, which its own task events carry once the task starts.
+    if ((ch === "p" || ch === "x" || ch === "s") && selectedMember.taskId === null) {
+      setNotice(`${target.label} has not started a task yet`);
+      return;
+    }
     if (ch === "p") {
       const resuming = selectedMember.status === "paused";
       const took = resuming ? control?.resume(target.taskId) : control?.pause(target.taskId);

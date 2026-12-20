@@ -527,13 +527,15 @@ function recordTreeEvent(options: RunSocietyTreeOptions, event: SocietyTreeEvent
 }
 
 /** Translate a runtime member-lifecycle event → a tagged tree event so per-agent progress streams live. */
-function forwardMemberEvent(options: RunSocietyTreeOptions, nodeId: string, e: SocietyMemberEvent): void {
+function forwardMemberEvent(options: RunSocietyTreeOptions, nodeId: string, e: SocietyMemberEvent, taskId?: string): void {
+  // With a control handle, member events carry the task id the controls take, so a board can pause or stop the member.
+  const task = taskId === undefined ? {} : { taskId };
   if (e.kind === "member.assigned") {
-    recordTreeEvent(options, { kind: "agent.task.delegated" as SocietyTreeEventKind, nodeId, metadata: { memberId: e.memberId, subtaskId: e.subtaskId, objective: e.objective } });
+    recordTreeEvent(options, { kind: "agent.task.delegated" as SocietyTreeEventKind, nodeId, metadata: { memberId: e.memberId, subtaskId: e.subtaskId, ...task, objective: e.objective } });
   } else if (e.kind === "member.delta") {
-    recordTreeEvent(options, { kind: "agent.task.progress" as SocietyTreeEventKind, nodeId, metadata: { memberId: e.memberId, subtaskId: e.subtaskId, length: e.text.length } }, { text: e.text });
+    recordTreeEvent(options, { kind: "agent.task.progress" as SocietyTreeEventKind, nodeId, metadata: { memberId: e.memberId, subtaskId: e.subtaskId, ...task, length: e.text.length } }, { text: e.text });
   } else {
-    recordTreeEvent(options, { kind: "agent.task.completed" as SocietyTreeEventKind, nodeId, metadata: { memberId: e.memberId, subtaskId: e.subtaskId, ok: e.ok, summary: e.summary } });
+    recordTreeEvent(options, { kind: "agent.task.completed" as SocietyTreeEventKind, nodeId, metadata: { memberId: e.memberId, subtaskId: e.subtaskId, ...task, ok: e.ok, summary: e.summary } });
   }
 }
 
@@ -1796,6 +1798,8 @@ async function executeNodeTree(
   const configuredMemberLifecycle = options.runtimeOptions?.memberTaskLifecycle;
   const controlState = options.control === undefined ? undefined : controlStateFor(options.control);
   let memberLifecycleFailure: { readonly error: unknown } | undefined;
+  /** This node's member task ids by subtask, learned at each task's boundary (only with a control handle). */
+  const controlTaskIds = new Map<string, string>();
   const memberTaskControl = controlState === undefined ? undefined : {
     register: (input: SocietyMemberTaskLifecycleInput, abort: (reason?: unknown) => void): void => {
       controlState.tasks.set(input.taskId, input);
@@ -1825,7 +1829,10 @@ async function executeNodeTree(
           ? {
               beforeTask: async (input: SocietyMemberTaskLifecycleInput): Promise<void> => {
                 try {
-                  if (controlState !== undefined) await awaitSocietyTreeControlBoundary(controlState, input, signal);
+                  if (controlState !== undefined) {
+                    controlTaskIds.set(input.subtaskId, input.taskId);
+                    await awaitSocietyTreeControlBoundary(controlState, input, signal);
+                  }
                   await configuredMemberLifecycle?.beforeTask?.(input);
                   await options.beforeMemberTask?.(input);
                 } catch (error) {
@@ -1916,7 +1923,7 @@ async function executeNodeTree(
   let runResult: SocietyRunResult;
   let escalated = false;
   let escalationReason = "";
-  const progress = createSocietyProgressCoalescer((event) => forwardMemberEvent(options, updatedNode.id, event));
+  const progress = createSocietyProgressCoalescer((event) => forwardMemberEvent(options, updatedNode.id, event, controlTaskIds.get(event.subtaskId)));
 
   try {
     // A node whose chain already spent its tokens (a sibling, a child or an ancestor spent them) starts nothing.

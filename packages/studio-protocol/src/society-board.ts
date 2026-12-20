@@ -302,12 +302,17 @@ export function societyApprovalFingerprint(value: unknown): SocietyBoardApproval
   const argvValue = source.argv ?? root.argv;
   const argumentsValue =
     source.arguments ?? source.args ?? source.input ?? root.arguments ?? root.args ?? root.input;
-  const requested = commandValue ?? argvValue ?? argumentsValue ?? null;
+  // Every request field that is present takes part, so the same command with different arguments never groups.
+  const requested = Object.fromEntries(
+    Object.entries({ command: commandValue, argv: argvValue, arguments: argumentsValue }).filter(
+      ([, value]) => value !== undefined,
+    ),
+  );
   return {
     id: text(root.approvalId) ?? text(root.interruptId) ?? text(root.id) ?? "",
     memberId: text(root.memberId) ?? text(root.agentId) ?? text(root.taskId) ?? "",
     tool,
-    shape: stableJson(normalizedShape(requested)),
+    shape: stableJson(normalizedShape(commandValue ?? argvValue ?? argumentsValue ?? null)),
     risk,
     fingerprint: `${tool}\u0000${risk}\u0000${sha256Hex(stableJson(requested))}`,
   };

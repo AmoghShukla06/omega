@@ -214,6 +214,8 @@ describe("society tree member control", () => {
     const delegated = result.events.find(
       (event) => event.kind === "agent.task.delegated" && event.metadata?.["subtaskId"] === "first",
     );
+    // A board learns the task id the controls take from the member's own task events.
+    expect(delegated?.metadata?.["taskId"]).toBe(taskId(1));
     const stopped = result.events.find(
       (event) => event.kind === "agent.control" && event.metadata?.["action"] === "stopped",
     );
