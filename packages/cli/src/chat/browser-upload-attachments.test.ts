@@ -109,7 +109,7 @@ describe("chat upload attachment store (the cli's resolveUploadAttachment)", () 
       const accept = createWorkspaceBrowserDownloadAcceptor(workspace);
       const relative = await accept({ name: "../song.mp3", mimeType: "audio/mpeg", bytes: new Uint8Array([1, 2, 3]), pageUrl: "https://example.test/media" }, undefined);
       expect(relative).toMatch(/^\.omega-artifacts\/browser-downloads\/[0-9a-f-]{36}-song\.mp3$/u);
-      expect(await readFile(path.join(workspace, relative!))).toEqual(new Uint8Array([1, 2, 3]));
+      expect(new Uint8Array(await readFile(path.join(workspace, relative!)))).toEqual(new Uint8Array([1, 2, 3]));
       expect(accept({ name: "too-large.bin", bytes: new Uint8Array(CHAT_BROWSER_DOWNLOAD_MAX_BYTES + 1), pageUrl: "https://example.test" }, undefined)).toBeUndefined();
     } finally {
       await rm(workspace, { recursive: true, force: true });

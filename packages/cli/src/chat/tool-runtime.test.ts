@@ -1746,7 +1746,7 @@ describe("chat tool runtime", () => {
         const accept = providerOptions["acceptDownloadAttachment"] as (file: { name: string; mimeType?: string; bytes: Uint8Array; pageUrl: string }, sessionId: string | undefined) => string | undefined;
         const relative = accept({ name: "recording.webm", mimeType: "video/webm", bytes: new Uint8Array([4, 5]), pageUrl: "https://example.test" }, undefined)!;
         expect(relative).toMatch(/^\.omega-artifacts\/browser-downloads\//u);
-        expect(await readFile(path.join(workspaceRoot, relative))).toEqual(new Uint8Array([4, 5]));
+        expect(new Uint8Array(await readFile(path.join(workspaceRoot, relative)))).toEqual(new Uint8Array([4, 5]));
       } finally {
         await runtime.dispose();
       }
