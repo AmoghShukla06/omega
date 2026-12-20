@@ -657,6 +657,7 @@ import {
   type OmegaCliServerAuth as ServerAuth
 } from "./omega-server-client.js";
 let { memoryCommand } = {} as typeof import("./memory-command.js");
+let { backupCommand } = {} as typeof import("./backup-command.js");
 let { mcpCommand } = {} as typeof import("./mcp-command.js");
 let { pluginCommand } = {} as typeof import("./plugin-command.js");
 import { RUNS_COMMAND_USAGE, runsCommand } from "./runs-command.js";
@@ -1114,6 +1115,11 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
 
   if (command === "skill" || command === "skills") {
     ({ skillCommand } = await import("./skill-command.js")); process.exitCode = await skillCommand(args.slice(1));
+    return;
+  }
+
+  if (command === "backup" || command === "backups") {
+    ({ backupCommand } = await import("./backup-command.js")); process.exitCode = await backupCommand(args.slice(1));
     return;
   }
 
@@ -10011,6 +10017,9 @@ First-run chat path:
 
   omega init my-agent [--name "My Agent"] [--model echo] [--brief "..."] [--json]
   omega export (--definition <omega-agent.json> | --archive <omega-agent.zip> | --server <url> --agent <id> --token-file <path>) --out <dir> [--json]
+  omega backup create [--workspace <dir>] [--label <text>] [--json]
+  omega backup list [--json]
+  omega backup restore <id> [--workspace <dir>] --yes [--json]
 ${SANDBOX_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega evaluators add <file.json> --name <name> [--force] [--store <dir>]
   omega evaluators list [--json] [--store <dir>]
