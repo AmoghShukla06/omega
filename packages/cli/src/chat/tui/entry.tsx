@@ -53,12 +53,6 @@ import { DEFAULT_TUI_THEME_NAME, resolveTuiTheme, setAutoThemeBackground } from 
 import { consumeKeyboardEnhanceRestore, KEYBOARD_ENHANCE_DISABLE } from "./terminal-input.js";
 import { loadTuiLaunchPrerequisites } from "./startup-prerequisites.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "../types.js";
-import {
-  resolveWorkspaceRuntimeForLaunch,
-  workspaceRuntimeArg,
-  workspaceRuntimeStatusLabel,
-  type WorkspaceRuntime,
-} from "../workspace-runtime.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
 import { TERMINAL_BENCH_RELEASE_GATE_ENV } from "../../terminal-bench-release-policy.js";
 import {
@@ -617,10 +611,6 @@ export async function prepareChatTuiLaunch(
   // project when a user passed `--workspace <dir>` (QA-confirmed 2026-07-02).
   const workspaceRoot = resolveTuiWorkspaceRoot(args, io.workspace);
   const demo = args.includes("--demo");
-  const selectedWorkspaceRuntime: WorkspaceRuntime = demo
-    ? { kind: "native" }
-    : await resolveWorkspaceRuntimeForLaunch(args, workspaceRoot, io);
-  const showWorkspaceRuntime = !demo && (workspaceRuntimeArg(args) !== undefined || selectedWorkspaceRuntime.kind !== "native");
   // An `.omega/` left without its self-ignoring `.gitignore` (older Omega, or a non-chat writer) gets
   // one before this session adds transcripts to it, so `git status` never advertises private state.
   if (!demo) {
@@ -745,7 +735,6 @@ export async function prepareChatTuiLaunch(
   const branch = currentGitBranch(workspaceRoot);
   const initialStatus: TuiStatus = {
     model: managedDaemonConfigured ? "managed" : model,
-    ...(showWorkspaceRuntime ? { workspaceRuntime: workspaceRuntimeStatusLabel(selectedWorkspaceRuntime) } : {}),
     // First-frame honesty: nothing requested a backend and the placeholder model is echo → this is the
     // implicit keyless fallback ("offline echo — /login"), not a real "echo" run. The live controller
     // re-derives and corrects this once startup resolves.
@@ -798,7 +787,6 @@ export async function prepareChatTuiLaunch(
         io: controllerIo,
         args: cfgArgs,
         workspaceRoot: path.resolve(workspaceRoot),
-        ...(showWorkspaceRuntime ? { workspaceRuntime: selectedWorkspaceRuntime } : {}),
         ...(lifecycleObservers.length > 0
           ? { onLifecycleEvent: (event: LiveControllerLifecycleEvent) => {
               for (const observer of lifecycleObservers) observer(event);

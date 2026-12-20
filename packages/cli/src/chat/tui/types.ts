@@ -142,8 +142,6 @@ export interface TuiStatus {
    */
   readonly keylessFallback?: boolean;
   readonly branch?: string;
-  /** Per-session command runtime: native Windows or the selected WSL distribution. */
-  readonly workspaceRuntime?: string;
   /** Approval/patch posture: "on-request" (asks per action) · "auto-edit" (pre-approved prefixes) · "read-only". */
   readonly mode?: string;
   /** Native reasoning effort in use: "low" · "medium" · "high" · "xhigh" · "max" (from operator state; change with `/effort`). */
