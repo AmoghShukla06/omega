@@ -106,11 +106,21 @@ describe("planTerminalExecCommand", () => {
       split: false
     });
     expect(planTerminalExecCommand("echo a && echo b", ["x"], "darwin").kind).toBe("argv");
-    // Windows: a backslash is a path separator, so nothing is re-split there.
-    expect(planTerminalExecCommand("C:\\Tools\\x.exe --v", [], "win32")).toEqual({
+    // Windows keeps backslashes as path separators while splitting the command line into argv.
+    expect(planTerminalExecCommand("git status", [], "win32")).toEqual({
       kind: "argv",
-      argv: ["C:\\Tools\\x.exe --v"],
-      split: false
+      argv: ["git", "status"],
+      split: true
+    });
+    expect(planTerminalExecCommand('"C:\\Program Files\\x\\y.exe" arg', [], "win32")).toEqual({
+      kind: "argv",
+      argv: ["C:\\Program Files\\x\\y.exe", "arg"],
+      split: true
+    });
+    expect(planTerminalExecCommand('--flag="a b"', [], "win32")).toEqual({
+      kind: "argv",
+      argv: ["--flag=a b"],
+      split: true
     });
   });
 

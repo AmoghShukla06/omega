@@ -1,6 +1,7 @@
 import {
   classifyOmegaCommandRisk,
   planTerminalExecCommand,
+  splitWindowsCommandLine,
   terminalExecSpawnArgv,
   type LocalSandbox,
   type OmegaCommandRiskLevel
@@ -450,25 +451,15 @@ function isExplicitPathMention(value: string): boolean {
 /**
  * What a `!` line spawns. POSIX hosts use `terminal_exec`'s own planner and spawn shape
  * (`planTerminalExecCommand` + `terminalExecSpawnArgv`), so a quick-shell line and the same line sent
- * by the model reach the sandbox as the same process. Windows has no `bash -lc` and the planner does
- * no word splitting there, so it keeps the quick shell's original quote-aware split (no shell).
+ * by the model reach the sandbox as the same process. Windows has no `bash -lc`; it uses the same
+ * native command-line splitter as `terminal_exec` (no shell).
  */
 function quickShellSpawn(line: string): { readonly argv: readonly string[]; readonly shell: boolean } {
   if (process.platform === "win32") {
-    return { argv: tokenizeCommand(line), shell: false };
+    return { argv: splitWindowsCommandLine(line), shell: false };
   }
   const plan = planTerminalExecCommand(line);
   return { argv: terminalExecSpawnArgv(plan), shell: plan.kind === "shell" };
-}
-
-function tokenizeCommand(line: string): string[] {
-  const tokens: string[] = [];
-  const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(line)) !== null) {
-    tokens.push(match[1] ?? match[2] ?? match[3] ?? "");
-  }
-  return tokens;
 }
 
 function errorDetail(error: unknown): string {
