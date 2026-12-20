@@ -8,7 +8,7 @@ import {
   type ManagedTuiStateStore
 } from "./managed-controller.js";
 import type { ManagedStreamFrame } from "./managed-stream.js";
-import type { TuiApprovalRequest, TuiEventHandlers, TuiStatus, TuiTool } from "./types.js";
+import type { TuiApprovalRequest, TuiEventHandlers, TuiMessage, TuiStatus, TuiTool } from "./types.js";
 import { approvalEnterDefault } from "./components/approval-default-tier.js";
 
 const CONVERSATION = { id: "conversation-1", status: "active" as const, phase: "thinking" };
@@ -126,6 +126,7 @@ function handlers(): {
   readonly toolEvents: TuiTool[];
   readonly approvals: string[];
   readonly approvalRequests: TuiApprovalRequest[];
+  readonly transcriptReloads: TuiMessage[][];
 } {
   const messages: Array<{ text: string; role: string }> = [];
   const deltas: string[] = [];
@@ -134,6 +135,7 @@ function handlers(): {
   const toolEvents: TuiTool[] = [];
   const approvals: string[] = [];
   const approvalRequests: TuiApprovalRequest[] = [];
+  const transcriptReloads: TuiMessage[][] = [];
   return {
     messages,
     deltas,
@@ -142,6 +144,7 @@ function handlers(): {
     toolEvents,
     approvals,
     approvalRequests,
+    transcriptReloads,
     value: {
       onMessage: (message) => messages.push(message),
       onStreamDelta: (text) => deltas.push(text),
@@ -150,6 +153,7 @@ function handlers(): {
       onThinking: () => undefined,
       onStatus: (status) => statuses.push(status),
       onApproval: (approval) => { approvals.push(approval.id); approvalRequests.push(approval); },
+      onTranscriptReload: (messages) => transcriptReloads.push([...messages]),
       onModelOptions: () => undefined,
       onExit: () => undefined
     }
@@ -340,6 +344,55 @@ describe("managed TUI controller", () => {
       sources: [{ url: "https://example.test/streamed", title: "Streamed source" }]
     });
     expect(managed?.artifacts[0]).toMatchObject({ href: "http://127.0.0.1:8787/files/artifact-1", sha256: "a".repeat(64) });
+    controller.stop();
+  });
+
+  it("reloads every attached client projection after a durable transcript rewrite", async () => {
+    const live = pendingFrames();
+    let detailReads = 0;
+    const sdk = client({
+      streamEvents: () => live.stream,
+      get: async () => {
+        detailReads += 1;
+        return {
+          conversation: CONVERSATION,
+          messages: detailReads === 1
+            ? [{ id: "old", role: "user" as const, text: "stale tail" }]
+            : [{ id: "kept", role: "user" as const, text: "kept after rewind" }],
+          artifacts: []
+        };
+      }
+    });
+    const sink = handlers();
+    const controller = createManagedTuiController({
+      client: sdk,
+      workspaceRoot: "/tmp/project",
+      stateStore: memoryStore({ conversationId: CONVERSATION.id, sequence: 0, updatedAt: "2026-07-15T00:00:00.000Z" })
+    });
+
+    await controller.start(sink.value);
+    live.push(frame(1, "transcript_rewrite"));
+    await vi.waitFor(() => expect(sink.transcriptReloads).toEqual([[{
+      id: "managed-kept",
+      role: "user",
+      text: "kept after rewind"
+    }]]));
+
+    expect(detailReads).toBe(2);
+    controller.stop();
+  });
+
+  it("reports whether a restored managed run is still in flight", async () => {
+    const sink = handlers();
+    const controller = createManagedTuiController({
+      client: client(),
+      workspaceRoot: "/tmp/project",
+      stateStore: memoryStore({ conversationId: CONVERSATION.id, sequence: 0, updatedAt: "2026-07-15T00:00:00.000Z" })
+    });
+
+    await controller.start(sink.value);
+
+    expect(sink.statuses.some((status) => status.statusLabel === "managed task restored from durable state" && status.busy === true)).toBe(true);
     controller.stop();
   });
 

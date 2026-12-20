@@ -693,6 +693,8 @@ export interface TuiEventHandlers {
   onApproval(request: TuiApprovalRequest): void;
   /** Remote-controller hook for a matching approval resolved by another client or a server acknowledgement. */
   onApprovalResolved?(id: string): void;
+  /** Replace the visible transcript after another client rewrites the shared conversation. */
+  onTranscriptReload?(messages: readonly TuiMessage[]): void;
   onModelOptions(options: readonly TuiModelOption[]): void;
   /** Society live tree update (Phase F) — fired per event during a society turn; undefined when no tree. */
   onSocietyTree?(tree: SocietyTree | undefined): void;
