@@ -435,6 +435,75 @@ describe("workspace TUI controller", () => {
     });
   });
 
+  it("reconnects a dropped workspace stream, resumes from its cursor, and flushes typed input once", async () => {
+    const calls: FetchCall[] = [];
+    const reconnected = deferred<Response>();
+    const settled = deferred<void>();
+    let firstStream = true;
+    const fetchMock = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      calls.push(fetchCall(url, init));
+      const path = String(url);
+      if (path.endsWith("/events")) {
+        if (firstStream) {
+          firstStream = false;
+          return sseResponse([eventFor("conv-1", { seq: 1, type: "status", status: "active" })]);
+        }
+        return reconnected.promise;
+      }
+      if (path.endsWith("/messages")) {
+        return jsonResponse(202, { message: { id: "u1", role: "user", text: "typed during outage" } });
+      }
+      throw new Error(`Unexpected fetch: ${path}`);
+    });
+    const seen = collectHandlers({ onSettled: () => settled.resolve() });
+    const controller = createWorkspaceTuiController({
+      baseUrl: "https://api.omega.test",
+      fetch: fetchMock as unknown as typeof fetch,
+      conversationId: "conv-1"
+    });
+
+    controller.start(seen.handlers);
+    await vi.waitFor(() => expect(seen.status.some((item) => item.statusLabel?.startsWith("reconnecting remote workspace"))).toBe(true));
+    controller.submit("typed during outage");
+    await vi.waitFor(() => expect(calls.filter((call) => call.url.endsWith("/events"))).toHaveLength(2));
+    expect(calls[1]).toMatchObject({
+      method: "GET",
+      url: "https://api.omega.test/workspace/conversations/conv-1/events",
+      lastEventId: "1"
+    });
+
+    reconnected.resolve(sseResponse([
+      eventFor("conv-1", { seq: 2, type: "status", status: "done" }),
+      eventFor("conv-1", { seq: 3, type: "done" })
+    ]));
+    await settled.promise;
+
+    expect(calls.filter((call) => call.url.endsWith("/messages"))).toHaveLength(1);
+    expect(calls.find((call) => call.url.endsWith("/messages"))).toMatchObject({
+      method: "POST",
+      body: { input: "typed during outage" },
+      idempotencyKey: expect.stringMatching(/^omega-tui-message-[0-9a-f-]{36}$/u)
+    });
+    expect(seen.status.some((item) => item.statusLabel === "remote workspace reconnected")).toBe(true);
+    controller.stop();
+  });
+
+  it("tells the user to reattach when a server upgrade removes the conversation stream", async () => {
+    const seen = collectHandlers();
+    const fetchMock = vi.fn(async () => new Response("gone", { status: 410 }));
+    const controller = createWorkspaceTuiController({
+      baseUrl: "https://api.omega.test",
+      fetch: fetchMock as unknown as typeof fetch,
+      conversationId: "conv-upgraded"
+    });
+
+    controller.start(seen.handlers);
+    await vi.waitFor(() => expect(seen.messages.at(-1)?.text).toContain("reattach the session after the workspace server upgrade"));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(seen.status.at(-1)).toMatchObject({ busy: false, statusLabel: "error" });
+    controller.stop();
+  });
+
   it("awaits the approval HTTP acknowledgement before reporting the matching resolution", async () => {
     const calls: FetchCall[] = [];
     const acknowledgement = deferred<Response>();
@@ -1407,6 +1476,7 @@ interface FetchCall {
   readonly accept?: string;
   readonly contentType?: string;
   readonly lastEventId?: string;
+  readonly idempotencyKey?: string;
   readonly body?: unknown;
 }
 
@@ -1458,6 +1528,7 @@ function fetchCall(url: string | URL, init?: RequestInit): FetchCall {
     ...(headers?.accept !== undefined ? { accept: headers.accept } : {}),
     ...(headers?.["content-type"] !== undefined ? { contentType: headers["content-type"] } : {}),
     ...(headers?.["last-event-id"] !== undefined ? { lastEventId: headers["last-event-id"] } : {}),
+    ...(headers?.["idempotency-key"] !== undefined ? { idempotencyKey: headers["idempotency-key"] } : {}),
     ...(body !== undefined ? { body } : {})
   };
 }

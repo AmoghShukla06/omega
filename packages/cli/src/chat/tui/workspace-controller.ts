@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { JsonObject } from "@omega/core";
 import { SseDecoder } from "../../permission-watch.js";
 import type { ChatSessionSummary } from "../session-controls.js";
@@ -24,6 +25,43 @@ const C1_TERMINAL_SEQUENCE_PATTERN = /(?:\u0090|\u0098|\u009d|\u009e|\u009f)[\s\
 const BIDI_CONTROL_PATTERN = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
 
 type WorkspaceTuiConversationTerminalStatus = Exclude<WorkspaceTuiConversationStatus, "active" | "waiting_approval">;
+
+const WORKSPACE_STREAM_MAX_RECONNECTS = 3;
+const WORKSPACE_STREAM_INITIAL_BACKOFF_MS = 150;
+const WORKSPACE_STREAM_MAX_BACKOFF_MS = 1_000;
+
+class WorkspaceStreamReattachRequiredError extends Error {
+  readonly name = "WorkspaceStreamReattachRequiredError";
+
+  constructor(readonly status: number) {
+    super(`Remote workspace session is no longer available (HTTP ${status}); reattach the session after the workspace server upgrade.`);
+  }
+}
+
+class WorkspaceStreamDisconnectedError extends Error {
+  readonly name = "WorkspaceStreamDisconnectedError";
+
+  constructor() {
+    super("Remote workspace event stream disconnected before a terminal event.");
+  }
+}
+
+function waitForWorkspaceStreamRetry(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const finish = (): void => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    signal.addEventListener("abort", finish, { once: true });
+  });
+}
+
+function isWorkspaceTransportFailure(error: unknown): boolean {
+  return error instanceof WorkspaceStreamDisconnectedError || error instanceof TypeError || (error instanceof Error && error.name === "AbortError");
+}
 
 export type WorkspaceTuiMode = "agent" | "society";
 
@@ -292,6 +330,9 @@ class WorkspaceBackedTuiController implements ChatTuiController {
   #streamSettled = false;
   #streamGeneration = 0;
   #restartAfterStream = false;
+  #streamRecovering = false;
+  #queuedInputs: Array<{ readonly conversationId: string; readonly input: string; readonly idempotencyKey: string }> = [];
+  #flushingQueuedInputs = false;
   #stopped = false;
   #submitChain: Promise<void> = Promise.resolve();
   #pendingCreate: Promise<string> | undefined;
@@ -697,9 +738,34 @@ class WorkspaceBackedTuiController implements ChatTuiController {
       return;
     }
 
-    await this.#postJson(`/workspace/conversations/${segment(this.#conversationId)}/messages`, { input });
+    const conversationId = this.#conversationId;
+    if (conversationId === undefined) {
+      return;
+    }
+    const idempotencyKey = workspaceInputIdempotencyKey(conversationId);
+    if (this.#streamRecovering || this.#flushingQueuedInputs || this.#queuedInputs.some((item) => item.conversationId === conversationId)) {
+      this.#queuedInputs.push({ conversationId, input, idempotencyKey });
+      this.#handlers?.onStatus({ busy: true, statusLabel: "queued while reconnecting remote workspace" });
+      return;
+    }
+
+    try {
+      await this.#postJson(
+        `/workspace/conversations/${segment(conversationId)}/messages`,
+        { input },
+        undefined,
+        idempotencyKey
+      );
+    } catch (error) {
+      if (!isWorkspaceTransportFailure(error)) throw error;
+      this.#queuedInputs.push({ conversationId, input, idempotencyKey });
+      this.#handlers?.onStatus({ busy: true, statusLabel: "reconnecting remote workspace" });
+      if (this.#streaming) this.#abortStream();
+      this.#openStream(conversationId, this.#adapter.snapshot().lastDurableSeq, true);
+      return;
+    }
     if (!this.#streaming) {
-      this.#openStream(this.#conversationId, this.#adapter.snapshot().lastDurableSeq);
+      this.#openStream(conversationId, this.#adapter.snapshot().lastDurableSeq);
     } else if (this.#streamSettled) {
       this.#restartAfterStream = true;
     }
@@ -768,7 +834,7 @@ class WorkspaceBackedTuiController implements ChatTuiController {
     });
   }
 
-  #openStream(conversationId: string, afterSeq?: number): void {
+  #openStream(conversationId: string, afterSeq?: number, recovering = false): void {
     if (this.#streaming || this.#stopped) {
       return;
     }
@@ -777,6 +843,7 @@ class WorkspaceBackedTuiController implements ChatTuiController {
     this.#streamAbort = abort;
     this.#streaming = true;
     this.#streamSettled = false;
+    this.#streamRecovering = recovering;
     this.#adapter.resetLiveDeltas();
     void this.#readStream(conversationId, abort, generation, afterSeq).catch((error: unknown) => {
       if (!abort.signal.aborted && generation === this.#streamGeneration) {
@@ -786,6 +853,7 @@ class WorkspaceBackedTuiController implements ChatTuiController {
       if (this.#streamAbort === abort && generation === this.#streamGeneration) {
         this.#streamAbort = undefined;
         this.#streaming = false;
+        this.#streamRecovering = false;
         if (this.#restartAfterStream && conversationId === this.#conversationId && !this.#stopped) {
           this.#restartAfterStream = false;
           this.#openStream(conversationId, this.#adapter.snapshot().lastDurableSeq);
@@ -800,6 +868,44 @@ class WorkspaceBackedTuiController implements ChatTuiController {
     generation: number,
     afterSeq: number | undefined
   ): Promise<void> {
+    let reconnects = 0;
+    let cursor = afterSeq;
+    while (!abort.signal.aborted) {
+      try {
+        const settled = await this.#readStreamConnection(conversationId, abort, generation, cursor);
+        if (settled) return;
+        throw new WorkspaceStreamDisconnectedError();
+      } catch (error) {
+        if (abort.signal.aborted) return;
+        if (error instanceof WorkspaceStreamReattachRequiredError) {
+          throw error;
+        }
+        if (reconnects >= WORKSPACE_STREAM_MAX_RECONNECTS || !isWorkspaceTransportFailure(error)) {
+          throw error;
+        }
+        reconnects += 1;
+        const delayMs = Math.min(
+          WORKSPACE_STREAM_MAX_BACKOFF_MS,
+          WORKSPACE_STREAM_INITIAL_BACKOFF_MS * (2 ** (reconnects - 1))
+        );
+        this.#streamRecovering = true;
+        this.#handlers?.onStatus({
+          busy: true,
+          statusLabel: `reconnecting remote workspace (${reconnects}/${WORKSPACE_STREAM_MAX_RECONNECTS})`
+        });
+        await waitForWorkspaceStreamRetry(delayMs, abort.signal);
+        if (abort.signal.aborted) return;
+        cursor = this.#adapter.snapshot().lastDurableSeq;
+      }
+    }
+  }
+
+  async #readStreamConnection(
+    conversationId: string,
+    abort: AbortController,
+    generation: number,
+    afterSeq: number | undefined
+  ): Promise<boolean> {
     const headers = this.#headers("text/event-stream");
     if (afterSeq !== undefined && afterSeq > 0) {
       headers["last-event-id"] = String(afterSeq);
@@ -810,7 +916,22 @@ class WorkspaceBackedTuiController implements ChatTuiController {
       signal: abort.signal
     });
     if (!response.ok || response.body === null) {
+      if (response.status === 404 || response.status === 410) {
+        await response.body?.cancel().catch(() => undefined);
+        throw new WorkspaceStreamReattachRequiredError(response.status);
+      }
       throw new Error(`Workspace event stream failed with ${response.status}: ${terminalSafeSingleLine(await response.text())}`);
+    }
+
+    if (this.#streamRecovering) {
+      try {
+        await this.#flushQueuedInputs(conversationId);
+      } catch (error) {
+        await response.body.cancel().catch(() => undefined);
+        throw error;
+      }
+      this.#streamRecovering = false;
+      this.#handlers?.onStatus({ statusLabel: "remote workspace reconnected" });
     }
 
     const sse = new SseDecoder();
@@ -822,15 +943,41 @@ class WorkspaceBackedTuiController implements ChatTuiController {
         const chunk = done ? decoder.decode() : decoder.decode(value, { stream: true });
         if (chunk.length > 0) {
           this.#consumeSseEvents(sse.push(chunk), conversationId, generation);
+          if (this.#streamSettled) return true;
         }
         if (done) {
-          break;
+          return false;
         }
       }
     } finally {
-      if (abort.signal.aborted) {
+      if (abort.signal.aborted || this.#streamSettled) {
         await reader.cancel().catch(() => undefined);
       }
+    }
+  }
+
+  async #flushQueuedInputs(conversationId: string): Promise<void> {
+    if (this.#flushingQueuedInputs) return;
+    this.#flushingQueuedInputs = true;
+    try {
+      for (;;) {
+        const index = this.#queuedInputs.findIndex((item) => item.conversationId === conversationId);
+        if (index < 0 || this.#stopped) return;
+        const pending = this.#queuedInputs.splice(index, 1)[0]!;
+        try {
+          await this.#postJson(
+            `/workspace/conversations/${segment(conversationId)}/messages`,
+            { input: pending.input },
+            undefined,
+            pending.idempotencyKey
+          );
+        } catch (error) {
+          this.#queuedInputs.splice(index, 0, pending);
+          throw error;
+        }
+      }
+    } finally {
+      this.#flushingQueuedInputs = false;
     }
   }
 
@@ -861,10 +1008,13 @@ class WorkspaceBackedTuiController implements ChatTuiController {
     }
   }
 
-  async #postJson(path: string, body: JsonObject, signal?: AbortSignal): Promise<JsonObject> {
+  async #postJson(path: string, body: JsonObject, signal?: AbortSignal, idempotencyKey?: string): Promise<JsonObject> {
     const response = await this.#fetch(`${this.#baseUrl}${path}`, {
       method: "POST",
-      headers: this.#headers("application/json"),
+      headers: {
+        ...this.#headers("application/json"),
+        ...(idempotencyKey !== undefined ? { "idempotency-key": idempotencyKey } : {})
+      },
       body: JSON.stringify(maskServerPostBody(path, body, this.#apiKey !== undefined ? [this.#apiKey] : [])),
       ...(signal !== undefined ? { signal } : {})
     });
@@ -901,6 +1051,7 @@ class WorkspaceBackedTuiController implements ChatTuiController {
   #abortStream(): void {
     this.#streamGeneration += 1;
     this.#restartAfterStream = false;
+    this.#streamRecovering = false;
     this.#streamAbort?.abort();
     this.#streamAbort = undefined;
     this.#streaming = false;
@@ -2207,6 +2358,10 @@ function normalizeServerUrl(value: string): string {
 
 function segment(value: string): string {
   return encodeURIComponent(value);
+}
+
+function workspaceInputIdempotencyKey(_conversationId: string): string {
+  return `omega-tui-message-${randomUUID()}`;
 }
 
 function nonEmpty(value: string | undefined): string | undefined {
