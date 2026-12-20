@@ -70,7 +70,7 @@ describe("sandbox image inspection", () => {
       }
     }, NOW);
 
-    expect(formatSandboxImageInspection(result)).toContain(`workspace: alpine:latest · mutable tag · ${digest("b")} · 1d old`);
+    expect(formatSandboxImageInspection(result)).toContain(`workspace: alpine:latest · mutable tag · ${digest("b")} · built 2026-12-20T00:00:00.000Z (1d old)`);
     expect(result.source).toBe("https://github.com/example/repository");
   });
 });
