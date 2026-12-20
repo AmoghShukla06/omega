@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import type { JsonValue, ModelProvider, ToolExecutionContext } from "@omega/core";
+import type { JsonObject, JsonValue, ModelProvider, ToolExecutionContext } from "@omega/core";
 import { withDelegatedWorkArtifactStore } from "../delegated-work-artifact-store.js";
 import { createDelegatedWorkArtifactSink } from "./independent-review-artifact-sink.js";
 import {
@@ -82,7 +82,7 @@ export function createLiveIndependentReviewRunner(options: LiveIndependentReview
           "```",
         ].filter((part) => part.length > 0).join("\n\n");
         const output = await delegateTool.execute(
-          { task } as unknown as JsonValue,
+          { task } as JsonObject,
           {} as ToolExecutionContext,
         );
         const record = asJsonRecord(output);

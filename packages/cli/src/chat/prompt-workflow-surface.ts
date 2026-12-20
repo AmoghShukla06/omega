@@ -504,7 +504,7 @@ function extractIndependentRubric(body: string): { readonly scope: string; reado
       }
       continue;
     }
-    kept.push(token);
+    if (token !== undefined) kept.push(token);
   }
   return { scope: kept.join(" "), ...(rubric !== undefined ? { rubric } : {}) };
 }
