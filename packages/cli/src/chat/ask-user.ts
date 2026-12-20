@@ -97,10 +97,11 @@ function parseOptions(value: unknown): AskUserOption[] {
 function parseAskUserRequest(input: JsonObject): AskUserRequest {
   const question = stringField(ownField(input, "question"));
   if (question.length === 0) throw new Error("ask_user requires a non-empty question");
+  const options = parseOptions(ownField(input, "options"));
   return {
     id: createId("question"),
     question: question.slice(0, MAX_QUESTION_CHARS),
-    options: parseOptions(ownField(input, "options")),
+    options,
     multiSelect: ownField(input, "multiSelect") === true && options.length > 0,
     allowFreeText: ownField(input, "allowFreeText") === true,
   };
