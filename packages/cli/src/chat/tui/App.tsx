@@ -1623,7 +1623,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         flushStream();
         const disposition = message.liveStream ?? (message.role === "assistant" ? "discard" : "keep");
         if (disposition === "fold") {
-          const buffered = liveStreamStore.getSnapshot().streaming;
+          const buffered = liveStreamStore.getStreamText();
           if (buffered.trim().length > 0) {
             dispatch({ type: "streamDelta", text: buffered });
           }
@@ -1636,7 +1636,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       onStreamDelta: (text) => { liveActivity.handle.delta(text); streamBatcher.delta(text); },
       onStreamEnd: () => {
         flushStream();
-        const buffered = liveStreamStore.getSnapshot().streaming;
+        const buffered = liveStreamStore.getStreamText();
         if (buffered.length > 0) {
           dispatch({ type: "streamDelta", text: buffered });
         }
