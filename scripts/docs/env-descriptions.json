@@ -41,7 +41,7 @@
     },
     "OMEGA_MODEL_BASE_URL": {
       "group": "Model endpoints",
-      "description": "Base URL of the OpenAI-compatible endpoint that `--provider chat-completions` uses when `--base-url` is not passed. The `omega model` commands and the `@omega/model-chat-provider` and `@omega/model-response-provider` factories read it too. The `gateway` backend of `omega chat` and `omega web` requires it: without it, both refuse to start instead of calling a placeholder URL (`packages/cli/src/chat/backend-resolution.ts:294`, `packages/cli/src/web-command.ts:189`)."
+      "description": "Base URL of the OpenAI-compatible endpoint that `--provider chat-completions` uses when `--base-url` is not passed. The `omega model` commands and the `@omega/model-chat-provider` and `@omega/model-response-provider` factories read it too. The `gateway` backend of `omega chat` and `omega web` requires it: without it, both refuse to start instead of calling a placeholder URL (`packages/cli/src/chat/backend-resolution.ts:307`, `packages/cli/src/web-command.ts:189`)."
     },
     "OMEGA_MODEL": {
       "group": "Model endpoints",
@@ -329,7 +329,7 @@
     },
     "OMEGA_MODEL_RETRY": {
       "group": "Model endpoints",
-      "description": "`off`, `0` or `false` turns off the default retry of `createProviderFromModel` (so of `runAgent`, and of `omega run` on a vendor only Omega's own routes reach) and `createLiveModel`. That retry sends a request the vendor refused (a 429 that is not a spent quota, 408, 409, 502, 503, 504 or 529) again up to 3 times, waiting `Retry-After` up to a minute; not a 500, a timeout, a cut stream or a reset, except a socket closed or reset before any response to the call's only request (a kept-alive connection the server closed while idle), which is sent again. A connection failure (`ECONNREFUSED`, `ENOTFOUND` and similar) is retried only when Omega's transport proves the request did not leave the client. The agent harness route is bounded by a 10-minute total retry budget instead of the 3-retry cap. `retry: false` does the same for one provider, and a `retry` option wins over the variable (`packages/core/src/models.ts:7178-7187`, `:7172`)."
+      "description": "`off`, `0` or `false` turns off the default retry of `createProviderFromModel` (so of `runAgent`, and of `omega run` on a vendor only Omega's own routes reach) and `createLiveModel`. That retry sends a request the vendor refused (a 429 that is not a spent quota, 408, 409, 502, 503, 504 or 529) again up to 3 times, waiting `Retry-After` up to a minute; not a 500, a timeout, a cut stream or a reset, except a socket closed or reset before any response to the call's only request (a kept-alive connection the server closed while idle), which is sent again. A connection failure (`ECONNREFUSED`, `ENOTFOUND` and similar) is retried only when Omega's transport proves the request did not leave the client. The agent harness route is bounded by a 10-minute total retry budget instead of the 3-retry cap. `retry: false` does the same for one provider, and a `retry` option wins over the variable (`packages/core/src/models.ts:7205-7214`, `:7199`)."
     },
     "OMEGA_OPENROUTER_APP_ATTRIBUTION": {
       "group": "Model endpoints",
@@ -609,7 +609,7 @@
     },
     "OMEGA_ANTHROPIC_ADAPTIVE_MAX_TOKENS": {
       "group": "Model endpoints",
-      "description": "Floor for `max_tokens` when core's Anthropic provider uses adaptive thinking, so thinking cannot use up the whole answer budget. The default is 32000, also used for a non-numeric or `0` value (`packages/core/src/models.ts:5414`)."
+      "description": "Floor for `max_tokens` when core's Anthropic provider uses adaptive thinking, so thinking cannot use up the whole answer budget. The default is 32000, also used for a non-numeric or `0` value (`packages/core/src/models.ts:5437`)."
     },
     "OMEGA_VERTEX_PROJECT": {
       "group": "Vertex credentials",
@@ -745,7 +745,7 @@
     },
     "OMEGA_CHAT_LIVE": {
       "group": "Chat and the terminal CLI",
-      "description": "Turns on the `gateway` backend (the OpenAI-compatible endpoint in `OMEGA_MODEL_BASE_URL`) for `omega chat` and `omega web`, but only when no `--backend` is given: an explicit `--backend`, `echo` included, wins (`packages/cli/src/chat/backend-resolution.ts:417-421`, `packages/cli/src/web-command.ts:187`). Any non-empty value turns it on, including `0`. Both commands refuse to start while `OMEGA_MODEL_BASE_URL` is unset or blank; `omega web` prints the reason and exits 1 before it opens a port (`packages/cli/src/web-command.ts:189`). With no `--backend`, `omega chat` first looks for a readable Vertex credential and uses Vertex instead when it finds one (`packages/cli/src/chat/backend-resolution.ts:278`)."
+      "description": "Turns on the `gateway` backend (the OpenAI-compatible endpoint in `OMEGA_MODEL_BASE_URL`) for `omega chat` and `omega web`, but only when no `--backend` is given: an explicit `--backend`, `echo` included, wins (`packages/cli/src/chat/backend-resolution.ts:430-434`, `packages/cli/src/web-command.ts:187`). Any non-empty value turns it on, including `0`. Both commands refuse to start while `OMEGA_MODEL_BASE_URL` is unset or blank; `omega web` prints the reason and exits 1 before it opens a port (`packages/cli/src/web-command.ts:189`). With no `--backend`, `omega chat` first looks for a readable Vertex credential and uses Vertex instead when it finds one (`packages/cli/src/chat/backend-resolution.ts:291`)."
     },
     "OMEGA_CHAT_COST_BUDGET_USD": {
       "group": "Chat and the terminal CLI",
@@ -997,7 +997,7 @@
     },
     "OMEGA_CODE_WORKER_LLM_TIMEOUT_MS": {
       "group": "Code worker",
-      "description": "Per-model-call timeout in milliseconds for the code worker when `--llm-call-timeout-ms` and `OMEGA_TB_LLM_CALL_TIMEOUT_MS` are not set. A missing, non-numeric or non-positive value uses the default of 900000 (15 minutes). The release gate turns the timeout off (`packages/cli/src/code-worker-provider-setup.ts:142-145`, `packages/core/src/models.ts:10345`)."
+      "description": "Per-model-call timeout in milliseconds for the code worker when `--llm-call-timeout-ms` and `OMEGA_TB_LLM_CALL_TIMEOUT_MS` are not set. A missing, non-numeric or non-positive value uses the default of 900000 (15 minutes). The release gate turns the timeout off (`packages/cli/src/code-worker-provider-setup.ts:142-145`, `packages/core/src/models.ts:10372`)."
     },
     "OMEGA_CODE_WORKER_MAX_TOKENS": {
       "group": "Code worker",
@@ -1529,7 +1529,7 @@
     },
     "AZURE_AI_API_KEY": {
       "group": "Model endpoints",
-      "description": "For `azure-foundry:<model>` requests, core checks this key before `AZURE_OPENAI_API_KEY` and sends the selected key in the `api-key` header (`packages/core/src/model-registry/registry-vendor-routes.ts:55`, `packages/core/src/models.ts:10116-10122`)."
+      "description": "For `azure-foundry:<model>` requests, core checks this key before `AZURE_OPENAI_API_KEY` and sends the selected key in the `api-key` header (`packages/core/src/model-registry/registry-vendor-routes.ts:55`, `packages/core/src/models.ts:10143-10149`)."
     },
     "BLAND_AI_API_KEY": {
       "group": "Integrations",

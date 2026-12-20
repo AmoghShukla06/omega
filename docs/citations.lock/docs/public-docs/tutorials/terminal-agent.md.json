@@ -14,7 +14,7 @@
       "packages/cli/src/chat/approval-gate.ts:822-888": [{ "text": "// B4 — `terminal_exec` and the shell-like tools (`shell` and its aliases, SHELL_LIKE_TOOL_NAMES)", "sha": "f1469a3c80ba" }],
       "packages/cli/src/chat/approval-orchestration.ts:153-164": [{ "text": "/**", "sha": "af8dbdb4e939" }],
       "packages/cli/src/chat/backend-resolution.ts:116-119": [{ "text": "", "sha": "92147c5520bc" }],
-      "packages/cli/src/chat/backend-resolution.ts:362-375": [{ "text": "// and nothing else.", "sha": "f4c2614605db" }],
+      "packages/cli/src/chat/backend-resolution.ts:375-388": [{ "text": "// and nothing else.", "sha": "69a4c9be9569" }],
       "packages/cli/src/chat/background-merge-review.ts:13-34": [{ "text": "export function backgroundTaskMergeReview(task: ChatBackgroundTask): ChatBackgroundTaskMergeReview | undefined {", "sha": "8e7cee5683a6" }],
       "packages/cli/src/chat/background-runtime.ts:827-830": [{ "text": "permissionMode: () => {", "sha": "6de5579edd83" }],
       "packages/cli/src/chat/background-runtime.ts:884-888": [{ "text": "// An artifact-only lane runs on the CHAT's runtime and would inherit its interactive adversarial", "sha": "9587095b1784" }],

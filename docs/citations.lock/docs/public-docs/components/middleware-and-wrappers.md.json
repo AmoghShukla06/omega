@@ -16,7 +16,7 @@
       "packages/core/src/model-retry.ts:413-438": [{ "text": "throw new TypeError(\"Model retry resendStreamCutRunBudget must be a non-negative integer.\");", "sha": "ecce068c2086" }],
       "packages/core/src/model-retry.ts:471-485": [{ "text": "const wrapped: ModelProvider = {", "sha": "105d42657af5" }],
       "packages/core/src/model-retry.ts:486-504": [{ "text": "async generate(request: ModelRequest): Promise<ModelResponse> {", "sha": "c29bad57b420" }],
-      "packages/core/src/models.ts:3475-3482": [{ "text": "* A value in `defaultHeaders[\"anthropic-beta\"]` is joined to these rather than replacing them. Absent or empty:", "sha": "69c5237e27df" }],
+      "packages/core/src/models.ts:3498-3505": [{ "text": "* A value in `defaultHeaders[\"anthropic-beta\"]` is joined to these rather than replacing them. Absent or empty:", "sha": "69c5237e27df" }],
       "packages/core/src/nested-tool-call.ts:194-198": [{ "text": "if (hasRuntimeMiddlewareHook(controls.middleware, \"beforeTool\")) {", "sha": "09b97d4e751b" }],
       "packages/core/src/nested-tool-call.ts:252-277": [{ "text": "});", "sha": "603adfe5aa53" }],
       "packages/core/src/pre-action-authorization.ts:40-47": [{ "text": "export interface OmegaPreActionDecision {", "sha": "11112012e31a" }],

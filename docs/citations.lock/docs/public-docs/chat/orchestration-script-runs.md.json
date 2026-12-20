@@ -24,7 +24,7 @@
       "packages/cli/src/chat/approval-gate.ts:809-814": [{ "text": "// `run_orchestration_script` asks with a card that shows every byte of the script (escaped), pins its", "sha": "da0aa3465bea" }],
       "packages/cli/src/chat/approval-risk-gloss.ts:66-71": [{ "text": "case \"orchestration_script\":", "sha": "e02f6db7e8d6" }],
       "packages/cli/src/chat/backend-resolution.ts:110-112": [{ "text": "return cred !== undefined && !isUnusedClaudeToken(vendor, cred.authMode);", "sha": "034383e407e1" }],
-      "packages/cli/src/chat/backend-resolution.ts:360-364": [{ "text": "// `chat.config.json` backend (which reaches here as an argument), or a canonical `--model provider/...`", "sha": "a7031d8060df" }],
+      "packages/cli/src/chat/backend-resolution.ts:373-377": [{ "text": "// `chat.config.json` backend (which reaches here as an argument), or a canonical `--model provider/...`", "sha": "a7031d8060df" }],
       "packages/cli/src/chat/background-runtime.ts:1178-1185": [{ "text": "try {", "sha": "4644e8498206" }],
       "packages/cli/src/chat/background-runtime.ts:1275-1279": [{ "text": "if (task !== undefined && ownField(task, \"scriptLane\") !== undefined) {", "sha": "27751113600c" }],
       "packages/cli/src/chat/background-runtime.ts:1467": [{ "text": "if (ownField(task, \"scriptLane\") !== undefined) return refuse(\"script_lane\");", "sha": "ff0bc659931d" }],
