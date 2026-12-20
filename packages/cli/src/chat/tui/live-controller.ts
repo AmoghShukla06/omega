@@ -7816,6 +7816,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // Esc / Ctrl-C / /stop: the dispatching command's own cancel, read from its scope at call
           // time — never a global, so a `/cost` beside a `/delegate` cannot pick up the other's stop.
           getSignal: () => commandScopes.current()?.signal,
+          onBackgroundTaskFollowOutput: (text) => {
+            if (text.trim().length > 0) handlers?.onMessage({ id: `bg-follow-${createIdentifierSuffix()}`, role: "system", text });
+          },
           getSessionSpend: () => sessionSpendFn(), // an automatic fold's helper call counts toward /cost and the budgets
           // OMEGA-QA-042 — readline is not in play, but Ink's raw-mode reader is: name the layer
           // so /terminal-setup reports the capability this session actually has.

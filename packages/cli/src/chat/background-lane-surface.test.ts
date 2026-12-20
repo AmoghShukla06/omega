@@ -656,3 +656,30 @@ describe("/merge-task from a subfolder workspace", () => {
     }
   });
 });
+
+
+describe("/task --follow", () => {
+  it("streams lane output and returns a settled receipt", async () => {
+    const out = capture();
+    const ctx: BackgroundLaneSlashContext = { pendingTurnInput: undefined };
+    const streamed: string[] = [];
+    const commands = createBackgroundLaneSlashCommands<BackgroundLaneSlashContext>({
+      io: { stdout: out.stdout },
+      json: false,
+      getBackgroundTasks: () => [],
+      waitForRunningBackgroundTasks: async () => undefined,
+      startBackgroundTask: async () => undefined,
+      resumeBackgroundTask: async () => "",
+      cancelBackgroundTask: async () => "",
+      routeMergeTask: () => ({ id: "bg-1" }),
+      followBackgroundTask: async (_id, onOutput) => {
+        onOutput("partial output");
+        return { ok: true, id: "bg-1", status: "done" };
+      },
+      onFollowOutput: (text) => streamed.push(text),
+    });
+    await commands.find((command) => command.name === "/task")!.run("/task bg-1 --follow", ctx);
+    expect(streamed).toEqual(["partial output", expect.stringContaining("background task bg-1 stopped following")]);
+    expect(out.text()).toBe("");
+  });
+});

@@ -108,6 +108,7 @@ import {
   type K1DisplayInput, type K1FieldInput, type K1Part
 } from "./decision-surface-envelope.js";
 import { contentToText, writeOut } from "./utils.js";
+import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import type { TurnToolCallBudget } from "./turn-tool-call-budget.js";
 import { backgroundToolCallBudget, backgroundToolCallAllowanceAvailable, type CapturedBackgroundToolCallBudget } from "./background-tool-call-budget.js";
 import { createBackgroundExecutionRecorder } from "./background-execution-receipt.js";
@@ -184,12 +185,22 @@ export interface ChatBackgroundMergeUnavailable {
   readonly task?: ChatBackgroundTask;
 }
 
+export type ChatBackgroundFollowResult =
+  | { readonly ok: true; readonly id: string; readonly status: ChatBackgroundTaskStatus }
+  | { readonly ok: false; readonly id: string; readonly reason: "not_found" | "not_running" | "stopped" };
+
 export interface ChatBackgroundRuntime {
   readonly tasks: readonly ChatBackgroundTask[];
   readonly getBackgroundTasks: () => readonly ChatBackgroundTask[];
   readonly waitForRunningBackgroundTasks: (maxMs: number) => Promise<void>;
   /** Bounded wait for one selected live lane; unrelated running lanes are never part of the wait. */
   readonly waitForBackgroundTask: (id: string, maxMs: number) => Promise<void>;
+  /** Follow one running lane's visible model/tool stream without cancelling the lane. */
+  readonly followBackgroundTask: (
+    id: string,
+    onOutput: (text: string) => void,
+    signal?: AbortSignal,
+  ) => Promise<ChatBackgroundFollowResult>;
   /**
    * Closes this runtime to new lane launches, aborts every live lane, releases registered
    * worktrees, and checkpoints the resulting terminal state. Safe to await more than once.
@@ -388,6 +399,14 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   // `runtime.run` signal so /cancel-task aborts the in-flight model fetch instead of letting the
   // run spend until it settles and then discarding the result.
   const laneAborts = createBackgroundLaneAbortRegistry(); const laneGate = createBackgroundLaneGate(); // ruling 313: this session's lanes reach the provider one at a time (background-lane-gate.ts)
+  const laneOutputListeners = new Map<string, Set<(text: string) => void>>();
+  const emitLaneOutput = (id: string, text: string): void => {
+    const listeners = laneOutputListeners.get(id);
+    if (listeners === undefined) return;
+    for (const listener of [...listeners]) {
+      try { listener(text); } catch { /* following a lane must never affect its execution */ }
+    }
+  };
   // Shutdown closes admission synchronously, before any subsequent lane launch can reach
   // `prepareBackgroundWorktree`. The generation also makes the guard durable if launch setup ever
   // gains an await before that filesystem boundary.
@@ -535,6 +554,38 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     const task = findBackgroundTask(backgroundTasks, id);
     if (task?.status === "running") {
       await Promise.race([task.promise.then(() => undefined), input.sleep(maxMs)]);
+    }
+  };
+
+  const followBackgroundTask = async (
+    id: string,
+    onOutput: (text: string) => void,
+    signal?: AbortSignal,
+  ): Promise<ChatBackgroundFollowResult> => {
+    const task = findBackgroundTask(backgroundTasks, id);
+    if (task === undefined) return { ok: false, id, reason: "not_found" };
+    if (task.status !== "running") return { ok: false, id: task.id, reason: "not_running" };
+    if (signal?.aborted === true) return { ok: false, id: task.id, reason: "stopped" };
+    const listeners = laneOutputListeners.get(task.id) ?? new Set<(text: string) => void>();
+    listeners.add(onOutput);
+    laneOutputListeners.set(task.id, listeners);
+    let stopped = false;
+    let abort: (() => void) | undefined;
+    try {
+      const settled = task.promise.then(() => undefined);
+      const stoppedPromise = signal === undefined
+        ? undefined
+        : new Promise<void>((resolve) => {
+            abort = () => { stopped = true; resolve(); };
+            signal.addEventListener("abort", abort, { once: true });
+          });
+      await (stoppedPromise === undefined ? settled : Promise.race([settled, stoppedPromise]));
+      if (stopped) return { ok: false, id: task.id, reason: "stopped" };
+      return { ok: true, id: task.id, status: task.status };
+    } finally {
+      if (abort !== undefined && signal !== undefined) signal.removeEventListener("abort", abort);
+      listeners.delete(onOutput);
+      if (listeners.size === 0) laneOutputListeners.delete(task.id);
     }
   };
 
@@ -915,6 +966,14 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
             if (backgroundStreamEventLeavesTrace(event)) {
               attemptLeftNoTrace = false;
             }
+            const content = event.kind === "model.stream.delta" || event.kind === "model.stream.reasoning"
+              ? sanitizeExternalTerminalText(contentToText(event.content))
+              : event.kind === "model.stream.tool_call" && event.toolCall !== undefined
+                ? `\n▶ ${sanitizeExternalTerminalText(String(event.toolCall.name))}\n`
+                : event.kind === "model.stream.failed"
+                  ? "\n✗ background lane stream failed\n"
+                  : "";
+            if (content.length > 0) emitLaneOutput(record.id, content);
           },
           onToolResult: (result) => {
             attemptLeftNoTrace = false;
@@ -1263,6 +1322,18 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     delete task.result;
     delete task.artifact;
     const abortedInFlight = laneAborts.abort(task.id);
+    // Wait for the aborted run to settle before claiming that the lane stopped. A provider that ignores
+    // abort remains visible as "still stopping" rather than being reported as finished prematurely.
+    const cancelWaitStarted = Date.now();
+    let settled = previousStatus !== "running";
+    if (abortedInFlight) {
+      const cancellationDeadline = new Promise<false>((resolve) => {
+        const timer = setTimeout(() => resolve(false), 1_500);
+        if (typeof timer.unref === "function") timer.unref();
+      });
+      settled = await Promise.race([task.promise.then(() => true), cancellationDeadline]);
+    }
+    const waitedMs = Math.max(0, Date.now() - cancelWaitStarted);
     // A stale lane has no run in this process, so nothing will ever settle its execution receipt: it is
     // final now. Settling it keeps a cancelled stale task-tree lane retryable. A lane with a live run
     // keeps its receipt open until the aborted run's rejection handler settles it.
@@ -1286,7 +1357,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     }
     await checkpointBackgroundTasks();
     emitTaskSettled(task, "cancelled");
-    return formatBackgroundCancelled(task, previousStatus, commandJson, { abortedInFlight, worktreeReleased });
+    return formatBackgroundCancelled(task, previousStatus, commandJson, { abortedInFlight, settled, waitedMs, worktreeReleased });
   };
 
   const recordTaskTreeNodeArtifact = async (
@@ -1564,6 +1635,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     registerExternalLaneResumer,
     waitForRunningBackgroundTasks,
     waitForBackgroundTask,
+    followBackgroundTask,
     shutdown,
     detachForExit,
     startBackgroundTask,
