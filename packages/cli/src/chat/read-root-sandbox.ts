@@ -12,6 +12,8 @@ import { chatSandboxPolicy, type ChatSandboxPolicyOptions } from "./sandbox-poli
 export interface ReadRootSandboxOptions {
   readonly primaryRoot: string;
   readonly getExtraReadDirs?: () => readonly string[];
+  /** Session-scoped roots granted file-tool writes by the operator. */
+  readonly getExtraWritableDirs?: () => readonly string[];
   readonly containerFullAccess?: boolean;
   readonly policyOptions?: ChatSandboxPolicyOptions;
 }
@@ -20,16 +22,21 @@ export class ReadRootSandbox extends LocalSandbox {
   private readonly primaryRoot: string;
   private readonly containerFullAccess: boolean;
   private readonly getExtraReadDirs: () => readonly string[];
+  private readonly getExtraWritableDirs: () => readonly string[];
+  private readonly policyOptions: ChatSandboxPolicyOptions;
 
   constructor(options: ReadRootSandboxOptions) {
     const primaryRoot = path.resolve(options.primaryRoot);
-    super(chatSandboxPolicy(primaryRoot, {
+    const policyOptions = {
       ...(options.policyOptions ?? {}),
       ...(options.containerFullAccess === true ? { containerFullAccess: true } : {})
-    }));
+    };
+    super(chatSandboxPolicy(primaryRoot, policyOptions));
     this.primaryRoot = primaryRoot;
     this.containerFullAccess = options.containerFullAccess === true;
     this.getExtraReadDirs = options.getExtraReadDirs ?? (() => []);
+    this.getExtraWritableDirs = options.getExtraWritableDirs ?? (() => []);
+    this.policyOptions = policyOptions;
   }
 
   /**
@@ -38,6 +45,93 @@ export class ReadRootSandbox extends LocalSandbox {
    */
   protected override fileToolReadRoots(): readonly string[] {
     return [this.primaryRoot, ...this.extraReadRoots()];
+  }
+
+  /** The dynamic writable roots are explicit session grants, not the read-only `/add-dir` roots. */
+  protected extraWritableRoots(): readonly string[] {
+    const roots: string[] = [];
+    const seen = new Set<string>();
+    for (const entry of this.getExtraWritableDirs()) {
+      if (entry.trim().length === 0) continue;
+      const root = path.resolve(this.primaryRoot, entry);
+      if (root === this.primaryRoot || seen.has(root)) continue;
+      seen.add(root);
+      roots.push(root);
+    }
+    return roots;
+  }
+
+  override async writeFile(filePath: string, content: string): Promise<void> {
+    const root = this.writableRootFor(filePath);
+    return root === undefined
+      ? super.writeFile(filePath, content)
+      : this.withExtraWritableRoot(root, this.absolutePath(filePath), (sandbox, routedPath) => sandbox.writeFile(routedPath, content));
+  }
+
+  override async writeFileBytes(filePath: string, content: Uint8Array): Promise<void> {
+    const root = this.writableRootFor(filePath);
+    return root === undefined
+      ? super.writeFileBytes(filePath, content)
+      : this.withExtraWritableRoot(root, this.absolutePath(filePath), (sandbox, routedPath) => sandbox.writeFileBytes(routedPath, content));
+  }
+
+  override async deleteFile(filePath: string): Promise<void> {
+    const root = this.writableRootFor(filePath);
+    return root === undefined
+      ? super.deleteFile(filePath)
+      : this.withExtraWritableRoot(root, this.absolutePath(filePath), (sandbox, routedPath) => sandbox.deleteFile(routedPath));
+  }
+
+  override async moveFile(from: string, to: string, options = {}): Promise<void> {
+    const root = this.commonWritableRoot(from, to);
+    return root === undefined
+      ? super.moveFile(from, to, options)
+      : this.withExtraWritableRoot(root, this.absolutePath(from), (sandbox, fromPath) => sandbox.moveFile(fromPath, this.absolutePath(to), options));
+  }
+
+  override async copyFile(from: string, to: string, options = {}): Promise<void> {
+    const root = this.commonWritableRoot(from, to);
+    return root === undefined
+      ? super.copyFile(from, to, options)
+      : this.withExtraWritableRoot(root, this.absolutePath(from), (sandbox, fromPath) => sandbox.copyFile(fromPath, this.absolutePath(to), options));
+  }
+
+  override async deleteDirectory(dirPath: string, options = {}): Promise<void> {
+    const root = this.writableRootFor(dirPath);
+    return root === undefined
+      ? super.deleteDirectory(dirPath, options)
+      : this.withExtraWritableRoot(root, this.absolutePath(dirPath), (sandbox, routedPath) => sandbox.deleteDirectory(routedPath, options));
+  }
+
+  private absolutePath(requestedPath: string): string {
+    return path.isAbsolute(requestedPath) ? path.resolve(requestedPath) : path.resolve(this.primaryRoot, requestedPath);
+  }
+
+  private writableRootFor(requestedPath: string): string | undefined {
+    const resolved = this.absolutePath(requestedPath);
+    return this.extraWritableRoots().find((root) => isPathInsideRoot(root, resolved));
+  }
+
+  private commonWritableRoot(from: string, to: string): string | undefined {
+    const fromRoot = this.writableRootFor(from);
+    const toRoot = this.writableRootFor(to);
+    return fromRoot !== undefined && fromRoot === toRoot ? fromRoot : undefined;
+  }
+
+  private async withExtraWritableRoot<T>(
+    root: string,
+    requestedPath: string,
+    operation: (sandbox: LocalSandbox, routedPath: string) => Promise<T>
+  ): Promise<T> {
+    if (!isPathInsideRoot(root, requestedPath)) {
+      throw new Error(`Sandbox writable root escape: ${requestedPath}`);
+    }
+    const sandbox = new LocalSandbox(chatSandboxPolicy(root, this.policyOptions));
+    try {
+      return await operation(sandbox, path.relative(root, requestedPath));
+    } finally {
+      await sandbox.dispose();
+    }
   }
 
   override async readFile(filePath: string): Promise<string> {
@@ -137,7 +231,7 @@ export class ReadRootSandbox extends LocalSandbox {
   protected extraReadRoots(): readonly string[] {
     const roots: string[] = [];
     const seen = new Set<string>();
-    const candidates: string[] = [...this.getExtraReadDirs()];
+    const candidates: string[] = [...this.getExtraReadDirs(), ...this.getExtraWritableDirs()];
     if (this.containerFullAccess) {
       candidates.push(os.tmpdir(), "/tmp");
     }

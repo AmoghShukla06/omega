@@ -121,6 +121,7 @@ export interface CreateChatToolRuntimeOptions {
    */
   readonly delegateSociety?: ChatDelegateSocietyWiring;
   readonly getExtraReadDirs?: () => readonly string[];
+  readonly getExtraWritableDirs?: () => readonly string[];
   readonly beforeStatusWrite?: () => void;
   /** Extra tools to merge into the base set (e.g. the agent-callable schedule tool wired to the live scheduler). */
   readonly extraTools?: readonly ToolDefinition[];
@@ -1494,8 +1495,11 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     ...(benchmarkIsolation === undefined ? configuredSandboxRoots() : []),
     ...(benchmarkIsolation === undefined ? (options.getExtraReadDirs?.() ?? []) : [])
   ];
+  const getExtraWritableDirs = (): readonly string[] => benchmarkIsolation === undefined
+    ? (options.getExtraWritableDirs?.() ?? [])
+    : [];
   const createSandbox = (): LocalSandbox => benchmarkIsolation === undefined
-    ? createReadRootSandbox({ primaryRoot: options.workspaceRoot, getExtraReadDirs, policyOptions: { env: runtimeEnv, ...(options.sandboxPolicyOptions ?? {}) }, ...(options.fullAccess === true && directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: runtimeEnv }) && isIsolatedLinuxContainer() ? { containerFullAccess: true } : {}) })
+    ? createReadRootSandbox({ primaryRoot: options.workspaceRoot, getExtraReadDirs, getExtraWritableDirs, policyOptions: { env: runtimeEnv, ...(options.sandboxPolicyOptions ?? {}) }, ...(options.fullAccess === true && directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: runtimeEnv }) && isIsolatedLinuxContainer() ? { containerFullAccess: true } : {}) })
     : new BenchmarkIsolationSandbox(
         benchmarkIsolation,
         options.workspaceRoot,

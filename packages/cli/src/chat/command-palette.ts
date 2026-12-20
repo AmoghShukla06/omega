@@ -206,6 +206,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/keymap", "show the keymap preference — line mode has no vim editing; /keymap vim|default works in the full-screen terminal"],
   ["/vim", "show the vim-keys preference — line mode has no vim editing; /vim on|off works in the full-screen terminal"],
   ["/sandbox-add-read-dir", "record an extra read directory request — /sandbox-add-read-dir <path>"],
+  ["/add-dir --write", "grant an extra repository write root for this session — /add-dir --write <path>"],
   ["/approve", "approve a shell command prefix for this session — /approve <command>"],
   ["/logout", "how to log out of connected providers"],
   ["/import", "import a file, or copy settings from another AI CLI - /import <path|status>"],
