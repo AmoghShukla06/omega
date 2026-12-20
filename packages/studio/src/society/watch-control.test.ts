@@ -73,13 +73,33 @@ describe("Studio society control frames", () => {
     mockedRunSocietyTree.mockImplementation(async () => {
       // The run is registered, but no member task of its tree has the id: nothing may claim delivery.
       for (const action of ["pause", "resume", "stop"] as const) {
-        answers.push((await controlStudioSociety({ runId: "studio-run", scope: "member", taskId: "other-run:member-task:1", action })).status);
+        answers.push(
+          (
+            await controlStudioSociety({
+              runId: "studio-run",
+              scope: "member",
+              taskId: "other-run:member-task:1",
+              action,
+            })
+          ).status,
+        );
       }
-      return { rootResult: { succeeded: true, terminationReason: "succeeded" } } as unknown as SocietyTreeResult;
+      return {
+        rootResult: { succeeded: true, terminationReason: "succeeded" },
+      } as unknown as SocietyTreeResult;
     });
-    const watch = new StudioSocietyWatch({ prefix: "unit", runId: "studio-run", emit: () => undefined });
+    const watch = new StudioSocietyWatch({
+      prefix: "unit",
+      runId: "studio-run",
+      emit: () => undefined,
+    });
     await watch.run(
-      { goal: "Control", successCriteria: ["done"], budget: { steps: 1, depthRemaining: 0 }, authorityScope: [] } satisfies Charter,
+      {
+        goal: "Control",
+        successCriteria: ["done"],
+        budget: { steps: 1, depthRemaining: 0 },
+        authorityScope: [],
+      } satisfies Charter,
       [],
     );
     expect(answers).toEqual(["not_running", "not_running", "not_running"]);

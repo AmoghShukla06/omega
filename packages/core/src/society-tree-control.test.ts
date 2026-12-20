@@ -95,7 +95,8 @@ describe("society tree member control", () => {
         maxWallClockMs: 30_000,
         beforeMemberTask: (input) => {
           // The board knows only the running task's id: pausing by it parks the member's next task.
-          if (input.subtaskId === "first") paused.push(control.pause(taskId(1), "inspect before the next part"));
+          if (input.subtaskId === "first")
+            paused.push(control.pause(taskId(1), "inspect before the next part"));
         },
         runtimeOptions: {
           roleSource: "fixed",
@@ -164,7 +165,9 @@ describe("society tree member control", () => {
     const result = await pending;
     expect(answers).toEqual(Array.from({ length: 9 }, () => false));
     expect(calls).toEqual(["first", "second"]);
-    const controls = result.events.filter((event) => event.kind === "agent.control").map((event) => event.metadata?.["action"]);
+    const controls = result.events
+      .filter((event) => event.kind === "agent.control")
+      .map((event) => event.metadata?.["action"]);
     expect(controls).toEqual(["held", "released"]);
     // A finished tree takes no member verb either.
     expect(control.stop(taskId(1))).toBe(false);

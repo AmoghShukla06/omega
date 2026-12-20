@@ -253,31 +253,84 @@ describe("SocietyBoardModel", () => {
         subject: { toolName: "write_file", risk: "high", path, content: "x", ...extra },
       });
     expect(record("/workspace/a").fingerprint).not.toBe(record("/etc/passwd").fingerprint);
-    expect(record("/workspace/a").fingerprint).not.toBe(record("/workspace/a", { mode: "0777" }).fingerprint);
+    expect(record("/workspace/a").fingerprint).not.toBe(
+      record("/workspace/a", { mode: "0777" }).fingerprint,
+    );
     // Who asked, where and when is not part of the request: the same request from another member still groups.
     const same = (memberId: string) =>
-      societyApprovalFingerprint({ approvalId: `approval-${memberId}`, memberId, taskId: `task-${memberId}`, subtaskId: memberId,
-        nodeId: `node-${memberId}`, at: memberId, toolName: "write_file", risk: "high", path: "/workspace/a" });
+      societyApprovalFingerprint({
+        approvalId: `approval-${memberId}`,
+        memberId,
+        taskId: `task-${memberId}`,
+        subtaskId: memberId,
+        nodeId: `node-${memberId}`,
+        at: memberId,
+        toolName: "write_file",
+        risk: "high",
+        path: "/workspace/a",
+      });
     expect(same("a").fingerprint).toBe(same("b").fingerprint);
     expect(same("a").groupable).toBe(true);
     // Nothing but a tool and a tier says nothing about what is asked: each stays its own row.
-    expect(societyApprovalFingerprint({ toolName: "write_file", risk: "high" }).groupable).toBe(false);
+    expect(societyApprovalFingerprint({ toolName: "write_file", risk: "high" }).groupable).toBe(
+      false,
+    );
     const model = new SocietyBoardModel({ clock: () => 10_000 });
-    model.apply(event(0, "agent.approval.requested", "a", { approvalId: "approval-a", toolName: "write_file", risk: "high" }));
-    model.apply(event(1, "agent.approval.requested", "b", { approvalId: "approval-b", toolName: "write_file", risk: "high" }));
-    model.apply(event(2, "agent.approval.requested", "c", { approvalId: "approval-c", toolName: "write_file", risk: "high", path: "/workspace/a" }));
-    model.apply(event(3, "agent.approval.requested", "d", { approvalId: "approval-d", toolName: "write_file", risk: "high", path: "/etc/passwd" }));
-    expect(model.view({ rows: 0 }).approvalGroups.map((group) => group.memberIds)).toEqual([["a"], ["b"], ["c"], ["d"]]);
+    model.apply(
+      event(0, "agent.approval.requested", "a", {
+        approvalId: "approval-a",
+        toolName: "write_file",
+        risk: "high",
+      }),
+    );
+    model.apply(
+      event(1, "agent.approval.requested", "b", {
+        approvalId: "approval-b",
+        toolName: "write_file",
+        risk: "high",
+      }),
+    );
+    model.apply(
+      event(2, "agent.approval.requested", "c", {
+        approvalId: "approval-c",
+        toolName: "write_file",
+        risk: "high",
+        path: "/workspace/a",
+      }),
+    );
+    model.apply(
+      event(3, "agent.approval.requested", "d", {
+        approvalId: "approval-d",
+        toolName: "write_file",
+        risk: "high",
+        path: "/etc/passwd",
+      }),
+    );
+    expect(model.view({ rows: 0 }).approvalGroups.map((group) => group.memberIds)).toEqual([
+      ["a"],
+      ["b"],
+      ["c"],
+      ["d"],
+    ]);
   });
 
   it("never groups an approval restored from a snapshot that has no groupable flag", () => {
     const model = new SocietyBoardModel({ clock: () => 10_000 });
     for (const memberId of ["a", "b"])
-      model.apply(event(memberId === "a" ? 0 : 1, "agent.approval.requested", memberId,
-        { approvalId: `approval-${memberId}`, toolName: "bash", risk: "high", command: "ls" }));
+      model.apply(
+        event(memberId === "a" ? 0 : 1, "agent.approval.requested", memberId, {
+          approvalId: `approval-${memberId}`,
+          toolName: "bash",
+          risk: "high",
+          command: "ls",
+        }),
+      );
     expect(model.view({ rows: 0 }).approvalGroups).toHaveLength(1);
     const snapshot = model.snapshot();
-    const older = { ...snapshot, approvals: snapshot.approvals!.map(({ groupable: _groupable, ...approval }) => approval) };
+    const older = {
+      ...snapshot,
+      approvals: snapshot.approvals!.map(({ groupable: _groupable, ...approval }) => approval),
+    };
     const restored = new SocietyBoardModel({ clock: () => 10_000 });
     restored.restore(older as unknown as typeof snapshot);
     expect(restored.view({ rows: 0 }).approvalGroups).toHaveLength(2);

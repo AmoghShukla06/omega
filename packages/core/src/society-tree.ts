@@ -320,7 +320,7 @@ function createSocietyTreeControlState(state: SocietyTreeControlState): SocietyT
 /** Create a control handle to pass as `RunSocietyTreeOptions.control`. */
 export function createSocietyTreeControl(options: { readonly actor?: string } = {}): SocietyTreeControl {
   const state: SocietyTreeControlState = {
-    actor: options.actor?.trim() || "user",
+    actor: (Object.hasOwn(options, "actor") ? options.actor : undefined)?.trim() || "user",
     paused: new Set(),
     stopReasons: new Map(),
     aborters: new Map(),

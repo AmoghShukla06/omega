@@ -255,6 +255,11 @@ function normalizedShape(value: unknown): unknown {
   return `<${typeof value}>`;
 }
 
+/** An own field of a record, never one inherited from its prototype. */
+function own(value: Record<string, unknown> | undefined, key: string): unknown {
+  return value !== undefined && Object.hasOwn(value, key) ? value[key] : undefined;
+}
+
 function stableJson(value: unknown): string {
   if (typeof value === "string") return JSON.stringify(value);
   if (value === null || typeof value === "number" || typeof value === "boolean")
@@ -270,19 +275,37 @@ function stableJson(value: unknown): string {
 
 function approvalSource(value: unknown): Record<string, unknown> {
   const root = record(value) ?? {};
-  if (record(root.subject) !== undefined) return record(root.subject)!;
-  if (record(root.approval) !== undefined) {
-    const approval = record(root.approval)!;
-    return record(approval.subject) ?? approval;
+  if (record(own(root, "subject")) !== undefined) return record(own(root, "subject"))!;
+  if (record(own(root, "approval")) !== undefined) {
+    const approval = record(own(root, "approval"))!;
+    return record(own(approval, "subject")) ?? approval;
   }
-  if (record(root.request) !== undefined) return record(root.request)!;
+  if (record(own(root, "request")) !== undefined) return record(own(root, "request"))!;
   return root;
 }
 
 /** Fields that say who asked, where or when, never what is asked: the same request from two members still groups. */
 const APPROVAL_IDENTITY_FIELDS = new Set([
-  "id", "approvalId", "interruptId", "memberId", "agentId", "taskId", "subtaskId", "nodeId", "runId", "threadId",
-  "sequence", "timestamp", "at", "times", "createdAt", "updatedAt", "expiresAt", "status", "resolution", "fingerprint",
+  "id",
+  "approvalId",
+  "interruptId",
+  "memberId",
+  "agentId",
+  "taskId",
+  "subtaskId",
+  "nodeId",
+  "runId",
+  "threadId",
+  "sequence",
+  "timestamp",
+  "at",
+  "times",
+  "createdAt",
+  "updatedAt",
+  "expiresAt",
+  "status",
+  "resolution",
+  "fingerprint",
 ]);
 /** Fields that name the tool or tier but not the request; a request of only these has nothing to compare. */
 const APPROVAL_DESCRIPTOR_FIELDS = new Set(["tool", "toolName", "label", "risk", "riskTier"]);
@@ -307,32 +330,46 @@ function approvalRequestOf(value: unknown): unknown {
 export function societyApprovalFingerprint(value: unknown): SocietyBoardApproval {
   const root = record(value) ?? {};
   const source = approvalSource(value);
-  const toolObject = record(source.tool) ?? record(root.tool);
+  const toolObject = record(own(source, "tool")) ?? record(own(root, "tool"));
   const tool =
-    text(source.toolName) ??
-    text(source.tool) ??
-    text(toolObject?.toolName) ??
-    text(root.toolName) ??
-    text(source.label) ??
-    text(root.label) ??
-    text(source.nodeId) ??
-    text(root.nodeId) ??
+    text(own(source, "toolName")) ??
+    text(own(source, "tool")) ??
+    text(own(toolObject, "toolName")) ??
+    text(own(root, "toolName")) ??
+    text(own(source, "label")) ??
+    text(own(root, "label")) ??
+    text(own(source, "nodeId")) ??
+    text(own(root, "nodeId")) ??
     "unknown";
   const risk = normalizedRisk(
-    source.riskTier ?? source.risk ?? toolObject?.risk ?? root.riskTier ?? root.risk,
+    own(source, "riskTier") ??
+      own(source, "risk") ??
+      own(toolObject, "risk") ??
+      own(root, "riskTier") ??
+      own(root, "risk"),
   );
-  const commandValue = source.command ?? root.command;
-  const argvValue = source.argv ?? root.argv;
+  const commandValue = own(source, "command") ?? own(root, "command");
+  const argvValue = own(source, "argv") ?? own(root, "argv");
   const argumentsValue =
-    source.arguments ?? source.args ?? source.input ?? root.arguments ?? root.args ?? root.input;
+    own(source, "arguments") ??
+    own(source, "args") ??
+    own(source, "input") ??
+    own(root, "arguments") ??
+    own(root, "args") ??
+    own(root, "input");
   // Every request field takes part, wherever it is, so two requests that differ in any of them never group.
   const requested = approvalRequestOf(root);
   const asked = Object.keys(record(approvalRequestOf(source)) ?? {}).some(
     (key) => !APPROVAL_DESCRIPTOR_FIELDS.has(key),
   );
   return {
-    id: text(root.approvalId) ?? text(root.interruptId) ?? text(root.id) ?? "",
-    memberId: text(root.memberId) ?? text(root.agentId) ?? text(root.taskId) ?? "",
+    id:
+      text(own(root, "approvalId")) ??
+      text(own(root, "interruptId")) ??
+      text(own(root, "id")) ??
+      "",
+    memberId:
+      text(own(root, "memberId")) ?? text(own(root, "agentId")) ?? text(own(root, "taskId")) ?? "",
     tool,
     shape: stableJson(normalizedShape(commandValue ?? argvValue ?? argumentsValue ?? null)),
     risk,
@@ -428,7 +465,9 @@ function buildRollups(
     const key = rollupKey(group, member);
     const current = values.get(key) ?? { total: 0, statuses: emptyStatusCounts() };
     current.total += 1;
-    current.statuses[member.status] = (current.statuses[member.status] ?? 0) + 1;
+    const statuses = current.statuses;
+    statuses[member.status] =
+      (Object.hasOwn(statuses, member.status) ? (statuses[member.status] ?? 0) : 0) + 1;
     values.set(key, current);
   }
   return [...values].map(([key, value]) => ({ key, total: value.total, statuses: value.statuses }));
@@ -460,7 +499,8 @@ function matches(member: SocietyBoardMember, filter: SocietyBoardFilterInput | u
   }
   if (filter.nodeId !== undefined && member.nodeId !== filter.nodeId) return false;
   if (filter.role !== undefined && member.role !== filter.role) return false;
-  if (filter.status !== undefined && member.status !== filter.status) return false;
+  const status = Object.hasOwn(filter, "status") ? filter.status : undefined;
+  if (status !== undefined && member.status !== status) return false;
   if (filter.needsYou !== undefined && member.needsYouReasons.length > 0 !== filter.needsYou)
     return false;
   if (filter.text !== undefined && !matches(member, filter.text)) return false;
@@ -556,14 +596,26 @@ export class SocietyBoardModel {
 
   public get approvalGroups(): readonly SocietyBoardApprovalGroup[] {
     // One pass with mutable lists: thousands of identical approvals cost O(n), not a copy per approval.
-    const groups = new Map<string, { readonly first: SocietyBoardApproval; readonly approvalIds: string[]; readonly memberIds: Set<string> }>();
+    const groups = new Map<
+      string,
+      {
+        readonly first: SocietyBoardApproval;
+        readonly approvalIds: string[];
+        readonly memberIds: Set<string>;
+      }
+    >();
     for (const approval of this.approvalsById.values()) {
       // A request that is not groupable (unknown risk, nothing asked) stays its own row.
       const key = approval.groupable
         ? approval.fingerprint
         : `${approval.fingerprint}\u0000${approval.id}`;
       const current = groups.get(key);
-      if (current === undefined) groups.set(key, { first: approval, approvalIds: [approval.id], memberIds: new Set([approval.memberId]) });
+      if (current === undefined)
+        groups.set(key, {
+          first: approval,
+          approvalIds: [approval.id],
+          memberIds: new Set([approval.memberId]),
+        });
       else {
         current.approvalIds.push(approval.id);
         current.memberIds.add(approval.memberId);

@@ -381,7 +381,8 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
           else {
             setNotice(`steer queued for ${target.label}`);
             void Promise.resolve(control.steer(target.taskId, text)).then((outcome) => {
-              const status = (outcome as { readonly status?: unknown } | undefined)?.status;
+              const status = typeof outcome === "object" && outcome !== null && Object.hasOwn(outcome, "status")
+                ? (outcome as { readonly status?: unknown }).status : undefined;
               if (status === "delivered") setNotice(`steer delivered to ${target.label}`);
               else if (status === "not_running") setNotice(`${target.label} is not running; the steer was not delivered`);
               else if (status === "unavailable") setNotice(NO_CONTROLS);
