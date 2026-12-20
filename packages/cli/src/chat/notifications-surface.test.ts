@@ -831,7 +831,7 @@ describe("notifications surface", () => {
       const run = settingsDispatch("/notifications off all", store);
       await expect(run.dispatch()).resolves.toBe(true);
       const events = store.load().events;
-      expect(Object.values(events)).toEqual([false, false, false, false, false, false]);
+      expect(Object.values(events)).toEqual([false, false, false, false, false, false, false]);
     });
 
     it("sets and clears the notifyCommand argv hook verbatim (a hook's own flags survive)", async () => {
@@ -905,6 +905,7 @@ describe("notifications surface", () => {
       "turn-failed": true,
       approval: false,
       "lane-settled": true,
+      "lane-stalled": true,
       "schedule-fired": true,
       "merge-pending": true
     });
