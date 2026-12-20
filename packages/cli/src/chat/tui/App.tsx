@@ -129,7 +129,7 @@ import {
   type TuiKeymapStore
 } from "./keymap.js";
 import type { TuiSlashCommandInfo } from "./slash.js";
-import type { TuiManagedControlAction, TuiMessage } from "./types.js";
+import type { TuiManagedControlAction } from "./types.js";
 import { allSlashCommandEntries, unlistedSlashTokens } from "./slash.js";
 import { applyTuiEvent, initialTuiState, type TuiAppState, type TuiEvent } from "./state.js";
 import { formatExitStats, filesTouchedInDiffs, writerCardDiffs } from "./turn-summary.js";
@@ -422,22 +422,6 @@ function safeProcessRow(process: RunningProcess): RunningProcess {
   };
 }
 
-/** Ink's transcript uses message ids as React keys, so repair duplicate backend/persisted ids at the boundary. */
-function uniqueTuiMessage(message: TuiMessage, usedIds: Set<string>): TuiMessage {
-  if (!usedIds.has(message.id)) {
-    usedIds.add(message.id);
-    return message;
-  }
-  let suffix = 2;
-  let id = `${message.id}:${suffix}`;
-  while (usedIds.has(id)) {
-    suffix += 1;
-    id = `${message.id}:${suffix}`;
-  }
-  usedIds.add(id);
-  return { ...message, id };
-}
-
 /** F26 — the one-line receipt when /model closes without a switch. With no model bound (the keyless
  *  fallback) there is nothing to keep, and its internal provider name must never be shown as a model. */
 function modelKeptLine(status: TuiStatus, modelId: string): string {
@@ -706,8 +690,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     ...(approvalSubmitTimeoutMs !== undefined ? { submitTimeoutMs: approvalSubmitTimeoutMs } : {})
   });
   const activeApprovalSubmission = approvalSubmission.state?.id === activeApproval?.id ? approvalSubmission.state : undefined;
-  const transcriptMessageIdsRef = useRef(new Set<string>());
-  const reserveMessageId = (message: TuiMessage): TuiMessage => uniqueTuiMessage(message, transcriptMessageIdsRef.current);
   // T7 — the draft mirror. The Composer folds the real draft against its own authoritative ref and
   // hands each fold up through `onChange`, so this is one commit behind wherever a keypress reads it.
   // Painting a stale draft is invisible; CONSUMING one is the defect the owner reported — a follow-up
@@ -1323,15 +1305,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const previousMessages = state.messages;
     const reload = (msgs: readonly import("./types.js").TuiMessage[]): void => {
       clearScreen();
-      transcriptMessageIdsRef.current.clear();
       liveStreamStore.clearAll();
-      dispatch({ type: "loadTranscript", messages: msgs.map(reserveMessageId) });
+      dispatch({ type: "loadTranscript", messages: msgs });
       dispatch({ type: "system", text: `↳ resumed session ${id} (${formatTranscriptTurnCount(resumedTurnCount(msgs), "restored")})` }); // turns, not rows
       setTranscriptKey((k) => k + 1);
     };
     if (remoteIdentity !== undefined && controller.attachSession !== undefined) {
       clearScreen();
-      transcriptMessageIdsRef.current.clear();
       liveStreamStore.clearAll();
       dispatch({ type: "loadTranscript", messages: [] });
       setTodoModel(undefined);
@@ -1642,7 +1622,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         if (disposition !== "keep") {
           liveStreamStore.clearStream();
         }
-        dispatch({ type: "message", message: reserveMessageId(message) });
+        dispatch({ type: "message", message });
       },
       onStreamDelta: (text) => { liveActivity.handle.delta(text); streamBatcher.delta(text); },
       onStreamEnd: () => {
@@ -1878,11 +1858,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         return;
       }
       clearScreen();
-      transcriptMessageIdsRef.current.clear();
       liveStreamStore.clearAll();
-      dispatch({ type: "loadTranscript", messages: msgs.map(reserveMessageId) });
+      dispatch({ type: "loadTranscript", messages: msgs });
       for (const receipt of receipts) {
-        dispatch({ type: "message", message: reserveMessageId(receipt) });
+        dispatch({ type: "message", message: receipt });
       }
       setTranscriptKey((k) => k + 1);
     }).catch(() => {

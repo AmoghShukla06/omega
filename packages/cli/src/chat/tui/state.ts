@@ -140,6 +140,34 @@ function flushToolRun(state: TuiAppState): Pick<TuiAppState, "messages" | "toolR
   return { messages, toolRun: [] };
 }
 
+/** Keep one transcript row per durable id while preserving its original position. */
+function upsertTuiMessage(messages: readonly TuiMessage[], message: TuiMessage): readonly TuiMessage[] {
+  const next = [...messages];
+  const index = next.findIndex((current) => current.id === message.id);
+  if (index < 0) {
+    next.push(message);
+  } else {
+    next[index] = message;
+  }
+  return next;
+}
+
+/** Replayed or restored records may contain the same id more than once; keep the latest payload once. */
+function dedupeTuiMessages(messages: readonly TuiMessage[]): readonly TuiMessage[] {
+  const deduped: TuiMessage[] = [];
+  const positions = new Map<string, number>();
+  for (const message of messages) {
+    const index = positions.get(message.id);
+    if (index === undefined) {
+      positions.set(message.id, deduped.length);
+      deduped.push(message);
+    } else {
+      deduped[index] = message;
+    }
+  }
+  return deduped;
+}
+
 export function applyTuiEvent(state: TuiAppState, event: TuiEvent): TuiAppState {
   switch (event.type) {
     case "message": {
@@ -148,16 +176,16 @@ export function applyTuiEvent(state: TuiAppState, event: TuiEvent): TuiAppState 
       // text that replaces the stream) or an explicit `discard` clears the live buffer.
       const disposition = event.message.liveStream ?? (event.message.role === "assistant" ? "discard" : "keep");
       if (disposition === "keep") {
-        return { ...state, messages: [...flushed.messages, event.message], toolRun: [] };
+        return { ...state, messages: upsertTuiMessage(flushed.messages, event.message), toolRun: [] };
       }
       const folded: readonly TuiMessage[] = disposition === "fold" && state.streaming.trim().length > 0
         ? [{ id: nextId("a"), role: "assistant", text: state.streaming }]
         : [];
-      return { ...state, messages: [...flushed.messages, ...folded, event.message], toolRun: [], streaming: "", thinking: undefined };
+      return { ...state, messages: upsertTuiMessage([...flushed.messages, ...folded], event.message), toolRun: [], streaming: "", thinking: undefined };
     }
     case "loadTranscript":
       // Replace the transcript wholesale (resume reload, SE1b). Caller bumps the Static reset key.
-      return { ...state, messages: [...event.messages], toolRun: [], streaming: "", tools: [], thinking: undefined, societyTree: undefined };
+      return { ...state, messages: dedupeTuiMessages(event.messages), toolRun: [], streaming: "", tools: [], thinking: undefined, societyTree: undefined };
     case "streamDelta":
       return { ...state, streaming: state.streaming + event.text };
     case "streamEnd": {

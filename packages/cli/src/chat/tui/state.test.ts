@@ -150,6 +150,30 @@ describe("tui state reducer", () => {
     expect(s.messages.map((m) => m.id)).toEqual(["r0", "r1"]); // old transcript replaced
     expect(s.streaming).toBe(""); // in-flight stream cleared
   });
+
+  it("upserts repeated message ids without adding a second transcript row", () => {
+    let s = applyTuiEvent(base(), { type: "message", message: { id: "u1", role: "user", text: "question" } });
+    s = applyTuiEvent(s, { type: "message", message: { id: "a1", role: "assistant", text: "first answer" } });
+    s = applyTuiEvent(s, { type: "message", message: { id: "a1", role: "assistant", text: "retried answer" } });
+
+    expect(s.messages.map((message) => message.id)).toEqual(["u1", "a1"]);
+    expect(s.messages.map((message) => message.text)).toEqual(["question", "retried answer"]);
+  });
+
+  it("dedupes repeated ids in a restored transcript and keeps durable order", () => {
+    const s = applyTuiEvent(base(), {
+      type: "loadTranscript",
+      messages: [
+        { id: "u1", role: "user", text: "question" },
+        { id: "a1", role: "assistant", text: "stale answer" },
+        { id: "u1", role: "user", text: "edited question" },
+        { id: "a2", role: "assistant", text: "next answer" }
+      ]
+    });
+
+    expect(s.messages.map((message) => message.id)).toEqual(["u1", "a1", "a2"]);
+    expect(s.messages.map((message) => message.text)).toEqual(["edited question", "stale answer", "next answer"]);
+  });
 });
 
 describe("controller notices never erase the in-flight answer", () => {
