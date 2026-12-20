@@ -474,6 +474,7 @@ export * from "./runs.js";
 export * from "./streaming.js";
 export * from "./sandbox.js";
 export * from "./sandbox-remote.js";
+export * from "./wsl.js";
 export * from "./sandbox-shell-confinement.js";
 export * from "./sandbox-kernel-rules.js";
 export * from "./sandbox-kernel-receipt.js";

@@ -58,6 +58,7 @@
  */
 import { createRemoteSandbox, type RemoteSandboxLinePreflightOptions, type RemoteSandboxLinePreflightResult } from "./sandbox-remote.js";
 import { isProviderCredentialEnvName, stripProviderCredentialEnv } from "./child-env-scrub.js";
+import { routeWslProcess } from "./wsl.js";
 import { spawn } from "node:child_process";
 import {
   accessSync,
@@ -6198,11 +6199,14 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
       return;
     }
     const detached = process.platform !== "win32";
+    const routed = routeWslProcess(options.command, options.args, options.cwd, options.env);
     let child: ChildProcess;
     try {
-      child = spawn(options.command, options.args, {
-        cwd: options.cwd,
-        env: options.env,
+      // A Windows host cannot start a Linux command with a `\\wsl$` cwd directly. Route it
+      // through the owning distribution, translating the cwd and path arguments first.
+      child = spawn(routed?.command ?? options.command, routed === undefined ? options.args : [...routed.args], {
+        cwd: routed?.cwd ?? options.cwd,
+        env: routed?.env ?? options.env,
         stdio: options.channel === undefined ? ["pipe", "pipe", "pipe"] : ["pipe", "pipe", "pipe", "pipe"],
         detached
       });
