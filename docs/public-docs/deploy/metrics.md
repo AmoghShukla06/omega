@@ -9,7 +9,7 @@ Read `GET /metrics` on an agent server for stable Prometheus metrics covering re
 
 <details><summary>Source</summary>
 
-Endpoint and registration: `packages/agent-server/src/serve/mounts/metrics.ts:115-164`; `packages/agent-server/src/serve/mounts/index.ts:15-19`.
+Endpoint and registration: `packages/agent-server/src/serve/mounts/metrics.ts:118-167`; `packages/agent-server/src/serve/mounts/index.ts:15-19`.
 
 </details>
 
@@ -34,7 +34,7 @@ Handler lookup is `metrics:read`, then `metrics`, then `*`; no match allows the 
 
 <details><summary>Source</summary>
 
-Action callback and admission: `packages/agent-server/src/serve/front-server.ts:438-442`, `packages/agent-server/src/serve/front-server.ts:493-518`; request contract and policy selection: `packages/agent-server/src/serve/auth/actions.ts:303-313`, `packages/agent-server/src/serve/auth/actions.ts:592-597`, `packages/agent-server/src/serve/auth/actions.ts:650-657`; mount contract: `packages/agent-server/src/serve/mounts/types.ts:93`, `packages/agent-server/src/serve/mounts/types.ts:111-120`; metrics authorization: `packages/agent-server/src/serve/mounts/metrics.ts:127-131`.
+Action callback and admission: `packages/agent-server/src/serve/front-server.ts:440-443`, `packages/agent-server/src/serve/front-server.ts:490-518`; request contract and policy selection: `packages/agent-server/src/serve/auth/actions.ts:303-313`, `packages/agent-server/src/serve/auth/actions.ts:592-597`, `packages/agent-server/src/serve/auth/actions.ts:650-657`; mount contract: `packages/agent-server/src/serve/mounts/types.ts:93`, `packages/agent-server/src/serve/mounts/types.ts:111-120`; metrics authorization: `packages/agent-server/src/serve/mounts/metrics.ts:130-133`.
 
 </details>
 
@@ -91,7 +91,7 @@ JSON uses `Content-Type: application/json; charset=utf-8`. Its eight keys are `o
 
 <details><summary>Source</summary>
 
-Representation selection and response: `packages/agent-server/src/serve/mounts/metrics.ts:95-113`; `packages/agent-server/src/serve/mounts/metrics.ts:132-160`. JSON headers: `packages/agent-server/src/serve/front-server.ts:192`; `packages/agent-server/src/serve/front-server.ts:1524-1531`.
+Representation selection and response: `packages/agent-server/src/serve/mounts/metrics.ts:98-116`; `packages/agent-server/src/serve/mounts/metrics.ts:135-163`. JSON headers: `packages/agent-server/src/serve/front-server.ts:192`; `packages/agent-server/src/serve/front-server.ts:1526-1532`.
 
 </details>
 
@@ -124,7 +124,7 @@ Lifecycle time is `(updatedAt - createdAt) / 1000`, including queueing and pause
 
 <details><summary>Source</summary>
 
-Fields: `packages/agent-server/src/serve/mounts/metrics.ts:13-43`; timestamp validation and aggregation: `packages/studio/src/runs/run-stats.ts:9-25`; worker capacity: `packages/studio/src/runs/run-stats.ts:75-81`; Prometheus gauges: `packages/agent-server/src/serve/mounts/metrics.ts:76-93`.
+Fields: `packages/agent-server/src/serve/mounts/metrics.ts:13-43`; timestamp validation and aggregation: `packages/studio/src/runs/run-stats.ts:9-25`; worker capacity: `packages/studio/src/runs/run-stats.ts:75-81`; Prometheus gauges: `packages/agent-server/src/serve/mounts/metrics.ts:78-96`.
 
 </details>
 
@@ -179,9 +179,9 @@ A response is classified once, when it finishes, by the status its first header 
 
 <details><summary>Source</summary>
 
-- `packages/agent-server/src/serve/mounts/metrics.ts:126-150`: The `/metrics/runtime` read, its checks and its two representations.
-- `packages/agent-server/src/serve/runtime-metrics.ts:70-103`: Metrics paths excluded; the first committed status is recorded and classified once at finish; closed responses count as aborted.
-- `packages/agent-server/src/serve/runtime-metrics.ts:138-141`: The counter names and their meanings.
+- `packages/agent-server/src/serve/mounts/metrics.ts:129-152`: The `/metrics/runtime` read, its checks and its two representations.
+- `packages/agent-server/src/serve/runtime-metrics.ts:145-181`: Metrics paths excluded; the first committed status is recorded and classified once at finish; closed responses count as aborted.
+- `packages/agent-server/src/serve/runtime-metrics.ts:234-243`: The counter names and their meanings.
 - `packages/agent-server/README.md:474-488`: The runtime meter table, classification, the equal-sum property and instance scope.
 
 </details>
@@ -227,7 +227,7 @@ These are implementation bounds, not load measurements. CPU, memory, replica cou
 
 <details><summary>Source</summary>
 
-Read bounds: `packages/agent-server/src/serve/mounts/metrics.ts:9-12`; `packages/agent-server/src/serve/mounts/metrics.ts:45-74`; retained and runtime branches: `packages/agent-server/src/serve/mounts/metrics.ts:138-160`. Private stats contract and route: `packages/studio-protocol/src/run-stats.ts:10-69`; `packages/studio/src/routes/runs.ts:209-216`.
+Read bounds: `packages/agent-server/src/serve/mounts/metrics.ts:9-12`; `packages/agent-server/src/serve/mounts/metrics.ts:46-76`; retained and runtime branches: `packages/agent-server/src/serve/mounts/metrics.ts:141-163`. Private stats contract and route: `packages/studio-protocol/src/run-stats.ts:10-69`; `packages/studio/src/routes/runs.ts:209-216`.
 
 </details>
 
@@ -695,7 +695,7 @@ A scrape does not prove a particular run finished; use [runtime operations](conn
 
 <details><summary>Source</summary>
 
-Handler errors: `packages/agent-server/src/serve/mounts/metrics.ts:119-164`; admission errors and preflight: `packages/agent-server/src/serve/front-server.ts:493-518`; error envelope: `packages/agent-server/src/serve/front-server.ts:1533-1535`. Source-inspected cases, not executed for this guide: `packages/agent-server/src/serve/mounts/metrics.test.ts:194-227`.
+Handler errors: `packages/agent-server/src/serve/mounts/metrics.ts:122-167`; admission errors and preflight: `packages/agent-server/src/serve/front-server.ts:495-518`; error envelope: `packages/agent-server/src/serve/front-server.ts:1535-1537`. Source-inspected cases, not executed for this guide: `packages/agent-server/src/serve/mounts/metrics.test.ts:197-230`.
 
 </details>
 
