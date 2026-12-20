@@ -198,10 +198,10 @@ describe("chat shell named secrets", () => {
     });
     const probe = ["process.stdout.write(`${process.env.DEPLOY_TOKEN ?? \"missing\"}|${process.env.OTHER_TOKEN ?? \"missing\"}`)"];
     await expect(sandbox.run({ command: process.execPath, args: ["-e", ...probe] }))
-      .resolves.toMatchObject({ stdout: "fixture-deploy-secret|missing" });
+      .resolves.toMatchObject({ stdout: "[redacted]|missing" });
     sandbox.setChatSecret("OTHER_TOKEN", "fixture-other-secret");
     await expect(sandbox.run({ command: process.execPath, args: ["-e", "process.stdout.write(`${process.env.DEPLOY_TOKEN}|${process.env.OTHER_TOKEN}`)"] }))
-      .resolves.toMatchObject({ stdout: "fixture-deploy-secret|fixture-other-secret" });
+      .resolves.toMatchObject({ stdout: "[redacted]|[redacted]" });
   });
 
   it("parses the launch setting as names only", () => {

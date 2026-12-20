@@ -50,7 +50,11 @@ export class ReadRootSandbox extends LocalSandbox {
 
   override async run(command: Parameters<LocalSandbox["run"]>[0]): ReturnType<LocalSandbox["run"]> {
     const selected = Object.fromEntries(this.chatSecretEnv);
-    return super.run({ ...command, env: { ...selected, ...(command.env ?? {}) } });
+    const result = await super.run({ ...command, env: { ...selected, ...(command.env ?? {}) } });
+    const mask = (text: string): string => [...this.chatSecretEnv.values()]
+      .filter((value) => value.length > 0)
+      .reduce((output, value) => output.split(value).join("[redacted]"), text);
+    return { ...result, stdout: mask(result.stdout), stderr: mask(result.stderr) };
   }
 
   /**
