@@ -8,12 +8,12 @@
 import { assertPublicHttpUrl } from "./public-url-guard.js";
 import { loadFirecrawl, type FirecrawlFetch } from "./web-site-loaders.js";
 import { createHttpWebFetchPort, type WebFetchPort, type WebPage } from "./web-research.js";
-
 type NativeWebFetchOptions = NonNullable<Parameters<typeof createHttpWebFetchPort>[0]>;
+/** The fetch a `web_fetch` provider sends its requests with. */
 export type WebFetchProviderFetch = NonNullable<NativeWebFetchOptions["fetchImpl"]>;
 /** Optional browser reader the native transport falls back to for JavaScript shells and consent walls. */
 export type WebFetchProviderBrowserOpen = NativeWebFetchOptions["browserOpen"];
-
+/** A `web_fetch` provider: its id, whether it needs a key, and how it builds its reader. */
 export interface WebFetchProviderEntry {
   readonly id: string;
   readonly label: string;
@@ -27,7 +27,7 @@ export interface WebFetchProviderEntry {
     readonly userAgent?: string;
   }) => WebFetchPort | null;
 }
-
+/** The `web_fetch` provider in use, with a note when the requested one was not available. */
 export interface ResolvedWebFetchProvider {
   readonly providerId: string;
   readonly port: WebFetchPort;
@@ -124,7 +124,7 @@ function createFirecrawlPort(
     },
   };
 }
-
+/** Every `web_fetch` provider, the native reader first. */
 export const WEB_FETCH_PROVIDERS: readonly WebFetchProviderEntry[] = [
   {
     id: NATIVE_ID,
@@ -148,7 +148,7 @@ export const WEB_FETCH_PROVIDERS: readonly WebFetchProviderEntry[] = [
     },
   },
 ];
-
+/** The provider with this id (trimmed, any case), or undefined. */
 export function webFetchProviderById(id: string): WebFetchProviderEntry | undefined {
   return WEB_FETCH_PROVIDERS.find((provider) => provider.id === id.trim().toLowerCase());
 }

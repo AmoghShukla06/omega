@@ -45,7 +45,7 @@
       "packages/browser-tools-provider/src/index.ts:6916-6930": [{ "text": "name: \"browser_open\",", "sha": "2941a43d5e20" }, { "text": "name: \"browser_open\",", "sha": "2941a43d5e20" }],
       "packages/browser-tools-provider/src/index.ts:7541-7551": [{ "text": "annotations: annotationsForBrowserTool(\"browser_type_secret\", \"Type a stored secret in browser page\", false),", "sha": "c2aeb2479b28" }],
       "packages/browser-tools-provider/src/index.ts:7563-7599": [{ "text": "}", "sha": "25fb629a2126" }, { "text": "}", "sha": "25fb629a2126" }],
-      "packages/browser-tools-provider/src/index.ts:956-1079": [{ "text": "readonly totalColumns: number;", "sha": "553ac96bfe31" }],
+      "packages/browser-tools-provider/src/index.ts:956-1079": [{ "text": "readonly totalColumns: number;", "sha": "3b4740e9352e" }],
       "packages/core/src/framework.ts:1731": [{ "text": "private readonly agentOutputs = new Map<AgentId, OmegaStructuredOutputSpec<unknown>>();", "sha": "d69ca06b8176" }],
       "packages/core/src/framework.ts:1873-1888": [{ "text": "", "sha": "23a84363c013" }],
       "packages/core/src/framework.ts:2140-2170": [{ "text": "const out = await withRunInjectionRecord(ownField(pending, \"injectionTaint\"), () => this.run(toAgentId, identity, runOptions)); // the record's taint", "sha": "dc9976b27c11" }],

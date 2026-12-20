@@ -976,7 +976,7 @@ export interface OmegaBrowserAgentTab extends JsonObject {
   readonly url: string;
   readonly active: boolean;
 }
-
+/** A phase of a browser call that its timing is measured in. */
 export type OmegaBrowserTimingPhase = "navigation" | "interaction" | "snapshot" | "screenshot" | "tab_settle";
 
 /** Timing measured at the browser adapter boundary so slow calls explain themselves in model output and the TUI. */

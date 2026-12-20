@@ -38,7 +38,13 @@ const SETUP_ENV_PREFIXES: readonly string[] = Object.freeze(["LC_", "npm_config_
 function isNpmCredential(name: string, value: string): boolean {
   if (!name.toLowerCase().startsWith("npm_config_")) return false;
   const setting = name.slice("npm_config_".length).toLowerCase();
-  return setting.startsWith("_") || setting.includes(":") || setting === "key" || setting === "otp" || /\/\/[^/@\s]*@/u.test(value);
+  return (
+    setting.startsWith("_") ||
+    setting.includes(":") ||
+    setting === "key" ||
+    setting === "otp" ||
+    /\/\/[^/@\s]*@/u.test(value)
+  );
 }
 
 /** The environment a worktree setup command runs with. */
@@ -63,7 +69,13 @@ export function buildWorktreeSetupEnv(
       SETUP_ENV_PREFIXES.some((prefix) =>
         windows ? name.startsWith(prefix.toUpperCase()) : name.startsWith(prefix),
       );
-    if (!allowed || isSensitiveSecretFieldName(key) || isProviderCredentialEnvName(key) || isNpmCredential(key, value)) continue;
+    if (
+      !allowed ||
+      isSensitiveSecretFieldName(key) ||
+      isProviderCredentialEnvName(key) ||
+      isNpmCredential(key, value)
+    )
+      continue;
     clean[key] = value;
   }
   clean.OMEGA_WORKSPACE_ROOT = path.resolve(workspaceRoot);

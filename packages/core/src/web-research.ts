@@ -43,13 +43,13 @@ import { DEFAULT_WEB_SEARCH_RETRIES, DEFAULT_WEB_SEARCH_RETRY_DELAY_MS, searchWi
 export const OMEGA_WEB_RESEARCH_PROTOCOL = "omega-web-research/v0" as const;
 /** Stable machine-readable contract for `web_fetch` and each `web_fetch_many` result. */
 export const OMEGA_WEB_FETCH_RESPONSE_PROTOCOL = "omega-web-fetch/v1" as const;
+/** The stable `code` of a failed `web_fetch` result. */
 export type WebFetchErrorCode =
-  | "invalid_url"
-  | "invalid_query"
-  | "invalid_batch"
-  | "fetch_failed"
-  | "structured_error_document";
+  | "invalid_url" | "invalid_query" | "invalid_batch"
+  | "fetch_failed" | "structured_error_document";
+/** The protocol of a saved `web_fetch` page artifact. */
 export const OMEGA_WEB_FETCH_ARTIFACT_PROTOCOL = "omega-web-fetch-artifact/v1" as const;
+/** The protocol of a {@link WebFetchHint}. */
 export const OMEGA_WEB_FETCH_HINT_PROTOCOL = "omega-web-fetch-hint/v1" as const;
 /** Honest default identity for the native web_fetch transport. */
 export const DEFAULT_WEB_FETCH_USER_AGENT = "OmegaBot/1.0 (+https://docs.futureagi.com/)" as const;
@@ -114,7 +114,7 @@ export interface WebSearchResult {
 
 /** Why a programmatic read is incomplete and should be continued in the interactive browser. */
 export type WebFetchHintKind = "javascript-shell" | "consent-wall" | "anti-bot-challenge";
-
+/** A programmatic read that is incomplete, with why and what to do next in the interactive browser. */
 export interface WebFetchHint extends JsonObject {
   readonly protocol: typeof OMEGA_WEB_FETCH_HINT_PROTOCOL;
   readonly kind: WebFetchHintKind;

@@ -1,7 +1,7 @@
 [
   {"id":"http:omega-web/GET /","kind":"route","signature":"fec2bc7b72d63cea","doc":"5e8b46d27c3e667b","documented":true,"operationId":"webGetRoot"},
   {"id":"http:omega-web/GET /api/capabilities","kind":"route","signature":"db72174959878908","doc":"e3b0c44298fc1c14","documented":false,"operationId":"webGetApiCapabilities"},
-  {"id":"http:omega-web/POST /api/chat","kind":"route","signature":"349576c5cb7d1da3","doc":"e3b0c44298fc1c14","documented":false,"operationId":"webPostApiChat"},
+  {"id":"http:omega-web/POST /api/chat","kind":"route","signature":"87d4b46b3902e7da","doc":"e3b0c44298fc1c14","documented":false,"operationId":"webPostApiChat"},
   {"id":"http:omega-web/POST /api/chat/stream","kind":"route","signature":"ac51fb3ffe4c6d60","doc":"4c258f1e330d11f1","documented":true,"operationId":"webPostApiChatStream"},
   {"id":"http:omega-web/POST /api/eval","kind":"route","signature":"4612132942a3ef14","doc":"56d1cb5a91bc854d","documented":true,"operationId":"webPostApiEval"},
   {"id":"http:omega-web/GET /api/learning","kind":"route","signature":"4c8b54b573d79975","doc":"8de70b1aa2fa457f","documented":true,"operationId":"webGetApiLearning"},
