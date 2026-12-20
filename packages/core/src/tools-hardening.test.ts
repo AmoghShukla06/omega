@@ -117,6 +117,6 @@ describe("tool execution timeout", () => {
     });
     const out = await app.runtime.run(agent, { input: "go" });
     expect(out.content).toBe("gave up");
-    expect(out.toolResults[0]).toMatchObject({ name: "hang", ok: false, error: "Tool hang timed out after 25 ms." });
+    expect(out.toolResults[0]).toMatchObject({ name: "hang", ok: false, error: "Tool hang timed out after 25 ms. Limit: chat.toolTimeoutMs." });
   });
 });
