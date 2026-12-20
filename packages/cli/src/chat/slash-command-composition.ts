@@ -63,6 +63,7 @@ import { createCostSlashCommand } from "./cost-surface.js";
 import { createWorkflowModeSlashCommands } from "./workflow-mode-surface.js";
 import { createLocalWorkflowSlashCommands } from "./local-workflow-surface.js";
 import { createPromptWorkflowSlashCommands } from "./prompt-workflow-surface.js";
+import type { IndependentReviewRunner } from "./independent-review.js";
 import { createEvalSlashCommands } from "./eval-surface.js";
 import { createForgeSlashCommands, forgeToolInventoryRows } from "./forge-surface.js";
 import { createTourSlashCommands } from "./tour-surface.js";
@@ -357,6 +358,8 @@ export interface ChatSlashCompositionInput {
    * helper call's usage here. Absent: the helper usage appears in the fold receipt only.
    */
   readonly getSessionSpend?: () => Pick<import("./turn-cost.js").ChatSessionSpend, "add"> | undefined;
+  /** Fresh-context reviewer used by `/review --independent`, when the live surface can spawn one. */
+  readonly independentReviewer?: IndependentReviewRunner;
 }
 
 export function createChatSlashComposition(
@@ -750,7 +753,8 @@ export function createChatSlashComposition(
   const promptWorkflowSlashCommands = createPromptWorkflowSlashCommands<ChatSlashContext>({
     io: io,
     json: input.json,
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    ...(input.independentReviewer !== undefined ? { independentReviewer: input.independentReviewer } : {})
   });
   const evalSlashCommands = createEvalSlashCommands<ChatSlashContext>({
     io: io,
