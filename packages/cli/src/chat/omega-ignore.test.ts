@@ -149,9 +149,10 @@ describe(".omegaignore", () => {
       await sandbox.dispose();
       expect((await lstat(path.join(root, ".omegaignore"))).isSymbolicLink(), line).toBe(false);
       expect(await readFile(path.join(root, ".omegaignore"), "utf8"), line).toBe("secret.txt\n");
-      await expect(new LocalSandbox(chatSandboxPolicy(root)).readFile("secret.txt"), line).rejects.toThrow(
-        /ignored by \.omegaignore/iu,
-      );
+      await expect(
+        new LocalSandbox(chatSandboxPolicy(root)).readFile("secret.txt"),
+        line,
+      ).rejects.toThrow(/ignored by \.omegaignore/iu);
     }
   });
 });
