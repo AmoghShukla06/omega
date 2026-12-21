@@ -52,6 +52,7 @@ export interface PersistenceWriteOptions {
   readonly durable?: boolean;
 }
 
+/** Test overrides for {@link renameSyncWithRetry} and {@link renameWithRetry}. */
 export interface RenameRetryOptions {
   /** Override the platform in deterministic tests. Production defaults to the running platform. */
   readonly platform?: NodeJS.Platform;

@@ -178,6 +178,7 @@ export interface AcpSessionRecord {
   updatedAt: string;
 }
 
+/** One row of `session/list`: a session of this process or one stored by an earlier one. */
 export interface AcpSessionSummary {
   readonly sessionId: string;
   readonly cwd: string;
@@ -1431,6 +1432,7 @@ function parsePermissionReply(raw: unknown): AcpPermissionOutcome {
   return { outcome: "cancelled" };
 }
 
+/** The protocol stream {@link installAcpStdioGuard} keeps for frames, and how to undo the guard. */
 export interface AcpStdioGuard {
   readonly output: Writable;
   restore(): void;

@@ -134,6 +134,7 @@ class OutputDecoder {
   }
 }
 
+/** `value` when it is a supported output encoding, else an error naming `label`; `undefined` stays unset. */
 export function validatedSandboxOutputEncoding(value: SandboxOutputEncoding | undefined, label: string): SandboxOutputEncoding | undefined {
   if (value === undefined) return undefined;
   if (value !== "utf8" && value !== "cp437" && value !== "cp850" && value !== "windows-1252") {
@@ -142,6 +143,7 @@ export function validatedSandboxOutputEncoding(value: SandboxOutputEncoding | un
   return value;
 }
 
+/** The command's encoding, else the policy's, else `auto` (UTF-8, with the console page for bytes that are not). */
 export function effectiveSandboxOutputEncoding(commandValue: SandboxOutputEncoding | undefined, policyValue: SandboxOutputEncoding | undefined): SandboxOutputDecoding {
   return validatedSandboxOutputEncoding(commandValue, "the command's outputEncoding")
     ?? validatedSandboxOutputEncoding(policyValue, "the sandbox policy's outputEncoding")

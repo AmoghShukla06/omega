@@ -8,10 +8,14 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+/** The environment variable that picks the container runtime: `auto` (the default), `docker` or `podman`. */
 export const CONTAINER_RUNTIME_ENV = "OMEGA_CONTAINER_RUNTIME" as const;
+/** A Docker-compatible container CLI Omega can run sandboxes with. */
 export type ContainerRuntime = "docker" | "podman";
+/** One runtime, or `auto`: Docker first, Podman when Docker is not installed. */
 export type ContainerRuntimePreference = ContainerRuntime | "auto";
 
+/** A runtime executable found on PATH, with the device and inode it had when it was checked. */
 export interface ResolvedContainerRuntimeExecutable {
   readonly path: string;
   readonly runtime: ContainerRuntime;
@@ -75,7 +79,7 @@ export function resolveDefaultContainerRuntimeExecutable(
   );
 }
 
-/** Infer the runtime for an explicitly configured executable. */
+/** The file names a runtime may have on PATH; on Windows also each PATHEXT extension. */
 function runtimeExecutableNames(
   runtime: ContainerRuntime,
   pathExt: string | undefined,
@@ -89,6 +93,7 @@ function runtimeExecutableNames(
   return [runtime, ...extensions.map((extension) => `${runtime}${extension.toLowerCase()}`)];
 }
 
+/** Infer the runtime for an explicitly configured executable. */
 export function containerRuntimeFromExecutable(executable: string): ContainerRuntime {
   return path
     .basename(executable)
