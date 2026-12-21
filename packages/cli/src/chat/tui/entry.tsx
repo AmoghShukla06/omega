@@ -30,6 +30,7 @@ import { readOnboardingDismissal } from "../onboarding-persistence.js";
 import { ensureWorkspaceOmegaDirGitignore } from "../omega-dir-gitignore.js";
 import {
   buildTrustCeremony,
+  directoryTrustAllowsRelaxations,
   resolveGitRoot,
 } from "../directory-trust.js";
 import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "../directory-trust-argv.js";
@@ -762,7 +763,8 @@ export async function prepareChatTuiLaunch(
     ? {
         ...io,
         ideBridgeApproval: async (request: ChatConfirmRequest) => {
-          if (request.edit === undefined) return undefined;
+          // An editor may answer an approval card only in a workspace the user trusts.
+          if (request.edit === undefined || !directoryTrustAllowsRelaxations({ workspaceRoot, env: trustEnv })) return undefined;
           return requestIdeBridgeApproval(workspaceRoot, request.edit, trustEnv, io.fetch);
         },
       }

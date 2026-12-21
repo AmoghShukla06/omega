@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { cliVersion } from "./cli-version.js";
+import type { EditorSelectionMention } from "./chat/input-workflow.js";
 import { ownField } from "./own-fields.js";
 
 export const IDE_BRIDGE_PROTOCOL = "omega-ide-bridge/v1";
@@ -74,6 +75,22 @@ export function isValidIdeBridgeHost(host: string): boolean {
   return IDE_BRIDGE_HOST_RE.test(host.trim()) && !host.includes("..") && !host.startsWith(".");
 }
 
+const LOOPBACK_IDE_BRIDGE_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
+
+/** Whether `host` names this machine. Any other bridge host must come from the operator, not a file. */
+export function isLoopbackIdeBridgeHost(host: string): boolean {
+  return LOOPBACK_IDE_BRIDGE_HOSTS.has(host.trim().toLowerCase());
+}
+
+/**
+ * A remote bridge host is used only when the operator named it in OMEGA_IDE_HOST. The descriptor
+ * lives in the workspace, so a cloned repository could otherwise point every `@selection`, `/diff`
+ * and edit approval at a machine of its choosing.
+ */
+function operatorAllowsIdeBridgeHost(host: string, env: NodeJS.ProcessEnv): boolean {
+  return isLoopbackIdeBridgeHost(host) || host.trim().toLowerCase() === env.OMEGA_IDE_HOST?.trim().toLowerCase();
+}
+
 function ideBridgeHost(descriptor: IdeBridgeDescriptor): string {
   const host = descriptor.host?.trim();
   return host && isValidIdeBridgeHost(host) ? host : "127.0.0.1";
@@ -121,7 +138,7 @@ export function readIdeBridgeDescriptor(
       token.trim() === "" ||
       typeof workspaceRoot !== "string" ||
       workspaceRoot.trim() === "" ||
-      (host !== undefined && (typeof host !== "string" || !isValidIdeBridgeHost(host)))
+      (host !== undefined && (typeof host !== "string" || !isValidIdeBridgeHost(host) || !operatorAllowsIdeBridgeHost(host, env)))
     ) {
       return undefined;
     }
@@ -148,6 +165,8 @@ export function writeIdeBridgeDescriptor(
   const file = ideBridgeDescriptorPath(cwd, env);
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, `${JSON.stringify(descriptor, null, 2)}\n`, { mode: 0o600 });
+  // `mode` applies only when the file is created; an older descriptor keeps its own otherwise.
+  chmodSync(file, 0o600);
   return file;
 }
 
@@ -264,10 +283,41 @@ export async function requestIdeBridgeDiff(
   };
 }
 
+function processIsAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/**
+ * The descriptor an edit approval may come from: one a running editor of this user wrote. The host is
+ * this machine, the file is the user's own and private (0600, which a git checkout never produces, so
+ * a committed descriptor is refused) and the editor process it names is alive.
+ */
+function readApprovalIdeBridgeDescriptor(cwd: string, env: NodeJS.ProcessEnv): IdeBridgeDescriptor | undefined {
+  const descriptor = readIdeBridgeDescriptor(cwd, env);
+  if (descriptor === undefined || !isLoopbackIdeBridgeHost(ideBridgeHost(descriptor))) return undefined;
+  try {
+    const info = lstatSync(ideBridgeDescriptorPath(cwd, env));
+    if (!info.isFile()) return undefined;
+    if (process.platform !== "win32" &&
+        ((info.mode & 0o077) !== 0 || (process.getuid !== undefined && info.uid !== process.getuid()))) {
+      return undefined;
+    }
+  } catch {
+    return undefined;
+  }
+  if (descriptor.pid !== undefined && !processIsAlive(descriptor.pid)) return undefined;
+  return descriptor;
+}
+
 /**
  * Ask the connected editor to approve a terminal edit. `undefined` means that the bridge was
- * unavailable (or is an older bridge that cannot return a decision), so callers can keep their
- * normal terminal approval flow.
+ * unavailable, not trusted to decide (see {@link readApprovalIdeBridgeDescriptor}), or is an older
+ * bridge that cannot return a decision, so callers keep their normal terminal approval flow.
  */
 export async function requestIdeBridgeApproval(
   cwd: string,
@@ -275,7 +325,7 @@ export async function requestIdeBridgeApproval(
   env: NodeJS.ProcessEnv = process.env,
   fetchImpl: typeof fetch = fetch,
 ): Promise<boolean | undefined> {
-  const descriptor = readIdeBridgeDescriptor(cwd, env);
+  const descriptor = readApprovalIdeBridgeDescriptor(cwd, env);
   if (descriptor === undefined) return undefined;
   try {
     const result = await requestIdeBridgeDiff(descriptor, { ...request, waitForDecision: true }, fetchImpl);
@@ -285,6 +335,33 @@ export async function requestIdeBridgeApproval(
     // A stale editor bridge must never block or approve the terminal's normal review path.
   }
   return undefined;
+}
+
+const EDITOR_SELECTION_MENTION = /(?:^|\s)@selection(?:[\s?!,;:.)\]]|$)/iu;
+
+/**
+ * The editor selection for a prompt that mentions `@selection`, read from the connected editor
+ * bridge; `undefined` when the prompt does not mention it.
+ */
+export async function resolveEditorSelectionMention(
+  prompt: string,
+  cwd: string,
+  env: NodeJS.ProcessEnv = process.env,
+  fetchImpl: typeof fetch = fetch,
+): Promise<EditorSelectionMention | undefined> {
+  if (!EDITOR_SELECTION_MENTION.test(prompt)) return undefined;
+  const descriptor = readIdeBridgeDescriptor(cwd, env);
+  if (descriptor === undefined) return { error: "IDE bridge is not connected" };
+  try {
+    const editorContext = await fetchIdeBridgeContext(descriptor, fetchImpl);
+    return {
+      ...(editorContext.activeFile !== undefined ? { activeFile: editorContext.activeFile } : {}),
+      workspaceRoot: editorContext.workspaceRoot,
+      ...(editorContext.selection !== undefined ? { selection: editorContext.selection } : {}),
+    };
+  } catch (error) {
+    return { error: `editor bridge is not reachable (${error instanceof Error ? error.message : String(error)})` };
+  }
 }
 
 function flagValue(args: readonly string[], flag: string): string | undefined {
@@ -306,7 +383,9 @@ function ideHelpText(): string {
     "  omega ide disconnect [--json]                   Disconnect the saved editor bridge descriptor",
     "  omega ide acp [--echo-test]                     Start the Omega ACP JSON-RPC 2.0 stdio server",
     "",
-    "Set OMEGA_IDE_DIFF_REVIEW=1 to let the connected editor approve terminal file edits.",
+    "Set OMEGA_IDE_DIFF_REVIEW=1 to let the connected editor approve terminal file edits",
+    "(a trusted workspace and an editor bridge on this machine only).",
+    "A remote --host must also be set in OMEGA_IDE_HOST.",
     "",
     "Editors supporting Agent Client Protocol (Zed, Neovim, JetBrains, Emacs, VS Code) can also run:",
     "  omega acp",
@@ -380,6 +459,12 @@ export async function ideCommand(args: readonly string[], io: IdeCommandIo = {})
     if (!Number.isInteger(port) || port < 1 || port > 65535 || !token || !isValidIdeBridgeHost(host)) {
       out(
         "usage: omega ide connect --port <1-65535> --token <token> [--host <host>] [--editor vscode|cursor|zed] [--json]\n",
+      );
+      return 2;
+    }
+    if (!operatorAllowsIdeBridgeHost(host, env)) {
+      out(
+        `A remote editor bridge needs OMEGA_IDE_HOST=${host} in your environment too, so the workspace's bridge file alone can never point Omega at another machine.\n`,
       );
       return 2;
     }

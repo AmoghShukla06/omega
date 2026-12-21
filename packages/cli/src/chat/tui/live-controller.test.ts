@@ -9722,6 +9722,42 @@ describe("live TUI controller (real runtime turn)", () => {
     await expect(readFile(path.join(workspaceRoot, "approval-wait.txt"), "utf8")).rejects.toThrow();
   }, 30000);
 
+  it("closes the terminal card when the connected editor answers an edit approval, and ignores a later key on it", async () => {
+    const provider = new ApprovalWaitToolProvider();
+    const c = collector();
+    const lifecycle: LiveControllerLifecycleEvent[] = [];
+    const approvals: TuiApprovalRequest[] = [];
+    const resolved: string[] = [];
+    let editorAsked = 0;
+    const controller = createLiveTuiController({
+      io: {
+        provider,
+        memory: new InMemoryMemoryStore(),
+        workspace: workspaceRoot,
+        // The editor rejects the edit before anyone presses a key on the terminal card.
+        ideBridgeApproval: async () => { editorAsked += 1; return false; },
+      },
+      args: ["--model", "fixture", "--max-retries", "0"],
+      workspaceRoot,
+      onLifecycleEvent: (event) => lifecycle.push(event),
+    });
+    c.handlers.onApproval = (request) => { approvals.push(request); };
+    c.handlers.onApprovalResolved = (id) => { resolved.push(id); };
+    await controller.start(c.handlers);
+    controller.setWorkflowMode?.("direct");
+    controller.submit("run one governed write, then answer");
+
+    await vi.waitFor(() => expect(resolved).toHaveLength(1), { timeout: 15_000 });
+    expect(editorAsked).toBe(1);
+    expect(resolved[0]).toBe(approvals[0]!.id);
+    // A key on the card the editor already answered changes nothing: no session scope, no auto-edit.
+    controller.resolveApproval(approvals[0]!.id, "session");
+    await vi.waitFor(() => expect(c.status.at(-1)?.busy).toBe(false), { timeout: 15_000 });
+    expect(lifecycle.filter((event) => event.stage === "approval.resolved")).toHaveLength(1);
+    expect(c.messages.some((message) => message.text.includes("permission mode →"))).toBe(false);
+    await expect(readFile(path.join(workspaceRoot, "approval-wait.txt"), "utf8")).rejects.toThrow();
+  }, 30000);
+
   it("denies a pending approval on interrupt and ignores a stale late approval", async () => {
     const provider = new ApprovalWaitToolProvider();
     const c = collector();
@@ -13064,6 +13100,42 @@ describe("live TUI controller — !shell and @file parity (Gemini CLI / Claude C
     // No turn error — the @mention path ran (resolved or noticed), then the turn completed.
     const errors = c.messages.filter((m) => m.role === "system" && /turn error/.test(m.text));
     expect(errors, errors.map((e) => e.text).join(" | ")).toHaveLength(0);
+  }, 30000);
+});
+
+describe("live TUI controller — @selection from the connected editor", () => {
+  it("puts the editor's selected text into the model input", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-selection-"));
+    const provider = new CapturingProvider();
+    const c = collector();
+    try {
+      await mkdir(path.join(dir, ".omega"), { recursive: true });
+      await writeFile(path.join(dir, ".omega", "ide-bridge.json"), JSON.stringify({
+        protocol: "omega-ide-bridge/v1", editor: "vscode", port: 4555, token: "bridge-token",
+        workspaceRoot: dir, updatedAt: new Date().toISOString()
+      }), { mode: 0o600 });
+      const requested: string[] = [];
+      const bridgeFetch = (async (input: string | URL | Request) => {
+        requested.push(input instanceof Request ? input.url : String(input));
+        return new Response(JSON.stringify({
+          editor: "vscode", workspaceRoot: dir, activeFile: path.join(dir, "src", "app.ts"),
+          selection: { text: "const pickedFromEditor = 42;", startLine: 7, endLine: 7 }, diagnostics: []
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      }) as typeof fetch;
+      const controller = createLiveTuiController({
+        io: { provider, memory: new InMemoryMemoryStore(), workspace: dir, fetch: bridgeFetch },
+        args: ["--model", "fixture", "--no-society-auto"],
+        workspaceRoot: dir
+      });
+      await controller.start(c.handlers);
+      controller.setWorkflowMode?.("direct");
+      controller.submit("explain @selection");
+      await vi.waitFor(() => expect(provider.seen.some((request) => request.includes("const pickedFromEditor = 42;"))).toBe(true), { timeout: 15_000 });
+      expect(requested).toContain("http://127.0.0.1:4555/context");
+      expect(c.messages.some((message) => message.text.includes("no active editor selection"))).toBe(false);
+    } finally {
+      await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
   }, 30000);
 });
 

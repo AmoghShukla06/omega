@@ -132,10 +132,9 @@ import {
 } from "./chat/context-files.js";
 import {
   handleQuickShell,
-  resolveFileMentions,
-  type EditorSelectionMention
+  resolveFileMentions
 } from "./chat/input-workflow.js";
-import { fetchIdeBridgeContext, readIdeBridgeDescriptor } from "./ide-command.js";
+import { resolveEditorSelectionMention } from "./ide-command.js";
 import { filterBenchmarkIsolationTools } from "./chat/tool-runtime.js";
 import {
   renderUnknownSlashCommand
@@ -2369,26 +2368,7 @@ async function runChatCommand(
     // X3: resolve `@file` mentions into governed file context (anti-leak enforced). The MODEL sees the
     // augmented input; the USER sees the original line + an "included" notice per file. `@selection`
     // is supplied by the editor bridge rather than the local file sandbox so remote IDE context works.
-    let editorSelection: EditorSelectionMention | undefined;
-    if (/(?:^|\s)@selection(?:[\s?!,;:.)\]]|$)/iu.test(prompt)) {
-      const descriptor = readIdeBridgeDescriptor(workspaceRoot, io.env ?? process.env);
-      if (descriptor === undefined) {
-        editorSelection = { error: "IDE bridge is not connected" };
-      } else {
-        try {
-          const editorContext = await fetchIdeBridgeContext(descriptor);
-          editorSelection = {
-            ...(editorContext.activeFile !== undefined ? { activeFile: editorContext.activeFile } : {}),
-            workspaceRoot: editorContext.workspaceRoot,
-            ...(editorContext.selection !== undefined ? { selection: editorContext.selection } : {})
-          };
-        } catch (error) {
-          editorSelection = {
-            error: `editor bridge is not reachable (${error instanceof Error ? error.message : String(error)})`
-          };
-        }
-      }
-    }
+    const editorSelection = await resolveEditorSelectionMention(prompt, workspaceRoot, io.env ?? process.env);
     const mentionOptions = editorSelection !== undefined ? { editorSelection } : {};
     const mentionResult = prompt.includes("@")
       ? await resolveFileMentions(prompt, mentionSandbox, mentionOptions)

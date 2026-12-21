@@ -102,6 +102,7 @@ import { loadApprovalRules, matchApprovalRule, saveApprovalRule } from "../appro
 import { directoryTrustAllowsRelaxations, directoryTrustAutoApprovalGate, directoryTrustWithheldFiles, directoryTrustWithheldLine } from "../directory-trust.js";
 import { createTuiElicitationController, openElicitationQueue, type TuiElicitationController } from "../elicitation.js";
 import { handleQuickShell, resolveFileMentions } from "../input-workflow.js";
+import { resolveEditorSelectionMention } from "../../ide-command.js";
 import { redactSensitiveText } from "../local-diagnostics.js";
 import { withholdRedactedText } from "../withhold-redacted.js";
 import {
@@ -6969,11 +6970,23 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 requestedAt: new Date(approvalOpenedAt).toISOString()
               });
               // An opted-in editor can answer the same approval card without taking the terminal's
-              // slot away. Keep the TUI card visible and let whichever surface answers first win.
-              if (persisted.edit !== undefined && options.io.ideBridgeApproval !== undefined && request.origin === undefined) {
+              // slot away. Keep the TUI card visible and let whichever surface answers first win. Only
+              // a plain in-workspace edit card is offered: never a refusal, a card with hidden text, or
+              // an edit outside the workspace.
+              if (persisted.edit !== undefined && options.io.ideBridgeApproval !== undefined && request.origin === undefined &&
+                  request.workspaceContained === true && request.refusalReason === undefined &&
+                  request.hasHiddenControlCharacters !== true) {
                 void options.io.ideBridgeApproval({ ...persisted, signal }).then((editorDecision) => {
                   if (editorDecision === undefined) return;
-                  pendingApprovals.get(id)?.resolve(editorDecision, editorDecision ? undefined : "denied");
+                  // The editor's answer closes the card exactly as a key on it would: the entry goes, the
+                  // title resets and the App drops the card, so a later key on it does nothing.
+                  const pending = pendingApprovals.get(id);
+                  if (pending === undefined || signal.aborted) return;
+                  pendingApprovals.delete(id);
+                  emitLifecycle("approval.resolved", editorDecision ? "once" : "deny");
+                  resetTerminalTitle();
+                  h.onApprovalResolved?.(id);
+                  pending.resolve(editorDecision, editorDecision ? undefined : "denied");
                 }).catch(() => {
                   // A stale editor bridge falls back to the visible terminal card.
                 });
@@ -9683,11 +9696,22 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           if (mentionSandbox !== undefined && /(?:^|\s)@[^\s@]+/.test(modelInput)) {
             // A slow read must not outlive an Esc: stop WAITING the moment the turn is cancelled (the
             // disowned turn then unwinds at the model call instead of after the read finishes).
-            const mentions = await awaitUnlessStopped(resolveFileMentions(modelInput, mentionSandbox), { signal });
-            if (mentions.kind === "value") {
-              modelInput = mentions.value.input;
-              for (const notice of mentions.value.notices) {
-                h.onMessage({ id: `mention-${createIdentifierSuffix()}`, role: "system", text: notice });
+            // `@selection` comes from the connected editor bridge, not the file sandbox.
+            const selectionRead = await awaitUnlessStopped(
+              resolveEditorSelectionMention(modelInput, options.workspaceRoot, options.io.env ?? process.env, options.io.fetch ?? fetch),
+              { signal, timeoutMs: 5_000 }
+            );
+            if (selectionRead.kind !== "aborted") {
+              const editorSelection = selectionRead.kind === "value" ? selectionRead.value : { error: "editor bridge did not answer in time" };
+              const mentions = await awaitUnlessStopped(
+                resolveFileMentions(modelInput, mentionSandbox, editorSelection !== undefined ? { editorSelection } : {}),
+                { signal }
+              );
+              if (mentions.kind === "value") {
+                modelInput = mentions.value.input;
+                for (const notice of mentions.value.notices) {
+                  h.onMessage({ id: `mention-${createIdentifierSuffix()}`, role: "system", text: notice });
+                }
               }
             }
           }
