@@ -151,7 +151,13 @@ describe("chat forge sandbox shell confinement", () => {
       // One scratch directory, shared by both tools as it is by every forged tool in a process.
       const sandbox = sandboxOf(["--forge-tools"]);
       const run = (deps: string[]) =>
-        executeForgedToolInSandbox(sandbox, { runtime: "sandbox", language: "python", deps }, probeBody, {}, 60_000);
+        executeForgedToolInSandbox(
+          sandbox,
+          { runtime: "sandbox", language: "python", deps },
+          probeBody,
+          {},
+          60_000,
+        );
       const v1 = probeWheel("1.0", 1);
       expect(await run([v1])).toEqual({ value: 1 });
       expect(await run([probeWheel("2.0", 2)])).toEqual({ value: 2 });

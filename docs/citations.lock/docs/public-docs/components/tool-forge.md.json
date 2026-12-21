@@ -26,7 +26,7 @@
       "packages/core/src/forge-run-offer.ts:53-76": [{ "text": "/**", "sha": "d53a7cc17fc1" }],
       "packages/core/src/forge-run-offer.ts:78-111": [{ "text": "/**", "sha": "c5040df04c03" }],
       "packages/core/src/forge-sandbox-runtime.ts:27-40": [{ "text": "* ## Isolation IS the gate", "sha": "a24b767d279e" }],
-      "packages/core/src/forge-sandbox-runtime.ts:339-353": [{ "text": "export async function executeForgedToolInSandbox(", "sha": "db8c6511b849" }],
+      "packages/core/src/forge-sandbox-runtime.ts:345-359": [{ "text": "export async function executeForgedToolInSandbox(", "sha": "db8c6511b849" }],
       "packages/core/src/forge-tool.ts:120-157": [{ "text": "async execute(rawInput): Promise<JsonValue> {", "sha": "b68528db8d8c" }],
       "packages/core/src/forge-tool.ts:187-228": [{ "text": "export function createImproveTool(options: ForgeToolOptions): ToolDefinition {", "sha": "f756453c2be0" }],
       "packages/core/src/forge-tool.ts:202-227": [{ "text": "async execute(): Promise<JsonValue> {", "sha": "a495723569ed" }],
