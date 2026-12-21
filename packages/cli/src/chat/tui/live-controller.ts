@@ -12409,7 +12409,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             const failureFirstByteMs = turnFirstByteAtMs === undefined ? undefined : turnFirstByteAtMs - turnStartedAtMs;
             const failureRunId = out?.id;
             const failureTraceId = out?.traceId;
-            const failureBundle = writeTurnFailureBundle({
+            // A held credential refusal is shown verbatim and writes nothing new to disk.
+            const heldRefusal = controllerHeldAdmissionRefusal();
+            const failureBundle = heldRefusal !== undefined ? undefined : writeTurnFailureBundle({
               workspaceRoot: options.workspaceRoot,
               prompt: routeText,
               provider: activeProvider,
@@ -12425,7 +12427,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               ...(failureTraceId !== undefined ? { traceId: failureTraceId } : {}),
               sessionId: currentSessionId()
             });
-            const failureCardText = controllerHeldAdmissionRefusal()?.message
+            const failureCardText = heldRefusal?.message
               ?? hostOriginatedTurnFailureCard(err)
               ?? formatTuiTurnFailure(err, { elapsedMs: Date.now() - turnStartedAtMs, retries: stallRetries });
             h.onMessage({

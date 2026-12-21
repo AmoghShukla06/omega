@@ -32,7 +32,9 @@ const TRUST_COMMAND = "omega permissions trust-directory trusted";
 const cleanup: (() => void)[] = [];
 
 beforeEach(() => {
-  vi.stubEnv("OMEGA_OFFLINE", "1");
+  // No background model-list or TrajectDB probes; OMEGA_OFFLINE=1 would also remove the network tool under test.
+  vi.stubEnv("OMEGA_MODELS_DEV_REFRESH", "0");
+  vi.stubEnv("OMEGA_TRAJECTDB_AUTODETECT", "0");
   vi.stubEnv("OMEGA_SEMANTIC_RECALL", "");
   const home = mkdtempSync(path.join(tmpdir(), "omega-slash-stop-home-"));
   vi.stubEnv("OMEGA_HOME", home);
