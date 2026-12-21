@@ -714,9 +714,10 @@ function frameOrigin(url: string): string | undefined {
  * Runs a capture of the page's pixels with every element that shows a remembered value masked: a field whose value holds
  * it, and an element whose own text holds it (a page that echoes the field). No value goes into the page: each frame
  * hands its texts out and the match is made here, so a page script sees only which of its own elements are masked. An
- * element is masked only in a frame of an origin the value was typed on; a frame of any other origin that shows it
- * refuses the capture with a `SecretShownElsewhereError` and nothing marked, so a frame cannot learn whether a guess was
- * typed. The marks are removed afterwards. Without a remembered value nothing is touched.
+ * element is masked only in a frame of an origin the value was typed on. When a frame of any other origin shows it, every
+ * frame is still read, marked and captured exactly as if it did not, and only then are the pixels dropped with a
+ * `SecretShownElsewhereError`: no frame can learn whether a guess was typed. The marks are removed afterwards. Without a
+ * remembered value nothing is touched.
  */
 export async function withSecretMask<T>(owner: object, page: Page, capture: (extra: { mask?: ReturnType<Page["locator"]>[] }) => Promise<T>): Promise<T> {
   const settings = settingsByProvider.get(owner);
@@ -729,8 +730,10 @@ export async function withSecretMask<T>(owner: object, page: Page, capture: (ext
     known.set(entry.value, row);
   }
   const read: Array<{ readonly frame: Frame; readonly shown: JSHandle<ShownTexts>; readonly hits: number[] }> = [];
+  let elsewhere = false;
   try {
     for (const frame of page.frames()) {
+      const url = frame.url();
       let shown: JSHandle<ShownTexts> | undefined;
       let texts: unknown;
       try {
@@ -741,21 +744,25 @@ export async function withSecretMask<T>(owner: object, page: Page, capture: (ext
         await shown?.dispose().catch(() => undefined);
         continue;
       }
-      const origin = frameOrigin(frame.url());
+      // A frame that navigated while it was read may have handed out the texts of another origin's page.
+      const origin = frame.url() === url ? frameOrigin(url) : undefined;
       const hits: number[] = [];
       read.push({ frame, shown, hits });
       for (const [index, own] of (Array.isArray(texts) ? texts : []).entries()) {
         const strings = Array.isArray(own) ? own.filter((text): text is string => typeof text === "string") : [];
         const holders = [...known.values()].filter((row) => strings.some((text) => row.spellings.some((spelling) => text.includes(spelling))));
-        if (holders.some((row) => origin === undefined || !row.origins.has(origin))) throw new SecretShownElsewhereError();
-        if (holders.length > 0) hits.push(index);
+        // Marked for the values typed on this origin alone, so the marks never depend on what was typed elsewhere.
+        if (holders.some((row) => origin !== undefined && row.origins.has(origin))) hits.push(index);
+        if (holders.some((row) => origin === undefined || !row.origins.has(origin))) elsewhere = true;
       }
     }
     const marked = read.filter((entry) => entry.hits.length > 0);
     for (const { shown, hits } of marked) {
       await shown.evaluate(markShown, { hits, attribute: MASK_ATTRIBUTE, on: true });
     }
-    return await capture(marked.length > 0 ? { mask: marked.map(({ frame }) => frame.locator(`[${MASK_ATTRIBUTE}]`)) } : {});
+    const pixels = await capture(marked.length > 0 ? { mask: marked.map(({ frame }) => frame.locator(`[${MASK_ATTRIBUTE}]`)) } : {});
+    if (elsewhere) throw new SecretShownElsewhereError();
+    return pixels;
   } finally {
     for (const { shown, hits } of read) {
       if (hits.length > 0) await shown.evaluate(markShown, { hits, attribute: MASK_ATTRIBUTE, on: false }).catch(() => undefined);

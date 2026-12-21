@@ -96,20 +96,56 @@ describe("withSecretMask keeps remembered values out of the page", () => {
     ["another origin", "https://ads.test/w"],
     ["a frame with no http origin", "about:blank"],
   ] as const) {
-    it(`refuses the capture, with nothing marked, when ${label} shows the value`, async () => {
-      const sent: unknown[] = [];
-      const top = fakeFrame(`${ORIGIN}/login`, [[SECRET]], sent);
-      const other = fakeFrame(url, [["guess"], [SECRET]], sent);
-      let captured = false;
-      const outcome = withSecretMask(ownerWithSecret(ORIGIN), pageOf(top, other), async () => {
-        captured = true;
-      });
-      await expect(outcome).rejects.toThrow(/screenshot was not taken/u);
-      expect(captured).toBe(false);
-      for (const element of [...top.elements, ...other.elements]) expect(element.ever.size).toBe(0);
-      expect(leaked(sent)).toEqual([]);
+    it(`withholds the pixels when ${label} shows the value, after reading, marking and capturing every frame as when it does not`, async () => {
+      const run = async (shown: string) => {
+        const sent: unknown[] = [];
+        const top = fakeFrame(`${ORIGIN}/login`, [[SECRET]], sent);
+        const other = fakeFrame(url, [["guess"], [shown]], sent);
+        const later = fakeFrame("https://ads.test/later", [["Buy now"]], sent);
+        let captured = 0;
+        const outcome = await withSecretMask(
+          ownerWithSecret(ORIGIN),
+          pageOf(top, other, later),
+          async (extra) => {
+            captured += 1;
+            return extra.mask?.length ?? 0;
+          },
+        ).then(
+          (masks) => masks,
+          (error: Error) => error.message,
+        );
+        const marks = [top, other, later].map((frame) =>
+          frame.elements.map((element) => element.ever.size),
+        );
+        return { sent, captured, marks, outcome };
+      };
+      const control = await run("Buy now");
+      const shown = await run(SECRET);
+      expect(control.outcome).toBe(1);
+      expect(shown.outcome).toMatch(/screenshot was not taken/u);
+      expect(leaked(shown.sent)).toEqual([]);
+      // What every frame is sent, and which of its elements are marked, does not depend on what the other frame shows.
+      expect({ ...shown, outcome: undefined }).toEqual({ ...control, outcome: undefined });
+      expect(shown.marks).toEqual([[1], [0, 0], [0]]);
     });
   }
+
+  it("withholds the pixels with nothing marked when a frame navigated to the typed origin while it was read", async () => {
+    const shown = fakeFrame("https://ads.test/w", [[SECRET]], []);
+    // The frame's texts come from the other origin's page; its address changes once they are read.
+    let url = "https://ads.test/w";
+    const read = shown.frame.evaluateHandle;
+    shown.frame.url = () => url;
+    shown.frame.evaluateHandle = async (script, arg) => {
+      const handle = await read(script, arg);
+      url = `${ORIGIN}/account`;
+      return handle;
+    };
+    await expect(
+      withSecretMask(ownerWithSecret(ORIGIN), pageOf(shown), async () => undefined),
+    ).rejects.toThrow(/screenshot was not taken/u);
+    expect(shown.elements[0]?.ever.size).toBe(0);
+  });
 
   it("masks a value typed on two origins in a frame of either one", async () => {
     for (const origin of [ORIGIN, "https://other.test"]) {
