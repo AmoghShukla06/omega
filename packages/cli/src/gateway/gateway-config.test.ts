@@ -182,6 +182,15 @@ describe("runGatewayCommand access guard (one session per sender)", () => {
     expect(vi.mocked(createChatTurnRunner)).toHaveBeenCalledTimes(1);
   });
 
+  it("chooses one fresh session id for the whole new-session run", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ json: async () => ({ ok: false }) })));
+    const h = harness({ TELEGRAM_BOT_TOKEN: "123:FAKE" });
+    await runGatewayCommand(["--platform", "telegram", "--allow", "42", "--new-session"], h.io);
+    const first = vi.mocked(createChatTurnRunner).mock.calls[0]![0];
+    expect(first.sessionId).toBe("gateway-telegram-42");
+    expect(first.freshSessionId).toMatch(/^gateway-telegram-42-run-[0-9a-f-]{36}$/u);
+  });
+
   it("refuses more than one allowed user when the per-user stores would sit inside the working directory, naming OMEGA_HOME", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ json: async () => ({ ok: false }) })));
     // The bot runs from the directory that holds the Omega home, as `cd ~` with OMEGA_HOME unset would.
