@@ -37,7 +37,7 @@ export const HOST_REJECTED_ANSWER_HEADLINE =
 export const SCRIPT_DECLINED_ANSWER_HEADLINE =
   "Message stopped: you declined the script, so it did not run and no computed answer was given.";
 
-/** A turn the tool-loop guard or the per-turn tool-call limit stopped, and the model then gave no text. */
+/** A turn the tool-loop guard flagged or stopped, or the per-turn tool-call limit stopped, and the model then gave no text. */
 export const TOOL_LOOP_NO_ANSWER_HEADLINE =
   "Message stopped: the model kept calling tools and gave no answer.";
 

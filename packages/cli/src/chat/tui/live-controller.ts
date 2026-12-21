@@ -3209,7 +3209,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let turnBrowserToolResults = 0;
   let turnComposeNowIssued = false;
   let turnRetrievalDeadlineReached = false;
-  // Set when the repetition guard ended this turn's tool loop; an empty answer then says the model kept calling tools.
+  // Set when the repetition guard flagged or ended this turn's tool loop; an empty answer then says the model kept calling tools.
   let turnToolLoopStopped = false;
   let turnMaterialComputeObserved = false;
   let turnComputeCoverageAdvisoryIssued = false;
@@ -8398,6 +8398,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               }
               if (repetitionDecision?.materialComputeObserved === true) {
                 turnMaterialComputeObserved = true;
+              }
+              // The runtime's own loop recovery (fresh start, then escalate) can end such a turn with no answer.
+              if (repetitionDecision?.notices.some((notice) => notice.kind === "same_call_stagnation") === true) {
+                turnToolLoopStopped = true;
               }
               const evidenceSnapshot = evidenceLedger.snapshot();
               const structuredRowProgress = structuredRowRetrievalProgress(
