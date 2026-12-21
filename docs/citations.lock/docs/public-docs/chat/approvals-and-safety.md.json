@@ -28,7 +28,7 @@
       "packages/cli/src/chat/approval-rules.ts:8-25": [{ "text": "/**", "sha": "a26ebdcdf2e1" }],
       "packages/cli/src/chat/approval-tool-source.ts:1-19": [{ "text": "/**", "sha": "2ffdffcd08f7" }],
       "packages/cli/src/chat/background-merge-review.ts:13-34": [{ "text": "export function backgroundTaskMergeReview(task: ChatBackgroundTask): ChatBackgroundTaskMergeReview | undefined {", "sha": "8e7cee5683a6" }],
-      "packages/cli/src/chat/background-worktrees.ts:112-137": [{ "text": "let startPoint = input.base?.commit ?? \"HEAD\";", "sha": "1074a9ea91bf" }],
+      "packages/cli/src/chat/background-worktrees.ts:117-142": [{ "text": "let startPoint = input.base?.commit ?? \"HEAD\";", "sha": "1074a9ea91bf" }],
       "packages/cli/src/chat/browser-approval-posture.ts:84-114": [{ "text": "* `auto` half names the exception because a posture line that omitted it is exactly this defect.", "sha": "b6ff8721f923" }],
       "packages/cli/src/chat/delegate-society-wiring.ts:1-12": [{ "text": "/**", "sha": "bfb6e06142b4" }],
       "packages/cli/src/chat/directory-trust.ts:20-30": [{ "text": "* OMEGA_HOME/OMEGA_PROFILE), NEVER in the workspace — a cloned repo could ship a `.omega/…` file", "sha": "b4e5dd1b2ba0" }],
@@ -65,7 +65,7 @@
       "packages/core/src/sandbox-shell-confinement.ts:447-458": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "e39d88e29594" }],
       "packages/core/src/tool-source.ts:1-49": [{ "text": "/**", "sha": "1a429e91bf4d" }, { "text": "/**", "sha": "1a429e91bf4d" }],
       "packages/core/src/tool-source.ts:51-91": [{ "text": "/** A tool as a read-only tool set sees it: its name and its annotations. */", "sha": "3063afcb7052" }],
-      "packages/core/src/worker-command-approval.ts:46-286": [{ "text": "const BUILTIN_RISK_RULES: readonly RiskRule[] = [", "sha": "73786fc48ae4" }]
+      "packages/core/src/worker-command-approval.ts:46-293": [{ "text": "const BUILTIN_RISK_RULES: readonly RiskRule[] = [", "sha": "9eef8f6c998d" }]
     }
   }
 }

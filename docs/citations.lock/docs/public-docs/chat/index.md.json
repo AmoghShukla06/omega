@@ -18,7 +18,7 @@
       "packages/cli/src/chat/background-merge-review.ts:13-34": [{ "text": "export function backgroundTaskMergeReview(task: ChatBackgroundTask): ChatBackgroundTaskMergeReview | undefined {", "sha": "8e7cee5683a6" }],
       "packages/cli/src/chat/background-runtime.ts:965-996": [{ "text": "// An artifact-only lane runs on the CHAT's runtime and would inherit its interactive adversarial", "sha": "296912a30400" }],
       "packages/cli/src/chat/background-tasks.ts:1095-1099": [{ "text": "commands: {", "sha": "86a917fb0327" }],
-      "packages/cli/src/chat/background-worktrees.ts:112-137": [{ "text": "let startPoint = input.base?.commit ?? \"HEAD\";", "sha": "1074a9ea91bf" }],
+      "packages/cli/src/chat/background-worktrees.ts:117-142": [{ "text": "let startPoint = input.base?.commit ?? \"HEAD\";", "sha": "1074a9ea91bf" }],
       "packages/cli/src/chat/config.ts:773-826": [{ "text": "}", "sha": "c4bd320a171c" }],
       "packages/cli/src/chat/deferred-tools-provider.ts:145-216": [{ "text": "* - a tool the conversation already called or received a result from (Responses-style providers", "sha": "44363ebc2df6" }],
       "packages/cli/src/chat/delegate-society-wiring.ts:264-281": [{ "text": "return createDelegateSocietyTool({", "sha": "f2deca8e5dcd" }],

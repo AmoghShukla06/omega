@@ -33,7 +33,7 @@
       "packages/core/src/sandbox.ts:995-997": [{ "text": "// Fail closed before anything is spawned: `required` means \"confine or do not run\".", "sha": "4056e5da81e1" }],
       "packages/core/src/sandbox.ts:999-1002": [{ "text": "// The same for the network: `none` or `egress` never runs with the network on a host that cannot hold it.", "sha": "2d4c87f3db5d" }],
       "packages/core/src/terminal-exec-command.ts:193-199": [{ "text": "export function terminalExecShellLineRefusal(line: string, construct: TerminalExecShellConstruct): string {", "sha": "f9ecfef33f9f" }],
-      "packages/core/src/worker-command-approval.ts:373-418": [{ "text": "*/", "sha": "bba01ba928be" }]
+      "packages/core/src/worker-command-approval.ts:380-425": [{ "text": "*/", "sha": "bba01ba928be" }]
     }
   }
 }

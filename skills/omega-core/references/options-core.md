@@ -1466,7 +1466,7 @@ Fields: `generatedAt`, `reviewedActionIds`, `completedActionIds`, `rehearsalEvid
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/personal-tools.ts`; reached from `createCoreAgentToolkit(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `maxStdoutChars`, `maxStderrChars`, `fileReadToolName`, `maxContentChars`, `maxListEntries`, `defaultTimeoutMs`, `terminalApproval`, `fileWriteApproval`, `fileDeleteApproval`, `permissionController`, `permissionEnforcement`, `enableViewImage`, `terminalExecShellLines`, `maxBinaryWriteBytes`.
+Fields: `maxStdoutChars`, `maxStderrChars`, `fileReadToolName`, `maxContentChars`, `maxListEntries`, `defaultTimeoutMs`, `terminalApproval`, `fileWriteApproval`, `fileDeleteApproval`, `permissionController`, `permissionEnforcement`, `enableViewImage`, `pdfVisionModel`, `terminalExecShellLines`, `maxBinaryWriteBytes`.
 
 ## CountTokensApproximatelyOptions
 
@@ -2858,7 +2858,7 @@ Fields: `token`, `getToken`, `fetch`, `timeoutMs`, `maxResults`, `maxPages`, `re
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/agent-toolkit.ts`; reached from `createFullAccessAgentToolkit(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `forgedToolStore`, `extraTools`, `fullAccess`, `forgedToolApproval`, `enableForge`, `enableCompose`, `enableToolSearch`, `forgeSandbox`, `attachTo`, `maxStdoutChars (from CorePersonalToolOptions)`, `maxStderrChars (from CorePersonalToolOptions)`, `fileReadToolName (from CorePersonalToolOptions)`, `maxContentChars (from CorePersonalToolOptions)`, `maxListEntries (from CorePersonalToolOptions)`, `defaultTimeoutMs (from CorePersonalToolOptions)`, `terminalApproval (from CorePersonalToolOptions)`, `fileWriteApproval (from CorePersonalToolOptions)`, `fileDeleteApproval (from CorePersonalToolOptions)`, `permissionController (from CorePersonalToolOptions)`, `permissionEnforcement (from CorePersonalToolOptions)`, `enableViewImage (from CorePersonalToolOptions)`, `terminalExecShellLines (from CorePersonalToolOptions)`, `maxBinaryWriteBytes (from CorePersonalToolOptions)`, `maxOutputChars (from BaselineBashToolOptions)`, `salienceCompression (from BaselineBashToolOptions)`, `findFilesTimeoutMs (from BaselineBashToolOptions)`, `backgroundJobs (from BaselineBashToolOptions)`, `maxBackgroundJobs (from BaselineBashToolOptions)`, `cwd (from BaselineBashToolOptions)`, `loginShell (from BaselineBashToolOptions)`, `shellApproval (from BaselineBashToolOptions)`, `editApproval (from BaselineBashToolOptions)`, `multiFilePatch (from BaselineBashToolOptions)`, `networkApproval (from BaselineBashToolOptions)`, `allowNetwork (from BaselineBashToolOptions)`, `fetchUrlAllow (from BaselineBashToolOptions)`, `fetchUrlResolve (from BaselineBashToolOptions)`, `editDiagnostics (from BaselineBashToolOptions)`, `editFormatter (from BaselineBashToolOptions)`.
+Fields: `forgedToolStore`, `extraTools`, `fullAccess`, `forgedToolApproval`, `enableForge`, `enableCompose`, `enableToolSearch`, `forgeSandbox`, `attachTo`, `maxStdoutChars (from CorePersonalToolOptions)`, `maxStderrChars (from CorePersonalToolOptions)`, `fileReadToolName (from CorePersonalToolOptions)`, `maxContentChars (from CorePersonalToolOptions)`, `maxListEntries (from CorePersonalToolOptions)`, `defaultTimeoutMs (from CorePersonalToolOptions)`, `terminalApproval (from CorePersonalToolOptions)`, `fileWriteApproval (from CorePersonalToolOptions)`, `fileDeleteApproval (from CorePersonalToolOptions)`, `permissionController (from CorePersonalToolOptions)`, `permissionEnforcement (from CorePersonalToolOptions)`, `enableViewImage (from CorePersonalToolOptions)`, `pdfVisionModel (from CorePersonalToolOptions)`, `terminalExecShellLines (from CorePersonalToolOptions)`, `maxBinaryWriteBytes (from CorePersonalToolOptions)`, `maxOutputChars (from BaselineBashToolOptions)`, `salienceCompression (from BaselineBashToolOptions)`, `findFilesTimeoutMs (from BaselineBashToolOptions)`, `backgroundJobs (from BaselineBashToolOptions)`, `maxBackgroundJobs (from BaselineBashToolOptions)`, `cwd (from BaselineBashToolOptions)`, `loginShell (from BaselineBashToolOptions)`, `shellApproval (from BaselineBashToolOptions)`, `editApproval (from BaselineBashToolOptions)`, `multiFilePatch (from BaselineBashToolOptions)`, `networkApproval (from BaselineBashToolOptions)`, `allowNetwork (from BaselineBashToolOptions)`, `fetchUrlAllow (from BaselineBashToolOptions)`, `fetchUrlResolve (from BaselineBashToolOptions)`, `editDiagnostics (from BaselineBashToolOptions)`, `editFormatter (from BaselineBashToolOptions)`.
 
 ## FunctionalTaskOptions
 
@@ -3668,7 +3668,7 @@ Fields: `maxTripletsPerChunk`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/artifact-service.ts`; reached from `new ArtifactService().load() (@future-agi/omega-core API imported by a docs example) result (documented by a fields region)`.
 
-Fields: `version`, `bytes`, `mimeType`, `ref`.
+Fields: `version`, `bytes`, `mimeType`, `declaredMimeType`, `detectedMimeType`, `ref`.
 
 ## LocalMergeBackEnvironmentOptions
 
@@ -4688,7 +4688,7 @@ Fields: `failedOnly`, `resourceTypes`, `sinceSequence`, `maxRequests`.
 
 Import from `@future-agi/omega-browser-tools-provider`; declared in `packages/browser-tools-provider/src/index.ts`; reached from `createOmegaPlaywrightBrowserToolsProvider().open(input) (@future-agi/omega-browser-tools-provider API imported by a docs example)`.
 
-Fields: `url`, `waitUntil`, `timeoutMs`, `includeScreenshot`.
+Fields: `url`, `waitUntil`, `timeoutMs`, `includeScreenshot`, `dismissConsent`.
 
 ## OmegaBrowserPressKeyInput
 
@@ -7220,7 +7220,7 @@ Fields: `instanceUrl`, `token`, `getToken`, `apiVersion`, `fetch`, `timeoutMs`, 
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/sandbox.ts`; reached from `DockerSandboxPolicy.antiLeak`.
 
-Fields: `forbiddenPaths`, `readOnlyPaths`, `forbiddenCommandTokens`, `commandMutationExemptPaths`, `commandMutationMetadataOnlyPaths`, `onViolation`.
+Fields: `forbiddenPaths`, `readOnlyPaths`, `protectIgnoredPaths`, `forbiddenCommandTokens`, `commandMutationExemptPaths`, `commandMutationMetadataOnlyPaths`, `onViolation`.
 
 ## SandboxBoundedListEntriesOptions
 

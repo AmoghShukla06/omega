@@ -20,7 +20,7 @@
       "packages/core/src/agent-contract.ts:978-1080": [{ "text": "function resolveModel(", "sha": "321fb5d95881" }],
       "packages/core/src/agent-tool-allowlist.ts:130-141": [{ "text": "export function effectiveAgentTools(", "sha": "e56617fe8cc4" }],
       "packages/core/src/agent-tool-allowlist.ts:98-121": [{ "text": "/** The tool names an agent denies (`AgentSpec.deniedTools`, plus `web_search` for the {@link NO_WEB_SEARCH_SERVER_TOOL} marker), as a set; empty when it denies none. */", "sha": "4785b93d0a12" }],
-      "packages/core/src/artifact-service.ts:486-507": [{ "text": "function checkedScope(scope: ArtifactScope): ArtifactScope {", "sha": "a9752056d7c6" }, { "text": "function checkedScope(scope: ArtifactScope): ArtifactScope {", "sha": "a9752056d7c6" }],
+      "packages/core/src/artifact-service.ts:489-510": [{ "text": "function checkedScope(scope: ArtifactScope): ArtifactScope {", "sha": "a9752056d7c6" }, { "text": "function checkedScope(scope: ArtifactScope): ArtifactScope {", "sha": "a9752056d7c6" }],
       "packages/core/src/audit-log-store.ts:163-176": [{ "text": "export function selectEntries(entries: readonly OmegaAuditLogEntry[], filter?: OmegaAuditLogFilter): OmegaAuditLogEntry[] {", "sha": "c32ab0c2b03c" }],
       "packages/core/src/audit-log-store.ts:187-189": [{ "text": "const recordedAt = options?.recordedAt === undefined ? new Date().toISOString() : assertAuditRecordedAt(options.recordedAt);", "sha": "5090f8883ffc" }],
       "packages/core/src/bedrock-converse.ts:171": [{ "text": "rejectParallelToolCalls(request, options.providerId);", "sha": "0ea79f1311cd" }, { "text": "rejectParallelToolCalls(request, options.providerId);", "sha": "0ea79f1311cd" }],

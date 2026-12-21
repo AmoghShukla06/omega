@@ -226,7 +226,7 @@ Chat releases a coder lane’s clean worktree when it completes, if Git permits 
 
 <details><summary>Source</summary>
 
-The branch and the path are `packages/cli/src/chat/background-worktrees.ts:120-128`. The worktree is added at `packages/cli/src/chat/background-worktrees.ts:134` from `HEAD`, or from the base commit a task-tree lane passes (`packages/cli/src/chat/background-worktrees.ts:112`). Merge review is `packages/cli/src/chat/background-merge-review.ts:13-33`. The merge turn's instructions are `buildMergeBackgroundArtifactPrompt` (`packages/cli/src/chat/background-tasks.ts:1010-1027`); from a subfolder workspace `/merge-task` adds `backgroundMergeWorkspaceNote` (`packages/cli/src/chat/background-worktree-base.ts:345-368`) and prints its `outside` and `continue` lines (`packages/cli/src/chat/background-lane-surface.ts:163-174`). The sweep is `packages/cli/src/chat/worktree-sweep.ts:6-24`.
+The branch and the path are `packages/cli/src/chat/background-worktrees.ts:125-133`. The worktree is added at `packages/cli/src/chat/background-worktrees.ts:139` from `HEAD`, or from the base commit a task-tree lane passes (`packages/cli/src/chat/background-worktrees.ts:117`). Merge review is `packages/cli/src/chat/background-merge-review.ts:13-33`. The merge turn's instructions are `buildMergeBackgroundArtifactPrompt` (`packages/cli/src/chat/background-tasks.ts:1010-1027`); from a subfolder workspace `/merge-task` adds `backgroundMergeWorkspaceNote` (`packages/cli/src/chat/background-worktree-base.ts:345-368`) and prints its `outside` and `continue` lines (`packages/cli/src/chat/background-lane-surface.ts:163-174`). The sweep is `packages/cli/src/chat/worktree-sweep.ts:6-24`.
 
 </details>
 
