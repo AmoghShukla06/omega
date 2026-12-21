@@ -269,6 +269,23 @@ export function stdinProgramGrammar(program: string): StdinProgramGrammar | unde
   return undefined;
 }
 
+/** vi and its family (and Debian's `vim.basic`, `vim.tiny`), which run their own command language (`:!cmd`, `exe`, `system()`). */
+export const VIM_PROGRAM_RE = /^(?:[gmnr]?vim(?:x|diff|\.\w+)?|[gnr]?view|evim|n?vi|exim|ex)$/;
+
+/** Whether a vi-family editor starts in Ex mode (`ex`, or `-e`/`-E` in a flag cluster), where it reads Ex commands. */
+export function vimStartsInExMode(program: string, args: readonly string[]): boolean {
+  return program === "ex" || program === "exim" || args.some((a) => /^-[a-zA-Z]*[eE]/.test(a));
+}
+
+/**
+ * Whether a vi-family editor runs what arrives on its stdin: Ex mode reads its commands there, and Normal mode reads
+ * stdin as typed keys (`echo ':!id' | vim`) unless `-` makes stdin the text to edit (`git diff | vim -`).
+ */
+export function vimReadsCommandsFromStdin(program: string, args: readonly string[]): boolean {
+  if (!VIM_PROGRAM_RE.test(program)) return false;
+  return vimStartsInExMode(program, args) || !args.includes("-");
+}
+
 /** Whether a program with this grammar, run with `args`, reads its program text from stdin (else stdin is data). */
 export function argsReadProgramFromStdin(grammar: StdinProgramGrammar, args: readonly string[]): boolean {
   if (grammar.stdinIsData === true) return false;

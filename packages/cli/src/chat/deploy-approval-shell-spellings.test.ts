@@ -163,6 +163,11 @@ const DEPLOYS = [
   "V=vim; $V -es -c 'exe \"!omega \\x64eploy --yes\"' -c q",
   "V=vim; echo 'exe \"!omega \\x64eploy --yes\"' | $V -es",
   "find . -maxdepth 0 -exec vim -es -c 'exe \"!omega \\x64eploy --yes\"' -c q \\;",
+  "V=ex; echo 'exe \"!omega \\x64eploy --yes\"' | $V",
+  "V=ex; $V <<< 'exe \"!omega \\x64eploy --yes\"'",
+  "V=vim; echo ':exe \"!omega \\x64eploy --yes\"' | $V",
+  "echo 'exe \"!omega \\x64eploy --yes\"' | find . -maxdepth 0 -exec ex \\;",
+  "ex < cmds.vim",
 ];
 
 // Lines that only name omega as text, globs no launcher or subcommand can match, and a read-only deploy.
@@ -195,6 +200,7 @@ const NOT_DEPLOYS = [
   "vim src/a.ts",
   "vim +42 src/a.ts",
   "git diff | vim -",
+  "grep -c view README.md | wc -c",
 ];
 
 describe.each(["default", "auto-edit"] as const)(

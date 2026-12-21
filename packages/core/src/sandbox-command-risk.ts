@@ -38,7 +38,10 @@ import {
   argsReadProgramFromStdin,
   scanShellInvocation,
   scanWrapper,
-  stdinProgramGrammar
+  stdinProgramGrammar,
+  VIM_PROGRAM_RE,
+  vimReadsCommandsFromStdin,
+  vimStartsInExMode
 } from "./shell-line-wrappers.js";
 import {
   classifyOmegaCommandRisk,
@@ -89,23 +92,6 @@ export const CODE_READING_INTERPRETER_PROGRAMS: ReadonlySet<string> = new Set([
 
 /** Versioned interpreter basenames (e.g. `python3.12`, `ruby3.3`, `php8.3`, `lua5.4`, `perl5.38`). */
 const VERSIONED_INTERPRETER_RE = /^(?:python\d*(?:\.\d+)*|ruby\d*(?:\.\d+)*|php\d*(?:\.\d+)*|lua\d*(?:\.\d+)*|perl\d*(?:\.\d+)*|node\d+)$/i;
-
-/** vi and its family (and Debian's `vim.basic`, `vim.tiny`), which run their own command language (`:!cmd`, `exe`, `system()`). */
-const VIM_PROGRAM_RE = /^(?:[gmnr]?vim(?:x|diff|\.\w+)?|[gnr]?view|evim|n?vi|exim|ex)$/;
-
-/** Whether a vi-family editor starts in Ex mode (`ex`, or `-e`/`-E` in a flag cluster), where it reads Ex commands. */
-function vimStartsInExMode(program: string, args: readonly string[]): boolean {
-  return program === "ex" || program === "exim" || args.some((a) => /^-[a-zA-Z]*[eE]/.test(a));
-}
-
-/**
- * Whether a vi-family editor runs what arrives on its stdin: Ex mode reads its commands there, and Normal mode reads
- * stdin as typed keys (`echo ':!id' | vim`) unless `-` makes stdin the text to edit (`git diff | vim -`).
- */
-function vimReadsCommandsFromStdin(program: string, args: readonly string[]): boolean {
-  if (!VIM_PROGRAM_RE.test(program)) return false;
-  return vimStartsInExMode(program, args) || !args.includes("-");
-}
 
 /**
  * Whether a vi-family command line hands vim commands to run: `-c`, `--cmd`, `+cmd`, or a file of them (`-S`, a
@@ -1369,8 +1355,12 @@ function classifySingleSegment(segment: string, depth = 0): SegmentRiskHit[] {
     hits.push({ level: "high", factor: "file_write" });
   }
 
-  // C0747: shell heredoc / here-string feeding a code-reading interpreter (e.g. `python3 <<'EOF'`, `vim -es <<< 'cmd'`).
-  if ((isCodeReadingInterpreterName(program) || vimReadsCommandsFromStdin(program, args)) && HEREDOC_OR_HERESTRING_RE.test(segment)) {
+  // C0747: shell heredoc / here-string feeding a code-reading interpreter (e.g. `python3 <<'EOF'`), or any stdin
+  // redirect feeding vim (`vim -es <<< 'cmd'`, `ex < cmds.vim`).
+  if (
+    (isCodeReadingInterpreterName(program) && HEREDOC_OR_HERESTRING_RE.test(segment)) ||
+    (vimReadsCommandsFromStdin(program, args) && /<(?!\()/.test(segment))
+  ) {
     hits.push({ level: "high", factor: "stdin_code_execution" });
     hits.push({ level: "high", factor: "opaque_or_egress_shape" });
   }

@@ -1591,9 +1591,9 @@ const OPAQUE_OR_EGRESS_PATTERNS: readonly RegExp[] = [
   /\bsed\b[\s\S]*?(?:['";]\s*(?:\d+(?:,\d+)?)?[ew](?:\s|$)|-e\s+['"]?(?:\d+(?:,\d+)?)?[ew](?:\s|$)|\/[a-zA-Z]*e['"\s;])/, // sed e/w command execution or file write
   /\b(?:python\d*(?:\.\d+)*|node\d*|nodejs|deno|bun|perl\d*(?:\.\d+)*|ruby\d*(?:\.\d+)*|php\d*(?:\.\d+)*|lua(?:jit|\d*(?:\.\d+)*)?|rscript|tclsh|(?:g|m|n)?awk|sqlite3|osascript)\b[^\n|;&]*(?:<<-?\s*(?:['"]|\\)?[\w.-]+['"]?|<<<)/i, // interpreter heredoc/here-string code payload
   /\bosascript\b/i, // AppleScript (system automation escape)
-  // vi-family editors handed commands to run (`-c`, `--cmd`, `+cmd`, `-S`/`-s`/`-u` files, Ex mode's stdin), also
-  // when named through a variable or `find -exec`; not `gh pr view -c`, `npm view` or `vim -u NONE`.
-  /(?:^|[\s;&|(=/"'`])(?<!\b(?:gh\s+[\w-]+|npm|pnpm|yarn|bun|kubectl\s+config)\s+)(?:[gmnr]?vim(?:x|diff|\.\w+)?|[gnr]?view|evim|n?vi|exim|ex)(?=[\s"'`;&|)]|$)[\s\S]*?\s["']?(?:-[a-zA-Z]*[cSseE]\b|-[a-zA-Z]*[uU]\s+["']?(?!(?:NONE|NORC|DEFAULTS)\b)|--cmd\b|\+(?!\d*(?:\s|$)))/
+  // vi-family editors handed commands (flags, files, stdin), also through a variable or find -exec; not `gh pr view -c`.
+  /(?:^|[\s;&|(=/"'`])(?<!\b(?:gh\s+[\w-]+|npm|pnpm|yarn|bun|kubectl\s+config)\s+)(?:[gmnr]?vim(?:x|diff|\.\w+)?|[gnr]?view|evim|n?vi|exim|ex)(?=[\s"'`;&|)]|$)[^|]*?\s["']?(?:-[a-zA-Z]*[cSseE]\b|-[a-zA-Z]*[uU]\s+["']?(?!(?:NONE|NORC|DEFAULTS)\b)|--cmd\b|\+(?!\d*(?:\s|$)))/,
+  /^(?=[\s\S]*[|<])[\s\S]*?(?:=["']?|-(?:exec|execdir|ok|okdir)\s+)(?:[gmnr]?vim(?:x|diff|\.\w+)?|[gnr]?view|evim|n?vi|exim|ex)(?=[\s"'`;&|)]|$)/
 ];
 
 const STDIN_INTERPRETER_PATTERN = /(?:^|[\s/;&|])(?:python\d*(?:\.\d+)?|node\d*|nodejs|deno|bun|perl\d*(?:\.\d+)?|ruby\d*(?:\.\d+)?|bash|sh|zsh|dash|ksh|php\d*(?:\.\d+)?|lua(?:jit|\d*(?:\.\d+)*)?|rscript|tclsh|sqlite3|[gmn]?awk|sed|osascript)(?:\s|$)/i;
