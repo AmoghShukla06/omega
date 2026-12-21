@@ -172,7 +172,7 @@ so it stops being a surprise.
 
 <details><summary>Source</summary>
 
-`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1088-1107`.
+`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1093-1112`.
 
 </details>
 
@@ -523,7 +523,7 @@ the CLI: the snapshot bundle and the portable bundle.
 
 <details><summary>Source</summary>
 
-`omega memory export` is `memoryExport` at `packages/cli/src/memory-portable-command.ts:67`, and `omega memory import` is the function after it. `omega memory snapshot restore` calls `store.restoreSnapshot` at `packages/cli/src/memory-command.ts:1306-1315`.
+`omega memory export` is `memoryExport` at `packages/cli/src/memory-portable-command.ts:67`, and `omega memory import` is the function after it. `omega memory snapshot restore` calls `store.restoreSnapshot` at `packages/cli/src/memory-command.ts:1330-1339`.
 
 </details>
 
@@ -1812,7 +1812,7 @@ a FRESH store recalls it: ["The user's name is Tomasz."]
 
 <details><summary>Source</summary>
 
-`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1088-1107`.
+`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1093-1112`.
 
 </details>
 

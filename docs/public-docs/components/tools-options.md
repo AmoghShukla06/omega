@@ -1027,7 +1027,8 @@ Transition fields: `packages/core/src/runtime.ts:4797-4807`. Refusal fields: see
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `validateInput` | `boolean` | No | `false` | Checks each tool call's input against the tool's `inputSchema` before the tool runs. Input that fails (wrong type, missing required field, value outside an enum) gets a failed result the model can repair, and the tool body never sees it. When `false`, the tool receives the input unchecked. |
-| `toolTimeoutMs` | `number` | No | — | The longest a tool call may run, in milliseconds. A call still running then gets a failed result (`Tool <name> timed out after <n> ms.`) and its `context.signal` is aborted, so a tool that honours the signal stops; the body itself cannot be killed. A tool's own `annotations.timeoutMs` and an execution's `timeoutMs` take precedence. Off (no limit) when absent. |
+| `toolTimeoutMs` | `number` | No | — | The default time a tool call may run, in milliseconds. A call still running then gets a failed result and its `context.signal` is aborted, so a tool that honours the signal stops; the body itself cannot be killed. Off (no limit) when absent. |
+| `toolMaxTimeoutMs` | `number` | No | — | A hard ceiling for every tool timeout, including tool annotations and per-call requests. |
 | `toolErrors` | `"return"` \| `"raise"` \| `(error: unknown, call: ToolCall) => "return" \| "raise"` | No | — | Execution-exception policy; defaults to "return". A per-execution policy takes precedence. |
 
 <!-- /fields -->
@@ -1098,6 +1099,8 @@ The option is declared in `packages/core/src/tools.ts:37-47` and checked in `val
 | `mediaAdmission` | [`ToolMediaAdmissionBudget`](#toolmediaadmissionbudget) | No | — | Optional run-scoped aggregate gate. Omission preserves historical standalone registry behavior. |
 | `supportsResultMedia` | `(modalities: Modality[]) => boolean` | No | — | Live provider-delivery gate, evaluated synchronously before media consumes aggregate budget and again at settlement. This is intentionally a callback: a provider may be rebound while an asynchronous tool is running. |
 | `timeoutMs` | `number` | No | — | Time limit for this call in milliseconds, used when the tool has no `annotations.timeoutMs`. The runtime passes its `toolTimeoutMs` here. Falls back to the registry's `toolTimeoutMs`. |
+| `maxTimeoutMs` | `number` | No | — | Hard ceiling for this call, used to clamp annotations and model-provided timeout requests. |
+| `timeoutSource` | `string` | No | — | Human-readable setting name included in a timeout result when a configured limit applies. |
 
 <!-- /fields -->
 

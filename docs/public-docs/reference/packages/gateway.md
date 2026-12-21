@@ -16,7 +16,7 @@ npm install @future-agi/omega-gateway@1.8.2
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `@omega/gateway` | `@omega/gateway` — the native messaging-gateway contract + runtime, hosted by the server daemon (one shared agent-run brain for web + messaging) or run locally by the CLI. | `packages/gateway/src/index.ts` | `packages/gateway/dist/index.js` | 99 |
+| `@omega/gateway` | `@omega/gateway` — the native messaging-gateway contract + runtime, hosted by the server daemon (one shared agent-run brain for web + messaging) or run locally by the CLI. | `packages/gateway/src/index.ts` | `packages/gateway/dist/index.js` | 100 |
 
 ## `@omega/gateway` value exports
 
@@ -40,6 +40,7 @@ npm install @future-agi/omega-gateway@1.8.2
 | `TEAMS_PLATFORM` | const | Platform id of the Microsoft Teams (Bot Framework) adapter, as carried on its message events. | `packages/gateway/src/adapters/teams.ts` |
 | `TELEGRAM_ALLOWED_UPDATES` | const | The update kinds this adapter decodes (messages only): what `getUpdates` and `setWebhook` are asked to deliver. | `packages/gateway/src/adapters/telegram.ts` |
 | `TELEGRAM_PLATFORM` | const | Platform id of the Telegram adapter. | `packages/gateway/src/adapters/telegram.ts` |
+| `TELEGRAM_POLL_DEADLINE_MARGIN_MS` | const | Extra time after Telegram's long-poll timeout for the response to reach the client. | `packages/gateway/src/adapters/telegram.ts` |
 | `TELEGRAM_SECRET_TOKEN_HEADER` | const | The header Telegram echoes the webhook secret token in. | `packages/gateway/src/adapters/telegram.ts` |
 | `WHATSAPP_GRAPH_API_VERSION` | const | The default Graph API version of the Cloud API URL (`v25.0`, supported by Meta until July 29, 2028 — >= 12 months past December 2026 launch). | `packages/gateway/src/adapters/whatsapp.ts` |
 | `WHATSAPP_PLATFORM` | const | Platform id of the WhatsApp adapter. | `packages/gateway/src/adapters/whatsapp.ts` |

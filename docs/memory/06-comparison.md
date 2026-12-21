@@ -678,7 +678,7 @@ community-update costs or comparative throughput; no cost advantage is claimed.
 
 - [Timestamp-extraction conditions, model call and error handling](https://github.com/getzep/graphiti/blob/00b0130bab4544574deb4ea8b1d30ceb82de9c5c/graphiti_core/utils/maintenance/edge_operations.py#L576-L620); [call for newly resolved edges](https://github.com/getzep/graphiti/blob/00b0130bab4544574deb4ea8b1d30ceb82de9c5c/graphiti_core/utils/maintenance/edge_operations.py#L811-L813).
 - [Boundaries §2](07-boundaries.md#2-what-is-built-but-not-wired): `docs/memory/07-boundaries.md:70-77`; caller-supplied timestamps: `packages/memory/src/temporal/envelope.ts:46-58`, `:84-87`, `:117-126`; envelope attachment: `packages/memory/src/temporal/envelope.ts:186-191`.
-- Built-in `remember` write: `packages/cli/src/chat/memory-tools.ts:185-196`; un-enveloped visibility: `packages/memory/src/temporal/visibility.ts:95-104`.
+- Built-in `remember` write: `packages/cli/src/chat/memory-tools.ts:221-232`; un-enveloped visibility: `packages/memory/src/temporal/visibility.ts:95-104`.
 
 </details>
 

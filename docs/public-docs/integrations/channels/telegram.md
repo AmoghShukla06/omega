@@ -450,7 +450,9 @@ export async function main(botToken = process.env.TELEGRAM_BOT_TOKEN ?? "") {
 | `timeoutSec` | `number` | No | `30` | Long-poll timeout in seconds (Telegram holds the request open this long). Default 30. |
 | `errorBackoffMs` | `number` | No | — | Backoff (ms) after a poll error (a failed fetch, or an `ok: false` answer such as 409/401) before retrying. Default 1000. |
 | `sleep` | `(ms: number) => Promise<void>` | No | — | Injected sleep (tests pass immediate). Default: real setTimeout. |
+| `retry` | `SendRetryOptions` | No | — | Bounded retry for refused final reply chunks. Defaults to the shared retry policy. |
 | `onDispatchError` | `(event: MessageEvent, error: unknown) => void` | No | — | Called when a message's dispatch throws (the message is dropped, at-most-once), so the loss is observable. |
+| `onDeliveryError` | `(error, context) => …` | No | — | Called when Telegram refuses part of a reply after retrying. A default error log is emitted when absent. |
 | `concurrentDispatch` | `boolean` | No | — | Start each message's delivery without waiting for earlier ones (default false), so a slow turn does not hold later messages. An update is confirmed to Telegram only once its delivery and every earlier one have settled. |
 
 <!-- /fields -->
