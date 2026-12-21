@@ -233,6 +233,30 @@ describe("/schedule — a fire already queued and the session-only receipt", () 
     await vi.waitFor(() => expect(submitted).toEqual(["long job", "summarize inbox"]));
   });
 
+  it("two tasks with one prompt: cancelling one leaves the queued fire for the other, and it runs", async () => {
+    const turnQueue = createTuiTurnQueue();
+    const { controller, submitted, emit } = createSettleController(turnQueue, "ready");
+    const { fire } = withSchedules(controller, turnQueue, false);
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(fire()).toBeDefined());
+    stdin.write("long job");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("long job"));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/working/i));
+    fire()!("check the build", "scheduled", "sch_1");
+    fire()!("check the build", "scheduled", "sch_2");
+    expect(turnQueue.size()).toBe(1);
+
+    stdin.write("/schedule cancel sch_1");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/schedule cancel sch_1"));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("cancelled sch_1."));
+    expect(turnQueue.snapshot().items.map((item) => item.input)).toEqual(["check the build"]);
+
+    emit({ busy: false, statusLabel: "ready", settledTurn: true });
+    await vi.waitFor(() => expect(submitted).toEqual(["long job", "check the build"]));
+  });
+
   it("a schedule made in a folder that is not trusted says it lasts this session only", async () => {
     const turnQueue = createTuiTurnQueue();
     const { controller } = createSettleController(turnQueue, "ready");

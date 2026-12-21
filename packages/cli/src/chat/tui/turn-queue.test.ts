@@ -284,6 +284,27 @@ describe("createTuiTurnQueue — a scheduled fire waiting in the queue", () => {
     expect(queue.removeScheduled("sch_1")).toEqual([]);
   });
 
+  it("a fire coalesced into a queued copy keeps it queued until every task holding it is cancelled", () => {
+    const queue = createTuiTurnQueue();
+    expect(queue.mergeScheduled("check the build", "sch_1")).toBe(false);
+    queue.add("check the build", undefined, { scheduledTaskId: "sch_1" });
+    expect(queue.mergeScheduled(" check the build ", "sch_2")).toBe(true);
+    expect(queue.size()).toBe(1);
+
+    expect(queue.removeScheduled("sch_1")).toEqual([]);
+    expect(queue.snapshot().items.map((item) => item.input)).toEqual(["check the build"]);
+    expect(queue.removeScheduled("sch_2").map((item) => item.input)).toEqual(["check the build"]);
+    expect(queue.size()).toBe(0);
+  });
+
+  it("a fire matching the operator's own queued line is coalesced but never tags it", () => {
+    const queue = createTuiTurnQueue();
+    queue.add("check the build");
+    expect(queue.mergeScheduled("check the build", "sch_1")).toBe(true);
+    expect(queue.removeScheduled("sch_1")).toEqual([]);
+    expect(queue.snapshot().items.map((item) => item.input)).toEqual(["check the build"]);
+  });
+
   it("a drained, edited or popped item is no longer the task's", () => {
     const queue = createTuiTurnQueue();
     const edited = queuedItem(queue.add("first", undefined, { scheduledTaskId: "sch_1" }));

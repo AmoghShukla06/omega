@@ -268,7 +268,7 @@ describe("live controller — a declined write binds its turn, and the next mess
     const turnQueue = tuiTurnQueueOf(live)!;
     // What the App does with a fire while busy: one queued copy per prompt; a repeat fire is coalesced.
     live.onScheduledFire?.((prompt, _origin, taskId) => {
-      if (turnQueue.snapshot().items.some((item) => item.input === prompt.trim())) return false;
+      if (turnQueue.mergeScheduled(prompt, taskId)) return false;
       return turnQueue.add(prompt, undefined, { scheduledTaskId: taskId }).accepted;
     });
 
@@ -278,9 +278,12 @@ describe("live controller — a declined write binds its turn, and the next mess
 
     const text = "turn two: please create pal.test.js after all";
     // Two fires of one prompt while it waits (here two tasks on one event; a short recurring schedule alike).
-    await live.scheduleTask!({ prompt: text, trigger: { kind: "event", event: "later" } });
+    const first = await live.scheduleTask!({ prompt: text, trigger: { kind: "event", event: "later" } });
     await live.scheduleTask!({ prompt: text, trigger: { kind: "event", event: "later" } });
     expect(live.fireSchedulerEvent!("later")).toHaveLength(2);
+    expect(turnQueue.snapshot().items.map((item) => item.input)).toEqual([text]);
+    // Cancelling one of the two tasks leaves the copy queued for the other, still a scheduled turn.
+    live.cancelScheduledTask!(first.id);
     expect(turnQueue.snapshot().items.map((item) => item.input)).toEqual([text]);
 
     // The queue drains its one copy: a scheduled turn, so its write is refused with no card.

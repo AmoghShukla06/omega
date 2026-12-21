@@ -73,7 +73,16 @@ export interface TuiTurnQueue {
   readonly remove: (id: number) => ChatActiveTurnQueueMutationReceipt;
   readonly edit: (id: number, text: string) => ChatActiveTurnQueueMutationReceipt;
   readonly clear: () => ChatActiveTurnQueueMutationReceipt;
-  /** Remove the items queued as fires of scheduled task `taskId`; returns what was removed. */
+  /**
+   * Coalesce a fire of scheduled task `taskId` into a queued item with the same prompt. A scheduled
+   * item records the task, so cancelling one of several tasks sharing it keeps the item for the rest.
+   * Returns false when no item has this prompt (the caller queues it with `add`).
+   */
+  readonly mergeScheduled: (prompt: string, taskId: string) => boolean;
+  /**
+   * Detach scheduled task `taskId` from the queue; an item no other live task still holds is removed.
+   * Returns the removed items.
+   */
   readonly removeScheduled: (taskId: string) => readonly ChatActiveTurnQueueItem[];
   /** Mirror the App's busy flag so snapshot.activeTurn/status stay honest for /queue. */
   readonly noteTurnActive: (active: boolean) => void;
@@ -87,7 +96,8 @@ export function createTuiTurnQueue(): TuiTurnQueue {
   // the items so the /queue snapshot shape stays byte-identical to the line-mode contract.
   const displays = new Map<number, string>();
   const suppressDrainEcho = new Set<number>();
-  const scheduledTaskOf = new Map<number, string>();
+  // Every scheduled task whose fire an item stands for (several when fires of one prompt coalesced).
+  const scheduledTasksOf = new Map<number, Set<string>>();
   const listeners = new Set<(snapshot: ChatActiveTurnQueueSnapshot) => void>();
   let queuedPayloadBytes = 0;
   let nextId = 1;
@@ -156,7 +166,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
         suppressDrainEcho.add(item.id);
       }
       if (options?.scheduledTaskId !== undefined) {
-        scheduledTaskOf.set(item.id, options.scheduledTaskId);
+        scheduledTasksOf.set(item.id, new Set([options.scheduledTaskId]));
       }
       notify();
       return { accepted: true, item };
@@ -169,7 +179,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       queuedPayloadBytes -= utf8ByteLength(item.input);
       const display = displays.get(item.id) ?? item.input;
       displays.delete(item.id);
-      scheduledTaskOf.delete(item.id);
+      scheduledTasksOf.delete(item.id);
       const echoOnDrain = suppressDrainEcho.delete(item.id) ? false : undefined;
       notify();
       return { payload: item.input, display, ...(echoOnDrain === false ? { echoOnDrain } : {}) };
@@ -182,7 +192,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       queuedPayloadBytes -= utf8ByteLength(item.input);
       displays.delete(item.id);
       suppressDrainEcho.delete(item.id);
-      scheduledTaskOf.delete(item.id);
+      scheduledTasksOf.delete(item.id);
       notify();
       return item.input;
     },
@@ -200,7 +210,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       queuedPayloadBytes -= utf8ByteLength(removed[0]?.input ?? "");
       displays.delete(id);
       suppressDrainEcho.delete(id);
-      scheduledTaskOf.delete(id);
+      scheduledTasksOf.delete(id);
       const out = receipt({ action: "remove", status: "removed", requestedId: id, removed, before });
       notify();
       return out;
@@ -229,7 +239,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       queuedPayloadBytes += nextBytes - currentBytes;
       displays.delete(id);
       suppressDrainEcho.delete(id);
-      scheduledTaskOf.delete(id);
+      scheduledTasksOf.delete(id);
       const out = receipt({ action: "edit", status: "edited", requestedId: id, removed: [], edited: [edited], before });
       notify();
       return out;
@@ -240,15 +250,33 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       queuedPayloadBytes = 0;
       displays.clear();
       suppressDrainEcho.clear();
-      scheduledTaskOf.clear();
+      scheduledTasksOf.clear();
       const out = receipt({ action: "clear", status: removed.length > 0 ? "cleared" : "empty", removed, before });
       if (removed.length > 0) {
         notify();
       }
       return out;
     },
+    mergeScheduled(prompt, taskId) {
+      const input = prompt.trim();
+      const same = items.filter((item) => item.input === input);
+      if (same.length === 0) {
+        return false;
+      }
+      // Prefer a scheduled copy; an operator's own line with this text stays untagged, so a cancel never takes it.
+      const scheduled = same.find((item) => scheduledTasksOf.has(item.id));
+      if (scheduled !== undefined) {
+        scheduledTasksOf.get(scheduled.id)?.add(taskId);
+      }
+      return true;
+    },
     removeScheduled(taskId) {
-      const removed = items.filter((item) => scheduledTaskOf.get(item.id) === taskId);
+      const removed: ChatActiveTurnQueueItem[] = [];
+      for (const item of items) {
+        const tasks = scheduledTasksOf.get(item.id);
+        if (tasks === undefined || !tasks.delete(taskId)) continue;
+        if (tasks.size === 0) removed.push(item);
+      }
       if (removed.length === 0) {
         return [];
       }
@@ -257,7 +285,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
         queuedPayloadBytes -= utf8ByteLength(item.input);
         displays.delete(item.id);
         suppressDrainEcho.delete(item.id);
-        scheduledTaskOf.delete(item.id);
+        scheduledTasksOf.delete(item.id);
       }
       notify();
       return removed;

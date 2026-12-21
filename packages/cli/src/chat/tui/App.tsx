@@ -2029,8 +2029,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // Settle lane — a recurring schedule shorter than the turn it waits behind used to add one
         // queued copy per fire, then drain them back-to-back. One pending
         // copy per prompt is all a schedule can mean: a fire that finds its prompt still queued is
-        // coalesced into it — silently, since the first fire already announced it.
-        if (turnQueue.snapshot().items.some((item) => item.input === prompt.trim())) { return false; }
+        // coalesced into it — silently, since the first fire already announced it. The copy records
+        // this task too, so cancelling another task that shares the prompt leaves it queued.
+        if (turnQueue.mergeScheduled(prompt, taskId)) { return false; }
         // Tagged with its task, so `/schedule cancel` (or `k` in /processes) takes this copy back out.
         const queued = turnQueue.add(prompt, undefined, { scheduledTaskId: taskId });
         dispatch({ type: "system", text: queued.accepted
