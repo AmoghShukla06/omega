@@ -43,6 +43,26 @@ type AgentCommitmentStatus = "proposed" | "accepted" | "active" | "fulfilled" | 
 // @public (undocumented)
 type AgentConfidentiality = "public" | "internal" | "confidential" | "restricted";
 
+// @public
+interface AgentControl {
+    // (undocumented)
+    readonly action: "steered";
+    // (undocumented)
+    readonly actor: string;
+    // (undocumented)
+    readonly receipt: AgentControlReceipt;
+    // (undocumented)
+    readonly scope: "member";
+    // (undocumented)
+    readonly taskId?: string;
+}
+
+// @public
+interface AgentControlReceipt {
+    readonly noteLength: number;
+    readonly noteSha256: string;
+}
+
 // @public (undocumented)
 interface AgentDeliberationContribution {
     // (undocumented)
@@ -115,6 +135,8 @@ interface AgentInteractionEvent {
     // (undocumented)
     readonly contextLease?: ContextLease;
     // (undocumented)
+    readonly control?: AgentControl;
+    // (undocumented)
     readonly decision?: AgentSocietyDecision;
     // (undocumented)
     readonly deliberation?: AgentDeliberationContribution;
@@ -137,7 +159,7 @@ interface AgentInteractionEvent {
 }
 
 // @public (undocumented)
-type AgentInteractionEventKind = "agent.message.sent" | "agent.task.delegated" | "agent.task.completed" | "agent.commitment.updated" | "agent.context_lease.created" | "agent.negotiation.updated" | "agent.society.formed" | "agent.society.deliberation" | "agent.society.decision";
+type AgentInteractionEventKind = "agent.message.sent" | "agent.control" | "agent.task.delegated" | "agent.task.completed" | "agent.commitment.updated" | "agent.context_lease.created" | "agent.negotiation.updated" | "agent.society.formed" | "agent.society.deliberation" | "agent.society.decision";
 
 // @public (undocumented)
 export interface AgentMailboxAcknowledgement {
@@ -159,6 +181,9 @@ export interface AgentMailboxAcknowledgement {
 
 // @public (undocumented)
 interface AgentMailboxAcknowledgementGuardOptions {
+    readonly caller?: AgentReference | AgentEndpoint;
+    readonly requireCaller?: boolean;
+    readonly requireRecipientMatch?: boolean;
     // (undocumented)
     readonly takeover?: AgentMailboxClaimTakeover;
 }
@@ -168,6 +193,7 @@ export type AgentMailboxAcknowledgementStatus = "received" | "handled" | "declin
 
 // @public (undocumented)
 export interface AgentMailboxClaimOptions {
+    readonly caller?: AgentReference | AgentEndpoint;
     // (undocumented)
     readonly leaseMs?: number;
     // (undocumented)
@@ -281,6 +307,11 @@ export interface AgentMailboxDeliveryFilter {
 export function agentMailboxDeliveryInteractionEventToJson(delivery: AgentMailboxDelivery): JsonObject;
 
 // @public (undocumented)
+export interface AgentMailboxDeliveryOptions {
+    readonly caller?: AgentReference | AgentEndpoint;
+}
+
+// @public (undocumented)
 export type AgentMailboxDeliveryStatus = "queued" | "claimed" | "acknowledged" | "blocked" | "failed" | "cancelled" | "expired";
 
 // @public (undocumented)
@@ -333,6 +364,12 @@ export interface AgentMailboxParticipant {
 
 // @public (undocumented)
 export type AgentMailboxParticipantRole = "main" | "worker" | "reviewer" | "integrator" | "observer" | "tool" | "human" | "custom";
+
+// @public (undocumented)
+export interface AgentMailboxPeerEdge {
+    readonly fromId: string;
+    readonly toId: string;
+}
 
 // @public (undocumented)
 export interface AgentMailboxSession {
@@ -388,6 +425,7 @@ export interface AgentMailboxSessionFilter {
 export interface AgentMailboxSessionPolicy {
     // (undocumented)
     readonly allowedIntentKinds?: readonly AgentMessageIntent[];
+    readonly allowedPeerEdges?: readonly AgentMailboxPeerEdge[];
     // (undocumented)
     readonly defaultClaimLeaseMs?: number;
     // (undocumented)
@@ -462,7 +500,7 @@ export interface AgentMailboxStore {
     // (undocumented)
     acknowledgeDelivery(id: string, acknowledgement: CreateAgentMailboxAcknowledgementInput, options?: AgentMailboxAcknowledgementGuardOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
-    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery): Promise<AgentMailboxDelivery>;
+    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery, options?: AgentMailboxDeliveryOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
     claimNextDelivery(filter: AgentMailboxDeliveryFilter, claimer: AgentReference | AgentEndpoint, options?: AgentMailboxClaimOptions): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)
@@ -932,7 +970,7 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
     // (undocumented)
     acknowledgeDelivery(id: string, acknowledgement: CreateAgentMailboxAcknowledgementInput, options?: AgentMailboxAcknowledgementGuardOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
-    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery): Promise<AgentMailboxDelivery>;
+    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery, options?: AgentMailboxDeliveryOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
     claimNextDelivery(filter: AgentMailboxDeliveryFilter, claimer: AgentReference | AgentEndpoint, options?: AgentMailboxClaimOptions): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)
@@ -965,7 +1003,7 @@ export class InMemoryAgentMailboxStore implements AgentMailboxStore {
     // (undocumented)
     acknowledgeDelivery(id: string, acknowledgement: CreateAgentMailboxAcknowledgementInput, options?: AgentMailboxAcknowledgementGuardOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
-    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery): Promise<AgentMailboxDelivery>;
+    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery, options?: AgentMailboxDeliveryOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
     claimNextDelivery(filter: AgentMailboxDeliveryFilter, claimer: AgentReference | AgentEndpoint, options?: AgentMailboxClaimOptions): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)

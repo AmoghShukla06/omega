@@ -66,6 +66,8 @@ export {
 } from "./model-http-fetch.js";
 export { MODEL_STREAM_INTERRUPTED_ERROR_CODE, ModelStreamInterruptedError, isModelStreamInterruptedError, isStreamTransportCutError, type ModelStreamInterruptedDetails } from "./model-stream-integrity.js";
 export {
+  DEFAULT_LOCAL_MODEL_FIRST_BYTE_TIMEOUT_MS,
+  DEFAULT_LOCAL_MODEL_STREAM_IDLE_TIMEOUT_MS,
   DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS,
   DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS,
   MODEL_FIRST_BYTE_TIMEOUT_ENV,
@@ -76,8 +78,11 @@ export {
   isModelStreamStalledError,
   modelStreamStalledEnvelopeOf,
   modelStreamStallStatusOf,
+  isHostedOllamaBaseUrl,
+  isLocalModelBaseUrl,
   onModelStreamStallRetry,
   resolveModelStreamStallLimits,
+  type ModelStreamStallRouteOptions,
   type ModelStreamStalledEnvelope,
   type ModelStreamStallLimits,
   type ModelStreamStallOptions,

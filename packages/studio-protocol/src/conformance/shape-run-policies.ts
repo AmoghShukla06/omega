@@ -2,7 +2,7 @@
 // busy thread's multitask strategy, each through its success and its declared refusals, so the frames, the
 // `queued` status and the run's policy view are checked against the OpenAPI document too.
 
-import { createId } from "@omega/core";
+import { createId } from "@omega/core/leaf-utilities";
 import type { StudioShapeCall } from "./shape-runs.js";
 
 const enc = encodeURIComponent;

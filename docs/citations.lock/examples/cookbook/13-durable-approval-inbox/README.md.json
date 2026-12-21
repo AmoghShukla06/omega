@@ -5,7 +5,7 @@
     "examples/cookbook/13-durable-approval-inbox/README.md": {
       "packages/cli/src/family-command-lines.ts:82": [{ "text": "export const PERMISSIONS_COMMANDS: FamilyCommandInventory = {", "sha": "c95520bf041f" }],
       "packages/cli/src/permissions-command.ts:63": [{ "text": "printPermissionsHelp();", "sha": "6c961ae599bb" }],
-      "packages/core/src/framework.ts:3264": [{ "text": "const output = options.output !== undefined ? normalizeOutputSpec(options.output) : undefined;", "sha": "959aabce165e" }],
+      "packages/core/src/framework.ts:3292": [{ "text": "const output = options.output !== undefined ? normalizeOutputSpec(options.output) : undefined;", "sha": "959aabce165e" }],
       "packages/core/src/permissions.ts:1166": [{ "text": "function grantCoversApproval(grant: PermissionGrantRecord, approval: ToolApprovalRequest, context: RuntimeContext): boolean {", "sha": "21667d7354da" }, { "text": "function grantCoversApproval(grant: PermissionGrantRecord, approval: ToolApprovalRequest, context: RuntimeContext): boolean {", "sha": "21667d7354da" }],
       "packages/core/src/permissions.ts:1232": [{ "text": "function mostRestrictiveDuration(permissions: readonly ToolPermissionRequirement[]): ToolPermissionDuration {", "sha": "7b85e39fda1c" }],
       "packages/core/src/permissions.ts:441": [{ "text": "export class FilePermissionStore implements PermissionStore {", "sha": "f47b6d8dc987" }],

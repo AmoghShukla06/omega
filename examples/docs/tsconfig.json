@@ -191,7 +191,7 @@
       ],
       "@future-agi/omega-core/harness-os-society-scheduler": [
         "../../packages/core/dist/harness-os-society-scheduler.d.ts"
-      ],
+      ], "@future-agi/omega-core/leaf-utilities": ["../../packages/core/dist/leaf-utilities.d.ts"],
       "@future-agi/omega-core/learning": [
         "../../packages/core/dist/learning.d.ts"
       ],

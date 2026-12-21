@@ -217,6 +217,35 @@ describe("SocietyWatchOverlay", () => {
     view.unmount();
   });
 
+  it("says a steer the member finished before reading was not delivered, instead of leaving it queued", async () => {
+    const board = new SocietyBoardModel({ clock: () => 10_000 });
+    board.apply(boardEvent(0, "agent.task.delegated", "member-1", { objective: "ship", taskId: "task-1" }));
+    const control = {
+      pause: () => false, resume: () => false, stop: () => false, hold: () => false, release: () => false,
+      steer: async (taskId: string) => ({ status: "not_delivered", runId: taskId, agentId: "member-1", agentName: "member-1", reason: "finished_first" }),
+    };
+    const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+    const view = render(<SocietyWatchOverlay theme={defaultTuiTheme} board={board} control={control} onClose={() => {}} />);
+    const frameShows = async (text: string): Promise<string> => {
+      for (let attempt = 0; attempt < 150 && !(view.lastFrame() ?? "").includes(text); attempt += 1) await wait(20);
+      return view.lastFrame() ?? "";
+    };
+    await frameShows("society board");
+    await wait(50);
+    view.stdin.write("\r");
+    await frameShows("▸ ◐");
+    await wait(50);
+    view.stdin.write("s");
+    await wait(50);
+    view.stdin.write("note");
+    await wait(50);
+    view.stdin.write("\r");
+    const frame = await frameShows("finished before reading the steer");
+    expect(frame).toContain("finished before reading the steer; it was not delivered");
+    expect(frame).not.toContain("steer queued");
+    view.unmount();
+  });
+
   it("sends no control for a member whose task id is not known yet", async () => {
     const board = new SocietyBoardModel({ clock: () => 10_000 });
     board.apply(boardEvent(0, "agent.task.delegated", "member-1", { objective: "queued work" }));

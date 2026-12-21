@@ -176,7 +176,7 @@ That took two model calls. The recorded first reply's summary runs to 163 charac
 
 <details><summary>Source</summary>
 
-`runJson` runs the agent with the contract and makes the repair turns: `packages/core/src/framework.ts:2294-2306`. The strict copy of the schema leaves out `minLength` and `maxLength`: `packages/core/src/structured-output-native.ts:94-110`, `packages/core/src/structured-output-native.ts:244-254`. An agent step calls `runtime.run` and returns the run as JSON: `packages/core/src/workflow.ts:2644-2741`. A failed run's output is `{ error }`: `packages/core/src/workflow.ts:2057`.
+`runJson` runs the agent with the contract and makes the repair turns: `packages/core/src/framework.ts:2322-2334`. The strict copy of the schema leaves out `minLength` and `maxLength`: `packages/core/src/structured-output-native.ts:94-110`, `packages/core/src/structured-output-native.ts:244-254`. An agent step calls `runtime.run` and returns the run as JSON: `packages/core/src/workflow.ts:2644-2741`. A failed run's output is `{ error }`: `packages/core/src/workflow.ts:2057`.
 
 </details>
 

@@ -24,7 +24,7 @@
       "packages/memory/src/stores/memory.ts:5196-5619": [{ "text": "readonly memoryId?: string;", "sha": "fd805e341fcb" }],
       "packages/memory/src/stores/memory.ts:6536-6577": [{ "text": "blocks,", "sha": "ea36b022f6d2" }],
       "packages/memory/src/stores/memory.ts:6607-6732": [{ "text": "", "sha": "06b9beb6bbe1" }],
-      "packages/memory/src/stores/memory.ts:6810-8154": [{ "text": "}", "sha": "e2951849ac65" }],
+      "packages/memory/src/stores/memory.ts:6846-8190": [{ "text": "export function createMemoryConsolidationPlanFromBundle(", "sha": "70f74b3a8cdc" }],
       "packages/memory/src/stores/memory.ts:8369-8489": [{ "text": "pressure,", "sha": "09f9da4ae898" }]
     }
   }

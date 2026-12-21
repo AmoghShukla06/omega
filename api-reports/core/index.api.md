@@ -2995,6 +2995,26 @@ export interface AgentContractVersion {
 }
 
 // @public
+export interface AgentControl {
+    // (undocumented)
+    readonly action: "steered";
+    // (undocumented)
+    readonly actor: string;
+    // (undocumented)
+    readonly receipt: AgentControlReceipt;
+    // (undocumented)
+    readonly scope: "member";
+    // (undocumented)
+    readonly taskId?: string;
+}
+
+// @public
+export interface AgentControlReceipt {
+    readonly noteLength: number;
+    readonly noteSha256: string;
+}
+
+// @public
 export interface AgentDefinition {
     // (undocumented)
     readonly approvals?: AgentDefinitionApprovals;
@@ -3513,6 +3533,8 @@ export interface AgentInteractionEvent {
     // (undocumented)
     readonly contextLease?: ContextLease;
     // (undocumented)
+    readonly control?: AgentControl;
+    // (undocumented)
     readonly decision?: AgentSocietyDecision;
     // (undocumented)
     readonly deliberation?: AgentDeliberationContribution;
@@ -3535,7 +3557,7 @@ export interface AgentInteractionEvent {
 }
 
 // @public (undocumented)
-export type AgentInteractionEventKind = "agent.message.sent" | "agent.task.delegated" | "agent.task.completed" | "agent.commitment.updated" | "agent.context_lease.created" | "agent.negotiation.updated" | "agent.society.formed" | "agent.society.deliberation" | "agent.society.decision";
+export type AgentInteractionEventKind = "agent.message.sent" | "agent.control" | "agent.task.delegated" | "agent.task.completed" | "agent.commitment.updated" | "agent.context_lease.created" | "agent.negotiation.updated" | "agent.society.formed" | "agent.society.deliberation" | "agent.society.decision";
 
 // @public (undocumented)
 export function agentInteractionEventToJson(event: AgentInteractionEvent): JsonObject;
@@ -3664,6 +3686,9 @@ export interface AgentMailboxAcknowledgement {
 
 // @public (undocumented)
 export interface AgentMailboxAcknowledgementGuardOptions {
+    readonly caller?: AgentReference | AgentEndpoint;
+    readonly requireCaller?: boolean;
+    readonly requireRecipientMatch?: boolean;
     // (undocumented)
     readonly takeover?: AgentMailboxClaimTakeover;
 }
@@ -3676,6 +3701,7 @@ export function agentMailboxClaimHolderId(delivery: AgentMailboxDelivery): strin
 
 // @public (undocumented)
 export interface AgentMailboxClaimOptions {
+    readonly caller?: AgentReference | AgentEndpoint;
     // (undocumented)
     readonly leaseMs?: number;
     // (undocumented)
@@ -3789,6 +3815,11 @@ export interface AgentMailboxDeliveryFilter {
 export function agentMailboxDeliveryInteractionEventToJson(delivery: AgentMailboxDelivery): JsonObject;
 
 // @public (undocumented)
+export interface AgentMailboxDeliveryOptions {
+    readonly caller?: AgentReference | AgentEndpoint;
+}
+
+// @public (undocumented)
 export type AgentMailboxDeliveryStatus = "queued" | "claimed" | "acknowledged" | "blocked" | "failed" | "cancelled" | "expired";
 
 // @public (undocumented)
@@ -3826,7 +3857,7 @@ export function agentMailboxDeliveryToInteractionEvent(delivery: AgentMailboxDel
 export function agentMailboxDeliveryToJson(delivery: AgentMailboxDelivery): AgentMailboxDelivery;
 
 // @public
-export type AgentMailboxGuardCode = "agent_mailbox_session_closed" | "agent_mailbox_session_archived" | "agent_mailbox_acknowledgement_not_claimant" | "agent_mailbox_pending_limit" | "agent_mailbox_intent_not_allowed" | "agent_mailbox_acknowledgements_owed";
+export type AgentMailboxGuardCode = "agent_mailbox_session_closed" | "agent_mailbox_session_archived" | "agent_mailbox_acknowledgement_not_claimant" | "agent_mailbox_pending_limit" | "agent_mailbox_intent_not_allowed" | "agent_mailbox_peer_not_allowed" | "agent_mailbox_caller_required" | "agent_mailbox_caller_mismatch" | "agent_mailbox_delivery_state_not_allowed" | "agent_mailbox_acknowledgements_owed";
 
 // @public (undocumented)
 export class AgentMailboxGuardError extends Error {
@@ -3853,6 +3884,12 @@ export interface AgentMailboxParticipant {
 
 // @public (undocumented)
 export type AgentMailboxParticipantRole = "main" | "worker" | "reviewer" | "integrator" | "observer" | "tool" | "human" | "custom";
+
+// @public (undocumented)
+export interface AgentMailboxPeerEdge {
+    readonly fromId: string;
+    readonly toId: string;
+}
 
 // @public (undocumented)
 export interface AgentMailboxSession {
@@ -3908,6 +3945,7 @@ export interface AgentMailboxSessionFilter {
 export interface AgentMailboxSessionPolicy {
     // (undocumented)
     readonly allowedIntentKinds?: readonly AgentMessageIntent[];
+    readonly allowedPeerEdges?: readonly AgentMailboxPeerEdge[];
     // (undocumented)
     readonly defaultClaimLeaseMs?: number;
     // (undocumented)
@@ -3982,7 +4020,7 @@ export interface AgentMailboxStore {
     // (undocumented)
     acknowledgeDelivery(id: string, acknowledgement: CreateAgentMailboxAcknowledgementInput, options?: AgentMailboxAcknowledgementGuardOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
-    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery): Promise<AgentMailboxDelivery>;
+    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery, options?: AgentMailboxDeliveryOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
     claimNextDelivery(filter: AgentMailboxDeliveryFilter, claimer: AgentReference | AgentEndpoint, options?: AgentMailboxClaimOptions): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)
@@ -9821,6 +9859,7 @@ export interface AnthropicMessagesOptions extends OmegaNativeStructuredOutputOpt
     readonly defaultHeaders?: Record<string, string>;
     readonly fetch?: typeof fetch;
     readonly fineGrainedToolStreaming?: boolean;
+    readonly firstByteTimeoutMs?: number;
     readonly id: string;
     readonly interleavedThinking?: boolean;
     readonly maxTokens?: number;
@@ -9830,6 +9869,7 @@ export interface AnthropicMessagesOptions extends OmegaNativeStructuredOutputOpt
     readonly promptCacheTtl?: "5m" | "1h" | false;
     readonly promptCaching?: boolean;
     readonly serverTools?: AnthropicServerTools | false;
+    readonly streamIdleTimeoutMs?: number;
     readonly strictTools?: boolean | null;
     readonly thinkingBudget?: number;
     readonly thinkingEffort?: string;
@@ -16512,6 +16552,7 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
     readonly defaultMaxOutputTokens?: number;
     readonly extraBody?: JsonObject;
     readonly fetch?: typeof fetch;
+    readonly firstByteTimeoutMs?: number;
     readonly id: string;
     readonly imageDetailPolicy?: "standard" | "original";
     readonly keepsTurnHints?: boolean;
@@ -16590,6 +16631,7 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
     readonly replayReasoningContent?: boolean;
     readonly replayReasoningRecentTurns?: number;
     readonly requestThinkingDisableExtraBody?: JsonObject;
+    readonly streamIdleTimeoutMs?: number;
     readonly streamOptions?: JsonObject | null;
     readonly strictTools?: boolean | null;
     readonly thinkingOnlyReask?: boolean;
@@ -25246,6 +25288,7 @@ export interface CreateProviderFromModelOptions {
     readonly backgroundPoll?: StructuredResponsesOptions["backgroundPoll"];
     readonly env?: Record<string, string | undefined>;
     readonly fetch?: typeof fetch;
+    readonly firstByteTimeoutMs?: number;
     readonly mcpApproval?: StructuredResponsesOptions["mcpApproval"];
     readonly mcpApprovalBridge?: StructuredResponsesOptions["mcpApprovalBridge"];
     readonly mcpServers?: StructuredResponsesOptions["mcpServers"];
@@ -25255,6 +25298,7 @@ export interface CreateProviderFromModelOptions {
     readonly reasoningEffort?: string;
     readonly reasoningModel?: boolean;
     readonly retry?: boolean | ModelRetryOptions;
+    readonly streamIdleTimeoutMs?: number;
     readonly timeoutMs?: number;
     readonly totalTimeoutMs?: number;
 }
@@ -25697,6 +25741,9 @@ export function createSocietyPhaseTiming(sink: TraceSink | undefined, societyId:
 export function createSocietyPostgresStore(options: SocietyPostgresStoreOptions): SocietyPersistenceStore;
 
 // @public
+export function createSocietyProgressCoalescer(emit: (event: SocietyMemberEvent) => void): SocietyProgressCoalescer;
+
+// @public
 export function createSocietyRateGovernor(options: {
     readonly ratePerSecond: number;
     readonly burstCapacity?: number;
@@ -25714,6 +25761,11 @@ export function createSocietySqliteStore(options: SocietySqliteStoreOptions): So
 
 // @public
 export function createSocietyTopicRouter(options?: SocietyTopicRouterOptions): SocietyTopicRouter;
+
+// @public
+export function createSocietyTreeControl(options?: {
+    readonly actor?: string;
+}): SocietyTreeControl;
 
 // @public
 export function createSocietyWorkDirectoryCopy(snapshot: SocietyWorkDirectorySnapshot, options: ResolvedSocietyMemberWorkDirectoryOptions, now?: () => number): Promise<SocietyWorkDirectoryCopy>;
@@ -27674,6 +27726,7 @@ export function decomposeSocietyGoal(input: DecomposeSocietyGoalInput): Promise<
 // @public
 export interface DecomposeSocietyGoalInput extends DecomposeTbTaskInput {
     readonly fixedPlan?: boolean;
+    readonly hasIntegrator?: boolean;
     readonly maxConcurrentSubtasks?: number;
     readonly memberExecution?: SocietyMemberExecution;
     readonly members?: readonly SocietyPlannerMember[];
@@ -27882,6 +27935,12 @@ export const DEFAULT_IMPROVEMENT_THRESHOLD = 0.85;
 
 // @public
 export const DEFAULT_LEASE_VISIBILITY_MS = 30000;
+
+// @public
+export const DEFAULT_LOCAL_MODEL_FIRST_BYTE_TIMEOUT_MS = 300000;
+
+// @public
+export const DEFAULT_LOCAL_MODEL_STREAM_IDLE_TIMEOUT_MS = 300000;
 
 // @public
 export const DEFAULT_MANAGED_AGENT_TENANCY: ManagedAgentTenancy;
@@ -34536,7 +34595,7 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
     // (undocumented)
     acknowledgeDelivery(id: string, acknowledgement: CreateAgentMailboxAcknowledgementInput, options?: AgentMailboxAcknowledgementGuardOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
-    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery): Promise<AgentMailboxDelivery>;
+    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery, options?: AgentMailboxDeliveryOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
     claimNextDelivery(filter: AgentMailboxDeliveryFilter, claimer: AgentReference | AgentEndpoint, options?: AgentMailboxClaimOptions): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)
@@ -40735,7 +40794,7 @@ export class InMemoryAgentMailboxStore implements AgentMailboxStore {
     // (undocumented)
     acknowledgeDelivery(id: string, acknowledgement: CreateAgentMailboxAcknowledgementInput, options?: AgentMailboxAcknowledgementGuardOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
-    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery): Promise<AgentMailboxDelivery>;
+    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery, options?: AgentMailboxDeliveryOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
     claimNextDelivery(filter: AgentMailboxDeliveryFilter, claimer: AgentReference | AgentEndpoint, options?: AgentMailboxClaimOptions): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)
@@ -42374,6 +42433,9 @@ export function isHonestUngroundedMechanismAbstention(options: {
 }): boolean;
 
 // @public
+export function isHostedOllamaBaseUrl(value: string): boolean;
+
+// @public
 export function isHostLocalAddress(address: string): boolean;
 
 // @public (undocumented)
@@ -42423,6 +42485,9 @@ export function isLiveOmegaExecutionCompositionAttestation(value: unknown): valu
 
 // @public
 export function isLiveToolSource(value: unknown): value is LiveToolSource;
+
+// @public
+export function isLocalModelBaseUrl(value: string): boolean;
 
 // @public
 export function isMachineRecord(value: unknown): value is MachineRecord;
@@ -53243,6 +53308,11 @@ export interface ModelStreamStallRetryNotice {
 }
 
 // @public
+export interface ModelStreamStallRouteOptions {
+    readonly local?: boolean;
+}
+
+// @public
 export function modelStreamStallStatusOf(event: unknown): string | undefined;
 
 // @public
@@ -54509,6 +54579,9 @@ export class NoopSandbox implements Sandbox {
 export function normaliseForgedToolName(raw: string): string | undefined;
 
 // @public
+export function normalizeChatToolParameterSchema(schema: JsonObject): JsonObject;
+
+// @public
 export function normalizeCitationUrl(raw: string): string;
 
 // @public
@@ -54970,6 +55043,7 @@ export interface OllamaChatProviderOptions {
     readonly billing?: ModelProviderBilling;
     readonly defaultHeaders?: Record<string, string>;
     readonly fetch?: typeof fetch;
+    readonly firstByteTimeoutMs?: number;
     readonly format?: "json" | JsonObject;
     readonly id?: string;
     readonly keepAlive?: string | number;
@@ -54977,6 +55051,7 @@ export interface OllamaChatProviderOptions {
     readonly nativeStructuredOutput?: boolean;
     readonly numCtx?: number;
     readonly options?: JsonObject;
+    readonly streamIdleTimeoutMs?: number;
     readonly think?: OllamaThink;
     readonly timeoutMs?: number;
     readonly token?: () => string | Promise<string>;
@@ -58434,6 +58509,7 @@ export interface OmegaAppOptions extends Omit<OmegaRuntimeOptions, "providers" |
     readonly controller?: OmegaAppControllerOptions;
     readonly defaultAgent?: AgentId;
     readonly providers?: ProviderRegistry | readonly ModelProvider[];
+    readonly threadHistoryMode?: "summary" | "full";
     readonly threadMutations?: boolean;
     readonly threadStore?: ThreadStore;
     readonly tools?: ToolRegistry | readonly ToolDefinition[] | LiveToolSource;
@@ -70646,6 +70722,8 @@ export interface OpenAIAdaptiveProviderOptions {
     // (undocumented)
     readonly fetch?: typeof fetch;
     // (undocumented)
+    readonly firstByteTimeoutMs?: number;
+    // (undocumented)
     readonly id: string;
     readonly keepsTurnHints?: boolean;
     readonly limits?: ModelLimits;
@@ -70661,6 +70739,8 @@ export interface OpenAIAdaptiveProviderOptions {
     readonly reasoningEffort?: string;
     readonly replayReasoningRecentTurns?: number;
     readonly store?: boolean;
+    // (undocumented)
+    readonly streamIdleTimeoutMs?: number;
     // (undocumented)
     readonly strictTools?: boolean | null;
     // (undocumented)
@@ -81332,7 +81412,7 @@ export function resolveManagedTaskOwner(input: ManagedTaskOwnerInput): ManagedTa
 export function resolveModelCapabilities(layers: readonly ModelCapabilityClaims[]): ModelCapabilitySet;
 
 // @public
-export function resolveModelStreamStallLimits(options?: ModelStreamStallOptions): ModelStreamStallLimits;
+export function resolveModelStreamStallLimits(options?: ModelStreamStallOptions, route?: ModelStreamStallRouteOptions): ModelStreamStallLimits;
 
 // @public
 export function resolveModelTransportRetryPolicy(options?: Pick<ModelRetryOptions, "maxRetries" | "baseDelayMs" | "maxDelayMs" | "totalRetryBudgetMs">): ModelTransportRetryPolicy;
@@ -81580,6 +81660,8 @@ export type ResponsesTextVerbosity = (typeof RESPONSES_TEXT_VERBOSITIES)[number]
 export interface ResponsesTransportFlags {
     // (undocumented)
     readonly honorsMaxOutputTokens: boolean;
+    // (undocumented)
+    readonly keepsTurnHints?: true;
     readonly parallelToolCalls?: boolean;
     readonly reasoningModel: boolean;
     // (undocumented)
@@ -84044,6 +84126,7 @@ export interface RunSocietyTreeOptions {
     readonly beforeNode?: (input: SocietyNodeLifecycleInput) => void | Promise<void>;
     readonly childPolicy?: SocietyTreeChildPolicy;
     readonly clock?: () => number;
+    readonly control?: SocietyTreeControl;
     readonly getWorkBlockReason?: () => string | undefined;
     readonly idGen?: () => string;
     readonly initialSubSocietyCharters?: readonly Charter[];
@@ -84166,7 +84249,7 @@ export function runTenantLeaseConformance(options: TenantLeaseConformanceOptions
 export const RUNTIME_DEFAULT_RECALL: Readonly<{
     readonly mode: "hybrid";
     readonly gistRescue: true;
-    readonly limit: 10;
+    readonly limit: 12;
     readonly answerFromRecalledEvidence: true;
     readonly derivedNotes: true;
     readonly preferenceProfile: true;
@@ -85609,7 +85692,7 @@ export type SandboxNetworkNamespaceProbe = {
 };
 
 // @public
-export interface SandboxNetworkNoneHostInput extends Pick<SandboxNetworkConfinementInput, "platform" | "hasExecutable" | "probeNamespace"> {
+export interface SandboxNetworkNoneHostInput extends Pick<SandboxNetworkConfinementInput, "platform" | "hasExecutable" | "probeNamespace" | "probeEgressNamespace"> {
     readonly dockerSwitch?: string;
     readonly fullOptIn?: string;
     readonly probeDocker?: () => SandboxDockerProbe;
@@ -89785,6 +89868,9 @@ export const SOCIETY_GOAL_PLANNER_AGENT_ID = "society-goal-planner";
 export const SOCIETY_INTEGRATOR_MODE_DEFAULT: SocietyIntegratorMode;
 
 // @public
+export const SOCIETY_PROGRESS_COALESCE_WINDOW_MS = 120;
+
+// @public
 export const SOCIETY_SCHEDULER_SCHEMA_VERSION: 1;
 
 // @public
@@ -90301,6 +90387,23 @@ export interface SocietyCompletionCheckRecord {
 export interface SocietyContribution {
     readonly member: string;
     readonly text: string;
+}
+
+// @public
+export type SocietyControlAction = "paused" | "resumed" | "held" | "released" | "steered" | "stopping" | "stopped" | "abandoned";
+
+// @public
+export interface SocietyControlEventMetadata {
+    // (undocumented)
+    readonly action: SocietyControlAction;
+    // (undocumented)
+    readonly actor: string;
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly scope: string;
+    // (undocumented)
+    readonly taskId?: string;
 }
 
 // @public
@@ -91165,6 +91268,9 @@ export interface SocietyMemberRunner {
 }
 
 // @public
+export function societyMemberSteerRunId(runId: string, taskId: string): string;
+
+// @public
 export interface SocietyMemberTaskLifecycleInput {
     readonly assignee?: string;
     readonly dependencies?: readonly string[];
@@ -91398,6 +91504,7 @@ export function societyPlannerMembers(assignments: readonly {
 
 // @public
 export interface SocietyPlannerPromptOptions {
+    readonly hasIntegrator?: boolean;
     readonly maxConcurrentSubtasks?: number;
 }
 
@@ -91495,6 +91602,13 @@ export interface SocietyPostgresStoreOptions {
     readonly psqlCommand?: string;
     readonly schema?: string;
     readonly snapshotsTable?: string;
+}
+
+// @public
+export interface SocietyProgressCoalescer {
+    flush(): void;
+    // (undocumented)
+    push(event: SocietyMemberEvent): void;
 }
 
 // @public
@@ -91703,6 +91817,13 @@ export interface SocietyRuntimeForgedTool {
 }
 
 // @public
+export interface SocietyRuntimeMemberTaskControl {
+    readonly abandoned: (input: SocietyMemberTaskLifecycleInput) => void;
+    readonly register: (input: SocietyMemberTaskLifecycleInput, abort: (reason?: unknown) => void) => void;
+    readonly unregister: (input: SocietyMemberTaskLifecycleInput) => void;
+}
+
+// @public
 export interface SocietyRuntimeMemberTaskLifecycle {
     readonly afterTask?: (input: SocietyMemberTaskTerminalLifecycleInput) => void | Promise<void>;
     readonly beforeTask?: (input: SocietyMemberTaskLifecycleInput) => void | Promise<void>;
@@ -91735,6 +91856,7 @@ export interface SocietyRuntimeOptions {
     readonly maxConcurrentSubtasks?: number;
     readonly maxPeerRounds?: number;
     readonly memberApproval?: SocietyMemberApproval;
+    readonly memberTaskControl?: SocietyRuntimeMemberTaskControl;
     readonly memberTaskLifecycle?: SocietyRuntimeMemberTaskLifecycle;
     readonly memberWorkDirectories?: SocietyMemberWorkDirectoryOptions;
     readonly memoryPolicy?: Partial<LayeredMemoryPolicy>;
@@ -92200,12 +92322,27 @@ export interface SocietyTopologyMember {
 export type SocietyTreeChildPolicy = "all" | "best-effort";
 
 // @public
+export interface SocietyTreeControl {
+    readonly getWorkBlockReason: () => string | undefined;
+    readonly hold: (reason?: string) => void;
+    readonly pause: (taskId: string, reason?: string) => boolean;
+    readonly release: (reason?: string) => void;
+    readonly resume: (taskId: string, reason?: string) => boolean;
+    readonly steer: (taskId: string, note: string) => Promise<RunSteerOutcome>;
+    readonly stop: (taskId: string, reason?: string) => boolean;
+    readonly stopAll: (reason?: string) => void;
+}
+
+// @public
+export type SocietyTreeControlAction = SocietyControlAction;
+
+// @public
 export interface SocietyTreeEventJournal {
     append(event: SocietyTreeStreamEvent): void;
 }
 
 // @public
-export type SocietyTreeEventKind = AgentInteractionEventKind | "agent.society.expanded" | "agent.society.contracted" | "agent.task.progress" | "agent.mesh.message";
+export type SocietyTreeEventKind = AgentInteractionEventKind | "agent.society.expanded" | "agent.society.contracted" | "agent.task.progress" | "agent.control" | "agent.mesh.message";
 
 // @public
 export interface SocietyTreeFailedChild {
@@ -92506,6 +92643,7 @@ export interface SocietyWorkerExecutorContext {
         readonly description?: string;
     }[];
     readonly subtask: SocietyRuntimeSubtaskContract;
+    readonly takeSteers?: (step: number) => readonly string[];
     readonly workDirectory?: string;
     readonly workDirectoryConflicts?: readonly SocietyWorkDirectoryConflict[];
     readonly workDirectoryIsCopy?: true;
@@ -94597,6 +94735,7 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
     readonly defaultHeaders?: Record<string, string>;
     readonly defaultPromptCacheKey?: string;
     readonly fetch?: typeof fetch;
+    readonly firstByteTimeoutMs?: number;
     readonly honorsMaxOutputTokens?: boolean;
     readonly hostedTools?: {
         readonly webSearch?: true | ResponsesWebSearchOptions;
@@ -94629,6 +94768,7 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
     readonly safetyIdentifier?: string;
     readonly serviceTier?: "auto" | "default" | "flex" | "priority" | "fast" | "scale" | false;
     readonly store?: boolean;
+    readonly streamIdleTimeoutMs?: number;
     readonly strictTools?: boolean | null;
     readonly supportsOriginalImageDetail?: boolean;
     readonly supportsTemperature?: boolean;
@@ -99651,7 +99791,7 @@ export type TraceEventKind =
 * and its compatibility alias `tool`. */
 | "tool.restored" | "tool.projection_failed" | "tool.result.redacted" | "tool.result.screened" | "tool.result.injection_flagged"
 /** A tool-use behavior selected an answer; ordinary final-answer checks still decide acceptance. */
-| "tool.output.selected" | "context.rot.detected" | "tool.reliability.applied" | "tool.preaction.authorized" | "tool.syscall.authorized" | "agent.message.sent" | "agent.task.delegated" | "agent.task.completed" | "agent.commitment.updated" | "agent.context_lease.created" | "agent.negotiation.updated" | "agent.society.formed" | "agent.society.deliberation" | "agent.society.decision" | "agent.ask.started" | "agent.ask.offered" | "agent.ask.finished" | "agent.ask.refused" | "agent.ask.not_sent" | "agent.ask.received" | "agent.ask.collect" | "agent.ask.collected" | "subagent.started" | "subagent.finished" | "subagent.failed" | "subagent.timed_out" | "subagent.cancelled" | "subagent.refused" | "subagent.session_persist_failed" | "learning.captured" | "memory.written" | "memory.write.rejected" | "memory.write.failed" | "memory.write.admitted" | "memory.write.retracted" | "guardrail.blocked" | "guardrail.redacted" | "guardrail.flagged" | "guardrail.unenforced"
+| "tool.output.selected" | "context.rot.detected" | "tool.reliability.applied" | "tool.preaction.authorized" | "tool.syscall.authorized" | "agent.control" | "agent.message.sent" | "agent.task.delegated" | "agent.task.completed" | "agent.commitment.updated" | "agent.context_lease.created" | "agent.negotiation.updated" | "agent.society.formed" | "agent.society.deliberation" | "agent.society.decision" | "agent.ask.started" | "agent.ask.offered" | "agent.ask.finished" | "agent.ask.refused" | "agent.ask.not_sent" | "agent.ask.received" | "agent.ask.collect" | "agent.ask.collected" | "subagent.started" | "subagent.finished" | "subagent.failed" | "subagent.timed_out" | "subagent.cancelled" | "subagent.refused" | "subagent.session_persist_failed" | "learning.captured" | "memory.written" | "memory.write.rejected" | "memory.write.failed" | "memory.write.admitted" | "memory.write.retracted" | "guardrail.blocked" | "guardrail.redacted" | "guardrail.flagged" | "guardrail.unenforced"
 /** A parallel input check passed; data holds guardrailId, stage, severity and reason, not checked text. */
 | "guardrail.passed" | "eval.suite.started" | "eval.case.finished" | "eval.suite.finished" | "simulation.started" | "simulation.turn.finished" | "simulation.finished" | "optimization.started" | "optimization.candidate.finished" | "optimization.finished" | "optimization.generate.started" | "optimization.generate.round" | "optimization.generate.finished" | "workflow.started" | "workflow.checkpointed" | "workflow.step.started" | "workflow.step.retrying" | "workflow.step.waiting" | "workflow.step.finished" | "workflow.step.failed" | "workflow.model.stream" | "workflow.waiting" | "workflow.finished" | "workflow.failed" | "run.finished" | "remote_a2a.conversation_evicted" | "run.failed" | "run.steer.delivered" | "run.steer.not_delivered" | "run.model_call_limit" | "run.middleware_end" | "run.middleware_jump" | "run.deadline_reached" | "voice.latency.governed" | "model.dual_process.routed" | "embodiment.recalled" | "embodiment.remembered" | "embodiment.exploration_proposed" | "tool_forge.proposed" | "tool_forge.adopted" | "tool_forge.name_conflict" | "tool_forge.offer_refused" | "context.assembled" | "context.reviewed" | "context.fresh_start" | "context.compacted" | "context.compaction_skipped" | "hook.failed" | "context.consolidated" | "context.escalated" | "context.admitted" | "curiosity.observed" | "foraging.researched" | "pressure.observed" | "goal_stack.snapshot_ignored" | "tool_skill.recalled" | "session.rewound" | "session.cleared";
 

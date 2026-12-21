@@ -3,6 +3,7 @@ import {
   decorateTurnError,
   isAuthError,
   isNetworkError,
+  isTlsCertificateVerificationError,
   isQuotaError,
   isRateLimitError,
   isRevokedOAuthError,
@@ -73,6 +74,18 @@ describe("error classification", () => {
     expect(isTemporaryProviderRequestError("An error occurred while processing your request. You can retry your request, or contact us with request ID req_123.")).toBe(true);
     expect(isTemporaryProviderRequestError("400 Bad Request")).toBe(false);
   });
+  it("classifies deterministic certificate verification failures without matching ordinary network errors", () => {
+    expect(isTlsCertificateVerificationError("fetch failed: SELF_SIGNED_CERT_IN_CHAIN")).toBe(true);
+    expect(isTlsCertificateVerificationError("unable to get local issuer certificate")).toBe(true);
+    expect(isTlsCertificateVerificationError("fetch failed: ECONNREFUSED 127.0.0.1:443")).toBe(false);
+  });
+  it("walks Node fetch's cause chain to classify a real certificate failure", () => {
+    const cause = Object.assign(new Error("self-signed certificate"), {
+      code: "DEPTH_ZERO_SELF_SIGNED_CERT",
+    });
+    const error = new TypeError("fetch failed", { cause });
+    expect(isTlsCertificateVerificationError(error)).toBe(true);
+  });
 });
 
 describe("decorateTurnError", () => {
@@ -124,6 +137,15 @@ describe("decorateTurnError", () => {
     const out = decorateTurnError("fetch failed: connect ECONNREFUSED 203.0.113.1:443");
     expect(out).toContain("Message failed: couldn't reach the AI provider.");
     expect(out).toContain("Fix: check your internet connection and resend.");
+  });
+
+  it("gives certificate failures one redacted trust-store remediation", () => {
+    const out = decorateTurnError("fetch failed: SELF_SIGNED_CERT_IN_CHAIN at https://secret.example.test");
+    expect(out).toContain("could not verify the selected provider endpoint's TLS certificate");
+    expect(out).toContain("system trust store");
+    expect(out).toContain("NODE_EXTRA_CA_CERTS");
+    expect(out).toContain("Details withheld.");
+    expect(out).not.toContain("secret.example.test");
   });
 
   it("gives temporary provider request failures a resend-or-switch fix", () => {

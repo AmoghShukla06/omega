@@ -123,7 +123,10 @@ describe("Studio /studio/v1 routes", () => {
       // The orchestration-script run event cap (409) needs 64 events on one run; the script-runs test exercises it.
       "appendScriptRunEvent 409",
       "cancelRuns 503", "listThreadSubgraphCheckpoints 200", "cancelRun 202", "cancelRun 503",
-      "steerRun 409", "addTeamMember 200", "addTeamMember 400", "addTeamMember 404", "addTeamMember 409",
+      "steerRun 409",
+      // The shape suite starts no society tree run, so the society controls' 200 and 400 answers are not reached.
+      "controlSociety 200", "controlSocietyMember 200", "controlSociety 400", "controlSocietyMember 400",
+      "addTeamMember 200", "addTeamMember 400", "addTeamMember 404", "addTeamMember 409",
       "putRunBreakpoints 422", "getThreadState 502", "getThreadHistory 502", "getChatSessionTranscript 200",
       "seedThread 200", "seedThread 502", "copyThread 422"]);
     expect(report.ok).toBe(true);

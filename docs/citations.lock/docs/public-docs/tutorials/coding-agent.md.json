@@ -25,7 +25,7 @@
       "packages/core/src/runtime.ts:11342-11363": [{ "text": "", "sha": "86acbd9cfa9e" }],
       "packages/core/src/runtime.ts:2401-2402": [{ "text": "* The `guardrailChecks` option, plus the checks `agent()` attaches when an app registers an agent;", "sha": "dd1b71d9004a" }],
       "packages/core/src/sandbox-shell-confinement.ts:27-37": [{ "text": "* - **The policy's own protected paths and system-control programs: yes, by name.** The secret", "sha": "89a7505f1836" }],
-      "packages/core/src/sandbox-shell-confinement.ts:40-47": [{ "text": "* ## Mechanisms", "sha": "a8678c3d3164" }],
+      "packages/core/src/sandbox-shell-confinement.ts:40-47": [{ "text": "* ## Mechanisms", "sha": "6a09f61402dd" }],
       "packages/core/src/sandbox-shell-confinement.ts:511-515": [{ "text": "const writableRoots = dedupeSorted([", "sha": "dfdef7d41150" }],
       "packages/core/src/sandbox-shell-confinement.ts:63-71": [{ "text": "/**", "sha": "541caf6cc055" }],
       "packages/core/src/sandbox.ts:1644-1685": [{ "text": "}", "sha": "b2b68f251986" }],

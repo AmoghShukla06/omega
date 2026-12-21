@@ -9,8 +9,8 @@
       "packages/agent-server/src/serve/front-server.ts:367-372": [{ "text": "// Canonicalize the public control aliases before mount selection and authorization, without changing req.", "sha": "390a8820f5cd" }],
       "packages/agent-server/src/serve/front-server.ts:369-372": [{ "text": "if (pathname === \"/deployment/stop\" || pathname === \"/deployment/resume\") {", "sha": "8737515f36f0" }],
       "packages/agent-server/src/serve/mounts/channels-slack.ts:114-126": [{ "text": "async startRun({ threadId, input, idempotencyKey, admissionId, retry, heldByStop, delivery, actor, signal }) {", "sha": "210729d1e626" }],
-      "packages/cli/src/cli-main.ts:9891": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/cli/src/cli-main.ts:9915": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/cli/src/cli-main.ts:9901": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/cli/src/cli-main.ts:9925": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/cli/src/deploy-command.ts:594-597": [{ "text": ": Object.hasOwn(status.record, \"pendingBootstrap\")", "sha": "df1ad9dc5f71" }],
       "packages/studio-ui/src/app/DeployAction.tsx:47-48": [{ "text": "<button ref={stopButton} type=\"button\" className=\"header-nav header-stop\" data-testid=\"header-stop\" data-variant=\"secondary\" disabled={refusedStop !== null} title={refusedStop ?? undefined}", "sha": "18f2799eb001" }],
       "packages/studio-ui/src/app/DeployPanels.tsx:1-3": [{ "text": "// The header's Deploy and Stop or resume sheets (DeployAction.tsx): Deploy reads the project's deployment status, deploys it, shows", "sha": "4f609e48fd59" }],
@@ -35,7 +35,7 @@
       "packages/studio/src/deployment-stop.ts:53-72": [{ "text": "export const STUDIO_WORK_OPERATIONS: ReadonlySet<string> = new Set([", "sha": "f803a7b7c072" }],
       "packages/studio/src/deployment-stop.ts:703-752": [{ "text": "recover(): Promise<StudioStopState> {", "sha": "1a4be1d4faa2" }],
       "packages/studio/src/deployment-stop.ts:711-736": [{ "text": "assertRunning(admitted = true): void {", "sha": "59f3885eda06" }],
-      "packages/studio/src/threads/run-start.ts:128-131": [{ "text": "// Only a run the serve's own channel client starts may say it waited for a deployment stop (`channelHeldByStop`), who sent", "sha": "58447733c80f" }]
+      "packages/studio/src/threads/run-start.ts:129-132": [{ "text": "// Only a run the serve's own channel client starts may say it waited for a deployment stop (`channelHeldByStop`), who sent", "sha": "58447733c80f" }]
     }
   }
 }

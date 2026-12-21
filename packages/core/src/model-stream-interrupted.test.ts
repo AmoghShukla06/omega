@@ -13,6 +13,8 @@ import {
   tool,
 } from "./index.js";
 import { trackModelFetch } from "./model-no-send.js";
+import { markModelTransportFinal } from "./model-retry.js";
+import { resolveRuntimeModelRetryOptions, retryTransientModelCall } from "./model-transient-retry.js";
 import { withStreamCutResendRun } from "./model-stream-cut-resend.js";
 import { collectModelStream } from "./streaming.js";
 import { createVertexGeminiStreamingProvider } from "./vertex-gemini-stream.js";
@@ -559,6 +561,96 @@ describe("typed ModelStreamInterruptedError on mid-stream transport cuts", () =>
           ev.metadata?.resent_after_output_cut === true,
       ),
     ).toBe(true);
+  });
+
+  it("an opted-in runtime retry resends only a transport cut an inner wrapper ruled final without spending a retry", async () => {
+    const cut = () =>
+      new ModelStreamInterruptedError("inner", "chat.completions", "[DONE]", undefined, { eventsReceived: 1, transportCut: true });
+    const reset = () => Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" });
+    const attempts = async (resendStreamCutAfterOutput: boolean, failure: () => unknown): Promise<number> => {
+      let calls = 0;
+      const policy = resolveRuntimeModelRetryOptions({ enabled: true, maxRetries: 2, baseDelayMs: 0, sleep: async () => {}, resendStreamCutAfterOutput });
+      await retryTransientModelCall(async () => {
+        calls += 1;
+        if (calls === 1) throw failure();
+        return "ok";
+      }, { policy }).catch(() => undefined);
+      return calls;
+    };
+    // The opt-in resends a cut the inner wrapper ruled final at its first attempt.
+    expect(await attempts(true, () => markModelTransportFinal(cut()))).toBe(2);
+    // Without the opt-in, the inner ruling binds.
+    expect(await attempts(false, () => markModelTransportFinal(cut()))).toBe(1);
+    // A cut whose inner retries were spent is never stacked on.
+    expect(await attempts(true, () => markModelTransportFinal(cut(), true))).toBe(1);
+    // A final failure that is not a typed transport cut still binds, though the same failure unmarked is retried.
+    expect(await attempts(true, () => markModelTransportFinal(reset()))).toBe(1);
+    expect(await attempts(true, reset)).toBe(2);
+  });
+
+  it("OmegaRuntime resendStreamCutAfterOutput still keeps the resend vetoes over a provider whose retry wrapper ruled the cut final", async () => {
+    const cutErr = () =>
+      new TypeError("terminated", {
+        cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }),
+      });
+    const runOnce = async (provider: ModelProvider) => {
+      const runtime = new OmegaRuntime({
+        providers: new ProviderRegistry().register(provider),
+        streaming: "required",
+        modelRetry: { enabled: true, maxRetries: 2, baseDelayMs: 0, sleep: async () => {}, resendStreamCutAfterOutput: true },
+      });
+      return runtime.run(
+        { id: "a", name: "A", model: provider.id, instructions: "Go", tools: [], sandbox: { mode: "none" } },
+        { input: "hi" },
+      ).then(() => undefined, (error: unknown) => error);
+    };
+
+    // An :online model (the default retry wrapper of chatCompletionsModel rules the cut final first).
+    let onlineCalls = 0;
+    const online = chatCompletionsModel({
+      id: "rt-online",
+      baseUrl: "http://127.0.0.1:9/v1",
+      model: "openai/gpt-4o:online",
+      apiKey: "k",
+      fetch: (async () =>
+        ++onlineCalls === 1
+          ? cutStream(chatFrame("partial"), cutErr)
+          : new Response(chatOk, { status: 200, headers: { "content-type": "text/event-stream" } })) as unknown as typeof fetch,
+    });
+    expect(await runOnce(online)).toBeInstanceOf(ModelStreamInterruptedError);
+    expect(onlineCalls).toBe(1);
+
+    // A send that granted a remote MCP approval, behind a retry wrapper that does not opt in itself.
+    let approvalCalls = 0;
+    const trackedApprovalFetch = trackModelFetch(
+      (async () => new Response("", { status: 200, headers: { "content-type": "text/event-stream" } })) as unknown as typeof fetch,
+    );
+    const approval = createRetryingModelProvider({
+      id: "rt-approval",
+      supports: ["text"],
+      async generate() {
+        return { content: "ok" };
+      },
+      async *stream() {
+        approvalCalls += 1;
+        await trackedApprovalFetch("http://127.0.0.1:9/v1/responses", {
+          method: "POST",
+          body: JSON.stringify({
+            model: "gpt-4.1",
+            input: [{ type: "mcp_approval_response", approval_request_id: "apr_1", approve: true }],
+          }),
+        });
+        yield { kind: "model.stream.delta", content: "partial" };
+        throw new ModelStreamInterruptedError("rt-approval", "responses", "response.completed", undefined, {
+          eventsReceived: 1,
+          bytesReceived: 7,
+          transportCut: true,
+          cause: cutErr(),
+        });
+      },
+    }, { maxRetries: 2, baseDelayMs: 0, sleep: async () => {} });
+    expect(await runOnce(approval)).toBeInstanceOf(ModelStreamInterruptedError);
+    expect(approvalCalls).toBe(1);
   });
 
   it("postOutputCutGrant vetoes Responses mcpServers, :online models, and unreadable-body providers even when resendStreamCutAfterOutput is true", async () => {

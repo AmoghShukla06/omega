@@ -240,6 +240,7 @@ export interface CommunicationPolicy {
   readonly metadata?: JsonObject;
 }
 
+/** What a steer receipt keeps of the note: its length and hash, never its text. */
 export interface AgentControlReceipt {
   /** The number of characters in the steer note; the note itself is never persisted. */
   readonly noteLength: number;
@@ -247,6 +248,7 @@ export interface AgentControlReceipt {
   readonly noteSha256: string;
 }
 
+/** A host control applied to one society member (a delivered steer), with its redacted receipt. */
 export interface AgentControl {
   readonly action: "steered";
   readonly actor: string;

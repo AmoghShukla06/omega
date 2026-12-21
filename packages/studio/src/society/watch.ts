@@ -64,9 +64,11 @@ export async function controlStudioSociety(request: {
     return { ...base, status: "delivered" };
   }
   if (request.taskId === undefined) return { ...base, status: "not_running" };
-  if (request.action === "pause") control.pause(request.taskId, request.note);
-  else if (request.action === "resume") control.resume(request.taskId, request.note);
-  else if (request.action === "stop") control.stop(request.taskId, request.note);
+  // A member verb takes only a task of this run's live tree; any other id is not running here.
+  let took: boolean;
+  if (request.action === "pause") took = control.pause(request.taskId, request.note);
+  else if (request.action === "resume") took = control.resume(request.taskId, request.note);
+  else if (request.action === "stop") took = control.stop(request.taskId, request.note);
   else if (request.action === "steer") {
     // The control answers at once for a task that is not this run's running member. Otherwise the note is queued on
     // the member's lane, and its provider-boundary delivery is reported in the stream.
@@ -76,7 +78,7 @@ export async function controlStudioSociety(request: {
     if (early?.status === "not_running") return { ...base, status: "not_running" };
     return { ...base, status: early?.status === "delivered" ? "delivered" : "queued" };
   } else return { ...base, status: "not_running" };
-  return { ...base, status: "delivered" };
+  return { ...base, status: took ? "delivered" : "not_running" };
 }
 
 function registerSocietyControl(runId: string | undefined, control: SocietyTreeControl): void {

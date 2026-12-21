@@ -252,7 +252,7 @@ The agent gets an explicit `id` because grants match on it. Without one, `agent(
 
 <details><summary>Source</summary>
 
-An agent's id defaults from its name: `packages/core/src/framework.ts:3264`.
+An agent's id defaults from its name: `packages/core/src/framework.ts:3292`.
 
 </details>
 

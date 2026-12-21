@@ -109,6 +109,77 @@ async function assertLauncherRefusesOldNode(launcherPath, spoofed) {
   }
 }
 
+/**
+ * Prove the generated launcher opts into Node's env proxy at startup while preserving the
+ * launcher path and user arguments. The probe is skipped on build hosts older than Node 22.21,
+ * where this native Node feature does not exist yet.
+ */
+async function assertLauncherReexecsWithEnvProxy(launcherPath) {
+  const [major, minor] = process.versions.node.split('.').map(Number);
+  if (!(major >= 24 || (major === 22 && minor >= 21))) return;
+
+  const probeDir = path.join(outDir, `.env-proxy-launcher-probe-${process.pid}`);
+  const probeLauncher = path.join(probeDir, 'omega-launch.cjs');
+  const probeEntry = path.join(probeDir, 'omega.mjs');
+  try {
+    await mkdir(probeDir, { recursive: true });
+    await cp(launcherPath, probeLauncher);
+    await chmod(probeLauncher, 0o755);
+    await writeFile(
+      probeEntry,
+      "process.stdout.write(JSON.stringify({ execArgv: process.execArgv, argv: process.argv.slice(1), nodeUseEnvProxy: process.env.NODE_USE_ENV_PROXY }) + '\\n');\n",
+    );
+    const env = {
+      ...process.env,
+      HTTPS_PROXY: 'http://127.0.0.1:9',
+      HTTP_PROXY: '',
+      https_proxy: '',
+      http_proxy: '',
+      NO_PROXY: '',
+      no_proxy: '',
+      NODE_USE_ENV_PROXY: '',
+    };
+    if (env.NODE_OPTIONS !== undefined) {
+      env.NODE_OPTIONS = env.NODE_OPTIONS.replace(/(?:^|\s)--use-env-proxy(?=\s|$)/gu, ' ').trim();
+    }
+    const result = await new Promise((resolve) => {
+      const child = spawn(process.execPath, [probeLauncher, '--probe', 'value'], {
+        env,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', (chunk) => (stdout += chunk.toString('utf8')));
+      child.stderr.on('data', (chunk) => (stderr += chunk.toString('utf8')));
+      child.on('error', (error) => resolve({ code: -1, stdout, stderr: String(error) }));
+      child.on('close', (code) => resolve({ code: code ?? -1, stdout, stderr }));
+    });
+    let observed;
+    try {
+      observed = JSON.parse(result.stdout);
+    } catch {
+      throw new Error(
+        `omega-launch.cjs env-proxy probe returned invalid JSON: code=${result.code} ` +
+          `stdout=${JSON.stringify(result.stdout)} stderr=${JSON.stringify(result.stderr)}`,
+      );
+    }
+    if (
+      result.code !== 0 ||
+      observed.execArgv.includes('--use-env-proxy') ||
+      observed.nodeUseEnvProxy !== '1' ||
+      observed.argv[0] !== probeEntry ||
+      observed.argv.slice(1).join('\\0') !== '--probe\\0value'
+    ) {
+      throw new Error(
+        `omega-launch.cjs did not re-exec with native env proxy support: code=${result.code} ` +
+          `observed=${JSON.stringify(observed)} stderr=${JSON.stringify(result.stderr)}`,
+      );
+    }
+  } finally {
+    await rm(probeDir, { recursive: true, force: true });
+  }
+}
+
 async function loadEsbuild(cliPkg) {
   if (!cliPkg.devDependencies?.esbuild) {
     throw new Error('@omega/cli must declare esbuild in devDependencies to create a bundle');
@@ -668,6 +739,7 @@ async function main() {
     await assertLauncherRefusesOldNode(launcherPath, spoofed);
   }
   await assertLauncherEnvFileHandling(launcherPath);
+  await assertLauncherReexecsWithEnvProxy(launcherPath);
 
   // Every place the bundle loads a module or starts JavaScript goes through the one resolver
   // (packages/studio/src/module-scope.ts), or names a builtin, a file the bundle ships, or the optional

@@ -69,11 +69,6 @@ export function societyRunBudgetFromFlags(input: {
   };
 }
 
-/** A launch card is bounded only when at least one measurable cap is present. */
-export function societyRunBudgetHasCap(limits: SocietyRunBudgetLimits | undefined): limits is SocietyRunBudgetLimits {
-  return limits !== undefined && (limits.tokens !== undefined || limits.costUsd !== undefined);
-}
-
 /** Which budget stopped the run: its flag, what the run had used when it stopped, and the limit. */
 export interface SocietyRunBudgetStop {
   readonly flag: SocietyRunBudgetFlag;

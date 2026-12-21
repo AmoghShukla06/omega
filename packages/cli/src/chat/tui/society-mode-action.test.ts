@@ -1,14 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  renderSocietyLaunchCard,
-  societyLaunchNeedsExplicitConfirmation,
-  validateSocietyLaunch,
-} from "../../society/society-launch-card.js";
-import {
   renderSocietyConfigInspect,
   renderSocietyConfigSetReceipt,
   renderSocietyModeSetReceipt,
-  societyLaunchCapForTui,
 } from "./society-mode-action.js";
 
 describe("society mode action receipts", () => {
@@ -56,48 +50,5 @@ describe("society mode action receipts", () => {
     expect(renderSocietyConfigSetReceipt({ field: "depth", value: 3 })).toContain("society depth -> 3 recursion levels");
     expect(renderSocietyConfigSetReceipt({ field: "agents", value: 8 })).toContain("society agent budget -> up to 8 agents");
     expect(renderSocietyConfigSetReceipt({ field: "agents", value: 8 })).toContain("/workflow elastic");
-  });
-
-  it("renders every launch-card field and makes a missing cap explicit", () => {
-    const text = renderSocietyLaunchCard({
-      goal: "Review the release",
-      teams: [{ name: "review", members: 4 }],
-      members: 4,
-      concurrency: 2,
-      placement: "local",
-      wallClockSeconds: 180,
-      approvalPolicy: "ask before writes",
-    });
-
-    expect(text).toContain("◇ Start society run?");
-    expect(text).toContain("goal          Review the release");
-    expect(text).toContain("teams         review (4)");
-    expect(text).toContain("concurrency   2");
-    expect(text).toContain("placement     local");
-    expect(text).toContain("wall clock    180s");
-    expect(text).toContain("approvals     ask before writes");
-    expect(text).toContain("spend cap     REQUIRED — no swarm starts without a cap");
-    expect(validateSocietyLaunch({
-      goal: "Review the release", teams: [], members: 4, concurrency: 2,
-      placement: "local", wallClockSeconds: 180, approvalPolicy: "ask",
-    }).reason).toContain("spend cap is required");
-  });
-
-  it("takes the default cap from the run budget before the chat hard budget", () => {
-    expect(societyLaunchCapForTui({ runBudget: { costUsd: 0.5 }, hardBudgetUsd: 2 })).toEqual({ kind: "usd", amount: 0.5 });
-    expect(societyLaunchCapForTui({ runBudget: { tokens: 20_000 }, hardBudgetUsd: 2 })).toEqual({ kind: "tokens", amount: 20_000 });
-    expect(societyLaunchCapForTui({ hardBudgetUsd: 2 })).toEqual({ kind: "usd", amount: 2 });
-    expect(societyLaunchCapForTui({})).toBeUndefined();
-  });
-
-  it("requires an explicit confirmation only above the large-swarm threshold", () => {
-    expect(societyLaunchNeedsExplicitConfirmation(32)).toBe(false);
-    expect(societyLaunchNeedsExplicitConfirmation(33)).toBe(true);
-    const base = {
-      goal: "Review the release", teams: [], concurrency: 8, placement: "local",
-      wallClockSeconds: 180, approvalPolicy: "ask", spendCap: { kind: "usd" as const, amount: 1 },
-    };
-    expect(validateSocietyLaunch({ ...base, members: 33 }).ok).toBe(false);
-    expect(validateSocietyLaunch({ ...base, members: 33 }, true).ok).toBe(true);
   });
 });

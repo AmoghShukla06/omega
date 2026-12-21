@@ -124,4 +124,70 @@ describe("SocietyScreenModel", () => {
     expect(middle.board.swarmAlarm).toBeNull();
     expect(model.at(3).board.needsYou).toEqual([]);
   });
+
+  it("keeps a few board checkpoints spanning the whole log, and every position equal to a fresh replay", () => {
+    frame = 0;
+    sequence = -1;
+    const frames: StudioSocietyFrame[] = [];
+    for (let index = 0; index < 6_000; index += 1)
+      frames.push(
+        event("agent.task.progress", "root", {
+          memberId: `member-${index % 50}`,
+          text: `line ${index}`,
+        }),
+      );
+    const model = new SocietyScreenModel({ clock: () => 10_000 });
+    model.setItems(frames);
+    const checkpoints = (
+      model as unknown as { readonly checkpoints: readonly { readonly position: number }[] }
+    ).checkpoints;
+    expect(checkpoints.length).toBeLessThanOrEqual(8);
+    expect(checkpoints[0]!.position).toBeLessThanOrEqual(1_024);
+    for (const position of [1, 700, 2_049, 3_333, 5_999]) {
+      const fresh = new SocietyBoardModel({ clock: () => 10_000, watchdogClock: "events" });
+      for (const item of frames.slice(0, position)) {
+        if (item.type !== "event") continue;
+        fresh.apply({
+          protocol: SOCIETY_BOARD_EVENT_PROTOCOL,
+          runId: item.runId,
+          sequence: item.sequence,
+          timestamp: item.timestamp,
+          kind: item.kind,
+          nodeId: item.nodeId,
+          metadata: item.metadata as never,
+        });
+      }
+      expect(model.at(position).board).toEqual(fresh.view({ rows: 40 }));
+    }
+  });
+
+  it("judges a settled run at its last event even at the end position", () => {
+    frame = 0;
+    sequence = -1;
+    // The run ended with a member still running (it was stopped from outside): opened a week later, nothing stalls.
+    const frames: StudioSocietyFrame[] = [
+      event("agent.task.delegated", "root", { memberId: "ada", objective: "Build" }),
+      event("agent.task.progress", "root", { memberId: "ada", text: "working" }),
+      {
+        ...base,
+        type: "end",
+        frame: ++frame,
+        after: sequence,
+        succeeded: false,
+        reason: "stopped",
+        events: sequence + 1,
+      },
+    ];
+    const weekLater = 7 * 24 * 60 * 60 * 1_000;
+    const model = new SocietyScreenModel({ clock: () => weekLater });
+    model.setItems(frames);
+    const end = model.at(frames.length);
+    expect(end.board.rows[0]?.status).toBe("running");
+    expect(end.board.needsYou).toEqual([]);
+    expect(end.board.swarmAlarm).toBeNull();
+    // A live run with no end frame is still judged at the wall clock.
+    const live = new SocietyScreenModel({ clock: () => weekLater });
+    live.setItems(frames.slice(0, 2));
+    expect(live.at(2).board.needsYou).toEqual(["ada"]);
+  });
 });

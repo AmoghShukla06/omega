@@ -52,11 +52,11 @@ describe("/import agents login lines (Q-e)", () => {
     expect(hint).not.toContain(GEMINI_KEY_FIXTURE);
   });
 
-  it("a saved Codex login names the supported shell route instead of menu reuse", () => {
-    expect(foundLoginHint("codex", {})).toBe("login found (/login does not reuse it; omega auth login --openai --reuse imports it)");
+  it("a saved Codex login is offered for reuse in the /login menu", () => {
+    expect(foundLoginHint("codex", {})).toBe("login available (reuse via /login)");
   });
 
-  it("the whole scan text names supported routes without promising menu reuse", () => {
+  it("the whole scan text names the supported reuse routes", () => {
     const text = importAgentsScanText([
       entry("claude-code", "Claude Code", true),
       entry("codex", "Codex", true),
@@ -64,13 +64,12 @@ describe("/import agents login lines (Q-e)", () => {
       entry("cursor", "Cursor", false)
     ], {});
     const lines = text.split("\n");
-    expect(lines.filter((line) => line.includes("reuse via /login"))).toEqual([]);
-    expect(lines.find((line) => line.includes("Codex"))).toContain("omega auth login --openai --reuse imports it");
+    expect(lines.find((line) => line.includes("Codex"))).toContain("reuse via /login");
     expect(lines.find((line) => line.includes("Gemini CLI"))).toContain("GEMINI_API_KEY");
     expect(lines.find((line) => line.includes("Claude Code"))).toContain("omega code-worker chat --provider claude-code");
     expect(lines.find((line) => line.includes("Cursor"))).toBe("  • Cursor — nothing importable");
     expect(text).not.toMatch(/Logins\/model are reused via \/login/);
-    expect(text).toContain("Pick a model via /model.");
+    expect(text).toContain("login is reused via /login; pick a model via /model.");
     expect(text).not.toContain("Reuse existing login");
     expect(importAgentsScanText([], {})).toMatch(/^No other agent CLIs detected/);
   });

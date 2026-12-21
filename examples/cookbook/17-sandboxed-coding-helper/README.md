@@ -272,7 +272,7 @@ The default factory: `packages/core/src/runtime.ts:2389-2393`. `SandboxPolicy`: 
 
 > [!WARNING]
 > **Limits.**
-> - Shell reads are not confined: a command can read any file your OS user can read ([known issue](../../../docs/public-docs/help/known-issues.md#localsandbox-confines-shell-reads-only-of-secrets-and-only-on-macos)). On macOS, paths you name as secrets in `antiLeak` are the exception, as [kernel rules](../../../docs/public-docs/components/sandbox.md#kernel-rules-what-no-spawned-program-can-do) explains; this recipe names none.
+> - Shell reads are not confined: a command can read any file your OS user can read ([known issue](../../../docs/public-docs/help/known-issues.md#localsandbox-confines-shell-writes-on-macos-and-linux-and-secret-reads-only-on-macos)). On macOS, paths you name as secrets in `antiLeak` are the exception, as [kernel rules](../../../docs/public-docs/components/sandbox.md#kernel-rules-what-no-spawned-program-can-do) explains; this recipe names none.
 > - Shell-write confinement runs on macOS (Seatbelt) and Linux (Landlock). It admits the root and the sandbox's own temp directory, so a workspace under the OS temp directory, like this recipe's, is safe from its neighbours' confined commands, and they from it; a command that writes `/tmp` itself fails.
 > - The denylist reads the names a shell line spells out. It cannot see a program that another program starts, such as an npm script, `python3 -c` or `node -e` ([the shell-line guard](../../../docs/public-docs/components/sandbox.md#the-shell-line-guard)).
 > - `inheritEnv: true` would give every command your whole environment; this recipe sets `inheritEnv: false`, the default, so a command sees `PATH`, `HOME`, the temp-directory variables and what `env` and `secretEnv` name.

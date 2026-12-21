@@ -12,6 +12,7 @@ const PRINTED = [
   "user      Where is order 42?",
   'assistant asks for lookup_order {"orderId":"42"}',
   'tool      {"orderId":"42","status":"shipped","eta":"Friday"}',
+  "system    [FINAL RESPONSE REQUIRED] Tool execution has ended. Answer the user now from the evidence already in the conversation, and explicitly report any requested action whose tool did not run as not done. Do not call tools or leave the response empty.",
   `assistant ${ANSWER}`
 ];
 
@@ -34,9 +35,13 @@ test("after maxTurns the runtime switches tools off and tells the model to answe
 
   assert.equal("tool_choice" in requests[0]!.body, false, "an ordinary turn leaves the tool choice to the model");
   assert.equal(requests[1]!.body.tool_choice, "none", "the final-response turn forbids tool calls");
-  // The note travels with the system prompt of that one request; the transcript does not keep it.
-  assert.match(requests[1]!.view.system, /\[FINAL RESPONSE REQUIRED\] Tool execution has ended\./);
+  // The note is a developer message after the tool result; the instructions stay the same, and the
+  // transcript keeps the note as a system message.
+  const notes = requests[1]!.view.messages.filter((m) => m.role === "developer").map((m) => m.text);
+  assert.equal(notes.length, 1);
+  assert.match(notes[0]!, /^\[FINAL RESPONSE REQUIRED\] Tool execution has ended\./);
   assert.equal(requests[0]!.view.system, "Look up the order, then answer in one sentence.");
+  assert.equal(requests[1]!.view.system, "Look up the order, then answer in one sentence.");
 });
 
 test("a model that keeps calling tools in the final turn gets one retry, then the run fails", async (t) => {

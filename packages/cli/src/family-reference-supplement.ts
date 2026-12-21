@@ -252,12 +252,13 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
     family: "gateway",
     lines: [
       "omega gateway --platform telegram --allow <userId> [--allow <userId>…]",
-      "omega gateway <connect|approve|status|disconnect>   owner setup and pairing management",
+      "omega gateway <connect|approve|status|disconnect|unpair>   owner setup and pairing management",
       "omega gateway connect <platform> --bot-token <token> [--webhook-secret <secret>] [--verify-token <t>] [--phone-number-id <id>]",
       "omega gateway disconnect <platform>",
       "omega gateway approve <CODE> [--account <id>]",
       "omega gateway status",
-      "omega gateway list"
+      "omega gateway list",
+      "omega gateway unpair <platform> <user-id>"
     ]
   },
   {

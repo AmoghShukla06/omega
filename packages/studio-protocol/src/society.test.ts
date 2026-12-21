@@ -3,7 +3,7 @@
 // folded twice counts once, and defineStudioEntry brands a society entry. Frames are hand-written (deterministic).
 import { describe, expect, it } from "vitest";
 import {
-  defineStudioEntry, foldStudioSociety, isStudioEntryDefinition, parseStudioSocietyFrame, STUDIO_SOCIETY_PROTOCOL, studioSocietyFrameOfFrame,
+  defineStudioEntry, foldStudioSociety, isStudioEntryDefinition, StudioSocietyFoldModel, parseStudioSocietyFrame, STUDIO_SOCIETY_PROTOCOL, studioSocietyFrameOfFrame,
   type StudioSocietyFrame
 } from "./index.js";
 
@@ -104,6 +104,19 @@ describe("society frames (hand-written, deterministic)", () => {
     const restarted = foldStudioSociety([...all, again]);
     expect(restarted).toMatchObject({ society: "run-1:society:2", frames: 1, events: 0, ended: false, roles: [] });
     expect(restarted.nodes.map((node) => node.nodeId)).toEqual(["root"]);
+  });
+
+  it("keep a bounded set of checkpoints that spans the whole log, and every position equal to the full fold", () => {
+    reset();
+    const log = [start()];
+    for (let index = 0; index < 600; index += 1)
+      log.push(event("agent.task.progress", "team-a", { memberId: `member-${index % 7}`, subtaskId: "subtask-1", text: `line ${index}` }));
+    const model = new StudioSocietyFoldModel({ snapshotEvery: 10, maxSnapshots: 4 }).setItems(log);
+    const snapshots = (model as unknown as { readonly snapshots: readonly { readonly position: number }[] }).snapshots;
+    expect(snapshots.length).toBeLessThanOrEqual(4);
+    // Thinned, not dropped from the front: the first checkpoint stays near the start of the log.
+    expect(snapshots[0]!.position).toBeLessThanOrEqual(160);
+    for (const position of [0, 1, 55, 160, 333, 599, 601]) expect(model.at(position)).toEqual(foldStudioSociety(log.slice(0, position)));
   });
 
   it("defineStudioEntry brands a society entry, and still refuses a kind it does not know", () => {

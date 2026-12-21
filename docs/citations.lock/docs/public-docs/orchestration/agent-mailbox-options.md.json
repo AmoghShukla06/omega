@@ -8,7 +8,7 @@
       "packages/cli/src/delegated-work-dispatch-command.ts:739-746": [{ "text": "function dispatchPlanWithPolicyFlags(plan: JsonObject, args: string[]): JsonObject {", "sha": "cab885de3473" }],
       "packages/core/src/agent-communication.ts:19": [{ "text": "export type ContextLeasePermission = \"read\" | \"cite\" | \"write_back\" | \"delegate\" | \"retain\";", "sha": "42da11d2c7a5" }],
       "packages/core/src/agent-communication.ts:5-16": [{ "text": "export type AgentMessageIntent =", "sha": "bc7850df1e02" }],
-      "packages/core/src/agent-communication.ts:560-567": [{ "text": "export function agentReference(input: AgentReference | AgentEndpoint): AgentReference {", "sha": "c283f8efe7d1" }],
+      "packages/core/src/agent-communication.ts:580-587": [{ "text": "export function agentReference(input: AgentReference | AgentEndpoint): AgentReference {", "sha": "c283f8efe7d1" }],
       "packages/core/src/agent-mailbox-guards.ts:101-122": [{ "text": "export function assertAgentMailboxAcknowledgementAuthorized(", "sha": "67ac0319a8ec" }, { "text": "export function assertAgentMailboxAcknowledgementAuthorized(", "sha": "67ac0319a8ec" }],
       "packages/core/src/agent-mailbox-guards.ts:52-75": [{ "text": "/** Session states that refuse new work. Terminal, not merely quiet: `paused` still accepts. */", "sha": "23f184b6b430" }, { "text": "/** Session states that refuse new work. Terminal, not merely quiet: `paused` still accepts. */", "sha": "23f184b6b430" }],
       "packages/core/src/agent-mailbox-guards.ts:77-154": [{ "text": "export interface AgentMailboxClaimTakeover {", "sha": "aeb61a38bdad" }],

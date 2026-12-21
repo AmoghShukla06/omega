@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/sandbox-and-safety.md": {
-      "packages/cli/src/chat-command.ts:1609-1613": [{ "text": "", "sha": "103c3563999c" }],
-      "packages/cli/src/chat-command.ts:504-516": [{ "text": "// prompts still reach the operator without getting mixed into event records.", "sha": "8231dddb0c5f" }],
+      "packages/cli/src/chat-command.ts:1663-1667": [{ "text": "", "sha": "103c3563999c" }],
+      "packages/cli/src/chat-command.ts:510-522": [{ "text": "// prompts still reach the operator without getting mixed into event records.", "sha": "8231dddb0c5f" }],
       "packages/cli/src/chat/approval-gate.ts:1115-1123": [{ "text": "// The sandbox's own verdict comes first: a refusal is final (the sandbox would refuse it at run time", "sha": "8abe20bf09ce" }],
       "packages/cli/src/chat/approval-gate.ts:67-99": [{ "text": "* X5 file_write diff-review (02-ux-spec §5.1). Interactive: render a diff card (current vs proposed)", "sha": "8f61befd89c6" }],
       "packages/cli/src/chat/approval-gate.ts:988-993": [{ "text": "// SAFETY NET (the heuristic-classifier follow-up, UX §6 \"unknown destructive → gate\"): the core", "sha": "9e9543281a54" }],
