@@ -100,6 +100,7 @@ import {
   type OmegaWorkerCommandApprovalPolicy
 } from "./worker-command-approval.js";
 import { guardShellCommand, type ShellLineGuardPolicy, type ShellLineVerdict } from "./shell-line-guard.js";
+import { lexShellLine, plainText, type ShellToken } from "./shell-line-lexer.js";
 import { GENERIC_LAUNCHERS, SHELL_PROGRAMS, scanShellInvocation } from "./shell-line-wrappers.js";
 import {
   ALLOWLIST_FREE_BUILTINS,
@@ -7003,7 +7004,7 @@ function commandPathTokenCandidates(command: SandboxRunCommand): string[] {
   const values = [command.command, ...(command.args ?? []), ...Object.values(command.env ?? {})];
   const candidates = new Set<string>();
   for (const value of values) {
-    for (const rawToken of value.split(/[\s;&|<>(){}\[\]]+/g)) {
+    for (const rawToken of withoutCopiedHeredocBodies(value).split(/[\s;&|<>(){}\[\]]+/g)) {
       const token = normalizeCommandPathToken(rawToken);
       if (token !== undefined) {
         candidates.add(token);
@@ -7011,6 +7012,46 @@ function commandPathTokenCandidates(command: SandboxRunCommand): string[] {
     }
   }
   return [...candidates];
+}
+
+/** Programs that only copy a here-document's body to their output. */
+const HEREDOC_COPY_PROGRAMS = new Set(["cat", "tee"]);
+
+/**
+ * `value` without the bodies of here-documents that `cat` or `tee` only copies, as in
+ * `cat > a.test.ts <<'EOF'`: that body is file content, so a `.omega` string in it is not a path the
+ * command opens. A body that a shell or an interpreter could read stays in: none is cut from a line
+ * with a pipe, a process substitution or anything the lexer cannot read with certainty, and the
+ * shell-line guard still judges every path the command really names.
+ */
+function withoutCopiedHeredocBodies(value: string): string {
+  if (!value.includes("<<")) return value;
+  const { tokens, anomalies } = lexShellLine(value);
+  if (anomalies.length > 0 || tokens.some(feedsAnotherProgram)) return value;
+  const spans: (readonly [number, number])[] = [];
+  let program: string | undefined;
+  let pending: (readonly [number, number])[] = [];
+  for (const token of [...tokens, { kind: "op", op: "\n" } as const]) {
+    if (token.kind === "op") {
+      if (program !== undefined && HEREDOC_COPY_PROGRAMS.has(path.basename(program))) spans.push(...pending);
+      program = undefined;
+      pending = [];
+    } else if (token.kind === "word") {
+      program ??= plainText(token) ?? "";
+    } else if (token.kind === "redirect" && token.heredocSpan !== undefined) {
+      pending.push(token.heredocSpan);
+    }
+  }
+  let text = value;
+  for (const [start, end] of spans.sort((a, b) => b[0] - a[0])) text = `${text.slice(0, start)}${text.slice(end)}`;
+  return text;
+}
+
+/** A pipe, or a word or redirect target holding a process substitution: output that can reach another program. */
+function feedsAnotherProgram(token: ShellToken): boolean {
+  if (token.kind === "op") return token.op === "|" || token.op === "|&";
+  const word = token.kind === "word" ? token : token.kind === "redirect" ? token.target : undefined;
+  return word?.parts.some((part) => part.kind === "process-sub") === true;
 }
 
 function normalizeCommandPathToken(rawToken: string): string | undefined {

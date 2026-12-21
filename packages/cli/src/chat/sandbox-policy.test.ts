@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, mkdtemp, mkdir, open, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, mkdir, open, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -229,6 +229,41 @@ describe("chatSandboxPolicy containerFullAccess mode", () => {
       if (savedTool === undefined) delete process.env.OMEGA_TEST_TOOLCHAIN_VAR; else process.env.OMEGA_TEST_TOOLCHAIN_VAR = savedTool;
       if (savedKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = savedKey;
     }
+  });
+});
+
+describe("chatSandboxPolicy here-document text", () => {
+  const testFile = [
+    "cat > packages/cli/src/store.test.ts <<'EOF'",
+    'const STORE_DIR = ".omega";',
+    'const state = path.join(root, ".omega", "state.json");',
+    "EOF"
+  ].join("\n");
+
+  it("lets cat write a file whose text names .omega, and still refuses a command that opens it", async () => {
+    const root = await workspace();
+    await mkdir(path.join(root, "packages", "cli", "src"), { recursive: true });
+    await mkdir(path.join(root, ".omega"), { recursive: true });
+    await writeFile(path.join(root, ".omega", "state.json"), "{}\n", "utf8");
+    const sandbox = new LocalSandbox(chatSandboxPolicy(root, { confineShell: "off" }));
+    const shell = (line: string) => ({ command: "bash", args: ["-lc", line] });
+
+    for (const line of [testFile, testFile.replace("<<'EOF'", "<<EOF"), testFile.replace("cat > packages/cli/src/store.test.ts", "tee packages/cli/src/store.test.ts")]) {
+      expect((await sandbox.inspectCommand(shell(line))).refusal, line).toBeUndefined();
+    }
+    await expect(sandbox.run(shell(testFile))).resolves.toMatchObject({ exitCode: 0 });
+    expect(await readFile(path.join(root, "packages", "cli", "src", "store.test.ts"), "utf8")).toContain('const STORE_DIR = ".omega";');
+
+    for (const line of [
+      "cat .omega/state.json",
+      "cat > out.txt < .omega/state.json",
+      "bash <<'EOF'\ncat .omega/state.json\nEOF",
+      "cat <<'EOF' | bash\ncat .omega/state.json\nEOF",
+      "python3 - <<'EOF'\nprint(open('.omega/state.json').read())\nEOF"
+    ]) {
+      expect((await sandbox.inspectCommand(shell(line))).refusal, line).toMatch(/anti-leak policy forbids command referencing protected path: \.omega/);
+    }
+    expect((await sandbox.inspectCommand(shell("cat ~/.omega/providers.json"))).refusal).toMatch(/anti-leak policy forbids command referencing protected path: .*\.omega/);
   });
 });
 
