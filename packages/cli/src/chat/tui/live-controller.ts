@@ -119,7 +119,6 @@ import {
 } from "@omega/core";
 import {
   chatAgent,
-  chatMemoryPolicy,
   chatMemberBaseAgentSpec,
   createChatViewImageTool,
   resolveMemoryStorePath,
@@ -4290,7 +4289,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     browserAutonomy: browserAutonomyFn(),
     ...chatOrganAwarenessFromManifest(runtimeCapabilityManifest),
     ...(liveToolSurface !== undefined ? { toolSurface: liveToolSurface } : {}),
-    memoryPolicy: chatMemoryPolicy("off", undefined, userId, liveConfiguredMemoryPolicy),
+    ...(liveConfiguredMemoryPolicy !== undefined ? { memoryOverrides: liveConfiguredMemoryPolicy } : {}),
     ...(userId !== undefined ? { userId } : {}),
     tuiSelfAwareness: liveSelfAwarenessSnapshot(modelId),
     ...(tuiSelfAwarenessDetail !== undefined ? { tuiSelfAwarenessDetail } : {}),

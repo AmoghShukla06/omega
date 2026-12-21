@@ -160,7 +160,6 @@ import {
 import {
   CHAT_AGENT_ID,
   chatAgent,
-  chatMemoryPolicy,
   chatMemberBaseAgentSpec,
   resolveMemoryStorePath,
   resolveChatUserId,
@@ -1557,7 +1556,7 @@ async function runChatCommand(
       permissionMode: operatorState.permissionMode,
       browserAutonomy: operatorState.browserAutonomy,
       toolSurface,
-      memoryPolicy: chatMemoryPolicy("off", undefined, userId, config.memoryPolicy),
+      ...(config.memoryPolicy !== undefined ? { memoryOverrides: config.memoryPolicy } : {}),
       ...(userId !== undefined ? { userId } : {})
     };
     if (oneShot || io.oneShot === true || toolSurface.mode === "lean") {

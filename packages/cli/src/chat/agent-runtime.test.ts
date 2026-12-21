@@ -519,6 +519,26 @@ describe("chat agent runtime helpers", () => {
     expect(agent.spec.toolConcurrency).toBe(4);
   });
 
+  it("applies configured scopes and kinds on top of the recall profile instead of replacing it", () => {
+    const unconfigured = chatAgent("model-x", [], undefined, { memoryProfile: "conversational-fixed50" }).spec.memory;
+    expect(unconfigured).toEqual(chatMemoryPolicy("conversational-fixed50"));
+    expect(unconfigured).toMatchObject({ topK: 10, contextBudget: 2048 });
+    const configured = chatAgent("model-x", [], undefined, {
+      memoryProfile: "conversational-fixed50",
+      memoryOverrides: { scopes: ["workspace"], kinds: ["semantic"] }
+    }).spec.memory;
+    expect(configured).toEqual({ ...unconfigured, scopes: ["workspace"], kinds: ["semantic"] });
+    const previous = process.env["OMEGA_CHAT_MEMORY_PROFILE"];
+    process.env["OMEGA_CHAT_MEMORY_PROFILE"] = "conversational-fixed50";
+    try {
+      const fromEnv = chatAgent("model-x", [], undefined, { cwd: "/w" }).spec.memory;
+      expect(fromEnv).toMatchObject({ topK: 10, contextBudget: 2048, retrieval: { replyPromotion: true } });
+    } finally {
+      if (previous === undefined) delete process.env["OMEGA_CHAT_MEMORY_PROFILE"];
+      else process.env["OMEGA_CHAT_MEMORY_PROFILE"] = previous;
+    }
+  });
+
   it.each(["off", "conversational-fixed50", "conversational-model100"] as const)("keeps evidence answering opt-in for the %s chat profile", (memoryProfile) => {
     const off = chatAgent("model-x", [], undefined, { memoryProfile }).spec.memory;
     expect(off?.retrieval?.answerFromRecalledEvidence).toBeUndefined();

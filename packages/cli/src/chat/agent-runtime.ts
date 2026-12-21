@@ -695,6 +695,8 @@ export interface ChatOperatingEnvironment {
   readonly answerFromRecalledEvidence?: boolean;
   /** A host's explicit policy wins over profile defaults and the answer opt-in; no untrusted prompt chooses these fields. */
   readonly memoryPolicy?: MemoryPolicy;
+  /** Configured `memoryPolicy` scopes and kinds, applied on top of the resolved recall profile. */
+  readonly memoryOverrides?: Partial<Pick<MemoryPolicy, "scopes" | "kinds">>;
   readonly cwd?: string;
   readonly platform?: string;
   readonly date?: string;
@@ -794,7 +796,8 @@ export function chatAgent(
   const memory = environment?.memoryPolicy ?? chatMemoryPolicy(
     environment?.memoryProfile ?? resolveChatMemoryProfile(process.env["OMEGA_CHAT_MEMORY_PROFILE"]),
     environment === undefined ? undefined : ownField(environment, "answerFromRecalledEvidence"),
-    environment?.userId
+    environment?.userId,
+    environment?.memoryOverrides
   );
   // One renderer for the chat prompt and for society members' prompts: capability guidance, the
   // not-in-memory wording when memory is on, the environment (coordination limited to tools the reader is
