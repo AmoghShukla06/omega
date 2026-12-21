@@ -116,7 +116,7 @@ export class FileTraceSink implements TraceStore {
     this.events = [];
     let text: string;
     try {
-      text = await withTraceFile(this.filePath, constants.O_RDONLY, (handle) => handle.readFile("utf8"));
+      text = await withTraceFile(this.filePath, false, (handle) => handle.readFile("utf8"));
     } catch (error) {
       if (!isMissingFileError(error)) {
         throw error;
@@ -154,14 +154,14 @@ export class FileTraceSink implements TraceStore {
   private async append(event: TraceEvent): Promise<void> {
     const chunk = Buffer.from(`,\n${JSON.stringify(event)}${ARRAY_CLOSE}`, "utf8");
     const position = this.writtenBytes! - Buffer.byteLength(ARRAY_CLOSE, "utf8");
-    await withTraceFile(this.filePath, constants.O_RDWR, (handle) => handle.write(chunk, 0, chunk.length, position));
+    await withTraceFile(this.filePath, true, (handle) => handle.write(chunk, 0, chunk.length, position));
     this.writtenBytes = position + chunk.length;
   }
 }
 
 /** Opens the trace file itself, never a symlink planted in its place, and only when it is a regular file. */
-async function withTraceFile<T>(filePath: string, flags: number, use: (handle: Awaited<ReturnType<typeof open>>) => Promise<T>): Promise<T> {
-  const handle = await open(filePath, flags | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+async function withTraceFile<T>(filePath: string, writable: boolean, use: (handle: Awaited<ReturnType<typeof open>>) => Promise<T>): Promise<T> {
+  const handle = await open(filePath, (writable ? constants.O_RDWR : constants.O_RDONLY) | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     if (!(await handle.stat()).isFile()) throw Object.assign(new Error(`Trace file is not a regular file: ${filePath}`), { code: "EINVAL" });
     return await use(handle);

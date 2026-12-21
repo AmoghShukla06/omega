@@ -1751,7 +1751,7 @@ export async function main() {
 ```text
 no move:  app, cache
 readable: app/.ssh (operator-downgrade), app/creds/ci.pub (git-tracked)
-probe:    git ls-files -z --cached -- .ssh creds
+probe:    git ls-files -z --stage -- .ssh creds
 ```
 
 The test also checks that without `writableRoots` the cache is not anchored, and that with `skipTrackedSecretProbe` the wrapper is not called.
