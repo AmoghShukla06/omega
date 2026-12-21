@@ -56,7 +56,7 @@ import type { ApprovalIntentReview, ChatCommandIo, ChatConfirmDeclineCause, Chat
 import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js";
 import { safeTuiText } from "./tui/error-safety.js";
 import { loadManagedSettings, resolveManagedMode } from "./managed-settings.js";
-import { evaluateManagedToolPolicy, managedPathArguments, type ManagedPolicyDecision } from "./managed-tool-policy.js";
+import { evaluateManagedToolPolicy, managedArgumentMentions, managedPathArguments, type ManagedPolicyDecision } from "./managed-tool-policy.js";
 import { validateToolArguments, type ToolArgumentValidator } from "./tool-argument-validators.js";
 import { getTelemetryClient } from "../telemetry/index.js";
 import {
@@ -743,7 +743,8 @@ function makeChatApproveToolBase(
     const policyContext = {
       workspaceRoot,
       ...(requestCwd !== undefined ? { cwd: requestCwd } : {}),
-      paths: managedPathArguments(request.arguments)
+      paths: managedPathArguments(request.arguments),
+      mentions: managedArgumentMentions(request.arguments)
     };
     const managedToolDecision = evaluateManagedToolPolicy(managedSettings.tools, request.toolName, toolTargetLine, policyContext);
     if (managedToolDecision.decision === "deny") {
@@ -1029,14 +1030,15 @@ export const SHELL_LINE_ESCALATIONS = {
  * The reason a managed or profile allow skips the prompt, if it does. A rule that names the tool or
  * the command is the admin's decision. An `operation:`, `path:` or `risk:` rule only describes the
  * call, so on a command line it holds only where the safety net raises nothing: `operation:read` or
- * `risk:low` never pre-approves `node -e …`, a redirect or a destructive shape. Without a command
- * line, given the tool's own rating (`toolLevel`), it holds only for a low or moderate one: a name
- * is no proof, so `operation:read` never pre-approves `status_reset` or `query {sql: "DELETE …"}`.
+ * `risk:low` never pre-approves `node -e …`, a redirect or a destructive shape. Given the tool's own
+ * rating (`toolLevel`), it also holds only for a low or moderate one: a name or a line is no proof,
+ * so `operation:read` never pre-approves `status_reset` or `query {sql: "DELETE …"}`.
  */
 function managedAllowFor(decision: ManagedPolicyDecision | undefined, commandLine: string | undefined, toolLevel?: OmegaCommandRiskLevel): string | undefined {
   if (decision?.decision !== "allow") return undefined;
   if (decision.byEffect !== true) return decision.reason;
-  if (commandLine === undefined || commandLine.trim().length === 0) return toolLevel === undefined || toolLevel === "low" || toolLevel === "moderate" ? decision.reason : undefined;
+  if (toolLevel !== undefined && toolLevel !== "low" && toolLevel !== "moderate") return undefined;
+  if (commandLine === undefined || commandLine.trim().length === 0) return decision.reason;
   const level = classifyOmegaCommandRisk(commandLine).level;
   return terminalCommandEscalation(commandLine, SHELL_LINE_ESCALATIONS) === undefined && level !== "high" && level !== "critical"
     ? decision.reason

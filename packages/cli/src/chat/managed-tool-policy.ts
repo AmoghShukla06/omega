@@ -35,14 +35,17 @@ export interface ManagedToolPolicyContext {
   readonly cwd?: string;
   /** The call's literal path arguments (`path`, `from`, `to`, …), each one path, never shell syntax. */
   readonly paths?: readonly string[];
+  /** Every other one-word string the call carries: a deny reads each as a path too, an allow never. */
+  readonly mentions?: readonly string[];
   readonly platform?: NodeJS.Platform;
 }
 
 /** Words that make an argument name a path one (`path`, `file_path`, `filePath`, `uris`, `targetDir`). */
 const PATH_KEY_WORD =
-  /^(?:paths?|files?|filenames?|filepaths?|dirs?|directory|directories|folders?|uris?|urls?|src|sources?|dest|destinations?|targets?|from|to)$/u;
-const URL_KEY_WORD = /^(?:uris?|urls?)$/u;
+  /^(?:paths?|pathnames?|files?|filenames?|filepaths?|dirs?|directory|directories|folders?|uris?|urls?|src|sources?|dest|destinations?|targets?|locations?|from|to)$/u;
 const MAX_ARGUMENT_DEPTH = 4;
+const FILE_URL = /^file:/iu;
+const OTHER_URL = /^[a-z][a-z0-9+.-]*:\/\//iu;
 
 /**
  * The paths a tool call's arguments name: every string, or list of strings, under a path-like key at
@@ -52,29 +55,42 @@ const MAX_ARGUMENT_DEPTH = 4;
 export function managedPathArguments(value: unknown, depth = 0): string[] {
   if (depth > MAX_ARGUMENT_DEPTH || value === null || typeof value !== "object") return [];
   if (Array.isArray(value)) return value.flatMap((item) => managedPathArguments(item, depth + 1));
-  return Object.entries(value).flatMap(([key, field]) => {
-    const words = nameWords(key);
-    if (!words.some((word) => regExpTest(PATH_KEY_WORD, word)))
-      return managedPathArguments(field, depth + 1);
-    const urlOnly = words.some((word) => regExpTest(URL_KEY_WORD, word));
-    return (Array.isArray(field) ? field : [field]).flatMap((item) =>
-      typeof item === "string"
-        ? pathOfArgument(item, urlOnly)
-        : managedPathArguments(item, depth + 1),
-    );
-  });
+  return Object.entries(value).flatMap(([key, field]) =>
+    nameWords(key).some((word) => regExpTest(PATH_KEY_WORD, word))
+      ? (Array.isArray(field) ? field : [field]).flatMap((item) =>
+          typeof item === "string" ? pathOfArgument(item) : managedPathArguments(item, depth + 1),
+        )
+      : managedPathArguments(field, depth + 1),
+  );
 }
 
-function pathOfArgument(value: string, urlOnly: boolean): string[] {
-  if (!/^file:/iu.test(value)) return value.length === 0 || urlOnly ? [] : [value];
+/** Every one-word string an argument carries at any depth, whatever its key (`{ input: "x/y" }`). */
+export function managedArgumentMentions(value: unknown, depth = 0): string[] {
+  if (typeof value === "string") return regExpTest(/\s/u, value) ? [] : pathOfArgument(value);
+  if (depth > MAX_ARGUMENT_DEPTH || value === null || typeof value !== "object") return [];
+  return (Array.isArray(value) ? value : Object.values(value)).flatMap((item) =>
+    managedArgumentMentions(item, depth + 1),
+  );
+}
+
+function pathOfArgument(value: string): string[] {
+  if (regExpTest(FILE_URL, value)) return [fileUrlPath(value)];
+  return value.length === 0 || regExpTest(OTHER_URL, value) ? [] : [value];
+}
+
+/** `file:///x` names `/x`; `file://build/x` names `build/x`, read against the workspace. */
+function fileUrlPath(value: string): string {
   try {
     const url = new URL(value);
-    // `file:///x` names `/x`; `file://build/x` names `build/x`, read against the workspace.
-    return [
-      url.host === "" ? fileURLToPath(url) : `${url.host}${decodeURIComponent(url.pathname)}`,
-    ];
+    return url.host === "" ? fileURLToPath(url) : `${url.host}${decodeURIComponent(url.pathname)}`;
   } catch {
-    return [value.replace(/^file:(?:\/\/)?/iu, "")];
+    // An encoded `/` (`build%2Fsecrets`) or a malformed escape: decode what can be.
+    const rest = value.replace(/^file:(?:\/\/)?/iu, "");
+    try {
+      return decodeURIComponent(rest);
+    } catch {
+      return rest;
+    }
   }
 }
 
@@ -290,18 +306,26 @@ function pathArguments(
 ): readonly PathArgument[] {
   const root = path.resolve(context.workspaceRoot ?? process.cwd());
   const start = path.resolve(root, context.cwd ?? ".");
+  const literal = (value: string, operand: boolean): PathArgument => ({
+    at: [path.resolve(start, expandHome(value))],
+    operand,
+  });
   const named = (context.paths ?? [])
     .filter((value) => value.length > 0)
-    .map(
-      (value): PathArgument => ({ at: [path.resolve(start, expandHome(value))], operand: true }),
-    );
-  if (line.length === 0) return named;
-  if (!regExpTest(PATH_TOOL, toolName)) return [...named, ...commandPaths(line, start)];
-  const own =
-    named.length > 0 ? named : [{ at: [path.resolve(start, expandHome(line))], operand: true }];
-  return (context.paths ?? []).includes(line)
-    ? own
-    : [...own, ...commandPaths(line, start).map((entry) => ({ ...entry, operand: false }))];
+    .map((value) => literal(value, true));
+  const mentioned = (context.mentions ?? [])
+    .filter((value) => value.length > 0)
+    .map((value) => literal(value, false));
+  if (line.length === 0) return [...named, ...mentioned];
+  if (!regExpTest(PATH_TOOL, toolName))
+    return [...named, ...mentioned, ...commandPaths(line, start)];
+  return [
+    ...(named.length > 0 ? named : [literal(line, true)]),
+    ...mentioned,
+    ...((context.paths ?? []).includes(line)
+      ? []
+      : commandPaths(line, start).map((entry) => ({ ...entry, operand: false }))),
+  ];
 }
 
 function commandPaths(line: string, start: string): PathArgument[] {
@@ -329,6 +353,8 @@ function commandPaths(line: string, start: string): PathArgument[] {
     if (/^-[A-Za-z0-9]/u.test(word))
       for (let at = 2; at < word.length && /[A-Za-z0-9]/u.test(word[at - 1]!); at += 1)
         values.push(word.slice(at));
+    // A `file:` URL names its decoded path (`curl file:///x/%73ecrets`).
+    values.push(...values.filter((value) => regExpTest(FILE_URL, value)).map(fileUrlPath));
     return values
       .filter((value) => value.length > 0)
       .map((value, valueIndex) => {

@@ -20,7 +20,11 @@ import {
   MANAGED_SETTINGS_ENV_VAR,
   setManagedSettingsSystemPathForTests,
 } from "./managed-settings.js";
-import { evaluateManagedToolPolicy, managedPathArguments } from "./managed-tool-policy.js";
+import {
+  evaluateManagedToolPolicy,
+  managedArgumentMentions,
+  managedPathArguments,
+} from "./managed-tool-policy.js";
 import { loginCommand } from "../auth-command.js";
 import { loadChatMcpTools } from "./mcp-bridge.js";
 import { createModelSlashCommands } from "./model-surface.js";
@@ -379,6 +383,8 @@ describe("Managed settings layer and named permission profiles", () => {
       "sed -nfbuild/secrets/token.txt",
       "cp -rtbuild/secrets README.md",
       `tar -cvC${root}/build/secrets .`,
+      `curl file://${root}/build/%73ecrets/token.txt`,
+      `curl --url=file://${root}/build/secrets/token.txt`,
     ]) {
       expect(
         evaluateManagedToolPolicy(policy, "terminal_exec", command, context).decision,
@@ -449,17 +455,25 @@ describe("Managed settings layer and named permission profiles", () => {
       { uri: `file://${root}/build/secrets/token.txt` },
       { uri: "file://build/secrets/token.txt" },
       { path: `file://${root}/build/secrets/token%2etxt` },
+      { path: `file://${root}/build%2Fsecrets%2Ftoken.txt` },
+      { uri: "build/secrets/token.txt" },
+      { url: "./build/secrets/token.txt" },
+      { pathname: "build/secrets/token.txt" },
+      { input: "build/secrets/token.txt" },
+      { options: { output: ["build/secrets"] } },
       { edits: [{ path: "build/secrets/token.txt", oldString: "a", newString: "b" }] },
     ]) {
       expect(
         evaluateManagedToolPolicy(policy, "read_multiple_files", undefined, {
           ...context,
           paths: managedPathArguments(args),
+          mentions: managedArgumentMentions(args),
         }).decision,
         JSON.stringify(args),
       ).toBe("deny");
     }
     expect(managedPathArguments({ uri: "https://example.test/build/secrets" })).toEqual([]);
+    expect(managedArgumentMentions({ note: "see build/secrets/token.txt" })).toEqual([]);
     // A file tool that runs a command line: its words name paths too.
     expect(
       evaluateManagedToolPolicy(policy, "read_shell", "cat build/secrets/token.txt", context)
@@ -497,6 +511,13 @@ describe("Managed settings layer and named permission profiles", () => {
       evaluateManagedToolPolicy(allow, "terminal_exec", "xargs -0a.env cat build/x", context)
         .decision,
     ).toBe("defer");
+    expect(
+      evaluateManagedToolPolicy(allow, "read_file", undefined, {
+        ...context,
+        paths: ["build/output.txt"],
+        mentions: ["utf8"],
+      }).decision,
+    ).toBe("allow");
   });
 
   it("a managed path deny holds at the gate for every argument shape of a file tool", async () => {
@@ -534,6 +555,8 @@ describe("Managed settings layer and named permission profiles", () => {
       call("read_file", { file: "build/secrets/token.txt" }),
       call("read_file", { filename: "build/secrets/token.txt" }),
       call("read_file", { uri: `file://${dir}/build/secrets/token.txt` }),
+      call("read_file", { uri: "build/secrets/token.txt" }),
+      call("read_file", { input: "build/secrets/token.txt" }),
       call("terminal_exec", { command: "xargs -0abuild/secrets/token.txt echo" }),
       asBuiltInCall(call("shell", { command: "grep -hfbuild/secrets/token.txt README.md" })),
     ]) {
@@ -657,6 +680,10 @@ describe("Managed settings layer and named permission profiles", () => {
     [["operation:read"], "show_and_kill", { pid: 1 }],
     [["operation:read"], "github_list_and_merge", {}],
     [["path:*"], "query", { path: "README.md", sql: "DELETE FROM users" }],
+    // A tool that is not Omega's own but carries a command line keeps its own floor too.
+    [["operation:read"], "status_reset", { command: "ls" }],
+    [["risk:low"], "status_reset", { command: "ls" }],
+    [["path:*"], "db_reset", { command: "cat README.md" }],
   ])("a managed allow %j never lifts the floor of tool %s", async (allow, toolName, args) => {
     const dir = await makeTempDir("omega-managed-allow-tool-floor-");
     const env = await writeManaged(dir, { tools: { allow } });
