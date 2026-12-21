@@ -660,9 +660,9 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
             replacements,
             edits: outcome.applied.length,
             ...(editDiagnostics ? { editDiagnostics } : {}),
-            ...(loose.length > 0
-              ? { matchedLoosely: loose.map((edit) => `edit ${edit.index + 1} matched ignoring ${edit.strictness}`) as JsonValue }
-              : {}),
+            ...(loose.length > 0 ? { matchedLoosely: loose.map((edit) => `edit ${edit.index + 1} matched ignoring ${edit.strictness}`) as JsonValue } : {}),
+            // A no-op edit beside real ones is dropped instead of failing the batch; tell the model which.
+            ...(outcome.skipped !== undefined ? { skippedEdits: outcome.skipped.map((index) => `edit ${index + 1} skipped: oldString and newString are identical`) } : {}),
             evidence: { path, replacements, ...(diff.length > 0 ? { diff } : {}) },
           };
         });
