@@ -216,12 +216,21 @@ function tokenDigest(token: string): string {
 }
 
 function isLoopbackHost(value: string): boolean {
-  const host = value.trim().toLowerCase().replace(/^\[|\]$/gu, "");
-  return host === "localhost" || host === "::1" || host === "::ffff:127.0.0.1" || /^127(?:\.\d{1,3}){3}$/u.test(host);
+  const host = value
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/gu, "");
+  return (
+    host === "localhost" ||
+    host === "::1" ||
+    host === "::ffff:127.0.0.1" ||
+    /^127(?:\.\d{1,3}){3}$/u.test(host)
+  );
 }
 
 function swarmRequestIsSecure(req: IncomingMessage): boolean {
-  if ((req.socket as unknown as { readonly encrypted?: boolean } | undefined)?.encrypted === true) return true;
+  if ((req.socket as unknown as { readonly encrypted?: boolean } | undefined)?.encrypted === true)
+    return true;
   const hostHeader = req.headers?.host;
   if (typeof hostHeader !== "string" || hostHeader.length === 0) return true;
   const host = hostHeader.startsWith("[")
@@ -428,7 +437,8 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         !Array.isArray(current) &&
         (current as Record<string, unknown>).kind === SWARM_AUTH_KIND &&
         (current as Record<string, unknown>).tokenDigest === digest
-      ) return;
+      )
+        return;
       try {
         manager.write(key, { kind: SWARM_AUTH_KIND, swarmId: swarm, tokenDigest: digest });
       } catch {
@@ -743,7 +753,11 @@ async function handleSwarm(
   const headers = { ...context.cors, "cache-control": "no-store" };
   try {
     if (!swarmRequestIsSecure(context.req))
-      throw new SwarmHubError("insecure_transport", 400, "Swarm requests require HTTPS off loopback.");
+      throw new SwarmHubError(
+        "insecure_transport",
+        400,
+        "Swarm requests require HTTPS off loopback.",
+      );
     if (context.pathname === "/swarm/v1/swarms" && context.method === "POST") {
       if (context.principal?.kind !== "token" && bearer(context.req) !== operatorToken)
         throw new SwarmHubError("unauthorized", 401, "A hub operator credential is required.");
