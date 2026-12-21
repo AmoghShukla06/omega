@@ -238,7 +238,7 @@ export async function main() {
 
 #### The working set: `keepRecent`, `admitTokenFraction`, `engageMinTokens`
 
-Each manager-built request holds the system prompt, an `[ANCHOR:GOAL]` message with the run's input, and the transcript messages that fit the budget:
+Each manager-built request holds the system prompt, an `[ANCHOR:GOAL]` message with the run's input (in a run with earlier turns, followed by a `[CONVERSATION CONTEXT]` line with the conversation's first request), and the transcript messages that fit the budget:
 
 - `admitTokenFraction` sets the budget: this fraction of what the window leaves after the tool schemas and one-turn hints, counted as at least a quarter of the window. It is 0.6 when unset.
 - `keepRecent` is how many of the latest messages every request carries whatever the budget: 4 when unset.

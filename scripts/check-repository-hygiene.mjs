@@ -955,6 +955,11 @@ export const CONTENT_ALLOWLIST = Object.freeze([
     reason: "generated models.dev catalog snapshot includes model ids with a leading tilde",
   },
   {
+    path: "packages/cli/src/chat/local-diagnostics.test.ts",
+    rule: "linux-home-directory",
+    reason: "redaction fixtures for a placeholder user whose name looks like a file (alice.json), which the redactor must hide",
+  },
+  {
     path: "scripts/docs/generators.test.mjs",
     rule: "linux-home-directory",
     reason: "a lookalike path the docs sanitizer must leave unchanged",

@@ -53,7 +53,8 @@ test("omega login --reuse reads no Claude credential: without Claude Code it say
   assert.match(absent.out, /Claude Code \(`claude`\) was not found/);
 
   const claude = join(home, "bin", "claude");
-  writeFileSync(claude, "#!/bin/sh\nprintf '{\"loggedIn\":true}\\n'\n");
+  // A signed-in Claude Code: Omega asks it `claude auth status --json` and reads no credential file itself.
+  writeFileSync(claude, '#!/bin/sh\nif [ "$1 $2 $3" = "auth status --json" ]; then echo \'{"loggedIn":true}\'; fi\nexit 0\n');
   chmodSync(claude, 0o755);
   const found = omega(home, ["login", "--reuse"]);
   assert.equal(found.code, 0, found.out);

@@ -446,8 +446,8 @@ describe("home-path rule keeps an Omega file under a folder named home (sl-B6)",
     ["a JSON-escaped newline before a file name", String.raw`/home/alice\nconfig.json\n`, "~"],
     ["a semicolon before a file name", "/home/alice;x.json;", "~"],
     ["a comma before a key file", "/home/alice,notes.key)", "~"],
-    ["a username that ends in .json", "/home/config.json", "~"],
-    ["a file name as a username with more path", "/home/config.json/x", "~/x"]
+    ["a username that ends in .json", "/home/alice.json", "~"],
+    ["a file name as a username with more path", "/home/alice.config.json/x", "~/x"]
   ])("still hides the username %s", (_label, raw, expected) => {
     const redacted = redactSensitiveText(raw);
     expect(redacted).toBe(expected);

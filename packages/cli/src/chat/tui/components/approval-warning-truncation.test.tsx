@@ -271,9 +271,13 @@ describe("warning-plus-truncation retains disclosure before consent", () => {
         view.stdin.write(key); await pause();
         expect(onDecide).not.toHaveBeenCalled();
       }
+      // The highlight cannot move onto an approval: the card says why and Enter stays on deny.
       view.stdin.write(`${ESC}[B`); await pause();
-      view.stdin.write("\r"); await pause();
       expect(onDecide).not.toHaveBeenCalled();
+      const refused = prose(view.lastFrame() ?? "");
+      expect(refused).toMatch(/review hidden lines first|cannot approve while parts of the change cannot be reviewed/u);
+      expect(refused).toMatch(/⏎ deny/u);
+      expect(refused).not.toMatch(/⏎ (once|session)/u);
       // Non-vacuous positive control: the same reviewed request becomes
       // explicitly approvable once its complete warning-bearing card fits again.
       view.rerender(card(40)); await pause();
@@ -282,6 +286,26 @@ describe("warning-plus-truncation retains disclosure before consent", () => {
       view.stdin.write("1"); await pause();
       expect(onDecide).toHaveBeenCalledTimes(1);
       expect(onDecide).toHaveBeenCalledWith("once");
+    } finally { view.unmount(); }
+  });
+
+  it("ASWT-NARROW: Enter after a refused move onto an approval denies; it never grants", async () => {
+    const input = fixture(probes[0]);
+    const approval = request(input.command);
+    const onDecide = vi.fn();
+    const card = (rows: number) => <ApprovalOverlay theme={defaultTuiTheme} request={approval}
+      columns={40} rows={rows} onDecide={onDecide} />;
+    const view = render(card(40));
+    try {
+      await pause();
+      vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2_000);
+      await readEveryPage(view, onDecide, 40);
+      view.stdin.write(CTRL_O); await pause();
+      view.rerender(card(8)); await pause();
+      view.stdin.write(`${ESC}[B`); await pause();
+      view.stdin.write("\r"); await pause();
+      expect(onDecide).toHaveBeenCalledTimes(1);
+      expect(onDecide).toHaveBeenCalledWith("deny");
     } finally { view.unmount(); }
   });
 });

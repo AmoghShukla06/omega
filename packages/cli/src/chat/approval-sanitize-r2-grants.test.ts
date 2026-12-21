@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 import { defineTool, runAgent, withBuiltInToolIdentity, type JsonObject, type ToolCall } from "@omega/core";
-import { makeChatApproveTool } from "./approval-gate.js";
+import { CONFIRM_ONCE_ONLY_CHOICES, CONFIRM_QUICK_PICK_CHOICES, makeChatApproveTool } from "./approval-gate.js";
 import { directoryTrustAutoApprovalGate, recordDirectoryTrustDecision } from "./directory-trust.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import { cp, fixtureSandbox, producerInput, scripted, WARNING } from "./approval-sanitize-test-support.js";
@@ -26,7 +26,9 @@ afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 // The oracle is the requested policy, not commandMatchesApprovedPrefix.
 // The first scripted call obtains a real session grant; the second goes through runAgent and
 // the same gate. The executor is a byte-observing stub: no shell or filesystem mutation occurs.
-async function sequence(id: string, granted: string[], candidate: string[], rePrompt: boolean, hidden: boolean): Promise<void> {
+// A first command that itself carries hidden text never matches a remembered grant, so its card
+// offers once or deny only (grantOffered false): it is approved once and no grant is created.
+async function sequence(id: string, granted: string[], candidate: string[], rePrompt: boolean, hidden: boolean, grantOffered = true): Promise<void> {
   const prefixes: string[] = [];
   const cards: string[] = [];
   const received: JsonObject[] = [];
@@ -37,7 +39,7 @@ async function sequence(id: string, granted: string[], candidate: string[], rePr
   const input = producerInput("TERMEXEC", "fixture");
   trustFixtureWorkspace(input.workspace);
   const approveTool = makeChatApproveTool({ stdout, isTty: true, color: false,
-    readControlLine: async () => { cards.push(output); output = ""; return ++reads === 1 ? "s" : "d"; }
+    readControlLine: async () => { cards.push(output); output = ""; return ++reads === 1 ? (grantOffered ? "s" : "o") : "d"; }
   }, true, fixtureSandbox(input), false, () => prefixes, undefined, (prefix) => prefixes.push(prefix),
     undefined, undefined, directoryTrustAutoApprovalGate({ workspaceRoot: input.workspace, env: { OMEGA_HOME: trustHome } }));
   const tool = defineTool({
@@ -54,8 +56,15 @@ async function sequence(id: string, granted: string[], candidate: string[], rePr
       providers: [scripted(calls)], tools: [tool], approveTool, approvalRequired: () => "fixture review"
     });
     const firstArgs = received[0]?.["args"];
-    expect(prefixes.length === 1 && cards[0]?.includes("Safety approval required") === true,
-      `${id}: real displayed session grant was created`).toBe(true);
+    if (grantOffered) {
+      expect(prefixes.length === 1 && cards[0]?.includes("Safety approval required") === true
+        && cards[0]?.includes(CONFIRM_QUICK_PICK_CHOICES) === true,
+        `${id}: real displayed session grant was created`).toBe(true);
+    } else {
+      expect(prefixes.length === 0 && cards[0]?.includes("Safety approval required") === true
+        && cards[0]?.includes(CONFIRM_ONCE_ONLY_CHOICES) === true && cards[0]?.includes("[s] session") === false,
+        `${id}: a hidden-text command's card offers no session grant, and none is created`).toBe(true);
+    }
     expect(Array.isArray(firstArgs) && firstArgs.length === granted.length && firstArgs.every((value, n) => value === granted[n]),
       `${id}: explicit approval executes original argv bytes`).toBe(true);
     expect.soft(reads === (rePrompt ? 2 : 1), `${id}: raw candidate receives the required fresh prompt`).toBe(true);
@@ -78,7 +87,7 @@ for (const [index, point] of points.entries()) for (const shape of ["INARG", "NE
   it(id, async () => {
     const value = cp(point);
     const candidate = shape === "NEWARG" ? ["777", "fixture", value] : ["777", "fixture" + cp(0x20) + value];
-    await sequence(id, shape === "EXACT" ? candidate : ["777", "fixture"], candidate, true, true);
+    await sequence(id, shape === "EXACT" ? candidate : ["777", "fixture"], candidate, true, true, shape !== "EXACT");
   }, 15_000);
 }
 const printableCases = [
@@ -120,11 +129,12 @@ for (const row of displays) it(row.id, async () => {
   let reads = 0;
   const input = producerInput("TERMEXEC", "fixture");
   trustFixtureWorkspace(input.workspace);
+  // A session store, as chat has: a gate with none offers once or deny only, not the pinned session card.
   const approve = makeChatApproveTool({ stdout: { write(value) {
     const text = String(value); if (text.includes("Safety approval required")) output += text; return true;
   } },
     isTty: true, color: false, readControlLine: async () => { reads += 1; return "d"; }
-  }, true, fixtureSandbox(input), false, () => [], undefined, undefined, undefined, undefined,
+  }, true, fixtureSandbox(input), false, () => [], undefined, () => {}, undefined, undefined,
     directoryTrustAutoApprovalGate({ workspaceRoot: input.workspace, env: { OMEGA_HOME: trustHome } }));
   const request = asBuiltInCall({ ...input.request, arguments: { command: row.command, args: row.args } });
   const decision = await approve(request);

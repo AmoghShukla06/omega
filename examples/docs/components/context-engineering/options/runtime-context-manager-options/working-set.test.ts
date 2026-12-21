@@ -12,9 +12,12 @@ test("admitTokenFraction and keepRecent evict older messages; below engageMinTok
   const { result, requests } = await withReplay({ exchanges }, main);
   const said = requests.map((r) => r.view.messages.map((m) => m.text.slice(0, 15)));
 
-  // Defaults (0.6 of the window, keep 4): all ten earlier turns fit, and the goal anchor is added.
+  // Defaults (0.6 of the window, keep 4): all ten earlier turns fit, and the goal anchor is added: the current
+  // question, then the conversation's first request as context.
   assert.equal(said[0]!.length, 11);
-  assert.ok(requests[0]!.view.system.endsWith(`[ANCHOR:GOAL] ${HISTORY[0]!.content}`));
+  assert.ok(requests[0]!.view.system.endsWith(
+    `[ANCHOR:GOAL] Which turn came last?\n[CONVERSATION CONTEXT] This conversation began with the request: ${HISTORY[0]!.content}`
+  ));
   // 0.3 of the window: the oldest are dropped until the rest fits in half of it, which leaves the last three. A digest
   // leads them: it counts the eight dropped turns and gives the first line of each of the user's four.
   assert.deepEqual(said[1], ["[EARLIER IN THI", "Earlier turn 8:", "Earlier turn 9:", "Which turn came"]);

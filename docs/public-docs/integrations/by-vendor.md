@@ -136,6 +136,7 @@ The last column says how each integration was tested beyond CI. **Live** means a
 | OpenAI-compatible servers (Ollama, vLLM, LM Studio, llama.cpp, LiteLLM) | [OpenAI-compatible endpoints](models/openai-compatible.md) | Models | `examples/docs/integrations/models/im1/openai-compatible.ts` | Live (Ollama /v1); vLLM, LM Studio and llama.cpp not run |
 | OpenCode | [OpenCode](models/index.md#providers-the-cli-knows): `opencode/api` | Models | `packages/cli/src/connect/oauth-providers.test.ts` | In CI (unit tests against stubbed OAuth and token exchange) |
 | OpenAPI | [OpenAPI tools](tools/openapi.md) | Tools | `examples/docs/integrations/tools/it1/openapi/petstore/petstore.ts` | CI (replays a recording of a live run); live test: `packages/core/src/openapi-petstore.docker.test.ts` (Swagger Petstore in Docker) |
+| OpenCode | [OpenCode](models/index.md#providers-the-cli-knows): `opencode/api` | Models | `packages/cli/src/connect/oauth-providers.test.ts` | In CI (unit tests against stubbed OAuth and token exchange) |
 | OpenRouter | [OpenRouter](models/openrouter.md) | Models | `examples/docs/integrations/models/im2/openrouter.ts` | Live, key (qwen3-coder) |
 | OpenSearch | [OpenSearch](memory/opensearch.md) | Memory | `examples/docs/integrations/memory/m06/opensearch.ts` | Live (OpenSearch 2.19 and 3.9 in Docker) |
 | OpenTelemetry | [OTLP](observability/otlp.md) | Observability | `examples/docs/integrations/ix2/otlp/connect-a-collector.ts` | Live (Jaeger 2.11, Collector 0.161) |

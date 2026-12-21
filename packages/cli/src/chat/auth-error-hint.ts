@@ -255,7 +255,7 @@ export function isProviderForbiddenError(message: string): boolean {
 
 /** True when the response body or stream data was not valid JSON. */
 export function isUnreadableResponseError(message: string): boolean {
-  return /JSON at position|is not valid JSON|Unexpected end of JSON input|Expected property name/u.test(message);
+  return /\bJSON at position\b|is not valid JSON|Unexpected end of JSON input|Expected property name/u.test(message);
 }
 
 /** Where the active credential comes from, when /login cannot replace it. */

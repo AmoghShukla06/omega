@@ -66,6 +66,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("mcp-command.ts")]: { writes: ["config.json"], other: ["chat.config.json"] },
   // Reads connect.json (connectStorePath in connect/store.ts) to mask saved keys, and writes nothing.
   [cli("connect/stored-secret-values.ts")]: { writes: [] },
+  // Reads Codex's and OpenCode's own sign-in files (auth.json under ~/.codex and ~/.local/share/opencode), read only.
+  [cli("connect/foreign-readers.ts")]: { writes: [], other: ["auth.json"] },
   // LaunchServices is read only; studio-open.html is written in the project, not the home.
   [cli("dev/dev-open.ts")]: { writes: [], other: ["com.apple.launchservices.secure.plist"] },
   [cli("update/release-source.ts")]: { writes: [], other: ["config.json"] },
