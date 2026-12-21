@@ -176,3 +176,34 @@ describe("file_write's read of the old file", () => {
     }
   });
 });
+
+describe("file_write over a file it would mostly delete", () => {
+  const tests = Array.from({ length: 200 }, (_, index) => `it("case ${index}", () => expect(${index}).toBe(${index}));\n`).join("");
+  const block = 'describe("new block", () => {\n  it("works", () => expect(1).toBe(1));\n});\n';
+  const writeWith = async (sandbox: Sandbox, file: string, content: string, overwrite?: boolean) =>
+    (await fileWrite.execute({ path: file, content, ...(overwrite === undefined ? {} : { overwrite }) }, { sandbox } as ToolExecutionContext)) as JsonObject;
+
+  it("refuses to replace a large file with a fraction of it, and leaves the file as it was", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "input.test.ts"), tests);
+    const result = await writeWith(new LocalSandbox(root), "input.test.ts", block);
+    expect(result).toMatchObject({ path: "input.test.ts", ok: false });
+    expect(String(result.error)).toContain(`has ${Buffer.byteLength(tests)} bytes and this content has ${Buffer.byteLength(block)}`);
+    expect(String(result.error)).toContain("overwrite: true");
+    expect(await readFile(path.join(root, "input.test.ts"), "utf8")).toBe(tests);
+  });
+
+  it("writes it with overwrite: true, and leaves small files, larger rewrites and new files alone", async () => {
+    const root = await fixture();
+    const sandbox = new LocalSandbox(root);
+    await writeFile(path.join(root, "input.test.ts"), tests);
+    await writeFile(path.join(root, "small.md"), "x".repeat(4_000));
+    await writeFile(path.join(root, "half.ts"), tests);
+    expect(await writeWith(sandbox, "input.test.ts", block, true)).toMatchObject({ replaced: true, previousBytes: Buffer.byteLength(tests) });
+    expect(await readFile(path.join(root, "input.test.ts"), "utf8")).toBe(block);
+    expect(await writeWith(sandbox, "small.md", CONTENT)).toMatchObject({ replaced: true, previousBytes: 4_000 });
+    const half = tests.slice(0, Math.ceil(tests.length / 2));
+    expect(await writeWith(sandbox, "half.ts", half)).toMatchObject({ replaced: true });
+    expect(await writeWith(sandbox, "new.ts", block)).not.toHaveProperty("ok");
+  });
+});

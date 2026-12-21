@@ -27,7 +27,7 @@
       "tools": [
         {
           "name": "file_write",
-          "description": "Write a file inside the active sandbox. `content` is UTF-8 text by default. For a binary file (PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard base64 (at most 16 MiB decoded).",
+          "description": "Write a file inside the active sandbox. Over an existing file, `content` replaces the whole file: to change or add part of a file, edit it in place instead. `content` is UTF-8 text by default. For a binary file (PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard base64 (at most 16 MiB decoded).",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -44,6 +44,10 @@
                   "base64"
                 ],
                 "description": "\"utf8\" (default) writes content as text; \"base64\" writes the bytes it encodes."
+              },
+              "overwrite": {
+                "type": "boolean",
+                "description": "Set true to replace an existing file with content less than half its size; without it, that write is refused."
               }
             },
             "required": [
@@ -252,7 +256,7 @@
       "tools": [
         {
           "name": "file_write",
-          "description": "Write a file inside the active sandbox. `content` is UTF-8 text by default. For a binary file (PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard base64 (at most 16 MiB decoded).",
+          "description": "Write a file inside the active sandbox. Over an existing file, `content` replaces the whole file: to change or add part of a file, edit it in place instead. `content` is UTF-8 text by default. For a binary file (PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard base64 (at most 16 MiB decoded).",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -269,6 +273,10 @@
                   "base64"
                 ],
                 "description": "\"utf8\" (default) writes content as text; \"base64\" writes the bytes it encodes."
+              },
+              "overwrite": {
+                "type": "boolean",
+                "description": "Set true to replace an existing file with content less than half its size; without it, that write is refused."
               }
             },
             "required": [
@@ -499,7 +507,7 @@
       "tools": [
         {
           "name": "file_write",
-          "description": "Write a file inside the active sandbox. `content` is UTF-8 text by default. For a binary file (PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard base64 (at most 16 MiB decoded).",
+          "description": "Write a file inside the active sandbox. Over an existing file, `content` replaces the whole file: to change or add part of a file, edit it in place instead. `content` is UTF-8 text by default. For a binary file (PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard base64 (at most 16 MiB decoded).",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -516,6 +524,10 @@
                   "base64"
                 ],
                 "description": "\"utf8\" (default) writes content as text; \"base64\" writes the bytes it encodes."
+              },
+              "overwrite": {
+                "type": "boolean",
+                "description": "Set true to replace an existing file with content less than half its size; without it, that write is refused."
               }
             },
             "required": [
