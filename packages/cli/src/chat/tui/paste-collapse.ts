@@ -27,44 +27,6 @@ export const PASTE_COLLAPSE_MIN_CHARS = 600;
 /** The exact token shape (incl. the optional `#n` same-size disambiguator). */
 const TOKEN_RE = /\[pasted \d+ (?:lines|chars)(?: #\d+)? — sent in full\]/g;
 
-// Pasted text is expanded only after the composer has rendered its short token. Protect its @ signs
-// while the controller resolves explicit mentions so a hidden paste cannot silently attach a file.
-const PASTED_PROTECTION_START = "\u0000\u0002";
-const PASTED_PROTECTION_END = "\u0000\u0003";
-
-function protectPastedPayload(payload: string): string {
-  // URI encoding keeps the control delimiters and @ signs out of the mention resolver, while
-  // preserving arbitrary pasted Unicode and newlines through the short-lived controller hop.
-  return `${PASTED_PROTECTION_START}${encodeURIComponent(payload)}${PASTED_PROTECTION_END}`;
-}
-
-/** Restore the original text after @-mention resolution has skipped protected paste payloads. */
-export function restorePastedMentionProtection(text: string): string {
-  let out = "";
-  let at = 0;
-  while (at < text.length) {
-    const start = text.indexOf(PASTED_PROTECTION_START, at);
-    if (start < 0) {
-      return out + text.slice(at);
-    }
-    const contentStart = start + PASTED_PROTECTION_START.length;
-    const end = text.indexOf(PASTED_PROTECTION_END, contentStart);
-    if (end < 0) {
-      return out + text.slice(at);
-    }
-    out += text.slice(at, start);
-    let payload: string;
-    try {
-      payload = decodeURIComponent(text.slice(contentStart, end));
-    } catch {
-      return out + text.slice(at);
-    }
-    out += payload;
-    at = end + PASTED_PROTECTION_END.length;
-  }
-  return out;
-}
-
 /** True when a paste is big enough to collapse instead of inserting verbatim. */
 export function pasteQualifiesForCollapse(text: string): boolean {
   return text.length >= PASTE_COLLAPSE_MIN_CHARS || text.split("\n").length >= PASTE_COLLAPSE_MIN_LINES;
@@ -148,11 +110,6 @@ export interface PasteExpansion {
   readonly expanded: number;
 }
 
-export interface PasteExpansionOptions {
-  /** Keep @ signs in pasted payloads out of the file-mention resolver until after it runs. */
-  readonly protectPastedMentions?: boolean;
-}
-
 /**
  * Swap each token occurrence back to its recorded payload (submit-time). Occurrences match ledger
  * entries carrying the SAME token string; when the draft holds fewer occurrences than the ledger
@@ -160,11 +117,7 @@ export interface PasteExpansionOptions {
  * size) the LAST entries win — deletions kill older pastes, never newer ones. A token with no
  * ledger entry stays literal text (the user typed it by hand; inventing a payload would be a lie).
  */
-export function expandPastePlaceholders(
-  text: string,
-  ledger: readonly CollapsedPaste[],
-  options: PasteExpansionOptions = {},
-): PasteExpansion {
+export function expandPastePlaceholders(text: string, ledger: readonly CollapsedPaste[]): PasteExpansion {
   const spans = pastePlaceholderSpans(text);
   if (spans.length === 0) {
     return { text, expanded: 0 };
@@ -192,12 +145,7 @@ export function expandPastePlaceholders(
   let expanded = 0;
   for (const span of spans) {
     const payload = replacementByStart.get(span.start);
-    const replacement = payload === undefined
-      ? span.token
-      : options.protectPastedMentions === true
-        ? protectPastedPayload(payload)
-        : payload;
-    out += text.slice(at, span.start) + replacement;
+    out += text.slice(at, span.start) + (payload ?? span.token);
     if (payload !== undefined) {
       expanded += 1;
     }

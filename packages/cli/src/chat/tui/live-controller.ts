@@ -88,7 +88,6 @@ import {
   type OmegaTuiSelfAwarenessMcpServer,
 } from "../tui-self-awareness.js";
 import { TUI_NATIVE_COMMANDS, tuiNativeHelpCommands } from "./slash.js";
-import { restorePastedMentionProtection } from "./paste-collapse.js";
 import { chatApprovalPosture, chatReducedTrustNotice, makeChatApproveTool, looksUnclassifiedDestructive, looksOpaqueOrEgressCapable, quickShellEscalation, withOrchestrationScriptGateRecording } from "../approval-gate.js";
 import { taskTreeOrchestrationRequested } from "../approval-orchestration.js";
 import { enforceDeclinedWrites, liftDeclinedWritesForNewUserTurn } from "../declined-write-gate.js";
@@ -9164,10 +9163,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
 
     submit(text: string) {
-      // App marks collapsed paste payloads for this short hop. Keep the clean text for transcript,
-      // routing, and replay while retaining the protected form until @-mention resolution finishes.
-      const mentionSafeText = text;
-      text = restorePastedMentionProtection(text);
       if (stopped) { return; }
       resetNotifiedTitle(); // W1-04 — user input: a "done" notification title is stale now
       const h = handlers;
@@ -9249,9 +9244,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // also supersedes any previously-cancelled turn (that resumable is now stale — the user moved on).
       activeTurnInput = text;
       lastInterruptedInput = undefined;
-      const submittedImageInput = detectImageRefs(mentionSafeText);
+      const submittedImageInput = detectImageRefs(text);
       const persistedTurnText = submittedImageInput.refs.length > 0
-        ? imageAttachmentHistoryText(restorePastedMentionProtection(submittedImageInput.cleanedText), submittedImageInput.refs.length)
+        ? imageAttachmentHistoryText(submittedImageInput.cleanedText, submittedImageInput.refs.length)
         : text;
       const submittedRouteText = pendingSubmittedTurnRouteText ?? text;
       pendingSubmittedTurnRouteText = undefined;
@@ -9512,7 +9507,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             }
           }
           if (await instructionFileEvents.beginTurn(currentSessionId()) || liveInstructionTrustChanged()) reloadLiveProjectInstructions?.(); await refreshLiveMemoryBlockSection?.(); await liveLearnedSkillsReload; await refreshLiveLearnedSkills?.().catch(() => undefined); // this turn sends the blocks as stored at its start
-          let modelInput = submittedImageInput.refs.length > 0 ? submittedImageInput.cleanedText : mentionSafeText;
+          let modelInput = submittedImageInput.refs.length > 0 ? submittedImageInput.cleanedText : text;
           let directContinuationHistory: Message[] | undefined;
           let directContinuationNoTools = false;
           let directContinuationAllowedToolNames: ReadonlySet<string> | undefined;
@@ -9540,7 +9535,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           browserUploadAttachments?.clear();
           let turnUploadFiles: ChatUploadAttachmentInput[] = [];
           if (submittedImageInput.refs.length > 0) {
-            const built = await buildMultimodalInput(mentionSafeText, submittedImageInput.refs, { signal });
+            const built = await buildMultimodalInput(text, submittedImageInput.refs, { signal });
             imageParts = built.parts.filter((p) => p.type === "image");
             turnUploadFiles = [...built.localFiles];
             // Strip the (detected) image path tokens from the prompt text regardless of load outcome, so a raw
@@ -9573,9 +9568,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               }
             }
           }
-          // Restore paste payloads only after explicit @-file mentions have been resolved. This keeps
-          // hidden pasted text from becoming an implicit file attachment while preserving the original prompt.
-          modelInput = restorePastedMentionProtection(modelInput);
           // PERSISTENT-MEMORY RECALL: the chat runtime's contextManager assembles only the transcript, NOT the
           // memory store — so remembered facts (the `remember` tool, prior sessions) would never resurface without
           // this. Prepend relevant workspace facts and this agent's own failed-tool cautions to THIS turn's model input only (transient; the stored
