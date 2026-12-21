@@ -310,6 +310,7 @@ Aliases: `omega receipts`.
 ```text
 omega receipt [--last] [--out .omega/session-receipt.json] [--events-file .omega/session-events.json] [--json]
 omega receipt verify .omega/session-receipt.json [--json]
+omega receipt create [--last] [--out .omega/session-receipt.json] [--json]   (the same as a bare omega receipt)
 ```
 
 Source: `omega help --all`.
@@ -530,6 +531,7 @@ Aliases: `omega skills`.
 ```text
 omega skill list [--capability-pack-store <path>] [--learning-skill-store <path>] [--json]
     Every skill this install can see: capability-pack skills, stored skills, and the project's own. Absent sources are named.
+omega skill lock [--json]
 omega skill verify <artifact.json> [--no-require-signature] [--json]
 ```
 
