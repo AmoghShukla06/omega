@@ -3,8 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/memory/index.md": {
-      ".github/workflows/ci.yml:86-92": [{ "text": "- name: Verify OSS workspace", "sha": "72f18ac42a41" }],
-      "package.json:65": [{ "text": "\"check:corpus-prereqs\": \"node bench/harnesses/tui-real-simulation/pty-harness/check-corpus-prereqs.mjs\",", "sha": "58a07d3426d7" }],
+      ".github/workflows/ci.yml:86-92": [{ "text": "- name: Verify OSS workspace", "sha": "18fca42373ed" }],
+      ".github/workflows/ci.yml:963-971": [{ "text": "- name: Run the workspace tests of this shard", "sha": "0fd875bdd87c" }],
+      "package.json:67": [{ "text": "\"verify\": \"pnpm lint && pnpm format --check && pnpm check:product-boundary && pnpm check:repository-hygiene && pnpm check:benchmark-claims && pnpm check:contract-drift && pnpm check:weak-identifiers && pnpm check:env-contract && pnpm check:no-proto-reads && pnpm build && pnpm check:guide-examples && pnpm check:memory-citations && pnpm check:memory-snippets && pnpm typecheck && if [ \\\"${OMEGA_VERIFY_SKIP_WORKSPACE_TESTS:-}\\\" = 1 ]; then echo 'pnpm verify: OMEGA_VERIFY_SKIP_WORKSPACE_TESTS=1, so pnpm test is skipped (CI runs it in the workspace-tests shards)'; else pnpm test; fi\",", "sha": "5287be35241c" }],
       "packages/core/src/framework.ts:1714-1715": [{ "text": "* identity across calls with `app.session()`, and get validated JSON with `app.runJson`. The same app", "sha": "b9363563682d" }],
       "packages/core/src/framework.ts:1718-1719": [{ "text": "private readonly threadMutations: boolean;", "sha": "94ab1b988d48" }],
       "packages/core/src/framework.ts:2030-2041": [{ "text": "// No decision yet (no handler, or a deferral): hand the host a plain-JSON record to decide on later, in any process.", "sha": "088360e52c7e" }],

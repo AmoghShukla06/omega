@@ -897,6 +897,8 @@ export async function resolveConnectBackend(
       location: env.GOOGLE_CLOUD_LOCATION?.trim() || "global",
       tokenSource,
       ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
+      ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
+      ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
       ...(options.fetch !== undefined ? { fetch: options.fetch } : {})
     });
     return { ok: true, provider, authMode: "oauth", source: "store", model };
@@ -952,6 +954,8 @@ export async function resolveConnectBackend(
       baseUrl: configuredOAuth.inferenceBaseUrl ?? "",
       apiKey: "omega-managed-oauth",
       ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
+      ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
+      ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
       fetch: oauthFetch
     });
     return { ok: true, provider, authMode: "oauth", source: "store", model };
@@ -1470,6 +1474,8 @@ function buildProvider(
       deployment: model,
       ...(apiVersion !== undefined && apiVersion.length > 0 ? { apiVersion } : {}),
       ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
+      ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
+      ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
       ...(options.fetch !== undefined ? { fetch: options.fetch } : {})
     };
     if (credential.authMode === "oauth") {
