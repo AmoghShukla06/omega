@@ -292,9 +292,9 @@ export function classifyTelemetryErrorClass(error: unknown): string {
     msg.includes("authentication") ||
     msg.includes("unauthenticated") ||
     msg.includes("permission_denied") ||
-    // Google answers a bad or expired API key with HTTP 400 INVALID_ARGUMENT, not 401/403: the body says
-    // "API key not valid" / "API key expired" with the reason API_KEY_INVALID / API_KEY_EXPIRED.
-    msg.includes("api key not valid") ||
+    // Google answers a bad or expired key with HTTP 400 INVALID_ARGUMENT, not 401/403: natively "API key not valid" / "API key
+    // expired" (API_KEY_INVALID / API_KEY_EXPIRED); its OpenAI-compatible endpoint (Omega's route) "Please pass a valid API key" or, with no key, "Missing or invalid Authorization header.".
+    msg.includes("api key not valid") || msg.includes("pass a valid api key") || msg.includes("invalid authorization header") ||
     msg.includes("api key expired") ||
     msg.includes("api_key_invalid") ||
     msg.includes("api_key_expired")
