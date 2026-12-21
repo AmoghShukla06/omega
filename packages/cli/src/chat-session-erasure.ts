@@ -32,6 +32,7 @@ import { isDurableRunRecord, renameWithRetry, withFileStoreLock, type DurableRun
 import { CHAT_SESSION_USER_METADATA_KEY } from "./chat/chat-user-id.js";
 import { CHAT_SESSION_METADATA_KEY, countTurns, loadSessionTranscript, restoreTranscript } from "./chat/session-controls.js";
 import { CHAT_SESSION_INDEX_PROTOCOL, ChatSessionStoreV2, chatSessionRecordFileName, chatSessionStoreV2Root } from "./chat/session-store-v2.js";
+import { TOOL_OUTPUT_DIRECTORY, restoreToolOutputArtifacts, toolOutputSessionDirectory } from "./chat/tui/tool-output-artifacts.js";
 
 /** The session store `omega chat` writes when no `--session-store` is given, relative to the current folder. */
 export const DEFAULT_CHAT_SESSION_STORE = ".omega/chat-sessions.json";
@@ -153,6 +154,18 @@ export async function eraseChatSessions(
       }
       const kept = rows.filter((row) => !(typeof row["id"] === "string" && ids.has(row["id"])));
       if (kept.length !== rows.length) await writeJsonAtomic(indexPath, { protocol: CHAT_SESSION_INDEX_PROTOCOL, updatedAt: new Date().toISOString(), entries: kept });
+    }
+    // The complete long tool outputs a session saved beside the store go with it: each file its record
+    // lists (only below the store's tool-output directory), then the session's whole directory.
+    const toolOutputRoot = path.join(root, TOOL_OUTPUT_DIRECTORY);
+    for (const record of records) {
+      for (const artifact of restoreToolOutputArtifacts(record)) {
+        const file = path.resolve(artifact.outputPath);
+        const relative = path.relative(toolOutputRoot, file);
+        if (relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative)) await rm(file, { force: true });
+      }
+      const sessionId = chatSessionMatch(record).sessionId;
+      if (sessionId !== "") await rm(toolOutputSessionDirectory(toolOutputRoot, sessionId), { recursive: true, force: true });
     }
     // The derived search index names record ids: drop it, and the store rebuilds it from the remaining records.
     await rm(path.join(root, "search-index.json"), { force: true });

@@ -1,8 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { DurableRunStore, JsonValue } from "@omega/core";
 import type { TuiMessage, TuiToolCard, TuiToolState } from "./types.js";
+
+/** The directory below the session store root that holds every session's long tool outputs. */
+export const TOOL_OUTPUT_DIRECTORY = "tool-output";
 
 /** Keep the in-memory settled card bounded; the complete body lives in the sibling artifact file. */
 const MAX_CARD_TEXT_CHARS = 16_384;
@@ -38,6 +41,22 @@ function capCardText(value: string | undefined): string | undefined {
   return `${value.slice(0, MAX_CARD_TEXT_CHARS)}\n…(${value.length - MAX_CARD_TEXT_CHARS} chars truncated)`;
 }
 
+/** The directory one chat session's long tool outputs are written to, below `outputRoot`. */
+export function toolOutputSessionDirectory(outputRoot: string, sessionId: string): string {
+  return path.join(outputRoot, safeSegment(sessionId));
+}
+
+/**
+ * Whether `outputPath` has the shape {@link writeToolOutputFile} writes: a `.txt` file in a session
+ * directory directly below a `tool-output` directory. A record's metadata names the path, so this keeps
+ * a crafted record from pointing the pager or `/copy` at any other file.
+ */
+export function isToolOutputFilePath(outputPath: string): boolean {
+  const resolved = path.resolve(outputPath);
+  return path.extname(resolved) === ".txt" &&
+    path.basename(path.dirname(path.dirname(resolved))) === TOOL_OUTPUT_DIRECTORY;
+}
+
 /** Write a complete sanitized tool body below the local session store, atomically and owner-only. */
 export function writeToolOutputFile(
   outputRoot: string,
@@ -46,7 +65,7 @@ export function writeToolOutputFile(
   output: string,
 ): WrittenToolOutput | undefined {
   try {
-    const directory = path.join(outputRoot, safeSegment(sessionId));
+    const directory = toolOutputSessionDirectory(outputRoot, sessionId);
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     chmodSync(directory, 0o700);
     const artifactId = `${safeSegment(toolId)}-${randomUUID()}`;
@@ -65,6 +84,7 @@ export function writeToolOutputFile(
 /** Read an artifact referenced by a TUI card; a missing/removed artifact falls back to its preview. */
 export function readToolOutputFile(outputPath: string): string | undefined {
   try {
+    if (!isToolOutputFilePath(outputPath) || !lstatSync(outputPath).isFile()) return undefined;
     return readFileSync(outputPath, "utf8");
   } catch {
     return undefined;
