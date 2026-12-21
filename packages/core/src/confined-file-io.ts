@@ -87,7 +87,11 @@ async function locate(
  * Open `target` for reading and prove the descriptor is a regular file under `root` that `admit`
  * allows. The caller reads from the returned handle and closes it.
  */
-export async function openFileInside(root: string, target: string, admit?: Admit): Promise<FileHandle> {
+export async function openFileInside(
+  root: string,
+  target: string,
+  admit?: Admit,
+): Promise<FileHandle> {
   const realRoot = await realpath(root);
   const handle = await open(await realpath(target), constants.O_RDONLY | NO_FOLLOW | NON_BLOCK);
   try {
@@ -189,41 +193,52 @@ export async function replaceFileInside(
     if (error.code === "ENOENT") return target;
     throw error;
   });
-  await withPinnedParent(root, destination, async ({ at, pinned, realRoot }, name) => {
-    const existing = await lstat(at(name), { bigint: true }).catch(() => undefined);
-    if (existing?.isSymbolicLink() === true)
-      throw confinedPathError(`Refusing to write through a link: ${target}`, "ELOOP");
-    if (existing?.isDirectory() === true)
-      throw confinedPathError(`Is a directory: ${target}`, "EISDIR");
-    const temporary = at(
-      `.${name}.omega-${process.pid.toString(36)}-${randomBytes(4).toString("hex")}.tmp`,
-    );
-    const created = mode === undefined && existing === undefined ? 0o666 : 0o600;
-    const handle = await open(
-      temporary,
-      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | NO_FOLLOW,
-      created,
-    );
-    try {
+  await withPinnedParent(
+    root,
+    destination,
+    async ({ at, pinned, realRoot }, name) => {
+      const existing = await lstat(at(name), { bigint: true }).catch(() => undefined);
+      if (existing?.isSymbolicLink() === true)
+        throw confinedPathError(`Refusing to write through a link: ${target}`, "ELOOP");
+      if (existing?.isDirectory() === true)
+        throw confinedPathError(`Is a directory: ${target}`, "EISDIR");
+      const temporary = at(
+        `.${name}.omega-${process.pid.toString(36)}-${randomBytes(4).toString("hex")}.tmp`,
+      );
+      const created = mode === undefined && existing === undefined ? 0o666 : 0o600;
+      const handle = await open(
+        temporary,
+        constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | NO_FOLLOW,
+        created,
+      );
       try {
-        // Unpinned, the parent could have moved since it was checked: prove the temp file is under the root.
-        if (!pinned) await locate(handle, temporary, realRoot);
-        await fill(handle);
-        const kept = mode ?? (existing === undefined ? undefined : Number(existing.mode & 0o7777n));
-        if (kept !== undefined) await handle.chmod(kept);
-      } finally {
-        await handle.close();
+        try {
+          // Unpinned, the parent could have moved since it was checked: prove the temp file is under the root.
+          if (!pinned) await locate(handle, temporary, realRoot);
+          await fill(handle);
+          const kept =
+            mode ?? (existing === undefined ? undefined : Number(existing.mode & 0o7777n));
+          if (kept !== undefined) await handle.chmod(kept);
+        } finally {
+          await handle.close();
+        }
+        await rename(temporary, at(name));
+      } catch (error) {
+        await rm(temporary, { force: true }).catch(() => undefined);
+        throw error;
       }
-      await rename(temporary, at(name));
-    } catch (error) {
-      await rm(temporary, { force: true }).catch(() => undefined);
-      throw error;
-    }
-  }, options.admit);
+    },
+    options.admit,
+  );
 }
 
 /** Copy the regular file `from` over `to`, both under `root`, with {@link replaceFileInside}; `to` takes `from`'s permission bits. */
-export async function copyFileInside(root: string, from: string, to: string, admit?: Admit): Promise<void> {
+export async function copyFileInside(
+  root: string,
+  from: string,
+  to: string,
+  admit?: Admit,
+): Promise<void> {
   const source = await openFileInside(root, from, admit);
   try {
     const mode = Number((await source.stat()).mode & 0o7777);
@@ -248,12 +263,24 @@ export async function copyFileInside(root: string, from: string, to: string, adm
 }
 
 /** Rename `from` to `to`, both under `root`, through their pinned parents. A link is moved, never followed. */
-export async function renameInside(root: string, from: string, to: string, admit?: Admit): Promise<void> {
-  await withPinnedParent(root, from, (source, fromName) =>
-    withPinnedParent(root, to, (destination, toName) =>
-      rename(source.at(fromName), destination.at(toName)),
-    admit),
-  admit);
+export async function renameInside(
+  root: string,
+  from: string,
+  to: string,
+  admit?: Admit,
+): Promise<void> {
+  await withPinnedParent(
+    root,
+    from,
+    (source, fromName) =>
+      withPinnedParent(
+        root,
+        to,
+        (destination, toName) => rename(source.at(fromName), destination.at(toName)),
+        admit,
+      ),
+    admit,
+  );
 }
 
 /** Unlink the file (or link) at `target` under `root` through its pinned parent. */
@@ -293,11 +320,16 @@ export async function removeDirectoryInside(
   recursive: boolean,
   admit?: Admit,
 ): Promise<void> {
-  await withPinnedParent(root, target, async ({ at, pinned }, name) => {
-    if (!recursive) return rmdir(at(name));
-    if (!pinned) return rm(at(name), { recursive: true, force: false });
-    return removeTree(at, name);
-  }, admit);
+  await withPinnedParent(
+    root,
+    target,
+    async ({ at, pinned }, name) => {
+      if (!recursive) return rmdir(at(name));
+      if (!pinned) return rm(at(name), { recursive: true, force: false });
+      return removeTree(at, name);
+    },
+    admit,
+  );
 }
 
 async function removeTree(at: (name: string) => string, name: string): Promise<void> {

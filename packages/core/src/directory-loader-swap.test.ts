@@ -3,20 +3,34 @@
  * walk, before or while a file loads, is not loaded from.
  */
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadDirectory } from "./directory-loader.js";
 
 // The built-in loaders, wrapped so a test can flip a folder while one of them reads `secret.txt`.
-const flipAround = vi.hoisted(() => ({ during: undefined as (() => Promise<() => Promise<void>>) | undefined }));
+const flipAround = vi.hoisted(() => ({
+  during: undefined as (() => Promise<() => Promise<void>>) | undefined,
+}));
 vi.mock("./document-loaders.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("./document-loaders.js")>();
   return {
     ...original,
     loadDocuments: async (...args: Parameters<typeof original.loadDocuments>) => {
-      const flip = typeof args[0] === "string" && args[0].endsWith("secret.txt") ? flipAround.during : undefined;
+      const flip =
+        typeof args[0] === "string" && args[0].endsWith("secret.txt")
+          ? flipAround.during
+          : undefined;
       const restore = await flip?.();
       try {
         return await original.loadDocuments(...args);
@@ -99,7 +113,9 @@ describe("loadDirectory and a folder swapped after planning", () => {
       const contents = result.documents.map((document) => document.pageContent);
       expect(contents).not.toContain(MARK);
       expect(contents).toContain("inside");
-      expect(result.documents.map((document) => document.metadata["source"])).toContain(path.join(root, "sub", "secret.txt"));
+      expect(result.documents.map((document) => document.metadata["source"])).toContain(
+        path.join(root, "sub", "secret.txt"),
+      );
     } finally {
       flipAround.during = undefined;
     }

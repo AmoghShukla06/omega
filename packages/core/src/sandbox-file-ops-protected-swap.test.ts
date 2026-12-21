@@ -26,7 +26,12 @@ afterEach(async () => {
 });
 
 /** After the `count`-th passing root check for `requested`, `swapped` becomes a link to `target` (both under the root). */
-function swappingSandbox(requested: string, count: number, swapped: string, target: string): LocalSandbox {
+function swappingSandbox(
+  requested: string,
+  count: number,
+  swapped: string,
+  target: string,
+): LocalSandbox {
   const sandbox = new LocalSandbox({
     mode: "local",
     root,
@@ -57,7 +62,9 @@ describe("a path swapped for a link to a protected path after its check is refus
 
   it("copyFile does not copy a forbidden file out", async () => {
     await writeFile(path.join(root, "src"), "plain");
-    await expect(swappingSandbox("src", 1, "src", "vault/f").copyFile("src", "loot")).rejects.toThrow();
+    await expect(
+      swappingSandbox("src", 1, "src", "vault/f").copyFile("src", "loot"),
+    ).rejects.toThrow();
     expect(existsSync(path.join(root, "loot"))).toBe(false);
   });
 
@@ -75,7 +82,9 @@ describe("a path swapped for a link to a protected path after its check is refus
     await rm(path.join(root, "sub"));
     await mkdir(path.join(root, "sub"));
     await writeFile(path.join(root, "sub", "f"), "plain");
-    await expect(swappingSandbox("sub/f", 1, "sub", "vault").moveFile("sub/f", "loot")).rejects.toThrow();
+    await expect(
+      swappingSandbox("sub/f", 1, "sub", "vault").moveFile("sub/f", "loot"),
+    ).rejects.toThrow();
     expect(await readFile(path.join(root, "vault", "f"), "utf8")).toBe("PROTECTED");
     expect(existsSync(path.join(root, "loot"))).toBe(false);
   });

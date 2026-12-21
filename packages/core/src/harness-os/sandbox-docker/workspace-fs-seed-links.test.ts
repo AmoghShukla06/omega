@@ -18,7 +18,12 @@ beforeEach(async () => {
   await mkdir(path.join(base, "ws"));
   await mkdir(path.join(base, "outside"));
   await writeFile(path.join(base, "outside", "victim"), "OUTSIDE");
-  workspace = { id: "csbx_seed", rootDir: path.join(base, "ws"), providerId: "test", createdAt: new Date(0).toISOString() } as SandboxWorkspace;
+  workspace = {
+    id: "csbx_seed",
+    rootDir: path.join(base, "ws"),
+    providerId: "test",
+    createdAt: new Date(0).toISOString(),
+  } as SandboxWorkspace;
 });
 
 afterEach(async () => {
