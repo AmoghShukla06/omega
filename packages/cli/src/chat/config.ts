@@ -139,18 +139,12 @@ export interface ChatConfig {
 export type ChatConfigDiagnosticCode = "invalid-json" | "invalid-shape" | "safety-floor" | "trust-withheld";
 
 /**
- * Project chat settings that only apply in a trusted directory (`directoryTrustAllowsRelaxations`).
- * Provider selection and session policy stay in the user's own config until trust is explicit.
- */
-export const TRUST_GATED_PROJECT_CHAT_FIELDS = ["backend", "model", "verifyGate", "societyAuto"] as const;
-
-/**
- * The project config's `setup` fields, every one of which applies only in a trusted directory:
- * `projectInstructions` is folded into the system prompt and shown by `/instructions`, `sandboxRoots`
- * widens the sandbox's read roots, `commands` are the build, test and lint commands setup checks name,
- * and the rest change what the session does too: `completedAt` decides whether the setup wizard opens,
- * `smokePreference` and `verification` which setup checks run, `projectId` and the policy labels what setup
- * and status report. Outside a trusted directory the user's own values (`~/.omega/config.json`) apply.
+ * The project config's `setup` fields, every one of which applies only in a trusted directory
+ * (`directoryTrustAllowsRelaxations`): `projectInstructions` is folded into the system prompt and shown by
+ * `/instructions`, `sandboxRoots` widens the sandbox's read roots, `commands` are the build, test and lint commands
+ * setup checks name, and the rest change what the session does too: `completedAt` decides whether the setup wizard
+ * opens, `smokePreference` and `verification` which setup checks run, `projectId` and the policy labels what setup and
+ * status report. Outside a trusted directory the user's own values (`~/.omega/config.json`) apply.
  */
 export const TRUST_GATED_PROJECT_SETUP_FIELDS = [
   "completedAt", "projectId", "projectInstructions", "commands", "mcpPolicy", "subagentPolicy", "realtimePolicy",
@@ -543,12 +537,14 @@ export function loadChatConfigWithDiagnostics(
   const projectRead = readJsonFileWithDiagnostics(projectFile, "project");
   const user = pickChatConfig(userRead.raw);
   const projectAsRead = pickChatConfig(projectRead.raw);
-  // Repository-controlled chat settings reach the session only in a trusted directory. Always consult the trust
-  // decision: a project with only backend/model fields must not bypass the trust gate.
-  const dirTrusted = directoryTrustAllowsRelaxations({ workspaceRoot, env });
+  // The repo's own config text reaches the prompt only in a trusted directory: outside one, the trust-gated setup fields
+  // are left out of the merge, so the user's own values apply. The diagnostic names the field and holds no content.
+  const dirTrusted =
+    (projectAsRead.setup === undefined && projectAsRead.permissionMode === undefined) ||
+    directoryTrustAllowsRelaxations({ workspaceRoot, env });
   const trustWithheld = dirTrusted
     ? { project: projectAsRead, diagnostics: [] as ChatConfigDiagnostic[] }
-    : withholdUntrustedProjectConfig(projectAsRead, projectFile);
+    : withholdTrustGatedProjectSetup(projectAsRead, projectFile);
   const project = trustWithheld.project;
   const merged = mergeChatConfigs(user, project);
   // A project note the load left out is recorded as the project's, so `/instructions` still lists it as withheld.
@@ -982,26 +978,11 @@ export function projectChatConfigTrustGatedSetupFields(workspaceRoot: string): r
   return setup === undefined ? [] : TRUST_GATED_PROJECT_SETUP_FIELDS.filter((field) => Object.hasOwn(setup, field));
 }
 
-/** The project config with its trust-gated fields removed, and diagnostics naming them (no values). */
-function withholdUntrustedProjectConfig(project: ChatConfig, file: string): { readonly project: ChatConfig; readonly diagnostics: ChatConfigDiagnostic[] } {
+/** The project config with its trust-gated `setup` fields removed, and one diagnostic naming them (no values). */
+function withholdTrustGatedProjectSetup(project: ChatConfig, file: string): { readonly project: ChatConfig; readonly diagnostics: ChatConfigDiagnostic[] } {
   const diagnostics: ChatConfigDiagnostic[] = [];
-  const keptProject: MutableChatConfig = { ...project };
-  const withheldChatFields: string[] = [];
-  for (const field of TRUST_GATED_PROJECT_CHAT_FIELDS) {
-    if (!Object.hasOwn(keptProject, field)) continue;
-    delete keptProject[field];
-    withheldChatFields.push(field);
-  }
-  if (withheldChatFields.length > 0) diagnostics.push({
-    code: "trust-withheld",
-    source: "project",
-    file,
-    path: "chat",
-    message: `Project chat config ${withheldChatFields.join(", ")} not used: this directory is not trusted, so its own chat settings stay out of the session (trust it with /trust, or omega chat --trust-directory trusted).`
-  });
-
-  let sanitizedProject: ChatConfig = keptProject;
-  if (sanitizedProject.permissionMode !== undefined && sanitizedProject.permissionMode !== "default" && sanitizedProject.permissionMode !== "plan") {
+  let sanitizedProject = project;
+  if (project.permissionMode !== undefined && project.permissionMode !== "default" && project.permissionMode !== "plan") {
     const { permissionMode: _withheldPerm, ...restPerm } = sanitizedProject;
     sanitizedProject = restPerm;
     diagnostics.push({
