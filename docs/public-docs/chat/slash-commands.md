@@ -107,7 +107,7 @@ The chat prints six JSON receipts, keyed `model`, `mode`, `permissions`, `privac
 
 ## Every command
 
-The tables list 149 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 162`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
+The tables list 150 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 162`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
 
 - The names below come from other terminal agents and do nothing in Omega, so no menu, palette, completion or `/help all` offers them. Typed, each prints one line that names what to use instead, for example `/yolo → /mode full-access lets Omega act without asking; or start it with omega chat --yolo`, and changes nothing. With `--json`, each prints a receipt with `status: "guidance-only"`.
   - Providers and your account: `/setup-vertex`, `/setup-bedrock`, `/claude-api`, `/usage-credits`, `/upgrade`, `/passes`, `/stickers`, `/privacy-settings`, `/profile`
@@ -293,6 +293,7 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 | --- | --- | --- | --- |
 | `/config` |  | show effective non-secret chat config | instant |
 | `/settings` |  | show effective settings (alias of `/config`) | instant |
+| `/language` | `/lang`, `/locale` | choose the chat language — `/language auto\|en\|es\|fr\|de\|pt-BR\|ja\|zh-CN` | instant |
 | `/debug-config` |  | structured config/debug settings snapshot | instant |
 | `/permissions` | `/allowed-tools` | what Omega may do without asking — sandbox, approvals, and granted tools | instant |
 | `/setup` | `/onboarding`, `/onboard` | first-run setup — check progress, verify, and finish onboarding | instant |
@@ -353,6 +354,7 @@ The full-screen terminal (`omega chat` in a terminal, or `omega chat --tui`) han
 | `/resume` |  | pick up a past conversation | same name |
 | `/continue` |  | resume cancelled work, or pick a past conversation | alias |
 | `/sessions` |  | browse and resume past conversations — `/sessions live` lists the chats running on this machine | same name |
+| `/manage` |  | browse agents, skills, memory, schedules and sessions in one manager | TUI only |
 | `/stop` | `/cancel` | stop the current response | same name |
 | `/theme` |  | switch theme — `future-agi · midnight-obsidian · tokyo-night · catppuccin-mocha · nord-frost · solarized-light · paper-light · color · dark · auto · light · plain · forge · nebula · matrix · ice` | same name |
 | `/skin` |  | branding skin — `/skin default\|mono\|neon\|paper` | TUI only |
@@ -389,6 +391,7 @@ The full-screen terminal (`omega chat` in a terminal, or `omega chat --tui`) han
 | `/subscribe` |  | view Future AGI Pricing V2 plans (Developer $0 · Team $29/mo ($312/yr) · Business $150/mo ($1,620/yr) · Enterprise from $30K/yr), 0% model markup, active vCPU-only billing, and top-up URL | TUI only |
 | `/migrate` |  | 1-command migration from Claude Code, OpenCode, Codex, Cursor, Windsurf, or LangGraph/CrewAI/Mem0/Composio (read-only source + 1-click rollback) | TUI only |
 | `/tools` |  | search across Gateway's 2,000+ tools and active MCP/local tools — `/tools [query]` | same name |
+| `/secret` |  | give the shell one named secret without inheriting your whole environment — `/secret <ENV_VAR>` | TUI only |
 | `/trust` |  | trust this folder so Omega reads its AGENTS.md — `/trust reset` forgets a saved trust | same name |
 | `/exit` | `/quit`, `/q`, `:q` | leave the chat (also `/quit`) | same name |
 
