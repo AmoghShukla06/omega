@@ -81,14 +81,7 @@ export interface SwarmResult {
 }
 
 export type SwarmControlAction =
-  | "pause"
-  | "resume"
-  | "stop"
-  | "steer"
-  | "retry"
-  | "reassign"
-  | "hold"
-  | "release";
+  "pause" | "resume" | "stop" | "steer" | "retry" | "reassign" | "hold" | "release";
 
 export type SwarmControlScope = "member" | "squad" | "swarm";
 
@@ -324,7 +317,9 @@ function publicItem(
     kind: item.kind,
     payload,
     labels: meta.labels,
-    ...(override?.squadId === undefined && meta.squadId === undefined ? {} : { squadId: override?.squadId ?? meta.squadId }),
+    ...(override?.squadId === undefined && meta.squadId === undefined
+      ? {}
+      : { squadId: override?.squadId ?? meta.squadId }),
     ...(steerNotes === undefined || steerNotes.length === 0 ? {} : { steerNotes: [...steerNotes] }),
     attempts: item.attempts,
     maxAttempts: item.maxAttempts,
@@ -343,7 +338,9 @@ function requestActor(req: IncomingMessage, body: JsonObject): string {
   const header = req.headers["x-omega-actor"];
   return typeof header === "string" && header.trim().length > 0
     ? header
-    : typeof body.actor === "string" && body.actor.trim().length > 0 ? body.actor : "operator";
+    : typeof body.actor === "string" && body.actor.trim().length > 0
+      ? body.actor
+      : "operator";
 }
 
 async function readJson(req: IncomingMessage): Promise<JsonObject> {
@@ -385,7 +382,12 @@ function resultFromItem(item: WorkQueueItem, sequence: number, at: number): Swar
   };
 }
 
-const CONTROL_EVENT_ACTION: Readonly<Record<SwarmControlAction, "paused" | "resumed" | "stopping" | "stopped" | "steered" | "held" | "released">> = {
+const CONTROL_EVENT_ACTION: Readonly<
+  Record<
+    SwarmControlAction,
+    "paused" | "resumed" | "stopping" | "stopped" | "steered" | "held" | "released"
+  >
+> = {
   pause: "paused",
   resume: "resumed",
   stop: "stopped",
@@ -397,9 +399,12 @@ const CONTROL_EVENT_ACTION: Readonly<Record<SwarmControlAction, "paused" | "resu
 };
 
 function controlScope(input: SwarmControlInput): SwarmControlScope {
-  if (input.scope === "member" && input.targetId === undefined) throw new SwarmHubError("invalid_request", 400, "A member target is required.");
-  if (input.scope === "squad" && input.targetId === undefined) throw new SwarmHubError("invalid_request", 400, "A squad target is required.");
-  if (input.scope === "swarm" && input.targetId !== undefined) throw new SwarmHubError("invalid_request", 400, "A swarm control cannot have a target.");
+  if (input.scope === "member" && input.targetId === undefined)
+    throw new SwarmHubError("invalid_request", 400, "A member target is required.");
+  if (input.scope === "squad" && input.targetId === undefined)
+    throw new SwarmHubError("invalid_request", 400, "A squad target is required.");
+  if (input.scope === "swarm" && input.targetId !== undefined)
+    throw new SwarmHubError("invalid_request", 400, "A swarm control cannot have a target.");
   return input.scope;
 }
 
@@ -445,7 +450,10 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
   const heldSwarms = new Set<string>();
   const steeringNotes = new Map<string, string[]>();
   const assignments = new Map<string, { readonly nodeId?: string; readonly squadId?: string }>();
-  const memberAssignments = new Map<string, { readonly nodeId?: string; readonly squadId?: string }>();
+  const memberAssignments = new Map<
+    string,
+    { readonly nodeId?: string; readonly squadId?: string }
+  >();
   const receiptLog = options.receiptLog ?? new SwarmControlReceiptLog();
   let nextResultSequence = 0;
 
@@ -489,8 +497,13 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     });
   };
   const memberKey = (swarm: string, target: string): string => `${swarm}/${target}`;
-  const effectiveAssignment = (item: WorkQueueItem, meta: SwarmMeta): { readonly nodeId: string; readonly squadId: string } => {
-    const override = assignments.get(item.idempotencyKey) ?? memberAssignments.get(memberKey(meta.swarmId, meta.subtaskId));
+  const effectiveAssignment = (
+    item: WorkQueueItem,
+    meta: SwarmMeta,
+  ): { readonly nodeId: string; readonly squadId: string } => {
+    const override =
+      assignments.get(item.idempotencyKey) ??
+      memberAssignments.get(memberKey(meta.swarmId, meta.subtaskId));
     return {
       nodeId: override?.nodeId ?? meta.nodeId,
       squadId: override?.squadId ?? meta.squadId ?? meta.nodeId,
@@ -498,19 +511,30 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
   };
   const isBlocked = (swarm: string, item: WorkQueueItem, meta: SwarmMeta): boolean => {
     const assignment = effectiveAssignment(item, meta);
-    return heldSwarms.has(swarm) ||
+    return (
+      heldSwarms.has(swarm) ||
       stoppedMembers.has(memberKey(swarm, meta.subtaskId)) ||
       pausedMembers.has(memberKey(swarm, meta.subtaskId)) ||
       pausedSquads.has(memberKey(swarm, assignment.squadId)) ||
-      stoppedSquads.has(memberKey(swarm, assignment.squadId));
+      stoppedSquads.has(memberKey(swarm, assignment.squadId))
+    );
   };
-  const locate = (swarm: string, target: string, squad?: boolean): readonly {
+  const locate = (
+    swarm: string,
+    target: string,
+    squad?: boolean,
+  ): readonly {
     readonly item: WorkQueueItem;
     readonly shard: number;
     readonly meta: SwarmMeta;
     readonly assignment: { readonly nodeId: string; readonly squadId: string };
   }[] => {
-    const found: { readonly item: WorkQueueItem; readonly shard: number; readonly meta: SwarmMeta; readonly assignment: { readonly nodeId: string; readonly squadId: string } }[] = [];
+    const found: {
+      readonly item: WorkQueueItem;
+      readonly shard: number;
+      readonly meta: SwarmMeta;
+      readonly assignment: { readonly nodeId: string; readonly squadId: string };
+    }[] = [];
     for (let shard = 0; shard < shardCount; shard += 1) {
       for (const item of queue.list({ tenantId: shardKey(swarm, shard) })) {
         const { meta } = decodeItem(item);
@@ -518,7 +542,10 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         const assignment = effectiveAssignment(item, meta);
         const matches = squad
           ? assignment.squadId === target || assignment.nodeId === target
-          : target.length === 0 || item.id === target || item.idempotencyKey === target || meta.subtaskId === target;
+          : target.length === 0 ||
+            item.id === target ||
+            item.idempotencyKey === target ||
+            meta.subtaskId === target;
         if (matches) found.push({ item, shard, meta, assignment });
       }
     }
@@ -546,7 +573,11 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       for (const item of candidates) {
         if (item.state !== "queued") continue;
         const { meta } = decodeItem(item);
-        if (meta.swarmId !== request.swarmId || !labelsMatch(meta.labels, request.labels ?? {}) || isBlocked(request.swarmId, item, meta))
+        if (
+          meta.swarmId !== request.swarmId ||
+          !labelsMatch(meta.labels, request.labels ?? {}) ||
+          isBlocked(request.swarmId, item, meta)
+        )
           continue;
         return { item, shard, fence };
       }
@@ -599,7 +630,15 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
           idempotencyKey: `${id}/${nodeId}/${subtaskId}`,
           kind,
           payload: encodePayload(
-            { ...input, swarmId: id, nodeId, subtaskId, kind, payload: input.payload, ...(squadId === undefined ? {} : { squadId }) },
+            {
+              ...input,
+              swarmId: id,
+              nodeId,
+              subtaskId,
+              kind,
+              payload: input.payload,
+              ...(squadId === undefined ? {} : { squadId }),
+            },
             labels,
           ),
           tenantId: shardKey(id, shard),
@@ -779,35 +818,60 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     control(input): SwarmControlResult {
       const id = swarmId(input.swarmId);
       const scope = controlScope({ ...input, swarmId: id });
-      if (!(input.action in CONTROL_EVENT_ACTION)) throw new SwarmHubError("invalid_request", 400, "Unknown swarm control action.");
+      if (!(input.action in CONTROL_EVENT_ACTION))
+        throw new SwarmHubError("invalid_request", 400, "Unknown swarm control action.");
       const action = input.action;
-      if ((scope === "swarm" && action !== "hold" && action !== "release") ||
-        (scope !== "swarm" && (action === "hold" || action === "release"))) {
-        throw new SwarmHubError("invalid_request", 400, `${action} is not valid for ${scope} control.`);
+      if (
+        (scope === "swarm" && action !== "hold" && action !== "release") ||
+        (scope !== "swarm" && (action === "hold" || action === "release"))
+      ) {
+        throw new SwarmHubError(
+          "invalid_request",
+          400,
+          `${action} is not valid for ${scope} control.`,
+        );
       }
       const actor = text(input.actor ?? "operator", "actor", 128);
       const targetId = input.targetId === undefined ? undefined : text(input.targetId, "targetId");
       const note = controlNote(input);
       const reason = note ?? `${action} requested by ${actor}`;
       const located = targetId === undefined ? [] : locate(id, targetId, scope === "squad");
-      const memberTargets = scope === "member"
-        ? [...new Set([...(targetId === undefined ? [] : [targetId]), ...located.map(({ meta }) => meta.subtaskId)])]
-        : located.map(({ meta }) => meta.subtaskId);
+      const memberTargets =
+        scope === "member"
+          ? [
+              ...new Set([
+                ...(targetId === undefined ? [] : [targetId]),
+                ...located.map(({ meta }) => meta.subtaskId),
+              ]),
+            ]
+          : located.map(({ meta }) => meta.subtaskId);
       let status: SwarmControlResult["status"] = "delivered";
-      const affected = scope === "swarm" || located.length > 0 || action === "pause" || action === "resume" || action === "stop" || action === "steer" || action === "hold" || action === "release";
+      const affected =
+        scope === "swarm" ||
+        located.length > 0 ||
+        action === "pause" ||
+        action === "resume" ||
+        action === "stop" ||
+        action === "steer" ||
+        action === "hold" ||
+        action === "release";
 
       if (action === "hold" || action === "release") {
-        if (scope !== "swarm") throw new SwarmHubError("invalid_request", 400, `${action} is only valid for a swarm.`);
-        if (action === "hold") heldSwarms.add(id); else heldSwarms.delete(id);
+        if (scope !== "swarm")
+          throw new SwarmHubError("invalid_request", 400, `${action} is only valid for a swarm.`);
+        if (action === "hold") heldSwarms.add(id);
+        else heldSwarms.delete(id);
         wake(id);
       } else if (action === "pause" || action === "resume") {
-        const targetSet = scope === "member" ? memberTargets : scope === "squad" ? [targetId!] : [id];
+        const targetSet =
+          scope === "member" ? memberTargets : scope === "squad" ? [targetId!] : [id];
         const destination = action === "pause" ? pausedMembers : pausedMembers;
         if (scope === "squad") {
           if (action === "pause") pausedSquads.add(memberKey(id, targetId!));
           else pausedSquads.delete(memberKey(id, targetId!));
         } else if (scope === "swarm") {
-          if (action === "pause") heldSwarms.add(id); else heldSwarms.delete(id);
+          if (action === "pause") heldSwarms.add(id);
+          else heldSwarms.delete(id);
         } else {
           for (const target of targetSet) {
             if (action === "pause") destination.add(memberKey(id, target));
@@ -820,26 +884,45 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
           heldSwarms.add(id);
           for (const item of locate(id, "", false)) {
             if (item.item.state !== "leased" || item.item.leaseId === undefined) continue;
-            try { queue.fail(item.item.leaseId, "worker_revoked", { now: now(), retryable: false }); } catch { /* takeover won the lease */ }
+            try {
+              queue.fail(item.item.leaseId, "worker_revoked", { now: now(), retryable: false });
+            } catch {
+              /* takeover won the lease */
+            }
           }
         } else if (scope === "squad") {
           stoppedSquads.add(memberKey(id, targetId!));
           for (const item of located) {
             if (item.item.state !== "leased" || item.item.leaseId === undefined) continue;
-            try { queue.fail(item.item.leaseId, "worker_revoked", { now: now(), retryable: false }); } catch { /* takeover won the lease */ }
+            try {
+              queue.fail(item.item.leaseId, "worker_revoked", { now: now(), retryable: false });
+            } catch {
+              /* takeover won the lease */
+            }
           }
         } else {
           for (const target of memberTargets) stoppedMembers.add(memberKey(id, target));
           for (const item of located) {
             if (item.item.state !== "leased" || item.item.leaseId === undefined) continue;
-            try { queue.fail(item.item.leaseId, "worker_revoked", { now: now(), retryable: false }); } catch { /* takeover won the lease */ }
+            try {
+              queue.fail(item.item.leaseId, "worker_revoked", { now: now(), retryable: false });
+            } catch {
+              /* takeover won the lease */
+            }
           }
         }
         wake(id);
       } else if (action === "steer") {
-        if (note === undefined) throw new SwarmHubError("invalid_request", 400, "A steer note is required.");
-        const targets = scope === "member" ? memberTargets : located.map(({ meta }) => meta.subtaskId);
-        if (scope === "swarm") throw new SwarmHubError("invalid_request", 400, "Steer requires a member or squad target.");
+        if (note === undefined)
+          throw new SwarmHubError("invalid_request", 400, "A steer note is required.");
+        const targets =
+          scope === "member" ? memberTargets : located.map(({ meta }) => meta.subtaskId);
+        if (scope === "swarm")
+          throw new SwarmHubError(
+            "invalid_request",
+            400,
+            "Steer requires a member or squad target.",
+          );
         for (const target of targets) {
           const key = memberKey(id, target);
           const notes = steeringNotes.get(key) ?? [];
@@ -848,15 +931,25 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         }
         if (targets.length === 0) status = "queued";
       } else if (action === "retry") {
-        if (scope === "swarm") throw new SwarmHubError("invalid_request", 400, "Retry requires a member or squad target.");
+        if (scope === "swarm")
+          throw new SwarmHubError(
+            "invalid_request",
+            400,
+            "Retry requires a member or squad target.",
+          );
         if (located.length === 0) status = "not_running";
         for (const target of located) {
           if (target.item.state === "done") continue;
           if (target.item.state === "leased" && target.item.leaseId !== undefined) {
-            try { queue.fail(target.item.leaseId, "worker_revoked", { now: now(), retryable: false }); } catch { continue; }
+            try {
+              queue.fail(target.item.leaseId, "worker_revoked", { now: now(), retryable: false });
+            } catch {
+              continue;
+            }
           }
           const current = queue.get(target.item.id);
-          if (current === undefined || (current.state !== "failed" && current.state !== "dead")) continue;
+          if (current === undefined || (current.state !== "failed" && current.state !== "dead"))
+            continue;
           const inputForQueue: SwarmDispatchInput = {
             swarmId: id,
             nodeId: target.assignment.nodeId,
@@ -867,25 +960,41 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
             squadId: target.assignment.squadId,
             maxAttempts: current.maxAttempts,
           };
-          queue.enqueue({
-            idempotencyKey: current.idempotencyKey,
-            kind: current.kind,
-            payload: encodePayload(inputForQueue, target.meta.labels),
-            tenantId: shardKey(id, target.shard),
-            maxAttempts: current.maxAttempts,
-          }, { now: now() });
+          queue.enqueue(
+            {
+              idempotencyKey: current.idempotencyKey,
+              kind: current.kind,
+              payload: encodePayload(inputForQueue, target.meta.labels),
+              tenantId: shardKey(id, target.shard),
+              maxAttempts: current.maxAttempts,
+            },
+            { now: now() },
+          );
         }
         wake(id);
       } else if (action === "reassign") {
         const nodeId = input.nodeId === undefined ? undefined : text(input.nodeId, "nodeId");
         const squadId = input.squadId === undefined ? undefined : text(input.squadId, "squadId");
-        if (nodeId === undefined && squadId === undefined) throw new SwarmHubError("invalid_request", 400, "reassign needs nodeId or squadId.");
-        if (scope === "swarm") throw new SwarmHubError("invalid_request", 400, "Reassign requires a member or squad target.");
-        const targets = located.length === 0 && targetId !== undefined ? [{ item: undefined, meta: { subtaskId: targetId } as SwarmMeta }] : located;
+        if (nodeId === undefined && squadId === undefined)
+          throw new SwarmHubError("invalid_request", 400, "reassign needs nodeId or squadId.");
+        if (scope === "swarm")
+          throw new SwarmHubError(
+            "invalid_request",
+            400,
+            "Reassign requires a member or squad target.",
+          );
+        const targets =
+          located.length === 0 && targetId !== undefined
+            ? [{ item: undefined, meta: { subtaskId: targetId } as SwarmMeta }]
+            : located;
         for (const target of targets) {
-          const assignment = { ...(nodeId === undefined ? {} : { nodeId }), ...(squadId === undefined ? {} : { squadId }) };
+          const assignment = {
+            ...(nodeId === undefined ? {} : { nodeId }),
+            ...(squadId === undefined ? {} : { squadId }),
+          };
           const key = target.item?.idempotencyKey;
-          if (key === undefined) memberAssignments.set(memberKey(id, target.meta.subtaskId), assignment);
+          if (key === undefined)
+            memberAssignments.set(memberKey(id, target.meta.subtaskId), assignment);
           else assignments.set(key, assignment);
         }
         if (targets.length === 0) status = "not_running";
@@ -909,7 +1018,13 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
           ...(scope === "member" && targetId !== undefined ? { taskId: targetId } : {}),
           reason,
           ...(action === "retry" ? { requestedAction: action } : {}),
-          ...(action === "reassign" ? { requestedAction: action, nodeId: input.nodeId ?? null, squadId: input.squadId ?? null } : {}),
+          ...(action === "reassign"
+            ? {
+                requestedAction: action,
+                nodeId: input.nodeId ?? null,
+                squadId: input.squadId ?? null,
+              }
+            : {}),
         },
       };
       eventList.push(event);
@@ -921,7 +1036,11 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         actor,
         scope,
         ...(targetId === undefined ? {} : { targetId }),
-        ...(scope === "member" && targetId === undefined ? {} : scope === "member" ? { taskId: targetId } : {}),
+        ...(scope === "member" && targetId === undefined
+          ? {}
+          : scope === "member"
+            ? { taskId: targetId }
+            : {}),
         status,
         reason,
         at: event.timestamp,
@@ -932,7 +1051,11 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         action,
         status,
         ...(targetId === undefined ? {} : { targetId }),
-        ...(scope === "member" && targetId === undefined ? {} : scope === "member" ? { taskId: targetId } : {}),
+        ...(scope === "member" && targetId === undefined
+          ? {}
+          : scope === "member"
+            ? { taskId: targetId }
+            : {}),
         receipt,
         event,
       };
@@ -992,7 +1115,9 @@ async function handleSwarm(
       jsonResponse(context, 201, created);
       return;
     }
-    const streamMatch = /^\/swarm\/v1\/swarms\/([^/]+)\/(results|events|stream|receipts)$/u.exec(context.pathname);
+    const streamMatch = /^\/swarm\/v1\/swarms\/([^/]+)\/(results|events|stream|receipts)$/u.exec(
+      context.pathname,
+    );
     if (streamMatch !== null && context.method === "GET") {
       const id = decodeURIComponent(streamMatch[1]!);
       if (!hub.authorize(id, bearer(context.req)))
@@ -1018,17 +1143,25 @@ async function handleSwarm(
       context.res.end();
       return;
     }
-    const controlMatch = /^\/swarm\/v1\/swarms\/([^/]+)\/(members|squads)\/([^/]+)\/(pause|resume|stop|steer|retry|reassign)$/u.exec(context.pathname);
-    const swarmControlMatch = /^\/swarm\/v1\/swarms\/([^/]+)\/(hold|release)$/u.exec(context.pathname);
+    const controlMatch =
+      /^\/swarm\/v1\/swarms\/([^/]+)\/(members|squads)\/([^/]+)\/(pause|resume|stop|steer|retry|reassign)$/u.exec(
+        context.pathname,
+      );
+    const swarmControlMatch = /^\/swarm\/v1\/swarms\/([^/]+)\/(hold|release)$/u.exec(
+      context.pathname,
+    );
     if (context.method === "POST" && (controlMatch !== null || swarmControlMatch !== null)) {
       const match = controlMatch ?? swarmControlMatch!;
       const id = decodeURIComponent(match[1]!);
       if (!hub.authorize(id, bearer(context.req)))
         throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
       const body = await readJson(context.req);
-      const scope: SwarmControlScope = controlMatch === null ? "swarm" : controlMatch[2] === "members" ? "member" : "squad";
+      const scope: SwarmControlScope =
+        controlMatch === null ? "swarm" : controlMatch[2] === "members" ? "member" : "squad";
       const targetId = controlMatch === null ? undefined : decodeURIComponent(controlMatch[3]!);
-      const action = (controlMatch === null ? swarmControlMatch![2] : controlMatch[4]) as SwarmControlAction;
+      const action = (
+        controlMatch === null ? swarmControlMatch![2] : controlMatch[4]
+      ) as SwarmControlAction;
       const result = hub.control({
         swarmId: id,
         scope,

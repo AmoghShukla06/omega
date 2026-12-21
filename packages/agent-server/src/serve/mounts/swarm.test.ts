@@ -160,14 +160,35 @@ describe("swarm hub", () => {
   it("holds a member's next lease and emits a board event and chained receipt", async () => {
     const hub = createSwarmHub({ ownerId: "server-a" });
     hub.createSwarm("alpha", "swarm-token");
-    hub.enqueue({ swarmId: "alpha", nodeId: "squad-a", subtaskId: "member-a", kind: "check", payload: payload("one") });
+    hub.enqueue({
+      swarmId: "alpha",
+      nodeId: "squad-a",
+      subtaskId: "member-a",
+      kind: "check",
+      payload: payload("one"),
+    });
 
-    const paused = hub.control({ swarmId: "alpha", scope: "member", action: "pause", targetId: "member-a", actor: "operator" });
+    const paused = hub.control({
+      swarmId: "alpha",
+      scope: "member",
+      action: "pause",
+      targetId: "member-a",
+      actor: "operator",
+    });
     expect(paused.status).toBe("delivered");
     expect(await hub.lease({ swarmId: "alpha", workerId: "worker-a", waitMs: 0 })).toBeUndefined();
-    expect(hub.events("alpha")[0]).toMatchObject({ kind: "agent.control", metadata: { action: "paused", taskId: "member-a" } });
+    expect(hub.events("alpha")[0]).toMatchObject({
+      kind: "agent.control",
+      metadata: { action: "paused", taskId: "member-a" },
+    });
 
-    const resumed = hub.control({ swarmId: "alpha", scope: "member", action: "resume", targetId: "member-a", actor: "operator" });
+    const resumed = hub.control({
+      swarmId: "alpha",
+      scope: "member",
+      action: "resume",
+      targetId: "member-a",
+      actor: "operator",
+    });
     const lease = await hub.lease({ swarmId: "alpha", workerId: "worker-a", waitMs: 0 });
     expect(lease?.item.subtaskId).toBe("member-a");
     expect(resumed.receipt.previousHash).toBe(paused.receipt.hash);
@@ -177,11 +198,29 @@ describe("swarm hub", () => {
   it("revokes a running lease so the next heartbeat reports the worker lost", async () => {
     const hub = createSwarmHub({ ownerId: "server-a" });
     hub.createSwarm("alpha", "swarm-token");
-    hub.enqueue({ swarmId: "alpha", nodeId: "squad-a", subtaskId: "member-a", kind: "check", payload: payload("one") });
+    hub.enqueue({
+      swarmId: "alpha",
+      nodeId: "squad-a",
+      subtaskId: "member-a",
+      kind: "check",
+      payload: payload("one"),
+    });
     const lease = await hub.lease({ swarmId: "alpha", workerId: "worker-a", waitMs: 0 });
-    const stopped = hub.control({ swarmId: "alpha", scope: "member", action: "stop", targetId: "member-a", actor: "operator" });
+    const stopped = hub.control({
+      swarmId: "alpha",
+      scope: "member",
+      action: "stop",
+      targetId: "member-a",
+      actor: "operator",
+    });
     expect(stopped.status).toBe("delivered");
-    expect(hub.heartbeat({ swarmId: "alpha", workerId: "worker-a", leases: [{ leaseId: lease!.leaseId, fence: lease!.fence }] })).toEqual({ renewed: 0, lost: 1 });
+    expect(
+      hub.heartbeat({
+        swarmId: "alpha",
+        workerId: "worker-a",
+        leases: [{ leaseId: lease!.leaseId, fence: lease!.fence }],
+      }),
+    ).toEqual({ renewed: 0, lost: 1 });
     expect(hub.events("alpha")[0]).toMatchObject({ metadata: { action: "stopped" } });
     hub.close();
   });
@@ -189,18 +228,46 @@ describe("swarm hub", () => {
   it("delivers a steer on the next lease and retries with the same idempotency key", async () => {
     const hub = createSwarmHub({ ownerId: "server-a" });
     hub.createSwarm("alpha", "swarm-token");
-    const enqueued = hub.enqueue({ swarmId: "alpha", nodeId: "squad-a", subtaskId: "member-a", kind: "check", payload: payload("one") });
-    const steered = hub.control({ swarmId: "alpha", scope: "member", action: "steer", targetId: "member-a", note: "check the failing assertion", actor: "operator" });
+    const enqueued = hub.enqueue({
+      swarmId: "alpha",
+      nodeId: "squad-a",
+      subtaskId: "member-a",
+      kind: "check",
+      payload: payload("one"),
+    });
+    const steered = hub.control({
+      swarmId: "alpha",
+      scope: "member",
+      action: "steer",
+      targetId: "member-a",
+      note: "check the failing assertion",
+      actor: "operator",
+    });
     const lease = await hub.lease({ swarmId: "alpha", workerId: "worker-a", waitMs: 0 });
     expect(lease?.item.steerNotes).toEqual(["check the failing assertion"]);
-    hub.fail({ swarmId: "alpha", leaseId: lease!.leaseId, fence: lease!.fence, error: "worker_lost", retryable: false });
-    const retried = hub.control({ swarmId: "alpha", scope: "member", action: "retry", targetId: "member-a", actor: "operator" });
+    hub.fail({
+      swarmId: "alpha",
+      leaseId: lease!.leaseId,
+      fence: lease!.fence,
+      error: "worker_lost",
+      retryable: false,
+    });
+    const retried = hub.control({
+      swarmId: "alpha",
+      scope: "member",
+      action: "retry",
+      targetId: "member-a",
+      actor: "operator",
+    });
     const retriedLease = await hub.lease({ swarmId: "alpha", workerId: "worker-a", waitMs: 0 });
     expect(retried.status).toBe("delivered");
     expect(retriedLease?.item.idempotencyKey).toBe(enqueued.item.idempotencyKey);
     expect(hub.receipts("alpha")).toHaveLength(2);
     expect(hub.events("alpha")).toHaveLength(2);
-    expect(steered.event.metadata).toMatchObject({ action: "steered", reason: "check the failing assertion" });
+    expect(steered.event.metadata).toMatchObject({
+      action: "steered",
+      reason: "check the failing assertion",
+    });
     hub.close();
   });
 });
