@@ -6,4 +6,6 @@ Added: shell resolution for POSIX command tools with lazy per-call validation, h
 
 Changed: the `shell` tool now describes its line as a POSIX shell command line evaluated with `-lc` (or `-c`) instead of a bash line, and `terminal_exec` says a shell line runs through the selected shell. These descriptions are part of the tool list every agent sends to its model, so every agent's prompt changes.
 
+Fixed: a shell, launcher or wrapper that a line starts under a Windows suffix or in another case (`bash.exe -c`, `BASH -c`, `strace.exe`, `NICE`) is checked like its plain name, by the denylist line guard and by `commandAllowlist`.
+
 Upgrade: nothing to change. `BaselineBashToolOptions`, `CorePersonalToolOptions` and `ShellSessionToolOptions` gain an optional `shell`, and `terminalExecSpawnArgv` takes an optional shell executable (default `bash`).
