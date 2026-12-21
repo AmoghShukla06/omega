@@ -205,9 +205,11 @@ describe("model history after a turn with no accepted reply", () => {
       timeout: 20_000,
     });
     const retried = conversationRows(provider.requests.at(-1)!);
-    expect(retried.filter((row) => !row.startsWith("system: [MEMORY CONTEXT")).slice(-3)).toEqual([
+    // The failed attempt keeps its no-reply marker and its failure record row; the retry follows them once.
+    expect(retried.filter((row) => !row.startsWith("system: [MEMORY CONTEXT")).slice(-4)).toEqual([
       "user: fail foxtrot",
       `system: ${TURN_FAILED_NO_REPLY_MARKER}`,
+      "assistant: Turn failed: upstream rejected the request",
       "user: fail foxtrot",
     ]);
   }, 45_000);

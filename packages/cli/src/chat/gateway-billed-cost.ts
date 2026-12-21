@@ -546,6 +546,8 @@ export function createGatewayChatProvider(
       env: gatewayEnv,
       model: modelId,
       apiMode,
+      // The one retry layer is the wrapper below; a second one inside would retry silently under it.
+      retry: false,
       keepsTurnHints: true,
       fetch: recordingFetch,
       ...(options?.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
