@@ -137,9 +137,6 @@ describe("omega doctor (no --server) prints short rows and a footer that names t
     expect(out).not.toContain("installer's floor");
     expect(out).not.toContain("one of: anthropic");
     expect(out).not.toContain("· (");
-    expect(out).toContain(`    config · ${home}`);
-    expect(out).toContain(`    state · ${home}`);
-    expect(out).toContain(`    cache · ${home}`);
   });
 
   it("a key in the environment reads as found and not checked, and names provider check --live", async () => {
@@ -160,9 +157,8 @@ describe("omega doctor (no --server) prints short rows and a footer that names t
   it("guard: --json still carries every check's criterion and full measurement", async () => {
     const { code, out } = await run(["--json"]);
     expect(code).toBe(0);
-    const report = JSON.parse(out) as { checks: DoctorCheckResult[]; folders: { config: string; state: string; cache: string } };
+    const report = JSON.parse(out) as { checks: DoctorCheckResult[] };
     const byId = (id: string): DoctorCheckResult | undefined => report.checks.find((r) => r.id === id);
-    expect(report.folders).toEqual({ config: home, state: home, cache: home });
     expect(byId("node")?.expected).toBe("≥ v22.18.0, the installer's floor");
     expect(byId("update-cache")?.measured).toBe("none yet — written on the first update check");
     expect(byId("backend-vendor")?.expected).toContain("one of: anthropic");

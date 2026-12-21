@@ -6,13 +6,7 @@ import { inspect } from "node:util";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { RedactedSecret, redactPreview, scrubSecretFromText } from "./redacted-secret.js";
-import {
-  OmegaConnectStore,
-  connectCacheDir,
-  connectHomeDir,
-  connectStateDir,
-  connectStorePath,
-} from "./store.js";
+import { OmegaConnectStore, connectHomeDir, connectStorePath } from "./store.js";
 
 const RAW = "sk-ant-api03-VERYSECRETTOKENvalue1234";
 
@@ -70,29 +64,6 @@ describe("OmegaConnectStore (machine-global, fail-closed perms)", () => {
       "/tmp/custom-omega/connect.json"
     );
     expect(connectHomeDir({} as NodeJS.ProcessEnv)).toMatch(/\.omega$/);
-  });
-
-  it("splits config, state and cache roots when explicitly configured", () => {
-    const env = {
-      OMEGA_CONFIG_DIR: "/tmp/omega-config",
-      OMEGA_STATE_DIR: "/tmp/omega-state",
-      OMEGA_CACHE_DIR: "/tmp/omega-cache",
-      OMEGA_PROFILE: "Work"
-    } as NodeJS.ProcessEnv;
-    expect(connectHomeDir(env)).toBe("/tmp/omega-config/profiles/work");
-    expect(connectStateDir(env)).toBe("/tmp/omega-state/profiles/work");
-    expect(connectCacheDir(env)).toBe("/tmp/omega-cache/profiles/work");
-  });
-
-  it.skipIf(process.platform !== "linux")("uses XDG roots only when the user opts into them", () => {
-    const env = {
-      XDG_CONFIG_HOME: "/tmp/xdg-config",
-      XDG_STATE_HOME: "/tmp/xdg-state",
-      XDG_CACHE_HOME: "/tmp/xdg-cache"
-    } as NodeJS.ProcessEnv;
-    expect(connectHomeDir(env)).toBe("/tmp/xdg-config/omega");
-    expect(connectStateDir(env)).toBe("/tmp/xdg-state/omega");
-    expect(connectCacheDir(env)).toBe("/tmp/xdg-cache/omega");
   });
 
   it("an absent store loads as an empty, un-acknowledged config", async () => {

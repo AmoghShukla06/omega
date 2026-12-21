@@ -1,7 +1,7 @@
 /**
  * item 2: the live view of running local chat sessions (`omega sessions --live`, `/sessions live`).
  *
- * Each running `omega chat` (line mode or full screen) keeps one small JSON file under the state directory,
+ * Each running `omega chat` (line mode or full screen) keeps one small JSON file under the Omega home,
  * `live-sessions/<pid>.json`, with its folder, session, state, cost so far and pending approvals. The file
  * is rewritten when one of those changes and removed when the chat exits. A reader lists the files and drops
  * any whose process is gone (a crash leaves its file behind; the next listing deletes it).
@@ -11,7 +11,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { connectStateDir } from "../connect/store.js";
+import { connectHomeDir } from "../connect/store.js";
 import { ownField } from "../own-fields.js";
 
 export const LIVE_SESSION_PROTOCOL = "omega-live-session/v1";
@@ -111,7 +111,7 @@ export function takeLiveSessionMessages(
 }
 
 export function liveSessionsDir(env: NodeJS.ProcessEnv = process.env): string {
-  return path.join(connectStateDir(env), "live-sessions");
+  return path.join(connectHomeDir(env), "live-sessions");
 }
 
 export interface RegisterLiveSessionInput {
@@ -127,7 +127,7 @@ export interface RegisterLiveSessionInput {
 }
 
 /**
- * Write this chat's entry and return the handle that keeps it current. Never throws: a chat whose state directory
+ * Write this chat's entry and return the handle that keeps it current. Never throws: a chat whose Omega home
  * cannot be written runs exactly as before and is simply missing from the live view.
  */
 export function registerLiveSession(input: RegisterLiveSessionInput): LiveSessionHandle {

@@ -24,7 +24,7 @@ import {
   type ModelDescriptor,
   type ModelRegistry
 } from "@omega/core";
-import { connectCacheDir } from "../connect/store.js";
+import { connectHomeDir } from "../connect/store.js";
 
 const CACHE_FILE = "models-dev.json";
 
@@ -35,7 +35,7 @@ const EXTRA_CATALOG_SOURCES: Readonly<Record<string, readonly string[]>> = {
 
 export interface CatalogRegistryOptions {
   readonly env?: NodeJS.ProcessEnv;
-  /** Override the cache directory (defaults to the profile-scoped cache directory). */
+  /** Override the cache directory (defaults to the profile-scoped Connect home). */
   readonly cacheDir?: string;
   /** Pre-loaded catalog payload; skips all I/O. */
   readonly api?: CatalogApi;
@@ -47,7 +47,7 @@ export interface CatalogRegistryOptions {
 export async function readCatalogCache(
   options: CatalogRegistryOptions = {}
 ): Promise<{ readonly api: CatalogApi; readonly fetchedAt: number } | undefined> {
-  const dir = options.cacheDir ?? connectCacheDir(options.env);
+  const dir = options.cacheDir ?? connectHomeDir(options.env);
   try {
     const parsed = JSON.parse(await readFile(path.join(dir, CACHE_FILE), "utf8")) as {
       fetchedAt?: number;

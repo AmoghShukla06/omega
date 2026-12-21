@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -102,23 +102,6 @@ describe("loadModelsDevCatalog (4-tier)", () => {
     resetModelsDevRefreshCache();
     await loadModelsDevCatalog({ fetch: fakeFetch(FAKE_API), now: () => 2000, cacheDir: dir, force: true });
     expect(statSync(cachePath).mode & 0o777).toBe(0o600);
-  });
-
-  it("uses OMEGA_CACHE_DIR for the default disk cache", async () => {
-    const root = mkdtempSync(path.join(tmpdir(), "modelsdev-paths-"));
-    const cacheDir = path.join(root, "cache");
-    try {
-      await loadModelsDevCatalog({
-        env: { OMEGA_CACHE_DIR: cacheDir, OMEGA_CONFIG_DIR: path.join(root, "config") },
-        fetch: fakeFetch(FAKE_API),
-        now: () => 1000,
-        force: true
-      });
-      expect(existsSync(path.join(cacheDir, "models-dev.json"))).toBe(true);
-      expect(existsSync(path.join(root, "config", "models-dev.json"))).toBe(false);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
   });
 
   it("tier 2: a fresh disk cache short-circuits the network", async () => {

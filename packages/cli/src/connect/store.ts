@@ -165,73 +165,40 @@ export function profileSlug(name: string): string | undefined {
   return PROFILE_SLUG_PATTERN.test(slug) ? slug : undefined;
 }
 
-/** The old, unsplit home. It remains the fallback so existing installs do not move. */
-function legacyHomeDir(env: NodeJS.ProcessEnv): string {
+/**
+ * Resolve the machine-global Connect BASE home (`~/.omega`, or `$OMEGA_HOME` when set), IGNORING any
+ * active profile. The profile registry + machine-local keys live here so they are reachable from
+ * inside any profile.
+ */
+export function connectBaseHomeDir(env: NodeJS.ProcessEnv = process.env): string {
   const override = env.OMEGA_HOME?.trim();
-  return override ? path.resolve(override) : path.join(homedir(), STORE_DIR);
-}
-
-/** Read an XDG directory only on Linux; setting it is the user's opt-in to the split layout. */
-function xdgOmegaDir(root: string | undefined): string | undefined {
-  if (process.platform !== "linux") return undefined;
-  return root ? path.join(path.resolve(root), "omega") : undefined;
-}
-
-/** Resolve one of the three storage roots, preserving OMEGA_HOME compatibility. */
-function storageRoot(
-  env: NodeJS.ProcessEnv,
-  explicit: string | undefined,
-  xdgRoot: string | undefined
-): string {
-  if (explicit) return path.resolve(explicit);
-  if (env.OMEGA_HOME?.trim()) return legacyHomeDir(env);
-  return xdgOmegaDir(xdgRoot) ?? legacyHomeDir(env);
+  if (override) {
+    return path.resolve(override);
+  }
+  return path.join(homedir(), STORE_DIR);
 }
 
 /**
- * Resolve the machine-global configuration home, ignoring any active profile. The profile registry,
- * credentials and user config live here. `$OMEGA_HOME` remains the compatibility override; otherwise
- * Linux honors `$OMEGA_CONFIG_DIR`, then `$XDG_CONFIG_HOME/omega`, and finally the legacy `~/.omega`.
+ * The scoped home for a profile: the base home for `default` (or an unsafe name — fail-safe, never a
+ * traversal), else `<base>/profiles/<slug>`. Pure; both {@link connectHomeDir} and the profile
+ * registry derive scoped paths through it so they always agree.
  */
-export function connectBaseHomeDir(env: NodeJS.ProcessEnv = process.env): string {
-  return storageRoot(env, env.OMEGA_CONFIG_DIR?.trim(), env.XDG_CONFIG_HOME?.trim());
-}
-
-/** Resolve the machine-global state root, ignoring any active profile. */
-export function connectBaseStateDir(env: NodeJS.ProcessEnv = process.env): string {
-  return storageRoot(env, env.OMEGA_STATE_DIR?.trim(), env.XDG_STATE_HOME?.trim());
-}
-
-/** Resolve the machine-global cache root, ignoring any active profile. */
-export function connectBaseCacheDir(env: NodeJS.ProcessEnv = process.env): string {
-  return storageRoot(env, env.OMEGA_CACHE_DIR?.trim(), env.XDG_CACHE_HOME?.trim());
-}
-
-/** The scoped home for a profile: `<base>` for default, else `<base>/profiles/<slug>`. */
 export function profileHomeDir(base: string, name: string): string {
   const slug = profileSlug(name);
-  if (slug === undefined || slug === DEFAULT_PROFILE_NAME) return base;
+  if (slug === undefined || slug === DEFAULT_PROFILE_NAME) {
+    return base;
+  }
   return path.join(base, "profiles", slug);
 }
 
-/** Resolve the profile-scoped configuration home used by credentials and config files. */
+/**
+ * Resolve the machine-global Connect home, SCOPED to the active profile named by `$OMEGA_PROFILE`.
+ * With no active profile this is exactly {@link connectBaseHomeDir} (unchanged legacy behavior); with
+ * one, it is that profile's isolated subtree.
+ */
 export function connectHomeDir(env: NodeJS.ProcessEnv = process.env): string {
-  const active = env[OMEGA_PROFILE_ENV]?.trim();
   const base = connectBaseHomeDir(env);
-  return active ? profileHomeDir(base, active) : base;
-}
-
-/** Resolve the profile-scoped state directory used by runtime state such as live sessions. */
-export function connectStateDir(env: NodeJS.ProcessEnv = process.env): string {
   const active = env[OMEGA_PROFILE_ENV]?.trim();
-  const base = connectBaseStateDir(env);
-  return active ? profileHomeDir(base, active) : base;
-}
-
-/** Resolve the profile-scoped cache directory. Cache deletion is safe and never removes credentials. */
-export function connectCacheDir(env: NodeJS.ProcessEnv = process.env): string {
-  const active = env[OMEGA_PROFILE_ENV]?.trim();
-  const base = connectBaseCacheDir(env);
   return active ? profileHomeDir(base, active) : base;
 }
 

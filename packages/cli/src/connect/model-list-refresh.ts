@@ -12,7 +12,7 @@
  *       ollama      GET <OLLAMA_HOST or localhost:11434>/api/tags            (connect/local-server-probe.ts)
  *
  * Cadence: the full-screen chat refreshes in the background at launch, at most once per
- * {@link MODEL_LIST_REFRESH_TTL_MS} (6 hours, from the cache directory's `model-list.json`), each request bounded by a
+ * {@link MODEL_LIST_REFRESH_TTL_MS} (6 hours, from `~/.omega/model-list.json`), each request bounded by a
  * short timeout. `/model refresh`, the picker's "↻ refresh model list" row and `omega models refresh`
  * refresh now. `OMEGA_OFFLINE=1` (or `OMEGA_MODELS_DEV_REFRESH=0`) means no request at all: the cached
  * lists are used as they are. The bundled snapshot stays the offline fallback.
@@ -49,7 +49,7 @@ import {
 import { ollamaHostBaseUrl } from "./ollama-host.js";
 import {
   OmegaConnectStore,
-  connectCacheDir,
+  connectHomeDir,
   type ConnectConfig,
   type ConnectVendor,
 } from "./store.js";
@@ -123,7 +123,7 @@ export interface RefreshModelListOptions {
   readonly fetch?: typeof fetch;
   /** Injected clock (ms epoch). */
   readonly now?: () => number;
-  /** Override the cache directory (defaults to the profile-scoped cache directory). */
+  /** The Connect home that holds the caches and the stored credentials (defaults to `~/.omega`, profile-scoped). */
   readonly homeDir?: string;
   /**
    * `startup` honors the TTL and asks a local Ollama only when it is configured; `manual` (the /model
@@ -134,7 +134,7 @@ export interface RefreshModelListOptions {
   readonly timeoutMs?: number;
 }
 
-/** The on-disk cache (`model-list.json` in the cache directory, 0600). It holds model ids and timestamps only. */
+/** The on-disk cache (`~/.omega/model-list.json`, 0600). It holds model ids and timestamps only. */
 interface ModelListCache {
   readonly version: 1;
   /** When a refresh last reached for the network (ms epoch); the TTL counts from here. */
@@ -191,7 +191,7 @@ export function refreshModelList(
 async function runRefresh(options: RefreshModelListOptions): Promise<ModelListRefreshResult> {
   const env = options.env ?? process.env;
   const now = options.now ?? (() => Date.now());
-  const dir = options.homeDir ?? connectCacheDir(env);
+  const dir = options.homeDir ?? connectHomeDir(env);
   const cache = await readModelListCache(dir);
   const firstSeen = pruneFirstSeen(cache?.firstSeen ?? {}, now());
 
@@ -317,7 +317,7 @@ export async function loadCachedModelList(
   } = {},
 ): Promise<void> {
   const env = options.env ?? process.env;
-  const dir = options.homeDir ?? connectCacheDir(env);
+  const dir = options.homeDir ?? connectHomeDir(env);
   try {
     const cache = await readModelListCache(dir);
     setProviderListedModels(

@@ -2,13 +2,13 @@
  * Startup update-notice (U1) + its per-user cache (W2-16). Pure helpers keep the on-launch check INSTANT
  * and NON-BLOCKING: show a notice from the last cached "behind" count immediately, refresh in the
  * background (no network on the hot path), 24h cadence, opt-out honored. The cache lives at
- * the cache directory's `update-check.json` — per-user, so one cache serves every directory omega launches from —
+ * `~/.omega/update-check.json` — per-user, so one cache serves every directory omega launches from —
  * written atomically (0600 tmp + rename); a corrupt cache is quarantined to
  * `update-check.json.corrupt-<ts>` and treated as absent, never a crash.
  */
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { connectCacheDir } from "../connect/store.js";
+import { connectHomeDir } from "../connect/store.js";
 
 export interface UpdateCheckState {
   readonly lastCheck?: number;
@@ -29,9 +29,9 @@ export interface UpdateCheckState {
 const DEFAULT_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const CACHE_FILE = "update-check.json";
 
-/** Absolute path of the per-user notice cache (honors OMEGA_CACHE_DIR and OMEGA_HOME). */
+/** Absolute path of the per-user notice cache (`~/.omega/update-check.json`; honors OMEGA_HOME). */
 export function updateCheckCachePath(env: NodeJS.ProcessEnv = process.env): string {
-  return path.join(connectCacheDir(env), CACHE_FILE);
+  return path.join(connectHomeDir(env), CACHE_FILE);
 }
 
 /**

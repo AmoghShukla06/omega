@@ -4,7 +4,7 @@
  * `agent/models_dev.py`: a 4-tier resolution that is offline-first and never blocks the picker.
  *
  *   tier 1  BUNDLED snapshot   — {@link MODELS_DEV_SNAPSHOT}, always available, sync (ships in-repo)
- *   tier 2  DISK cache         — a fresh cache-dir `models-dev.json` (within {@link CATALOG_TTL_MS})
+ *   tier 2  DISK cache         — a fresh `~/.omega/models-dev.json` (within {@link CATALOG_TTL_MS})
  *   tier 3  NETWORK fetch      — https://models.dev/api.json, then written to the disk cache
  *   tier 4  STALE disk cache   — an expired cache still beats nothing when the network is down
  *
@@ -17,7 +17,7 @@
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { ConnectVendor } from "./store.js";
-import { connectCacheDir } from "./store.js";
+import { connectHomeDir } from "./store.js";
 import { MODELS_DEV_SNAPSHOT, type BundledVendorCatalog } from "./models-dev-snapshot.js";
 
 /** models.dev api endpoint (the community catalog of 100+ providers / 4000+ models). */
@@ -172,7 +172,7 @@ export async function loadModelsDevCatalog(
   const env = options.env ?? process.env;
   const now = options.now ?? (() => Date.now());
   const fetchImpl = options.fetch ?? fetch;
-  const dir = options.cacheDir ?? connectCacheDir(options.env);
+  const dir = options.cacheDir ?? connectHomeDir(options.env);
   const cachePath = path.join(dir, CACHE_FILE);
 
   // Only hit the real network from the DEFAULT global fetch outside tests/offline — a caller that
@@ -302,7 +302,7 @@ export function setProviderListedModels(
 
 /**
  * SYNC: the ids a vendor's own endpoint listed at the last refresh, or `[]`. The first read in a process
- * that has not refreshed yet reads the cache directory's `model-list.json` once, so `omega chat --model <id>` and
+ * that has not refreshed yet reads `~/.omega/model-list.json` once, so `omega chat --model <id>` and
  * `omega models` know a provider-listed id before any refresh runs in that process. Under vitest the
  * disk is left alone (tests load it explicitly), as the network tier is.
  */
@@ -344,7 +344,7 @@ function withProviderListed(vendor: ConnectVendor, catalog: readonly string[]): 
 function loadProviderListsFromDisk(): void {
   providerListsLoaded = true;
   try {
-    const parsed = JSON.parse(readFileSync(path.join(connectCacheDir(), MODEL_LIST_CACHE_FILE), "utf8")) as {
+    const parsed = JSON.parse(readFileSync(path.join(connectHomeDir(), MODEL_LIST_CACHE_FILE), "utf8")) as {
       providers?: unknown;
       firstSeen?: unknown;
     };
