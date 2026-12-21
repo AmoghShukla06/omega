@@ -155,6 +155,32 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
     expect(classifyTelemetryErrorClass(plain)).toBe("other");
   });
 
+  it("classifies a bad key on Google's OpenAI-compatible endpoint (the route Omega uses) as auth", async () => {
+    // What generativelanguage.googleapis.com/v1beta/openai answers for a bad key: no API_KEY_INVALID reason.
+    const compat = await modelProviderHttpError(
+      "gemini-3.5-flash-lite",
+      new Response(
+        JSON.stringify([
+          { error: { code: 400, message: "Please pass a valid API key", status: "INVALID_ARGUMENT" } },
+        ]),
+        { status: 400 },
+      ),
+    );
+    expect(telemetryHttpStatus(compat)).toBe(400);
+    expect(classifyTelemetryErrorClass(compat)).toBe("auth");
+    // With no key at all, Omega sends no Authorization header and the same endpoint answers this 400 instead.
+    const noKey = await modelProviderHttpError(
+      "gemini-3.5-flash-lite",
+      new Response(
+        JSON.stringify([
+          { error: { code: 400, message: "Missing or invalid Authorization header.", status: "INVALID_ARGUMENT" } },
+        ]),
+        { status: 400 },
+      ),
+    );
+    expect(classifyTelemetryErrorClass(noKey)).toBe("auth");
+  });
+
   it("reads the provider error's HTTP status for tui_provider_error.http_status, never from the message", () => {
     const retired = new ModelProviderHttpError("Model provider gemini-2.5-flash failed: 404 model no longer available", 404);
     expect(telemetryHttpStatus(retired)).toBe(404);
