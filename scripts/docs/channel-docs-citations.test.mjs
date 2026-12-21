@@ -72,7 +72,7 @@ const CITES = [
   ["bot", "the refused slash command is asserted", "examples/cookbook/64-telegram-dm-bot/index.test.mjs:83-85", "const refusal = "],
   ["bot", "memory kept in each user's own directory", "examples/cookbook/64-telegram-dm-bot/index.test.mjs:107-116", "const dirs = Object.keys(restarted.userMemory)"],
   ["bot", "The failed connection", "packages/cli/src/gateway/gateway-command.ts:163-168", "const connected = await poller.start();"],
-  ["cookbook", "The memory file's path", "packages/cli/src/chat/agent-runtime.ts:983", "return path.join(workspaceRoot, \".omega\", \"chat-memory.json\");"],
+  ["cookbook", "The memory file's path", "packages/cli/src/chat/agent-runtime.ts:1064", "return path.join(workspaceRoot, \".omega\", \"chat-memory.json\");"],
   ["cookbook", "with its notice", "packages/cli/src/chat/backend-resolution.ts:380-393", "const houseFallback = "],
   ["cookbook", "merged into `--allow`", "packages/cli/src/gateway/gateway-config.ts:38", "const allowed = new Set<string>("],
   ["cookbook", "`getMe`, then the poll loop", "packages/gateway/src/adapters/telegram.ts:388-399", "async start(): Promise<boolean> {"],
