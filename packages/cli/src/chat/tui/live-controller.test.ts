@@ -17346,6 +17346,69 @@ describe("live TUI controller — conversation order (UXC-8)", () => {
   }, 30000);
 });
 
+/** Turn one narrates, runs a tool and then fails; turn two narrates and runs a tool again. */
+class NarrateToolThenFailProvider implements ModelProvider {
+  readonly id = "fixture";
+  readonly supports = ["text"] as const;
+  private response(request: ModelRequest): { content: string; toolCalls?: ToolCall[] } {
+    if (isHarnessSkeptic(request)) return HARNESS_SKEPTIC_RESPONSE;
+    const serialized = JSON.stringify(request);
+    if (serialized.includes("second-tool")) return { content: "Second turn done." };
+    if (serialized.includes("second turn please")) {
+      return { content: "Second narration first.", toolCalls: [{ id: "second-tool", name: "terminal_exec" as ToolCall["name"], arguments: { command: "echo", args: ["two"] } }] };
+    }
+    if (serialized.includes("first-tool")) throw new Error("400 Bad Request: invalid request");
+    return { content: "First narration first.", toolCalls: [{ id: "first-tool", name: "terminal_exec" as ToolCall["name"], arguments: { command: "echo", args: ["one"] } }] };
+  }
+  async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    const response = this.response(request);
+    if (response.content.length > 0) yield { kind: "model.stream.delta", content: response.content };
+    for (const toolCall of response.toolCalls ?? []) yield { kind: "model.stream.tool_call", toolCall };
+    yield { kind: "model.stream.completed", response };
+  }
+  async generate(request: ModelRequest): Promise<{ content: string; toolCalls?: ToolCall[] }> {
+    return this.response(request);
+  }
+}
+
+describe("live TUI controller — narration ids across a failed turn", () => {
+  it("keeps the failed turn's narration when the next turn narrates before its tool", async () => {
+    const events: TuiEvent[] = [];
+    let controller: ReturnType<typeof createLiveTuiController>;
+    const handlers: TuiEventHandlers = {
+      onMessage: (m) => events.push({ type: "message", message: m }),
+      onStreamDelta: (t) => events.push({ type: "streamDelta", text: t }),
+      onStreamEnd: () => events.push({ type: "streamEnd" }),
+      onTool: (t) => events.push({ type: "tool", tool: t }),
+      onThinking: () => {},
+      onStatus: (s) => events.push({ type: "status", status: s }),
+      onApproval: (req) => controller.resolveApproval(req.id, "once"),
+      onModelOptions: () => {},
+      onExit: () => {}
+    };
+    controller = createLiveTuiController({
+      io: { provider: new NarrateToolThenFailProvider(), memory: new InMemoryMemoryStore(), workspace: process.cwd() },
+      args: ["--model", "fixture", "--max-retries", "0", "--no-society-auto"],
+      workspaceRoot: process.cwd()
+    });
+    await controller.start(handlers);
+    controller.setWorkflowMode?.("direct");
+    controller.submit("first turn please");
+    await vi.waitFor(() => expect(events.filter((e) => e.type === "streamEnd").length).toBeGreaterThanOrEqual(1), { timeout: 10_000 });
+    await vi.waitFor(() => expect(events.some((e) => e.type === "status" && e.status.busy === false)).toBe(true), { timeout: 10_000 });
+    controller.submit("second turn please");
+    await vi.waitFor(() => expect(events.some((e) => e.type === "streamDelta" && e.text.includes("Second turn done."))
+      || events.some((e) => e.type === "message" && e.message.text.includes("Second turn done."))).toBe(true), { timeout: 10_000 });
+    await tick(100);
+
+    let state = initialTuiState({ model: "fixture", sandbox: true, turn: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, costPriced: false, bgTasks: 0, busy: false, statusLabel: "ready" }, false);
+    for (const ev of events) { state = applyTuiEvent(state, ev); }
+    const texts = state.messages.map((message) => message.text);
+    expect(texts.some((text) => text.includes("First narration first.")), texts.join(" | ")).toBe(true);
+    expect(texts.some((text) => text.includes("Second narration first.")), texts.join(" | ")).toBe(true);
+  }, 30000);
+});
+
 /** Opens a code fence in the pre-tool narration (never closes it before the tool) — the UXC-8 fence guard. */
 class OpenFenceToolProvider implements ModelProvider {
   readonly id = "fixture";

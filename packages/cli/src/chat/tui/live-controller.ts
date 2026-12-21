@@ -8696,7 +8696,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   && pendingUi.trim().length > 0
                   && splitStreamForRender(pendingUi).pending.length === 0
                 ) {
-                  h.onMessage({ id: `a-seg-${turn}-${uiSettledLen}`, role: "assistant", text: pendingUi });
+                  h.onMessage({ id: `a-seg-${turn}-${uiSettledLen}-${createIdentifierSuffix()}`, role: "assistant", text: pendingUi });
                   uiSettledLen = turnAcc.length;
                 }
                 const id = event.toolCall.id ?? event.toolCall.name;
@@ -9229,7 +9229,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
         }
         for (const note of toolRuntime.mcpNotes) {
-          h.onMessage({ id: `mcp-${note.slice(0, 8)}`, role: "system", text: note });
+          h.onMessage({ id: `mcp-${createIdentifierSuffix()}`, role: "system", text: note });
         }
         // Phase V — start the scheduler tick now that the turn machinery is live. Fires due tasks every ~2s through
         // the App-supplied handler (which enqueues them as real turns). Cleared in stop().
@@ -11083,7 +11083,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               && (pendingAnswer.trim().length === 0 || splitStreamForRender(pendingAnswer).pending.length === 0)
             ) {
               if (pendingAnswer.trim().length > 0) {
-                h.onMessage({ id: `a-seg-${turn}-${uiSettledLen}`, role: "assistant", text: pendingAnswer });
+                h.onMessage({ id: `a-seg-${turn}-${uiSettledLen}-${createIdentifierSuffix()}`, role: "assistant", text: pendingAnswer });
                 uiSettledLen = turnAcc.length;
               }
               progressLabelledLen = turnAcc.length;
