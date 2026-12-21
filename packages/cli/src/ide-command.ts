@@ -92,7 +92,7 @@ function operatorAllowsIdeBridgeHost(host: string, env: NodeJS.ProcessEnv): bool
 }
 
 function ideBridgeHost(descriptor: IdeBridgeDescriptor): string {
-  const host = descriptor.host?.trim();
+  const host = Object.hasOwn(descriptor, "host") ? descriptor.host?.trim() : undefined;
   return host && isValidIdeBridgeHost(host) ? host : "127.0.0.1";
 }
 

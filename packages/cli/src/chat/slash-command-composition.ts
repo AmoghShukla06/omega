@@ -598,7 +598,7 @@ export function createChatSlashComposition(
     ...(input.userId !== undefined ? { userId: input.userId } : {}),
     get sessionId() { return liveSessionId(); },
     listSessions: () => input.sessionStore.list(),
-    listSessionSummaries: () => listChatSessionSummaries(input.sessionStore, input.projectId, liveSessionId(), input.userId),
+    listSessionSummaries: () => listChatSessionSummaries(input.sessionStore, input.projectId, liveSessionId(), Object.hasOwn(input, "userId") ? input.userId : undefined),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     ...(io.env !== undefined ? { env: io.env } : {})
   });

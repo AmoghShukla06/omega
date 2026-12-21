@@ -129,7 +129,7 @@ export function chatSessionRecordFileName(id: string): string {
 
 /** Derive the index row for a record (mirrors session-controls' metadata key contract). */
 export function chatSessionIndexEntry(record: DurableRunRecord): Omit<ChatSessionIndexEntry, "size"> & { readonly size?: number } {
-  const meta: JsonObject = record.metadata ?? {};
+  const meta: JsonObject = Object.assign(Object.create(null) as JsonObject, record.metadata ?? {});
   const chatSessionId = typeof meta["chatSessionId"] === "string" ? meta["chatSessionId"] : undefined;
   const projectId = typeof meta["projectId"] === "string" ? meta["projectId"] : undefined;
   const userId = typeof meta["userId"] === "string" && meta["userId"].length > 0 ? meta["userId"] : undefined;
@@ -230,7 +230,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     const index = await this.listSessionIndexEntries();
     const eligible = index.filter((row) => row.chatSessionId !== undefined &&
       (projectId === undefined || row.projectId === projectId) &&
-      sameOptionalUser(row.userId, userId));
+      sameOptionalUser(Object.hasOwn(row, "userId") ? row.userId : undefined, userId));
     const normalized = query.trim().toLowerCase();
     if (normalized.length < SEARCH_GRAM_LENGTH) {
       return { records: await this.list(), sessionsSearched: eligible.length, indexed: false };
@@ -666,7 +666,7 @@ function searchIndexNeedsRefresh(
 }
 
 function searchIndexEntry(record: DurableRunRecord, file: string, slot: number): ChatSessionSearchIndexEntry {
-  const meta = record.metadata ?? {};
+  const meta: JsonObject = Object.assign(Object.create(null) as JsonObject, record.metadata ?? {});
   const chatSessionId = typeof meta["chatSessionId"] === "string" ? meta["chatSessionId"] : undefined;
   const projectId = typeof meta["projectId"] === "string" ? meta["projectId"] : undefined;
   const userId = typeof meta["userId"] === "string" && meta["userId"].length > 0 ? meta["userId"] : undefined;

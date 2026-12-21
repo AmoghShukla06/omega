@@ -160,8 +160,9 @@ export async function openAnswerLink(link: AnswerLink, options: OpenAnswerLinkOp
     return { ok: false, reason: `${editorCommand} runs in this terminal, so it opens only while Omega is idle — try again when the turn finishes` };
   }
   if (result.error !== undefined) return { ok: false, reason: `${editorCommand}: ${result.error.message}` };
-  if (result.status !== undefined && result.status !== null && result.status !== 0) {
-    return { ok: false, reason: `${editorCommand} exited with status ${result.status}` };
+  const status = Object.hasOwn(result, "status") ? result.status : undefined;
+  if (status !== undefined && status !== null && status !== 0) {
+    return { ok: false, reason: `${editorCommand} exited with status ${status}` };
   }
   return { ok: true, command, args };
 }

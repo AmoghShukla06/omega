@@ -363,7 +363,7 @@ function createHistorySlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
             ? await lookup.searchCandidates.call(input.sessionStore, parsed.query, input.projectId, input.userId)
             : { records: await input.sessionStore.list(), sessionsSearched: undefined };
           const searched = searchChatSessions(candidates.records, parsed.query, {
-            currentSessionId: liveSessionId(input), ...(input.userId !== undefined ? { userId: input.userId } : {}),
+            currentSessionId: liveSessionId(input), ...(Object.hasOwn(input, "userId") && input.userId !== undefined ? { userId: input.userId } : {}),
             maxSessions: SESSION_SEARCH_MAX_SESSIONS,
             maxMatchesPerSession: SESSION_SEARCH_MAX_MATCHES_PER_SESSION
           });

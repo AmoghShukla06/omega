@@ -1795,13 +1795,14 @@ describe("ChatApp — /schedule (Phase V: the wired path App→parser→controll
 describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
   it("shows the main process CPU, RSS and disk line when rows come from the async process list", async () => {
     const base = createMockTuiController({ schedule: (fn) => { fn(); } });
-    const controller = {
+    const controller: typeof base = {
       ...base,
-      listProcesses: undefined,
       listProcessesAsync: async () => [
         { id: "sh-1", kind: "shell" as const, label: "sleep 30", status: "running" as const }
       ]
-    } as typeof base;
+    };
+    // Only the async list: the panel must sample host resources on that path too.
+    delete (controller as { listProcesses?: unknown }).listProcesses;
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/ps");

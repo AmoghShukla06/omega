@@ -229,15 +229,22 @@ export function defaultAcpSessionDirectory(env: NodeJS.ProcessEnv = process.env)
   return path.join(home !== undefined && home.length > 0 ? path.resolve(home) : path.join(env["HOME"]?.trim() || os.homedir(), ".omega"), "acp-sessions");
 }
 
-const ACP_SESSION_ID_RE = /^acp_[0-9a-f-]{36}$/u;
+/** `acp_` and a UUID: the only names a stored session file may have (checked without a RegExp method). */
+function isAcpSessionId(value: string): boolean {
+  return value.length === 40 && value.startsWith("acp_") &&
+    Array.from(value.slice(4)).every((character) => "0123456789abcdef-".includes(character));
+}
 
 /** A stored session, validated field by field; anything malformed is treated as absent. */
 function storedAcpSession(file: string, sessionId: string): AcpSessionRecord | undefined {
   try {
-    const raw = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
+    // A null-prototype copy: a field the file leaves out is absent, never inherited.
+    const raw = Object.assign(Object.create(null) as Record<string, unknown>, parsed);
     const history = raw["history"];
     if (
-      raw === null || typeof raw !== "object" || raw["sessionId"] !== sessionId ||
+      raw["sessionId"] !== sessionId ||
       typeof raw["cwd"] !== "string" || typeof raw["mode"] !== "string" || !VALID_MODES.has(raw["mode"]) ||
       typeof raw["createdAt"] !== "string" || typeof raw["updatedAt"] !== "string" || !Array.isArray(history)
     ) {
@@ -246,7 +253,7 @@ function storedAcpSession(file: string, sessionId: string): AcpSessionRecord | u
     const turns: AcpSessionRecord["history"] = [];
     for (const turn of history as unknown[]) {
       if (turn === null || typeof turn !== "object") return undefined;
-      const { role, text, timestamp } = turn as Record<string, unknown>;
+      const { role, text, timestamp } = Object.assign(Object.create(null) as Record<string, unknown>, turn);
       if ((role !== "user" && role !== "assistant") || typeof text !== "string" || typeof timestamp !== "string") return undefined;
       turns.push({ role, text, timestamp });
     }
@@ -738,7 +745,7 @@ export class AcpServer {
   /** A session of this process, or one an earlier server process stored. */
   private findSession(sessionId: string, mcpServers?: ReadonlyArray<Record<string, unknown>>): AcpSessionRecord | undefined {
     const live = this.sessions.get(sessionId);
-    if (live !== undefined || this.sessionDir === undefined || !ACP_SESSION_ID_RE.test(sessionId)) return live;
+    if (live !== undefined || this.sessionDir === undefined || !isAcpSessionId(sessionId)) return live;
     const stored = storedAcpSession(path.join(this.sessionDir, `${sessionId}.json`), sessionId);
     if (stored === undefined) return undefined;
     // MCP server configs can carry credentials, so they are never stored; a load passes them again.
@@ -759,7 +766,7 @@ export class AcpServer {
     const found: AcpSessionRecord[] = [];
     for (const name of names) {
       const sessionId = name.endsWith(".json") ? name.slice(0, -".json".length) : "";
-      if (!ACP_SESSION_ID_RE.test(sessionId) || this.sessions.has(sessionId)) continue;
+      if (!isAcpSessionId(sessionId) || this.sessions.has(sessionId)) continue;
       const stored = storedAcpSession(path.join(this.sessionDir, name), sessionId);
       if (stored !== undefined) found.push(stored);
     }

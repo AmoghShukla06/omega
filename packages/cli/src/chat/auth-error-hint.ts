@@ -3,6 +3,7 @@
  * failures each get one plain line of "what happened" plus the ONE fix action. Raw provider
  * details are withheld: redacting free text cannot reliably delimit a multi-word secret.
  */
+import { regExpTest } from "../own-fields.js";
 
 /** Closed set shared by the decorator, gateway and notification policy. */
 export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
@@ -148,7 +149,7 @@ const DETERMINISTIC_TLS_VERIFICATION_CODES = new Set([
 ]);
 
 function hasTlsCertificateVerificationMessage(message: string): boolean {
-  return /\b(?:CERT_HAS_EXPIRED|CERT_NOT_YET_VALID|DEPTH_ZERO_SELF_SIGNED_CERT|ERR_TLS_CERT_ALTNAME_INVALID|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_GET_ISSUER_CERT_LOCALLY|UNABLE_TO_VERIFY_LEAF_SIGNATURE)\b/iu.test(message)
+  return regExpTest(/\b(?:CERT_HAS_EXPIRED|CERT_NOT_YET_VALID|DEPTH_ZERO_SELF_SIGNED_CERT|ERR_TLS_CERT_ALTNAME_INVALID|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_GET_ISSUER_CERT_LOCALLY|UNABLE_TO_VERIFY_LEAF_SIGNATURE)\b/iu, message)
     || /certificate (?:has expired|is not yet valid|verify failed|verification failed)/iu.test(message)
     || /self[- ]signed certificate/iu.test(message)
     || /unable to (?:get local issuer certificate|verify (?:the )?(?:first )?certificate)/iu.test(message)

@@ -944,7 +944,7 @@ function chatSessionSummariesFromIndex(
   userId?: string
 ): ChatSessionSummary[] {
   return entries
-    .filter((entry) => entry.chatSessionId !== undefined && entry.projectId === currentProjectId && sessionUserMatches(entry.userId, userId))
+    .filter((entry) => entry.chatSessionId !== undefined && entry.projectId === currentProjectId && sessionUserMatches(Object.hasOwn(entry, "userId") ? entry.userId : undefined, userId))
     .map((entry) => ({
       id: entry.chatSessionId!,
       turns: entry.turns,

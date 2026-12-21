@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { regExpTest } from "./own-fields.js";
 import type { Sandbox } from "./types.js";
 
 const WINDOWS_MOUNT_PATH = /^\/mnt\/[A-Za-z](?:\/|$)/u;
@@ -34,7 +35,7 @@ export function parseWslMountInfo(mountInfo: string): string[] {
     const filesystem = after[0] ?? "";
     const source = after[1] ?? "";
     if (
-      WINDOWS_MOUNT_PATH.test(mountPoint) &&
+      regExpTest(WINDOWS_MOUNT_PATH, mountPoint) &&
       (WINDOWS_MOUNT_FILESYSTEMS.has(filesystem) || /^[A-Za-z]:/u.test(source))
     ) {
       mounts.add(path.normalize(mountPoint));
