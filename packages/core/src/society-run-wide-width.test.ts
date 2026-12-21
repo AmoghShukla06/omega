@@ -1,0 +1,558 @@
+/**
+ * The run-wide member limit, measured on real society runs: `maxConcurrentSubtasks` bounds how many members work at
+ * once across the WHOLE run (every node, the teams seeded under the root, and every society a member starts from
+ * inside its own work, such as `delegate_to_society`), not per node. Each test sums the members working at once
+ * across every node of a three-level run and expects the peak to be exactly the configured width.
+ *
+ * Also: a member that starts a society gives its turn back while that society runs (a width of 1 nested three levels
+ * finishes instead of deadlocking); a spent budget stops admission at every depth, delegated societies included;
+ * cancellation and a member past its time limit hold no turn afterwards.
+ */
+import { describe, expect, it } from "vitest";
+import { createDelegateSocietyTool } from "./delegate-society-tool.js";
+import {
+  runSocietyTree,
+  createMockDecompositionProvider,
+  type RunSocietyTreeOptions,
+} from "./society-tree.js";
+import { createMockEmergenceProvider } from "./testing/mock-emergence.js";
+import type { ModelProvider, ToolExecutionContext } from "./types.js";
+
+const candidates = [
+  { id: "researcher", name: "researcher", capabilities: "research explore" },
+  { id: "implementer", name: "implementer", capabilities: "implement build" },
+  { id: "critic", name: "critic", capabilities: "review verify" },
+];
+const PARTS = 3;
+const plan = () =>
+  createMockDecompositionProvider(
+    Array.from({ length: PARTS }, (_, i) => ({
+      id: `part-${i + 1}`,
+      objective: `Part ${i + 1}`,
+      role: "explore",
+      dependsOn: [],
+      successCriterion: "done",
+    })),
+  );
+const noModel: ModelProvider = {
+  id: "no-model",
+  supports: ["text"],
+  generate: async () => ({ content: "done" }),
+};
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Members working right now, summed over every node of every society of the run, and the highest it reached. */
+function gauge() {
+  let now = 0;
+  let peak = 0;
+  let started = 0;
+  return {
+    async work(ms: number) {
+      now += 1;
+      started += 1;
+      peak = Math.max(peak, now);
+      try {
+        await sleep(ms);
+      } finally {
+        now -= 1;
+      }
+    },
+    get peak() {
+      return peak;
+    },
+    get now() {
+      return now;
+    },
+    get started() {
+      return started;
+    },
+  };
+}
+
+type Gauge = ReturnType<typeof gauge>;
+
+/**
+ * A tree whose root seeds two parallel teams (level 1); every member of a level below `levels` starts a society of
+ * its own from inside its work (level + 1), as `delegate_to_society` does, and works before and after it.
+ */
+async function nestedTree(
+  level: number,
+  levels: number,
+  meter: Gauge,
+  extra: Partial<RunSocietyTreeOptions["runtimeOptions"]> = {},
+  tree: Partial<RunSocietyTreeOptions> = {},
+): Promise<void> {
+  await runSocietyTree(
+    {
+      goal: `level ${level}`,
+      successCriteria: ["done"],
+      budget: { steps: 20, depthRemaining: 2 },
+      authorityScope: ["inspect"],
+    },
+    candidates,
+    {},
+    {
+      ...(level === 1
+        ? {
+            initialSubSocietyCharters: ["team a", "team b"].map((goal) => ({
+              goal,
+              successCriteria: ["done"],
+              budget: { steps: 20, depthRemaining: 1 },
+              authorityScope: ["inspect"],
+            })),
+          }
+        : {}),
+      ...tree,
+      runtimeOptions: {
+        // Every nested society asks for a width of 8 of its own; the run's limit still decides.
+        maxConcurrentSubtasks: 8,
+        emergenceProvider: createMockEmergenceProvider(),
+        decompositionProvider: plan(),
+        workerExecutor: async () => {
+          await meter.work(4);
+          if (level < levels) await nestedTree(level + 1, levels, meter);
+          await meter.work(4);
+          return "done";
+        },
+        ...extra,
+      },
+    },
+  );
+}
+
+describe("the run-wide member limit", () => {
+  for (const width of [1, 4, 8]) {
+    it(`three nested levels at width ${width}: the summed peak across every node is exactly ${width}`, async () => {
+      const meter = gauge();
+      await nestedTree(1, 3, meter, { maxConcurrentSubtasks: width });
+      expect(meter.peak).toBe(width);
+      expect(meter.now).toBe(0);
+    }, 60_000);
+  }
+
+  it("a delegate_to_society society started inside a member takes its turns from the run", async () => {
+    const meter = gauge();
+    const delegate = createDelegateSocietyTool({
+      workerProvider: noModel,
+      emergenceProvider: createMockEmergenceProvider(),
+      decompositionProvider: plan(),
+      maxConcurrentSubtasks: 8,
+      fanOutAdmission: false,
+      workerExecutor: async () => {
+        await meter.work(4);
+        return "done";
+      },
+    });
+    await nestedTree(1, 1, meter, {
+      maxConcurrentSubtasks: 2,
+      workerExecutor: async () => {
+        await meter.work(4);
+        await delegate.execute({ task: "check every part" }, {} as unknown as ToolExecutionContext);
+        return "done";
+      },
+    });
+    expect(meter.started).toBeGreaterThan(9); // the delegated societies' members ran too
+    expect(meter.peak).toBe(2);
+  }, 60_000);
+
+  it("a spent budget starts no further member at any depth, delegated societies included", async () => {
+    const meter = gauge();
+    let spentAt: number | undefined;
+    const budget = () => (spentAt !== undefined ? "tokens:100" : undefined);
+    const delegate = createDelegateSocietyTool({
+      workerProvider: noModel,
+      emergenceProvider: createMockEmergenceProvider(),
+      decompositionProvider: plan(),
+      maxConcurrentSubtasks: 8,
+      fanOutAdmission: false,
+      workerExecutor: async () => {
+        await meter.work(4);
+        if (meter.started >= 6) spentAt ??= meter.started;
+        return "done";
+      },
+    });
+    await nestedTree(
+      1,
+      1,
+      meter,
+      {
+        maxConcurrentSubtasks: 2,
+        workerExecutor: async () => {
+          await meter.work(4);
+          if (meter.started >= 6) spentAt ??= meter.started;
+          await delegate.execute(
+            { task: "check every part" },
+            {} as unknown as ToolExecutionContext,
+          );
+          return "done";
+        },
+      },
+      { getWorkBlockReason: budget },
+    );
+    expect(spentAt).toBeDefined();
+    // Only the members already working when it was spent finish (at most the width); nothing new starts anywhere.
+    expect(meter.started - spentAt!).toBeLessThanOrEqual(2);
+  }, 60_000);
+
+  it("a canceled run gives back every turn and starts nothing more", async () => {
+    const { createSocietyRunLimiter } = await import("./society-run-limiter.js");
+    const limiter = createSocietyRunLimiter(1);
+    const meter = gauge();
+    const controller = new AbortController();
+    const run = nestedTree(
+      1,
+      3,
+      meter,
+      {
+        maxConcurrentSubtasks: 1,
+        runLimiter: limiter,
+        workerExecutor: async () => {
+          await meter.work(4);
+          if (meter.started === 3) controller.abort(new Error("canceled"));
+          return "done";
+        },
+      },
+      { signal: controller.signal },
+    );
+    await expect(run).rejects.toThrow();
+    const startedAtCancel = meter.started;
+    await sleep(50);
+    expect(meter.started).toBe(startedAtCancel);
+    expect(limiter.active()).toBe(0);
+    expect(limiter.waiting()).toBe(0);
+  }, 20_000);
+
+  it("a member past its time limit gives its turn back to the next one", async () => {
+    const { createSocietyRunLimiter } = await import("./society-run-limiter.js");
+    const limiter = createSocietyRunLimiter(1);
+    let members = 0;
+    await nestedTree(1, 1, gauge(), {
+      maxConcurrentSubtasks: 1,
+      runLimiter: limiter,
+      termination: { perSubtaskMs: 30 },
+      // Never answers; stops only when its time limit aborts it.
+      workerExecutor: (input) =>
+        new Promise<string>((_, reject) => {
+          members += 1;
+          input.signal?.addEventListener("abort", () => reject(new Error("timed out")), {
+            once: true,
+          });
+        }),
+    });
+    expect(members).toBeGreaterThan(1);
+    expect(limiter.active()).toBe(0);
+    expect(limiter.waiting()).toBe(0);
+  }, 20_000);
+
+  for (const width of [1, 4]) {
+    it(`a member that starts two societies at once: both take turns from the run (width ${width}, summed peak ${width})`, async () => {
+      const meter = gauge();
+      await nestedTree(1, 1, meter, {
+        maxConcurrentSubtasks: width,
+        workerExecutor: async () => {
+          await meter.work(4);
+          await Promise.all([nestedTree(2, 2, meter), nestedTree(2, 2, meter)]);
+          return "done";
+        },
+      });
+      expect(meter.started).toBeGreaterThan(9 * 3);
+      expect(meter.peak).toBe(width);
+    }, 60_000);
+  }
+
+  it("seeded teams that grow helpers on struggle keep to the run's width", async () => {
+    const meter = gauge();
+    await nestedTree(
+      1,
+      1,
+      meter,
+      { maxConcurrentSubtasks: 2 },
+      { verifyNode: async () => ({ ok: false, reason: "not proven yet" }) },
+    );
+    expect(meter.started).toBeGreaterThan(9); // helpers grew and ran
+    expect(meter.peak).toBe(2);
+  }, 60_000);
+
+  it("a parent past its time limit while its society waits: no child starts afterwards and no turn is held", async () => {
+    const { createSocietyRunLimiter } = await import("./society-run-limiter.js");
+    const limiter = createSocietyRunLimiter(1);
+    let childStarts = 0;
+    const child = (signal: AbortSignal | undefined) =>
+      runSocietyTree(
+        {
+          goal: "child",
+          successCriteria: ["done"],
+          budget: { steps: 20, depthRemaining: 1 },
+          authorityScope: ["inspect"],
+        },
+        candidates,
+        {},
+        {
+          ...(signal !== undefined ? { signal } : {}),
+          runtimeOptions: {
+            maxConcurrentSubtasks: 8,
+            emergenceProvider: createMockEmergenceProvider(),
+            decompositionProvider: plan(),
+            workerExecutor: async () => {
+              childStarts += 1;
+              await sleep(40);
+              return "done";
+            },
+          },
+        },
+      );
+    await runSocietyTree(
+      {
+        goal: "parent",
+        successCriteria: ["done"],
+        budget: { steps: 20, depthRemaining: 1 },
+        authorityScope: ["inspect"],
+      },
+      candidates,
+      {},
+      {
+        runtimeOptions: {
+          maxConcurrentSubtasks: 1,
+          runLimiter: limiter,
+          termination: { perSubtaskMs: 60 },
+          emergenceProvider: createMockEmergenceProvider(),
+          decompositionProvider: plan(),
+          workerExecutor: async (input) => {
+            await child(input.signal);
+            return "done";
+          },
+        },
+      },
+    );
+    const afterParent = childStarts;
+    await sleep(150);
+    expect(childStarts).toBe(afterParent);
+    expect(limiter.active()).toBe(0);
+    expect(limiter.waiting()).toBe(0);
+  }, 60_000);
+
+  it("spanOfControl and maxDepth take any value: a tree with spanOfControl Infinity runs, and helpers grow past depth 8 when the charter allows it", async () => {
+    const wide = await runSocietyTree(
+      {
+        goal: "wide",
+        successCriteria: ["done"],
+        budget: { steps: 20, depthRemaining: 2 },
+        authorityScope: ["inspect"],
+      },
+      candidates,
+      {},
+      {
+        spanOfControl: Number.POSITIVE_INFINITY,
+        initialSubSocietyCharters: Array.from({ length: 7 }, (_, i) => ({
+          goal: `team ${i + 1}`,
+          successCriteria: ["done"],
+          budget: { steps: 4, depthRemaining: 1 },
+          authorityScope: ["inspect"],
+        })),
+        runtimeOptions: {
+          maxConcurrentSubtasks: 4,
+          emergenceProvider: createMockEmergenceProvider(),
+          decompositionProvider: plan(),
+          workerExecutor: async () => "done",
+        },
+      },
+    );
+    expect(wide.rootNode.subSocieties.length).toBe(7); // the old default refused more than 5 teams
+    const deep = await runSocietyTree(
+      {
+        goal: "deep",
+        successCriteria: ["done"],
+        budget: { steps: 3, depthRemaining: 12 },
+        authorityScope: ["inspect"],
+      },
+      candidates,
+      {},
+      {
+        runtimeOptions: {
+          maxConcurrentSubtasks: 2,
+          emergenceProvider: createMockEmergenceProvider(),
+          decompositionProvider: plan(),
+          workerExecutor: async () => "done",
+        },
+        verifyNode: async () => ({ ok: false, reason: "not proven yet" }),
+      },
+    );
+    expect(JSON.stringify(deep.events)).not.toContain("maxDepth exceeded");
+    expect(deep.metrics.maxDepthReached).toBeGreaterThan(8);
+  }, 120_000);
+
+  it("a delegation storm: every model call, planners included, keeps to the run's width", async () => {
+    let now = 0;
+    let peak = 0;
+    const counted =
+      <T>(work: () => Promise<T>) =>
+      async () => {
+        now += 1;
+        peak = Math.max(peak, now);
+        try {
+          return await work();
+        } finally {
+          now -= 1;
+        }
+      };
+    const mockPlan = plan();
+    const planner = {
+      ...mockPlan,
+      generate: (request: Parameters<typeof mockPlan.generate>[0]) =>
+        counted(async () => {
+          await sleep(2);
+          return mockPlan.generate(request);
+        })(),
+    };
+    const storm = async (level: number): Promise<void> => {
+      await runSocietyTree(
+        {
+          goal: `level ${level}`,
+          successCriteria: ["done"],
+          budget: { steps: 20, depthRemaining: 1 },
+          authorityScope: ["inspect"],
+        },
+        candidates,
+        {},
+        {
+          runtimeOptions: {
+            maxConcurrentSubtasks: 8,
+            emergenceProvider: createMockEmergenceProvider(),
+            decompositionProvider: planner,
+            workerExecutor: async () => {
+              await counted(() => sleep(3))();
+              if (level < 4) await storm(level + 1); // every member delegates, four levels deep
+              return "done";
+            },
+          },
+        },
+      );
+    };
+    const { createSocietyRunLimiter } = await import("./society-run-limiter.js");
+    const limiter = createSocietyRunLimiter(2);
+    await runSocietyTree(
+      {
+        goal: "storm",
+        successCriteria: ["done"],
+        budget: { steps: 20, depthRemaining: 1 },
+        authorityScope: ["inspect"],
+      },
+      candidates,
+      {},
+      {
+        runtimeOptions: {
+          maxConcurrentSubtasks: 2,
+          runLimiter: limiter,
+          emergenceProvider: createMockEmergenceProvider(),
+          decompositionProvider: plan(),
+          workerExecutor: async () => {
+            await counted(() => sleep(3))();
+            await storm(2);
+            return "done";
+          },
+        },
+      },
+    );
+    expect(peak).toBe(2);
+    expect(limiter.active()).toBe(0);
+    expect(limiter.waiting()).toBe(0);
+  }, 120_000);
+
+  it("a member that passes its own run's limiter to the society it starts does not deadlock at width 1", async () => {
+    const { createSocietyRunLimiter } = await import("./society-run-limiter.js");
+    const limiter = createSocietyRunLimiter(1);
+    const meter = gauge();
+    await nestedTree(1, 1, meter, {
+      maxConcurrentSubtasks: 1,
+      runLimiter: limiter,
+      workerExecutor: async () => {
+        await meter.work(2);
+        await runSocietyTree(
+          {
+            goal: "same limiter",
+            successCriteria: ["done"],
+            budget: { steps: 20, depthRemaining: 1 },
+            authorityScope: ["inspect"],
+          },
+          candidates,
+          {},
+          {
+            runtimeOptions: {
+              maxConcurrentSubtasks: 1,
+              runLimiter: limiter,
+              emergenceProvider: createMockEmergenceProvider(),
+              decompositionProvider: plan(),
+              workerExecutor: async () => {
+                await meter.work(2);
+                return "done";
+              },
+            },
+          },
+        );
+        return "done";
+      },
+    });
+    expect(meter.peak).toBe(1);
+    expect(meter.started).toBeGreaterThan(9);
+    expect(limiter.active()).toBe(0);
+  }, 60_000);
+
+  it("a society whose member's work has ended admits no further member, even without the member's signal", async () => {
+    // The member starts a society and returns without waiting for it, as a member the runtime gave up on (past its
+    // time limit and the abort drain) has ended: the society may finish what it started but starts nothing new.
+    const { createSocietyRunLimiter } = await import("./society-run-limiter.js");
+    const limiter = createSocietyRunLimiter(1);
+    let childStarts = 0;
+    const children: Promise<unknown>[] = [];
+    await runSocietyTree(
+      {
+        goal: "parent",
+        successCriteria: ["done"],
+        budget: { steps: 20, depthRemaining: 1 },
+        authorityScope: ["inspect"],
+      },
+      candidates,
+      {},
+      {
+        runtimeOptions: {
+          maxConcurrentSubtasks: 1,
+          runLimiter: limiter,
+          emergenceProvider: createMockEmergenceProvider(),
+          decompositionProvider: plan(),
+          workerExecutor: async () => {
+            children.push(
+              runSocietyTree(
+                {
+                  goal: "child",
+                  successCriteria: ["done"],
+                  budget: { steps: 20, depthRemaining: 1 },
+                  authorityScope: ["inspect"],
+                },
+                candidates,
+                {},
+                {
+                  runtimeOptions: {
+                    maxConcurrentSubtasks: 8,
+                    emergenceProvider: createMockEmergenceProvider(),
+                    decompositionProvider: plan(),
+                    workerExecutor: async () => {
+                      childStarts += 1;
+                      await sleep(20);
+                      return "done";
+                    },
+                  },
+                },
+              ).catch(() => undefined),
+            );
+            return "done"; // returns before its society has formed
+          },
+        },
+      },
+    );
+    await Promise.all(children);
+    await sleep(50);
+    expect(childStarts).toBe(0);
+    expect(limiter.active()).toBe(0);
+    expect(limiter.waiting()).toBe(0);
+  }, 60_000);
+});

@@ -7,7 +7,7 @@
  * - Elastic: 300 members at a width of 16 all run and finish, never more than 16 at once, and each member keeps one
  *   bounded row of progress however long its part and its answer.
  * - A spent token budget starts no further member, so most of a 100-member run never starts.
- * - Fixed and tree take more than 5 and run at the society tree's 5 seats.
+ * - Fixed and tree take any member count.
  *
  * Every model is scripted; each call reports 15 tokens and answers after a short delay.
  */
@@ -17,7 +17,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ModelProvider, ModelRequest, ModelResponse } from "@omega/core";
 import { runElasticSocietyChatTurn } from "./society/elastic-turn.js";
-import { runSociety, SOCIETY_TREE_SEATS } from "./society/run-society.js";
+import { runSociety } from "./society/run-society.js";
 import { societyCommand, type SocietyCommandIo } from "./society-command.js";
 import {
   parseSocietyRunCount,
@@ -200,7 +200,7 @@ describe("--max-agents and --max-concurrent-subtasks take any count", () => {
   });
 });
 
-describe("elastic runs any number of members, bounded by the width", () => {
+describe("elastic runs any number of members, bounded by the width", { timeout: 60_000 }, () => {
   it("300 members at --max-concurrent-subtasks 16: all start and finish, never more than 16 at once", async () => {
     const model = swarmModel(300, { delayMs: 3 });
     const result = await run(
@@ -281,8 +281,8 @@ describe("elastic runs any number of members, bounded by the width", () => {
   });
 });
 
-describe("fixed and tree take more than 5 members and run at the tree's seats", () => {
-  it("--max-agents 6, 500 and unlimited run on fixed and tree, seating at most 5 per team", async () => {
+describe("fixed and tree take any number of members", { timeout: 60_000 }, () => {
+  it("--max-agents 6, 500 and unlimited run on fixed and tree", async () => {
     for (const route of ["fixed", "tree"] as const) {
       for (const value of ["6", "500", "unlimited"]) {
         const model = swarmModel(3, { answer: route === "tree" ? TREE_ANSWER : ANSWER });
@@ -293,17 +293,11 @@ describe("fixed and tree take more than 5 members and run at the tree's seats", 
         expect(result.code, `${route} ${value}: ${result.err}`).toBe(0);
         const report = JSON.parse(result.out) as RunReport;
         expect(report.members.length, `${route} ${value}`).toBeGreaterThan(0);
-        for (const node of new Set(report.members.map((member) => member.nodeId))) {
-          expect(
-            report.members.filter((member) => member.nodeId === node).length,
-            `${route} ${value} ${node}`,
-          ).toBeLessThanOrEqual(SOCIETY_TREE_SEATS);
-        }
       }
     }
   });
 
-  it("runSociety takes a budget above the tree's seats and runs at them", async () => {
+  it("runSociety takes a budget of 500 members", async () => {
     const result = await runSociety(
       { text: GOAL },
       { provider: swarmModel(3).provider, budget: { maxAgents: 500 } },

@@ -44,7 +44,7 @@ function boundedNumber(value: unknown, fallback: number, max: number): number {
 
 function depthField(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value)
-    ? Math.max(0, Math.min(Math.floor(value), 4))
+    ? Math.max(0, Math.floor(value)) // any depth: delegate_to_society applies its host's maxDepth
     : undefined;
 }
 
@@ -89,8 +89,8 @@ export function parseTaskTreeDriveInput(
         },
       } : {}),
       ...(nodeId !== undefined ? { nodeId } : {}),
-      maxMembers: boundedNumber(input.maxMembers, 6, 8),
-      maxConcurrent: boundedNumber(input.maxConcurrent, 3, 6),
+      maxMembers: boundedNumber(input.maxMembers, 6, Number.POSITIVE_INFINITY), // any count: the run-wide member limit and budgets bound it
+      maxConcurrent: boundedNumber(input.maxConcurrent, 3, Number.POSITIVE_INFINITY), // any width: the run-wide member limit bounds it
       ...(depth !== undefined ? { depth } : {}),
       ...(roles !== undefined ? { roles } : {}),
       ...(parallelTeams !== undefined ? { parallelTeams } : {}),

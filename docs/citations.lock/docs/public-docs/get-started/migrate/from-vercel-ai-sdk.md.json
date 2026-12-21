@@ -44,7 +44,7 @@
       "packages/core/src/society-runtime.ts:4466-4491": [{ "text": "if (options.workerCriterionVerifier !== undefined) {", "sha": "9e61740bc798" }],
       "packages/core/src/society-runtime.ts:4492-4518": [{ "text": "} else if (options.checkQuotedCriteria !== false && artifactOutcome.ok && !timedOutSubtaskIds.has(subtaskId)) {", "sha": "1dcd3f94250a" }],
       "packages/core/src/society-runtime.ts:6474-6490": [{ "text": "// OPEN MESH cross-node coordination: beyond same-room peer negotiation, this worker reaches a peer", "sha": "d4cf97f8ef0f" }],
-      "packages/core/src/society-runtime.ts:7507-7514": [{ "text": "function memberApprovalRunOptions(approval: SocietyMemberApproval | undefined): Pick<RunAgentOptions, \"approveTool\" | \"approvalRiskThreshold\" | \"approvalRequired\"> {", "sha": "b9e2ecac20df" }],
+      "packages/core/src/society-runtime.ts:7510-7517": [{ "text": "function memberApprovalRunOptions(approval: SocietyMemberApproval | undefined): Pick<RunAgentOptions, \"approveTool\" | \"approvalRiskThreshold\" | \"approvalRequired\"> {", "sha": "b9e2ecac20df" }],
       "packages/core/src/society-tree.ts:2128-2160": [{ "text": "// Mesh delivery is part of the same canonical tree stream as lifecycle events.", "sha": "d796eda7840e" }],
       "packages/core/src/speech.ts:127-146": [{ "text": "export interface OmegaSpeechProvider {", "sha": "3cdb94254a64" }],
       "packages/core/src/spend-budget.ts:123-126": [{ "text": "*/", "sha": "87d40f0bacec" }],

@@ -965,18 +965,40 @@ describe("delegate-society-tool", () => {
     expect(out["totalNodes"] as number).toBeGreaterThanOrEqual(1);
   });
 
-  it("maxConcurrentSubtasks honours the raised ceiling and fails closed past it", () => {
-    // The bound is single-sourced from fan-out-limits.ts (32): the managed nested runtime may now
-    // hand down a proven width well past the old 4, and the tool must accept what the scheduler can
-    // run — while anything past the ceiling is still a loud error, never a silent clamp.
-    expect(() => createDelegateSocietyTool(makeOptions({ maxConcurrentSubtasks: 8 }))).not.toThrow();
-    expect(() => createDelegateSocietyTool(makeOptions({ maxConcurrentSubtasks: 32 }))).not.toThrow();
-    expect(() => createDelegateSocietyTool(makeOptions({ maxConcurrentSubtasks: 33 })))
-      .toThrowError(/maxConcurrentSubtasks must be an integer from 1 to 32/u);
+  it("maxConcurrentSubtasks takes any whole number of at least 1 and fails closed on anything else", () => {
+    // No ceiling: the run's member limit (society-run-limiter.ts) and its budgets bound the run. A value that
+    // is not a whole number of at least 1 is still a loud error, never a silent clamp.
+    for (const width of [8, 32, 33, 1_000]) {
+      expect(() => createDelegateSocietyTool(makeOptions({ maxConcurrentSubtasks: width }))).not.toThrow();
+    }
+    expect(() => createDelegateSocietyTool(makeOptions({ maxConcurrentSubtasks: -1 })))
+      .toThrowError(/maxConcurrentSubtasks must be a whole number of at least 1/u);
     expect(() => createDelegateSocietyTool(makeOptions({ maxConcurrentSubtasks: 0 })))
       .toThrowError(TypeError);
     expect(() => createDelegateSocietyTool(makeOptions({ maxConcurrentSubtasks: 2.5 })))
       .toThrowError(TypeError);
+  });
+
+  it("maxDepth, admissionMaxDepth and admissionMaxChildren take any value; the defaults are unchanged", () => {
+    const plain = createDelegateSocietyTool(makeOptions());
+    expect((plain.inputSchema as JsonObject)["properties"]).toMatchObject({ depth: { maximum: 3 } });
+    expect(() => createDelegateSocietyTool(makeOptions({ defaultDepth: 4 }))).toThrowError(TypeError);
+
+    const deep = createDelegateSocietyTool(makeOptions({ maxDepth: 12, defaultDepth: 10 }));
+    expect((deep.inputSchema as JsonObject)["properties"]).toMatchObject({ depth: { maximum: 12 } });
+    expect(deep.annotations?.metadata).toMatchObject({ maxDepth: 12 });
+    const unlimited = createDelegateSocietyTool(makeOptions({ maxDepth: Number.POSITIVE_INFINITY, defaultDepth: 50 }));
+    expect(((unlimited.inputSchema as JsonObject)["properties"] as JsonObject)["depth"]).not.toHaveProperty("maximum");
+    expect(unlimited.annotations?.metadata).toMatchObject({ maxDepth: "unlimited" });
+
+    const wide = createDelegateSocietyTool(makeOptions({ fanOutAdmission: true, admissionMaxChildren: 200, admissionMaxDepth: 3 }));
+    expect(wide.annotations?.metadata).toMatchObject({ maxChildren: 200, maxDepth: 3 });
+    expect((((wide.inputSchema as JsonObject)["properties"] as JsonObject)["children"] as JsonObject)["maxItems"]).toBe(200);
+    expect(createDelegateSocietyTool(makeOptions({ fanOutAdmission: true })).annotations?.metadata).toMatchObject({ maxChildren: 8, maxDepth: 1 });
+
+    for (const bad of [{ maxDepth: -1 }, { maxDepth: 1.5 }, { admissionMaxDepth: 0 }, { admissionMaxChildren: 1 }]) {
+      expect(() => createDelegateSocietyTool(makeOptions(bad))).toThrowError(TypeError);
+    }
   });
 });
 

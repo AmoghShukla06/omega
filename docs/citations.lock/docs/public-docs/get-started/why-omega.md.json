@@ -4,11 +4,11 @@
   "docs": {
     "docs/public-docs/get-started/why-omega.md": {
       "packages/agent-harness/src/agent/profiles.ts:153-182": [{ "text": "/** Switches that turn each component on or off: `false` leaves the component out, and an object turns it on with those settings. */", "sha": "8fc1c94cf855" }],
-      "packages/cli/src/chat/delegate-society-wiring.ts:287-382": [{ "text": "/**", "sha": "a195f2607e4d" }],
+      "packages/cli/src/chat/delegate-society-wiring.ts:287-384": [{ "text": "/**", "sha": "bc65d96927c5" }],
       "packages/cli/src/chat/subagents.ts:32-50": [{ "text": "export const CHAT_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [", "sha": "a952bc3305b4" }],
       "packages/cli/src/chat/tui/live-controller.ts:1687-1690": [{ "text": "return { societyModeOn: false, societyAutoMode: false, societyElasticMode: false };", "sha": "5c53c60727b1" }],
       "packages/core/src/a2a-client.ts:901": [{ "text": "const maxAge = directives.find((value) => value.split(\"=\", 1)[0]?.trim() === \"max-age\");", "sha": "3038a7e96364" }],
-      "packages/core/src/delegate-society-tool.ts:598-599": [{ "text": "readOnly: false,", "sha": "d221fba84d3d" }],
+      "packages/core/src/delegate-society-tool.ts:597-598": [{ "text": "readOnly: false,", "sha": "d221fba84d3d" }],
       "packages/core/src/fan-out-limits.ts:46-48": [{ "text": "export const OMEGA_FAN_OUT_DEFAULT_CONCURRENCY = 4;", "sha": "af5addfb8c68" }],
       "packages/core/src/forge-run-offer.ts:91-110": [{ "text": "if (engine === undefined) return;", "sha": "49469c4e0eee" }],
       "packages/core/src/forged-tool-persistence.ts:335": [{ "text": "export class FileForgedToolStore implements ForgedToolStore {", "sha": "81a751964d08" }],

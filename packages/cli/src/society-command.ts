@@ -136,7 +136,7 @@ function closestFlag(flag: string, known: readonly string[]): string | undefined
 }
 
 export const SOCIETY_RUN_USAGE =
-  "omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--goal-file <path>] [--member-timeout <n>] [--max-concurrent-subtasks <n>] [--member-copies] [--copies-dir <path>] [--copies-max-files <n>] [--copies-max-mb <n>]";
+  "omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-depth <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--goal-file <path>] [--member-timeout <n>] [--max-concurrent-subtasks <n>] [--member-copies] [--copies-dir <path>] [--copies-max-files <n>] [--copies-max-mb <n>]";
 
 const RUN_SECTION = [
   SOCIETY_RUN_USAGE,
@@ -155,7 +155,8 @@ const RUN_SECTION = [
   "                            echo runs with no model. Omitted: the model omega chat uses with no flags (a saved backend,",
   "                            else the environment), refused when that is the offline echo fallback.",
   "  --max-agents <n>          The member limit: any whole number, or unlimited (also 0) for none (default 5 on fixed and tree, 8 on elastic).",
-  "                            The society tree seats at most 5 members per team; elastic runs one member per part of the goal.",
+  "                            A team of the society tree seats up to that many; elastic runs one member per part of the goal.",
+  "  --max-depth <n>           How deep the society tree nests teams on fixed and tree: any whole number, or unlimited (default 2).",
   "  --max-seconds <n>         The whole run's time limit in seconds, 1 to 3600, on every route (default: 60 fixed, 120 elastic, 180 tree).", "  --member-timeout <n>      Fixed and tree: how long one member may work, in seconds, any whole number (default --max-seconds, else 60).",
   "  --token-budget <n>        Stops the run once its model calls have used n tokens (input, output and reasoning), on every route.",
   "                            n is a whole number of at least 1; refused on a model that reports no token usage, such as echo.",
@@ -170,8 +171,9 @@ const RUN_SECTION = [
   "                            under .omega/society-copies/<run>; each write and command asks for approval as omega chat asks.",
   "                            At the end one card shows the diff against this directory and any conflicts: approve applies the",
   "                            files here; deny changes nothing here and keeps the staged copy, which the status line names.", "                            Copies are reflinked (copy-on-write) where the file system can, else copied.", "  --copies-dir <path>       With --member-copies: where the copies go (default .omega/society-copies here, or Omega's home", "                            when this directory cannot be written). Outside this directory, or in its .omega folder.", "  --copies-max-files <n>    With --member-copies: the most files this directory may hold to be copied, or unlimited (default 20000).", "  --copies-max-mb <n>       With --member-copies: the most megabytes it may hold to be copied, or unlimited (default 256).",
-  "  --max-concurrent-subtasks <n>  Members working at once, any whole number of at least 1; the others wait their turn (default 4;",
-  "                            on elastic with --max-agents, that many up to 32, then min(32, 2 x CPU cores)). With --member-copies, 2 to 32.",
+  "  --max-concurrent-subtasks <n>  Members working at once across the whole run, every team and nested society included: any",
+  "                            whole number of at least 1; the others wait their turn, in order (default 4; on elastic with",
+  "                            --max-agents, that many up to 32, then min(32, 2 x CPU cores)). With --member-copies, 2 to 32.",
   "  --json                    Print { route, goal, model, members, roles, result, deliverable, usage, terminatedBy } (and inFlightAtStop at a budget stop,", "                            plan on elastic: members started, of how many allowed, and why; error when the run failed).",
 ].join("\n");
 

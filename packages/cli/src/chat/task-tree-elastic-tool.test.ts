@@ -152,8 +152,9 @@ describe("task-tree elastic tool", () => {
 
     expect(waits).toEqual([2000]);
     expect(elasticCalls).toHaveLength(1);
-    expect(elasticCalls[0]?.maxMembers).toBe(8);
-    expect(elasticCalls[0]?.maxConcurrent).toBe(6);
+    // Any member count and width: the run-wide member limit and the budgets bound the run.
+    expect(elasticCalls[0]?.maxMembers).toBe(99);
+    expect(elasticCalls[0]?.maxConcurrent).toBe(99);
     expect(elasticCalls[0]?.text).toContain("Task-tree node integrate");
     expect(elasticCalls[0]?.text).toContain("Planning context:");
     expect(elasticCalls[0]?.text).toContain("planning intent: organism_entry");

@@ -305,7 +305,7 @@ export function createCooperativeDelegateSocietyTool(
       provenance: { kind: "local", source: DELEGATE_SOCIETY_TOOL_PROVENANCE_SOURCE },
     }),
   };
-  return {
+  const tool: ToolDefinition = {
     ...identity,
     async execute(input, context) {
       if (insideBackgroundLane()) {
@@ -332,13 +332,13 @@ export function createCooperativeDelegateSocietyTool(
         : "delegated task";
       const bridge = sink !== undefined ? createSocietyEventBridge(rootTitle, sink) : undefined;
       const toolResultSink = wiring?.memberToolResultSink();
-      const binding = wiring?.memberBinding();
+      const binding = wiring?.memberBinding(); const level = delegationLevel.getStore() ?? 0;
       const runner = binding === undefined
         ? undefined
         : createToolCapableSocietyMemberRunner({
             runtime: binding.runtime,
             baseAgent: binding.baseAgent,
-            tools: binding.tools,
+            tools: binding.tools, ...(binding.nestingDepth !== undefined ? { nesting: { tools: [tool], depth: binding.nestingDepth - level } } : {}),
             sessionId: binding.sessionId,
             workspaceId: binding.workspaceId,
             ...(binding.userId !== undefined ? { userId: binding.userId } : {}),
@@ -374,11 +374,13 @@ export function createCooperativeDelegateSocietyTool(
             }
           : {}),
       });
-      const result = await engineTool.execute(input, context);
+      // A member of this society that may nest (the binding's `nestingDepth`) starts its own delegation one level down.
+      const result = await delegationLevel.run(level + 1, () => engineTool.execute(input, context));
       bridge?.finish(result);
       return result;
     },
   };
+  return tool;
 }
 
 /** `requireChainReason`, merged into the `CooperativeDelegateSocietyToolOptions` declared above (declared here so the cited lines keep their numbers). */
@@ -390,3 +392,17 @@ export interface CooperativeDelegateSocietyToolOptions {
    */
   readonly requireChainReason?: DelegateSocietyOptions["requireChainReason"];
 }
+
+/** Nesting, merged into the `DelegateSocietyMemberBinding` declared above (declared here so the cited lines keep their numbers). */
+export interface DelegateSocietyMemberBinding {
+  /**
+   * How deep delegations may nest: a member of a delegated society gets `delegate_to_society` itself while the depth
+   * left below it is above 1, and the society it starts runs under the same member limit and budgets (core
+   * society-run-limiter.ts). Unset, members never delegate, as before.
+   */
+  readonly nestingDepth?: number;
+}
+
+/** How many delegations deep the code running now is: 0 at the chat's own turn. */
+const delegationLevel = new AsyncLocalStorage<number>();
+import { AsyncLocalStorage } from "node:async_hooks";

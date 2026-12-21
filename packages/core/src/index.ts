@@ -1508,3 +1508,4 @@ export {
   withSpendBudgetLedger,
   type ScopedSpendBudgetProviderOptions
 } from "./spend-budget.js";
+export { createSocietyRunLimiter, currentSocietyRunLimiter, withoutSocietyRunTurn, type SocietyRunLimiter } from "./society-run-limiter.js";

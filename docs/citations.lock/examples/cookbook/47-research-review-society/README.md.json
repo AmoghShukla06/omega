@@ -21,9 +21,9 @@
       "packages/core/src/society-runtime.ts:4465-4518": [{ "text": "let criterionReceipt: SocietyCriterionVerificationReceipt | undefined;", "sha": "d36894383964" }],
       "packages/core/src/society-runtime.ts:474-481": [{ "text": "*/", "sha": "f180af181747" }],
       "packages/core/src/society-runtime.ts:529-536": [{ "text": "", "sha": "87501a1121eb" }],
-      "packages/core/src/society-runtime.ts:6675-6680": [{ "text": "collectContributions();", "sha": "ba0fbd36afd2" }],
-      "packages/core/src/society-runtime.ts:7120-7145": [{ "text": "// Determine overall status (before the trace: the run's outcome events below depend on it).", "sha": "5d8bfd60028e" }],
-      "packages/core/src/society-runtime.ts:7207-7220": [{ "text": "// Gate via orchestration receipt (uses the merged trace with delegation events)", "sha": "9c21b9b0024f" }],
+      "packages/core/src/society-runtime.ts:6678-6683": [{ "text": "collectContributions();", "sha": "ba0fbd36afd2" }],
+      "packages/core/src/society-runtime.ts:7123-7148": [{ "text": "// Determine overall status (before the trace: the run's outcome events below depend on it).", "sha": "5d8bfd60028e" }],
+      "packages/core/src/society-runtime.ts:7210-7223": [{ "text": "// Gate via orchestration receipt (uses the merged trace with delegation events)", "sha": "9c21b9b0024f" }],
       "packages/core/src/tb-task-decomposition.ts:63-72": [{ "text": "/**", "sha": "b5e965a6ffd9" }]
     }
   }

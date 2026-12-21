@@ -17,7 +17,7 @@
       "packages/core/src/society-runtime.ts:4400-4423": [{ "text": "// Peer review inside the lane (maxPeerRounds, society-peer-review.ts): the draft goes to a peer with the", "sha": "a112927a893b" }],
       "packages/core/src/society-runtime.ts:4731-4795": [{ "text": "/** One lane's peer review rounds over the owner's draft; returns the artifact to keep. */", "sha": "2822d463a06f" }],
       "packages/core/src/society-runtime.ts:488-537": [{ "text": "/** Guards that stop a society run. Each field is optional and has its own default. */", "sha": "2cfe7833bc5a" }],
-      "packages/core/src/society-runtime.ts:7131-7145": [{ "text": "const status =", "sha": "065e615565c0" }],
+      "packages/core/src/society-runtime.ts:7134-7148": [{ "text": "const status =", "sha": "065e615565c0" }],
       "packages/core/src/tb-task-decomposition.ts:59-91": [{ "text": "export const SUBTASK_ROLES: readonly SubtaskRole[] = [", "sha": "8748c48aef90" }]
     }
   }

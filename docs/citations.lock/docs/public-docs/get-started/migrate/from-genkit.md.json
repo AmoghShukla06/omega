@@ -30,7 +30,7 @@
       "packages/core/src/society-runtime.ts:4466-4491": [{ "text": "if (options.workerCriterionVerifier !== undefined) {", "sha": "9e61740bc798" }],
       "packages/core/src/society-runtime.ts:4492-4518": [{ "text": "} else if (options.checkQuotedCriteria !== false && artifactOutcome.ok && !timedOutSubtaskIds.has(subtaskId)) {", "sha": "1dcd3f94250a" }],
       "packages/core/src/society-runtime.ts:6474-6499": [{ "text": "// OPEN MESH cross-node coordination: beyond same-room peer negotiation, this worker reaches a peer", "sha": "b7fac0975dc9" }],
-      "packages/core/src/society-runtime.ts:7506-7514": [{ "text": "/** The member approval settings as `runAgent` options, for a model-backed member's ask tools. */", "sha": "b7462d5a71db" }],
+      "packages/core/src/society-runtime.ts:7509-7517": [{ "text": "/** The member approval settings as `runAgent` options, for a model-backed member's ask tools. */", "sha": "b7462d5a71db" }],
       "packages/core/src/society-tree.ts:2130-2151": [{ "text": "if (options.mesh?.enabled === true) {", "sha": "02c0198dd51a" }],
       "packages/core/src/spend-budget.ts:124-127": [{ "text": "export const OMEGA_KNOWN_MODEL_PRICES: Readonly<Record<string, OmegaModelPrice>> = Object.freeze(Object.fromEntries(", "sha": "5b449f111f96" }],
       "packages/core/src/spend-budget.ts:155-159": [{ "text": "/**", "sha": "42e2dc410b7f" }],
