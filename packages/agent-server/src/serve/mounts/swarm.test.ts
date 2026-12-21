@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { createTenantLeaseSqliteStore, createWorkQueue, type JsonObject } from "@omega/core";
@@ -231,6 +234,36 @@ describe("swarm hub", () => {
       subscription.close();
       hub.close();
       vi.useRealTimers();
+    }
+  });
+
+  it("replays board events from the shard log after a hub restart", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "omega-swarm-board-"));
+    const eventLogPath = join(directory, "events.jsonl");
+    const first = createSwarmHub({ ownerId: "server-a", board: { eventLogPath } });
+    first.createSwarm("alpha", "swarm-token");
+    first.appendEvent(
+      "alpha",
+      first.createEvent({
+        swarmId: "alpha",
+        runId: "run-1",
+        kind: "agent.task.progress",
+        nodeId: "squad-1",
+        metadata: { memberId: "member-0", text: "persisted" },
+      }),
+    );
+    first.close();
+    try {
+      const second = createSwarmHub({ ownerId: "server-b", board: { eventLogPath } });
+      try {
+        expect(second.snapshot("alpha").members).toEqual(
+          expect.arrayContaining([expect.objectContaining({ id: "member-0" })]),
+        );
+      } finally {
+        second.close();
+      }
+    } finally {
+      await rm(directory, { recursive: true, force: true });
     }
   });
 

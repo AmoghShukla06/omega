@@ -100,6 +100,7 @@ export interface SwarmHubOptions {
   readonly board?: {
     readonly ringSize?: number;
     readonly queueSize?: number;
+    readonly eventLogPath?: string;
   };
 }
 
@@ -386,10 +387,16 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
   const resultWaiters = new Map<string, Set<() => void>>();
   const resultSequences = new Map<string, number>();
   let nextResultSequence = 0;
+  const boardEventLogPath =
+    options.board?.eventLogPath ??
+    (databasePath === undefined || databasePath === ":memory:"
+      ? undefined
+      : `${databasePath}.swarm-board.jsonl`);
   const board = createSwarmBoardStore({
     now,
     ...(options.board?.ringSize === undefined ? {} : { ringSize: options.board.ringSize }),
     ...(options.board?.queueSize === undefined ? {} : { queueSize: options.board.queueSize }),
+    ...(boardEventLogPath === undefined ? {} : { eventLogPath: boardEventLogPath }),
   });
 
   const owned = (swarm: string, shard: number, fence?: number): boolean => {

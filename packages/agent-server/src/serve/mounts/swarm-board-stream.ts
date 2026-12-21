@@ -1,3 +1,5 @@
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname } from "node:path";
 import {
   OMEGA_SOCIETY_TREE_EVENT_PROTOCOL,
   type JsonObject,
@@ -62,6 +64,8 @@ interface BoardStoreOptions {
   readonly now?: () => number;
   readonly ringSize?: number;
   readonly queueSize?: number;
+  /** JSONL shard log for replay after a hub restart. Undefined keeps an in-memory test store. */
+  readonly eventLogPath?: string;
 }
 
 function eventId(event: Pick<SocietyTreeStreamEvent, "runId" | "sequence">): string {
@@ -298,6 +302,64 @@ export function createSwarmBoardStore(options: BoardStoreOptions = {}): SwarmBoa
     boards.set(swarmId, state);
     return state;
   };
+  const persist = (swarmId: string, event: SocietyTreeStreamEvent): void => {
+    if (options.eventLogPath === undefined) return;
+    mkdirSync(dirname(options.eventLogPath), { recursive: true });
+    appendFileSync(
+      options.eventLogPath,
+      `${JSON.stringify({ swarmId, event })}\n`,
+      "utf8",
+    );
+  };
+  const appendToState = (
+    swarmId: string,
+    state: BoardState,
+    event: SocietyTreeStreamEvent,
+    durable: boolean,
+  ): boolean => {
+    if (event.protocol !== OMEGA_SOCIETY_TREE_EVENT_PROTOCOL) return false;
+    const identity = eventId(event);
+    if (state.identities.has(identity)) return false;
+    if (durable) persist(swarmId, event);
+    state.identities.add(identity);
+    state.nextSequenceByRun.set(
+      event.runId,
+      Math.max(state.nextSequenceByRun.get(event.runId) ?? 0, event.sequence + 1),
+    );
+    state.ring.push(event);
+    while (state.ring.length > ringSize) {
+      const expired = state.ring.shift();
+      if (expired !== undefined) state.identities.delete(eventId(expired));
+    }
+    state.latestId = identity;
+    state.model.apply(event as SocietyBoardEvent);
+    for (const subscriber of [...state.subscribers]) subscriber.publish(event);
+    return true;
+  };
+  if (options.eventLogPath !== undefined && existsSync(options.eventLogPath)) {
+    const contents = readFileSync(options.eventLogPath, "utf8");
+    for (const [lineNumber, line] of contents.split("\n").entries()) {
+      if (line.trim() === "") continue;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(line);
+      } catch {
+        throw new Error(`Corrupt swarm board log at line ${lineNumber + 1}.`);
+      }
+      if (
+        parsed === null ||
+        typeof parsed !== "object" ||
+        Array.isArray(parsed) ||
+        typeof (parsed as { readonly swarmId?: unknown }).swarmId !== "string" ||
+        typeof (parsed as { readonly event?: unknown }).event !== "object" ||
+        (parsed as { readonly event?: unknown }).event === null
+      ) {
+        throw new Error(`Corrupt swarm board log at line ${lineNumber + 1}.`);
+      }
+      const record = parsed as { readonly swarmId: string; readonly event: SocietyTreeStreamEvent };
+      appendToState(record.swarmId, stateFor(record.swarmId), record.event, false);
+    }
+  }
   const findAfter = (state: BoardState, after: string | undefined): number => {
     if (after === undefined || after === "") return -1;
     return state.ring.findIndex((event) => eventId(event) === after);
@@ -309,24 +371,7 @@ export function createSwarmBoardStore(options: BoardStoreOptions = {}): SwarmBoa
     },
 
     append(swarmId, event): boolean {
-      const state = stateFor(swarmId);
-      if (event.protocol !== OMEGA_SOCIETY_TREE_EVENT_PROTOCOL) return false;
-      const identity = eventId(event);
-      if (state.identities.has(identity)) return false;
-      state.identities.add(identity);
-      state.nextSequenceByRun.set(
-        event.runId,
-        Math.max(state.nextSequenceByRun.get(event.runId) ?? 0, event.sequence + 1),
-      );
-      state.ring.push(event);
-      while (state.ring.length > ringSize) {
-        const expired = state.ring.shift();
-        if (expired !== undefined) state.identities.delete(eventId(expired));
-      }
-      state.latestId = identity;
-      state.model.apply(event as SocietyBoardEvent);
-      for (const subscriber of [...state.subscribers]) subscriber.publish(event);
-      return true;
+      return appendToState(swarmId, stateFor(swarmId), event, true);
     },
 
     createEvent(input): SocietyTreeStreamEvent {
