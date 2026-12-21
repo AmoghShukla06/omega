@@ -9,6 +9,7 @@ import {
   createSocietyRunLimiter,
   currentSocietyRunAdmission,
   currentSocietyRunLimiter,
+  societyRunStartsInsideTurn,
   societyRunTurnHeld,
   withoutSocietyRunTurn,
 } from "./society-run-limiter.js";
@@ -152,10 +153,95 @@ describe("createSocietyRunLimiter", () => {
         );
         await tick();
         controller.abort(new Error("canceled"));
-      }, controller.signal);
-    });
+      });
+    }, controller.signal);
     await expect(parent).rejects.toThrow("canceled");
     other();
+    await tick();
+    expect(limiter.active()).toBe(0);
+    expect(limiter.waiting()).toBe(0);
+  });
+
+  /** Starts society A in the running member's work and returns once A's members are done and its re-take waits. */
+  async function societyWaitingToTakeItsTurnBack(
+    limiter: ReturnType<typeof createSocietyRunLimiter>,
+  ) {
+    let releaseOther!: () => void;
+    const a = withoutSocietyRunTurn(async () => {
+      // Another member of the run takes the free turn, so A's re-take has to queue behind it.
+      void limiter.run(
+        () =>
+          new Promise<void>((resolve) => {
+            releaseOther = resolve;
+          }),
+      );
+    });
+    while (limiter.waiting() === 0) await tick();
+    return { a, releaseOther };
+  }
+
+  it("a society started while the member waits to take its turn back gives back too, so nothing stalls at 1", async () => {
+    const limiter = createSocietyRunLimiter(1);
+    let peak = 0;
+    const member = limiter.run(async () => {
+      const { a, releaseOther } = await societyWaitingToTakeItsTurnBack(limiter);
+      // Society B starts in that window; its member queues behind A's re-take.
+      const b = withoutSocietyRunTurn(() =>
+        limiter.run(async () => {
+          peak = Math.max(peak, limiter.active());
+          await tick();
+        }),
+      );
+      releaseOther();
+      await Promise.all([a, b]);
+      expect(societyRunTurnHeld()).toBe(true);
+      expect(limiter.active()).toBe(1);
+    });
+    const outcome = await Promise.race([
+      member.then(() => "finished"),
+      sleep(1_000).then(() => "stalled: B's member never got a turn"),
+    ]);
+    expect(outcome).toBe("finished");
+    expect(peak).toBe(1);
+    expect(limiter.active()).toBe(0);
+    expect(limiter.waiting()).toBe(0);
+  });
+
+  it("a society entered while the member waits to take its turn back takes the run's limit and admission", async () => {
+    const limiter = createSocietyRunLimiter(1);
+    await limiter.run(async () => {
+      const { a, releaseOther } = await societyWaitingToTakeItsTurnBack(limiter);
+      expect(societyRunStartsInsideTurn({}, undefined)).toBe(true);
+      expect(currentSocietyRunLimiter()).toBe(limiter);
+      releaseOther();
+      await a;
+      expect(societyRunTurnHeld()).toBe(true);
+    });
+    expect(limiter.active()).toBe(0);
+  });
+
+  it("a member canceled while one society waits to take its turn back and another still runs holds nothing", async () => {
+    const limiter = createSocietyRunLimiter(1);
+    const controller = new AbortController();
+    let releaseOther!: () => void;
+    const member = limiter.run(async () => {
+      const waiting = await societyWaitingToTakeItsTurnBack(limiter);
+      releaseOther = waiting.releaseOther;
+      let finishB!: () => void;
+      const b = withoutSocietyRunTurn(
+        () =>
+          new Promise<void>((resolve) => {
+            finishB = resolve;
+          }),
+      );
+      controller.abort(new Error("canceled"));
+      await expect(waiting.a).rejects.toThrow("canceled");
+      expect(limiter.waiting()).toBe(0);
+      finishB();
+      await b;
+    }, controller.signal);
+    await expect(member).rejects.toThrow("canceled");
+    releaseOther();
     await tick();
     expect(limiter.active()).toBe(0);
     expect(limiter.waiting()).toBe(0);

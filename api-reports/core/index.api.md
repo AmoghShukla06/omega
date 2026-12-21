@@ -103795,7 +103795,7 @@ export function withModelTransportRetryObserver<T>(observer: ModelTransportRetry
 export function withOmegaEvidenceIntegrity<T>(value: T): T;
 
 // @public
-export function withoutSocietyRunTurn<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T>;
+export function withoutSocietyRunTurn<T>(work: () => Promise<T>): Promise<T>;
 
 // @public
 export function withRealtimeSpendAccrual(provider: RealtimeRoomProvider, sink: RealtimeSpendSink, options?: RealtimeSpendAccrualOptions): RealtimeRoomProvider;

@@ -23,7 +23,7 @@
  *
  * @module delegate-society-wiring
  */
-
+import { AsyncLocalStorage } from "node:async_hooks";
 import {
   createDelegateSocietyTool,
   resolveSocietyFanOutConcurrency,
@@ -405,4 +405,3 @@ export interface DelegateSocietyMemberBinding {
 
 /** How many delegations deep the code running now is: 0 at the chat's own turn. */
 const delegationLevel = new AsyncLocalStorage<number>();
-import { AsyncLocalStorage } from "node:async_hooks";

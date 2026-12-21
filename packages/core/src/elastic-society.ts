@@ -419,7 +419,7 @@ export async function runElasticSociety(options: ElasticSocietyOptions): Promise
       })).filter((result): result is MemberResult => result !== undefined);
     } finally {
       if (deadlineTimer !== undefined) clearTimeout(deadlineTimer);
-      options.signal?.removeEventListener("abort", onOuterAbort); await takeTurnBack(options.signal).catch(() => undefined);
+      options.signal?.removeEventListener("abort", onOuterAbort); await takeTurnBack().catch(() => undefined);
     }
     // DEFECT B: a member that returns EMPTY without throwing is not a success. Counting it as one let a
     // single non-throwing empty member reset the breaker every round, permanently disarming it.

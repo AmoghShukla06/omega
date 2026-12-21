@@ -6637,7 +6637,7 @@ export async function runSociety(
     if (signal?.aborted !== true || !memberTaskErrorWasCanceled(error)) throw error;
     abortFailure = { error: error as object };
   } finally {
-    meshBus?.seat?.(societyId, []); await takeTurnBack(signal).catch(() => undefined); // canceled while it waits: no turn
+    meshBus?.seat?.(societyId, []); await takeTurnBack().catch(() => undefined); // the member canceled while it waits: no turn
   }
 
   // ==========================================================================
