@@ -142,6 +142,8 @@ build folder still there: true
 
 The handler approved all three lines. The test ran. The sandbox refused `rm -rf build` on its own, so the folder is still there, and the shell did not see the token its parent process holds.
 
+The refused line names the shell the way the `shell` tool started it: `OMEGA_SHELL`, else your `SHELL` when it is bash or zsh, else `bash`. The check above runs with no `SHELL`, so it prints `bash`; in a terminal whose `SHELL` is `/bin/bash` the line reads `/bin/bash -c 'rm -rf build'`.
+
 ## Variations
 
 <!-- evidence: unit -->

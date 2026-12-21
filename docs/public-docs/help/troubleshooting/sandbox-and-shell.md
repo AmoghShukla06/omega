@@ -296,7 +296,7 @@ terminal_exec runs one program with an argument list and does not evaluate shell
 
 **Why.** The model sent a whole shell line to `terminal_exec`, which runs one program with an argument list. By default it refuses a line that needs a shell, and tells the model how to recover.
 
-**Fix.** Let `terminal_exec` run such lines with `bash -lc`, as the `shell` tool does:
+**Fix.** Let `terminal_exec` run such lines with `-lc` in the resolved shell (`OMEGA_SHELL`, else a bash or zsh `SHELL`, else `bash`), as the `shell` tool does. The call's `evidence.commandLine` names that shell as it was started, such as `["/bin/bash", "-lc", "ls | wc -l"]`:
 
 <!-- include: examples/docs/help/troubleshooting/hl2/sandbox/fix-shell-line.ts#L3-L18 -->
 ```ts
