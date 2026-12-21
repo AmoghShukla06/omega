@@ -48,7 +48,7 @@ Instead of configuring the mount in host code, use `omega serve --channels-confi
 }
 ```
 
-`approvers` is optional, as in host code, and so is `allowedBots`: exact, non-empty Slack bot ids whose posts thread context may quote, empty by default. Set the variables the file names (each at least 16 characters), and the deployment's token, then start the server:
+`approvers` is optional, as in host code, and so is `allowedBots`: exact, non-empty Slack bot ids whose posts thread context may quote, empty by default. `requireMention` and `threadMentionOnly` take the host-code defaults: a channel message runs only when it mentions the bot, so set `requireMention: false` to answer every message in an allowed channel. Set the variables the file names (each at least 16 characters), and the deployment's token, then start the server:
 
 <!-- verified-by: examples/docs/integrations/channels/serve-channels-config.test.ts -->
 ```bash

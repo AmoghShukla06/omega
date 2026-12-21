@@ -130,7 +130,7 @@ The [Slack page](slack.md#run-it-as-its-own-process) shows the Slack run.
 
 ## Test a deployed Slack entry without Slack
 
-This recipe runs a real `omega serve --channels-config` deployment against a loopback Slack stand-in. Generated local credentials and scripted agents replace the Slack account and provider key. The first signed event runs a Planner and a Reviewer, whose contributions go into one bot reply in the originating Slack thread and one Studio thread. The same entry uploads a file, cancels an active run, refuses work during a deployment stop, and delivers after resume.
+This recipe runs a real `omega serve --channels-config` deployment against a loopback Slack stand-in. Generated local credentials and scripted agents replace the Slack account and provider key. The first signed event runs a Planner and a Reviewer, whose contributions go into one bot reply in the originating Slack thread and one Studio thread. The same entry uploads a file, cancels an active run, refuses work during a deployment stop, and delivers after resume. Every event mentions the bot (`<@ULOOPBOT>`): a channel deployment answers only messages that mention it unless its channel JSON sets `requireMention: false` ([Slack channel](../../deploy/slack-channel.md#run-it-with-omega-serve)).
 
 [Run a team room](../../how-to/multi-agent/team-room.md) adds and steers the Reviewer. See [Run it with omega serve](../../deploy/slack-channel.md#run-it-with-omega-serve) for the deployment configuration. The transport redirect stays in test code, not `apiBaseUrl` in the channel JSON.
 
@@ -147,36 +147,36 @@ If the command exits nonzero or a line differs, run `node scripts/docs/run-snipp
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/integrations/channels/serve-slack-loopback.ts -->
 ```text
-POST /channels/slack/desk [Is the report ready?] -> 200 {"ok":true}
+POST /channels/slack/desk [<@ULOOPBOT> Is the report ready?] -> 200 {"ok":true}
 Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Planner: The report is ready. Reviewer: I verified the report."}
 Studio threads: 1
-POST /channels/slack/desk [Send report.txt] -> 200 {"ok":true}
+POST /channels/slack/desk [<@ULOOPBOT> Send report.txt] -> 200 {"ok":true}
 Slack files.getUploadURLExternal {"filename":"report.txt","length":17}
 Slack upload 17 bytes
 Slack files.completeUploadExternal {"files":[{"id":"FLOOPREPORT","title":"report.txt"}],"channel_id":"CLOOPBACK","thread_ts":"1700000000.001","initial_comment":"Here is report.txt."}
-POST /channels/slack/desk [Hold this run] -> 200 {"ok":true}
+POST /channels/slack/desk [<@ULOOPBOT> Hold this run] -> 200 {"ok":true}
 POST /deployment/stop -> 200 {"stopped":{"at":"<timestamp>","by":"token","cancelInFlight":true}}
 Studio held run: running -> cancelled
 Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Stopped by operator key; the running reply was cancelled."}
 Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"This request was stopped before it finished. Send your message again the same way to run it."}
-POST /channels/slack/desk [New post while stopped] -> 200 {"ok":true}
+POST /channels/slack/desk [<@ULOOPBOT> New post while stopped] -> 200 {"ok":true}
 Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"This agent is stopped by operator key. It will answer after it is resumed."}
 POST /deployment/resume -> 200 {"stopped":null}
 Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Resumed by operator key."}
 Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"The desk is open."}
-POST /channels/slack/desk [Break the report] -> 200 {"ok":true}
+POST /channels/slack/desk [<@ULOOPBOT> Break the report] -> 200 {"ok":true}
 Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"I could not finish this request because one of my tools failed. Send your message again the same way to retry.\n\nStudio shows the failed step and its error in run <run id>."}
 Studio run status: failed
-POST /channels/slack/desk [Break the report] -> 200 {"ok":true}
+POST /channels/slack/desk [<@ULOOPBOT> Break the report] -> 200 {"ok":true}
 Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Planner: The report is ready after the retry."}
 Studio retried run: succeeded
-POST /channels/slack/desk [Send all the parts] -> 200 {"ok":true}
+POST /channels/slack/desk [<@ULOOPBOT> Send all the parts] -> 200 {"ok":true}
 Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Not attached: f10​.txt (text file). This app sends at most 10 files in one reply. Ask me for the rest in another message."}
 Slack uploads: 10 files (f0.txt to f9.txt), not f10.txt
 Studio run status: succeeded
-POST /channels/slack/desk [Hold the first request] -> 200 {"ok":true}
-POST /channels/slack/desk [Queue the second request] -> 200 {"ok":true}
-POST /channels/slack/desk [Queue the second request] -> 200 {"ok":true} (duplicate delivery)
+POST /channels/slack/desk [<@ULOOPBOT> Hold the first request] -> 200 {"ok":true}
+POST /channels/slack/desk [<@ULOOPBOT> Queue the second request] -> 200 {"ok":true}
+POST /channels/slack/desk [<@ULOOPBOT> Queue the second request] -> 200 {"ok":true} (duplicate delivery)
 POST /deployment/stop -> 200 {"stopped":{"at":"<timestamp>","by":"token","cancelInFlight":false}}
 Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Stopped by operator key."}
 Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Planner: The first held request finished."}
@@ -185,7 +185,7 @@ Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text
 Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Planner: The queued request ran once after the resume."}
 Studio held run: ran after resume (channelHeldByStop recorded)
 Studio held run delivery: {"duplicatesDropped":1}
-POST /channels/slack/desk [Redeliver this request] -> 200 {"ok":true} (Slack retry 1)
+POST /channels/slack/desk [<@ULOOPBOT> Redeliver this request] -> 200 {"ok":true} (Slack retry 1)
 Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Planner: The redelivered request ran once."}
 Studio retried delivery: {"slackRetry":1}
 ```
