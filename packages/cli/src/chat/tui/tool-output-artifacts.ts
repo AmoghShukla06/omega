@@ -53,8 +53,10 @@ export function toolOutputSessionDirectory(outputRoot: string, sessionId: string
  */
 export function isToolOutputFilePath(outputPath: string): boolean {
   const resolved = path.resolve(outputPath);
-  return path.extname(resolved) === ".txt" &&
-    path.basename(path.dirname(path.dirname(resolved))) === TOOL_OUTPUT_DIRECTORY;
+  return (
+    path.extname(resolved) === ".txt" &&
+    path.basename(path.dirname(path.dirname(resolved))) === TOOL_OUTPUT_DIRECTORY
+  );
 }
 
 /** Write a complete sanitized tool body below the local session store, atomically and owner-only. */

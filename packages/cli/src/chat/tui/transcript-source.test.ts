@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -58,7 +58,9 @@ describe("buildTranscriptEntries — durable record + live view merge", () => {
   it("re-expands a saved long tool body instead of copying the card preview", () => {
     const directory = mkdtempSync(path.join(os.tmpdir(), "omega-tool-output-"));
     try {
-      const outputPath = path.join(directory, "tool.txt");
+      // The shape the TUI writes: <store>/tool-output/<session>/<artifact>.txt.
+      mkdirSync(path.join(directory, "tool-output", "session"), { recursive: true });
+      const outputPath = path.join(directory, "tool-output", "session", "tool.txt");
       const fullOutput = `${"first line\n".repeat(2_000)}last line`;
       writeFileSync(outputPath, fullOutput, "utf8");
       expect(readFileSync(outputPath, "utf8")).toBe(fullOutput);

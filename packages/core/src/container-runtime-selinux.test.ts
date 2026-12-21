@@ -7,7 +7,10 @@ vi.mock("node:fs", async (importOriginal) => {
     readFileSync: ((file: unknown, ...rest: unknown[]) =>
       file === "/sys/fs/selinux/enforce"
         ? "1\n"
-        : (actual.readFileSync as (...args: unknown[]) => unknown)(file, ...rest)) as typeof actual.readFileSync
+        : (actual.readFileSync as (...args: unknown[]) => unknown)(
+            file,
+            ...rest,
+          )) as typeof actual.readFileSync,
   };
 });
 

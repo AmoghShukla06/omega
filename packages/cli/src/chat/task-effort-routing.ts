@@ -32,8 +32,7 @@ const QUICK_SUBJECT =
 const DEEP_SIGNAL =
   /\b(?:all|architecture|audit|background|benchmark|browser|bugs?|compare|crash(?:es|ing)?|database|deadlocks?|debug(?:ging)?|deploy|every|implement(?:ing)?|investigate|leaks?|migrate|multiple|organ(?:ism|ize)|parallel|production|race|refactor(?:ing)?|research|review|security|several|society|task[ -]?tree|then|throughout|web|whole|workflow)\b/iu;
 /** Mechanical edits only; anything that needs diagnosis or design is a {@link DEEP_SIGNAL}. */
-const MECHANICAL_ACTION =
-  /\b(?:add|change|create|fix|remove|rename|replace|update)\b/iu;
+const MECHANICAL_ACTION = /\b(?:add|change|create|fix|remove|rename|replace|update)\b/iu;
 const PATH_TOKEN =
   /(?:^|[\s`"'(])(?:\.{0,2}\/)?[\w.-]+(?:\/[\w.-]+)+|\b[\w.-]+\.(?:c|cc|cpp|css|go|h|html|java|js|json|md|py|rb|rs|sql|tsx?|vue|yaml|yml)\b/giu;
 const MAX_QUICK_CHARS = 220;

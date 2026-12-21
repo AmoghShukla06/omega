@@ -303,13 +303,14 @@ describe("ChatSessionStoreV2 layout and record IO", () => {
 
   it("keeps the search index near the size of the text it indexes and follows edits", async () => {
     const store = new ChatSessionStoreV2(legacyPath, { notify });
-    // About 100 KB of words with thousands of distinct 3-grams, like a long working session.
+    // About 100 KB of prose from a few hundred distinct words, like a long working session.
     let seed = 7;
-    const letter = (): string => {
+    const next = (bound: number): number => {
       seed = (Math.imul(seed, 1_103_515_245) + 12_345) >>> 0;
-      return String.fromCharCode(97 + ((seed >>> 16) % 26));
+      return (seed >>> 16) % bound;
     };
-    const words = Array.from({ length: 16_000 }, () => Array.from({ length: 5 }, letter).join("")).join(" ");
+    const vocabulary = Array.from({ length: 400 }, () => Array.from({ length: 3 + next(7) }, () => String.fromCharCode(97 + next(26))).join(""));
+    const words = Array.from({ length: 16_000 }, () => vocabulary[next(vocabulary.length)]!).join(" ");
     const record = await store.create({
       agent,
       input: { input: "", sessionId: "sess-large", workspaceId: "proj-1" },

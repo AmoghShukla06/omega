@@ -50,7 +50,9 @@ describe("answer links", () => {
     const spawn = vi.fn(() => ({ status: 0 }));
     const spawnDetached = vi.fn(async () => ({ ok: true as const }));
 
-    expect(await openAnswerLink(link, { editorCommand: "code --wait -g", spawn, spawnDetached })).toMatchObject({
+    expect(
+      await openAnswerLink(link, { editorCommand: "code --wait -g", spawn, spawnDetached }),
+    ).toMatchObject({
       ok: true,
       command: "code",
       args: ["-g", "/repo/src/app.ts:42:7"],
@@ -68,7 +70,9 @@ describe("answer links", () => {
       order.push("resume");
       return result;
     });
-    expect(await openAnswerLink(link, { editorCommand: "vim", spawn, suspendTerminal })).toMatchObject({
+    expect(
+      await openAnswerLink(link, { editorCommand: "vim", spawn, suspendTerminal }),
+    ).toMatchObject({
       ok: true,
       command: "vim",
       args: ["+42", "/repo/src/app.ts"],
@@ -77,7 +81,11 @@ describe("answer links", () => {
     expect(spawn).toHaveBeenCalledWith("vim", ["+42", "/repo/src/app.ts"]);
 
     spawn.mockClear();
-    const busy = await openAnswerLink(link, { editorCommand: "nvim", spawn, suspendTerminal: () => undefined });
+    const busy = await openAnswerLink(link, {
+      editorCommand: "nvim",
+      spawn,
+      suspendTerminal: () => undefined,
+    });
     expect(busy).toMatchObject({ ok: false });
     expect(busy.ok ? "" : busy.reason).toContain("only while Omega is idle");
     expect(spawn).not.toHaveBeenCalled();
@@ -89,10 +97,12 @@ describe("answer links", () => {
 
   it("does not send a web URL to an editor", async () => {
     const spawn = vi.fn(() => ({ status: 0 }));
-    expect(await openAnswerLink({ label: "docs", href: "https://example.com" }, { spawn })).toEqual({
-      ok: false,
-      reason: "only workspace file references can be opened in an editor",
-    });
+    expect(await openAnswerLink({ label: "docs", href: "https://example.com" }, { spawn })).toEqual(
+      {
+        ok: false,
+        reason: "only workspace file references can be opened in an editor",
+      },
+    );
     expect(spawn).not.toHaveBeenCalled();
   });
 });

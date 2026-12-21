@@ -7,7 +7,7 @@ vi.mock("node:child_process", async (importOriginal) => ({
   execFileSync: () => {
     chcp.calls += 1;
     return chcp.output;
-  }
+  },
 }));
 
 const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform")!;
@@ -17,7 +17,10 @@ async function freshCapture() {
   return (await import("./sandbox-output-capture.js")).SandboxOutputCapture;
 }
 
-function decode(Capture: Awaited<ReturnType<typeof freshCapture>>, ...chunks: readonly number[][]): { live: string; kept: string } {
+function decode(
+  Capture: Awaited<ReturnType<typeof freshCapture>>,
+  ...chunks: readonly number[][]
+): { live: string; kept: string } {
   const capture = new Capture("stdout", 1024, "auto");
   let live = "";
   for (const chunk of chunks) live += capture.push(Buffer.from(chunk));
@@ -49,7 +52,10 @@ describe("sandbox output decoding when no encoding is set", () => {
     stubWindows();
     const Capture = await freshCapture();
     // 0x9B is "¢" in code page 437 and is never valid UTF-8.
-    expect(decode(Capture, [0x70, 0x72, 0x69, 0x63, 0x65, 0x20, 0x9b, 0x35])).toEqual({ live: "price ¢5", kept: "price ¢5" });
+    expect(decode(Capture, [0x70, 0x72, 0x69, 0x63, 0x65, 0x20, 0x9b, 0x35])).toEqual({
+      live: "price ¢5",
+      kept: "price ¢5",
+    });
     expect(decode(Capture, [0x9b])).toEqual({ live: "¢", kept: "¢" });
     expect(chcp.calls).toBe(1);
   });

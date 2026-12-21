@@ -91,7 +91,7 @@ class OutputDecoder {
   private strict: TextDecoder | undefined;
   private legacy: LegacySandboxOutputEncoding | undefined;
   /** Auto mode: the undecoded start of a character, replayed if the stream turns out not to be UTF-8. */
-  private held = Buffer.alloc(0);
+  private held: Buffer = Buffer.alloc(0);
 
   constructor(encoding: SandboxOutputDecoding) {
     if (encoding === "utf8") this.utf8 = new StringDecoder("utf8");

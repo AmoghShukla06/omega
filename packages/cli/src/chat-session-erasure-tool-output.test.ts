@@ -10,10 +10,15 @@ import {
   TOOL_OUTPUT_DIRECTORY,
   persistToolOutputArtifact,
   readToolOutputFile,
-  writeToolOutputFile
+  writeToolOutputFile,
 } from "./chat/tui/tool-output-artifacts.js";
 
-const AGENT: AgentSpec = { id: "omega-chat", name: "Omega Chat", instructions: "Chat.", model: "fixture" };
+const AGENT: AgentSpec = {
+  id: "omega-chat",
+  name: "Omega Chat",
+  instructions: "Chat.",
+  model: "fixture",
+};
 const dirs: string[] = [];
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -29,17 +34,25 @@ describe("erasing a chat session's saved tool output", () => {
     const store = new ChatSessionStoreV2(sessions, { notify: () => undefined });
     const record = await resolveSessionRecord(store, AGENT, "dana-1", "project-1");
     const outputRoot = path.join(chatSessionStoreV2Root(sessions), TOOL_OUTPUT_DIRECTORY);
-    const written = writeToolOutputFile(outputRoot, "dana-1", "tool-1", "customer list and command output");
+    const written = writeToolOutputFile(
+      outputRoot,
+      "dana-1",
+      "tool-1",
+      "customer list and command output",
+    );
     expect(written).toBeDefined();
     await persistToolOutputArtifact(store, record.id, {
       artifactId: written!.artifactId,
       name: "terminal_exec",
       state: "ok",
-      outputPath: written!.outputPath
+      outputPath: written!.outputPath,
     });
     expect(readToolOutputFile(written!.outputPath)).toBe("customer list and command output");
 
-    const [receipt] = await eraseChatSessions(sessions, [(await store.get(record.id))!], receipts, { reason: "test", requestedBy: "test" });
+    const [receipt] = await eraseChatSessions(sessions, [(await store.get(record.id))!], receipts, {
+      reason: "test",
+      requestedBy: "test",
+    });
     expect(receipt?.erased).toBe(true);
     expect(existsSync(written!.outputPath)).toBe(false);
     expect(existsSync(path.dirname(written!.outputPath))).toBe(false);
@@ -51,6 +64,8 @@ describe("erasing a chat session's saved tool output", () => {
     const elsewhere = path.join(dir, "notes.txt");
     writeFileSync(elsewhere, "not a tool output");
     expect(readToolOutputFile(elsewhere)).toBeUndefined();
-    expect(readToolOutputFile(path.join(dir, TOOL_OUTPUT_DIRECTORY, "session", "x.json"))).toBeUndefined();
+    expect(
+      readToolOutputFile(path.join(dir, TOOL_OUTPUT_DIRECTORY, "session", "x.json")),
+    ).toBeUndefined();
   });
 });
