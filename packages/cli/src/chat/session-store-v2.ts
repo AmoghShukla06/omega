@@ -206,7 +206,8 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     // chmod files elsewhere: refused before anything is touched.
     for (const dir of [this.root, this.recordsDir]) {
       if ((await lstat(dir)).isSymbolicLink()) {
-        throw new Error(`chat session store folder ${dir} is a symbolic link; refusing to use it. Remove the link to start a fresh store.`);
+        // The folder by its name in `.omega` only: an error message reaches crash reports, a local path never should.
+        throw new Error(`chat session store folder ${path.relative(path.dirname(this.root), dir)} is a symbolic link; refusing to use it. Remove the link to start a fresh store.`);
       }
     }
     // mkdir's mode is unreliable (umask/recursive quirks) — tighten explicitly (owner-only transcripts).

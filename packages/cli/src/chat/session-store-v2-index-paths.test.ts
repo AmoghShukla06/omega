@@ -92,14 +92,24 @@ describe("chat session store v2 folders that are symbolic links", () => {
       const linked = which === "records" ? path.join(root, "records") : root;
       await rm(linked, { recursive: true, force: true });
       await symlink(outside, linked);
-      await expect(
-        new ChatSessionStoreV2(legacyPath, { notify: () => undefined }).list(),
-      ).rejects.toThrow(/symbolic link/);
-      await expect(
-        new ChatSessionStoreV2(legacyPath, { notify: () => undefined }).findBySessionId(
-          "predicted-id",
+      const refusals = await Promise.all(
+        [
+          new ChatSessionStoreV2(legacyPath, { notify: () => undefined }).list(),
+          new ChatSessionStoreV2(legacyPath, { notify: () => undefined }).findBySessionId(
+            "predicted-id",
+          ),
+        ].map((attempt) =>
+          attempt.then(
+            () => "",
+            (error: Error) => error.message,
+          ),
         ),
-      ).rejects.toThrow(/symbolic link/);
+      );
+      for (const message of refusals) {
+        expect(message).toMatch(/symbolic link/);
+        // An error message reaches crash reports: it names the folder in `.omega`, never a local path.
+        expect(message).not.toContain(dir);
+      }
       expect(await readdir(victims)).toEqual(["settings.json"]);
       expect(await readFile(path.join(victims, "settings.json"), "utf8")).toBe(
         '{"theme":"dark"}\n',
