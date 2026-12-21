@@ -738,10 +738,10 @@ function mailboxReference(value: unknown, field: string): AgentReference {
   if (object === undefined || typeof object.id !== "string") {
     throw new AgentMailboxHttpError("invalid_request", 400, `Invalid ${field}.`);
   }
-  return {
-    id: requiredTextValue(object.id, field),
-    ...(typeof object.kind === "string" ? { kind: object.kind as AgentReference["kind"] } : {}),
-  };
+  const id = requiredTextValue(object.id, field);
+  return typeof object.kind === "string"
+    ? { id, kind: object.kind as AgentReference["kind"] }
+    : { id };
 }
 
 function mailboxPathId(pathname: string, prefix: string, suffix = ""): string | undefined {
