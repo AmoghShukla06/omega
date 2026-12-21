@@ -32,8 +32,8 @@ Production Omega agent server (omega serve) for a Studio project, and the projec
 | `DEFAULT_RUNTIME_IMAGE` | const | The tag the local runtime image gets unless --runtime-image names another. | `packages/agent-server/src/deploy/dockerfile.ts` |
 | `DEFAULT_SERVE_GRACE_MS` | const | — | `packages/agent-server/src/serve/agent-server.ts` |
 | `DEFAULT_SERVE_HOST` | const | — | `packages/agent-server/src/serve/agent-server.ts` |
-| `DEFAULT_SERVE_MAX_CONCURRENT_RUNS` | const | Default bounded concurrent run cap per `omega serve` replica when unset. | `packages/agent-server/src/serve/overload-gate.ts` |
-| `DEFAULT_SERVE_OVERLOAD_RETRY_AFTER_SECONDS` | const | Default `Retry-After` header (in whole seconds) emitted on overload `503` responses. | `packages/agent-server/src/serve/overload-gate.ts` |
+| `DEFAULT_SERVE_MAX_CONCURRENT_RUNS` | const | Default bounded concurrent run cap per `omega serve` replica when unset (CPU-sized, bounded 4..32). | `packages/agent-server/src/serve/overload-gate.ts` |
+| `DEFAULT_SERVE_OVERLOAD_RETRY_AFTER_SECONDS` | const | Default `Retry-After` header (in whole seconds) emitted on overload `429` responses. | `packages/agent-server/src/serve/overload-gate.ts` |
 | `DEFAULT_SERVE_PORT` | const | — | `packages/agent-server/src/serve/agent-server.ts` |
 | `DEPENDENCY_KEY_LABEL` | const | — | `packages/agent-server/src/deploy/stages/generator.ts` |
 | `DEPLOYMENTS_PATH` | const | — | `packages/agent-server/src/deploy/protocol.ts` |
@@ -96,7 +96,7 @@ Production Omega agent server (omega serve) for a Studio project, and the projec
 | `SBOM_FORMAT` | const | — | `packages/agent-server/src/deploy/sbom.ts` |
 | `SERVE_CONTAINER_PORT` | const | — | `packages/agent-server/src/deploy/dockerfile.ts` |
 | `SERVE_MAX_CONCURRENT_RUNS_ENV` | const | Environment variable overriding the per-replica concurrent run admission cap (`1..100000`, or `0`/`off`/`false`). | `packages/agent-server/src/serve/overload-gate.ts` |
-| `SERVE_OVERLOAD_RETRY_AFTER_ENV` | const | Environment variable overriding the `Retry-After` seconds header on overload `503` responses (`1..3600`). | `packages/agent-server/src/serve/overload-gate.ts` |
+| `SERVE_OVERLOAD_RETRY_AFTER_ENV` | const | Environment variable overriding the `Retry-After` seconds header on overload `429` responses (`1..3600`). | `packages/agent-server/src/serve/overload-gate.ts` |
 | `SERVE_TOKEN_ENV` | const | The variable `omega serve` reads its token from when no token file is named. | `packages/agent-server/src/serve/token.ts` |
 | `STAGE_GENERATOR_VERSION` | const | Bumped whenever the layout below changes, so an image built by an older layout is never taken for this one. | `packages/agent-server/src/deploy/stages/generator.ts` |
 | `STORE_IN_IMAGE` | const | — | `packages/agent-server/src/deploy/dockerfile.ts` |

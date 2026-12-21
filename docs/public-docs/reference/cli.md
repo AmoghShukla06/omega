@@ -170,7 +170,7 @@ Source: `omega help --all`.
 ```text
 omega login <vendor> --api-key [--key <value>]  store a model API key (vendors: anthropic, openai, google, groq, openrouter, xai, deepseek, mistral, qwen,
     moonshot, zai, nvidia, together, fireworks, cerebras, perplexity, huggingface, baseten, nebius, upstage, ai21, siliconflow, sarvam, deepinfra, sambanova,
-    aimlapi, clova, featherless, telnyx, apertis, doubleword, github-copilot; ollama and lmstudio are local model servers and need no key)
+    aimlapi, clova, featherless, telnyx, apertis, doubleword, github-copilot, opencode; ollama and lmstudio are local model servers and need no key)
 omega login [claude|anthropic|openai] [--api-key | --reuse | --oauth] [--key <value>]
 ```
 
