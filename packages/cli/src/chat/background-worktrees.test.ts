@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -152,6 +152,39 @@ describe("background worktrees — leak-proof lifecycle", () => {
     expect(contents).toContain("nested/new.txt");
     expect(contents).toContain("+changed");
     expect(contents).toContain("+new");
+  });
+
+  it.each([
+    [".omega/background-recovery", [".omega"]],
+    [".omega", []]
+  ] as const)("writes no recovery patch through a committed %s link, so the caller keeps the checkout", async (link, parents) => {
+    const outside = mkdtempSync(path.join(tmpdir(), "omega-wt-outside-"));
+    try {
+      if (parents.length > 0) mkdirSync(path.join(repo, ...parents), { recursive: true });
+      symlinkSync(outside, path.join(repo, link));
+      git(repo, ["add", "-A"]);
+      git(repo, ["commit", "-qm", "recovery link"]);
+      const prepared = await prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "s1", taskId: "linked" });
+      expect(prepared.ok).toBe(true);
+      if (!prepared.ok) return;
+      writeFileSync(path.join(prepared.worktree.path, "u.txt"), "private lane work\n");
+
+      const patch = await exportBackgroundWorktreePatch({ workspaceRoot: repo, taskId: "bg-linked", worktree: prepared.worktree });
+      expect(patch).toBeUndefined();
+      expect(readdirSync(outside)).toEqual([]);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("writes the recovery patch owner-only", async () => {
+    const prepared = await prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "s1", taskId: "mode" });
+    expect(prepared.ok).toBe(true);
+    if (!prepared.ok) return;
+    writeFileSync(path.join(prepared.worktree.path, "u.txt"), "lane work\n");
+    const patch = await exportBackgroundWorktreePatch({ workspaceRoot: repo, taskId: "bg-mode", worktree: prepared.worktree });
+    expect(patch).toMatchObject({ files: 1 });
+    if (process.platform !== "win32" && patch !== undefined) expect(statSync(patch.path).mode & 0o777).toBe(0o600);
   });
 
   it("saves a recovery patch that still applies when the last hunk ends in a blank context line", async () => {

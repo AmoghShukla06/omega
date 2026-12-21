@@ -15,9 +15,10 @@
  * `name` is a base file name only; the attached file's directory never leaves the store.
  */
 import { randomUUID } from "node:crypto";
-import { closeSync, constants, lstatSync, mkdirSync, openSync, realpathSync, writeFileSync } from "node:fs";
+import { closeSync, constants, openSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { ToolApprovalDecision, ToolApprovalRequest } from "@omega/core";
+import { containedWorkspaceDir } from "./contained-workspace-dir.js";
 
 /** The largest file the store keeps, in bytes: the browser provider's upload cap (10 MiB). */
 export const CHAT_UPLOAD_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
@@ -153,7 +154,7 @@ export function createWorkspaceBrowserDownloadAcceptor(workspaceRoot: string): C
     const downloadName = `${randomUUID()}-${name}`;
     const relativePath = `.omega-artifacts/browser-downloads/${downloadName}`;
     try {
-      const dir = containedDownloadDir(workspaceRoot);
+      const dir = containedWorkspaceDir(workspaceRoot, [".omega-artifacts", "browser-downloads"]);
       if (dir === undefined) return undefined;
       // O_EXCL|O_NOFOLLOW: a new regular file only, never through a link planted at the name.
       const fd = openSync(path.join(dir, downloadName), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
@@ -167,27 +168,6 @@ export function createWorkspaceBrowserDownloadAcceptor(workspaceRoot: string): C
       return undefined;
     }
   };
-}
-
-/**
- * `<workspace>/.omega-artifacts/browser-downloads`, made one real folder at a time. A repository can commit either
- * folder as a link to anywhere, so a link (or anything that is not a folder) there, or a result outside the
- * workspace, gets no download.
- */
-function containedDownloadDir(workspaceRoot: string): string | undefined {
-  const root = realpathSync(workspaceRoot);
-  let dir = root;
-  for (const part of [".omega-artifacts", "browser-downloads"]) {
-    dir = path.join(dir, part);
-    try {
-      mkdirSync(dir, { mode: 0o700 });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") return undefined;
-    }
-    const stat = lstatSync(dir);
-    if (stat.isSymbolicLink() || !stat.isDirectory()) return undefined;
-  }
-  return realpathSync(dir).startsWith(`${root}${path.sep}`) ? dir : undefined;
 }
 
 /**

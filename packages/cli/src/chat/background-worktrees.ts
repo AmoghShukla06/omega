@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
+import { constants, existsSync } from "node:fs";
 import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
 import { resolveGitStartPoint } from "./chat-worktree.js";
 import { boundIdentifier, createIdentifierSuffix } from "../identifiers.js";
+import { containedWorkspaceDir } from "./contained-workspace-dir.js";
 import { formatWorktreeSetupFailure, setupCreatedWorktree } from "./worktree-setup.js";
 
 /**
@@ -71,15 +72,19 @@ export async function exportBackgroundWorktreePatch(input: {
       return undefined;
     }
     const parts = [tracked, ...(untrackedPatches as string[])].filter((patch) => patch.length > 0);
-    const recoveryDir = path.join(path.resolve(input.workspaceRoot), ".omega", "background-recovery");
     if (parts.length === 0) {
-      return { path: recoveryDir, createdAt: new Date().toISOString(), files: 0, bytes: 0 };
+      return { path: path.join(path.resolve(input.workspaceRoot), ".omega", "background-recovery"), createdAt: new Date().toISOString(), files: 0, bytes: 0 };
     }
     const content = parts.join("");
-    await mkdir(recoveryDir, { recursive: true });
+    // The patch holds the lane's file contents: a repository that commits either folder as a link elsewhere gets
+    // no patch, and the caller keeps the checkout.
+    const recoveryDir = containedWorkspaceDir(input.workspaceRoot, [".omega", "background-recovery"]);
+    if (recoveryDir === undefined) {
+      return undefined;
+    }
     const filename = `${sanitizeRefPart(input.taskId)}-${createIdentifierSuffix()}-${hashPath(input.worktree.path).slice(0, 8)}.patch`;
     const patchPath = path.join(recoveryDir, filename);
-    await writeFile(patchPath, content, "utf8");
+    await writeFile(patchPath, content, { encoding: "utf8", mode: 0o600, flag: constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW });
     return {
       path: patchPath,
       createdAt: new Date().toISOString(),
