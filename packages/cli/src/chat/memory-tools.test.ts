@@ -53,6 +53,24 @@ describe("chat memory tools", () => {
     expect(result.memories).toEqual([expect.stringContaining(knownKey)]);
   });
 
+  it("reports a failed lookup without exposing the store error", async () => {
+    class Throws extends InMemoryMemoryStore {
+      override async search(): Promise<never> {
+        throw new Error("corrupt file /private/secret/memory.json");
+      }
+    }
+    const recall = createChatMemoryTools({ memory: new Throws(), workspaceId: WS, agentId: AGENT }).find((tool) => tool.name === "recall")!;
+    const result = await recall.execute({ query: "preferred editor" }, {} as never);
+    expect(result).toEqual({ ok: false, found: 0, status: "error", reason: "memory_unavailable", note: "memory search failed; do not say the fact is absent" });
+    expect(JSON.stringify(result)).not.toContain("corrupt file");
+    expect(JSON.stringify(result)).not.toContain("memory.json");
+  });
+
+  it("keeps a real empty recall successful", async () => {
+    const recall = findTool("recall");
+    await expect(recall.execute({ query: "nothing remembered here" }, {} as never)).resolves.toMatchObject({ ok: true, found: 0, memories: [] });
+  });
+
   it("returns no memories for an unknown opaque key, including a quoted exact retry", async () => {
     const memory = new InMemoryMemoryStore();
     for (let index = 0; index < 6; index += 1) {

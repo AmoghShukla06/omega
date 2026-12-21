@@ -95,6 +95,43 @@ describe("the recall chip names its ranking in user terms", () => {
     return chips(messages);
   }
 
+  async function realRecall(prompt: string, facts: string[], minScore?: string): Promise<{ input: string; scores: number[] }> {
+    const memory = new InMemoryMemoryStore();
+    for (const content of facts) {
+      await memory.put({ scope: "workspace", workspaceId: WORKSPACE, agentId: CHAT_AGENT_ID, content, tags: ["user-fact"], importance: 0.9 });
+    }
+    const scored = await memory.search({ text: prompt, scopes: ["workspace"], workspaceId: WORKSPACE });
+    const messages: TuiMessage[] = [];
+    const handlers: TuiEventHandlers = { onMessage: (m) => messages.push(m), onStatus: () => {}, onStreamDelta: () => {}, onStreamEnd: () => {}, onTool: () => {}, onThinking: () => {}, onApproval: () => {}, onModelOptions: () => {}, onSocietyTree: () => {}, onExit: () => {} };
+    const provider = new ScriptedProvider();
+    const controller = createLiveTuiController({
+      io: { provider, memory, sessionStore: new InMemoryDurableRunStore(), workspace: workspaceRoot, ...(minScore === undefined ? {} : { env: { ...process.env, OMEGA_CHAT_MEMORY_MIN_SCORE: minScore } }) },
+      args: ["--model", "fixture", "--brain-dir", brainDir, "--session", `real-${controllers.length}`, "--project", WORKSPACE], workspaceRoot,
+    });
+    controllers.push(controller); await controller.start(handlers); controller.submit(prompt);
+    await vi.waitFor(() => expect(provider.requests.length).toBeGreaterThan(0), { timeout: 12_000 });
+    return { input: String(provider.requests[0]?.messages.filter((m) => m.role === "user").at(-1)?.content ?? ""), scores: scored.map((hit) => hit.score) };
+  }
+
+  it("uses a relative floor for real-store recall", async () => {
+    const lone = await realRecall("which editor do I use?", ["The user's favourite editor is Neovim"]);
+    expect(lone.input).toContain("The user's favourite editor is Neovim");
+
+    const normal = await realRecall("where does the project deploy?", [
+      "The project deploys to production in the primary region.",
+      "The user likes concise answers",
+    ]);
+    const unrestricted = await realRecall("where does the project deploy?", [
+      "The project deploys to production in the primary region.",
+      "The user likes concise answers",
+    ], "0");
+    expect(normal.scores.length).toBeGreaterThanOrEqual(2);
+    expect(normal.scores[0]).toBeGreaterThan(normal.scores.at(-1)!);
+    expect(normal.input).toContain("The project deploys to production in the primary region.");
+    expect(normal.input).not.toContain("The user likes concise answers");
+    expect(unrestricted.input).toContain("The user likes concise answers");
+  }, 60_000);
+
   it("names the question shape instead of the strategy", async () => {
     expect(await chipFor({ strategy: "focused", selection: "auto", why: "no shape cue", matched: [] }))
       .toEqual(["◇ recalled 1 thing I remember about you · ranked as a single-answer question"]);

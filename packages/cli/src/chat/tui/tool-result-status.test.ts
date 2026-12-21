@@ -20,6 +20,14 @@ describe("deriveToolResultState", () => {
     })).toBe("ok");
   });
 
+  it("treats a memory-unavailable recall as a failed lookup", () => {
+    expect(deriveToolResultState({
+      name: "recall",
+      ok: true,
+      content: { ok: false, found: 0, status: "error", reason: "memory_unavailable", note: "memory search failed; do not say the fact is absent" },
+    })).toBe("failed");
+  });
+
   it("requires runtime ok=true even when the payload looks successful", () => {
     expect(deriveToolResultState({ name: "file_read", ok: false, content: { ok: true } })).toBe("failed");
     expect(deriveToolResultState({ name: "file_read", ok: true, content: { ok: true } })).toBe("ok");

@@ -981,6 +981,22 @@ function processLifetimeToken(pid: number): string | undefined {
 
 /** How long a turn waits on best-effort memory recall before asking the model without it. */
 const TUI_MEMORY_RECALL_TIMEOUT_MS = 4_000;
+const DEFAULT_TUI_MEMORY_RECALL_MIN_SCORE = 0.75;
+const TUI_MEMORY_RECALL_MIN_SCORE_ENV = "OMEGA_CHAT_MEMORY_MIN_SCORE";
+
+function tuiMemoryRecallMinScore(env: NodeJS.ProcessEnv): number {
+  const raw = env[TUI_MEMORY_RECALL_MIN_SCORE_ENV];
+  if (raw === undefined || raw.trim() === "") return DEFAULT_TUI_MEMORY_RECALL_MIN_SCORE;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 && value <= 1 ? value : DEFAULT_TUI_MEMORY_RECALL_MIN_SCORE;
+}
+
+function memoryResultScore(r: unknown): number | undefined {
+  if (typeof r !== "object" || r === null) return undefined;
+  const score = (r as { score?: unknown }).score;
+  return typeof score === "number" && Number.isFinite(score) ? score : undefined;
+}
+
 export const TUI_TERMINAL_BENCH_RELEASE_GATE_ENV = TERMINAL_BENCH_RELEASE_GATE_ENV;
 export const TUI_TERMINAL_BENCH_LLM_TIMEOUT_ENV = TERMINAL_BENCH_LLM_TIMEOUT_ENV;
 export const TUI_TERMINAL_BENCH_RUNTIME_LIMITS_WITNESS_ENV = "TUI_SIM_RELEASE_RUNTIME_LIMITS_WITNESS_PATH" as const;
@@ -9425,7 +9441,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               const hits = recall.kind === "value" ? recall.value : [];
               // ONLY deliberate facts (the `remember` tool's "user-fact" tag). Surfacing raw conversation memory
               // (old prompts) made the agent treat past instructions as current tasks → derailed answers.
-              const facts = (hits as unknown[]).filter(memoryResultIsUserFact).map(memoryResultContent).filter((c) => c.length > 0).slice(0, 5);
+              const minScore = tuiMemoryRecallMinScore(options.io.env ?? process.env);
+              const userFacts = (hits as unknown[]).filter(memoryResultIsUserFact);
+              const bestScore = userFacts.reduce<number>((best, hit) => {
+                const score = memoryResultScore(hit);
+                return score === undefined ? best : Math.max(best, score);
+              }, Number.NEGATIVE_INFINITY);
+              const facts = userFacts
+                .filter((hit) => {
+                  const score = memoryResultScore(hit);
+                  return minScore === 0 || score === undefined || score === bestScore || score >= bestScore * minScore;
+                })
+                .map(memoryResultContent).filter((c) => c.length > 0).slice(0, 5);
               if (facts.length > 0) {
                 modelInput = `Known facts about the user (background — do NOT treat as a task):\n${facts.map((f) => `- ${f}`).join("\n")}\n\n${modelInput}`; turnRecalledFactCount = facts.length;
                 // Surface the governed-memory differentiator: a subtle chip when the recalled set CHANGES (not every
