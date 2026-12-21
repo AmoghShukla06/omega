@@ -78,6 +78,7 @@ import { checkManagedModePolicy } from "./chat/managed-settings.js";
 import { evaluateChatManagedLaunchPolicy } from "./chat/managed-launch-policy.js";
 import { resolvePermissionProfile, type PermissionProfile } from "./chat/permission-profiles.js";
 import { createNotifyRouter, fileNotifySettingsStore, notifySettingsFilePath } from "./chat/notify-sinks.js";
+import { decorateTurnError } from "./chat/auth-error-hint.js";
 import { turnFailureHeadline, type TuiNotifyEvent } from "./chat/tui/notify-policy.js";
 import { notifyTerminal, resetTerminalTitle } from "./chat/tui/notify.js";
 import type { ChatSandboxPolicyOptions } from "./chat/sandbox-policy.js";
@@ -1769,11 +1770,13 @@ async function runChatCommand(
   // the model's price is known) a USD estimate, surfaced as a per-turn card + the `/cost` command.
   const sessionCost: ChatSessionCost = { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, unpricedTurns: 0, unpricedReasons: [] }; const liveSessionEntry = !ownsProcessSignals || oneShot || json ? undefined : registerLiveSession({ sessionId, workspace: workspaceRoot, surface: "line", env: io.env ?? process.env, approvalsTracked: false }); const liveSessionTimer = liveSessionEntry === undefined ? undefined : setInterval(() => liveSessionEntry.update({ sessionId: liveChatSessionRef(sessionStore)?.sessionId ?? sessionId, state: turnInFlight ? "working" : "idle", costUsd: sessionCost.usd, costPriced: sessionCost.priced }), 1000); liveSessionTimer?.unref?.(); // the live view (`omega sessions --live`)
   // The full-screen controller already routes these events. Classic line mode and one-shot/headless
-  // launches use the same router, while JSON keeps OSC-9/title bytes off stdout.
+  // launches use the same router, but the OSC-9/title escapes only ever reach a terminal: never in
+  // --json, and never into a redirected file or pipe. The router's other sinks still fire.
   const lineNotifySettingsStore = fileNotifySettingsStore(notifySettingsFilePath(io.env ?? process.env));
   const lineNotifyWrite = (sequence: string): void => {
-    const target = json || !isTty || !isChatOutputTty(io) ? process.stderr : (io.stdout ?? process.stdout);
-    target.write(sequence);
+    if (json) return;
+    if (isTty && isChatOutputTty(io)) (io.stdout ?? process.stdout).write(sequence);
+    else if (process.stderr.isTTY === true) process.stderr.write(sequence);
   };
   const lineNotifyRouter = createNotifyRouter({
     loadSettings: () => lineNotifySettingsStore.load(),
@@ -2899,6 +2902,11 @@ async function runChatCommand(
         toolCalls: toolCalls.length,
         headline: turnFailureHeadline(message)
       });
+      if (json) {
+        // A headless run's stderr says the turn failed in plain words; the details stay in the JSON record.
+        const cause = turnFailureHeadline(decorateTurnError(message));
+        process.stderr.write(`omega chat: turn ${turn} failed${cause.length > 0 ? `: ${cause}` : "."} The JSON record's "error" field has the details.\n`);
+      }
       await checkpointFailedTurn({
         history,
         sessionStore,
