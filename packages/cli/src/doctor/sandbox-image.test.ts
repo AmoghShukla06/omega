@@ -35,7 +35,7 @@ describe("sandbox image inspection", () => {
     const inspected = inspectDefaultSandboxImages({ now: NOW, probe: probeWith(refs) });
     expect(inspected).toHaveLength(4);
     expect(inspected[0]).toMatchObject({
-      reference: "alpine:latest",
+      reference: "ghcr.io/future-agi/omega-sandbox:latest",
       present: true,
       status: "warn",
       digest: digest("a"),

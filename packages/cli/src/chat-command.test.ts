@@ -3485,7 +3485,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
         token: "/pr-comments",
         reason: "unexpected-arguments",
         args: "123 extra --json",
-        detail: "expected zero or one PR ref"
+        detail: "expected zero or one PR ref, optionally followed by --review"
       })
     });
     expect(provider.lastUserInput).toBe("");
@@ -10671,7 +10671,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
         token: "/task",
         reason: "missing-arguments",
         detail: "missing background task id",
-        valid: ["/task <id>", "/task <id> --json"]
+        valid: ["/task <id>", "/task <id> --transcript", "/task <id> --transcript --json"]
       }),
       expect.objectContaining({
         protocol: "omega-chat-command-error/v0",
