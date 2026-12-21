@@ -7668,7 +7668,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // row (its stored text kept as is), not a user bubble; steering rows stay hidden.
           return [
             ...resumedTranscriptMessages(restoreTranscript(record)),
-            ...restoredToolOutputMessages(record)
+            ...restoredToolOutputMessages(record, toolOutputRoot)
           ];
         };
         // GATE-CMP-008 — the launch spend caps. `chatCommand` routes an interactive launch here and

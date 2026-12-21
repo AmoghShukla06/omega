@@ -32,7 +32,7 @@ import { isDurableRunRecord, renameWithRetry, withFileStoreLock, type DurableRun
 import { CHAT_SESSION_USER_METADATA_KEY } from "./chat/chat-user-id.js";
 import { CHAT_SESSION_METADATA_KEY, countTurns, loadSessionTranscript, restoreTranscript } from "./chat/session-controls.js";
 import { CHAT_SESSION_INDEX_PROTOCOL, ChatSessionStoreV2, chatSessionRecordFileName, chatSessionStoreV2Root } from "./chat/session-store-v2.js";
-import { TOOL_OUTPUT_DIRECTORY, restoreToolOutputArtifacts, toolOutputSessionDirectory } from "./chat/tui/tool-output-artifacts.js";
+import { TOOL_OUTPUT_DIRECTORY, isInsideDirectory, restoreToolOutputArtifacts, toolOutputSessionDirectory } from "./chat/tui/tool-output-artifacts.js";
 
 /** The session store `omega chat` writes when no `--session-store` is given, relative to the current folder. */
 export const DEFAULT_CHAT_SESSION_STORE = ".omega/chat-sessions.json";
@@ -160,9 +160,7 @@ export async function eraseChatSessions(
     const toolOutputRoot = path.join(root, TOOL_OUTPUT_DIRECTORY);
     for (const record of records) {
       for (const artifact of restoreToolOutputArtifacts(record)) {
-        const file = path.resolve(artifact.outputPath);
-        const relative = path.relative(toolOutputRoot, file);
-        if (relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative)) await rm(file, { force: true });
+        if (isInsideDirectory(toolOutputRoot, artifact.outputPath)) await rm(path.resolve(artifact.outputPath), { force: true });
       }
       const sessionId = chatSessionMatch(record).sessionId;
       if (sessionId !== "") await rm(toolOutputSessionDirectory(toolOutputRoot, sessionId), { recursive: true, force: true });

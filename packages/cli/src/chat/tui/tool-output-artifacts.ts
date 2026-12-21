@@ -132,15 +132,30 @@ export function restoreToolOutputArtifacts(record: {
     .filter((artifact): artifact is StoredToolOutputArtifact => artifact !== undefined);
 }
 
-/** Repaint saved long-output cards after a session resume; the pager lazily reads their full files. */
-export function restoredToolOutputMessages(record: {
-  readonly metadata?: Record<string, unknown>;
-}): TuiMessage[] {
+/** Whether `file` resolves to a path inside `root` (not `root` itself). */
+export function isInsideDirectory(root: string, file: string): boolean {
+  const relative = path.relative(path.resolve(root), path.resolve(file));
+  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
+}
+
+/**
+ * Repaint saved long-output cards after a session resume; the pager lazily reads their full files. A
+ * saved path outside `outputRoot` (the store's own tool-output directory) is dropped, so a record's
+ * metadata cannot point the pager or `/copy` at another file; that card shows its preview only.
+ */
+export function restoredToolOutputMessages(
+  record: {
+    readonly metadata?: Record<string, unknown>;
+  },
+  outputRoot: string,
+): TuiMessage[] {
   return restoreToolOutputArtifacts(record).map((artifact): TuiMessage => {
     const tool: TuiToolCard = {
       name: artifact.name,
       state: artifact.state,
-      outputPath: artifact.outputPath,
+      ...(isInsideDirectory(outputRoot, artifact.outputPath)
+        ? { outputPath: artifact.outputPath }
+        : {}),
       ...(artifact.detail !== undefined ? { detail: artifact.detail } : {}),
       ...(artifact.output !== undefined ? { output: artifact.output } : {}),
       ...(artifact.raw !== undefined ? { raw: artifact.raw } : {}),

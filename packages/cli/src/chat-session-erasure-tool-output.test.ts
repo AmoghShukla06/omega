@@ -10,6 +10,7 @@ import {
   TOOL_OUTPUT_DIRECTORY,
   persistToolOutputArtifact,
   readToolOutputFile,
+  restoredToolOutputMessages,
   writeToolOutputFile,
 } from "./chat/tui/tool-output-artifacts.js";
 
@@ -56,6 +57,27 @@ describe("erasing a chat session's saved tool output", () => {
     expect(receipt?.erased).toBe(true);
     expect(existsSync(written!.outputPath)).toBe(false);
     expect(existsSync(path.dirname(written!.outputPath))).toBe(false);
+  });
+
+  it("drops a restored card's saved path that is outside the store's tool-output directory", () => {
+    const record = {
+      metadata: {
+        chatToolOutputArtifacts: [
+          {
+            artifactId: "a",
+            name: "bash",
+            state: "ok",
+            outputPath: "/etc/tool-output/x/passwd.txt",
+          },
+          { artifactId: "b", name: "bash", state: "ok", outputPath: "/store/tool-output/s/b.txt" },
+        ],
+      },
+    };
+    const cards = restoredToolOutputMessages(record, "/store/tool-output");
+    expect(cards.map((card) => card.tool?.outputPath)).toEqual([
+      undefined,
+      "/store/tool-output/s/b.txt",
+    ]);
   });
 
   it("reads only a file with the saved tool output shape, whatever a record names", () => {
