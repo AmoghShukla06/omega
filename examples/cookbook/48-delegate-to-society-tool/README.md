@@ -97,7 +97,7 @@ The tool runs each member as a one-agent run on `workerProvider`, with no tools,
 
 <details><summary>Source</summary>
 
-The member's agent and its system prompt: `packages/core/src/society-runtime.ts:4258-4276`.
+The member's agent and its system prompt: `packages/core/src/society-runtime.ts:4266-4284`.
 
 </details>
 
@@ -300,7 +300,7 @@ The fan-out input schema and the roles: `packages/core/src/delegate-society-tool
 >
 <details><summary>Source</summary>
 
-The depth clamp in `execute`: `packages/core/src/delegate-society-tool.ts:722-726`. Criterion receipts are read only when a verifier produced them, and otherwise the quoted-text checks, which mark a lane `criterion_unmet`: `packages/core/src/delegate-society-tool.ts:889-904`; the quoted-text check: `packages/core/src/society-runtime.ts:4579-4605`. `workerExecutor` and `workerCriterionVerifier` are passed to the society: `packages/core/src/delegate-society-tool.ts:826-828`. The one-delegation gate and `fanOutAdmissionGate`: `packages/core/src/delegate-society-tool.ts:655-716`. The peer-check default: `packages/core/src/delegate-society-tool.ts:493`, `packages/core/src/delegate-society-tool.ts:788`.
+The depth clamp in `execute`: `packages/core/src/delegate-society-tool.ts:722-726`. Criterion receipts are read only when a verifier produced them, and otherwise the quoted-text checks, which mark a lane `criterion_unmet`: `packages/core/src/delegate-society-tool.ts:889-904`; the quoted-text check: `packages/core/src/society-runtime.ts:4587-4613`. `workerExecutor` and `workerCriterionVerifier` are passed to the society: `packages/core/src/delegate-society-tool.ts:826-828`. The one-delegation gate and `fanOutAdmissionGate`: `packages/core/src/delegate-society-tool.ts:655-716`. The peer-check default: `packages/core/src/delegate-society-tool.ts:493`, `packages/core/src/delegate-society-tool.ts:788`.
 
 </details>
 

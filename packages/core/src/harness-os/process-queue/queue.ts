@@ -87,6 +87,7 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
   const leaseVisibilityMs = positiveMs(options.leaseVisibilityMs ?? DEFAULT_LEASE_VISIBILITY_MS, "leaseVisibilityMs", false);
   const ageUpMs = positiveMs(options.ageUpMs ?? DEFAULT_AGE_UP_MS, "ageUpMs", true);
   const streamId = nonEmptyText(options.streamId ?? "default", "streamId");
+  const takeoverEpoch = options.shardEpoch !== undefined;
   const shardEpoch = nonEmptyText(options.shardEpoch ?? randomUUID(), "shardEpoch");
   const leaseHistorySize = positiveInteger(options.leaseHistorySize ?? 10_000, "leaseHistorySize");
   const groupCommitSize = positiveInteger(options.groupCommitSize ?? 100, "groupCommitSize");
@@ -132,7 +133,9 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
   }
 
   function wasIssuedLease(leaseId: string): boolean {
-    return issuedLeases.has(leaseId) || /^omega-lease:[^:]+:.+/.test(leaseId);
+    // The bounded history is intentional: once a token falls out of the window it is
+    // indistinguishable from an unknown token after compaction or a long-running swarm.
+    return issuedLeases.has(leaseId);
   }
   /** Currently-held lease -> item id. */
   const currentLease = new Map<string, string>();
@@ -324,7 +327,9 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
       applyItem({ ...item, leaseExpiresAt: takeoverAt + leaseVisibilityMs });
     }
   }
-  if (options.takeoverGrace === true) giveTakeoverGrace();
+  // An explicit epoch is the handoff signal. Ordinary reopens omit it and must replay
+  // byte-for-byte; a new owner supplies its epoch (or asks outright) and gets a bounded grace window.
+  if (options.takeoverGrace ?? takeoverEpoch) giveTakeoverGrace();
 
   /**
    * The fairness ledger the scheduler sees at `at`: the lifetime ledger, or, with `fairnessWindowMs`,

@@ -353,7 +353,7 @@ Every field, with its default and a tested example, is in [SocietyRuntimeOptions
 
 <details><summary>Source</summary>
 
-`runSociety` (`packages/core/src/society-runtime.ts:2976`), the blocked formation (`packages/core/src/society-runtime.ts:3289-3293`), and its options with their defaults (`packages/core/src/society-runtime.ts:1634-2097`, `:1909-1924`). The peer review rounds (`packages/core/src/society-peer-review.ts:62-119`), `ask_member` (`packages/core/src/society-member-ask.ts:159-259`) and the debate (`packages/core/src/society-runtime.ts:4462-4483`). Termination defaults (`packages/core/src/society-runtime.ts:489-538`), and the per-subtask deadline capped by the remaining wall clock (`packages/core/src/society-runtime.ts:6446-6447`). `createMockDecompositionProvider` (`packages/core/src/society-runtime.ts:2618`).
+`runSociety` (`packages/core/src/society-runtime.ts:2984`), the blocked formation (`packages/core/src/society-runtime.ts:3297-3301`), and its options with their defaults (`packages/core/src/society-runtime.ts:1642-2105`, `:1909-1924`). The peer review rounds (`packages/core/src/society-peer-review.ts:62-119`), `ask_member` (`packages/core/src/society-member-ask.ts:159-259`) and the debate (`packages/core/src/society-runtime.ts:4470-4491`). Termination defaults (`packages/core/src/society-runtime.ts:489-538`), and the per-subtask deadline capped by the remaining wall clock (`packages/core/src/society-runtime.ts:6454-6455`). `createMockDecompositionProvider` (`packages/core/src/society-runtime.ts:2626`).
 
 </details>
 
@@ -904,7 +904,7 @@ Every move is an `omega-society-event/v0` ledger event with a sequence number. F
 The handle (`packages/core/src/harness-os/sdk/define-society.ts:78-196`), the scheduler's moves and refusals (`packages/core/src/harness-os/society/scheduler.ts:409-439`, `:531-811`), the assignment states (`packages/core/src/harness-os/society/assignments.ts:42-49`), and the ledger paths (`packages/core/src/harness-os/runtime/society-file-paths.ts:20-59`) and ledger reads and summaries (`packages/core/src/harness-os/runtime/create-harness-os.ts:651-662`).
 
 
-`packages/core/src/society-runtime.ts:7290-7346`, `packages/core/src/society-runtime.ts:7384-7435`, `packages/core/src/society-run-outcome-events.ts:77-174`, `packages/core/src/agent-society-session.ts:419-454`.
+`packages/core/src/society-runtime.ts:7298-7354`, `packages/core/src/society-runtime.ts:7392-7443`, `packages/core/src/society-run-outcome-events.ts:77-174`, `packages/core/src/agent-society-session.ts:419-454`.
 
 </details>
 

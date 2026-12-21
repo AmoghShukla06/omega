@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ModelProvider } from "./types.js";
 import {
@@ -505,6 +506,14 @@ describe("society tree member control", () => {
         (event) => event.kind === "agent.control" && event.metadata?.["action"] === "stopped",
       ),
     ).toBe(false);
+  });
+
+  it("declares takeSteers on the one SocietyWorkerExecutorContext interface", () => {
+    const source = readFileSync(new URL("./society-runtime.ts", import.meta.url), "utf8");
+    const declarations = source.split("export interface SocietyWorkerExecutorContext {");
+    expect(declarations).toHaveLength(2);
+    const body = declarations[1]!.slice(0, declarations[1]!.indexOf("\n}\n"));
+    expect(body).toContain("readonly takeSteers?: (step: number) => readonly string[];");
   });
 
   it("delivers a steer to a member run by a workerExecutor, next to a workerProvider, through context.takeSteers", async () => {
