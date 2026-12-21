@@ -6203,6 +6203,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           json: false,
           isTty: true,
           getExtraReadDirs: () => extraReadDirsFn(),
+          isIncognito: () => incognito,
           sandboxPolicyOptions: tuiLaunchPolicy.sandboxPolicyOptions,
           delegateSociety: delegateSocietyWiring,
           benchmarkIdentity: {

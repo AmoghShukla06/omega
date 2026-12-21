@@ -81,6 +81,8 @@ export interface ChatUploadAttachmentStoreOptions {
   readonly newId?: () => string;
   /** Local `.omega/artifacts` directory for durable uploads. Omit for an ephemeral test or host resolver. */
   readonly persistenceRoot?: string;
+  /** Read before each save: false (an incognito chat) keeps new uploads in memory only. Default: always save. */
+  readonly persistUploads?: () => boolean;
 }
 
 interface PersistedAttachment {
@@ -121,6 +123,11 @@ function validPersistedAttachment(value: unknown, root: string): value is Persis
   } catch {
     return false;
   }
+}
+
+function isRealDirectory(dir: string): boolean {
+  const info = lstatSync(dir);
+  return info.isDirectory() && !info.isSymbolicLink();
 }
 
 function savedView(entry: PersistedAttachment): ChatSavedAttachment {
@@ -174,7 +181,7 @@ export function createChatUploadAttachmentStore(options: ChatUploadAttachmentSto
   };
 
   const persist = (file: ChatUploadAttachment): void => {
-    if (persistenceRoot === undefined) return;
+    if (persistenceRoot === undefined || options.persistUploads?.() === false) return;
     const previous = saved.get(file.name);
     const entry: PersistedAttachment = {
       file: `${randomUUID()}.bin`,
@@ -266,12 +273,19 @@ export function createChatUploadAttachmentStore(options: ChatUploadAttachmentSto
       if (file === undefined || persistenceRoot === undefined) return undefined;
       const openedRoot = path.join(persistenceRoot, "opened");
       const target = path.join(openedRoot, file.name);
+      const temporary = path.join(openedRoot, `.${randomUUID()}.tmp`);
       try {
         mkdirSync(openedRoot, { recursive: true, mode: 0o700 });
-        writeFileSync(target, file.bytes, { mode: 0o600 });
+        // Never write through a planted symlink: the bytes go to a fresh file (O_EXCL) that is renamed over
+        // the target, which replaces a link there instead of following it.
+        if (!isRealDirectory(persistenceRoot) || !isRealDirectory(openedRoot)) return undefined;
+        writeFileSync(temporary, file.bytes, { flag: "wx", mode: 0o600 });
+        renameSync(temporary, target);
         return target;
       } catch {
         return undefined;
+      } finally {
+        try { rmSync(temporary, { force: true }); } catch { /* best effort */ }
       }
     },
     deleteSaved(name) {

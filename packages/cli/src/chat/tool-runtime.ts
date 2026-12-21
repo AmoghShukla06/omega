@@ -128,6 +128,8 @@ export interface CreateChatToolRuntimeOptions {
    */
   readonly delegateSociety?: ChatDelegateSocietyWiring;
   readonly getExtraReadDirs?: () => readonly string[];
+  /** Whether the chat is incognito now: browser uploads are then kept in memory, never in `.omega/artifacts`. */
+  readonly isIncognito?: () => boolean;
   readonly beforeStatusWrite?: () => void;
   /** Extra tools to merge into the base set (e.g. the agent-callable schedule tool wired to the live scheduler). */
   readonly extraTools?: readonly ToolDefinition[];
@@ -1340,7 +1342,14 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       ...(options.io.fetch === undefined ? {} : { fetchImpl: options.io.fetch }),
       browserHeadless: !browserVisible,
       ...browserPolicyOptions(browserOriginPolicy),
-      uploadPersistenceRoot: path.join(options.workspaceRoot, ".omega", "artifacts"),
+      // The upload library lives in the workspace `.omega`, which a cloned repository can ship: it is read and
+      // written only in a trusted folder, and never while the chat is incognito.
+      ...(options.isIncognito?.() !== true && directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: runtimeEnv })
+        ? {
+          uploadPersistenceRoot: path.join(options.workspaceRoot, ".omega", "artifacts"),
+          persistUploads: () => options.isIncognito?.() !== true
+        }
+        : {}),
       browserConfirmConsequential: browserConsequentialConfirmer(() => options.browserConfirm?.())
     })
     : discoverBenchmarkPlatformTools(benchmarkIsolation, runtimeEnv, options.io.fetch));

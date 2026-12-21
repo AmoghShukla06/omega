@@ -147,7 +147,10 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
         const store = uploads && hostResolver === undefined
           ? createChatUploadAttachmentStore(options.uploadPersistenceRoot === undefined
             ? {}
-            : { persistenceRoot: options.uploadPersistenceRoot })
+            : {
+              persistenceRoot: options.uploadPersistenceRoot,
+              ...(options.persistUploads !== undefined ? { persistUploads: options.persistUploads } : {})
+            })
           : undefined;
         const resolveUploadAttachment = uploads ? hostResolver ?? store?.resolve : undefined;
         const browserOptions = {
@@ -213,6 +216,8 @@ export interface PlatformAgentToolsOptions {
   readonly resolveUploadAttachment?: PlatformUploadAttachmentResolver;
   /** Project-local `.omega/artifacts` directory for uploads saved across chat sessions. */
   readonly uploadPersistenceRoot?: string;
+  /** Read before each save to `uploadPersistenceRoot`: false (an incognito chat) keeps uploads in memory. */
+  readonly persistUploads?: () => boolean;
 }
 
 export interface PlatformAgentTools {
