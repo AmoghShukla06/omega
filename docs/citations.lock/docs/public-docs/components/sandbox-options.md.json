@@ -179,7 +179,7 @@
       "packages/core/src/sandbox.ts:646-678": [{ "text": "/** The shell plan a command with this private temp directory runs under. */", "sha": "0160c39b1504" }],
       "packages/core/src/sandbox.ts:6488-6492": [{ "text": "*/", "sha": "25a26964b82b" }],
       "packages/core/src/sandbox.ts:6556-6568": [{ "text": "/** False keeps a violation from the policy's `onViolation`. */", "sha": "a516129f47ff" }],
-      "packages/core/src/sandbox.ts:6556-6747": [{ "text": "/** False keeps a violation from the policy's `onViolation`. */", "sha": "f0c1516ade06" }],
+      "packages/core/src/sandbox.ts:6556-6747": [{ "text": "/** False keeps a violation from the policy's `onViolation`. */", "sha": "304ed9c82f39" }],
       "packages/core/src/sandbox.ts:6749-6775": [{ "text": "* against the PATH the guard fixed. A name with a directory in it is not matched by its base name (a", "sha": "7825df90d851" }],
       "packages/core/src/sandbox.ts:6749-6785": [{ "text": "* against the PATH the guard fixed. A name with a directory in it is not matched by its base name (a", "sha": "d0384e7a41bd" }],
       "packages/core/src/sandbox.ts:6787-6812": [{ "text": "if (constructs.length > 0) throw refuse(`the line cannot be checked program by program (${constructs[0]})`);", "sha": "d112ca901fb1" }],
