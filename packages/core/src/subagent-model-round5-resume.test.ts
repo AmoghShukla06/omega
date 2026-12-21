@@ -23,7 +23,8 @@ const plainId = `${policy.societyId}/${subtask.id}`;
 const outcomeFor = (queueFilePath: string, resume: boolean, objective = GOAL): SocietyRuntimeOptions => ({
   roles, emergenceProvider: createMockEmergenceProvider(),
   decompositionProvider: createMockDecompositionProvider([{ ...subtask, objective }]),
-  decompositionAuthority: "fixed", durableDispatch: { queueFilePath, resume },
+  // A reworded objective is a new plan, so resuming onto it is an explicit re-plan.
+  decompositionAuthority: "fixed", durableDispatch: { queueFilePath, resume, ...(objective === GOAL ? {} : { replan: true }) },
 });
 
 async function queueFile(): Promise<string> {
