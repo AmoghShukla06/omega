@@ -664,7 +664,6 @@ import {
   findChatSessionRecord,
   setChatSessionArchiveState,
   openChatSessionStore,
-  persistChatSessionSettings,
   persistPinnedContexts,
   persistTaskTreeReceiptsForOrigin,
   persistTaskTreeReceipts,
@@ -673,7 +672,6 @@ import {
   clearPendingToolCall,
   persistWorkflowReceipt,
   resolveSessionStorePath,
-  restoreChatSessionSettings,
   restorePinnedContexts,
   restoreRealtimeAttachment,
   restoreTaskTreeReceipts,
@@ -5237,14 +5235,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // genuinely resumable (the TUI controller previously never persisted turns; resume restored nothing).
   let sessionStore: DurableRunStore | undefined;
   let sessionRecordId: string | undefined;
-  const persistCurrentSessionSettings = (): void => {
-    if (sessionStore === undefined || sessionRecordId === undefined || model.length === 0 || activeProvider.length === 0) return;
-    void persistChatSessionSettings(sessionStore, resolveLiveChatSessionRecordId(sessionStore, sessionRecordId), {
-      provider: activeProvider,
-      model,
-      browserAutonomy: browserAutonomyFn(),
-    });
-  };
   const observeAndPersistExecutionCompositionAttestation = async (
     attestation: OmegaExecutionCompositionAttestation
   ): Promise<void> => {
@@ -5828,7 +5818,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     }
     const liveRebound = applyLiveProviderRebind(resolved.rebind, openAiAuthRoute);
     if (switchOptions.automatic !== true) {
-      persistCurrentSessionSettings();
       committedLiveProvider = liveProvider;
       quarantinedAutomaticFailoverVendors.delete(resolved.rebind.vendor.trim().toLowerCase());
     }
@@ -5990,37 +5979,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             authRoute: requestedAuthRoute,
           });
         }
-        // A saved session owns its route. Add the saved provider/model before startup when the
-        // launch did not explicitly choose one, so a resume does not briefly boot the global default.
-        let startupArgs = activeBootArgs;
-        const requestedSession = valueAfter(activeBootArgs, "--session");
-        let preloadedSessionSettings;
-        if (requestedSession !== undefined) {
-          try {
-            const preflightStore = options.io.sessionStore ?? openChatSessionStore(activeBootArgs, options.workspaceRoot);
-            const preflightRecord = findChatSessionRecord(
-              await preflightStore.list(),
-              requestedSession,
-              resolveProjectId(activeBootArgs, options.workspaceRoot),
-              resolveChatUserId(activeBootArgs)
-            );
-            preloadedSessionSettings = preflightRecord === undefined ? undefined : restoreChatSessionSettings(preflightRecord);
-            if (preloadedSessionSettings !== undefined) {
-              if (valueAfter(activeBootArgs, "--backend") === undefined) startupArgs = [...startupArgs, "--backend", preloadedSessionSettings.provider];
-              if (valueAfter(activeBootArgs, "--model") === undefined) startupArgs = [...startupArgs, "--model", preloadedSessionSettings.model];
-            }
-          } catch {
-            // Startup remains usable when the session index cannot be read; resume will report the fallback.
-          }
-        }
-        let startup = await resolveChatStartupRuntime(startupArgs, options.io);
-        if (!startup.ok && startupArgs !== activeBootArgs) {
-          // The saved route may have been removed. Retry the current defaults and explain the fallback
-          // after the session record is attached, rather than trapping the user in startup recovery.
-          startupArgs = activeBootArgs;
-          startup = await resolveChatStartupRuntime(startupArgs, options.io);
-        }
-        activeBootArgs = startupArgs;
+        const startup = await resolveChatStartupRuntime(activeBootArgs, options.io);
         if (!startup.ok) {
           // ONE short card: the cause, the next action, the stable code. The setup-required guidance
           // and live-terminal-UX receipts (~150 lines measured for `--backend bogus`, the card then
@@ -6391,7 +6350,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           };
         };
         browserAutonomyFn = () => operatorState.browserAutonomy;
-        setBrowserAutonomyImpl = (mode) => { operatorState.browserAutonomy = mode; persistCurrentSessionSettings(); refreshLiveSelfAwareness?.(); };
+        setBrowserAutonomyImpl = (mode) => { operatorState.browserAutonomy = mode; refreshLiveSelfAwareness?.(); };
         applyDisplayPreferencesFn = () => {
           if (displayPreferences !== undefined) { applyTuiDisplayPreferences(operatorState, displayPreferences); }
         };
@@ -7512,7 +7471,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         };
 
         const session = await createChatSessionRuntime({
-          args: activeBootArgs,
+          args: options.args,
           workspaceRoot: options.workspaceRoot,
           io: options.io,
           agent: agent.spec,
@@ -7533,23 +7492,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         instructionFileEvents.restore(session.sessionId, session.sessionRecord, session.sessionStore, options.workspaceRoot);
         sessionRecordId = session.sessionRecord.id;
         activeSessionId = session.sessionId;
-        if (session.restoredSettings !== undefined) {
-          const saved = session.restoredSettings;
-          if (saved.browserAutonomy !== undefined) {
-            operatorState.browserAutonomy = saved.browserAutonomy;
-          }
-          if (saved.provider !== activeProvider || saved.model !== model) {
-            const restored = await switchLiveModel(saved.provider, saved.model, "restored session settings");
-            if (!restored.ok) {
-              h.onMessage({
-                id: `session-settings-${createIdentifierSuffix()}`,
-                role: "system",
-                text: `Saved session route ${saved.provider}/${saved.model} is unavailable; kept ${activeProvider}/${model}.`
-              });
-            }
-          }
-        }
-        persistCurrentSessionSettings();
         activeProjectId = session.projectId;
         lastAssistantMessage = session.lastAssistantMessage;
         realtimeAttachment = restoreRealtimeAttachment(session.sessionRecord);
@@ -8019,7 +7961,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         void liveLivingMemory.refreshDreamHistory();
 
         const composition = createChatSlashComposition({
-          args: activeBootArgs, cfgArgs, io: captureIo, promptIo: captureIo, json: false, isTty: true,
+          args: options.args, cfgArgs, io: captureIo, promptIo: captureIo, json: false, isTty: true,
           // Esc / Ctrl-C / /stop: the dispatching command's own cancel, read from its scope at call
           // time — never a global, so a `/cost` beside a `/delegate` cannot pick up the other's stop.
           getSignal: () => commandScopes.current()?.signal,
@@ -8063,23 +8005,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getChatUsageAccounting: readCurrentUsageAccounting,
           resetChatUsageAccounting: resetUsageAccounting,
           restoreChatUsageAccounting: applyUsageAccounting,
-          getSessionSettings: () => ({
-            protocol: "omega-chat-session-settings/v1",
-            version: 1,
-            provider: activeProvider,
-            model,
-            browserAutonomy: browserAutonomyFn(),
-          }),
-          applySessionSettings: async (settings) => {
-            const result = await switchLiveModel(settings.provider, settings.model, "restored session settings");
-            if (!result.ok) {
-              return `saved provider/model unavailable (${settings.provider}/${settings.model}); kept current ${activeProvider}/${model}`;
-            }
-            if (settings.browserAutonomy !== undefined) {
-              setBrowserAutonomyImpl(settings.browserAutonomy);
-            }
-            return `restored ${settings.provider}/${settings.model}${settings.browserAutonomy !== undefined ? ` · browser ${settings.browserAutonomy}` : ""}`;
-          },
           sentinel,
           // GATE-CMP-008 — these were hardcoded `undefined`, so `/config` reported "budgets: none
           // configured" to a user who had just launched with `--cost-budget-usd 5`.

@@ -20,11 +20,9 @@ import {
   resolveSessionRecord,
   restoreSessionTitle,
   restoreTranscript,
-  restoreChatSessionSettings,
   restorePendingToolCalls,
   pendingToolCallRecoveryMessages,
   restoreChatUsageAccounting,
-  type ChatSessionSettings,
   type ChatUsageAccounting
 } from "./session-controls.js";
 import type { ChatCommandIo, ChatResumeRecord, ChatStartupNoticeRecord } from "./types.js";
@@ -95,8 +93,6 @@ export interface ChatSessionRuntime {
   readonly restoredTitle?: string;
   /** Additive cumulative spend restored from the session record, when valid. */
   readonly restoredUsage?: ChatUsageAccounting;
-  /** Model/provider/browser settings restored from the session record, when valid. */
-  readonly restoredSettings?: ChatSessionSettings;
 }
 
 export interface RenderChatSessionStartOptions {
@@ -148,7 +144,6 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
   const restoredRsiSpec = options.rsiEnabled ? restoreRsiAgentSpec(sessionRecord, options.agent.id) : undefined;
   const restoredTitle = restoreSessionTitle(sessionRecord);
   const restoredUsage = restoreChatUsageAccounting(sessionRecord);
-  const restoredSettings = restoreChatSessionSettings(sessionRecord);
   const restoredCount = countTranscriptTurns(restored);
 
   return {
@@ -164,8 +159,7 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
     lastAssistantMessage: latestAssistantMessageText(history),
     ...(restoredRsiSpec !== undefined ? { restoredRsiSpec } : {}),
     ...(restoredTitle !== undefined ? { restoredTitle } : {}),
-    ...(restoredUsage !== undefined ? { restoredUsage } : {}),
-    ...(restoredSettings !== undefined ? { restoredSettings } : {})
+    ...(restoredUsage !== undefined ? { restoredUsage } : {})
   };
 }
 

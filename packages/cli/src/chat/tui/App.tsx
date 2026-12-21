@@ -922,7 +922,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   } | undefined>(undefined);
   const [subscribeOverlay, setSubscribeOverlay] = useState<SubscribeViewData | undefined>(undefined);
   const [authProvidersOverlay, setAuthProvidersOverlay] = useState<{ readonly statusMessage?: string } | undefined>(undefined);
-  const [authSessionProvider, setAuthSessionProvider] = useState<import("../../auth/keyring.js").AuthProviderId | undefined>(undefined);
 
   useEffect(() => {
     const unsubscribe = subscribeGatewayBillingUpdates((snap) => {
@@ -5101,40 +5100,35 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         <Suspense fallback={null}><AuthProvidersOverlay
           theme={theme}
           providers={listProviderSummaries(env)}
-          activeProvider={authSessionProvider ?? loadAuthKeyring(env).activeProvider}
+          activeProvider={loadAuthKeyring(env).activeProvider}
           columns={cols}
           {...(authProvidersOverlay.statusMessage !== undefined ? { statusMessage: authProvidersOverlay.statusMessage } : {})}
-          onSwitch={(pid, makeDefault) => {
-            // `future-agi` is the persisted keyring name for the live `gateway` backend.
-            // Provider experiments stay in this chat by default; only the explicit "make default"
-            // action changes auth.json and therefore affects future chats.
-            if (makeDefault) {
-              const res = switchActiveProvider(pid, env);
-              if (!res.ok) {
-                setAuthProvidersOverlay({ statusMessage: res.error ?? `Unable to switch to ${pid}` });
-                return;
-              }
+          onSwitch={(pid) => {
+            const res = switchActiveProvider(pid, env);
+            if (!res.ok) {
+              setAuthProvidersOverlay({ statusMessage: res.error ?? `Unable to switch to ${pid}` });
+              return;
             }
+            // `future-agi` is the persisted keyring name for the live `gateway` backend. The
+            // controller owns the actual session rebind; changing auth.json alone only affects
+            // sessions created later.
             const liveVendor = pid === "future-agi" ? "gateway" : pid;
             if (controller.switchModel === undefined) {
               setAuthProvidersOverlay({
-                statusMessage: makeDefault
-                  ? `✓ Active provider set to ${pid}; applies to new sessions (current session unchanged)`
-                  : `Cannot switch this chat to ${pid}; this controller does not support live provider changes`
+                statusMessage: `✓ Active provider set to ${pid}; applies to new sessions (current session unchanged)`
               });
               return;
             }
             void controller.switchModel(liveVendor).then((result) => {
-              if (result.ok) setAuthSessionProvider(pid);
               setAuthProvidersOverlay({
                 statusMessage: result.ok
-                  ? `✓ Active provider switched to ${pid} for this chat${makeDefault ? " and saved as default" : ""}`
-                  : `${makeDefault ? `${pid} saved for new sessions; ` : ""}current chat unchanged: ${safeTuiText(result.reason)}`
+                  ? `✓ Active provider switched to ${pid} for this session`
+                  : `${pid} saved for new sessions; current session unchanged: ${safeTuiText(result.reason)}`
               });
             }).catch((error: unknown) => {
               const reason = error instanceof Error ? error.message : String(error);
               setAuthProvidersOverlay({
-                statusMessage: `${makeDefault ? `${pid} saved for new sessions; ` : ""}current chat unchanged: ${safeTuiText(reason)}`
+                statusMessage: `${pid} saved for new sessions; current session unchanged: ${safeTuiText(reason)}`
               });
             });
           }}
