@@ -19,10 +19,18 @@ for (const name of ["AGENTCC_API_KEY", "AGENTCC_BASE_URL", "FI_API_KEY", "FI_SEC
 // OMEGA_STORE_KEY they would make a key under the Omega home the test process started with, which the
 // home-write guard refuses; so each test file gets its own random operator key, made here at run time and
 // inherited by the processes it starts. store-encryption-default.test.ts covers the key file itself.
-process.env.OMEGA_STORE_KEY ??= randomBytes(32).toString("base64");
+// Both are credentials by name, so output masking hides any start of their values at the end of a text ("model-x" with
+// a key that starts with "x"); each key starts with "+", which no ordinary output ends on, so test output stays as written.
+const testKey = (): string => {
+  for (;;) {
+    const key = randomBytes(32).toString("base64");
+    if (key.startsWith("+")) return key;
+  }
+};
+process.env.OMEGA_STORE_KEY ??= testKey();
 // The same for the local deploy key (agent-server local-revision-mac.ts), which signs each local deployment revision's secret names:
 // without it every test deploy would make local-deploy.key under the Omega home. Tests of the key file itself delete it.
-process.env.OMEGA_LOCAL_DEPLOY_KEY ??= randomBytes(32).toString("base64");
+process.env.OMEGA_LOCAL_DEPLOY_KEY ??= testKey();
 
 // Tests never reach a real sign-in: no browser, no macOS Keychain prompt, no real `codex` or `claude`
 // CLI. The guard refuses such a spawn and these hooks fail the test that tried, even when product code
