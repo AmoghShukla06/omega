@@ -6830,8 +6830,8 @@ function assertEveryProgramAllowlisted(input: AllowlistGuardInput, dockerCliExec
     if (!programAllowlisted(allowlist, program, pathDirectories)) throw refuse(program);
     const argumentHazard = allowlistProgramArgumentHazard(words);
     if (argumentHazard !== undefined) throw refuse(argumentHazard);
-    if (GENERIC_LAUNCHERS.has(path.basename(program))) throw refuse(`${program} runs the program its arguments name`);
-    if (SHELL_PROGRAMS.has(path.basename(program))) throw refuse(`${program} started by the line runs commands it does not hold`);
+    if (GENERIC_LAUNCHERS.has(shellProgramName(program))) throw refuse(`${program} runs the program its arguments name`);
+    if (SHELL_PROGRAMS.has(shellProgramName(program))) throw refuse(`${program} started by the line runs commands it does not hold`);
   }
 }
 
