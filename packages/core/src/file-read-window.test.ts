@@ -119,6 +119,16 @@ describe("grep arguments", () => {
     expect(plan.posixDropped.join(" ")).toContain(".gitignore filtering");
   });
 
+  it("runs the grep fallback in the extended dialect ripgrep uses, and fixed-string for literals", () => {
+    expect(buildGrepArgs({ pattern: "a|b", path: "." }).posix).toContain("-E");
+    const literal = buildGrepArgs({ pattern: "a|b", path: ".", literal: true }).posix;
+    expect(literal).toContain("-F");
+    expect(literal).not.toContain("-E");
+    expect(buildGrepArgs({ pattern: "id=\\d+", path: "." }).posixDropped.join(" ")).toContain("Perl-style regex syntax");
+    expect(buildGrepArgs({ pattern: "id=[0-9]+", path: "." }).posixDropped.join(" ")).not.toContain("Perl-style");
+    expect(buildGrepArgs({ pattern: "\\d", path: ".", literal: true }).posixDropped.join(" ")).not.toContain("Perl-style");
+  });
+
   it("selects file-name and count modes", () => {
     expect(buildGrepArgs({ pattern: "x", path: ".", mode: "files" }).ripgrep).toContain("--files-with-matches");
     expect(buildGrepArgs({ pattern: "x", path: ".", mode: "count" }).ripgrep).toContain("--count-matches");
