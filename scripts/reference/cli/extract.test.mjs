@@ -192,6 +192,7 @@ test("option rows under a placeholder's commands attach to those commands, so th
   const login = parsed.subcommands.find((s) => s.path === "omega auth login");
   assert.equal(login.doc.summary, "Store a vendor API key.", "a flag row's description is not the command's");
   assert.deepEqual(login.usage, ["omega auth login --<vendor> --api-key"], "a rewritten flag row is not a usage line the CLI prints");
+  assert.ok(!parsed.usage.some((line) => line.includes("[--key <value>]") && line.startsWith("omega auth login")), "nor is it one of the family's");
   const remove = parsed.subcommands.find((s) => s.path === "omega auth remove");
   assert.deepEqual([remove.flags, remove.arguments, remove.usage], [[], undefined, []], "a row of prose after the command is not syntax");
   const cli = { path: "omega auth", flags: parsed.flags, arguments: parsed.arguments, subcommands: parsed.subcommands };

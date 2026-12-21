@@ -333,7 +333,7 @@ export function parseFamily(family, text) {
     ...(!u.target && (u.flags.length > 0 || u.args.length > 0) ? { flags: u.flags.map((f) => f.name), args: u.args.length } : {})
   }));
   return {
-    usage: [...new Set(usageLines.map((u) => u.source))],
+    usage: [...new Set(usageLines.filter((u) => !u.optionRow).map((u) => u.source))],
     arguments: dedupeArgs(bare.args),
     flags: familyFlags.sort((a, b) => cmp(a.name, b.name)),
     subcommands,
