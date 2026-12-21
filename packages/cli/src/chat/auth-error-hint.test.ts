@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   decorateTurnError,
   isAuthError,
+  isModelUnavailableError,
   isNetworkError,
   isTlsCertificateVerificationError,
   isQuotaError,
@@ -49,6 +50,13 @@ describe("error classification", () => {
     expect(isRateLimitError("overloaded_error: Overloaded")).toBe(true);
     expect(isRateLimitError("503 Service Unavailable")).toBe(true);
     expect(isRateLimitError("401 Unauthorized")).toBe(false);
+  });
+  it("does not call a model the account cannot use a rate limit, even behind a 503", () => {
+    const unavailable = 'Model provider proxy failed: 503 {"error":{"message":"auth_unavailable: model_not_found: The example-model model is not supported when using Codex with a ChatGPT account.","type":"server_error"}}';
+    expect(isModelUnavailableError(unavailable)).toBe(true);
+    expect(isRateLimitError(unavailable)).toBe(false);
+    expect(isModelUnavailableError("503 Service Unavailable")).toBe(false);
+    expect(isModelUnavailableError("400 'temperature' is not supported with this model")).toBe(false);
   });
   it("classifies network failures", () => {
     expect(isNetworkError("fetch failed")).toBe(true);
@@ -125,6 +133,14 @@ describe("decorateTurnError", () => {
     expect(out).toContain("wait for the provider's usage window to reset");
     expect(out).toContain("switch providers with /login");
     expect(out).not.toContain("wait a minute");
+  });
+
+  it("gives a model the account cannot use a pick-another-model fix, not a wait-a-minute one", () => {
+    const out = decorateTurnError('Model provider proxy failed: 503 {"error":{"message":"auth_unavailable: model_not_found: The example-model model is not supported when using Codex with a ChatGPT account.","type":"server_error"}}');
+    expect(out.split("\n")[0]).toBe("Message failed: this model is not available on your account.");
+    expect(out).toContain("Fix: pick another model with /model, or check that your account's plan includes this one.");
+    expect(out).not.toMatch(/wait a minute|rate-limiting/u);
+    expect(out.split("\n").at(-1)).toBe("Details withheld.");
   });
 
   it("gives rate-limit/overload failures a wait-or-switch fix", () => {
