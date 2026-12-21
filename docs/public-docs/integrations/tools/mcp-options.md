@@ -214,7 +214,7 @@ its stderr: Error: Cannot find module
 chatty server: Invalid MCP JSON-RPC message
 ```
 
-`close()` stops the process and rejects any pending request with `MCP stdio client closed.` The next request after `close()` starts a new process, so call `close()` when you are done, or the child keeps your program running.
+`close()` stops the process and rejects any pending request with `MCP stdio client closed.` The next request after `close()` starts a new process, so call `close()` when you are done, or the child keeps your program running. `dispose`, when given, runs at the end of every `close()`, connected or not, so a launcher passed as `spawn` can release what it set up around the process; an error it throws rejects `close()`.
 
 <details><summary>Source</summary>
 

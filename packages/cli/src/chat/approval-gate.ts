@@ -2976,7 +2976,7 @@ const GLOB_SECRET_NAMES = [".env", ...new Set(SANDBOX_DEFAULT_HOME_SECRET_PATHS.
 const GLOB_SECRET_NAME_LENGTH = Math.max(...GLOB_SECRET_NAMES.map((name) => name.length));
 
 /** Whether a glob segment (`.e*`, `.en?`, `.[e]nv`, `.*`, `~/.ss?/id_rsa`) could expand to `.env` or a home secret store. */
-function globCanNameSecret(line: string): boolean {
+function globCanNameSensitiveFile(line: string): boolean {
   return line.split(/[\s;&|<>()={},]+/u).some((word) => word.split("/").some((raw) => {
     const segment = raw.replace(/\*+/gu, "*");
     // A leading `*`, `?` or `[` skips dotfiles, and a segment with more fixed characters than any name matches none.
@@ -2994,7 +2994,7 @@ function globCanNameSecret(line: string): boolean {
 function sensitivePathSource(value: string, key?: string): string | undefined {
   const commandValue = key !== undefined && COMMAND_VALUE_KEYS.has(key);
   const found = sensitivePathSpelling(value, key) ?? (commandValue ? sensitivePathSpelling(unquotedShellLine(value), key) : undefined);
-  if (found !== undefined || !commandValue || !globCanNameSecret(unquotedShellLine(value))) return found;
+  if (found !== undefined || !commandValue || !globCanNameSensitiveFile(unquotedShellLine(value))) return found;
   return compactReadSource(value.trim());
 }
 

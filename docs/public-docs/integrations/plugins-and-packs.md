@@ -410,6 +410,7 @@ Every rule above (`packages/core/src/plugin-manifest.ts:139-144`, `packages/core
 <!-- /fields -->
 
 - **`env`** supplies the declared `config` variables. A required one that is missing or blank makes the plugin `needs-config`; only declared variables are read, and only into the places the manifest uses them.
+- **`configOf(plugin)`** returns one plugin's settings, such as values saved when it was enabled. When it is given, its answer is read in place of `env` for that plugin, so include any environment fallback in it (the CLI's does); a missing required value still makes the plugin `needs-config`.
 - **`omegaVersion`** is compared with `engines.omega`; a version outside the range makes it `engine-mismatch`.
 - **`integrityOf(plugin)`** re-digests the plugin on disk. When it answers `drifted` or `unreadable`, the plugin is not started. Without it, nothing checks the files: the CLI passes its own digest, and your code must pass one to get the same refusal.
 - **`reservedServerNames`** are server names already configured; a plugin server with one of them is skipped, not substituted.
