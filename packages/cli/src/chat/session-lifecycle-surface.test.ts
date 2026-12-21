@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   InMemoryDurableRunStore,
+  InMemoryMemoryStore,
   type AgentSpec,
   type DurableRunCheckpoint,
   type DurableRunCreate,
@@ -1624,5 +1625,58 @@ describe("/history prompts", () => {
     } finally {
       await rm(home, { recursive: true, force: true });
     }
+  });
+});
+
+describe("/delete --all in a store shared by several users", () => {
+  it("clears only this user's sessions and user memory", async () => {
+    const store = new InMemoryDurableRunStore();
+    const session = (id: string, userId: string) => store.create({
+      agent: AGENT,
+      input: { input: "", sessionId: id, workspaceId: "project-a" },
+      metadata: {
+        [CHAT_SESSION_METADATA_KEY]: id,
+        [CHAT_TRANSCRIPT_METADATA_KEY]: transcript([{ role: "user", content: `turn of ${userId}` }]),
+        projectId: "project-a",
+        userId
+      }
+    });
+    const mine = await session("alice-session", "alice");
+    const theirs = await session("bob-session", "bob");
+    const memory = new InMemoryMemoryStore();
+    const note = (ownerId: string) => memory.put({
+      scope: "user",
+      ownerId,
+      workspaceId: "project-a",
+      agentId: AGENT.id,
+      content: `note of ${ownerId}`,
+      tags: [],
+      importance: 0.5
+    });
+    await note("alice");
+    await note("bob");
+    const commands = createSessionLifecycleSlashCommands({
+      io: { stdout: { write: () => true } },
+      json: true,
+      sessionStore: store,
+      agent: AGENT,
+      sessionId: "alice-session",
+      projectId: "project-a",
+      userId: "alice",
+      workspaceRoot: "/workspace",
+      sessionRecordId: mine.id,
+      history: [],
+      memory,
+      afterArchive: async () => undefined,
+      afterDelete: async () => true,
+      afterResume: async () => undefined
+    });
+    const deleteCommand = commands.find((candidate) => candidate.name === "/delete")!;
+    await deleteCommand.run("/delete --all confirm", {});
+
+    const bob = await store.get(theirs.id);
+    expect(bob?.metadata?.deletedAt).toBeUndefined();
+    expect(bob?.metadata?.[CHAT_TRANSCRIPT_METADATA_KEY]).toEqual([{ role: "user", content: "turn of bob" }]);
+    expect((await memory.list("user")).map((record) => record.content)).toEqual(["note of bob"]);
   });
 });

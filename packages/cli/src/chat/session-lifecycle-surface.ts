@@ -4,6 +4,7 @@ import type { AgentSpec, DurableRunRecord, DurableRunStore, MemoryStore, Message
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { formatControlReceipt } from "./operator-state.js";
 import { ownField } from "../own-fields.js";
+import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
 import {
   chatSessionSummaries,
   countTurns,
@@ -244,14 +245,24 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
   };
 }
 
+function stringOrUndefined(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
 async function runDeleteAll(
   input: SessionLifecycleSlashCommandInput,
   parsed: ParsedLifecycleArgs,
   confirmed: boolean
 ): Promise<void> {
+  // A session store or memory store can be shared by several users (`--user`): purge only this chat
+  // user's sessions and user memory, never another user's.
+  const userId = ownField(input, "userId");
   let records: DurableRunRecord[] = [];
   try {
-    records = (await input.sessionStore.list()).filter((record) => record.metadata?.projectId === input.projectId);
+    records = (await input.sessionStore.list()).filter((record) =>
+      record.metadata?.projectId === input.projectId &&
+      sessionUserMatches(stringOrUndefined(ownField(record.metadata ?? {}, CHAT_SESSION_USER_METADATA_KEY)), userId)
+    );
   } catch {
     records = [];
   }
@@ -261,7 +272,9 @@ async function runDeleteAll(
         input.memory.list("workspace").catch(() => []),
         input.memory.list("user").catch(() => [])
       ])).flat().filter((record, index, all) =>
-        ownField(record, "workspaceId") === input.projectId && all.findIndex((candidate) => candidate.id === record.id) === index
+        ownField(record, "workspaceId") === input.projectId &&
+        (ownField(record, "scope") !== "user" || (userId !== undefined && ownField(record, "ownerId") === userId)) &&
+        all.findIndex((candidate) => candidate.id === record.id) === index
       );
   const currentSessionId = liveSessionId(input);
   if (!confirmed) {
