@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import {
   createTenantLeaseManager,
@@ -29,6 +29,7 @@ export const SWARM_PREFIX = "/swarm/v1";
 export const SWARM_LEASE_WAIT_MS = 25_000;
 const MAX_BODY_BYTES = 1 << 20;
 const SWARM_META = "__omegaSwarm";
+const SWARM_AUTH_KIND = "swarm-auth";
 const SHARD_PREFIX = "swarm:";
 
 export interface SwarmDispatchInput {
@@ -245,6 +246,34 @@ function shardKey(swarm: string, shard: number): string {
   return `${SHARD_PREFIX}${swarm}#${shard}`;
 }
 
+function tokenDigest(token: string): string {
+  return createHash("sha256").update(token, "utf8").digest("hex");
+}
+
+function isLoopbackHost(value: string): boolean {
+  const host = value
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/gu, "");
+  return (
+    host === "localhost" ||
+    host === "::1" ||
+    host === "::ffff:127.0.0.1" ||
+    /^127(?:\.\d{1,3}){3}$/u.test(host)
+  );
+}
+
+function swarmRequestIsSecure(req: IncomingMessage): boolean {
+  if ((req.socket as unknown as { readonly encrypted?: boolean } | undefined)?.encrypted === true)
+    return true;
+  const hostHeader = req.headers?.host;
+  if (typeof hostHeader !== "string" || hostHeader.length === 0) return true;
+  const host = hostHeader.startsWith("[")
+    ? hostHeader.slice(1, hostHeader.indexOf("]") === -1 ? undefined : hostHeader.indexOf("]"))
+    : hostHeader.split(":", 1)[0];
+  return host === undefined || isLoopbackHost(host);
+}
+
 function idempotencyKey(input: SwarmDispatchInput): string {
   return `${input.swarmId}/${input.nodeId}/${input.subtaskId}`;
 }
@@ -384,6 +413,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     clock: now,
   });
   const tokens = new Map<string, string>();
+  const authDigests = new Map<string, string>();
   const resultWaiters = new Map<string, Set<() => void>>();
   const resultSequences = new Map<string, number>();
   let nextResultSequence = 0;
@@ -414,10 +444,57 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
   const ensureOwnership = (swarm: string, shard: number): number => {
     const key = shardKey(swarm, shard);
     const current = leaseStore.read(key);
-    if (current?.ownerId === ownerId) return current.token;
+    if (current?.ownerId === ownerId && manager.isHeld(key)) return current.token;
     if (manager.tryAcquire(key) === undefined)
       throw new SwarmHubError("shard_not_owned", 409, "This server does not own the swarm shard.");
     return assertOwned(swarm, shard);
+  };
+  const authDigestFor = (swarm: string): string | undefined => {
+    const local = authDigests.get(swarm);
+    if (local !== undefined) return local;
+    for (let shard = 0; shard < shardCount; shard += 1) {
+      const entries = leaseStore.readFenced(shardKey(swarm, shard));
+      for (let index = entries.length - 1; index >= 0; index -= 1) {
+        const payload = entries[index]?.payload;
+        if (
+          payload !== null &&
+          typeof payload === "object" &&
+          !Array.isArray(payload) &&
+          (payload as Record<string, unknown>).kind === SWARM_AUTH_KIND &&
+          (payload as Record<string, unknown>).swarmId === swarm &&
+          typeof (payload as Record<string, unknown>).tokenDigest === "string"
+        ) {
+          const digest = (payload as Record<string, unknown>).tokenDigest as string;
+          authDigests.set(swarm, digest);
+          return digest;
+        }
+      }
+    }
+    return undefined;
+  };
+  const rememberToken = (swarm: string, token: string): void => {
+    const digest = tokenDigest(token);
+    authDigests.set(swarm, digest);
+    for (let shard = 0; shard < shardCount; shard += 1) {
+      const key = shardKey(swarm, shard);
+      if (!manager.isHeld(key)) continue;
+      const entries = leaseStore.readFenced(key);
+      const current = entries[entries.length - 1]?.payload;
+      if (
+        current !== null &&
+        typeof current === "object" &&
+        !Array.isArray(current) &&
+        (current as Record<string, unknown>).kind === SWARM_AUTH_KIND &&
+        (current as Record<string, unknown>).tokenDigest === digest
+      )
+        return;
+      try {
+        manager.write(key, { kind: SWARM_AUTH_KIND, swarmId: swarm, tokenDigest: digest });
+      } catch {
+        // Ownership may move between the check and the append. The next owner can still read the prior digest.
+      }
+      return;
+    }
   };
   const wake = (swarm: string): void => {
     const waiters = resultWaiters.get(swarm);
@@ -445,7 +522,13 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     | { readonly item: WorkQueueItem; readonly shard: number; readonly fence: number }
     | undefined => {
     for (const shard of shards) {
-      const fence = assertOwned(request.swarmId, shard);
+      let fence: number;
+      try {
+        fence = ensureOwnership(request.swarmId, shard);
+      } catch (error) {
+        if (error instanceof SwarmHubError && error.code === "shard_not_owned") continue;
+        throw error;
+      }
       const candidates = queue.list({
         tenantId: shardKey(request.swarmId, shard),
         ...(request.kind === undefined ? {} : { kind: request.kind }),
@@ -466,6 +549,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     // first owner releases or expires; lease() re-checks the store on every poll.
     manager.tryAcquire(shardKey("default", shard));
   }
+  manager.startHeartbeat();
 
   return {
     shardCount,
@@ -473,13 +557,17 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
 
     createSwarm(inputSwarmId, inputToken): { readonly swarmId: string; readonly token: string } {
       const id = swarmId(inputSwarmId);
+      const existing = tokens.get(id);
       const token =
-        inputToken === undefined
-          ? randomBytes(24).toString("base64url")
-          : text(inputToken, "token", 512);
+        inputToken === undefined && existing !== undefined
+          ? existing
+          : inputToken === undefined
+            ? randomBytes(24).toString("base64url")
+            : text(inputToken, "token", 512);
       tokens.set(id, token);
       board.ensure(id);
       for (let shard = 0; shard < shardCount; shard += 1) manager.tryAcquire(shardKey(id, shard));
+      rememberToken(id, token);
       return { swarmId: id, token };
     },
 
@@ -730,7 +818,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
 
     authorize(inputSwarmId, token): boolean {
       const id = swarmId(inputSwarmId);
-      return token !== undefined && tokens.get(id) === token;
+      return token !== undefined && authDigestFor(id) === tokenDigest(token);
     },
 
     owns(inputSwarmId, shard, fence): boolean {
@@ -870,6 +958,12 @@ async function handleSwarm(
 ): Promise<void> {
   const headers = { ...context.cors, "cache-control": "no-store" };
   try {
+    if (!swarmRequestIsSecure(context.req))
+      throw new SwarmHubError(
+        "insecure_transport",
+        400,
+        "Swarm requests require HTTPS off loopback.",
+      );
     if (context.pathname === "/swarm/v1/swarms" && context.method === "POST") {
       if (context.principal?.kind !== "token" && bearer(context.req) !== operatorToken)
         throw new SwarmHubError("unauthorized", 401, "A hub operator credential is required.");
