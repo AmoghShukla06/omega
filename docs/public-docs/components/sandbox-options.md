@@ -1140,6 +1140,8 @@ The rules `commandApproval` applies on top of the risk grade. They are checked i
 
 A rule is an exact line, a prefix of the line, a `*` glob that must match the whole line, or `re:<regex>`. Rules are matched against the whole line and against each simple command in it: the commands after `&&`, `||`, `;` and `|`, inside `$( )`, inside `bash -c '…'`, and the command a wrapper such as `sudo`, `env` or `timeout` starts. So `deny: ["git push"]` fires on `bash -lc 'git status && git push'`. A `deny` or `requireApprovalFor` rule decides when any command matches; an `allow` list allows a line only when every command in it matches an allow rule, or the whole line equals one, so `git status; rm -rf build` is not allowed by `"git status"`. Inside a sandbox, `denied` is a refusal, and `requires_approval` is one too unless `commandApprover` says yes (or `ask: "approveTool"` is set and the run's `approveTool` handler says yes).
 
+An `allow` prefix ends at a word, so `"git"` allows `git status` but not `gitx status`. An `allow` rule also never covers a redirect it does not show, at any depth: `"cat"` does not allow `cat a > out.txt`, `bash -lc 'cat a > out.txt'` or `cat < /dev/tcp/…`. `2>/dev/null` and `2>&1` stay covered, and a rule equal to the whole line still allows it.
+
 `forgedToolCalls` is not a command rule, and a sandbox ignores it.
 
 `omega code-worker --forge-governed` reads it from the policy of its `--profile` at start, and applies it when a tool its forge attaches, or `forge_tool`, is called (its forge keeps no health ledger, so it offers no `improve_tool`):
