@@ -592,7 +592,7 @@ async function runChatCommand(
     io = { ...io, stdin: singleTurnInput(promptArgument.text), oneShot: true }; // read by every surface below (ChatCommandIo.oneShot)
   }
 
-  // W1-12 — `--continue[=title]`: resolve the newest (or title-matched) saved session into an
+  // W1-12 — `--continue [title]`: resolve the newest (or title-matched) saved session into an
   // explicit `--session <id>` BEFORE surface routing, so the TUI and line mode both open the same
   // durable record. An explicit `--session` wins; a title matching nothing or several sessions
   // lists candidates and exits without starting a session.
