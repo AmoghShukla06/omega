@@ -2488,7 +2488,7 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
     `    ${permissionModeHeadline(mode)}`,
     ...(shellGate === UNCONFINED_SHELL_GATE ? [`    Shell commands: ${UNCONFINED_SHELL_GATE}`] : []),
     `    Workspace: ${input.workspaceRoot} — file-tool writes stay inside it (${input.forbiddenPaths.length} protected path(s), ${input.deniedCommands.length} blocked command(s))`,
-    ...(omegaIgnoreFiles.length > 0 ? [`    .omegaignore: ${omegaIgnoreFiles.join(", ")}`] : []),
+    `    .omegaignore: ${omegaIgnoreFiles.length > 0 ? omegaIgnoreFiles.join(", ") : "none"}`,
     `    Shell: ${confinement.shell.writeConfinement === "enforced" && confinement.shell.kernelRules !== undefined
       ? `writes confined by ${confinement.shell.mechanism}; kernel-enforced (${describeKernelRules(confinement.shell.kernelRules, input.workspaceRoot)}); other reads NOT confined`
       : confinement.shell.writeConfinement === "enforced"
