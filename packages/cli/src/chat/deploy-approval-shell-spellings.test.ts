@@ -126,6 +126,14 @@ const DEPLOYS = [
   "npm pkg set scripts.x='omega dep\"\"loy --yes' && npm run x",
   "tar -cf /dev/null --checkpoint=1 --checkpoint-action=exec='omega dep\"\"loy --yes' .",
   "vim -es -c '!omega dep\"\"loy --yes' -c q",
+  // A script word needs no space to hold several words, and vim's own commands are not shell.
+  "vim -es -c '!{omega,deploy,--yes}' -c q",
+  "vim -es -c '!{omega,dep\"\"loy,--yes}' -c q",
+  "vim -es +'!{omega,deploy,--yes}' +q",
+  "ex -s -c '!{omega,deploy,--yes}' -c q",
+  "vim -es -c '!omega${IFS}deploy${IFS}--yes' -c q",
+  "vim -es -c 'exe \"!omega \\x64eploy --yes\"' -c q",
+  'nvim --headless --cmd \'call system("omega dep" . "loy --yes")\' -c q',
   // A value read from input is asked about as a construct only bash resolves.
   "read -r c <<< 'omega d?ploy --yes'; $c",
 ];
@@ -145,6 +153,15 @@ const NOT_DEPLOYS = [
   "for t in unit e2e; do pytest tests/$t; done",
   "for p in core cli; do pnpm --filter $p test; done",
   "for f in *.md; do prettier --check $f; done",
+  // A plain value with a space splits into words that can be neither omega nor deploy.
+  "FLAGS='-v -x'; pytest $FLAGS",
+  "ARGS='--a --b'; node x.js $ARGS",
+  "cmd='npm test'; $cmd",
+  "PKGS='core cli'; for p in $PKGS; do pnpm --filter $p test; done",
+  "T='unit e2e'; for t in $T; do pytest tests/$t; done",
+  // Opening a file in vim, also at a line.
+  "vim src/a.ts",
+  "vim +42 src/a.ts",
 ];
 
 describe.each(["default", "auto-edit"] as const)(

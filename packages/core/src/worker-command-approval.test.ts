@@ -247,7 +247,12 @@ describe("classifyOmegaCommandRisk", () => {
     "read IFS <<< :; c=omega:deploy:--yes; $c",
     "c=$(printf 'omega d%sploy --yes' e); $c",
     "c=$(printf 'omega d%sploy --yes' e); pnpm $c",
-    "printf -vc '%s %s' omega dep\"\"loy; $c --yes"
+    "printf -vc '%s %s' omega dep\"\"loy; $c --yes",
+    // A plain value with a space splits into its words, through another variable and a loop over it.
+    "X='omega deploy'; Y=$X; $Y --yes",
+    "P='omega deploy'; for p in $P; do $p --yes; done",
+    "a='mega d'; o$a'eploy' --yes",
+    "R='node dist'; $R deploy --yes"
   ])("needs approval for a deploy spelled through a bracket, extglob, brace, runner or line variable: %j", (command) => {
     const risk = classifyOmegaCommandRisk(command);
     expect(risk.level).toBe("high");
@@ -262,7 +267,15 @@ describe("classifyOmegaCommandRisk", () => {
     "vim -es -c 'silent !omega dep\"\"loy --yes' -c q",
     "git -c alias.x='!omega dep\"\"loy --yes' x",
     "ssh host 'omega de\\ploy --yes'",
-    "ssh host 'omega $(echo deploy) --yes'"
+    "ssh host 'omega $(echo deploy) --yes'",
+    // A script word needs no space to hold several words: braces and IFS make them.
+    "vim -es -c '!{omega,deploy,--yes}' -c q",
+    "vim -es -c '!{omega,dep\"\"loy,--yes}' -c q",
+    "vim -es +'!{omega,deploy,--yes}' +q",
+    "ex -s -c '!{omega,deploy,--yes}' -c q",
+    "vim -es -c '!omega${IFS}deploy${IFS}--yes' -c q",
+    "npm pkg set scripts.x='{omega,deploy,--yes}' && npm run x",
+    "ssh host '{omega,deploy,--yes}'"
   ])("needs approval for a deploy in a word another program runs as a script: %j", (command) => {
     const risk = classifyOmegaCommandRisk(command);
     expect(risk.level).toBe("high");
@@ -275,6 +288,12 @@ describe("classifyOmegaCommandRisk", () => {
       "for t in unit e2e; do pytest tests/$t; done",
       "for p in core cli; do pnpm --filter $p test; done",
       "for f in *.md; do prettier --check $f; done",
+      // A plain value with a space splits into words that can be neither omega nor deploy.
+      "FLAGS='-v -x'; pytest $FLAGS",
+      "ARGS='--a --b'; node x.js $ARGS",
+      "cmd='npm test'; $cmd",
+      "PKGS='core cli'; for p in $PKGS; do pnpm --filter $p test; done",
+      "T='unit e2e'; for t in $T; do pytest tests/$t; done",
       // A value only the input decides is the shell guard's to ask about, not a deploy.
       "read -r p < f; $p",
       "while read -r f; do pnpm $f test; done < list",
