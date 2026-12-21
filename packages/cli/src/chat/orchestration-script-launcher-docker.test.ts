@@ -157,6 +157,19 @@ describe("docker launcher argv", () => {
     expect(args.at(-2)).toBe("-e");
   });
 
+  it("runs a Podman launch as nobody too, never as the host user", () => {
+    const command = dockerOrchestrationLauncher("/usr/bin/podman").command(SPEC);
+    try {
+      const options = command.args.slice(0, command.args.indexOf(ORCHESTRATION_DOCKER_IMAGE));
+      expect(options.join(" ")).toContain("--user 65534:65534");
+      expect(options.some((arg) => arg.startsWith("--userns"))).toBe(false);
+    } finally {
+      command.cleanup?.();
+    }
+    const report = { env: 0, uid: 1000, gid: 1000, input: ORCHESTRATION_DOCKER_PROBE_INPUT, spawn: "EPERM", tmp: "EROFS", tcp: "EPERM" };
+    expect(dockerProbeReportProblem(JSON.stringify(report))).toMatch(/runs as 1000:1000, expected 65534:65534/u);
+  });
+
   it("refuses a limit that is not a positive integer", () => {
     expect(() => dockerOrchestrationArgs({ ...SPEC, limits: { ...LIMITS, processes: 0 } }, "/p", "n")).toThrow(RangeError);
     expect(() => dockerOrchestrationArgs({ ...SPEC, limits: { ...LIMITS, memoryBytes: 1.5 } }, "/p", "n")).toThrow(RangeError);

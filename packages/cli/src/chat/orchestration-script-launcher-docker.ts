@@ -282,8 +282,7 @@ export function dockerOrchestrationArgs(
   spec: OrchestrationLaunchSpec,
   seccompPath: string,
   name: string,
-  deadlineMs: number = orchestrationDockerMonotonicMs() + ORCHESTRATION_CHILD_WALL_CLOCK_MS + ORCHESTRATION_DOCKER_DEADLINE_MARGIN_MS,
-  runtime: ContainerRuntime = "docker"
+  deadlineMs: number = orchestrationDockerMonotonicMs() + ORCHESTRATION_CHILD_WALL_CLOCK_MS + ORCHESTRATION_DOCKER_DEADLINE_MARGIN_MS
 ): string[] {
   const { cpuSeconds, addressSpaceBytes, openFiles, processes, memoryBytes } = spec.limits;
   const cpu = positiveInteger("cpuSeconds", cpuSeconds);
@@ -317,7 +316,9 @@ export function dockerOrchestrationArgs(
     "--ulimit", `cpu=${cpu}:${cpu}`,
     "--ulimit", "core=0:0",
     "--ulimit", "msgqueue=0:0",
-    ...(runtime === "podman" ? ["--userns=keep-id"] : ["--user", ORCHESTRATION_DOCKER_USER]),
+    // Podman too: the container mounts nothing, so the script never needs the host user's uid, and
+    // keep-id would run it as that user (as root under rootful Podman) instead of nobody.
+    "--user", ORCHESTRATION_DOCKER_USER,
     "--ipc", "none",
     "--log-driver", "none",
     "--workdir", "/",
@@ -355,7 +356,7 @@ export function dockerOrchestrationLauncher(dockerPath: string): OrchestrationLa
       let args: string[];
       try {
         writeFileSync(seccompPath, JSON.stringify(profile), { mode: 0o600, flag: "wx" });
-        args = dockerOrchestrationArgs(spec, seccompPath, name, undefined, runtime);
+        args = dockerOrchestrationArgs(spec, seccompPath, name);
       } catch (error) {
         try {
           rmSync(dir, { recursive: true, force: true });
@@ -543,7 +544,7 @@ export const ORCHESTRATION_DOCKER_PROBE_SOURCE = [
 export const ORCHESTRATION_DOCKER_PROBE_NODE_ARGS: readonly string[] = Object.freeze(["--jitless", "--max-old-space-size=96"]);
 
 /** Why a probe report does not show a confined container, or undefined when it does. */
-export function dockerProbeReportProblem(stdout: string, runtime: ContainerRuntime = "docker"): string | undefined {
+export function dockerProbeReportProblem(stdout: string): string | undefined {
   const line = stdout.trim().split("\n").pop() ?? "";
   let report: unknown;
   try {
@@ -555,9 +556,7 @@ export function dockerProbeReportProblem(stdout: string, runtime: ContainerRunti
   const r = report as Record<string, unknown>;
   if (r.input !== ORCHESTRATION_DOCKER_PROBE_INPUT) return "the probe container did not read its stdin";
   if (r.env !== 0) return `the probe container has ${String(r.env)} env variables, expected 0`;
-  const expectedUid = runtime === "podman" ? process.getuid?.() : 65534;
-  const expectedGid = runtime === "podman" ? process.getgid?.() : 65534;
-  if (r.uid !== expectedUid || r.gid !== expectedGid) return `the probe container runs as ${String(r.uid)}:${String(r.gid)}, expected ${String(expectedUid)}:${String(expectedGid)}`;
+  if (r.uid !== 65534 || r.gid !== 65534) return `the probe container runs as ${String(r.uid)}:${String(r.gid)}, expected 65534:65534`;
   if (typeof r.spawn !== "string" || r.spawn === "ran") return "the probe container could start a process (is seccomp enforced by this Docker daemon?)";
   if (typeof r.tmp !== "string" || r.tmp === "written") return "the probe container could write /tmp";
   if (typeof r.tcp !== "string" || r.tcp === "connected") return "the probe container could open a TCP connection";
@@ -607,7 +606,7 @@ export async function probeDockerOrchestrationLauncher(options: { readonly signa
         || run.error || (run.timedOut ? "timed out" : `exit ${String(run.code ?? run.signal)}`);
       return { ok: false, message: `the confined docker probe failed (${detail})` };
     }
-    const problem = dockerProbeReportProblem(run.stdout, runtimeOfCli(docker));
+    const problem = dockerProbeReportProblem(run.stdout);
     if (problem !== undefined) return { ok: false, message: `the confined docker probe failed: ${problem}` };
     return { ok: true, launcher };
   } finally {
