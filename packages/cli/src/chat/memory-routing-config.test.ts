@@ -98,12 +98,18 @@ describe("chat memory backend config", () => {
           },
         }),
       );
-      const loaded = loadChatConfigWithDiagnostics(workspace, { OMEGA_HOME: home }, { migrate: false });
+      const loaded = loadChatConfigWithDiagnostics(
+        workspace,
+        { OMEGA_HOME: home },
+        { migrate: false },
+      );
       expect(loaded.config.memory?.backends).toEqual([
         { type: "file", path: ".omega/x.json" },
         { type: "file", path: ".omega/y.json", scopes: ["workspace"], embedder: "lexical" },
       ]);
-      expect(loaded.diagnostics.some((diagnostic) => diagnostic.path === "memory.backends.embedder")).toBe(true);
+      expect(
+        loaded.diagnostics.some((diagnostic) => diagnostic.path === "memory.backends.embedder"),
+      ).toBe(true);
     } finally {
       await rm(workspace, { recursive: true, force: true });
       await rm(home, { recursive: true, force: true });

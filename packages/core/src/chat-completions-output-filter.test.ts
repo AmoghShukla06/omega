@@ -101,8 +101,14 @@ describe("Chat Completions protocol output filter", () => {
   });
 
   it("still hides a leading thinking block and a leading tool marker", () => {
-    expect(filterChatCompletionsOutput("<think>plan</think>Answer")).toMatchObject({ content: "Answer", reasoning: "plan" });
-    expect(filterChatCompletionsOutput('to=functions.lookup {"q":"x"}')).toMatchObject({ content: "", hiddenToolCall: true });
+    expect(filterChatCompletionsOutput("<think>plan</think>Answer")).toMatchObject({
+      content: "Answer",
+      reasoning: "plan",
+    });
+    expect(filterChatCompletionsOutput('to=functions.lookup {"q":"x"}')).toMatchObject({
+      content: "",
+      hiddenToolCall: true,
+    });
   });
 
   it("hides text tool-call markup and reports protocol residue", () => {

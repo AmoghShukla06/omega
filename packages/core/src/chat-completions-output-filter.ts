@@ -82,7 +82,12 @@ export class ChatCompletionsOutputFilter {
     const beforeReasoning = this.reasoning.length;
     const beforeResidue = this.protocolResidue;
     if (this.pending.length > 0) {
-      if (this.mode === "tool" || (this.pending.length > 1 && this.codeDelimiter === undefined && isProtocolPrefix(this.pending, !this.answerStarted))) {
+      if (
+        this.mode === "tool" ||
+        (this.pending.length > 1 &&
+          this.codeDelimiter === undefined &&
+          isProtocolPrefix(this.pending, !this.answerStarted))
+      ) {
         this.protocolResidue = true;
         this.pending = "";
       } else {
