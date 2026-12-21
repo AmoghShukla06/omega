@@ -52,12 +52,15 @@ describe.skipIf(process.platform === "win32")(
       expect((await (await sandbox()).inspectCommand(sh(line))).refusal).toBe(REFUSAL);
     });
 
-    it.each(["cat notes.txt", "cat /workspace/notes.txt", "cat /etc/hostname", "cat /workspace/*.txt", "cat /workspace/note?.txt"])(
-      "still allows %s",
-      async (line) => {
-        expect((await (await sandbox()).inspectCommand(sh(line))).refusal).toBeUndefined();
-      },
-    );
+    it.each([
+      "cat notes.txt",
+      "cat /workspace/notes.txt",
+      "cat /etc/hostname",
+      "cat /workspace/*.txt",
+      "cat /workspace/note?.txt",
+    ])("still allows %s", async (line) => {
+      expect((await (await sandbox()).inspectCommand(sh(line))).refusal).toBeUndefined();
+    });
 
     it("follows a configured containerWorkspaceRoot", async () => {
       const docker = await sandbox({ containerWorkspaceRoot: "/src" });
