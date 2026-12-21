@@ -130,6 +130,35 @@ describe("swarm agent mailbox routes", () => {
     }
   });
 
+  it("rate limits each authenticated sender", async () => {
+    const { mount, close } = createSwarmMount({
+      ownerId: "mailbox-test",
+      mailboxRateLimit: { max: 1, windowMs: 60_000 },
+    });
+    try {
+      await open(mount);
+      const first = request(
+        "/agent-mailboxes/session-1/deliveries",
+        { to: "worker", content: "one" },
+        { kind: "user", id: "sender" },
+      );
+      await mount.handle(first.context);
+      expect(first.answer()).toMatchObject({ status: 201 });
+      const second = request(
+        "/agent-mailboxes/session-1/deliveries",
+        { to: "worker", content: "two" },
+        { kind: "user", id: "sender" },
+      );
+      await mount.handle(second.context);
+      expect(second.answer()).toMatchObject({
+        status: 429,
+        error: { code: "rate_limited" },
+      });
+    } finally {
+      close();
+    }
+  });
+
   it("returns mailbox deliveries as an SSE stream", async () => {
     const { mount, close } = createSwarmMount({ ownerId: "mailbox-test" });
     try {
