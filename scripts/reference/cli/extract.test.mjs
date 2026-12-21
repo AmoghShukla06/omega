@@ -162,6 +162,44 @@ test("an included group file fills flags the command shares with others", async 
   assert.deepEqual(stale, [], "a group's keys are not stale for a command that does not use them");
 });
 
+test("option rows under a placeholder's commands attach to those commands, so their authored descriptions match", async () => {
+  const { applyReferenceDocs } = await import("./extract.mjs");
+  const { parseFamily } = await import("./command-model.mjs");
+  const help = [
+    "omega auth <login|status|logout|remove> [--<vendor>] [--api-key|--oauth] [--key <value>]",
+    "",
+    "  login   --<vendor> --api-key             store a vendor API key",
+    "          --key <value>                    provide the key inline",
+    "          --device | --headless            force the device-code flow",
+    "                                           (auto-defaulted over SSH)",
+    "          --reuse                          --openai: import the local CLI login",
+    "                                           --anthropic: use the local Claude Code CLI",
+    "          --accept-terms                   accept the vendor's terms",
+    "                                           (--yes alone does not accept them)",
+    "  status  [--json]                         show configured backends",
+    "  logout  [--<vendor> | <vendor>] [--yes]  remove a stored credential",
+    "  remove                                   drop a keyring profile (alias: rm)",
+    "  list | providers                         manage keyring profiles",
+    "",
+    "Secrets are never printed."
+  ].join("\n");
+  const parsed = parseFamily({ name: "auth", dispatchName: "auth", aliases: [] }, help);
+  const flagsOf = (name) => parsed.subcommands.find((s) => s.path === `omega auth ${name}`).flags.map((f) => [f.name, f.value]);
+  assert.deepEqual(flagsOf("login"), [["--accept-terms", undefined], ["--api-key", undefined], ["--device", undefined], ["--headless", undefined], ["--key", "<value>"], ["--reuse", undefined]]);
+  assert.deepEqual(flagsOf("status"), [["--json", undefined]]);
+  assert.deepEqual(flagsOf("logout"), [["--yes", undefined]]);
+  assert.deepEqual(parsed.unparsed, [], "a wrapped description is not read as flags (--openai, --anthropic, --yes)");
+  const login = parsed.subcommands.find((s) => s.path === "omega auth login");
+  assert.equal(login.doc.summary, "Store a vendor API key.", "a flag row's description is not the command's");
+  assert.deepEqual(login.usage, ["omega auth login --<vendor> --api-key"], "a rewritten flag row is not a usage line the CLI prints");
+  assert.ok(!parsed.usage.some((line) => line.includes("[--key <value>]") && line.startsWith("omega auth login")), "nor is it one of the family's");
+  const remove = parsed.subcommands.find((s) => s.path === "omega auth remove");
+  assert.deepEqual([remove.flags, remove.arguments, remove.usage], [[], undefined, []], "a row of prose after the command is not syntax");
+  const cli = { path: "omega auth", flags: parsed.flags, arguments: parsed.arguments, subcommands: parsed.subcommands };
+  const flags = Object.fromEntries(["--device", "--headless", "--accept-terms", "--json", "--yes"].map((name) => [name, `About ${name}.`]));
+  assert.deepEqual(applyReferenceDocs(cli, { flags }), []);
+});
+
 test("applyReferenceDocs fills only what is empty, scopes flags to a subcommand, and reports stale keys", async () => {
   const { applyReferenceDocs } = await import("./extract.mjs");
   const cli = {

@@ -7,7 +7,7 @@
       "from": "packages/cli/src/cli-main.ts main() dispatch"
     },
     "connect-vendors": {
-      "value": "34",
+      "value": "35",
       "noun": "vendors",
       "from": "packages/cli/src/connect/vendor-metadata.ts VENDOR_PROFILES"
     },

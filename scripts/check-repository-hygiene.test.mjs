@@ -773,6 +773,7 @@ test("public content: an allowlist entry exempts one rule in one exact file", ()
       ["bench/harnesses/tui-real-simulation/pty-harness/exact-final-answer.test.mjs", "personal-email-domain"],
       [webArena, "personal-email-domain"],
       ["packages/core/src/one-key-gateway.test.ts", "tilde-user-home"],
+      ["packages/cli/src/chat/local-diagnostics.test.ts", "linux-home-directory"],
       ["scripts/docs/generators.test.mjs", "linux-home-directory"],
       ["scripts/release/licenses/color-convert-3f0e0d4e.LICENSE.txt", "personal-email-domain"],
     ],

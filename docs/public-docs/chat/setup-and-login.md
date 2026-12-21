@@ -85,6 +85,7 @@ ToS acknowledged for subscription/OAuth paths: no
   apertis: not configured
   doubleword: not configured
   github-copilot: not configured
+  opencode: not configured
   claude-code: not found on PATH (install Claude Code to use a Claude subscription through it)
 
 $ echo "hello" | omega chat --backend echo --json    # explicit offline turn
@@ -528,7 +529,7 @@ $ echo "hello" | omega chat --backend openai --no-tui    # after the banner
 
 $ omega login nosuch --api-key --key placeholder
 Unsupported vendor: the vendor name given (not shown). Nothing was written; your stored credentials are unchanged.
-Supported vendors: anthropic (claude) · openai (codex, gpt) · google (gemini) · groq · openrouter · xai (grok) · deepseek · mistral · qwen (dashscope, alibaba, tongyi) · moonshot (kimi) · zai (glm, zhipu) · nvidia (nim, nemotron) · together (togetherai) · fireworks (fireworksai) · cerebras · perplexity (pplx, sonar) · ollama · lmstudio (lm-studio, lms) · huggingface (hf) · baseten · nebius · upstage (solar) · ai21 (jamba) · siliconflow · sarvam · deepinfra (deep-infra) · sambanova (sambanova-cloud) · aimlapi (aiml) · clova (naver, clovastudio, hyperclova) · featherless · telnyx · apertis · doubleword · github-copilot (copilot, github)
+Supported vendors: anthropic (claude) · openai (codex, gpt) · google (gemini) · groq · openrouter · xai (grok) · deepseek · mistral · qwen (dashscope, alibaba, tongyi) · moonshot (kimi) · zai (glm, zhipu) · nvidia (nim, nemotron) · together (togetherai) · fireworks (fireworksai) · cerebras · perplexity (pplx, sonar) · ollama · lmstudio (lm-studio, lms) · huggingface (hf) · baseten · nebius · upstage (solar) · ai21 (jamba) · siliconflow · sarvam · deepinfra (deep-infra) · sambanova (sambanova-cloud) · aimlapi (aiml) · clova (naver, clovastudio, hyperclova) · featherless · telnyx · apertis · doubleword · github-copilot (copilot, github) · opencode
 Example: omega login anthropic --api-key --key <value>
 (exit 2)
 

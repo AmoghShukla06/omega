@@ -110,7 +110,7 @@ Fields: `url`, `host`, `port`, `username`, `password`, `tls`.
 
 Import from `@future-agi/omega-memory`; declared in `packages/memory/src/backends/memory-cassandra.ts`; reached from `CassandraMemoryStore(options) (@future-agi/omega-memory API used on a docs page)`.
 
-Fields: `client`, `cassandra`, `keyspace`, `keyPrefix`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `client`, `cassandra`, `keyspace`, `createKeyspace`, `keyPrefix`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## CausalCreditOptions
 
@@ -1286,7 +1286,7 @@ Fields: `kind`, `id`, `ref`, `processRef`, `artifactRefs`, `memoryScopeRefs`, `r
 
 Import from `@future-agi/omega-memory`; declared in `packages/memory/src/backends/memory-pgvector-client.ts`; reached from `createPsqlBridge(options) (@future-agi/omega-memory API used on a docs page)`.
 
-Fields: `connectionString`, `command`, `commandArgs`, `timeoutMs`.
+Fields: `connectionString`, `command`, `commandArgs`, `timeoutMs`, `maxConnections`.
 
 ## QdrantFetchClientOptions
 
