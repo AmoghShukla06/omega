@@ -106,9 +106,9 @@ const CHAT_ORGANISM_ACTION_TOOLS = new Set([
 /**
  * Foreground controls excluded from every background lane. Task-tree execution tools can launch lanes,
  * retry failed nodes, or write durable node artifacts. Merge review belongs to the foreground turn
- * that records the resulting edits. A lane may delegate one bounded society run, but society members
- * receive only member-safe tools and cannot receive these lane controls. Forge controls run model-written
- * code and can change the shared tool registry. Planning and inspection do not confer these capabilities.
+ * that records the resulting edits. Scheduling and society delegation can use foreground execution
+ * or bindings. Forge controls run model-written code and can change the shared tool registry.
+ * Planning and inspection do not confer these capabilities.
  */
 export const CHAT_LANE_WITHHELD_TOOL_NAMES: readonly string[] = Object.freeze([
   "start_background_task",
@@ -123,6 +123,7 @@ export const CHAT_LANE_WITHHELD_TOOL_NAMES: readonly string[] = Object.freeze([
   "run_task_tree_society",
   "request_background_merge",
   "schedule_task",
+  "delegate_to_society",
   "forge_tool",
   "improve_tool",
 ]);
