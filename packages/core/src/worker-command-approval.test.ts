@@ -226,11 +226,55 @@ describe("classifyOmegaCommandRisk", () => {
     ": ${c:='omega d?ploy --yes'}; $c",
     "printf -v a 'omega d'; $a'eploy' --yes",
     "o=om; p=ega; s=dep; t=loy; $o$p $s$t --yes",
-    "S=; omega $S deploy --yes"
+    "S=; omega $S deploy --yes",
+    // A quoted value glued to a variable, and IFS, which splits a word wherever it stands.
+    "a='omega d'; $a'eploy' --yes",
+    "a='omega d'; ${a}eploy --yes",
+    "omega${IFS}deploy --yes",
+    "printf -v c '%s %s' omega deploy; $c --yes",
+    "printf -v c 'omega dep\\154oy --yes'; $c",
+    // A loop's variable takes each word of its list, and the list's substitutions run.
+    "for c in 'omega d?ploy --yes' x; do $c; done",
+    "for o in omega ls; do $o deploy --yes; done",
+    "for s in status deploy; do omega $s --yes; done",
+    "for x in $(omega dep\"\"loy --yes); do :; done",
+    // A value read from input that the line set before is no longer the line's text.
+    "S=status; read S; omega $S --yes"
   ])("needs approval for a deploy spelled through a bracket, extglob, brace, runner or line variable: %j", (command) => {
     const risk = classifyOmegaCommandRisk(command);
     expect(risk.level).toBe("high");
     expect(risk.factors).toContain("deployment_change");
+  });
+
+  it.each([
+    // Programs that run a word as a script, which removes its quotes, and may start it after a `=` or a `!`.
+    "npm pkg set scripts.x='omega dep\"\"loy --yes' && npm run x",
+    "tar -cf /dev/null --checkpoint=1 --checkpoint-action=exec='omega dep\"\"loy --yes' .",
+    "vim -es -c '!omega dep\"\"loy --yes' -c q",
+    "vim -es -c 'silent !omega dep\"\"loy --yes' -c q",
+    "git -c alias.x='!omega dep\"\"loy --yes' x",
+    "ssh host 'omega de\\ploy --yes'",
+    "ssh host 'omega $(echo deploy) --yes'"
+  ])("needs approval for a deploy in a word another program runs as a script: %j", (command) => {
+    const risk = classifyOmegaCommandRisk(command);
+    expect(risk.level).toBe("high");
+    expect(risk.factors).toContain("deployment_change");
+  });
+
+  it("reads a loop's words and a value read from input as text that spells no deploy", () => {
+    for (const command of [
+      "for i in 1 2 3; do sleep $i; done",
+      "for t in unit e2e; do pytest tests/$t; done",
+      "for p in core cli; do pnpm --filter $p test; done",
+      "for f in *.md; do prettier --check $f; done",
+      // A value only the input decides is the shell guard's to ask about, not a deploy.
+      "read -r p < f; $p",
+      "while read -r f; do pnpm $f test; done < list",
+      // Script text that names a loop or a read is not one.
+      "awk '{for(i=1;i<=NF;i++) s+=$i} END{print s}' f",
+      "jq --arg v 1 '.[] | select(.a == $v)' f",
+      "git commit -m \"fix read of $HOME in for loop\""
+    ]) expect(classifyOmegaCommandRisk(command).factors, command).not.toContain("deployment_change");
   });
 
   it("keeps quoted braces, braces elsewhere and globs in other arguments low", () => {

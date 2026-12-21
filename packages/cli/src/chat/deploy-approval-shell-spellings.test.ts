@@ -120,6 +120,14 @@ const DEPLOYS = [
   "node dist/index deploy --yes",
   "echo deploy --yes | xargs pnpm omega",
   "o=om; p=ega; s=dep; t=loy; $o$p $s$t --yes",
+  "a='omega d'; $a'eploy' --yes",
+  "for o in omega ls; do $o deploy --yes; done",
+  // A word another program runs as a script loses its quotes there, and may start after a `=` or a `!`.
+  "npm pkg set scripts.x='omega dep\"\"loy --yes' && npm run x",
+  "tar -cf /dev/null --checkpoint=1 --checkpoint-action=exec='omega dep\"\"loy --yes' .",
+  "vim -es -c '!omega dep\"\"loy --yes' -c q",
+  // A value read from input is asked about as a construct only bash resolves.
+  "read -r c <<< 'omega d?ploy --yes'; $c",
 ];
 
 // Lines that only name omega as text, globs no launcher or subcommand can match, and a read-only deploy.
@@ -132,6 +140,11 @@ const NOT_DEPLOYS = [
   "rg omega *.md",
   'PY=python3; "$PY" x.py',
   "E=vi; F=a.md; $E $F",
+  // A loop's variable takes each word of its list, and none of these can become omega or deploy.
+  "for i in 1 2 3; do sleep $i; done",
+  "for t in unit e2e; do pytest tests/$t; done",
+  "for p in core cli; do pnpm --filter $p test; done",
+  "for f in *.md; do prettier --check $f; done",
 ];
 
 describe.each(["default", "auto-edit"] as const)(

@@ -238,7 +238,7 @@ For a line a person should decide, pass a `commandApprover` next to `commandAppr
 
 <details><summary>Source</summary>
 
-`createOmegaWorkerCommandApproval` (`packages/core/src/worker-command-approval.ts:507-552`) and the refusal (`packages/core/src/sandbox.ts:1819-1837`).
+`createOmegaWorkerCommandApproval` (`packages/core/src/worker-command-approval.ts:536-581`) and the refusal (`packages/core/src/sandbox.ts:1819-1837`).
 
 </details>
 

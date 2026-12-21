@@ -50,7 +50,7 @@ export function splitOmegaShellCommandSegments(line: string): OmegaShellCommandS
 
 /** One simple command of a line, word by word, after bash's brace expansion (`d{e,}ploy` is `deploy`). */
 export interface OmegaShellCommandWords {
-  /** Each word after quote removal; an expansion is shown as written (`$NAME`, `$(…)`). */
+  /** Each word after quote removal; an expansion is shown as written (`$(…)`), a parameter as `${NAME}` (`$a'b'` is `${a}b`). */
   readonly texts: readonly string[];
   /**
    * Each word's text when it is only literal text (quoted or not), else undefined: a word with an
@@ -60,7 +60,10 @@ export interface OmegaShellCommandWords {
   readonly literals: readonly (string | undefined)[];
   /** Whether each word holds an unquoted expansion that bash splits into words: `c='omega deploy'; $c` runs two. */
   readonly splits: readonly boolean[];
-  /** The command's leading `NAME=value` words, after quote removal (a line's bare `c='…'` is a command of only these). */
+  /**
+   * The command's leading `NAME=value` words, after quote removal (a line's bare `c='…'` is a command of only these). A
+   * `for NAME in …` loop is a command of one `NAME=word` per word of its list.
+   */
   readonly assignments: readonly string[];
 }
 
@@ -111,6 +114,13 @@ function collect(
     if (commands !== undefined && event.kind === "command" && event.assignments.length > 0) {
       collectSubstitutions(event.assignments, depth, [], [], commands);
       if (event.words.length === 0) commands.push(commandWords([], event.assignments));
+    }
+    if (event.kind === "for") {
+      // The list's substitutions run now, and each of its words is a value of the loop's variable.
+      collectSubstitutions(event.words ?? [], depth, all, leaves, commands);
+      const values = commandWords(event.words ?? []).texts;
+      if (values.length > 0) commands?.push({ texts: [], literals: [], splits: [], assignments: values.map((value) => `${event.name}=${value}`) });
+      continue;
     }
     if (event.kind !== "command" || event.words.length === 0) {
       if (event.kind === "data" || event.kind === "pattern") collectSubstitutions(event.words, depth, all, leaves, commands);
@@ -219,7 +229,7 @@ function commandWords(words: readonly ShellWord[], assignments: readonly ShellWo
     for (const result of exact ? expanded : [atoms]) {
       // An unquoted empty alternative is no word at all: `{omega,} deploy` is `omega deploy`.
       if (result.length === 0) continue;
-      texts.push(result.map((atom) => (atom.kind === "char" ? atom.char : renderPart(atom))).join(""));
+      texts.push(result.map((atom) => (atom.kind === "char" ? atom.char : atom.kind === "param" ? `\${${atom.name}}` : renderPart(atom))).join(""));
       const literal = exact && !isGlob(result) && result.every((atom) => atom.kind === "char");
       literals.push(literal ? result.map((atom) => (atom.kind === "char" ? atom.char : "")).join("") : undefined);
       splits.push(result.some(splitsWord));

@@ -181,8 +181,14 @@ function subcommandIndexes(literals: readonly (string | undefined)[], launcher: 
 /** `NAME=value`, `NAME+=value`, `NAME[i]=value`: an assignment word, or a declaration's operand (`export c=…`). */
 const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)(\[[^\]]*\])?(\+?)=/;
 
-/** Ways a line sets a variable without a `NAME=value` word to show the value: `read`, `printf -v`, `${x:=…}`, a loop. */
-const HIDDEN_ASSIGNMENT = /\b(?:read|mapfile|readarray|getopts|let|for|select|declare|typeset|local)\b|\bprintf\s+-v|\$\{[^}]*=|\bIFS\+?=/;
+/** Ways a line may set a variable without showing its value: a declaration (`declare -n r=c`), `${x:=…}`, a new IFS. */
+const HIDDEN_SETTERS = new Set(["declare", "typeset", "local"]);
+const HIDDEN_ASSIGNMENT = /\$\{[^}]*=|\bIFS\+?=/;
+
+/** Builtins that set the variables they name from their input (`read -r p < f`): the environment's text, not the line's. */
+const INPUT_SETTERS = new Set(["read", "mapfile", "readarray", "getopts"]);
+
+const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** bash with `extglob` on reads `d@(e|x)ploy` as one glob word, where the lexer sees a subshell. */
 const EXTGLOB = /[?*+@!]\((?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^()'"\\])*\)/g;
@@ -208,31 +214,54 @@ function isDeploymentChange(command: string, depth = 0): boolean {
 
 function readsAsDeployment(command: string, depth: number): boolean {
   const { commands, anomalies } = omegaShellCommandWords(command);
-  // `eval` reads its words again as a new line: `eval omega '{deploy,}' --yes`. A single word that spells a
-  // deploy is a script another program may run (`ssh`, `bash -c`), and the shell that runs it expands its braces
-  // and globs too: `ssh host 'omega {deploy,} --yes'`. So is a value the line assigns (`c='omega d?ploy'; $c`).
-  const script = (text: string): boolean => depth < 3 && /\s/.test(text) && isDeploymentChange(text, depth + 1);
+  // `eval` reads its words again as a new line: `eval omega '{deploy,}' --yes`. A word with a space is a script another
+  // program may run (`ssh host '…'`, `bash -c '…'`), and the shell that runs it removes its quotes and expands its braces
+  // and globs: `ssh host 'omega dep""loy --yes'`. Such a script may start after a `=` or a `!` (`npm pkg set
+  // scripts.x='…'`, tar's `--checkpoint-action=exec='…'`, vim's `-c '!…'`), so it is read again with each as a space.
+  // So is a value the line assigns (`c='omega d?ploy'; $c`).
+  const script = (text: string): boolean => {
+    if (depth >= 3 || !/\s/.test(text)) return false;
+    const spaced = text.replace(/[=!]/g, " ");
+    return isDeploymentChange(text, depth + 1) || (spaced !== text && isDeploymentChange(spaced, depth + 1));
+  };
   const assigned = new Map<string, string[]>();
-  for (const text of commands.flatMap(({ texts, assignments }) => [...assignments, ...texts])) {
-    const match = ASSIGNMENT.exec(text);
-    if (match === null) continue;
-    const value = text.slice(match[0].length);
-    if (script(value)) return true;
-    // An element or an appended value is not the variable's whole value.
-    assigned.set(match[1]!, [...(assigned.get(match[1]!) ?? []), match[2] !== undefined || match[3] === "+" ? "$" : value]);
+  const assign = (name: string, value: string): void => {
+    assigned.set(name, [...(assigned.get(name) ?? []), value]);
+  };
+  const fed = new Set<string>();
+  for (const { texts, literals, assignments } of commands) {
+    for (const text of [...assignments, ...texts]) {
+      const match = ASSIGNMENT.exec(text);
+      if (match === null) continue;
+      const value = text.slice(match[0].length);
+      if (script(value)) return true;
+      // An element or an appended value is not the variable's whole value.
+      assign(match[1]!, match[2] !== undefined || match[3] === "+" ? "$" : value);
+    }
+    // `printf -v c FORMAT …` sets c to text the line spells, through the format's escapes and its arguments.
+    if (literals[0] === "printf" && literals[1] === "-v" && texts[2] !== undefined) {
+      const name = /^[A-Za-z_][A-Za-z0-9_]*/.exec(texts[2])?.[0];
+      if (name !== undefined) assign(name, name === texts[2] && texts.length === 4 && !/[%\\]/.test(texts[3]!) ? texts[3]! : "$");
+    }
+    if (INPUT_SETTERS.has(literals[0] ?? "")) for (const word of literals.slice(1)) if (word !== undefined && NAME.test(word)) fed.add(word);
   }
-  const hidden = HIDDEN_ASSIGNMENT.test(command);
+  const hidden = HIDDEN_ASSIGNMENT.test(command) || commands.some(({ literals }) => HIDDEN_SETTERS.has(literals[0] ?? ""));
   // A whole word `$NAME` (or `"$NAME"`) of a variable the line sets once, to plain text, reads as that text, unless
-  // unquoted text that splits or vanishes: `E=vi; F=a.md; $E $F` is `vi a.md`.
+  // unquoted text that splits or vanishes: `E=vi; F=a.md; $E $F` is `vi a.md`. A loop's variable has a value per word.
   const resolve = (text: string, splits: boolean): string | undefined => {
-    const name = /^\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))$/.exec(text);
-    const values = name === null || hidden ? undefined : assigned.get(name[1] ?? name[2]!);
+    const name = /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(text)?.[1];
+    const values = name === undefined || hidden || fed.has(name) ? undefined : assigned.get(name);
     const value = values?.length === 1 ? values[0]! : "$";
     return /[$`*?[{]/.test(value) || (splits && !/^\S+$/.test(value)) ? undefined : value;
   };
+  const reads = (text: string): string[] => [...text.matchAll(/\$\{?[#!]?([A-Za-z_][A-Za-z0-9_]*)/g)].map((read) => read[1]!);
   // Whether a word reads a variable the line sets: what it holds is the line's to spell.
   const fromLine = (text: string | undefined): boolean =>
-    text !== undefined && text.includes("$") && (hidden || [...text.matchAll(/\$\{?[#!]?([A-Za-z_][A-Za-z0-9_]*)/g)].some((read) => assigned.has(read[1]!)));
+    text !== undefined && text.includes("$") && (hidden || reads(text).some((name) => assigned.has(name)));
+  // Whether an unquoted word may split into several words the line spells: a value with a space (`a='omega d'; $a$b`),
+  // one the line builds from others, or IFS. Single words (`for t in unit e2e; do pytest tests/$t; done`) stay one word.
+  const splitsLine = (text: string): boolean => hidden ? text.includes("$") : reads(text).some((name) => name === "IFS"
+    || (assigned.get(name) ?? []).some((value) => value === "$" || /\s/.test(value) || fromLine(value)));
   let exemptSeen = false;
   for (const lexed of commands) {
     const literals = lexed.literals.map((literal, index) => literal ?? resolve(lexed.texts[index]!, lexed.splits[index] === true));
@@ -252,7 +281,7 @@ function readsAsDeployment(command: string, depth: number): boolean {
         if (literals[i] === undefined) {
           const glob = (index: number): boolean => literals[index] === undefined && !/[$`]|<\(/.test(texts[index] ?? "$");
           if (runs && mayBeLauncher(texts[i]!, runtime) && (literals[sub]?.toLowerCase() === "deploy"
-            || (splits[i] === true && fromLine(texts[i]))
+            || (splits[i] === true && splitsLine(texts[i]!))
             || (unknownSub && (glob(i) || glob(sub) || fromLine(texts[i]) || fromLine(texts[sub]))))) return true;
           continue;
         }
@@ -270,7 +299,7 @@ function readsAsDeployment(command: string, depth: number): boolean {
       }
     }
     if (literals[0] === "eval" && script(texts.slice(1).join(" "))) return true;
-    if (texts.some((text) => DEPLOYMENT_CHANGE_TEXT.test(text) || (/[*?[{]|[+@!]\(/.test(text) && script(text)))) return true;
+    if (texts.some((text) => DEPLOYMENT_CHANGE_TEXT.test(text) || script(text))) return true;
   }
   if (!DEPLOYMENT_CHANGE_TEXT.test(command)) return false;
   // On a plain line every `omega deploy` in the text is one of the commands read above.
