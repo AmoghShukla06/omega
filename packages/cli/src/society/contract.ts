@@ -96,6 +96,6 @@ export const EMPTY_SOCIETY_TREE: SocietyTree = { nodes: new Map(), totalAgents: 
 
 /** A member's attempts, merged into the `SocietyTreeAgent` declared above (declared here so the cited lines keep their numbers). */
 export interface SocietyTreeAgent {
-  /** How many times the member started, when more than once: an ended member whose part was run again. */
+  /** How many times the member started, when more than once: a failed member whose part was run again. */
   readonly attempts?: number;
 }

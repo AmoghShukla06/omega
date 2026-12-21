@@ -500,7 +500,7 @@ async function runRoute(
     const { runElasticSocietyChatTurn } = await import("./society/elastic-turn.js");
     // As omega chat's elastic route: the decomposition sets the members, at most --max-agents of them, and at most
     // --max-concurrent-subtasks run at once; a spent budget starts no further member.
-    const atOnce = maxConcurrent ?? societyRunConcurrency(maxAgents, env); const memberRunner = io !== undefined ? await societyRunElasticMemberRunner(io, provider) : undefined; // members read and search the workspace, as chat's
+    const atOnce = maxConcurrent ?? societyRunConcurrency(maxAgents, env); const memberRunner = io !== undefined ? societyRunElasticMemberRunner(io, provider) : undefined; // members read and search the workspace, as chat's
     const result = await runElasticSocietyChatTurn({ text: goal, provider, onEvent, minimumIndependentMembers: 1, splitByParts: true, ...(budget !== undefined ? { spend: { blockReason: () => budget.blockReason()?.replace(/^stopped at the /u, "") } } : {}), ...(memberRunner !== undefined ? { memberRunner } : {}),
       deadlineMs: maxWallClockMs, ...(signal !== undefined ? { signal } : {}), ...(maxAgents !== undefined ? { maxMembers: maxAgents } : {}), ...(atOnce !== undefined ? { maxConcurrent: atOnce } : {}) });
     return { text: result.text, tree: result.tree, usage: result.usage, deliverable: result.deliverable !== false, ...(result.elasticPlan !== undefined ? { plan: societyRunPlan(result.elasticPlan), parts: result.elasticPlan.parts ?? [] } : {}) };
@@ -809,16 +809,24 @@ interface RouteLimits {
   readonly io?: SocietyRunIo;
 }
 
-/** The elastic members of a run: omega chat's tool-capable elastic runner, reading and searching the workspace. */
-async function societyRunElasticMemberRunner(io: SocietyRunIo, provider: ModelProvider): Promise<ElasticMemberRunner> {
-  const { createSocietyRunElasticMembers } = await import("./society/member-copies-runtime.js");
-  const isTty = io.isTty ?? (process.stdin.isTTY === true && process.stderr.isTTY === true);
-  return createSocietyRunElasticMembers({
-    provider,
-    workspaceRoot: path.resolve(io.workspaceRoot ?? process.cwd()),
-    io: { stdout: io.stderr as NonNullable<ChatCommandIo["stdout"]>, env: io.env, isTty, ...(io.confirm !== undefined ? { confirm: io.confirm } : {}) },
-    isTty,
-  });
+/**
+ * The elastic members of a run: omega chat's tool-capable elastic runner, reading and searching the workspace. Its
+ * tool runtime is loaded when the first member starts, so a run that starts none never loads it.
+ */
+function societyRunElasticMemberRunner(io: SocietyRunIo, provider: ModelProvider): ElasticMemberRunner {
+  let runner: Promise<ElasticMemberRunner> | undefined;
+  return async (member) => {
+    runner ??= import("./society/member-copies-runtime.js").then(({ createSocietyRunElasticMembers }) => {
+      const isTty = io.isTty ?? (process.stdin.isTTY === true && process.stderr.isTTY === true);
+      return createSocietyRunElasticMembers({
+        provider,
+        workspaceRoot: path.resolve(io.workspaceRoot ?? process.cwd()),
+        io: { stdout: io.stderr as NonNullable<ChatCommandIo["stdout"]>, env: io.env, isTty, ...(io.confirm !== undefined ? { confirm: io.confirm } : {}) },
+        isTty,
+      });
+    });
+    return await (await runner)(member);
+  };
 }
 
 import type { ElasticMemberRunner } from "./society/elastic-turn.js";
@@ -948,17 +956,22 @@ import type { SocietyMemberCopiesLimits } from "./society/member-copies.js";
 
 /** How many times a member ran, merged into the `SocietyRunMember` declared above (declared here so the cited lines keep their numbers). */
 export interface SocietyRunMember {
-  /** How many times the member ran, when more than once: its row shows the latest outcome. */
+  /** How many times the member's part was tried, when a failure was run again: its row shows the latest outcome. */
   readonly attempts?: number;
 }
 
 /**
- * One row per member: a member is its id. One run again in its team is one agent (fold-tree.ts counts its attempts);
- * one the tree runs again in a new team (a failed subtask handed on) keeps that id, and its row takes the later
- * outcome, with the attempts of both.
+ * One row per member: a member is its id. A failed member run again in its team is one agent (fold-tree.ts counts its
+ * attempts). A member that also works in another team keeps that id, and its row takes the later outcome; when its
+ * earlier work failed, the later one is its part run again, so the attempts of both add up.
  */
 function addSocietyRunMember(members: SocietyRunMember[], row: SocietyRunMember): void {
   const seen = members.findIndex((member) => member.id === row.id);
-  if (seen < 0) members.push(row);
-  else members[seen] = { ...row, attempts: (members[seen]!.attempts ?? 1) + (row.attempts ?? 1) };
+  if (seen < 0) {
+    members.push(row);
+    return;
+  }
+  const earlier = members[seen]!;
+  const attempts = earlier.status === "failed" ? (earlier.attempts ?? 1) + (row.attempts ?? 1) : Math.max(earlier.attempts ?? 1, row.attempts ?? 1);
+  members[seen] = { ...row, ...(attempts > 1 ? { attempts } : {}) };
 }

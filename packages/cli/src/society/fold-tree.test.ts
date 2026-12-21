@@ -47,7 +47,7 @@ describe("foldSocietyTree (Phase C)", () => {
     expect(t.nodes.get("n")?.status).toBe("failed");
   });
 
-  it("an ended member that starts again is one member, running again, with its attempts counted", () => {
+  it("a failed member that starts again is one member, running again, with its attempts counted", () => {
     const t = foldSocietyTree([
       { kind: "plan", nodeId: "n", title: "t" },
       { kind: "agent.start", nodeId: "n", agentId: "a", label: "a" },
@@ -56,6 +56,18 @@ describe("foldSocietyTree (Phase C)", () => {
     ]);
     expect(t.nodes.get("n")?.agents).toHaveLength(1);
     expect(t.nodes.get("n")?.agents[0]).toMatchObject({ status: "running", attempts: 2 });
+  });
+
+  it("a member that finished and starts its next subtask is not a retry: no attempts", () => {
+    const t = foldSocietyTree([
+      { kind: "plan", nodeId: "n", title: "t" },
+      { kind: "agent.start", nodeId: "n", agentId: "a", label: "a" },
+      { kind: "agent.end", nodeId: "n", agentId: "a", ok: true, summary: "done" },
+      { kind: "agent.start", nodeId: "n", agentId: "a", label: "a" },
+      { kind: "agent.end", nodeId: "n", agentId: "a", ok: true, summary: "done again" },
+    ]);
+    expect(t.nodes.get("n")?.agents).toHaveLength(1);
+    expect(t.nodes.get("n")?.agents[0]?.attempts).toBeUndefined();
   });
 
   it("folds agent.tool → bumps toolCount and records the tool name + ok (per-member badge)", () => {
