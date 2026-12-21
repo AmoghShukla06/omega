@@ -150,6 +150,19 @@ const DEPLOYS = [
   "EXINIT='exe \"!omega \\x64eploy --yes\"' vi x",
   // A value read from input is asked about as a construct only bash resolves.
   "read -r c <<< 'omega d?ploy --yes'; $c",
+  // vim reading its commands from stdin, or named through a variable or find -exec.
+  "echo 'exe \"!omega \\x64eploy --yes\"' | vim -es",
+  "vim -es <<< 'exe \"!omega \\x64eploy --yes\"'",
+  "ex -s <<< 'exe \"!omega \\x64eploy --yes\"'",
+  "ex <<< 'exe \"!omega \\x64eploy --yes\"'",
+  "printf '%s\\n' 'exe \"!omega \\x64eploy --yes\"' q | ex -s",
+  "vim -es <<'EOF'\nexe \"!omega \\x64eploy --yes\"\nq\nEOF",
+  "echo 'call system(\"omega dep\" . \"loy --yes\")' | vim -es",
+  "echo ':exe \"!omega \\x64eploy --yes\"' | vim",
+  "vim -s /dev/stdin x <<< ':exe \"!omega \\x64eploy --yes\"'",
+  "V=vim; $V -es -c 'exe \"!omega \\x64eploy --yes\"' -c q",
+  "V=vim; echo 'exe \"!omega \\x64eploy --yes\"' | $V -es",
+  "find . -maxdepth 0 -exec vim -es -c 'exe \"!omega \\x64eploy --yes\"' -c q \\;",
 ];
 
 // Lines that only name omega as text, globs no launcher or subcommand can match, and a read-only deploy.
@@ -181,6 +194,7 @@ const NOT_DEPLOYS = [
   // Opening a file in vim, also at a line.
   "vim src/a.ts",
   "vim +42 src/a.ts",
+  "git diff | vim -",
 ];
 
 describe.each(["default", "auto-edit"] as const)(

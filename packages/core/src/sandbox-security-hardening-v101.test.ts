@@ -362,7 +362,18 @@ describe("C0749: remote-code execution and network-egress risk classification up
       "view -es -c 'exe \"!id\"' -c q",
       "ex -S x.vim a.txt",
       "vim.basic -es -c 'exe \"!id\"' -c q",
-      "VIMINIT='exe \"!id\"' ex x"
+      "VIMINIT='exe \"!id\"' ex x",
+      // vim reading its commands from stdin, or from a file of keys or a vimrc.
+      "echo 'exe \"!id\"' | vim -es",
+      "vim -es <<< 'exe \"!id\"'",
+      "ex -s <<< 'exe \"!id\"'",
+      "ex <<< 'exe \"!id\"'",
+      "printf '%s\\n' 'exe \"!id\"' q | ex -s",
+      "vim -es <<'EOF'\nexe \"!id\"\nq\nEOF",
+      "echo 'call system(\"id\")' | vim -es",
+      "echo ':!id' | vim",
+      "vim -s keys.txt a.txt",
+      "vim -u evil.vim a.txt"
     ];
 
     for (const command of riskyCommands) {
@@ -387,6 +398,8 @@ describe("C0749: remote-code execution and network-egress risk classification up
       "grep -n host README.md",
       "vim src/a.ts",
       "vim +42 src/a.ts",
+      "git diff | vim -",
+      "vim -u NONE a.txt",
       "gh pr view 12 -c"
     ];
 

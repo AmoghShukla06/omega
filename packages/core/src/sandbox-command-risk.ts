@@ -91,7 +91,37 @@ export const CODE_READING_INTERPRETER_PROGRAMS: ReadonlySet<string> = new Set([
 const VERSIONED_INTERPRETER_RE = /^(?:python\d*(?:\.\d+)*|ruby\d*(?:\.\d+)*|php\d*(?:\.\d+)*|lua\d*(?:\.\d+)*|perl\d*(?:\.\d+)*|node\d+)$/i;
 
 /** vi and its family (and Debian's `vim.basic`, `vim.tiny`), which run their own command language (`:!cmd`, `exe`, `system()`). */
-const VIM_PROGRAM_RE = /^(?:[gmnr]?vim(?:x|diff|\.\w+)?|[gnr]?view|evim|n?vi|ex)$/;
+const VIM_PROGRAM_RE = /^(?:[gmnr]?vim(?:x|diff|\.\w+)?|[gnr]?view|evim|n?vi|exim|ex)$/;
+
+/** Whether a vi-family editor starts in Ex mode (`ex`, or `-e`/`-E` in a flag cluster), where it reads Ex commands. */
+function vimStartsInExMode(program: string, args: readonly string[]): boolean {
+  return program === "ex" || program === "exim" || args.some((a) => /^-[a-zA-Z]*[eE]/.test(a));
+}
+
+/**
+ * Whether a vi-family editor runs what arrives on its stdin: Ex mode reads its commands there, and Normal mode reads
+ * stdin as typed keys (`echo ':!id' | vim`) unless `-` makes stdin the text to edit (`git diff | vim -`).
+ */
+function vimReadsCommandsFromStdin(program: string, args: readonly string[]): boolean {
+  if (!VIM_PROGRAM_RE.test(program)) return false;
+  return vimStartsInExMode(program, args) || !args.includes("-");
+}
+
+/**
+ * Whether a vi-family command line hands vim commands to run: `-c`, `--cmd`, `+cmd`, or a file of them (`-S`, a
+ * `-u`/`-U` vimrc, Normal mode's `-s` keys). A plain open (`vim file`, `vim +42 file`, `vim -u NONE file`) is not one.
+ */
+function vimRunsGivenCommands(program: string, args: readonly string[]): boolean {
+  if (!VIM_PROGRAM_RE.test(program)) return false;
+  const exMode = vimStartsInExMode(program, args);
+  return args.some((a, i) =>
+    /^-[a-zA-Z]*[cS]/.test(a) ||
+    a === "--cmd" ||
+    /^\+(?!\d*$)/.test(a) ||
+    (!exMode && /^-[a-zA-Z]*s$/.test(a)) ||
+    (/^-[a-zA-Z]*[uU]$/.test(a) && !/^(?:NONE|NORC|DEFAULTS)$/.test(args[i + 1] ?? ""))
+  );
+}
 
 /** Command wrappers peeled to identify the actual executed program in a command segment. */
 const SEGMENT_WRAPPERS = new Map<string, { readonly valueFlags: ReadonlySet<string>; readonly positionalCount?: number }>([
@@ -227,7 +257,8 @@ export function isCodeReadingStdinProgram(programOrLine: string): boolean {
   return (
     isCodeReadingInterpreterName(effective.program) ||
     SHELL_PROGRAMS.has(effective.program) ||
-    effective.program === "xargs"
+    effective.program === "xargs" ||
+    vimReadsCommandsFromStdin(effective.program, effective.args)
   );
 }
 
@@ -861,6 +892,7 @@ function interpreterStageReadsStdin(segment: string): boolean {
   const effective = peelToEffectiveProgram(words);
   if (effective === undefined) return false;
   const program = effective.program;
+  if (VIM_PROGRAM_RE.test(program)) return vimReadsCommandsFromStdin(program, effective.args);
   if (!isCodeReadingStdinProgram(program)) return false;
   return argsReadProgramFromStdin(stdinProgramGrammar(program) ?? {}, effective.args);
 }
@@ -1337,8 +1369,8 @@ function classifySingleSegment(segment: string, depth = 0): SegmentRiskHit[] {
     hits.push({ level: "high", factor: "file_write" });
   }
 
-  // C0747: shell heredoc / here-string feeding a code-reading interpreter (e.g. `python3 <<'EOF'`).
-  if (isCodeReadingInterpreterName(program) && HEREDOC_OR_HERESTRING_RE.test(segment)) {
+  // C0747: shell heredoc / here-string feeding a code-reading interpreter (e.g. `python3 <<'EOF'`, `vim -es <<< 'cmd'`).
+  if ((isCodeReadingInterpreterName(program) || vimReadsCommandsFromStdin(program, args)) && HEREDOC_OR_HERESTRING_RE.test(segment)) {
     hits.push({ level: "high", factor: "stdin_code_execution" });
     hits.push({ level: "high", factor: "opaque_or_egress_shape" });
   }
@@ -1454,9 +1486,8 @@ function classifySingleSegment(segment: string, depth = 0): SegmentRiskHit[] {
     hits.push({ level: "high", factor: "inline_code_execution" });
   } else if (program === "sed" && /(?:\b\d*e\s|\bs\/[^/]*\/[^/]*\/[a-z]*e)/.test(joinedArgs)) {
     hits.push({ level: "high", factor: "inline_code_execution" });
-  } else if (VIM_PROGRAM_RE.test(program) && args.some((a) => /^-[a-zA-Z]*[cS]/.test(a) || a === "--cmd" || /^\+(?!\d*$)/.test(a))) {
-    // vim's own commands (`-c`, `-esc`, `--cmd`, a `-S` script, `+cmd`) run shell commands no shell check can read back:
-    // `vim -es -c 'exe "!omega \x64eploy"'`. A plain open (`vim file`, `vim +42 file`) is not one.
+  } else if (vimRunsGivenCommands(program, args)) {
+    // vim's own commands run shell commands no shell check can read back: `vim -es -c 'exe "!omega \x64eploy"'`.
     hits.push({ level: "high", factor: "inline_code_execution" });
   }
 
