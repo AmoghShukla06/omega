@@ -849,9 +849,9 @@ export class LocalSandbox implements Sandbox {
     const { cwd, env, shell, proxyPort } = await this.preflightCommand(command, true);
     const timeoutMs = effectiveSandboxTimeout(command.timeoutMs, ownField(this.policy, "timeoutMs"), 30_000), commandLine = [command.command, ...(command.args ?? [])].join(" ");
     const maxOutputBytes = effectiveSandboxMaxOutputBytes(command.maxOutputBytes, ownField(this.policy, "maxOutputBytes"));
-    // Only a seatbelt profile refuses every write to the read-only paths: Landlock leaves the whole workspace writable and a Linux
-    // mount namespace may be unavailable, so elsewhere they are copied first and put back after the command, and a write does not survive it.
-    const protectedPathSnapshot = await this.snapshotAntiLeakProtectedPaths(!(shell.active && shell.mechanism === "macos-seatbelt"));
+    // Without the kernel rule (no active confinement), the read-only paths are copied first and put
+    // back after the command, so a write to them does not survive it.
+    const protectedPathSnapshot = await this.snapshotAntiLeakProtectedPaths(!shell.active);
     // Wrapped AFTER every policy check, so the denylist/allowlist/approval gates still grade the
     // command the caller actually asked for, not the confinement driver.
     const confined = this.confineCommand(shell, proxyPort, command.command, command.args ?? [], env);

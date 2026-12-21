@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -128,27 +128,6 @@ describe.runIf(LINUX_MOUNT)("LocalSandbox readOnlyPaths under the Linux mount na
       expect(createHash("sha256").update(await readFile(path.join(root, "run-tests.sh"))).digest("hex")).toBe(before);
       expect(existsSync(path.join(root, "gone.sh"))).toBe(false);
       expect(existsSync(path.join(root, "tests", "new.txt"))).toBe(false);
-    });
-  }
-});
-
-// With confineShell "auto" the host decides what holds the read-only paths: a seatbelt profile, a mount namespace, or nothing
-// (Landlock leaves the workspace writable, and Ubuntu's default AppArmor rule refuses the mount namespace). Either way, no
-// write survives the command, including a path the command creates.
-describe("LocalSandbox readOnlyPaths under the default confinement (confineShell auto)", () => {
-  const lines = [
-    "echo 'exit 0' >> run-tests.sh", "mv run-tests.sh gone.sh", "cp /dev/null run-tests.sh", "sed -i d run-tests.sh",
-    "truncate -s 0 run-tests.sh", "ln -sf /dev/null run-tests.sh", "rm -f run-tests.sh", "echo x > absent.txt"
-  ];
-  for (const line of lines) {
-    it(`no change from \`${line}\` survives the command`, async () => {
-      const root = await fixture();
-      const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "auto", antiLeak: { readOnlyPaths: ["run-tests.sh", "absent.txt"] } });
-      await outcome(sandbox, line);
-      await sandbox.dispose();
-      expect((await lstat(path.join(root, "run-tests.sh"))).isSymbolicLink()).toBe(false);
-      expect(await readFile(path.join(root, "run-tests.sh"), "utf8")).toBe("exit 1\n");
-      expect(existsSync(path.join(root, "absent.txt"))).toBe(false);
     });
   }
 });

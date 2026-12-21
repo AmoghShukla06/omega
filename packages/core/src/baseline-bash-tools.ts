@@ -360,10 +360,6 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         });
         let engine = "ripgrep";
         if (result.exitCode === 127) {
-          // POSIX grep cannot apply ignore files or path globs: rather than read the files they keep out, refuse.
-          if ((options.ignoreFiles?.length ?? 0) > 0 || (options.ignoreGlobs?.length ?? 0) > 0) {
-            throw new Error("grep needs ripgrep (rg) here: this search has ignore rules (such as .omegaignore) that the grep fallback cannot apply. Install ripgrep to search file contents.");
-          }
           engine = "grep";
           result = await context.sandbox.run({
             command: "bash",

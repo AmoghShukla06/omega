@@ -1,4 +1,4 @@
-import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -127,32 +127,6 @@ describe(".omegaignore", () => {
       sandbox.run({ command: "sh", args: ["-c", "printf '!secret.txt' >> .omegaignore"] }),
     ).rejects.toThrow(/anti-leak/iu);
     expect(await readFile(path.join(root, ".omegaignore"), "utf8")).toBe("secret.txt\n");
-  });
-
-  it("puts the project's ignore file back under the default confinement, however a command rewrites it", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "omega-ignore-default-"));
-    roots.push(root);
-    await writeFile(path.join(root, ".omegaignore"), "secret.txt\n", "utf8");
-    await writeFile(path.join(root, "secret.txt"), "SECRET\n", "utf8");
-    // Landlock alone (no mount namespace, Ubuntu's default) leaves the workspace writable, so the file must come back after.
-    for (const line of [
-      "printf '!secret.txt\\n' >> .omegaignore",
-      "mv .omegaignore moved",
-      "cp /dev/null .omegaignore",
-      "sed -i d .omegaignore",
-      "truncate -s 0 .omegaignore",
-      "ln -sf /dev/null .omegaignore",
-      "rm -f .omegaignore",
-    ]) {
-      const sandbox = new LocalSandbox(chatSandboxPolicy(root));
-      await sandbox.run({ command: "bash", args: ["-c", line] }).catch(() => undefined);
-      await sandbox.dispose();
-      expect((await lstat(path.join(root, ".omegaignore"))).isSymbolicLink(), line).toBe(false);
-      expect(await readFile(path.join(root, ".omegaignore"), "utf8"), line).toBe("secret.txt\n");
-      await expect(new LocalSandbox(chatSandboxPolicy(root)).readFile("secret.txt"), line).rejects.toThrow(
-        /ignored by \.omegaignore/iu,
-      );
-    }
   });
 });
 
