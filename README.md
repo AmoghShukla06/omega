@@ -185,6 +185,7 @@ omega update rollback         # revert to the previous version in 1 command (aft
 
 On Windows, the PowerShell installer uses the npm package and keeps the Node.js prerequisite explicit:
 
+<!-- verified-by: scripts/release/install-powershell.test.mjs -->
 ```powershell
 $installer = Join-Path $env:TEMP "omega-install.ps1"
 Invoke-WebRequest https://raw.githubusercontent.com/future-agi/omega/main/scripts/install.ps1 -OutFile $installer

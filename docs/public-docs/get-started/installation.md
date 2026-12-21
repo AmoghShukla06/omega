@@ -1,7 +1,7 @@
 # Installation
 <!-- page: type=how-to status=ready backed-by=examples/docs/get-started/setup.test.ts -->
 
-Install Omega `v1.8.2` from [GitHub](https://github.com/future-agi/omega), npm, Windows PowerShell, PyPI, Homebrew, or GHCR, or build from source below.
+Install Omega `v1.8.2` from [GitHub](https://github.com/future-agi/omega), npm, PowerShell, PyPI, Homebrew or GHCR, or from source below.
 
 ## Quick install (GA `v1.8.2`)
 
@@ -27,7 +27,7 @@ pip install omega-client
 # Prebuilt container images (GHCR)
 docker pull ghcr.io/future-agi/omega-server:1.8.2   # ghcr.io/future-agi/omega-*
 
-# Standalone GitHub Releases installer (SHA-256 verified; needs Node.js >=22.18.0 and, on Linux, glibc >=2.28; exits non-zero on an incompatible host or download failure)
+# Standalone GitHub Releases installer (SHA-256 verified; needs Node.js >=22.18.0 and exits non-zero without it or on download failure)
 sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh -o "$f" && sh "$f" --github'
 ```
 
@@ -53,7 +53,7 @@ Remove-Item $installer
 | You need | Why |
 | --- | --- |
 | Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later | SQLite stores use `node:sqlite` (unflagged from 22.13), and Omega loads TypeScript through type stripping (on by default from 22.18). CI tests this major; packages declare <!-- n: node-declared -->>=22.18.0<!-- /n -->. Check `node -v`; if missing or old, [install Node 22.18+ locally](#if-node-is-missing-or-old) |
-| On Linux, glibc 2.28 or later | Official Node.js 22 Linux builds need this libc floor. Alpine and other musl hosts need a [container image](../reference/supported-environments.md) or a matching [unofficial Node.js build](https://github.com/nodejs/unofficial-builds); when Node is missing or too old, the standalone installer names the libc problem in its error |
+| On Linux, glibc 2.28 or later | Official Node.js 22 Linux builds need it. Musl hosts such as Alpine need a [container image](../reference/supported-environments.md) or an [unofficial Node.js build](https://github.com/nodejs/unofficial-builds); without a working Node, the standalone installer names the libc problem |
 | pnpm <!-- n: pnpm-version -->10.12.1<!-- /n --> | The version pinned in the root `package.json` |
 | Git | To clone the repository |
 | Network access | Cloning the repository and downloading its dependencies need the network |

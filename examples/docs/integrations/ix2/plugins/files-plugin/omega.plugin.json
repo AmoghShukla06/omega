@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "description": "Read-only access to one folder, through the official MCP filesystem server.",
   "publisher": "Acme",
-  "engines": { "omega": ">=0.0.1" },
+  "engines": { "omega": ">=0.0.1", "pluginApi": "^1.0.0" },
   "config": [
     {
       "name": "FILES_ROOT",

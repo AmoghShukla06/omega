@@ -145,6 +145,7 @@ The record, the rollback and the npm command: `packages/cli/src/update/registry-
 
 An upgrade can change the host version or the plugin API contract. Run this before starting a long session:
 
+<!-- verified-by: packages/cli/src/plugin-command.test.ts -->
 ```bash
 omega plugins check
 ```

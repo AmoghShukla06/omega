@@ -186,25 +186,7 @@ Each `run` creates a container from `image`, with the root mounted and the netwo
 
 ## Add a tool to the managed image for this session
 
-The published `ghcr.io/future-agi/omega-sandbox:latest` image includes `uv`, `python3-venv`, and a writable tool directory under the mounted workspace. Use it when the agent needs a Python CLI or an isolated Python environment without changing the image or writing to the container root:
-
-```ts
-const sandbox = new DockerSandbox({
-  mode: "docker",
-  image: "ghcr.io/future-agi/omega-sandbox:latest",
-  root: workspace,
-  network: "bridge"
-});
-```
-
-Then run the install through the agent's `shell` tool, so the normal command-approval gate is applied:
-
-```bash
-uv tool install ruff
-uv venv .venv
-```
-
-Installed commands are placed in `/workspace/.omega-tools/bin`, which is already on `PATH`. The tool environment, cache, and managed Python downloads stay below `/workspace/.omega-tools`; they survive for the session's mounted workspace but do not modify the image. Keep `network: "none"` for normal execution and only use a network-enabled sandbox for an install that needs to download packages. The container-provider equivalent is `createContainerSandboxProvider({ network: "bridge" })`.
+The default image, `ghcr.io/future-agi/omega-sandbox:latest`, includes `uv` and `python3-venv`. In a sandbox created with `network: "bridge"`, have the agent run `uv tool install ruff` or `uv venv .venv` through its `shell` tool, so the command-approval gate still applies. Installed commands land in `/workspace/.omega-tools/bin`, already on `PATH`; tools and caches stay under `/workspace/.omega-tools` for the session and never change the image. Use `network: "none"` for everything else. The container-provider equivalent is `createContainerSandboxProvider({ network: "bridge" })`.
 
 ## If something goes wrong
 

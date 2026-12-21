@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/help/troubleshooting/install-and-build.md": {
-      "README.md:278": [{ "text": "Requires Node.js release 22.18 or later (CI tests Node <!-- n: node-tested -->22<!-- /n -->), pnpm <!-- n: pnpm-version -->10.12.1<!-- /n -->, and Git ([Installation](docs/public-docs/get-started/installation.md); expect ~4–5 min for a first cold `pnpm build`).", "sha": "4c30b8a1baca" }],
+      "README.md:279": [{ "text": "Requires Node.js release 22.18 or later (CI tests Node <!-- n: node-tested -->22<!-- /n -->), pnpm <!-- n: pnpm-version -->10.12.1<!-- /n -->, and Git ([Installation](docs/public-docs/get-started/installation.md); expect ~4–5 min for a first cold `pnpm build`).", "sha": "4c30b8a1baca" }],
       "examples/docs/get-started/project-dev.test.ts:44-46": [{ "text": "// pnpm keeps the user's own HOME (its store and version); corepack keeps its last known good pnpm. A runner's own npm_config_frozen_lockfile (a CI VM's, not a new user's shell) beats the scaffold's .npmrc frozen-lockfile=false, and a project with no lockfile then fails.", "sha": "83ea12605821" }],
       "install.sh:46": [{ "text": "uninstall [--purge]      Atomically remove the installed CLI (and ~/.omega with --purge)", "sha": "a6cc181f2397" }],
       "install.sh:47-48": [{ "text": "-h, --help               Show this help text", "sha": "721724a49742" }],
