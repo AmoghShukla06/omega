@@ -88,7 +88,6 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/connect", "connect apps and tools — see what's linked and how to add more"],
   ["/channels", "ways to hand work off — terminal and manual channels"],
   ["/notifications", "notification and presence status for terminal, tasks, and messaging"],
-  ["/update", "check for and install an Omega update — /update [--check|--yes|rollback] [--channel <name>]"],
   ["/login", "how to connect a provider — prints the omega login commands (the full-screen terminal opens the sign-in menu)"],
   ["/instructions", "show or reload project instruction sources — /instructions [reload]"],
   ["/trust", "trust this folder so Omega reads its AGENTS.md — /trust reset forgets a saved trust"],
