@@ -48,13 +48,21 @@ export class ReadRootSandbox extends LocalSandbox {
     registerHeldSecretValues([value]);
   }
 
+  // Every way output leaves `run` is masked: the result and the streamed chunks (background shell jobs
+  // keep those and hand them to the model through shell_output).
   override async run(command: Parameters<LocalSandbox["run"]>[0]): ReturnType<LocalSandbox["run"]> {
     const selected = Object.fromEntries(this.chatSecretEnv);
-    const result = await super.run({ ...command, env: { ...selected, ...(command.env ?? {}) } });
-    const mask = (text: string): string => [...this.chatSecretEnv.values()]
-      .filter((value) => value.length > 0)
-      .reduce((output, value) => output.split(value).join("[redacted]"), text);
-    return { ...result, stdout: mask(result.stdout), stderr: mask(result.stderr) };
+    const values = [...this.chatSecretEnv.values()];
+    const stdout = command.onStdoutChunk === undefined ? undefined : createSecretChunkMasker(values, command.onStdoutChunk);
+    const stderr = command.onStderrChunk === undefined ? undefined : createSecretChunkMasker(values, command.onStderrChunk);
+    const result = await super.run({
+      ...command,
+      env: { ...selected, ...(command.env ?? {}) },
+      ...(stdout !== undefined ? { onStdoutChunk: stdout.push } : {}),
+      ...(stderr !== undefined ? { onStderrChunk: stderr.push } : {})
+    });
+    await Promise.all([stdout?.flush(), stderr?.flush()]);
+    return { ...result, stdout: maskSecretValues(result.stdout, values), stderr: maskSecretValues(result.stderr, values) };
   }
 
   /**
@@ -179,6 +187,53 @@ export class ReadRootSandbox extends LocalSandbox {
     }
     return roots;
   }
+}
+
+function maskSecretValues(text: string, values: readonly string[]): string {
+  return values
+    .filter((value) => value.length > 0)
+    .sort((left, right) => right.length - left.length)
+    .reduce((output, value) => output.split(value).join("[redacted]"), text);
+}
+
+/**
+ * Mask `values` in a stream of chunks before `forward` sees them. A value can arrive split across two
+ * chunks, so the last (longest value - 1) characters are held until the next chunk or `flush`, and a
+ * value that straddles the cut is held whole.
+ */
+export function createSecretChunkMasker(
+  values: readonly string[],
+  forward: (chunk: string) => void | Promise<void>
+): { readonly push: (chunk: string) => void | Promise<void>; readonly flush: () => void | Promise<void> } {
+  const secrets = values.filter((value) => value.length > 0);
+  const hold = Math.max(0, ...secrets.map((value) => value.length - 1));
+  let pending = "";
+  const emit = (text: string): void | Promise<void> => (text.length === 0 ? undefined : forward(maskSecretValues(text, secrets)));
+  return {
+    push: (chunk) => {
+      if (secrets.length === 0) return forward(chunk);
+      const buffer = pending + chunk;
+      let cut = Math.max(0, buffer.length - hold);
+      for (let moved = true; moved && cut > 0;) {
+        moved = false;
+        for (const value of secrets) {
+          for (let at = buffer.indexOf(value, Math.max(0, cut - value.length + 1)); at !== -1 && at < cut; at = buffer.indexOf(value, at + 1)) {
+            if (at + value.length > cut) {
+              cut = at;
+              moved = true;
+            }
+          }
+        }
+      }
+      pending = buffer.slice(cut);
+      return emit(buffer.slice(0, cut));
+    },
+    flush: () => {
+      const rest = pending;
+      pending = "";
+      return emit(rest);
+    }
+  };
 }
 
 export function createReadRootSandbox(options: ReadRootSandboxOptions): ReadRootSandbox {

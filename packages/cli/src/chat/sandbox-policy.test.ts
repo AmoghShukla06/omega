@@ -242,6 +242,29 @@ describe("chat shell named secrets", () => {
       .resolves.toMatchObject({ stdout: "[redacted]|[redacted]" });
   });
 
+  it("masks the selected values in streamed chunks too, even split across two chunks", async () => {
+    const root = await workspace();
+    const { createReadRootSandbox, createSecretChunkMasker } = await import("./read-root-sandbox.js");
+    const sandbox = createReadRootSandbox({
+      primaryRoot: root,
+      policyOptions: { confineShell: "off", secretEnv: ["DEPLOY_TOKEN"] },
+      chatSecretEnv: { DEPLOY_TOKEN: "fixture-deploy-secret" }
+    });
+    const seen: string[] = [];
+    const program = "process.stdout.write(process.env.DEPLOY_TOKEN.slice(0, 9)); setTimeout(() => process.stdout.write(process.env.DEPLOY_TOKEN.slice(9) + ' done'), 50)";
+    const result = await sandbox.run({ command: process.execPath, args: ["-e", program], onStdoutChunk: (chunk) => { seen.push(chunk); } });
+    expect(result.stdout).toBe("[redacted] done");
+    expect(seen.join("")).toBe("[redacted] done");
+    expect(seen.join("")).not.toContain("fixture-deploy");
+
+    const forwarded: string[] = [];
+    const masker = createSecretChunkMasker(["fixture-deploy-secret"], (chunk) => { forwarded.push(chunk); });
+    for (const chunk of ["log: fixture-de", "ploy-sec", "ret and fixture-deploy-secret", " end"]) masker.push(chunk);
+    masker.flush();
+    expect(forwarded.join("")).toBe("log: [redacted] and [redacted] end");
+    expect(forwarded.some((chunk) => chunk.includes("fixture-de"))).toBe(false);
+  });
+
   it("parses the launch setting as names only", () => {
     expect(resolveChatSecretEnvNames({ OMEGA_CHAT_SECRET_ENV: "DEPLOY_TOKEN, OTHER_TOKEN bad-name" })).toEqual(["DEPLOY_TOKEN", "OTHER_TOKEN"]);
   });
