@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import path from "node:path";
 import {
   FileAgentMailboxStore,
@@ -106,6 +107,8 @@ export function createChatMailbox(options: CreateChatMailboxOptions): ChatMailbo
     if (polling) return;
     const recipient = currentAddress();
     if (recipient.length === 0) return;
+    // Polling never creates the shared bus: until a chat sends a message there is nothing to claim.
+    if (options.store === undefined && !existsSync(storePath)) return;
     polling = true;
     try {
       await ensure();
