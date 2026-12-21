@@ -125,7 +125,7 @@ describe("createSwarmDispatchExecutor", () => {
     await Promise.resolve();
     expect(requests).toHaveLength(2);
     releases.splice(0, 2).forEach((release) => release());
-    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(requests).toHaveLength(3);
     releases.splice(0).forEach((release) => release());
     await Promise.all(all);
