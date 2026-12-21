@@ -81,4 +81,80 @@ describe("run share snapshot: a secret name masks every string below it", () => 
       spans: [{ attributes: { api_key_list: [R], auth: { accessToken: { value: R } } } }],
     });
   });
+
+  it("masks the bytes and digits of a secret, and keeps the numbers of a setting about one", () => {
+    expect(
+      shared({
+        privateKey: { type: "Buffer", data: [11, 22, 33] },
+        password: [1, 2, 3, 4],
+        credentialValue: { pin: 4321 },
+        passwordPolicy: { minLength: 12 },
+        usage: { tokens: { input: 10 } },
+      }),
+    ).toEqual({
+      privateKey: { type: R, data: [R, R, R] },
+      password: [R, R, R, R],
+      credentialValue: { pin: R },
+      passwordPolicy: { minLength: 12 },
+      usage: { tokens: { input: 10 } },
+    });
+  });
+
+  it("masks a secret named by a value: name/value pairs, header tuples and the argument after a flag", () => {
+    expect(
+      shared({
+        variables: [
+          { name: "DB_PASSWORD", value: KEY },
+          { Key: "api_key", Value: KEY },
+          { name: "region", value: "us" },
+          { name: "maxTokens", value: 64 },
+          { name: "primary", key: "api_key", value: KEY },
+        ],
+        requestHeaders: [
+          ["Authorization", KEY],
+          ["accept", "json"],
+        ],
+        args: ["login", "--password", KEY, "--user", "ada"],
+      }),
+    ).toEqual({
+      variables: [
+        { name: "DB_PASSWORD", value: R },
+        { Key: "api_key", Value: R },
+        { name: "region", value: "us" },
+        { name: "maxTokens", value: 64 },
+        { name: "primary", key: "api_key", value: R },
+      ],
+      requestHeaders: [
+        ["Authorization", R],
+        ["accept", "json"],
+      ],
+      args: ["login", "--password", R, "--user", "ada"],
+    });
+  });
+
+  it("withholds a field however its name is spelt", () => {
+    expect(
+      shared({ "e\u200Bnv": { mode: "x" }, user_email: "ada", "Auth-User": "ada", kept: 1 }),
+    ).toEqual({ kept: 1 });
+  });
+
+  it("reads a name through punctuation, compatibility forms and zero-width characters", () => {
+    const fullWidth = "\uFF50\uFF41\uFF53\uFF53\uFF57\uFF4F\uFF52\uFF44";
+    const zeroWidth = "pass\u200Bword";
+    expect(
+      shared({
+        "private.key": KEY,
+        [fullWidth]: KEY,
+        [zeroWidth]: KEY,
+        "secret.ref": "vault-entry",
+        "public.key": "fake-public",
+      }),
+    ).toEqual({
+      "private.key": R,
+      [fullWidth]: R,
+      [zeroWidth]: R,
+      "secret.ref": "vault-entry",
+      "public.key": "fake-public",
+    });
+  });
 });
