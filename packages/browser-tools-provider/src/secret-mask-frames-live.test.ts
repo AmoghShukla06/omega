@@ -23,21 +23,22 @@ let originA = "";
 let originB = "";
 
 /**
- * A frame script that records what the page's own built-ins are handed, every attribute set on its elements, how often
- * its document is scanned, and how many nodes are added to or removed from it.
+ * A frame script that records what the page's own built-ins are handed and how often they are called, every attribute
+ * set on its elements, how often its document is scanned, and how many nodes are added to or removed from it.
  */
 const SPY = `<script>
   window.seen = [];
   window.marks = [];
   window.scans = 0;
   window.changes = 0;
+  window.calls = 0;
   const scan = Document.prototype.querySelectorAll;
   Document.prototype.querySelectorAll = function (...args) { window.scans += 1; return scan.apply(this, args); };
   const keep = (value) => { if (typeof value === "string") window.seen.push(value); else if (Array.isArray(value)) for (const item of value) keep(item); };
-  for (const [target, names] of [[Array.prototype, ["some", "includes", "indexOf", "every", "find"]], [String.prototype, ["includes", "indexOf"]]]) {
+  for (const [target, names] of [[Array.prototype, ["some", "includes", "indexOf", "every", "find", "slice"]], [String.prototype, ["includes", "indexOf"]]]) {
     for (const name of names) {
       const original = target[name];
-      target[name] = function (...args) { keep(this); for (const arg of args) if (typeof arg !== "function") keep(arg); return original.apply(this, args); };
+      target[name] = function (...args) { window.calls += 1; keep(this); for (const arg of args) if (typeof arg !== "function") keep(arg); return original.apply(this, args); };
     }
   }
   new MutationObserver((records) => {
@@ -45,7 +46,13 @@ const SPY = `<script>
   }).observe(document, { attributes: true, childList: true, subtree: true });
 </script>`;
 
-function pageHtml(path: string): string {
+function pageHtml(url: URL): string {
+  const path = url.pathname;
+  const guess = url.searchParams.get("q") ?? "";
+  if (path === "/reflect")
+    return `<!doctype html><title>search</title><p>You searched ${guess.replace(/&/gu, "&amp;").replace(/</gu, "&lt;")}</p>`;
+  if (path === "/framer")
+    return `<!doctype html><title>framer</title>${SPY}<iframe id="r" src="${originA}/reflect?q=${encodeURIComponent(guess)}"></iframe>`;
   if (path === "/shown")
     return `<!doctype html><title>account</title><p id="who">Signed in as ${SECRET.replace(/&/gu, "&amp;").replace(/"/gu, "&quot;")}</p>`;
   if (path === "/spy")
@@ -59,7 +66,7 @@ beforeAll(async () => {
   if (!live) return;
   server = createServer((request, response) => {
     response.writeHead(200, { "content-type": "text/html" });
-    response.end(pageHtml(new URL(request.url ?? "/", "http://fixture.invalid").pathname));
+    response.end(pageHtml(new URL(request.url ?? "/", "http://fixture.invalid")));
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const port = (server.address() as AddressInfo).port;
@@ -198,6 +205,28 @@ maybe("browser secrets: masking a screenshot hands no value to a page", () => {
       expect(wrong.outcome).toBe("captured");
       expect(right.outcome).toMatch(/screenshot was not taken/u);
       expect(right.seen).toEqual(wrong.seen);
+    } finally {
+      await provider.close();
+    }
+  }, 60_000);
+
+  it("a page of another origin that frames the typed origin cannot tell whether that frame shows the typed value", async () => {
+    const { provider } = await filled();
+    try {
+      // The framed page of the typed origin echoes the guess, so it is marked exactly when the guess is the value.
+      const callsWhileCaptured = async (guess: string) => {
+        await provider.open({ url: `${originB}/framer?q=${encodeURIComponent(guess)}` });
+        const page = await pageOf(provider);
+        await (await (await page.waitForSelector("#r")).contentFrame())?.waitForLoadState();
+        const calls = () =>
+          page.mainFrame().evaluate(() => (window as unknown as { calls: number }).calls);
+        const before = await calls();
+        await withSecretMask(provider, page, (extra) => page.screenshot(extra));
+        return (await calls()) - before;
+      };
+      const wrong = await callsWhileCaptured("Buy now");
+      const right = await callsWhileCaptured(SECRET);
+      expect(right).toBe(wrong);
     } finally {
       await provider.close();
     }

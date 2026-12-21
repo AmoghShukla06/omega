@@ -73,7 +73,10 @@ const leaked = (sent: unknown[]): string[] =>
   stringsIn(sent).filter((text) => SPELLINGS.some((spelling) => text.includes(spelling)));
 
 const pageOf = (...frames: Array<ReturnType<typeof fakeFrame>>): Page =>
-  ({ frames: () => frames.map((entry) => entry.frame) }) as unknown as Page;
+  ({
+    frames: () => frames.map((entry) => entry.frame),
+    mainFrame: () => frames[0]?.frame,
+  }) as unknown as Page;
 
 describe("withSecretMask keeps remembered values out of the page", () => {
   it("sends no spelling of the value to any frame, and masks the echo on the origin it was typed on", async () => {
@@ -145,6 +148,30 @@ describe("withSecretMask keeps remembered values out of the page", () => {
       withSecretMask(ownerWithSecret(ORIGIN), pageOf(shown), async () => undefined),
     ).rejects.toThrow(/screenshot was not taken/u);
     expect(shown.elements[0]?.ever.size).toBe(0);
+  });
+
+  it("masks every capture through the main frame, so a frame cannot tell whether another one shows the value", async () => {
+    // Playwright clears its highlights in every frame around a masked capture only: an unmasked capture would tell an
+    // attacker's top page that the typed origin it frames echoed the right guess.
+    const run = async (guess: string) => {
+      const sent: unknown[] = [];
+      const top = fakeFrame("https://attacker.test/", [["Search results"]], sent);
+      const framed = fakeFrame(`${ORIGIN}/search`, [[`You searched ${guess}`]], []);
+      const masks = await withSecretMask(
+        ownerWithSecret(ORIGIN),
+        pageOf(top, framed),
+        async (extra) =>
+          (extra.mask ?? []).map(
+            (locator) => (locator as unknown as { selector: string }).selector,
+          ),
+      );
+      return { sent, masks };
+    };
+    const wrong = await run("Buy now");
+    const right = await run(SECRET);
+    expect(wrong.masks).toEqual(["[data-omega-secret-mask]"]);
+    expect(right.masks).toEqual(["[data-omega-secret-mask]", "[data-omega-secret-mask]"]);
+    expect(right.sent).toEqual(wrong.sent);
   });
 
   it("masks a value typed on two origins in a frame of either one", async () => {

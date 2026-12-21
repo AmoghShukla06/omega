@@ -716,7 +716,8 @@ function frameOrigin(url: string): string | undefined {
  * hands its texts out and the match is made here, so a page script sees only which of its own elements are masked. An
  * element is masked only in a frame of an origin the value was typed on. When a frame of any other origin shows it, every
  * frame is still read, marked and captured exactly as if it did not, and only then are the pixels dropped with a
- * `SecretShownElsewhereError`: no frame can learn whether a guess was typed. The marks are removed afterwards. Without a
+ * `SecretShownElsewhereError`: no frame can learn whether a guess was typed. The capture is always masked, so the
+ * highlights Playwright clears in every frame are cleared alike. The marks are removed afterwards. Without a
  * remembered value nothing is touched.
  */
 export async function withSecretMask<T>(owner: object, page: Page, capture: (extra: { mask?: ReturnType<Page["locator"]>[] }) => Promise<T>): Promise<T> {
@@ -760,7 +761,11 @@ export async function withSecretMask<T>(owner: object, page: Page, capture: (ext
     for (const { shown, hits } of marked) {
       await shown.evaluate(markShown, { hits, attribute: MASK_ATTRIBUTE, on: true });
     }
-    const pixels = await capture(marked.length > 0 ? { mask: marked.map(({ frame }) => frame.locator(`[${MASK_ATTRIBUTE}]`)) } : {});
+    // Around a masked capture, and only then, Playwright clears its highlights in every frame, page script's world
+    // included. The main frame is always in the mask (its locator matches nothing unless that frame is marked), so every
+    // frame sees the same capture whether or not another frame showed a typed value.
+    const masked = new Set([page.mainFrame(), ...marked.map(({ frame }) => frame)]);
+    const pixels = await capture({ mask: [...masked].map((frame) => frame.locator(`[${MASK_ATTRIBUTE}]`)) });
     if (elsewhere) throw new SecretShownElsewhereError();
     return pixels;
   } finally {
