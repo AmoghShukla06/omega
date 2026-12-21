@@ -208,7 +208,7 @@ export async function summarizeBackgroundWorktree(worktree: ChatBackgroundWorktr
 }
 
 function uniquePaths(values: readonly (string | undefined)[]): readonly string[] {
-  return [...new Set(values.flatMap((value) => value === undefined ? [] : value.split("\\n").map((line) => line.trim()).filter(Boolean)))];
+  return [...new Set(values.flatMap((value) => value === undefined ? [] : value.split(/\r?\n/u).map((line) => line.trim()).filter(Boolean)))];
 }
 
 async function gitOutput(
