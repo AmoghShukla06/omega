@@ -80,38 +80,69 @@ function isObj(value: unknown): value is Record<string, unknown> {
 }
 
 /**
+ * Whether every number literal in `json` reads back as written. Re-serializing changes a literal that
+ * does not: a 20-digit id loses its last digits, `1e400` becomes `null`, `1.50` becomes `1.5`.
+ */
+function numbersRoundTrip(json: string): boolean {
+  let inString = false;
+  for (let index = 0; index < json.length; index += 1) {
+    const character = json[index]!;
+    if (inString) {
+      if (character === "\\") index += 1;
+      else if (character === '"') inString = false;
+      continue;
+    }
+    if (character === '"') {
+      inString = true;
+      continue;
+    }
+    if (character === "-" || (character >= "0" && character <= "9")) {
+      const literal = /-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
+      literal.lastIndex = index;
+      const match = literal.exec(json);
+      if (match === null) return false;
+      if (String(Number(match[0])) !== match[0]) return false;
+      index += match[0].length - 1;
+    }
+  }
+  return true;
+}
+
+/** A JSON object or array whose text re-serializes without changing what it says, else `undefined`. */
+function parseStructured(text: string): unknown {
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    return parsed !== null && typeof parsed === "object" && numbersRoundTrip(text) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Pretty-print a complete JSON document or JSON-lines output for the card surface.
  *
  * This is intentionally a render-only transform: transcript entries keep the original `output`, so
- * `/raw` and copy still expose exactly what the tool returned. JSON-lines records are separated by a
+ * `/raw` and copy still expose exactly what the tool returned. Only objects and arrays are formatted,
+ * and only when every number in them reads back unchanged, so scalar line output (`seq`, `jq .id`)
+ * and large ids are shown exactly as the tool printed them. JSON-lines records are separated by a
  * blank line so each object reads as its own block instead of one dense wall.
  */
 export function formatToolOutput(text: string): string {
   const trimmed = text.trim();
   if (trimmed.length === 0) return text;
 
-  try {
-    const parsed = JSON.parse(trimmed) as unknown;
-    const formatted = JSON.stringify(parsed, null, 2);
-    return formatted === undefined ? text : formatted;
-  } catch {
-    // A JSON-lines stream is not a single JSON document; try each non-empty record below.
-  }
+  const document = parseStructured(trimmed);
+  if (document !== undefined) return JSON.stringify(document, null, 2);
 
   const records = trimmed.split(/\r?\n/u);
   if (records.length < 2 || records.some((record) => record.trim().length === 0)) return text;
   const parsedRecords: unknown[] = [];
   for (const record of records) {
-    try {
-      parsedRecords.push(JSON.parse(record) as unknown);
-    } catch {
-      return text;
-    }
+    const parsed = parseStructured(record);
+    if (parsed === undefined) return text;
+    parsedRecords.push(parsed);
   }
-  const formattedRecords = parsedRecords.map((record) => JSON.stringify(record, null, 2));
-  return formattedRecords.every((record): record is string => record !== undefined)
-    ? formattedRecords.join("\n\n")
-    : text;
+  return parsedRecords.map((record) => JSON.stringify(record, null, 2)).join("\n\n");
 }
 
 /** Fields that NAME a row (what/where it is). The first present one heads the line. */
