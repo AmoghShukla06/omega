@@ -120,12 +120,14 @@ export interface SwarmControlReceipt {
   readonly taskId?: string;
   readonly status: string;
   readonly reason?: string;
+  readonly noteLength?: number;
+  readonly noteSha256?: string;
   readonly at: string;
   readonly previousHash: string | null;
   readonly hash: string;
 }
 
-interface SwarmControlReceiptLog {
+export interface SwarmControlReceiptLog {
   append(
     input: Omit<SwarmControlReceipt, "id" | "seq" | "at" | "previousHash" | "hash"> & {
       readonly at?: string;
@@ -1083,6 +1085,13 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       controlSequences.set(id, sequence + 1);
       const targetFields = targetId === undefined ? {} : { targetId };
       const taskFields = scope === "member" && targetId !== undefined ? { taskId: targetId } : {};
+      const receiptNoteFields =
+        action === "steer" && note !== undefined
+          ? {
+              noteLength: note.length,
+              noteSha256: `sha256:${createHash("sha256").update(note).digest("hex")}`,
+            }
+          : {};
       const receipt = receiptLog.append({
         swarmId: id,
         action,
@@ -1090,8 +1099,9 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         scope,
         ...targetFields,
         ...taskFields,
+        ...receiptNoteFields,
         status,
-        reason,
+        reason: action === "steer" ? "steer note queued" : reason,
         at: event.timestamp,
       });
       return {

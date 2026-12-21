@@ -298,6 +298,11 @@ describe("swarm hub", () => {
       action: "steered",
       reason: "check the failing assertion",
     });
+    expect(steered.receipt).toMatchObject({
+      reason: "steer note queued",
+      noteLength: 27,
+      noteSha256: expect.stringMatching(/^sha256:/u),
+    });
     hub.close();
   });
 });
