@@ -10,8 +10,10 @@ function context(
   pathname: string,
   body: JsonObject,
   principal: ServeMountContext["principal"] = { kind: "token" },
-): ServeMountContext {
-  const req = Readable.from([JSON.stringify(body)]) as unknown as ServeMountContext["req"];
+): ServeMountContext & { readonly answer?: unknown } {
+  const req = Object.assign(Readable.from([JSON.stringify(body)]), {
+    headers: { authorization: "Bearer swarm-token", "x-omega-actor": "operator" },
+  }) as unknown as ServeMountContext["req"];
   const response = {
     headersSent: false,
     writeHead: () => undefined,
@@ -19,7 +21,7 @@ function context(
     end: () => undefined,
   };
   let answer: unknown;
-  return {
+  const request = {
     method: "POST",
     pathname,
     studioPage: false,
@@ -40,6 +42,8 @@ function context(
       answer = { status, error: { code, message } };
     },
   } as ServeMountContext & { readonly answer?: unknown };
+  Object.defineProperty(request, "answer", { get: () => answer });
+  return request;
 }
 
 describe("swarm hub", () => {
@@ -154,6 +158,17 @@ describe("swarm hub", () => {
     });
     const request = context("/runs/claim-next", { workerId: "worker-a" });
     await mount.handle(request);
+    close();
+  });
+
+  it("routes a member pause through the swarm control endpoint", async () => {
+    const { hub, mount, close } = createSwarmMount({ ownerId: "server-a" });
+    hub.createSwarm("alpha", "swarm-token");
+    hub.enqueue({ swarmId: "alpha", nodeId: "squad-a", subtaskId: "member-a", kind: "check", payload: payload("one") });
+    const request = context("/swarm/v1/swarms/alpha/members/member-a/pause", { reason: "review requested" });
+    await mount.handle(request);
+    expect(request.answer).toMatchObject({ action: "pause", status: "delivered", receipt: { action: "pause" } });
+    expect(hub.events("alpha")[0]?.metadata).toMatchObject({ action: "paused", reason: "review requested" });
     close();
   });
 
