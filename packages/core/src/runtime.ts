@@ -7306,7 +7306,8 @@ export class OmegaRuntime {
                 name: call.name,
                 callId: call.id,
                 ok: false,
-                runtimeToolDenied: true
+                runtimeToolDenied: true,
+                error: toolErrorForTrace(reason)!
               })
             );
             return {
@@ -7479,7 +7480,8 @@ export class OmegaRuntime {
                 name: call.name,
                 callId: call.id,
                 ok: false,
-                runtimeToolDenied: true
+                runtimeToolDenied: true,
+                error: toolErrorForTrace(reason)!
               })
             );
             return {
@@ -7578,13 +7580,16 @@ export class OmegaRuntime {
                 { ...call.arguments, callId: call.id },
               );
           if (preflightFailure !== undefined) {
+            // The refusal the model reads (an unknown tool, bad arguments) also goes on the event, so no trace shows an empty failure.
+            const refusal = toolErrorForTrace(preflightFailure.error ?? "tool preflight failed");
             await this.trace.record(
               traceEvent(traceId, runId, "tool.finished", {
                 name: call.name,
                 callId: call.id,
                 ok: false,
                 preflightDenied: true,
-                ...middlewareEditMetadata()
+                ...middlewareEditMetadata(),
+                ...(refusal !== undefined ? { error: refusal } : {})
               })
             );
             return {
