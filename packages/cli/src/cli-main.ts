@@ -1792,7 +1792,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
     discloseRoutePolicies();
     const answer = withOutputTruncationNotice(renderContent(output.content), output);
     if (livingLearningEnabled && valueAfter(args, "--memory-store") !== undefined) {
-      const { deriveClosedLoopOutcome, recordClosedLoopActionEpisode } = await import("./living-memory-hook.js");
+      const { deriveClosedLoopOutcome, flushLivingReconciliations, recordClosedLoopActionEpisode } = await import("./living-memory-hook.js");
       await recordClosedLoopActionEpisode({
         memory: runMemory,
         tenant: livingTenant,
@@ -1804,6 +1804,8 @@ async function runSpec(rawArgs: string[]): Promise<void> {
         traceEvents: trace.events,
         toolResults: output.toolResults
       });
+      // One run, so nothing batches after it: reconcile its recovered episode before the process exits.
+      await flushLivingReconciliations(runMemory);
     }
     if (events !== undefined) {
       events.turn(output.usage, output.usage?.costUsd);

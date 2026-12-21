@@ -151,7 +151,13 @@ export interface RecordClosedLoopEpisodeResult {
 export const LIVING_RECONCILIATION_BATCH_SIZE = 5;
 
 interface PendingLivingReconciliation {
+  readonly tenant: LivingTenantBinding;
   readonly episodeIds: Set<string>;
+  /**
+   * False until this process reconciled the tenant once. That first pass runs at once and over every
+   * undistilled episode, so episodes an earlier process left queued are still distilled.
+   */
+  fullPassDone: boolean;
   running?: Promise<void> | undefined;
 }
 
@@ -177,7 +183,7 @@ function getPendingLivingReconciliation(memory: MemoryStore, tenant: LivingTenan
   const key = livingTenantKey(tenant);
   let pending = byTenant.get(key);
   if (pending === undefined) {
-    pending = { episodeIds: new Set() };
+    pending = { tenant, episodeIds: new Set(), fullPassDone: false };
     byTenant.set(key, pending);
   }
   return pending;
@@ -186,16 +192,25 @@ function getPendingLivingReconciliation(memory: MemoryStore, tenant: LivingTenan
 async function drainLivingReconciliation(
   memory: MemoryStore,
   tenant: LivingTenantBinding,
-  pending: PendingLivingReconciliation
+  pending: PendingLivingReconciliation,
+  flush = false
 ): Promise<void> {
-  if (pending.running !== undefined || pending.episodeIds.size < LIVING_RECONCILIATION_BATCH_SIZE) return;
+  if (pending.running !== undefined) {
+    if (!flush) return;
+    await pending.running;
+    return drainLivingReconciliation(memory, tenant, pending, flush);
+  }
+  if (pending.episodeIds.size === 0) return;
+  if (!flush && pending.fullPassDone && pending.episodeIds.size < LIVING_RECONCILIATION_BATCH_SIZE) return;
 
   const episodeIds = [...pending.episodeIds];
+  const fullPass = !pending.fullPassDone;
   pending.episodeIds.clear();
   let succeeded = false;
   const run = (async () => {
     try {
-      await runLivingReconciliation(memory, tenant, { dryRun: false, episodeIds });
+      await runLivingReconciliation(memory, tenant, { dryRun: false, ...(fullPass ? {} : { episodeIds }) });
+      pending.fullPassDone = true;
       succeeded = true;
     } catch {
       // Keep the marker so a later recovered turn can retry, but never delay the turn that queued it.
@@ -209,6 +224,18 @@ async function drainLivingReconciliation(
   })();
   pending.running = run;
   await run;
+}
+
+/**
+ * Reconcile every recovered episode still queued for `memory`, whatever the batch size. A chat or a run
+ * calls it before it exits, so a session with fewer recovered turns than a batch still gets its playbooks.
+ */
+export async function flushLivingReconciliations(memory: MemoryStore): Promise<void> {
+  const byTenant = pendingLivingReconciliations.get(memory);
+  if (byTenant === undefined) return;
+  await Promise.all([...byTenant.values()].map((pending) => (
+    drainLivingReconciliation(memory, pending.tenant, pending, true).catch(() => undefined)
+  )));
 }
 
 function enqueueLivingReconciliation(memory: MemoryStore, tenant: LivingTenantBinding, episodeId: string): void {

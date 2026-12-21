@@ -3450,6 +3450,10 @@ async function runChatCommand(
       surface: chatTelemetrySurface
     });
     await chatTelemetry.flushDetached().catch(() => undefined);
+    if (learningEnabled) {
+      const { flushLivingReconciliations } = await import("./living-memory-hook.js");
+      await flushLivingReconciliations(memory).catch(() => undefined);
+    }
     atifRecorder?.flush();
     atifRecorder?.dispose();
     await closeScriptApprovals();
