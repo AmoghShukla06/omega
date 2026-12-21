@@ -37,7 +37,7 @@ describe("container runtime selection", () => {
       "--userns=keep-id",
     ]);
     expect(containerVolumeMount("/repo", "/workspace", "podman")).toMatch(
-      /^\/repo:\/workspace(?::Z)?$/u,
+      /^\/repo:\/workspace(?::z)?$/u,
     );
   });
 });

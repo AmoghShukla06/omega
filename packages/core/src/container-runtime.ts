@@ -107,16 +107,20 @@ export function selinuxIsEnforcing(): boolean {
   }
 }
 
-/** Add Podman's private SELinux relabel to a workspace volume when SELinux is enforcing. */
+/**
+ * Add Podman's shared SELinux relabel to a workspace volume when SELinux is enforcing. Shared (`:z`),
+ * not private (`:Z`): every command and service container mounts the same workspace, and a private
+ * label would take it away from the containers still running while relabelling the whole tree again.
+ */
 export function containerVolumeMount(
   source: string,
   target: string,
   runtime: ContainerRuntime,
 ): string {
-  return `${source}:${target}${runtime === "podman" && selinuxIsEnforcing() ? ":Z" : ""}`;
+  return `${source}:${target}${runtime === "podman" && selinuxIsEnforcing() ? ":z" : ""}`;
 }
 
-/** `--mount`'s Podman equivalent of the private `:Z` volume suffix. */
+/** `--mount`'s Podman equivalent of the shared `:z` volume suffix. */
 export function containerBindRelabelOption(runtime: ContainerRuntime): string | undefined {
-  return runtime === "podman" && selinuxIsEnforcing() ? "relabel=private" : undefined;
+  return runtime === "podman" && selinuxIsEnforcing() ? "relabel=shared" : undefined;
 }
