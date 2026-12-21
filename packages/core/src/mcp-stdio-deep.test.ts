@@ -147,19 +147,23 @@ describe("McpStdioClient failure modes", () => {
     }
   });
 
-  it("passes proxy, Windows profile, and NVM runtime variables to the child", async () => {
-    const keys = ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "NVM_OMEGA_TEST_HOME"] as const;
+  it("passes proxy and Windows profile variables to the child, and no NVM_* variable it was not granted", async () => {
+    const passed = ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "USERPROFILE", "APPDATA", "LOCALAPPDATA"] as const;
+    const withheld = ["NVM_DIR", "NVM_BIN", "NVM_HOME", "NVM_SYMLINK", "NVM_OMEGA_TEST_HOME"] as const;
+    const keys = [...passed, ...withheld, "NVM_GRANTED"] as const;
     const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
     const values = Object.fromEntries(keys.map((key) => [key, `omega-${key.toLowerCase()}`]));
     try {
       for (const key of keys) process.env[key] = values[key];
       const client = new McpStdioClient({
         ...(await server(`${HANDSHAKE} if (m.method === "tools/call") send({ id: m.id, result: { content: [{ type: "text", text: JSON.stringify(${JSON.stringify(keys)}.map((key) => process.env[key] || null)) }] } });`)),
+        // A server granted one NVM variable in its own env gets that one.
+        env: { NVM_GRANTED: "granted" },
         requestTimeoutMs: 2_000
       });
       try {
         const result = await client.callTool("env", {});
-        expect(JSON.parse((result.content as Array<{ text: string }>)[0]!.text)).toEqual(keys.map((key) => values[key]));
+        expect(JSON.parse((result.content as Array<{ text: string }>)[0]!.text)).toEqual([...passed.map((key) => values[key]), ...withheld.map(() => null), "granted"]);
       } finally {
         await client.close();
       }

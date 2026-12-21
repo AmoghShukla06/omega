@@ -1032,9 +1032,9 @@ function mcpProgressToken(params: unknown): string | undefined {
  *
  * Keep this list explicit: stdio servers are third-party code and must not inherit ambient
  * credentials. Proxy variables are included because a server otherwise sees a different network
- * from the terminal that launched Omega; profile/runtime variables make npm and Windows shims
- * resolve the same way. `NVM_*` is the only family allowed by prefix because nvm adds version-
- * specific names over time.
+ * from the terminal that launched Omega; the Windows profile variables make npm and its shims
+ * resolve the same way. No variable is copied by prefix: a server gets these names and what its
+ * `env` grants, nothing else.
  */
 const MCP_STDIO_MINIMAL_ENV_KEYS = [
   "PATH",
@@ -1054,9 +1054,9 @@ const MCP_STDIO_MINIMAL_ENV_KEYS = [
   "USERPROFILE",
   "APPDATA",
   "LOCALAPPDATA",
-  "NVM_HOME",
-  "NVM_SYMLINK",
-  "NVM_BIN",
+  // No NVM_* name: PATH already holds the node that nvm selected, so a server command resolves
+  // without them, and NVM_DIR, NVM_BIN, NVM_HOME or NVM_SYMLINK would show a third-party server
+  // where the user's toolchain lives. A server that needs one is granted it in its `env`.
   "SystemRoot",
   "WINDIR",
   "ComSpec",
@@ -1071,9 +1071,9 @@ function buildMcpStdioEnvironment(explicit: Readonly<Record<string, string>> | u
       env[key] = value;
     }
   }
-  for (const [key, value] of Object.entries(process.env)) {
-    if (key.startsWith("NVM_") && value !== undefined) env[key] = value;
-  }
+  // Then the server's own grants. Nothing else from this process reaches the child: a family
+  // copied by prefix (NVM_* was one) hands a third-party server names nobody granted it
+  // (mcp-stdio-deep.test.ts pins this).
   for (const [key, value] of Object.entries(explicit ?? {})) {
     env[key] = value;
   }
