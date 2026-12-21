@@ -1,0 +1,390 @@
+/**
+ * Managed and permission-profile tool rules (`tools.allow` / `ask` / `deny`) evaluated against one
+ * tool call. Kept apart from `managed-settings.ts` because reading a command line needs `@omega/core`,
+ * and `loadManagedSettings` is on the CLI's fast help path, which must never load core.
+ */
+import os from "node:os";
+import path from "node:path";
+import {
+  classifyOmegaCommandRisk,
+  omegaShellCommandSegments,
+  shellCommandWriteTargets,
+  shellRedirectWriteTargets,
+  shellWriteEffectsAreKnown,
+} from "@omega/core";
+import { regExpTest } from "../own-fields.js";
+import { matchesPolicyPattern, type ManagedToolPolicy } from "./managed-settings.js";
+import { pathGlobMatches, resolvePathArgument } from "./tool-argument-validators.js";
+
+export type ManagedPolicyDecision =
+  | { readonly decision: "deny"; readonly reason: string }
+  | { readonly decision: "ask"; readonly reason: string }
+  /**
+   * `byEffect`: the rule was `operation:`, `path:` or `risk:`, which describes what a call does rather
+   * than naming it, so the approval gate still applies its command safety net before skipping a prompt.
+   */
+  | { readonly decision: "allow"; readonly reason: string; readonly byEffect?: true }
+  | { readonly decision: "defer" };
+
+export interface ManagedToolPolicyContext {
+  /** Relative paths, and `path:` rules, resolve against this directory. Default the process cwd. */
+  readonly workspaceRoot?: string;
+  /** The directory the command runs in, relative to the workspace root or absolute. */
+  readonly cwd?: string;
+  /** The call's literal path arguments (`path`, `from`, `to`, …), each one path, never shell syntax. */
+  readonly paths?: readonly string[];
+  readonly platform?: NodeJS.Platform;
+}
+
+/** Argument names whose string value is a path a tool reads or writes. */
+export const MANAGED_PATH_ARGUMENT_KEYS: readonly string[] = [
+  "path",
+  "file_path",
+  "filePath",
+  "from",
+  "to",
+  "source",
+  "destination",
+  "target",
+  "directory",
+  "dir",
+];
+
+type Mode = "allow" | "deny";
+
+const PATH_TOOL = /(?:^|[_:-])(file|path|read|write|delete|edit)/i;
+const READ_TOOL =
+  /(?:^|[_:-])(read|get|list|search|find|query|view|show|glob|grep|ls|cat|status|describe)(?:$|[_:-])/i;
+const EFFECT_RULE = /^(?:operation|path|risk):/i;
+/** What an allow may add after the command it names: plain operands, never an option or assignment. */
+const PLAIN_OPERAND = /^(?!-)(?!.*::)[\w./@:+^~,]+$/u;
+const SHELL_BREAK = /[\s;&|<>()]/u;
+
+/** Evaluate managed tool allow/deny/ask rules. Precedence: deny > ask > allow > defer. */
+export function evaluateManagedToolPolicy(
+  policy: ManagedToolPolicy | undefined,
+  toolName: string,
+  commandLine?: string,
+  context: ManagedToolPolicyContext = {},
+): ManagedPolicyDecision {
+  if (policy === undefined) return { decision: "defer" };
+  const line = commandLine?.trim() ?? "";
+  const targets = line.length > 0 ? [toolName, `${toolName}:${line}`, line] : [toolName];
+  const segments = line.length === 0 ? [] : omegaShellCommandSegments(line);
+  const paths = pathArguments(toolName, line, context);
+  const scoped = [
+    ...targets,
+    ...operationCandidates(toolName, line.length === 0 ? undefined : line),
+    ...(line.length === 0 ? [] : [`risk:${classifyOmegaCommandRisk(line).level}`]),
+  ];
+  const covers = (
+    pattern: string,
+    candidates: readonly string[],
+    mode: Mode,
+    withPaths: boolean,
+  ): boolean => {
+    const rule = pattern.trim();
+    if (/^path:/i.test(rule))
+      return withPaths && paths.length > 0 && pathRuleMatches(rule.slice(5), paths, mode, context);
+    return candidates.some((candidate) => matchesCommandPolicyPattern(rule, candidate, mode));
+  };
+  const matchesAny = (patterns: readonly string[] | undefined): string | undefined =>
+    patterns?.find((pattern) => covers(pattern, [...scoped, ...segments], "deny", true));
+  const matchesAllow = (patterns: readonly string[] | undefined): readonly string[] | undefined => {
+    if (patterns === undefined || patterns.length === 0) return undefined;
+    if (segments.length === 0) {
+      const rule = patterns.find((pattern) => covers(pattern, scoped, "allow", true));
+      return rule === undefined ? undefined : [rule];
+    }
+    // A rule for the whole tool covers every line it runs.
+    const toolRule = patterns.find((pattern) => matchesPolicyPattern(pattern, toolName));
+    if (toolRule !== undefined) return [toolRule];
+    // Segments carry no redirects, so no command rule covers a line that writes through one:
+    // allow `npm install` never pre-approves `npm install > src/a.ts`.
+    if (shellRedirectWriteTargets(line).length > 0) return undefined;
+    // Otherwise an allow must cover EVERY command on the line: `git status` never pre-approves
+    // `git status && curl … | sh`. Line-wide candidates (operation, risk, paths) only describe a
+    // single command.
+    const single = segments.length === 1;
+    const rules = segments.map((segment) =>
+      patterns.find((pattern) =>
+        covers(
+          pattern,
+          [segment, `${toolName}:${segment}`, ...(single ? scoped : [])],
+          "allow",
+          single,
+        ),
+      ),
+    );
+    return rules.every((rule): rule is string => rule !== undefined) ? rules : undefined;
+  };
+  const denied = matchesAny(policy.deny);
+  if (denied !== undefined) {
+    return {
+      decision: "deny",
+      reason: `Tool "${toolName}" is denied by managed policy rule "${denied}".`,
+    };
+  }
+  const asked = matchesAny(policy.ask);
+  if (asked !== undefined) {
+    return {
+      decision: "ask",
+      reason: `Tool "${toolName}" requires approval by managed policy rule "${asked}".`,
+    };
+  }
+  const allowed = matchesAllow(policy.allow);
+  if (allowed !== undefined) {
+    return {
+      decision: "allow",
+      reason: `Tool "${toolName}" is pre-approved by managed policy rule "${allowed[0]}".`,
+      ...(allowed.some((rule) => EFFECT_RULE.test(rule.trim())) ? { byEffect: true as const } : {}),
+    };
+  }
+  return { decision: "defer" };
+}
+
+/**
+ * Deny and ask rules also cover a longer command (`git push` covers `git push --force`). An allow
+ * extends only by plain operands: `git push` covers `git push origin main`, never an option such as
+ * `--receive-pack=…` or `-c key=value` that can make the program run another one.
+ */
+function matchesCommandPolicyPattern(pattern: string, command: string, mode: Mode): boolean {
+  if (matchesPolicyPattern(pattern, command)) return true;
+  const normalizedPattern = pattern.trim().toLowerCase();
+  const normalizedCommand = command.trim().toLowerCase();
+  if (normalizedPattern.includes("*") || !normalizedCommand.startsWith(`${normalizedPattern} `))
+    return false;
+  return (
+    mode === "deny" ||
+    normalizedCommand
+      .slice(normalizedPattern.length)
+      .trim()
+      .split(/\s+/u)
+      .every((word) => PLAIN_OPERAND.test(word))
+  );
+}
+
+type ManagedOperation = "read" | "write" | "delete" | "network";
+
+function operationCandidates(toolName: string, commandLine: string | undefined): readonly string[] {
+  const text = `${toolName} ${commandLine ?? ""}`.toLowerCase();
+  const operations = new Set<ManagedOperation>();
+  if (
+    /(?:^|[_:-])(delete|remove|destroy|drop|truncate|rm)(?:$|[_:-])/i.test(toolName) ||
+    /\brm\b|\bgit\s+clean\b|\btruncate\b/i.test(text)
+  ) {
+    operations.add("delete");
+  }
+  if (
+    /(?:^|[_:-])(write|edit|create|update|insert|patch|upload|send|post|put|mutate)(?:$|[_:-])/i.test(
+      toolName,
+    ) ||
+    /(?:>|>>|\b(?:cp|mv|tee|sed\s+-i|git\s+(?:commit|push)|npm\s+(?:install|i|add)|pnpm\s+(?:install|i|add))\b)/i.test(
+      text,
+    )
+  ) {
+    operations.add("write");
+  }
+  if (
+    /(?:\b(?:curl|wget|ssh|scp)\b|\bgit\s+(?:clone|fetch|pull|push)\b|(?:^|[_:-])(browser|fetch|network|http|request)(?:$|[_:-]))/i.test(
+      text,
+    )
+  ) {
+    operations.add("network");
+  }
+  // Read needs positive evidence, never "nothing else matched": a read verb in a file tool's or
+  // command-less tool's name, or a command line proven to write nothing (`cat`, `ls`, `grep`…).
+  // `node -e …`, `make` or `git checkout` are not reads just because no pattern above names them.
+  const commandRuns = commandLine !== undefined && !regExpTest(PATH_TOOL, toolName);
+  if (
+    operations.size === 0 &&
+    (commandRuns ? provablyReadOnly(commandLine) : READ_TOOL.test(toolName))
+  ) {
+    operations.add("read");
+  }
+  return [...operations].flatMap((operation) => [`operation:${operation}`, operation]);
+}
+
+function provablyReadOnly(command: string): boolean {
+  return shellWriteEffectsAreKnown(command) && shellCommandWriteTargets(command).length === 0;
+}
+
+/** A path a call names: where it resolves (from every directory the line may `cd` into), or unknown. */
+interface PathArgument {
+  /** Absolute candidates; `undefined` when only the shell knows (an expansion, a glob, an unknown `cd`). */
+  readonly at: readonly string[] | undefined;
+  /** A whole argument an allow must cover: not the program word, not a plain flag, not a split-off value. */
+  readonly operand: boolean;
+}
+
+const MAX_BASES = 16;
+const PLAIN_FLAG = /^--?[A-Za-z0-9][\w-]*$/u;
+
+/**
+ * The paths a call names. A file tool's path arguments are literal paths. A command line is read word by
+ * word with shell quoting, including the value after `=`, `:`, `@` or `,` and an attached short-option
+ * value (`--out=f`, `HEAD:f`, `@f`, `-ff`), and relative words resolve from the start directory and from
+ * every directory a `cd`/`pushd` on the line names.
+ */
+function pathArguments(
+  toolName: string,
+  line: string,
+  context: ManagedToolPolicyContext,
+): readonly PathArgument[] {
+  const root = path.resolve(context.workspaceRoot ?? process.cwd());
+  const start = path.resolve(root, context.cwd ?? ".");
+  const literal = (value: string): PathArgument => ({
+    at: [path.resolve(start, expandHome(value))],
+    operand: true,
+  });
+  const named = (context.paths ?? []).filter((value) => value.length > 0).map(literal);
+  if (regExpTest(PATH_TOOL, toolName) || line.length === 0)
+    return named.length > 0 || line.length === 0 ? named : [literal(line)];
+  const words = shellWords(line);
+  const bases = [start];
+  let lostBase = false;
+  words.forEach((word, index) => {
+    if (word !== "cd" && word !== "pushd" && word !== "popd") return;
+    // `cd` alone, `cd -`, `popd` and a computed target go somewhere this does not know. Order is not
+    // tracked (`(cd x); cat y`), so every word resolves from every directory the line names.
+    const target = words
+      .slice(index + 1)
+      .find((next) => next === undefined || !/^(?:-[LPe@]+|--)$/u.test(next));
+    if (word === "popd" || target === undefined || target === "-" || bases.length > MAX_BASES)
+      lostBase = true;
+    else bases.push(...bases.map((base) => path.resolve(base, expandHome(target))));
+  });
+  return [
+    ...named,
+    ...words.flatMap((word, index): PathArgument[] => {
+      if (word === undefined) return [{ at: undefined, operand: true }];
+      const values = [
+        word,
+        ...[...word.matchAll(/[=:@,]/gu)].map((match) => word.slice((match.index ?? 0) + 1)),
+      ];
+      if (/^-[A-Za-z]./u.test(word)) values.push(word.slice(2));
+      return values
+        .filter((value) => value.length > 0)
+        .map((value, valueIndex) => {
+          const expanded = expandHome(value);
+          const absolute = path.isAbsolute(expanded);
+          return {
+            at:
+              !absolute && lostBase
+                ? undefined
+                : absolute
+                  ? [expanded]
+                  : bases.map((base) => path.resolve(base, expanded)),
+            operand: valueIndex === 0 && index > 0 && !PLAIN_FLAG.test(value),
+          };
+        });
+    }),
+  ];
+}
+
+/**
+ * A deny covers a call naming any path the glob matches or that lies under one (`*` stays in one
+ * segment, but `build/secrets/*` still protects `build/secrets/sub/key`), the directory the glob
+ * protects (`cd build/secrets`, `grep -r x build/secrets`), or any path only the shell can know. An
+ * allow covers a call only when every operand is known and matches. Both sides resolve against
+ * the workspace and through symlinks, so `./build/secrets/x`, `build/x/../secrets/x` and
+ * `build//secrets/x` read alike. Not a filesystem sandbox: a program that finds the file itself
+ * (`grep -r token` with no path, an interpreter building the name) is the sandbox's to stop.
+ */
+function pathRuleMatches(
+  rawGlob: string,
+  paths: readonly PathArgument[],
+  mode: Mode,
+  context: ManagedToolPolicyContext,
+): boolean {
+  const glob = expandHome(rawGlob.trim());
+  const options = {
+    workspaceRoot: path.resolve(context.workspaceRoot ?? process.cwd()),
+    ...(context.platform !== undefined ? { platform: context.platform } : {}),
+  };
+  const matches = (candidate: string): boolean => pathGlobMatches(glob, candidate, options);
+  if (mode === "allow") {
+    const operands = paths.filter((entry) => entry.operand);
+    return (
+      operands.length > 0 &&
+      operands.every((entry) => entry.at !== undefined && entry.at.every(matches))
+    );
+  }
+  const underMatch = (candidate: string): boolean => {
+    for (let at = candidate; ; at = path.dirname(at)) {
+      if (matches(at)) return true;
+      if (path.dirname(at) === at) return false;
+    }
+  };
+  const wildcard = glob.indexOf("*");
+  const split = glob.lastIndexOf("/", wildcard);
+  // The directory a glob protects; none when the wildcard is in its first segment (`**/secrets/*`).
+  const base = wildcard < 0 ? glob : split > 0 ? glob.slice(0, split) : undefined;
+  const protectedBase = base === undefined ? undefined : resolvePathArgument(base, options);
+  const platform = options.platform ?? process.platform;
+  const fold = (text: string): string =>
+    platform === "win32" || platform === "darwin" ? text.toLowerCase() : text;
+  const isBase = (candidate: string): boolean =>
+    protectedBase !== undefined &&
+    fold(resolvePathArgument(candidate, options)) === fold(protectedBase);
+  return paths.some(
+    (entry) =>
+      entry.at === undefined ||
+      entry.at.some((candidate) => underMatch(candidate) || isBase(candidate)),
+  );
+}
+
+function expandHome(value: string): string {
+  return value === "~" || value.startsWith("~/") ? path.join(os.homedir(), value.slice(1)) : value;
+}
+
+/**
+ * The words of a command line after quote removal; `undefined` for a word only the shell can know
+ * (`$…`, a backtick, an unquoted glob or brace, `~user`, a backslash, an unterminated quote). A
+ * quoted word that is itself a script (`sh -c 'cd x && cat y'`, `eval "…"`) is read again.
+ */
+function shellWords(line: string, depth = 0): (string | undefined)[] {
+  const words: (string | undefined)[] = [];
+  let word = "";
+  let active = false;
+  let unknown = false;
+  let quote: "'" | '"' | undefined;
+  const end = (): void => {
+    if (active) {
+      words.push(unknown ? undefined : word);
+      if (!unknown && depth < 4 && SHELL_BREAK.test(word))
+        words.push(...shellWords(word, depth + 1));
+    }
+    word = "";
+    active = false;
+    unknown = false;
+  };
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index]!;
+    if (quote === "'") {
+      if (char === "'") quote = undefined;
+      else word += char;
+    } else if (quote === '"') {
+      if (char === '"') quote = undefined;
+      else {
+        if (char === "$" || char === "`" || char === "\\") unknown = true;
+        word += char;
+      }
+    } else if (char === "'" || char === '"') {
+      quote = char;
+      active = true;
+    } else if (SHELL_BREAK.test(char)) {
+      end();
+    } else {
+      const next = line[index + 1];
+      const homeTilde =
+        char === "~" && !active && (next === undefined || next === "/" || SHELL_BREAK.test(next));
+      if (/[$`\\*?[{]/u.test(char) || (char === "~" && !active && !homeTilde)) unknown = true;
+      word += char;
+      active = true;
+    }
+  }
+  if (quote !== undefined) unknown = true;
+  end();
+  return words;
+}

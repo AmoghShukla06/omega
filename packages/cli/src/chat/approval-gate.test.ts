@@ -517,7 +517,12 @@ describe("chat approval gate", () => {
     "npm install && echo x > src/a.ts",
     "npm install > src/a.ts",
     "npm install; echo x >> package.json",
-    "npm install && cat > src/a.ts <<EOF\nx\nEOF"
+    "npm install && cat > src/a.ts <<EOF\nx\nEOF",
+    "npm install 1<>src/a.ts",
+    "npm install >&src/a.ts",
+    "npm install {fd}>src/a.ts",
+    "npm install >/dev/null 2<>src/a.ts",
+    "npm install>src/a.ts"
   ])("never lets a remembered grant carry a shell line that writes a file (%s)", async (command) => {
     const rule: ApprovalRule = { id: 1, kind: "exact-command", pattern: "npm install", createdAt: "2026-12-21T00:00:00.000Z", sessionId: "s1", prevHash: "", hash: "h" };
     for (const [prefixes, rules] of [[["npm install"], []], [[], [rule]]] as const) {

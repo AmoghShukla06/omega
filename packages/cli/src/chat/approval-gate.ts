@@ -55,7 +55,8 @@ import { commandApprovalPrefix, commandMatchesApprovedPrefix, DEFAULT_CHAT_BROWS
 import type { ApprovalIntentReview, ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest } from "./types.js";
 import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js";
 import { safeTuiText } from "./tui/error-safety.js";
-import { evaluateManagedToolPolicy, loadManagedSettings, resolveManagedMode } from "./managed-settings.js";
+import { loadManagedSettings, resolveManagedMode } from "./managed-settings.js";
+import { evaluateManagedToolPolicy, MANAGED_PATH_ARGUMENT_KEYS, type ManagedPolicyDecision } from "./managed-tool-policy.js";
 import { validateToolArguments, type ToolArgumentValidator } from "./tool-argument-validators.js";
 import { getTelemetryClient } from "../telemetry/index.js";
 import {
@@ -721,11 +722,12 @@ function makeChatApproveToolBase(
       };
     }
     const managedSettings = loadedManaged.settings;
+    const workspaceRoot = sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io) ?? process.cwd();
     const argumentValidationFailure = validateToolArguments(
       request.toolName,
       request.arguments,
       [...(io.toolValidators ?? []), ...(managedSettings.toolValidators ?? [])],
-      { workspaceRoot: sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io) ?? process.cwd() }
+      { workspaceRoot }
     );
     if (argumentValidationFailure !== undefined) {
       return {
@@ -735,15 +737,22 @@ function makeChatApproveToolBase(
         metadata: { refusal: "tool_argument_validator", rule: argumentValidationFailure.rule }
       };
     }
-    const toolTargetLine = commandLineFromArgs(request.arguments) ?? stringField(request.arguments, "path") ?? undefined;
-    const managedToolDecision = evaluateManagedToolPolicy(managedSettings.tools, request.toolName, toolTargetLine);
+    const toolCommandLine = commandLineFromArgs(request.arguments);
+    const toolTargetLine = toolCommandLine ?? stringField(request.arguments, "path") ?? undefined;
+    const requestCwd = stringField(request.arguments, "cwd");
+    const policyContext = {
+      workspaceRoot,
+      ...(requestCwd !== undefined ? { cwd: requestCwd } : {}),
+      paths: MANAGED_PATH_ARGUMENT_KEYS.flatMap((key) => stringField(request.arguments, key) ?? [])
+    };
+    const managedToolDecision = evaluateManagedToolPolicy(managedSettings.tools, request.toolName, toolTargetLine, policyContext);
     if (managedToolDecision.decision === "deny") {
       return { approved: false, reason: `Blocked by managed settings: ${managedToolDecision.reason}` };
     }
     const mode = resolveManagedMode(managedSettings, requestedMode).mode;
     const activeProfile = io.getPermissionProfile?.();
     const profileToolDecision = activeProfile?.tools !== undefined
-      ? evaluateManagedToolPolicy(activeProfile.tools, request.toolName, toolTargetLine)
+      ? evaluateManagedToolPolicy(activeProfile.tools, request.toolName, toolTargetLine, policyContext)
       : undefined;
     const profileToolEffect = profileToolDecision?.decision === "deny" || profileToolDecision?.decision === "ask"
       ? profileToolDecision.decision
@@ -753,11 +762,7 @@ function makeChatApproveToolBase(
     }
     const forcedAskByPolicy = managedToolDecision.decision === "ask" || profileToolEffect === "ask";
     const managedAllowReason = !forcedAskByPolicy
-      ? managedToolDecision.decision === "allow"
-        ? managedToolDecision.reason
-        : profileToolDecision?.decision === "allow"
-          ? profileToolDecision.reason
-          : undefined
+      ? managedAllowFor(managedToolDecision, toolCommandLine) ?? managedAllowFor(profileToolDecision, toolCommandLine)
       : undefined;
     if (mode === "plan" && planModeRefuses(request)) {
       return {
@@ -1017,6 +1022,21 @@ export const SHELL_LINE_ESCALATIONS = {
   escalateFileWrites: true,
   shellEvaluatesCommand: true
 } as const satisfies TerminalCommandEscalationOptions;
+
+/**
+ * The reason a managed or profile allow skips the prompt, if it does. A rule that names the tool or
+ * the command is the admin's decision. An `operation:`, `path:` or `risk:` rule only describes the
+ * call, so on a command line it holds only where the safety net raises nothing: `operation:read` or
+ * `risk:low` never pre-approves `node -e …`, a redirect or a destructive shape.
+ */
+function managedAllowFor(decision: ManagedPolicyDecision | undefined, commandLine: string | undefined): string | undefined {
+  if (decision?.decision !== "allow") return undefined;
+  if (decision.byEffect !== true || commandLine === undefined || commandLine.trim().length === 0) return decision.reason;
+  const level = classifyOmegaCommandRisk(commandLine).level;
+  return terminalCommandEscalation(commandLine, SHELL_LINE_ESCALATIONS) === undefined && level !== "high" && level !== "critical"
+    ? decision.reason
+    : undefined;
+}
 
 /**
  * The escalation factors the safety net can raise on a command the classifier rated auto-approvable.

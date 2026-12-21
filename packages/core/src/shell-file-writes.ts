@@ -30,6 +30,8 @@
  * failure that ships a bypass, so ambiguous shapes resolve toward reporting a target.
  */
 
+import { lexShellLine, type ShellPart, type ShellToken } from "./shell-line-lexer.js";
+
 /**
  * Shell-like tools whose `command` string is EVALUATED by a shell, so redirect syntax in it really
  * redirects. `terminal_exec` is deliberately absent: it is binary+argv — except for a call whose
@@ -60,7 +62,7 @@ export function shellCommandWriteTargets(command: string, options: ShellWriteTar
   }
   const targets: string[] = [];
   if (options.shellEvaluated !== false) {
-    collect(targets, redirectTargets(command));
+    collect(targets, shellRedirectWriteTargets(command));
   }
   collect(targets, writerCommandTargets(command));
   return targets;
@@ -80,24 +82,50 @@ function collect(into: string[], found: readonly string[]): void {
 }
 
 /**
- * `>`/`>>` (optionally fd-qualified: `1>`, `2>>`, `&>`), and the `<< EOF > file` heredoc form, which
- * needs no special case because its write is an ordinary redirect.
+ * Every file a redirect on this line writes, read with bash's own quoting by the shell-line lexer, so
+ * `x>f`, `1<>f`, `>&f`, `{fd}>f` and a redirect inside `$(…)` or an unquoted here-document are all
+ * seen. Writes are `>`, `>>`, `>|`, `<>`, `&>`, `&>>` and `>&word`;
+ * `>&` onto a descriptor (`2>&1`) or a close (`>&-`) names no file.
  *
- * Excluded on purpose: `2>&1` and friends — `>&` duplicates a descriptor, it does not name a file —
- * and writes to standard output sinks (`/dev/null`, `/dev/stdout`). Other /dev spellings must be
- * resolved normally: `/dev/../tmp/file` can name an ordinary file.
+ * Writes to standard output sinks (`/dev/null`, `/dev/stdout`) are excluded. Other /dev spellings
+ * must be resolved normally: `/dev/../tmp/file` can name an ordinary file. A target built at run time
+ * (`> "$out"`) is reported as written, so the caller asks.
  */
-function redirectTargets(command: string): readonly string[] {
+export function shellRedirectWriteTargets(command: string): readonly string[] {
   const targets: string[] = [];
-  // (fd digits | &)? then > or >>, then a target that is NOT a `&fd` duplication.
-  const pattern = /(?:^|[\s;|&(])(?:[0-9]+|&)?(?:>>|>\||>)\s*(?!&)("[^"]*"|'[^']*'|[^\s;|&<>()]+)/gu;
-  for (const match of command.matchAll(pattern)) {
-    const target = unquote(match[1] ?? "");
-    if (target.length > 0 && !isDevicePath(target)) {
-      targets.push(target);
+  const walk = (tokens: readonly ShellToken[]): void => {
+    for (const token of tokens) {
+      if (token.kind === "word") walkParts(token.parts);
+      else if (token.kind === "arith-command") token.nested.forEach(walk);
+      else if (token.kind === "redirect") {
+        walkParts([...(token.target?.parts ?? []), ...(token.heredoc ?? [])]);
+        const target = token.target === undefined ? undefined : wordSpelling(token.target.parts);
+        const writes = REDIRECT_WRITE_OPS.has(token.op) || (token.op === ">&" && !/^(?:[0-9]+-?|-)$/u.test(target ?? "-"));
+        if (writes && target !== undefined && target.length > 0 && !isDevicePath(target)) collect(targets, [target]);
+      }
     }
+  };
+  const walkParts = (parts: readonly ShellPart[]): void => {
+    for (const part of parts) {
+      if (part.kind === "command-sub" || part.kind === "process-sub") walk(part.body);
+      else if (part.kind === "complex-param" || part.kind === "arith") part.nested.forEach(walk);
+    }
+  };
+  walk(lexShellLine(command).tokens);
+  // The older quote-blind reading stays on top: a redirect inside a quoted script (`sh -c '… > f'`,
+  // `eval "… > f"`, a here-string) is a write the lexer sees only as text.
+  for (const match of command.matchAll(/(?:^|[\s;|&(])(?:[0-9]+|&)?(?:>>|>\||>)\s*(?!&)("[^"]*"|'[^']*'|[^\s;|&<>()]+)/gu)) {
+    const target = unquote(match[1] ?? "");
+    if (target.length > 0 && !isDevicePath(target)) collect(targets, [target]);
   }
   return targets;
+}
+
+const REDIRECT_WRITE_OPS: ReadonlySet<string> = new Set([">", ">>", ">|", "<>", "&>", "&>>"]);
+
+/** A redirect target as written, with any expansion left as its `$…` spelling. */
+function wordSpelling(parts: readonly ShellPart[]): string {
+  return parts.map((part) => part.kind === "text" ? part.text : part.kind === "param" ? `$${part.name}` : "$(…)").join("");
 }
 
 /** Commands that write through their own arguments, on any execution path. */
@@ -227,7 +255,7 @@ function simpleShellWords(command: string, shellEvaluated: boolean): readonly st
 /**
  * Split a command line into the segments a shell would run separately, so `ls | tee out.txt` and
  * `false && cp a b` each get their verb read from the right place. Redirect operators are NOT
- * separators here (they are handled by {@link redirectTargets}), but they do end a segment's argv,
+ * separators here (they are handled by {@link shellRedirectWriteTargets}), but they do end a segment's argv,
  * which is why `>` appears in the split set.
  */
 function splitSegments(command: string): readonly string[] {

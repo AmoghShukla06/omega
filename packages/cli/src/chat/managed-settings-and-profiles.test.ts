@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -14,12 +15,12 @@ import {
   checkManagedLoginPolicy,
   checkManagedModePolicy,
   checkManagedModelPolicy,
-  evaluateManagedToolPolicy,
   filterMcpServersByManagedPolicy,
   loadManagedSettings,
   MANAGED_SETTINGS_ENV_VAR,
   setManagedSettingsSystemPathForTests,
 } from "./managed-settings.js";
+import { evaluateManagedToolPolicy } from "./managed-tool-policy.js";
 import { loginCommand } from "../auth-command.js";
 import { loadChatMcpTools } from "./mcp-bridge.js";
 import { createModelSlashCommands } from "./model-surface.js";
@@ -162,6 +163,23 @@ describe("Managed settings layer and named permission profiles", () => {
     ).toBe(3);
   });
 
+  it("loadManagedSettings stays off @omega/core: telemetry and the fast help path load it", () => {
+    // `omega subscribe --help` went from ~30 files to ~2000 when this module value-imported core.
+    const seen = new Set<string>();
+    const values: string[] = [];
+    const walk = (file: string): void => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      for (const match of readFileSync(file, "utf8").matchAll(/^import\s+(?!type\s)[^;]*?from\s+"([^"]+)"/gmu)) {
+        const specifier = match[1]!;
+        if (specifier.startsWith(".")) walk(path.resolve(path.dirname(file), specifier.replace(/\.js$/u, ".ts")));
+        else values.push(specifier);
+      }
+    };
+    walk(path.join(import.meta.dirname, "managed-settings.ts"));
+    expect(values.filter((specifier) => specifier.startsWith("@omega/"))).toEqual([]);
+  });
+
   it("matches managed rules by command segments, operation, path, and risk with deny > ask > allow precedence", async () => {
     const settings = {
       tools: {
@@ -229,6 +247,11 @@ describe("Managed settings layer and named permission profiles", () => {
     "npm install > src/index.ts",
     "npm install && echo pwned > src/index.ts",
     "npm install && cat > src/index.ts <<EOF\nx\nEOF",
+    "npm install 1<>src/index.ts",
+    "npm install >&src/index.ts",
+    "npm install {fd}>src/index.ts",
+    "npm install >/dev/null 2<>src/index.ts",
+    "npm install>src/index.ts",
   ])("a managed allow never carries a shell line that writes a file (%s)", async (command) => {
     const dir = await makeTempDir("omega-managed-allow-write-");
     const env = await writeManaged(dir, { tools: { allow: ["npm install", "echo", "cat"] } });
@@ -252,6 +275,105 @@ describe("Managed settings layer and named permission profiles", () => {
       expect(decision.approved, decision.reason).toBe(false);
       expect(decision.reason).not.toContain("Managed permission allow matched");
     }
+  });
+
+  it("a managed path deny covers every spelling of the path, and anything only the shell can resolve", async () => {
+    const root = await makeTempDir("omega-managed-path-");
+    await mkdir(path.join(root, "build", "secrets"), { recursive: true });
+    await writeFile(path.join(root, "build", "secrets", "token.txt"), "x", "utf8");
+    const policy = { deny: ["path:build/secrets/*"] };
+    const context = { workspaceRoot: root };
+    for (const command of [
+      "cat build/secrets/token.txt",
+      "cat ./build/secrets/token.txt",
+      "cat build/x/../secrets/token.txt",
+      "cat build//secrets/token.txt",
+      `cat ${root}/build/secrets/token.txt`,
+      'cat "$PWD"/build/secrets/token.txt',
+      "cat build/sec*/token.txt",
+      "cat < build/secrets/token.txt",
+      "F=build/secrets/token.txt; cat $F",
+      "cd build/secrets && cat token.txt",
+      "cd build && cat secrets/token.txt",
+      "sh -c 'cd build && cat secrets/token.txt'",
+      "grep -r token build/secrets/",
+      "git show HEAD:build/secrets/token.txt",
+      "sort --files0-from=build/secrets/token.txt",
+    ]) {
+      expect(evaluateManagedToolPolicy(policy, "terminal_exec", command, context).decision, command).toBe("deny");
+    }
+    expect(evaluateManagedToolPolicy(policy, "terminal_exec", "cat token.txt", { ...context, cwd: "build/secrets" }).decision).toBe("deny");
+    expect(evaluateManagedToolPolicy(policy, "file_read", "./build/secrets/token.txt", context).decision).toBe("deny");
+    expect(evaluateManagedToolPolicy(policy, "file_read", "build/x/../secrets/token.txt", context).decision).toBe("deny");
+    expect(evaluateManagedToolPolicy(policy, "terminal_exec", "cat build/secrets/sub/key.pem", context).decision).toBe("deny");
+    expect(evaluateManagedToolPolicy(policy, "file_move", undefined, { ...context, paths: ["build/secrets/token.txt", "out.txt"] }).decision).toBe("deny");
+    expect(evaluateManagedToolPolicy(policy, "file_move", undefined, { ...context, paths: ["a.txt", "./build/secrets/new.txt"] }).decision).toBe("deny");
+    expect(evaluateManagedToolPolicy(policy, "terminal_exec", "cat build/output.txt src/a.ts", context).decision).toBe("defer");
+    expect(evaluateManagedToolPolicy(policy, "terminal_exec", "git commit -m 'fix the build'", context).decision).toBe("defer");
+    // An allow covers a line only when every path it names is known and inside the rule.
+    const allow = { allow: ["path:build/*"] };
+    expect(evaluateManagedToolPolicy(allow, "terminal_exec", "cat build/output.txt", context).decision).toBe("allow");
+    expect(evaluateManagedToolPolicy(allow, "terminal_exec", "cat build/output.txt ./.env", context).decision).toBe("defer");
+    expect(evaluateManagedToolPolicy(allow, "terminal_exec", "cat build/../.env", context).decision).toBe("defer");
+    expect(evaluateManagedToolPolicy(allow, "terminal_exec", 'cat "$HOME"/x', context).decision).toBe("defer");
+  });
+
+  it("an allow extends the command it names only by plain operands", () => {
+    const allow = { allow: ["git push", "npm install"] };
+    expect(evaluateManagedToolPolicy(allow, "shell", "git push origin main").decision).toBe("allow");
+    expect(evaluateManagedToolPolicy(allow, "shell", "git push origin HEAD:refs/heads/x").decision).toBe("allow");
+    expect(evaluateManagedToolPolicy(allow, "shell", "npm install @scope/pkg@1.2.3").decision).toBe("allow");
+    for (const command of [
+      "git push --receive-pack='touch pwned; git-receive-pack' ./bare HEAD:refs/heads/x",
+      "git push --exec=./x ./bare",
+      "git push ext::sh",
+      "npm install --script-shell=./x",
+      "npm install -c 'touch pwned'",
+    ]) {
+      expect(evaluateManagedToolPolicy(allow, "shell", command).decision, command).toBe("defer");
+      expect(evaluateManagedToolPolicy(allow, "terminal_exec", command).decision, command).toBe("defer");
+    }
+    // Deny and ask still cover every longer spelling.
+    expect(evaluateManagedToolPolicy({ deny: ["git push"] }, "shell", "git push --force origin main").decision).toBe("deny");
+  });
+
+  it("operation:read needs proof the command writes nothing", () => {
+    const allow = { allow: ["operation:read"] };
+    expect(evaluateManagedToolPolicy(allow, "terminal_exec", "cat README.md").decision).toBe("allow");
+    expect(evaluateManagedToolPolicy(allow, "file_read", "README.md").decision).toBe("allow");
+    for (const command of ["node -e \"require('fs').rmSync('x')\"", "perl -e 'unlink q(x)'", "make", "git checkout -- ."]) {
+      expect(evaluateManagedToolPolicy(allow, "terminal_exec", command).decision, command).toBe("defer");
+    }
+  });
+
+  it.each([
+    [["git push"], "git push --receive-pack='touch pwned; git-receive-pack' ./bare HEAD:refs/heads/x"],
+    [["risk:low"], "node -e \"require('fs').rmSync('x')\""],
+    [["risk:low"], "perl -e 'unlink q(x)'"],
+  ])("a managed allow %j does not pre-approve %s", async (allow, command) => {
+    const dir = await makeTempDir("omega-managed-allow-floor-");
+    const env = await writeManaged(dir, { tools: { allow } });
+    const sandbox = new LocalSandbox(chatSandboxPolicy(dir, { confineShell: "off", env }));
+    let confirmCalls = 0;
+    const approve = makeChatApproveTool(
+      { env, stdout: { write: () => true }, confirm: async () => { confirmCalls += 1; return false; } },
+      true,
+      sandbox,
+      false,
+      () => [],
+      undefined,
+      undefined,
+      () => "default",
+      undefined,
+      () => true,
+    );
+    const request = { id: "req-floor", callId: "call-floor", arguments: { command }, reason: "test" };
+    for (const call of [asBuiltInCall({ ...request, toolName: "shell" }), { ...request, toolName: "terminal_exec" }]) {
+      const decision = await approve(call);
+      expect(decision.approved, decision.reason).toBe(false);
+      expect(decision.reason).not.toContain("Managed permission allow matched");
+    }
+    expect(confirmCalls).toBeGreaterThan(0);
   });
 
   it.each(["npm install", "git push origin main"])("a managed allow still pre-approves the shell line it names (%s)", async (command) => {

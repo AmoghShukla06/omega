@@ -61,6 +61,28 @@ describe("shellCommandWriteTargets", () => {
     expect(shellCommandWriteTargets("tee out.txt", { shellEvaluated: false })).toEqual(["out.txt"]);
   });
 
+  it("reads every redirect spelling bash writes through", () => {
+    expect(shellCommandWriteTargets("npm install 1<>src/index.ts")).toEqual(["src/index.ts"]);
+    expect(shellCommandWriteTargets("npm install <>src/index.ts")).toEqual(["src/index.ts"]);
+    expect(shellCommandWriteTargets("npm install >/dev/null 2<>src/index.ts")).toEqual(["src/index.ts"]);
+    expect(shellCommandWriteTargets("npm install >&src/index.ts")).toEqual(["src/index.ts"]);
+    expect(shellCommandWriteTargets("npm install >& src/index.ts")).toEqual(["src/index.ts"]);
+    expect(shellCommandWriteTargets("npm install {fd}>src/index.ts")).toEqual(["src/index.ts"]);
+    expect(shellCommandWriteTargets("npm install {fd}>>src/index.ts")).toEqual(["src/index.ts"]);
+    expect(shellCommandWriteTargets("npm install {fd}<>src/index.ts")).toEqual(["src/index.ts"]);
+    expect(shellCommandWriteTargets("npm install &>>src/index.ts")).toEqual(["src/index.ts"]);
+    expect(shellCommandWriteTargets("npm install>src/index.ts")).toEqual(["src/index.ts"]);
+    expect(shellCommandWriteTargets('echo "x">src/index.ts')).toEqual(["src/index.ts"]);
+    expect(shellCommandWriteTargets("echo $(cat a>src/index.ts)")).toEqual(["src/index.ts"]);
+    expect(shellCommandWriteTargets('echo "$(cat a >src/index.ts)"')).toEqual(["src/index.ts"]);
+    expect(shellCommandWriteTargets('npm install > "$OUT"')).toEqual(["$OUT"]);
+    // A redirect inside a quoted script is still read.
+    expect(shellCommandWritesFiles("sh -c 'npm install > src/index.ts'")).toBe(true);
+    // Descriptor copies and closes name no file.
+    expect(shellCommandWriteTargets("npm install 2>&1 >&2 3>&- 4>&3-")).toEqual([]);
+    expect(shellCommandWriteTargets("npm install 0<src/index.ts")).toEqual([]);
+  });
+
   it("de-duplicates a path written twice in one line", () => {
     expect(shellCommandWriteTargets("echo a > f.txt && echo b >> f.txt")).toEqual(["f.txt"]);
   });

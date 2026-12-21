@@ -275,12 +275,22 @@ function realpathLenient(target: string): string {
   }
 }
 
+/** Where a path argument really points: resolved against the workspace and through symlinks, with `/` separators. */
+export function resolvePathArgument(value: string, options: ToolArgumentValidationOptions): string {
+  const resolved = realpathLenient(
+    path.resolve(path.resolve(options.workspaceRoot ?? process.cwd()), value),
+  );
+  return (options.platform ?? process.platform) === "win32"
+    ? resolved.replaceAll("\\", "/")
+    : resolved;
+}
+
 /**
  * A path argument matches a pathGlob only by where it really points: both sides are resolved against
  * the workspace and through symlinks, so `src/../../etc/passwd` never passes `src/*`. `*` stays inside one
  * path segment and `**` crosses segments. Case is folded only where the filesystem folds it.
  */
-function pathGlobMatches(
+export function pathGlobMatches(
   glob: string,
   value: string,
   options: ToolArgumentValidationOptions,
@@ -289,7 +299,7 @@ function pathGlobMatches(
   const root = path.resolve(options.workspaceRoot ?? process.cwd());
   const slashes = (text: string): string =>
     platform === "win32" ? text.replaceAll("\\", "/") : text;
-  const target = slashes(realpathLenient(path.resolve(root, value)));
+  const target = resolvePathArgument(value, options);
   const wildcard = glob.indexOf("*");
   const split =
     wildcard < 0

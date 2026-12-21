@@ -21,7 +21,7 @@
  */
 import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { classifyOmegaCommandRisk, omegaShellCommandSegments, shellCommandWriteTargets, type SandboxNetworkPolicy, type SandboxShellConfinementMode } from "@omega/core";
+import type { SandboxNetworkPolicy, SandboxShellConfinementMode } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import type { ChatMcpServerConfig } from "./config.js";
 import type { ChatPermissionMode } from "./operator-state.js";
@@ -907,123 +907,6 @@ export function inferActiveManagedLoginMethod(input: {
     }
   }
   return undefined;
-}
-
-export type ManagedPolicyDecision =
-  | { readonly decision: "deny"; readonly reason: string }
-  | { readonly decision: "ask"; readonly reason: string }
-  | { readonly decision: "allow"; readonly reason: string }
-  | { readonly decision: "defer" };
-
-type ManagedOperation = "read" | "write" | "delete" | "network";
-
-function commandOperationCandidates(toolName: string, commandLine: string | undefined): readonly string[] {
-  const text = `${toolName} ${commandLine ?? ""}`.toLowerCase();
-  const operations = new Set<ManagedOperation>();
-  if (/(?:^|[_:-])(delete|remove|destroy|drop|truncate|rm)(?:$|[_:-])/i.test(toolName) || /\brm\b|\bgit\s+clean\b|\btruncate\b/i.test(text)) {
-    operations.add("delete");
-  }
-  if (/(?:^|[_:-])(write|edit|create|update|insert|patch|upload|send|post|put|mutate)(?:$|[_:-])/i.test(toolName) || /(?:>|>>|\b(?:cp|mv|tee|sed\s+-i|git\s+(?:commit|push)|npm\s+(?:install|i|add)|pnpm\s+(?:install|i|add))\b)/i.test(text)) {
-    operations.add("write");
-  }
-  if (/(?:\b(?:curl|wget|ssh|scp)\b|\bgit\s+(?:clone|fetch|pull|push)\b|(?:^|[_:-])(browser|fetch|network|http|request)(?:$|[_:-]))/i.test(text)) {
-    operations.add("network");
-  }
-  if (operations.size === 0) operations.add("read");
-  return [...operations].flatMap((operation) => [`operation:${operation}`, operation]);
-}
-
-function commandPathCandidates(commandLine: string | undefined): readonly string[] {
-  if (commandLine === undefined) return [];
-  return commandLine
-    .split(/\s+/u)
-    .map((token) => token.replace(/^["']|["']$/g, ""))
-    .filter((token) => token.includes("/") || token.startsWith(".") || token.startsWith("~"))
-    .map((token) => `path:${token}`);
-}
-
-function matchesCommandPolicyPattern(pattern: string, command: string): boolean {
-  if (matchesPolicyPattern(pattern, command)) return true;
-  const normalizedPattern = pattern.trim().toLowerCase();
-  const normalizedCommand = command.trim().toLowerCase();
-  return !normalizedPattern.includes("*")
-    && normalizedCommand.startsWith(`${normalizedPattern} `);
-}
-
-/** True when a shell line writes a file through a redirect (`> f`, `>> f`), which no segment shows. */
-function writesThroughRedirect(line: string): boolean {
-  return shellCommandWriteTargets(line, { shellEvaluated: true }).length
-    > shellCommandWriteTargets(line, { shellEvaluated: false }).length;
-}
-
-/** Evaluate managed tool allow/deny/ask rules. Precedence: deny > ask > allow > defer. */
-export function evaluateManagedToolPolicy(
-  policy: ManagedToolPolicy | undefined,
-  toolName: string,
-  commandLine?: string,
-): ManagedPolicyDecision {
-  if (policy === undefined) return { decision: "defer" };
-  const targets =
-    commandLine !== undefined && commandLine.trim().length > 0
-      ? [toolName, `${toolName}:${commandLine.trim()}`, commandLine.trim()]
-      : [toolName];
-  const segments = commandLine === undefined ? [] : omegaShellCommandSegments(commandLine);
-  const pathArgument = commandLine !== undefined && /(?:^|[_:-])(file|path|read|write|delete|edit)/i.test(toolName)
-    ? [`path:${commandLine.trim()}`]
-    : [];
-  const riskCandidates = commandLine === undefined ? [] : [`risk:${classifyOmegaCommandRisk(commandLine).level}`];
-  const scopedCandidates = [...targets, ...commandOperationCandidates(toolName, commandLine), ...commandPathCandidates(commandLine), ...pathArgument, ...riskCandidates];
-  const matchesAny = (patterns: readonly string[] | undefined): string | undefined => {
-    if (patterns === undefined || patterns.length === 0) return undefined;
-    const candidates = [...scopedCandidates, ...segments];
-    for (const pattern of patterns) {
-      if (candidates.some((target) => matchesCommandPolicyPattern(pattern, target))) {
-        return pattern;
-      }
-    }
-    return undefined;
-  };
-  const matchesAllow = (patterns: readonly string[] | undefined): string | undefined => {
-    if (patterns === undefined || patterns.length === 0) return undefined;
-    if (segments.length === 0) return matchesAny(patterns);
-    // A rule for the whole tool covers every line it runs.
-    const toolRule = patterns.find((pattern) => matchesPolicyPattern(pattern, toolName));
-    if (toolRule !== undefined) return toolRule;
-    // Segments carry no redirects, so no command rule covers a line that writes through one:
-    // allow `npm install` never pre-approves `npm install > src/a.ts`.
-    if (commandLine !== undefined && writesThroughRedirect(commandLine)) return undefined;
-    // Otherwise an allow must cover EVERY command on the line: `git status` never pre-approves
-    // `git status && curl … | sh`. Line-wide candidates (operation, risk, paths) only describe a
-    // single command.
-    const lineCandidates = segments.length === 1 ? scopedCandidates : [];
-    const segmentRules = segments.map((segment) => {
-      const candidates = [segment, `${toolName}:${segment}`, ...lineCandidates];
-      return patterns.find((pattern) => candidates.some((target) => matchesCommandPolicyPattern(pattern, target)));
-    });
-    return segmentRules.every((rule): rule is string => rule !== undefined) ? segmentRules[0] : undefined;
-  };
-  const denied = matchesAny(policy.deny);
-  if (denied !== undefined) {
-    return {
-      decision: "deny",
-      reason: `Tool "${toolName}" is denied by managed policy rule "${denied}".`,
-    };
-  }
-  const asked = matchesAny(policy.ask);
-  if (asked !== undefined) {
-    return {
-      decision: "ask",
-      reason: `Tool "${toolName}" requires approval by managed policy rule "${asked}".`,
-    };
-  }
-  const allowed = matchesAllow(policy.allow);
-  if (allowed !== undefined) {
-    return {
-      decision: "allow",
-      reason: `Tool "${toolName}" is pre-approved by managed policy rule "${allowed}".`,
-    };
-  }
-  return { decision: "defer" };
 }
 
 export interface ManagedMcpFilterResult {

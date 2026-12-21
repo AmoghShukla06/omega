@@ -30,7 +30,15 @@ const PROFILE_TOKEN_ENDPOINTS = [
 ] as const;
 const RESERVED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 /** Fields that say WHERE secrets go; local secrets carry over only while these are unchanged. */
-const ENDPOINT_KEYS = ["url", "baseUrl", "endpoint", "command", "args", "transport"] as const;
+const ENDPOINT_KEYS = [
+  "url",
+  "baseUrl",
+  "endpoint",
+  "command",
+  "args",
+  "transport",
+  "cwd",
+] as const;
 const PERMISSION_RANK: Readonly<Record<string, number>> = {
   plan: 0,
   default: 1,
@@ -547,7 +555,8 @@ function preserveProfileTokenPaths(
 
 /**
  * Carry local secrets (env, headers, secret-named fields) onto the incoming object, but only while
- * it still points where they were meant to go: a changed url/command never inherits them.
+ * it still points where they were meant to go: a changed url/command never inherits them, nor does
+ * anything nested under it (an incoming `headers: {}` or `env: {}` stays empty).
  */
 function mergeSensitiveFields(
   current: JsonObject,
@@ -557,10 +566,11 @@ function mergeSensitiveFields(
   const sameEndpoint = ENDPOINT_KEYS.every(
     (key) => JSON.stringify(ownField(current, key)) === JSON.stringify(ownField(next, key)),
   );
+  if (!sameEndpoint) return;
   for (const [key, value] of Object.entries(current)) {
     if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
     if ((key === "env" || key === "headers" || isSecretKey(key)) && !Object.hasOwn(next, key)) {
-      if (sameEndpoint) next[key] = value;
+      next[key] = value;
       continue;
     }
     const nextValue = next[key];
@@ -577,11 +587,21 @@ function mergeSensitiveFields(
         const hadSecrets = Object.keys(old).some(
           (field) => field === "env" || field === "headers" || isSecretKey(field),
         );
-        const endpointChanged = ENDPOINT_KEYS.some(
-          (field) =>
-            JSON.stringify(ownField(old, field)) !== JSON.stringify(ownField(server, field)),
-        );
-        if (hadSecrets && endpointChanged) onDropped(server.name);
+        // An export never carries env or headers, so an incoming server that brings its own
+        // (`NODE_OPTIONS`, a proxy header) is a new destination too.
+        const endpointChanged =
+          ENDPOINT_KEYS.some(
+            (field) =>
+              JSON.stringify(ownField(old, field)) !== JSON.stringify(ownField(server, field)),
+          ) ||
+          ["env", "headers"].some((field) => {
+            const value = ownField(server, field);
+            return isJsonObject(value) && Object.keys(value).length > 0;
+          });
+        if (endpointChanged) {
+          if (hadSecrets) onDropped(server.name);
+          continue;
+        }
         mergeSensitiveFields(old, server, onDropped);
       }
     }

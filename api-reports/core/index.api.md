@@ -88513,6 +88513,9 @@ export interface ShellNetworkIsolationNotice extends JsonObject {
 }
 
 // @public
+export function shellRedirectWriteTargets(command: string): readonly string[];
+
+// @public
 export class ShellSessionError extends Error {
     constructor(code: "invalid_option" | "invalid_input", message: string);
     readonly code: "invalid_option" | "invalid_input";
