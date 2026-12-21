@@ -296,7 +296,7 @@ Scripted replies show what your team does with an answer, not how good a model's
 
 <details><summary>Source</summary>
 
-A provider's `id` is what `AgentSpec.model` selects (`packages/core/src/types.ts:875-877`), and the runtime looks the provider up by it (`packages/core/src/runtime.ts:3925-3927`). [Script the model](../production/testing.md#script-the-model) covers the scripted model's other uses.
+A provider's `id` is what `AgentSpec.model` selects (`packages/core/src/types.ts:875-877`), and the runtime looks the provider up by it (`packages/core/src/runtime.ts:3949-3951`). [Script the model](../production/testing.md#script-the-model) covers the scripted model's other uses.
 
 </details>
 
@@ -388,7 +388,7 @@ npx skills add your-account/translation-team --list
 
 <details><summary>Source</summary>
 
-The folder is read and each file normalized into a skill named `<source>.<name>` (`packages/core/src/capability-packs.ts:460-525`, `packages/core/src/capability-packs.ts:1732-1786`). The runtime joins the instructions of the skills an agent names into its system prompt (`packages/core/src/skills.ts:40-45`, `packages/core/src/runtime.ts:10720`).
+The folder is read and each file normalized into a skill named `<source>.<name>` (`packages/core/src/capability-packs.ts:460-525`, `packages/core/src/capability-packs.ts:1732-1786`). The runtime joins the instructions of the skills an agent names into its system prompt (`packages/core/src/skills.ts:40-45`, `packages/core/src/runtime.ts:10800`).
 
 </details>
 

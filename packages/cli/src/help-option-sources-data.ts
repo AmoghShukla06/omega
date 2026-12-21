@@ -629,6 +629,7 @@ export const OPTION_SOURCES: readonly OptionSource[] = [
   { options: ["--markdown"], families: ["fleet"], authored: "a Markdown agent specification file" },
   { options: ["--payload-file"], families: ["fleet"], authored: "a JSON payload file for fleet trigger" },
   { options: ["--output-schema"], families: ["chat"], authored: "a JSON Schema file for structured chat output" },
+  { options: ["--prompt-file"], families: ["chat"], authored: "a file containing the prompt text for chat" },
   { options: ["--dockerfile"], families: ["sandbox"], authored: "a Dockerfile for the sandbox image" },
   { options: ["--allow-secret-file"], families: ["deploy"], authored: "an allowlist file for deploy secret scanning" },
   { options: ["--file"], families: ["ide"], authored: "a source file path for IDE inspection" },
