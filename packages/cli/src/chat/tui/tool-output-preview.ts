@@ -20,6 +20,7 @@ import { ownField } from "../../own-fields.js";
 import { NO_INTERACTIVE_CHANNEL_REFUSAL } from "../approval-decline-copy.js"; import { toolAllowlistRefusal } from "../tool-allowlist-refusal.js";
 import { safeTuiDetailText, safeTuiError, safeTuiText } from "./error-safety.js";
 import { redactVisibleCredentialAndPathText } from "../sensitive-text-redaction.js";
+import { credentialValueMustBeHidden, isCredentialKeyName } from "../credential-value.js";
 import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
 import { toolResultBody, toolCardBody, isOmegaWireEnvelope } from "./tool-card-body.js";
 import { taskTreeResultPresentation } from "./task-tree-result-presentation.js";
@@ -37,6 +38,8 @@ const BOUNDED_JSON_MAX_PROPERTIES = 128;
 const BOUNDED_JSON_MAX_ARRAY_ITEMS = 128;
 const BOUNDED_JSON_MAX_STRING_CHARS = 60_000;
 const BOUNDED_JSON_TRUNCATION = "…(truncated)";
+/** Longer property keys are cut, which can hide that they name a credential. */
+const JSON_KEY_MAX_CHARS = 512;
 
 type JsonPreviewMark = { readonly parts: number; readonly chars: number };
 /** An array item (no key) or an object property, in the order the writer prints them. */
@@ -121,7 +124,7 @@ function jsonEntryCap(value: object): number {
 }
 
 function jsonPropertyKey(entry: JsonPreviewEntry): string {
-  return entry.key === undefined ? "" : `${JSON.stringify(boundedJsonText(entry.key, 512))}: `;
+  return entry.key === undefined ? "" : `${JSON.stringify(boundedJsonText(entry.key, JSON_KEY_MAX_CHARS))}: `;
 }
 
 /**
@@ -165,7 +168,7 @@ function smallContainerText(
   active.add(value);
   try {
     for (const [index, entry] of entries.entries()) {
-      if (entry.key !== undefined && entry.key.length > 512) return undefined;
+      if (entry.key !== undefined && entry.key.length > JSON_KEY_MAX_CHARS) return undefined;
       text += `${index === 0 ? "" : ","}\n${jsonIndent(depth + 1)}${jsonPropertyKey(entry)}`;
       const item = smallJsonText(entry.value, depth + 1, active, array, maxChars - text.length);
       if (item === undefined) return undefined;
@@ -216,21 +219,35 @@ function compactJsonValueLength(value: unknown, depth: number, minimum: number):
  */
 const REDACTION_LOOKAHEAD_CHARS = 8_192;
 
+/** One JSON string value as the receipt's final safeTuiText pass reads it. */
+function terminalSafeJsonString(value: string): string {
+  return JSON.parse(sanitizeExternalTerminalText(JSON.stringify(value))) as string;
+}
+
 /** What the receipt's final safeTuiText pass does to one JSON string value, applied before a cut instead. */
 function redactedJsonString(value: string): string {
-  return redactVisibleCredentialAndPathText(JSON.parse(sanitizeExternalTerminalText(JSON.stringify(value))) as string);
+  return redactVisibleCredentialAndPathText(terminalSafeJsonString(value));
 }
+
+const JSON_REDACTED_VALUE = JSON.stringify("[redacted]");
 
 function boundedStringJson(
   writer: BoundedJsonWriter,
   value: string,
   reservedChars: number,
+  credentialKey: boolean,
 ): boolean {
   if (value.length <= BOUNDED_JSON_MAX_STRING_CHARS && writer.appendWithReserve(JSON.stringify(value), reservedChars)) {
     return true;
   }
   const available = writer.remaining - reservedChars;
   if (available < JSON_TRUNCATED_VALUE.length) return false;
+
+  // Under a credential-named key the final pass judges the value itself, and a cut prefix can pass for
+  // harmless (a leading `/`, a URL whose `@` fell past the cut). Judge the whole value here instead.
+  if (credentialKey && credentialValueMustBeHidden(terminalSafeJsonString(value))) {
+    return writer.appendWithReserve(JSON_REDACTED_VALUE, reservedChars);
+  }
 
   // Cut redacted text only, redacted with the text after the cut in view. The window's own end is a raw
   // cut, so its last lookahead's worth is never shown.
@@ -251,6 +268,7 @@ function boundedStringJson(
 /**
  * Pretty-print structured content without first materialising the complete JSON document. Large strings,
  * arrays, objects, and deep/cyclic branches are replaced while the writer is still under the raw budget.
+ * `credentialKey` marks a value under a credential-named key; array items inherit it, as in redactJsonValue.
  *
  * Invariant: given at least `minimumJsonValueLength` beyond `reservedChars`, this always succeeds, so a
  * container can reserve exactly what its later entries need and still write every one of them.
@@ -262,12 +280,13 @@ function writeBoundedJsonValue(
   active: WeakSet<object>,
   arrayElement = false,
   reservedChars = 0,
+  credentialKey = false,
 ): boolean {
   if (value === null) return writer.appendWithReserve("null", reservedChars);
-  if (typeof value === "string") return boundedStringJson(writer, value, reservedChars);
+  if (typeof value === "string") return boundedStringJson(writer, value, reservedChars, credentialKey);
   if (typeof value === "number") return writer.appendWithReserve(Number.isFinite(value) ? String(value) : "null", reservedChars);
   if (typeof value === "boolean") return writer.appendWithReserve(value ? "true" : "false", reservedChars);
-  if (typeof value === "bigint") return boundedStringJson(writer, String(value), reservedChars);
+  if (typeof value === "bigint") return boundedStringJson(writer, String(value), reservedChars, credentialKey);
   if (isOmittedJsonProperty(value)) return arrayElement
     ? writer.appendWithReserve("null", reservedChars)
     : false;
@@ -279,7 +298,7 @@ function writeBoundedJsonValue(
   if (small !== undefined && writer.appendWithReserve(small, reservedChars)) return true;
   active.add(object);
   try {
-    return writeBoundedJsonContainer(writer, object, depth, active, reservedChars);
+    return writeBoundedJsonContainer(writer, object, depth, active, reservedChars, credentialKey);
   } finally {
     active.delete(object);
   }
@@ -291,6 +310,7 @@ function writeBoundedJsonContainer(
   depth: number,
   active: WeakSet<object>,
   reservedChars: number,
+  credentialKey: boolean,
 ): boolean {
   const array = Array.isArray(value);
   const entries = jsonPreviewEntries(value);
@@ -301,8 +321,11 @@ function writeBoundedJsonContainer(
   // With no room for even a one-character entry beside the marker, skip measuring the entries.
   const roomy = writer.remaining - reservedChars >= 3 + jsonIndent(depth + 1).length + markerReserve + closeReserve;
   const planned = (roomy ? entries.slice(0, jsonEntryCap(value)) : []).map((entry) => {
-    const exact = minimumJsonValueLength(entry.value, depth + 1, active, array);
-    return { key: jsonPropertyKey(entry), value: entry.value, exact, compact: compactJsonValueLength(entry.value, depth + 1, exact) };
+    const credential = entry.key === undefined ? credentialKey : isCredentialKeyName(entry.key);
+    // A cut key no longer names the credential for the final pass, so its value is hidden here.
+    const shown = credential && entry.key !== undefined && entry.key.length > JSON_KEY_MAX_CHARS ? "[redacted]" : entry.value;
+    const exact = minimumJsonValueLength(shown, depth + 1, active, array);
+    return { key: jsonPropertyKey(entry), value: shown, credential, exact, compact: compactJsonValueLength(shown, depth + 1, exact) };
   });
   // What every later entry needs: whole when short, or (objects only) shrunk to markers.
   let exactTail = planned.reduce((sum, entry) => sum + separator.length + entry.key.length + entry.exact, 0);
@@ -326,7 +349,7 @@ function writeBoundedJsonContainer(
     const childReserve = reservedChars + closeReserve + markerReserve + tail;
     if (
       !writer.appendWithReserve(prefix, childReserve)
-      || !writeBoundedJsonValue(writer, entry.value, depth + 1, active, array, childReserve)
+      || !writeBoundedJsonValue(writer, entry.value, depth + 1, active, array, childReserve, entry.credential)
     ) {
       writer.rollback(itemMark);
       truncated = true;

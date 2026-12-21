@@ -232,6 +232,75 @@ describe("previewToolResult — never a raw JSON wall", () => {
     });
   });
 
+  describe("a cut never shows a value its credential-named key hides", () => {
+    // Placeholders assembled at runtime: mixed-case alphanumerics, the shape of an opaque key.
+    const opaque = (length: number): string => Array.from({ length }, (_, index) => "aZ3bY4cX5dW6eV7fU8gT9"[index % 21]).join("");
+    const filler = Object.fromEntries(Array.from({ length: 62 }, (_, index) => [`k${index}`, "y".repeat(1_000)]));
+
+    function receiptOf(content: unknown): { raw: string; receipt: Record<string, unknown> } {
+      const raw = previewToolResult(toolResult("mcp_result", content)).raw ?? "";
+      return { raw, receipt: JSON.parse(raw) as Record<string, unknown> };
+    }
+
+    it.each(["token", "private_key"])("hides a long `/`-leading opaque value under %s at the string cap", (key) => {
+      const secret = opaque(70_000);
+      const { raw, receipt } = receiptOf({ [key]: `/${secret}` });
+
+      expect(raw).not.toContain(secret.slice(0, 24));
+      expect(receipt[key]).toBe("[redacted]");
+    });
+
+    it("hides a `/`-leading opaque value under token when siblings force a cut", () => {
+      const secret = opaque(2_000);
+      const { raw, receipt } = receiptOf({ token: `/${secret}`, ...filler });
+
+      expect(raw).not.toContain(secret.slice(0, 24));
+      expect(receipt.token).toBe("[redacted]");
+      expect(receipt.k0).toBe("y".repeat(1_000));
+    });
+
+    it("still shows a long harmless path under token, cut", () => {
+      const { receipt } = receiptOf({ token: `/workspace/${"x".repeat(70_000)}` });
+
+      expect(receipt.token).toEqual(expect.stringMatching(/^\/workspace\/x+…\(truncated\)$/u));
+    });
+
+    it("hides every value under a credential-named key too long to print whole", () => {
+      const key = `token${"_".repeat(600)}`;
+      const { raw, receipt } = receiptOf({ [key]: "plain placeholder words", list: { [key]: ["more plain words"] } });
+
+      expect(raw).not.toContain("plain");
+      const [cutKey] = Object.keys(receipt);
+      expect(cutKey).toEqual(expect.stringContaining("…(truncated)"));
+      expect(receipt[cutKey ?? ""]).toBe("[redacted]");
+      expect(Object.values(receipt.list as Record<string, unknown>)).toEqual(["[redacted]"]);
+    });
+
+    const layouts = [
+      { name: "token", content: (value: string, pad: string) => ({ token: value, ...filler, pad }), read: (receipt: Record<string, unknown>) => receipt.token },
+      { name: "password", content: (value: string, pad: string) => ({ password: value, ...filler, pad }), read: (receipt: Record<string, unknown>) => receipt.password },
+      { name: "a credentials list", content: (value: string, pad: string) => ({ credentials: [value], ...filler, pad }), read: (receipt: Record<string, unknown>) => (receipt.credentials as unknown[] | undefined)?.[0] },
+    ];
+    const urls = [
+      { url: "a token-only userinfo URL", secret: opaque(43), before: (secret: string) => `https://${secret}`, after: `@git.example.test/org/repo.git?${"opt=1&".repeat(400)}` },
+      { url: "an empty-user URL", secret: opaque(24), before: (secret: string) => `redis://:${secret}`, after: `@cache.example.test:6379/0?${"opt=1&".repeat(400)}` },
+    ];
+    const cases = layouts.flatMap((layout) => urls.map((url) => ({ ...layout, ...url })));
+
+    it.each(cases)("hides $url under $name when the cut falls just before the `@`", ({ content, read, secret, before, after }) => {
+      const head = before(secret);
+      // Where this layout cuts a long harmless value; a later `pad` moves that cut back one char per char.
+      const cutAt = (pad: string): number => String(read(receiptOf(content(`/${"x".repeat(5_000)}`, pad)).receipt)).indexOf("…(truncated)");
+      const pad = "p".repeat(cutAt("") - head.length);
+      expect(cutAt(pad)).toBe(head.length);
+
+      const { raw, receipt } = receiptOf(content(`${head}${after}`, pad));
+
+      expect(raw).not.toContain(secret.slice(0, 8));
+      expect(read(receipt)).toBe("[redacted]");
+    });
+  });
+
   it("condenses a large non-status receipt instead of dumping the envelope", () => {
     const results = Array.from({ length: 40 }, (_, i) => ({
       title: `Result number ${i} about the thing you searched for`,
