@@ -2065,7 +2065,7 @@ export class DockerSandbox implements Sandbox {
     assertSandboxCommandAllowed(this.policy, command.command, undefined, dockerAllowlistPathDirectories(this.policy));
     // The anti-leak token check keeps its earlier verdicts and messages; the denylist guard follows.
     assertSandboxForbiddenCommandTokens(ownField(this.policy, "antiLeak"), command, report);
-    return assertDockerCommandLineNotDenied(this.policy, command, { ask, report }, this.execution.workspaceRoot ?? this.containerWorkspaceRoot);
+    return assertDockerCommandLineNotDenied(this.policy, command, { ask, report }, this.execution.workspaceRoot ?? this.containerWorkspaceRoot, this.execution.verifierResources !== undefined ? "/tmp" : dockerContainerHome(this.policy, ownField(command, "env")));
   }
 
   private async runDockerContainer(
@@ -2099,9 +2099,9 @@ export class DockerSandbox implements Sandbox {
     }
     const user = await this.dockerUserArgs(local, lifecycleOperation, timeoutMs);
     if ("stopped" in user) return user.stopped;
-    const dockerEnvironmentArgs = verifierPreparation?.kind === "ready"
+    const dockerEnvironment = dockerHostValues(verifierPreparation?.kind === "ready"
       ? verifierPreparation.dockerEnvArgs
-      : ["--env", "HOME=/tmp", ...dockerEnvArgs(this.policy, command.env)];
+      : ["--env", "HOME=/tmp", ...dockerEnvArgs(this.policy, command.env)]);
     const dockerCreateArgs = [
       "create",
       ...(verifierContainer !== undefined
@@ -2132,7 +2132,7 @@ export class DockerSandbox implements Sandbox {
       "--network",
       dockerNetworkMode(ownField(this.policy, "network")),
       ...user.args,
-      ...dockerEnvironmentArgs,
+      ...dockerEnvironment.args,
       "-v",
       `${path.resolve(ownField(this.policy, "root")!)}:${containerWorkspaceRoot}`,
       ...(verifierResources === undefined
@@ -2148,9 +2148,9 @@ export class DockerSandbox implements Sandbox {
 
     let createResult: SandboxCommandResult;
     try {
-      createResult = await local.run({
+      createResult = await runWithDockerHostValues(local, dockerEnvironment, {
         command: local.executable,
-        args: dockerCreateArgs, ...dockerCliHostValues(dockerEnvironmentArgs),
+        args: dockerCreateArgs,
         // Not a 5-second resource command: `docker create` pulls a missing image and prepares the first container
         // of a freshly pulled one, so it has the rest of the command's start budget (its timeout, 60 seconds at most).
         ...dockerCreateCommandOptions(lifecycleOperation)
@@ -6574,7 +6574,7 @@ interface DockerPreflightResult {
 async function assertDockerCommandLineNotDenied(
   policy: DockerSandboxPolicy,
   command: SandboxRunCommand,
-  { ask, report }: DockerPreflightOptions, containerRoot?: string
+  { ask, report }: DockerPreflightOptions, containerRoot?: string, containerHome?: string
 ): Promise<DockerPreflightResult> {
   const denylist = ownField(policy, "commandDenylist") ?? [];
   const allowlist = ownField(policy, "commandAllowlist") ?? [];
@@ -6591,12 +6591,12 @@ async function assertDockerCommandLineNotDenied(
   const verdict = await guardShellCommand([command.command, ...(command.args ?? [])], ownCopy<ShellLineGuardPolicy>({
     root,
     cwd: path.resolve(root, command.cwd ?? "."),
-    env: Object.assign(childEnvironment(), command.env),
+    env: Object.assign(childEnvironment(), command.env, containerHome !== undefined ? { HOME: containerHome } : {}),
     denylist,
     deniedProgram: (program) => denylist.some((rule) => commandRuleMatches(rule, program)),
     onProgram: (words, wrapped) => programs.push({ words, wrapped }),
     onUnresolvableConstruct: (detail) => constructs.push(detail),
-    ...(forbidden.length > 0 ? { protectedPathOf: containerPathsOnHost(antiLeakPathMatcher(root, forbidden), root, containerRoot), protectedTargets: await dockerProtectedTargets(root, forbidden, containerRoot) } : {}),
+    ...(forbidden.length > 0 ? { protectedPathOf: containerPathsOnHost(antiLeakPathMatcher(root, forbidden), root, containerRoot), protectedTargets: await dockerProtectedTargets(root, forbidden, containerRoot), ...(containerRoot !== undefined ? { directoryOnHost: (directory: string) => containerPathOnHost(directory, root, containerRoot) } : {}) } : {}),
     ...(command.signal !== undefined ? { signal: command.signal } : {}),
     ...(stdin !== undefined ? { stdin } : {})
   }));
@@ -6939,7 +6939,7 @@ function dockerEnvArgs(policy: SandboxPolicy, commandEnv: Record<string, string>
     ...[...hostEnvKeys]
       .filter((key) => !explicitKeys.has(key) && hostVariable(key) !== undefined)
       .sort()
-      .flatMap((key) => ["--env", dockerHostValueStaysOnArgv(key) ? `${key}=${hostVariable(key) as string}` : key]),
+      .flatMap((key) => ["--env", key]),
     ...Object.entries(explicitEnv).flatMap(([key, value]) => ["--env", `${key}=${value}`])
   ];
 }
@@ -7657,7 +7657,8 @@ function dockerCandidateInsideRoot(root: string | undefined, directory: string, 
 // The Docker line guard's container paths. At the end so that no line above it moves (the docs cite this file by line number).
 /**
  * A protected-path matcher that also reads a path the container sees: one at or under `containerRoot` (where the container
- * mounts `root`) is matched again at its host place, so `/workspace/secrets/key` meets a `secrets` rule as `secrets/key` does.
+ * mounts `root`) is matched again at its host place, so `/workspace/secrets/key` meets a `secrets` rule as `secrets/key` does,
+ * and so is a workspace path through a link the container follows (`w -> /workspace`: `w/secrets/key`).
  */
 function containerPathsOnHost(
   matcher: (resolved: string) => Promise<string | undefined>,
@@ -7668,10 +7669,40 @@ function containerPathsOnHost(
   return async (resolved) => {
     const asWritten = await matcher(resolved);
     if (asWritten !== undefined) return asWritten;
-    const relative = path.posix.relative(containerRoot, resolved.split(path.sep).join("/"));
-    if (relative === ".." || relative.startsWith("../") || path.posix.isAbsolute(relative)) return undefined;
-    return matcher(path.join(root, ...relative.split("/").filter((segment) => segment.length > 0)));
+    const onHost = await containerPathOnHost(resolved, root, containerRoot);
+    return onHost === undefined ? undefined : matcher(onHost);
   };
+}
+
+/**
+ * The host place of what the container opens at `resolved` (a container path, or the host spelling of a workspace path),
+ * each workspace symlink on the way followed as the container follows it: a relative target from the link's directory,
+ * an absolute one (`/workspace/...`, `/proc/self/root/...`) from the container's `/`. Undefined outside the workspace mount.
+ */
+async function containerPathOnHost(resolved: string, root: string, containerRoot: string): Promise<string | undefined> {
+  const onHost = (containerPath: string): string | undefined => {
+    const relative = path.posix.relative(containerRoot, containerPath);
+    if (relative === ".." || relative.startsWith("../") || path.posix.isAbsolute(relative)) return undefined;
+    return path.join(root, ...relative.split("/").filter((segment) => segment.length > 0));
+  };
+  const hostRelative = path.relative(root, resolved);
+  const inRoot = hostRelative !== ".." && !hostRelative.startsWith(`..${path.sep}`) && !path.isAbsolute(hostRelative);
+  const pending = (inRoot ? path.posix.join(containerRoot, ...hostRelative.split(path.sep)) : resolved.split(path.sep).join("/")).split("/");
+  let current = "/";
+  let hops = 0;
+  while (pending.length > 0) {
+    const part = pending.shift()!;
+    if (part === "" || part === ".") continue;
+    current = part === ".." ? path.posix.dirname(current) : path.posix.join(current, part);
+    if (regExpTest(/^\/proc\/(?:self|thread-self|\d+)(?:\/task\/\d+)?\/root$/, current)) current = "/";
+    const host = current === containerRoot || hops >= 40 ? undefined : onHost(current);
+    const target = host === undefined ? undefined : await readlink(host).catch(() => undefined);
+    if (target === undefined) continue;
+    hops += 1;
+    current = target.startsWith("/") ? "/" : path.posix.dirname(current);
+    pending.unshift(...target.split("/"));
+  }
+  return onHost(current);
 }
 
 // The Docker line guard's glob targets. At the end so that no line above it moves (the docs cite this file by line number).
@@ -7701,26 +7732,66 @@ async function dockerProtectedTargets(
 }
 
 // Host variable values for `docker create`. At the end so that no line above it moves (the docs cite this file by line number).
-/**
- * Whether a host variable bound for a container (`secretEnv`, `inheritEnv`) keeps its value on the `docker create` argv,
- * where any local user can read it. Only names that steer the Docker CLI process or its runner do (PATH, HOME, the temp
- * directories, `DOCKER_*`, Go runtime and proxy settings, code-running names such as `LD_*`): putting those in the CLI's own
- * environment would change how it runs. Every other value travels in that environment, read by a bare `--env KEY`.
- */
-function dockerHostValueStaysOnArgv(key: string): boolean {
-  return regExpTest(DOCKER_CLI_STEERING_ENVIRONMENT, key) || regExpTest(CODE_RUNNING_ENVIRONMENT, key);
+/** How `docker create` gets the host values its bare `--env KEY` arguments ask for (see {@link dockerHostValues}). */
+interface DockerHostValues {
+  /** The `--env` arguments for argv: a name the env file holds is named by no other pair. */
+  readonly args: readonly string[];
+  /** The Docker CLI environment that answers each remaining bare `--env KEY`. */
+  readonly env: Readonly<Record<string, string>>;
+  /** The `--env-file` values, written to `directory` (created 0700, removed after the call) only for the call. */
+  readonly file?: { readonly directory: string; readonly values: ReadonlyMap<string, string> };
 }
-const DOCKER_CLI_STEERING_ENVIRONMENT = /^(?:HOME|PATH|TMPDIR|TMP|TEMP|DOCKER_\w*|GO\w*|(?:HTTPS?|ALL|NO)_PROXY|SSL_CERT_(?:FILE|DIR))$/i;
+
+/**
+ * Where each host value (`secretEnv`, `inheritEnv`) asked for by a bare `--env KEY` travels: never on the `docker create`
+ * argv, which any local user can read. Most go in the CLI's own environment. A name that steers the Docker CLI process or
+ * its runner (PATH, HOME, the temp directories, `DOCKER_*`, Go runtime and proxy settings, code-running names such as
+ * `LD_*`) would change how the CLI runs there, so it goes in an `--env-file`, and every other pair naming it is dropped:
+ * docker reads the file before every `--env`, so `--env HOME=/tmp` would otherwise win over the host's HOME.
+ */
+function dockerHostValues(args: readonly string[]): DockerHostValues {
+  const env: Record<string, string> = {};
+  const values = new Map<string, string>();
+  const pairs: [string, string][] = [];
+  for (let index = 0; index + 1 < args.length; index += 2) pairs.push([args[index]!, args[index + 1]!]);
+  for (const [flag, key] of pairs) {
+    const value = flag === "--env" && !key.includes("=") ? hostVariable(key) : undefined;
+    if (value === undefined) continue;
+    if (regExpTest(DOCKER_CLI_STEERING_ENVIRONMENT, key) || regExpTest(CODE_RUNNING_ENVIRONMENT, key)) values.set(key, value);
+    else env[key] = value;
+  }
+  if (values.size === 0) return { args, env };
+  const directory = path.join(tmpdir(), `omega-docker-env-${randomBytes(12).toString("hex")}`);
+  const kept = pairs.filter(([, entry]) => !values.has(entry.split("=", 1)[0]!)).flat();
+  return { args: ["--env-file", path.join(directory, "env"), ...kept], env, file: { directory, values } };
+}
+const DOCKER_CLI_STEERING_ENVIRONMENT = /^(?:HOME|PATH|TMPDIR|TMP|TEMP|DOCKER_\w*|GO(?:DEBUG|GC|MAXPROCS|MEMLIMIT|TRACEBACK)|(?:HTTPS?|ALL|NO)_PROXY|SSL_CERT_(?:FILE|DIR))$/i;
 import { regExpTest } from "./own-fields.js";
 
-/** The Docker CLI environment that answers each bare `--env KEY` in `args` with the host's value (none: no `env` field). */
-function dockerCliHostValues(args: readonly string[]): { readonly env?: Record<string, string> } {
-  const env: Record<string, string> = {};
-  args.forEach((arg, index) => {
-    const key = args[index + 1];
-    if (arg !== "--env" || key === undefined || key.includes("=")) return;
-    const value = hostVariable(key);
-    if (value !== undefined) env[key] = value;
-  });
-  return Object.keys(env).length > 0 ? { env } : {};
+/** Run `docker create` with {@link dockerHostValues}: its env file is mode 0600 in a new 0700 directory, gone after the call. */
+async function runWithDockerHostValues(docker: DockerCli, hostValues: DockerHostValues, command: SandboxRunCommand): Promise<SandboxCommandResult> {
+  const call = Object.keys(hostValues.env).length > 0 ? { ...command, env: { ...hostValues.env } } : command;
+  const file = hostValues.file;
+  if (file === undefined) return docker.run(call);
+  const broken = [...file.values.keys()].find((key) => regExpTest(/[\r\n]/, file.values.get(key)!));
+  if (broken !== undefined) throw new Error(`Host variable ${broken} holds a line break, which a Docker env file cannot carry; the container was not created.`);
+  await mkdir(file.directory, { mode: 0o700 });
+  try {
+    const text = [...file.values].map(([key, value]) => `${key}=${value}\n`).join("");
+    await writeFile(path.join(file.directory, "env"), text, { encoding: "utf8", mode: 0o600, flag: "wx" });
+    return await docker.run(call);
+  } finally {
+    await rm(file.directory, { recursive: true, force: true });
+  }
+}
+
+/**
+ * The HOME a command in a Docker run sees, so the line guard reads `~` and `$HOME` as the container does: the call's or
+ * the policy's `env` HOME, else the host's when `inheritEnv` or `secretEnv` passes it, else the `/tmp` `docker create` sets.
+ */
+function dockerContainerHome(policy: SandboxPolicy, commandEnv: Readonly<Record<string, string>> | undefined): string {
+  const explicit = ownFieldOf(commandEnv, "HOME") ?? ownFieldOf(ownField(policy, "env"), "HOME");
+  if (explicit !== undefined) return explicit;
+  const passed = ownField(policy, "inheritEnv") === true || (ownField(policy, "secretEnv") ?? []).includes("HOME");
+  return (passed ? hostVariable("HOME") : undefined) ?? "/tmp";
 }

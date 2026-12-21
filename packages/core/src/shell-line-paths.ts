@@ -20,11 +20,14 @@
  *   A redirect target is opened by bash itself as written, so it is always checked as a plain path.
  * - A word whose value is unknown, a glob too large to expand, a relative path after a `cd` whose
  *   target is not static: reported as `unresolvable_path_shape` for the approval gate.
+ * - A path or glob through a process's `/proc/P/root` or `/proc/P/cwd` link is also checked as the
+ *   path it names from `/` or from the cwd (`/proc/self/root/w/.env` as `/w/.env`), which a container
+ *   path does not reach through the host's own `/proc`.
  */
 import { lstat, realpath } from "node:fs/promises";
 import path from "node:path";
 import type { ShellField } from "./shell-line-expand.js";
-import { expandGlobOnDisk, fieldGlobSegments, normalizeGlobSegments, patternCouldReference, type GlobBudget } from "./shell-line-glob.js";
+import { expandGlobOnDisk, fieldGlobSegments, literalSegments, normalizeGlobSegments, patternCouldReference, procLinkPaths, procLinkPatterns, type GlobBudget, type GlobSegment } from "./shell-line-glob.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
 export interface ShellFieldInfo {
@@ -49,6 +52,8 @@ export interface ShellPathPolicy {
   readonly protectedPathOf?: (absolutePath: string) => Promise<string | undefined>;
   readonly protectedTargets?: readonly { readonly path: string; readonly matched: string }[];
   readonly signal?: AbortSignal;
+  /** See {@link GlobBudget.directoryOnHost}: a Docker run lists its workspace through the links the container follows. */
+  readonly directoryOnHost?: (directory: string) => Promise<string | undefined>;
 }
 
 type Report = (factor: SandboxCommandUnresolved["factor"], detail: string) => void;
@@ -63,7 +68,7 @@ export class ShellPathTracker {
   private readonly budget: GlobBudget;
 
   constructor(private readonly policy: ShellPathPolicy, private readonly report: Report) {
-    this.budget = { entries: 0, maxEntries: 20_000, ...(policy.signal !== undefined ? { signal: policy.signal } : {}) };
+    this.budget = { entries: 0, maxEntries: 20_000, ...(policy.signal !== undefined ? { signal: policy.signal } : {}), ...(policy.directoryOnHost !== undefined ? { directoryOnHost: policy.directoryOnHost } : {}) };
   }
 
   async addCwd(directory: string): Promise<void> {
@@ -103,16 +108,24 @@ export class ShellPathTracker {
     if (glob === undefined) return;
     if (!glob.absolute && this.cwdUnknown) this.report("unresolvable_path_shape", "a relative path after a cd the guard cannot follow");
     for (const base of glob.absolute ? ["/"] : [...this.cwds]) {
-      const matches = await expandGlobOnDisk(base, glob.segments, !this.globRelaxed, this.budget);
-      if (matches === "overflow") this.report("unresolvable_path_shape", "a glob too large to expand in advance");
-      else for (const match of matches) {
-        const matched = await protectedPathOf(path.resolve(match));
-        if (matched !== undefined) { this.hit = { matched }; return; }
-      }
-      const pattern = normalizeGlobSegments(base, glob.segments);
-      const target = (this.policy.protectedTargets ?? []).find((entry) => patternCouldReference(pattern, entry.path, !this.globRelaxed));
-      if (target !== undefined) { this.hit = { matched: target.matched }; return; }
+      if (await this.checkGlob(base, glob.segments, protectedPathOf)) return;
+      const absolute = glob.absolute ? glob.segments : [...literalSegments(base), ...glob.segments];
+      for (const linked of procLinkPatterns(absolute, [...this.cwds])) if (await this.checkGlob("/", linked, protectedPathOf)) return;
     }
+  }
+
+  /** Whether the glob, expanded from `base` or read as a pattern, names a protected path (then recorded as the hit). */
+  private async checkGlob(base: string, segments: readonly GlobSegment[], protectedPathOf: (absolutePath: string) => Promise<string | undefined>): Promise<boolean> {
+    const matches = await expandGlobOnDisk(base, segments, !this.globRelaxed, this.budget);
+    if (matches === "overflow") this.report("unresolvable_path_shape", "a glob too large to expand in advance");
+    else for (const match of matches) {
+      const matched = await protectedPathOf(path.resolve(match));
+      if (matched !== undefined) { this.hit = { matched }; return true; }
+    }
+    const pattern = normalizeGlobSegments(base, segments);
+    const target = (this.policy.protectedTargets ?? []).find((entry) => patternCouldReference(pattern, entry.path, !this.globRelaxed));
+    if (target !== undefined) { this.hit = { matched: target.matched }; return true; }
+    return false;
   }
 
   /** The values `for x in WORD` gives `x`: the literal, or what bash's glob expands to. */
@@ -147,13 +160,14 @@ export class ShellPathTracker {
     for (const base of [...this.cwds]) await this.addCwd(path.resolve(base, text));
   }
 
-  /** Every absolute path a word can name: from each possible cwd, lexically and through symlinked `..`. */
+  /** Every absolute path a word can name: from each possible cwd, lexically, through symlinked `..` and through `/proc` links. */
   private async resolve(candidate: string): Promise<string[]> {
     if (!path.isAbsolute(candidate) && this.cwdUnknown) this.report("unresolvable_path_shape", "a relative path after a cd the guard cannot follow");
     const out = new Set<string>();
     for (const base of path.isAbsolute(candidate) ? ["/"] : [...this.cwds]) {
       out.add(path.resolve(base, candidate));
       if (candidate.split("/").includes("..")) out.add(await physical(base, candidate));
+      for (const linked of procLinkPaths(path.isAbsolute(candidate) ? candidate : `${base}/${candidate}`, [...this.cwds])) out.add(linked);
     }
     return [...out];
   }

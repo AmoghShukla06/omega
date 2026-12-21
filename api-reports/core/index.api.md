@@ -88446,6 +88446,7 @@ export interface ShellLineGuardPolicy {
     readonly cwd: string;
     readonly deniedProgram: (program: string) => boolean;
     readonly denylist: readonly string[];
+    readonly directoryOnHost?: (directory: string) => Promise<string | undefined>;
     readonly env: Readonly<Record<string, string | undefined>>;
     readonly onProgram?: (words: readonly (string | undefined)[], wrapped: boolean) => void;
     readonly onUnresolvableConstruct?: (detail: string) => void;
