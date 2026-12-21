@@ -17,7 +17,7 @@
 import { type DurableRunRecord, type JsonObject } from "@omega/core";
 import type { SocietyTree, SocietyTreeNode } from "../../society/contract.js";
 import {
-  openChatSessionStore,
+  peekChatSessions,
   restoreBackgroundTaskRecords,
   restoreTaskTreeReceipts,
   type ChatSessionBackgroundTaskRecord,
@@ -235,7 +235,7 @@ export async function loadResumedTodoModel(input: LoadResumedTodoModelInput): Pr
   try {
     const records = input.listRecords !== undefined
       ? await input.listRecords()
-      : await openChatSessionStore([], input.workspaceRoot).list();
+      : await peekChatSessions([], input.workspaceRoot);
     const record = records.find((candidate) => candidate.metadata?.chatSessionId === input.sessionId);
     return todoModelFromSessionRecord(record);
   } catch {

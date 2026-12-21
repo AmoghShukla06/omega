@@ -8,11 +8,13 @@ import {
   CHAT_SESSION_MIGRATION_PROTOCOL,
   ChatSessionStoreV2,
   chatSessionRecordFileName,
-  chatSessionStoreV2Root
+  chatSessionStoreV2Root,
+  peekChatSessionRecords
 } from "./session-store-v2.js";
 import {
   loadSessionTranscript,
   openChatSessionStore,
+  peekChatSessions,
   persistBackgroundArtifacts,
   persistTranscript,
   resolveSessionRecord,
@@ -377,5 +379,45 @@ describe("session-controls adapter (W2-10)", () => {
     }]);
     expect(restoreBackgroundArtifacts((await store.get(recordA.id))!).map((artifact) => artifact.id)).toEqual(["artifact-1"]);
     expect(restoreBackgroundArtifacts((await store.get(recordB.id))!)).toEqual([]);
+  });
+});
+
+describe("peekChatSessionRecords (read-only listing)", () => {
+  async function tree(root: string): Promise<string[]> {
+    return (await readdir(root, { recursive: true })).sort();
+  }
+
+  it("reads a folder with no store as empty and creates nothing in it", async () => {
+    expect(await peekChatSessions([], dir)).toEqual([]);
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it("reads a missing folder as empty without creating it", async () => {
+    const gone = path.join(dir, "deleted-workspace");
+    expect(await peekChatSessions([], gone)).toEqual([]);
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it("shows an unmigrated legacy store's records without migrating, locking or notifying", async () => {
+    await mkdir(path.dirname(legacyPath), { recursive: true });
+    await writeFile(legacyPath, JSON.stringify([
+      legacyRecord("run-b", "sess-b", "2026-07-02T00:00:00.000Z"),
+      legacyRecord("run-a", "sess-a", "2026-07-01T00:00:00.000Z")
+    ]));
+    const before = await tree(dir);
+    expect((await peekChatSessionRecords(legacyPath)).map((record) => record.id)).toEqual(["run-a", "run-b"]);
+    expect(await tree(dir)).toEqual(before);
+    expect(lines).toEqual([]);
+  });
+
+  it("returns what list() returns for a live store and leaves a corrupt record where it is", async () => {
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    await store.create({ agent, input: { input: "", sessionId: "sess-1" }, metadata: { chatSessionId: "sess-1" } });
+    await store.create({ agent, input: { input: "", sessionId: "sess-2" }, metadata: { chatSessionId: "sess-2" } });
+    const expected = (await store.list()).map((record) => record.id);
+    await writeFile(path.join(v2Paths(legacyPath).records, "broken.json"), "{not json");
+    const before = await tree(dir);
+    expect((await peekChatSessionRecords(legacyPath)).map((record) => record.id)).toEqual(expected);
+    expect(await tree(dir)).toEqual(before);
   });
 });

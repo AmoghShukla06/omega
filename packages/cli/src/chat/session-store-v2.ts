@@ -402,6 +402,46 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   }
 }
 
+/**
+ * Read-only listing for callers that only look (tab completion, `--continue`, archive export):
+ * the records `list()` would return, without creating, locking, migrating or quarantining
+ * anything. A missing store reads as empty and an unreadable file is skipped. A store not yet
+ * migrated also shows its legacy records, the ones its first real open would copy in.
+ */
+export async function peekChatSessionRecords(storePath: string): Promise<DurableRunRecord[]> {
+  const root = chatSessionStoreV2Root(storePath);
+  const recordsDir = path.join(root, "records");
+  const files = await readdir(recordsDir).then(
+    (names) => names.filter((name) => name.endsWith(".json")),
+    (error: unknown) => { if (isMissingFileError(error)) return []; throw error; }
+  );
+  const records: DurableRunRecord[] = [];
+  for (const file of files) {
+    const record = await readJsonQuietly(path.join(recordsDir, file));
+    if (isDurableRunRecord(record)) records.push(record);
+  }
+  if (!(await fileExists(path.join(root, "migration.json")))) {
+    const legacy = await readJsonQuietly(path.resolve(storePath));
+    const present = new Set(files);
+    for (const record of Array.isArray(legacy) ? legacy.filter(isDurableRunRecord) : []) {
+      const file = chatSessionRecordFileName(record.id);
+      if (!present.has(file)) {
+        present.add(file);
+        records.push(record);
+      }
+    }
+  }
+  return records.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+async function readJsonQuietly(filePath: string): Promise<unknown> {
+  try {
+    return JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
 function isIndexFile(value: unknown): value is ChatSessionIndexFile {
   const obj = value !== null && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown>

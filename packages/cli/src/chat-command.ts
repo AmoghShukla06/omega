@@ -39,7 +39,7 @@ import {
 } from "./chat-cognition-header.js";
 import {
   chatSessionSummaries,
-  openChatSessionStore,
+  peekChatSessions,
   persistPinnedContexts as persistSessionPinnedContexts,
   persistTaskTreeReceipts,
   persistTranscript,
@@ -3449,12 +3449,12 @@ async function resolveContinueSessionArgs(
   }
   const json = hasFlag(args, "--json");
   const workspaceRoot = path.resolve(io.workspace ?? valueAfter(args, "--workspace") ?? process.cwd());
-  const sessionStore = io.sessionStore ?? openChatSessionStore(args, workspaceRoot, {}, io.env ?? process.env);
   const projectId = resolveProjectId(args, workspaceRoot);
   let summaries: ReturnType<typeof chatSessionSummaries> = [];
   try {
     const userId = resolveChatUserId(args);
-    summaries = chatSessionSummaries(await sessionStore.list(), projectId, "", userId);
+    const records = io.sessionStore !== undefined ? await io.sessionStore.list() : await peekChatSessions(args, workspaceRoot, io.env ?? process.env);
+    summaries = chatSessionSummaries(records, projectId, "", userId);
   } catch {
     summaries = [];
   }

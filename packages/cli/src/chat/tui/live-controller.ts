@@ -656,7 +656,7 @@ import { CHAT_SUBAGENTS } from "../subagents.js";
 import {
   chatSessionSummaries,
   findChatSessionRecord,
-  openChatSessionStore,
+  peekChatSessions,
   persistPinnedContexts,
   persistTaskTreeReceiptsForOrigin,
   persistTaskTreeReceipts,
@@ -4342,10 +4342,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Session summaries for the resume picker (SE1). Bound to the live session store once start() runs.
   let listSessionsFn: () => Promise<readonly ChatSessionSummary[]> = async () => {
     try {
-      const store = options.io.sessionStore ?? openChatSessionStore(options.args, options.workspaceRoot);
+      const records = options.io.sessionStore !== undefined
+        ? await options.io.sessionStore.list()
+        : await peekChatSessions(options.args, options.workspaceRoot);
       const projectId = resolveProjectId(options.args, options.workspaceRoot);
       const uid = resolveChatUserId(options.args);
-      return chatSessionSummaries(await store.list(), projectId, "", uid);
+      return chatSessionSummaries(records, projectId, "", uid);
     } catch {
       return [];
     }
