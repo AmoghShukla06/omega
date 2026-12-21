@@ -918,7 +918,12 @@ function isGoogleApiKeyAuthenticationFailure(error: unknown): boolean {
   const message = property(error, "message");
   if (typeof message === "string") {
     const normalized = message.toLowerCase();
-    if (normalized.includes("api key not valid") || normalized.includes("api key expired")) return true;
+    if (
+      normalized.includes("api key not valid")
+      || normalized.includes("api key expired")
+      // Google's OpenAI-compatible endpoint answers a bad or empty key with only this phrase.
+      || normalized.includes("please pass a valid api key")
+    ) return true;
   }
   const details = property(error, "details");
   return Array.isArray(details) && details.some((detail) => {

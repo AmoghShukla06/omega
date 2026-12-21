@@ -11,6 +11,8 @@ import type { ManagedStreamFrame } from "./managed-stream.js";
 import type { TuiApprovalRequest, TuiEventHandlers, TuiStatus, TuiTool } from "./types.js";
 import { approvalEnterDefault } from "./components/approval-default-tier.js";
 
+const GOOGLE_OPENAI_COMPAT_BAD_KEY_BODY = '[{"error":{"code":400,"message":"Please pass a valid API key","status":"INVALID_ARGUMENT"}}]';
+
 const CONVERSATION = { id: "conversation-1", status: "active" as const, phase: "thinking" };
 
 function frame(sequence: number, type: string, extra: Record<string, unknown> = {}): ManagedStreamFrame {
@@ -1014,6 +1016,43 @@ describe("managed TUI controller", () => {
       controller.stop();
     },
   );
+
+  it.each([
+    ["a bad key", `400 ${GOOGLE_OPENAI_COMPAT_BAD_KEY_BODY}`],
+    ["an empty key (raw body as the message)", GOOGLE_OPENAI_COMPAT_BAD_KEY_BODY],
+  ])("shows the credential hint for Google's OpenAI-compatible 400 on %s", async (_label, message) => {
+    const sdk = client({
+      cancel: async () => { throw { status: 400, message }; }
+    });
+    const sink = handlers();
+    const controller = createManagedTuiController({ client: sdk, workspaceRoot: "/tmp/project", stateStore: memoryStore() });
+    await controller.start(sink.value);
+    controller.submit("do the work");
+    await flush();
+
+    await controller.controlManagedTask!("cancel");
+
+    expect(sink.messages.at(-1)?.text).toBe("managed daemon rejected credentials while trying to cancel");
+    controller.stop();
+  });
+
+  it("does not show the credential hint for another provider's 400 without the key phrase", async () => {
+    const sdk = client({
+      cancel: async () => {
+        throw { status: 400, message: '400 {"error":{"message":"Invalid value for model","type":"invalid_request_error"}}' };
+      }
+    });
+    const sink = handlers();
+    const controller = createManagedTuiController({ client: sdk, workspaceRoot: "/tmp/project", stateStore: memoryStore() });
+    await controller.start(sink.value);
+    controller.submit("do the work");
+    await flush();
+
+    await controller.controlManagedTask!("cancel");
+
+    expect(sink.messages.at(-1)?.text).toBe("managed daemon could not cancel");
+    controller.stop();
+  });
 
   it("does not treat a plain managed 400 as an authentication failure", async () => {
     const sdk = client({

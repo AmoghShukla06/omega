@@ -311,7 +311,12 @@ function isGoogleApiKeyAuthenticationFailure(error: unknown): boolean {
   if (errorStatus(error) !== 400) return false;
   const record = asRecord(error);
   const message = typeof record?.message === "string" ? record.message.toLowerCase() : "";
-  if (message.includes("api key not valid") || message.includes("api key expired")) return true;
+  if (
+    message.includes("api key not valid")
+    || message.includes("api key expired")
+    // Google's OpenAI-compatible endpoint answers a bad or empty key with only this phrase.
+    || message.includes("please pass a valid api key")
+  ) return true;
   const details = record?.details;
   return Array.isArray(details) && details.some((detail) => {
     const reason = asRecord(detail)?.reason;
