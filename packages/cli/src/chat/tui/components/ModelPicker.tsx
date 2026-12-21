@@ -243,7 +243,9 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
    */
   function pickModel(vendor: string, modelId: string): void {
     const row = allModelRows.find((candidate) => candidate.id === modelId);
-    if (row?.managedPolicyReason !== undefined || row?.unavailableReason !== undefined) return;
+    // A row missing from the account's model list is labelled, not blocked: the list can be stale or
+    // name a dated release of an alias, and the provider's own error explains a real refusal.
+    if (row?.managedPolicyReason !== undefined) return;
     if (isCurrentModel(vendor, modelId)) {
       if (onKeep !== undefined) { onKeep(vendor, modelId); } else { onCancel?.(); }
       return;

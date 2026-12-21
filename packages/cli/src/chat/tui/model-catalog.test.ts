@@ -108,10 +108,28 @@ describe("modelRowsForVendor (provider entitlement)", () => {
 
     const openai = modelRowsForVendor("openai", "gpt-5.5");
     expect(openai.find((row) => row.id === "gpt-5.5")?.unavailableReason).toBeUndefined();
-    expect(openai.find((row) => row.id === "gpt-5.5-pro")?.unavailableReason).toBe("not available on this account");
+    expect(openai.find((row) => row.id === "gpt-5.5-pro")?.unavailableReason).toBe("not listed for this account");
 
     const openrouter = modelRowsForVendor("openrouter", "openai/gpt-4o");
     expect(openrouter[0]?.unavailableReason).toBeUndefined();
+  });
+
+  it("counts an alias as listed when the provider lists a dated release of it", () => {
+    const aliases = catalogModelsForVendor("anthropic").filter((id) => !/-\d{8}$/u.test(id));
+    expect(aliases.length).toBeGreaterThan(0);
+    setProviderListedModels({ anthropic: aliases.map((id) => `${id}-20250929`) }, {});
+    const rows = modelRowsForVendor("anthropic", aliases[0]!, undefined, undefined, "apiKey", {});
+    for (const id of aliases) {
+      expect(rows.find((row) => row.id === id)?.unavailableReason, id).toBeUndefined();
+    }
+  });
+
+  it("never applies a cached list to a sign-in route or a custom base URL", () => {
+    setProviderListedModels({ anthropic: ["claude-haiku-4-5-20251001"], openai: ["gpt-5.5"] }, {});
+    const oauth = modelRowsForVendor("anthropic", "claude-sonnet-4-5", undefined, undefined, "oauth", {});
+    expect(oauth.every((row) => row.unavailableReason === undefined)).toBe(true);
+    const routed = modelRowsForVendor("openai", "gpt-5.5", undefined, undefined, "apiKey", { OPENAI_BASE_URL: "https://proxy.example/v1" });
+    expect(routed.every((row) => row.unavailableReason === undefined)).toBe(true);
   });
 });
 

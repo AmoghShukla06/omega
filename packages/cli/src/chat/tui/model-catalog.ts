@@ -198,7 +198,7 @@ export function modelRowsForVendor(
       return { id, custom: true };
     }
     const cost = estimateModelDailyCost(id, usageVolume, rateTable);
-    const availability = providerConfigured ? providerModelAvailability(vendor, id, authMode) : undefined;
+    const availability = providerConfigured ? providerModelAvailability(vendor, id, authMode, env ?? process.env) : undefined;
     // A rate is known only when the table carries this exact id; there is no family or prefix guess.
     const priced = Object.hasOwn(rateTable, id);
     return {
@@ -208,7 +208,7 @@ export function modelRowsForVendor(
       ...(isNewCatalogModel(vendor, id, now) ? { isNew: true as const } : {}),
       ...(priced ? {} : { priceUnknown: true as const }),
       ...(policyReason !== undefined ? { managedPolicyReason: policyReason } : {}),
-      ...(availability === false ? { unavailableReason: "not available on this account" } : {})
+      ...(availability === false ? { unavailableReason: "not listed for this account" } : {})
     };
   });
 }
