@@ -1,7 +1,8 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import {
   OMEGA_SOCIETY_TREE_EVENT_PROTOCOL,
+  canonicalJson,
   createTenantLeaseManager,
   createTenantLeaseSqliteStore,
   createWorkQueue,
@@ -15,7 +16,6 @@ import {
   type SocietyTreeStreamEvent,
   type WorkQueueItemPriority,
 } from "@omega/core";
-import { SwarmControlReceiptLog, type SwarmControlReceipt } from "@omega/studio";
 import type { ServeMount, ServeMountContext } from "./types.js";
 
 export const SWARM_PROTOCOL = "omega-swarm/v1" as const;
@@ -107,6 +107,51 @@ export interface SwarmControlInput {
   readonly reason?: string;
   readonly nodeId?: string;
   readonly squadId?: string;
+}
+
+export interface SwarmControlReceipt {
+  readonly id: string;
+  readonly seq: number;
+  readonly swarmId: string;
+  readonly action: string;
+  readonly actor: string;
+  readonly scope: SwarmControlScope;
+  readonly targetId?: string;
+  readonly taskId?: string;
+  readonly status: string;
+  readonly reason?: string;
+  readonly at: string;
+  readonly previousHash: string | null;
+  readonly hash: string;
+}
+
+interface SwarmControlReceiptLog {
+  append(input: Omit<SwarmControlReceipt, "id" | "seq" | "at" | "previousHash" | "hash"> & { readonly at?: string }): SwarmControlReceipt;
+  list(swarmId?: string): readonly SwarmControlReceipt[];
+}
+
+function createSwarmControlReceiptLog(): SwarmControlReceiptLog {
+  const entries: SwarmControlReceipt[] = [];
+  return {
+    append(input) {
+      const body = {
+        id: `swarm-receipt-${randomBytes(12).toString("hex")}`,
+        seq: entries.length + 1,
+        ...input,
+        at: input.at ?? new Date().toISOString(),
+        previousHash: entries.at(-1)?.hash ?? null,
+      } as const;
+      const receipt: SwarmControlReceipt = {
+        ...body,
+        hash: `sha256:${createHash("sha256").update(canonicalJson(body)).digest("hex")}`,
+      };
+      entries.push(receipt);
+      return receipt;
+    },
+    list(swarmId) {
+      return swarmId === undefined ? [...entries] : entries.filter((entry) => entry.swarmId === swarmId);
+    },
+  };
 }
 
 export interface SwarmHubOptions {
@@ -454,7 +499,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     string,
     { readonly nodeId?: string; readonly squadId?: string }
   >();
-  const receiptLog = options.receiptLog ?? new SwarmControlReceiptLog();
+  const receiptLog = options.receiptLog ?? createSwarmControlReceiptLog();
   let nextResultSequence = 0;
 
   const owned = (swarm: string, shard: number, fence?: number): boolean => {
