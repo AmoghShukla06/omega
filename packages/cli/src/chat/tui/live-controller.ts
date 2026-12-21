@@ -662,7 +662,6 @@ import { CHAT_SUBAGENTS } from "../subagents.js";
 import {
   chatSessionSummaries,
   findChatSessionRecord,
-  setChatSessionArchiveState,
   openChatSessionStore,
   persistPinnedContexts,
   persistTaskTreeReceiptsForOrigin,
@@ -681,7 +680,6 @@ import {
   pendingToolCallRecoveryMessages,
   type ChatPendingToolCall,
   zeroChatUsageAccounting,
-  type ChatSessionArchiveFilter,
   type ChatSessionSummary,
   type ChatUsageAccounting
 } from "../session-controls.js";
@@ -4358,19 +4356,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // and follow-up turns must not be mistaken for a second trial.
   let releaseBenchmarkTrialStarted = false;
   // Session summaries for the resume picker (SE1). Bound to the live session store once start() runs.
-  let listSessionsFn: (archiveFilter?: ChatSessionArchiveFilter) => Promise<readonly ChatSessionSummary[]> = async (archiveFilter = "active") => {
+  let listSessionsFn: () => Promise<readonly ChatSessionSummary[]> = async () => {
     try {
       const store = options.io.sessionStore ?? openChatSessionStore(options.args, options.workspaceRoot);
       const projectId = resolveProjectId(options.args, options.workspaceRoot);
       const uid = resolveChatUserId(options.args);
-      return chatSessionSummaries(await store.list(), projectId, "", uid, archiveFilter);
+      return chatSessionSummaries(await store.list(), projectId, "", uid);
     } catch {
       return [];
     }
-  };
-  let setSessionArchivedFn: (ids: readonly string[], archived: boolean) => Promise<void> = async (ids, archived) => {
-    const store = options.io.sessionStore ?? openChatSessionStore(options.args, options.workspaceRoot);
-    await setChatSessionArchiveState(store, await store.list(), resolveProjectId(options.args, options.workspaceRoot), ids, archived, resolveChatUserId(options.args));
   };
   // A session's persisted transcript as TUI messages (SE1b). Bound once start() runs.
   let loadTranscriptFn: (id: string) => Promise<readonly TuiMessage[]> = async () => [];
@@ -7537,10 +7531,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // Resume-picker data (SE1): the live store's sessions, summarized for this project.
         // MC-1 — the ● current marker names the session new turns save to, NOT the boot session:
         // after `/resume` the picker used to keep marking the session the process started in.
-        listSessionsFn = async (archiveFilter = "active") => chatSessionSummaries(await session.sessionStore.list(), session.projectId, currentSessionId(), userId, archiveFilter);
-        setSessionArchivedFn = async (ids, archived) => {
-          await setChatSessionArchiveState(session.sessionStore, await session.sessionStore.list(), session.projectId, ids, archived, userId);
-        };
+        listSessionsFn = async () => chatSessionSummaries(await session.sessionStore.list(), session.projectId, currentSessionId(), userId);
         // Resume reload (SE1b): a session's persisted transcript as TUI messages.
         loadTranscriptFn = async (id: string) => {
           const record = findChatSessionRecord(await session.sessionStore.list(), id, undefined, userId);
@@ -14356,11 +14347,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         : applyMcpReconnect(target);
     },
 
-    async listSessions(options?: { readonly archiveFilter?: ChatSessionArchiveFilter }) {
-      return listSessionsFn(options?.archiveFilter);
-    },
-    async setSessionArchived(ids: readonly string[], archived: boolean) {
-      await setSessionArchivedFn(ids, archived);
+    async listSessions() {
+      return listSessionsFn();
     },
     currentSessionId: () => currentSessionId(), // the live view (`omega sessions --live`) names the session
 

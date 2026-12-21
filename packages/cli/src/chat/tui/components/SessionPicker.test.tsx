@@ -158,35 +158,6 @@ describe("SessionPicker (render + keys)", () => {
     await vi.waitFor(() => expect(onResume).toHaveBeenCalledWith("aaaa111100"));
   });
 
-  it("bulk archives selected sessions and cycles to the archived view", async () => {
-    const onArchive = vi.fn(async () => undefined);
-    const loadSessions = vi.fn(async (filter: "active" | "archived" | "all") =>
-      filter === "archived" ? [{ ...sessions[0]!, archivedAt: "2026-06-23T12:00:00Z" }] : sessions
-    );
-    const { stdin, lastFrame } = render(
-      <SessionPicker
-        theme={defaultTuiTheme}
-        sessions={sessions}
-        now={NOW}
-        onResume={() => {}}
-        onCancel={() => {}}
-        onArchive={onArchive}
-        loadSessions={loadSessions}
-      />
-    );
-    stdin.write(" ");
-    stdin.write("\x1b[B");
-    stdin.write(" ");
-    stdin.write("A");
-    await vi.waitFor(() => expect(onArchive).toHaveBeenCalledWith(["7b1e04aa90", "0c52aa3315"], true));
-    await vi.waitFor(() => expect(loadSessions).toHaveBeenCalledWith("active"));
-    stdin.write("V");
-    await vi.waitFor(() => {
-      expect(loadSessions).toHaveBeenCalledWith("archived");
-      expect(lastFrame() ?? "").toContain("resume a session · archived");
-    });
-  });
-
   it("backspace clears the filter back to the full list", async () => {
     const onResume = vi.fn();
     const { stdin, lastFrame } = render(
