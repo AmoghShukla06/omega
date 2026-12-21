@@ -10,14 +10,18 @@ import type {
   ToolCall,
 } from "@omega/core";
 
+/** Label written into every report: the session runs on a stub provider and makes no live model call. */
 export const LIGHTSPEED_HARNESS_LABEL = "deterministic stub-provider session; no live model calls";
+/** Number of user turns a run plays when no `turns` option is given. */
 export const DEFAULT_LIGHTSPEED_TURNS = 10;
+/** Provider wire formats each captured request is serialized into for the prefix comparison. */
 export const LIGHTSPEED_WIRE_FORMATS = [
   "anthropic-messages",
   "openai-responses",
   "openai-chat-completions",
   "bedrock-converse",
 ] as const;
+/** One of the provider wire formats in {@link LIGHTSPEED_WIRE_FORMATS}. */
 export type LightspeedWireFormat = (typeof LIGHTSPEED_WIRE_FORMATS)[number];
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -32,6 +36,7 @@ interface WireCapture {
   readonly tools: string;
 }
 
+/** One model call the stub provider recorded, with its request serialized in every wire format. */
 export interface LightspeedCallCapture {
   readonly turn: number;
   readonly sequence: number;
@@ -39,6 +44,7 @@ export interface LightspeedCallCapture {
   readonly wire: Readonly<Record<LightspeedWireFormat, WireCapture>>;
 }
 
+/** Model calls made during one user turn, by purpose. */
 export interface LightspeedTurnReport {
   readonly turn: number;
   readonly modelCalls: number;
@@ -46,6 +52,7 @@ export interface LightspeedTurnReport {
   readonly sideCalls: number;
 }
 
+/** How much of the request prefix two consecutive model calls share in one wire format. */
 export interface LightspeedPrefixPair {
   readonly fromSequence: number;
   readonly toSequence: number;
@@ -56,6 +63,7 @@ export interface LightspeedPrefixPair {
   readonly commonPrefixFraction: number;
 }
 
+/** Prefix stability of every captured request in one wire format. */
 export interface LightspeedFormatReport {
   readonly format: LightspeedWireFormat;
   readonly requestCount: number;
@@ -64,6 +72,7 @@ export interface LightspeedFormatReport {
   readonly consecutive: readonly LightspeedPrefixPair[];
 }
 
+/** Results of one run with memory off or on: calls per turn, captured requests and per-format prefix reports. */
 export interface LightspeedArmReport {
   readonly memory: "off" | "on";
   readonly turns: readonly LightspeedTurnReport[];
@@ -73,6 +82,7 @@ export interface LightspeedArmReport {
   readonly formats: readonly LightspeedFormatReport[];
 }
 
+/** The full harness report: both memory arms plus the run settings. It always records zero live model calls. */
 export interface LightspeedHarnessReport {
   readonly schemaVersion: 1;
   readonly label: string;
@@ -350,6 +360,7 @@ function captureRequest(
   return { turn, sequence, purpose, wire };
 }
 
+/** Offline model provider that answers deterministically and records every request it receives. */
 export class RecordingStubProvider implements ModelProvider {
   readonly id = "stub-lightspeed";
   readonly supports = ["text"] as const;
@@ -470,6 +481,7 @@ async function runArm(memoryMode: "off" | "on", turns: number): Promise<Lightspe
   };
 }
 
+/** Runs the stub-provider session with memory off and on and returns the report. Makes no network call. */
 export async function runLightspeedHarness(
   options: { readonly turns?: number } = {},
 ): Promise<LightspeedHarnessReport> {
@@ -486,6 +498,7 @@ export async function runLightspeedHarness(
   };
 }
 
+/** Prints a short human-readable summary of a harness report to stdout. */
 export function printLightspeedReport(report: LightspeedHarnessReport): void {
   console.log(`Lightspeed stub-provider harness: ${report.label}`);
   console.log(`turns: ${report.turns}; live model calls: ${report.modelCalls}`);
