@@ -528,31 +528,6 @@ describe("findChatSessionRecord + restoreTranscript (SE1b)", () => {
     ]);
   });
 
-  it("restores the served model receipt from a durable transcript", () => {
-    const rec = recordWithMetadata({
-      chatSessionId: "sess-served-model",
-      transcript: [{
-        role: "assistant",
-        content: "hello",
-        servedModel: {
-          model: "served-model",
-          provider: "openrouter",
-          fallbackFrom: "primary-model",
-          fallbackTo: "served-model"
-        }
-      }] as unknown as JsonValue
-    });
-
-    expect(restoreTranscript(rec)[0]?.metadata).toEqual({
-      omegaServedModel: {
-        model: "served-model",
-        provider: "openrouter",
-        fallbackFrom: "primary-model",
-        fallbackTo: "served-model"
-      }
-    });
-  });
-
   it("rejects oversized failed-turn evidence instead of expanding the pager budget", () => {
     const rec = recordWithMetadata({
       chatSessionId: "sess-failed",

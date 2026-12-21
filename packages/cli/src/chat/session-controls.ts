@@ -36,7 +36,6 @@ import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "./session-sw
 import { ChatSessionStoreV2, type ChatSessionRecordLookup } from "./session-store-v2.js";
 import { boundIdentifier, createBoundedPrefixedIdentifier } from "../identifiers.js";
 import { ownField } from "../own-fields.js";
-import { servedModelFromMessageMetadata, type ServedModelInfo } from "./served-model.js";
 import {
   COMPACTED_TURNS_METADATA_KEY,
   compactedTurnsOf,
@@ -120,8 +119,6 @@ interface PersistedTranscriptMessage {
   /** On a `/compact` summary row: the number of turns it folded (S7). */
   readonly compactedTurns?: number; readonly author?: string;
   readonly failedTurn?: ChatFailedTurnRecord;
-  /** The physical model/provider that served this assistant reply. */
-  readonly servedModel?: ServedModelInfo;
 }
 
 export interface ChatSessionBackgroundArtifact {
@@ -397,10 +394,9 @@ export function restoreTranscript(record: DurableRunRecord): Message[] {
       const message: Message = { role, content: role === "user" ? fenceRestoredCompactSummary(content) : content };
       const compactedTurns = validCompactedTurns(ownField(entryObj, "compactedTurns"));
       const failedTurn = parseFailedTurn(ownField(entryObj, "failedTurn"));
-      const servedModel = servedModelFromMessageMetadata({ omegaServedModel: ownField(entryObj, "servedModel") });
       messages.push(restoreTranscriptMessage(
         message,
-        compactedTurns, ownField(entryObj, "author"), failedTurn, servedModel));
+        compactedTurns, ownField(entryObj, "author"), failedTurn));
     }
   }
   return messages;
@@ -1978,19 +1974,17 @@ function restoreTranscriptMessage(
   message: Message,
   compactedTurns: number | undefined,
   rawAuthor: unknown,
-  failedTurn: ChatFailedTurnRecord | undefined,
-  servedModel: ServedModelInfo | undefined
+  failedTurn: ChatFailedTurnRecord | undefined
 ): Message {
   const hasCompacted = compactedTurns !== undefined && isCompactionSummaryMessage(message);
   const author = validTurnAuthor(rawAuthor);
-  if (!hasCompacted && author === undefined && failedTurn === undefined && servedModel === undefined) return message;
+  if (!hasCompacted && author === undefined && failedTurn === undefined) return message;
   return {
     ...message,
     metadata: {
       ...(hasCompacted ? { [COMPACTED_TURNS_METADATA_KEY]: compactedTurns } : {}),
       ...(author !== undefined ? { [CHAT_TURN_AUTHOR_METADATA_KEY]: author } : {}),
-      ...(failedTurn !== undefined ? { [CHAT_FAILED_TURN_METADATA_KEY]: failedTurn as unknown as JsonValue } : {}),
-      ...(servedModel !== undefined ? { omegaServedModel: servedModel as unknown as JsonValue } : {})
+      ...(failedTurn !== undefined ? { [CHAT_FAILED_TURN_METADATA_KEY]: failedTurn as unknown as JsonValue } : {})
     }
   };
 }
@@ -2001,14 +1995,12 @@ function persistedTranscriptMessage(
 ): PersistedTranscriptMessage {
   const author = chatTurnAuthorOf(message);
   const failedTurn = chatFailedTurnOf(message);
-  const servedModel = servedModelFromMessageMetadata(message.metadata);
   return {
     role: message.role,
     content: message.content,
     ...(compactedTurns !== undefined ? { compactedTurns } : {}),
     ...(author !== undefined ? { author } : {}),
-    ...(failedTurn !== undefined ? { failedTurn } : {}),
-    ...(servedModel !== undefined ? { servedModel } : {})
+    ...(failedTurn !== undefined ? { failedTurn } : {})
   };
 }
 

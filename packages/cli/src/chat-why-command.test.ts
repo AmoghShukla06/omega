@@ -438,19 +438,6 @@ describe("(6) JSON mode — emits parseable JSON with attribution + proposal", (
     const output = makeRunOutput();
     const events: TraceEvent[] = [
       memoryRecalledEvent("ev-1", "mem-json", 0.75, "some fact"),
-      {
-        id: "ev-model",
-        traceId: "trace-001",
-        runId: "run-001",
-        kind: "model.responded",
-        timestamp: "2024-01-01T00:00:01.000Z",
-        data: {
-          responseModel: "served-model",
-          providerName: "openrouter",
-          fallbackFrom: "primary-model",
-          fallbackTo: "served-model",
-        },
-      },
     ];
     const sink = makeSink(events);
 
@@ -472,12 +459,6 @@ describe("(6) JSON mode — emits parseable JSON with attribution + proposal", (
     expect(parsed.attribution.candidates.length).toBeGreaterThan(0);
     expect(parsed.proposal).toBeDefined();
     expect(parsed.proposal!.applied).toBe(false);
-    expect(parsed.servedModel).toEqual({
-      model: "served-model",
-      provider: "openrouter",
-      fallbackFrom: "primary-model",
-      fallbackTo: "served-model",
-    });
   });
 
   it("JSON output attribution fingerprint matches direct attributeRun call (byte-identical)", () => {
