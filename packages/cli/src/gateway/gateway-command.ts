@@ -170,12 +170,13 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
     sessions.stop();
     return 1;
   }
-  writeOut(io, `  ✓ live on ${config.platform} as ${cliRunner.model || "(starting)"} · allowlist: ${[...config.allowed].join(", ")}\n  DM your bot. Ctrl-C to stop.\n`);
+  // The stop handlers go in before the live line: whoever runs the bot may signal it as soon as that line shows.
 
   await new Promise<void>((resolve) => {
-    const onStop = (): void => { poller.stop(); sessions.stop(); resolve(); };
-    process.once("SIGINT", onStop);
-    process.once("SIGTERM", onStop);
+    const onStop = (): void => { process.off("SIGINT", onStop); process.off("SIGTERM", onStop); poller.stop(); sessions.stop(); resolve(); };
+    process.on("SIGINT", onStop);
+    process.on("SIGTERM", onStop);
+    writeOut(io, `  ✓ live on ${config.platform} as ${cliRunner.model || "(starting)"} · allowlist: ${[...config.allowed].join(", ")}\n  DM your bot. Ctrl-C to stop.\n`);
   });
   writeOut(io, "\nomega gateway — stopped.\n");
   return 0;
