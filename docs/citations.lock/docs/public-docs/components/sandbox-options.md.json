@@ -188,7 +188,7 @@
       "packages/core/src/sandbox.ts:804-825": [{ "text": "/**", "sha": "08f80360f4ff" }],
       "packages/core/src/sandbox.ts:827-834": [{ "text": "/**", "sha": "2c1711258572" }],
       "packages/core/src/sandbox.ts:850": [{ "text": "const timeoutMs = effectiveSandboxTimeout(command.timeoutMs, ownField(this.policy, \"timeoutMs\"), 30_000), commandLine = [command.command, ...(command.args ?? [])].join(\" \");", "sha": "29b8c3daa15d" }],
-      "packages/core/src/sandbox.ts:854": [{ "text": "const protectedPathSnapshot = await this.snapshotAntiLeakProtectedPaths(!(shell.active && shell.mechanism === \"macos-seatbelt\"));", "sha": "6e8493bfb6d1" }],
+      "packages/core/src/sandbox.ts:854": [{ "text": "const protectedPathSnapshot = await this.snapshotAntiLeakProtectedPaths(!shell.active);", "sha": "d451601eeef8" }],
       "packages/core/src/sandbox.ts:868-884": [{ "text": "result = await runSpawnedCommand(ownCopy<SpawnOptions>({", "sha": "ca0a59a0b533" }],
       "packages/core/src/sandbox.ts:885-891": [{ "text": "} catch (error) {", "sha": "5be25dcbf657" }],
       "packages/core/src/sandbox.ts:934-937": [{ "text": "// The same for the network: `none` or `egress` never runs with the network on a host that cannot hold it.", "sha": "2d4c87f3db5d" }],

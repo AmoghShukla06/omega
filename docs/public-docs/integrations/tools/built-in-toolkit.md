@@ -331,7 +331,7 @@ Use `createCoreAgentToolkit` when the agent should not add tools while it runs. 
 
 <!-- /fields -->
 
-`ignoreFiles` adds gitignore-style files that `grep` and `find_files` honour on top of the repository's own ignore rules, and `ignoreGlobs` adds globs that `find_files` applies itself when ripgrep is not installed (a glob that names a directory leaves out everything under it). Without ripgrep, `grep` refuses to search while either is set, because POSIX grep cannot apply them. Both are unset by default. `omega chat` passes the user's and the project's `.omegaignore` here.
+`ignoreFiles` adds gitignore-style files that `grep` and `find_files` honour on top of the repository's own ignore rules, and `ignoreGlobs` adds globs for the fallback search used when ripgrep is not installed. Both are unset by default. `omega chat` passes the user's and the project's `.omegaignore` here.
 
 `backgroundJobs` (default `false`): Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run. Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
 

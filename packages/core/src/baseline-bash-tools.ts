@@ -360,7 +360,11 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         });
         let engine = "ripgrep";
         if (result.exitCode === 127) {
-          engine = posixGrepFallback(options);
+          // POSIX grep cannot apply ignore files or path globs: rather than read the files they keep out, refuse.
+          if ((options.ignoreFiles?.length ?? 0) > 0 || (options.ignoreGlobs?.length ?? 0) > 0) {
+            throw new Error("grep needs ripgrep (rg) here: this search has ignore rules (such as .omegaignore) that the grep fallback cannot apply. Install ripgrep to search file contents.");
+          }
+          engine = "grep";
           result = await context.sandbox.run({
             command: "bash",
             args: [bashCommandFlag, capped("grep"), "grep", cap, ...plan.posix],
@@ -796,17 +800,4 @@ function missingEditStringsMessage(missing: string): string {
     'and any `replaceAll` on that item. Use `newString: ""` only to delete. ' +
     "If you already sent `edits` and got this error, stop retrying and report that no edit was made."
   );
-}
-
-/**
- * The grep tool's engine without ripgrep. POSIX grep cannot apply `ignoreFiles` or `ignoreGlobs`, so while either is set it
- * would read the very files they keep out: the search is refused instead. Placed last so no line the docs cite moves.
- */
-function posixGrepFallback(options: BaselineBashToolOptions): "grep" {
-  if ((options.ignoreFiles?.length ?? 0) > 0 || (options.ignoreGlobs?.length ?? 0) > 0) {
-    throw new Error(
-      "grep needs ripgrep (rg) here: this search has ignore rules (such as .omegaignore) that the grep fallback cannot apply. Install ripgrep to search file contents.",
-    );
-  }
-  return "grep";
 }
