@@ -89,6 +89,7 @@ import { globalModelFetch } from "./model-http-fetch.js";
 import { singlePostModelFetch } from "./model-no-send.js";
 import { createOneKeyGatewayReplayScope, isOneKeyResendForbidden, oneKeyGatewayEvidenceOf, withOneKeyGatewayEvidence, trackOneKeyGatewayResponse, maskOneKeyGatewayDiagnostic, type OneKeyGatewayEvidence } from "./one-key-gateway-evidence.js";
 import { modelCall, modelCallDeadlineOptions, type ModelCall } from "./model-call-deadline.js";
+import { isLocalModelBaseUrl } from "./model-stream-stall.js";
 import { registerAnthropicBatchRoute } from "./anthropic-batch-route.js";
 import { ModelStreamInterruptedError, anthropicStreamError, isModelStreamInterruptedError, isStreamTransportCutError, responsesStreamError, streamErrorChunk } from "./model-stream-integrity.js";
 import { modelProviderStreamIntegrityGate, type ModelProviderStreamIntegrityOptions } from "./model-stream-integrity-kit.js";
@@ -803,6 +804,10 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
    * run this long. When absent, or 0 or less, there is none.
    */
   readonly totalTimeoutMs?: number;
+  /** The first streamed answer byte limit, in milliseconds; local endpoints default to 300 seconds. */
+  readonly firstByteTimeoutMs?: number;
+  /** The silence limit between streamed answer bytes, in milliseconds; local endpoints default to 300 seconds. */
+  readonly streamIdleTimeoutMs?: number;
   /** The model name sent as the request's `model` field, such as `"gpt-4o-mini"`. */
   readonly model: string;
   /** The API base URL; requests go to `<baseUrl>/chat/completions`. */
@@ -1261,7 +1266,11 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const toolNames = this.chatToolNames(providerRequest, true);
     const gateway = trackOneKeyGatewayResponse(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostGenerate), () => { this.promptCacheKeyRefused = true; }));
-    const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, { providerId: this.id, firstByteOnly: true });
+    const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, {
+      providerId: this.id,
+      local: isLocalModelBaseUrl(this.options.baseUrl),
+      firstByteOnly: true
+    });
     try {
     namedToolChoiceName(providerRequest, this.id);
     const postUrl = chatCompletionsPostUrl(this.options.baseUrl);
@@ -1361,7 +1370,10 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const toolNames = this.chatToolNames(providerRequest, true);
     const gateway = trackOneKeyGatewayResponse(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostStream), () => { this.promptCacheKeyRefused = true; }));
-    const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, { providerId: this.id });
+    const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, {
+      providerId: this.id,
+      local: isLocalModelBaseUrl(this.options.baseUrl)
+    });
     const signal = call.signal;
     try {
     namedToolChoiceName(providerRequest, this.id);
@@ -1711,6 +1723,10 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
    * run this long. When absent, or 0 or less, there is none.
    */
   readonly totalTimeoutMs?: number;
+  /** The first streamed answer byte limit, in milliseconds. */
+  readonly firstByteTimeoutMs?: number;
+  /** The silence limit between streamed answer bytes, in milliseconds. */
+  readonly streamIdleTimeoutMs?: number;
   /** The model name sent as the request's `model` field. */
   readonly model: string;
   /** The API base URL; requests go to `<baseUrl>/responses`. */
@@ -2928,7 +2944,10 @@ export class StructuredResponsesProvider implements ModelProvider {
     if (this.bodyOptions.background) throw new TypeError(`Model provider ${this.id} cannot stream with background: true; use generate().`);
     const request = this.prepareRequest(unmaskedRequest);
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
-    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, { providerId: this.id });
+    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, {
+      providerId: this.id,
+      local: isLocalModelBaseUrl(this.options.baseUrl)
+    });
     const signal = call.signal;
     namedToolChoiceName(providerRequest, this.id);
     const headers = await this.headers(true, providerRequest);
@@ -3419,6 +3438,10 @@ export interface AnthropicMessagesOptions extends OmegaNativeStructuredOutputOpt
    * run this long. When absent, or 0 or less, there is none.
    */
   readonly totalTimeoutMs?: number;
+  /** The first streamed answer byte limit, in milliseconds. */
+  readonly firstByteTimeoutMs?: number;
+  /** The silence limit between streamed answer bytes, in milliseconds. */
+  readonly streamIdleTimeoutMs?: number;
   /** The Claude model name sent as the request's `model` field. */
   readonly model: string;
   /**
@@ -7079,6 +7102,10 @@ export interface CreateProviderFromModelOptions {
    * builds. When absent, or 0 or less, there is none.
    */
   readonly totalTimeoutMs?: number;
+  /** The first streamed answer byte limit, in milliseconds; local routes default to 300 seconds. */
+  readonly firstByteTimeoutMs?: number;
+  /** The silence limit between streamed answer bytes, in milliseconds; local routes default to 300 seconds. */
+  readonly streamIdleTimeoutMs?: number;
   /**
    * Whether to send the agent's output schema as the vendor's own structured-output field, passed to the
    * provider this builds (see `OmegaNativeStructuredOutputOptions`). When absent, it is on for every
