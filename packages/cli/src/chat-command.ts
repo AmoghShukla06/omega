@@ -2610,7 +2610,7 @@ async function runChatCommand(
       // command loop only owns session policy, checkpoints, and post-run receipts.
       if (eventsOutput !== undefined) {
         if (stopping) break;
-        eventStream ??= newTurnEventStream();
+        eventStream ??= newTurnEventStream(); eventStream?.bindSession(liveSessionId); // the first record names the session to continue
         eventStreamProvisional = false;
       }
       signalTurnController = controller;
@@ -2798,7 +2798,7 @@ async function runChatCommand(
           input: line,
           events,
           content: streamed,
-          runId: output?.id ?? "",
+          sessionId: liveSessionId, runId: output?.id ?? "",
           traceId: output?.traceId ?? "",
           toolCalls,
           toolResults: output ? output.toolResults.map(toToolResultRecord) : [],
@@ -3152,7 +3152,7 @@ async function runChatCommand(
       turnLiveStream,
       streamed,
       turn,
-      line,
+      line, sessionId: liveSessionId,
       events,
       run,
       content,

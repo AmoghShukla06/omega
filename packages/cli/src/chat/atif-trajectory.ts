@@ -386,7 +386,9 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
     },
 
     observeTrace(event: TraceEvent): void {
-      if (event.kind === "run.started" && activeRunId === undefined) {
+      // The chat hands this recorder only its turn's foreground run, so every run.started is that run.
+      // A retried attempt starts a new one; keeping the first id dropped every later step of the turn.
+      if (event.kind === "run.started") {
         activeRunId = event.runId;
         activeTraceId = event.traceId;
         return;

@@ -4,9 +4,11 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
+import type { TraceEvent } from "@omega/core";
 import {
   ATIF_LICENSE,
   ATIF_SCHEMA_VERSION,
+  createAtifTrajectoryRecorder,
   resolveAtifPath,
   resolveLaunchReasoningEffort,
   resolvePositiveIntLaunchOption,
@@ -326,5 +328,40 @@ describe("atif-trajectory", () => {
     expect(traj.final_metrics.total_cached_tokens).toBeGreaterThanOrEqual(1500);
     expect(traj.final_metrics.total_steps).toBe(traj.steps.length);
     expect(traj.final_metrics.total_cost_usd).toBeGreaterThan(0);
+  });
+});
+
+describe("atif-trajectory recorder across a retried turn", () => {
+  it("keeps recording steps and cost after a retry starts a new run", () => {
+    const workspace = mkdtempSync(join(tmpdir(), "omega-atif-retry-"));
+    try {
+      const outputPath = join(workspace, "trajectory.json");
+      const recorder = createAtifTrajectoryRecorder({ outputPath, sessionId: "retry-session", agentVersion: "1.0.0", modelName: "fixture" });
+      let seq = 0;
+      const event = (runId: string, kind: TraceEvent["kind"], data: TraceEvent["data"] = {}): TraceEvent =>
+        ({ id: `event-${++seq}`, traceId: `trace-${runId}`, runId, kind, timestamp: new Date(Date.UTC(2026, 0, 1, 0, 0, seq)).toISOString(), data });
+      const read = () => JSON.parse(readFileSync(outputPath, "utf8")) as { steps: unknown[]; final_metrics: { total_cost_usd: number }; extra: { run_id?: string } };
+
+      recorder.beginTurn("fix the build");
+      recorder.observeTrace(event("run-a", "run.started"));
+      recorder.observeTrace(event("run-a", "model.responded", { providerReportedCost: 0.1 }));
+      recorder.observeTrace(event("run-a", "run.failed"));
+      expect(read().steps).toHaveLength(2);
+
+      // The transient failure is retried: the same turn runs again as a new run.
+      recorder.observeTrace(event("run-b", "run.started"));
+      recorder.observeTrace(event("run-b", "model.responded", { providerReportedCost: 0.25 }));
+      recorder.observeTrace(event("run-b", "tool.finished", { name: "shell", ok: true }));
+      recorder.observeTrace(event("run-b", "model.responded", { providerReportedCost: 0.5 }));
+
+      // Each step reaches the file as it happens, before the turn ends.
+      const live = read();
+      expect(live.steps).toHaveLength(4);
+      expect(live.final_metrics.total_cost_usd).toBeCloseTo(0.85);
+      expect(live.extra.run_id).toBe("run-b");
+      recorder.dispose();
+    } finally {
+      rmSync(workspace, { recursive: true, force: true });
+    }
   });
 });

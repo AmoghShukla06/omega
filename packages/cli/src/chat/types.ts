@@ -253,6 +253,8 @@ export interface ChatTurnRecord {
   readonly input: string;
   readonly events: readonly JsonObject[];
   readonly content: string;
+  /** The session this turn belongs to: `omega chat --session <id>` continues it. */
+  readonly sessionId?: string;
   readonly runId: string;
   readonly traceId: string;
   readonly toolCalls: readonly ChatToolCallRecord[];
