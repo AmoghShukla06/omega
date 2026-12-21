@@ -23,7 +23,7 @@
       "packages/core/src/mcp-config.ts:61-252": [{ "text": "/**", "sha": "cc95d8937d4e" }],
       "packages/core/src/mcp-config.ts:63-257": [{ "text": "/**", "sha": "7a287aa96519" }],
       "packages/core/src/mcp.ts:1031-1056": [{ "text": "const MCP_STDIO_MINIMAL_ENV_KEYS = [", "sha": "83371fed1d66" }],
-      "packages/core/src/mcp.ts:1039-1081": [{ "text": "const MCP_STDIO_MINIMAL_ENV_KEYS = [", "sha": "83e90e22c213" }],
+      "packages/core/src/mcp.ts:1039-1081": [{ "text": "const MCP_STDIO_MINIMAL_ENV_KEYS = [", "sha": "2b5d10a57740" }],
       "packages/core/src/mcp.ts:1346-1354": [{ "text": "/**", "sha": "cc066cd66f2f" }],
       "packages/core/src/mcp.ts:1448-1552": [{ "text": "/** Lists every resource (`resources/list`), following pagination. */", "sha": "f4d717f14f0d" }],
       "packages/core/src/mcp.ts:1632-1673": [{ "text": "private async connect(): Promise<void> {", "sha": "156487b9d821" }],

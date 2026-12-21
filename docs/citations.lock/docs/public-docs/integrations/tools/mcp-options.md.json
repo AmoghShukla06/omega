@@ -16,8 +16,8 @@
       "packages/core/src/mcp-registry.ts:298-324": [{ "text": "function createClientForServer(server: McpCatalogServer, options: ConnectAndRegisterOptions): McpClient {", "sha": "170a8bfe4d9f" }, { "text": "function createClientForServer(server: McpCatalogServer, options: ConnectAndRegisterOptions): McpClient {", "sha": "170a8bfe4d9f" }],
       "packages/core/src/mcp-registry.ts:327-332": [{ "text": "function normalizeNamespace(namespace: string): string {", "sha": "2d33591f14ea" }],
       "packages/core/src/mcp-registry.ts:40-76": [{ "text": "export interface McpCatalogServer {", "sha": "08254394d7a5" }],
-      "packages/core/src/mcp.ts:1039-1081": [{ "text": "const MCP_STDIO_MINIMAL_ENV_KEYS = [", "sha": "83e90e22c213" }],
-      "packages/core/src/mcp.ts:1066-1081": [{ "text": "function buildMcpStdioEnvironment(explicit: Readonly<Record<string, string>> | undefined): NodeJS.ProcessEnv {", "sha": "b9ba988a9748" }],
+      "packages/core/src/mcp.ts:1039-1081": [{ "text": "const MCP_STDIO_MINIMAL_ENV_KEYS = [", "sha": "2b5d10a57740" }],
+      "packages/core/src/mcp.ts:1066-1081": [{ "text": "function buildMcpStdioEnvironment(explicit: Readonly<Record<string, string>> | undefined): NodeJS.ProcessEnv {", "sha": "4b68913701f9" }],
       "packages/core/src/mcp.ts:1086-1087": [{ "text": "// Each child may retain at most eight sampling requests across pending policy and provider calls.", "sha": "cfe47374e981" }],
       "packages/core/src/mcp.ts:1104-1138": [{ "text": "function mcpSamplingField(value: unknown, key: string): unknown {", "sha": "c519ae05f4be" }],
       "packages/core/src/mcp.ts:1406-1412": [{ "text": "constructor(private readonly options: McpStdioClientOptions) { MCP_CLIENT_GRANTED_VALUES.set(this, () => Object.values(this.options.env ?? {})); // its env grants mask the failure text it returns", "sha": "793ca21cda41" }],
@@ -104,6 +104,7 @@
       "packages/core/src/mcp.ts:582-601": [{ "text": "export interface McpToolBridgeTrustProviderEvidence {", "sha": "bf53b1059d7f" }],
       "packages/core/src/mcp.ts:603-644": [{ "text": "/**", "sha": "0e506529ec44" }],
       "packages/core/src/mcp.ts:6065-6070": [{ "text": "throw new McpHttpTransportError(\"MCP HTTP redirects are disabled.\");", "sha": "ea30fd595a1e" }],
+      "packages/core/src/mcp.ts:6754-6764": [{ "text": "/** The proxy URL variables of the stdio minimal environment; `NO_PROXY` is a host list and always passes. */", "sha": "5e4a09d8eaad" }],
       "packages/core/src/mcp.ts:691-721": [{ "text": "export interface McpToolBridgeActivationReceiptOptions {", "sha": "4a1b66bb6a21" }],
       "packages/core/src/mcp.ts:730-751": [{ "text": "export interface McpToolBridgeExecutionRequest {", "sha": "a7c1d6e7683c" }],
       "packages/core/src/mcp.ts:76-83": [{ "text": "/** Opt-in server sampling. No tools or ambient context are exposed; model hints never change provider. */", "sha": "676e8929bc10" }]

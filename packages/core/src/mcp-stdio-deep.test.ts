@@ -154,7 +154,7 @@ describe("McpStdioClient failure modes", () => {
     const withheld = ["NVM_DIR", "NVM_BIN", "NVM_HOME", "NVM_SYMLINK", "NVM_OMEGA_TEST_HOME"] as const;
     const keys = [...passed, ...withheld, "NVM_GRANTED"] as const;
     const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
-    const values = Object.fromEntries(keys.map((key) => [key, `omega-${key.toLowerCase()}`]));
+    const values = Object.fromEntries(keys.map((key) => [key, key.endsWith("_PROXY") && key !== "NO_PROXY" ? `http://${key.toLowerCase()}.test:3128` : `omega-${key.toLowerCase()}`]));
     try {
       for (const key of keys) process.env[key] = values[key];
       const client = new McpStdioClient({
@@ -239,3 +239,52 @@ describe("McpStdioClient list loops are bounded", () => {
   }
 });
 
+
+describe("McpStdioClient proxy variables that carry credentials", () => {
+  const PROXY_KEYS = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "all_proxy", "no_proxy"];
+  // Built from parts: no URL with a user and password is written out in the source.
+  const userinfo = ["omega-proxy-user", "omega-proxy-word"].join(":");
+  const plain = "http://proxy.test:3128";
+
+  /** What the server sees of `keys`, with only `set` among the proxy and profile variables in this process. */
+  async function seen(set: Record<string, string>, keys: readonly string[], env?: Record<string, string>): Promise<Array<string | null>> {
+    const touched = [...new Set([...PROXY_KEYS, ...keys])];
+    const previous = Object.fromEntries(touched.map((key) => [key, process.env[key]]));
+    try {
+      for (const key of touched) delete process.env[key];
+      for (const [key, value] of Object.entries(set)) process.env[key] = value;
+      const client = new McpStdioClient({
+        ...(await server(`${HANDSHAKE} if (m.method === "tools/call") send({ id: m.id, result: { content: [{ type: "text", text: JSON.stringify(${JSON.stringify(keys)}.map((key) => process.env[key] || null)) }] } });`)),
+        ...(env === undefined ? {} : { env }),
+        requestTimeoutMs: 2_000
+      });
+      try {
+        const result = await client.callTool("env", {});
+        return JSON.parse((result.content as Array<{ text: string }>)[0]!.text) as Array<string | null>;
+      } finally {
+        await client.close();
+      }
+    } finally {
+      for (const key of touched) {
+        if (previous[key] === undefined) delete process.env[key];
+        else process.env[key] = previous[key];
+      }
+    }
+  }
+
+  // Each case sets names that differ in more than case, so it means the same on Windows, where names ignore case.
+  it("withholds a proxy URL with a user and password, passes a plain one, NO_PROXY and the profile directories", async () => {
+    const set = { HTTP_PROXY: plain, https_proxy: `http://${userinfo}@proxy.test:3128`, ALL_PROXY: `${userinfo}@proxy.test:1080`, NO_PROXY: "localhost,.internal.test", APPDATA: "omega-appdata" };
+    expect(await seen(set, Object.keys(set))).toEqual([plain, null, null, "localhost,.internal.test", "omega-appdata"]);
+  });
+
+  it("withholds a proxy URL with a user name only, or a socks one with credentials, and passes the other case's plain one", async () => {
+    const set = { http_proxy: "http://omega-proxy-user@proxy.test:3128", HTTPS_PROXY: plain, all_proxy: `socks5://${userinfo}@proxy.test:1080`, no_proxy: "127.0.0.1", LOCALAPPDATA: "omega-localappdata" };
+    expect(await seen(set, Object.keys(set))).toEqual([null, plain, null, "127.0.0.1", "omega-localappdata"]);
+  });
+
+  it("passes a proxy with credentials that the server is granted in its env", async () => {
+    const granted = `http://${userinfo}@proxy.test:3128`;
+    expect(await seen({ HTTPS_PROXY: granted }, ["HTTPS_PROXY"], { HTTPS_PROXY: granted })).toEqual([granted]);
+  });
+});

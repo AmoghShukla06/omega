@@ -1031,10 +1031,10 @@ function mcpProgressToken(params: unknown): string | undefined {
  * Host variables required for executable lookup and common cross-platform runtimes.
  *
  * Keep this list explicit: stdio servers are third-party code and must not inherit ambient
- * credentials. Proxy variables are included because a server otherwise sees a different network
- * from the terminal that launched Omega; the Windows profile variables make npm and its shims
- * resolve the same way. No variable is copied by prefix: a server gets these names and what its
- * `env` grants, nothing else.
+ * credentials. Proxy variables keep a server on the terminal's network, but a proxy URL with an `@`
+ * (a user name or password) is left out: `env` grants that one. The Windows profile variables make
+ * npm and its shims resolve the same way. No variable is copied by prefix: a server gets these
+ * names and what its `env` grants, nothing else.
  */
 const MCP_STDIO_MINIMAL_ENV_KEYS = [
   "PATH",
@@ -1067,7 +1067,7 @@ function buildMcpStdioEnvironment(explicit: Readonly<Record<string, string>> | u
   const env: NodeJS.ProcessEnv = {};
   for (const key of MCP_STDIO_MINIMAL_ENV_KEYS) {
     const value = process.env[key];
-    if (value !== undefined) {
+    if (value !== undefined && !mcpStdioProxyCarriesUserinfo(key, value)) {
       env[key] = value;
     }
   }
@@ -6749,4 +6749,16 @@ const MCP_CLIENT_GRANTED_VALUES = new WeakMap<McpClient, () => readonly string[]
 function mcpClientGrantedValues(client: McpClient): string[] {
   const read = MCP_CLIENT_GRANTED_VALUES.get(client);
   return read === undefined ? [] : read().filter((value) => typeof value === "string" && value.length >= KNOWN_SECRET_ENV_MIN_LENGTH);
+}
+
+/** The proxy URL variables of the stdio minimal environment; `NO_PROXY` is a host list and always passes. */
+const MCP_STDIO_PROXY_URL_KEYS: ReadonlySet<string> = new Set(["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"]);
+
+/**
+ * Whether a host proxy variable stays out of a stdio server's environment because its URL may carry
+ * credentials. Any `@` counts, with or without a scheme (`user:pass@proxy:8080`, `token@proxy`), so
+ * no URL parser's reading of the value decides it. A server that needs the proxy is granted it in `env`.
+ */
+function mcpStdioProxyCarriesUserinfo(key: string, value: string): boolean {
+  return MCP_STDIO_PROXY_URL_KEYS.has(key) && value.includes("@");
 }
