@@ -111,6 +111,7 @@ describe("work queue checkpoint and shard persistence", () => {
       now: () => 20,
       leaseVisibilityMs: 10,
       shardEpoch: "epoch-b",
+      takeoverGrace: true,
     });
     expect(takeover.get(lease.item.id)?.leaseExpiresAt).toBe(30);
     expect(takeover.complete(lease.leaseId, { now: 21 }).state).toBe("done");

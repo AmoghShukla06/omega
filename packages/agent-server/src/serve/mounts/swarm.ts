@@ -339,7 +339,10 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       : createTenantLeaseSqliteStore({ databasePath }));
   const queue =
     options.queue ??
-    createWorkQueue({ ...(queueStore === undefined ? {} : { eventStore: queueStore }) });
+    createWorkQueue({
+      takeoverGrace: true,
+      ...(queueStore === undefined ? {} : { eventStore: queueStore }),
+    });
   const manager: TenantLeaseManager = createTenantLeaseManager({
     store: leaseStore,
     ownerId,

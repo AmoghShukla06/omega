@@ -324,7 +324,7 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
       applyItem({ ...item, leaseExpiresAt: takeoverAt + leaseVisibilityMs });
     }
   }
-  giveTakeoverGrace();
+  if (options.takeoverGrace === true) giveTakeoverGrace();
 
   /**
    * The fairness ledger the scheduler sees at `at`: the lifetime ledger, or, with `fairnessWindowMs`,

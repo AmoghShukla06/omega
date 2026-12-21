@@ -236,6 +236,12 @@ export interface WorkQueueOptions {
   readonly groupCommitSize?: number;
   /** Optional settled-item retention used by {@link WorkQueue.checkpoint}. */
   readonly settledEventRetentionMs?: number;
+  /**
+   * Treat opening as a shard takeover: a lease already past its deadline gets a fresh visibility window,
+   * because its holder may have kept it alive with in-memory heartbeats. Default false, so a reopened
+   * queue reclaims a crashed holder's expired lease at once.
+   */
+  readonly takeoverGrace?: boolean;
   /** Optional event-store backend. Mutually exclusive with `filePath`; JSONL remains the default. */
   readonly eventStore?: WorkQueueEventStore;
   /** Epoch-ms clock; injected for deterministic tests. Defaults to `Date.now`. */
