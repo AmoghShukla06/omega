@@ -5,6 +5,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import type { JsonObject, MemoryRecord, MemoryStore } from "@omega/core";
 import { createMemoryWriteGate, screenMemoryRecordFactWrite } from "@omega/memory";
+import { ownField } from "../own-fields.js";
 
 export type AutoMemoryPlatform = "claude" | "codex";
 type AutoMemorySourceStatus = "present" | "missing" | "unreadable";
@@ -108,7 +109,7 @@ export async function importAutoMemory(
   const existing = await memory.list().catch(() => [] as MemoryRecord[]);
   const seen = new Set(
     existing
-      .filter((record) => record.workspaceId === workspaceId)
+      .filter((record) => ownField(record, "workspaceId") === workspaceId)
       .map((record) => normalizeEntry(record.content)),
   );
 
