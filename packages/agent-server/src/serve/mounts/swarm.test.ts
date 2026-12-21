@@ -164,11 +164,26 @@ describe("swarm hub", () => {
   it("routes a member pause through the swarm control endpoint", async () => {
     const { hub, mount, close } = createSwarmMount({ ownerId: "server-a" });
     hub.createSwarm("alpha", "swarm-token");
-    hub.enqueue({ swarmId: "alpha", nodeId: "squad-a", subtaskId: "member-a", kind: "check", payload: payload("one") });
-    const request = context("/swarm/v1/swarms/alpha/members/member-a/pause", { reason: "review requested" });
+    hub.enqueue({
+      swarmId: "alpha",
+      nodeId: "squad-a",
+      subtaskId: "member-a",
+      kind: "check",
+      payload: payload("one"),
+    });
+    const request = context("/swarm/v1/swarms/alpha/members/member-a/pause", {
+      reason: "review requested",
+    });
     await mount.handle(request);
-    expect(request.answer).toMatchObject({ action: "pause", status: "delivered", receipt: { action: "pause" } });
-    expect(hub.events("alpha")[0]?.metadata).toMatchObject({ action: "paused", reason: "review requested" });
+    expect(request.answer).toMatchObject({
+      action: "pause",
+      status: "delivered",
+      receipt: { action: "pause" },
+    });
+    expect(hub.events("alpha")[0]?.metadata).toMatchObject({
+      action: "paused",
+      reason: "review requested",
+    });
     close();
   });
 
