@@ -357,7 +357,7 @@ describe("previewToolResult — never a raw JSON wall", () => {
 
     describe("after a control sequence that takes an escape's backslash", () => {
       // The JSON round trip then fails to parse. The text after the sequence must still reach redaction whole,
-      // as the final pass's free-text redaction of the whole receipt sees it.
+      // as the final pass reads it.
       const jwt = ["eyJ", "hbGciOiJub25lIn0", ".", "eyJ", "zdWIiOiJwbGFjZWhvbGRlciIsInJvbGUiOiJhZG1pbiJ9", ".", "c2lnbmF0dXJl".repeat(3)].join("");
       const githubToken = ["gh", "p_", "Pl4c3h0ld3r".repeat(3), "Tok3n0"].join("");
       const controls = [
@@ -393,13 +393,11 @@ describe("previewToolResult — never a raw JSON wall", () => {
         { shape: "under sibling pressure", length: 2_000, content: (key: string, value: string) => ({ [key]: value, ...filler }) },
         { shape: "nested in a list of objects", length: 70_000, content: (key: string, value: string) => ({ outer: [{ [key]: value }] }) },
       ];
-      // Only a bare CSI: parameters stay before the name once the controls are dropped, so the key then names
-      // no credential, as with a C0 CSI before the name.
-      const keyCases = ["token", "password", "api_key"].flatMap((name) => keyShapes.map((shape) => ({ name, ...shape })));
+      const keyCases = controls.flatMap((control) => ["token", "password", "api_key"].flatMap((name) => keyShapes.map((shape) => ({ ...control, name, ...shape }))));
 
-      it.each(keyCases)("hides the value under $name after a bare C1 CSI, $shape", ({ name, length, content }) => {
+      it.each(keyCases)("hides the value under $name after $control, $shape", ({ prefix, name, length, content }) => {
         const secret = opaque(length);
-        expectHidden(content(`\u009b"${name}`, `/${secret}`), secret.slice(0, 24));
+        expectHidden(content(`${prefix}${name}`, `/${secret}`), secret.slice(0, 24));
       });
     });
   });

@@ -21,7 +21,7 @@ import { NO_INTERACTIVE_CHANNEL_REFUSAL } from "../approval-decline-copy.js"; im
 import { safeTuiDetailText, safeTuiError, safeTuiText } from "./error-safety.js";
 import { redactVisibleCredentialAndPathText } from "../sensitive-text-redaction.js";
 import { credentialValueMustBeHidden, isCredentialKeyName } from "../credential-value.js";
-import { sanitizeExternalTerminalText, stringifyTerminalSafeJson, TERMINAL_UNSAFE_TEXT_PATTERN } from "../terminal-text-sanitizer.js";
+import { sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "../terminal-text-sanitizer.js";
 import { toolResultBody, toolCardBody, isOmegaWireEnvelope } from "./tool-card-body.js";
 import { taskTreeResultPresentation } from "./task-tree-result-presentation.js";
 
@@ -226,11 +226,12 @@ const REDACTION_LOOKAHEAD_CHARS = 8_192;
  */
 function terminalSafeJsonString(value: string): string {
   if (sanitizeExternalTerminalText(value) === value) return value;
+  const text = sanitizeExternalTerminalText(JSON.stringify(value));
   try {
-    return JSON.parse(sanitizeExternalTerminalText(JSON.stringify(value))) as string;
+    return JSON.parse(text) as string;
   } catch {
-    // A removed sequence took an escape's backslash. Drop only the unsafe characters: stripping whole sequences
-    return value.replace(TERMINAL_UNSAFE_TEXT_PATTERN, ""); // would also eat the printable text redaction reads.
+    // A removed sequence took an escape's backslash: keep what is left bare as that pass reads it, decode the rest.
+    return text.slice(1, -1).replace(/\\(?:["\\/bfnrt]|u[\da-fA-F]{4})/gu, (escape) => JSON.parse(`"${escape}"`) as string);
   }
 }
 

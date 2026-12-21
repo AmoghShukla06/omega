@@ -66,7 +66,7 @@ function stripTerminalSequences(text: string): string {
 }
 
 /** C0 (except LF/TAB), DEL, C1, Unicode separators, and bidi controls that survive sequence removal. */
-export const TERMINAL_UNSAFE_TEXT_PATTERN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/gu;
+const TERMINAL_UNSAFE_TEXT_PATTERN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/gu;
 
 /** Quick guard so clean text (the overwhelmingly common case) costs one regex test and no rewrite. */
 const NEEDS_SANITIZING_PATTERN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/u;

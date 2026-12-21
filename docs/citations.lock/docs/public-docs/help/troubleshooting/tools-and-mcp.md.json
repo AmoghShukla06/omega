@@ -27,7 +27,7 @@
       "packages/cli/src/chat/tui/live-controller.ts:7131-7139": [{ "text": ": {", "sha": "9c62582f9c98" }],
       "packages/cli/src/chat/tui/live-controller.ts:7160-7171": [{ "text": "? { name: diag.name, status: \"connected\", toolCount: liveToolCount(diag.name) }", "sha": "6480ba744cad" }],
       "packages/cli/src/chat/tui/mcp-toggle.ts:89-115": [{ "text": "/** Receipt for a disable that executed: real unload count, config kept, the exact re-enable command. */", "sha": "b75826574d7d" }],
-      "packages/cli/src/chat/tui/tool-output-preview.ts:430-432": [{ "text": "if (result.ok === false && result.metadata?.toolWithdrawn === true && result.error === \"tool withdrawn\") {", "sha": "64376cbefb4f" }],
+      "packages/cli/src/chat/tui/tool-output-preview.ts:431-433": [{ "text": "if (result.ok === false && result.metadata?.toolWithdrawn === true && result.error === \"tool withdrawn\") {", "sha": "64376cbefb4f" }],
       "packages/cli/src/doctor/checks.ts:235-237": [{ "text": "/** MCP servers declared in the PROJECT chat config (ignored for safety — worth surfacing). */", "sha": "5f77fe69a5e1" }],
       "packages/cli/src/mcp-command.ts:135-138": [{ "text": "}", "sha": "a4e036b33451" }],
       "packages/cli/src/mcp-command.ts:30-34": [{ "text": "* After `omega mcp add …` in USER scope, the next `omega chat` bridges that server's tools", "sha": "a06bfdf1a920" }],
