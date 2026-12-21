@@ -29,7 +29,8 @@ export function createLaneEnvironment(input: {
   readonly basePort?: number;
 }): LaneEnvironment {
   const identity = input.laneId.trim() || "lane";
-  const digest = createHash("sha1").update(identity).digest("hex").slice(0, 10);
+  // A non-cryptographic identifier digest, not a security boundary: it only keeps lane namespaces apart.
+  const digest = createHash("sha256").update(identity).digest("hex").slice(0, 10);
   const readable =
     identity
       .toLowerCase()

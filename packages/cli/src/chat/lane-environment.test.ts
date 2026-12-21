@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createLaneEnvironment } from "./lane-environment.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
@@ -38,6 +39,11 @@ describe("createLaneEnvironment", () => {
     const policy = chatSandboxPolicy("/tmp/omega-lane", { laneEnvironment: lane.variables });
 
     expect(policy.env).toMatchObject(lane.variables);
+  });
+
+  it("names the lane with a SHA-256 identifier digest", () => {
+    const digest = createHash("sha256").update("session/bg-1").digest("hex").slice(0, 10);
+    expect(createLaneEnvironment({ laneId: "session/bg-1" }).laneId).toBe(`session-bg-1-${digest}`);
   });
 
   it("rejects a base port that could overflow the lane range", () => {

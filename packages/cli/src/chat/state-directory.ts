@@ -26,6 +26,7 @@ function nonEmpty(value: string | undefined): string | undefined {
 }
 
 function projectKey(workspaceRoot: string): string {
+  // A non-cryptographic identifier digest, not a security boundary: it names the project's state directory.
   return createHash("sha256").update(path.resolve(workspaceRoot)).digest("hex").slice(0, 16);
 }
 
