@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { runUpdateCommand, type InstallMethod } from "./update-command.js";
-import { npmRollbackLine } from "./registry-rollback.js";
+import { installedRegistryVersion, npmRollbackLine, rollbackRegistryInstall } from "./registry-rollback.js";
 
 const PACKAGE = "futureagi-omega";
 const roots: string[] = [];
@@ -48,6 +48,7 @@ function fixture(prefixName = "prefix"): Fixture {
       'while [ "$#" -gt 0 ]; do if [ "$1" = "--prefix" ]; then PREFIX="$2"; fi; LAST="$1"; shift; done',
       // The restored bin reports FAKE_OMEGA_VERSION when set, otherwise the version npm was asked for.
       'VERSION="${FAKE_OMEGA_VERSION:-${LAST##*@}}"',
+      'if [ -n "$FAKE_NPM_WINDOWS" ]; then mkdir -p "$PREFIX/node_modules/futureagi-omega"; printf "{\\"version\\":\\"%s\\"}\\n" "$VERSION" > "$PREFIX/node_modules/futureagi-omega/package.json"; fi',
       'mkdir -p "$PREFIX/bin"',
       'printf "#!/bin/sh\\necho %s\\n" "$VERSION" > "$PREFIX/bin/omega"',
       'chmod +x "$PREFIX/bin/omega"',
@@ -249,6 +250,23 @@ describe("registry install: a history entry omega did not write is refused when 
     expect(text).not.toContain("evil");
     expect(code).toBe(1);
     expect(existsSync(f.log)).toBe(false);
+  });
+});
+
+describe("registry rollback on Windows", () => {
+  it("runs npm and verifies the version from the Windows node_modules manifest", () => {
+    const f = fixture();
+    writeHistory(f, [{ packageName: PACKAGE, version: "1.0.0", prefix: f.prefix }]);
+    const outcome = rollbackRegistryInstall({
+      env: { ...f.env, FAKE_NPM_WINDOWS: "1" },
+      packageName: PACKAGE,
+      runningVersion: "2.0.0",
+      prefix: f.prefix,
+      yes: true,
+      platform: "win32",
+    });
+    expect(outcome.kind).toBe("rolled-back");
+    expect(installedRegistryVersion(f.prefix, PACKAGE, "win32")).toBe("1.0.0");
   });
 });
 

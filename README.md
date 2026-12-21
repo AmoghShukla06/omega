@@ -183,6 +183,17 @@ omega update --yes            # verify SHA-256 and update in place
 omega update rollback         # revert to the previous version in 1 command (after an update)
 ```
 
+On Windows, the PowerShell installer uses the npm package and keeps the Node.js prerequisite explicit:
+
+```powershell
+$installer = Join-Path $env:TEMP "omega-install.ps1"
+Invoke-WebRequest https://raw.githubusercontent.com/future-agi/omega/main/scripts/install.ps1 -OutFile $installer
+powershell -NoProfile -ExecutionPolicy Bypass -File $installer
+Remove-Item $installer
+```
+
+Pass `-Version 1.8.2` to pin a release or `-Uninstall` to remove the npm installation.
+
 > **Note:** Omega intentionally ships with no hardcoded default release server. Self-updates apply to standalone bundles with a recorded or configured release source (`scripts/install-remote.sh --github`, or `OMEGA_RELEASE_BASE_URL` / `"releaseBaseUrl"` in `~/.omega/config.json`). Source checkouts update in place via `omega update` (fast-forward `git pull` + rebuild), npm registry installs update via `npm install -g @future-agi/omega@latest`, and local checkout installs built with `./install.sh` record no release source (so `omega update` exits non-zero without making network requests and prints the next step: `git pull && ./install.sh`, the GitHub Releases installer, or setting `OMEGA_RELEASE_BASE_URL`).
 
 Set `OMEGA_NO_AUTO_UPDATE=1` (or `OMEGA_AUTO_UPDATE=0`) to keep background checks read-only, or `OMEGA_NO_UPDATE_CHECK=1` to disable all update checks.
@@ -190,6 +201,7 @@ Set `OMEGA_NO_AUTO_UPDATE=1` (or `OMEGA_AUTO_UPDATE=0`) to keep background check
 | Channel | Install | Verify | Upgrade | Rollback | Uninstall |
 | --- | --- | --- | --- | --- | --- |
 | **GitHub Releases installer** | `curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh \| sh -s -- --github` | `omega --version && omega update --check` | `omega update --yes` | `omega update rollback --yes` | `curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/install.sh \| bash -s -- uninstall` |
+| **Windows PowerShell** | `install.ps1` from the Windows snippet above | `omega --version` | rerun `install.ps1` (or pass `-Version <version>`) | `omega update rollback --yes` | pass `-Uninstall` to `install.ps1` |
 | **Homebrew** | `brew install future-agi/tap/omega` | `omega --version && omega update --check` | `brew upgrade future-agi/tap/omega` | `brew reinstall future-agi/tap/omega` | `brew uninstall future-agi/tap/omega` |
 | **npm** | `npm i -g @future-agi/omega` | `omega --version && omega update --check` | `npm i -g @future-agi/omega@latest` | `omega update rollback --yes` (or `npm i -g @future-agi/omega@<version>`) | `npm uninstall -g @future-agi/omega` |
 | **Source checkout** | `git clone https://github.com/future-agi/omega.git && cd omega && ./install.sh` | `omega --version && omega update --check` | `omega update` (or `git pull && ./install.sh`) | `omega update rollback` | `./install.sh uninstall` |

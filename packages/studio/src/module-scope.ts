@@ -449,7 +449,7 @@ export function runInCheckoutSync(
 
 /**
  * The one npm command `omega update rollback` runs for a registry install: `npm i -g --prefix <prefix> <name>@<version>`,
- * as an argument list with no shell. `prefix` must be an absolute path, and the package spec a plain registry
+ * as an argument list (using cmd.exe only for the Windows npm.cmd shim). `prefix` must be an absolute path, and the package spec a plain registry
  * name and exact version (no URL, path, tag or flag), so nothing a record file holds can make npm run anything else.
  * Returns npm's exit status, its stderr and a launch error code, never throwing for a failed install.
  */
@@ -464,24 +464,49 @@ export function runRegistryRollbackNpm(
 }
 
 /**
- * The one npm command `omega update` runs for a global registry install: `npm i -g --prefix <prefix> <name>@latest`,
- * as an argument list with no shell, with the checks {@link runRegistryRollbackNpm} makes and the `latest` tag in
- * place of a version. Returns npm's exit status, its stderr (empty when `options.stdio` sends it elsewhere) and a
- * launch error code, never throwing for a failed install.
+ * The one npm command `omega update` runs for a global registry install: `npm i -g --prefix <prefix> <name>@<tag>`,
+ * as an argument list (using cmd.exe only for the Windows npm.cmd shim), with the checks {@link runRegistryRollbackNpm}
+ * makes. The tag is validated like an npm dist-tag before it reaches the child process. Returns npm's exit status, its
+ * stderr (empty when `options.stdio` sends it elsewhere) and a launch error code, never throwing for a failed install.
  */
 export function runRegistryUpdateNpm(
-  prefix: string, packageName: string, options: Omit<SpawnSyncOptions, "shell" | "cwd" | "encoding"> = {}
+  prefix: string, packageName: string,
+  options: Omit<SpawnSyncOptions, "shell" | "cwd" | "encoding"> = {},
+  tag = "latest",
 ): { readonly status: number | null; readonly stderr: string; readonly errorCode?: string } {
   refusePublicHelperInWorker("runRegistryUpdateNpm");
   if (!path.isAbsolute(prefix) || prefix.includes("\0")) throw new ModuleScopeError("A registry update needs an absolute npm prefix.");
   if (!/^(@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/u.test(packageName)) throw new ModuleScopeError("A registry update needs a plain package name.");
-  return runGlobalNpmInstall(prefix, `${packageName}@latest`, options);
+  if (!/^[a-z0-9][a-z0-9._-]*$/iu.test(tag)) throw new ModuleScopeError("A registry update needs a plain npm dist-tag.");
+  return runGlobalNpmInstall(prefix, `${packageName}@${tag}`, options);
+}
+
+function windowsCmdArg(arg: string): string {
+  return /^[A-Za-z0-9@+=:,./\\_-]+$/u.test(arg) ? arg : `"${arg}"`;
 }
 
 function runGlobalNpmInstall(
   prefix: string, spec: string, options: Omit<SpawnSyncOptions, "shell" | "cwd" | "encoding">
 ): { readonly status: number | null; readonly stderr: string; readonly errorCode?: string } {
-  const result = spawnSync("npm", ["i", "-g", "--prefix", prefix, spec], { ...options, shell: false, encoding: "utf8", cwd: prefix });
+  const args = ["i", "-g", "--prefix", prefix, spec];
+  const win32 = process.platform === "win32";
+  // cmd expands %VAR% even inside quotes, and a quote would end the quoted prefix early.
+  if (win32 && /["%]/u.test(prefix)) throw new ModuleScopeError("The npm prefix contains a character cmd.exe cannot pass safely (\" or %).");
+  // npm installs a .cmd shim on Windows. Run it the way Node runs shell:true on Windows
+  // (cmd /d /s /c "<line>", verbatim) so a prefix with spaces reaches npm intact; the validated
+  // package spec and quoted prefix stay arguments rather than becoming shell syntax.
+  const command = win32 ? `"${["npm.cmd", ...args].map(windowsCmdArg).join(" ")}"` : undefined;
+  const result = spawnSync(
+    win32 ? (process.env.ComSpec ?? "cmd.exe") : "npm",
+    win32 ? ["/d", "/s", "/c", command!] : args,
+    {
+      ...options,
+      shell: false,
+      ...(win32 ? { windowsVerbatimArguments: true } : {}),
+      encoding: "utf8",
+      cwd: prefix,
+    },
+  );
   const code = result.error === undefined ? undefined : (result.error as NodeJS.ErrnoException).code ?? "failed";
   return { status: result.status, stderr: result.stderr ?? "", ...(code === undefined ? {} : { errorCode: code }) };
 }

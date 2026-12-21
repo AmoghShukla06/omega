@@ -40,7 +40,11 @@ export function registryHistoryPath(env: NodeJS.ProcessEnv): string {
 }
 
 /** The npm prefix that owns the global install whose package directory is `packageRoot`; undefined when it is not one. */
-export function npmPrefixOf(packageRoot: string, packageName: string): string | undefined {
+export function npmPrefixOf(
+  packageRoot: string,
+  packageName: string,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
   let real: string;
   try {
     real = realpathSync(packageRoot);
@@ -52,7 +56,35 @@ export function npmPrefixOf(packageRoot: string, packageName: string): string | 
   if (path.basename(modules) !== "node_modules" || path.join(modules, ...packageName.split("/")) !== real) return undefined;
   const parent = path.dirname(modules);
   if (path.basename(parent) === "lib") return path.dirname(parent);
-  return process.platform === "win32" ? parent : undefined;
+  return platform === "win32" ? parent : undefined;
+}
+
+/** The manifest path npm writes for a global install on this platform. */
+export function registryPackageManifestPath(
+  prefix: string,
+  packageName: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  return path.join(
+    prefix,
+    ...(platform === "win32" ? ["node_modules"] : ["lib", "node_modules"]),
+    ...packageName.split("/"),
+    "package.json",
+  );
+}
+
+/** The version npm installed, read from its package manifest. */
+export function installedRegistryVersion(
+  prefix: string,
+  packageName: string,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  try {
+    const version = (JSON.parse(readFileSync(registryPackageManifestPath(prefix, packageName, platform), "utf8")) as { version?: unknown }).version;
+    return typeof version === "string" ? version : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function isEntry(value: unknown): value is RegistryInstallEntry {
@@ -164,7 +196,6 @@ export type RegistryRollbackOutcome =
   | { readonly kind: "bad-record"; readonly file: string; readonly problem: string }
   | { readonly kind: "prefix-mismatch"; readonly recordedPrefix: string }
   | { readonly kind: "dry-run"; readonly entry: RegistryInstallEntry }
-  | { readonly kind: "unsupported-platform"; readonly entry: RegistryInstallEntry }
   | { readonly kind: "npm-failed"; readonly entry: RegistryInstallEntry; readonly line: string }
   | { readonly kind: "version-mismatch"; readonly entry: RegistryInstallEntry; readonly found: string }
   | { readonly kind: "rolled-back"; readonly entry: RegistryInstallEntry };
@@ -196,8 +227,9 @@ export function rollbackRegistryInstall(input: {
   readonly runningVersion: string | undefined;
   readonly prefix: string;
   readonly yes: boolean;
+  readonly platform?: NodeJS.Platform;
 }): RegistryRollbackOutcome {
-  const { env, packageName, runningVersion, prefix, yes } = input;
+  const { env, packageName, runningVersion, prefix, yes, platform = process.platform } = input;
   const entries = readRegistryHistory(env);
   for (const recorded of entries) {
     const problem = registryEntryProblem(recorded, packageName);
@@ -209,7 +241,6 @@ export function rollbackRegistryInstall(input: {
   }
   const entry = target.entry;
   if (!yes) return { kind: "dry-run", entry };
-  if (process.platform === "win32") return { kind: "unsupported-platform", entry };
   let result: ReturnType<typeof runRegistryRollbackNpm>;
   try {
     result = runRegistryRollbackNpm(entry.prefix, entry.packageName, entry.version, { env: { ...env }, timeout: NPM_TIMEOUT_MS, stdio: ["ignore", "pipe", "pipe"] });
@@ -219,16 +250,24 @@ export function rollbackRegistryInstall(input: {
   if (result.errorCode !== undefined || result.status !== 0) {
     return { kind: "npm-failed", entry, line: result.errorCode !== undefined ? `could not run npm: ${result.errorCode}` : lastErrorLine(result.stderr) };
   }
-  const omega = path.join(entry.prefix, "bin", "omega");
-  const probe = existsSync(omega) ? spawnSync(omega, ["--version"], { env: { ...env }, encoding: "utf8", shell: false, timeout: 30_000 }) : undefined;
-  const found = probe?.status === 0 ? (probe.stdout ?? "").trim() : "";
+  const found = platform === "win32"
+    ? installedRegistryVersion(entry.prefix, entry.packageName, platform) ?? ""
+    : (() => {
+        const omega = path.join(entry.prefix, "bin", "omega");
+        const probe = existsSync(omega) ? spawnSync(omega, ["--version"], { env: { ...env }, encoding: "utf8", shell: false, timeout: 30_000 }) : undefined;
+        return probe?.status === 0 ? (probe.stdout ?? "").trim() : "";
+      })();
   // An exact token, so 1.0.0 is not confirmed by 11.0.0 or 1.0.0-rc.1.
   if (!found.split(/\s+/u).includes(entry.version)) return { kind: "version-mismatch", entry, found: found.length > 0 ? found : "no version" };
   return { kind: "rolled-back", entry };
 }
 
 /** The text and exit code for an outcome. Pure. */
-export function renderRegistryRollback(outcome: RegistryRollbackOutcome, packageName: string): readonly [string, number] {
+export function renderRegistryRollback(
+  outcome: RegistryRollbackOutcome,
+  packageName: string,
+  platform: NodeJS.Platform = process.platform,
+): readonly [string, number] {
   switch (outcome.kind) {
     case "nothing-recorded":
       return [`omega update rollback — \`omega update\` has not recorded an earlier version of ${packageName} for this install, so there is nothing to roll back to. Install one by hand: npm i -g ${packageName}@<version>\n`, 1];
@@ -241,13 +280,11 @@ export function renderRegistryRollback(outcome: RegistryRollbackOutcome, package
     case "prefix-mismatch":
       return [`omega update rollback — the earlier version was recorded for the npm prefix ${visibleText(outcome.recordedPrefix)}, not the prefix that owns this install, so nothing was run.\n`, 1];
     case "dry-run":
-      return [`omega update rollback — roll back to ${outcome.entry.version}.\n  will run: ${npmRollbackLine(outcome.entry)}\n  dry run: add --yes to run it.\n`, 0];
-    case "unsupported-platform":
-      return [`omega update rollback — running npm from here is not supported on Windows. Run it yourself:\n  ${npmRollbackLine(outcome.entry)}\n`, 1];
+      return [`omega update rollback — roll back to ${outcome.entry.version}.\n  will run: ${npmRollbackLine(outcome.entry, platform)}\n  dry run: add --yes to run it.\n`, 0];
     case "npm-failed":
-      return [`omega update rollback — npm failed: ${visibleText(outcome.line)}\n  nothing was confirmed; run it by hand:\n  ${npmRollbackLine(outcome.entry)}\n`, 1];
+      return [`omega update rollback — npm failed: ${visibleText(outcome.line)}\n  nothing was confirmed; run it by hand:\n  ${npmRollbackLine(outcome.entry, platform)}\n`, 1];
     case "version-mismatch":
-      return [`omega update rollback — npm finished but omega --version reported ${visibleText(outcome.found)}, not ${outcome.entry.version}.\n  check the install, or run it by hand:\n  ${npmRollbackLine(outcome.entry)}\n`, 1];
+      return [`omega update rollback — npm finished but omega --version reported ${visibleText(outcome.found)}, not ${outcome.entry.version}.\n  check the install, or run it by hand:\n  ${npmRollbackLine(outcome.entry, platform)}\n`, 1];
     case "rolled-back":
       return [`omega update rollback — rolled back to ${outcome.entry.version} (omega --version confirms it).\n`, 0];
   }

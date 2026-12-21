@@ -47,6 +47,7 @@ async function answerCard(
     isTty: true,
     confirm: (confirm) => laneApprovalChannel({ confirm }, laneOrigin).io.confirm!,
     commandPrefixes: new Set(),
+    commandWorkingDirectories: new Map(),
     orchestration: { approved: false },
     grants: new WeakSet(),
   };

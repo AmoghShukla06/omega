@@ -35,6 +35,7 @@ function laneScope(io: ChatCommandIo): LaneApprovalScope {
       laneApprovalChannel({ confirm }, laneOrigin, { executionId: "bg-1", name: "Researcher" }).io
         .confirm!,
     commandPrefixes: new Set(),
+    commandWorkingDirectories: new Map(),
     orchestration: { approved: false },
     grants: new WeakSet(),
   };

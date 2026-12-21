@@ -45,8 +45,8 @@ export const OMEGA_CONTAINER_SANDBOX_PROVIDER_PROTOCOL = "omega-sandbox-provider
 
 /** Default runtime CLI binary. Configurable so a different/rootless runtime can be swapped in. */
 export const DEFAULT_CONTAINER_BINARY = "docker";
-/** Default image for workspaces and the availability smoke test. A tiny, ubiquitous base. */
-export const DEFAULT_CONTAINER_IMAGE = "alpine:latest";
+/** Default image for workspaces and the availability smoke test. Includes uv for approved user-space tool installs. */
+export const DEFAULT_CONTAINER_IMAGE = "ghcr.io/future-agi/omega-sandbox:latest";
 /** Fixed path the workspace host dir is bind-mounted to inside the container. */
 export const CONTAINER_WORKSPACE_MOUNT = "/workspace";
 export const DEFAULT_CONTAINER_TIMEOUT_MS = 60_000;
@@ -220,7 +220,7 @@ export interface ContainerSandboxProviderConfig {
   readonly workspaceDeletion?: ContainerWorkspaceDeletionCapabilityConfig;
   /** Runtime CLI binary path/name. Default `"docker"`. Set to a bogus path to prove the daemon-unavailable path. */
   readonly binaryPath?: string;
-  /** Image every workspace runs. Default `"alpine:latest"`. */
+  /** Image every workspace runs. Default `"ghcr.io/future-agi/omega-sandbox:latest"`. */
   readonly image?: string;
   /** Default network posture. Default `"none"`. */
   readonly network?: ContainerNetworkMode;

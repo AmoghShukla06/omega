@@ -184,6 +184,28 @@ Each `run` creates a container from `image`, with the root mounted and the netwo
 > - `inheritEnv: true` exposes your full environment; otherwise commands receive `PATH`, `HOME`, temp variables, `env` and `secretEnv`.
 > - `commandApproval` refuses commands above threshold without prompting.
 
+## Add a tool to the managed image for this session
+
+The published `ghcr.io/future-agi/omega-sandbox:latest` image includes `uv`, `python3-venv`, and a writable tool directory under the mounted workspace. Use it when the agent needs a Python CLI or an isolated Python environment without changing the image or writing to the container root:
+
+```ts
+const sandbox = new DockerSandbox({
+  mode: "docker",
+  image: "ghcr.io/future-agi/omega-sandbox:latest",
+  root: workspace,
+  network: "bridge"
+});
+```
+
+Then run the install through the agent's `shell` tool, so the normal command-approval gate is applied:
+
+```bash
+uv tool install ruff
+uv venv .venv
+```
+
+Installed commands are placed in `/workspace/.omega-tools/bin`, which is already on `PATH`. The tool environment, cache, and managed Python downloads stay below `/workspace/.omega-tools`; they survive for the session's mounted workspace but do not modify the image. Keep `network: "none"` for normal execution and only use a network-enabled sandbox for an install that needs to download packages. The container-provider equivalent is `createContainerSandboxProvider({ network: "bridge" })`.
+
 ## If something goes wrong
 
 - `Sandbox command-approval requires_approval (risk high)`: risk exceeds `autoApproveMaxRisk` (`moderate`); raise `autoApproveMaxRisk` rather than adding `allow` rules ([`commandApproval`](../../components/sandbox-options.md#omegaworkercommandapprovalpolicy), [Sandbox and shell](../../help/troubleshooting/sandbox-and-shell.md)).

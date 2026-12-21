@@ -7,7 +7,8 @@ import type {
   JsonObject,
   JsonValue,
   Message,
-  MessageRole
+  MessageRole,
+  ToolCall
 } from "@omega/core";
 import type { ChatPinnedContext } from "./context-files.js";
 import {
@@ -57,6 +58,21 @@ export const CHAT_TRANSCRIPT_METADATA_KEY = "transcript";
 export const CHAT_FAILED_TURN_METADATA_KEY = "omegaFailedTurn";
 export const CHAT_FAILED_TURN_PROTOCOL = "omega-chat-failed-turn/v1" as const;
 export const CHAT_FAILED_TURN_VERSION = 1 as const;
+/** Durable calls that started before the process stopped and have no result yet. */
+export const CHAT_PENDING_TOOL_CALLS_METADATA_KEY = "pendingToolCalls" as const;
+export const CHAT_PENDING_TOOL_CALLS_UNKNOWN_RESULT =
+  "Outcome unknown: the process stopped after this side-effecting tool started. Inspect the current state before retrying it.";
+
+export interface ChatPendingToolCall {
+  readonly id: string;
+  readonly name: string;
+  readonly arguments: JsonObject;
+  readonly userText: string;
+  readonly startedAt: string;
+  /** A redacted, operator-facing preview. Full arguments are kept only in model history. */
+  readonly detail?: string;
+}
+
 /** Additive, versioned cumulative token/cost accounting for a chat session. */
 export const CHAT_USAGE_ACCOUNTING_METADATA_KEY = "chatUsageAccounting" as const;
 export const CHAT_USAGE_ACCOUNTING_PROTOCOL = "omega-chat-session-usage/v1" as const;
@@ -378,6 +394,148 @@ export function restoreTranscript(record: DurableRunRecord): Message[] {
     }
   }
   return messages;
+}
+
+function isJsonObjectValue(value: unknown): value is JsonObject {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function parsePendingToolCall(value: unknown): ChatPendingToolCall | undefined {
+  if (!isJsonObjectValue(value)) return undefined;
+  const id = ownField(value, "id");
+  const name = ownField(value, "name");
+  const args = ownField(value, "arguments");
+  const userText = ownField(value, "userText");
+  const startedAt = ownField(value, "startedAt");
+  if (
+    typeof id !== "string" || id.length === 0
+    || typeof name !== "string" || name.length === 0
+    || !isJsonObjectValue(args)
+    || typeof userText !== "string"
+    || typeof startedAt !== "string" || startedAt.length === 0
+  ) return undefined;
+  const detail = ownField(value, "detail");
+  return {
+    id,
+    name,
+    arguments: args,
+    userText,
+    startedAt,
+    ...(typeof detail === "string" && detail.length > 0 ? { detail } : {})
+  };
+}
+
+/** Restore side-effecting calls whose physical start was durable but whose result was not. */
+export function restorePendingToolCalls(record: DurableRunRecord): ChatPendingToolCall[] {
+  const raw = record.metadata?.[CHAT_PENDING_TOOL_CALLS_METADATA_KEY];
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry) => {
+    const call = parsePendingToolCall(entry);
+    return call === undefined ? [] : [call];
+  });
+}
+
+/** Rebuild model history that names an interrupted call without ever replaying it. */
+export function pendingToolCallRecoveryMessages(
+  calls: readonly ChatPendingToolCall[],
+  includeUserMessage = true,
+): Message[] {
+  const messages: Message[] = [];
+  if (includeUserMessage && calls[0] !== undefined) {
+    messages.push({ role: "user", content: calls[0].userText });
+  }
+  for (const call of calls) {
+    messages.push({
+      role: "assistant",
+      content: "",
+      toolCalls: [{
+        id: call.id,
+        name: call.name as ToolCall["name"],
+        arguments: call.arguments
+      }]
+    });
+    messages.push({
+      role: "tool",
+      name: call.name,
+      toolCallId: call.id,
+      content: CHAT_PENDING_TOOL_CALLS_UNKNOWN_RESULT
+    });
+    messages.push({
+      role: "assistant",
+      content: `Unknown outcome for ${call.name}${call.detail === undefined ? "" : ` (${call.detail})`}. Inspect the current state before retrying.`
+    });
+  }
+  if (includeUserMessage) {
+    messages.push({
+      role: "user",
+      content: [
+        "[interrupted tool recovery]",
+        "A side-effecting tool started before the previous process stopped, but no result was saved.",
+        "Treat its outcome as unknown: inspect the current state before retrying the call or taking another side effect."
+      ].join("\\n"),
+      metadata: { omegaSyntheticTurn: "pending-tool-recovery" }
+    });
+  }
+  return messages;
+}
+
+const pendingToolCallWrites = new WeakMap<DurableRunStore, Map<string, Promise<boolean>>>();
+
+function serializePendingToolCallWrite(
+  store: DurableRunStore,
+  recordId: string,
+  write: () => Promise<boolean>,
+): Promise<boolean> {
+  let byRecord = pendingToolCallWrites.get(store);
+  if (byRecord === undefined) {
+    byRecord = new Map();
+    pendingToolCallWrites.set(store, byRecord);
+  }
+  const previous = byRecord.get(recordId) ?? Promise.resolve(true);
+  const next = previous
+    .catch(() => false)
+    .then(() => write())
+    .finally(() => {
+      if (byRecord?.get(recordId) === next) byRecord.delete(recordId);
+    });
+  byRecord.set(recordId, next);
+  return next;
+}
+
+/** Record the physical start before the runtime is allowed to enter a side-effecting tool body. */
+export function persistPendingToolCall(
+  store: DurableRunStore,
+  recordId: string,
+  call: ChatPendingToolCall,
+): Promise<boolean> {
+  return serializePendingToolCallWrite(store, recordId, async () => {
+    const record = await store.get(recordId);
+    if (record === undefined) return false;
+    const pending = restorePendingToolCalls(record).filter((item) => item.id !== call.id);
+    pending.push(call);
+    await store.update(recordId, {
+      metadata: { [CHAT_PENDING_TOOL_CALLS_METADATA_KEY]: pending as unknown as JsonValue }
+    });
+    return true;
+  });
+}
+
+/** Remove a started call only after a physical result exists; an interrupted call remains unknown. */
+export function clearPendingToolCall(
+  store: DurableRunStore,
+  recordId: string,
+  callId: string,
+): Promise<boolean> {
+  return serializePendingToolCallWrite(store, recordId, async () => {
+    const record = await store.get(recordId);
+    if (record === undefined) return false;
+    const pending = restorePendingToolCalls(record).filter((item) => item.id !== callId);
+    if (pending.length === restorePendingToolCalls(record).length) return true;
+    await store.update(recordId, {
+      metadata: { [CHAT_PENDING_TOOL_CALLS_METADATA_KEY]: pending as unknown as JsonValue }
+    });
+    return true;
+  });
 }
 
 /** Whether a transcript write reached the session store, and the line the turn prints when it did not. */

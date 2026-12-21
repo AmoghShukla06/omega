@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   DOCKER_IMAGE_SIZE_BUDGETS_BYTES,
@@ -8,6 +9,28 @@ import {
 } from "./docker-image-budget.mjs";
 
 const MIB = 1024 * 1024;
+const readRepoFile = (relativePath) => readFileSync(new URL(`../../${relativePath}`, import.meta.url), "utf8");
+const UV_IMAGE = "ghcr.io/astral-sh/uv:0.13.10";
+const OMEGA_SANDBOX_IMAGE = "ghcr.io/future-agi/omega-sandbox:latest";
+
+test("managed images keep approved user-space tool installs writable", () => {
+  const sandboxDockerfile = readRepoFile("docker/sandbox.Dockerfile");
+  const agentDockerfile = readRepoFile("packages/core/provisioners/machine-images/omega-agent.Dockerfile");
+  const providerTypes = readRepoFile("packages/core/src/harness-os/sandbox-docker/types.ts");
+  const installDocs = readRepoFile("docs/public-docs/how-to/tools/run-commands-in-a-sandbox.md");
+
+  for (const [dockerfile, toolsRoot] of [[sandboxDockerfile, "/workspace/.omega-tools"], [agentDockerfile, "/home/omega/.omega-tools"]]) {
+    assert.ok(dockerfile.includes(`COPY --from=${UV_IMAGE} /uv /uvx /usr/local/bin/`));
+    assert.match(dockerfile, /python3-venv/);
+    assert.ok(dockerfile.includes(`UV_TOOL_DIR=${toolsRoot}/tools`));
+    assert.ok(dockerfile.includes(`UV_TOOL_BIN_DIR=${toolsRoot}/bin`));
+    assert.ok(dockerfile.includes(`UV_CACHE_DIR=${toolsRoot}/cache`));
+    assert.ok(dockerfile.includes(`PATH=${toolsRoot}/bin:`));
+  }
+  assert.ok(providerTypes.includes(`DEFAULT_CONTAINER_IMAGE = "${OMEGA_SANDBOX_IMAGE}"`));
+  assert.match(installDocs, /uv tool install ruff/);
+  assert.match(installDocs, /normal command-approval gate/);
+});
 
 test("workspace Dockerfiles enforce prod-only clean node_modules and strip non-runtime artifacts", () => {
   assert.deepEqual(checkDockerfileBudgets(), []);

@@ -662,7 +662,7 @@ export const OMEGA_AGENT_SOCIETY_RESOLUTION_RECEIPT_PROTOCOL: "omega-agent-socie
 // @public
 export const OMEGA_AGENT_SOCIETY_SESSION_PROTOCOL: "omega-agent-society-session/v0";
 
-// @public
+// @public (undocumented)
 interface SandboxPolicy {
     readonly commandAllowlist?: string[];
     readonly commandDenylist?: string[];

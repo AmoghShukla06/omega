@@ -147,7 +147,7 @@ describe("live controller — edit approval card (F4)", () => {
     expect(await readFile(path.join(ws, "math.ts"), "utf8")).toBe(original);
   }, 30_000);
 
-  it("omits the project-rule choice for a git_destructive_local command card", async () => {
+  it("omits the project-rule choice for a git clean command card", async () => {
     ws = await mkdtemp(path.join(tmpdir(), "omega-approval-card-"));
     execFileSync("git", ["-C", ws, "init", "--quiet"], { stdio: "ignore" });
     await writeFile(path.join(ws, "fixture.txt"), "preserve fixture\n");
@@ -166,7 +166,7 @@ describe("live controller — edit approval card (F4)", () => {
     live.submit("ask me about the fixture cleanup");
     await vi.waitFor(() => expect(status.some((frame) => frame.busy === false && frame.settledTurn === true)).toBe(true), { timeout: 20_000 });
     expect(approvals).toHaveLength(1);
-    expect(approvals[0]).toMatchObject({ factor: "git_destructive_local", allowPermanent: false });
+    expect(approvals[0]).toMatchObject({ factor: "git_clean_delete", allowPermanent: false });
     expect(approvalOptionsForRequest(approvals[0]!)).toEqual(["deny", "once", "session"]);
     expect(approvalEnterDefault(approvals[0]!)).toBe("deny");
     expect(await readFile(path.join(ws, "fixture.txt"), "utf8")).toBe("preserve fixture\n");

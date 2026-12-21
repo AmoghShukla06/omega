@@ -15,6 +15,7 @@
 import { createHash } from "node:crypto";
 
 export const OMEGA_PLUGIN_MANIFEST_PROTOCOL = "omega-plugin/v1" as const;
+export const OMEGA_PLUGIN_API_VERSION = "1.0.0" as const;
 export const OMEGA_PLUGIN_MANIFEST_FILE = "omega.plugin.json" as const;
 
 /** Contribution points a manifest may name. Only `mcpServers` is implemented by v1. */
@@ -51,7 +52,11 @@ export interface OmegaPluginManifest {
   readonly description: string;
   readonly publisher?: string;
   readonly homepage?: string;
-  readonly engines: { readonly omega: string };
+  readonly engines: {
+    readonly omega: string;
+    /** Optional plugin API range; omitted by legacy v1 manifests, which use the v1 contract. */
+    readonly pluginApi?: string;
+  };
   readonly config: readonly OmegaPluginConfigVar[];
   readonly contributes: { readonly mcpServers: readonly OmegaPluginMcpServerContribution[] };
   /**
@@ -337,6 +342,7 @@ export function parseOmegaPluginManifest(value: unknown): OmegaPluginManifestPar
 
   const enginesRaw = value["engines"];
   let engineRange = "*";
+  let pluginApiRange: string | undefined;
   if (enginesRaw !== undefined) {
     if (!isRecord(enginesRaw)) {
       errors.push("engines must be an object");
@@ -347,6 +353,14 @@ export function parseOmegaPluginManifest(value: unknown): OmegaPluginManifestPar
           errors.push(`engines.omega "${declared}" is not a supported range (use *, >=X.Y.Z, or ^X.Y.Z)`);
         } else {
           engineRange = declared;
+        }
+      }
+      const declaredPluginApi = str(enginesRaw["pluginApi"]);
+      if (declaredPluginApi !== undefined) {
+        if (parseOmegaEngineRange(declaredPluginApi) === undefined) {
+          errors.push(`engines.pluginApi "${declaredPluginApi}" is not a supported range (use *, >=X.Y.Z, or ^X.Y.Z)`);
+        } else {
+          pluginApiRange = declaredPluginApi;
         }
       }
     }
@@ -383,7 +397,10 @@ export function parseOmegaPluginManifest(value: unknown): OmegaPluginManifestPar
       description: description as string,
       ...(str(value["publisher"]) !== undefined ? { publisher: str(value["publisher"]) as string } : {}),
       ...(str(value["homepage"]) !== undefined ? { homepage: str(value["homepage"]) as string } : {}),
-      engines: { omega: engineRange },
+      engines: {
+        omega: engineRange,
+        ...(pluginApiRange !== undefined ? { pluginApi: pluginApiRange } : {})
+      },
       config,
       contributes: { mcpServers },
       unsupportedContributions: unsupported.sort()
@@ -422,6 +439,11 @@ export function satisfiesOmegaEngine(range: string, omegaVersion: string): boole
   if (aMaj !== rMaj) return aMaj > rMaj;
   if (aMin !== rMin) return aMin > rMin;
   return aPatch >= rPatch;
+}
+
+/** Whether the running plugin API satisfies `engines.pluginApi`. */
+export function satisfiesOmegaPluginApi(range: string, pluginApiVersion = OMEGA_PLUGIN_API_VERSION): boolean {
+  return satisfiesOmegaEngine(range, pluginApiVersion);
 }
 
 /** Stable JSON of a normalized manifest — the exact bytes the integrity digest covers. */

@@ -25,6 +25,7 @@ import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync,
 import path from "node:path";
 import { promisify } from "node:util";
 import {
+  browserExecutableUnavailableNote,
   browserUnavailableNote,
   discoverPlatformAgentTools,
   type PlatformAgentTools
@@ -33,6 +34,7 @@ import { chatTools } from "./agent-runtime.js"; import { chatBenchmarkHardIsolat
 import { flushWorkspaceInventories } from "./context-files.js";
 import { CHAT_TOOL_SEARCH_OPTIONS, searchableChatTool } from "./tool-surface.js";
 import type { ChatDelegateSocietyWiring } from "./delegate-society-wiring.js";
+import type { AskUserToolOptions } from "./ask-user.js";
 import { createDefaultWebSearchTool } from "./web-search-providers.js";
 import { createHttpWebFetchPort, createWebFetchManyTool, createWebFetchTool } from "@omega/core";
 import { loadChatConfig, type ChatConfig } from "./config.js";
@@ -50,6 +52,7 @@ import { browserVisibilityNote, interactiveBrowserVisible } from "./browser-visi
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { ChatExecutedVerifierSandboxFactory } from "./omega-runtime.js";
 import { resolveTerminalBenchReleasePolicy } from "../terminal-bench-release-policy.js";
+import { createChatComputerUseRuntime, type ChatComputerUseRuntime } from "./computer-use-runtime.js";
 
 export interface ChatToolRuntime {
   /** The browser origin policy this runtime's browser tools were built with: one object, captured at creation. */
@@ -81,7 +84,9 @@ export interface ChatToolRuntime {
    * constructed the provider and threw it away.
    */
   readonly browserProvider?: ChatBrowserProviderHandle;
-  /** Tear down what this runtime owns: MCP clients, the browser, the session sandbox's temp directory unless kept. Repeatable. */
+  /** The opt-in sandboxed desktop and its generic computer_* tools. */
+  readonly computerUse?: ChatComputerUseRuntime;
+  /** Tear down what this runtime owns: MCP clients, the browser, the computer desktop, and the session sandbox's temp directory unless kept. Repeatable. */
   readonly dispose: (options?: { readonly keepSessionSandbox?: boolean }) => Promise<void>;
 }
 
@@ -104,6 +109,8 @@ export interface CreateChatToolRuntimeOptions {
    * object is returned as `ChatToolRuntime.browserOriginPolicy` so the TUI binding and the lanes attest the very policy the tools got.
    */
   readonly browserOriginPolicy?: ChatBrowserOriginPolicy;
+  /** Opt in to the Docker-backed computer-use tools. The desktop is lazy-started on first use. */
+  readonly computerUse?: boolean;
   readonly workspaceRoot: string;
   readonly io: Pick<ChatCommandIo, "env" | "fetch" | "mcpClientFactory" | "stdout" | "isTty" | "confirm">;
   readonly json: boolean;
@@ -121,6 +128,8 @@ export interface CreateChatToolRuntimeOptions {
    * default base-tool builder; an explicitly supplied builder remains authoritative.
    */
   readonly delegateSociety?: ChatDelegateSocietyWiring;
+  /** First-party interactive question bridge; absent in headless or line-mode runtimes. */
+  readonly askUser?: AskUserToolOptions;
   readonly getExtraReadDirs?: () => readonly string[];
   readonly beforeStatusWrite?: () => void;
   /** Extra tools to merge into the base set (e.g. the agent-callable schedule tool wired to the live scheduler). */
@@ -905,6 +914,9 @@ async function discoverBenchmarkPlatformTools(
 
   try {
     const mod = await import("@omega/browser-tools-provider");
+    if (!mod.chromiumExecutableAvailable()) {
+      return { tools: [...platform.tools], notes: [...platform.notes, browserExecutableUnavailableNote()] };
+    }
     const browserTools = mod.createOmegaBrowserTools({
       headless: true,
       // Benchmark research is headless and text-first. Visual tasks opt in per call with
@@ -1339,7 +1351,8 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const buildBaseTools = options.buildBaseTools
     ?? ((provider: ModelProvider) => chatTools(provider, {
       defaultTimeoutMs: terminalBenchReleasePolicy.terminalToolTimeoutMs, backgroundJobs: benchmarkIsolation === undefined && !terminalBenchReleasePolicy.releaseGate,
-      ...(options.delegateSociety !== undefined ? { delegateSociety: options.delegateSociety } : {})
+      ...(options.delegateSociety !== undefined ? { delegateSociety: options.delegateSociety } : {}),
+      ...(options.askUser !== undefined ? { askUser: options.askUser } : {})
     }));
 
   // Installed `omega plugins` contribute their declared MCP servers here, alongside the operator's own.
@@ -1366,6 +1379,11 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const platform = terminalBenchReleasePolicy.releaseGate
     ? { tools: [], notes: [] }
     : await discoverPlatformTools();
+  // Computer use is an explicit opt-in because it needs a local Docker image and exposes a
+  // stateful desktop. Construction is lazy: no container starts until a tool or take-over asks for it.
+  const computerUse = options.computerUse === true && benchmarkIsolation === undefined && !terminalBenchReleasePolicy.releaseGate
+    ? createChatComputerUseRuntime()
+    : undefined;
   if (options.isTty && !options.json && platform.notes.length > 0) {
     options.beforeStatusWrite?.();
     options.io.stdout?.write(`tools: ${platform.notes.join("; ")}\n`);
@@ -1374,6 +1392,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const baseTools = filterBenchmarkIsolationTools(
     [
       ...buildBaseTools(options.provider),
+      ...(computerUse?.tools ?? []),
       ...mcp.tools,
       ...platform.tools,
       ...(terminalBenchReleasePolicy.releaseGate ? [] : (options.extraTools ?? []))
@@ -1577,12 +1596,14 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     // and the tab/screencast API were unreachable from the CLI: no browser to take over, and no handle
     // with which to take it over.
     ...(platform.browserProvider !== undefined ? { browserProvider: platform.browserProvider } : {}),
+    ...(computerUse !== undefined ? { computerUse } : {}),
     ...(platform.uploadAttachments !== undefined ? { uploadAttachments: platform.uploadAttachments } : {}),
     async dispose(disposeOptions) {
       // First: the TUI stops waiting for teardown after a few seconds, and a hung close must not keep the files.
       platform.uploadAttachments?.clear();
       await closeMcpClients(openMcpClients);
       await platform.browserProvider?.close().catch(() => undefined);
+      await computerUse?.close().catch(() => undefined);
       // Give the background inventory a short chance to persist, but never let a large workspace
       // scan hold up teardown. The scan is cancelled on timeout and will be retried next session.
       await flushWorkspaceInventories(mentionSandbox, { timeoutMs: 2_000 });

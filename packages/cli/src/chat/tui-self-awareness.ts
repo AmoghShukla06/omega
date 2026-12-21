@@ -92,6 +92,14 @@ export interface OmegaTuiSelfAwarenessInput {
     readonly mountedNow?: boolean;
     readonly autonomy?: "auto" | "approve";
   };
+  readonly computerUse?: {
+    readonly enabled: boolean;
+    readonly desktop?: string;
+    readonly image?: string;
+    readonly running?: boolean;
+    readonly takeover?: "agent" | "person";
+    readonly toolCount?: number;
+  };
   /** Whether the `omega deploy` CLI subcommand exists outside interactive TUI slash commands. */
   readonly deployCliAvailable?: boolean;
 }
@@ -495,9 +503,14 @@ function formatWebSearchFetchDetailed(
 }
 
 function formatComputerUseDetailed(
+  input: OmegaTuiSelfAwarenessInput,
   activeSet: ReadonlySet<string>,
   deferredSet: ReadonlySet<string>,
 ): string {
+  if (input.computerUse?.enabled === true) {
+    const computer = input.computerUse;
+    return `configured (${computer.desktop ?? "sandboxed desktop"}${computer.image !== undefined ? `, ${computer.image}` : ""}; ${computer.running === true ? "running" : "ready on first use"}; control=${computer.takeover ?? "agent"}; ${computer.toolCount ?? 0} tools)`;
+  }
   const mounted = [...activeSet].filter((name) => /^computer[_:-]/i.test(name) || /desktop/i.test(name)).sort();
   if (mounted.length > 0) return `mounted now (${formatBoundedList(mounted, 6)})`;
   const deferred = [...deferredSet].filter((name) => /^computer[_:-]/i.test(name) || /desktop/i.test(name)).sort();
@@ -559,7 +572,7 @@ export function renderOmegaTuiSelfAwareness(
       `Live ${input.surface === "tui" ? "TUI" : "CLI"}${modelPart}: answer truthfully (mounted${onDemandNote} vs unconfigured/gated).`,
       `- Code: files/search/shell/tests${verifyPart ? `, ${verifyPart}` : ""}${codingCmds.length > 0 ? `; ${codingCmds.join(" ")}` : ""}.`,
       `- Memory: mem=${memOn}(learn=${learnOn}${livingPart})${trajectPart ? `, ${trajectPart}` : ""}, AGENTS.md/.omega/rules, ${formatSkillsCompact(input)}, ${formatHooksCompact(input.hooks)}${planCmds.length > 0 ? `; ${planCmds.join(" ")}` : ""}.`,
-      `- Tools: teams(${team.status}${teamCmdPart}), ${formatMcpCompact(input, registered.has("/mcp"))}, sandbox=${sandboxMode}${webPart ? `, ${webPart}` : ""}, ${formatBrowserCompact(input, activeSet, deferredSet, registered.has("/browser"))}${evalPart}${deployPart}.`,
+      `- Tools: teams(${team.status}${teamCmdPart}), ${formatMcpCompact(input, registered.has("/mcp"))}, sandbox=${sandboxMode}${webPart ? `, ${webPart}` : ""}, ${formatBrowserCompact(input, activeSet, deferredSet, registered.has("/browser"))}, computer=${input.computerUse?.enabled === true ? "configured" : "unconfigured"}${evalPart}${deployPart}.`,
       `- Keys: ${controlCmds.length > 0 ? controlCmds.join(" ") : "/help"}${keysPart}.`,
     ];
     return lines.join("\n").trim();
@@ -636,7 +649,7 @@ export function renderOmegaTuiSelfAwareness(
     `- **Model, Themes & CLI Maintenance:** active model is \`${input.model ?? "session default"}\`; ${modelSwitchClause}; ${themeClause}; update the CLI with \`omega update\` (or \`omega update --check\`) and roll back an update with \`omega update rollback\`.`,
     `- **Memory, Skills, Hooks & Plans:** memory=${memText};${trajectDetail !== undefined ? ` **TrajectDB:** ${trajectDetail};` : ""} instructions: ${instrText}; skills: ${formatSkillsDetailed(input, registered.has("/skills"))} (auto-discovered from \`.agents/skills\`, \`.omega/skills\`, \`~/.omega/skills\`); hooks: ${formatHooksDetailed(input.hooks, registered.has("/hooks"))}; planning & compaction${intersectCommands(registered, ["/plan", "/compact"]).length > 0 ? ` (${intersectCommands(registered, ["/plan", "/compact"]).join(", ")})` : ""}.`,
     `- **Multi-Agent Subagents & Teams:** parallel background lanes, society teams, and task trees are ${teamDetail}${teamCmds.length > 0 ? `; commands: ${teamCmds.join(" ")}` : ""}.`,
-    `- **MCP, Browser, Sandboxes & Deployments:** MCP: ${formatMcpDetailed(input, registered)}; sandbox: ${sandboxMode}${registered.has("/sandbox") ? " (`/sandbox`, `/permissions`)" : ""}; web search/fetch: ${formatWebSearchFetchDetailed(activeSet, deferredSet)}; browser: ${formatBrowserDetailed(input, activeSet, deferredSet, registered.has("/browser"))}; desktop/computer use: ${formatComputerUseDetailed(activeSet, deferredSet)}${evalAndDeployParts.length > 0 ? `; ${evalAndDeployParts.join("; ")}` : ""}.`,
+    `- **MCP, Browser, Sandboxes & Deployments:** MCP: ${formatMcpDetailed(input, registered)}; sandbox: ${sandboxMode}${registered.has("/sandbox") ? " (`/sandbox`, `/permissions`)" : ""}; web search/fetch: ${formatWebSearchFetchDetailed(activeSet, deferredSet)}; browser: ${formatBrowserDetailed(input, activeSet, deferredSet, registered.has("/browser"))}; desktop/computer use: ${formatComputerUseDetailed(input, activeSet, deferredSet)}${evalAndDeployParts.length > 0 ? `; ${evalAndDeployParts.join("; ")}` : ""}.`,
     "- **Honesty Rule:** Answer capability, model, theme, and CLI usage questions directly and strictly from this live session state — do not search project files or guess commands for Omega's own features. Always distinguish what is mounted right now vs loadable on demand via `tool_search` vs unconfigured, trust-gated (`/trust`), or requiring approval. Never invent slash commands or claim unmounted tools/integrations are active.",
   ];
   return lines.join("\n").trim();

@@ -113,7 +113,7 @@ function expectSecureDefaults(args: readonly string[]): void {
   expect(flag(args, "--cpus")).toBe("1");
   expect(flag(args, "--pids-limit")).toBe("256");
   expect(flag(args, "--user")).toBe(DOCUMENTED_DEFAULT_USER);
-  expect(imageOf(args)).toBe("alpine:latest");
+  expect(imageOf(args)).toBe("ghcr.io/future-agi/omega-sandbox:latest");
 }
 
 /** A value Object.prototype carries for each config field, each one the config would otherwise get. Not credentials. */
@@ -133,7 +133,7 @@ const INHERITED: Readonly<Record<string, unknown>> = Object.freeze({
 const CONFIG_FIELDS = Object.keys(INHERITED);
 
 describe("the container provider: a config that names no isolation field gets the documented secure defaults", () => {
-  it(`${CONTROL}: read-only root, --cap-drop ALL, no-new-privileges, the default user, alpine:latest, 512m, 1 CPU, 256 processes, network none`, () => {
+  it(`${CONTROL}: read-only root, --cap-drop ALL, no-new-privileges, the default user, ghcr.io/future-agi/omega-sandbox:latest, 512m, 1 CPU, 256 processes, network none`, () => {
     const args = runArgsFor({ baseDir });
     expectSecureDefaults(args);
     expect(policyFor({ baseDir })).toMatchObject({ binaryPath: "docker", readOnlyRootfs: true, capDropAll: true, noNewPrivileges: true, tmpfsSize: "64m" });
@@ -242,7 +242,7 @@ describe("the container provider: a config whose field only a Proxy's get trap a
 
 /** A complete resolved policy, as the provider builds one, without `user`. */
 const POLICY: ResolvedContainerPolicy = Object.freeze({
-  binaryPath: "docker", image: "alpine:latest", network: "none", memory: "512m", cpus: "1", pidsLimit: 256,
+  binaryPath: "docker", image: "ghcr.io/future-agi/omega-sandbox:latest", network: "none", memory: "512m", cpus: "1", pidsLimit: 256,
   readOnlyRootfs: true, tmpfsSize: "64m", capDropAll: true, noNewPrivileges: true
 });
 /** The policy a caller builds without the three isolation switches (the type requires them; JavaScript need not). */
@@ -460,7 +460,7 @@ describe.skipIf(process.platform === "win32")("the container service manager run
   it(`${CONTROL}: the service's run -d argv carries the provider's hardened flags`, async () => {
     expect(serviceIsolation(await serviceRunWhile(fixture, undefined, {}))).toEqual({
       readOnly: true, tmpfs: "/tmp:rw,size=64m", capDrop: "ALL", securityOpt: "no-new-privileges", memory: "512m", cpus: "1", pidsLimit: "256",
-      network: "bridge", user: DOCUMENTED_DEFAULT_USER, image: "alpine:latest"
+      network: "bridge", user: DOCUMENTED_DEFAULT_USER, image: "ghcr.io/future-agi/omega-sandbox:latest"
     });
   }, 60_000);
 

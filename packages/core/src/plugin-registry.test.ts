@@ -106,6 +106,23 @@ describe("resolveOmegaPluginAvailability", () => {
     expect(availability).toEqual({ status: "engine-mismatch", required: ">=9.0.0", actual: "0.0.1" });
   });
 
+  it("reports plugin-api-mismatch for a plugin that needs a newer plugin API", () => {
+    const manifest = manifestOf({ engines: { omega: ">=0.0.1", pluginApi: ">=9.0.0" } });
+    const availability = resolveOmegaPluginAvailability(installed({ manifest }), {
+      ...resolveOptions,
+      env: { ACME_TOKEN: "t" }
+    });
+    expect(availability).toEqual({ status: "plugin-api-mismatch", required: ">=9.0.0", actual: "1.0.0" });
+    expect(describeOmegaPluginAvailability(availability)).toBe(
+      "plugin-api-mismatch (needs plugin API >=9.0.0, running 1.0.0)"
+    );
+  });
+
+  it("treats an omitted plugin API range as the legacy v1 contract", () => {
+    const availability = resolveOmegaPluginAvailability(installed(), { ...resolveOptions, env: { ACME_TOKEN: "t" } });
+    expect(availability.status).toBe("available");
+  });
+
   it("reports disabled ahead of every other reason", () => {
     const availability = resolveOmegaPluginAvailability(installed({ enabled: false }), { ...resolveOptions, env: {} });
     expect(availability.status).toBe("disabled");

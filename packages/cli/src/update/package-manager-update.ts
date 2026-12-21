@@ -6,7 +6,9 @@
  *   `brew update` is the narrowest refresh it offers. The upgrade runs with HOMEBREW_NO_AUTO_UPDATE=1 (the update
  *   just ran) and HOMEBREW_NO_INSTALL_CLEANUP=1: without it Homebrew deletes the replaced keg at once, and a running
  *   omega loads its content-hashed chunks from that keg until it exits. `brew cleanup omega` removes it later.
- * - A global npm install (`<prefix>/lib/node_modules/<package>`): `npm i -g --prefix <prefix> <package>@latest`.
+ * - A global npm install (`<prefix>/lib/node_modules/<package>`): `npm i -g --prefix <prefix> <package>@<channel>`.
+ *   The channel comes from `OMEGA_RELEASE_CHANNEL` / `releaseChannel`, or from the installed prerelease tag;
+ *   stable uses npm's `latest` tag.
  * - A copy in a project's node_modules belongs to that project: omega prints the npm command and runs nothing.
  *
  * Each command is printed before it runs, and its output streams to the terminal. The result names the old version
@@ -36,7 +38,7 @@ import {
   readFileSync,
 } from "node:fs";
 import path from "node:path";
-import { runRegistryUpdateNpm } from "@omega/studio";
+import { runRegistryRollbackNpm, runRegistryUpdateNpm } from "@omega/studio";
 import { hasFlag, writeOut } from "../chat/utils.js";
 import type { ChatCommandIo } from "../chat/types.js";
 import { connectHomeDir } from "../connect/store.js";
@@ -49,8 +51,18 @@ import {
   withAutoUpdateLock,
 } from "./auto-update.js";
 import { fetchHomebrewFormulaLatestVersion } from "./homebrew-formula.js";
-import { commandLine, recordRegistryInstall, visibleText } from "./registry-rollback.js";
-import { isNewerVersion } from "./release-source.js";
+import {
+  commandLine,
+  installedRegistryVersion,
+  recordRegistryInstall,
+  visibleText,
+} from "./registry-rollback.js";
+import {
+  isNewerVersion,
+  isValidChannel,
+  readReleaseConfig,
+  RELEASE_CHANNEL_ENV,
+} from "./release-source.js";
 import {
   persistUpdateCheckState,
   readUpdateCheckState,
@@ -116,11 +128,18 @@ export type PackageManagerStep =
       readonly args: readonly string[];
       readonly env: Readonly<Record<string, string>>;
     }
-  | { readonly tool: "npm"; readonly prefix: string; readonly packageName: string };
+  | {
+      readonly tool: "npm";
+      readonly prefix: string;
+      readonly packageName: string;
+      /** npm dist-tag; omitted for the default `latest` tag. */
+      readonly channel?: string;
+    };
 
 /** The commands that update `method`, or undefined for a project's own copy (omega only names that command). */
 export function packageManagerSteps(
   method: PackageManagerInstall,
+  channel = "latest",
 ): readonly PackageManagerStep[] | undefined {
   if (method.kind === "homebrew") {
     if (method.prefix === undefined) return undefined;
@@ -137,7 +156,12 @@ export function packageManagerSteps(
   }
   return method.prefix === undefined
     ? undefined
-    : [{ tool: "npm", prefix: method.prefix, packageName: method.packageName }];
+    : [{
+        tool: "npm",
+        prefix: method.prefix,
+        packageName: method.packageName,
+        ...(channel === "latest" ? {} : { channel }),
+      }];
 }
 
 /** The step as one line to print or paste. Pure. */
@@ -147,7 +171,7 @@ export function stepLine(
 ): string {
   if (step.tool === "npm")
     return commandLine(
-      ["npm", "i", "-g", "--prefix", step.prefix, `${step.packageName}@latest`],
+      ["npm", "i", "-g", "--prefix", step.prefix, `${step.packageName}@${step.channel ?? "latest"}`],
       platform,
     );
   const env = Object.entries(step.env).map(([key, value]) => `${key}=${value}`);
@@ -155,11 +179,11 @@ export function stepLine(
 }
 
 /** The command a user runs by hand for `method`, as printed in advice and notices. Pure. */
-export function manualCommandFor(method: PackageManagerInstall): string {
+export function manualCommandFor(method: PackageManagerInstall, channel = "latest"): string {
   if (method.kind === "homebrew") return `brew upgrade ${method.formula}`;
   return method.prefix === undefined
-    ? `npm install ${method.packageName}@latest`
-    : `npm install -g ${method.packageName}@latest`;
+    ? `npm install ${method.packageName}@${channel}`
+    : `npm install -g ${method.packageName}@${channel}`;
 }
 
 /** Where the output of a step goes: the terminal, or an open file. */
@@ -177,10 +201,20 @@ export interface PackageManagerSeams {
     readonly kind: "npm-registry" | "homebrew";
     readonly packageName?: string;
     readonly formula?: string;
+    /** npm dist-tag to query; omitted for the default `latest` tag. */
+    readonly channel?: string;
   }) => Promise<string | undefined>;
   /** Run one step (default: the prefix's own brew, or npm through @omega/studio's runRegistryUpdateNpm). */
   readonly runStep?: (
     step: PackageManagerStep,
+    output: StepOutput,
+    env: NodeJS.ProcessEnv,
+    timeoutMs: number | undefined,
+  ) => StepResult;
+  /** Restore a failed global npm update to the version recorded before it ran (default: npm install of that version). */
+  readonly restoreStep?: (
+    step: Extract<PackageManagerStep, { readonly tool: "npm" }>,
+    version: string,
     output: StepOutput,
     env: NodeJS.ProcessEnv,
     timeoutMs: number | undefined,
@@ -210,7 +244,7 @@ export function defaultRunStep(
       env: { ...env },
       stdio,
       ...limit,
-    });
+    }, step.channel);
     return {
       status: result.status,
       ...(result.errorCode === undefined ? {} : { errorCode: result.errorCode }),
@@ -229,14 +263,52 @@ export function defaultRunStep(
   return { status: result.status, ...(errorCode === undefined ? {} : { errorCode }) };
 }
 
-function defaultProbeVersion(omegaBin: string, env: NodeJS.ProcessEnv): string | undefined {
+function defaultRestoreStep(
+  step: Extract<PackageManagerStep, { readonly tool: "npm" }>,
+  version: string,
+  output: StepOutput,
+  env: NodeJS.ProcessEnv,
+  timeoutMs: number | undefined,
+): StepResult {
+  const stdio: StdioOptions = output === "inherit" ? "inherit" : ["ignore", output.fd, output.fd];
+  const limit = timeoutMs === undefined ? {} : { timeout: timeoutMs };
+  try {
+    const result = runRegistryRollbackNpm(step.prefix, step.packageName, version, {
+      env: { ...env },
+      stdio,
+      ...limit,
+    });
+    return {
+      status: result.status,
+      ...(result.errorCode === undefined ? {} : { errorCode: result.errorCode }),
+    };
+  } catch {
+    return { status: null, errorCode: "invalid-version" };
+  }
+}
+
+function defaultProbeVersion(
+  omegaBin: string,
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
   if (!existsSync(omegaBin)) return undefined;
-  const probe = spawnSync(omegaBin, ["--version"], {
-    env: { ...env },
-    encoding: "utf8",
-    shell: false,
-    timeout: 30_000,
-  });
+  const win32 = platform === "win32";
+  // cmd expands %VAR% even inside quotes, and a quote would end the quoted path early.
+  if (win32 && /["%]/u.test(omegaBin)) return undefined;
+  // npm creates omega.cmd on Windows; a cmd shim runs through cmd.exe, quoted so a path with
+  // spaces (a two-word profile folder) stays one argument.
+  const probe = spawnSync(
+    win32 ? (env.ComSpec ?? process.env.ComSpec ?? "cmd.exe") : omegaBin,
+    win32 ? ["/d", "/s", "/c", `""${omegaBin}" --version"`] : ["--version"],
+    {
+      env: { ...env },
+      encoding: "utf8",
+      shell: false,
+      ...(win32 ? { windowsVerbatimArguments: true } : {}),
+      timeout: 30_000,
+    },
+  );
   if (probe.status !== 0) return undefined;
   return /\b(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\b/u.exec(probe.stdout ?? "")?.[1];
 }
@@ -265,11 +337,13 @@ async function fetchLatestPublishedVersion(target: {
   readonly kind: "npm-registry" | "homebrew";
   readonly packageName?: string;
   readonly formula?: string;
+  readonly channel?: string;
 }): Promise<string | undefined> {
   if (target.kind === "homebrew") return fetchHomebrewFormulaLatestVersion(target.formula);
   const pkg = target.packageName ?? "@future-agi/omega";
+  const tag = target.channel ?? "latest";
   try {
-    const res = await fetch(`https://registry.npmjs.org/${encodeURIComponent(pkg)}/latest`, {
+    const res = await fetch(`https://registry.npmjs.org/${encodeURIComponent(pkg)}/${encodeURIComponent(tag)}`, {
       headers: { accept: "application/json" },
       signal: AbortSignal.timeout(5_000),
     });
@@ -285,15 +359,43 @@ async function fetchLatestPublishedVersion(target: {
   return undefined;
 }
 
+function configuredNpmChannel(env: NodeJS.ProcessEnv): string | undefined {
+  const config = readReleaseConfig(env);
+  for (const raw of [env[RELEASE_CHANNEL_ENV], config.releaseChannel]) {
+    const channel = raw?.trim();
+    if (isValidChannel(channel)) return channel === "stable" ? "latest" : channel;
+  }
+  return undefined;
+}
+
+function prereleaseNpmChannel(version: string | undefined): string | undefined {
+  const match = version === undefined ? undefined : /^\d+(?:\.\d+){2}-([0-9A-Za-z]+)/u.exec(version);
+  return match?.[1]?.toLowerCase();
+}
+
+/** The npm dist-tag to update, preserving configured or prerelease channels instead of forcing `latest`. */
+export function npmUpdateChannel(
+  method: PackageManagerInstall,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  if (method.kind === "homebrew") return "latest";
+  return configuredNpmChannel(env) ?? prereleaseNpmChannel(method.version) ?? "latest";
+}
+
 function latestFor(
   method: PackageManagerInstall,
   seams: PackageManagerSeams,
+  channel = "latest",
 ): Promise<string | undefined> {
   const lookup = seams.fetchLatestVersion ?? fetchLatestPublishedVersion;
   return lookup(
     method.kind === "homebrew"
       ? { kind: "homebrew", formula: method.formula }
-      : { kind: "npm-registry", packageName: method.packageName },
+      : {
+          kind: "npm-registry",
+          packageName: method.packageName,
+          ...(channel === "latest" ? {} : { channel }),
+        },
   );
 }
 
@@ -308,8 +410,10 @@ function managedDir(method: PackageManagerInstall, platform: NodeJS.Platform): s
 
 /** The omega command the package manager links, which reports the version it installed. */
 function omegaBinOf(method: PackageManagerInstall, platform: NodeJS.Platform): string | undefined {
-  if (method.prefix === undefined || platform === "win32") return undefined;
-  return path.join(method.prefix, "bin", "omega");
+  if (method.prefix === undefined) return undefined;
+  return platform === "win32"
+    ? path.join(method.prefix, "omega.cmd")
+    : path.join(method.prefix, "bin", "omega");
 }
 
 /**
@@ -346,16 +450,16 @@ export function otherInstallProcesses(
   self: number = process.pid,
 ): readonly number[] | undefined {
   if (method.prefix === undefined) return undefined;
-  return otherProcessesForMarkers(
-    [
-      path.join(method.prefix, "bin", "omega"),
-      method.kind === "npm-registry"
-        ? `${path.join(method.prefix, "lib", "node_modules", method.packageName)}${path.sep}`
-        : `${path.join(method.prefix, "Cellar", "omega")}${path.sep}`,
-    ],
-    platform,
-    self,
-  );
+  const bin = platform === "win32" ? path.join(method.prefix, "omega.cmd") : path.join(method.prefix, "bin", "omega");
+  const packageDir =
+    method.kind === "npm-registry"
+      ? path.join(
+          method.prefix,
+          platform === "win32" ? "node_modules" : path.join("lib", "node_modules"),
+          method.packageName,
+        )
+      : path.join(method.prefix, "Cellar", "omega");
+  return otherProcessesForMarkers([bin, `${packageDir}${path.sep}`], platform, self);
 }
 
 /** Pids recorded by standalone bundle launchers; process.title can hide their paths from the process table. */
@@ -425,21 +529,12 @@ function processTable(platform: NodeJS.Platform): Array<[number, string]> | unde
 }
 
 /** The version in the installed manifest of a global npm install, read from disk now; undefined when unreadable. */
-function installedNpmVersion(method: PackageManagerInstall): string | undefined {
+function installedNpmVersion(
+  method: PackageManagerInstall,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
   if (method.kind !== "npm-registry" || method.prefix === undefined) return undefined;
-  try {
-    const manifest = path.join(
-      method.prefix,
-      "lib",
-      "node_modules",
-      method.packageName,
-      "package.json",
-    );
-    const version = (JSON.parse(readFileSync(manifest, "utf8")) as { version?: unknown }).version;
-    return typeof version === "string" ? version : undefined;
-  } catch {
-    return undefined;
-  }
+  return installedRegistryVersion(method.prefix, method.packageName, platform);
 }
 
 function installedBy(method: PackageManagerInstall): "homebrew" | "npm" {
@@ -479,7 +574,8 @@ async function runCheck(
   method: PackageManagerInstall,
   seams: PackageManagerSeams,
 ): Promise<number> {
-  const latest = await latestFor(method, seams);
+  const channel = npmUpdateChannel(method, env);
+  const latest = await latestFor(method, seams, channel);
   if (latest === undefined) {
     writeOut(
       io,
@@ -496,22 +592,23 @@ async function runCheck(
         latestVersion: latest,
         updateAvailable,
         installedBy: installedBy(method),
+        ...(method.kind === "npm-registry" && channel !== "latest" ? { updateChannel: channel } : {}),
       },
       env,
     ),
     env,
   );
   if (!updateAvailable) {
-    writeOut(io, `omega update — up to date (${current ?? latest}).\n`);
+    writeOut(io, `omega update — up to date (${current ?? latest})${method.kind === "npm-registry" ? ` (channel ${channel})` : ""}.\n`);
     return 0;
   }
   const route =
-    packageManagerSteps(method) === undefined
-      ? `\`${manualCommandFor(method)}\``
-      : `\`omega update\` (it runs \`${manualCommandFor(method)}\`)`;
+    packageManagerSteps(method, channel) === undefined
+      ? `\`${manualCommandFor(method, channel)}\``
+      : `\`omega update\` (it runs \`${manualCommandFor(method, channel)}\`)`;
   writeOut(
     io,
-    `omega update — ${latest} is available (you have ${current}).\n  update with: ${route}.\n`,
+    `omega update — ${latest} is available (you have ${current})${method.kind === "npm-registry" ? ` on npm channel ${channel}` : ""}.\n  update with: ${route}.\n`,
   );
   return 0;
 }
@@ -523,7 +620,8 @@ async function runUpdate(
   seams: PackageManagerSeams,
   yes: boolean,
 ): Promise<number> {
-  const steps = packageManagerSteps(method);
+  const channel = npmUpdateChannel(method, env);
+  const steps = packageManagerSteps(method, channel);
   if (steps === undefined) {
     // Advice only. `--yes` asked for a change that did not happen, so it exits 1.
     writeOut(io, packageManagerAdvice(method));
@@ -531,7 +629,7 @@ async function runUpdate(
   }
   const platform = seams.platform ?? process.platform;
   const owner = method.kind === "homebrew" ? "Homebrew" : "npm";
-  if (platform === "win32") {
+  if (platform === "win32" && method.kind === "homebrew") {
     writeOut(
       io,
       `omega update — running ${owner} from here is not supported on Windows. Run it yourself:\n${steps.map((step) => `  ${stepLine(step, platform)}\n`).join("")}`,
@@ -547,7 +645,7 @@ async function runUpdate(
     return 1;
   }
   const current = method.version;
-  const latest = await latestFor(method, seams);
+  const latest = await latestFor(method, seams, channel);
   if (latest !== undefined && current !== undefined && !isNewerVersion(current, latest)) {
     persistUpdateCheckState(
       {
@@ -555,15 +653,16 @@ async function runUpdate(
         latestVersion: latest,
         updateAvailable: false,
         installedBy: installedBy(method),
+        ...(method.kind === "npm-registry" && channel !== "latest" ? { updateChannel: channel } : {}),
       },
       env,
     );
-    writeOut(io, `omega update — ✓ already up to date (omega ${current}).\n`);
+    writeOut(io, `omega update — ✓ already up to date (omega ${current})${method.kind === "npm-registry" ? ` (channel ${channel})` : ""}.\n`);
     return 0;
   }
   writeOut(
     io,
-    `omega update — installed by ${owner}${current !== undefined ? ` (omega ${current})` : ""}; updating with ${owner}:\n`,
+    `omega update — installed by ${owner}${current !== undefined ? ` (omega ${current})` : ""}${method.kind === "npm-registry" ? ` (channel ${channel})` : ""}; updating with ${owner}:\n`,
   );
   if (method.kind === "npm-registry" && method.prefix !== undefined && current !== undefined) {
     recordRegistryInstall(env, {
@@ -584,10 +683,19 @@ async function runUpdate(
           result.errorCode !== undefined
             ? `could not start: ${result.errorCode}`
             : `exit ${result.status ?? "signal"}`;
-        writeOut(
-          io,
-          `  ✗ \`${line}\` failed (${why}). omega ${current ?? ""} is still installed${steps.length > 1 ? "; nothing after it ran" : ""}.\n`,
-        );
+        let recovery = "";
+        if (method.kind === "npm-registry" && current !== undefined && step.tool === "npm") {
+          const restored = (seams.restoreStep ?? defaultRestoreStep)(step, current, "inherit", env, undefined);
+          recovery =
+            restored.errorCode === undefined && restored.status === 0
+              ? ` omega ${current} was restored.`
+              : ` omega ${current} could not be restored; check the install.`;
+        }
+        const outcome =
+          recovery !== ""
+            ? `${recovery}${steps.length > 1 ? " Nothing after it ran." : ""}`
+            : ` omega ${current ?? ""} is still installed${steps.length > 1 ? "; nothing after it ran" : ""}.`;
+        writeOut(io, `  ✗ \`${line}\` failed (${why}).${outcome}\n`);
         return false;
       }
     }
@@ -603,11 +711,14 @@ async function runUpdate(
   if (!locked.value) return 1;
   const bin = omegaBinOf(method, platform);
   const found =
-    bin === undefined ? undefined : (seams.probeVersion ?? defaultProbeVersion)(bin, env);
+    (method.kind === "npm-registry" && platform === "win32" ? installedNpmVersion(method, platform) : undefined) ??
+    (bin === undefined ? undefined : (seams.probeVersion ?? defaultProbeVersion)(bin, env, platform));
   if (found === undefined) {
     writeOut(
       io,
-      `  ! ${owner} finished, but \`${bin ?? "omega"} --version\` did not report a version. Check the install with \`omega doctor\`.\n`,
+      method.kind === "npm-registry" && platform === "win32"
+        ? "  ! npm finished, but the installed package manifest did not report a version. Check the install with `omega doctor`.\n"
+        : `  ! ${owner} finished, but \`${bin ?? "omega"} --version\` did not report a version. Check the install with \`omega doctor\`.\n`,
     );
     return 1;
   }
@@ -633,6 +744,7 @@ async function runUpdate(
   } else if (current !== undefined) {
     writeOut(io, `  \`omega update rollback --yes\` puts ${current} back.\n`);
   }
+  writeOut(io, "  restart omega to use the new version.\n");
   return 0;
 }
 
@@ -675,7 +787,8 @@ async function runBackgroundRefresh(
   seams: PackageManagerSeams,
 ): Promise<number> {
   const prior = readUpdateCheckState(env);
-  const latest = await latestFor(method, seams);
+  const channel = npmUpdateChannel(method, env);
+  const latest = await latestFor(method, seams, channel);
   if (latest === undefined) {
     persistUpdateCheckState({ ...(prior ?? {}), lastCheck: Date.now() }, env); // keep the daily cadence and the notice
     return 0;
@@ -688,6 +801,7 @@ async function runBackgroundRefresh(
     latestVersion: latest,
     updateAvailable,
     installedBy: installedBy(method),
+    ...(method.kind === "npm-registry" && channel !== "latest" ? { updateChannel: channel } : {}),
     ...(skippedVersion !== undefined ? { skippedVersion } : {}),
   };
   persistUpdateCheckState(checked, env);
@@ -698,7 +812,7 @@ async function runBackgroundRefresh(
     platform,
     writable: seams.writable ?? defaultWritable,
   });
-  const steps = packageManagerSteps(method);
+  const steps = packageManagerSteps(method, channel);
   if (refusal !== undefined || steps === undefined) return 0;
   if (!(await (seams.waitForLauncherExit ?? waitForLauncherExit)())) return 0;
   // An unreadable process table counts as busy. Checked before the lock too, so a long `omega update` keeps its lock.
@@ -708,7 +822,7 @@ async function runBackgroundRefresh(
   const locked = await withAutoUpdateLock(env, async () => {
     // The wait can last hours. Decide again from what is true now: the user may have updated or rolled back by
     // hand, or turned automatic updates off, since this process started.
-    const before = installedNpmVersion(method);
+    const before = installedNpmVersion(method, platform);
     const skippedNow = readUpdateCheckState(env)?.skippedVersion;
     const refusedNow = backgroundUpdateRefusal(method, latest, env, {
       ...(skippedNow !== undefined ? { skippedVersion: skippedNow } : {}),
@@ -745,7 +859,8 @@ async function runBackgroundRefresh(
     }
     const bin = omegaBinOf(method, platform);
     const after =
-      bin === undefined ? undefined : (seams.probeVersion ?? defaultProbeVersion)(bin, env);
+      (method.kind === "npm-registry" && platform === "win32" ? installedNpmVersion(method, platform) : undefined) ??
+      (bin === undefined ? undefined : (seams.probeVersion ?? defaultProbeVersion)(bin, env, platform));
     return after === undefined ? undefined : { from: before, to: after };
   });
   const moved = locked.acquired ? locked.value : undefined;
@@ -756,6 +871,7 @@ async function runBackgroundRefresh(
       latestVersion: moved.to,
       updateAvailable: false,
       installedBy: installedBy(method),
+      ...(method.kind === "npm-registry" && channel !== "latest" ? { updateChannel: channel } : {}),
       autoUpdatedFrom: moved.from,
       autoUpdatedTo: moved.to,
     },

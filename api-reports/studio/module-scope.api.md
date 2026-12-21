@@ -165,7 +165,7 @@ export function runRegistryRollbackNpm(prefix: string, packageName: string, vers
 };
 
 // @public
-export function runRegistryUpdateNpm(prefix: string, packageName: string, options?: Omit<SpawnSyncOptions, "shell" | "cwd" | "encoding">): {
+export function runRegistryUpdateNpm(prefix: string, packageName: string, options?: Omit<SpawnSyncOptions, "shell" | "cwd" | "encoding">, tag?: string): {
     readonly status: number | null;
     readonly stderr: string;
     readonly errorCode?: string;

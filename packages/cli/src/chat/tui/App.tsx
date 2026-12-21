@@ -90,6 +90,7 @@ import { McpSecretOverlay } from "./components/McpSecretOverlay.js";
 import { Configurator, type ConfiguratorOption } from "./components/Configurator.js";
 import { ElicitationForm } from "./components/ElicitationForm.js";
 import { tuiElicitationOf, acceptElicitation, declineElicitation, cancelElicitation, type ElicitationRequest, type ElicitationResult } from "../elicitation.js";
+import { askUserFormFromQuestion, tuiAskUserOf } from "../ask-user.js";
 import { formatBrowserAutonomyChange, formatBrowserAutonomyStatus } from "./browser-command-intent.js";
 import { clearViewOnlyReceipt } from "../transcript-deletion-copy.js";
 import { slashQuestionHint, tuiSlashQuestionOf, type SlashQuestion } from "../slash-question-channel.js";
@@ -104,6 +105,7 @@ import {
 } from "./busy-input-policy.js";
 import { resolveResumeTarget } from "./resume-target.js";
 import type { RunningProcess } from "../process-registry.js";
+import { tuiSocietyTakeoverOf } from "./society-takeover.js";
 /** Standing Society solver roles (mirrors `society/run-society.ts` without eagerly importing the Society runner). */
 const SOCIETY_ROLES: readonly string[] = ["manager", "researcher", "implementer", "critic"];
 import { describePermissionMode } from "../operator-state.js";
@@ -868,6 +870,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [societyMode, setSocietyMode] = useState(initialSocietyRouting === "on" || initialSocietyRouting === "elastic");
   // L4 dual-process AUTO routing (mutually exclusive with explicit on/off): the engagement gate decides per turn.
   const [societyAuto, setSocietyAuto] = useState(initialSocietyRouting === "auto");
+  const societyTakeover = tuiSocietyTakeoverOf(controller);
+  const [societyHeldRole, setSocietyHeldRole] = useState<string | undefined>(() => societyTakeover?.heldSocietyRole());
   // Address (Phase G): the role/solver the user is addressing (undefined = the whole society). Routes society
   // turns; shown as a composer pill. Still 1 input / 1 output.
   const [addressee, setAddresseeState] = useState<string | undefined>(undefined);
@@ -1179,6 +1183,22 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // first, whose server call (and the turn behind it) then waited forever for an answer nobody could give.
   const [elicitations, setElicitations] = useState<readonly ElicitationRequest[]>([]);
   const elicitation = elicitations[0];
+  const [askUsers, setAskUsers] = useState<readonly ElicitationRequest[]>([]);
+  const askUser = askUsers[0];
+  const remoteQuestion = state.questions[0];
+  const remoteQuestionForm = remoteQuestion === undefined ? undefined : askUserFormFromQuestion(remoteQuestion);
+  const finishAskUser = (id: string, result: ElicitationResult): void => {
+    tuiAskUserOf(controller)?.resolveAskUser(id, result);
+    const open = tuiAskUserOf(controller);
+    const pending = open === undefined ? undefined : new Set(open.pendingAskUsers().map((request) => request.id));
+    setAskUsers((queue) => queue.filter((request) => request.id !== id && (pending === undefined || pending.has(request.id))));
+  };
+  const finishRemoteQuestion = (id: string, result: ElicitationResult): void => {
+    void Promise.resolve(controller.resolveQuestion?.(id, result)).catch((error: unknown) => {
+      dispatch({ type: "system", text: safeTuiError("TUI-QUESTION-001", "Answering the remote question", error) });
+    });
+    dispatch({ type: "questionResolved", id });
+  };
   const finishElicitation = (id: string, result: ElicitationResult): void => {
     const surface = tuiElicitationOf(controller);
     surface?.resolveElicitation(id, result);
@@ -1675,11 +1695,20 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "status", status });
       },
       onApproval: (request) => { liveActivity.handle.touch(); flushStream(); dispatch({ type: "approval", request }); },
+      onQuestion: (request) => { liveActivity.handle.touch(); flushStream(); dispatch({ type: "question", request }); },
+      onQuestionResolved: (id) => { liveActivity.handle.touch(); flushStream(); dispatch({ type: "questionResolved", id }); },
       onApprovalResolved: (id) => {
         liveActivity.handle.touch();
         flushStream();
         dispatch({ type: "approvalResolved", id });
         approvalSubmission.clear(id);
+      },
+      onTranscriptReload: (messages) => {
+        flushStream();
+        transcriptMessageIdsRef.current.clear();
+        liveStreamStore.clearAll();
+        dispatch({ type: "loadTranscript", messages: messages.map(reserveMessageId) });
+        setTranscriptKey((key) => key + 1);
       },
       onModelOptions: (options) => { flushStream(); dispatch({ type: "modelOptions", options }); },
       onSocietyTree: (tree) => {
@@ -1731,6 +1760,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // controller resolves the blocked server call + writes the queue decision + receipt.
     const elic = tuiElicitationOf(controller);
     elic?.onElicitation((request) => setElicitations((queue) => queue.some((open) => open.id === request.id) ? queue : [...queue, request]));
+    const ask = tuiAskUserOf(controller);
+    ask?.onAskUser((request) => setAskUsers((queue) => queue.some((open) => open.id === request.id) ? queue : [...queue, request]));
     // OMEGA-QA-011 — an interactive slash command (today `/setup wizard`) asks for one line at a
     // time through the question channel. Each open question carries everything the command wrote
     // since the last one — its prompt — so it renders here and the composer answers it.
@@ -1749,6 +1780,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     return () => {
       unmounted = true;
       elic?.onElicitation(undefined);
+      ask?.onAskUser(undefined);
       questions?.onChange(undefined);
       streamBatcher.dispose();
       cancelBridgedCommands(false);
@@ -2049,7 +2081,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
 
-  const overlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || apiKeyOverlayOpen || mcpSecretEnvVar !== undefined || activeApproval !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
+  const overlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || apiKeyOverlayOpen || mcpSecretEnvVar !== undefined || activeApproval !== undefined || askUser !== undefined || remoteQuestionForm !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
   // The escape hatch under every handler (terminal-input-guard.ts): escape sequences that crash Ink's
   // key parser are dropped (a colored paste used to kill the process), a key handler that throws
   // costs one key instead of the session, and a second Ctrl-C inside the window exits from ANY
@@ -2143,7 +2175,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // (↓↓⏎ in a picker would otherwise walk the card to a grant), so the card opens behind an arrival
   // barrier that spends the first non-text key on handing the keys over.
   const approvalOverOtherOverlay = approvalShown && (state.showCommandPalette || state.showModelPicker || sessionPickerOpen
-    || processPanelOpen || configurator !== undefined || authOverlayOpen || termsCard !== undefined || elicitation !== undefined || pagerOpen
+    || processPanelOpen || configurator !== undefined || authOverlayOpen || termsCard !== undefined || askUser !== undefined || remoteQuestionForm !== undefined || elicitation !== undefined || pagerOpen
     || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined));
   // Only the FIRST card of a takeover is behind the barrier. The overlay underneath stays open (so it
   // comes back after the cards), and without this every card queued behind the first also opened
@@ -3037,6 +3069,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
       });
     };
+    // A held role owns plain text, even while another society member or the synthesizer is busy. The
+    // submitted text becomes that role's output and is available to later members through the normal
+    // dependency handoff; slash commands still belong to the TUI itself.
+    if (!line.startsWith("/") && societyTakeover?.heldSocietyRole() !== undefined) {
+      dispatch({ type: "localEcho", text: line });
+      const result = societyTakeover.submitSocietyRole(full);
+      dispatch({ type: "system", text: result.note });
+      return;
+    }
     // F2 — the user accepted "send this as a message" on a line the registry did not know: it is a
     // sentence, so it bypasses every slash route below.
     if (options.asMessage === true) {
@@ -3689,6 +3730,31 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         dispatch({ type: "system", text: note });
       },
+      take: (role) => {
+        dispatch({ type: "localEcho", text: line });
+        if (societyTakeover === undefined) {
+          dispatch({ type: "system", text: "society role takeover is unavailable in this session." });
+          return;
+        }
+        const result = societyTakeover.takeSocietyRole(role ?? "");
+        if (result.ok && controller.setSocietyMode !== undefined && !societyMode) {
+          setSocietyMode(true);
+          setSocietyAuto(false);
+          controller.setSocietyMode(true);
+        }
+        setSocietyHeldRole(societyTakeover.heldSocietyRole());
+        dispatch({ type: "system", text: result.note });
+      },
+      give: (role) => {
+        dispatch({ type: "localEcho", text: line });
+        if (societyTakeover === undefined) {
+          dispatch({ type: "system", text: "society role takeover is unavailable in this session." });
+          return;
+        }
+        const result = societyTakeover.giveSocietyRole(role ?? societyTakeover.heldSocietyRole() ?? "");
+        setSocietyHeldRole(societyTakeover.heldSocietyRole());
+        dispatch({ type: "system", text: result.note });
+      },
       processes: () => {
         selectProcessRow(refreshProcesses()[0]?.id); // the first row on open, as before
         setProcessPanelOpen(true);
@@ -4216,8 +4282,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           dispatch({ type: "system", text: offlineSlashRefusal("/mode") ?? "permission mode requires an active session." });
           return;
         }
-        controller.setPermissionMode?.(resolved.mode);
-        dispatch({ type: "system", text: `permission mode → ${describePermissionMode(resolved.mode)}` });
+        const change = controller.setPermissionMode?.(resolved.mode);
+        if (change !== undefined && "changed" in change && change.changed === false && change.reason !== undefined) {
+          dispatch({ type: "system", text: `permission mode unchanged: ${change.reason}` });
+        } else {
+          const effectiveMode = change !== undefined && "mode" in change ? change.mode : resolved.mode;
+          dispatch({ type: "system", text: `permission mode → ${describePermissionMode(effectiveMode)}` });
+        }
       },
       browserMode: (target) => {
         // OMEGA-QA-014 — every `/browser` now leaves an echo of what was typed, so scrollback shows
@@ -4479,10 +4550,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const streamingBodyLineBudget = Math.max(6, rows - 14);
 
   const effectiveStatus: TuiStatus = useMemo(() => {
-    if (state.status.gateway !== undefined) return state.status;
-    if (gatewayAuth === undefined) return state.status;
+    const withHeldRole = (status: TuiStatus): TuiStatus => societyHeldRole === undefined
+      ? status
+      : { ...status, societyHeldRole };
+    if (state.status.gateway !== undefined) return withHeldRole(state.status);
+    if (gatewayAuth === undefined) return withHeldRole(state.status);
     const balanceUsd = gatewayBillingSnap.creditsRemainingUsd ?? gatewayAuth.cachedBalanceUsd;
-    return {
+    return withHeldRole({
       ...state.status,
       gateway: {
         authenticated: true,
@@ -4497,8 +4571,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         gatewayUrl: gatewayAuth.gatewayUrl
       },
       ...(state.status.dreaming === undefined ? { dreaming: { enabled: true, status: "ready" as const } } : {})
-    };
-  }, [state.status, gatewayAuth, gatewayBillingSnap]);
+    });
+  }, [state.status, gatewayAuth, gatewayBillingSnap, societyHeldRole]);
 
   const consumedInitialSubmitsRef = useRef(false);
   const submitRef = useRef(submit);
@@ -5602,6 +5676,32 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             }
             dispatch({ type: "system", text: `✓ stored a secret for ${name}. It loads into the MCP server on the next start.` });
           }}
+        />
+      ) : askUser !== undefined ? (
+        // The built-in ask_user tool uses the same tested form grammar, but its answer is returned
+        // directly to the blocked model turn and is not written to the permission queue.
+        <ElicitationForm
+          key={askUser.id}
+          theme={theme}
+          request={askUser}
+          columns={cols}
+          waitingCount={askUsers.length - 1}
+          onSubmit={(content) => finishAskUser(askUser.id, acceptElicitation(content))}
+          onDecline={() => finishAskUser(askUser.id, declineElicitation())}
+          onCancel={() => finishAskUser(askUser.id, cancelElicitation())}
+          onStrayInput={(text) => setInput((draft) => draft + text)}
+        />
+      ) : remoteQuestionForm !== undefined ? (
+        <ElicitationForm
+          key={remoteQuestionForm.id}
+          theme={theme}
+          request={remoteQuestionForm}
+          columns={cols}
+          waitingCount={Math.max(0, state.questions.length - 1)}
+          onSubmit={(content) => finishRemoteQuestion(remoteQuestionForm.id, acceptElicitation(content))}
+          onDecline={() => finishRemoteQuestion(remoteQuestionForm.id, declineElicitation())}
+          onCancel={() => finishRemoteQuestion(remoteQuestionForm.id, cancelElicitation())}
+          onStrayInput={(text) => setInput((current) => current + text)}
         />
       ) : elicitation !== undefined ? (
         // W3-02 — MCP elicitation form. Mounted after the approval overlay (same grammar). Submit

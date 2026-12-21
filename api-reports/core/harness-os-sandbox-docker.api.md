@@ -481,7 +481,7 @@ export function createPooledContainerSandboxProvider(config: ContainerSandboxPro
 export const DEFAULT_CONTAINER_BINARY = "docker";
 
 // @public
-export const DEFAULT_CONTAINER_IMAGE = "alpine:latest";
+export const DEFAULT_CONTAINER_IMAGE = "ghcr.io/future-agi/omega-sandbox:latest";
 
 // @public
 export function isContainerRuntimeAvailable(config: {

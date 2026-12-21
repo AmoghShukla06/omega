@@ -659,7 +659,7 @@ type JsonValue = JsonPrimitive | JsonValue[] | {
 // @public (undocumented)
 type Modality = "text" | "image" | "audio" | "video" | "file" | "event" | "search_result";
 
-// @public
+// @public (undocumented)
 interface SandboxPolicy {
     readonly commandAllowlist?: string[];
     readonly commandDenylist?: string[];

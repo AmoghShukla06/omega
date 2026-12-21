@@ -3485,7 +3485,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
         token: "/pr-comments",
         reason: "unexpected-arguments",
         args: "123 extra --json",
-        detail: "expected zero or one PR ref"
+        detail: "expected zero or one PR ref, optionally followed by --review"
       })
     });
     expect(provider.lastUserInput).toBe("");
@@ -10671,7 +10671,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
         token: "/task",
         reason: "missing-arguments",
         detail: "missing background task id",
-        valid: ["/task <id>", "/task <id> --json"]
+        valid: ["/task <id>", "/task <id> --transcript", "/task <id> --transcript --json"]
       }),
       expect.objectContaining({
         protocol: "omega-chat-command-error/v0",
@@ -16771,9 +16771,8 @@ describe("chatCommand (Phase 3C protection — risk-tier confirmation)", () => {
         return false; // decline
       }
     });
-    // The gate FIRED for a command the classifier did NOT rate high — proof it's the safety net:
-    // presented as high risk with the conservative `unknown_destructive_shape` factor.
-    expect(gated).toEqual([{ command: "truncate -s 0 canary.txt", risk: "high", factor: "unknown_destructive_shape" }]);
+    // The gate FIRED for the destructive truncate, presented as high risk with the classifier's factor.
+    expect(gated).toEqual([{ command: "truncate -s 0 canary.txt", risk: "high", factor: "truncate_file" }]);
     const result = firstTurnRecord(out.text()).toolResults.find((r) => r.name === "terminal_exec")!;
     expect(result.ok).toBe(false);
     expect(result.error).toMatch(/declined|not confirmed/i);

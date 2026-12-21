@@ -7,12 +7,14 @@ import {
   PLAN_MODE_REFUSAL_REASON,
   planModeApprovalRequirement,
   renderConfirmGate,
+  toolArgumentValidatorApprovalRequirement,
   requestChatConfirmation,
   resolveConfirmChoice
 } from "./approval-gate.js";
 import { createChatInputCoordinator, withControlPrompt } from "./terminal-io.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { ApprovalRule } from "./approval-rules.js";
+import type { ToolArgumentValidator } from "./tool-argument-validators.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 
 function capture(): { readonly stdout: { write(value: string): boolean }; readonly text: () => string } {
@@ -74,7 +76,104 @@ function approval(
 /** The directory-trust getter of a trusted folder: an omitted getter reads as untrusted. */
 const trustedDirectory = (): boolean => true;
 describe("chat approval gate", () => {
+  it("shows the tainting local file in the approval card detail", async () => {
+    const prompts: ChatConfirmRequest[] = [];
+    const approve = makeChatApproveTool(
+      { confirm: async (request) => { prompts.push(promptOf(request)); return false; } },
+      false,
+      fakeSandbox(),
+      true,
+      () => []
+    );
+
+    await approve(approval("write_fixture", {}, {
+      reason: "injection-content: this run read a tool result flagged for prompt injection (source undetermined; classes instruction_override; file README.md), so a call of write_fixture (risk high) needs approval.",
+      risk: "high",
+      annotations: { title: "Write fixture", risk: "high" }
+    }));
+
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]?.detail).toContain("Safety: injection-content:");
+    expect(prompts[0]?.detail).toContain("README.md");
+  });
+
   it("auto-approves low-risk terminal commands without prompting", async () => {
+    let confirmCalls = 0;
+    const approve = makeChatApproveTool(
+      { confirm: async () => { confirmCalls += 1; return false; } },
+      false,
+      fakeSandbox(),
+      true,
+      () => [],
+      undefined, undefined, undefined, undefined, trustedDirectory
+    );
+
+    const decision = await approve(approval("terminal_exec", { command: "cat", args: ["hello.txt"] }));
+
+    expect(decision).toEqual({ approved: true, reason: "Risk low; within auto-approve limit." });
+    expect(confirmCalls).toBe(0);
+  });
+
+  it("lets the opt-in intent reviewer deny a low-risk command before auto-approval", async () => {
+    let confirmCalls = 0;
+    let reviewed: { readonly tool: string; readonly userRequest: string; readonly recentContext: readonly string[] | undefined } | undefined;
+    const approve = makeChatApproveTool(
+      {
+        confirm: async () => { confirmCalls += 1; return true; },
+        approvalIntentReviewer: async ({ request, context }) => {
+          reviewed = { tool: request.toolName, userRequest: context.userRequest, recentContext: context.recentContext };
+          return { decision: "deny", reason: "The command is unrelated to the requested documentation edit." };
+        },
+        getApprovalIntentContext: () => ({ userRequest: "Update the README", recentContext: ["The user asked for documentation only."] })
+      },
+      false,
+      fakeSandbox(),
+      true,
+      () => [],
+      undefined, undefined, undefined, undefined, trustedDirectory
+    );
+
+    const decision = await approve(approval("terminal_exec", { command: "cat", args: ["package.json"] }));
+
+    expect(decision.approved).toBe(false);
+    expect(decision.reason).toContain("unrelated");
+    expect(decision.metadata).toEqual(expect.objectContaining({
+      approvalIntentReview: expect.objectContaining({ decision: "deny" })
+    }));
+    expect(reviewed).toEqual({
+      tool: "terminal_exec",
+      userRequest: "Update the README",
+      recentContext: ["The user asked for documentation only."]
+    });
+    expect(confirmCalls).toBe(0);
+  });
+
+  it("shows the intent review reason when the reviewer asks for a human", async () => {
+    const prompts: ChatConfirmRequest[] = [];
+    const approve = makeChatApproveTool(
+      {
+        confirm: async (request) => { prompts.push(promptOf(request)); return false; },
+        approvalIntentReviewer: async () => ({ decision: "ask", reason: "The command may inspect files outside the stated task." }),
+        getApprovalIntentContext: () => ({ userRequest: "Summarize the API" })
+      },
+      false,
+      fakeSandbox(),
+      true,
+      () => [],
+      undefined, undefined, undefined, undefined, trustedDirectory
+    );
+
+    const decision = await approve(approval("terminal_exec", { command: "cat", args: ["package.json"] }));
+
+    expect(decision.approved).toBe(false);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]?.factor).toBe("approval_intent: The command may inspect files outside the stated task.");
+    expect(decision.metadata).toEqual(expect.objectContaining({
+      approvalIntentReview: expect.objectContaining({ decision: "ask" })
+    }));
+  });
+
+  it("keeps the default low-risk path unchanged when the reviewer is not configured", async () => {
     let confirmCalls = 0;
     const approve = makeChatApproveTool(
       { confirm: async () => { confirmCalls += 1; return false; } },
@@ -251,14 +350,14 @@ describe("chat approval gate", () => {
     );
     for (const [command, args] of [
       ["grep", ["-rn", "TOKEN=", "."]],
-      ["find", [".", "-name", ".e*", "-exec", "cat", "{}", "+"]],
+      ["find", [".", "-name", ".e*", "-print"]],
       ["tar", ["cf", "-", "."]],
       ["node", ["leak.mjs"]],
       ["npm", ["test"]]
     ] as const) {
       expect((await approve(approval("terminal_exec", { command, args: [...args] }))).approved, command).toBe(true);
     }
-    for (const command of ["grep -rn TOKEN= .", "find . -name '.e*' -exec cat {} +", "node leak.mjs"]) {
+    for (const command of ["grep -rn TOKEN= .", "find . -name '.e*' -print", "node leak.mjs"]) {
       expect((await approve(approval("shell", { command }))).approved, command).toBe(true);
     }
     expect(confirmCalls).toBe(0);
@@ -328,6 +427,193 @@ describe("chat approval gate", () => {
     expect(decision.reason).toBe("Declined: high-risk command not confirmed (find_delete).");
   });
 
+  it("records a shell approval per command and reuses it in a later chain", async () => {
+    const prefixes: string[] = [];
+    const first = makeChatApproveTool(
+      { confirm: async (request) => {
+        request.onApprovalScope?.("session");
+        return true;
+      } },
+      false,
+      fakeSandbox(),
+      true,
+      () => prefixes,
+      undefined,
+      (prefix) => prefixes.push(prefix),
+      undefined,
+      undefined,
+      trustedDirectory
+    );
+
+    expect((await first(approval("shell", { command: "npm install" }))).approved).toBe(true);
+    expect(prefixes).toEqual(["npm install"]);
+
+    const prompts: ChatConfirmRequest[] = [];
+    const second = makeChatApproveTool(
+      { confirm: async (request) => { prompts.push(promptOf(request)); return false; } },
+      false,
+      fakeSandbox(),
+      true,
+      () => prefixes,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      trustedDirectory
+    );
+
+    const decision = await second(approval("shell", { command: "cd pkg && npm install" }));
+
+    expect(decision).toEqual(expect.objectContaining({ approved: true }));
+    expect(decision.reason).toContain("Session approval matched 'npm install'");
+    expect(prompts).toHaveLength(0);
+  });
+
+  it("reuses a session grant for one segment of a shell chain", async () => {
+    const prompts: ChatConfirmRequest[] = [];
+    const approve = makeChatApproveTool(
+      { confirm: async (request) => { prompts.push(promptOf(request)); return false; } },
+      false,
+      fakeSandbox(),
+      true,
+      () => ["npm install"],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      trustedDirectory
+    );
+
+    const decision = await approve(approval("shell", { command: "cd pkg && npm install" }));
+
+    expect(decision).toEqual(expect.objectContaining({ approved: true }));
+    expect(decision.reason).toContain("Session approval matched 'npm install'");
+    expect(prompts).toHaveLength(0);
+  });
+
+  it("does not let a session grant for one chain segment approve an ungranted segment", async () => {
+    const prompts: ChatConfirmRequest[] = [];
+    const approve = makeChatApproveTool(
+      { confirm: async (request) => { prompts.push(promptOf(request)); return false; } },
+      false,
+      fakeSandbox(),
+      true,
+      () => ["npm install"],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      trustedDirectory
+    );
+
+    const decision = await approve(approval("shell", { command: "cd pkg && npm install && curl https://example.com" }));
+
+    expect(decision.approved).toBe(false);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toEqual(expect.objectContaining({ command: "cd pkg && npm install && curl https://example.com" }));
+  });
+
+  it.each([
+    "npm install && echo x > src/a.ts",
+    "npm install > src/a.ts",
+    "npm install; echo x >> package.json",
+    "npm install && cat > src/a.ts <<EOF\nx\nEOF"
+  ])("never lets a remembered grant carry a shell line that writes a file (%s)", async (command) => {
+    const rule: ApprovalRule = { id: 1, kind: "exact-command", pattern: "npm install", createdAt: "2026-12-21T00:00:00.000Z", sessionId: "s1", prevHash: "", hash: "h" };
+    for (const [prefixes, rules] of [[["npm install"], []], [[], [rule]]] as const) {
+      const prompts: ChatConfirmRequest[] = [];
+      const approve = makeChatApproveTool(
+        { confirm: async (request) => { prompts.push(promptOf(request)); return false; } },
+        false,
+        fakeSandbox(),
+        true,
+        () => prefixes,
+        undefined,
+        undefined,
+        undefined,
+        () => rules,
+        trustedDirectory
+      );
+
+      const decision = await approve(approval("shell", { command }));
+
+      expect(decision.approved).toBe(false);
+      expect(prompts).toHaveLength(1);
+    }
+  });
+
+  it("still prompts for a destructive segment in a remembered chain", async () => {
+    const prompts: ChatConfirmRequest[] = [];
+    const approve = makeChatApproveTool(
+      { confirm: async (request) => { prompts.push(promptOf(request)); return false; } },
+      false,
+      fakeSandbox(),
+      true,
+      () => ["npm install"],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      trustedDirectory
+    );
+
+    const decision = await approve(approval("shell", { command: "cd pkg && npm install && rm -rf /" }));
+
+    expect(decision.approved).toBe(false);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]?.risk).toBe("critical");
+  });
+
+  it("keeps embedded-program variants behind confirmation after a broad session approval", async () => {
+    const prompts: ChatConfirmRequest[] = [];
+    const approve = makeChatApproveTool(
+      { confirm: async (request) => { prompts.push(promptOf(request)); return false; } },
+      false,
+      fakeSandbox(),
+      true,
+      () => ["git"],
+      undefined, undefined, undefined, undefined, trustedDirectory
+    );
+
+    const decision = await approve(approval("terminal_exec", {
+      command: "git",
+      args: ["-c", "core.sshCommand=x", "fetch"]
+    }));
+
+    expect(decision.approved).toBe(false);
+    expect(prompts).toEqual([expect.objectContaining({
+      command: "git -c core.sshCommand=x fetch",
+      risk: "high",
+      factor: "git_command_hook"
+    })]);
+  });
+
+  it("does not reuse session grants for operand-rewriting or embedded-program commands", async () => {
+    const prompts: ChatConfirmRequest[] = [];
+    const approve = makeChatApproveTool(
+      { confirm: async (request) => { prompts.push(promptOf(request)); return false; } },
+      false,
+      fakeSandbox(),
+      true,
+      () => ["tar", "find", "rename", "mmv"],
+      undefined, undefined, undefined, undefined, trustedDirectory
+    );
+    const commands = [
+      ["tar", ["--transform=s/old/new/", "-xf", "archive.tar"]],
+      ["tar", ["--to-command=sh", "-xf", "archive.tar"]],
+      ["find", [".", "-exec", "mv", "{}", "renamed", ";"]],
+      ["rename", ["s/old/new/", "old.txt"]],
+      ["mmv", ["old", "new"]]
+    ] as const;
+
+    for (const [command, args] of commands) {
+      const decision = await approve(approval("terminal_exec", { command, args: [...args] }));
+      expect(decision.approved, `${command} ${args.join(" ")}`).toBe(false);
+    }
+    expect(prompts).toHaveLength(commands.length);
+    expect(prompts.every((prompt) => prompt.risk === "high")).toBe(true);
+  });
+
   it("uses session-approved command prefixes without prompting", async () => {
     let confirmCalls = 0;
     const approve = makeChatApproveTool(
@@ -353,6 +639,27 @@ describe("chat approval gate", () => {
   // auto-approvals (session prefix + durable rule) — the fix that makes "run reduced" actually bite.
   const rule = (pattern: string): ApprovalRule =>
     ({ id: 1, kind: "exact-command", pattern, createdAt: "t", sessionId: "s", prevHash: "", hash: "" });
+
+  it("does not reuse a saved rule for an embedded-program command", async () => {
+    let confirmCalls = 0;
+    const approve = makeChatApproveTool(
+      { confirm: async () => { confirmCalls += 1; return false; } },
+      false,
+      fakeSandbox(),
+      true,
+      () => [],
+      undefined, undefined, undefined,
+      () => [rule("tar --to-command=sh -xf archive.tar")],
+      trustedDirectory
+    );
+
+    const decision = await approve(approval("terminal_exec", {
+      command: "tar",
+      args: ["--to-command=sh", "-xf", "archive.tar"]
+    }));
+    expect(confirmCalls).toBe(1);
+    expect(decision.approved).toBe(false);
+  });
 
   it("REDUCED directory re-prompts a session-prefix-approved command instead of auto-approving", async () => {
     let confirmCalls = 0;
@@ -924,10 +1231,12 @@ describe("chat approval quick-pick (once/session/deny)", () => {
 
   it("session choice registers the command so an identical re-issue auto-approves with no second prompt", async () => {
     const prefixes: string[] = [];
-    const addPrefix = (p: string): void => {
+    const workingDirectories = new Map<string, string>();
+    const addPrefix = (p: string, workingDirectory?: string): void => {
       if (p.length > 0 && !prefixes.includes(p)) {
         prefixes.push(p);
       }
+      if (workingDirectory !== undefined) workingDirectories.set(p, workingDirectory);
     };
     const out1 = capture();
     const approve1 = makeChatApproveTool(
@@ -938,11 +1247,14 @@ describe("chat approval quick-pick (once/session/deny)", () => {
       () => prefixes,
       undefined,
       addPrefix,
-      undefined, undefined, trustedDirectory
+      undefined, undefined, trustedDirectory,
+      undefined, undefined, undefined, undefined,
+      (prefix) => workingDirectories.get(prefix)
     );
     const first = await approve1(approval("terminal_exec", { command: "chmod", args: ["777", "perm.txt"] }));
     expect(first.approved).toBe(true);
     expect(prefixes).toContain("chmod 777 perm.txt");
+    expect(workingDirectories.get("chmod 777 perm.txt")).toBe("/workspace/project");
 
     // A second identical command with NO stdin available must auto-approve via the registered prefix
     // (the gate matches approvedCommandPrefixes before it would ever prompt) — proving the session
@@ -956,7 +1268,9 @@ describe("chat approval quick-pick (once/session/deny)", () => {
       () => prefixes,
       undefined,
       addPrefix,
-      undefined, undefined, trustedDirectory
+      undefined, undefined, trustedDirectory,
+      undefined, undefined, undefined, undefined,
+      (prefix) => workingDirectories.get(prefix)
     );
     const second = await approve2(approval("terminal_exec", { command: "chmod", args: ["777", "perm.txt"] }));
     expect(second.approved).toBe(true);
@@ -1039,6 +1353,20 @@ describe("chat approval gate — permission MODES (Phase Y)", () => {
     expect(confirmCalls).toBe(0); // the whole point — no re-prompt on edits
   });
 
+  it("prompt-injection taint overrides auto-edit for file writes", async () => {
+    let confirmCalls = 0;
+    const approve = makeChatApproveTool(
+      { confirm: async () => { confirmCalls += 1; return false; } },
+      false, fakeSandbox(), false, () => [], undefined, undefined, () => "auto-edit"
+    );
+    const decision = await approve(approval("file_write", { path: "x.txt", content: "hi" }, {
+      reason: "injection-content: this run read a tool result flagged for prompt injection (source undetermined; classes instruction_override; file README.md), so a call of file_write (risk high) needs approval.",
+      annotations: withBuiltInToolIdentity("file_write", { readOnly: false, risk: "high", destructive: true })
+    }));
+    expect(confirmCalls).toBe(1);
+    expect(decision.approved).toBe(false);
+  });
+
   it("auto-edit mode still PROMPTS for a high-risk shell command (does not auto-approve shell)", async () => {
     let confirmCalls = 0;
     const approve = makeChatApproveTool(
@@ -1089,6 +1417,56 @@ describe("chat approval gate — permission MODES (Phase Y)", () => {
     expect(approved.approved).toBe(true);
     expect(approved.reason).toContain("full-access");
     expect(confirmCalls).toBe(0);
+  });
+});
+
+describe("declarative argument approval validators", () => {
+  const validator: ToolArgumentValidator = {
+    toolPattern: "deploy",
+    schema: {
+      type: "object",
+      properties: { replicas: { type: "integer", maximum: 10 } },
+    },
+    rule: "toolValidators.deploy",
+  };
+
+  it("blocks a range violation before the default approval prompt", async () => {
+    let confirmCalls = 0;
+    const approve = makeChatApproveTool({
+      toolValidators: [validator],
+      confirm: async () => { confirmCalls += 1; return true; },
+    }, false, fakeSandbox(), true, () => []);
+    const decision = await approve(approval("deploy", { replicas: 11 }));
+    expect(decision.approved).toBe(false);
+    expect(decision.reason).toContain("toolValidators.deploy");
+    expect(decision.reason).toContain("at most 10");
+    expect(confirmCalls).toBe(0);
+  });
+
+  it("blocks the same violation in full-access mode", async () => {
+    const approve = makeChatApproveTool({ toolValidators: [validator] }, false, fakeSandbox(), true, () => [], undefined, undefined, () => "full-access");
+    const decision = await approve(approval("deploy", { replicas: 11 }));
+    expect(decision.approved).toBe(false);
+    expect(decision.metadata).toEqual({ refusal: "tool_argument_validator", rule: "toolValidators.deploy" });
+  });
+
+  it("does not block a valid argument", async () => {
+    const approve = makeChatApproveTool({ toolValidators: [validator], confirm: async () => true }, false, fakeSandbox(), true, () => []);
+    expect((await approve(approval("deploy", { replicas: 10 }))).approved).toBe(true);
+  });
+
+  it("sends a failing call to the gate even when the tool itself never asks", () => {
+    const pathValidator: ToolArgumentValidator = {
+      toolPattern: "file_read",
+      schema: { type: "object", properties: { path: { type: "string", pathGlob: "src/*" } } },
+      rule: "toolValidators.file_read",
+    };
+    const requirement = toolArgumentValidatorApprovalRequirement({ toolValidators: [pathValidator], env: {}, workspaceRoot: "/workspace" });
+    const tool = { name: "file_read", description: "read", inputSchema: { type: "object" }, approval: "never" } as never;
+    expect(requirement(tool, { id: "c1", name: "file_read", arguments: { path: "/etc/passwd" } })).toContain("toolValidators.file_read");
+    expect(requirement(tool, { id: "c2", name: "file_read", arguments: { path: "src/../../etc/passwd" } })).toContain("toolValidators.file_read");
+    expect(requirement(tool, { id: "c3", name: "file_read", arguments: { path: "src/a.ts" } })).toBeUndefined();
+    expect(requirement(tool, { id: "c4", name: "grep", arguments: { path: "/etc" } })).toBeUndefined();
   });
 });
 

@@ -9,6 +9,7 @@ A plugin contributes tools by declaring an MCP server. That server runs as a SEP
 ```text
 omega plugins — install and manage third-party extensions
   omega plugins list [--json]               installed plugins and whether each can run right now
+  omega plugins check [--json]             check every installed plugin against this Omega and its plugin API
   omega plugins add <dir> [--yes] [--json]  install from a directory containing omega.plugin.json
   omega plugins inspect <id> [--json]       the exact servers, tools-prefix, config and unsupported claims
   omega plugins verify [<id>] [--json] [--repin]  re-digest the plugin on disk and report drift;
@@ -21,6 +22,7 @@ omega plugins — install and manage third-party extensions
 Subcommands documented in `omega plugins --help`:
 
 - `list`
+- `check`
 - `add`
 - `inspect`
 - `verify`

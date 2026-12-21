@@ -1,7 +1,7 @@
 # Installation
 <!-- page: type=how-to status=ready backed-by=examples/docs/get-started/setup.test.ts -->
 
-Install Omega `v1.8.2` from [GitHub](https://github.com/future-agi/omega), npm, PyPI, Homebrew, or GHCR, or build from source below.
+Install Omega `v1.8.2` from [GitHub](https://github.com/future-agi/omega), npm, Windows PowerShell, PyPI, Homebrew, or GHCR, or build from source below.
 
 ## Quick install (GA `v1.8.2`)
 
@@ -10,6 +10,8 @@ Install Omega `v1.8.2` from [GitHub](https://github.com/future-agi/omega), npm, 
 # Omega CLI via npm global install or zero-install npx (Node.js >=22.18.0)
 npm i -g @future-agi/omega
 npx @future-agi/omega --version
+# Windows users can use the same npm route in PowerShell; no admin rights are needed
+# when npm's prefix is user-writable.
 
 # Omega CLI via Homebrew (macOS / Linux)
 # Linux: Homebrew builds this formula from source (no bottle yet), so first run: sudo apt-get install -y build-essential
@@ -25,8 +27,19 @@ pip install omega-client
 # Prebuilt container images (GHCR)
 docker pull ghcr.io/future-agi/omega-server:1.8.2   # ghcr.io/future-agi/omega-*
 
-# Standalone GitHub Releases installer (SHA-256 verified; needs Node.js >=22.18.0 and exits non-zero without it or on download failure)
+# Standalone GitHub Releases installer (SHA-256 verified; needs Node.js >=22.18.0 and, on Linux, glibc >=2.28; exits non-zero on an incompatible host or download failure)
 sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh -o "$f" && sh "$f" --github'
+```
+
+<!-- verified-by: scripts/release/install-powershell.test.mjs -->
+```powershell
+# Windows PowerShell 5.1 or PowerShell 7 (Node.js >=22.18.0)
+$installer = Join-Path $env:TEMP "omega-install.ps1"
+Invoke-WebRequest https://raw.githubusercontent.com/future-agi/omega/main/scripts/install.ps1 -OutFile $installer
+powershell -NoProfile -ExecutionPolicy Bypass -File $installer
+# Pin a release with: powershell -NoProfile -ExecutionPolicy Bypass -File $installer -Version 1.8.2
+# Remove it later with: powershell -NoProfile -ExecutionPolicy Bypass -File $installer -Uninstall
+Remove-Item $installer
 ```
 
 > **Self-hosted tracing:** For Omega or the Future AGI SDKs' default HTTP transport, set `FI_TRACES_URL` to your own collector's traces URL (`http://localhost:4318/tracer/v1/traces` locally, not Django's port 8000) with `FI_API_KEY` and `FI_SECRET_KEY`.
@@ -40,6 +53,7 @@ sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubu
 | You need | Why |
 | --- | --- |
 | Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later | SQLite stores use `node:sqlite` (unflagged from 22.13), and Omega loads TypeScript through type stripping (on by default from 22.18). CI tests this major; packages declare <!-- n: node-declared -->>=22.18.0<!-- /n -->. Check `node -v`; if missing or old, [install Node 22.18+ locally](#if-node-is-missing-or-old) |
+| On Linux, glibc 2.28 or later | Official Node.js 22 Linux builds need this libc floor. Alpine and other musl hosts need a [container image](../reference/supported-environments.md) or a matching [unofficial Node.js build](https://github.com/nodejs/unofficial-builds); when Node is missing or too old, the standalone installer names the libc problem in its error |
 | pnpm <!-- n: pnpm-version -->10.12.1<!-- /n --> | The version pinned in the root `package.json` |
 | Git | To clone the repository |
 | Network access | Cloning the repository and downloading its dependencies need the network |

@@ -1167,7 +1167,7 @@ export interface OmegaWireContract {
     readonly version: string;
 }
 
-// @public
+// @public (undocumented)
 interface SandboxPolicy {
     readonly commandAllowlist?: string[];
     readonly commandDenylist?: string[];

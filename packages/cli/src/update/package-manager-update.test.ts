@@ -24,6 +24,7 @@ import {
   defaultRunStep,
   homebrewKegOf,
   otherBundleProcesses,
+  npmUpdateChannel,
   otherInstallProcesses,
   runPackageManagerUpdate,
   type PackageManagerInstall,
@@ -365,6 +366,82 @@ describe("omega update on a Homebrew install", () => {
   });
 });
 
+describe("omega update on a Windows global npm install", () => {
+  it("runs npm, verifies the Windows node_modules manifest, and tells the user to restart", async () => {
+    const root = scratch();
+    const prefix = path.join(root, "prefix");
+    const packageRoot = path.join(prefix, "node_modules", "futureagi-omega");
+    mkdirSync(packageRoot, { recursive: true });
+    writeFileSync(path.join(packageRoot, "package.json"), JSON.stringify({ version: "1.0.1" }));
+    const method: PackageManagerInstall = {
+      kind: "npm-registry",
+      packageName: "futureagi-omega",
+      version: "1.0.1",
+      prefix,
+    };
+    const env = { OMEGA_HOME: path.join(root, "home") };
+    const out = capture(env);
+    const steps: PackageManagerStep[] = [];
+    expect(
+      await runPackageManagerUpdate({
+        args: ["--yes"],
+        io: out.io,
+        env,
+        method,
+        seams: {
+          platform: "win32",
+          fetchLatestVersion: async () => "1.4.0",
+          writable: () => true,
+          runStep: (step) => {
+            steps.push(step);
+            writeFileSync(path.join(packageRoot, "package.json"), JSON.stringify({ version: "1.4.0" }));
+            return { status: 0 };
+          },
+        },
+      }),
+      out.text(),
+    ).toBe(0);
+    expect(steps).toEqual([{ tool: "npm", prefix, packageName: "futureagi-omega" }]);
+    expect(out.text()).toContain("✓ updated omega 1.0.1 → 1.4.0.");
+    expect(out.text()).toContain("restart omega to use the new version");
+  });
+
+  it("restores the recorded npm version when the Windows update fails", async () => {
+    const root = scratch();
+    const prefix = path.join(root, "prefix");
+    const method: PackageManagerInstall = {
+      kind: "npm-registry",
+      packageName: "futureagi-omega",
+      version: "1.0.1",
+      prefix,
+    };
+    const env = { OMEGA_HOME: path.join(root, "home") };
+    const out = capture(env);
+    const restored: string[] = [];
+    expect(
+      await runPackageManagerUpdate({
+        args: ["--yes"],
+        io: out.io,
+        env,
+        method,
+        seams: {
+          platform: "win32",
+          fetchLatestVersion: async () => "1.4.0",
+          writable: () => true,
+          runStep: () => ({ status: 1 }),
+          restoreStep: (step, version) => {
+            restored.push(`${step.packageName}@${version}`);
+            return { status: 0 };
+          },
+        },
+      }),
+      out.text(),
+    ).toBe(1);
+    expect(restored).toEqual(["futureagi-omega@1.0.1"]);
+    expect(out.text()).toContain("omega 1.0.1 was restored");
+  });
+});
+
 describe("the launch refresh on a global npm install", () => {
   function npmInstall(): {
     root: string;
@@ -405,6 +482,73 @@ describe("the launch refresh on a global npm install", () => {
       ...overrides,
     };
   }
+
+  it("runs a global npm update on Windows", async () => {
+    const { method, env, prefix } = npmInstall();
+    const steps: PackageManagerStep[] = [];
+    const out = capture(env);
+    expect(
+      await runPackageManagerUpdate({
+        args: [],
+        io: out.io,
+        env,
+        method,
+        seams: seams(steps, { platform: "win32", writable: () => true }),
+      }),
+    ).toBe(0);
+    expect(steps).toEqual([{ tool: "npm", prefix, packageName: "@future-agi/omega" }]);
+    expect(out.text()).toContain("installed by npm (omega 1.0.1) (channel latest); updating with npm");
+    expect(out.text()).toContain("✓ updated omega 1.0.1 → 1.4.0.");
+  });
+
+  it("uses the configured npm channel for checks, installs, and the cached notice", async () => {
+    const { method, env } = npmInstall();
+    const configured = { ...env, OMEGA_RELEASE_CHANNEL: "next" };
+    const steps: PackageManagerStep[] = [];
+    const out = capture(configured);
+    const usedChannels: Array<string | undefined> = [];
+    const result = await runPackageManagerUpdate({
+      args: [],
+      io: out.io,
+      env: configured,
+      method,
+      seams: seams(steps, {
+        fetchLatestVersion: async (target) => {
+          usedChannels.push(target.channel);
+          return "1.4.0";
+        },
+        probeVersion: () => "1.4.0",
+      }),
+    });
+
+    expect(result).toBe(0);
+    expect(npmUpdateChannel(method, configured)).toBe("next");
+    expect(usedChannels).toEqual(["next"]);
+    expect(steps).toEqual([{
+      tool: "npm",
+      prefix: method.prefix,
+      packageName: "@future-agi/omega",
+      channel: "next",
+    }]);
+    expect(out.text()).toContain("channel next");
+    expect(out.text()).toContain("@future-agi/omega@next");
+    expect(cachedUpdateNotice({
+      latestVersion: "1.4.0",
+      updateAvailable: true,
+      installedBy: "npm",
+      updateChannel: "next",
+    })).toContain("npm channel next");
+  });
+
+  it("derives the npm channel from an installed prerelease when no channel is configured", () => {
+    const method: PackageManagerInstall = {
+      kind: "npm-registry",
+      packageName: "@future-agi/omega",
+      version: "1.4.0-beta.2",
+      prefix: "/usr/local",
+    };
+    expect(npmUpdateChannel(method, {})).toBe("beta");
+  });
 
   it("waits for the launching session, updates under the lock, logs npm's output and announces it once", async () => {
     const { prefix, method, env } = npmInstall();

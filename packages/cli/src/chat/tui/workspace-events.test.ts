@@ -232,6 +232,31 @@ describe("workspace TUI event adapter", () => {
     expect(state.toolRun.at(-1)).toMatchObject({ executionTarget: "https://workspace.example" });
   });
 
+  it("maps a remote question request and resolution into the question queue", () => {
+    const adapter = createWorkspaceTuiEventAdapter();
+    let state = base();
+    state = replay(adapter.apply(event({
+      seq: 1,
+      type: "question_request",
+      question: {
+        id: "question-1",
+        question: "Which database should we use?",
+        options: [{ label: "SQLite", value: "sqlite" }, { label: "Postgres", value: "postgres" }],
+        multiSelect: false,
+        allowFreeText: true,
+      },
+    })), state);
+    expect(state.questions).toEqual([{
+      id: "question-1",
+      question: "Which database should we use?",
+      options: [{ label: "SQLite", value: "sqlite" }, { label: "Postgres", value: "postgres" }],
+      multiSelect: false,
+      allowFreeText: true,
+    }]);
+    state = replay(adapter.apply(event({ seq: 2, type: "question_resolved", questionId: "question-1" })), state);
+    expect(state.questions).toEqual([]);
+  });
+
   it("resolves one queued approval externally without dismissing another", () => {
     const adapter = createWorkspaceTuiEventAdapter();
     let state = base();

@@ -642,7 +642,7 @@ interface RuntimeContext {
     readonly workspaceId?: string;
 }
 
-// @public
+// @public (undocumented)
 interface SandboxPolicy {
     readonly commandAllowlist?: string[];
     readonly commandDenylist?: string[];
@@ -707,6 +707,9 @@ interface ToolCall {
 }
 
 // @public (undocumented)
+type ToolEffectDisposition = "confirmed_no_effect" | "effect_started" | "unknown";
+
+// @public (undocumented)
 type ToolName = string;
 
 // @public (undocumented)
@@ -715,6 +718,7 @@ interface ToolResult {
     readonly artifacts?: Artifact[];
     // (undocumented)
     readonly content: JsonValue;
+    readonly effect?: ToolEffectDisposition;
     // (undocumented)
     readonly error?: string;
     // (undocumented)

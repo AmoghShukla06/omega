@@ -11,6 +11,7 @@ import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
 export { ensurePrivateOmegaDir };
 import { getProfile, profileHome, resolveActiveProfileName, type ProfileBudget } from "./profiles.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
+import { parseToolArgumentValidators, type ToolArgumentValidator } from "./tool-argument-validators.js";
 
 export interface ChatMcpServerConfig {
   readonly name: string;
@@ -121,6 +122,8 @@ export interface ChatConfig {
   readonly thinking?: "off" | "low" | "medium" | "high" | "xhigh";
   /** Default permission mode ("default" | "auto-edit" | "plan" | "full-access"). */
   readonly permissionMode?: "default" | "auto-edit" | "plan" | "full-access";
+  /** Declarative argument rules checked before every matching tool call. */
+  readonly toolValidators?: readonly ToolArgumentValidator[];
   /** Default automatic multi-agent society delegation. */
   readonly societyAuto?: boolean;
   readonly preactionDeny?: boolean;
@@ -332,6 +335,8 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   ) {
     out.permissionMode = chat.permissionMode;
   }
+  const parsedToolValidators = parseToolArgumentValidators(chat.toolValidators ?? chat.toolArgumentValidators);
+  if (parsedToolValidators.validators.length > 0) out.toolValidators = parsedToolValidators.validators;
   const trajectdb = Object.hasOwn(chat, "trajectdb") ? pickChatTrajectDbConfig(chat.trajectdb) : undefined;
   if (trajectdb !== undefined) {
     out.trajectdb = trajectdb;
@@ -626,6 +631,9 @@ export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatCon
     ...project,
     ...mergeNestedConfig(user, project)
   };
+  if (user.toolValidators !== undefined || project.toolValidators !== undefined) {
+    config.toolValidators = [...(user.toolValidators ?? []), ...(project.toolValidators ?? [])];
+  }
 
   if (user.preactionDeny === true && project.preactionDeny === false) {
     diagnostics.push({

@@ -307,6 +307,81 @@ describe("pr comments chat surface", () => {
     expect(text).toContain("safety       : does not run shell | no network fetch | no secret reads | no model turn");
   });
 
+  it("fetches a self-hosted GitLab diff and queues it as a governed review turn", async () => {
+    const out = capture();
+    const requests: { url: string; headers: Record<string, string> }[] = [];
+    let queuedPrompt: string | undefined;
+    const fetch = async (url: string, init?: { readonly headers?: Record<string, string> }) => {
+      requests.push({ url, headers: init?.headers ?? {} });
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ changes: [{ diff: "diff --git a/src/app.ts b/src/app.ts\\n@@ -1 +1 @@\\n-old\\n+new" }] })
+      } as Response;
+    };
+    const registry = new ChatSlashRegistry<undefined>().register(createPrCommentsSlashCommand<undefined>({
+      io: {
+        stdout: out.stdout,
+        env: { GITLAB_TOKEN: "gitlab-secret", GITLAB_HOST: "https://git.example.com" },
+        fetch: fetch as unknown as typeof globalThis.fetch
+      },
+      json: false,
+      sessionId: "session-a",
+      projectId: "project-a",
+      workspaceRoot: "/workspace",
+      getProviderId: () => "fixture-provider",
+      getModel: () => "fixture-model",
+      queueModelTurn: (prompt) => { queuedPrompt = prompt; }
+    }));
+
+    await expect(registry.dispatch("/pr-comments https://git.example.com/group/project/-/merge_requests/7 --review --json", undefined)).resolves.toBe(true);
+
+    expect(requests).toEqual([{
+      url: "https://git.example.com/api/v4/projects/group%2Fproject/merge_requests/7/changes",
+      headers: { "PRIVATE-TOKEN": "gitlab-secret", Accept: "application/json" }
+    }]);
+    expect(queuedPrompt).toContain("Review the hosted merge request at https://git.example.com/group/project/-/merge_requests/7.");
+    expect(queuedPrompt).toContain("diff --git a/src/app.ts b/src/app.ts");
+    expect(JSON.parse(out.text())).toEqual({
+      hostedReview: {
+        protocol: "omega-chat-hosted-review/v0",
+        status: "queued",
+        provider: "gitlab",
+        ref: "https://git.example.com/group/project/-/merge_requests/7",
+        diff: { chars: 61, truncated: false },
+        execution: { networkFetch: true, modelTurn: true }
+      }
+    });
+  });
+
+  it.each([
+    ["https://review.attacker.dev/acme/app/pull/1", "GH_HOST=review.attacker.dev"],
+    ["https://git.attacker.dev/group/project/-/merge_requests/7", "GITLAB_HOST=https://git.attacker.dev"]
+  ])("never sends a token to an unconfigured host (%s)", async (ref, hint) => {
+    const out = capture();
+    let fetched = 0;
+    const registry = new ChatSlashRegistry<undefined>().register(createPrCommentsSlashCommand<undefined>({
+      io: {
+        stdout: out.stdout,
+        env: { GITHUB_TOKEN: "github-secret", GITLAB_TOKEN: "gitlab-secret" },
+        fetch: (async () => { fetched += 1; throw new Error("no network"); }) as unknown as typeof globalThis.fetch
+      },
+      json: false,
+      sessionId: "session-a",
+      projectId: "project-a",
+      workspaceRoot: "/workspace",
+      getProviderId: () => "fixture-provider",
+      getModel: () => "fixture-model",
+      queueModelTurn: () => { throw new Error("must not queue"); }
+    }));
+
+    await expect(registry.dispatch(`/pr-comments ${ref} --review`, undefined)).resolves.toBe(true);
+
+    expect(fetched).toBe(0);
+    expect(out.text()).toContain(hint);
+    expect(out.text()).not.toContain("secret");
+  });
+
   it("threads latest workflow cockpit evidence through receipts and argument errors", async () => {
     const surface = createSurface(false, prCommentsWorkflowReceipt());
 

@@ -30,10 +30,11 @@ const STEERING_HEADER_EXACT = new Set([
   "[execution result reconciliation]",
   "[computed result fidelity guard]",
   "[candidate verification]",
+  "[interrupted tool recovery]",
 ]);
 
 /** Families whose producers vary the header tail (`[implementation progress guard: escalation]`). */
-const STEERING_HEADER_FAMILY = /^\[(?:implementation|browser|structured-row|answer contract|candidate resolution) [^\]\n]*\]/u;
+const STEERING_HEADER_FAMILY = /^\[(?:implementation|browser|structured-row|answer contract|candidate resolution|interrupted tool recovery) [^\]\n]*\]/u;
 
 /** True for a controller instruction to the model that was stored as a user row. */
 export function isRuntimeSteeringText(text: string): boolean {

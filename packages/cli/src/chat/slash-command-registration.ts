@@ -98,6 +98,7 @@ import {
 } from "./readiness-surface.js";
 import type { ChatCapabilitySlashCommands } from "./capability-surface.js";
 import type { ChatHealthSlashCommands } from "./health-surface.js";
+import { createComputerUseSlashCommand, type ComputerUseSlashCommandInput } from "./computer-use-surface.js";
 
 export interface ChatModelSlashCommands<Ctx> {
   readonly model: ChatSlashCommand<Ctx>;
@@ -146,6 +147,8 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly plan: ChatSlashCommand<Ctx>;
   readonly status: StatusSlashCommandInput;
   readonly sessions: ChatSlashCommand<Ctx>;
+  readonly sessionGroups?: ChatSlashCommand<Ctx>;
+  readonly broadcast?: ChatSlashCommand<Ctx>;
   readonly configSafety: readonly ChatSlashCommand<Ctx>[];
   readonly setup: ChatSetupSlashCommandInput;
   readonly readiness: ReadinessSlashCommandInput<Ctx>;
@@ -182,6 +185,7 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly tour: readonly ChatSlashCommand<Ctx>[];
   readonly getstarted: readonly ChatSlashCommand<Ctx>[];
   readonly browser: readonly ChatSlashCommand<Ctx>[];
+  readonly computerUse?: ComputerUseSlashCommandInput;
 }
 
 export function registerBuiltinSlashCommands<Ctx>(
@@ -272,6 +276,8 @@ export function createBuiltinSlashCommands<Ctx>(
     ...input.workflowModes,
     input.plan,
     createStatusSlashCommand<Ctx>(input.status),
+    ...(input.sessionGroups !== undefined ? [input.sessionGroups] : []),
+    ...(input.broadcast !== undefined ? [input.broadcast] : []),
     input.sessions,
     input.health.doctor,
     input.health.debug,
@@ -320,6 +326,7 @@ export function createBuiltinSlashCommands<Ctx>(
     ...input.forge,
     ...input.tour,
     ...input.getstarted,
-    ...input.browser
+    ...input.browser,
+    ...(input.computerUse !== undefined ? [createComputerUseSlashCommand<Ctx>(input.computerUse)] : [])
   ];
 }

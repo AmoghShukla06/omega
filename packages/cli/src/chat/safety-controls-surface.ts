@@ -1,4 +1,5 @@
 import path from "node:path";
+import { realpathSync } from "node:fs";
 import { classifyOmegaCommandRisk, type OmegaCommandRiskLevel } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { looksUnclassifiedDestructive } from "./approval-gate.js";
@@ -257,6 +258,15 @@ function runSandboxAddReadDirCommand(input: SafetyControlSlashCommandInput, line
   }, parsed.json, true, safetyWorkflowCockpit(input).workflow));
 }
 
+function canonicalApprovalWorkingDirectory(workspaceRoot: string): string {
+  const resolved = path.resolve(workspaceRoot);
+  try {
+    return realpathSync(resolved);
+  } catch {
+    return resolved;
+  }
+}
+
 function runApproveCommand(input: SafetyControlSlashCommandInput, line: string): void {
   const parsed = parseSafetyArgs(input, line);
   const value = normalizeWhitespace(parsed.value);
@@ -269,6 +279,7 @@ function runApproveCommand(input: SafetyControlSlashCommandInput, line: string):
   if (/^clear$/i.test(value)) {
     const cleared = input.state.approvedCommandPrefixes.length;
     input.state.approvedCommandPrefixes.length = 0;
+    input.state.approvedCommandWorkingDirectories = {};
     writeOut(input.io, formatSafetyControlReceipt("approve", {
       action: "clear",
       cleared,
@@ -296,6 +307,9 @@ function runApproveCommand(input: SafetyControlSlashCommandInput, line: string):
       }
     }
     const removed = before - input.state.approvedCommandPrefixes.length;
+    if (removed > 0) {
+      delete input.state.approvedCommandWorkingDirectories[command];
+    }
     writeOut(input.io, formatSafetyControlReceipt("approve", {
       action: "revoke",
       command,
@@ -308,6 +322,12 @@ function runApproveCommand(input: SafetyControlSlashCommandInput, line: string):
   const command = value;
   const risk = classifyApprovalPrefixRisk(command);
   pushUniqueBounded(input.state.approvedCommandPrefixes, command, 20);
+  for (const grantedCommand of Object.keys(input.state.approvedCommandWorkingDirectories)) {
+    if (!input.state.approvedCommandPrefixes.includes(grantedCommand)) {
+      delete input.state.approvedCommandWorkingDirectories[grantedCommand];
+    }
+  }
+  input.state.approvedCommandWorkingDirectories[command] = canonicalApprovalWorkingDirectory(input.workspaceRoot);
   writeOut(input.io, formatSafetyControlReceipt("approve", {
     action: "add",
     command,

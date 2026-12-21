@@ -771,7 +771,7 @@ export async function prepareChatTuiLaunch(
             MANAGED_TUI_AUTH_CONFIGURATION_REQUIRED_MESSAGE
           )
     : createLiveTuiController({
-        io,
+        io: config?.toolValidators !== undefined ? { ...io, toolValidators: config.toolValidators } : io,
         args: cfgArgs,
         workspaceRoot: path.resolve(workspaceRoot),
         ...(lifecycleObservers.length > 0
@@ -935,7 +935,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
 }
 
 // (appended so no line above moves): the live session view and the `/cd` relaunch.
-import { registerLiveSession } from "../live-sessions.js";
+import { registerLiveSession, takeLiveSessionMessages } from "../live-sessions.js";
 import { runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
 import { commandOwnsProcess } from "../../bin-process.js";
 
@@ -997,7 +997,14 @@ export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot
       return resolveApproval(id, decision, cause);
     };
   }
-  process.once("exit", () => live.close());
+  const messagePoller = setInterval(() => {
+    for (const message of takeLiveSessionMessages(process.pid, { env })) controller.submit(message);
+  }, 250);
+  messagePoller.unref?.();
+  process.once("exit", () => {
+    clearInterval(messagePoller);
+    live.close();
+  });
 }
 
 /**

@@ -21,10 +21,11 @@
  */
 import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import type { SandboxNetworkPolicy, SandboxShellConfinementMode } from "@omega/core";
+import { classifyOmegaCommandRisk, omegaShellCommandSegments, type SandboxNetworkPolicy, type SandboxShellConfinementMode } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import type { ChatMcpServerConfig } from "./config.js";
 import type { ChatPermissionMode } from "./operator-state.js";
+import { parseToolArgumentValidators, type ToolArgumentValidator } from "./tool-argument-validators.js";
 
 export const MANAGED_SETTINGS_PROTOCOL = "omega-managed-settings/v1";
 export const MANAGED_SETTINGS_ENV_VAR = "OMEGA_MANAGED_SETTINGS_PATH";
@@ -43,6 +44,7 @@ export type ManagedLoginMethod =
   "api-key" | "oauth-browser" | "oauth-device" | "gateway" | "custom";
 
 export interface ManagedToolPolicy {
+  /** Rules match tool/program names and command arguments. `operation:<class>`, `path:<glob>`, and `risk:<level>` are also supported. */
   readonly allow?: readonly string[];
   readonly deny?: readonly string[];
   readonly ask?: readonly string[];
@@ -103,6 +105,8 @@ export interface ManagedSettings {
   readonly allowManagedHooksOnly?: boolean;
   readonly disableHooks?: boolean;
   readonly hooks?: Record<string, unknown>;
+  /** Declarative pre-execution argument rules; every matching rule must pass. */
+  readonly toolValidators?: readonly ToolArgumentValidator[];
   readonly tools?: ManagedToolPolicy;
   readonly mcp?: ManagedMcpPolicy;
   readonly auth?: ManagedAuthPolicy;
@@ -298,6 +302,15 @@ export function parseManagedSettingsObject(raw: unknown): {
   const hooks = isPlainObject(rawHooks) ? rawHooks : undefined;
 
   const tools = normalizeToolPolicy(ownField(raw, "tools"));
+  // `tools.validators` is accepted as a convenient co-location with allow/deny/ask;
+  // `toolValidators` is the canonical top-level form and wins when both are present.
+  const nestedToolValidators = isPlainObject(ownField(raw, "tools"))
+    ? ownField(ownField(raw, "tools") as Record<string, unknown>, "validators")
+    : undefined;
+  const parsedToolValidators = parseToolArgumentValidators(
+    ownField(raw, "toolValidators") ?? ownField(raw, "toolArgumentValidators") ?? nestedToolValidators
+  );
+  errors.push(...parsedToolValidators.errors.map((error) => `Managed ${error}`));
 
   let mcp: ManagedMcpPolicy | undefined;
   const rawMcp = ownField(raw, "mcp");
@@ -447,6 +460,7 @@ export function parseManagedSettingsObject(raw: unknown): {
       ...(disableHooks !== undefined ? { disableHooks } : {}),
       ...(defaultPermissionProfile !== undefined ? { defaultPermissionProfile } : {}),
       ...(hooks !== undefined ? { hooks } : {}),
+      ...(parsedToolValidators.validators.length > 0 ? { toolValidators: parsedToolValidators.validators } : {}),
       ...(tools !== undefined ? { tools } : {}),
       ...(mcp !== undefined ? { mcp } : {}),
       ...(auth !== undefined ? { auth } : {}),
@@ -512,6 +526,8 @@ function mergeManagedSettingsRestrictive(
           ...(toolsAsk !== undefined ? { ask: toolsAsk } : {}),
         }
       : undefined;
+  // Validators are deny-style policy. Additive overlays can only add checks, never replace one.
+  const toolValidators = [...(base.toolValidators ?? []), ...(extra.toolValidators ?? [])];
 
   const modelsAllow = intersectStrings(base.models?.allowlist, extra.models?.allowlist);
   const modelsDeny = unionStrings(base.models?.denylist, extra.models?.denylist);
@@ -657,6 +673,7 @@ function mergeManagedSettingsRestrictive(
     ...((base.hooks ?? extra.hooks) !== undefined
       ? { hooks: { ...(extra.hooks ?? {}), ...(base.hooks ?? {}) } }
       : {}),
+    ...(toolValidators.length > 0 ? { toolValidators } : {}),
     ...(tools !== undefined ? { tools } : {}),
     ...(mcp !== undefined ? { mcp } : {}),
     ...(auth !== undefined ? { auth } : {}),
@@ -898,6 +915,41 @@ export type ManagedPolicyDecision =
   | { readonly decision: "allow"; readonly reason: string }
   | { readonly decision: "defer" };
 
+type ManagedOperation = "read" | "write" | "delete" | "network";
+
+function commandOperationCandidates(toolName: string, commandLine: string | undefined): readonly string[] {
+  const text = `${toolName} ${commandLine ?? ""}`.toLowerCase();
+  const operations = new Set<ManagedOperation>();
+  if (/(?:^|[_:-])(delete|remove|destroy|drop|truncate|rm)(?:$|[_:-])/i.test(toolName) || /\brm\b|\bgit\s+clean\b|\btruncate\b/i.test(text)) {
+    operations.add("delete");
+  }
+  if (/(?:^|[_:-])(write|edit|create|update|insert|patch|upload|send|post|put|mutate)(?:$|[_:-])/i.test(toolName) || /(?:>|>>|\b(?:cp|mv|tee|sed\s+-i|git\s+(?:commit|push)|npm\s+(?:install|i|add)|pnpm\s+(?:install|i|add))\b)/i.test(text)) {
+    operations.add("write");
+  }
+  if (/(?:\b(?:curl|wget|ssh|scp)\b|\bgit\s+(?:clone|fetch|pull|push)\b|(?:^|[_:-])(browser|fetch|network|http|request)(?:$|[_:-]))/i.test(text)) {
+    operations.add("network");
+  }
+  if (operations.size === 0) operations.add("read");
+  return [...operations].flatMap((operation) => [`operation:${operation}`, operation]);
+}
+
+function commandPathCandidates(commandLine: string | undefined): readonly string[] {
+  if (commandLine === undefined) return [];
+  return commandLine
+    .split(/\s+/u)
+    .map((token) => token.replace(/^["']|["']$/g, ""))
+    .filter((token) => token.includes("/") || token.startsWith(".") || token.startsWith("~"))
+    .map((token) => `path:${token}`);
+}
+
+function matchesCommandPolicyPattern(pattern: string, command: string): boolean {
+  if (matchesPolicyPattern(pattern, command)) return true;
+  const normalizedPattern = pattern.trim().toLowerCase();
+  const normalizedCommand = command.trim().toLowerCase();
+  return !normalizedPattern.includes("*")
+    && normalizedCommand.startsWith(`${normalizedPattern} `);
+}
+
 /** Evaluate managed tool allow/deny/ask rules. Precedence: deny > ask > allow > defer. */
 export function evaluateManagedToolPolicy(
   policy: ManagedToolPolicy | undefined,
@@ -909,14 +961,37 @@ export function evaluateManagedToolPolicy(
     commandLine !== undefined && commandLine.trim().length > 0
       ? [toolName, `${toolName}:${commandLine.trim()}`, commandLine.trim()]
       : [toolName];
+  const segments = commandLine === undefined ? [] : omegaShellCommandSegments(commandLine);
+  const pathArgument = commandLine !== undefined && /(?:^|[_:-])(file|path|read|write|delete|edit)/i.test(toolName)
+    ? [`path:${commandLine.trim()}`]
+    : [];
+  const riskCandidates = commandLine === undefined ? [] : [`risk:${classifyOmegaCommandRisk(commandLine).level}`];
+  const scopedCandidates = [...targets, ...commandOperationCandidates(toolName, commandLine), ...commandPathCandidates(commandLine), ...pathArgument, ...riskCandidates];
   const matchesAny = (patterns: readonly string[] | undefined): string | undefined => {
     if (patterns === undefined || patterns.length === 0) return undefined;
+    const candidates = [...scopedCandidates, ...segments];
     for (const pattern of patterns) {
-      if (targets.some((target) => matchesPolicyPattern(pattern, target))) {
+      if (candidates.some((target) => matchesCommandPolicyPattern(pattern, target))) {
         return pattern;
       }
     }
     return undefined;
+  };
+  const matchesAllow = (patterns: readonly string[] | undefined): string | undefined => {
+    if (patterns === undefined || patterns.length === 0) return undefined;
+    if (segments.length === 0) return matchesAny(patterns);
+    // A rule for the whole tool covers every line it runs.
+    const toolRule = patterns.find((pattern) => matchesPolicyPattern(pattern, toolName));
+    if (toolRule !== undefined) return toolRule;
+    // Otherwise an allow must cover EVERY command on the line: `git status` never pre-approves
+    // `git status && curl … | sh`. Line-wide candidates (operation, risk, paths) only describe a
+    // single command.
+    const lineCandidates = segments.length === 1 ? scopedCandidates : [];
+    const segmentRules = segments.map((segment) => {
+      const candidates = [segment, `${toolName}:${segment}`, ...lineCandidates];
+      return patterns.find((pattern) => candidates.some((target) => matchesCommandPolicyPattern(pattern, target)));
+    });
+    return segmentRules.every((rule): rule is string => rule !== undefined) ? segmentRules[0] : undefined;
   };
   const denied = matchesAny(policy.deny);
   if (denied !== undefined) {
@@ -932,7 +1007,7 @@ export function evaluateManagedToolPolicy(
       reason: `Tool "${toolName}" requires approval by managed policy rule "${asked}".`,
     };
   }
-  const allowed = matchesAny(policy.allow);
+  const allowed = matchesAllow(policy.allow);
   if (allowed !== undefined) {
     return {
       decision: "allow",
@@ -1180,4 +1255,15 @@ export function checkManagedModePolicy(
     };
   }
   return { allowed: true };
+}
+
+/** Resolve a requested mode to the same fallback used by the approval gate when policy changes. */
+export function resolveManagedMode(
+  settings: ManagedSettings,
+  requestedMode: ChatPermissionMode,
+): { readonly mode: ChatPermissionMode; readonly allowed: boolean; readonly reason?: string } {
+  const check = checkManagedModePolicy(settings, requestedMode);
+  if (check.allowed) return { mode: requestedMode, allowed: true };
+  const fallback = checkManagedModePolicy(settings, "default").allowed ? "default" : "plan";
+  return { mode: fallback, allowed: false, ...(check.reason !== undefined ? { reason: check.reason } : {}) };
 }

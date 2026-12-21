@@ -65,13 +65,18 @@ function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/** The provider can be imported without a usable browser executable. Keep this note consistent across surfaces. */
+export function browserExecutableUnavailableNote(): string {
+  return "browser: unavailable (no Playwright Chromium or supported system Chrome/Chromium/Edge executable; run `npx -y playwright@1.65.1 install chromium`; `omega doctor` shows what is missing)";
+}
+
 /** A missing optional browser peer is an install hint, not a stack-trace failure. */
 export function browserUnavailableNote(err: unknown): string {
   const message = messageOf(err);
   const code = typeof err === "object" && err !== null && "code" in err ? err.code : undefined;
   if ((code === "ERR_MODULE_NOT_FOUND" || code === "MODULE_NOT_FOUND") &&
       /Cannot find (?:package|module) ['"]playwright['"]/.test(message)) {
-    return "browser: unavailable (optional package `playwright` is not installed; global CLI: run `npm install -g playwright@1.60.0` with the same npm prefix and Node installation as Omega, then `playwright install chromium`; project-local npm CLI: from that project run `npm install playwright@1.60.0` then `npx --no-install playwright install chromium`)";
+    return "browser: unavailable (optional package `playwright` is not installed; global CLI: run `npm install -g playwright@1.65.1` with the same npm prefix and Node installation as Omega, then `playwright install chromium`; project-local npm CLI: from that project run `npm install playwright@1.65.1` then `npx --no-install playwright install chromium`)";
   }
   return `browser: unavailable (${message})`;
 }
@@ -138,7 +143,7 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
     try {
       const mod = await import("@omega/browser-tools-provider");
       if (!mod.chromiumExecutableAvailable()) {
-        notes.push("browser: unavailable (no Playwright Chromium or supported system Chrome/Chromium/Edge executable; run `npx -y playwright@1.65.1 install chromium`; `omega doctor` shows what is missing)");
+        notes.push(browserExecutableUnavailableNote());
       } else {
         const headless = options.browserHeadless !== false;
         // Uploads are on: a host's own resolver is kept; otherwise this session's attachment store answers.

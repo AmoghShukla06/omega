@@ -14,6 +14,7 @@ import type { SandboxOutputObserver } from "./types.js";
 export const DEFAULT_TIMEOUT_MS = 30_000;
 export const DEFAULT_MAX_OUTPUT_BYTES = 1_000_000;
 const KILL_GRACE_MS = 1_500;
+const OUTPUT_DRAIN_MS = 50;
 /** Host env keys the minimal base always forwards (value read from the host) so interpreters resolve. */
 const MINIMAL_ENV_KEYS = ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "LANG", "SystemRoot", "WINDIR"] as const;
 
@@ -58,9 +59,10 @@ export interface SpawnCappedResult {
  * - Rejects with a {@link SandboxError} `spawn_failed` ONLY when the process could not be
  *   spawned at all (the `error` event fires before the `spawn` event, e.g. a missing
  *   binary). A process that spawns and exits non-zero is a RESULT, not a rejection.
- * - The cap stops appending once a stream reaches `maxOutputBytes` (still draining so
- *   `close` fires); the timeout sends SIGTERM then SIGKILL after a grace, killing the
- *   process GROUP on non-win32. The terminating signal is reported in the result.
+ * - The cap stops appending once a stream reaches `maxOutputBytes` (still draining while the
+ *   foreground process exits); a short post-exit drain prevents inherited background pipes from
+ *   delaying completion. The timeout sends SIGTERM then SIGKILL after a grace, killing the process
+ *   GROUP on non-win32. The terminating signal is reported in the result.
  */
 export function spawnCapped(options: SpawnCappedOptions): Promise<SpawnCappedResult> {
   options = ownOptionCopy(options, SPAWN_CAPPED_OPTION_FIELDS); return new Promise((resolve, reject) => {
@@ -95,6 +97,9 @@ export function spawnCapped(options: SpawnCappedOptions): Promise<SpawnCappedRes
     let cancelled = false;
     let killSignal: string | undefined;
     let forceKillTimer: ReturnType<typeof setTimeout> | undefined;
+    let drainTimer: ReturnType<typeof setTimeout> | undefined;
+    let exitedCode: number | undefined;
+    let exitedSignal: NodeJS.Signals | null = null;
     let settleTrackedGroup: (() => void) | undefined;
 
     const timer = setTimeout(() => {
@@ -130,6 +135,9 @@ export function spawnCapped(options: SpawnCappedOptions): Promise<SpawnCappedRes
       if (forceKillTimer !== undefined) {
         clearTimeout(forceKillTimer);
       }
+      if (drainTimer !== undefined) {
+        clearTimeout(drainTimer);
+      }
       options.signal?.removeEventListener("abort", onAbort);
     };
 
@@ -140,6 +148,10 @@ export function spawnCapped(options: SpawnCappedOptions): Promise<SpawnCappedRes
       settled = true;
       cleanup();
       settleTrackedGroup?.();
+      // A background descendant can keep the parent's pipes open after the foreground exits. Once the
+      // drain window has elapsed, close our copies so the result does not wait for that descendant.
+      child.stdout.destroy();
+      child.stderr.destroy();
       const signal = closeSignal ?? killSignal;
       resolve({
         exitCode,
@@ -188,7 +200,14 @@ export function spawnCapped(options: SpawnCappedOptions): Promise<SpawnCappedRes
       // A post-spawn error (rare) is degraded to a non-zero result rather than a throw.
       finish(1, null);
     });
-    child.on("close", (code, signal) => finish(code ?? 1, signal));
+    child.on("exit", (code, signal) => {
+      exitedCode = code ?? 1;
+      exitedSignal = signal;
+      // `close` waits for every inherited stdio handle, including handles owned by a background child.
+      // Prefer it when it arrives, but do not let an unrelated child turn a completed foreground run into a timeout.
+      drainTimer = setTimeout(() => finish(exitedCode ?? 1, exitedSignal), OUTPUT_DRAIN_MS);
+    });
+    child.on("close", (code, signal) => finish(code ?? exitedCode ?? 1, signal ?? exitedSignal));
 
     if (options.stdin !== undefined) {
       child.stdin.write(options.stdin);

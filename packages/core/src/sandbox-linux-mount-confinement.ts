@@ -258,6 +258,10 @@ export interface LinuxMountPlanInput {
   readonly homeDirectories?: readonly string[];
   /** The host Unix sockets to hide when they exist; a sandbox passes {@link LINUX_MOUNT_HOST_SOCKET_PATHS}. None when absent. */
   readonly hostSocketPaths?: readonly string[];
+  /** Socket paths a selected direct-program grant may keep reachable. */
+  readonly allowedSocketPaths?: readonly string[];
+  /** Home credential stores a selected direct-program grant may read. */
+  readonly allowedCredentialPaths?: readonly string[];
   /** The sockets under the runtime directory and the one `SSH_AUTH_SOCK` names, hidden when they exist; absent ones are reported in `skipped`. */
   readonly runtimeSockets?: LinuxMountRuntimeSockets;
   /**
@@ -313,6 +317,8 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
   const readOnly = new Set<string>(), hidden = new Set<string>(), sockets = new Set<string>();
   const identities: Record<string, string> = {};
   const skipped: { path: string; reason: string }[] = [];
+  const allowedCredentialPaths = new Set((input.allowedCredentialPaths ?? []).map((entry) => realpathOrUndefined(entry) ?? path.resolve(entry)));
+  const allowedSocketPaths = new Set((input.allowedSocketPaths ?? []).map((entry) => realpathOrUndefined(entry) ?? path.resolve(entry)));
   const censusFound = new Set<string>();
   const add = (target: Set<string>, requested: string, absolute: string, what: string): void => {
     const real = realpathOrUndefined(absolute);
@@ -341,7 +347,8 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
     for (const home of new Set(homes.filter((entry) => path.isAbsolute(entry)))) {
       for (const store of LINUX_MOUNT_HOME_SECRET_PATHS) {
         const absolute = path.join(home, store);
-        if (realpathOrUndefined(absolute) === undefined) continue; // a store the user never made needs no hiding
+        const real = realpathOrUndefined(absolute);
+        if (real === undefined || allowedCredentialPaths.has(real)) continue; // absent or explicitly granted stores stay reachable
         add(hidden, absolute, absolute, "the credential store");
       }
     }
@@ -349,7 +356,8 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
       const omegaHome = process.env.OMEGA_HOME?.trim();
       if (omegaHome !== undefined && omegaHome.length > 0) {
         const absolute = path.resolve(omegaHome);
-        if (realpathOrUndefined(absolute) !== undefined) {
+        const real = realpathOrUndefined(absolute);
+        if (real !== undefined && !allowedCredentialPaths.has(real)) {
           add(hidden, absolute, absolute, "the credential store");
         }
       }
@@ -364,6 +372,7 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
   const addSocket = (requested: string, what: string, census = false): void => {
     const real = realpathOrUndefined(requested);
     if (real === undefined) return;
+    if (allowedSocketPaths.has(real)) return; // a selected direct-program grant keeps only this socket reachable
     if (census && contains(root, real)) return; // a socket the census found in the workspace is the workspace's own
     add(hidden, requested, requested, what);
     if (hidden.has(real) && isSocket(real)) sockets.add(real);

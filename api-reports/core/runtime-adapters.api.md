@@ -1715,7 +1715,7 @@ export function pollOmegaRuntimeAdapterInvocationStatus(manifest: OmegaRuntimeAd
 // @public (undocumented)
 export function runtimeAdapterToConnectorDefinition(manifest: OmegaRuntimeAdapterManifest, options?: OmegaRuntimeAdapterConnectorOptions): OmegaConnectorDefinition;
 
-// @public
+// @public (undocumented)
 interface SandboxPolicy {
     readonly commandAllowlist?: string[];
     readonly commandDenylist?: string[];

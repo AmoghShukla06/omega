@@ -226,7 +226,7 @@ import {
   makeChatApproveTool, withOrchestrationScriptGateRecording,
   quickShellEscalation,
   requestChatConfirmation
-} from "./chat/approval-gate.js"; import { chatSocietyMemberCopyTools, resolveSocietyMemberCopiesFromArgs } from "./chat/society-member-copies.js";
+} from "./chat/approval-gate.js"; import { createApprovalIntentReviewer } from "./chat/approval-intent-review.js"; import { chatSocietyMemberCopyTools, resolveSocietyMemberCopiesFromArgs } from "./chat/society-member-copies.js";
 import { enforceDeclinedWrites, liftDeclinedWritesForNewUserTurn } from "./chat/declined-write-gate.js";
 import { loadApprovalRules } from "./chat/approval-rules.js";
 import { ensureWorkspaceOmegaDirGitignore } from "./chat/omega-dir-gitignore.js";
@@ -285,6 +285,7 @@ import { operatorRouteOptsIntoSignalRouting, organismSignalAutoRouteEnabled } fr
 import { createChatWorkflowRouteState } from "./chat/workflow-route-state.js";
 import { buildChatWorkflowTurnReceipt, type ChatWorkflowTurnReceipt } from "./chat/workflow-turn-receipt.js";
 import type {
+  ApprovalIntentContext,
   ChatCommandIo,
   ChatConfirmRequest,
   ChatEditDelta,
@@ -294,6 +295,7 @@ import type {
 } from "./chat/types.js";
 
 export type {
+  ApprovalIntentContext,
   ChatAuditOpView,
   ChatAuditView,
   ChatCommandIo,
@@ -791,8 +793,17 @@ async function runChatCommand(
   let sessionTelemetryInputTokens = 0;
   let sessionTelemetryOutputTokens = 0;
   let sessionTelemetryCostUsd = 0;
+  let approvalIntentTurn: ApprovalIntentContext | undefined;
+  const approvalIntentReviewer = (chatEnv.OMEGA_APPROVAL_INTENT_REVIEW ?? "").trim().toLowerCase() === "1"
+    ? async (input: Parameters<ReturnType<typeof createApprovalIntentReviewer>>[0]) => createApprovalIntentReviewer(activeProvider)(input)
+    : undefined;
   const promptIo = {
     ...inputCoordinator.promptIo,
+    ...(config.toolValidators !== undefined ? { toolValidators: config.toolValidators } : {}),
+    ...(approvalIntentReviewer !== undefined ? {
+      approvalIntentReviewer,
+      getApprovalIntentContext: () => approvalIntentTurn
+    } : {}),
     stdinIsTty: io.stdinIsTty ?? (io.stdin !== undefined || process.stdin.isTTY === true),
     getPermissionProfile: (): PermissionProfile | undefined => {
       if (operatorState.permissionProfile === undefined) return activeProfileCache;
@@ -945,6 +956,7 @@ async function runChatCommand(
         // REVIEW-33 — this runtime only serves classic/line-mode chat (the TUI returned above),
         // where `/mcp key` / `/mcp reconnect` don't exist: failure hints get the shell/restart fixes.
         mcpHintSurface: "line",
+        computerUse: args.includes("--computer-use") || (io.env ?? process.env).OMEGA_COMPUTER_USE === "1",
         getExtraReadDirs: () => operatorState.extraReadDirs,
         beforeStatusWrite: () => startupActivity.stop(),
         extraTools: autonomyTools.tools, delegateSociety: memberToolBridge.delegateSociety,
@@ -1345,12 +1357,13 @@ async function runChatCommand(
   const approveTool = makeChatApproveTool(promptIo, isTty, mentionSandbox, json, () => operatorState.approvedCommandPrefixes, (path, before, after) => {
     editUndoStack.push({ path, before, after });
     editRedoStack.length = 0; // a new edit invalidates the redo history
-  }, (prefix) => {
+  }, (prefix, workingDirectory) => {
     // Quick-pick "session" approval: register the exact command so an identical re-issue auto-approves
     // (same store `/approve <prefix>` writes to). De-duplicated; bounded by normal session lifetime.
     if (prefix.length > 0 && !operatorState.approvedCommandPrefixes.includes(prefix)) {
       operatorState.approvedCommandPrefixes.push(prefix);
     }
+    if (workingDirectory !== undefined) operatorState.approvedCommandWorkingDirectories[prefix] = workingDirectory;
   }, runtimePermissionMode,
   // W1-05 durable "always" rules bite in LINE MODE too — same store the TUI overlay saves to and
   // `/permissions rules` lists on this surface, read fresh per approval so a `/permissions revoke`
@@ -1366,7 +1379,8 @@ async function runChatCommand(
   // constructor as the other two assemblies, read fresh per approval.
   directoryTrustAutoApprovalGate({ workspaceRoot, env: io.env ?? process.env }),
   () => operatorState.browserAutonomy, undefined, getSubagents,
-  (host, kind) => { recordEgressHostSource(sessionEgressHostSources, host, kind); });
+  (host, kind) => { recordEgressHostSource(sessionEgressHostSources, host, kind); },
+  (prefix) => operatorState.approvedCommandWorkingDirectories[prefix]);
   // GATE-CT-018 — a decline binds the FILE, not just the tool call that asked. Wrapping here (rather
   // than inside the gate) keeps the refusal ABOVE every remembered approval: a saved "always" rule
   // must not outrank a decline the operator gave a moment ago in this same conversation.
@@ -1468,7 +1482,11 @@ async function runChatCommand(
     memory,
     approveTool: approveToolGoverned,
     // Plan mode reaches the gate for EVERY writer, and a reduced directory for every network tool.
-    ...chatApprovalPosture(runtimePermissionMode, directoryTrustAutoApprovalGate({ workspaceRoot, env: io.env ?? process.env })),
+    ...chatApprovalPosture(runtimePermissionMode, directoryTrustAutoApprovalGate({ workspaceRoot, env: io.env ?? process.env }), {
+      env: io.env ?? process.env,
+      workspaceRoot,
+      ...(config.toolValidators !== undefined ? { toolValidators: config.toolValidators } : {})
+    }),
     sandboxFactory,
     // The runtime writes into the SAME shared sink `/why` reads back, and — only when an
     // operator configured a collector or a trace file — into the egress beside it. The activity
@@ -1613,6 +1631,7 @@ async function runChatCommand(
         available: tools.some((tool) => tool.name === "browser_open"),
         autonomy: operatorState.browserAutonomy
       },
+      ...(toolRuntime.computerUse !== undefined ? { computerUse: toolRuntime.computerUse.status() } : {}),
       deployCliAvailable: true
     };
     return {
@@ -1924,6 +1943,7 @@ async function runChatCommand(
     verifyTree: verifyTreeController,
     trajectDb: trajectDbBridge,
     livingMemory: livingMemoryCoordinator,
+    ...(toolRuntime.computerUse !== undefined ? { computerUse: toolRuntime.computerUse } : {}),
     mentionSandbox,
     memory,
     operatorState,
@@ -2084,7 +2104,19 @@ async function runChatCommand(
       explicitExit = true;
       exitAfterActiveTurnCommand = true;
     }
-  }); setup.release = undefined; try { // closed by the `finally` after the loop: the MCP children and lanes are stopped on a throw too
+  });
+  const liveSessionMessagePoller = liveSessionEntry === undefined ? undefined : setInterval(() => {
+    for (const message of takeLiveSessionMessages(process.pid, { env: io.env ?? process.env })) {
+      if (turnInFlight) {
+        const disposition = activeTurnCommands!.onBufferedLine(message);
+        if (disposition === "queue") bufferedLineQueue.enqueue(message);
+      } else {
+        inputCoordinator.injectComposerLine(message);
+      }
+    }
+  }, 250);
+  liveSessionMessagePoller?.unref?.();
+  setup.release = undefined; try { // closed by the `finally` after the loop: the MCP children and lanes are stopped on a throw too
   // W2-08 — line-mode chat ticks the scheduler store at input boundaries so clock-due
   // scheduled prompts fire as real turns. Keep them separate from operator input so they cannot
   // enter the multiline assembler, active-turn command queue, or physical approval reader.
@@ -2385,6 +2417,12 @@ async function runChatCommand(
       : contextResult.input;
     steerContext = undefined;
     const operatorModelInput = applyOperatorControlFrame(modelInput, operatorState);
+    if (approvalIntentReviewer !== undefined) {
+      approvalIntentTurn = {
+        userRequest: line,
+        recentContext: history.slice(-4).map((message) => typeof message.content === "string" ? message.content : contentToText(message.content)).filter((text) => text.trim().length > 0)
+      };
+    }
     const turnRich = chatRichEnabled(rich, operatorState);
     const turnLiveTerminal = isTty && isChatOutputTty(io);
     const turnLiveStream = turnRich && turnLiveTerminal;
@@ -2684,6 +2722,7 @@ async function runChatCommand(
         sleep,
       });
     } finally {
+      approvalIntentTurn = undefined;
       if (refreshActiveTurnActivity === refreshThisTurnActivity) {
         refreshActiveTurnActivity = undefined;
       }
@@ -3394,7 +3433,7 @@ async function runChatCommand(
     }
     throw error;
   } finally {
-    inputCoordinator.close(); if (liveSessionTimer !== undefined) clearInterval(liveSessionTimer); liveSessionEntry?.close();
+    inputCoordinator.close(); if (liveSessionTimer !== undefined) clearInterval(liveSessionTimer); if (liveSessionMessagePoller !== undefined) clearInterval(liveSessionMessagePoller); liveSessionEntry?.close();
     finishLegacySignalTurn?.();
     // Society hang-on-exit (2026-08-05 live audit case 2f): background society lanes outlive the
     // settled turn, and this line-mode exit never closed the runtime — an in-flight lane request
@@ -3532,7 +3571,7 @@ function createCapturingTraceSink(
 }
 
 // (appended so no line above moves): `omega chat --worktree <name>`, the live session view and the `/cd` relaunch.
-import { registerLiveSession } from "./chat/live-sessions.js";
+import { registerLiveSession, takeLiveSessionMessages } from "./chat/live-sessions.js";
 import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js";
 import { chatWorktreeArg, formatChatWorktreeNotice, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";
 

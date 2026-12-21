@@ -17,6 +17,7 @@ import path from "node:path";
 
 import {
   describeOmegaPluginAvailability,
+  OMEGA_PLUGIN_API_VERSION,
   OMEGA_PLUGIN_MANIFEST_FILE,
   removeOmegaPlugin,
   resolveOmegaPluginAvailability,
@@ -43,6 +44,7 @@ import {
 export const OMEGA_PLUGINS_LIST_PROTOCOL = "omega-plugins-list/v1" as const;
 export const OMEGA_PLUGINS_ADD_PROTOCOL = "omega-plugins-add/v1" as const;
 export const OMEGA_PLUGINS_INSPECT_PROTOCOL = "omega-plugins-inspect/v1" as const;
+export const OMEGA_PLUGINS_CHECK_PROTOCOL = "omega-plugins-check/v1" as const;
 export const OMEGA_PLUGINS_VERIFY_PROTOCOL = "omega-plugins-verify/v1" as const;
 
 export interface PluginCommandIo {
@@ -97,6 +99,7 @@ function usage(): string {
     "omega plugins — install and manage third-party extensions",
     "",
     "  omega plugins list [--json]               installed plugins and whether each can run right now",
+    "  omega plugins check [--json]             check every installed plugin against this Omega and its plugin API",
     "  omega plugins add <dir> [--yes] [--json]  install from a directory containing omega.plugin.json",
     "  omega plugins inspect <id> [--json]       the exact servers, tools-prefix, config and unsupported claims",
     "  omega plugins verify [<id>] [--json] [--repin]  re-digest the plugin on disk and report drift;",
@@ -130,6 +133,7 @@ export async function pluginCommand(args: readonly string[], io: PluginCommandIo
     return listPlugins(sub === undefined ? [] : rest, io, out);
   }
   if (sub === "add" || sub === "install") return addPlugin(rest, io, out);
+  if (sub === "check") return checkPlugins(rest, io, out);
   if (sub === "inspect" || sub === "get") return inspectPlugin(rest, io, out);
   if (sub === "verify") return verifyPlugins(rest, io, out);
   if (sub === "enable" || sub === "disable") return togglePlugin(sub === "enable", rest, io, out);
@@ -137,6 +141,53 @@ export async function pluginCommand(args: readonly string[], io: PluginCommandIo
 
   out(`Unknown subcommand '${maskEchoedValue(sub)}'.\n\n${usage()}`);
   return 2;
+}
+
+function checkPlugins(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): number {
+  const unknown = unknownFlags(args, READ_FLAGS);
+  if (unknown.length > 0) {
+    out(`Nothing was checked: unknown flag(s) ${unknown.map(maskEchoedValue).join(", ")}. Supported: ${READ_FLAGS.join(", ")}\n`);
+    return 2;
+  }
+  const env = io.env ?? process.env;
+  const registry = readPluginRegistry(env);
+  const plugins = registry.plugins.map((plugin) => ({
+    id: plugin.id,
+    version: plugin.version,
+    enabled: plugin.enabled,
+    availability: availabilityOf(plugin, io)
+  }));
+  const blocked = plugins.filter((plugin) => plugin.availability.status !== "available" && plugin.availability.status !== "disabled");
+  if (args.includes("--json")) {
+    out(`${JSON.stringify({
+      protocol: OMEGA_PLUGINS_CHECK_PROTOCOL,
+      registry: pluginRegistryPath(env),
+      omegaVersion: omegaCliVersion(),
+      pluginApiVersion: OMEGA_PLUGIN_API_VERSION,
+      total: plugins.length,
+      ready: plugins.filter((plugin) => plugin.availability.status === "available").length,
+      disabled: plugins.filter((plugin) => plugin.availability.status === "disabled").length,
+      blocked: blocked.length,
+      plugins
+    })}\n`);
+    return blocked.length > 0 ? 1 : 0;
+  }
+  if (plugins.length === 0) {
+    out(`No plugins installed. Registry: ${pluginRegistryPath(env)}\n`);
+    return 0;
+  }
+  out(`Plugin compatibility (${plugins.length}) — omega ${omegaCliVersion()}, plugin API ${OMEGA_PLUGIN_API_VERSION}\n\n`);
+  for (const plugin of plugins) {
+    const marker = plugin.availability.status === "available" ? "ok      "
+      : plugin.availability.status === "disabled" ? "disabled " : "blocked ";
+    out(`  ${marker}${plugin.id}@${plugin.version}  ${describeOmegaPluginAvailability(plugin.availability)}\n`);
+  }
+  if (blocked.length > 0) {
+    out(`\n${blocked.length} plugin(s) are not compatible or ready and will NOT be started.\n`);
+    return 1;
+  }
+  out("\nEvery enabled plugin is compatible and ready to start.\n");
+  return 0;
 }
 
 function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): number {
@@ -162,6 +213,7 @@ function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: stri
       protocol: OMEGA_PLUGINS_LIST_PROTOCOL,
       registry: pluginRegistryPath(env),
       omegaVersion: omegaCliVersion(),
+      pluginApiVersion: OMEGA_PLUGIN_API_VERSION,
       total: rows.length,
       plugins: rows
     })}\n`);
@@ -269,6 +321,9 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
     out(`  root: ${root}\n`);
     out(`  integrity: sha256:${integrity.fingerprint.slice(0, 16)} over ${integrity.files.length} file(s)${dependencyWords(integrity)}\n`);
     out(`  requires omega ${manifest.engines.omega} (running ${omegaCliVersion()})\n`);
+    if (manifest.engines.pluginApi !== undefined) {
+      out(`  requires plugin API ${manifest.engines.pluginApi} (running ${OMEGA_PLUGIN_API_VERSION})\n`);
+    }
     out("\n  Will run OUT OF PROCESS, behind Omega's MCP supervisor and approval gates:\n");
     for (const server of manifest.contributes.mcpServers) {
       const where = server.command !== undefined
@@ -405,6 +460,7 @@ function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: st
       availability,
       engines: plugin.manifest.engines,
       omegaVersion: omegaCliVersion(),
+      pluginApiVersion: OMEGA_PLUGIN_API_VERSION,
       config: plugin.manifest.config.map((c) => ({ name: c.name, required: c.required, secret: c.secret, description: c.description })),
       declaredServers: contributedServerNames(plugin),
       resolvedServers: servers,

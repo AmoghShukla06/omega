@@ -218,8 +218,14 @@ describe("runtime lifecycle, journal retry, and repeat-guard hardening", () => {
     const saved = [...journal.entries.values()][0];
     expect(saved?.status).toBe("failed");
     expect(saved?.metadata?.wrapToolCallFailedBeforeExecution).toBe(true);
+    expect(saved?.metadata?.effect).toBe("confirmed_no_effect");
+    if (saved === undefined) throw new Error("Expected a failed journal entry.");
+    const metadataWithoutLegacyFlag = Object.fromEntries(
+      Object.entries(saved.metadata ?? {}).filter(([key]) => key !== "wrapToolCallFailedBeforeExecution"),
+    );
+    journal.entries.set(saved.idempotencyKey, { ...saved, metadata: metadataWithoutLegacyFlag });
 
-    // Resuming retries cleanly because the tool body never ran.
+    // Resuming retries cleanly because the tool body never ran, using the effect disposition.
     shouldThrowInWrap = false;
     const resumed = await makeRuntime().run(agent, { input: "go" });
     expect(resumed.content).toBe("done");

@@ -9,6 +9,7 @@ import { BROWSER_DRIVER_TOOLS } from "./browser-driver-status.js";
 import { browserOriginPolicyFromConfig, type ChatBrowserOriginPolicy } from "./browser-origin-policy.js";
 import { createDefaultChatOperatorState, operatorSnapshot } from "./operator-state.js";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
+import { setManagedSettingsSystemPathForTests } from "./managed-settings.js";
 import { CHAT_MANUAL_HANDOFF_COMMANDS } from "./handoff-command-paths.js";
 import {
   CHAT_COMMAND_PALETTE,
@@ -43,6 +44,7 @@ import { createChatSessionSpend, SESSION_TOKEN_BUDGET_REASON } from "./turn-cost
 const tempRoots: string[] = [];
 
 afterEach(() => {
+  setManagedSettingsSystemPathForTests(undefined);
   vi.unstubAllEnvs();
   for (const root of tempRoots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
@@ -1492,6 +1494,29 @@ describe("chat slash-command composition", () => {
     // Command-only: nothing here queues a model turn.
     expect(runtime.context.pendingTurnInput).toBeUndefined();
     expect(modelRuns).toBe(0);
+  });
+
+  it("/mode refuses managed full access and shows the effective mode after a policy change", async () => {
+    const out = capture();
+    const workspaceRoot = tempWorkspace();
+    const policyPath = path.join(workspaceRoot, "managed-settings.json");
+    writeFileSync(policyPath, JSON.stringify({ modes: { disableFullAccessMode: true } }));
+    setManagedSettingsSystemPathForTests(policyPath);
+    const input = fixtureInput({ out, workspaceRoot });
+    const runtime = createChatSlashComposition(input);
+
+    expect(await runtime.registry.dispatch("/mode full-access", runtime.context)).toBe(true);
+    expect(input.operatorState.permissionMode).toBe("default");
+    expect(out.text()).toContain("disabled by managed policy.");
+
+    writeFileSync(policyPath, JSON.stringify({}));
+    expect(await runtime.registry.dispatch("/mode full-access", runtime.context)).toBe(true);
+    expect(input.operatorState.permissionMode).toBe("full-access");
+
+    writeFileSync(policyPath, JSON.stringify({ modes: { disableFullAccessMode: true } }));
+    expect(await runtime.registry.dispatch("/mode", runtime.context)).toBe(true);
+    expect(input.operatorState.permissionMode).toBe("default");
+    expect(out.text()).toContain("mode: default (ask)");
   });
 
   it("/mode and /permission-mode refuse the hidden full-access aliases (yolo, bypass, all) in line mode too", async () => {

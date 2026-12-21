@@ -14,6 +14,7 @@ import type {
   OutputTruncation,
   SandboxMountNamespaceReport, SandboxNetworkNoneHostInput,
   RunOutput,
+  ToolApprovalRequest,
   ToolName
 } from "@omega/core";
 import type { SentinelStatus } from "../chat-sentinel.js";
@@ -23,6 +24,25 @@ export type ChatOutputStream = Pick<NodeJS.WriteStream, "write"> & {
   readonly isTTY?: boolean;
   readonly columns?: number;
 };
+
+/** The user request and a small tail of context shown to an opt-in approval reviewer. */
+export interface ApprovalIntentContext {
+  readonly userRequest: string;
+  readonly recentContext?: readonly string[];
+}
+
+export interface ApprovalIntentReview {
+  readonly decision: "approve" | "ask" | "deny";
+  readonly reason: string;
+  readonly reviewerId?: string;
+}
+
+export interface ApprovalIntentReviewInput {
+  readonly request: ToolApprovalRequest;
+  readonly context: ApprovalIntentContext;
+}
+
+export type ApprovalIntentReviewer = (input: ApprovalIntentReviewInput) => Promise<ApprovalIntentReview>;
 
 export interface ChatCommandIo {
   readonly stdout?: ChatOutputStream;
@@ -49,6 +69,8 @@ export interface ChatCommandIo {
   readonly mcpClientFactory?: (server: { readonly name: string; readonly command?: string; readonly args?: readonly string[]; readonly env?: Record<string, string>; readonly url?: string; readonly authTokenEnv?: string; readonly headers?: Record<string, string>; readonly trusted?: boolean }) => McpClient;
   readonly provider?: ModelProvider;
   readonly workspace?: string;
+  /** Project/user declarative argument validators, supplied by the chat assembly. */
+  readonly toolValidators?: readonly import("./tool-argument-validators.js").ToolArgumentValidator[];
   readonly memory?: MemoryStore;
   readonly sessionStore?: DurableRunStore;
   readonly onTurnStart?: (turn: number, abort: () => void) => void;
@@ -59,6 +81,10 @@ export interface ChatCommandIo {
   readonly readControlLine?: () => Promise<string | undefined>;
   readonly withControlPrompt?: WithControlPrompt;
   readonly getControlPromptSignal?: () => AbortSignal | undefined;
+  /** Optional semantic reviewer for calls that would otherwise auto-approve. Off when unset. */
+  readonly approvalIntentReviewer?: ApprovalIntentReviewer;
+  /** Supplies the current user request and bounded recent context to the semantic reviewer. */
+  readonly getApprovalIntentContext?: () => ApprovalIntentContext | undefined;
   readonly copyText?: (text: string) => void | Promise<void>;
   /**
    * Test seam: the host probes behind the network-"none" first-run notice and the `/sandbox` and
@@ -136,7 +162,10 @@ export interface ChatConfirmRequest extends K1DisplayCarrier {
    * "the operator chose deny" and "nobody answered" need different next steps. A surface that never
    * calls it leaves the gate's neutral wording ("did not confirm").
    */
-  readonly reportDecline?: (cause: ChatConfirmDeclineCause) => void; readonly ruleKey?: string;
+  readonly reportDecline?: (cause: ChatConfirmDeclineCause) => void;
+  readonly ruleKey?: string;
+  /** Durable approval keys for a shell line; each simple command gets its own exact rule. */
+  readonly ruleKeys?: readonly string[];
 }
 
 /** Why a confirmation came back "no" (see {@link ChatConfirmRequest.reportDecline}). */

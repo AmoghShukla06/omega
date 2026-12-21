@@ -17,6 +17,8 @@ export interface UpdateCheckState {
   /** Bundle installs: the latest version the release server last advertised (for the cached notice). */
   readonly latestVersion?: string;
   readonly updateAvailable?: boolean;
+  /** npm dist-tag used for the last check, omitted for the default `latest` tag. */
+  readonly updateChannel?: string;
   readonly autoUpdatedFrom?: string; readonly autoUpdatedTo?: string;
   /** Version the user explicitly rolled back from; auto-update skips re-installing this version. */
   readonly skippedVersion?: string;
@@ -55,6 +57,7 @@ export function readUpdateCheckState(env: NodeJS.ProcessEnv = process.env): Upda
       ...(typeof record["behind"] === "number" && record["behind"] >= 0 ? { behind: record["behind"] } : {}),
       ...(typeof record["latestVersion"] === "string" ? { latestVersion: record["latestVersion"] } : {}),
       ...(typeof record["updateAvailable"] === "boolean" ? { updateAvailable: record["updateAvailable"] } : {}),
+      ...(typeof record["updateChannel"] === "string" && record["updateChannel"].length > 0 ? { updateChannel: record["updateChannel"] } : {}),
       ...(typeof record["autoUpdatedFrom"] === "string" && record["autoUpdatedFrom"].length > 0 ? { autoUpdatedFrom: record["autoUpdatedFrom"] } : {}),
       ...(typeof record["autoUpdatedTo"] === "string" && record["autoUpdatedTo"].length > 0 ? { autoUpdatedTo: record["autoUpdatedTo"] } : {}),
       ...(typeof record["skippedVersion"] === "string" && record["skippedVersion"].length > 0 ? { skippedVersion: record["skippedVersion"] } : {}),
@@ -138,12 +141,14 @@ export function bundleAutoUpdatedNoticeFor(
 export function packageManagerNoticeFor(state: UpdateCheckState): string | undefined {
   const { latestVersion, updateAvailable, autoUpdatedFrom, autoUpdatedTo } = state;
   if (updateAvailable === true && latestVersion !== undefined && latestVersion.length > 0) {
+    const channel = state.updateChannel === undefined ? "" : ` on npm channel ${state.updateChannel}`;
     return state.installedBy === "homebrew"
       ? `↑ omega ${latestVersion} is available — run \`omega update\` (it runs \`brew upgrade future-agi/tap/omega\`)`
-      : `↑ omega ${latestVersion} is available — run \`omega update\``;
+      : `↑ omega ${latestVersion} is available${channel} — run \`omega update\``;
   }
   if (updateAvailable !== true && autoUpdatedFrom !== undefined && autoUpdatedTo !== undefined) {
-    return `✓ omega updated itself ${autoUpdatedFrom} → ${autoUpdatedTo} with npm; changes: https://github.com/future-agi/omega/releases/tag/v${autoUpdatedTo} (\`omega update rollback --yes\` goes back)`;
+    const channel = state.updateChannel === undefined ? "" : ` on npm channel ${state.updateChannel}`;
+    return `✓ omega updated itself ${autoUpdatedFrom} → ${autoUpdatedTo} with npm${channel}; changes: https://github.com/future-agi/omega/releases/tag/v${autoUpdatedTo} (\`omega update rollback --yes\` goes back)`;
   }
   return undefined;
 }

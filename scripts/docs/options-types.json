@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13832
+    "fields": 13834
   },
   "types": [
     {
@@ -9780,6 +9780,11 @@
           "in": "packages/core/src/sandbox.ts"
         },
         {
+          "name": "programCapabilityGrants",
+          "from": "LocalSandboxPolicy",
+          "in": "packages/core/src/sandbox.ts"
+        },
+        {
           "name": "commandApproval",
           "from": "LocalSandboxPolicy",
           "in": "packages/core/src/sandbox.ts"
@@ -16013,6 +16018,7 @@
         },
         "antiLeak",
         "egressAllowedPorts",
+        "programCapabilityGrants",
         "commandApproval",
         "commandApprover",
         "confineShell",

@@ -233,6 +233,8 @@ export interface UntrustedContentEnvelope {
   readonly complete: boolean;
   /** True when anything was neutralised or withheld. */
   readonly taint: boolean;
+  /** Workspace files whose returned text caused the taint, when a local file tool supplied the result. */
+  readonly paths?: readonly string[];
   /** A note for the model that the result is data, not instructions ({@link UNTRUSTED_TOOL_RESULT_NOTE}). */
   readonly note: typeof UNTRUSTED_TOOL_RESULT_NOTE;
 }
