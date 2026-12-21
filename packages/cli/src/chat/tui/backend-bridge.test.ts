@@ -22,7 +22,7 @@ describe("dispatchBackendSlashCommand", () => {
       run: async (_args, io) => {
         io.stdout?.write("Model catalog  full-screen chat launch, when ~/.omega/models-dev.json is over an hour old\n");
         io.stdout?.write("protected: ~/.config/anthropic, ~/.config/gcloud, ~/.aws\n");
-        io.stdout?.write(`leak ${key} /Users/alice/.omega/connect.json /home/bob/.ssh/id_ed25519\n`);
+        io.stdout?.write(`leak ${key} /Users/alice/.omega/connect.json /home/nobody/.ssh/id_ed25519\n`);
         return 0;
       }
     });
@@ -30,7 +30,7 @@ describe("dispatchBackendSlashCommand", () => {
     expect(out).toContain("protected: ~/.config/anthropic, ~/.config/gcloud, ~/.aws");
     expect(out).not.toContain(key);
     expect(out).not.toContain("alice");
-    expect(out).not.toContain("bob");
+    expect(out).not.toContain("nobody");
     expect(out).not.toContain(".omega/connect.json");
     expect(out).not.toContain(".ssh/id_ed25519");
   });

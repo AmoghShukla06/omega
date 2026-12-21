@@ -475,7 +475,7 @@ function resolveEffectiveChatNetworkFields(
 
 import { ownField } from "../own-fields.js";
 
-/** `entry` with the user's home written as `~` (`/Users/me/.aws` → `~/.aws`) for display; any other path unchanged. */
+/** `entry` with the user's home written as `~` (`$HOME/.aws` → `~/.aws`) for display; any other path unchanged. */
 export function homeRelativeDisplayPath(entry: string): string {
   const home = os.homedir();
   if (home === "" || (entry !== home && !entry.startsWith(`${home}${path.sep}`))) return entry;
