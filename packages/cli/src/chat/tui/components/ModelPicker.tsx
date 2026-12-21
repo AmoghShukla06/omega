@@ -446,7 +446,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
           {modelFilter !== undefined ? (
             <Text color={theme.dim}>{`filter: ${modelFilter}▏ · ↑/↓ select · enter use · esc clear filter`}</Text>
           ) : (
-            <Text color={theme.dim}>{`↑/↓ select · 1-9 quick · / filter · enter use · s ${scopeLabel} · esc back`}</Text>
+            <Text color={theme.dim}>{"↑/↓ select · 1-9 quick · / filter · enter use · s scope · esc back"}</Text>
           )}
           {anyProvisional ? (
             <Text color={theme.dim}>{"≈ = projected at your last-7-day volume · provisional rates"}</Text>
@@ -461,7 +461,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
       <Text bold color={theme.accent} wrap="truncate-end">
         {vendors.windowed
-          ? `select model${activeBadge} · ${vendors.start + 1}–${vendors.start + vendors.count} of ${options.length} vendors`
+          ? `select model${activeBadge} · ${vendors.start + 1}–${vendors.start + vendors.count} of ${options.length} vendors${sessionOnly ? " · session only" : ""}`
           : `select model${activeBadge}`}
       </Text>
       {onSelectAuto !== undefined ? (
@@ -501,7 +501,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       ) : null}
       <Box marginTop={1}>
         {/* S24: with no rows at all, don't advertise nav actions that do nothing — only Esc is live. */}
-        <Text color={theme.dim}>{level1Count === 0 ? "esc cancel" : `${onSelectModel !== undefined ? "↑/↓ select · enter ▶ models · 1-9 quick" : "↑/↓ select · enter switch · 1-9 quick"}${onSelectAuto !== undefined ? " · a auto" : ""} · s ${scopeLabel} · esc cancel`}</Text>
+        <Text color={theme.dim}>{level1Count === 0 ? "esc cancel" : `${onSelectModel !== undefined ? "↑/↓ select · enter ▶ models · 1-9 quick" : "↑/↓ select · enter switch · 1-9 quick"}${onSelectAuto !== undefined ? " · a auto" : ""} · s scope · esc cancel`}</Text>
       </Box>
     </Box>
   );
