@@ -55,7 +55,8 @@ async function composedStore(surface: "line" | "tui"): Promise<FileMemoryStore> 
   const io = { env: {} };
   const bindings: Record<string, unknown> = {
     FileMemoryStore, InMemoryMemoryStore, createRoutedChatMemoryStore, withIncognitoMemoryWrites,
-    incognito: false, config: {}, io, args: [], workspaceRoot: directory,
+    incognito: false, config: {}, rt: { config: {} }, handlers: undefined, createIdentifierSuffix: () => "fixture",
+    io, args: [], workspaceRoot: directory,
     options: { io, args: [], workspaceRoot: directory },
     resolveMemoryStorePath: () => path.join(directory, "chat-memory.json"),
     resolvedChatMemoryPath: path.join(directory, "chat-memory.json")
