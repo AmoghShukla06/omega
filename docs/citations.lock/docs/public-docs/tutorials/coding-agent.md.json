@@ -33,7 +33,7 @@
       "packages/core/src/sandbox.ts:1815-1843": [{ "text": "* Returns the whole line it graded, and whether `commandApprover` approved it; `undefined` without a policy.", "sha": "fa797126689e" }],
       "packages/core/src/sandbox.ts:6832-6858": [{ "text": "}", "sha": "dfef8ad30d6a" }],
       "packages/core/src/sandbox.ts:6860-6868": [{ "text": "* (its script or input is code the guard never reads); a spawned shell that runs a script or its", "sha": "4b87261bb67e" }],
-      "packages/core/src/worker-command-approval.ts:365-405": [{ "text": "*/", "sha": "3766ea428db0" }]
+      "packages/core/src/worker-command-approval.ts:373-413": [{ "text": "*/", "sha": "3766ea428db0" }]
     }
   }
 }
