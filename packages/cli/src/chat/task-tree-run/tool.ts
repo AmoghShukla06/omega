@@ -58,7 +58,7 @@ export function createTaskTreeRunTool(
         },
         nodeId: { type: "string", description: "Optional node id matching the selected route: direct for direct coordinator nodes, elastic/society for society nodes." },
         maxMembers: { type: "number", description: "Maximum elastic members: any number, 6 unless set." },
-        maxConcurrent: { type: "number", description: "Maximum concurrent elastic members: any number, 3 unless set; the run's member limit bounds how many work at once." },
+        maxConcurrent: { type: "number", description: "Maximum concurrent elastic members: 3 unless set, at most the host's width (6 unless the host raised it)." },
         depth: { type: "number", description: "Optional delegated-society recursion depth, up to delegate_to_society's own limit." },
         roles: {
           type: "array",

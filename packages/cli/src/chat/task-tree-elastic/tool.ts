@@ -39,7 +39,7 @@ export function createTaskTreeElasticTool(
         },
         maxConcurrent: {
           type: "number",
-          description: "Maximum concurrent elastic members for this node: any number, 3 unless set; the run's member limit bounds how many work at once.",
+          description: "Maximum concurrent elastic members for this node: 3 unless set, at most the host's width (6 unless the host raised it).",
         },
       },
       required: ["dispatch"],
