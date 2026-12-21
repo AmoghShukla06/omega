@@ -6236,16 +6236,18 @@ async function runSwarmTask(
   const requestedBinary = valueAfter(args, "--claude-bin") ?? (typeof payload.command === "string" && payload.command === "claude" ? payload.command : undefined);
   if (task !== undefined || requestedBinary !== undefined) {
     if (task === undefined) throw new Error("A swarm code-worker item requires a task.");
-    const lookup = findClaudeCodeBinary({ explicitPath: requestedBinary });
+    const lookup = findClaudeCodeBinary(requestedBinary !== undefined ? { explicitPath: requestedBinary } : {});
     if (!lookup.ok) throw new Error(lookup.reason);
+    const maxTurns = optionalInt(args, "--max-turns");
+    const permissionMode = valueAfter(args, "--permission-mode");
     const run = await runClaudeCodeWorker({
       binary: lookup.path,
       task,
       cwd: typeof payload.cwd === "string" ? payload.cwd : process.cwd(),
       signal,
       ...(valueAfter(args, "--model") !== undefined ? { model: valueAfter(args, "--model")! } : {}),
-      ...(valueAfter(args, "--max-turns") !== undefined ? { maxTurns: optionalInt(args, "--max-turns") } : {}),
-      ...(valueAfter(args, "--permission-mode") !== undefined ? { permissionMode: valueAfter(args, "--permission-mode") as Parameters<typeof runClaudeCodeWorker>[0]["permissionMode"] } : {}),
+      ...(maxTurns !== undefined ? { maxTurns } : {}),
+      ...(permissionMode !== undefined ? { permissionMode: permissionMode as Parameters<typeof runClaudeCodeWorker>[0]["permissionMode"] } : {}),
       allowAcceptEdits: hasFlag(args, "--allow-accept-edits"),
       allowBypassPermissions: hasFlag(args, "--allow-bypass-permissions"),
       onProgress: ({ line }) => progress({ status: "running", lastLine: line })
@@ -6268,7 +6270,7 @@ async function runSwarmTask(
     const input = isJsonObject(payload.input)
       ? payload.input
       : { input: task ?? `Execute swarm work item ${lease.item.id}.` };
-    const output = await runtime.run(agent, input as Parameters<typeof runtime.run>[1]);
+    const output = await runtime.run(agent, input as unknown as Parameters<typeof runtime.run>[1]);
     return {
       result: { kind: "harness", output: JSON.parse(JSON.stringify(output)) as JsonObject },
       transcript: JSON.stringify(output)
