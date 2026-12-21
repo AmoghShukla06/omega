@@ -818,6 +818,9 @@ export const TELEGRAM_ALLOWED_UPDATES: readonly string[];
 export const TELEGRAM_PLATFORM = "telegram";
 
 // @public
+export const TELEGRAM_POLL_DEADLINE_MARGIN_MS = 5000;
+
+// @public
 export const TELEGRAM_SECRET_TOKEN_HEADER = "x-telegram-bot-api-secret-token";
 
 // @public
@@ -832,6 +835,7 @@ export function telegramPlainText(html: string): string;
 
 // @public
 export interface TelegramPoller {
+    getStatus(): TelegramPollerStatus;
     start(): Promise<boolean>;
     stop(): void;
 }
@@ -842,10 +846,22 @@ export interface TelegramPollerOptions {
     readonly concurrentDispatch?: boolean;
     readonly errorBackoffMs?: number;
     readonly fetch?: typeof fetch;
+    readonly onDeliveryError?: (error: unknown, context: {
+        readonly platform: string;
+        readonly event: MessageEvent_2;
+    }) => void;
     readonly onDispatchError?: (event: MessageEvent_2, error: unknown) => void;
+    readonly retry?: SendRetryOptions;
     readonly runner: GatewayRunner;
     readonly sleep?: (ms: number) => Promise<void>;
     readonly timeoutSec?: number;
+}
+
+// @public
+export interface TelegramPollerStatus {
+    readonly consecutiveFailures: number;
+    readonly lastSuccessfulPollAt?: number;
+    readonly running: boolean;
 }
 
 // @public

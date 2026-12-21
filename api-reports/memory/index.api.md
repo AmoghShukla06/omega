@@ -8517,6 +8517,7 @@ export interface LivingReconciliationOptions {
     };
     // (undocumented)
     readonly dryRun?: boolean;
+    readonly episodeIds?: readonly string[];
     // (undocumented)
     readonly now?: () => string;
     // (undocumented)

@@ -124,6 +124,16 @@ export interface AcpPromptResult {
     };
 }
 
+// @public (undocumented)
+export interface AcpRewindResult {
+    // (undocumented)
+    readonly remainingMessages: number;
+    // (undocumented)
+    readonly removedMessages: number;
+    // (undocumented)
+    readonly removedTurns: number;
+}
+
 // @public
 export class AcpServer {
     constructor(options: AcpServerOptions);
@@ -164,17 +174,25 @@ export interface AcpSessionRecord {
     // (undocumented)
     readonly cwd: string;
     // (undocumented)
-    readonly history: Array<{
-        readonly role: "user" | "assistant";
-        readonly text: string;
-        readonly timestamp: string;
-    }>;
+    readonly forkedFrom?: string;
+    // (undocumented)
+    readonly history: AcpSessionTurn[];
     // (undocumented)
     readonly mcpServers: ReadonlyArray<Record<string, unknown>>;
     // (undocumented)
     mode: AcpSessionMode;
     // (undocumented)
     readonly sessionId: string;
+}
+
+// @public (undocumented)
+export interface AcpSessionTurn {
+    // (undocumented)
+    readonly role: "user" | "assistant";
+    // (undocumented)
+    text: string;
+    // (undocumented)
+    readonly timestamp: string;
 }
 
 // @public (undocumented)
