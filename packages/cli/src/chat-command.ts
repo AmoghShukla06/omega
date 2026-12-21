@@ -3450,9 +3450,15 @@ async function runChatCommand(
       surface: chatTelemetrySurface
     });
     await chatTelemetry.flushDetached().catch(() => undefined);
-    if (learningEnabled) {
+    if (learningEnabled && !stopping) {
+      // Distil the recovered turns still queued, bounded so a slow store never holds the exit open.
       const { flushLivingReconciliations } = await import("./living-memory-hook.js");
-      await flushLivingReconciliations(memory).catch(() => undefined);
+      let flushTimer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        flushLivingReconciliations(memory).catch(() => undefined),
+        new Promise<void>((resolve) => { flushTimer = setTimeout(resolve, 5_000); flushTimer.unref(); })
+      ]);
+      clearTimeout(flushTimer);
     }
     atifRecorder?.flush();
     atifRecorder?.dispose();
