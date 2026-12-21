@@ -63,11 +63,16 @@ export interface ShellLineReading {
   readonly redirects: ShellLineRedirect[];
   /** Part of the line nests deeper than the segments are read, so commands in it are in neither list. */
   tooDeep: boolean;
+  /**
+   * The words of every simple command, at the same depths, after quote removal and with expansions as written: a quoted
+   * `a;` or `a)` stays one word of its command, and a substitution's `)` never ends the command that holds it.
+   */
+  readonly commands: (readonly string[])[];
 }
 
 /** Read a line's redirects and depth (see {@link ShellLineReading}). Internal. */
 export function readShellLineAtAnyDepth(line: string): ShellLineReading {
-  const reading: ShellLineReading = { redirects: [], tooDeep: false };
+  const reading: ShellLineReading = { redirects: [], tooDeep: false, commands: [] };
   const leaves: string[] = [];
   collect(tokensOf(line, leaves, reading), 0, [], leaves, reading);
   return reading;
@@ -128,6 +133,7 @@ function collect(tokens: readonly ShellToken[], depth: number, all: string[], le
     if (event.words.length === 0) continue;
     collectSubstitutions(event.words, depth, all, leaves, reading);
     const texts = event.words.map(renderWord);
+    reading?.commands.push(texts);
     const literals = event.words.map(literalText);
     const segment = texts.join(" ");
     all.push(segment);

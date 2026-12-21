@@ -631,36 +631,63 @@ const RM_LONG_OPTIONS = ["force", "interactive", "one-file-system", "no-preserve
 
 /**
  * The removal factors of the risk table read from `rm`'s own grammar rather than its spelling: `-r -f`, `-fR`,
- * `--recursive --force`, `--rec --fo` and `-rf -- /` are the same command. Each `rm` (or `/bin/rm`) word in the line is
- * read up to the end of its simple command, also where a substitution or group starts it (`$(rm`, `` `rm ``, `(rm`).
- * The approval also grades each simple command of the line on its own (`worker-command-segments.ts`).
+ * `--recursive --force`, `--rec --fo` and `-rf -- /` are the same command, and options after an operand count
+ * (`rm $(echo victim) -rf`). Each `rm` (or `/bin/rm`) word is read up to the end of its simple command, in the words the
+ * shell-line lexer reads at every depth (`$(rm`, `` `rm ``, `(rm`, `bash -c 'rm`), so a substitution's `)` or a quoted
+ * `;` inside an operand never ends it. The line's whitespace-split words are read too, for text the lexer does not read
+ * as commands (`eval 'rm -r -f x'`). The approval also grades each simple command of the line on its own
+ * (`worker-command-segments.ts`).
  */
 function removeShapeMatches(factor: string, command: string): boolean {
   if (factor !== "recursive_remove" && factor !== "recursive_force_remove" && factor !== "recursive_force_remove_root") return false;
-  const words = command.split(/\s+/u).map((word) => word.replace(/^(?:\$\(|[<>]\(|[`({])+/u, ""));
+  if (lastRemoval?.command !== command) lastRemoval = { command, factors: removalFactors(command) };
+  return lastRemoval.factors.has(factor);
+}
+
+/** The last line {@link removeShapeMatches} read: the risk table asks about it once per removal factor. */
+let lastRemoval: { command: string; factors: ReadonlySet<string> } | undefined;
+
+function removalFactors(command: string): ReadonlySet<string> {
+  const factors = new Set<string>();
   const program = (word: string | undefined): string => (word ?? "").replace(/^.*\//u, "");
-  for (let start = 0; start < words.length; start += 1) {
-    if (program(words[start]) !== "rm" || program(words[start - 1]) === "git") continue; // `git rm -r` only unstages
-    let recursive = false, force = false, root = false, operands = false;
-    for (const written of words.slice(start + 1)) {
-      if (/^(?:;|&&?|\|\|?)$/u.test(written)) break;
-      const word = written.replace(/[;&|)`]+$/u, ""); // `--force)` and `victim;` end the command
-      if (!operands && word === "--") operands = true;
-      else if (!operands && word.startsWith("--")) {
-        const name = word.slice(2).split("=")[0]!;
-        const matches = RM_LONG_OPTIONS.filter((option) => option.startsWith(name));
-        const option = RM_LONG_OPTIONS.includes(name) ? name : matches.length === 1 ? matches[0] : undefined;
-        recursive ||= option === "recursive";
-        force ||= option === "force";
-      } else if (!operands && /^-[A-Za-z]+$/u.test(word)) {
-        recursive ||= /[rR]/u.test(word);
-        force ||= word.includes("f");
-      } else root ||= /^\/\*?$/u.test(word);
-      if (word !== written) break;
+  for (const words of [...readShellLineAtAnyDepth(command).commands, ...whitespaceCommands(command)]) {
+    for (let start = 0; start < words.length; start += 1) {
+      if (program(words[start]) !== "rm" || program(words[start - 1]) === "git") continue; // `git rm -r` only unstages
+      let recursive = false, force = false, root = false, operands = false;
+      for (const word of words.slice(start + 1)) {
+        if (!operands && word === "--") operands = true;
+        else if (!operands && word.startsWith("--")) {
+          const name = word.slice(2).split("=")[0]!;
+          const matches = RM_LONG_OPTIONS.filter((option) => option.startsWith(name));
+          const option = RM_LONG_OPTIONS.includes(name) ? name : matches.length === 1 ? matches[0] : undefined;
+          recursive ||= option === "recursive";
+          force ||= option === "force";
+        } else if (!operands && /^-[A-Za-z]+$/u.test(word)) {
+          recursive ||= /[rR]/u.test(word);
+          force ||= word.includes("f");
+        } else root ||= /^\/\*?$/u.test(word);
+      }
+      if (recursive) factors.add("recursive_remove");
+      if (recursive && force) factors.add("recursive_force_remove");
+      if (recursive && force && root) factors.add("recursive_force_remove_root");
     }
-    if (factor === "recursive_remove" ? recursive : factor === "recursive_force_remove" ? recursive && force : recursive && force && root) return true;
   }
-  return false;
+  return factors;
+}
+
+/**
+ * The line's whitespace-split words, cut into commands only where a word ends in `;`, `&` or `|`: a trailing `)` or
+ * backquote may close a substitution inside an operand, so it never ends a command here, it is only dropped to read
+ * the option it follows (`$(rm --force)`). Openers and quotes are dropped from the front of a word (`$(rm`, `'rm`).
+ */
+function whitespaceCommands(command: string): string[][] {
+  const commands: string[][] = [[]];
+  for (const written of command.split(/\s+/u)) {
+    const word = written.replace(/^(?:\$\(|[<>]\(|[`({'"\\])+/u, "").replace(/[;&|)`'"]+$/u, "");
+    if (word !== "") commands.at(-1)!.push(word);
+    if (/[;&|]$/u.test(written)) commands.push([]);
+  }
+  return commands;
 }
 
 /**

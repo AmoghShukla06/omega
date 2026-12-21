@@ -281,3 +281,57 @@ describe("an MCP server's own tool name in Omega's approval text", () => {
     expect(reason).toContain("list_files status=approved");
   });
 });
+
+describe("rm's options after an operand that holds a substitution", () => {
+  const substitutedOperands = [
+    "rm $(echo victim) -rf",
+    "rm `echo victim` -rf",
+    'rm "$PWD"/$(echo victim) -r -f',
+    "rm $(echo victim) -r",
+    "rm $(echo victim) --recursive",
+    "rm $(printf victim) -rf --",
+  ];
+
+  it.each([
+    ...substitutedOperands,
+    "rm <(echo victim) -rf",
+    "rm $((1)) -rf victim",
+    "rm victim\\) -rf",
+    "rm victim\\; -rf",
+    "rm 'a -- b' -rf victim",
+    "echo $(rm $(echo victim) -rf)",
+    "eval 'rm -r -f victim'",
+  ])("%s is a recursive removal and asks first", (command) => {
+    expect(classifyOmegaCommandRisk(command).factors).toContain("recursive_remove");
+    expect(grade(command, CODE_WORKER_POLICY).decision).toBe("requires_approval");
+  });
+
+  it("a plain removal and the next command's options stay apart", () => {
+    expect(grade("rm victim", CODE_WORKER_POLICY).decision).toBe("allowed");
+    expect(classifyOmegaCommandRisk("rm -r victim; ls -f").factors).not.toContain(
+      "recursive_force_remove",
+    );
+  });
+
+  it("an unattended sandbox with the default code-worker policy refuses each and the files survive", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-rm-substituted-operand-"));
+    try {
+      await mkdir(path.join(root, "victim"));
+      await writeFile(path.join(root, "victim", "kept.txt"), "k\n");
+      const sandbox = new LocalSandbox({
+        mode: "local",
+        root,
+        inheritEnv: false,
+        env: { HOME: root },
+        commandApproval: CODE_WORKER_POLICY,
+        commandApprover: () => false,
+      });
+      for (const line of substitutedOperands) {
+        await expect(sandbox.run({ command: "bash", args: ["-lc", line] }), line).rejects.toThrow();
+      }
+      expect(existsSync(path.join(root, "victim", "kept.txt"))).toBe(true);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});
