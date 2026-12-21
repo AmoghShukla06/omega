@@ -22,7 +22,7 @@ omega run: cannot read the agent spec omega.agent.json: no such file. Pass --spe
 
 <details><summary>Source</summary>
 
-`packages/cli/src/run-spec-file.ts:122-137` and the `runSpec` call in `packages/cli/src/cli-main.ts:903-905`.
+`packages/cli/src/run-spec-file.ts:122-137` and the `runSpec` call in `packages/cli/src/cli-main.ts:905-907`.
 
 </details>
 
@@ -69,7 +69,7 @@ ran docs-helper (agent.json, model echo) · to run it in Studio and see each ste
 
 <details><summary>Source</summary>
 
-A declared tool registers as a stub (`packages/core/src/project-capabilities.ts:6-23`). `omega validate` warns on stderr (`packages/cli/src/cli-main.ts:1741-1756`); the contract check's message is `packages/core/src/agent-contract.ts:1027-1029`.
+A declared tool registers as a stub (`packages/core/src/project-capabilities.ts:6-23`). `omega validate` warns on stderr (`packages/cli/src/cli-main.ts:1743-1758`); the contract check's message is `packages/core/src/agent-contract.ts:1028-1030`.
 
 </details>
 
@@ -85,7 +85,7 @@ A declared tool registers as a stub (`packages/core/src/project-capabilities.ts:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1471-1490`, `packages/core/src/models.ts:612-620`.
+`packages/cli/src/cli-main.ts:1473-1492`, `packages/core/src/models.ts:612-620`.
 
 </details>
 
@@ -169,7 +169,7 @@ model calls: 4
 
 <details><summary>Source</summary>
 
-`maxTurns` defaults to 8 (`packages/core/src/runtime.ts:1693-1701`, `packages/core/src/runtime.ts:2381`). The skipped call and the second one: `packages/core/src/runtime.ts:6132-6150`.
+`maxTurns` defaults to 8 (`packages/core/src/runtime.ts:1695-1703`, `packages/core/src/runtime.ts:2381`). The skipped call and the second one: `packages/core/src/runtime.ts:6132-6150`.
 
 </details>
 
@@ -343,7 +343,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:5937-5939`, `packages/cli/src/cli-main.ts:10166-10167`, `packages/cli/src/worker-exit-code.ts:63-72`.
+`packages/cli/src/cli-main.ts:5939-5941`, `packages/cli/src/cli-main.ts:10172-10173`, `packages/cli/src/worker-exit-code.ts:63-72`.
 
 </details>
 
@@ -359,7 +359,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 
 <details><summary>Source</summary>
 
-`packages/cli/src/worker-exit-code.ts:86-232`, printed by `packages/cli/src/cli-main.ts:5966`, `packages/cli/src/cli-main.ts:8847` and `packages/cli/src/cli-main.ts:8864`. Tested by `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts`.
+`packages/cli/src/worker-exit-code.ts:86-232`, printed by `packages/cli/src/cli-main.ts:5968`, `packages/cli/src/cli-main.ts:8853` and `packages/cli/src/cli-main.ts:8870`. Tested by `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts`.
 
 </details>
 

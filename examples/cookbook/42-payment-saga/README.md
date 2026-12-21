@@ -277,7 +277,7 @@ After the review, the recipe re-drives the checkout with the same `taskId`, `epo
 
 <details><summary>Source</summary>
 
-Apply a plan: `packages/core/src/durable-task.ts:1561-1568`. The scheduler and its duplicate check: `packages/core/src/runs.ts:1623-1685`. Paused by default: `packages/core/src/runs.ts:2203-2205`. The action key: `packages/core/src/durable-task.ts:2334-2342`.
+Apply a plan: `packages/core/src/durable-task.ts:1561-1568`. The scheduler and its duplicate check: `packages/core/src/runs.ts:1635-1697`. Paused by default: `packages/core/src/runs.ts:2215-2217`. The action key: `packages/core/src/durable-task.ts:2334-2342`.
 
 </details>
 

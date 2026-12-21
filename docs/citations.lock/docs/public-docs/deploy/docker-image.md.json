@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/deploy/docker-image.md": {
       "packages/agent-server/src/serve/agent-server.ts:490-505": [{ "text": "front = await startFrontServer({", "sha": "2e771ed3ca8b" }],
-      "packages/cli/src/cli-main.ts:859-867": [{ "text": "}", "sha": "ff206b00e466" }],
+      "packages/cli/src/cli-main.ts:861-869": [{ "text": "}", "sha": "ff206b00e466" }],
       "packages/cli/src/dev/dev-command.ts:308-317": [{ "text": "const print = (line: string) => { process.stdout.write(`${line}\\n`); };", "sha": "418a0fa08cb0" }],
       "packages/cli/src/dev/dev-start.ts:205-216": [{ "text": "// A run that names an https webhook has its callback sent straight there (no setup, unsigned).", "sha": "e8b6858ad4c8" }],
       "packages/cli/src/quiet-sqlite-warning.ts:12-22": [{ "text": "export function installQuietSqliteWarning(proc: NodeJS.Process = process): void {", "sha": "ea34cf436cba" }],

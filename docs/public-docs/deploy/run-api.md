@@ -41,6 +41,7 @@ See the [keyless HTTP example](../components/subagent-model.md#http-subagent-ser
 
 When the cap is full, run-starting requests are rejected before the request body is read with HTTP `429 Too Many Requests`:
 
+<!-- verified-by: packages/agent-server/src/serve/overload-gate.test.ts -->
 ```http
 HTTP/1.1 429 Too Many Requests
 retry-after: 1
@@ -150,8 +151,8 @@ If a deployment stop blocks a run start, see the [`503 deployment_stopped` respo
 
 - Invalid JSON: `packages/studio/src/http/body.ts:95`.
 - `invalid_run` for the body shape, input and unknown keys: `packages/studio-protocol/src/thread.ts:511` and `packages/studio-protocol/src/thread.ts:516-521`; `packages/studio-protocol/src/run.ts:233`.
-- 401 with the challenge: `packages/agent-server/src/serve/front-server.ts:513-517`.
-- 403 origin: `packages/agent-server/src/serve/front-server.ts:494-496`.
+- 401 with the challenge: `packages/agent-server/src/serve/front-server.ts:519-523`.
+- 403 origin: `packages/agent-server/src/serve/front-server.ts:500-502`.
 - `entry_not_found` and `entry_unavailable`: `packages/studio/src/threads/run-start.ts:599-610`; no default entry: `packages/studio/src/threads/run-start.ts:226`.
 - `project_not_found`: `packages/studio/src/threads/run-start.ts:226`; `webhook_unavailable`: `packages/studio/src/threads/run-start.ts:525-536`.
 
@@ -383,7 +384,7 @@ The document had 119 paths and 284 schemas on the server of this capture. The ch
 <details><summary>Source</summary>
 
 - Route and document: `packages/studio/src/routes/docs.ts:9-12`.
-- Token-free path: `packages/studio-protocol/src/auth.ts:31`; the origin check: `packages/agent-server/src/serve/front-server.ts:493-498`.
+- Token-free path: `packages/studio-protocol/src/auth.ts:31`; the origin check: `packages/agent-server/src/serve/front-server.ts:499-504`.
 
 </details>
 

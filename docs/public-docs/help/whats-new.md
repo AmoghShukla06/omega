@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1330`
+- `packages/cli/src/cli-main.ts:1332`
 
 </details>
 
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:6765-6836`
+- `packages/core/src/sandbox.ts:6796-6870`
 
 </details>
 

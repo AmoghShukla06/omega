@@ -548,7 +548,7 @@ A trace event is `{ id, traceId, runId, kind, timestamp, data }`; [Events and ho
 
 <details><summary>Source</summary>
 
-`TraceEvent` and `TraceEventKind` (`packages/core/src/types.ts:2502`, `packages/core/src/types.ts:2686-2693`); the `model.requested` data (`packages/core/src/runtime.ts:5398-5422`); the `tool.started` and `tool.finished` data (`packages/core/src/runtime.ts:8101-8122`, `packages/core/src/runtime.ts:8548-8557`); the hand-off message and its content (`packages/core/src/workflow.ts:3272-3296`).
+`TraceEvent` and `TraceEventKind` (`packages/core/src/types.ts:2522`, `packages/core/src/types.ts:2706-2713`); the `model.requested` data (`packages/core/src/runtime.ts:5398-5422`); the `tool.started` and `tool.finished` data (`packages/core/src/runtime.ts:8101-8122`, `packages/core/src/runtime.ts:8548-8557`); the hand-off message and its content (`packages/core/src/workflow.ts:3272-3296`).
 
 </details>
 
@@ -647,7 +647,7 @@ To keep a trace file instead, set `OMEGA_TRACE_FILE=<path>`, or pass a `FileTrac
 
 <details><summary>Source</summary>
 
-`omega run` tees the default transports (`packages/cli/src/cli-main.ts:1590-1599`); `--trace-out` writes the command's events when it finishes, as in `omega workflow run` (`packages/cli/src/cli-main.ts:2189-2193`). [Cookbook 57](../../../examples/cookbook/57-otlp-trace-export/README.md)'s test runs this command against a local collector.
+`omega run` tees the default transports (`packages/cli/src/cli-main.ts:1592-1601`); `--trace-out` writes the command's events when it finishes, as in `omega workflow run` (`packages/cli/src/cli-main.ts:2191-2195`). [Cookbook 57](../../../examples/cookbook/57-otlp-trace-export/README.md)'s test runs this command against a local collector.
 
 </details>
 

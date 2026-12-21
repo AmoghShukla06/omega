@@ -13,7 +13,7 @@
       "packages/core/src/runtime.ts:9684-9713": [{ "text": "// The anchor and summary are not the context-overflow guard's to cut; the turns kept stay the run's own.", "sha": "920e24c9d703" }],
       "packages/core/src/runtime.ts:9719-9732": [{ "text": "}", "sha": "93013242c919" }],
       "packages/core/src/runtime.ts:9753-9768": [{ "text": "curiosityNextTurnHint = observed.hint;", "sha": "5328506f10b5" }],
-      "packages/core/src/types.ts:1487-1496": [{ "text": "readonly input: string | ContentPart[];", "sha": "76a0559ce9fc" }]
+      "packages/core/src/types.ts:1505-1514": [{ "text": "readonly input: string | ContentPart[];", "sha": "76a0559ce9fc" }]
     }
   }
 }

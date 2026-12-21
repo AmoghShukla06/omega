@@ -3,10 +3,10 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/41-nightly-scheduled-agent/README.md": {
-      "packages/cli/src/cli-main.ts:5892-5898": [{ "text": "await writeFile(plan.installPath, plan.content, \"utf8\");", "sha": "8821e8feefba" }],
-      "packages/cli/src/cli-main.ts:5932-5953": [{ "text": "plan: PersonalServicePlan,", "sha": "a69d94cc2bc5" }],
-      "packages/cli/src/cli-main.ts:5989-5995": [{ "text": "applied.push(action.id);", "sha": "b5f45f97e35e" }],
-      "packages/cli/src/cli-main.ts:7716-7721": [{ "text": "result,", "sha": "be17e470c584" }],
+      "packages/cli/src/cli-main.ts:5894-5900": [{ "text": "await writeFile(plan.installPath, plan.content, \"utf8\");", "sha": "8821e8feefba" }],
+      "packages/cli/src/cli-main.ts:5934-5955": [{ "text": "plan: PersonalServicePlan,", "sha": "a69d94cc2bc5" }],
+      "packages/cli/src/cli-main.ts:5991-5997": [{ "text": "applied.push(action.id);", "sha": "b5f45f97e35e" }],
+      "packages/cli/src/cli-main.ts:7720-7725": [{ "text": "result,", "sha": "be17e470c584" }],
       "packages/cli/src/durable-task-command.ts:274": [{ "text": "const cadence = durableTaskScheduleCadenceFromArg(optionalString(value.cadence) ?? \"manual\");", "sha": "82acf2a0a7ee" }],
       "packages/cli/src/durable-task-command.ts:364-371": [{ "text": "const template = valueAfter(args, \"--input-template\");", "sha": "79dbc89cb476" }],
       "packages/cli/src/worker-exit-code.ts:14-19": [{ "text": "export const WORKER_EXIT_OK = 0;", "sha": "15959adbeff1" }],
@@ -20,8 +20,8 @@
       "packages/core/src/durable-task.ts:70": [{ "text": "export type OmegaDurableTaskScheduleCadence = \"manual\" | \"interval\" | \"hourly\" | \"daily\" | \"weekly\" | \"release\";", "sha": "2addffe3ae53" }],
       "packages/core/src/project-capabilities.ts:140-144": [{ "text": "execute(input): JsonValue {", "sha": "341f55ac84ee" }],
       "packages/core/src/project-capabilities.ts:6-24": [{ "text": "/**", "sha": "0f49431d1a24" }],
-      "packages/core/src/runs.ts:1724-1762": [{ "text": "}", "sha": "e2ce1a1a5150" }, { "text": "}", "sha": "e2ce1a1a5150" }],
-      "packages/core/src/runs.ts:2174-2201": [{ "text": "durableTaskRecoveryAction: action.action,", "sha": "1d3c5241eb42" }]
+      "packages/core/src/runs.ts:1736-1774": [{ "text": "}", "sha": "e2ce1a1a5150" }, { "text": "}", "sha": "e2ce1a1a5150" }],
+      "packages/core/src/runs.ts:2186-2213": [{ "text": "durableTaskRecoveryAction: action.action,", "sha": "1d3c5241eb42" }]
     }
   }
 }

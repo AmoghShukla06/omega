@@ -3,10 +3,10 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/concepts/agent-loop.md": {
-      "packages/core/src/agent-contract.ts:477-483": [{ "text": "export function assertAgentContractReady(contract: AgentContract): void {", "sha": "e4f2f27a03bd" }],
+      "packages/core/src/agent-contract.ts:478-484": [{ "text": "export function assertAgentContractReady(contract: AgentContract): void {", "sha": "e4f2f27a03bd" }],
       "packages/core/src/runtime.ts:10542-10563": [{ "text": "}));", "sha": "aecb33c85245" }],
       "packages/core/src/runtime.ts:10654-10660": [{ "text": "scope: record.scope,", "sha": "b9c05eb293ff" }],
-      "packages/core/src/runtime.ts:1465-1470": [{ "text": "/**", "sha": "fd7e7654bead" }],
+      "packages/core/src/runtime.ts:1467-1472": [{ "text": "/**", "sha": "fd7e7654bead" }],
       "packages/core/src/runtime.ts:2381": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
       "packages/core/src/runtime.ts:3071": [{ "text": "} }, traceId, runId, outcomes);", "sha": "266edf9eba4a" }],
       "packages/core/src/runtime.ts:3117": [{ "text": "else input = copyGuardedInput(inputGuard.content);", "sha": "0559a0d5c13c" }],
@@ -24,7 +24,7 @@
       "packages/core/src/runtime.ts:898-899": [{ "text": "}", "sha": "412ca345ccf7" }],
       "packages/core/src/runtime.ts:9494-9496": [{ "text": ");", "sha": "3ce2b15c4667" }],
       "packages/core/src/runtime.ts:9944": [{ "text": "if (activeAdversarialVerify !== undefined) {", "sha": "349c840ac95a" }],
-      "packages/core/src/types.ts:1575-1681": [{ "text": "export interface RunOutput {", "sha": "a617c4240731" }]
+      "packages/core/src/types.ts:1593-1699": [{ "text": "export interface RunOutput {", "sha": "a617c4240731" }]
     }
   }
 }

@@ -4,10 +4,10 @@
   "docs": {
     "docs/public-docs/get-started/migrate/from-openai-agents-sdk.md": {
       "packages/agent-harness/src/agent/profiles.ts:153-182": [{ "text": "/** Switches that turn each component on or off: `false` leaves the component out, and an object turns it on with those settings. */", "sha": "8fc1c94cf855" }],
-      "packages/cli/src/chat/background-worktrees.ts:57-65": [{ "text": "const baseRef = (await gitOutput(topLevel, [\"rev-parse\", \"--short\", startPoint])) ?? startPoint;", "sha": "b521ff714ee8" }],
+      "packages/cli/src/chat/background-worktrees.ts:60-68": [{ "text": "const baseRef = (await gitOutput(topLevel, [\"rev-parse\", \"--short\", startPoint])) ?? startPoint;", "sha": "b521ff714ee8" }],
       "packages/cli/src/chat/task-tree-review.ts:30-60": [{ "text": "export function reviewEvidenceNode(", "sha": "ac30fcd96b8a" }],
       "packages/cli/src/chat/task-tree-run/tool.ts:21-27": [{ "text": "name: \"run_task_tree\",", "sha": "c4d31b05689e" }],
-      "packages/cli/src/chat/task-tree-tool.ts:30-50": [{ "text": "export type ChatTaskPlanRole =", "sha": "a97a5f52cc2c" }],
+      "packages/cli/src/chat/task-tree-tool.ts:30-54": [{ "text": "export type ChatTaskPlanRole =", "sha": "0a33b4124bd1" }],
       "packages/cli/src/chat/tui/live-controller.ts:1689-1692": [{ "text": "const benchSociety = env[OMEGA_BENCH_SOCIETY_ENV];", "sha": "b3550ec9e0d0" }],
       "packages/core/src/forged-tool-persistence.ts:522-528": [{ "text": "/**", "sha": "c98da3a15f05" }],
       "packages/core/src/forged-tool-versioning.ts:171-177": [{ "text": "/**", "sha": "4d957a8e3bd5" }],

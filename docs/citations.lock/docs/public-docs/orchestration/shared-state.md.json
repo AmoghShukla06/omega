@@ -5,7 +5,7 @@
     "docs/public-docs/orchestration/shared-state.md": {
       "packages/core/src/agent-communication.ts:344-513": [{ "text": "export function createAgentMessage(input: CreateAgentMessageInput): AgentMessage {", "sha": "67f3617b4782" }],
       "packages/core/src/agent-communication.ts:365-405": [{ "text": "export function createAgentTask(input: CreateAgentTaskInput): AgentTask {", "sha": "3ff7ac3265c6" }],
-      "packages/core/src/agent-communication.ts:4-278": [{ "text": "export type AgentEndpointKind = \"agent\" | \"workflow_node\" | \"subagent\" | \"remote_agent\" | \"human\" | \"tool\" | \"system\";", "sha": "1883efde221d" }],
+      "packages/core/src/agent-communication.ts:4-278": [{ "text": "export type AgentEndpointKind = \"agent\" | \"workflow_node\" | \"subagent\" | \"remote_agent\" | \"human\" | \"tool\" | \"system\";", "sha": "c7ce3850335c" }],
       "packages/core/src/agent-communication.ts:67-84": [{ "text": "/**", "sha": "5a8481a4275a" }],
       "packages/core/src/communication-trace-summary.ts:264-341": [{ "text": "export function summarizeCommunicationTrace(", "sha": "b9108a055840" }],
       "packages/core/src/harness-os/process-queue/queue.ts:434-443": [{ "text": "}", "sha": "3e14e4b21138" }],

@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13832
+    "fields": 13843
   },
   "types": [
     {
@@ -9735,6 +9735,16 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "dockerNetwork",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "dockerSocket",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
           "name": "timeoutMs",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
@@ -9756,6 +9766,11 @@
         },
         {
           "name": "commandAllowlist",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "trustedCommandLines",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
         },
@@ -10203,6 +10218,7 @@
         "pollIntervalMs",
         "idleTimeoutMs",
         "maxRuns",
+        "concurrency",
         "recoverStaleAfterMs",
         "metadata"
       ]
@@ -15977,6 +15993,16 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "dockerNetwork",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "dockerSocket",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
           "name": "timeoutMs",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
@@ -15998,6 +16024,11 @@
         },
         {
           "name": "commandAllowlist",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "trustedCommandLines",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
         },
@@ -28983,6 +29014,7 @@
         "pendingToolTurn",
         "receiptCarry",
         "signal",
+        "shellJobs",
         "initialToolChoice",
         "parallelToolCalls",
         "initialReasoningEffort",
@@ -36609,11 +36641,14 @@
         "containerWorkspaceRoot",
         "root",
         "network",
+        "dockerNetwork",
+        "dockerSocket",
         "timeoutMs",
         "env",
         "inheritEnv",
         "secretEnv",
         "commandAllowlist",
+        "trustedCommandLines",
         "commandDenylist",
         "maxOutputBytes"
       ]

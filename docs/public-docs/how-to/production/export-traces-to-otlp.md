@@ -147,7 +147,7 @@ Ratio sampling uses `OTEL_TRACES_SAMPLER_ARG` from 0 to 1; `OTEL_TRACES_SAMPLER`
 
 <details><summary>Source</summary>
 
-The CLI commands that add the exporter beside their own sink: `omega run` (`packages/cli/src/cli-main.ts:1526`), `omega workflow run`, `eval` and `optimize` (`packages/cli/src/cli-main.ts:5206`, `packages/cli/src/cli-main.ts:2217`, `packages/cli/src/cli-main.ts:2405`), `omega eval` (`packages/cli/src/cli-main.ts:6163`), `omega simulate` (`packages/cli/src/cli-main.ts:6163`) and `omega optimize` (`packages/cli/src/cli-main.ts:6259`). `teeWithDefaultTraceEgress`: `packages/core/src/default-trace-sink.ts:407-422`.
+The CLI commands that add the exporter beside their own sink: `omega run` (`packages/cli/src/cli-main.ts:1528`), `omega workflow run`, `eval` and `optimize` (`packages/cli/src/cli-main.ts:5208`, `packages/cli/src/cli-main.ts:2219`, `packages/cli/src/cli-main.ts:2407`), `omega eval` (`packages/cli/src/cli-main.ts:6167`), `omega simulate` (`packages/cli/src/cli-main.ts:6167`) and `omega optimize` (`packages/cli/src/cli-main.ts:6263`). `teeWithDefaultTraceEgress`: `packages/core/src/default-trace-sink.ts:407-422`.
 
 </details>
 

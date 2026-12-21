@@ -59,7 +59,7 @@ The stream reconnects with `Last-Event-ID` without creating a run. `max_reconnec
 
 <details><summary>Source</summary>
 
-The part and its `id` (`None` when a frame has none): `sdks/python/omega_client/src/omega_client/_parts.py:6-14`. `stream.run`: `sdks/python/omega_client/src/omega_client/__init__.py:2333`. The server sends `studio.replayed` and `studio.end` without an id: `packages/studio/src/stream/run-stream.ts:44-56`. Captured from `omega runs stream` against `omega serve`, the id column reads `-` for both.
+The part and its `id` (`None` when a frame has none): `sdks/python/omega_client/src/omega_client/_parts.py:6-14`. `stream.run`: `sdks/python/omega_client/src/omega_client/__init__.py:2356`. The server sends `studio.replayed` and `studio.end` without an id: `packages/studio/src/stream/run-stream.ts:44-56`. Captured from `omega runs stream` against `omega serve`, the id column reads `-` for both.
 
 </details>
 
@@ -141,9 +141,9 @@ Loopback fixture tests verify these functions, the deployments client and parity
 
 ## If something goes wrong
 
-Catch `RemoteAgentError` and check `status`, `code` and `details` (`network_error` on unreachable server, `invalid_response` on bad JSON, `stream_failed` on `studio.error`). Error text masks the bearer token. A `RateLimitError` has `status == 429` and `retry_after`, the parsed number of seconds from the response's `Retry-After` header (or `None` when the header is absent or invalid).
+Catch `RemoteAgentError` and check `status`, `code` and `details` (`network_error` on unreachable server, `invalid_response` on bad JSON, `stream_failed` on `studio.error`). Error text masks the bearer token; a `RateLimitError` (429) adds `retry_after` in seconds.
 
-Use `retry_after` when scheduling a retry, and add exponential backoff and jitter for repeated limits. Mutations are not replayed automatically because a timeout or disconnect can leave a write's dispatch state unknown; preserve the same `idempotency_key` when retrying a run, thread or dataset write. `runs.cancel(run_id)` requests cancellation without confirming stop.
+Mutations are not retried automatically; retry with the same `idempotency_key` (runs, threads, dataset writes) after `retry_after`, with backoff and jitter. `runs.cancel(run_id)` requests cancellation without confirming stop.
 
 > **Limits:** Synchronous client requiring a compatible server and positive finite timeouts. Does not deploy agents or read environment proxy credentials (use `DeploymentClient` to deploy). Cancellation is best-effort if no run ID reached the client. Integrate the callable into your Python framework.
 

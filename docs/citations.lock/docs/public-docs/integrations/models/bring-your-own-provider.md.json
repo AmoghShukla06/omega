@@ -24,7 +24,7 @@
       "packages/core/src/models.ts:7568-7585": [{ "text": "return cleanObject({", "sha": "e5d5f0301d24" }],
       "packages/core/src/models.ts:9785-9802": [{ "text": "try {", "sha": "1c85574bb753" }, { "text": "try {", "sha": "1c85574bb753" }],
       "packages/core/src/models.ts:9820-9850": [{ "text": "}", "sha": "a99824b1f29a" }],
-      "packages/core/src/runtime.ts:1693-1701": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
+      "packages/core/src/runtime.ts:1695-1703": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
       "packages/core/src/runtime.ts:4519-4528": [{ "text": "let toolForgeNextTurnHint = \"\";", "sha": "03816d2ce228" }],
       "packages/core/src/runtime.ts:4812-4816": [{ "text": "middlewareModelNudgePending = false;", "sha": "685bdb77690f" }],
       "packages/core/src/runtime.ts:6147": [{ "text": "// A model jump does not apply on a finalization turn or past the model-call limit: the turn settles as without a jump.", "sha": "b7310e2dcadd" }],

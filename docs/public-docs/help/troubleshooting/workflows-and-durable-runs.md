@@ -27,7 +27,7 @@ Issues: 2 error(s), 0 warning(s), 0 info
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:2043-2057` and the runner's check (`packages/core/src/workflow.ts:967-971`).
+`packages/cli/src/cli-main.ts:2045-2059` and the runner's check (`packages/core/src/workflow.ts:967-971`).
 
 </details>
 
@@ -113,7 +113,7 @@ Runs: 1
 
 <details><summary>Source</summary>
 
-`workflowResume` (`packages/cli/src/cli-main.ts:5242-5251`).
+`workflowResume` (`packages/cli/src/cli-main.ts:5244-5253`).
 
 </details>
 
@@ -168,7 +168,7 @@ Output: {"notes":"Echo: Faster cold start","approved":true}
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:5079-5104`.
+`packages/cli/src/cli-main.ts:5081-5106`.
 
 </details>
 
@@ -308,7 +308,7 @@ export async function main(storePath = ".omega/runs.json") {
 
 <details><summary>Source</summary>
 
-`requireKnownRun` (`packages/core/src/runs.ts:2248-2253`).
+`requireKnownRun` (`packages/core/src/runs.ts:2260-2265`).
 
 </details>
 
@@ -361,7 +361,7 @@ export function worker(controller: DurableRunController, workerId: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/runs.ts:1323-1377` and `isStaleRunning` (`packages/core/src/runs.ts:2118-2125`); the live-lease check (`packages/core/src/runs.ts:1379-1389`) and the heartbeat's lease renewal (`packages/core/src/runs-supervision.ts:134-151`).
+`packages/core/src/runs.ts:1325-1379` and `isStaleRunning` (`packages/core/src/runs.ts:2130-2137`); the live-lease check (`packages/core/src/runs.ts:1381-1391`) and the heartbeat's lease renewal (`packages/core/src/runs-supervision.ts:134-151`).
 
 </details>
 

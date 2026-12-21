@@ -30,7 +30,7 @@
       "packages/core/src/runtime.ts:7645-7894": [{ "text": "// The journal keys a step by the model's own call. When beforeTool edited the arguments,", "sha": "a34458e4090a" }],
       "packages/core/src/runtime.ts:7846-7856": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "053bc045d2c2" }],
       "packages/core/src/skill-artifact-admission.ts:50-85": [{ "text": "function verifyCapturedArtifact(", "sha": "23bc244c3839" }],
-      "packages/core/src/types.ts:1865-1896": [{ "text": "export type ToolPermissionSurface =", "sha": "3f0c18c82a4c" }]
+      "packages/core/src/types.ts:1883-1914": [{ "text": "export type ToolPermissionSurface =", "sha": "3f0c18c82a4c" }]
     }
   }
 }

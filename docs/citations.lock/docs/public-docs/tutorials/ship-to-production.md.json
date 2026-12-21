@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/tutorials/ship-to-production.md": {
       "Dockerfile:1-60": [{ "text": "# Public Omega CLI/TUI image. The hosted product's server images are not built from this repository.", "sha": "5593d600b416" }],
-      "packages/core/src/agent-contract.ts:269-285": [{ "text": "release: {", "sha": "69395af4ff8e" }],
-      "packages/core/src/agent-contract.ts:545-603": [{ "text": "if (policy.allowedSandboxModes && !policy.allowedSandboxModes.includes(contract.sandbox.mode)) {", "sha": "1c4760ff8806" }],
+      "packages/core/src/agent-contract.ts:270-286": [{ "text": "release: {", "sha": "69395af4ff8e" }],
+      "packages/core/src/agent-contract.ts:546-604": [{ "text": "if (policy.allowedSandboxModes && !policy.allowedSandboxModes.includes(contract.sandbox.mode)) {", "sha": "1c4760ff8806" }],
       "packages/core/src/default-trace-sink.ts:271-309": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "581c124c645c" }],
       "packages/core/src/deployments.ts:403-412": [{ "text": "const timeoutMs = options.timeoutMs ?? 5_000;", "sha": "ea78e2c9b262" }],
       "packages/core/src/deployments.ts:451-463": [{ "text": "export function deploymentTargetWithHealthCheck(", "sha": "be246948d8d4" }],

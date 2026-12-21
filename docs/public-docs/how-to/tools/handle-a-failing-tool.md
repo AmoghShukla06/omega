@@ -158,7 +158,7 @@ The `tool.finished` trace event carries the call's name, id, `ok` and metadata, 
 
 <details><summary>Source</summary>
 
-`maxTurns` bounds the turns that may call tools, 8 by default (`packages/core/src/runtime.ts:1693-1701`, `packages/core/src/runtime.ts:2381`); the allowlist check refuses a call before any body runs (`packages/core/src/runtime.ts:7134-7164`).
+`maxTurns` bounds the turns that may call tools, 8 by default (`packages/core/src/runtime.ts:1695-1703`, `packages/core/src/runtime.ts:2381`); the allowlist check refuses a call before any body runs (`packages/core/src/runtime.ts:7134-7164`).
 
 </details>
 

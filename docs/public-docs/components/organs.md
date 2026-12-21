@@ -541,7 +541,7 @@ For team setups and using organs outside the loop, see [Organs in teams and outs
 
 <details><summary>Source</summary>
 
-The budget refusals (`packages/core/src/runtime.ts:3197-3221`). The handoff and rot exits come before the context review (`packages/core/src/runtime.ts:9114-9136`). Foraging's query and page reads go straight to its ports (`packages/core/src/runtime.ts:9405-9410`, `packages/core/src/runtime-foraging.ts:156`, `packages/core/src/runtime-foraging.ts:186-194`). A forged tool's tests run in process (`packages/core/src/forge-compile.ts:28-58`), and `forge_tool` is below the default threshold (`packages/core/src/forge-tool.ts:111-119`, `packages/core/src/runtime.ts:1792-1799`).
+The budget refusals (`packages/core/src/runtime.ts:3197-3221`). The handoff and rot exits come before the context review (`packages/core/src/runtime.ts:9114-9136`). Foraging's query and page reads go straight to its ports (`packages/core/src/runtime.ts:9405-9410`, `packages/core/src/runtime-foraging.ts:156`, `packages/core/src/runtime-foraging.ts:186-194`). A forged tool's tests run in process (`packages/core/src/forge-compile.ts:28-58`), and `forge_tool` is below the default threshold (`packages/core/src/forge-tool.ts:111-119`, `packages/core/src/runtime.ts:1794-1801`).
 
 </details>
 

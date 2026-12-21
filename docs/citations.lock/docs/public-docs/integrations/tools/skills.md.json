@@ -5,7 +5,7 @@
     "docs/public-docs/integrations/tools/skills.md": {
       "packages/cli/src/capability-packs-command.ts:923": [{ "text": "return valueAfter(args, \"--store\") ?? \".omega/skillpacks/installations.json\";", "sha": "620201a7f2c0" }],
       "packages/cli/src/skill-command.ts:47-231": [{ "text": "const HELP = [", "sha": "b9c55300c21a" }],
-      "packages/core/src/agent-contract.ts:1036-1050": [{ "text": "function resolveSkills(", "sha": "82b8594f1138" }],
+      "packages/core/src/agent-contract.ts:1037-1051": [{ "text": "function resolveSkills(", "sha": "82b8594f1138" }],
       "packages/core/src/capability-empowerment.ts:120-137": [{ "text": "export async function rewardForCapability(input: {", "sha": "38aa15e143fa" }],
       "packages/core/src/capability-empowerment.ts:75-92": [{ "text": "export async function measureEmpowerment(input: EmpowermentInput): Promise<EmpowermentResult> {", "sha": "3d596454b38e" }],
       "packages/core/src/capability-pack-url.ts:23-81": [{ "text": "/**", "sha": "01850bcb6eed" }],
@@ -60,7 +60,7 @@
       "packages/core/src/skills.ts:3-4": [{ "text": "export class SkillRegistry {", "sha": "33593b10dd0c" }],
       "packages/core/src/skills.ts:39-45": [{ "text": "", "sha": "4740a1c067fa" }],
       "packages/core/src/skills.ts:6-21": [{ "text": "register(skill: SkillManifest): this {", "sha": "5ebc3db23f64" }],
-      "packages/core/src/types.ts:2189-2198": [{ "text": "export interface SkillManifest {", "sha": "0c78f6e2c276" }]
+      "packages/core/src/types.ts:2207-2216": [{ "text": "export interface SkillManifest {", "sha": "0c78f6e2c276" }]
     }
   }
 }

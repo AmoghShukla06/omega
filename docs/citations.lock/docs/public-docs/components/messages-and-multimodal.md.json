@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/components/messages-and-multimodal.md": {
-      "packages/core/src/agent-contract.ts:980-1005": [{ "text": "modalities: readonly Modality[],", "sha": "976fa54df723" }],
+      "packages/core/src/agent-contract.ts:981-1006": [{ "text": "modalities: readonly Modality[],", "sha": "976fa54df723" }],
       "packages/core/src/bedrock-converse-answer.ts:140-147": [{ "text": "// Thinking blocks ride on the first tool call so the next turn can replay them unchanged, as", "sha": "1e8595cbcb41" }],
       "packages/core/src/bedrock-converse.ts:363-367": [{ "text": "function reasoningBlocks(metadata: JsonValue | undefined): JsonObject[] {", "sha": "97d7144abcbf" }],
       "packages/core/src/context-budget.ts:37-52": [{ "text": "", "sha": "97c7996457dd" }],
@@ -46,7 +46,7 @@
       "packages/core/src/models.ts:8679-8706": [{ "text": "return isObject(item) && item.type === \"reasoning\";", "sha": "14629488ce84" }],
       "packages/core/src/models.ts:8712-8722": [{ "text": "const type = String(tool.type);", "sha": "64f7ccec1414" }],
       "packages/core/src/runtime.ts:10654-10660": [{ "text": "scope: record.scope,", "sha": "b9c05eb293ff" }],
-      "packages/core/src/runtime.ts:1730-1739": [{ "text": "* in-memory registry keeps the newest 1,000 unpinned records, plus records preferred by promoted", "sha": "0948a87d868d" }],
+      "packages/core/src/runtime.ts:1732-1741": [{ "text": "* in-memory registry keeps the newest 1,000 unpinned records, plus records preferred by promoted", "sha": "0948a87d868d" }],
       "packages/core/src/runtime.ts:3873-3874": [{ "text": "(ownField(options, \"skipAdversarialVerify\") !== true && this.adversarialVerify !== undefined &&", "sha": "89862ba71522" }],
       "packages/core/src/runtime.ts:4812-4816": [{ "text": "middlewareModelNudgePending = false;", "sha": "685bdb77690f" }],
       "packages/core/src/runtime.ts:5283": [{ "text": "await inputTrace.record(traceEvent(traceId, runId, \"runtime.tool_guidance\", {", "sha": "7351ad5333b3" }],
@@ -63,8 +63,8 @@
       "packages/core/src/tools.ts:879-889": [{ "text": "if (!retained.accepted) {", "sha": "90d8bb8caddc" }],
       "packages/core/src/types.ts:1137-1143": [{ "text": "/**", "sha": "a7f9becf8f16" }],
       "packages/core/src/types.ts:164-207": [{ "text": "export interface Message {", "sha": "8084258c2b49" }],
-      "packages/core/src/types.ts:1763-1772": [{ "text": "/**", "sha": "650900ef024d" }],
-      "packages/core/src/types.ts:2013-2022": [{ "text": "/**", "sha": "8b0687a4ff3e" }],
+      "packages/core/src/types.ts:1781-1790": [{ "text": "/**", "sha": "650900ef024d" }],
+      "packages/core/src/types.ts:2031-2040": [{ "text": "/**", "sha": "8b0687a4ff3e" }],
       "packages/core/src/types.ts:62-159": [{ "text": "export type Modality = \"text\" | \"image\" | \"audio\" | \"video\" | \"file\" | \"event\" | \"search_result\";", "sha": "4e5bb5526758" }],
       "packages/core/src/vertex-gemini-stream.ts:554-564": [{ "text": "const signature = typeof part.thoughtSignature === \"string\" ? part.thoughtSignature : undefined;", "sha": "5d1f0d2cfdea" }],
       "packages/core/src/vertex-gemini-stream.ts:719-728": [{ "text": "const text = messageToText(message);", "sha": "c899482bdc32" }]
