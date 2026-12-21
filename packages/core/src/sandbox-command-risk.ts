@@ -24,8 +24,8 @@
  *   `nc`/`ncat`/`netcat`/`socat`, `scp`/`sftp`/`ftp`/`telnet`, `ssh`, remote `rsync`), ad-hoc HTTP
  *   servers (`python -m http.server`, `php -S`, `ruby -run -e httpd`), and inline eval / shell
  *   escapes (`python -c`, `node -e`, `php -r`, `lua -e`, `Rscript -e`, `awk ... system(`,
- *   `sqlite3 ... .shell/.system`, `osascript`, GNU `sed` `e` command) are upgraded out of `low`
- *   to `high` so they require explicit approval.
+ *   `sqlite3 ... .shell/.system`, `osascript`, GNU `sed` `e` command, vim's `-c`/`--cmd`/`-S`/`+cmd`)
+ *   are upgraded out of `low` to `high` so they require explicit approval.
  */
 import { createHash } from "node:crypto";
 import { ownField, regExpTest } from "./own-fields.js";
@@ -89,6 +89,9 @@ export const CODE_READING_INTERPRETER_PROGRAMS: ReadonlySet<string> = new Set([
 
 /** Versioned interpreter basenames (e.g. `python3.12`, `ruby3.3`, `php8.3`, `lua5.4`, `perl5.38`). */
 const VERSIONED_INTERPRETER_RE = /^(?:python\d*(?:\.\d+)*|ruby\d*(?:\.\d+)*|php\d*(?:\.\d+)*|lua\d*(?:\.\d+)*|perl\d*(?:\.\d+)*|node\d+)$/i;
+
+/** vi and its family, which run their own command language (`:!cmd`, `exe`, `system()`). */
+const VIM_PROGRAM_RE = /^(?:[gnr]?vim|vimdiff|[gnr]?view|evim|vi|ex)$/;
 
 /** Command wrappers peeled to identify the actual executed program in a command segment. */
 const SEGMENT_WRAPPERS = new Map<string, { readonly valueFlags: ReadonlySet<string>; readonly positionalCount?: number }>([
@@ -1450,6 +1453,10 @@ function classifySingleSegment(segment: string, depth = 0): SegmentRiskHit[] {
   } else if (program === "osascript") {
     hits.push({ level: "high", factor: "inline_code_execution" });
   } else if (program === "sed" && /(?:\b\d*e\s|\bs\/[^/]*\/[^/]*\/[a-z]*e)/.test(joinedArgs)) {
+    hits.push({ level: "high", factor: "inline_code_execution" });
+  } else if (VIM_PROGRAM_RE.test(program) && args.some((a) => /^-[a-zA-Z]*[cS]/.test(a) || a === "--cmd" || /^\+(?!\d*$)/.test(a))) {
+    // vim's own commands (`-c`, `-esc`, `--cmd`, a `-S` script, `+cmd`) run shell commands no shell check can read back:
+    // `vim -es -c 'exe "!omega \x64eploy"'`. A plain open (`vim file`, `vim +42 file`) is not one.
     hits.push({ level: "high", factor: "inline_code_execution" });
   }
 

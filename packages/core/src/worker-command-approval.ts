@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { nowIso } from "./id.js";
 import type { JsonObject, JsonValue } from "./types.js";
-import { omegaShellCommandWords, splitOmegaShellCommandSegments, type OmegaShellCommandWords } from "./worker-command-segments.js";
+import { formatOmegaShellArgv, omegaShellCommandWords, splitOmegaShellCommandSegments, type OmegaShellCommandWords } from "./worker-command-segments.js";
 
 export { formatOmegaShellArgv, omegaShellCommandSegments, splitOmegaShellCommandSegments } from "./worker-command-segments.js";
 export type { OmegaShellCommandSegments } from "./worker-command-segments.js";
@@ -190,6 +190,9 @@ const INPUT_SETTERS = new Set(["read", "mapfile", "readarray", "getopts"]);
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
+/** A plain read of a variable, as a word's text shows it: `$a'b'` is `${a}b`. */
+const PLAIN_READ = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
+
 /** bash with `extglob` on reads `d@(e|x)ploy` as one glob word, where the lexer sees a subshell. */
 const EXTGLOB = /[?*+@!]\((?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^()'"\\])*\)/g;
 
@@ -263,41 +266,56 @@ function readsAsDeployment(command: string, depth: number): boolean {
   // Whether a word reads a variable the line sets: what it holds is the line's to spell.
   const fromLine = (text: string | undefined): boolean =>
     text !== undefined && text.includes("$") && (hidden || reads(text).some((name) => assigned.has(name)));
-  // A variable's values as plain text, through values that are another whole variable (`for p in $PKGS`), or undefined
-  // when one is computed (`c=$(printf …)`), read from input, or IFS. A variable the line never sets is the environment's.
+  // Whether an unquoted word may split into several words the line spells: a value with a space (`a='omega d'; $a$b`),
+  // one the line computes (`c=$(printf …)`), or IFS. Plain words (`for t in unit e2e; do pytest tests/$t; done`) stay one.
+  const splitsLine = (text: string): boolean => hidden ? text.includes("$") : reads(text).some((name) => name === "IFS"
+    || (assigned.get(name) ?? []).some((value) => /[\s$`]/.test(value)));
+  // A variable's values as plain text, through a value that is another whole variable (`for p in $PKGS`), or undefined
+  // when one is computed, read from input, a glob or IFS, or when the line does not set it.
   const plainValues = (name: string, seen = 0): string[] | undefined => {
-    if (name === "IFS" || fed.has(name) || seen > 3) return undefined;
-    const values: string[] = [];
-    for (const value of assigned.get(name) ?? []) {
+    const values = assigned.get(name);
+    if (values === undefined || name === "IFS" || fed.has(name) || seen > 3) return undefined;
+    const plain: string[] = [];
+    for (const value of values) {
       const whole = /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(value)?.[1];
-      const plain = whole !== undefined ? plainValues(whole, seen + 1) : /[$`]/.test(value) ? undefined : [value];
-      if (plain === undefined) return undefined;
-      values.push(...plain);
+      const more = whole !== undefined ? plainValues(whole, seen + 1) : /[$`*?[]/.test(value) ? undefined : [value];
+      if (more === undefined) return undefined;
+      plain.push(...more);
     }
-    return values;
+    return plain;
   };
-  // Whether an unquoted word may split into words that start a deploy: a value with a space holding a word that may be
-  // the launcher or `deploy` (`c='omega d?ploy'; $c`; joined to other text, its outer words may grow: `a='omega d';
-  // $a'eploy'`), a computed value, or IFS. Plain values stay text: `FLAGS='-v -x'; pytest $FLAGS`, `for p in $PKGS`.
-  const splitsLine = (text: string, runtime: boolean): boolean => {
-    if (hidden) return text.includes("$");
-    const whole = /^\$\{[A-Za-z_][A-Za-z0-9_]*\}$/.test(text);
-    return reads(text).some((name) => {
-      if (name !== "IFS" && !assigned.has(name)) return false;
-      return plainValues(name)?.every((value) => {
-        const split = value.split(/\s+/);
-        if (split.length < 2) return true;
-        if (!whole) [split[0], split[split.length - 1]] = [`*${split[0]}`, `${split[split.length - 1]}*`];
-        const ran = runtime || split.some((word) => RUNTIMES.has(baseName(word)));
-        return !split.some((word) => word !== "" && (mayBeLauncher(word, ran) || mayBecome(word, ["deploy"])));
-      }) !== true;
-    });
+  // The words a command runs for each value its variables may hold, when every word it does not spell is text and
+  // `${NAME}` reads of plain values; an unquoted read splits on whitespace (`FLAGS='-v -x'; pytest $FLAGS`).
+  const spelled = ({ texts, literals, splits }: OmegaShellCommandWords): string[][] | undefined => {
+    if (hidden) return undefined;
+    const names = new Set<string>();
+    for (const [index, text] of texts.entries()) {
+      if (literals[index] !== undefined) continue;
+      const rest = text.replace(PLAIN_READ, "");
+      if (rest === text || /[$`*?[{]|<\(/.test(rest)) return undefined;
+      for (const name of reads(text)) names.add(name);
+    }
+    let bindings: ReadonlyMap<string, string>[] = [new Map()];
+    for (const name of names) {
+      const values = plainValues(name);
+      if (values === undefined || values.length === 0) return undefined;
+      bindings = bindings.flatMap((binding) => values.map((value) => new Map([...binding, [name, value]])));
+      if (bindings.length > 64) return undefined;
+    }
+    return bindings.map((binding) => texts.flatMap((text, index) => {
+      if (literals[index] !== undefined) return [text];
+      const value = text.replace(PLAIN_READ, (_, name: string) => binding.get(name)!);
+      return splits[index] === true ? value.split(/\s+/).filter((word) => word !== "") : [value];
+    }));
   };
   let exemptSeen = false;
   for (const lexed of commands) {
     const literals = lexed.literals.map((literal, index) => literal ?? resolve(lexed.texts[index]!, lexed.splits[index] === true));
     const words = { ...lexed, literals };
     const { texts, splits } = words;
+    // A guess about unknown words holds unless the command's words, spelled out, show no deploy.
+    let spells: boolean | undefined;
+    const spellsDeploy = (): boolean => spells ??= spelled(lexed)?.every((argv) => !isDeploymentChange(formatOmegaShellArgv(argv), depth + 1)) !== true;
     const program = literals[0] === undefined ? "" : baseName(literals[0]);
     const runs = !TEXT_PROGRAMS.has(program);
     const firstRuntime = literals.findIndex((word) => word !== undefined && RUNTIMES.has(baseName(word)));
@@ -314,9 +332,9 @@ function readsAsDeployment(command: string, depth: number): boolean {
         // The environment's own values alone stay text: `${EDITOR:-vi} "$f"`.
         if (literals[i] === undefined) {
           const glob = (index: number): boolean => literals[index] === undefined && !/[$`]|<\(/.test(texts[index] ?? "$");
-          if (literals[sub]?.toLowerCase() === "deploy"
-            || (splits[i] === true && splitsLine(texts[i]!, runtime))
-            || (unknownSub && (glob(i) || glob(sub) || fromLine(texts[i]) || fromLine(texts[sub])))) return true;
+          if (literals[sub]?.toLowerCase() === "deploy") return true;
+          if (((splits[i] === true && splitsLine(texts[i]!))
+            || (unknownSub && (glob(i) || glob(sub) || fromLine(texts[i]) || fromLine(texts[sub])))) && spellsDeploy()) return true;
           continue;
         }
         if (unknownSub || INPUT_RUNNERS.has(program)) return true;

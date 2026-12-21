@@ -134,6 +134,14 @@ const DEPLOYS = [
   "vim -es -c '!omega${IFS}deploy${IFS}--yes' -c q",
   "vim -es -c 'exe \"!omega \\x64eploy --yes\"' -c q",
   'nvim --headless --cmd \'call system("omega dep" . "loy --yes")\' -c q',
+  "vim -esc 'exe \"!omega \\x64eploy --yes\"'",
+  'vim -es "-c" \'exe "!omega \\x64eploy --yes"\' "-c" q',
+  "vim -es '+exe \"!omega \\x64eploy --yes\"' '+q'",
+  "view -es -c 'exe \"!omega \\x64eploy --yes\"' -c q",
+  // A plain value that splits still holds the launcher and the runtime before the next words.
+  "R='node --no-warnings'; $R dist deploy --yes",
+  "T='tsx -r x'; $T src deploy --yes",
+  "X='xargs -n1'; echo deploy --yes | $X omega",
   // A value read from input is asked about as a construct only bash resolves.
   "read -r c <<< 'omega d?ploy --yes'; $c",
 ];
@@ -159,6 +167,11 @@ const NOT_DEPLOYS = [
   "cmd='npm test'; $cmd",
   "PKGS='core cli'; for p in $PKGS; do pnpm --filter $p test; done",
   "T='unit e2e'; for t in $T; do pytest tests/$t; done",
+  // Words that read the line's plain values spell neither omega nor deploy, whatever each one holds.
+  "for f in a b; do diff $f.old $f.new; done",
+  "for t in unit e2e; do pytest tests/$t --junitxml=out/$t.xml; done",
+  "for s in api web; do docker build -t $s ./$s; done",
+  "OPTS='-v -x'; DIRS='src test'; pytest $OPTS $DIRS",
   // Opening a file in vim, also at a line.
   "vim src/a.ts",
   "vim +42 src/a.ts",

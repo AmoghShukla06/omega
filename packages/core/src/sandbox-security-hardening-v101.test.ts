@@ -352,7 +352,15 @@ describe("C0749: remote-code execution and network-egress risk classification up
       "lua -e 'os.execute(\"id\")'",
       "Rscript -e 'system(\"id\")'",
       "osascript -e 'do shell script \"id\"'",
-      "env npx -y evil-pkg"
+      "env npx -y evil-pkg",
+      // vim's own commands, however the flag is spelled or quoted.
+      "vim -es -c 'exe \"!id\"' -c q",
+      "vim -esc 'exe \"!id\"'",
+      "vim -es \"-c\" 'exe \"!id\"' \"-c\" q",
+      "vim -es '+exe \"!id\"' '+q'",
+      "nvim --headless --cmd 'call system(\"id\")'",
+      "view -es -c 'exe \"!id\"' -c q",
+      "ex -S x.vim a.txt"
     ];
 
     for (const command of riskyCommands) {
@@ -374,7 +382,10 @@ describe("C0749: remote-code execution and network-egress risk classification up
       "echo host ping dig",
       "omega serve --host 127.0.0.1",
       "wc -l package.json",
-      "grep -n host README.md"
+      "grep -n host README.md",
+      "vim src/a.ts",
+      "vim +42 src/a.ts",
+      "gh pr view 12 -c"
     ];
 
     for (const command of benignCommands) {

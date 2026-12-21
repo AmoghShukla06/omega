@@ -252,7 +252,10 @@ describe("classifyOmegaCommandRisk", () => {
     "X='omega deploy'; Y=$X; $Y --yes",
     "P='omega deploy'; for p in $P; do $p --yes; done",
     "a='mega d'; o$a'eploy' --yes",
-    "R='node dist'; $R deploy --yes"
+    "R='node dist'; $R deploy --yes",
+    "R='node --no-warnings'; $R dist deploy --yes",
+    "T='tsx -r x'; $T src deploy --yes",
+    "X='xargs -n1'; echo deploy --yes | $X omega"
   ])("needs approval for a deploy spelled through a bracket, extglob, brace, runner or line variable: %j", (command) => {
     const risk = classifyOmegaCommandRisk(command);
     expect(risk.level).toBe("high");
@@ -294,6 +297,12 @@ describe("classifyOmegaCommandRisk", () => {
       "cmd='npm test'; $cmd",
       "PKGS='core cli'; for p in $PKGS; do pnpm --filter $p test; done",
       "T='unit e2e'; for t in $T; do pytest tests/$t; done",
+      // Words that read the line's plain values spell neither omega nor deploy, whatever each one holds.
+      "for f in a b; do diff $f.old $f.new; done",
+      "for t in unit e2e; do pytest tests/$t --junitxml=out/$t.xml; done",
+      "for s in api web; do docker build -t $s ./$s; done",
+      "OPTS='-v -x'; DIRS='src test'; pytest $OPTS $DIRS",
+      "D=dist; rsync -a $D/ backup/$D/",
       // A value only the input decides is the shell guard's to ask about, not a deploy.
       "read -r p < f; $p",
       "while read -r f; do pnpm $f test; done < list",

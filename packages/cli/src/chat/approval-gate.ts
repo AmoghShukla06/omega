@@ -1590,10 +1590,7 @@ const OPAQUE_OR_EGRESS_PATTERNS: readonly RegExp[] = [
   /\b[gmn]?awk\b[\s\S]*?(?:\bsystem\s*\(|\|\s*["']|\bgetline\b)/i, // awk command execution
   /\bsed\b[\s\S]*?(?:['";]\s*(?:\d+(?:,\d+)?)?[ew](?:\s|$)|-e\s+['"]?(?:\d+(?:,\d+)?)?[ew](?:\s|$)|\/[a-zA-Z]*e['"\s;])/, // sed e/w command execution or file write
   /\b(?:python\d*(?:\.\d+)*|node\d*|nodejs|deno|bun|perl\d*(?:\.\d+)*|ruby\d*(?:\.\d+)*|php\d*(?:\.\d+)*|lua(?:jit|\d*(?:\.\d+)*)?|rscript|tclsh|(?:g|m|n)?awk|sqlite3|osascript)\b[^\n|;&]*(?:<<-?\s*(?:['"]|\\)?[\w.-]+['"]?|<<<)/i, // interpreter heredoc/here-string code payload
-  /\bosascript\b/i, // AppleScript (system automation escape)
-  // vim's own commands (`-c`, `--cmd`, `-S` script, `+cmd`) run shell commands that no shell check can read back:
-  // `vim -es -c 'exe "!omega \x64eploy"'`. A plain open (`vim file`, `vim +42 file`) still runs unasked.
-  /\b(?:[gnr]?vim|vi|vimdiff|evim|ex)\b[^\n|;&]*?\s(?:-c|--cmd|-S|\+(?!\d*(?:\s|$)))/ // vim command execution
+  /\bosascript\b/i // AppleScript (system automation escape)
 ];
 
 const STDIN_INTERPRETER_PATTERN = /(?:^|[\s/;&|])(?:python\d*(?:\.\d+)?|node\d*|nodejs|deno|bun|perl\d*(?:\.\d+)?|ruby\d*(?:\.\d+)?|bash|sh|zsh|dash|ksh|php\d*(?:\.\d+)?|lua(?:jit|\d*(?:\.\d+)*)?|rscript|tclsh|sqlite3|[gmn]?awk|sed|osascript)(?:\s|$)/i;
