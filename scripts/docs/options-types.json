@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13832
+    "fields": 13836
   },
   "types": [
     {
@@ -16714,6 +16714,11 @@
           "in": "packages/core/src/mcp.ts"
         },
         {
+          "name": "webSocket",
+          "from": "McpHttpClientOptions",
+          "in": "packages/core/src/mcp.ts"
+        },
+        {
           "name": "elicitation",
           "from": "McpHttpClientOptions",
           "in": "packages/core/src/mcp.ts"
@@ -16806,6 +16811,7 @@
         "requestTimeoutMs",
         "maxResponseBytes",
         "fetch",
+        "webSocket",
         "elicitation",
         "onListChanged",
         "onResourceUpdated",
@@ -16905,6 +16911,11 @@
         },
         {
           "name": "maxResponseBytes",
+          "from": "McpHttpClientOptions",
+          "in": "packages/core/src/mcp.ts"
+        },
+        {
+          "name": "webSocket",
           "from": "McpHttpClientOptions",
           "in": "packages/core/src/mcp.ts"
         },
@@ -26343,6 +26354,7 @@
         "name",
         "command",
         "args",
+        "cwd",
         "env",
         "url",
         "transport",
