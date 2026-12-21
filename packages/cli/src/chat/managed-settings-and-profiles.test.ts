@@ -610,6 +610,14 @@ describe("Managed settings layer and named permission profiles", () => {
       // Paths away from the protected directory stay unmatched.
       expect(decide("terminal_exec", "cat deep/a/b/../README.md src/a.ts")).toBe("defer");
       expect(decide("terminal_exec", "cat /proc/cpuinfo")).toBe("defer");
+      // A name too long to exist is not a path anything opens.
+      expect(decide("terminal_exec", `echo ${"a".repeat(300)}`)).toBe("defer");
+      expect(
+        evaluateManagedToolPolicy(policy, "write_file", undefined, {
+          ...context,
+          mentions: ["x".repeat(300)],
+        }).decision,
+      ).toBe("defer");
     },
   );
 
@@ -618,8 +626,17 @@ describe("Managed settings layer and named permission profiles", () => {
     async () => {
       const root = await makeTempDir("omega-managed-path-proc-");
       await mkdir(path.join(root, "build", "secrets"), { recursive: true });
+      // A workspace link into /proc names the reading process's directory too.
+      await symlink("/proc/self/cwd", path.join(root, "here"));
       const policy = { deny: ["path:build/secrets/*"] };
+      expect(
+        evaluateManagedToolPolicy(policy, "terminal_exec", "cat ../here/secrets/token.txt", {
+          workspaceRoot: root,
+          cwd: "build",
+        }).decision,
+      ).toBe("deny");
       for (const command of [
+        "cd build && cat ../here/secrets/token.txt",
         `cat /proc/self/cwd/../${path.basename(root)}/build/secrets/token.txt`,
         "cat /proc/self/cwd/build/secrets/token.txt",
         "cat /dev/fd/../cwd/build/secrets/token.txt",

@@ -1,4 +1,4 @@
-import { lstatSync, realpathSync } from "node:fs";
+import { lstatSync, readlinkSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { ownField } from "../own-fields.js";
 
@@ -19,6 +19,8 @@ export interface ParsedToolArgumentValidators {
 const MAX_VALIDATORS = 128;
 const MAX_SCHEMA_DEPTH = 8;
 const MAX_PATTERN_LENGTH = 512;
+/** Links one path may pass through, as Linux allows (`ELOOP` past it). */
+const MAX_LINKS = 40;
 const SCHEMA_KEYS = new Set([
   "type",
   "properties",
@@ -276,42 +278,48 @@ function realpathLenient(target: string): string {
 }
 
 /**
- * Where the kernel finds `value` from `base`: a `..` leaves the real directory before it, so
- * `link/../x` names `x` beside the link's target, never beside the link. Undefined when only the
- * running command can know: a link that does not resolve, a `..` under a name that does not exist yet
- * (the line may create it as a link), an unreadable directory, or a `/proc` link (`/proc/self/cwd`,
- * `/dev/fd`), which names the process that reads it. Windows resolves `..` by spelling.
+ * Where the kernel finds `value` from `base`, one link at a time: a `..` leaves the real directory
+ * before it, so `link/../x` names `x` beside the link's target, never beside the link. Undefined when
+ * only the running command can know: a `..` under a name that does not exist yet (the line may create
+ * it as a link), an unreadable directory, a link loop, or a link under `/proc` (`/proc/self`,
+ * `/proc/<pid>/cwd`, and `/dev/fd` through it), which names the process that reads it. Windows
+ * resolves `..` by spelling.
  */
 export function physicalPath(base: string, value: string): string | undefined {
   if (process.platform === "win32") return path.resolve(base, value);
-  const parts = (path.isAbsolute(value) ? value : `${base}/${value}`).split("/");
+  // The segments still to walk, next one last; a link's target is pushed in its place.
+  const pending = (path.isAbsolute(value) ? value : `${base}/${value}`).split("/").reverse();
   let at = "/";
-  for (const [index, part] of parts.entries()) {
+  let links = 0;
+  for (let part = pending.pop(); part !== undefined; part = pending.pop()) {
     if (part === "" || part === ".") continue;
     if (part === "..") {
       at = path.dirname(at);
       continue;
     }
     const next = path.join(at, part);
-    let link: boolean;
+    let target: string;
     try {
-      link = lstatSync(next).isSymbolicLink();
+      if (!lstatSync(next).isSymbolicLink()) {
+        at = next;
+        continue;
+      }
+      target = readlinkSync(next);
     } catch (error) {
+      // A name that is not there, or cannot be (too long, a NUL), resolves the rest by spelling.
       const code = (error as NodeJS.ErrnoException).code;
-      const rest = parts.slice(index + 1);
-      if ((code !== "ENOENT" && code !== "ENOTDIR") || rest.includes("..")) return undefined;
-      return path.resolve(next, ...rest);
+      const missing =
+        code === "ENOENT" ||
+        code === "ENOTDIR" ||
+        code === "ENAMETOOLONG" ||
+        code === "ERR_INVALID_ARG_VALUE";
+      if (!missing || pending.includes("..")) return undefined;
+      return path.resolve(next, ...pending.reverse());
     }
-    if (!link) {
-      at = next;
-      continue;
-    }
-    try {
-      at = realpathSync.native(next);
-    } catch {
-      return undefined;
-    }
-    if (next.startsWith("/proc/") || at.startsWith("/proc/")) return undefined;
+    links += 1;
+    if (next.startsWith("/proc/") || links > MAX_LINKS) return undefined;
+    if (path.isAbsolute(target)) at = "/";
+    pending.push(...target.split("/").reverse());
   }
   return at;
 }
