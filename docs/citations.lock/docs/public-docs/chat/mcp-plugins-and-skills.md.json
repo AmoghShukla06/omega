@@ -12,7 +12,7 @@
       "packages/cli/src/chat/capability-surface.ts:394": [{ "text": "writeOut(input.io, `\\n${renderSkillsList(loadSkillPacks(input.workspaceRoot, input.io.env ?? process.env))}\\n`); const learned = input.learnedSkillRows?.() ?? []; if (learned.length > 0) writeOut(input.io, `\\n${learned.join(\"\\n\")}\\n`);", "sha": "6837f94bc95e" }],
       "packages/cli/src/chat/capability-surface.ts:605-634": [{ "text": "function parseMcpInventoryArgs(line: string, globalJson: boolean): McpInventoryArgs {", "sha": "c28d4a126d35" }],
       "packages/cli/src/chat/capability-surface.ts:957-996": [{ "text": "const result = setMcpServerEnabled(target, enable, \"user\", { env: input.io.env ?? process.env, cwd: input.workspaceRoot });", "sha": "6714fd643e2a" }],
-      "packages/cli/src/chat/chat-forge-wiring.ts:324-446": [{ "text": "const storePath = location.explicit || input.workspaceRoot !== undefined ? location.path : undefined;", "sha": "d5a3b2682559" }],
+      "packages/cli/src/chat/chat-forge-wiring.ts:321-443": [{ "text": "const storePath = location.explicit || input.workspaceRoot !== undefined ? location.path : undefined;", "sha": "d5a3b2682559" }],
       "packages/cli/src/chat/chat-forge-wiring.ts:98-148": [{ "text": "return { path: path.join(workspaceRoot, \".omega\", CHAT_FORGED_TOOL_STORE_FILE), explicit: false };", "sha": "006e7f5cc288" }],
       "packages/cli/src/chat/config.ts:15-58": [{ "text": "export interface ChatMcpServerConfig {", "sha": "84cc0051ceae" }, { "text": "export interface ChatMcpServerConfig {", "sha": "84cc0051ceae" }],
       "packages/cli/src/chat/config.ts:674-730": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "0bbf30049b33" }],
