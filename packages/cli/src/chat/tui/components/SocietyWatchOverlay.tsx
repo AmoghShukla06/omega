@@ -497,6 +497,14 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
     if (ch === "r") {
       if (control?.reject === undefined) setNotice("approval controls are not available for this run");
       else { control.reject(selectedTaskId); setNotice("rejection sent"); }
+      return;
+    }
+    if (ch === "R") {
+      if (control?.retry === undefined) setNotice("remote retry is not available for this run");
+      else {
+        setNotice(`retry queued for ${target.label}`);
+        void Promise.resolve(control.retry(target.taskId)).then(() => setNotice(`retry sent to ${target.label}`), () => setNotice(`retry for ${target.label} failed`));
+      }
     }
   });
 
@@ -521,7 +529,7 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
             : <BoardMemberRow key={row.key} theme={theme} member={row.member} selected={index === selectedIndex} expanded={expandedMember === (row.member.taskId ?? row.member.id)} />
         )}
       </Box>
-      <Text color={theme.dim}>{"↑/↓ select · / filter · g group · enter expand · p pause · x stop · s steer · H hold · a/r approval · q close"}</Text>
+      <Text color={theme.dim}>{"↑/↓ select · / filter · g group · enter expand · p pause · x stop · s steer · R retry · H hold · a/r approval · q close"}</Text>
     </Box>
   );
 }

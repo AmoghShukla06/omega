@@ -13,6 +13,9 @@ export interface TuiSocietyControl {
   readonly hold: () => boolean | void;
   readonly release: () => boolean | void;
   readonly steer: (taskId: string, note: string) => void | Promise<unknown>;
+  /** Remote-only recovery controls; local society runs do not expose them. */
+  readonly retry?: (taskId: string) => boolean | void | Promise<unknown>;
+  readonly reassign?: (taskId: string, target: string) => boolean | void | Promise<unknown>;
   readonly approve?: (taskId: string) => void;
   readonly reject?: (taskId: string) => void;
 }

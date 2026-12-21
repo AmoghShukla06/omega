@@ -83,6 +83,9 @@ export type SocietyApprovalStatus = "pending" | "approved" | "rejected" | "expir
 /** Risk tier for an agent action requesting human approval. */
 export type SocietyApprovalRisk = "low" | "medium" | "high" | "critical";
 
+/** Control verbs shared by local collaboration and the remote swarm hub. */
+export type SocietyControlVerb = "pause" | "resume" | "stop" | "steer" | "retry" | "reassign" | "hold" | "release";
+
 /** A gated action request waiting on (or decided by) a human participant. */
 export interface SocietyApprovalRecord {
   readonly id: string;

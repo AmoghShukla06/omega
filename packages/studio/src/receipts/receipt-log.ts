@@ -11,6 +11,7 @@
 // next receipt starts a new segment at a number above every one used before, so it can never share a number with, or
 // be mistaken for, a receipt before the break.
 
+import { createHash } from "node:crypto";
 import {
   canonicalJson, createId, makeEntry, SqliteOmegaAuditLogStore, type JsonObject
 } from "@omega/core";
@@ -269,4 +270,62 @@ function storedReceipts(rows: readonly StudioReceiptRow[]): StoredReceipt[] {
     const receipt = "unreadable" in row ? undefined : receiptOfEntry(row);
     return receipt === undefined || typeof receipt.id !== "string" ? [] : [{ rowId: row.entryId, receipt }];
   });
+}
+
+/** A small synchronous chain for control-plane receipts that are owned by the swarm hub. */
+export interface SwarmControlReceiptDraft {
+  readonly swarmId: string;
+  readonly action: string;
+  readonly actor: string;
+  readonly scope: "member" | "squad" | "swarm";
+  readonly targetId?: string;
+  readonly taskId?: string;
+  readonly status: string;
+  readonly reason?: string;
+  readonly at?: string;
+}
+
+export interface SwarmControlReceipt extends SwarmControlReceiptDraft {
+  readonly id: string;
+  readonly seq: number;
+  readonly previousHash: string | null;
+  readonly hash: string;
+}
+
+/**
+ * Keeps the remote swarm's control history hash-chained without making a synchronous hub route depend on a file I/O
+ * promise. A durable hub can seed or replace this log at its storage boundary; the chain itself is deterministic and
+ * uses the same canonical-json and sha256 conventions as Studio receipts.
+ */
+export class SwarmControlReceiptLog {
+  private readonly entries: SwarmControlReceipt[] = [];
+  private nextSequence = 1;
+
+  append(draft: SwarmControlReceiptDraft, now = new Date().toISOString()): SwarmControlReceipt {
+    const body = {
+      id: createId("swarm-receipt"),
+      seq: this.nextSequence,
+      swarmId: draft.swarmId,
+      action: draft.action,
+      actor: draft.actor,
+      scope: draft.scope,
+      ...(draft.targetId === undefined ? {} : { targetId: draft.targetId }),
+      ...(draft.taskId === undefined ? {} : { taskId: draft.taskId }),
+      status: draft.status,
+      ...(draft.reason === undefined ? {} : { reason: draft.reason }),
+      at: draft.at ?? now,
+      previousHash: this.entries.at(-1)?.hash ?? null,
+    } as const;
+    const receipt: SwarmControlReceipt = {
+      ...body,
+      hash: `sha256:${createHash("sha256").update(canonicalJson(body)).digest("hex")}`,
+    };
+    this.entries.push(receipt);
+    this.nextSequence += 1;
+    return receipt;
+  }
+
+  list(swarmId?: string): readonly SwarmControlReceipt[] {
+    return swarmId === undefined ? [...this.entries] : this.entries.filter((entry) => entry.swarmId === swarmId);
+  }
 }
