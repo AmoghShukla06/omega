@@ -128,6 +128,13 @@ describe.each([local, docker])("$name allowlist bypasses (fi-security r1)", (arm
     }
   });
 
+  it("B3: a shell named with a Windows suffix is checked as a shell", async () => {
+    const policy = { commandAllowlist: ["bash.cmd", "ls"] };
+    expect(await arm.refusal(policy, { command: "bash.cmd", args: ["-c", "curl example.com"] })).toMatch(REFUSED);
+    expect(await arm.refusal(policy, { command: "bash.cmd", args: ["-lc", "ls"] })).toMatch(REFUSED);
+    expect(await arm.refusal({ ...policy, env: { HOME: "/tmp/x" } }, { command: "bash.cmd", args: ["-c", "ls"] })).toMatch(REFUSED);
+  });
+
   it("B4: a path-qualified program is not matched by its base name", async () => {
     const git = { commandAllowlist: ["sh", "git", "ls"] };
     expect(await arm.refusal(git, { command: "./bin/git", args: ["status"] })).toMatch(REFUSED);

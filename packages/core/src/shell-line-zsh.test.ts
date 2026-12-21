@@ -206,6 +206,11 @@ describe("zsh lines outside the subset both shells read the same way are reporte
     expect(
       zshCommandLineDivergence(["C:\\msys64\\usr\\bin\\ZSH.exe", "-c", "noglob touch x"]),
     ).toEqual(expect.any(String));
+    for (const program of ["/x/zsh.cmd", "/x/zsh.bat", "C:\\x\\Zsh.CMD"]) {
+      expect(zshCommandLineDivergence([program, "-lc", "noglob rm f"]), program).toEqual(
+        expect.any(String),
+      );
+    }
     expect(zshCommandLineDivergence(["bash", "-lc", "noglob touch x"])).toBeUndefined();
     expect(zshCommandLineDivergence(["zsh", "-lc", "ls -la"])).toBeUndefined();
     expect(zshCommandLineDivergence(["zsh", "-f", "-c", "--", "ls -la"])).toBeUndefined();

@@ -1,6 +1,7 @@
 /** Resolve the POSIX shell used by Omega's shell-evaluating surfaces. */
 import { accessSync, constants, statSync } from "node:fs";
 import path from "node:path";
+import { shellProgramName } from "./shell-line-wrappers.js";
 
 export const SUPPORTED_SHELL_NAMES = ["bash", "zsh"] as const;
 export type SupportedShellName = (typeof SUPPORTED_SHELL_NAMES)[number];
@@ -62,9 +63,9 @@ function isExecutableFile(candidate: string): boolean {
   }
 }
 
+// The guard's own normalizer: a spelling it did not read as a shell would skip the command denylist.
 function shellName(executable: string): SupportedShellName | undefined {
-  const basename = path.posix.basename(executable.replaceAll("\\", "/"));
-  const normalized = basename.replace(/\.(?:exe|cmd|bat)$/iu, "");
+  const normalized = shellProgramName(executable);
   return (SUPPORTED_SHELL_NAMES as readonly string[]).includes(normalized)
     ? (normalized as SupportedShellName)
     : undefined;

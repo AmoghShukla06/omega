@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LocalSandbox } from "./sandbox.js";
+import { resolveShell } from "./shell-resolution.js";
 
 const DENIED = ["rm", "sudo", "shutdown", "reboot", "mkfs", "dd"];
 const PROTECTED = [".git", ".env", ".ssh", "secrets", ".omega"];
@@ -264,6 +265,17 @@ describe("shell-line guard — a zsh line it cannot read the way zsh does is nev
       .toContain("Sandbox command is denied by policy: rm");
     expect((await sandbox.inspectCommand({ command: "C:\\msys64\\usr\\bin\\zsh.exe", args: ["-lc", "noglob rm notes.txt"] })).refusal)
       .toContain("Sandbox command is denied by policy: rm");
+  });
+
+  it("reads every shell the shell tool can be configured to spawn as that shell", async () => {
+    for (const configured of ["/x/bash.cmd", "/x/bash.bat", "/x/BASH.CMD", "/x/zsh.cmd", "C:\\x\\zsh.bat"]) {
+      const shell = resolveShell({ env: { OMEGA_SHELL: configured }, hasExecutable: () => true });
+      const lines = ["rm notes.txt", "true && rm notes.txt", ...(shell.name === "zsh" ? ["noglob rm notes.txt"] : [])];
+      for (const line of lines) {
+        expect((await sandbox.inspectCommand({ command: shell.executable, args: ["-lc", line] })).refusal, `${configured} ${line}`)
+          .toContain("Sandbox command is denied by policy: rm");
+      }
+    }
   });
 
   it("never vouches for a line a shell that is not read like bash will run", async () => {

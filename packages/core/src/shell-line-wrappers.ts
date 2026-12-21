@@ -72,11 +72,13 @@ export const COMMAND_WRAPPERS: Readonly<Record<string, WrapperSpec>> = {
 
 /**
  * The shell a program word names: its basename after either kind of slash, lower-cased, without a
- * Windows `.exe` (`C:\\Git\\bin\\bash.exe` is `bash`, `/bin/zsh` is `zsh`), for {@link SHELL_PROGRAMS}.
+ * Windows `.exe`, `.cmd` or `.bat` (`C:\\Git\\bin\\bash.exe` is `bash`, `/bin/zsh` is `zsh`), for
+ * {@link SHELL_PROGRAMS}. Shell resolution names shells with this same function, so every shell the
+ * shell tool can be configured to spawn is one the guard reads as a shell.
  */
 export function shellProgramName(program: string): string {
   const base = program.slice(Math.max(program.lastIndexOf("/"), program.lastIndexOf("\\")) + 1);
-  return base.toLowerCase().replace(/\.exe$/u, "");
+  return base.toLowerCase().replace(/\.(?:exe|cmd|bat)$/u, "");
 }
 
 /** Shells: `-c STRING` runs a command line; with no script operand they read commands from stdin. */
