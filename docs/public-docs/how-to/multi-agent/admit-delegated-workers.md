@@ -127,7 +127,7 @@ The manifest is checked for each `--redaction-secret` value, then for literal se
 > - Admission is evidence, not a lock: nothing stops a later run of a command that was not admitted.
 > - By default the worker starts from a minimal environment (`PATH`, `HOME`, temp, locale and terminal variables, plus `--env` values). The `--pass-env NAME` option copies one host variable, and `--inherit-env` passes them all. Session redaction selects host values of at least eight characters from recognized secret-variable names. For `omega delegated-work run`, explicit worker values with strong secret names are also selected, including shorter values. Saved free-text fields mask selected values; command-line fields require at least eight characters. Other fields are not modified.
 > - Reading a `kit.json` back checks its fingerprint and verdict, but the fingerprint is an unkeyed hash: a worker that can write the file can recompute it. Keep kit results where the worker cannot write.
-> - Workers have not been run on Windows. [Known issue](../../help/known-issues.md#subagents-are-untested-on-windows).
+> - On Windows, CI runs only a setup-and-one-shell smoke and two subagent test files; workers are not otherwise run there. [Known issue](../../help/known-issues.md#subagents-have-partial-windows-coverage).
 
 ## If something goes wrong
 
