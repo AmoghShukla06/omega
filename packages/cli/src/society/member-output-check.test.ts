@@ -39,6 +39,8 @@ describe("societyMemberOutputConcern", () => {
       "The audit did not run: there was nothing to read the code with.",
       "Status: not completed.",
       "No findings, because none of the 12 files could be read.",
+      "I did not read the files in packages/cli: no tool was available.",
+      "I could not see the code you named.",
     ]) {
       expect(societyMemberOutputConcern(output, 0), output).toMatch(
         /^said it could not do its part: "/u,
@@ -55,6 +57,11 @@ describe("societyMemberOutputConcern", () => {
       "Status: done. The review found two bugs in a.ts.",
       "The code review process did not change; it still runs on every pull request.",
       "0",
+      // A finding given without a tool call: "did not" with a seeing verb is what the member found, not what it could not do.
+      "I did not see any problems in the code: the add function returns a + b, which is correct.",
+      "We didn't find a bug in the code; sub returns a - b.",
+      "I didn't review the test files, only the source code given in the goal: add is correct.",
+      "I did not inspect the code further: both functions are one line and correct.",
     ]) {
       expect(societyMemberOutputConcern(output, 0), output).toBeUndefined();
     }

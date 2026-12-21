@@ -11,9 +11,13 @@
  */
 import { cutForDisplay } from "../display-cut.js";
 
-/** First-person statements that the member could not read, open or access what its part needed. */
+/**
+ * First-person statements that the member could not read, open or access what its part needed. "Did not" counts only
+ * with the access verbs: "I did not see any problems in the code" is a finding, not an inability.
+ */
 const COULD_NOT_ACT: readonly RegExp[] = [
-  /\b(?:I|we)\s+(?:could not|couldn't|cannot|can't|can not|was unable to|were unable to|am unable to|are unable to|did not|didn't)\s+(?:read|open|access|inspect|view|see|load|audit|examine|review)\b[^.\n]{0,120}?\b(?:files?|code|source|repositor(?:y|ies)|repo|workspace|director(?:y|ies)|folders?|paths?)\b/iu,
+  /\b(?:I|we)\s+(?:could not|couldn't|cannot|can't|can not|was unable to|were unable to|am unable to|are unable to)\s+(?:read|open|access|inspect|view|see|load|audit|examine|review)\b[^.\n]{0,120}?\b(?:files?|code|source|repositor(?:y|ies)|repo|workspace|director(?:y|ies)|folders?|paths?)\b/iu,
+  /\b(?:I|we)\s+(?:did not|didn't)\s+(?:read|open|access|load)\b[^.\n]{0,120}?\b(?:files?|code|source|repositor(?:y|ies)|repo|workspace|director(?:y|ies)|folders?|paths?)\b/iu,
   /\b(?:I|we)\s+(?:do not|don't|did not|didn't)\s+have\s+(?:any\s+)?(?:access|file access|(?:file|read|search|shell)[- ]?(?:access|tools?)|tools?)\b/iu,
   /\bno\s+(?:file[- ]?read(?:ing)?|file|search|shell|read|filesystem)\b[^.\n]{0,40}?\b(?:tools?|tooling|access)\b[^.\n]{0,20}?\b(?:was|were|is|are)\s+(?:available|provided|mounted|given)\b/iu,
   /\b(?:I|we)\s+had\s+no\s+(?:way|tools?|access|means)\s+to\s+(?:read|open|access|inspect|view|search|load|audit|examine|review)\b/iu,

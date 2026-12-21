@@ -152,6 +152,17 @@ describe("omega society run --route elastic reports what its members did", () =>
     expect(report.result).not.toContain("could not do their part");
   });
 
+  it("members that found no problem without a tool call are delivered, not read as unable to act", async () => {
+    const model = scripted(
+      (part) =>
+        `${part}: I did not see any problems in the code: every index is checked before use.`,
+    );
+    const { code, err, report } = await run(model);
+    expect(code, err).toBe(0);
+    expect(report).toMatchObject({ deliverable: true, terminatedBy: null });
+    expect(report.members.map((member) => member.status)).toEqual(["ok", "ok", "ok"]);
+  });
+
   it("a provider's content refusal, sent as a 500, is not run again: one round, stopped, naming the refusal", async () => {
     const model = scripted((part) =>
       part === PARTS[2] ? new Error(REFUSAL) : `${part}: no bugs found.`,
