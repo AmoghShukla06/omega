@@ -779,9 +779,9 @@ export class ToolRegistry {
     };
     const requestedTimeoutMs = annotations?.timeoutMs ?? executionOptions.timeoutMs ?? this.options.toolTimeoutMs;
     const maxTimeoutMs = executionOptions.maxTimeoutMs ?? this.options.toolMaxTimeoutMs;
-    const timeoutMs = requestedTimeoutMs === undefined || maxTimeoutMs === undefined
+    const timeoutMs = maxTimeoutMs === undefined
       ? requestedTimeoutMs
-      : Math.min(requestedTimeoutMs, maxTimeoutMs);
+      : Math.min(requestedTimeoutMs ?? maxTimeoutMs, maxTimeoutMs);
     const timeoutSource = timeoutMs !== undefined
       ? executionOptions.timeoutSource ?? (maxTimeoutMs !== undefined ? "toolMaxTimeoutMs" : undefined)
       : undefined;

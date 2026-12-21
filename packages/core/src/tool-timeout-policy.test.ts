@@ -30,4 +30,22 @@ describe("tool timeout ceiling", () => {
       metadata: { timedOut: true, timeoutMs: 25, timeoutLimitSource: "chat.toolMaxTimeoutMs" },
     });
   });
+
+  it("stops a call that asked for no timeout once a ceiling alone is set", async () => {
+    vi.useFakeTimers();
+    const registry = new ToolRegistry({ toolMaxTimeoutMs: 25 });
+    registry.register(slowTool);
+    const fromRegistry = registry.execute("slow", {}, context);
+    const fromCall = new ToolRegistry().register(slowTool).execute("slow", {}, context, {
+      maxTimeoutMs: 25,
+    });
+
+    await vi.advanceTimersByTimeAsync(25);
+    for (const pending of [fromRegistry, fromCall]) {
+      expect(await Promise.race([pending, Promise.resolve("still running")])).toMatchObject({
+        ok: false,
+        metadata: { timedOut: true, timeoutMs: 25 },
+      });
+    }
+  });
 });
