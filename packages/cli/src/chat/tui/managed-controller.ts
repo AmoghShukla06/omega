@@ -829,8 +829,10 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
         sequence = cursor;
         persistCursor();
       },
-      onReconnect: () => {
+      onReconnect: ({ idle }) => {
         streamReplayPending = true;
+        // A run waiting on the user's approval is quiet by design: its idle probe changes nothing on screen.
+        if (idle === true && runStatus === "waiting_approval") return;
         emitStatus({
           statusLabel: streamStalled
             ? "managed task stalled; reconnecting — press esc to cancel"
@@ -838,6 +840,7 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
         });
       },
       onStalled: () => {
+        if (runStatus === "waiting_approval") return;
         streamStalled = true;
         emitStatus({ statusLabel: "managed task stalled — press esc to cancel" });
       },

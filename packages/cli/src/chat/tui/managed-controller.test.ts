@@ -202,7 +202,7 @@ describe("managed TUI controller", () => {
       }),
       workspaceRoot: "/tmp/project",
       stateStore: memoryStore(),
-      stream: { idleDeadlineMs: 10, maxReconnects: 20, sleep: async () => undefined }
+      stream: { idleDeadlineMs: 10, sleep: async () => undefined }
     });
 
     await controller.start(sink.value);
@@ -216,6 +216,31 @@ describe("managed TUI controller", () => {
     controller.interrupt();
     await flush();
     expect(cancel).toHaveBeenCalledTimes(1);
+    controller.stop();
+  });
+
+  it("keeps a quiet managed run open past several idle deadlines with the default reconnect budget", async () => {
+    const sink = handlers();
+    const onExit = vi.fn();
+    let connections = 0;
+    const controller = createManagedTuiController({
+      client: client({
+        streamEvents: () => {
+          connections += 1;
+          return pendingFrames().stream;
+        }
+      }),
+      workspaceRoot: "/tmp/project",
+      stateStore: memoryStore(),
+      stream: { idleDeadlineMs: 5, sleep: async () => undefined }
+    });
+
+    await controller.start({ ...sink.value, onExit });
+    controller.submit("wait on a long tool");
+    await vi.waitFor(() => expect(connections).toBeGreaterThan(8));
+
+    expect(onExit).not.toHaveBeenCalled();
+    expect(sink.statuses.some((status) => status.statusLabel === "managed stream disconnected")).toBe(false);
     controller.stop();
   });
 

@@ -36,14 +36,19 @@ export interface ManagedStreamSource {
 export interface ManagedStreamCallbacks {
   onFrame(frame: ManagedStreamFrame): void;
   onCursor(sequence: number): void;
-  onReconnect?(details: { readonly attempt: number; readonly after: number; readonly delayMs: number }): void;
+  /** `idle` marks a reconnect after a quiet connection; it does not spend the reconnect budget. */
+  onReconnect?(details: { readonly attempt: number; readonly after: number; readonly delayMs: number; readonly idle?: true }): void;
   onStalled?(details: { readonly after: number; readonly idleMs: number }): void;
   onGap?(details: { readonly expected: number; readonly received: number; readonly after: number }): void;
   onTerminalError(error: unknown): void;
 }
 
 export interface ManagedStreamOptions {
-  /** Total reconnect attempts after the original connection. */
+  /**
+   * Reconnect attempts after failed connections in a row; a frame resets the count. A reconnect after a
+   * quiet connection (the idle deadline) is a liveness probe and never counts: a run waiting on approval
+   * or on a long tool may be silent for minutes.
+   */
   readonly maxReconnects?: number;
   readonly initialBackoffMs?: number;
   readonly maxBackoffMs?: number;
@@ -174,6 +179,7 @@ export class ManagedRunStream {
       const connectionAbort = new AbortController();
       const stopConnection = (): void => connectionAbort.abort();
       signal.addEventListener("abort", stopConnection, { once: true });
+      let idle = false;
       try {
         const iterator = this.#source
           .streamEvents(conversationId, { after: cursor, signal: connectionAbort.signal })
@@ -184,13 +190,15 @@ export class ManagedRunStream {
           if (result === IDLE) {
             connectionAbort.abort();
             void iterator.return?.();
-            const idle = new ManagedStreamIdleError(cursor, this.#idleDeadlineMs);
-            this.#callbacks.onStalled?.({ after: idle.after, idleMs: idle.idleMs });
-            throw idle;
+            idle = true;
+            const stalled = new ManagedStreamIdleError(cursor, this.#idleDeadlineMs);
+            this.#callbacks.onStalled?.({ after: stalled.after, idleMs: stalled.idleMs });
+            throw stalled;
           }
           if (result.done) break;
           const frame = result.value;
           if (!isDurableFrame(frame)) {
+            reconnects = 0;
             this.#callbacks.onFrame(frame);
             continue;
           }
@@ -207,6 +215,7 @@ export class ManagedRunStream {
           }
 
           cursor = sequence;
+          reconnects = 0;
           this.#callbacks.onCursor(cursor);
           this.#callbacks.onFrame(frame);
           if (frame.event.type === "done") return;
@@ -215,16 +224,17 @@ export class ManagedRunStream {
         throw new ManagedStreamDisconnectedError();
       } catch (error) {
         if (signal.aborted) return;
-        if (reconnects >= this.#maxReconnects) {
-          this.#callbacks.onTerminalError(error);
-          return;
+        if (!idle) {
+          if (reconnects >= this.#maxReconnects) {
+            this.#callbacks.onTerminalError(error);
+            return;
+          }
+          reconnects += 1;
         }
-        reconnects += 1;
-        const delayMs = Math.min(
-          this.#maxBackoffMs,
-          this.#initialBackoffMs * (2 ** (reconnects - 1))
-        );
-        this.#callbacks.onReconnect?.({ attempt: reconnects, after: cursor, delayMs });
+        const delayMs = idle
+          ? this.#initialBackoffMs
+          : Math.min(this.#maxBackoffMs, this.#initialBackoffMs * (2 ** (reconnects - 1)));
+        this.#callbacks.onReconnect?.({ attempt: reconnects, after: cursor, delayMs, ...(idle ? { idle: true as const } : {}) });
         try {
           await this.#sleep(delayMs);
         } catch (sleepError) {

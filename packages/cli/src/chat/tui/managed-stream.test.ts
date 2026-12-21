@@ -138,6 +138,52 @@ describe("ManagedRunStream", () => {
     expect(after).toEqual([0, 0]);
   });
 
+  it("keeps a quiet stream attached past many idle deadlines with the default reconnect budget", async () => {
+    const terminal: unknown[] = [];
+    const frames: number[] = [];
+    let attempts = 0;
+    const source: ManagedStreamSource = {
+      streamEvents() {
+        attempts += 1;
+        // Quiet for more than four times the default budget of reconnects, then the run resumes.
+        return attempts <= 8 ? stalledStream() : streamOf([durable(1, "text_delta"), durable(2, "done")]);
+      }
+    };
+    const stream = new ManagedRunStream(source, {
+      onFrame: (frame) => frames.push(frame.event.seq),
+      onCursor: () => undefined,
+      onTerminalError: (error) => terminal.push(error)
+    }, { idleDeadlineMs: 5, sleep: async () => undefined });
+
+    await stream.start("conversation-1");
+
+    expect(terminal).toEqual([]);
+    expect(frames).toEqual([1, 2]);
+  });
+
+  it("resets the reconnect budget once frames arrive again", async () => {
+    const terminal: unknown[] = [];
+    let attempts = 0;
+    const source: ManagedStreamSource = {
+      streamEvents(_conversationId, options) {
+        attempts += 1;
+        if (attempts === 9) return streamOf([durable(options.after + 1, "done")]);
+        // Every connection delivers the next frame and then drops.
+        return streamOf([durable(options.after + 1, "text_delta")], new Error("dropped"));
+      }
+    };
+    const stream = new ManagedRunStream(source, {
+      onFrame: () => undefined,
+      onCursor: () => undefined,
+      onTerminalError: (error) => terminal.push(error)
+    }, { sleep: async () => undefined });
+
+    await stream.start("conversation-1");
+
+    expect(terminal).toEqual([]);
+    expect(attempts).toBe(9);
+  });
+
   it("uses bounded exponential backoff for repeated disconnects", async () => {
     const delays: number[] = [];
     const source: ManagedStreamSource = {
