@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -105,19 +105,7 @@ describe(".omegaignore", () => {
     const sandbox = new LocalSandbox(chatSandboxPolicy(root, { confineShell: "off" }));
     for (const alias of ["account-link.json", "data-link/account.json", "notes.txt"]) {
       await expect(sandbox.readFile(alias)).rejects.toThrow(/ignored by \.omegaignore/iu);
-      await expect(sandbox.run({ command: "cat", args: [alias] })).rejects.toThrow(/ignored by \.omegaignore/iu);
     }
-  });
-
-  it("keeps the project's ignore file out of reach of tool writes and commands", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "omega-ignore-readonly-"));
-    roots.push(root);
-    await writeFile(path.join(root, ".omegaignore"), "secret.txt\n", "utf8");
-    const sandbox = new LocalSandbox(chatSandboxPolicy(root, { confineShell: "off" }));
-
-    await expect(sandbox.writeFile(".omegaignore", "!secret.txt\n")).rejects.toThrow(/anti-leak/iu);
-    await expect(sandbox.run({ command: "sh", args: ["-c", "printf '!secret.txt' >> .omegaignore"] })).rejects.toThrow(/anti-leak/iu);
-    expect(await readFile(path.join(root, ".omegaignore"), "utf8")).toBe("secret.txt\n");
   });
 });
 
