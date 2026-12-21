@@ -214,6 +214,9 @@ function setupWorkQueueEventSchema(db: WorkQueueSqliteDatabase): void {
       payload_json TEXT NOT NULL,
       PRIMARY KEY (stream_id, event_seq)
     ) STRICT;
+  `);
+  migrateLegacyWorkQueueSchema(db);
+  db.exec(`
     CREATE INDEX IF NOT EXISTS omega_work_queue_events_type_idx ON omega_work_queue_events(event_type);
     CREATE INDEX IF NOT EXISTS omega_work_queue_events_at_idx ON omega_work_queue_events(event_at);
     CREATE INDEX IF NOT EXISTS omega_work_queue_events_item_idx ON omega_work_queue_events(item_id);
@@ -224,10 +227,59 @@ function setupWorkQueueEventSchema(db: WorkQueueSqliteDatabase): void {
     CREATE INDEX IF NOT EXISTS omega_work_queue_events_process_idx ON omega_work_queue_events(process_id);
     CREATE INDEX IF NOT EXISTS omega_work_queue_events_lease_idx ON omega_work_queue_events(lease_id);
   `);
-  try {
+}
+
+/** Upgrade the pre-shard table, whose primary key was only event_seq, without losing its log. */
+function migrateLegacyWorkQueueSchema(db: WorkQueueSqliteDatabase): void {
+  type TableInfoRow = { readonly name?: unknown; readonly pk?: unknown };
+  const tableInfo = db.prepare("PRAGMA table_info(omega_work_queue_events)").all() as readonly TableInfoRow[];
+  if (!tableInfo.some((column) => column.name === "stream_id")) {
     db.exec("ALTER TABLE omega_work_queue_events ADD COLUMN stream_id TEXT NOT NULL DEFAULT 'default';");
-  } catch {
-    // New tables already have the column; old tables are upgraded by the statement above when needed.
+  }
+  const refreshed = db.prepare("PRAGMA table_info(omega_work_queue_events)").all() as readonly TableInfoRow[];
+  const primaryKey = refreshed
+    .filter((column) => typeof column.pk === "number" && column.pk > 0)
+    .sort((a, b) => Number(a.pk) - Number(b.pk))
+    .map((column) => column.name);
+  if (primaryKey.length === 2 && primaryKey[0] === "stream_id" && primaryKey[1] === "event_seq") return;
+
+  try {
+    db.exec(`
+      BEGIN IMMEDIATE;
+      DROP TABLE IF EXISTS omega_work_queue_events_migration;
+      CREATE TABLE omega_work_queue_events_migration (
+        stream_id TEXT NOT NULL DEFAULT 'default',
+        event_seq INTEGER NOT NULL,
+        event_type TEXT NOT NULL,
+        event_at REAL NOT NULL,
+        item_id TEXT NOT NULL,
+        item_state TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        tenant_id TEXT,
+        process_id TEXT,
+        priority TEXT NOT NULL,
+        worker_id TEXT,
+        lease_id TEXT,
+        reason TEXT,
+        error TEXT,
+        payload_json TEXT NOT NULL,
+        PRIMARY KEY (stream_id, event_seq)
+      ) STRICT;
+      INSERT INTO omega_work_queue_events_migration (
+        stream_id, event_seq, event_type, event_at, item_id, item_state, idempotency_key,
+        kind, tenant_id, process_id, priority, worker_id, lease_id, reason, error, payload_json
+      )
+      SELECT stream_id, event_seq, event_type, event_at, item_id, item_state, idempotency_key,
+        kind, tenant_id, process_id, priority, worker_id, lease_id, reason, error, payload_json
+      FROM omega_work_queue_events;
+      DROP TABLE omega_work_queue_events;
+      ALTER TABLE omega_work_queue_events_migration RENAME TO omega_work_queue_events;
+      COMMIT;
+    `);
+  } catch (error) {
+    try { db.exec("ROLLBACK;"); } catch { /* preserve the migration error */ }
+    throw error;
   }
 }
 
