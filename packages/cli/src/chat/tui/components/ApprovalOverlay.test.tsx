@@ -30,6 +30,7 @@ import type { ChatConfirmRequest } from "../../types.js";
 import { safeTuiHandlers } from "../error-safety.js";
 import { APPROVAL_FULL_VIEW_HINT, APPROVAL_MIN_DIFF_ROWS, approvalCardRowBudget, planApprovalCard } from "./approval-card-layout.js";
 import { defaultTuiTheme } from "../theme.js";
+import { formatSteerAtApprovalNotice } from "../busy-input-policy.js";
 import type { TuiApprovalDecision, TuiApprovalRequest } from "../types.js";
 
 /** T4b — menu order is now least permissive FIRST, derived from {@link APPROVAL_PERMISSION_RANK}. It
@@ -85,9 +86,27 @@ describe("approvalAction (pure reducer)", () => {
   // text + an armed Enter barrier) and nothing stopped. Ctrl-C now means stop; other chords are inert.
   it("Ctrl-C is interrupt and every other control chord is inert — never text", () => {
     expect(approvalAction("c", { ctrl: true }, 0, ALL)).toEqual({ kind: "interrupt" });
-    expect(approvalAction("s", { ctrl: true }, 0, ALL)).toEqual({ kind: "noop" });
     expect(approvalAction("t", { ctrl: true }, 0, ALL)).toEqual({ kind: "noop" });
     expect(approvalAction("c", { ctrl: true }, 3, ALL, true, "always")).toEqual({ kind: "interrupt" });
+  });
+
+  // OMEGA-QA-003 — Ctrl-S at the card steers nothing (the turn waits on the card), but it says so.
+  it("Ctrl-S is refused with a visible notice, never a decision or text", () => {
+    expect(approvalAction("s", { ctrl: true }, 0, ALL)).toEqual({ kind: "refuse", reason: formatSteerAtApprovalNotice() });
+    expect(approvalAction("s", { ctrl: true }, 0, ALL, false, undefined, { shownMs: 0, strayText: false, arrivalBarrier: true }))
+      .toEqual({ kind: "refuse", reason: formatSteerAtApprovalNotice() });
+  });
+
+  it("Ctrl-S at an open card shows why nothing was steered and decides nothing", async () => {
+    const onDecide = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={() => {}} columns={160} />
+    );
+    await sleep(SETTLE);
+    stdin.write("\u0013");
+    await sleep(SETTLE);
+    expect(onDecide).not.toHaveBeenCalled();
+    expect((lastFrame() ?? "").replace(/\s+/g, " ")).toContain("cannot steer while this card waits");
   });
 
   // T4 — bare letters NEVER decide. An approval lands asynchronously, so it routinely arrives while

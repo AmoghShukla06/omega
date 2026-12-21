@@ -372,6 +372,9 @@ interface AppBridgeTicket {
 }
 
 /** A one-line human summary of a scheduled task (Phase V) — trigger + next-fire/condition + the prompt. */
+/** Appended to a new schedule's receipt in a folder that is not trusted: nothing is saved past this session. */
+const SCHEDULE_SESSION_ONLY_NOTE = " · this session only: the folder is not trusted, so it is not saved (/trust saves it)";
+
 function describeScheduledTask(task: ScheduledTask): string {
   const prompt = task.prompt.length > 60 ? task.prompt.slice(0, 57) + "…" : task.prompt;
   if (task.trigger.kind === "monitor") {
@@ -2016,27 +2019,30 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Phase V — when a scheduled task fires, run its prompt as a real turn (or queue it if a turn is in flight),
   // reusing the same queue a typed task uses. Registered once; busyRef keeps the decision current.
   useEffect(() => {
-    controller.onScheduledFire?.((prompt) => {
+    controller.onScheduledFire?.((prompt, _origin, taskId) => {
       const refusal = scheduledLineRefusal(prompt);
       if (refusal !== undefined) {
         dispatch({ type: "system", text: refusal });
-        return;
+        return false;
       }
       if (busyRef.current) {
         // Settle lane — a recurring schedule shorter than the turn it waits behind used to add one
         // queued copy per fire, then drain them back-to-back. One pending
         // copy per prompt is all a schedule can mean: a fire that finds its prompt still queued is
-        // coalesced into it — silently, since the first fire already announced it.
-        if (turnQueue.snapshot().items.some((item) => item.input === prompt.trim())) { return; }
-        const queued = turnQueue.add(prompt);
+        // coalesced into it — silently, since the first fire already announced it. The copy records
+        // this task too, so cancelling another task that shares the prompt leaves it queued.
+        if (turnQueue.mergeScheduled(prompt, taskId)) { return false; }
+        // Tagged with its task, so `/schedule cancel` (or `k` in /processes) takes this copy back out.
+        const queued = turnQueue.add(prompt, undefined, { scheduledTaskId: taskId });
         dispatch({ type: "system", text: queued.accepted
           ? `⏰ scheduled task queued — runs after the current turn: ${prompt}`
           : formatTuiTurnQueueAddRefusal(queued) });
-        return;
+        return queued.accepted;
       }
       dispatch({ type: "system", text: `⏰ scheduled task firing: ${prompt}` });
       dispatch({ type: "localEcho", text: prompt });
       controller.submit(prompt);
+      return true;
     });
   }, [controller, turnQueue]);
 
@@ -2835,6 +2841,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       if (disposition === "steer") {
         const ack = steerController.steer(payload, display);
         if (ack.registered) {
+          // The receipt carries no text, and a steer that misses its boundary drains without an echo.
+          dispatch({ type: "localEcho", text: display });
           dispatch({ type: "system", text: ack.receipt });
           composerDraft.setPastes([]);
           queueMicrotask(composerDraft.clear);
@@ -4413,7 +4421,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // A command monitor is inspected (and, when it must be, confirmed on the approval card) before
         // it exists; a refusal is reported instead of a "scheduled" line.
         void controller.scheduleTask({ prompt: cmd.prompt, trigger: cmd.trigger })
-          .then((created) => { dispatch({ type: "system", text: `⏰ scheduled ${created.id}: ${describeScheduledTask(created)}` }); })
+          .then((created) => {
+            const sessionOnly = controller.schedulesSessionOnly?.() === true ? SCHEDULE_SESSION_ONLY_NOTE : "";
+            dispatch({ type: "system", text: `⏰ scheduled ${created.id}: ${describeScheduledTask(created)}${sessionOnly}` });
+          })
           .catch((error: unknown) => { dispatch({ type: "system", text: `⚠ ${error instanceof Error ? error.message : String(error)}` }); });
       },
       importConfig: (tool) => {

@@ -169,6 +169,23 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
     expect(turnQueue.snapshot().items[0]?.input).toBe(head + tail);
   });
 
+  it("a Ctrl-S steer shows the steered text in the transcript, not only the receipt", async () => {
+    const turnQueue = createTuiTurnQueue();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={createSteeringController(turnQueue)} initialStatus={STATUS} columns={100} />
+    );
+    await goBusy(stdin, lastFrame);
+
+    burst(stdin, "steer delta");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("steer delta"));
+    stdin.write("\u0013");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("steering in"));
+    await settle();
+    const frame = lastFrame() ?? "";
+    expect(composerDraft(frame)).toBe("");
+    expect(frame).toContain("steer delta");
+  });
+
   it("the Esc flush restores the live draft AHEAD of a pending steer, instead of overwriting it", async () => {
     const turnQueue = createTuiTurnQueue();
     const { lastFrame, stdin } = render(

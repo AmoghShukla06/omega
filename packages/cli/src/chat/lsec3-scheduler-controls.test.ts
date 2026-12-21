@@ -161,7 +161,7 @@ const status: TuiStatus = {
 };
 
 it("Ink refuses a scheduled shell line and sends queued exit text as a model prompt", async () => {
-  let fire: ((prompt: string, origin: "scheduled") => void) | undefined;
+  let fire: ((prompt: string, origin: "scheduled", taskId: string) => void) | undefined;
   let handlers: TuiEventHandlers | undefined;
   const submit = vi.fn();
   const dispatchSlash = vi.fn();
@@ -187,14 +187,14 @@ it("Ink refuses a scheduled shell line and sends queued exit text as a model pro
     }),
   );
   await expect.poll(() => fire).toBeTypeOf("function");
-  fire!(` \t${SHELL_PROMPT}`, "scheduled");
+  fire!(` \t${SHELL_PROMPT}`, "scheduled", "sch_test");
   expect(submit).not.toHaveBeenCalled();
   await expect.poll(() => ink.lastFrame()?.replace(/\s+/g, " ")).toContain(SHELL_REFUSAL);
 
   handlers!.onStatus({ busy: true, statusLabel: "fixture busy" });
   await expect.poll(() => ink.lastFrame()).toContain("fixture busy");
-  fire!(SHELL_PROMPT, "scheduled");
-  fire!("exit", "scheduled");
+  fire!(SHELL_PROMPT, "scheduled", "sch_test");
+  fire!("exit", "scheduled", "sch_test");
   expect(submit).not.toHaveBeenCalled();
   handlers!.onStatus({ busy: false, statusLabel: "ready", settledTurn: true });
   await expect.poll(() => submit.mock.calls).toEqual([["exit"]]);

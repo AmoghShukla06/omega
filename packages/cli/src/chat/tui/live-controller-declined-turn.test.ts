@@ -12,6 +12,7 @@ import {
   type ModelStreamEvent
 } from "@omega/core";
 import { createLiveTuiController } from "./live-controller.js";
+import { tuiTurnQueueOf } from "./turn-queue.js";
 import type { ChatTuiController, TuiApprovalDecision, TuiApprovalRequest, TuiEventHandlers, TuiStatus, TuiTool } from "./types.js";
 
 /**
@@ -178,4 +179,121 @@ describe("live controller — a declined write binds its turn, and the next mess
     expect(refused?.output ?? "").toContain("[TUI-TOOL-005]");
     await expect(readFile(path.join(ws, "pal.test.js"), "utf8")).rejects.toThrow();
   }, 45_000);
+
+  // A fire that waited in the queue behind a busy turn is part of its task: cancelling the task takes
+  // it out, and the same words typed later by the operator are the operator's turn again.
+  it("cancelling a schedule drops its queued fire, and the operator's same text still lifts the decline", async () => {
+    ws = await mkdtemp(path.join(tmpdir(), "omega-declined-turn-"));
+    execFileSync("git", ["-C", ws, "init", "--quiet"], { stdio: "ignore" });
+    const approvals: TuiApprovalRequest[] = [];
+    const settled: number[] = [];
+    const answers = new Map<string, TuiApprovalDecision>([["write pal.test.js", "deny"], [SHELL_WRITE, "once"]]);
+    const live = createLiveTuiController({
+      io: { provider: new TwoTurnProvider(), memory: new InMemoryMemoryStore(), workspace: ws },
+      args: ["--model", "fixture", "--max-retries", "0", "--no-society-auto"],
+      workspaceRoot: ws
+    });
+    controller = live;
+    const events: TuiEventHandlers = {
+      onMessage: () => {},
+      onStreamDelta: () => {},
+      onStreamEnd: () => {},
+      onTool: () => {},
+      onThinking: () => {},
+      onStatus: (next: Partial<TuiStatus>) => { if (next.busy === false && next.settledTurn === true) settled.push(Date.now()); },
+      onApproval: (request) => {
+        approvals.push(request);
+        live.resolveApproval(request.id, answers.get(request.command) ?? "deny");
+      },
+      onModelOptions: () => {},
+      onSocietyTree: () => {},
+      onExit: () => {}
+    };
+    await live.start(events);
+    live.setWorkflowMode?.("direct");
+    const turnQueue = tuiTurnQueueOf(live)!;
+    // What the App does with a fire that lands while a turn is busy: queue it, tagged with its task.
+    live.onScheduledFire?.((prompt, _origin, taskId) => { turnQueue.add(prompt, undefined, { scheduledTaskId: taskId }); });
+
+    live.submit("turn one: write pal.test.js");
+    await vi.waitFor(() => expect(settled.length).toBeGreaterThanOrEqual(1), { timeout: 20_000 });
+    expect(approvals.map((card) => card.command)).toEqual(["write pal.test.js"]);
+
+    const text = "turn two: please create pal.test.js after all";
+    const task = await live.scheduleTask!({ prompt: text, trigger: { kind: "event", event: "later" } });
+    live.fireSchedulerEvent!("later");
+    expect(turnQueue.snapshot().items.map((item) => item.input)).toEqual([text]);
+
+    expect(live.cancelScheduledTask!(task.id)).toBe(true);
+    expect(turnQueue.size()).toBe(0);
+
+    live.submit(text);
+    await vi.waitFor(() => expect(settled.length).toBeGreaterThanOrEqual(2), { timeout: 20_000 });
+    expect(approvals.map((card) => card.command)).toEqual(["write pal.test.js", SHELL_WRITE]);
+    expect(await readFile(path.join(ws, "pal.test.js"), "utf8")).toBe("hi\n");
+  }, 45_000);
+
+  // A recurring fire that lands while its prompt is still queued is coalesced into that copy (App.tsx
+  // onScheduledFire returns false). Only one scheduled turn then runs, so only one may be counted:
+  // the operator typing the same words afterwards is the operator's turn and lifts the decline.
+  it("a fire coalesced into its queued copy is not counted as a second scheduled turn", async () => {
+    ws = await mkdtemp(path.join(tmpdir(), "omega-declined-turn-"));
+    execFileSync("git", ["-C", ws, "init", "--quiet"], { stdio: "ignore" });
+    const approvals: TuiApprovalRequest[] = [];
+    const settled: number[] = [];
+    const answers = new Map<string, TuiApprovalDecision>([["write pal.test.js", "deny"], [SHELL_WRITE, "once"]]);
+    const live = createLiveTuiController({
+      io: { provider: new TwoTurnProvider(), memory: new InMemoryMemoryStore(), workspace: ws },
+      args: ["--model", "fixture", "--max-retries", "0", "--no-society-auto"],
+      workspaceRoot: ws
+    });
+    controller = live;
+    const events: TuiEventHandlers = {
+      onMessage: () => {},
+      onStreamDelta: () => {},
+      onStreamEnd: () => {},
+      onTool: () => {},
+      onThinking: () => {},
+      onStatus: (next: Partial<TuiStatus>) => { if (next.busy === false && next.settledTurn === true) settled.push(Date.now()); },
+      onApproval: (request) => {
+        approvals.push(request);
+        live.resolveApproval(request.id, answers.get(request.command) ?? "deny");
+      },
+      onModelOptions: () => {},
+      onSocietyTree: () => {},
+      onExit: () => {}
+    };
+    await live.start(events);
+    live.setWorkflowMode?.("direct");
+    const turnQueue = tuiTurnQueueOf(live)!;
+    // What the App does with a fire while busy: one queued copy per prompt; a repeat fire is coalesced.
+    live.onScheduledFire?.((prompt, _origin, taskId) => {
+      if (turnQueue.mergeScheduled(prompt, taskId)) return false;
+      return turnQueue.add(prompt, undefined, { scheduledTaskId: taskId }).accepted;
+    });
+
+    live.submit("turn one: write pal.test.js");
+    await vi.waitFor(() => expect(settled.length).toBeGreaterThanOrEqual(1), { timeout: 20_000 });
+    expect(approvals.map((card) => card.command)).toEqual(["write pal.test.js"]);
+
+    const text = "turn two: please create pal.test.js after all";
+    // Two fires of one prompt while it waits (here two tasks on one event; a short recurring schedule alike).
+    const first = await live.scheduleTask!({ prompt: text, trigger: { kind: "event", event: "later" } });
+    await live.scheduleTask!({ prompt: text, trigger: { kind: "event", event: "later" } });
+    expect(live.fireSchedulerEvent!("later")).toHaveLength(2);
+    expect(turnQueue.snapshot().items.map((item) => item.input)).toEqual([text]);
+    // Cancelling one of the two tasks leaves the copy queued for the other, still a scheduled turn.
+    live.cancelScheduledTask!(first.id);
+    expect(turnQueue.snapshot().items.map((item) => item.input)).toEqual([text]);
+
+    // The queue drains its one copy: a scheduled turn, so its write is refused with no card.
+    live.submit(turnQueue.shiftNext()!.payload);
+    await vi.waitFor(() => expect(settled.length).toBeGreaterThanOrEqual(2), { timeout: 20_000 });
+    expect(approvals.map((card) => card.command)).toEqual(["write pal.test.js"]);
+
+    live.submit(text);
+    await vi.waitFor(() => expect(settled.length).toBeGreaterThanOrEqual(3), { timeout: 20_000 });
+    expect(approvals.map((card) => card.command)).toEqual(["write pal.test.js", SHELL_WRITE]);
+    expect(await readFile(path.join(ws, "pal.test.js"), "utf8")).toBe("hi\n");
+  }, 60_000);
 });

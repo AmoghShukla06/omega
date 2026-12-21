@@ -591,8 +591,10 @@ export interface ChatTuiController {
   scheduleTask?(spec: { readonly prompt: string; readonly trigger: ScheduleTrigger }): Promise<ScheduledTask>;
   /** Phase V — list scheduled tasks (for `/schedule list` + the process panel). */
   listScheduledTasks?(): readonly ScheduledTask[];
-  /** Phase V — cancel a scheduled task by id. */
+  /** Phase V — cancel a scheduled task by id (and drop a fire of it still waiting in the turn queue). */
   cancelScheduledTask?(id: string): boolean;
+  /** True when schedules live only in this session's memory (the folder is not trusted). */
+  schedulesSessionOnly?(): boolean;
   /** Cancel a specific BACKGROUND task by id (R23, `/processes` per-process kill). */
   cancelBackgroundTask?(id: string): void;
   /** W2-05 — kill ONE governed shell child (a `/processes` shell row, id `pid-<n>`) SIGTERM→SIGKILL; resolves an honest receipt. */
@@ -601,7 +603,8 @@ export interface ChatTuiController {
   fireSchedulerEvent?(name: string): readonly ScheduledTask[];
   /** Phase V — register the handler that runs a fired task's prompt (the App enqueues it as a turn). */
   /** `origin` is "scheduled" for every fired prompt: the host fired it, and it is not the operator's turn. */
-  onScheduledFire?(cb: (prompt: string, origin: "scheduled") => void): void;
+  /** The handler returns `false` when it ran nothing for the fire (refused, or coalesced into a queued copy). */
+  onScheduledFire?(cb: (prompt: string, origin: "scheduled", taskId: string) => unknown): void;
   /** List this project's persisted sessions (for the resume picker, SE1). */
   listSessions?(): Promise<readonly ChatSessionSummary[]>;
   /** the id of the session this controller runs now (local controllers), for the live session view. */

@@ -107,7 +107,7 @@ const status: TuiStatus = {
 };
 
 it("Ink reports a skipped scheduled slash line without dispatching or submitting it", async () => {
-  let fire: ((prompt: string, origin: "scheduled") => void) | undefined;
+  let fire: ((prompt: string, origin: "scheduled", taskId: string) => void) | undefined;
   const submit = vi.fn();
   const dispatchSlash = vi.fn();
   const controller: ChatTuiController = {
@@ -130,12 +130,12 @@ it("Ink reports a skipped scheduled slash line without dispatching or submitting
     />,
   );
   await expect.poll(() => fire).toBeTypeOf("function");
-  fire!("/help", "scheduled");
+  fire!("/help", "scheduled", "sch_test");
   expect.soft(submit).not.toHaveBeenCalled();
   expect.soft(dispatchSlash).not.toHaveBeenCalled();
   await expect.poll(() => ink.lastFrame()?.replace(/\s+/g, " ")).toContain(refusalFor("/help"));
 
-  fire!(PLAIN_PROMPT, "scheduled");
+  fire!(PLAIN_PROMPT, "scheduled", "sch_test");
   expect(submit.mock.calls).toEqual([[PLAIN_PROMPT]]);
   expect(dispatchSlash).not.toHaveBeenCalled();
 });
