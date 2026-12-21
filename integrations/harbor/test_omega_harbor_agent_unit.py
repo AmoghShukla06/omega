@@ -423,3 +423,15 @@ def test_retry_incomplete_turns_is_strictly_opt_in(tmp_path: Path, monkeypatch: 
         retry_incomplete_turns=True,
     )
     assert opt_in_agent._build_run_env()["OMEGA_RETRY_INCOMPLETE_TURNS"] == "1"
+
+
+def test_build_run_env_disables_telemetry(tmp_path: Path) -> None:
+    agent = OmegaHarborAgent(
+        logs_dir=tmp_path,
+        model_name="openai/gpt-5.2",
+        version="1.5.0",
+    )
+    env = agent._build_run_env()
+    assert env["OMEGA_TELEMETRY"] == "0"
+    assert env["DO_NOT_TRACK"] == "1"
+    assert env["OMEGA_TELEMETRY_DISABLED"] == "1"

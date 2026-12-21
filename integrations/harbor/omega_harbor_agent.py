@@ -566,6 +566,7 @@ class OmegaHarborAgent(BaseInstalledAgent):
             "PATH": f"{OMEGA_INSTALL_DIR}/node/bin:{OMEGA_INSTALL_DIR}/node_modules/.bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
             "OMEGA_TELEMETRY": "0",
             "DO_NOT_TRACK": "1",
+            "OMEGA_TELEMETRY_DISABLED": "1",
             "OMEGA_NO_UPDATE_CHECK": "1",
             "OMEGA_HOME": _OMEGA_SANDBOX_HOME,
             "OMEGA_CHAT_STATE_DIR": _OMEGA_SANDBOX_HOME,
