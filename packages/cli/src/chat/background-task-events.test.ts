@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CHAT_BACKGROUND_TASK_ORIGIN_PROTOCOL } from "./background-task-origin.js";
-import { backgroundTaskSettlementEventNames, backgroundTaskSettlementPrompt } from "./background-task-events.js";
+import { backgroundTaskSettlementEventNames } from "./background-task-events.js";
 import type { ChatBackgroundTask } from "./background-tasks.js";
 
 describe("background task settlement events", () => {
@@ -37,25 +37,5 @@ describe("background task settlement events", () => {
       "task-tree:background:done",
       "task-tree:node:inspect:done",
     ]);
-  });
-
-  it("builds a compact parent-turn prompt from the settlement result", () => {
-    const task: ChatBackgroundTask = {
-      id: "bg-8",
-      target: "researcher",
-      task: "inspect",
-      status: "done",
-      startedAt: "2026-06-30T00:00:00.000Z",
-      carriedTurns: 1,
-      promise: Promise.resolve(),
-      result: "Found the relevant seam.\nNext: update the caller.",
-    };
-
-    expect(backgroundTaskSettlementPrompt(task, "done")).toBe([
-      "A background lane just settled. Review its result and continue the user's work if useful.",
-      "Lane: bg-8",
-      "Status: done",
-      "Result summary: Found the relevant seam. Next: update the caller.",
-    ].join("\n"));
   });
 });

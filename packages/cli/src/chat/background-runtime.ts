@@ -551,14 +551,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   };
   await sweepOrphanedWorktrees();
 
-  const emitTaskSettled = async (task: ChatBackgroundTask, status: ChatBackgroundTaskSettlementStatus): Promise<void> => {
-    // A settlement may be replayed after a restart. Persist pending before invoking the surface so a
-    // crash between checkpoint and parent-turn admission cannot silently lose the lane result.
-    if (task.settlementDelivery === "delivered") {
-      return;
-    }
-    task.settlementDelivery = "pending";
-    await checkpointBackgroundTasks();
+  const emitTaskSettled = (task: ChatBackgroundTask, status: ChatBackgroundTaskSettlementStatus): void => {
     if (input.onTaskSettled === undefined) {
       return;
     }
@@ -571,21 +564,10 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         status,
         eventNames: backgroundTaskSettlementEventNames(task, status),
       })));
-      task.settlementDelivery = "delivered";
-      await checkpointBackgroundTasks();
     } catch {
-      // Keep the pending marker so the next session can replay a hook that failed synchronously.
+      // Settlement hooks must never break background-task checkpointing.
     }
   };
-
-  // Re-deliver terminal lanes whose parent-turn handoff was pending when the prior process ended.
-  for (const task of backgroundTasks) {
-    if (task.settlementDelivery !== "pending" ||
-        (task.status !== "done" && task.status !== "failed" && task.status !== "cancelled")) {
-      continue;
-    }
-    await emitTaskSettled(task, task.status);
-  }
 
   const waitForRunningBackgroundTasks = async (maxMs: number): Promise<void> => {
     const running = backgroundTasks.filter((task) => task.status === "running").map((task) => task.promise);
@@ -1217,7 +1199,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       };
       await checkpointBackgroundArtifacts();
       await checkpointBackgroundTasks();
-      await emitTaskSettled(record, "done");
+      emitTaskSettled(record, "done");
       settleLaneSteers("done");
       void sweepOrphanedWorktrees(); // W2-00 — settle-time housekeeping; self-contained + non-fatal
     }).catch(async (error) => {
@@ -1247,7 +1229,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       }
       record.error = reducedDirectoryRunStop(error)?.message ?? (error instanceof Error ? error.message : String(error)).slice(0, 200); // a stop keeps its whole message: it names the way out
       await checkpointBackgroundTasks();
-      await emitTaskSettled(record, "failed");
+      emitTaskSettled(record, "failed");
       settleLaneSteers("failed");
       void sweepOrphanedWorktrees(); // W2-00 — settle-time housekeeping; self-contained + non-fatal
     });
@@ -1512,7 +1494,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       }
     }
     await checkpointBackgroundTasks();
-    await emitTaskSettled(task, "cancelled");
+    emitTaskSettled(task, "cancelled");
     return formatBackgroundCancelled(task, previousStatus, commandJson, { abortedInFlight, worktreeReleased });
   };
 
@@ -1769,7 +1751,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           if (outcome.result !== undefined) record.result = outcome.result; else delete record.result;
         }
         await checkpointBackgroundTasks();
-        await emitTaskSettled(record, outcome.status);
+        emitTaskSettled(record, outcome.status);
       })
       .catch(async (error: unknown) => {
         laneAborts.release(record.id);
@@ -1782,7 +1764,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         record.completedAt = new Date().toISOString();
         record.error = reducedDirectoryRunStop(error)?.message ?? (error instanceof Error ? error.message : String(error)).slice(0, 200);
         await checkpointBackgroundTasks();
-        await emitTaskSettled(record, "failed");
+        emitTaskSettled(record, "failed");
       });
   };
 

@@ -517,7 +517,6 @@ import {
   type TuiSteerController,
 } from "../steer-delivery.js";
 import { createChatBackgroundRuntime, permissionModeForChatRun } from "../background-runtime.js";
-import { backgroundTaskSettlementPrompt } from "../background-task-events.js";
 import { createChatHealthRuntime } from "../health-runtime.js";
 import { createChatSlashComposition } from "../slash-command-composition.js";
 import { createHistoryCharCount } from "./history-char-count.js";
@@ -7755,16 +7754,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               notifyRouter({ kind: "merge-pending", taskId: event.task.id });
             }
             const scheduler = schedulerService;
-            let scheduledContinuation = false;
-            if (scheduler !== undefined) {
-              for (const name of event.eventNames) {
-                scheduledContinuation = scheduler.fireEvent(name).length > 0 || scheduledContinuation;
-              }
+            if (scheduler === undefined) {
+              return;
             }
-            // An explicit on-event schedule owns its prompt. Otherwise wake the parent chat with a
-            // compact lane result so background work is useful without extra wiring.
-            if (!scheduledContinuation) {
-              controller.submit(backgroundTaskSettlementPrompt(event.task, event.status));
+            for (const name of event.eventNames) {
+              scheduler.fireEvent(name);
             }
           },
           ...(omega.preActionAuthorizer !== undefined ? { preActionAuthorizer: omega.preActionAuthorizer } : {})

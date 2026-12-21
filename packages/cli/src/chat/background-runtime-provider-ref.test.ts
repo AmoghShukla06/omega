@@ -264,34 +264,8 @@ describe("chat background runtime provider ref", () => {
     expect(settled).toHaveLength(1);
     expect(settled[0]).toMatchObject({
       status: "done",
-      task: { id: "bg-1", status: "done", settlementDelivery: "delivered" },
+      task: { id: "bg-1", status: "done" },
       eventNames: ["background:done", "background:bg-1:done"],
     });
-
-    const restoredRecord = await sessionStore.get(sessionRecord.id);
-    expect(restoredRecord?.metadata).toBeDefined();
-    const replayed: ChatBackgroundTaskSettlementEvent[] = [];
-    await createChatBackgroundRuntime({
-      browserOriginPolicy: browserOriginPolicyFromConfig({}),
-      app,
-      provider,
-      memory,
-      tools: [],
-      io: {},
-      isTty: false,
-      json: true,
-      sessionStore,
-      sessionRecord: restoredRecord!,
-      sessionId: "settlement-session",
-      projectId: "settlement-project",
-      workspaceRoot: process.cwd(),
-      getAgentSpec: () => agent,
-      getHistory: () => [],
-      approvedCommandPrefixes: () => [],
-      sleep: async () => {},
-      onTaskSettled: (event) => replayed.push(event),
-      subagents: [{ id: "researcher", name: "Researcher", scope: "read-only", instructions: "Inspect only." }],
-    });
-    expect(replayed).toHaveLength(0);
   });
 });
