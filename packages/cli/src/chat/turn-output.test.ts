@@ -543,3 +543,40 @@ describe("line-mode output sanitization (QA #13)", () => {
     expect(out.text()).not.toContain(ESC); // the raw stream itself carries \u-escapes, not live ESC bytes
   });
 });
+
+describe("a failed turn's --json record keeps the work done before the failure", () => {
+  const progress = {
+    toolCalls: [{ id: "call-1", name: "shell", argumentKeys: ["command"] }] as unknown as readonly ChatToolCallRecord[],
+    toolResults: [toolResult({ id: "call-1", name: "shell", content: { exitCode: 0, stdout: "tests passed" } })],
+    partialContent: "Edited the parser; running the tests next."
+  };
+
+  it("keeps the tool calls, their results and the partial answer in a one-shot record", () => {
+    const out = capture();
+    renderFailedTurnOutput({
+      io: { stdout: out.stdout },
+      json: true,
+      turn: 1,
+      line: "fix the parser",
+      message: "fetch failed",
+      progress,
+      oneShot: { backend: "placeholder-proxy", model: "placeholder-model" }
+    });
+    const record = JSON.parse(out.text()) as Record<string, unknown>;
+    expect(record["error"]).toBe("fetch failed");
+    expect(record["toolCalls"]).toEqual([expect.objectContaining({ id: "call-1", name: "shell" })]);
+    expect(record["toolResults"]).toEqual([expect.objectContaining({ id: "call-1", name: "shell", ok: true })]);
+    expect(record["partialContent"]).toBe("Edited the parser; running the tests next.");
+    expect(record["recovery"]).toEqual(expect.objectContaining({ protocol: "omega-chat-one-shot-turn-failure/v0" }));
+  });
+
+  it("keeps them in a line-mode record too, and adds nothing when the turn did nothing", () => {
+    const withWork = capture();
+    renderFailedTurnOutput({ io: { stdout: withWork.stdout }, json: true, turn: 2, line: "go", message: "fetch failed", progress });
+    expect(Object.keys(JSON.parse(withWork.text()) as object)).toEqual(["turn", "input", "error", "toolCalls", "toolResults", "partialContent", "recovery"]);
+
+    const idle = capture();
+    renderFailedTurnOutput({ io: { stdout: idle.stdout }, json: true, turn: 3, line: "go", message: "fetch failed", progress: { toolCalls: [], toolResults: [], partialContent: "" } });
+    expect(Object.keys(JSON.parse(idle.text()) as object)).toEqual(["turn", "input", "error", "recovery"]);
+  });
+});

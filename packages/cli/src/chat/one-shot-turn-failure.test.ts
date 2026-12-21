@@ -47,6 +47,12 @@ describe("one-shot turn failure", () => {
     }
   });
 
+  it("asks to check a custom endpoint, such as a local proxy, instead of the network", () => {
+    const custom = buildOneShotTurnFailure({ message: "fetch failed", backend: "placeholder-proxy", model: "placeholder-model" });
+    expect(custom.fix).toBe("Omega could not reach the placeholder-proxy endpoint. Check that it is running and reachable, then run this command again.");
+    expect(buildOneShotTurnFailure({ message: "fetch failed", backend: "openai", model: "gpt-4o-mini" }).fix).toContain("Check the network connection");
+  });
+
   it("points to the saved session only when the message was saved, with a resume command for the same model", () => {
     const saved = buildOneShotTurnFailure({
       message: OLLAMA_404,

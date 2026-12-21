@@ -94,7 +94,7 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
       case "unreachable":
         return entry?.vendor !== undefined && VENDOR_PROFILES[entry.vendor].keyless === true
           ? { fix: `Omega could not reach the ${name} server. Start it${backend === "ollama" ? " (`ollama serve`), or point OLLAMA_HOST at it" : ""}, ${again}.`, next: backend === "ollama" ? ["ollama serve"] : [] }
-          : { fix: `Omega could not reach ${name}. Check the network connection, ${again}.`, next: [] };
+          : entry === undefined && backend !== undefined ? { fix: `Omega could not reach the ${name} endpoint. Check that it is running and reachable, ${again}.`, next: [] } : { fix: `Omega could not reach ${name}. Check the network connection, ${again}.`, next: [] };
       case "rate-limit":
         return { fix: `${name} is rate-limiting or overloaded. Wait a minute, ${again}.`, next: [] };
       case "quota":

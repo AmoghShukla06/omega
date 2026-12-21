@@ -1,4 +1,4 @@
-import type { ClthFusionTelemetry, JsonObject, MemoryRecord, RunOutput } from "@omega/core";
+import type { ClthFusionTelemetry, JsonObject, MemoryRecord, RunOutput, ToolResult } from "@omega/core";
 import { outputTruncationNotice } from "../output-truncation.js";
 import { renderAssistant, renderCostCard, renderWeaveCard } from "../chat-render.js";
 import { formatSocietyBudgetStops } from "./turn-cost.js";
@@ -78,6 +78,15 @@ export interface RenderFailedTurnOutputInput {
    * shell commands that work (one-shot-turn-failure.ts) instead of the session's /retry recovery.
    */
   readonly oneShot?: Omit<OneShotTurnFailureInput, "message">;
+  /**
+   * What the turn did before it failed: the tool calls and their results, and any answer text it had started. The
+   * `--json` record keeps them, so a long turn that fails late still shows its work.
+   */
+  readonly progress?: {
+    readonly toolCalls: readonly ChatToolCallRecord[];
+    readonly toolResults: readonly ToolResult[];
+    readonly partialContent: string;
+  };
 }
 
 export interface ChatTurnFailureRecovery {
@@ -207,7 +216,7 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   if (input.oneShot !== undefined) {
     const failure = buildOneShotTurnFailure({ ...input.oneShot, message: input.message });
     writeOut(input.io, input.json
-      ? `${JSON.stringify({ turn: input.turn, input: input.line, error: input.message, recovery: failure })}\n`
+      ? `${JSON.stringify({ turn: input.turn, input: input.line, error: input.message, ...failedTurnProgress(input.progress), recovery: failure })}\n`
       : formatOneShotTurnFailure(failure));
     return;
   }
@@ -217,6 +226,7 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
       turn: input.turn,
       input: input.line,
       error: input.message,
+      ...failedTurnProgress(input.progress),
       recovery
     })}\n`);
     return;
@@ -235,6 +245,16 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
     ...secondary,
     ""
   ].join("\n"));
+}
+
+/** The record fields for a failed turn's progress; none when it made no tool calls and wrote no text. */
+function failedTurnProgress(progress: RenderFailedTurnOutputInput["progress"]): Record<string, unknown> {
+  if (progress === undefined) return {};
+  return {
+    ...(progress.toolCalls.length > 0 ? { toolCalls: progress.toolCalls } : {}),
+    ...(progress.toolResults.length > 0 ? { toolResults: progress.toolResults.map(toToolResultRecord) } : {}),
+    ...(progress.partialContent.length > 0 ? { partialContent: progress.partialContent } : {})
+  };
 }
 
 function boundedFailureDetail(message: string): string {

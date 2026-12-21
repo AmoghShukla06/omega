@@ -877,7 +877,7 @@ async function runChatCommand(
   };
   const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider => {
     lineInnerProvider = nextProvider;
-    const budgeted = hardBudget !== undefined ? hardBudget.wrapProvider(nextProvider) : nextProvider;
+    const retrying = withChatLineModelRetry(nextProvider, cfgArgs, io.env ?? process.env); const budgeted = hardBudget !== undefined ? hardBudget.wrapProvider(retrying) : retrying; // a dropped connection is sent again, as in the TUI (chat/line-model-retry.ts)
     return createChatReasoningEffortProvider(budgeted, {
       ...chatEffortProviderBindings(operatorState, lineEffortRoute),
       ...(launchEffort?.wire !== undefined ? { getExplicitWireEffort: () => launchEffort.wire } : {}),
@@ -2890,7 +2890,7 @@ async function runChatCommand(
         turnApprovalsGranted = 0;
         turnApprovalsDenied = 0;
         if (reducedStop !== undefined) renderReducedRunStop({ io: legacyRecordIo, json, turn, line, stop: reducedStop });
-        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, message, attempt, maxAttempts, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
+        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, message, attempt, maxAttempts, progress: { toolCalls, toolResults, partialContent: streamed.length > 0 ? streamed : completedContent }, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
         legacyTurnAwaitingRecord = undefined;
       }
       notifyLine({
@@ -3570,3 +3570,6 @@ async function applyChatWorktreeLaunch(
   if (!json) writeOut(io, formatChatWorktreeNotice(prepared));
   return { args: [...withoutWorktreeAndWorkspaceArgs(args), "--workspace", prepared.path], io: { ...io, workspace: prepared.path } };
 }
+
+// Line and headless chat retry a dropped model connection. Imported last (hoisted) so the cited lines above keep their numbers.
+import { withChatLineModelRetry } from "./chat/line-model-retry.js";
