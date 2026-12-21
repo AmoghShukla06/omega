@@ -41,6 +41,76 @@ const MAX_STDOUT_BYTES = 16 * 1024 * 1024;
 /** The last this many characters of standard error are kept for an error message. */
 const STDERR_TAIL_CHARS = 4_000;
 
+/** The small progress payload sent by a swarm worker; it intentionally contains no prompt text. */
+export interface OmegaSwarmWorkerProgress {
+  readonly status: "running" | "completed" | "failed";
+  readonly lastLine?: string;
+  readonly toolName?: string;
+  readonly tokens?: number;
+}
+
+export type OmegaSwarmProgressSink = (progress: OmegaSwarmWorkerProgress) => Promise<void> | void;
+
+/**
+ * Keeps a worker's progress stream bounded. Every report replaces the pending delta and the sink is
+ * called at most once per interval; a final close waits for the pending delta rather than dropping it.
+ */
+export class SwarmProgressCoalescer {
+  private pending: OmegaSwarmWorkerProgress | undefined;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private lastSentAt = 0;
+  private sending: Promise<void> = Promise.resolve();
+
+  constructor(
+    private readonly sink: OmegaSwarmProgressSink,
+    private readonly intervalMs = 1_000,
+    private readonly now: () => number = Date.now
+  ) {}
+
+  report(progress: OmegaSwarmWorkerProgress): void {
+    this.pending = {
+      ...progress,
+      ...(progress.lastLine !== undefined ? { lastLine: progress.lastLine.slice(0, 200) } : {})
+    };
+    this.schedule();
+  }
+
+  async close(): Promise<void> {
+    if (this.timer !== undefined) {
+      clearTimeout(this.timer);
+      this.timer = undefined;
+    }
+    if (this.pending !== undefined) {
+      const wait = Math.max(0, this.intervalMs - (this.now() - this.lastSentAt));
+      if (wait > 0) await new Promise<void>((resolve) => setTimeout(resolve, wait));
+      await this.flush();
+    }
+  }
+
+  private schedule(): void {
+    if (this.timer !== undefined) return;
+    const wait = Math.max(0, this.intervalMs - (this.now() - this.lastSentAt));
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      void this.flush().then(() => {
+        if (this.pending !== undefined) this.schedule();
+      });
+    }, wait);
+    this.timer.unref?.();
+  }
+
+  private async flush(): Promise<void> {
+    const progress = this.pending;
+    if (progress === undefined) return;
+    this.pending = undefined;
+    this.lastSentAt = this.now();
+    this.sending = this.sending.then(async () => {
+      await this.sink(progress);
+    });
+    await this.sending;
+  }
+}
+
 /** Where Claude Code was found, or why it was not ({@link claudeCodeNotFoundMessage}). */
 export type ClaudeCodeBinaryLookup =
   | { readonly ok: true; readonly path: string }
@@ -289,6 +359,8 @@ export interface RunClaudeCodeWorkerInput extends ClaudeCodeWorkerArgsOptions {
   readonly env?: NodeJS.ProcessEnv;
   /** Aborting it stops Claude Code (SIGTERM). */
   readonly signal?: AbortSignal;
+  /** Receives output lines without changing the parsed result. Used by remote swarm progress. */
+  readonly onProgress?: (progress: { readonly source: "stdout" | "stderr"; readonly line: string }) => void;
 }
 
 /**
@@ -401,6 +473,21 @@ function refusalReason(refusals: readonly ClaudeCodeRefusal[], permissionMode: s
     `${claudeCodeRefusalLines(refusals).join("; ")}.`;
 }
 
+function emitProgressLines(
+  sink: RunClaudeCodeWorkerInput["onProgress"],
+  source: "stdout" | "stderr",
+  buffer: string,
+  setRest: (rest: string) => void
+): void {
+  const lines = buffer.split(/\r?\n/u);
+  const rest = lines.pop() ?? "";
+  setRest(rest);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.length > 0) sink?.({ source, line: trimmed });
+  }
+}
+
 /** Run the user's Claude Code once on a task and return what it reported. Never throws. */
 export function runClaudeCodeWorker(input: RunClaudeCodeWorkerInput): Promise<ClaudeCodeWorkerRun> {
   const permissionMode: string = input.permissionMode ?? CLAUDE_CODE_DEFAULT_PERMISSION_MODE;
@@ -424,6 +511,8 @@ export function runClaudeCodeWorker(input: RunClaudeCodeWorkerInput): Promise<Cl
     let stdout = "";
     let stdoutBytes = 0;
     let stderr = "";
+    let stdoutProgress = "";
+    let stderrProgress = "";
     let settled = false;
     const finish = (run: ClaudeCodeWorkerRun): void => {
       if (settled) return;
@@ -444,9 +533,13 @@ export function runClaudeCodeWorker(input: RunClaudeCodeWorkerInput): Promise<Cl
     child.stdout.on("data", (chunk: string) => {
       stdoutBytes += Buffer.byteLength(chunk);
       if (stdoutBytes <= MAX_STDOUT_BYTES) stdout += chunk;
+      stdoutProgress += chunk;
+      emitProgressLines(input.onProgress, "stdout", stdoutProgress, (rest) => { stdoutProgress = rest; });
     });
     child.stderr.on("data", (chunk: string) => {
       stderr = `${stderr}${chunk}`.slice(-STDERR_TAIL_CHARS);
+      stderrProgress += chunk;
+      emitProgressLines(input.onProgress, "stderr", stderrProgress, (rest) => { stderrProgress = rest; });
     });
     child.on("error", (error: NodeJS.ErrnoException) => {
       finish({
@@ -460,6 +553,10 @@ export function runClaudeCodeWorker(input: RunClaudeCodeWorkerInput): Promise<Cl
       });
     });
     child.on("close", (code, signal) => {
+      const trailingStdout = stdoutProgress.trim();
+      const trailingStderr = stderrProgress.trim();
+      if (trailingStdout.length > 0) input.onProgress?.({ source: "stdout", line: trailingStdout });
+      if (trailingStderr.length > 0) input.onProgress?.({ source: "stderr", line: trailingStderr });
       const result = parseClaudeCodeResult(stdout);
       const stderrTail = stderr.trim();
       const refusals = (result?.permissionDenials ?? []).map((denial) => claudeCodeRefusalOf(denial, permissionMode, input.cwd));

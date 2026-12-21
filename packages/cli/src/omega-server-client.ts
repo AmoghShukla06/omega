@@ -24,6 +24,18 @@ export interface OmegaCliServerAuth {
   readonly headers: Record<string, string>;
 }
 
+/** A typed HTTP failure lets lease supervision distinguish auth/fence loss from a task failure. */
+export class OmegaServerHttpError extends Error {
+  constructor(
+    readonly pathname: string,
+    readonly status: number,
+    readonly responseText: string
+  ) {
+    super(`Omega server ${pathname} failed with ${status}: ${responseText}`);
+    this.name = "OmegaServerHttpError";
+  }
+}
+
 export async function getServerJson(
   serverUrl: string,
   pathname: string,
@@ -85,7 +97,7 @@ async function parseServerJsonResponse(pathname: string, response: Response): Pr
   const text = await response.text();
   const parsed = text ? (JSON.parse(text) as unknown) : null;
   if (!response.ok) {
-    throw new Error(`Omega server ${pathname} failed with ${response.status}: ${text}`);
+    throw new OmegaServerHttpError(pathname, response.status, text);
   }
   if (!isJsonObject(parsed)) {
     throw new Error(`Omega server ${pathname} returned a non-object response.`);
@@ -120,6 +132,123 @@ export async function claimRemoteRun(
 ): Promise<DurableRunRecord | undefined> {
   const response = await postServerJson(serverUrl, "/runs/claim-next", body, auth);
   return response.record === null ? undefined : parseDurableRunRecord(response.record);
+}
+
+export const OMEGA_SWARM_WORK_KIND = "society.subtask" as const;
+export const OMEGA_SWARM_LONG_POLL_MS = 25_000;
+
+export interface SwarmWorkItem {
+  readonly id: string;
+  readonly kind: string;
+  readonly payload: JsonObject;
+  readonly idempotencyKey?: string;
+  readonly attempts?: number;
+  readonly maxAttempts?: number;
+  readonly leaseFence?: JsonObject;
+}
+
+export interface SwarmWorkLease {
+  readonly leaseId: string;
+  readonly item: SwarmWorkItem;
+  readonly expiresAt?: number;
+  readonly workerId?: string;
+}
+
+export async function claimSwarmWork(
+  serverUrl: string,
+  auth: OmegaCliServerAuth,
+  body: JsonObject,
+  fetchImpl: typeof fetch = fetch
+): Promise<SwarmWorkLease | undefined> {
+  const response = await postServerJson(serverUrl, "/swarm/v1/lease", body, auth, fetchImpl);
+  if (response.lease === null || response.lease === undefined || response.claimed === false) {
+    return undefined;
+  }
+  return parseSwarmWorkLease(response.lease, "/swarm/v1/lease");
+}
+
+export async function renewSwarmWorkLease(
+  serverUrl: string,
+  auth: OmegaCliServerAuth,
+  body: JsonObject,
+  fetchImpl: typeof fetch = fetch
+): Promise<SwarmWorkLease> {
+  const response = await postServerJson(serverUrl, "/swarm/v1/renew", body, auth, fetchImpl);
+  return parseSwarmWorkLease(response.lease ?? response, "/swarm/v1/renew");
+}
+
+export async function heartbeatSwarmWorkLease(
+  serverUrl: string,
+  auth: OmegaCliServerAuth,
+  body: JsonObject,
+  fetchImpl: typeof fetch = fetch
+): Promise<SwarmWorkLease> {
+  const response = await postServerJson(serverUrl, "/swarm/v1/heartbeat", body, auth, fetchImpl);
+  return parseSwarmWorkLease(response.lease ?? response, "/swarm/v1/heartbeat");
+}
+
+export async function completeSwarmWork(
+  serverUrl: string,
+  auth: OmegaCliServerAuth,
+  body: JsonObject,
+  fetchImpl: typeof fetch = fetch
+): Promise<JsonObject> {
+  return postServerJson(serverUrl, "/swarm/v1/complete", body, auth, fetchImpl);
+}
+
+export async function failSwarmWork(
+  serverUrl: string,
+  auth: OmegaCliServerAuth,
+  body: JsonObject,
+  fetchImpl: typeof fetch = fetch
+): Promise<JsonObject> {
+  return postServerJson(serverUrl, "/swarm/v1/fail", body, auth, fetchImpl);
+}
+
+export async function postSwarmProgress(
+  serverUrl: string,
+  auth: OmegaCliServerAuth,
+  body: JsonObject,
+  fetchImpl: typeof fetch = fetch
+): Promise<JsonObject> {
+  return postServerJson(serverUrl, "/swarm/v1/progress", body, auth, fetchImpl);
+}
+
+export async function uploadSwarmTranscript(
+  serverUrl: string,
+  auth: OmegaCliServerAuth,
+  body: JsonObject,
+  fetchImpl: typeof fetch = fetch
+): Promise<JsonObject> {
+  return postServerJson(serverUrl, "/swarm/v1/artifacts", body, auth, fetchImpl);
+}
+
+export function parseSwarmWorkLease(value: unknown, pathname: string): SwarmWorkLease {
+  if (!isJsonObject(value)) {
+    throw new Error(`Omega server ${pathname} returned an invalid swarm lease.`);
+  }
+  const itemValue = value.item ?? value.work ?? value;
+  if (!isJsonObject(itemValue) || typeof itemValue.id !== "string" || !isJsonObject(itemValue.payload)) {
+    throw new Error(`Omega server ${pathname} returned a lease without a work item payload.`);
+  }
+  const leaseId = typeof value.leaseId === "string" ? value.leaseId : typeof itemValue.leaseId === "string" ? itemValue.leaseId : undefined;
+  if (leaseId === undefined || leaseId.length === 0) {
+    throw new Error(`Omega server ${pathname} returned a lease without a leaseId.`);
+  }
+  return {
+    leaseId,
+    item: {
+      id: itemValue.id,
+      kind: typeof itemValue.kind === "string" ? itemValue.kind : OMEGA_SWARM_WORK_KIND,
+      payload: itemValue.payload,
+      ...(typeof itemValue.idempotencyKey === "string" ? { idempotencyKey: itemValue.idempotencyKey } : {}),
+      ...(typeof itemValue.attempts === "number" ? { attempts: itemValue.attempts } : {}),
+      ...(typeof itemValue.maxAttempts === "number" ? { maxAttempts: itemValue.maxAttempts } : {}),
+      ...(isJsonObject(itemValue.leaseFence) ? { leaseFence: itemValue.leaseFence } : {})
+    },
+    ...(typeof value.expiresAt === "number" ? { expiresAt: value.expiresAt } : {}),
+    ...(typeof value.workerId === "string" ? { workerId: value.workerId } : {})
+  };
 }
 
 export async function completeRemoteRun(
