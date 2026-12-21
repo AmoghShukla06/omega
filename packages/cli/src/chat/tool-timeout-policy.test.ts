@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { ToolRegistry } from "@omega/core";
+import { describe, expect, it, vi } from "vitest";
 import { resolveChatToolTimeoutPolicy } from "./tool-timeout-policy.js";
 
 const config = {
@@ -34,6 +35,28 @@ describe("chat tool timeout policy", () => {
 
   it("sets no limit or ceiling when the operator configured none", () => {
     expect(resolveChatToolTimeoutPolicy([], {}, 60_000)).toEqual({});
+  });
+
+  it("lets a tool asking for two minutes run past one minute when nothing is configured", async () => {
+    vi.useFakeTimers();
+    try {
+      const registry = new ToolRegistry(resolveChatToolTimeoutPolicy([], {}, 60_000));
+      let finish: (() => void) | undefined;
+      registry.register({
+        name: "terminal_exec",
+        description: "a long build",
+        inputSchema: { type: "object", properties: {} },
+        execute: () => new Promise((resolve) => { finish = () => resolve({ exitCode: 0 }); }),
+      });
+      const pending = registry.execute("terminal_exec", {}, { signal: new AbortController().signal }, {
+        timeoutMs: 120_000,
+      });
+      await vi.advanceTimersByTimeAsync(61_000);
+      finish?.();
+      await expect(pending).resolves.toMatchObject({ ok: true });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps a configured default from becoming a ceiling on longer tool requests", () => {
