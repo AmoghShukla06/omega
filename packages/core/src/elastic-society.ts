@@ -241,7 +241,7 @@ export async function mapWithConcurrency<T, R>(
 export async function runElasticSociety(options: ElasticSocietyOptions): Promise<ElasticSocietyResult> {
   if (societyRunStartsInsideTurn(options, options.runLimiter)) return runElasticSociety(inheritedElasticOptions(options)); const now = options.now ?? (() => Date.now());
   const maxMembers = Math.max(1, options.maxMembers ?? 8);
-  const maxConcurrent = Math.max(1, Math.min(options.maxConcurrent ?? maxMembers, maxMembers)); const runLimiter = options.runLimiter ?? createSocietyRunLimiter(maxConcurrent);
+  const maxConcurrent = Math.max(1, Math.min(options.maxConcurrent ?? maxMembers, maxMembers)); const runLimiter = options.runLimiter ?? createLocalSocietyRunLimiter(maxConcurrent);
   const circuitBreakerRounds = Math.max(1, options.circuitBreakerRounds ?? 3);
   const circuitBreakerFailureRatio = options.circuitBreakerFailureRatio ?? 0.5;
   if (!Number.isFinite(circuitBreakerFailureRatio) || circuitBreakerFailureRatio <= 0 || circuitBreakerFailureRatio > 1) {
@@ -375,7 +375,7 @@ export async function runElasticSociety(options: ElasticSocietyOptions): Promise
         }
       });
 
-    let results: MemberResult[]; const takeTurnBack = giveBackSocietyRunTurn(); // in a member's work: its members need that turn
+    let results: MemberResult[]; const takeTurnBack = giveBackSocietyRunTurn(runLimiter); // in a member's work on this limiter: its members need that turn
     try {
       results = (await mapWithConcurrency(memberRuns, maxConcurrent, async (run, index): Promise<MemberResult | undefined> => {
         // Queued attempts are not failed or successful executions: retain only work actually started.
@@ -504,8 +504,9 @@ export async function runElasticSociety(options: ElasticSocietyOptions): Promise
 /** The run-wide member limit (society-run-limiter.ts), declared here so the cited lines above keep their numbers. */
 export interface ElasticSocietyOptions {
   /**
-   * The run's limit on members working at once, shared with every society its members start. Absent, the society
-   * makes one of `maxConcurrent`; started from inside a member's work, it takes that member's run's limiter.
+   * The run's limit on members working at once (`createSocietyRunLimiter`), shared with every society its members
+   * start. Absent, the society makes its own of `maxConcurrent`, which a society its member starts does not share;
+   * started from inside a member's work on a run-wide limiter, it takes that limiter.
    */
   readonly runLimiter?: SocietyRunLimiter;
   /** Why the run admits no further member, if it does not: a member not yet started then does not start. */
@@ -525,7 +526,7 @@ function inheritedElasticOptions(options: ElasticSocietyOptions): ElasticSociety
 
 // Imports for the run-wide member limit, at the end so the lines above do not move.
 import {
-  createSocietyRunLimiter,
+  createLocalSocietyRunLimiter,
   currentSocietyRunAdmission,
   currentSocietyRunLimiter,
   giveBackSocietyRunTurn,

@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   createDelegateSocietyTool,
   createMockDecompositionProvider,
+  createSocietyRunLimiter,
   runSocietyTree,
   type AgentSpec,
   type ModelProvider,
@@ -126,6 +127,7 @@ async function run(width: number) {
     {
       runtimeOptions: {
         maxConcurrentSubtasks: width,
+        runLimiter: createSocietyRunLimiter(width), // the width set on purpose: one limit for the whole run
         emergenceProvider: createMockEmergenceProvider(),
         decompositionProvider: plan(),
         workerExecutor: runner,

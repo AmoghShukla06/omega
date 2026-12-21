@@ -2192,7 +2192,7 @@ async function runSocietyTreeImpl(
   const deadlineController = new AbortController();
   const runController = new AbortController();
   const normalizedOptions: RunSocietyTreeOptions = {
-    ...optionsWithMesh, ...treeRunLimiterOptions(optionsWithMesh), // one member limit for every node of the run
+    ...optionsWithMesh,
     signal: runController.signal,
     runId,
     idGen,
@@ -2368,17 +2368,6 @@ async function nodeWorkDirectoryOf(options: RunSocietyTreeOptions, node: Society
   return { workDirectory: chosen.workDirectory, ...(chosen.memberWorkDirectories !== undefined ? { memberWorkDirectories: chosen.memberWorkDirectories } : {}) };
 }
 
-/**
- * The run's member limit: with `maxConcurrentSubtasks` set, that many members at once across every node, seeded team,
- * grown helper and society a member starts, however the tree grows (society-run-limiter.ts). Unset, each node runs its
- * members one at a time, as before. An invalid width is left for the runtime to refuse with its own message.
- */
-function treeRunLimiterOptions(options: RunSocietyTreeOptions): Partial<RunSocietyTreeOptions> {
-  const width = options.runtimeOptions?.maxConcurrentSubtasks;
-  if (options.runtimeOptions?.runLimiter !== undefined || width === undefined || !Number.isSafeInteger(width) || width < 1) return {};
-  return { runtimeOptions: { ...options.runtimeOptions, runLimiter: createSocietyRunLimiter(width) } };
-}
-
 /** A tree started from inside a member's work: it takes that member's run's limiter and admission. */
 function inheritedSocietyTreeOptions(options: RunSocietyTreeOptions): RunSocietyTreeOptions {
   const limiter = options.runtimeOptions?.runLimiter ?? currentSocietyRunLimiter();
@@ -2392,7 +2381,6 @@ function inheritedSocietyTreeOptions(options: RunSocietyTreeOptions): RunSociety
 
 // Imports for the run-wide member limit, at the end so the lines above do not move.
 import {
-  createSocietyRunLimiter,
   currentSocietyRunAdmission,
   currentSocietyRunLimiter,
   nestedSocietyRunOptions,

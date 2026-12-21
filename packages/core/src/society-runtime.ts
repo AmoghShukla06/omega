@@ -2993,7 +2993,7 @@ export async function runSociety(
       `maxConcurrentSubtasks must be a positive integer, got ${String(options.maxConcurrentSubtasks)}.`
     );
   }
-  const workDirectory: string | undefined = options.workDirectory; const runLimiter = options.runLimiter ?? createSocietyRunLimiter(maxConcurrentSubtasks); // the run's members at once (society-run-limiter.ts)
+  const workDirectory: string | undefined = options.workDirectory; const runLimiter = options.runLimiter ?? createLocalSocietyRunLimiter(maxConcurrentSubtasks); // the run's members at once (society-run-limiter.ts)
   if (workDirectory !== undefined && (typeof workDirectory !== "string" || workDirectory.length === 0)) {
     throw new TypeError("workDirectory must be a non-empty path when supplied.");
   }
@@ -6195,7 +6195,7 @@ export async function runSociety(
   let abortFailure: { readonly error: object } | undefined;
   // Each conflicted path just before the plan's integrating subtask ran; set only when it ran with conflicts.
   let conflictPathsBeforeIntegratingSubtask: ReadonlyMap<SocietyWorkDirectoryConflict, ConflictPathState> | undefined;
-  const takeTurnBack = giveBackSocietyRunTurn(); try { // a society started in a member's work planned on its turn; its members need it now
+  const takeTurnBack = giveBackSocietyRunTurn(runLimiter); try { // a society started in a member's work planned on its turn; its members need it now
     for (let waveIndex = 0; waveIndex < waves.length; waveIndex++) {
       throwIfSocietyAborted(signal);
       const wave = waves[waveIndex]!;
@@ -8518,11 +8518,12 @@ function memberStreamInput(sink: RuntimeModelStreamEventHandler | undefined): { 
 /** The run-wide member limit (society-run-limiter.ts), declared here so the cited lines above keep their numbers. */
 export interface SocietyRuntimeOptions {
   /**
-   * The run's limit on members working at once, shared by every society of the run: each member of a wave takes a
-   * turn from it before it starts and gives it back when it settles, so `maxConcurrentSubtasks` bounds the whole run,
-   * not each society. `runSocietyTree` with `maxConcurrentSubtasks` set passes one to every node. Absent, the society
-   * makes one of its own `maxConcurrentSubtasks`; a society started from inside a member's work takes that member's run's limiter and its
-   * admission (`getWorkBlockReason`), and gives the member's turn back while it runs.
+   * The run's limit on members working at once (`createSocietyRunLimiter(n)`), shared by every society of the run: each
+   * member of a wave takes a turn from it before it starts and gives it back when it settles, so `n` bounds the whole
+   * run, not each society. Pass it in `runSocietyTree`'s `runtimeOptions` and every node of the tree shares it. Absent,
+   * the society runs `maxConcurrentSubtasks` members at once on a limit of its own, as before, which a society its
+   * member starts does not share. A society started from inside a member's work takes that member's run's admission
+   * (`getWorkBlockReason`), and, on a run-wide limiter, that limiter, giving the member's turn back while it runs.
    */
   readonly runLimiter?: SocietyRunLimiter;
 }
@@ -8580,7 +8581,7 @@ function memberCopySlices(wave: readonly string[], width: number, copies: boolea
 
 // Imports for the run-wide member limit, at the end so the lines above do not move.
 import {
-  createSocietyRunLimiter,
+  createLocalSocietyRunLimiter,
   currentSocietyRunAdmission,
   currentSocietyRunLimiter,
   giveBackSocietyRunTurn,

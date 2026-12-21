@@ -317,7 +317,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     authorityScope,
   };
   const teamCharters = initialTeamCharters({
-    teams: opts.parallelTeams, maxDepth: cap.maxDepth, steps: societyNodeSteps(cap.maxAgents), maxTeams: opts.maxParallelTeams ?? MAX_PARALLEL_TEAM_SEEDS, authorityScope,
+    teams: opts.parallelTeams, maxDepth: cap.maxDepth, steps: societyNodeSteps(cap.maxAgents), maxTeams: societyParallelTeams(opts, cap.maxAgents), authorityScope,
     parentTask: task.text, parentSuccessCriteria: charter.successCriteria,
   });
   // Runtime charters retain the context; the tree keeps the concise assigned team title.
@@ -340,7 +340,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
       survivalPressure: { enabled: true, ...(Number.isFinite(cap.maxAgents) ? { carryingCapacity: cap.maxAgents } : {}), selection: { atRiskBelow: 0.4, cullAtRisk: true } },
     },
     // Chat-appropriate backstop: a stalled subtask fails in 60s, not the 180s global default.
-    termination: { perSubtaskMs: opts.perSubtaskMs ?? 60_000, ...(societyNodeSteps(cap.maxAgents) > DEFAULT_STEPS ? { maxSubtaskRuns: societyNodeSteps(cap.maxAgents), maxRounds: societyNodeSteps(cap.maxAgents) } : {}) },
+    termination: { perSubtaskMs: opts.perSubtaskMs ?? 60_000, ...societyNodeTermination(cap.maxAgents) },
     // Nothing in the CLI resumes a society run, so each node keeps its work queue in memory: no file under
     // .omega/societies to write, lock or prune per subtask, and none left behind when a run fails.
     durableDispatch: { inMemory: true },
@@ -349,7 +349,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     // Bounded parallel waves — the shared core fan-out contract (same source as the direct delegate
     // tool): low enough that a rate-limited member path is not amplified, high enough that
     // independent subtasks overlap; an explicit caller value always wins.
-    maxConcurrentSubtasks: opts.maxConcurrentSubtasks ?? resolveSocietyFanOutConcurrency(process.env),
+    maxConcurrentSubtasks: opts.maxConcurrentSubtasks ?? resolveSocietyFanOutConcurrency(process.env), ...societyRunWideLimiter(opts, cap.maxAgents),
     // Core's default: above width 1 a planner's chain needs its reason, or the fallback lanes run and the answer says why.
     ...(opts.requireChainReason !== undefined ? { requireChainReason: opts.requireChainReason } : {}),
     ...(opts.capabilityPlane !== undefined ? { capabilityPlane: opts.capabilityPlane } : {}),
@@ -692,8 +692,49 @@ function societyTreeSeatsOf(maxAgents: number, seededTeams: number): Partial<Run
 
 /** Parallel team seeds, merged into the `SocietyRunOptions` declared above (declared here so the cited lines keep their numbers). */
 export interface SocietyRunOptions {
-  /** The most `parallelTeams` seeded as child teams: any whole number, or Infinity (default 4). */
+  /** The most `parallelTeams` seeded as child teams: any whole number, or Infinity (default 4; every named team with unlimited members). */
   readonly maxParallelTeams?: number;
+}
+
+// Imports for the run-wide member limit, here so the lines above do not move.
+import { createSocietyRunLimiter, OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV } from "@omega/core";
+
+/** Core's `termination.maxMessages` default: the messages one team's room may deliver. */
+const SOCIETY_NODE_MESSAGES = 1000;
+
+/**
+ * A team's run limits past the default 5 members: its subtask runs and rounds (`societyNodeSteps`) and the messages its
+ * room may deliver (1000 for every 5 members, rounded up) grow with `maxAgents`; with unlimited members none caps a
+ * team, so the run's budgets and time limit bound it. At 5 members or fewer, core's defaults, as before.
+ */
+export function societyNodeTermination(maxAgents: number): NonNullable<SocietyRuntimeOptions["termination"]> {
+  const steps = societyNodeSteps(maxAgents);
+  if (steps <= DEFAULT_STEPS) return {};
+  const maxMessages = Number.isFinite(maxAgents)
+    ? Math.max(SOCIETY_NODE_MESSAGES, Math.ceil((SOCIETY_NODE_MESSAGES * maxAgents) / DEFAULT_MAX_AGENTS))
+    : Number.MAX_SAFE_INTEGER;
+  return { maxSubtaskRuns: steps, maxRounds: steps, maxMessages };
+}
+
+/**
+ * The run-wide member limit (core `createSocietyRunLimiter`), only when the width was set on purpose: a caller's
+ * `maxConcurrentSubtasks` (`--max-concurrent-subtasks`), `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY`, unlimited members, or more
+ * seeded teams than the default 4, so more teams share one width instead of multiplying it.
+ * Then at most that many members work at once across every team and every society a member starts. Otherwise each
+ * team runs its own width at once, as before.
+ */
+function societyRunWideLimiter(opts: SocietyRunOptions, maxAgents: number): Partial<SocietyRuntimeOptions> {
+  const explicit = opts.maxConcurrentSubtasks !== undefined ||
+    (process.env[OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV] ?? "").trim().length > 0 ||
+    !Number.isFinite(maxAgents) ||
+    societyParallelTeams(opts, maxAgents) > MAX_PARALLEL_TEAM_SEEDS;
+  if (!explicit) return {};
+  return { runLimiter: createSocietyRunLimiter(opts.maxConcurrentSubtasks ?? resolveSocietyFanOutConcurrency(process.env)) };
+}
+
+/** The most `parallelTeams` seeded: the host's `maxParallelTeams`; else 4, or every named team with unlimited members. */
+function societyParallelTeams(opts: SocietyRunOptions, maxAgents: number): number {
+  return opts.maxParallelTeams ?? (Number.isFinite(maxAgents) ? MAX_PARALLEL_TEAM_SEEDS : Number.POSITIVE_INFINITY);
 }
 
 /** The member time limit, merged into the `SocietyRunOptions` declared above (declared here so the lines above do not move). */

@@ -375,7 +375,7 @@ export function createCooperativeDelegateSocietyTool(
           : {}),
       });
       // A member of this society that may nest (the binding's `nestingDepth`) starts its own delegation one level down.
-      const result = await delegationLevel.run(level + 1, () => engineTool.execute(input, context));
+      const result = await delegationLevel.run(level + 1, () => nestedDelegationRun(binding, level, () => engineTool.execute(input, context)));
       bridge?.finish(result);
       return result;
     },
@@ -405,3 +405,21 @@ export interface DelegateSocietyMemberBinding {
 
 /** How many delegations deep the code running now is: 0 at the chat's own turn. */
 const delegationLevel = new AsyncLocalStorage<number>();
+
+/**
+ * A delegation whose members may delegate in turn (`nestingDepth`) runs on one run-wide member limit, the chat's
+ * delegate width: started at the chat's own turn, it takes a turn of a new limiter, which its society inherits (giving
+ * the turn back while its members work), so every society nested under it shares that width. A delegation started by a
+ * member already runs inside that limit. Without nesting, each society keeps its own width, as before.
+ */
+function nestedDelegationRun<T>(
+  binding: DelegateSocietyMemberBinding | undefined,
+  level: number,
+  run: () => T | Promise<T>,
+): T | Promise<T> {
+  if (binding?.nestingDepth === undefined || level > 0) return run();
+  return createSocietyRunLimiter(resolveDelegateSocietyMaxConcurrentSubtasks()).run(async () => run());
+}
+
+// Imports for the run-wide member limit, here so the lines above do not move.
+import { createSocietyRunLimiter } from "@omega/core";

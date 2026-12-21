@@ -28601,7 +28601,9 @@ export interface DelegateSocietyOptions {
 export interface DelegateSocietyOptions {
     readonly admissionMaxChildren?: number;
     readonly admissionMaxDepth?: number;
+    readonly maxAgents?: number;
     readonly maxDepth?: number;
+    readonly maxRoles?: number;
 }
 
 // @public
