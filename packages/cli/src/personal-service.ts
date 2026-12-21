@@ -37,7 +37,7 @@ export interface PersonalServicePlan {
   readonly logPath?: string | undefined;
   readonly errorLogPath?: string | undefined;
   readonly content: string;
-  /** A non-zero probe means the manager already owns this label. */
+  /** Exit 0 means the manager already owns this label (see personalServiceProbeRegistered). */
   readonly managerProbeCommand?: PersonalServiceCommand | undefined;
   readonly activateCommands: readonly PersonalServiceCommand[];
   readonly deactivateCommands: readonly PersonalServiceCommand[];
@@ -136,7 +136,8 @@ export function createPersonalServicePlan(args: readonly string[], options: Pers
       content,
       managerProbeCommand: {
         command: "systemctl",
-        args: ["--user", "show", path.basename(paths.installPath), "--property=LoadState", "--value"]
+        // `show` exits 0 and prints `not-found` for a unit that does not exist; `cat` fails for it.
+        args: ["--user", "cat", path.basename(paths.installPath)]
       },
       activateCommands: [
         { command: "systemctl", args: ["--user", "daemon-reload"] },
@@ -232,6 +233,14 @@ export function personalServiceInstallConflict(
     return `The ${plan.platform} service manager already owns ${plan.label}. Re-run with --replace only if you intend to replace it.`;
   }
   return undefined;
+}
+
+/** Read a manager probe: it succeeded and did not report the unit as missing. */
+export function personalServiceProbeRegistered(result: {
+  readonly code: number | null;
+  readonly stdout: string;
+}): boolean {
+  return result.code === 0 && result.stdout.trim() !== "not-found";
 }
 
 export function serviceFlagEnabled(args: readonly string[], flag: string): boolean {

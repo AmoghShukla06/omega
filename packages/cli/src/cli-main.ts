@@ -629,6 +629,7 @@ import {
   createPersonalServicePlan,
   formatPersonalServicePlan,
   personalServiceInstallConflict,
+  personalServiceProbeRegistered,
   serviceFlagEnabled,
   type PersonalServiceCommand,
   type PersonalServicePlan
@@ -5921,8 +5922,13 @@ async function installPersonalService(
 async function personalServiceManagerRegistered(command: PersonalServiceCommand): Promise<boolean> {
   return new Promise((resolve, reject) => {
     const child = spawn(command.command, [...command.args], {
-      stdio: "ignore",
+      stdio: ["ignore", "pipe", "ignore"],
       env: process.env
+    });
+    let stdout = "";
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk: string) => {
+      if (stdout.length < 4096) stdout += chunk;
     });
     child.once("error", (error) => {
       if (isMissingFileError(error)) {
@@ -5931,7 +5937,7 @@ async function personalServiceManagerRegistered(command: PersonalServiceCommand)
         reject(error);
       }
     });
-    child.once("exit", (code) => resolve(code === 0));
+    child.once("close", (code) => resolve(personalServiceProbeRegistered({ code, stdout })));
   });
 }
 

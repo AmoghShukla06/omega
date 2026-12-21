@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { createPersonalServicePlan, formatPersonalServicePlan, personalServiceInstallConflict } from "./personal-service.js";
+import {
+  createPersonalServicePlan,
+  formatPersonalServicePlan,
+  personalServiceInstallConflict,
+  personalServiceProbeRegistered
+} from "./personal-service.js";
 
 describe("personal service helpers", () => {
   it("builds a launchd service artifact over personal supervise", () => {
@@ -139,5 +144,29 @@ describe("personal service helpers", () => {
       managerRegistered: false,
       daemonLock: { pid: 42, alive: true }
     }, true)).toContain("already running");
+  });
+
+  it("lets a first systemd install proceed when the manager reports the unit as missing", () => {
+    const plan = createPersonalServicePlan(["--platform", "systemd"], {
+      nodePath: "/usr/bin/node",
+      cliPath: "/repo/packages/cli/dist/index.js",
+      cwd: "/repo",
+      homeDir: "/home/test",
+      platform: "linux"
+    });
+
+    expect(plan.managerProbeCommand).toEqual({ command: "systemctl", args: ["--user", "cat", "omega-personal.service"] });
+    for (const result of [
+      { code: 0, stdout: "not-found\n" },
+      { code: 1, stdout: "" },
+      { code: null, stdout: "" }
+    ]) {
+      const managerRegistered = personalServiceProbeRegistered(result);
+      expect(managerRegistered).toBe(false);
+      expect(personalServiceInstallConflict(plan, { artifactExists: false, managerRegistered }, false)).toBeUndefined();
+    }
+    const managerRegistered = personalServiceProbeRegistered({ code: 0, stdout: "[Unit]\nDescription=Omega\n" });
+    expect(managerRegistered).toBe(true);
+    expect(personalServiceInstallConflict(plan, { artifactExists: false, managerRegistered }, false)).toContain("already owns");
   });
 });
