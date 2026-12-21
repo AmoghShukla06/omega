@@ -3,6 +3,8 @@
  * this adapter only turns a member invocation into one idempotent hub request.
  */
 
+import { maskedErrorText } from "./known-value-error-text.js";
+
 export interface SwarmDispatchExecutorInput {
   readonly subtaskId: string;
   readonly objective: string;
@@ -81,7 +83,7 @@ export function createSwarmDispatchExecutor(
           nodeId,
           subtaskId: input.subtaskId,
           idempotencyKey,
-          error: error instanceof Error ? error.message : String(error),
+          error: maskedErrorText(error),
         });
       }
       throw error;
