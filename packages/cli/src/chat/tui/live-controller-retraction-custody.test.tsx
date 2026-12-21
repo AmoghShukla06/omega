@@ -132,7 +132,8 @@ async function fixture() {
 /** The withdrawal notice for the nonterminal verifier retraction: a discard, in plain copy, never the raw reason code. */
 function isVerifierWithdrawal(m: { readonly id: string; readonly text: string; readonly liveStream?: string }): boolean {
   return m.liveStream === "discard" && m.id.startsWith("stream-withdrawn-")
-    && m.text === streamWithdrawalNotice("nonterminal_verifier_response") && !m.text.includes("nonterminal_verifier_response");
+    && m.text === streamWithdrawalNotice("nonterminal_verifier_response") && m.text === "Draft reply withdrawn."
+    && !m.text.includes("nonterminal_verifier_response");
 }
 
 async function assertNoWithdrawnHistory(controller: ChatTuiController, provider: RetractingProvider) {
