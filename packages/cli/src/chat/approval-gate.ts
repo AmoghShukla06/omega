@@ -1365,7 +1365,9 @@ async function approveTerminalCommand(
         || looksUnclassifiedDestructive(segment)
         || looksOpaqueOrEgressCapable(segment)
         || (shellLine && (segmentBase.level === "high" || segmentBase.level === "critical"));
-      const session = unsafeShape ? undefined : sessionPrefixes.find((prefix) => commandMatchesApprovedPrefix(segment, prefix));
+      // A structured call matches its executor's canonical argv, so argument boundaries stay exact.
+      const sessionTarget = shellLine ? segment : canonicalArgv;
+      const session = unsafeShape || sessionTarget === undefined ? undefined : sessionPrefixes.find((prefix) => commandMatchesApprovedPrefix(sessionTarget, prefix));
       const durable = unsafeShape ? undefined : matchApprovalRule(rules, shellLine ? segment : command);
       const lowRisk = segmentBase.level === "low" && segmentEscalation === undefined;
       return { segment, lowRisk, session, durable };
@@ -1392,9 +1394,6 @@ async function approveTerminalCommand(
           ...(intentReview !== undefined ? { metadata: approvalIntentMetadata(intentReview) } : {})
         };
       }
-      if (remembered.length === 0) {
-        return { approved: true, reason: `Risk ${assessment.level}; within auto-approve limit.` };
-      }
     }
   }
   const confirmRequest: ChatConfirmRequest = {
@@ -1418,7 +1417,7 @@ async function approveTerminalCommand(
     // Destructive, opaque, unresolved or unconfined shell lines are once-or-deny: never advertise
     // reusable grants that would silently no-op. Safe shell lines may offer session and always; the TUI
     // persists every `ruleKeys` entry as an individual durable rule.
-    ...(confinedDelete !== undefined || !canRememberApprovals || (shellLine && !reusableGrantAllowed) || untrustedArtifactEscalated || shellUnconfined ? { grants: [] } : {})
+    ...(confinedDelete !== undefined || !canRememberApprovals || (shellLine && (!reusableGrantAllowed || addApprovedCommandPrefix === undefined)) || untrustedArtifactEscalated || shellUnconfined ? { grants: [] } : {})
   };
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, confirmRequest);
   if (approved) {

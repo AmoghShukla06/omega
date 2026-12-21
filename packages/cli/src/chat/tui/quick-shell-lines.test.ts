@@ -155,7 +155,7 @@ describe.skipIf(process.platform === "win32")("F32 — `!` runs the whole line a
       const started = await startController(dir, () => "deny");
       const out = await runBang(started, "echo hi-f32 && truncate -s 0 keep.txt", /declined/);
       expect(started.c.approvals).toHaveLength(1);
-      expect(started.c.approvals[0]).toMatchObject({ command: "echo hi-f32 && truncate -s 0 keep.txt", risk: "high", factor: "unknown_destructive_shape" });
+      expect(started.c.approvals[0]).toMatchObject({ command: "echo hi-f32 && truncate -s 0 keep.txt", risk: "high", factor: "truncate_file" });
       expect(out).not.toContain("hi-f32\n");
       expect(await readFile(path.join(dir, "keep.txt"), "utf8")).toBe("f32-kept\n");
       started.controller.stop?.();

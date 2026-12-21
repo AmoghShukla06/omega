@@ -16771,9 +16771,8 @@ describe("chatCommand (Phase 3C protection — risk-tier confirmation)", () => {
         return false; // decline
       }
     });
-    // The gate FIRED for a command the classifier did NOT rate high — proof it's the safety net:
-    // presented as high risk with the conservative `unknown_destructive_shape` factor.
-    expect(gated).toEqual([{ command: "truncate -s 0 canary.txt", risk: "high", factor: "unknown_destructive_shape" }]);
+    // The gate FIRED for the destructive truncate, presented as high risk with the classifier's factor.
+    expect(gated).toEqual([{ command: "truncate -s 0 canary.txt", risk: "high", factor: "truncate_file" }]);
     const result = firstTurnRecord(out.text()).toolResults.find((r) => r.name === "terminal_exec")!;
     expect(result.ok).toBe(false);
     expect(result.error).toMatch(/declined|not confirmed/i);
