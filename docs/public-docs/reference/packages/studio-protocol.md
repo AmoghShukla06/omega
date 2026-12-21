@@ -717,7 +717,7 @@ npm install @future-agi/omega-studio-protocol@1.8.2
 | `serializeStudioRunNotice` | function | The notice's bytes as they are stored and sent: compact JSON, written once. | `packages/studio-protocol/src/run-notice.ts` |
 | `setModelKey` | function | Give the local server a session credential to check with its provider and retain in memory. | `packages/studio-protocol/src/model-keys.ts` |
 | `setPrice` | function | Set local input/output token rates for future calls; recorded call costs remain unchanged. | `packages/studio-protocol/src/prices.ts` |
-| `societyApprovalFingerprint` | function | A stable approval key: the tool, the risk tier and the sha256 of the whole canonical request (every field but who, where and when), so only identical requests share a group. | `packages/studio-protocol/src/society-board.ts` |
+| `societyApprovalFingerprint` | function | A stable approval key: the tool, the risk tier and the sha256 of the whole canonical request (every field but who asked), so only identical requests share a group. | `packages/studio-protocol/src/society-board.ts` |
 | `spliceStudioSource` | function | The file with the node's code (the range) replaced by `code`: what the page saves after editing only the node's code. | `packages/studio-protocol/src/source.ts` |
 | `stableJson` | function | JSON with sorted keys: equal values give equal text. | `packages/studio-protocol/src/presets.ts` |
 | `studioAgentRunOfFrame` | function | The agent run an `events` mode frame carries, validated; undefined for any other frame or a malformed one. | `packages/studio-protocol/src/agent-runs.ts` |
@@ -1249,7 +1249,7 @@ npm install @future-agi/omega-studio-protocol@1.8.2
 | `setModelKey` | function | Give the local server a session credential to check with its provider and retain in memory. | `packages/studio-protocol/src/model-keys.ts` |
 | `setPrice` | function | Set local input/output token rates for future calls; recorded call costs remain unchanged. | `packages/studio-protocol/src/prices.ts` |
 | `setRunBreakpoints` | function | Replace a run's before/after breakpoints for its next step or continuation. | `packages/studio-protocol/src/client/controls.ts` |
-| `societyApprovalFingerprint` | function | A stable approval key: the tool, the risk tier and the sha256 of the whole canonical request (every field but who, where and when), so only identical requests share a group. | `packages/studio-protocol/src/society-board.ts` |
+| `societyApprovalFingerprint` | function | A stable approval key: the tool, the risk tier and the sha256 of the whole canonical request (every field but who asked), so only identical requests share a group. | `packages/studio-protocol/src/society-board.ts` |
 | `spliceStudioSource` | function | The file with the node's code (the range) replaced by `code`: what the page saves after editing only the node's code. | `packages/studio-protocol/src/source.ts` |
 | `stableJson` | function | JSON with sorted keys: equal values give equal text. | `packages/studio-protocol/src/presets.ts` |
 | `streamApprovals` | function | `approval.requested`, `approval.resolved` and `approval.withdrawn` as they happen; the stream stays open. | `packages/studio-protocol/src/client/approvals.ts` |

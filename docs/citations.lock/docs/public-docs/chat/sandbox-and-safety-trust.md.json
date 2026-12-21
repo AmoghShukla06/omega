@@ -37,7 +37,7 @@
       "packages/cli/src/chat/reduced-run-stop.ts:39-60": [{ "text": "export class ReducedDirectoryRunStopped extends Error {", "sha": "ceb74e30494e" }],
       "packages/cli/src/chat/sandbox-policy.ts:177": [{ "text": "env: { ...(containerFullAccess ? {} : { GIT_OPTIONAL_LOCKS: \"0\" }), ...omegaToolCallEnv(\"omega chat\") }, // OMEGA_TOOL_CALL: `omega permissions trust-directory` refuses under it", "sha": "450e44877410" }],
       "packages/cli/src/chat/tool-call-ancestry.ts:94-148": [{ "text": "export function classifyAncestor(command: string): \"omega\" | \"sandbox\" | undefined {", "sha": "96d6fe8756df" }],
-      "packages/cli/src/chat/tui/App.tsx:1535-1536": [{ "text": "// Preferred: the controller's LIVE persistent session (stateful commands mutate the real session,", "sha": "64a566769400" }],
+      "packages/cli/src/chat/tui/App.tsx:1584-1585": [{ "text": "// Preferred: the controller's LIVE persistent session (stateful commands mutate the real session,", "sha": "64a566769400" }],
       "packages/cli/src/chat/tui/components/TrustPrompt.tsx:191-218": [{ "text": "*", "sha": "69e7c6c2a9b7" }],
       "packages/cli/src/chat/unattended-trust-gate.ts:186-222": [{ "text": "/**", "sha": "90a9771e7d44" }],
       "packages/cli/src/chat/workspace-subagents.ts:50": [{ "text": "if (names.length === 0 || !directoryTrustAllowsRelaxations({ workspaceRoot, env: io.env ?? process.env })) return [];", "sha": "900f6541553e" }],
