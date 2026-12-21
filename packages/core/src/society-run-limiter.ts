@@ -1,9 +1,10 @@
 /**
  * The run-wide limit on members working at once.
  *
- * One limiter serves a whole society run: every node of a tree, its seeded teams, the helpers it grows, and every
- * society a member starts from inside its own work (such as `delegate_to_society`) take their members' turns from
- * the same limiter, so a run never has more than `size` members working at once however deep or wide it grows.
+ * One limiter serves a whole society run when its host passes one (`runLimiter`, from `createSocietyRunLimiter`): every
+ * node of a tree, its seeded teams, the helpers it grows, and every society a member starts from inside its own work
+ * (such as `delegate_to_society`) take their members' turns from the same limiter, so a run never has more than `size`
+ * members working at once however deep or wide it grows. Without one, each society keeps its own width, as before.
  *
  * - Turns are given in the order they were asked for (first in, first out), across every branch of the run, so one
  *   deep branch cannot keep its siblings waiting forever.
@@ -120,7 +121,8 @@ export function createSocietyRunLimiter(size: number): SocietyRunLimiter {
           release();
           return Promise.reject(error);
         }
-        return working.finally(release);
+        void working.then(release, release); // the work's own promise: no extra step lets a cancel overtake work that ended
+        return working;
       };
       // A free turn starts the work with no await in front of it, as a dispatch without the limiter would.
       if (signal?.aborted !== true && active < size && queue.length === 0) {
@@ -133,9 +135,14 @@ export function createSocietyRunLimiter(size: number): SocietyRunLimiter {
   return limiter;
 }
 
-/** The limiter of the member whose work is running now, if any: a society it starts takes its turns from it. */
+/**
+ * The run-wide limiter of the member whose work is running now, if any: a society it starts takes its turns from it.
+ * A society's own limiter (`createLocalSocietyRunLimiter`) is never returned: a society its member starts keeps its
+ * own width.
+ */
 export function currentSocietyRunLimiter(): SocietyRunLimiter | undefined {
-  return turns.getStore()?.limiter;
+  const limiter = turns.getStore()?.limiter;
+  return limiter !== undefined && !localLimiters.has(limiter) ? limiter : undefined;
 }
 
 /**
@@ -184,13 +191,20 @@ export function nestedSocietyRunOptions<T extends object>(options: T): T {
 
 /**
  * Gives the turn of the member whose work is running now back, for the members of a society it started, and returns
- * the function that takes a turn again, in order, once they are done (call it once). Outside a member's work both do
- * nothing. Several societies started at once by one member share one give-back; the member that ended meanwhile
+ * the function that takes a turn again, in order, once they are done (call it once). Outside a member's work, or for a
+ * society on another limiter than the member's (`limiter`), both do nothing. Several societies started at once by one member share one give-back; the member that ended meanwhile
  * takes no turn again, and a member canceled while it waits for its turn (its own signal) holds nothing.
  */
-export function giveBackSocietyRunTurn(): () => Promise<void> {
+export function giveBackSocietyRunTurn(limiter?: SocietyRunLimiter): () => Promise<void> {
   const turn = turns.getStore();
-  if (turn === undefined || (!turn.held && turn.suspended === 0)) return () => Promise.resolve();
+  // A society on a limiter other than the member's (given `limiter`) leaves the member its turn: the two never wait on each other.
+  if (
+    turn === undefined ||
+    (limiter !== undefined && limiter !== turn.limiter) ||
+    (!turn.held && turn.suspended === 0)
+  ) {
+    return () => Promise.resolve();
+  }
   turn.suspended += 1;
   if (turn.held) {
     turn.held = false;
@@ -229,4 +243,17 @@ export async function withoutSocietyRunTurn<T>(work: () => Promise<T>): Promise<
 
 function abortReason(signal: AbortSignal): unknown {
   return signal.reason ?? new DOMException("The society run was canceled.", "AbortError");
+}
+
+const localLimiters = new WeakSet<SocietyRunLimiter>();
+
+/**
+ * A society's own limit, made when it was given no run-wide limiter (`runLimiter`): its members take their turns from
+ * it, but a society one of them starts keeps its own width and the member keeps its turn while it runs, as before the
+ * run-wide limit existed. Only the run's admission check (`currentSocietyRunAdmission`) still reaches that society.
+ */
+export function createLocalSocietyRunLimiter(size: number): SocietyRunLimiter {
+  const limiter = createSocietyRunLimiter(size);
+  localLimiters.add(limiter);
+  return limiter;
 }

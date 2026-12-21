@@ -17,7 +17,7 @@ import {
   type ModelResponse,
 } from "@omega/core";
 import { societyCommand, type SocietyCommandIo } from "./society-command.js";
-import { runSociety } from "./society/run-society.js";
+import { runSociety, societyNodeTermination } from "./society/run-society.js";
 import type { SocietyEvent } from "./society/contract.js";
 
 const GOAL = "Check every package of the monorepo";
@@ -222,4 +222,66 @@ describe("a plain run with no flags is unchanged", () => {
       report: normalize(JSON.stringify({ ...report, usage: undefined })),
     }).toMatchSnapshot();
   }, 60_000);
+});
+
+describe("the run-wide width is used only when set on purpose", () => {
+  const TEAMS = ["team alpha", "team beta", "team gamma", "team delta"];
+
+  it("with no flags, four seeded teams each run their own width of 4 at once, as before (peak 16)", async () => {
+    const model = partsModel(15);
+    await runSociety(
+      { text: GOAL },
+      { provider: model.provider, parallelTeams: TEAMS },
+      () => undefined,
+    );
+    expect(model.stats.peak).toBe(16);
+  }, 120_000);
+
+  it("with the width set (--max-concurrent-subtasks 4), the same four teams share 4 at once", async () => {
+    const model = partsModel(15);
+    await runSociety(
+      { text: GOAL },
+      { provider: model.provider, parallelTeams: TEAMS, maxConcurrentSubtasks: 4 },
+      () => undefined,
+    );
+    expect(model.stats.peak).toBe(4);
+  }, 120_000);
+});
+
+describe("team and message limits that grow with the host's settings", () => {
+  it("maxParallelTeams seeds any number of teams (12 here), 4 unless set", async () => {
+    const teams = Array.from({ length: 12 }, (_, i) => `team number ${i + 1}`);
+    const seeded = async (maxParallelTeams?: number) => {
+      const plans = new Set<string>();
+      await runSociety(
+        { text: GOAL },
+        {
+          provider: partsModel(1).provider,
+          parallelTeams: teams,
+          ...(maxParallelTeams !== undefined ? { maxParallelTeams } : {}),
+        },
+        (event) => {
+          if (event.kind === "plan" && event.title.startsWith("Parallel team "))
+            plans.add(event.title);
+        },
+      );
+      return plans.size;
+    };
+    expect(await seeded()).toBe(4);
+    expect(await seeded(12)).toBe(12);
+  }, 180_000);
+
+  it("a team's messages grow with its members past 5 (1000 for every 5), and are unlimited with unlimited members", () => {
+    expect(societyNodeTermination(5)).toEqual({});
+    expect(societyNodeTermination(12)).toMatchObject({ maxMessages: 2_400 });
+    expect(societyNodeTermination(10_000)).toMatchObject({
+      maxMessages: 2_000_000,
+      maxSubtaskRuns: 32_000,
+    });
+    expect(societyNodeTermination(Number.POSITIVE_INFINITY)).toEqual({
+      maxSubtaskRuns: Number.MAX_SAFE_INTEGER,
+      maxRounds: Number.MAX_SAFE_INTEGER,
+      maxMessages: Number.MAX_SAFE_INTEGER,
+    });
+  });
 });

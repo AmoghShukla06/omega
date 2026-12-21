@@ -6,9 +6,11 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  createLocalSocietyRunLimiter,
   createSocietyRunLimiter,
   currentSocietyRunAdmission,
   currentSocietyRunLimiter,
+  giveBackSocietyRunTurn,
   societyRunStartsInsideTurn,
   societyRunTurnHeld,
   withoutSocietyRunTurn,
@@ -260,5 +262,31 @@ describe("createSocietyRunLimiter", () => {
       () => (spent ? "cost:1" : undefined),
     );
     expect(currentSocietyRunAdmission()).toBeUndefined();
+  });
+
+  it("settles with the work itself: work that ended wins a race against a cancel that comes one step later", async () => {
+    const limiter = createSocietyRunLimiter(1);
+    const work = Promise.resolve("solved");
+    const ran = limiter.run(() => work);
+    expect(ran).toBe(work);
+    // As elastic-society.ts races a finished member against its round's cancel: the member's result must win.
+    const cancel = Promise.resolve().then(() => "canceled");
+    expect(await Promise.race([ran, cancel])).toBe("solved");
+    await tick();
+    expect(limiter.active()).toBe(0);
+  });
+
+  it("a society's own limiter is not shared: a society its member starts keeps its own width, and the member its turn", async () => {
+    const limiter = createLocalSocietyRunLimiter(1);
+    await limiter.run(async () => {
+      expect(currentSocietyRunLimiter()).toBeUndefined();
+      expect(societyRunStartsInsideTurn({}, undefined)).toBe(true); // the run's admission still reaches it
+      // The society it starts runs on a limiter of its own, so the member keeps its turn while it runs.
+      const resume = giveBackSocietyRunTurn(createLocalSocietyRunLimiter(8));
+      expect(societyRunTurnHeld()).toBe(true);
+      expect(limiter.active()).toBe(1);
+      await resume();
+    });
+    expect(limiter.active()).toBe(0);
   });
 });
