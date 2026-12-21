@@ -247,8 +247,7 @@ describe("SocietyBoardModel", () => {
     // A subject that carries its content outside command/argv/arguments: the path and the content still decide.
     const record = (path: string, extra: Record<string, unknown> = {}) =>
       societyApprovalFingerprint({
-        id: `approval-${path}`,
-        runId: `run-${path}`,
+        approvalId: "approval-1",
         risk: "high",
         subject: { toolName: "write_file", risk: "high", path, content: "x", ...extra },
       });
@@ -256,20 +255,25 @@ describe("SocietyBoardModel", () => {
     expect(record("/workspace/a").fingerprint).not.toBe(
       record("/workspace/a", { mode: "0777" }).fingerprint,
     );
-    // Who asked, where and when is not part of the request: the same request from another member still groups.
+    // Who asked is not part of the request: the same request from another member still groups.
     const same = (memberId: string) =>
       societyApprovalFingerprint({
         approvalId: `approval-${memberId}`,
         memberId,
-        taskId: `task-${memberId}`,
-        subtaskId: memberId,
-        nodeId: `node-${memberId}`,
-        at: memberId,
         toolName: "write_file",
         risk: "high",
         path: "/workspace/a",
       });
     expect(same("a").fingerprint).toBe(same("b").fingerprint);
+    // A field that may carry request content is never dropped, whatever its name.
+    const flat = (extra: Record<string, unknown>) =>
+      societyApprovalFingerprint({ toolName: "delete_issue", risk: "high", force: true, ...extra })
+        .fingerprint;
+    expect(flat({ id: "42" })).not.toBe(flat({ id: "43" }));
+    expect(flat({ taskId: "task-1" })).not.toBe(flat({ taskId: "task-2" }));
+    expect(flat({ nodeId: "a", status: "open", at: "1" })).not.toBe(
+      flat({ nodeId: "b", status: "open", at: "1" }),
+    );
     expect(same("a").groupable).toBe(true);
     // Nothing but a tool and a tier says nothing about what is asked: each stays its own row.
     expect(societyApprovalFingerprint({ toolName: "write_file", risk: "high" }).groupable).toBe(

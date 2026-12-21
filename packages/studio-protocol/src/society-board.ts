@@ -308,47 +308,29 @@ function approvalSource(value: unknown): Record<string, unknown> {
   return root;
 }
 
-/** Fields that say who asked, where or when, never what is asked: the same request from two members still groups. */
-const APPROVAL_IDENTITY_FIELDS = new Set([
-  "id",
-  "approvalId",
-  "interruptId",
-  "memberId",
-  "agentId",
-  "taskId",
-  "subtaskId",
-  "nodeId",
-  "runId",
-  "threadId",
-  "sequence",
-  "timestamp",
-  "at",
-  "times",
-  "createdAt",
-  "updatedAt",
-  "expiresAt",
-  "status",
-  "resolution",
-  "fingerprint",
-]);
+/**
+ * Fields that say who asked, never what is asked: the approval's own id and the member. Every other field takes part, so
+ * a field that might carry request content (an `id`, a `taskId`, a path) can never be dropped from the comparison; a
+ * request that differs only in an envelope field does not group, which is the safe way to fail.
+ */
+const APPROVAL_IDENTITY_FIELDS = new Set(["approvalId", "interruptId", "memberId", "fingerprint"]);
 /** Fields that name the tool or tier but not the request; a request of only these has nothing to compare. */
 const APPROVAL_DESCRIPTOR_FIELDS = new Set(["tool", "toolName", "label", "risk", "riskTier"]);
-const APPROVAL_CONTAINERS = new Set(["subject", "approval", "request"]);
 
-/** The request an approval asks for: every field but its identity ones, inside its subject too. */
+/** The request an approval asks for: every field but its identity ones; nested values count whole. */
 function approvalRequestOf(value: unknown): unknown {
   const object = record(value);
   if (object === undefined) return value;
   return Object.fromEntries(
-    Object.entries(object)
-      .filter(([key, item]) => item !== undefined && !APPROVAL_IDENTITY_FIELDS.has(key))
-      .map(([key, item]) => [key, APPROVAL_CONTAINERS.has(key) ? approvalRequestOf(item) : item]),
+    Object.entries(object).filter(
+      ([key, item]) => item !== undefined && !APPROVAL_IDENTITY_FIELDS.has(key),
+    ),
   );
 }
 
 /**
- * A stable approval key: the tool, the risk tier and the sha256 of the whole canonical request (every field but who,
- * where and when), so only identical requests share a group. A request of unknown risk, or one that says nothing beyond
+ * A stable approval key: the tool, the risk tier and the sha256 of the whole canonical request (every field but who
+ * asked), so only identical requests share a group. A request of unknown risk, or one that says nothing beyond
  * its tool, is not `groupable`. `shape` reduces argument values to their types and is for display only; it never groups.
  */
 export function societyApprovalFingerprint(value: unknown): SocietyBoardApproval {
