@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13832
+    "fields": 13834
   },
   "types": [
     {
@@ -35789,6 +35789,7 @@
         "maxDepth",
         "maxWallClockMs",
         "getWorkBlockReason",
+        "control",
         "clock",
         "signal",
         "nowIso",
@@ -37899,6 +37900,7 @@
         "workerExecutorSpendLedgerId",
         "memberApproval",
         "memberTaskLifecycle",
+        "memberTaskControl",
         "onMemberEvent",
         "durableDispatch",
         "recordTo",
