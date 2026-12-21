@@ -49,7 +49,7 @@
       "packages/core/src/runtime.ts:8497": [{ "text": "// carries its own signal, so a foreground Esc never reaches a lane's tools this way.", "sha": "de01a424328b" }],
       "packages/core/src/runtime.ts:8575-8579": [{ "text": "} else {", "sha": "29f039e9f97e" }],
       "packages/core/src/tool-withdrawal-nested.test.ts:313-326": [{ "text": "available = false;", "sha": "4d95044ed742" }],
-      "packages/core/src/worker-command-approval.ts:499-520": [{ "text": "*/", "sha": "d1c3a4b0d6d4" }],
+      "packages/core/src/worker-command-approval.ts:503-524": [{ "text": "*/", "sha": "d1c3a4b0d6d4" }],
       "packages/core/src/workflow.ts:3881-3912": [{ "text": "", "sha": "505e2f1963c9" }],
       "packages/studio/src/interrupts/decision.ts:31-34": [{ "text": "if (typeof reason !== \"string\" || !hasDecisionReason(reason)) {", "sha": "b0073fa00205" }],
       "packages/studio/src/interrupts/routes.ts:157-170": [{ "text": "const background = prefersAsync(req);", "sha": "544976cb0d66" }]

@@ -118,7 +118,7 @@ function subcommandIndex(literals: readonly (string | undefined)[], launcher: nu
 function isDeploymentChange(command: string, depth = 0): boolean {
   const { commands, anomalies } = omegaShellCommandWords(command);
   let exemptSeen = false;
-  for (const { texts, literals } of commands) {
+  for (const { texts, literals, patterns } of commands) {
     for (let i = 0; i + 1 < literals.length; i += 1) {
       const sub = subcommandIndex(literals, i);
       const runs = i === 0 || LAUNCHER_RUNNERS.has(literals[i - 1] ?? "");
@@ -126,7 +126,7 @@ function isDeploymentChange(command: string, depth = 0): boolean {
       // `omega dep?oy`, `npx om{e,}ga deploy`. An unknown launcher before `deploy` or an unknown subcommand is
       // a deploy, and so is a launcher pattern before an unknown word: `om?ga d?ploy`.
       if (literals[i] === undefined) {
-        const patternBeforeUnknown = sub < literals.length && literals[sub] === undefined && /[*?[{]/.test(texts[i] ?? "");
+        const patternBeforeUnknown = patterns[i] === true && sub < literals.length && literals[sub] === undefined;
         if (runs && (literals[sub]?.toLowerCase() === "deploy" || patternBeforeUnknown)) return true;
         continue;
       }
@@ -134,16 +134,20 @@ function isDeploymentChange(command: string, depth = 0): boolean {
       if (runs && sub < literals.length && literals[sub] === undefined) return true;
       if (literals[sub]?.toLowerCase() !== "deploy") continue;
       const rest = literals.slice(sub + 1);
-      if (readOnlyDeploy(rest) || (rest[0] !== "import" && rest.some((word) => word === "--help" || word === "-h"))) {
+      // Help is read from known words only: an unknown one may be `import` (`i{m..m}port`, `imp?rt`).
+      const help = rest.every((word) => word !== undefined) && rest[0] !== "import" && rest.some((word) => word === "--help" || word === "-h");
+      if (readOnlyDeploy(rest) || help) {
         exemptSeen = true;
         continue;
       }
       return true;
     }
-    // A single word that spells a deploy is a script another program may run (`eval`, `ssh`, `bash -c`), and
-    // the shell that runs it expands its braces and globs too: `ssh host 'omega {deploy,} --yes'`.
-    const script = (text: string): boolean => depth < 3 && /\s/.test(text) && /[*?[{]/.test(text) && isDeploymentChange(text, depth + 1);
-    if (texts.some((text) => DEPLOYMENT_CHANGE_TEXT.test(text) || script(text))) return true;
+    // `eval` reads its words again as a new line: `eval omega '{deploy,}' --yes`. A single word that spells a
+    // deploy is a script another program may run (`ssh`, `bash -c`), and the shell that runs it expands its braces
+    // and globs too: `ssh host 'omega {deploy,} --yes'`.
+    const script = (text: string): boolean => depth < 3 && /\s/.test(text) && isDeploymentChange(text, depth + 1);
+    if (literals[0] === "eval" && script(texts.slice(1).join(" "))) return true;
+    if (texts.some((text) => DEPLOYMENT_CHANGE_TEXT.test(text) || (/[*?[{]/.test(text) && script(text)))) return true;
   }
   if (!DEPLOYMENT_CHANGE_TEXT.test(command)) return false;
   // On a plain line every `omega deploy` in the text is one of the commands read above.

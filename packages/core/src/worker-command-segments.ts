@@ -58,6 +58,8 @@ export interface OmegaShellCommandWords {
    * sequence (`{a..z}`).
    */
   readonly literals: readonly (string | undefined)[];
+  /** Whether each word is a glob or a brace the reader did not expand: its files or the shell decide its words. */
+  readonly patterns: readonly boolean[];
 }
 
 /**
@@ -200,6 +202,7 @@ const BRACE_SEQUENCE = /^(?:-?\d+\.\.-?\d+|[A-Za-z]\.\.[A-Za-z])(?:\.\.-?\d+)?$/
 function commandWords(words: readonly ShellWord[]): OmegaShellCommandWords {
   const texts: string[] = [];
   const literals: (string | undefined)[] = [];
+  const patterns: boolean[] = [];
   for (const word of words) {
     const atoms = word.parts.flatMap((part): Atom[] => part.kind !== "text" ? [part]
       : part.text === "" ? [{ kind: "char", char: "", special: false }]
@@ -210,11 +213,19 @@ function commandWords(words: readonly ShellWord[]): OmegaShellCommandWords {
       // An unquoted empty alternative is no word at all: `{omega,} deploy` is `omega deploy`.
       if (result.length === 0) continue;
       texts.push(result.map((atom) => (atom.kind === "char" ? atom.char : renderPart(atom))).join(""));
-      const literal = exact && result.every((atom) => atom.kind === "char" && !(atom.special && "*?[".includes(atom.char)));
+      const pattern = !exact || isGlob(result);
+      patterns.push(pattern);
+      const literal = !pattern && result.every((atom) => atom.kind === "char");
       literals.push(literal ? result.map((atom) => (atom.kind === "char" ? atom.char : "")).join("") : undefined);
     }
   }
-  return { texts, literals };
+  return { texts, literals, patterns };
+}
+
+/** An unquoted `*` or `?`, or an unquoted `[` with a `]` after it: bash matches the word against files. */
+function isGlob(atoms: readonly Atom[]): boolean {
+  return atoms.some((atom, index) => atom.kind === "char" && atom.special && (atom.char === "*" || atom.char === "?"
+    || (atom.char === "[" && atoms.slice(index + 1).some((next) => next.kind === "char" && next.char === "]"))));
 }
 
 /** Bash brace expansion of one word into `out`; false when a sequence (`{a..z}`) or the size cap stops it. */

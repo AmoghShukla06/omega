@@ -140,6 +140,10 @@ describe("classifyOmegaCommandRisk", () => {
     "omega de{p..p}loy --yes",
     "ssh host 'omega {deploy,} --yes'",
     "bash -lc 'omega d{e,}ploy --yes'",
+    "eval omega '{deploy,}' --yes",
+    // An unknown word after deploy may be `import`, so the help exemption does not apply.
+    "omega deploy i{m..m}port ./app --yes --help",
+    "omega deploy imp?rt ./app --yes --help",
     // A glob becomes whatever files match it, so a file named deploy makes these deploys.
     "omega dep?oy --yes",
     "omega d*y --yes",
@@ -165,7 +169,11 @@ describe("classifyOmegaCommandRisk", () => {
       // The same words as the plain read-only form `omega deploy status --yes`.
       "omega {deploy,status} --yes",
       "omega deploy {status,} --local-docker",
-      "echo {omega,x} {deploy,y}"
+      "echo {omega,x} {deploy,y}",
+      // A lone `[` is the test command, and `${…}` is an expansion, not a brace.
+      "[ \"$x\" = y ] && echo ok",
+      "if [ $# -gt 0 ]; then :; fi",
+      "${EDITOR:-vi} \"$f\""
     ]) expect(classifyOmegaCommandRisk(command).level, command).toBe("low");
   });
 
