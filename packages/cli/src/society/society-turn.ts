@@ -640,7 +640,7 @@ export interface SocietyChatTurnResult {
 
 /** The width a turn forwards to `runSociety` on every route, and the member-copies options only when `memberCopies` is true. */
 function societyTurnMemberCopiesOptions(input: SocietyChatTurnInput): Partial<SocietyRunOptions> {
-  const width = input.maxConcurrentSubtasks !== undefined ? { maxConcurrentSubtasks: input.maxConcurrentSubtasks } : {};
+  const width = { ...(input.maxConcurrentSubtasks !== undefined ? { maxConcurrentSubtasks: input.maxConcurrentSubtasks } : {}), ...(input.maxParallelTeams !== undefined ? { maxParallelTeams: input.maxParallelTeams } : {}) };
   if (input.memberCopies !== true) return width;
   return {
     memberCopies: true,
@@ -669,4 +669,10 @@ export function withSocietyPartialResult(stopText: string, tree: SocietyTree, ou
     return `### ${agent.label} (${agent.id})\n\n${work.trim()}`;
   });
   return `${stopText}\n\nPartial result: the work ${finished.length} of ${agents.length} members finished before the limit.\n\n${parts.join("\n\n")}`;
+}
+
+/** Seeded teams, merged into the `SocietyChatTurnInput` declared above (declared here so the cited lines keep their numbers). */
+export interface SocietyChatTurnInput {
+  /** The most `parallelTeams` the turn seeds, as `SocietyRunOptions.maxParallelTeams`: any whole number, or Infinity (default 4). */
+  readonly maxParallelTeams?: number;
 }

@@ -249,9 +249,9 @@ describe("the run-wide width is used only when set on purpose", () => {
 });
 
 describe("team and message limits that grow with the host's settings", () => {
-  it("maxParallelTeams seeds any number of teams (12 here), 4 unless set", async () => {
+  it("maxParallelTeams seeds any number of teams (12 here), every named team with unlimited members, 4 unless set", async () => {
     const teams = Array.from({ length: 12 }, (_, i) => `team number ${i + 1}`);
-    const seeded = async (maxParallelTeams?: number) => {
+    const seeded = async (maxParallelTeams?: number, maxAgents?: number) => {
       const plans = new Set<string>();
       await runSociety(
         { text: GOAL },
@@ -259,6 +259,7 @@ describe("team and message limits that grow with the host's settings", () => {
           provider: partsModel(1).provider,
           parallelTeams: teams,
           ...(maxParallelTeams !== undefined ? { maxParallelTeams } : {}),
+          ...(maxAgents !== undefined ? { budget: { maxAgents } } : {}),
         },
         (event) => {
           if (event.kind === "plan" && event.title.startsWith("Parallel team "))
@@ -269,6 +270,7 @@ describe("team and message limits that grow with the host's settings", () => {
     };
     expect(await seeded()).toBe(4);
     expect(await seeded(12)).toBe(12);
+    expect(await seeded(undefined, Number.POSITIVE_INFINITY)).toBe(12);
   }, 180_000);
 
   it("a team's messages grow with its members past 5 (1000 for every 5), and are unlimited with unlimited members", () => {
