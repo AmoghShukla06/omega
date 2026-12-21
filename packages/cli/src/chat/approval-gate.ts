@@ -1568,6 +1568,26 @@ export function looksUnclassifiedDestructive(command: string): boolean {
 // commands. A prompt-injected model could otherwise exfiltrate credentials with a single
 // auto-approved call (e.g. `python3 -c "...urllib...open('~/.aws/credentials')..."`). Conservative
 // on purpose: plain script runs (`python3 test.py`, `node server.js`) do NOT match.
+/** vi and its family, as core's VIM_PROGRAM_RE names them. */
+const VI_NAME = String.raw`(?:[gmnr]?vim(?:x|diff|\.\w+)?|[gnr]?view|evim|n?vi|exim|ex)`;
+/** vim's short flags that take no value, which may lead a cluster (`-esc`). */
+const VIM_FLAGS = "[AbCdDeEfFgHlLmMnNoOpRrsVxXyZ]";
+/** Words that run the words after them as a command: shell keywords, and core's command wrappers and launchers. */
+const RUNS_NEXT = String.raw`(?:if|then|do|else|elif|while|until|sudo|doas|env|command|builtin|exec|nohup|nice|time|timeout|setsid|stdbuf|caffeinate|chroot|ionice|taskset|xargs|strace|ltrace|valgrind|unbuffer|entr|parallel|chrt|nsenter|unshare|firejail|bwrap|sandbox-exec|arch|flock|script|su|runuser|watch|pkexec|busybox|toybox|gdb|lldb)`;
+/** Where a command starts: the line start, a separator or `find -exec`, then `NAME=value` words and a word that runs the rest. */
+const COMMAND_START = String.raw`(?:^|[;&|(){}\n!\x60]|-(?:exec|execdir|ok|okdir)\s)\s*(?:\w+=\S*\s+)*(?:${RUNS_NEXT}(?=[\s"']|$)[^;&|\n]*?[\s"'])?`;
+/** A variable set to a vi-family name or path (`V=vim`, `E='/usr/bin/nvim'`). */
+const VI_ASSIGNMENT_RE = new RegExp(String.raw`(?:^|[\s;&|(])(\w+)=(["']?)((?:[\w.~-]*\/)*${VI_NAME})\2(?=[\s;&|)]|$)`, "g");
+
+/** The line with every expansion of a variable set to a vi-family name spelled as that name (`V=vim; $V -es` is vim). */
+function spellViVariables(command: string): string {
+  let line = command;
+  for (const [, name, , value] of command.matchAll(VI_ASSIGNMENT_RE)) {
+    line = line.replace(new RegExp(String.raw`\$(?:${name}\b|\{${name}\})`, "g"), value ?? "");
+  }
+  return line;
+}
+
 const OPAQUE_OR_EGRESS_PATTERNS: readonly RegExp[] = [
   // Inline interpreter eval, however the flag is spelled: a single-dash cluster holding a lowercase
   // c/e/p (`-c`, `-Ic`, `-pe`, `-c"…"`, attached code), `--eval`/`--print` (also `=`-joined), perl's
@@ -1591,9 +1611,11 @@ const OPAQUE_OR_EGRESS_PATTERNS: readonly RegExp[] = [
   /\bsed\b[\s\S]*?(?:['";]\s*(?:\d+(?:,\d+)?)?[ew](?:\s|$)|-e\s+['"]?(?:\d+(?:,\d+)?)?[ew](?:\s|$)|\/[a-zA-Z]*e['"\s;])/, // sed e/w command execution or file write
   /\b(?:python\d*(?:\.\d+)*|node\d*|nodejs|deno|bun|perl\d*(?:\.\d+)*|ruby\d*(?:\.\d+)*|php\d*(?:\.\d+)*|lua(?:jit|\d*(?:\.\d+)*)?|rscript|tclsh|(?:g|m|n)?awk|sqlite3|osascript)\b[^\n|;&]*(?:<<-?\s*(?:['"]|\\)?[\w.-]+['"]?|<<<)/i, // interpreter heredoc/here-string code payload
   /\bosascript\b/i, // AppleScript (system automation escape)
-  // vi-family editors handed commands (flags, files, stdin), also through a variable or find -exec; not `gh pr view -c`.
-  /(?:^|[\s;&|(=/"'`])(?<!\b(?:gh\s+[\w-]+|npm|pnpm|yarn|bun|kubectl\s+config)\s+)(?:[gmnr]?vim(?:x|diff|\.\w+)?|[gnr]?view|evim|n?vi|exim|ex)(?=[\s"'`;&|)]|$)[^|]*?\s["']?(?:-[a-zA-Z]*[cSseE]\b|-[a-zA-Z]*[uU]\s+["']?(?!(?:NONE|NORC|DEFAULTS)\b)|--cmd\b|\+(?!\d*(?:\s|$)))/,
-  /^(?=[\s\S]*[|<])[\s\S]*?(?:=["']?|-(?:exec|execdir|ok|okdir)\s+)(?:[gmnr]?vim(?:x|diff|\.\w+)?|[gnr]?view|evim|n?vi|exim|ex)(?=[\s"'`;&|)]|$)/
+  // vi-family editors named where a command starts (also behind a wrapper or `find -exec`) and handed vim's own commands
+  // (`-c`, `--cmd`, `+cmd`, `-S`/`-s`/`-u` files, Ex mode); not `gh pr view -c`, `find src/view -name x` or `vim -u NONE`.
+  new RegExp(String.raw`${COMMAND_START}["']?(?:[\w.~-]*\/)*${VI_NAME}["']?(?=[\s;&|)]|$)[^;&|\n]*?\s["']?(?:-${VIM_FLAGS}*[cSseE](?![\w-])|-${VIM_FLAGS}*[uU]\s+["']?(?!(?:NONE|NORC|DEFAULTS)\b)|--cmd\b|\+(?!\d*(?:\s|$)))`),
+  // a vi-family editor run by `find -exec` on a line that feeds stdin (`echo ':!id' | find . -exec ex \;`).
+  new RegExp(String.raw`^(?=[\s\S]*[|<])[\s\S]*?-(?:exec|execdir|ok|okdir)\s+["']?(?:[\w.~-]*\/)*${VI_NAME}(?=[\s"'\x60;&|)]|$)`)
 ];
 
 const STDIN_INTERPRETER_PATTERN = /(?:^|[\s/;&|])(?:python\d*(?:\.\d+)?|node\d*|nodejs|deno|bun|perl\d*(?:\.\d+)?|ruby\d*(?:\.\d+)?|bash|sh|zsh|dash|ksh|php\d*(?:\.\d+)?|lua(?:jit|\d*(?:\.\d+)*)?|rscript|tclsh|sqlite3|[gmn]?awk|sed|osascript)(?:\s|$)/i;
@@ -1625,6 +1647,11 @@ const HARDENED_APPROVAL_GATE_FACTORS: ReadonlySet<string> = new Set([
 /** True when a classifier-LOW command can opaquely execute payloads or egress data — gate it. */
 export function looksOpaqueOrEgressCapable(command: string): boolean {
   if (OPAQUE_OR_EGRESS_PATTERNS.some((pattern) => pattern.test(command)) || hasPipedCodeReadingInterpreter(command)) {
+    return true;
+  }
+  // A variable set to a vi-family name runs that editor: `V=vim; echo ':!id' | $V` is judged as `... | vim`.
+  const spelled = spellViVariables(command);
+  if (spelled !== command && (looksOpaqueOrEgressCapable(spelled) || classifyHardenedCommandRisk({ command: spelled }).level !== "low")) {
     return true;
   }
   const hardened = classifyHardenedCommandRisk({ command });

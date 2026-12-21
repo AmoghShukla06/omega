@@ -277,13 +277,31 @@ export function vimStartsInExMode(program: string, args: readonly string[]): boo
   return program === "ex" || program === "exim" || args.some((a) => /^-[a-zA-Z]*[eE]/.test(a));
 }
 
+/** vim's flags whose value is the next word (a short one ends its cluster: `-Rc cmd`), so a `-` after one is that value. */
+const VIM_VALUE_FLAG_RE = /^(?:-[a-zA-Z]*[cSsTtuUiwWq]|--(?:cmd|startuptime|log|servername|remote-send|remote-expr|socketid|windowid|listen))$/;
+
+/**
+ * Whether a vi-family editor edits its stdin (`git diff | vim -`), and so reads its typed keys from fd 2: `-` is an
+ * operand, not a flag's value (`vim -i -`) or a file name after `--` (`vim -- -`).
+ */
+export function vimEditsStdin(program: string, args: readonly string[]): boolean {
+  if (!VIM_PROGRAM_RE.test(program)) return false;
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === "--") return false;
+    if (arg === "-") return true;
+    if (VIM_VALUE_FLAG_RE.test(arg ?? "")) i += 1;
+  }
+  return false;
+}
+
 /**
  * Whether a vi-family editor runs what arrives on its stdin: Ex mode reads its commands there, and Normal mode reads
- * stdin as typed keys (`echo ':!id' | vim`) unless `-` makes stdin the text to edit (`git diff | vim -`).
+ * stdin as typed keys (`echo ':!id' | vim`, `vim -- - < keys.txt`) unless it edits stdin (`git diff | vim -`).
  */
 export function vimReadsCommandsFromStdin(program: string, args: readonly string[]): boolean {
   if (!VIM_PROGRAM_RE.test(program)) return false;
-  return vimStartsInExMode(program, args) || !args.includes("-");
+  return vimStartsInExMode(program, args) || !vimEditsStdin(program, args);
 }
 
 /** Whether a program with this grammar, run with `args`, reads its program text from stdin (else stdin is data). */

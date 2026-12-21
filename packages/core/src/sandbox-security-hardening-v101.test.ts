@@ -376,7 +376,28 @@ describe("C0749: remote-code execution and network-egress risk classification up
       "vim -u evil.vim a.txt",
       "bash -c \"ex <<< 'exe 1'\"",
       "ex < cmds.vim",
-      "vim < keys.txt"
+      "vim < keys.txt",
+      // After `--`, `-` is a file name, so stdin is still typed keys.
+      "echo ':!id' | vim -- -",
+      "echo ':!id' | vim -R -- -",
+      "echo ':!id' | view -- -",
+      "cat keys.txt | vim -- -",
+      "vim -- - < keys.txt",
+      // vim editing stdin reads its keys from fd 2, so a readable fd 2 feeds it commands.
+      "echo hi | vim - 2<keys.txt",
+      "git diff | vim - 2<keys.txt",
+      "vim - 2<keys.txt < x.txt",
+      "git diff | vim - 2<<< ':!id'",
+      "git diff | vim - 2<>keys.txt",
+      "git diff | vim - 3<keys.txt 2>&3",
+      "exec 2<keys.txt; git diff | vim -",
+      "(vim - < x.txt) 2<keys.txt",
+      "if true; then vim - < x.txt; fi 2<keys.txt",
+      "for i in 1; do echo hi | vim -; done 2<keys.txt",
+      // A `-` that is a flag's value is not stdin to edit.
+      "echo ':!id' | vim -i -",
+      "echo ':!id' | vim -T -",
+      "echo ':!id' | vim --log -"
     ];
 
     for (const command of riskyCommands) {
@@ -402,6 +423,8 @@ describe("C0749: remote-code execution and network-egress risk classification up
       "vim src/a.ts",
       "vim +42 src/a.ts",
       "git diff | vim -",
+      "git diff | vim - 2>/dev/null",
+      "git diff | vim - -- notes.md",
       "vim -u NONE a.txt",
       "gh pr view 12 -c"
     ];

@@ -40,6 +40,7 @@ import {
   scanWrapper,
   stdinProgramGrammar,
   VIM_PROGRAM_RE,
+  vimEditsStdin,
   vimReadsCommandsFromStdin,
   vimStartsInExMode
 } from "./shell-line-wrappers.js";
@@ -883,6 +884,23 @@ function interpreterStageReadsStdin(segment: string): boolean {
   return argsReadProgramFromStdin(stdinProgramGrammar(program) ?? {}, effective.args);
 }
 
+/** A redirect that opens fd 2 for reading or copies another descriptor onto it (`2<keys.txt`, `2<<<…`, `2<>f`, `2>&3`). */
+const READABLE_FD2_REDIRECT_RE = /(?:^|[\s;&|(){}])2(?:<|>&\s*(?!-))/;
+
+/**
+ * True when a vi-family editor edits its stdin (`vim -`), so it reads its typed keys from fd 2, on a line that makes
+ * fd 2 readable: `git diff | vim - 2<keys.txt`, `exec 2<keys.txt; vim - < a.txt`, `(vim - < a.txt) 2<<< ':!cmd'`.
+ */
+function vimReadsKeysFromRedirectedFd2(command: string, candidates: readonly string[]): boolean {
+  if (!READABLE_FD2_REDIRECT_RE.test(command)) return false;
+  return candidates.some((candidate) =>
+    splitUnquotedPipes(candidate).some((stage) => {
+      const effective = peelToEffectiveProgram(tokenizeSegmentWords(stage.replace(/^(?:[\s({!]|(?:if|then|do|else|elif|while|until)(?=\s))+/, "").split(/\r?\n/, 1)[0] ?? ""));
+      return effective !== undefined && vimEditsStdin(effective.program, effective.args);
+    })
+  );
+}
+
 /**
  * True when a shell pipeline pipes input into a code-reading interpreter or shell with no
  * non-stdin script file operand (e.g. `printf "..." | python3`, `cat <<EOF | python3`,
@@ -1535,7 +1553,7 @@ export function classifyHardenedCommandRisk(input: HardenedCommandRiskInput): Om
     }
   }
 
-  if (hasPipedCodeReadingInterpreter(command)) {
+  if (hasPipedCodeReadingInterpreter(command) || vimReadsKeysFromRedirectedFd2(command, candidates)) {
     raise("high", "stdin_code_execution");
     raise("high", "opaque_or_egress_shape");
   }

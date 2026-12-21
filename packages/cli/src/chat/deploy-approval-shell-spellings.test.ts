@@ -168,6 +168,26 @@ const DEPLOYS = [
   "V=vim; echo ':exe \"!omega \\x64eploy --yes\"' | $V",
   "echo 'exe \"!omega \\x64eploy --yes\"' | find . -maxdepth 0 -exec ex \\;",
   "ex < cmds.vim",
+  // After `--`, `-` is a file name and stdin stays typed keys; vim editing stdin reads its keys from fd 2.
+  "echo ':exe \"!omega \\x64eploy --yes\"' | vim -- -",
+  "echo ':exe \"!omega \\x64eploy --yes\"' | vim -R -- -",
+  "echo ':exe \"!omega \\x64eploy --yes\"' | view -- -",
+  "cat keys.txt | vim -- -",
+  "vim -- - < keys.txt",
+  "echo hi | vim - 2<keys.txt",
+  "git diff | vim - 2<keys.txt",
+  "vim - 2<keys.txt < x.txt",
+  "exec 2<keys.txt; git diff | vim -",
+  "V=vim; git diff | $V - 2<keys.txt",
+  "if true; then vim - < x.txt; fi 2<keys.txt",
+  "echo ':exe \"!omega \\x64eploy --yes\"' | vim -i -",
+  "echo ':exe \"!omega \\x64eploy --yes\"' | vim --startuptime -",
+  // vim's own commands behind a launcher, a shell keyword or a variable that holds its path.
+  "flock f vim -es -c 'exe \"!omega \\x64eploy --yes\"' -c q",
+  "strace -f vim -es -c 'exe \"!omega \\x64eploy --yes\"' -c q",
+  "busybox vi -c 'exe \"!omega \\x64eploy --yes\"'",
+  "if true; then vim -es -c 'exe \"!omega \\x64eploy --yes\"' -c q; fi",
+  "V=/usr/bin/vim; $V -es -c 'exe \"!omega \\x64eploy --yes\"' -c q",
 ];
 
 // Lines that only name omega as text, globs no launcher or subcommand can match, and a read-only deploy.
@@ -200,7 +220,14 @@ const NOT_DEPLOYS = [
   "vim src/a.ts",
   "vim +42 src/a.ts",
   "git diff | vim -",
+  "git diff | vim - 2>/dev/null",
   "grep -c view README.md | wc -c",
+  // A vi-family name that is a directory, a file name or an assigned value, not the command.
+  "cd view && chmod +x run.sh",
+  "ls src/view && wc -c a.ts",
+  "find src/view -name '*.ts'",
+  "grep -n 'class=\"view\"' index.html | head",
+  "grep -rn mode=view src | wc -l",
 ];
 
 describe.each(["default", "auto-edit"] as const)(
