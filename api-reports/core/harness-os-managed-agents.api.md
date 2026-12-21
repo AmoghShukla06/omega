@@ -9046,6 +9046,11 @@ interface SocietyWorkerExecutorContext {
 }
 
 // @public
+interface SocietyWorkerExecutorContext {
+    readonly takeSteers?: (step: number) => readonly string[];
+}
+
+// @public
 interface SpawnAgentProcessInput {
     readonly agentId?: string;
     readonly agentName?: string;

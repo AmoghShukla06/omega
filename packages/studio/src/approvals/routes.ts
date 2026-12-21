@@ -11,8 +11,7 @@
 import type { JsonValue } from "@omega/core";
 import {
   APPROVAL_KINDS, APPROVAL_STATUSES, approvalDecideToResolve, approvalRefusalError, isScriptApprovalId, parseApprovalDecideRequest, sameApprovalDecision,
-  StudioProtocolError, toApprovalRecord, type ApprovalDecided, type ApprovalList, type ApprovalRecordV1, type StudioInterrupt,
-  societyApprovalFingerprint
+  StudioProtocolError, toApprovalRecord, type ApprovalDecided, type ApprovalList, type ApprovalRecordV1, type StudioInterrupt
 } from "@omega/studio-protocol";
 import { decodePathSegment } from "../http/body.js";
 import { workflowOfRun } from "../interrupts/decisions.js";
@@ -34,10 +33,6 @@ const MAX_LIMIT = 200;
 const approvalIdOf = (context: StudioRouteContext) => decodePathSegment(context.params.interruptId ?? "", "approval id");
 const notFound = (id: string) => new StudioProtocolError("approval_not_found", `No approval has the id ${JSON.stringify(id)}`, 404);
 const invalid = (message: string, field: string) => new StudioProtocolError("invalid_request", message, 400, { field });
-
-function withFingerprint(record: ApprovalRecordV1): ApprovalRecordV1 {
-  return { ...record, fingerprint: societyApprovalFingerprint(record).fingerprint };
-}
 
 /** A page boundary: the last record's `[requestedAt, id]`, base64url JSON. Opaque to clients. */
 function encodeCursor(record: ApprovalRecordV1): string {
@@ -75,15 +70,15 @@ async function listApprovals(context: StudioRouteContext): Promise<void> {
   // Status, kind and order come from the record alone; the server's reads (graphs, receipts) are made for the page only.
   const now = state.devStore.clock().toISOString();
   // Chat script records (script-approvals.ts) are read as the caller sees them and ordered with the interrupt rows.
-  const scripts = (await scriptApprovalsInScope(context)).map((entry) => ({ interrupt: undefined, plain: withFingerprint(scriptApprovalRecordFor(context, entry)) }));
-  const rows = [...interrupts.map((interrupt) => ({ interrupt: interrupt as StudioInterrupt | undefined, plain: withFingerprint(toApprovalRecord({ studio: interrupt }, { now })) })), ...scripts]
+  const scripts = (await scriptApprovalsInScope(context)).map((entry) => ({ interrupt: undefined, plain: scriptApprovalRecordFor(context, entry) }));
+  const rows = [...interrupts.map((interrupt) => ({ interrupt: interrupt as StudioInterrupt | undefined, plain: toApprovalRecord({ studio: interrupt }, { now }) })), ...scripts]
     .sort((a, b) => order(a.plain, [b.plain.times.requestedAt, b.plain.id]));
   const matching = rows.filter(({ plain }) => (status === "all" || plain.status === status) && (kind === null || plain.kind === kind) &&
     (runId === null || plain.runId === runId) && (threadId === null || plain.threadId === threadId));
   const after = cursor === undefined ? matching : matching.filter(({ plain }) => order(plain, cursor) > 0);
   const reader = studioApprovalReader(state);
   const approvals: ApprovalRecordV1[] = [];
-  for (const { interrupt, plain } of after.slice(0, limit)) approvals.push(interrupt === undefined ? plain : withFingerprint(await reader.record(interrupt)));
+  for (const { interrupt, plain } of after.slice(0, limit)) approvals.push(interrupt === undefined ? plain : await reader.record(interrupt));
   const list: ApprovalList = {
     approvals,
     ...(after.length > limit ? { next: encodeCursor(approvals.at(-1)!) } : {}),
@@ -117,11 +112,11 @@ async function getApproval(context: StudioRouteContext): Promise<void> {
   if (isScriptApprovalId(id)) {
     const entry = studioScriptApprovals(context.state).get(id);
     if (entry === undefined || !await scriptApprovalInScope(context, entry)) throw notFound(id);
-    context.reply.json(200, withFingerprint(scriptApprovalRecordFor(context, entry)));
+    context.reply.json(200, scriptApprovalRecordFor(context, entry));
     return;
   }
   const interrupt = await approvalInScope(context, id);
-  context.reply.json(200, withFingerprint(await studioApprovalReader(context.state).record(interrupt)));
+  context.reply.json(200, await studioApprovalReader(context.state).record(interrupt));
 }
 
 /** decideApproval as a resolveInterrupt decision route (interrupts/routes.ts). */
@@ -145,7 +140,7 @@ const decideRoute: StudioDecisionRoute = {
     }
     const receiptId = interrupt.resolution?.receiptId ?? null;
     const decided = (record: ApprovalRecordV1): JsonValue =>
-      ({ approval: withFingerprint(record), duplicate: true, ...(receiptId === null ? {} : { receiptId }) } satisfies ApprovalDecided) as unknown as JsonValue;
+      ({ approval: record, duplicate: true, ...(receiptId === null ? {} : { receiptId }) } satisfies ApprovalDecided) as unknown as JsonValue;
     // The same decision is read against the call as the model asked it (an edit's keys are the ones it changed there).
     const reader = studioApprovalReader(context.state);
     if (!sameApprovalDecision(toApprovalRecord({ studio: interrupt }, await reader.options(interrupt)), request)) {
@@ -158,7 +153,7 @@ const decideRoute: StudioDecisionRoute = {
   },
   async answer(context, outcome) {
     const decided = async (displays: boolean): Promise<JsonValue> => ({
-      approval: withFingerprint(await studioApprovalReader(context.state, { displays }).record(outcome.interrupt)), receiptId: outcome.receipt.id
+      approval: await studioApprovalReader(context.state, { displays }).record(outcome.interrupt), receiptId: outcome.receipt.id
     } satisfies ApprovalDecided) as unknown as JsonValue;
     return { sent: await decided(true), stored: await decided(false) };
   }
@@ -173,15 +168,14 @@ function streamApprovals(context: StudioRouteContext): void | Promise<void> {
     return studioScriptApprovals(context.state).subscribe((change) => {
       chain = chain.then(async () => {
         if (!await scriptApprovalInScope(context, change.entry)) return;
-        const approval = withFingerprint(scriptApprovalRecordFor(context, change.entry));
+        const approval = scriptApprovalRecordFor(context, change.entry);
         writer.event(undefined, change.kind, { kind: change.kind, at: change.at, approval } as unknown as JsonValue);
       }).catch(() => undefined);
     });
   };
   return streamInterruptsAs(context, async (event) => {
     const approval = await reader.event(event);
-    const data = { ...approval, approval: withFingerprint(approval.approval) };
-    return { kind: data.kind, data: data as unknown as JsonValue };
+    return { kind: approval.kind, data: approval as unknown as JsonValue };
   }, true, scripts);
 }
 

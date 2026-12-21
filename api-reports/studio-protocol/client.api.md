@@ -163,7 +163,6 @@ export interface ApprovalRecordOptions {
 export interface ApprovalRecordV1 {
     readonly allowed: readonly ApprovalDecisionKind[];
     readonly detail?: string;
-    readonly fingerprint?: string;
     readonly id: string;
     // (undocumented)
     readonly kind: ApprovalKind;

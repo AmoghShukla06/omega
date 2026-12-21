@@ -384,8 +384,10 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
               const status = typeof outcome === "object" && outcome !== null && Object.hasOwn(outcome, "status")
                 ? (outcome as { readonly status?: unknown }).status : undefined;
               if (status === "delivered") setNotice(`steer delivered to ${target.label}`);
+              else if (status === "not_delivered") setNotice(`${target.label} finished before reading the steer; it was not delivered`);
               else if (status === "not_running") setNotice(`${target.label} is not running; the steer was not delivered`);
               else if (status === "unavailable") setNotice(NO_CONTROLS);
+              else setNotice(`the steer for ${target.label} was not delivered`);
             }, () => setNotice(`the steer for ${target.label} failed`));
           }
         }

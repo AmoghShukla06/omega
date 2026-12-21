@@ -92649,6 +92649,11 @@ export interface SocietyWorkerExecutorContext {
 }
 
 // @public
+export interface SocietyWorkerExecutorContext {
+    readonly takeSteers?: (step: number) => readonly string[];
+}
+
+// @public
 export function societyWorkIdempotencyKey(societyId: string, workItemId: string): string;
 
 // @public
