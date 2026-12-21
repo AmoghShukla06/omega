@@ -102,37 +102,61 @@ describe("chat forge sandbox shell confinement", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   })();
+  // A local wheel (no network): one module, `omega_forge_probe`, whose VALUE a body returns.
+  const probeWheel = (version: string, value: number): string => {
+    const wheel = path.join(scratch(), `omega_forge_probe-${version}-py3-none-any.whl`);
+    execFileSync("python3", [
+      "-c",
+      [
+        "import sys, zipfile",
+        "v, value = sys.argv[2], sys.argv[3]",
+        "z = zipfile.ZipFile(sys.argv[1], 'w')",
+        "z.writestr('omega_forge_probe/__init__.py', 'VALUE = %s\\n' % value)",
+        "z.writestr('omega_forge_probe-%s.dist-info/METADATA' % v, 'Metadata-Version: 2.1\\nName: omega-forge-probe\\nVersion: %s\\n' % v)",
+        "z.writestr('omega_forge_probe-%s.dist-info/WHEEL' % v, 'Wheel-Version: 1.0\\nGenerator: test\\nRoot-Is-Purelib: true\\nTag: py3-none-any\\n')",
+        "z.writestr('omega_forge_probe-%s.dist-info/RECORD' % v, '')",
+        "z.close()",
+      ].join("\n"),
+      wheel,
+      version,
+      String(value),
+    ]);
+    return wheel;
+  };
+  const probeBody =
+    "def tool(input):\n    import omega_forge_probe\n    return {'value': omega_forge_probe.VALUE}\n";
+
   it.skipIf(!enforced || !venvWorks)(
     "installs a forged python body's deps inside the scratch directory, so they install under confinement",
     async () => {
       vi.stubEnv("OMEGA_SHELL_CONFINEMENT", "");
       vi.stubEnv("PATH", `${venvOf(scratch())}${path.delimiter}${process.env.PATH ?? ""}`);
-      // A local wheel (no network): one module whose VALUE the body returns.
-      const wheel = path.join(scratch(), "omega_forge_probe-1.0-py3-none-any.whl");
-      execFileSync("python3", [
-        "-c",
-        [
-          "import sys, zipfile",
-          "z = zipfile.ZipFile(sys.argv[1], 'w')",
-          "z.writestr('omega_forge_probe/__init__.py', 'VALUE = 42\\n')",
-          "z.writestr('omega_forge_probe-1.0.dist-info/METADATA', 'Metadata-Version: 2.1\\nName: omega-forge-probe\\nVersion: 1.0\\n')",
-          "z.writestr('omega_forge_probe-1.0.dist-info/WHEEL', 'Wheel-Version: 1.0\\nGenerator: test\\nRoot-Is-Purelib: true\\nTag: py3-none-any\\n')",
-          "z.writestr('omega_forge_probe-1.0.dist-info/RECORD', '')",
-          "z.close()",
-        ].join("\n"),
-        wheel,
-      ]);
-      const body =
-        "def tool(input):\n    import omega_forge_probe\n    return {'value': omega_forge_probe.VALUE}\n";
       const result = await executeForgedToolInSandbox(
         sandboxOf(["--forge-tools"]),
-        { runtime: "sandbox", language: "python", deps: [wheel] },
-        body,
+        { runtime: "sandbox", language: "python", deps: [probeWheel("1.0", 42)] },
+        probeBody,
         {},
         60_000,
       );
       expect(result).toEqual({ value: 42 });
     },
     90_000,
+  );
+
+  it.skipIf(!enforced || !venvWorks)(
+    "gives a re-forged python body the version it now pins, not the one an earlier tool installed",
+    async () => {
+      vi.stubEnv("OMEGA_SHELL_CONFINEMENT", "");
+      vi.stubEnv("PATH", `${venvOf(scratch())}${path.delimiter}${process.env.PATH ?? ""}`);
+      // One scratch directory, shared by both tools as it is by every forged tool in a process.
+      const sandbox = sandboxOf(["--forge-tools"]);
+      const run = (deps: string[]) =>
+        executeForgedToolInSandbox(sandbox, { runtime: "sandbox", language: "python", deps }, probeBody, {}, 60_000);
+      const v1 = probeWheel("1.0", 1);
+      expect(await run([v1])).toEqual({ value: 1 });
+      expect(await run([probeWheel("2.0", 2)])).toEqual({ value: 2 });
+      expect(await run([v1])).toEqual({ value: 1 });
+    },
+    120_000,
   );
 });
