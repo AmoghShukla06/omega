@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -565,6 +565,156 @@ describe("Managed settings layer and named permission profiles", () => {
       expect(decision.reason).toContain("Blocked by managed settings");
     }
   });
+
+  it.skipIf(process.platform === "win32")(
+    "a managed path deny reads a `..` after a symlink from where the link points",
+    async () => {
+      const root = await makeTempDir("omega-managed-path-link-");
+      await mkdir(path.join(root, "build", "secrets"), { recursive: true });
+      await mkdir(path.join(root, "src"));
+      await mkdir(path.join(root, "deep", "a"), { recursive: true });
+      await writeFile(path.join(root, "build", "secrets", "token.txt"), "x", "utf8");
+      // `deep/a/b/..` is `deep/a` by spelling, but the workspace root to the kernel.
+      await symlink(path.join(root, "src"), path.join(root, "deep", "a", "b"));
+      const policy = { deny: ["path:build/secrets/*"] };
+      const context = { workspaceRoot: root };
+      const decide = (
+        toolName: string,
+        line: string | undefined,
+        extra: { cwd?: string; paths?: string[] } = {},
+      ) => evaluateManagedToolPolicy(policy, toolName, line, { ...context, ...extra }).decision;
+      for (const command of [
+        "cat deep/a/b/../build/secrets/token.txt",
+        `cat ${root}/deep/a/b/../build/secrets/token.txt`,
+        "cat deep/a/b/../build/x/../secrets/token.txt",
+        "cd deep/a/b && cat ../build/secrets/token.txt",
+        // The line may create the link a `..` then leaves.
+        "ln -s deep/a x && cat x/../../build/secrets/token.txt",
+      ]) {
+        expect(decide("shell", command), command).toBe("deny");
+        expect(decide("terminal_exec", command), command).toBe("deny");
+      }
+      expect(decide("terminal_exec", "cat ../build/secrets/token.txt", { cwd: "deep/a/b" })).toBe(
+        "deny",
+      );
+      expect(
+        decide("terminal_exec", "cd -P a/b/.. && cat build/secrets/token.txt", { cwd: "deep" }),
+      ).toBe("deny");
+      expect(
+        decide("read_file", undefined, { paths: ["deep/a/b/../build/secrets/token.txt"] }),
+      ).toBe("deny");
+      // By spelling too, as Omega's own file tools write it.
+      await mkdir(path.join(root, "deep", "a", "build"));
+      await symlink(path.join(root, "build", "secrets"), path.join(root, "deep", "a", "build", "s"));
+      expect(decide("file_write", "deep/a/b/../build/s/new.txt")).toBe("deny");
+      // Paths away from the protected directory stay unmatched.
+      expect(decide("terminal_exec", "cat deep/a/b/../README.md src/a.ts")).toBe("defer");
+      expect(decide("terminal_exec", "cat /proc/cpuinfo")).toBe("defer");
+    },
+  );
+
+  it.skipIf(process.platform !== "linux")(
+    "a managed path deny treats a /proc link as unknown, since it names the reading process",
+    async () => {
+      const root = await makeTempDir("omega-managed-path-proc-");
+      await mkdir(path.join(root, "build", "secrets"), { recursive: true });
+      const policy = { deny: ["path:build/secrets/*"] };
+      for (const command of [
+        `cat /proc/self/cwd/../${path.basename(root)}/build/secrets/token.txt`,
+        "cat /proc/self/cwd/build/secrets/token.txt",
+        "cat /dev/fd/../cwd/build/secrets/token.txt",
+      ]) {
+        expect(
+          evaluateManagedToolPolicy(policy, "terminal_exec", command, { workspaceRoot: root })
+            .decision,
+          command,
+        ).toBe("deny");
+      }
+    },
+  );
+
+  it("a managed path deny reads map keys and arguments at any depth", () => {
+    const root = path.join(os.tmpdir(), "omega-managed-path-keys");
+    const context = { workspaceRoot: root };
+    const decide = (policy: { allow?: string[]; deny?: string[] }, args: Record<string, unknown>) =>
+      evaluateManagedToolPolicy(policy, "write_files", undefined, {
+        ...context,
+        paths: managedPathArguments(args),
+        mentions: managedArgumentMentions(args),
+      }).decision;
+    const policy = { allow: ["write_files"], deny: ["path:build/secrets/*"] };
+    for (const args of [
+      { files: { "build/secrets/new.txt": "x" } },
+      { changes: { "build/secrets/new.txt": "x" } },
+      { edits: [{ "build/secrets/new.txt": "x" }] },
+      { a: { b: { c: { d: { e: { f: { path: "build/secrets/new.txt" } } } } } } },
+    ]) {
+      expect(decide(policy, args), JSON.stringify(args)).toBe("deny");
+    }
+    // A map's keys under a path key are operands an allow must cover too.
+    expect(managedPathArguments({ files: { "src/a.ts": "x", "/etc/x": "y" } }).sort()).toEqual([
+      "/etc/x",
+      "src/a.ts",
+    ]);
+    expect(decide({ allow: ["path:src/*"] }, { path: "src/a.ts", files: { "/etc/x": "" } })).toBe(
+      "defer",
+    );
+    expect(decide({ allow: ["path:src/*"] }, { files: { "src/a.ts": "x" } })).toBe("allow");
+    // The call's own parameter names are never read as paths.
+    expect(decide({ deny: ["path:src/*"] }, { src: "a.txt", dest: "b.txt" })).toBe("defer");
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "a managed path deny holds at the gate for a `..` after a symlink and for map keys",
+    async () => {
+      const dir = await makeTempDir("omega-managed-path-link-gate-");
+      await mkdir(path.join(dir, "build", "secrets"), { recursive: true });
+      await mkdir(path.join(dir, "src"));
+      await mkdir(path.join(dir, "deep", "a"), { recursive: true });
+      await writeFile(path.join(dir, "build", "secrets", "token.txt"), "x", "utf8");
+      await symlink(path.join(dir, "src"), path.join(dir, "deep", "a", "b"));
+      const env = await writeManaged(dir, {
+        tools: {
+          allow: ["read_file", "write_files", "shell", "terminal_exec"],
+          deny: ["path:build/secrets/*"],
+        },
+      });
+      const sandbox = new LocalSandbox(chatSandboxPolicy(dir, { confineShell: "off", env }));
+      const approve = makeChatApproveTool(
+        { env, stdout: { write: () => true }, confirm: async () => true },
+        true,
+        sandbox,
+        false,
+        () => [],
+        undefined,
+        undefined,
+        () => "default",
+        undefined,
+        () => true,
+      );
+      const call = (
+        toolName: string,
+        args: ToolApprovalRequest["arguments"],
+      ): ToolApprovalRequest => ({
+        id: "req-path-link-gate",
+        callId: "call-path-link-gate",
+        toolName,
+        arguments: args,
+        reason: "test",
+      });
+      const secret = "deep/a/b/../build/secrets/token.txt";
+      for (const request of [
+        asBuiltInCall(call("shell", { command: `cat ${secret}` })),
+        call("terminal_exec", { command: `cat ${secret}` }),
+        call("read_file", { path: secret }),
+        call("write_files", { files: { "build/secrets/new.txt": "x" } }),
+      ]) {
+        const decision = await approve(request);
+        expect(decision.approved, JSON.stringify(request.arguments)).toBe(false);
+        expect(decision.reason).toContain("Blocked by managed settings");
+      }
+    },
+  );
 
   it("an allow extends the command it names only by plain operands", () => {
     const allow = { allow: ["git push", "npm install"] };

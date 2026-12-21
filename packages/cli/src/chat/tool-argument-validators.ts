@@ -1,4 +1,4 @@
-import { realpathSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { ownField } from "../own-fields.js";
 
@@ -275,6 +275,58 @@ function realpathLenient(target: string): string {
   }
 }
 
+/**
+ * Where the kernel finds `value` from `base`: a `..` leaves the real directory before it, so
+ * `link/../x` names `x` beside the link's target, never beside the link. Undefined when only the
+ * running command can know: a link that does not resolve, a `..` under a name that does not exist yet
+ * (the line may create it as a link), an unreadable directory, or a `/proc` link (`/proc/self/cwd`,
+ * `/dev/fd`), which names the process that reads it. Windows resolves `..` by spelling.
+ */
+export function physicalPath(base: string, value: string): string | undefined {
+  if (process.platform === "win32") return path.resolve(base, value);
+  const parts = (path.isAbsolute(value) ? value : `${base}/${value}`).split("/");
+  let at = "/";
+  for (const [index, part] of parts.entries()) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") {
+      at = path.dirname(at);
+      continue;
+    }
+    const next = path.join(at, part);
+    let link: boolean;
+    try {
+      link = lstatSync(next).isSymbolicLink();
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      const rest = parts.slice(index + 1);
+      if ((code !== "ENOENT" && code !== "ENOTDIR") || rest.includes("..")) return undefined;
+      return path.resolve(next, ...rest);
+    }
+    if (!link) {
+      at = next;
+      continue;
+    }
+    try {
+      at = realpathSync.native(next);
+    } catch {
+      return undefined;
+    }
+    if (next.startsWith("/proc/") || at.startsWith("/proc/")) return undefined;
+  }
+  return at;
+}
+
+/**
+ * Every place a path argument may name: by spelling, as Omega's file tools read it, and as the kernel
+ * walks it, as any other program does. Undefined when the kernel's walk is unknown.
+ */
+export function pathArgumentTargets(base: string, value: string): string[] | undefined {
+  const spelled = path.resolve(base, value);
+  const physical = physicalPath(path.resolve(base), value);
+  if (physical === undefined) return undefined;
+  return physical === spelled ? [spelled] : [spelled, physical];
+}
+
 /** Where a path argument really points: resolved against the workspace and through symlinks, with `/` separators. */
 export function resolvePathArgument(value: string, options: ToolArgumentValidationOptions): string {
   const resolved = realpathLenient(
@@ -415,8 +467,12 @@ function validateSchema(
       }
     }
     const pathGlob = ownField(schema, "pathGlob");
-    if (typeof pathGlob === "string" && !pathGlobMatches(pathGlob, value, options))
-      return `${path} must match path glob ${JSON.stringify(pathGlob)}.`;
+    if (typeof pathGlob === "string") {
+      // Every way the path may resolve must match: by spelling, and as the kernel walks it.
+      const targets = pathArgumentTargets(options.workspaceRoot ?? process.cwd(), value);
+      if (targets === undefined || !targets.every((at) => pathGlobMatches(pathGlob, at, options)))
+        return `${path} must match path glob ${JSON.stringify(pathGlob)}.`;
+    }
   }
   if (isPlainObject(value)) {
     const required = ownField(schema, "required");

@@ -36,6 +36,8 @@ describe("pathGlob argument validators", () => {
     expect(check("src/../../etc/passwd")).toBe(false);
     expect(check("/etc/passwd")).toBe(false);
     expect(check("src/outside/passwd", "src/**")).toBe(false);
+    // A `..` after a symlink leaves the link's target, not `src` (Windows reads it by spelling).
+    if (process.platform !== "win32") expect(check("src/outside/../passwd")).toBe(false);
     // `*` stays in one segment; `**` crosses them.
     expect(check("src/deep/a.ts")).toBe(false);
     expect(check("src/deep/a.ts", "src/**")).toBe(true);

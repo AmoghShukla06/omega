@@ -15,7 +15,11 @@ import {
 } from "@omega/core";
 import { regExpTest } from "../own-fields.js";
 import { matchesPolicyPattern, type ManagedToolPolicy } from "./managed-settings.js";
-import { pathGlobMatches, resolvePathArgument } from "./tool-argument-validators.js";
+import {
+  pathArgumentTargets,
+  pathGlobMatches,
+  resolvePathArgument,
+} from "./tool-argument-validators.js";
 
 export type ManagedPolicyDecision =
   | { readonly decision: "deny"; readonly reason: string }
@@ -43,34 +47,66 @@ export interface ManagedToolPolicyContext {
 /** Words that make an argument name a path one (`path`, `file_path`, `filePath`, `uris`, `targetDir`). */
 const PATH_KEY_WORD =
   /^(?:paths?|pathnames?|files?|filenames?|filepaths?|dirs?|directory|directories|folders?|uris?|urls?|src|sources?|dest|destinations?|targets?|locations?|from|to)$/u;
-const MAX_ARGUMENT_DEPTH = 4;
 const FILE_URL = /^file:/iu;
 const OTHER_URL = /^[a-z][a-z0-9+.-]*:\/\//iu;
 
 /**
  * The paths a tool call's arguments name: every string, or list of strings, under a path-like key at
- * any depth (`paths: [...]`, `edits: [{ path }]`), with a `file:` URI read as its path. A URI of
- * another scheme is not a path.
+ * any depth (`paths: [...]`, `edits: [{ path }]`), and every key of a map under one
+ * (`files: { "a.ts": "…" }`), with a `file:` URI read as its path. A URI of another scheme is not a path.
  */
-export function managedPathArguments(value: unknown, depth = 0): string[] {
-  if (depth > MAX_ARGUMENT_DEPTH || value === null || typeof value !== "object") return [];
-  if (Array.isArray(value)) return value.flatMap((item) => managedPathArguments(item, depth + 1));
-  return Object.entries(value).flatMap(([key, field]) =>
-    nameWords(key).some((word) => regExpTest(PATH_KEY_WORD, word))
-      ? (Array.isArray(field) ? field : [field]).flatMap((item) =>
-          typeof item === "string" ? pathOfArgument(item) : managedPathArguments(item, depth + 1),
-        )
-      : managedPathArguments(field, depth + 1),
-  );
+export function managedPathArguments(value: unknown): string[] {
+  const found: string[] = [];
+  eachArgumentText(value, (text, isPath) => {
+    if (isPath) found.push(...pathOfArgument(text));
+  });
+  return found;
 }
 
-/** Every one-word string an argument carries at any depth, whatever its key (`{ input: "x/y" }`). */
-export function managedArgumentMentions(value: unknown, depth = 0): string[] {
-  if (typeof value === "string") return regExpTest(/\s/u, value) ? [] : pathOfArgument(value);
-  if (depth > MAX_ARGUMENT_DEPTH || value === null || typeof value !== "object") return [];
-  return (Array.isArray(value) ? value : Object.values(value)).flatMap((item) =>
-    managedArgumentMentions(item, depth + 1),
-  );
+/**
+ * Every one-word string an argument carries at any depth, whatever its key (`{ input: "x/y" }`), and
+ * every nested object key (`{ changes: { "x/y": "…" } }`). The call's own parameter names are not read.
+ */
+export function managedArgumentMentions(value: unknown): string[] {
+  const found: string[] = [];
+  eachArgumentText(value, (text) => {
+    if (!regExpTest(/\s/u, text)) found.push(...pathOfArgument(text));
+  });
+  return found;
+}
+
+/**
+ * Visit every string and every object key below the top level of a call's arguments, at any depth,
+ * saying whether it names a path: a string under a path-like key, or a key of a map under one.
+ */
+function eachArgumentText(value: unknown, visit: (text: string, isPath: boolean) => void): void {
+  const seen = new Set<object>();
+  const pending: { item: unknown; pathField: boolean; top: boolean }[] = [
+    { item: value, pathField: false, top: true },
+  ];
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    const { item, pathField, top } = next;
+    if (typeof item === "string") visit(item, pathField);
+    if (item === null || typeof item !== "object" || seen.has(item)) continue;
+    seen.add(item);
+    if (Array.isArray(item)) {
+      for (const entry of item)
+        pending.push({
+          item: entry,
+          pathField: pathField && typeof entry === "string",
+          top: false,
+        });
+      continue;
+    }
+    for (const [key, field] of Object.entries(item)) {
+      if (!top) visit(key, pathField);
+      // A key that is itself a path (`"src/a.ts"`) never makes its value one.
+      const pathKey =
+        !regExpTest(/[./\\]/u, key) &&
+        nameWords(key).some((word) => regExpTest(PATH_KEY_WORD, word));
+      pending.push({ item: field, pathField: pathKey, top: false });
+    }
+  }
 }
 
 function pathOfArgument(value: string): string[] {
@@ -305,9 +341,10 @@ function pathArguments(
   context: ManagedToolPolicyContext,
 ): readonly PathArgument[] {
   const root = path.resolve(context.workspaceRoot ?? process.cwd());
-  const start = path.resolve(root, context.cwd ?? ".");
+  // The command's directory as it is spelled and, through a symlink, where it really is.
+  const starts = pathArgumentTargets(root, context.cwd ?? ".");
   const literal = (value: string, operand: boolean): PathArgument => ({
-    at: [path.resolve(start, expandHome(value))],
+    at: targetsFrom(starts, expandHome(value)),
     operand,
   });
   const named = (context.paths ?? [])
@@ -318,20 +355,34 @@ function pathArguments(
     .map((value) => literal(value, false));
   if (line.length === 0) return [...named, ...mentioned];
   if (!regExpTest(PATH_TOOL, toolName))
-    return [...named, ...mentioned, ...commandPaths(line, start)];
+    return [...named, ...mentioned, ...commandPaths(line, starts)];
   return [
     ...(named.length > 0 ? named : [literal(line, true)]),
     ...mentioned,
     ...((context.paths ?? []).includes(line)
       ? []
-      : commandPaths(line, start).map((entry) => ({ ...entry, operand: false }))),
+      : commandPaths(line, starts).map((entry) => ({ ...entry, operand: false }))),
   ];
 }
 
-function commandPaths(line: string, start: string): PathArgument[] {
+/**
+ * Where `value` may resolve from each base, by spelling and as the kernel walks it (`link/../x` is
+ * beside the link's target); undefined when any is unknown.
+ */
+function targetsFrom(bases: readonly string[] | undefined, value: string): string[] | undefined {
+  const found = new Set<string>();
+  for (const base of bases ?? []) {
+    const targets = pathArgumentTargets(base, value);
+    if (targets === undefined) return undefined;
+    for (const target of targets) found.add(target);
+  }
+  return bases === undefined ? undefined : [...found];
+}
+
+function commandPaths(line: string, starts: readonly string[] | undefined): PathArgument[] {
   const words = shellWords(line);
-  const bases = [start];
-  let lostBase = false;
+  const bases = [...(starts ?? [])];
+  let lostBase = starts === undefined;
   words.forEach((word, index) => {
     if (word !== "cd" && word !== "pushd" && word !== "popd") return;
     // `cd` alone, `cd -`, `popd` and a computed target go somewhere this does not know. Order is not
@@ -339,9 +390,13 @@ function commandPaths(line: string, start: string): PathArgument[] {
     const target = words
       .slice(index + 1)
       .find((next) => next === undefined || !/^(?:-[LPe@]+|--)$/u.test(next));
-    if (word === "popd" || target === undefined || target === "-" || bases.length > MAX_BASES)
-      lostBase = true;
-    else bases.push(...bases.map((base) => path.resolve(base, expandHome(target))));
+    // `cd` is logical by default and physical with `-P`: both directories count.
+    const reached =
+      word === "popd" || target === undefined || target === "-" || bases.length > MAX_BASES
+        ? undefined
+        : targetsFrom(bases, expandHome(target));
+    if (reached === undefined) lostBase = true;
+    else bases.push(...reached);
   });
   return words.flatMap((word, index): PathArgument[] => {
     if (word === undefined) return [{ at: undefined, operand: true }];
@@ -361,12 +416,7 @@ function commandPaths(line: string, start: string): PathArgument[] {
         const expanded = expandHome(value);
         const absolute = path.isAbsolute(expanded);
         return {
-          at:
-            !absolute && lostBase
-              ? undefined
-              : absolute
-                ? [expanded]
-                : bases.map((base) => path.resolve(base, expanded)),
+          at: !absolute && lostBase ? undefined : targetsFrom(absolute ? ["/"] : bases, expanded),
           operand: valueIndex === 0 && index > 0 && !PLAIN_FLAG.test(value),
         };
       });
@@ -380,7 +430,8 @@ function commandPaths(line: string, start: string): PathArgument[] {
  * shell can know. An allow covers a call only when every operand is known and matches, with `*`
  * kept inside one segment. Both sides resolve against
  * the workspace and through symlinks, so `./build/secrets/x`, `build/x/../secrets/x` and
- * `build//secrets/x` read alike. Not a filesystem sandbox: a program that finds the file itself
+ * `build//secrets/x` read alike, and a `..` after a symlink is read both by spelling and from the
+ * link's target (`link/../build/secrets/x`), as the kernel walks it. Not a filesystem sandbox: a program that finds the file itself
  * (`grep -r token` with no path, an interpreter building the name) is the sandbox's to stop.
  */
 function pathRuleMatches(
