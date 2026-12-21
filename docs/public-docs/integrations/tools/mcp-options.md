@@ -1374,7 +1374,7 @@ stored receipt found: true
 
 <details><summary>Source</summary>
 
-The evidence types are `packages/core/src/mcp.ts:582-601`, and the receipt options and filter `packages/core/src/mcp.ts:691-721`. The gates read the evidence at `packages/core/src/mcp.ts:3818-3927`, and trust providers are cleaned and turned into references at `packages/core/src/mcp.ts:4309-4328`. The expiry's calendar date and future timestamp are checked at `packages/core/src/mcp.ts:4941-4953`. The receipt merges its options at `packages/core/src/mcp.ts:3929-3976`. The receipt stores are `packages/core/src/mcp.ts:3542-3648`, and their filter `packages/core/src/mcp.ts:4001-4023`.
+The evidence types are `packages/core/src/mcp.ts:582-601`, and the receipt options and filter `packages/core/src/mcp.ts:691-721`. The gates read the evidence at `packages/core/src/mcp.ts:3818-3927`, and trust providers are cleaned and turned into references at `packages/core/src/mcp.ts:4309-4328`. The expiry's calendar date and future timestamp are checked at `packages/core/src/mcp.ts:5157-5169`. The receipt merges its options at `packages/core/src/mcp.ts:3929-3976`. The receipt stores are `packages/core/src/mcp.ts:3542-3648`, and their filter `packages/core/src/mcp.ts:4001-4023`.
 
 </details>
 
