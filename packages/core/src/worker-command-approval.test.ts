@@ -230,6 +230,7 @@ describe("classifyOmegaCommandRisk", () => {
     // A quoted value glued to a variable, and IFS, which splits a word wherever it stands.
     "a='omega d'; $a'eploy' --yes",
     "a='omega d'; ${a}eploy --yes",
+    "a='omega d'; b=$a'eploy'; $b --yes",
     "omega${IFS}deploy --yes",
     "printf -v c '%s %s' omega deploy; $c --yes",
     "printf -v c 'omega dep\\154oy --yes'; $c",

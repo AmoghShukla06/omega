@@ -18,8 +18,8 @@
       "packages/core/src/sandbox.ts:6864-6872": [{ "text": "* arguments name; and a builtin other than the few free ones, or any builtin name behind a wrapper", "sha": "bfc633272ac3" }],
       "packages/core/src/sandbox.ts:6901-6903": [{ "text": "const options = argv.slice(1, scan.command ?? argv.length);", "sha": "71e3e9c32857" }],
       "packages/core/src/sandbox.ts:994-1008": [{ "text": "const lineGrade = await this.assertCommandApprovalAllowed(command, notify);", "sha": "724150f10d83" }],
-      "packages/core/src/worker-command-approval.ts:551": [{ "text": "const allowRule = allowRuleCoveringLine(ownField(policy, \"allow\"), command, segments.leaves);", "sha": "28a74951be97" }],
-      "packages/core/src/worker-command-approval.ts:555-574": [{ "text": "", "sha": "ec6b78d35c54" }]
+      "packages/core/src/worker-command-approval.ts:553": [{ "text": "const allowRule = allowRuleCoveringLine(ownField(policy, \"allow\"), command, segments.leaves);", "sha": "28a74951be97" }],
+      "packages/core/src/worker-command-approval.ts:557-576": [{ "text": "", "sha": "ec6b78d35c54" }]
     }
   }
 }

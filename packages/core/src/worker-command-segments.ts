@@ -229,13 +229,18 @@ function commandWords(words: readonly ShellWord[], assignments: readonly ShellWo
     for (const result of exact ? expanded : [atoms]) {
       // An unquoted empty alternative is no word at all: `{omega,} deploy` is `omega deploy`.
       if (result.length === 0) continue;
-      texts.push(result.map((atom) => (atom.kind === "char" ? atom.char : atom.kind === "param" ? `\${${atom.name}}` : renderPart(atom))).join(""));
+      texts.push(result.map((atom) => (atom.kind === "char" ? atom.char : bracedPart(atom))).join(""));
       const literal = exact && !isGlob(result) && result.every((atom) => atom.kind === "char");
       literals.push(literal ? result.map((atom) => (atom.kind === "char" ? atom.char : "")).join("") : undefined);
       splits.push(result.some(splitsWord));
     }
   }
-  return { texts, literals, splits, assignments: assignments.map(renderWord) };
+  return { texts, literals, splits, assignments: assignments.map((word) => word.parts.map(bracedPart).join("")) };
+}
+
+/** A part as {@link renderPart} shows it, but a parameter keeps its braces: `$a'eploy'` is `${a}eploy`, not `$aeploy`. */
+function bracedPart(part: ShellPart): string {
+  return part.kind === "param" ? `\${${part.name}}` : renderPart(part);
 }
 
 /** An unquoted expansion whose text bash splits into words; `$?`, `$#`, `$$`, `$!`, `$-` and `$((…))` are never more than one. */

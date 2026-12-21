@@ -269,8 +269,11 @@ function readsAsDeployment(command: string, depth: number): boolean {
     const { texts, splits } = words;
     const program = literals[0] === undefined ? "" : baseName(literals[0]);
     const runs = !TEXT_PROGRAMS.has(program);
+    const firstRuntime = literals.findIndex((word) => word !== undefined && RUNTIMES.has(baseName(word)));
     for (let i = 0; i < literals.length; i += 1) {
-      const runtime = literals.slice(0, i).some((word) => word !== undefined && RUNTIMES.has(baseName(word)));
+      const runtime = firstRuntime >= 0 && firstRuntime < i;
+      // Only a word that may name the launcher has a subcommand.
+      if (literals[i] === undefined ? !runs || !mayBeLauncher(texts[i]!, runtime) : !isOmegaLauncher(literals[i], runtime)) continue;
       for (const sub of subcommandIndexes(literals, i)) {
         const unknownSub = runs && sub < literals.length && literals[sub] === undefined && mayBeSubcommand(words, sub);
         // A word the shell decides (an expansion or a glob) is unknown until it runs: `$o deploy`, `omega $sub`,
@@ -280,12 +283,11 @@ function readsAsDeployment(command: string, depth: number): boolean {
         // The environment's own values alone stay text: `${EDITOR:-vi} "$f"`.
         if (literals[i] === undefined) {
           const glob = (index: number): boolean => literals[index] === undefined && !/[$`]|<\(/.test(texts[index] ?? "$");
-          if (runs && mayBeLauncher(texts[i]!, runtime) && (literals[sub]?.toLowerCase() === "deploy"
+          if (literals[sub]?.toLowerCase() === "deploy"
             || (splits[i] === true && splitsLine(texts[i]!))
-            || (unknownSub && (glob(i) || glob(sub) || fromLine(texts[i]) || fromLine(texts[sub]))))) return true;
+            || (unknownSub && (glob(i) || glob(sub) || fromLine(texts[i]) || fromLine(texts[sub])))) return true;
           continue;
         }
-        if (!isOmegaLauncher(literals[i], runtime)) continue;
         if (unknownSub || INPUT_RUNNERS.has(program)) return true;
         if (literals[sub]?.toLowerCase() !== "deploy") continue;
         const rest = literals.slice(sub + 1);
