@@ -259,11 +259,10 @@ function installExitHook(): void {
   if (exitHookInstalled) return;
   exitHookInstalled = true;
   process.once("exit", () => {
-    // Persistent host-owned jobs deliberately outlive the CLI process; the detached sandbox process group is not
-    // killed during a CLI restart. Run-scoped tables still receive the normal exit cleanup.
-    for (const table of liveTables) {
-      if (!table.persistent) table.terminateAll();
-    }
+    // Every table, persistent ones included: a persistent table lives across a chat's turns, not across
+    // processes (a new chat starts an empty table and cannot reattach), so a job left running here would
+    // hold its ports and CPU unseen. This is the only cleanup on a crash or a timed-out shutdown.
+    for (const table of liveTables) table.terminateAll();
   });
 }
 
