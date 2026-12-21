@@ -347,6 +347,8 @@ The keys of `~/.omega/config.json` and `.omega/chat.config.json`. Either file ma
 | `browser.allowedOrigins` | list of origins | any http(s) origin, private and loopback hosts included | The exact origins the chat's browser may reach; every other request is refused. A project file can narrow your list and cannot widen it |
 | `browser.deniedOrigins` | list of origins | none | Origins the browser may not reach, even when allowed: exact origins such as `https://ads.example.com` and `*.tracker.example` patterns for every subdomain. A project file adds to your list |
 | `browser.blockIpLiterals` | boolean | `false` | Refuse every request whose host is an IP literal, IPv4 or IPv6, in any spelling; a project cannot turn it off. See [Browser options](../integrations/tools/browser-options.md#network-boundary) |
+| `browser.profile` | string | none | Persist cookies and local storage under `~/.omega/browser-profiles/` with owner-only permissions. `workspace` creates a workspace-scoped profile; `/browser profile save` and `/browser profile clear` manage it. A profile is loaded at startup and saved when the session ends. Project config cannot set it |
+| `browser.cdpEndpoint` | string | none | Explicitly attach to an already-running Chrome/Chromium DevTools endpoint. This shares that browser's tabs, cookies and actions; `/browser` shows a warning, and `/browser close` disconnects Omega without closing Chrome. Keep the endpoint private; project config cannot set it |
 
 `~/.omega/notify-settings.json`, written by `/notifications`:
 
@@ -426,9 +428,9 @@ Parse failures become warnings at `packages/cli/src/chat/config.ts:200-233`; a c
 >
 >   Personality, output style, goal and side notes have no config key.
 >
-> - Notifications are delivered only by the full-screen terminal.
+> - Notification hooks run in the full-screen terminal, line mode, and headless runs.
 >
->   Line mode saves the settings but sends nothing.
+>   Line mode and headless runs do not render terminal chrome, but configured Notification hooks still run.
 >
 > - `/color`, `/focus`, `/scroll-speed`, `/tui` and `/profile` change nothing, in either mode: colours are `/theme`, the full-screen layout is `omega chat --fullscreen`, and profiles are `/profiles`.
 >

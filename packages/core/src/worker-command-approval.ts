@@ -95,6 +95,9 @@ function isOmegaLauncher(word: string | undefined): boolean {
   return /(?:^|\/)cli\/dist\/index\.js$/.test(lower) || /^omega(?:@.*)?(?:\.[cm]?js)?$/.test(lower.slice(lower.lastIndexOf("/") + 1));
 }
 
+/** Words before the launcher that run it: `npx omega`, `pnpm dlx omega`, `node omega.mjs`. */
+const LAUNCHER_RUNNERS = new Set(["node", "npx", "bunx", "dlx", "exec"]);
+
 /** The index of the word the launcher reads as the subcommand, past the leading env-file flags it consumes. */
 function subcommandIndex(literals: readonly (string | undefined)[], launcher: number): number {
   let index = launcher + 1;
@@ -116,9 +119,14 @@ function isDeploymentChange(command: string): boolean {
   const { commands, anomalies } = omegaShellCommandWords(command);
   let exemptSeen = false;
   for (const { texts, literals } of commands) {
+    // An expansion that spells the program or the subcommand is unknown until the shell runs it: `$o deploy`,
+    // `omega $sub`. Either one is treated as a deploy rather than read as something else.
+    if (literals[0] === undefined && literals[1]?.toLowerCase() === "deploy") return true;
     for (let i = 0; i + 1 < literals.length; i += 1) {
       if (!isOmegaLauncher(literals[i])) continue;
       const sub = subcommandIndex(literals, i);
+      const runs = i === 0 || LAUNCHER_RUNNERS.has(literals[i - 1] ?? "");
+      if (runs && sub < literals.length && literals[sub] === undefined) return true;
       if (literals[sub]?.toLowerCase() !== "deploy") continue;
       const rest = literals.slice(sub + 1);
       if (readOnlyDeploy(rest) || (rest[0] !== "import" && rest.some((word) => word === "--help" || word === "-h"))) {

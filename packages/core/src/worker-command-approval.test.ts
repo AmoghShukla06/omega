@@ -111,6 +111,24 @@ describe("classifyOmegaCommandRisk", () => {
     expect(risk.factors).toContain("deployment_change");
   });
 
+  it.each([
+    "o=omega; $o deploy --local-docker --name x --yes",
+    "omega de${E}ploy --local-docker --name x --yes",
+    "omega $SUB --local-docker --name x --yes",
+    "npx @future-agi/omega@latest \"$SUB\" --yes",
+    "omega --env-file .env $(echo deploy) --yes",
+  ])("needs approval when an expansion spells the launcher or its subcommand: %j", (command) => {
+    const risk = classifyOmegaCommandRisk(command);
+    expect(risk.level).toBe("high");
+    expect(risk.factors).toContain("deployment_change");
+  });
+
+  it("does not read a deploy into an expansion that only follows the word omega", () => {
+    expect(classifyOmegaCommandRisk("grep -rn omega $DIR").level).toBe("low");
+    expect(classifyOmegaCommandRisk("echo $X deploy").level).toBe("low");
+    expect(classifyOmegaCommandRisk("omega chat --model $MODEL").level).toBe("low");
+  });
+
   it("keeps help and read-only deploys low behind env-file flags and other launcher names", () => {
     expect(classifyOmegaCommandRisk("omega --env-file .env deploy --help").level).toBe("low");
     expect(classifyOmegaCommandRisk("omega --env-file=.env deploy status --local-docker").level).toBe("low");
