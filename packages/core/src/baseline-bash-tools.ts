@@ -364,8 +364,12 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           });
         }
         const lines = result.stdout.split("\n").filter((line) => line.length > 0);
+        // A searcher that failed (a bad pattern or path) and printed nothing did not search: say so, so the
+        // result never reads as a clean "nothing found". Matches printed before a failure still count.
+        const failed = result.exitCode !== 0 && lines.length === 0;
         return {
           exitCode: result.exitCode,
+          ...(failed ? { error: `The search did not run (${engine} exit ${result.exitCode}): ${truncate(result.stderr.trim() || "no error output", 500)}` } : {}),
           engine,
           matches: truncate(result.stdout, maxOut),
           matchCount: lines.length,
