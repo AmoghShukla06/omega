@@ -222,7 +222,7 @@
       "packages/core/src/sandbox-shell-confinement.test.ts:87-97": [{ "text": "it(\"refuses to claim confinement on a platform with no mechanism\", () => {", "sha": "70b5276a6a7a" }],
       "packages/core/src/sandbox-temp-directory.ts:244": [{ "text": "const mode: unknown = options.mode ?? \"private\";", "sha": "e3c41a320128" }],
       "packages/core/src/sandbox.ts:635-639": [{ "text": "private shellConfinementInputFor(directory: string | undefined): SandboxShellConfinementInput {", "sha": "63ce2f7b14eb" }],
-      "packages/core/src/sandbox.ts:7029-7074": [{ "text": "/**", "sha": "4eb0effd741f" }],
+      "packages/core/src/sandbox.ts:6987-7032": [{ "text": "/**", "sha": "4eb0effd741f" }],
       "packages/core/src/schema-versioning.ts:52-56": [{ "text": "/**", "sha": "5ee5f4f9400a" }],
       "packages/core/src/schema.ts:2762-2766": [{ "text": "function missingToolsWarning(value: JsonObject): ValidationIssue[] {", "sha": "ef918c2b4788" }],
       "packages/core/src/society-capability-code.ts:246-282": [{ "text": "/**", "sha": "8ed0f23ba047" }],

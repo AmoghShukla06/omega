@@ -58,6 +58,7 @@
  */
 import { createRemoteSandbox, type RemoteSandboxLinePreflightOptions, type RemoteSandboxLinePreflightResult } from "./sandbox-remote.js";
 import { isProviderCredentialEnvName, stripProviderCredentialEnv } from "./child-env-scrub.js";
+import { copyFileInside, readFileInside, removeDirectoryInside, renameInside, replaceFileInside, unlinkInside } from "./confined-file-io.js";
 import { spawn } from "node:child_process";
 import {
   accessSync,
@@ -82,7 +83,6 @@ import {
   readFile,
   readlink,
   realpath,
-  rename,
   rmdir,
   rm,
   stat,
@@ -1267,7 +1267,7 @@ export class LocalSandbox implements Sandbox {
     const { resolved, allowedRoot } = this.resolveReadablePath(filePath);
     await this.assertPathAntiLeakAllowed("read", filePath, resolved);
     await this.assertCanonicalPathInsideAllowedRoot(filePath, resolved, allowedRoot, true);
-    return readFile(resolved, "utf8");
+    return (await readFileInside(allowedRoot, resolved)).toString("utf8");
   }
 
   /**
@@ -1295,38 +1295,13 @@ export class LocalSandbox implements Sandbox {
 
   /**
    * Write through a sibling temp file and `rename`, so a crash, a full disk, or a killed process
-   * leaves the ORIGINAL file intact instead of a truncated one. `rename` within a directory is
-   * atomic on every filesystem we run on, and the temp file is created inside the already-validated
-   * destination directory so the confinement checks above still cover it.
-   *
-   * One deliberate exception: when the destination is a symlink, an in-place write is used. A
-   * rename would REPLACE the link with a regular file — a silent structural change to the tree that
-   * atomicity is not worth.
+   * leaves the ORIGINAL file intact instead of a truncated one. A destination that is a symlink to a
+   * file inside the root keeps the link: its target is the file replaced. The parent directory is
+   * pinned while the temp file is created and renamed, so a path swapped after the checks above
+   * cannot redirect the write.
    */
   private async writeFileAtomically(resolved: string, content: string | Uint8Array): Promise<void> {
-    let existing: BigIntStats | undefined;
-    try {
-      const link = await lstat(resolved);
-      if (link.isSymbolicLink()) {
-        await writeFile(resolved, content, typeof content === "string" ? "utf8" : undefined);
-        return;
-      }
-      existing = await stat(resolved, { bigint: true });
-    } catch {
-      existing = undefined;
-    }
-    const temporary = path.join(
-      path.dirname(resolved),
-      `.${path.basename(resolved)}.omega-${process.pid.toString(36)}-${randomBytes(4).toString("hex")}.tmp`
-    );
-    try {
-      await writeFile(temporary, content, typeof content === "string" ? "utf8" : undefined);
-      if (existing !== undefined) await chmod(temporary, Number(existing.mode & 0o7777n));
-      await rename(temporary, resolved);
-    } catch (error) {
-      await rm(temporary, { force: true }).catch(() => undefined);
-      throw error;
-    }
+    await replaceFileInside(this.root, resolved, (handle) => handle.writeFile(content, typeof content === "string" ? "utf8" : undefined));
   }
 
   /** Lists the names in a directory inside the root. */
@@ -1532,23 +1507,10 @@ export class LocalSandbox implements Sandbox {
     const { resolved, allowedRoot } = this.resolveReadablePath(filePath);
     await this.assertPathAntiLeakAllowed("read", filePath, resolved);
     await this.assertCanonicalPathInsideAllowedRoot(filePath, resolved, allowedRoot, true);
-    if (maxBytes === undefined) return readFile(resolved);
-    if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
+    if (maxBytes !== undefined && (!Number.isSafeInteger(maxBytes) || maxBytes < 1)) {
       throw new Error(`Sandbox byte-read maxBytes must be a positive safe integer; received ${maxBytes}.`);
     }
-    const handle = await open(resolved, "r");
-    try {
-      const bytes = Buffer.allocUnsafe(maxBytes);
-      let offset = 0;
-      while (offset < maxBytes) {
-        const read = await handle.read(bytes, offset, maxBytes - offset, offset);
-        if (read.bytesRead === 0) break;
-        offset += read.bytesRead;
-      }
-      return bytes.subarray(0, offset);
-    } finally {
-      await handle.close();
-    }
+    return readFileInside(allowedRoot, resolved, maxBytes);
   }
 
   /** Canonical identity, used to serialize concurrent mutations of one underlying file. */
@@ -1561,7 +1523,7 @@ export class LocalSandbox implements Sandbox {
   /** Rename/move inside the root. BOTH endpoints are confined and anti-leak checked as writes. */
   async moveFile(from: string, to: string, options: SandboxMoveOptions = {}): Promise<void> {
     const source = await this.resolveMutablePair(from, to, options);
-    await rename(source.from, source.to);
+    await renameInside(this.root, source.from, source.to);
   }
 
   /** Copy inside the root, byte-preserving. Same governance as {@link moveFile}. */
@@ -1571,7 +1533,7 @@ export class LocalSandbox implements Sandbox {
     if (info.isDirectory()) {
       throw new Error(`Sandbox copy source is a directory: ${from}`);
     }
-    await copyFile(resolved.from, resolved.to);
+    await copyFileInside(this.root, resolved.from, resolved.to);
   }
 
   private async resolveMutablePair(
@@ -1620,11 +1582,7 @@ export class LocalSandbox implements Sandbox {
       throw new Error(`Sandbox path is not a directory: ${dirPath}`);
     }
     await this.assertPathAntiLeakAllowed("write", dirPath, resolved, true, true);
-    if (options.recursive === true) {
-      await rm(resolved, { recursive: true, force: false });
-      return;
-    }
-    await rmdir(resolved);
+    await removeDirectoryInside(this.root, resolved, options.recursive === true);
   }
 
   /**
@@ -1640,7 +1598,7 @@ export class LocalSandbox implements Sandbox {
     if ((await stat(resolved)).isDirectory()) {
       await this.assertPathAntiLeakAllowed("write", filePath, resolved, true, true);
     }
-    await unlink(resolved);
+    await unlinkInside(this.root, resolved);
   }
 
   private resolveInsideRoot(inputPath: string): string {

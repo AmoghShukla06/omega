@@ -1,4 +1,6 @@
-import { mkdir, open, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { constants } from "node:fs";
+import { mkdir, open, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { withFileStoreLock } from "./file-store-lock.js";
 import type { TraceEvent } from "./types.js";
@@ -114,7 +116,7 @@ export class FileTraceSink implements TraceStore {
     this.events = [];
     let text: string;
     try {
-      text = await readFile(this.filePath, "utf8");
+      text = await withTraceFile(this.filePath, constants.O_RDONLY, (handle) => handle.readFile("utf8"));
     } catch (error) {
       if (!isMissingFileError(error)) {
         throw error;
@@ -130,13 +132,21 @@ export class FileTraceSink implements TraceStore {
     this.loaded = true;
   }
 
-  /** Writes the whole array in the one-event-per-line layout, atomically. */
+  /**
+   * Writes the whole array in the one-event-per-line layout, atomically: through a new private file with
+   * an unguessable name (created exclusively, so nothing planted at that name is followed) and a rename.
+   */
   private async rewrite(): Promise<void> {
     await mkdir(path.dirname(this.filePath), { recursive: true });
-    const tmpPath = `${this.filePath}.${process.pid}.tmp`;
+    const tmpPath = `${this.filePath}.${randomBytes(8).toString("hex")}.tmp`;
     const content = `[\n${this.events.map((item) => JSON.stringify(item)).join(",\n")}${ARRAY_CLOSE}`;
-    await writeFile(tmpPath, content, "utf8");
-    await rename(tmpPath, this.filePath);
+    try {
+      await writeFile(tmpPath, content, { encoding: "utf8", flag: "wx", mode: 0o600 });
+      await rename(tmpPath, this.filePath);
+    } catch (error) {
+      await rm(tmpPath, { force: true }).catch(() => undefined);
+      throw error;
+    }
     this.writtenBytes = Buffer.byteLength(content, "utf8");
   }
 
@@ -144,13 +154,19 @@ export class FileTraceSink implements TraceStore {
   private async append(event: TraceEvent): Promise<void> {
     const chunk = Buffer.from(`,\n${JSON.stringify(event)}${ARRAY_CLOSE}`, "utf8");
     const position = this.writtenBytes! - Buffer.byteLength(ARRAY_CLOSE, "utf8");
-    const handle = await open(this.filePath, "r+");
-    try {
-      await handle.write(chunk, 0, chunk.length, position);
-    } finally {
-      await handle.close();
-    }
+    await withTraceFile(this.filePath, constants.O_RDWR, (handle) => handle.write(chunk, 0, chunk.length, position));
     this.writtenBytes = position + chunk.length;
+  }
+}
+
+/** Opens the trace file itself, never a symlink planted in its place, and only when it is a regular file. */
+async function withTraceFile<T>(filePath: string, flags: number, use: (handle: Awaited<ReturnType<typeof open>>) => Promise<T>): Promise<T> {
+  const handle = await open(filePath, flags | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  try {
+    if (!(await handle.stat()).isFile()) throw Object.assign(new Error(`Trace file is not a regular file: ${filePath}`), { code: "EINVAL" });
+    return await use(handle);
+  } finally {
+    await handle.close();
   }
 }
 
