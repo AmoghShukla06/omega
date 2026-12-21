@@ -120,11 +120,9 @@ export {
 export {
   REGION_MATCH_WEIGHT,
   TEMPLATE_LOCALITY_WEIGHT,
-  labelsMatchPool,
-  poolMatchesRequirements,
   selectNode,
-  selectPool,
   selectPoolForRequirements,
+  validatePlacementLabels,
   type LabelledPool,
   type PlacementCandidate,
   type PlacementContext,
@@ -139,16 +137,33 @@ export {
 export {
   DEFAULT_ORPHANED_AFTER_MS,
   createMachineReconciler,
-  createSwarmPoolReconciler,
-  createWorkerPoolReconciler,
   type MachineReconcileAction,
   type MachineReconcileReport,
   type MachineReconciler,
-  type MachineReconcilerOptions,
-  type SwarmPoolReconcilerReport,
-  type SwarmPoolReconciler,
-  type SwarmPoolReconcilerOptions,
-  type SwarmPoolWorkloadSource
+  type MachineReconcilerOptions
 } from "./reconciler.js";
 
-export * from "./swarm-pool.js";
+export {
+  SWARM_HOSTED_POOL_DRIVERS,
+  SWARM_POOL_TOKEN_ENV,
+  createSwarmPoolReconciler,
+  createSwarmWorkerPool,
+  desiredSwarmPoolSize,
+  parseSwarmPools,
+  placeSwarmDemand,
+  resolveSwarmPoolDriver,
+  swarmWorkerCommand,
+  type SwarmDemand,
+  type SwarmPool,
+  type SwarmPoolAction,
+  type SwarmPoolDriver,
+  type SwarmPoolDriverContext,
+  type SwarmPoolDriverName,
+  type SwarmPoolReconciler,
+  type SwarmPoolReconcilerReport,
+  type SwarmPoolReport,
+  type SwarmPoolSpec,
+  type SwarmPoolWorker,
+  type SwarmPoolWorkload,
+  type SwarmWorkerPool
+} from "./swarm-pool.js";

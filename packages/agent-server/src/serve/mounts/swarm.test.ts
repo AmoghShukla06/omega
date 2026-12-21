@@ -160,3 +160,40 @@ describe("swarm hub", () => {
     close();
   });
 });
+
+describe("swarm hub placement", () => {
+  it("leases an item only to a labelled worker that satisfies its requires labels", async () => {
+    const hub = createSwarmHub({ ownerId: "server-a", shardCount: 1 });
+    hub.createSwarm("alpha", "swarm-token");
+    const enqueue = (subtaskId: string, labels: Record<string, string>) =>
+      hub.enqueue({ swarmId: "alpha", nodeId: "node-a", subtaskId, kind: "member", labels, payload: payload(subtaskId) });
+    enqueue("gpu", { gpu: "a10" });
+    const cpu = { pool: "cpu" };
+    expect(await hub.lease({ swarmId: "alpha", workerId: "cpu-1", labels: cpu, waitMs: 0 })).toBeUndefined();
+    const gpu = await hub.lease({ swarmId: "alpha", workerId: "gpu-1", labels: { gpu: "a10", pool: "gpu" }, waitMs: 0 });
+    expect(gpu?.item.subtaskId).toBe("gpu");
+    enqueue("any", {});
+    expect((await hub.lease({ swarmId: "alpha", workerId: "cpu-1", labels: cpu, waitMs: 0 }))?.item.subtaskId).toBe("any");
+    hub.close();
+  });
+
+  it("reports queued and leased demand grouped by requires labels", async () => {
+    const hub = createSwarmHub({ ownerId: "server-a", shardCount: 2 });
+    hub.createSwarm("alpha", "swarm-token");
+    for (const [subtaskId, labels] of [
+      ["a", {}],
+      ["b", {}],
+      ["c", { gpu: "a10", zone: "us" }],
+      ["d", { zone: "us", gpu: "a10" }],
+    ] as const) {
+      hub.enqueue({ swarmId: "alpha", nodeId: `node-${subtaskId}`, subtaskId, kind: "member", labels, payload: payload(subtaskId) });
+    }
+    await hub.lease({ swarmId: "alpha", workerId: "w", labels: { gpu: "a10", zone: "us" }, waitMs: 0 });
+    const demand = [...hub.demand("alpha")].sort((left, right) => Object.keys(left.requires).length - Object.keys(right.requires).length);
+    expect(demand).toEqual([
+      { requires: {}, queued: 2, leased: 0 },
+      { requires: { gpu: "a10", zone: "us" }, queued: 1, leased: 1 },
+    ]);
+    hub.close();
+  });
+});

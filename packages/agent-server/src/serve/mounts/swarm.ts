@@ -75,6 +75,12 @@ export interface SwarmResult {
   readonly error?: string;
 }
 
+export interface SwarmDemandEntry {
+  readonly requires: Readonly<Record<string, string>>;
+  readonly queued: number;
+  readonly leased: number;
+}
+
 export interface SwarmHubOptions {
   readonly shardCount?: number;
   readonly ownerId?: string;
@@ -123,6 +129,8 @@ export interface SwarmHub {
     readonly leases: readonly { readonly leaseId: string; readonly fence: number }[];
   }): { readonly renewed: number; readonly lost: number };
   results(swarmId: string, after?: number): readonly SwarmResult[];
+  /** Live queue pressure grouped by each item's `requires` labels, for the worker pool reconciler. */
+  demand(swarmId: string): readonly SwarmDemandEntry[];
   authorize(swarmId: string, token: string | undefined): boolean;
   owns(swarmId: string, shard: number, fence?: number): boolean;
   close(): void;
@@ -490,7 +498,13 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       for (const item of candidates) {
         if (item.state !== "queued") continue;
         const { meta } = decodeItem(item);
-        if (meta.swarmId !== request.swarmId || !labelsMatch(meta.labels, request.labels ?? {}))
+        // An item's labels are what it requires. A worker that names labels takes only the items it
+        // satisfies; a worker that names none (a bare `omega worker`, the claim-next shim) takes any.
+        const workerLabels = request.labels ?? {};
+        if (
+          meta.swarmId !== request.swarmId ||
+          (Object.keys(workerLabels).length > 0 && !labelsMatch(workerLabels, meta.labels))
+        )
           continue;
         return { item, shard, fence };
       }
@@ -713,6 +727,23 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       return out;
     },
 
+    demand(inputSwarmId): readonly SwarmDemandEntry[] {
+      const id = swarmId(inputSwarmId);
+      const groups = new Map<string, { requires: Readonly<Record<string, string>>; queued: number; leased: number }>();
+      for (let shard = 0; shard < shardCount; shard += 1) {
+        for (const state of ["queued", "leased"] as const) {
+          for (const item of queue.list({ tenantId: shardKey(id, shard), state })) {
+            const requires = decodeItem(item).meta.labels;
+            const key = JSON.stringify(Object.entries(requires).sort(([a], [b]) => a.localeCompare(b)));
+            const group = groups.get(key) ?? { requires, queued: 0, leased: 0 };
+            group[state] += 1;
+            groups.set(key, group);
+          }
+        }
+      }
+      return [...groups.values()];
+    },
+
     authorize(inputSwarmId, token): boolean {
       const id = swarmId(inputSwarmId);
       return token !== undefined && authDigestFor(id) === tokenDigest(token);
@@ -771,6 +802,15 @@ async function handleSwarm(
         typeof body.token === "string" ? body.token : undefined,
       );
       jsonResponse(context, 201, created);
+      return;
+    }
+    const demandMatch = /^\/swarm\/v1\/swarms\/([^/]+)\/demand$/u.exec(context.pathname);
+    if (demandMatch !== null && context.method === "GET") {
+      const id = decodeURIComponent(demandMatch[1]!);
+      if (!hub.authorize(id, bearer(context.req)))
+        throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
+      context.req.resume();
+      jsonResponse(context, 200, { demand: hub.demand(id) });
       return;
     }
     const match = /^\/swarm\/v1\/swarms\/([^/]+)\/results$/u.exec(context.pathname);

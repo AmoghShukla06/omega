@@ -132,7 +132,8 @@ export {
 export {
   HOSTED_CLOUD_METADATA_HOSTNAMES,
   assertSafeHostedEgressAllowlist,
-  isForbiddenMetadataAllowlistEntry
+  isForbiddenMetadataAllowlistEntry,
+  swarmWorkerEgressAllowlist
 } from "./egress-guard.js";
 export {
   DEFAULT_TRANSFER_CHUNK_BYTES,
