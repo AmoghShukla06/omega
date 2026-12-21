@@ -186,7 +186,7 @@ Each `run` creates a container from `image`, with the root mounted and the netwo
 
 ## Add a tool to the managed image for this session
 
-The default image, `ghcr.io/future-agi/omega-sandbox:latest`, includes `uv` and `python3-venv`. In a sandbox created with `network: "bridge"`, have the agent run `uv tool install ruff` or `uv venv .venv` through its `shell` tool, so the command-approval gate still applies. Installed commands land in `/workspace/.omega-tools/bin`, already on `PATH`; tools and caches stay under `/workspace/.omega-tools` for the session and never change the image. Use `network: "none"` for everything else. The container-provider equivalent is `createContainerSandboxProvider({ network: "bridge" })`.
+The default image, `ghcr.io/future-agi/omega-sandbox:latest`, includes `uv` and `python3-venv`. In a sandbox created with `network: "bridge"`, have the agent run `uv tool install ruff` or `uv venv .venv` through its `shell` tool, so the normal command-approval gate applies. Installed commands land in `/workspace/.omega-tools/bin`, already on `PATH`; tools and caches stay under `/workspace/.omega-tools` for the session and never change the image. Use `network: "none"` for everything else. The container-provider equivalent is `createContainerSandboxProvider({ network: "bridge" })`.
 
 ## If something goes wrong
 
