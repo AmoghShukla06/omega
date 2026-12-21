@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13851
+    "fields": 13877
   },
   "types": [
     {
@@ -2372,6 +2372,8 @@
         "strictTools",
         "timeoutMs",
         "totalTimeoutMs",
+        "firstByteTimeoutMs",
+        "streamIdleTimeoutMs",
         "model",
         "baseUrl",
         "authMode",
@@ -8025,6 +8027,8 @@
         "fetch",
         "timeoutMs",
         "totalTimeoutMs",
+        "firstByteTimeoutMs",
+        "streamIdleTimeoutMs",
         "nativeStructuredOutput",
         "retry",
         "mcpServers",
@@ -21460,6 +21464,8 @@
         "defaultHeaders",
         "timeoutMs",
         "totalTimeoutMs",
+        "firstByteTimeoutMs",
+        "streamIdleTimeoutMs",
         "fetch",
         "toolResultImages"
       ]
@@ -23943,6 +23949,16 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "firstByteTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "defaultHeaders",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
@@ -24125,6 +24141,16 @@
         },
         {
           "name": "totalTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "firstByteTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -24405,6 +24431,16 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "firstByteTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "defaultHeaders",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
@@ -24605,6 +24641,16 @@
         },
         {
           "name": "totalTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "firstByteTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -25172,6 +25218,16 @@
         },
         {
           "name": "totalTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "firstByteTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -27356,6 +27412,16 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "firstByteTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "defaultHeaders",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
@@ -27682,6 +27748,16 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "firstByteTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "defaultHeaders",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
@@ -27937,6 +28013,16 @@
         },
         {
           "name": "totalTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "firstByteTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -29910,6 +29996,16 @@
         },
         {
           "name": "totalTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "firstByteTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -38548,6 +38644,8 @@
         "id",
         "timeoutMs",
         "totalTimeoutMs",
+        "firstByteTimeoutMs",
+        "streamIdleTimeoutMs",
         "model",
         "baseUrl",
         "apiKey",
