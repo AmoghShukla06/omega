@@ -617,7 +617,7 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
     }
   });
 
-  it("keeps valid PreToolUse guard active while doctor reports every invalid entry in a mixed .omega/hooks.json", async () => {
+  it("fails PreToolUse closed while doctor reports every invalid entry in a mixed .omega/hooks.json", async () => {
     const ws = makeTempDir("omega-mixed-hooks-");
     mkdirSync(path.join(ws, ".omega"), { recursive: true });
     const mixedHooks = {
@@ -654,7 +654,7 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
       },
     });
     expect(hookResult.blocked).toBe(true);
-    expect(hookResult.blockReason).toContain("blocked rm guard");
+    expect(hookResult.blockReason).toContain("UnsupportedEventOne");
     expect(audits[0]?.blocked).toBe(true);
     expect(audits[0]?.errors?.length).toBe(2);
   });

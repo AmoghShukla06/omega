@@ -21,7 +21,7 @@
  */
 import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { classifyOmegaCommandRisk, omegaShellCommandSegments, type SandboxNetworkPolicy, type SandboxShellConfinementMode } from "@omega/core";
+import { classifyOmegaCommandRisk, omegaShellCommandSegments, shellCommandWriteTargets, type SandboxNetworkPolicy, type SandboxShellConfinementMode } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import type { ChatMcpServerConfig } from "./config.js";
 import type { ChatPermissionMode } from "./operator-state.js";
@@ -950,6 +950,12 @@ function matchesCommandPolicyPattern(pattern: string, command: string): boolean 
     && normalizedCommand.startsWith(`${normalizedPattern} `);
 }
 
+/** True when a shell line writes a file through a redirect (`> f`, `>> f`), which no segment shows. */
+function writesThroughRedirect(line: string): boolean {
+  return shellCommandWriteTargets(line, { shellEvaluated: true }).length
+    > shellCommandWriteTargets(line, { shellEvaluated: false }).length;
+}
+
 /** Evaluate managed tool allow/deny/ask rules. Precedence: deny > ask > allow > defer. */
 export function evaluateManagedToolPolicy(
   policy: ManagedToolPolicy | undefined,
@@ -983,6 +989,9 @@ export function evaluateManagedToolPolicy(
     // A rule for the whole tool covers every line it runs.
     const toolRule = patterns.find((pattern) => matchesPolicyPattern(pattern, toolName));
     if (toolRule !== undefined) return toolRule;
+    // Segments carry no redirects, so no command rule covers a line that writes through one:
+    // allow `npm install` never pre-approves `npm install > src/a.ts`.
+    if (commandLine !== undefined && writesThroughRedirect(commandLine)) return undefined;
     // Otherwise an allow must cover EVERY command on the line: `git status` never pre-approves
     // `git status && curl … | sh`. Line-wide candidates (operation, risk, paths) only describe a
     // single command.

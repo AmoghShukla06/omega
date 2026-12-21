@@ -78,7 +78,7 @@ describe("mixed valid/invalid hooks.json", () => {
     expect(doctor?.measured).toContain("1 valid hook entry still loads");
     expect(doctor?.measured).not.toContain("ALL workspace hooks");
 
-    // runtime guard: the PreToolUse hook still blocks, and the audit carries the config errors.
+    // runtime: the unsupported entry may be a misspelt guard, so PreToolUse fails closed and names it.
     const workspace = makeTempDir("omega-hooks-mixed-run-");
     writeHooks(workspace, config);
     const loaded = loadWorkspaceLifecycleHooks({ workspaceRoot: workspace, trusted: true });
@@ -94,7 +94,7 @@ describe("mixed valid/invalid hooks.json", () => {
       onAudit: (audit) => audits.push(audit)
     });
     expect(result.blocked).toBe(true);
-    expect(result.blockReason).toContain("rm blocked by guard");
+    expect(result.blockReason).toContain(expectedError);
     expect(audits[0]?.errors?.some((error) => error.includes(expectedError))).toBe(true);
   });
 

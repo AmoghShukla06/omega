@@ -107,7 +107,7 @@ function inspectProjectHooksForTrustInventory(workspaceRoot: string): { readonly
       items.push(`.omega/hooks.json (${parsed.errors.length} error${parsed.errors.length === 1 ? "" : "s"}, entries skipped)`);
       return {
         items,
-        note: `workspace .omega/hooks.json has validation errors; invalid entries are skipped and the valid hooks execute after you trust this folder (${parsed.errors[0] ?? "invalid config"})`
+        note: `workspace .omega/hooks.json has validation errors; invalid entries are skipped and the valid hooks execute after you trust this folder${parsed.invalidEvents?.includes("PreToolUse") === true ? ", but tool calls are refused until the entries that may guard them are fixed" : ""} (${parsed.errors[0] ?? "invalid config"})`
       };
     }
     const items: string[] = [];

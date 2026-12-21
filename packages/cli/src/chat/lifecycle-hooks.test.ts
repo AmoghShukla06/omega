@@ -602,7 +602,7 @@ describe("lifecycle-hooks execution semantics, timeouts, and malformed config ha
       toolName: "write_file"
     });
     expect(result.blocked).toBe(true);
-    expect(result.blockReason).toContain("invalid PreToolUse entries");
+    expect(result.blockReason).toContain("invalid entry that may guard it");
     expect(result.blockReason).toContain("timeoutMs");
     const post = await runWorkspaceLifecycleHooks({
       workspaceRoot: workspace,

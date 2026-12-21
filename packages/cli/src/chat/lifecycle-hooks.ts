@@ -1361,10 +1361,10 @@ export async function runWorkspaceLifecycleHooks(
   }
 
   const auditConfigErrors = loaded.errors !== undefined ? { errors: loaded.errors } : {};
-  // A typo must not switch a guard off: while a PreToolUse entry is invalid, PreToolUse fails closed.
+  // A typo must not switch a guard off: while an entry that may be a PreToolUse guard is invalid, PreToolUse fails closed.
   if (input.event === "PreToolUse" && loaded.partial === true && loaded.invalidEvents?.includes("PreToolUse") === true) {
     const firstPreToolUseError = loaded.errors?.find((error) => error.includes("PreToolUse")) ?? loaded.errors?.[0];
-    const blockReason = `Refused ${input.toolName ?? "tool"} because .omega/hooks.json has invalid PreToolUse entries${firstPreToolUseError === undefined ? "." : `: ${firstPreToolUseError}`}`;
+    const blockReason = `Refused ${input.toolName ?? "tool"} because .omega/hooks.json has an invalid entry that may guard it${firstPreToolUseError === undefined ? "." : `: ${firstPreToolUseError}`}`;
     const audit: LifecycleHookAuditRecord = {
       protocol: LIFECYCLE_HOOKS_PROTOCOL,
       event: input.event,

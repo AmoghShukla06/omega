@@ -1272,7 +1272,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
                     const summary = audit.errors.join("; ");
                     const detail = audit.skipped === "invalid_config"
                       ? `⚠ .omega/hooks.json invalid (no hooks loaded): ${summary}\n`
-                      : `⚠ .omega/hooks.json has invalid entries (invalid PreToolUse entries refuse tool calls until fixed): ${summary}\n`;
+                      : `⚠ .omega/hooks.json has invalid entries (an invalid entry that may be a PreToolUse guard refuses tool calls until fixed): ${summary}\n`;
                     options.io.stdout?.write(detail);
                   }
                 }

@@ -1321,15 +1321,11 @@ async function approveTerminalCommand(
   const factor = escalation
     ?? (intentReview?.decision === "ask" ? `approval_intent: ${intentReview.reason}` : undefined)
     ?? (untrustedArtifactEscalated ? "untrusted_artifact_execution" : autoApprovable ? (shellUnconfined ? UNCONFINED_SHELL_COMMAND_FACTOR : REDUCED_DIRECTORY_COMMAND_FACTOR) : assessment.factors[0]);
-  // A managed allow is matched segment by segment, and segments carry no redirects: whatever the
-  // risk level, it never carries a shell line that writes a file (`npm install > src/a.ts` under
-  // allow `npm install`, GATE-CT-018), a path outside the workspace, or a confined delete.
-  const managedAllowBlocked = confinedDelete !== undefined
-    || outsidePath !== undefined
-    || (shellLine && shellCommandWritesFiles(stripQuotedDataHeredocBodies(command), { shellEvaluated: true }));
+  // A managed allow never covers, at any risk level, a path outside the workspace or a confined delete.
   if (
     options.managedAllowReason !== undefined &&
-    !managedAllowBlocked &&
+    outsidePath === undefined &&
+    confinedDelete === undefined &&
     !injectionEscalated &&
     !hiddenInput &&
     !shellUnconfined &&
