@@ -150,7 +150,7 @@ export OPENAI_API_KEY=<your key>
 omega chat --model openai:gpt-6.3-astra
 ```
 
-To keep a key for later runs, use `omega login <vendor> --api-key --key <key>`. Omega connects to <!-- n: connect-vendors -->33<!-- /n --> model providers, plus Vertex AI and Ollama. Fast-path commands such as `--version` and `--help` start in `33.2 ms`, the TUI draws its first frame in `34.9 ms`, and a full interactive TUI boot takes about `1.5 s`.
+To keep a key for later runs, use `omega login <vendor> --api-key --key <key>`. Omega connects to <!-- n: connect-vendors -->35<!-- /n --> model providers (Ollama among them), plus Vertex AI. Fast-path commands such as `--version` and `--help` start in `33.2 ms`, the TUI draws its first frame in `34.9 ms`, and a full interactive TUI boot takes about `1.5 s`.
 
 > **Google Cloud users:** if no `--backend`, `--model` or saved backend picks a provider, and `GOOGLE_APPLICATION_CREDENTIALS` (or `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA`) points at a readable service-account key, `omega chat` uses Vertex AI and bills that Google Cloud project.
 
@@ -289,7 +289,7 @@ omega() { node "$omega_checkout/packages/cli/dist/index.js" "$@"; }
 echo "hello there" | omega chat --backend echo --json
 ```
 
-On a real backend, `omega chat` connects to <!-- n: connect-vendors -->33<!-- /n --> vendors or Vertex AI ([Terminal agent tutorial](docs/public-docs/tutorials/terminal-agent.md)). For Python clients against `omega serve`, install the zero-dependency Python 3.10+ SDK from PyPI (`pip install omega-client`) or from [`sdks/python/omega_client`](sdks/python/omega_client/README.md).
+On a real backend, `omega chat` connects to <!-- n: connect-vendors -->35<!-- /n --> vendors or Vertex AI ([Terminal agent tutorial](docs/public-docs/tutorials/terminal-agent.md)). For Python clients against `omega serve`, install the zero-dependency Python 3.10+ SDK from PyPI (`pip install omega-client`) or from [`sdks/python/omega_client`](sdks/python/omega_client/README.md).
 
 ## Build in TypeScript: Multi-Agent Teams & Ever-Running Agents
 
@@ -340,7 +340,7 @@ export async function main() {
 
 1. `{topic}` and `{audience}` bind dynamically at kickoff — reuse the same specialist team across any input or schedule.
 2. `context: ["research"]` passes the Researcher's output directly to the Writer automatically.
-3. `crew.kickoff(...)` orchestrates the team under shared budgets, tracing, and guardrails — swap in any of <!-- n: connect-vendors -->33<!-- /n --> model providers per agent.
+3. `crew.kickoff(...)` orchestrates the team under shared budgets, tracing, and guardrails — swap in any of <!-- n: connect-vendors -->35<!-- /n --> model providers per agent.
 
 ### 2. Run ever-running, crash-durable background agents (`DurableRunController`)
 
