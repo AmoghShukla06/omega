@@ -38,6 +38,8 @@ const HELD_NPM_MENTION = /@omega\/[\w*….{]/;
 /** Internal Omega repositories, as URLs or bare slugs, not scoped npm coordinates. */
 const INTERNAL_REPOSITORY = /(?<!@)\bfuture-agi\/omega[\w.-]*/;
 const REFERENCE_BOUNDARY = /[\s"'`<>]/;
+/** The images docker-publish.yml pushes to GHCR: `ghcr.io/future-agi/omega-sandbox` names an image, not a repository. */
+const PUBLISHED_IMAGE = /^ghcr\.io\/future-agi\/omega-(?:server|studio|cli|sandbox|computer)(?![\w.-])/;
 
 /** Validate the whole reference, never a public slug embedded in a foreign URL or an escaping path. */
 function isPublicRepositoryReference(text, match, repository) {
@@ -214,6 +216,7 @@ export function lintText(file, text, { scope = "@futureagi", ts = loadTypeScript
   const internal = new RegExp(INTERNAL_REPOSITORY.source, "g");
   const publicRepository = distribution.links?.repository ? new URL(distribution.links.repository) : undefined;
   for (const match of text.matchAll(internal)) {
+    if (PUBLISHED_IMAGE.test(text.slice(match.index - "ghcr.io/".length, match.index + match[0].length))) continue;
     if (!isPublicRepositoryReference(text, match, publicRepository)) add("internal-repository", match.index, snippet(text, match.index, match[0].length));
   }
   for (const { index, url } of unownedZoneUrls(text)) add("unowned-zone-url", index, url);

@@ -65,7 +65,7 @@ test("a chapter output block that the example does not print fails", () => {
 
 test("durationMs is masked on both sides", () => {
   const markers = EXPECT["03-tools.mjs"];
-  const printed = 'failing tool -> [{"id":"c2","name":"boom","ok":false,"content":null,"error":"upstream is down","metadata":{"durationMs":7}}]';
+  const printed = 'failing tool -> [{"id":"c2","name":"boom","ok":false,"content":null,"error":"upstream is down","metadata":{"durationMs":7},"effect":"effect_started"}]';
   const shown = printed.replace('"durationMs":7', '"durationMs":0');
   const fence = { page: "03-tools.md", line: 1, file: "03-tools.mjs", lines: [shown] };
   const out = markers.map((marker) => (marker instanceof RegExp ? printed : marker)).join("\n");

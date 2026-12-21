@@ -147,6 +147,14 @@ test("only the configured public repository passes, never a prefix, sibling, or 
   assert.deepEqual(rules("README.md", "Use `@future-agi/omega` or `@future-agi/omega-core`.\n", distribution), []);
 });
 
+test("a published GHCR image passes, an unpublished sibling image does not", () => {
+  const distribution = loadDistribution();
+  assert.deepEqual(rules("dist/types.js", 'export const DEFAULT_CONTAINER_IMAGE = "ghcr.io/future-agi/omega-sandbox:latest";\n', distribution), []);
+  for (const image of ["ghcr.io/future-agi/omega-sandbox-private:latest", "ghcr.io/future-agi/omega-ee:latest", "example.test/future-agi/omega-sandbox:latest"]) {
+    assert.deepEqual(rules("dist/types.js", `const IMAGE = "${image}";\n`, distribution), ["internal-repository"], image);
+  }
+});
+
 test("an owed instance passes only in its own package, file and rule, and only as often as it says", async () => {
   const owed = [{ package: "@omega/cli", file: "^chunks/hub-[A-Z0-9]+\\.mjs$", rule: "unmapped-held-mention", text: "and @omega/* packages", count: 2, owner: "test", why: "test" }];
   const two = 'a("x and @omega/* packages"); b(`y and @omega/* packages`);\n';

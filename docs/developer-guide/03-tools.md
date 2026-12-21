@@ -209,7 +209,7 @@ assert.equal(typeof out2.toolResults[0].metadata.durationMs, "number");
 
 <!-- verified-by: docs/developer-guide/examples/03-tools.mjs -->
 ```text
-failing tool -> [{"id":"c2","name":"boom","ok":false,"content":null,"error":"upstream is down","metadata":{"durationMs":0}}]
+failing tool -> [{"id":"c2","name":"boom","ok":false,"content":null,"error":"upstream is down","metadata":{"durationMs":0},"effect":"effect_started"}]
 run still returned: "I could not do that."
 ```
 

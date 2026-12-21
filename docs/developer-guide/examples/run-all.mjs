@@ -99,7 +99,7 @@ export const EXPECT = {
   "03-tools.mjs": [
     "content: 2 + 3 = 5",
     'tool add ok=true -> {"sum":5}',
-    /^failing tool -> \[\{"id":"c2","name":"boom","ok":false,"content":null,"error":"upstream is down","metadata":\{"durationMs":\d+\}\}\]$/,
+    /^failing tool -> \[\{"id":"c2","name":"boom","ok":false,"content":null,"error":"upstream is down","metadata":\{"durationMs":\d+\},"effect":"effect_started"\}\]$/,
     'run still returned: "I could not do that."',
     "unlisted tool -> tool 'boom' is not permitted for agent 'calc' (not in its runtime tool allowlist).",
     "parameters, not inputSchema -> Tool multiply has no inputSchema (did you mean inputSchema instead of parameters?)"
