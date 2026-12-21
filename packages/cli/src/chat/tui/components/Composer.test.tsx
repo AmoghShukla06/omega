@@ -658,6 +658,15 @@ describe("applyComposerKey — cursor & line editing (I8)", () => {
     expect(applyComposerKey({ value: "abc", historyIndex: 0, cursor: 3 }, "", k({ rightArrow: true }), []).cursor).toBe(3);
   });
 
+  it("← and → cross a newline in a multiline draft, with reordering off and on", () => {
+    for (const value of [undefined, "on"]) {
+      vi.stubEnv("OMEGA_TUI_BIDI", value);
+      expect(applyComposerKey({ value: "ab\ncd", historyIndex: 0, cursor: 2 }, "", k({ rightArrow: true }), []).cursor).toBe(3);
+      expect(applyComposerKey({ value: "ab\ncd", historyIndex: 0, cursor: 3 }, "", k({ leftArrow: true }), []).cursor).toBe(2);
+    }
+    vi.unstubAllEnvs();
+  });
+
   it("moves across mixed RTL text by visual order", () => {
     vi.stubEnv("OMEGA_TUI_BIDI", "on");
     expect(applyComposerKey({ value: "ab שלום cd", historyIndex: 0, cursor: 3 }, "", k({ rightArrow: true }), []).cursor).toBe(8);

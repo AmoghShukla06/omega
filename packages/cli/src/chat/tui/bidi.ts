@@ -25,9 +25,10 @@ const RTL_CHAR = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff\u{10800}-\u{10fff}]/u
 const STRONG_CHAR = /[\p{L}\p{N}]/u;
 
 /**
- * Resolve the user-facing bidi switch. `auto` is the default so terminals that advertise native bidi
- * do not receive an already-reordered paragraph. `OMEGA_TUI_BIDI=on|off` is an explicit override for
- * terminals whose capability detection is incomplete.
+ * Resolve the user-facing bidi switch. Reordering is opt-in (`OMEGA_TUI_BIDI=on`): it works per rendered
+ * row before the terminal wraps, and many terminals (VTE, Konsole, Apple Terminal, mlterm, Windows
+ * Terminal) already lay out right-to-left text themselves, so reordering by default would scramble it.
+ * `auto` (unset) therefore leaves text in logical order.
  */
 export function resolveTuiBidiMode(env: NodeJS.ProcessEnv = process.env): TuiBidiMode {
   const value = env.OMEGA_TUI_BIDI?.trim().toLowerCase();
@@ -36,17 +37,8 @@ export function resolveTuiBidiMode(env: NodeJS.ProcessEnv = process.env): TuiBid
   return "auto";
 }
 
-/** Terminals with a shaping/layout engine already do bidi; explicit declaration wins for new emulators. */
-export function terminalHandlesBidi(env: NodeJS.ProcessEnv = process.env): boolean {
-  const declared = env.OMEGA_TUI_BIDI_TERMINAL?.trim().toLowerCase();
-  if (declared === "1" || declared === "true" || declared === "on") return true;
-  // VTE (GNOME Terminal, Tilix, etc.) and Windows Terminal apply paragraph bidi themselves.
-  return Boolean(env.VTE_VERSION || env.WT_SESSION);
-}
-
 function bidiEnabled(mode: TuiBidiMode | undefined): boolean {
-  const resolved = mode ?? resolveTuiBidiMode();
-  return resolved === "on" || (resolved === "auto" && !terminalHandlesBidi());
+  return (mode ?? resolveTuiBidiMode()) === "on";
 }
 
 function unitDirection(text: string): BidiUnit["direction"] {
@@ -213,6 +205,11 @@ export function moveBidiCursor(value: string, cursor: number, delta: -1 | 1): nu
     0,
     Math.min(layout.visualBoundaryToLogical.length - 1, visualBoundary + delta),
   );
+  // At the line's visual edge the move crosses the newline, as a plain grapheme step would.
+  if (nextVisual === visualBoundary) {
+    if (delta < 0 && lineStart > 0) return lineStart - 1;
+    if (delta > 0 && lineEnd < value.length) return lineEnd + 1;
+  }
   const nextLogical = layout.visualBoundaryToLogical[nextVisual] ?? 0;
   return lineStart + (layout.logicalOffsets[nextLogical] ?? 0);
 }

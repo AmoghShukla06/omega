@@ -4,7 +4,6 @@ import {
   bidiVisualText,
   moveBidiCursor,
   resolveTuiBidiMode,
-  terminalHandlesBidi,
 } from "./bidi.js";
 
 describe("terminal bidi layout", () => {
@@ -33,14 +32,31 @@ describe("terminal bidi layout", () => {
     expect(moveBidiCursor("ab שלום cd", 8, -1)).toBe(7);
   });
 
-  it("honors the off switch and native-terminal declaration", () => {
+  it("honors the off switch", () => {
     vi.stubEnv("OMEGA_TUI_BIDI", "off");
     expect(resolveTuiBidiMode()).toBe("off");
     expect(bidiVisualText("Review שלום now")).toBe("Review שלום now");
-    vi.stubEnv("OMEGA_TUI_BIDI", "auto");
-    vi.stubEnv("OMEGA_TUI_BIDI_TERMINAL", "1");
-    expect(terminalHandlesBidi()).toBe(true);
-    expect(bidiVisualText("Review שלום now")).toBe("Review שלום now");
+    vi.unstubAllEnvs();
+  });
+
+  // Terminals that lay out RTL themselves would show a pre-reordered row scrambled, so only `on` reorders.
+  it("leaves text in logical order unless reordering is switched on", () => {
+    for (const value of [undefined, "", "auto"]) {
+      vi.stubEnv("OMEGA_TUI_BIDI", value);
+      expect(resolveTuiBidiMode()).toBe("auto");
+      expect(bidiVisualText("Review שלום now")).toBe("Review שלום now");
+    }
+    vi.unstubAllEnvs();
+  });
+
+  it("crosses a newline at a line's edge in both directions", () => {
+    for (const value of [undefined, "on"]) {
+      vi.stubEnv("OMEGA_TUI_BIDI", value);
+      expect(moveBidiCursor("ab\ncd", 2, 1)).toBe(3);
+      expect(moveBidiCursor("ab\ncd", 3, -1)).toBe(2);
+      expect(moveBidiCursor("ab\ncd", 0, -1)).toBe(0);
+      expect(moveBidiCursor("ab\ncd", 5, 1)).toBe(5);
+    }
     vi.unstubAllEnvs();
   });
 });
