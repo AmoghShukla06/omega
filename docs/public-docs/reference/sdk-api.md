@@ -71,7 +71,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 
 | Import path | Summary | Source | Values |
 | --- | --- | --- | --- |
-| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6716 |
+| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6722 |
 | `@omega/core/agent-contract` | No module comment. Values include `OMEGA_AGENT_CONTRACT_POLICIES`, `assertAgentContractPolicy`, `assertAgentContractReady`, `createAgentContract`, `createAgentContractVersion` and 10 more. | `packages/core/src/agent-contract.ts` | 15 |
 | `@omega/core/schema` | JSON Schemas and runtime validators for Omega's portable documents: the agent spec, the Agent Interaction Protocol documents, and the runtime-adapter documents. | `packages/core/src/schema.ts` | 15 |
 | `@omega/core/schema-versioning` | Schema versions for Omega's portable artifacts, and migration plans for artifacts written against an older, newer or missing version. | `packages/core/src/schema-versioning.ts` | 15 |
@@ -99,7 +99,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `@omega/core/transport-common` | No module comment. Values include `OMEGA_ENCODED_PORTABLE_PAYLOAD_PROTOCOL`, `OMEGA_ENCODING_CODEC_PROTOCOL`, `OMEGA_PORTABLE_CONFORMANCE_MATRIX_PROTOCOL`, `OMEGA_PORTABLE_INTERACTION_HANDSHAKE_PROTOCOL`, `OMEGA_TRANSPORT_BINDING_PROTOCOL` and 18 more. | `packages/core/src/transport-common.ts` | 23 |
 | `@omega/core/portable-trace-replay` | Portable trace replay: run the same agent interaction over several transports (for example HTTP, WebSocket and a realtime room) and prove that each produced the same interaction trace. | `packages/core/src/portable-trace-replay.ts` | 11 |
 | `@omega/core/runtime-session-communication-evals` | Communication evals for a runtime session: score how the agents in one session talked to each other, from its trace events alone. | `packages/core/src/runtime-session-communication-evals.ts` | 6 |
-| `@omega/core/a2a-client` | No module comment. Values include `A2AClientError`, `A2AHttpClient`, `a2aAgentCardUrl`, `a2aLegacyAgentCardUrl`, `canonicalizeA2AAgentCardForSignature` and 17 more. | `packages/core/src/a2a-client.ts` | 22 |
+| `@omega/core/a2a-client` | No module comment. Values include `A2AClientError`, `A2AHttpClient`, `a2aAgentCardUrl`, `a2aLegacyAgentCardUrl`, `canonicalizeA2AAgentCardForSignature` and 18 more. | `packages/core/src/a2a-client.ts` | 23 |
 | `@omega/core/workflow-evals` | Workflow evals: run a multi-step, multi-agent workflow on each case of a suite and score the run with workflow judges. | `packages/core/src/workflow-evals.ts` | 5 |
 | `@omega/core/workflow-optimization` | No module comment. Values include `WorkflowOptimizer`, `createAdaptiveWorkflowCommunicationOptimizationProfile`, `createShipCockpitRouteDispatchCommunicationOptimizationProfile`, `summarizeAdaptiveWorkflowCommunicationOptimization`, `summarizeShipCockpitRouteDispatchCommunicationOptimization` and 3 more. | `packages/core/src/workflow-optimization.ts` | 8 |
 | `@omega/core/workflow-dispatch-policy-receipts` | No module comment. Values include `OMEGA_DISPATCH_POLICY_PROMOTION_RECEIPT_PROTOCOL`, `createWorkflowDispatchPolicyPromotionReceipt`, `isWorkflowDispatchPolicyPromotionReceipt`, `isWorkflowDispatchPolicyPromotionReceiptMemoryRecord`, `summarizeWorkflowDispatchPolicyPromotionReceipt` and 3 more. | `packages/core/src/workflow-dispatch-policy-receipts.ts` | 8 |

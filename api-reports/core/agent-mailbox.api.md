@@ -349,7 +349,7 @@ export interface AgentMailboxPeerEdge {
     readonly toId: string;
 }
 
-// @public (undocumented)
+// @public
 export interface AgentMailboxReadOptions {
     readonly caller?: AgentReference | AgentEndpoint;
 }

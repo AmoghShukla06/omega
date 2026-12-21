@@ -1332,7 +1332,7 @@ export interface A2APushNotificationVerificationReport {
     readonly taskId?: string;
 }
 
-// @public (undocumented)
+// @public
 export interface A2APushNotificationVerificationWithLedgerInput extends A2APushNotificationVerificationInput {
     readonly deliveryLedger: A2ADeliveryLedger;
 }
@@ -3879,7 +3879,7 @@ export interface AgentMailboxPeerEdge {
     readonly toId: string;
 }
 
-// @public (undocumented)
+// @public
 export interface AgentMailboxReadOptions {
     readonly caller?: AgentReference | AgentEndpoint;
 }
@@ -71769,7 +71769,7 @@ export interface OTelGenAISpanOptions {
     readonly eventDataAllowlist?: ReadonlySet<string> | "all";
 }
 
-// @public (undocumented)
+// @public
 export function otelLogsStats(): {
     readonly exported: number;
     readonly dropped: number;

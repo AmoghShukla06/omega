@@ -917,7 +917,7 @@ export interface A2APushNotificationVerificationReport {
     readonly taskId?: string;
 }
 
-// @public (undocumented)
+// @public
 export interface A2APushNotificationVerificationWithLedgerInput extends A2APushNotificationVerificationInput {
     readonly deliveryLedger: A2ADeliveryLedger;
 }

@@ -6,7 +6,7 @@
       "packages/agent-server/src/serve/mounts/a2a.ts:306-309": [{ "text": "export const a2aMount: ServeMount = {", "sha": "190503225453" }],
       "packages/cli/src/chat/task-tree-tool.ts:417": [{ "text": "const maxNodes = Math.max(2, Math.min(input.maxNodes ?? DEFAULT_MAX_NODES, DEFAULT_MAX_NODES));", "sha": "9fd7c6de5914" }],
       "packages/cli/src/chat/task-tree-tool.ts:87": [{ "text": "const DEFAULT_MAX_NODES = 8;", "sha": "23e11bf7b391" }],
-      "packages/core/src/a2a-client.ts:988": [{ "text": "export class A2AHttpClient {", "sha": "65200223fb6e" }],
+      "packages/core/src/a2a-client.ts:989": [{ "text": "export class A2AHttpClient {", "sha": "65200223fb6e" }],
       "packages/core/src/delegate-society-tool.ts:114": [{ "text": "export const DELEGATE_SOCIETY_TOOL_NAME = \"delegate_to_society\" as const;", "sha": "0ae10c7f4c61" }],
       "packages/core/src/delegate-society-tool.ts:312-320": [{ "text": "/**", "sha": "be0d9f3e3a9e" }],
       "packages/core/src/delegate-society-tool.ts:355-360": [{ "text": "/**", "sha": "6782829242f2" }],

@@ -233,6 +233,7 @@ export interface AgentMailboxDeliveryOptions {
   readonly caller?: AgentReference | AgentEndpoint;
 }
 
+/** Options for a mailbox read; a peer policy checks `caller` before it returns a delivery. */
 export interface AgentMailboxReadOptions {
   /** Identity supplied by the transport or adapter, never inferred from the delivery envelope. */
   readonly caller?: AgentReference | AgentEndpoint;

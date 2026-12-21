@@ -625,6 +625,7 @@ export interface A2APushNotificationVerificationInput {
   readonly metadata?: JsonObject;
 }
 
+/** The push-notification check plus the ledger that claims each valid delivery once. */
 export interface A2APushNotificationVerificationWithLedgerInput extends A2APushNotificationVerificationInput {
   /** Atomically claims a valid delivery before the receiver acts on it. */
   readonly deliveryLedger: A2ADeliveryLedger;

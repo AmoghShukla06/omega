@@ -351,7 +351,7 @@ Child teams run at once: `packages/core/src/society-tree.ts:1405-1409`. One dead
 >
 <details><summary>Source</summary>
 
-`packages/core/src/society-runtime.ts:1967-1976`, `packages/core/src/society-runtime.ts:1785-1801`, `packages/core/src/society-runtime.ts:530-537`, `packages/core/src/society-runtime.ts:4416-4423`, `packages/core/src/society-peer-review.ts:62-119`, `packages/core/src/society-member-ask.ts:273-290`, `packages/core/src/society-runtime.ts:4351-4369`, `packages/core/src/delegate-society-tool.ts:598-599`, `packages/core/src/runtime.ts:2401-2402`, `packages/core/src/society-tree.ts:1729-1737`, `packages/core/src/society-tree.ts:2054-2060`. The A2A client: `packages/core/src/a2a-client.ts:988`; the A2A server mount of `omega serve`: `packages/agent-server/src/serve/mounts/a2a.ts:306-309`.
+`packages/core/src/society-runtime.ts:1967-1976`, `packages/core/src/society-runtime.ts:1785-1801`, `packages/core/src/society-runtime.ts:530-537`, `packages/core/src/society-runtime.ts:4416-4423`, `packages/core/src/society-peer-review.ts:62-119`, `packages/core/src/society-member-ask.ts:273-290`, `packages/core/src/society-runtime.ts:4351-4369`, `packages/core/src/delegate-society-tool.ts:598-599`, `packages/core/src/runtime.ts:2401-2402`, `packages/core/src/society-tree.ts:1729-1737`, `packages/core/src/society-tree.ts:2054-2060`. The A2A client: `packages/core/src/a2a-client.ts:989`; the A2A server mount of `omega serve`: `packages/agent-server/src/serve/mounts/a2a.ts:306-309`.
 
 </details>
 

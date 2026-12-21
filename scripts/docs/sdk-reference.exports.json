@@ -394,7 +394,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6716,
+      "valueCount": 6722,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -933,6 +933,7 @@
         "FfmpegVideoDecomposer",
         "FigmaToolError",
         "FileA2AAgentCardTrustProviderRotationAlertDispatchStore",
+        "FileA2ADeliveryLedger",
         "FileAgentMailboxStore",
         "FileAgentReleaseA2ATrustRemediationRecoveryStore",
         "FileAgentReleaseA2ATrustRepairQualityPolicyStore",
@@ -1093,6 +1094,7 @@
         "INTERCOM_SEARCH_OPERATORS",
         "ImmutableAnchorSuite",
         "InMemoryA2AAgentCardTrustProviderRotationAlertDispatchStore",
+        "InMemoryA2ADeliveryLedger",
         "InMemoryAgentMailboxStore",
         "InMemoryAgentReleaseA2ATrustRemediationRecoveryStore",
         "InMemoryAgentReleaseA2ATrustRepairQualityPolicyStore",
@@ -2259,6 +2261,7 @@
         "ReconciliationError",
         "RecursiveRetrieverError",
         "RedditToolError",
+        "RedisA2ADeliveryLedger",
         "RedisByteStore",
         "RedisMemoryStore",
         "RedisModelResponseCache",
@@ -5686,6 +5689,7 @@
         "optionalDependencyInstallCommand",
         "optionalDependencyNamespace",
         "or",
+        "otelLogsStats",
         "outputStep",
         "outputTruncationLimitFromEnv",
         "overlappingResources",
@@ -6153,6 +6157,7 @@
         "resolveInsideRoot",
         "resolveLedgerPathForOffsiteWitness",
         "resolveLivingTenant",
+        "resolveLogsUrl",
         "resolveManagedTaskOwner",
         "resolveMemoryConnector",
         "resolveMemoryContradiction",
@@ -6936,6 +6941,7 @@
         "verifyA2AAgentCardSignatures",
         "verifyA2AAgentCardSignaturesWithTrustProviders",
         "verifyA2APushNotification",
+        "verifyA2APushNotificationWithLedger",
         "verifyAcceptance",
         "verifyAgainstSpec",
         "verifyArtifactShareChain",
@@ -7910,9 +7916,9 @@
     {
       "importPath": "@omega/core/a2a-client",
       "source": "packages/core/src/a2a-client.ts",
-      "summary": "No module comment. Values include `A2AClientError`, `A2AHttpClient`, `a2aAgentCardUrl`, `a2aLegacyAgentCardUrl`, `canonicalizeA2AAgentCardForSignature` and 17 more.",
+      "summary": "No module comment. Values include `A2AClientError`, `A2AHttpClient`, `a2aAgentCardUrl`, `a2aLegacyAgentCardUrl`, `canonicalizeA2AAgentCardForSignature` and 18 more.",
       "summaryKind": "value names",
-      "valueCount": 22,
+      "valueCount": 23,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -7935,7 +7941,8 @@
         "summarizeA2AAgentCardTrustProviderRotationAlertDeliveryPlan",
         "verifyA2AAgentCardSignatures",
         "verifyA2AAgentCardSignaturesWithTrustProviders",
-        "verifyA2APushNotification"
+        "verifyA2APushNotification",
+        "verifyA2APushNotificationWithLedger"
       ]
     },
     {

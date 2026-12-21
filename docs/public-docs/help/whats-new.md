@@ -33,9 +33,9 @@ Source:
 - `packages/core/src/a2a-client.ts:17-24`
 - `packages/core/src/a2a-client.ts:528-529`
 - `packages/core/src/a2a-client.ts:543-544`
-- `packages/core/src/a2a-client.ts:1651-1652`
-- `packages/core/src/a2a-client.ts:1687-1690`
-- `packages/core/src/a2a-client.ts:2058-2063`
+- `packages/core/src/a2a-client.ts:1652-1653`
+- `packages/core/src/a2a-client.ts:1688-1691`
+- `packages/core/src/a2a-client.ts:2059-2064`
 
 </details>
 
@@ -47,12 +47,12 @@ A `signaturePolicy` that gives a key or key set enforces by default, and the cli
 
 Source:
 
-- `packages/core/src/a2a-client.ts:1623-1631`
-- `packages/core/src/a2a-client.ts:1681-1686`
-- `packages/core/src/a2a-client.ts:3960-3988`
+- `packages/core/src/a2a-client.ts:1624-1632`
+- `packages/core/src/a2a-client.ts:1682-1687`
+- `packages/core/src/a2a-client.ts:3961-3989`
 - `packages/core/src/a2a-signature-keys.ts:4-13`
 - `packages/core/src/a2a-signature-keys.ts:84-89`
-- `packages/core/src/a2a-client.ts:4675-4693`
+- `packages/core/src/a2a-client.ts:4676-4694`
 
 </details>
 

@@ -7,7 +7,7 @@
       "packages/cli/src/chat/delegate-society-wiring.ts:305-400": [{ "text": "/**", "sha": "a195f2607e4d" }],
       "packages/cli/src/chat/subagents.ts:50-68": [{ "text": "export const CHAT_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [", "sha": "a952bc3305b4" }],
       "packages/cli/src/chat/tui/live-controller.ts:1687-1690": [{ "text": "return { societyModeOn: false, societyAutoMode: false, societyElasticMode: false };", "sha": "5c53c60727b1" }],
-      "packages/core/src/a2a-client.ts:907": [{ "text": "const maxAge = directives.find((value) => value.split(\"=\", 1)[0]?.trim() === \"max-age\");", "sha": "3038a7e96364" }],
+      "packages/core/src/a2a-client.ts:908": [{ "text": "const maxAge = directives.find((value) => value.split(\"=\", 1)[0]?.trim() === \"max-age\");", "sha": "3038a7e96364" }],
       "packages/core/src/delegate-society-tool.ts:598-599": [{ "text": "readOnly: false,", "sha": "d221fba84d3d" }],
       "packages/core/src/fan-out-limits.ts:46-48": [{ "text": "export const OMEGA_FAN_OUT_DEFAULT_CONCURRENCY = 4;", "sha": "af5addfb8c68" }],
       "packages/core/src/forge-run-offer.ts:91-110": [{ "text": "if (engine === undefined) return;", "sha": "49469c4e0eee" }],
