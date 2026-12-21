@@ -193,7 +193,7 @@ compose_tool         name*, description, steps*
 tool_search          query*, limit
 ```
 
-- `file_read` returns a window of lines: `offset` is the first line (1-based) and `limit` the number of lines, 2,000 by default. A cut result gives the `nextOffset` to continue from, and `lineNumbers: true` prefixes each line with its number.
+- `file_read` returns a window of lines: `offset` is the first line (1-based) and `limit` the number of lines, 2,000 by default. A cut result gives the `nextOffset` to continue from, and `lineNumbers: true` prefixes each line with its number. A source file too large for one read, read with no `offset`, `limit` or `charOffset`, comes back as its outline instead: its top-level lines (or Markdown headings) with their line numbers, and `outline: true`.
 - `file_write` writes [binary files](#binary-writes-maxbinarywritebytes).
 - `terminal_exec` takes the program in `command` and its arguments in `args`. `shell` takes a bash command line in `command`. Both accept a `cwd`, a `timeoutMs` for this call and text to send on `stdin`.
 - `grep` returns matching lines by default; `mode: "files"` returns only the paths and `mode: "count"` the matches per file. `context` adds up to 20 lines around each match, and `literal: true` searches for the pattern as plain text.

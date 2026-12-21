@@ -10,7 +10,7 @@ import { withoutEvidenceFields } from "./tool-evidence-projection.js";
 import { createPermissionGuardedTools, type PermissionController, type ToolPermissionEnforcementOptions } from "./permissions.js";
 import { COMPOUND_FILE_FORMAT, detectBinaryBytes, findNulCharacter, type BinaryFileVerdict } from "./file-text-shape.js";
 import { detectShellNetworkIsolation } from "./network-isolation.js";
-import { FILE_READ_DEFAULT_LINE_LIMIT, FILE_READ_HARD_CHAR_CAP, windowFileContent } from "./file-read-window.js";
+import { FILE_READ_DEFAULT_LINE_LIMIT, FILE_READ_HARD_CHAR_CAP } from "./file-read-window.js"; import { readFileWindow } from "./file-read-outline.js";
 import { documentSourceMaxBytes, isDocumentTextSource } from "./document-text.js";
 import { documentFileReadResult } from "./file-read-document.js";
 import { fileMutationKey, withFileMutationLock, withSandboxFileLock } from "./file-mutation-queue.js";
@@ -562,8 +562,8 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         "when the model supports image tool results; otherwise they keep their binary-file label. " +
         `With no offset or limit, one call returns the whole file ` +
         `up to ${FILE_READ_DEFAULT_LINE_LIMIT} lines and ${maxContentChars} characters, so read a file whole unless it ` +
-        "is larger. A larger file comes back cut at a line boundary, with totalLines and nextOffset: continue from " +
-        "nextOffset (and nextCharOffset as charOffset inside a long line). Refuses other binary files instead of corrupting them.",
+        "is larger. A larger source file comes back as its outline (top-level lines with their line numbers): read the part you need with offset and limit. " +
+        "Any other cut read gives totalLines and nextOffset: continue from nextOffset (and nextCharOffset as charOffset inside a long line). Refuses other binary files instead of corrupting them.",
       inputSchema: {
         type: "object",
         properties: {
@@ -687,11 +687,11 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
             evidence: { path: filePath, contentBytes: size, binaryFormat: format }
           };
         }
-        const window = windowFileContent(content, {
+        const window = readFileWindow(content, {
           maxChars,
           lineNumbers,
           charOffset: nonNegativeInteger(input, "charOffset", 0),
-          path: filePath,
+          path: filePath, outline: ["offset", "limit", "charOffset"].every((key) => declaredField(input, key) === undefined),
           ...(optionalNumber(input, "offset") !== undefined ? { offset: optionalNumber(input, "offset") as number } : {}),
           ...(optionalNumber(input, "limit") !== undefined ? { limit: optionalNumber(input, "limit") as number } : {})
         });
@@ -704,7 +704,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           truncated: window.truncated,
           ...(window.nextOffset !== undefined ? { nextOffset: window.nextOffset } : {}),
           ...(window.nextCharOffset !== undefined ? { nextCharOffset: window.nextCharOffset } : {}),
-          ...(window.notice !== undefined ? { notice: window.notice } : {}),
+          ...(window.notice !== undefined ? { notice: window.notice } : {}), ...(window.outline === true ? { outline: true } : {}),
           evidence: {
             path: filePath,
             contentPreview: truncate(window.text, 2_000),
