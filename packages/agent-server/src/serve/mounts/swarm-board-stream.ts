@@ -1,6 +1,5 @@
 import { OMEGA_SOCIETY_TREE_EVENT_PROTOCOL, type JsonObject, type SocietyTreeStreamEvent } from "@omega/core";
 import {
-  OMEGA_SOCIETY_TREE_EVENT_PROTOCOL,
   SocietyBoardModel,
   type SocietyBoardEvent,
   type SocietyBoardFilter,

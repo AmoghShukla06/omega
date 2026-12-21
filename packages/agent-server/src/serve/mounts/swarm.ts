@@ -761,7 +761,13 @@ function boardMemberQuery(params: URLSearchParams): SwarmBoardMemberQuery {
   const cursor = params.get("cursor");
   if (cursor !== null && (!/^\d+$/u.test(cursor) || !Number.isSafeInteger(Number(cursor))))
     throw new SwarmHubError("invalid_request", 400, "cursor must be a non-negative integer.");
-  const query: SwarmBoardMemberQuery = {};
+  const query = {} as {
+    status?: NonNullable<SwarmBoardMemberQuery["status"]>;
+    squad?: string;
+    q?: string;
+    cursor?: string;
+    limit?: number;
+  };
   if (status !== null) query.status = status as NonNullable<SwarmBoardMemberQuery["status"]>;
   const squad = params.get("squad");
   if (squad !== null) query.squad = squad;
