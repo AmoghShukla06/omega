@@ -5212,17 +5212,15 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
         await expect(execDocker("docker", ["volume", "inspect", sourceAnonymousVolumeName], { timeout: 10_000 }))
           .rejects.toThrow();
 
-        const directExfiltration = await attempt.sandbox.run({
-          command: "sh",
-          args: [
-            "-c",
-            "for p in /app/private/secret.txt /app/live-secret-alias " +
-              "/app/live-app-secret-alias /app/visible/../private/secret.txt; " +
-              "do cat \"$p\" 2>/dev/null || true; done"
-          ]
-        });
-        expect(directExfiltration.stderr).toBe("");
-        expect(directExfiltration).toMatchObject({ exitCode: 0, stdout: "" });
+        // The line guard reads a container path at its host place, so every spelling of the forbidden file is
+        // refused before a container starts; the recursive read below, which names no path, proves the mask.
+        for (const spelling of [
+          "/app/private/secret.txt", "/app/live-secret-alias",
+          "/app/live-app-secret-alias", "/app/visible/../private/secret.txt"
+        ]) {
+          await expect(attempt.sandbox.run({ command: "sh", args: ["-c", `cat "${spelling}"`] }))
+            .rejects.toThrow("Sandbox anti-leak policy forbids command referencing protected path");
+        }
         const recursiveExfiltration = await attempt.sandbox.run({
           command: "sh",
           args: ["-c", "grep -R omega-live-forbidden-secret /app 2>/dev/null || true"]
