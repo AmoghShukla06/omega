@@ -48,11 +48,15 @@ export function splitOmegaShellCommandSegments(line: string): OmegaShellCommandS
   return { all: unique(all), leaves: unique(leaves) };
 }
 
-/** One simple command of a line, word by word. */
+/** One simple command of a line, word by word, after bash's brace expansion (`d{e,}ploy` is `deploy`). */
 export interface OmegaShellCommandWords {
   /** Each word after quote removal; an expansion is shown as written (`$NAME`, `$(…)`). */
   readonly texts: readonly string[];
-  /** Each word's text when it is only literal text (quoted or not), else undefined. */
+  /**
+   * Each word's text when it is only literal text (quoted or not), else undefined: a word with an
+   * expansion, an unquoted glob character (`*`, `?`, `[`: its files decide the words) or a brace
+   * sequence (`{a..z}`).
+   */
   readonly literals: readonly (string | undefined)[];
 }
 
@@ -104,12 +108,10 @@ function collect(
       continue;
     }
     collectSubstitutions(event.words, depth, all, leaves, commands);
-    const texts = event.words.map(renderWord);
-    const literals = event.words.map(literalText);
-    const segment = texts.join(" ");
+    const segment = event.words.map(renderWord).join(" ");
     all.push(segment);
-    commands?.push({ texts, literals });
-    if (!collectInvocation(texts, literals, 0, depth, all, leaves, commands)) leaves.push(segment);
+    commands?.push(commandWords(event.words));
+    if (!collectInvocation(event.words, 0, depth, all, leaves, commands)) leaves.push(segment);
   }
 }
 
@@ -118,14 +120,14 @@ function collect(
  * segment for the allow list.
  */
 function collectInvocation(
-  texts: readonly string[],
-  literals: readonly (string | undefined)[],
+  words: readonly ShellWord[],
   start: number,
   depth: number,
   all: string[],
   leaves: string[],
   commands?: OmegaShellCommandWords[]
 ): boolean {
+  const literals = words.map(literalText);
   const program = baseName(literals[start]);
   if (program === undefined) return false;
   if (SHELL_PROGRAMS.has(program)) {
@@ -139,9 +141,9 @@ function collectInvocation(
   if (wrapper !== undefined) {
     const scan = scanWrapper(wrapper, literals, start + 1);
     if (scan.program > start) {
-      all.push(texts.slice(scan.program).join(" "));
-      commands?.push({ texts: texts.slice(scan.program), literals: literals.slice(scan.program) });
-      collectInvocation(texts, literals, scan.program, depth, all, [], commands);
+      all.push(words.slice(scan.program).map(renderWord).join(" "));
+      commands?.push(commandWords(words.slice(scan.program)));
+      collectInvocation(words, scan.program, depth, all, [], commands);
     }
     if (scan.split !== undefined) collect(lexShellLine(scan.split).tokens, depth + 1, all, [], commands);
   }
@@ -181,6 +183,73 @@ function renderPart(part: ShellPart): string {
     case "process-sub":
       return "<(…)";
   }
+}
+
+/** One character of a word's literal text (`special` when unquoted), or an expansion. */
+type Atom = { readonly kind: "char"; readonly char: string; readonly special: boolean } | Exclude<ShellPart, { kind: "text" }>;
+
+/** More words than this from one word's braces leaves that word unknown rather than expanded. */
+const MAX_BRACE_WORDS = 256;
+const BRACE_SEQUENCE = /^(?:-?\d+\.\.-?\d+|[A-Za-z]\.\.[A-Za-z])(?:\.\.-?\d+)?$/;
+
+/**
+ * The words a command receives once bash has expanded braces: `omega {deploy,}` runs `omega deploy`.
+ * A word is literal only when nothing else can change it: no expansion, no unquoted glob character
+ * and no brace sequence.
+ */
+function commandWords(words: readonly ShellWord[]): OmegaShellCommandWords {
+  const texts: string[] = [];
+  const literals: (string | undefined)[] = [];
+  for (const word of words) {
+    const atoms = word.parts.flatMap((part): Atom[] => part.kind !== "text" ? [part]
+      : part.text === "" ? [{ kind: "char", char: "", special: false }]
+      : [...part.text].map((char) => ({ kind: "char", char, special: !part.quoted })));
+    const expanded: Atom[][] = [];
+    const exact = expandBraces(atoms, expanded) && expanded.length <= MAX_BRACE_WORDS;
+    for (const result of exact ? expanded : [atoms]) {
+      // An unquoted empty alternative is no word at all: `{omega,} deploy` is `omega deploy`.
+      if (result.length === 0) continue;
+      texts.push(result.map((atom) => (atom.kind === "char" ? atom.char : renderPart(atom))).join(""));
+      const literal = exact && result.every((atom) => atom.kind === "char" && !(atom.special && "*?[".includes(atom.char)));
+      literals.push(literal ? result.map((atom) => (atom.kind === "char" ? atom.char : "")).join("") : undefined);
+    }
+  }
+  return { texts, literals };
+}
+
+/** Bash brace expansion of one word into `out`; false when a sequence (`{a..z}`) or the size cap stops it. */
+function expandBraces(atoms: readonly Atom[], out: Atom[][]): boolean {
+  if (out.length > MAX_BRACE_WORDS) return false;
+  const is = (index: number, char: string): boolean => {
+    const atom = atoms[index];
+    return atom?.kind === "char" && atom.special && atom.char === char;
+  };
+  for (let open = 0; open < atoms.length; open += 1) {
+    if (!is(open, "{")) continue;
+    const bounds = [open];
+    let depth = 0;
+    let close = -1;
+    for (let index = open + 1; index < atoms.length && close < 0; index += 1) {
+      if (is(index, "{")) depth += 1;
+      else if (is(index, "}") && depth > 0) depth -= 1;
+      else if (is(index, "}")) close = index;
+      else if (depth === 0 && is(index, ",")) bounds.push(index);
+    }
+    if (close < 0) continue;
+    if (bounds.length === 1) {
+      const inner = atoms.slice(open + 1, close);
+      if (inner.every((atom) => atom.kind === "char" && atom.special) && BRACE_SEQUENCE.test(inner.map((atom) => (atom.kind === "char" ? atom.char : "")).join(""))) return false;
+      continue;
+    }
+    bounds.push(close);
+    for (let index = 0; index + 1 < bounds.length; index += 1) {
+      const word = [...atoms.slice(0, open), ...atoms.slice(bounds[index]! + 1, bounds[index + 1]), ...atoms.slice(close + 1)];
+      if (!expandBraces(word, out)) return false;
+    }
+    return true;
+  }
+  out.push([...atoms]);
+  return true;
 }
 
 /** The word's text when it is made only of literal text (quoted or not), else undefined. */

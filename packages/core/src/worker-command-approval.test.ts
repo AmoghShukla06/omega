@@ -123,6 +123,52 @@ describe("classifyOmegaCommandRisk", () => {
     expect(risk.factors).toContain("deployment_change");
   });
 
+  it.each([
+    // bash expands braces before it runs the command, so each of these runs `omega deploy --yes`.
+    "omega {deploy,} --yes",
+    "omega d{e,}ploy --yes",
+    "omega {deploy,x} --yes",
+    "omega {\"deploy\",x} --yes",
+    "{omega,} deploy --yes",
+    "{omega,deploy} --yes",
+    "{omega,deploy,--yes}",
+    "omega {{deploy,x},y} --yes",
+    "npx {omega,deploy} --yes",
+    "npx om?ga deploy --yes",
+    "npx {omega,} deploy --yes",
+    "sudo {omega,} deploy --yes",
+    "omega de{p..p}loy --yes",
+    "ssh host 'omega {deploy,} --yes'",
+    "bash -lc 'omega d{e,}ploy --yes'",
+    // A glob becomes whatever files match it, so a file named deploy makes these deploys.
+    "omega dep?oy --yes",
+    "omega d*y --yes",
+    "omega [d]eploy --yes",
+    "omega * --yes",
+    "om?ga deploy --yes",
+    "om?ga d?ploy --yes",
+    "node om?ga.mjs deploy --yes"
+  ])("needs approval when a brace or glob spells the launcher or its subcommand: %j", (command) => {
+    const risk = classifyOmegaCommandRisk(command);
+    expect(risk.level).toBe("high");
+    expect(risk.factors).toContain("deployment_change");
+  });
+
+  it("keeps quoted braces, braces elsewhere and globs in other arguments low", () => {
+    for (const command of [
+      "omega '{deploy,}' --yes",
+      "omega \\{deploy,\\} --yes",
+      "omega 'dep?oy' --yes",
+      "mkdir -p src/{a,b}",
+      "find . -name '*.ts' -exec omega {} \\;",
+      "omega chat --model x *.md",
+      // The same words as the plain read-only form `omega deploy status --yes`.
+      "omega {deploy,status} --yes",
+      "omega deploy {status,} --local-docker",
+      "echo {omega,x} {deploy,y}"
+    ]) expect(classifyOmegaCommandRisk(command).level, command).toBe("low");
+  });
+
   it("does not read a deploy into an expansion that only follows the word omega", () => {
     expect(classifyOmegaCommandRisk("grep -rn omega $DIR").level).toBe("low");
     expect(classifyOmegaCommandRisk("echo $X deploy").level).toBe("low");
