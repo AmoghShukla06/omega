@@ -39,7 +39,7 @@
       "packages/core/src/sandbox.ts:1703-1727": [{ "text": "if (!this.antiLeak) {", "sha": "c447b573491f" }],
       "packages/core/src/sandbox.ts:1744": [{ "text": "return undefined;", "sha": "4fb378f2ec55" }],
       "packages/core/src/sandbox.ts:1754-1768": [{ "text": "const refuse = (outcome: string): Error =>", "sha": "51c12cd0d2e9" }],
-      "packages/core/src/sandbox.ts:2052-2069": [{ "text": "/**", "sha": "d944071ece6a" }],
+      "packages/core/src/sandbox.ts:2052-2069": [{ "text": "/**", "sha": "56b2b35499d7" }],
       "packages/core/src/sandbox.ts:2102-2147": [{ "text": "const dockerEnvironmentArgs = verifierPreparation?.kind === \"ready\"", "sha": "ed6866f7c377" }],
       "packages/core/src/sandbox.ts:2276-2288": [{ "text": "if (sourceRun !== undefined && sourceContainers !== undefined && !this.workspaceMountVerified) {", "sha": "70e3c2535028" }],
       "packages/core/src/sandbox.ts:2376-2447": [{ "text": "private async verifyWorkspaceMount(", "sha": "b1043bfbee12" }],

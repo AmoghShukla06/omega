@@ -1980,7 +1980,7 @@ export class DockerSandbox implements Sandbox {
     this.containerWorkspaceRoot = resolveDockerContainerWorkspaceRoot(ownField(policy, "containerWorkspaceRoot"));
     dockerResourceLimitArgs(policy);
     effectiveSandboxMaxOutputBytes(undefined, ownField(policy, "maxOutputBytes"));
-    this.dockerExecutable = new ValidatedDockerExecutable(ownField(policy, "dockerExecutable"), execution === FIRST_USE_DOCKER_SANDBOX_EXECUTION);
+    this.dockerExecutable = new ValidatedDockerExecutable(ownField(policy, "dockerExecutable"), execution === FIRST_USE_DOCKER_SANDBOX_EXECUTION, ownField(policy, "root"));
     this.dockerCliTransport = captureDockerCliTransport();
   }
 
@@ -2065,7 +2065,7 @@ export class DockerSandbox implements Sandbox {
     assertSandboxCommandAllowed(this.policy, command.command, undefined, dockerAllowlistPathDirectories(this.policy));
     // The anti-leak token check keeps its earlier verdicts and messages; the denylist guard follows.
     assertSandboxForbiddenCommandTokens(ownField(this.policy, "antiLeak"), command, report);
-    return assertDockerCommandLineNotDenied(this.policy, command, { ask, report });
+    return assertDockerCommandLineNotDenied(this.policy, command, { ask, report }, this.execution.workspaceRoot ?? this.containerWorkspaceRoot);
   }
 
   private async runDockerContainer(
@@ -2150,7 +2150,7 @@ export class DockerSandbox implements Sandbox {
     try {
       createResult = await local.run({
         command: local.executable,
-        args: dockerCreateArgs,
+        args: dockerCreateArgs, ...dockerCliHostValues(dockerEnvironmentArgs),
         // Not a 5-second resource command: `docker create` pulls a missing image and prepares the first container
         // of a freshly pulled one, so it has the rest of the command's start budget (its timeout, 60 seconds at most).
         ...dockerCreateCommandOptions(lifecycleOperation)
@@ -2813,11 +2813,11 @@ class ValidatedDockerExecutable {
   /** The default lookup's refusal at construction, kept to be thrown where the executable is first needed. */
   private readonly deferredRefusal: unknown;
 
-  constructor(configured: string | DockerExecutableTrust | undefined, deferDefaultRefusal = false) {
+  constructor(configured: string | DockerExecutableTrust | undefined, deferDefaultRefusal = false, root?: string) {
     if (configured === undefined) {
       let resolved: ResolvedDefaultDockerExecutable | undefined;
       try {
-        resolved = resolveDefaultDockerExecutable();
+        resolved = resolveDefaultDockerExecutable(root);
       } catch (error) {
         if (!deferDefaultRefusal) throw error;
         this.deferredRefusal = error;
@@ -2904,7 +2904,7 @@ interface ResolvedDefaultDockerExecutable {
   readonly inode: string;
 }
 
-function resolveDefaultDockerExecutable(): ResolvedDefaultDockerExecutable {
+function resolveDefaultDockerExecutable(root?: string): ResolvedDefaultDockerExecutable {
   const searchPath = hostVariable("PATH");
   if (searchPath === undefined || searchPath.trim() === "") {
     throw new Error("Unable to resolve a trusted default Docker executable: PATH is empty.");
@@ -2913,14 +2913,14 @@ function resolveDefaultDockerExecutable(): ResolvedDefaultDockerExecutable {
     ? defaultWindowsDockerExecutableNames(hostVariable("PATHEXT"))
     : ["docker"];
   for (const entry of searchPath.split(path.delimiter)) {
-    if (entry.trim() === "") continue;
+    if (!path.isAbsolute(entry)) continue; // an empty or relative entry names the working directory, which a command can write
     const directory = path.resolve(entry);
     for (const executableName of executableNames) {
       const candidate = path.join(directory, executableName);
       try {
         accessSync(candidate, fsConstants.X_OK);
         const canonical = path.normalize(realpathSync(candidate));
-        if (!path.isAbsolute(canonical)) continue;
+        if (!path.isAbsolute(canonical) || dockerCandidateInsideRoot(root, directory, canonical)) continue;
         const metadata = lstatSync(canonical, { bigint: true });
         if (!metadata.isFile() || metadata.isSymbolicLink()) continue;
         return {
@@ -6574,7 +6574,7 @@ interface DockerPreflightResult {
 async function assertDockerCommandLineNotDenied(
   policy: DockerSandboxPolicy,
   command: SandboxRunCommand,
-  { ask, report }: DockerPreflightOptions
+  { ask, report }: DockerPreflightOptions, containerRoot?: string
 ): Promise<DockerPreflightResult> {
   const denylist = ownField(policy, "commandDenylist") ?? [];
   const allowlist = ownField(policy, "commandAllowlist") ?? [];
@@ -6596,7 +6596,7 @@ async function assertDockerCommandLineNotDenied(
     deniedProgram: (program) => denylist.some((rule) => commandRuleMatches(rule, program)),
     onProgram: (words, wrapped) => programs.push({ words, wrapped }),
     onUnresolvableConstruct: (detail) => constructs.push(detail),
-    ...(forbidden.length > 0 ? { protectedPathOf: antiLeakPathMatcher(root, forbidden) } : {}),
+    ...(forbidden.length > 0 ? { protectedPathOf: containerPathsOnHost(antiLeakPathMatcher(root, forbidden), root, containerRoot) } : {}),
     ...(command.signal !== undefined ? { signal: command.signal } : {}),
     ...(stdin !== undefined ? { stdin } : {})
   }));
@@ -6939,7 +6939,7 @@ function dockerEnvArgs(policy: SandboxPolicy, commandEnv: Record<string, string>
     ...[...hostEnvKeys]
       .filter((key) => !explicitKeys.has(key) && hostVariable(key) !== undefined)
       .sort()
-      .flatMap((key) => ["--env", `${key}=${hostVariable(key) as string}`]),
+      .flatMap((key) => ["--env", dockerHostValueStaysOnArgv(key) ? `${key}=${hostVariable(key) as string}` : key]),
     ...Object.entries(explicitEnv).flatMap(([key, value]) => ["--env", `${key}=${value}`])
   ];
 }
@@ -7534,7 +7534,7 @@ const REMOTE_VIRTUAL_ROOT = "/omega-remote-workspace";
 /**
  * The line-level checks of a `remote` sandbox, run before any machine exists: Docker's, on the command text. `antiLeak.forbiddenCommandTokens`
  * first, then the shell-line guard with `antiLeak.forbiddenPaths` read as text (relative paths against a fixed virtual workspace, absolute
- * paths as written; no file of the host is read), then `commandApproval` with `commandApprover`. The program allow and deny lists have already run.
+ * paths as written; no file of the host is read), then `commandApproval` with `commandApprover`. Every program the line starts meets the allow and deny lists.
  * `onViolation` fires as in Docker. The approver is called with a copy of the policy's fields as `this`. `run` passes no `options` (ask and
  * report); `inspectCommand` passes `{ ask: false, report: false }`, as Docker's inspection does: the approver and the run's gate are never
  * asked, a line the gate would be asked about comes back in `requiresApproval`, and `onViolation` is not called. Only an own `false` turns
@@ -7546,12 +7546,12 @@ async function assertRemoteCommandLinePolicy(policy: SandboxPolicy, command: San
   const wide = policy as LocalSandboxPolicy;
   const antiLeak = ownField(wide, "antiLeak");
   const commandApproval = ownField(wide, "commandApproval");
-  const commandApprover = ownField(wide, "commandApprover");
-  if (antiLeak === undefined && commandApproval === undefined) return {};
+  const commandApprover = ownField(wide, "commandApprover"), programLists = remoteProgramLists(wide);
+  if (antiLeak === undefined && commandApproval === undefined && programLists === undefined) return {};
   command = ownRunCommand(command);
   assertSandboxForbiddenCommandTokens(antiLeak, command, report);
   const { requiresApproval } = await assertDockerCommandLineNotDenied({
-    mode: "docker", image: "remote", root: REMOTE_VIRTUAL_ROOT,
+    mode: "docker", image: "remote", root: REMOTE_VIRTUAL_ROOT, ...programLists,
     ...(antiLeak !== undefined ? { antiLeak } : {}),
     ...(commandApproval !== undefined ? { commandApproval } : {}),
     ...(commandApprover !== undefined ? { commandApprover } : {})
@@ -7621,4 +7621,80 @@ function withSpawnObserverOf(original: SandboxRunCommand, copy: SandboxRunComman
 }
 function notifySandboxSpawn(command: SandboxRunCommand, spawn: SandboxSpawn): void {
   try { sandboxSpawnObservers.get(command)?.(spawn); } catch { /* an observer cannot change or fail the command */ }
+}
+
+// The remote line preflight's program lists. At the end so that no line above it moves (the docs cite this file by line number).
+/**
+ * `commandDenylist`, `commandAllowlist` and the `env` whose PATH the allowlist resolves against, for the remote line
+ * preflight: every program a `sh -c` line starts meets the lists, as in Docker, not only the first word. Undefined when
+ * neither list is set.
+ */
+function remoteProgramLists(policy: LocalSandboxPolicy): Pick<DockerSandboxPolicy, "commandDenylist" | "commandAllowlist" | "env"> | undefined {
+  const commandDenylist = ownField(policy, "commandDenylist"), commandAllowlist = ownField(policy, "commandAllowlist"), env = ownField(policy, "env");
+  if ((commandDenylist ?? []).length === 0 && (commandAllowlist ?? []).length === 0) return undefined;
+  return {
+    ...(commandDenylist !== undefined ? { commandDenylist } : {}),
+    ...(commandAllowlist !== undefined ? { commandAllowlist } : {}),
+    ...(env !== undefined ? { env } : {})
+  };
+}
+
+// The default Docker executable lookup's workspace check. At the end so that no line above it moves (the docs cite this file by line number).
+/**
+ * Whether a default Docker executable candidate (its PATH directory or its resolved file) lies inside the sandbox root,
+ * as written or through links: a command the sandbox runs can write there, so a `docker` it planted is never trusted.
+ */
+function dockerCandidateInsideRoot(root: string | undefined, directory: string, canonical: string): boolean {
+  if (root === undefined) return false;
+  const roots = new Set([path.resolve(root)]);
+  try { roots.add(realpathSync(path.resolve(root))); } catch { /* a root that does not exist yet is matched as written */ }
+  return [...roots].some((base) => [directory, canonical].some((candidate) => {
+    const relative = path.relative(base, candidate);
+    return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+  }));
+}
+
+// The Docker line guard's container paths. At the end so that no line above it moves (the docs cite this file by line number).
+/**
+ * A protected-path matcher that also reads a path the container sees: one at or under `containerRoot` (where the container
+ * mounts `root`) is matched again at its host place, so `/workspace/secrets/key` meets a `secrets` rule as `secrets/key` does.
+ */
+function containerPathsOnHost(
+  matcher: (resolved: string) => Promise<string | undefined>,
+  root: string,
+  containerRoot: string | undefined
+): (resolved: string) => Promise<string | undefined> {
+  if (containerRoot === undefined) return matcher;
+  return async (resolved) => {
+    const asWritten = await matcher(resolved);
+    if (asWritten !== undefined) return asWritten;
+    const relative = path.posix.relative(containerRoot, resolved.split(path.sep).join("/"));
+    if (relative === ".." || relative.startsWith("../") || path.posix.isAbsolute(relative)) return undefined;
+    return matcher(path.join(root, ...relative.split("/").filter((segment) => segment.length > 0)));
+  };
+}
+
+// Host variable values for `docker create`. At the end so that no line above it moves (the docs cite this file by line number).
+/**
+ * Whether a host variable bound for a container (`secretEnv`, `inheritEnv`) keeps its value on the `docker create` argv,
+ * where any local user can read it. Only names that steer the Docker CLI process or its runner do (PATH, HOME, the temp
+ * directories, `DOCKER_*`, Go runtime and proxy settings, code-running names such as `LD_*`): putting those in the CLI's own
+ * environment would change how it runs. Every other value travels in that environment, read by a bare `--env KEY`.
+ */
+function dockerHostValueStaysOnArgv(key: string): boolean {
+  return regExpTest(DOCKER_CLI_STEERING_ENVIRONMENT, key) || regExpTest(CODE_RUNNING_ENVIRONMENT, key);
+}
+const DOCKER_CLI_STEERING_ENVIRONMENT = /^(?:HOME|PATH|TMPDIR|TMP|TEMP|DOCKER_\w*|GO\w*|(?:HTTPS?|ALL|NO)_PROXY|SSL_CERT_(?:FILE|DIR))$/i;
+import { regExpTest } from "./own-fields.js";
+
+/** The Docker CLI environment that answers each bare `--env KEY` in `args` with the host's value (none: no `env` field). */
+function dockerCliHostValues(args: readonly string[]): { readonly env?: Record<string, string> } {
+  const env: Record<string, string> = {};
+  args.forEach((arg, index) => {
+    const key = args[index + 1];
+    if (arg !== "--env" || key === undefined || key.includes("=")) return;
+    const value = hostVariable(key);
+    if (value !== undefined) env[key] = value;
+  });
+  return Object.keys(env).length > 0 ? { env } : {};
 }
