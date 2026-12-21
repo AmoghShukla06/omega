@@ -288,8 +288,14 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     return record;
   }
 
-  /** Read + validate one record file; a corrupt file is quarantined (kept) and reported, never thrown. */
+  /**
+   * Read + validate one record file; a corrupt file is quarantined (kept) and reported, never thrown. Only a plain
+   * record file name inside `records/` is read: a name from the index that leads elsewhere is a miss, never opened.
+   */
   private async readRecordFile(file: string): Promise<DurableRunRecord | undefined> {
+    if (!isRecordFileName(file)) {
+      return undefined;
+    }
     const filePath = path.join(this.recordsDir, file);
     try {
       const parsed = JSON.parse(await readFile(filePath, "utf8")) as unknown;
@@ -410,7 +416,13 @@ function isIndexFile(value: unknown): value is ChatSessionIndexFile {
     return false;
   }
   return obj.entries.every((row) => row !== null && typeof row === "object" && !Array.isArray(row) &&
-    ["id", "file", "createdAt", "updatedAt"].every((key) => typeof (row as Record<string, unknown>)[key] === "string"));
+    ["id", "file", "createdAt", "updatedAt"].every((key) => typeof (row as Record<string, unknown>)[key] === "string") &&
+    isRecordFileName((row as Record<string, unknown>)["file"] as string));
+}
+
+/** A record file name as `records/` holds it: one plain `.json` name, no folder part, so it cannot name a file elsewhere. */
+function isRecordFileName(file: string): boolean {
+  return /^[^/\\\0]+\.json$/.test(file);
 }
 
 async function quarantineFile(filePath: string): Promise<string | undefined> {

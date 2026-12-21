@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { LocalSandbox, type Sandbox, type ToolCall, type ToolDefinition } from "@omega/core";
 import { CHAT_DENIED_COMMANDS } from "./sandbox-policy.js"; import { omegaToolCallEnv } from "./tool-call-ancestry.js";
+import { loadManagedSettings } from "./managed-settings.js"; import { resolveSurfaceShellConfinement } from "../shell-confinement-flag.js";
 import { firstApprovalRequirement, reducedForgeApprovalRequirement, type ForgeToolMembership } from "./unattended-trust-gate.js";
 /**
  * Where `omega chat --forge-tools` and `omega code-worker` (whose forge is on unless `--no-forge-tools`, `--minimal`
@@ -10,7 +11,10 @@ import { firstApprovalRequirement, reducedForgeApprovalRequirement, type ForgeTo
  *
  * By default every forged body, including the plain JavaScript functions the forge writes, is tested and
  * run as a `node` subprocess in a scratch directory, with no inherited environment (only PATH, HOME and
- * the temp-dir variables), so a forged tool cannot read API keys from this process. `--forge-tools-in-process`
+ * the temp-dir variables), so a forged tool cannot read API keys from this process. It runs under the shell
+ * confinement the session's commands get (`--confine-shell`, else `OMEGA_SHELL_CONFINEMENT`, else `auto`; a managed
+ * setting wins): where the host can confine, a forged body and every process it starts write only inside the scratch
+ * directory (and the temp dirs) and cannot read the protected secret paths. `--forge-tools-in-process`
  * keeps plain bodies inside this process, in core's forged `node:vm` context (code generation from strings off). The
  * scratch directory is one per process, shared by every session's forge (script files are content
  * addressed), and removed when the process exits.
@@ -60,7 +64,8 @@ export function chatForgeSandboxOptions(
     mode: "local",
     root: makeRoot(),
     inheritEnv: false, env: { ...omegaToolCallEnv("omega chat --forge-tools") },
-    commandDenylist: [...CHAT_DENIED_COMMANDS]
+    commandDenylist: [...CHAT_DENIED_COMMANDS],
+    confineShell: loadManagedSettings().settings.sandbox?.confineShell ?? resolveSurfaceShellConfinement(args)
   });
   return { sandbox, pureBodiesInSandbox: true };
 }

@@ -262,31 +262,43 @@ describe("python_session controller", () => {
     expect(f.requests.filter((request) => request.op === "ping")).toHaveLength(2);
   });
 
-  it("dispose kills all jobs then stops the supervisor once with an independent cleanup budget", async () => {
+  it("dispose shuts the supervisor down (kernel and jobs with it) once with an independent cleanup budget", async () => {
     const f = fixture(), task = new AbortController();
     const controller = await create({ sandbox: f.sandbox, sessionDir: SESSION, signal: task.signal });
     await invoke(controller, { op: "start", command: "sleep 10" });
     task.abort();
     const count = f.commands.length;
     await Promise.all([controller.dispose(), controller.dispose()]);
-    expect(f.requests.slice(-2).map((request) => request.op)).toEqual(["kill_all", "stop"]);
-    expect(f.commands).toHaveLength(count + 2);
-    for (const command of f.commands.slice(-2)) {
+    expect(f.requests.slice(-1).map((request) => request.op)).toEqual(["shutdown"]);
+    expect(f.commands).toHaveLength(count + 1);
+    for (const command of f.commands.slice(-1)) {
       expect(command.signal?.aborted ?? false).toBe(false);
       expect(command.timeoutMs).toBeGreaterThan(0);
       expect(command.timeoutMs).toBeLessThanOrEqual(10000);
     }
     expect(await invoke(controller, { op: "poll", handle: "h" })).toMatchObject({ ok: false });
-    expect(f.commands).toHaveLength(count + 2);
+    expect(f.commands).toHaveLength(count + 1);
   });
 
-  it("dispose still attempts stop when kill-all transport fails", async () => {
+  it("dispose retries shutdown once with the generation a stale refusal names", async () => {
     const f = fixture();
     const controller = await create({ sandbox: f.sandbox, sessionDir: SESSION });
     await invoke(controller, { op: "start", command: "job" });
-    f.state.result = (command, result) => command.stdin?.includes('"kill_all"') ? { ...result, stdout: "bad" } : result;
+    f.state.reply = (request) => request.op === "shutdown" && request.generation === "generation-1"
+      ? { ok: false, error: { code: "stale_generation", message: "" }, generation: "generation-2" } : { ok: true };
     await controller.dispose();
-    expect(f.requests.slice(-2).map((request) => request.op)).toEqual(["kill_all", "stop"]);
+    expect(f.requests.slice(-2).map((request) => [request.op, request.generation])).toEqual([["shutdown", "generation-1"], ["shutdown", "generation-2"]]);
+  });
+
+  it("dispose stops after one failed shutdown transport", async () => {
+    const f = fixture();
+    const controller = await create({ sandbox: f.sandbox, sessionDir: SESSION });
+    await invoke(controller, { op: "start", command: "job" });
+    const count = f.commands.length;
+    f.state.result = (command, result) => command.stdin?.includes('"shutdown"') ? { ...result, stdout: "bad" } : result;
+    await controller.dispose();
+    expect(f.requests.slice(-1).map((request) => request.op)).toEqual(["shutdown"]);
+    expect(f.commands).toHaveLength(count + 1);
   });
 
   it("dispose before use never bootstraps and prevents later calls", async () => {
@@ -311,7 +323,7 @@ describe("python_session controller", () => {
     release();
     await Promise.all([call, cleanup]);
     expect(f.requests.some((request) => request.op === "exec")).toBe(false);
-    expect(f.requests.slice(-2).map((request) => request.op)).toEqual(["kill_all", "stop"]);
+    expect(f.requests.slice(-1).map((request) => request.op)).toEqual(["shutdown"]);
   });
 
   // Repair regressions are written before product changes; cloud RED/GREEN is still required.
@@ -427,10 +439,10 @@ describe("python_session controller", () => {
     expect(await call).toMatchObject({ ok: false, error: { code: "cancelled" } });
     expect(f.requests).toEqual([]);
     await controller.dispose();
-    expect(f.requests.slice(-2).map((request) => request.op)).toEqual(["kill_all", "stop"]);
+    expect(f.requests.slice(-1).map((request) => request.op)).toEqual(["shutdown"]);
   });
 
-  it("dispose bounds a stalled generation read and attempts both cleanup RPCs without releasing it", async () => {
+  it("dispose bounds a stalled generation read and still sends shutdown without releasing it", async () => {
     const f = fixture(), task = new AbortController();
     const controller = await create({ sandbox: f.sandbox, sessionDir: SESSION, signal: task.signal });
     expect(await invoke(controller, { op: "start", command: "sleep 10" })).toMatchObject({ ok: true });
@@ -451,12 +463,9 @@ describe("python_session controller", () => {
       await vi.advanceTimersByTimeAsync(1000);
       // Assert before awaiting cleanup so the pre-fix version fails by name, not a test timeout.
       expect(settled).toBe(true);
-      expect(f.requests.slice(-2)).toEqual([
-        { op: "kill_all", generation: "generation-1", requestId: expect.any(String) },
-        { op: "stop", generation: "generation-1", requestId: expect.any(String) }
-      ]);
-      expect(f.commands).toHaveLength(count + 2);
-      for (const command of f.commands.slice(-2)) {
+      expect(f.requests.slice(-1)).toEqual([{ op: "shutdown", generation: "generation-1", requestId: expect.any(String) }]);
+      expect(f.commands).toHaveLength(count + 1);
+      for (const command of f.commands.slice(-1)) {
         expect(command.signal?.aborted ?? false).toBe(false);
         expect(command.timeoutMs).toBe(5000);
       }

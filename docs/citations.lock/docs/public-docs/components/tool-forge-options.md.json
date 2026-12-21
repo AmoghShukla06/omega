@@ -5,8 +5,8 @@
     "docs/public-docs/components/tool-forge-options.md": {
       "packages/cli/src/chat/chat-forge-wiring.ts:325-446": [{ "text": "const fileStore: (ForgedToolStore & { lastCorruption?: CorruptStoreFileError }) | undefined = storePath === undefined", "sha": "cb496dda9ab2" }],
       "packages/cli/src/chat/forge-governed-wiring.ts:30-105": [{ "text": "export const CHAT_FORGE_GOVERNANCE_LEDGER_FILE = \"promotions.jsonl\";", "sha": "c59770cce5e2" }],
-      "packages/cli/src/chat/forge-sandbox.ts:7-66": [{ "text": "/**", "sha": "6e9efd74d1fb" }],
-      "packages/cli/src/chat/forge-sandbox.ts:79-93": [{ "text": "/**", "sha": "3c19ecb93f84" }],
+      "packages/cli/src/chat/forge-sandbox.ts:8-71": [{ "text": "/**", "sha": "1eac232134fb" }],
+      "packages/cli/src/chat/forge-sandbox.ts:84-98": [{ "text": "/**", "sha": "3c19ecb93f84" }],
       "packages/cli/src/chat/forge-surface.ts:222-231": [{ "text": "return [", "sha": "f5e7a9ac2802" }],
       "packages/cli/src/chat/forged-tool-tests.ts:1-123": [{ "text": "/**", "sha": "2738de4adac5" }],
       "packages/cli/src/chat/forged-tools-store.ts:1-16": [{ "text": "/**", "sha": "dc0a9fdc2522" }],
