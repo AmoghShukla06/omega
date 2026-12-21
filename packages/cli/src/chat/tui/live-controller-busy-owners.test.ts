@@ -71,7 +71,7 @@ describe("settle lane — the deferred transcript checkpoint", () => {
     store.delayMs = 1_000;
 
     await settleTurn(controller, c, "remember the number 4242");
-    expect(store.transcriptWritesLanded).toBe(1); // only the accepted-question checkpoint: the settle write does not hold the frame
+    expect(store.transcriptWritesLanded).toBe(0); // the frame no longer waits for the write
 
     await controller.shutdown!();
 
