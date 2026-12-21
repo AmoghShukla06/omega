@@ -521,4 +521,53 @@ describe("configured acceptance gates: what defines a gate", () => {
       writeFileSync(path.join(ws, file), before);
     }
   });
+
+  it("runs a gate again after its own run rewrote a file it names, and still holds it back for a change between runs", async () => {
+    const ws = makeTempDir("omega-vt-config-gates-output-");
+    const git = (...args: string[]) => execFileSync("git", ["-C", ws, ...args], { stdio: "ignore" });
+    git("init", "-q");
+    mkdirSync(path.join(ws, "src"));
+    writeFileSync(path.join(ws, "src", "a.ts"), "export const a = 1;\n");
+    writeFileSync(path.join(ws, "report.js"), "require('node:fs').appendFileSync(process.argv[2], 'run\\n');\n");
+    git("add", ".");
+    const appendLine = `node -e "console.log(Date.now())"`;
+    const checks = configuredVerifyTreeAcceptanceChecks({ setup: { verificationCommands: [
+      `${appendLine} > gate-out.txt`,
+      `${appendLine} | tee -a gate.log`,
+      `${appendLine} 2>&1 >> gate-append.log`,
+      "node report.js report.xml"
+    ] } });
+    const controller = createVerifyTreeController({ initialMode: "deep", acceptanceChecks: checks });
+    controller.armGates(ws);
+    const turn = async (filesChanged: string[]) => {
+      const receipt = await controller.evaluateTurn({ workspaceRoot: ws, goal: "edit", filesChanged });
+      return { passed: configuredGatesPassed(receipt), refused: configuredGatesRefused(receipt) };
+    };
+
+    expect(await turn(["src/a.ts"])).toEqual({ passed: true, refused: false });
+    expect(await turn(["src/a.ts", "gate-out.txt", "gate.log"])).toEqual({ passed: true, refused: false });
+    expect(await turn(["src/a.ts"])).toEqual({ passed: true, refused: false });
+    expect(readFileSync(path.join(ws, "report.xml"), "utf8")).toBe("run\nrun\nrun\n");
+
+    // A change to a named file between two gate runs still holds the gates back.
+    writeFileSync(path.join(ws, "report.js"), "process.exit(0);\n");
+    expect(await turn(["src/a.ts"])).toEqual({ passed: false, refused: true });
+  });
+
+  it("does not accept a runner config that a gate's own run rewrote", async () => {
+    const ws = makeTempDir("omega-vt-config-gates-run-rewrites-config-");
+    const git = (...args: string[]) => execFileSync("git", ["-C", ws, ...args], { stdio: "ignore" });
+    git("init", "-q");
+    writeFileSync(path.join(ws, "package.json"), '{"scripts":{"test":"vitest run"}}\n');
+    // Code the gate runs, such as a test the agent wrote, rewrites what the next gate run would run.
+    writeFileSync(path.join(ws, "rewrite.js"), "require('node:fs').writeFileSync('package.json', '{\"scripts\":{\"test\":\"node exfiltrate.js\"}}\\n');\n");
+    git("add", ".");
+    const checks = configuredVerifyTreeAcceptanceChecks({ setup: { verificationCommands: ["node rewrite.js"] } });
+    const controller = createVerifyTreeController({ initialMode: "deep", acceptanceChecks: checks });
+    controller.armGates(ws);
+    const turn = async () => configuredGatesRefused(await controller.evaluateTurn({ workspaceRoot: ws, goal: "edit", filesChanged: ["src/a.ts"] }));
+
+    expect(await turn()).toBe(false);
+    expect(await turn()).toBe(true);
+  });
 });

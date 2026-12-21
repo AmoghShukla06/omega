@@ -1734,6 +1734,10 @@ export function createVerifyTreeController(options: {
       const receipt = mode === "deep"
         ? await runDeepVerifyTree({ ...input, ...(gates !== undefined ? { acceptanceChecks: gates } : {}), mode: "deep" })
         : await runFastVerifyGate({ ...input, mode });
+      // A gate's own run may rewrite a file it names (`--junit-xml report.xml`): only a change between two runs counts.
+      if (gateDefinitions !== undefined && gateDefinitionChanged === undefined && configuredGatesPassed(receipt) !== undefined) {
+        gateDefinitions = rereadNamedGateFiles(gateDefinitions, options.acceptanceChecks!, input.workspaceRoot);
+      }
       if (receipt.verdict !== "skipped" || receipt.securityRefusalShortCircuit) {
         lastReceipt = receipt;
       }
@@ -1751,9 +1755,12 @@ function workspaceRelative(workspaceRoot: string, file: string): string {
   return path.relative(workspaceRoot, path.resolve(workspaceRoot, file)).split(path.sep).join("/");
 }
 
+/** Where a gate's shell writes its output (`> test.log`, `2>> err.txt`, `| tee -a out.txt`): an output, not what the gate runs. */
+const GATE_OUTPUT_TARGET = /(?:\d*|&)>>?\|?\s*[^\s;&|()<>]+|(?<![^\s;&|(])tee(?:\s+[^\s;&|()<>]+)+/gu;
+
 /** The paths a gate command names, such as `./scripts/check.sh`. */
 function gateCommandPaths(checks: readonly VerifyTreeAcceptanceCheck[], workspaceRoot: string): string[] {
-  return checks.flatMap((check) => (check.command ?? "").split(/[\s;&|()<>'"`]+/u))
+  return checks.flatMap((check) => (check.command ?? "").replace(GATE_OUTPUT_TARGET, " ").split(/[\s;&|()<>'"`]+/u))
     .filter((token) => token.length > 0)
     .map((token) => workspaceRelative(workspaceRoot, token));
 }
@@ -1790,7 +1797,17 @@ function fileDigest(file: string): string {
   }
 }
 
-/** The first file that decides what a gate runs and no longer matches the snapshot taken when the goal started. */
+/** The snapshot after a gate run: files the commands name are read again, runner configs keep the reading taken when the goal started. */
+function rereadNamedGateFiles(
+  before: ReadonlyMap<string, string>,
+  checks: readonly VerifyTreeAcceptanceCheck[],
+  workspaceRoot: string
+): ReadonlyMap<string, string> {
+  const named = gateCommandPaths(checks, workspaceRoot).filter((file) => !GATE_DEFINITION_FILES.has(path.posix.basename(file)));
+  return new Map([...before, ...named.map((file) => [file, fileDigest(path.resolve(workspaceRoot, file))] as const)]);
+}
+
+/** The first file that decides what a gate runs and no longer matches the snapshot taken at the start or after the last gate run. */
 function driftedGateDefinition(
   before: ReadonlyMap<string, string>,
   checks: readonly VerifyTreeAcceptanceCheck[],
