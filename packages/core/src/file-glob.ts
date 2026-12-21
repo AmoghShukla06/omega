@@ -70,6 +70,22 @@ export function filterPathsByGlob(
     relativeByPath.set(relative, candidate);
   }
   const matched = matchGlob(normalizeSearchGlob(pattern), [...relativeByPath.keys()]);
-  const ignored = new Set((options.ignoreGlobs ?? []).flatMap((glob) => matchGlob(normalizeSearchGlob(glob), matched)));
-  return matched.filter((relative) => !ignored.has(relative)).map((relative) => relativeByPath.get(relative) ?? relative);
+  return withoutIgnoredPaths(matched.map((relative) => relativeByPath.get(relative) ?? relative), options.ignoreGlobs ?? []);
+}
+
+/**
+ * Drops each listed path an ignore glob covers, as ripgrep skips it: the path itself or a directory above it matches, so
+ * `**\/customer-data` hides `customer-data/a.txt`. Ignore globs are relative to the workspace root, which a listing does not
+ * mark (it may start in a subdirectory, or be absolute), so each glob is tried at every depth: a rooted rule also hides the
+ * same path further down, erring on the side of hiding.
+ */
+function withoutIgnoredPaths(listed: readonly string[], ignoreGlobs: readonly string[]): string[] {
+  const keys = listed.map((entry) => entry.replace(/\\/gu, "/").replace(/\/{2,}/gu, "/").replace(/^(?:\.?\/)+/u, ""));
+  const hidden = new Set<string>();
+  for (const glob of ignoreGlobs) {
+    const body = glob.replace(/\\/gu, "/").replace(/^(?:\.?\/|\*\*\/)+/u, "").replace(/\/+$/u, "");
+    if (body.length === 0) continue;
+    for (const key of [...matchGlob(`**/${body}`, keys), ...matchGlob(`**/${body}/**`, keys)]) hidden.add(key);
+  }
+  return listed.filter((_entry, index) => !hidden.has(keys[index]!));
 }
