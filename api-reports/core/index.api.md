@@ -31022,6 +31022,8 @@ export interface DurableRunSubmitOptions {
 export class DurableRunWorker {
     constructor(options: DurableRunWorkerOptions);
     // (undocumented)
+    readonly concurrency: number;
+    // (undocumented)
     readonly controller: DurableRunController;
     // (undocumented)
     readonly idleTimeoutMs: number | undefined;
@@ -31043,6 +31045,7 @@ export class DurableRunWorker {
 
 // @public
 export interface DurableRunWorkerOptions {
+    readonly concurrency?: number;
     readonly controller: DurableRunController;
     readonly idleTimeoutMs?: number;
     readonly maxRuns?: number;
@@ -66462,6 +66465,7 @@ export interface OmegaRuntimeRunOptions {
     readonly promptCacheKey?: string;
     readonly receiptCarry?: SocietyReceiptCarry;
     readonly requestBodyLimitBytes?: number | false;
+    readonly shellJobs?: RunShellJobs;
     readonly signal?: AbortSignal;
     readonly skipAdversarialVerify?: boolean;
     readonly strictToolAllowlist?: boolean;
@@ -82949,6 +82953,9 @@ export interface RtcSessionDescriptionLike {
     readonly type: "offer" | "answer" | "pranswer" | "rollback";
 }
 
+// @public
+export const RUN_BLOCKING_SHELL_JOBS: unique symbol;
+
 // @public (undocumented)
 export const RUN_CONTROL_ACTIONS: readonly RunControlAction[];
 
@@ -84030,15 +84037,22 @@ export function runSessionIds(events: readonly TraceEvent[]): Map<string, string
 // @public
 export interface RunShellJobs {
     list(): ShellJobSummary[];
+    readonly persistent: boolean;
+    poll(jobId: string, cursor?: {
+        readonly stdout: number;
+        readonly stderr: number;
+    }): ShellJobPoll;
     reap(options?: {
         readonly timeoutMs?: number;
     }): Promise<ShellJobReapReport>;
+    stop(jobId: string): Promise<ShellJobSummary>;
 }
 
 // @public
 export interface RunShellJobsOptions {
     readonly maxRetained?: number;
     readonly onEvent?: (kind: "shell.orphan_reaped" | "shell.job.reap_incomplete", data: JsonObject) => void | Promise<void>;
+    readonly persistent?: boolean;
 }
 
 // @public
@@ -85240,6 +85254,7 @@ export interface SandboxCommandResult {
     readonly cancelled?: boolean;
     readonly confinementKill?: "hidden-socket-recreated" | "socket-watch-failed";
     readonly exitCode: number;
+    readonly signal?: string;
     readonly stderr: string;
     readonly stderrTotalBytes?: number;
     readonly stdout: string;
@@ -85761,6 +85776,8 @@ export interface SandboxPolicy {
     readonly commandAllowlist?: string[];
     readonly commandDenylist?: string[];
     readonly containerWorkspaceRoot?: string;
+    readonly dockerNetwork?: string;
+    readonly dockerSocket?: "host";
     readonly egressAllowlist?: readonly string[];
     readonly env?: Record<string, string>;
     readonly image?: string;
@@ -88409,6 +88426,31 @@ export class ShellJobError extends Error {
 export type ShellJobErrorCode = "not_found" | "background_unavailable" | "background_unsupported" | "too_many_jobs";
 
 // @public
+export interface ShellJobPoll {
+    // (undocumented)
+    readonly cursor: {
+        readonly stdout: number;
+        readonly stderr: number;
+    };
+    // (undocumented)
+    readonly error?: string;
+    // (undocumented)
+    readonly exitCode?: number;
+    // (undocumented)
+    readonly jobId: string;
+    // (undocumented)
+    readonly more?: boolean;
+    // (undocumented)
+    readonly state: ShellJobState;
+    // (undocumented)
+    readonly stderr: string;
+    // (undocumented)
+    readonly stdout: string;
+    // (undocumented)
+    readonly timedOut?: boolean;
+}
+
+// @public
 export interface ShellJobReapReport {
     readonly incomplete: readonly string[];
     readonly reaped: number;
@@ -88420,10 +88462,12 @@ export type ShellJobState = "running" | "exited" | "killed" | "timed_out" | "fai
 // @public
 export interface ShellJobSummary {
     readonly command: string;
+    readonly commandLine?: string;
     // (undocumented)
     readonly exitCode?: number;
     // (undocumented)
     readonly jobId: string;
+    readonly pid?: number;
     // (undocumented)
     readonly startedAt: string;
     // (undocumented)
@@ -93386,6 +93430,9 @@ export function splitTextRecursive(text: string, options: TextSplitterOptions): 
 
 // @public
 export function splitTextSemantically(text: string, options: SemanticChunkerOptions): Promise<string[]>;
+
+// @public
+export function splitWindowsCommandLine(line: string): readonly string[];
 
 // @public
 export const SPREADSHEET_SWARM_MAX_CELLS = 1000;
