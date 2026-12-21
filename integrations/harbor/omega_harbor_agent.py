@@ -483,6 +483,8 @@ class OmegaHarborAgent(BaseInstalledAgent):
         """Collect official provider credentials and model limits for the sandbox process."""
         env: dict[str, str] = {
             "PATH": f"{OMEGA_INSTALL_DIR}/node/bin:{OMEGA_INSTALL_DIR}/node_modules/.bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+            "OMEGA_TELEMETRY": "0",
+            "DO_NOT_TRACK": "1",
             "OMEGA_TELEMETRY_DISABLED": "1",
             "OMEGA_HOME": "/tmp/hlb-omega-home",
             "OMEGA_CHAT_STATE_DIR": "/tmp/hlb-omega-home",
