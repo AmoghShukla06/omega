@@ -113,7 +113,7 @@ Source:
 - `packages/browser-tools-provider/src/consequential-action.ts:11-14`
 - `packages/browser-tools-provider/src/consequential-action.ts:86-114`
 - `packages/browser-tools-provider/src/index.ts:9787-9827`
-- `packages/cli/src/agent-platform-tools.ts:167-167`
+- `packages/cli/src/agent-platform-tools.ts:174-174`
 - `packages/agent-harness/src/agents/browser.ts:374-394`
 
 </details>
@@ -162,8 +162,8 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 
 Source:
 
-- `packages/core/src/models.ts:5284-5293`
-- `packages/core/src/models.ts:10335-10340`
+- `packages/core/src/models.ts:5301-5310`
+- `packages/core/src/models.ts:10381-10386`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -178,7 +178,7 @@ Source:
 
 - `packages/core/src/structured-output-native.ts:125-134`
 - `packages/core/src/structured-output-native-fallback.ts:102-132`
-- `packages/core/src/models.ts:4598-4598`
+- `packages/core/src/models.ts:4615-4615`
 
 </details>
 
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1330`
+- `packages/cli/src/cli-main.ts:1333`
 
 </details>
 
@@ -296,10 +296,10 @@ In the full-screen terminal chat, a local PNG, JPEG, GIF or WebP image you attac
 
 Source:
 
-- `packages/cli/src/agent-platform-tools.ts:201-228`
-- `packages/cli/src/chat/browser-upload-attachments.ts:155-182`
-- `packages/cli/src/chat/browser-upload-attachments.ts:74-90`
-- `packages/cli/src/chat/browser-upload-attachments.ts:122-148`
+- `packages/cli/src/agent-platform-tools.ts:208-239`
+- `packages/cli/src/chat/browser-upload-attachments.ts:360-387`
+- `packages/cli/src/chat/browser-upload-attachments.ts:149-246`
+- `packages/cli/src/chat/browser-upload-attachments.ts:325-353`
 
 </details>
 

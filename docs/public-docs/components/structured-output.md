@@ -256,7 +256,7 @@ For example, on an app with `streaming: "off"` and an agent with an output schem
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:631-632`, `packages/core/src/runtime.ts:1445-1450`, `packages/core/src/framework.ts:1862-1879`, `packages/core/src/framework.ts:2232-2233`, `packages/core/src/framework.ts:2325-2334`, `packages/core/src/runtime.ts:5279`, `packages/core/src/models.ts:1663-1665`, `packages/core/src/models.ts:3260-3262`, `packages/core/src/models.ts:5392-5404`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:631-632`, `packages/core/src/runtime.ts:1445-1450`, `packages/core/src/framework.ts:1862-1879`, `packages/core/src/framework.ts:2232-2233`, `packages/core/src/framework.ts:2325-2334`, `packages/core/src/runtime.ts:5279`, `packages/core/src/models.ts:1680-1682`, `packages/core/src/models.ts:3277-3279`, `packages/core/src/models.ts:5409-5421`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 
@@ -296,7 +296,7 @@ Inherited contract and forwarding: `packages/core/src/framework.ts:608-629`, `pa
 
 <details><summary>Source</summary>
 
-Inherited option and reuse across attempts: `packages/core/src/framework.ts:608-629`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:696-698`, `packages/core/src/framework.ts:631-640`, `packages/core/src/framework.ts:2216-2244`, `packages/core/src/framework.ts:2245-2282`, `packages/core/src/framework.ts:2311-2340`, `packages/core/src/framework.ts:7836-7867`. Policy contract and registry default: `packages/core/src/runtime.ts:1362-1367`, `packages/core/src/tools.ts:55-56`; cleanup and selection: `packages/core/src/tools.ts:837-866`; runtime propagation: `packages/core/src/runtime.ts:7553-7565`.
+Inherited option and reuse across attempts: `packages/core/src/framework.ts:608-629`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:696-698`, `packages/core/src/framework.ts:631-640`, `packages/core/src/framework.ts:2216-2244`, `packages/core/src/framework.ts:2245-2282`, `packages/core/src/framework.ts:2311-2340`, `packages/core/src/framework.ts:7836-7867`. Policy contract and registry default: `packages/core/src/runtime.ts:1362-1367`, `packages/core/src/tools.ts:56-57`; cleanup and selection: `packages/core/src/tools.ts:851-880`; runtime propagation: `packages/core/src/runtime.ts:7553-7565`.
 
 </details>
 
@@ -304,7 +304,7 @@ Inherited option and reuse across attempts: `packages/core/src/framework.ts:608-
 
 <details><summary>Source</summary>
 
-Forwarding into structured attempts: `packages/core/src/framework.ts:608-629`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:696-698`, `packages/core/src/framework.ts:631-640`, `packages/core/src/framework.ts:2216-2244`, `packages/core/src/framework.ts:2245-2282`, `packages/core/src/framework.ts:2311-2340`, `packages/core/src/framework.ts:7836-7867`. Authorized execution and validation boundaries: `packages/core/src/runtime.ts:7553-7565`, `packages/core/src/tools.ts:602-619`; retry defaults, eligibility and failures: `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-118`.
+Forwarding into structured attempts: `packages/core/src/framework.ts:608-629`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:696-698`, `packages/core/src/framework.ts:631-640`, `packages/core/src/framework.ts:2216-2244`, `packages/core/src/framework.ts:2245-2282`, `packages/core/src/framework.ts:2311-2340`, `packages/core/src/framework.ts:7836-7867`. Authorized execution and validation boundaries: `packages/core/src/runtime.ts:7553-7565`, `packages/core/src/tools.ts:609-626`; retry defaults, eligibility and failures: `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-118`.
 
 </details>
 
@@ -530,7 +530,7 @@ Whatever the copy leaves out, the model still reads it in the contract, and `run
 
 <details><summary>Source</summary>
 
-The runtime puts the agent's schema on every model request (`packages/core/src/runtime.ts:5282`, `packages/core/src/structured-output-native.ts:17-35`). The shaping rules are `openAiJsonSchemaFormat`, `anthropicOutputFormat` and `shapeSchema` (`packages/core/src/structured-output-native.ts:94-123`, `packages/core/src/structured-output-native.ts:273-329`), and Anthropic's limits are `exceedsAnthropicSchemaLimits` (`packages/core/src/structured-output-native.ts:390-418`). The providers send them as `response_format`, `text.format` and `output_config.format` (`packages/core/src/models.ts:1662`, `packages/core/src/models.ts:3272`, `packages/core/src/models.ts:5439`). The option's default follows the endpoint, the model and the login (`packages/core/src/structured-output-native.ts:37-63`, `packages/core/src/structured-output-native.ts:188-227`, `packages/core/src/structured-output-native.ts:372-384`). The retry without the format is `nativeFormatFallbackFetch` (`packages/core/src/structured-output-native-fallback.ts:13-55`), the fetch both providers send with (`packages/core/src/models.ts:2421`, `packages/core/src/models.ts:4598`).
+The runtime puts the agent's schema on every model request (`packages/core/src/runtime.ts:5282`, `packages/core/src/structured-output-native.ts:17-35`). The shaping rules are `openAiJsonSchemaFormat`, `anthropicOutputFormat` and `shapeSchema` (`packages/core/src/structured-output-native.ts:94-123`, `packages/core/src/structured-output-native.ts:273-329`), and Anthropic's limits are `exceedsAnthropicSchemaLimits` (`packages/core/src/structured-output-native.ts:390-418`). The providers send them as `response_format`, `text.format` and `output_config.format` (`packages/core/src/models.ts:1679`, `packages/core/src/models.ts:3289`, `packages/core/src/models.ts:5456`). The option's default follows the endpoint, the model and the login (`packages/core/src/structured-output-native.ts:37-63`, `packages/core/src/structured-output-native.ts:188-227`, `packages/core/src/structured-output-native.ts:372-384`). The retry without the format is `nativeFormatFallbackFetch` (`packages/core/src/structured-output-native-fallback.ts:13-55`), the fetch both providers send with (`packages/core/src/models.ts:2438`, `packages/core/src/models.ts:4615`).
 
 </details>
 

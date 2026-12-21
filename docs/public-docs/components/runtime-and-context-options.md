@@ -301,6 +301,8 @@ The registry is built in the constructor (`packages/core/src/runtime.ts:2457`) a
 
 `toolTimeoutMs` sets the longest one tool call may run, in milliseconds; there is no limit by default. A call still running at the limit becomes a failed result, `Tool <name> timed out after <n> ms.`, which the model reads like any other tool error, and the call's `context.signal` is aborted so a tool that passes it on stops (an MCP tool tells its server to cancel). A tool's own `annotations.timeoutMs` wins over it. Set it when a tool that hangs must not hold the run; a body that ignores the signal keeps running in the background. See [Tools](tools-options.md#defining-a-tool). Example: [tool time limit](agents-options.md#tool-time-limit-tooltimeoutms).
 
+`toolTimeoutMsByTool` gives one tool its own default in place of `toolTimeoutMs`, keyed by the registered tool name; a tool's `annotations.timeoutMs` still wins over both. `toolMaxTimeoutMs` is a hard ceiling that also clamps that annotation and a `timeoutMs` the model asks for, and `toolMaxTimeoutMsByTool` sets the ceiling for one tool. Neither has a default. A call stopped by a configured limit fails with `Tool <name> timed out after <n> ms. Limit: <setting>.` (for example `chat.toolMaxTimeoutMs`), and its result's `metadata.timeoutLimitSource` names the same setting. A value that is not a positive number of milliseconds throws when the runtime is created. Set a ceiling when a model must not be able to give a tool longer than you allow.
+
 ### Tool media: toolMediaBudget
 
 `toolMediaBudget` bounds the tool media, such as screenshots and images, that a run keeps in the model's view, since every later request resends it: `maxParts` parts (16 by default) and `maxEncodedBytes` bytes of them as JSON (16 MiB by default). A field you leave out keeps its default. Each must be a whole number of 0 or more, or building the runtime throws an error that names the field. Past the budget, a tool's new media is refused, unless older media from a tool annotated `resultMediaRetention: "recent"`, such as the computer tools, can leave the model's view to make room. Lower it for a model with a short context window: a 1280x800 screenshot is 1,334 visual tokens on Anthropic's documented formula, so 16 of them are about 21,000 tokens in every request. See [Tools](tools-options.md#media-that-later-results-replace-resultmediaretention) and [Computer use](../integrations/tools/computer-use.md#long-tasks-the-screenshots-in-the-models-view). Example: [tool media](agents-options.md#tool-media-toolmediabudget).
@@ -2700,7 +2702,7 @@ When a qualified proposal gets a text-only draft that is not sent back, the run 
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1445-1450`, `packages/core/src/runtime.ts:5279`, `packages/core/src/types.ts:390-399`, `packages/core/src/models.ts:1663-1665`, `packages/core/src/models.ts:1776-1781`, `packages/core/src/models.ts:3260-3262`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/runtime.ts:1445-1450`, `packages/core/src/runtime.ts:5279`, `packages/core/src/types.ts:390-399`, `packages/core/src/models.ts:1680-1682`, `packages/core/src/models.ts:1793-1798`, `packages/core/src/models.ts:3277-3279`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 
@@ -2708,7 +2710,7 @@ When a qualified proposal gets a text-only draft that is not sent back, the run 
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/runtime.ts:1362-1367`); registry dispatch and exception handling (`packages/core/src/tools.ts:667-697`, `packages/core/src/tools.ts:912-940`); terminal retry policy (`packages/core/src/tool-retry.ts:53-64`).
+Declaration (`packages/core/src/runtime.ts:1362-1367`); registry dispatch and exception handling (`packages/core/src/tools.ts:674-704`, `packages/core/src/tools.ts:926-954`); terminal retry policy (`packages/core/src/tool-retry.ts:53-64`).
 
 </details>
 
@@ -2716,7 +2718,7 @@ Declaration (`packages/core/src/runtime.ts:1362-1367`); registry dispatch and ex
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/runtime.ts:1368-1369`); dispatch (`packages/core/src/tools.ts:684-691`); defaults, validation, eligibility and retry termination (`packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-101`).
+Declaration (`packages/core/src/runtime.ts:1368-1369`); dispatch (`packages/core/src/tools.ts:691-698`); defaults, validation, eligibility and retry termination (`packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-101`).
 
 </details>
 
@@ -3233,7 +3235,7 @@ The outcome is on `RunOutput.metadata.completionContract`: `status` (`met`, `unm
 
 <details><summary>Source</summary>
 
-The option (`packages/core/src/runtime.ts:1516`) and its validation at the start of `run` (`packages/core/src/runtime.ts:2768-2770`); when a turn can be sent back, which also decides `provisional` (`packages/core/src/runtime.ts:5485-5491`, `packages/core/src/runtime.ts:5177`); the check on a text-only turn (`packages/core/src/runtime.ts:6394-6429`); the receipt (`packages/core/src/runtime.ts:9599-9607`). The contract and receipt types (`packages/core/src/completion-contract.ts`), the per-run state and the continuation message (`packages/core/src/runtime-completion-contract.ts`), the sandbox listing (`packages/core/src/completion-file-presence.ts`) and which strings count as named files (`packages/core/src/completion-claimed-files.ts`). The app-level forwarding (`packages/core/src/framework.ts:612-649`). The managed task field (`packages/core/src/harness-os/managed/types.ts:417`), its check before any model call and the receipt read back (`packages/core/src/harness-os/managed/agent-loop/completion-contract.ts`), the root run's option (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2695`) and the result field (`packages/core/src/harness-os/managed/types.ts:780`).
+The option (`packages/core/src/runtime.ts:1516`) and its validation at the start of `run` (`packages/core/src/runtime.ts:2768-2770`); when a turn can be sent back, which also decides `provisional` (`packages/core/src/runtime.ts:5485-5491`, `packages/core/src/runtime.ts:5208`); the check on a text-only turn (`packages/core/src/runtime.ts:6394-6429`); the receipt (`packages/core/src/runtime.ts:9599-9607`). The contract and receipt types (`packages/core/src/completion-contract.ts`), the per-run state and the continuation message (`packages/core/src/runtime-completion-contract.ts`), the sandbox listing (`packages/core/src/completion-file-presence.ts`) and which strings count as named files (`packages/core/src/completion-claimed-files.ts`). The app-level forwarding (`packages/core/src/framework.ts:612-649`). The managed task field (`packages/core/src/harness-os/managed/types.ts:417`), its check before any model call and the receipt read back (`packages/core/src/harness-os/managed/agent-loop/completion-contract.ts`), the root run's option (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2695`) and the result field (`packages/core/src/harness-os/managed/types.ts:780`).
 
 </details>
 

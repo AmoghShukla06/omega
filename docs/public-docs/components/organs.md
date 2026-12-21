@@ -331,7 +331,7 @@ The full set made one extra model call: its completion check is a model skeptic,
 
 <details><summary>Source</summary>
 
-The profiles (`packages/agent-harness/src/agent/profiles.ts:370-497`). The composition the local, managed and benchmark runtimes share (`packages/agent-harness/src/agent/runtime-composition.ts:22-24`). The chat's organs (`packages/cli/src/chat/omega-runtime.ts:219`, `packages/cli/src/chat/omega-runtime.ts:293-312`) and the forge flag (`packages/cli/src/chat/omega-runtime.ts:462-464`, `packages/cli/src/chat/omega-runtime.ts:1078-1091`). A fresh set per task (`packages/agent-harness/src/agent/create-harness-agent.ts:5-8`), and society members run through that runner (`packages/agent-harness/src/agent/create-harness-agent.ts:792-827`, `packages/agent-harness/src/agent/society.ts:1-9`). The posture rule (`packages/core/src/surface-organ-posture.ts:20-45`).
+The profiles (`packages/agent-harness/src/agent/profiles.ts:370-497`). The composition the local, managed and benchmark runtimes share (`packages/agent-harness/src/agent/runtime-composition.ts:22-24`). The chat's organs (`packages/cli/src/chat/omega-runtime.ts:223`, `packages/cli/src/chat/omega-runtime.ts:297-316`) and the forge flag (`packages/cli/src/chat/omega-runtime.ts:466-468`, `packages/cli/src/chat/omega-runtime.ts:1082-1095`). A fresh set per task (`packages/agent-harness/src/agent/create-harness-agent.ts:5-8`), and society members run through that runner (`packages/agent-harness/src/agent/create-harness-agent.ts:792-827`, `packages/agent-harness/src/agent/society.ts:1-9`). The posture rule (`packages/core/src/surface-organ-posture.ts:20-45`).
 
 </details>
 
@@ -541,7 +541,7 @@ For team setups and using organs outside the loop, see [Organs in teams and outs
 
 <details><summary>Source</summary>
 
-The budget refusals (`packages/core/src/runtime.ts:3197-3221`). The handoff and rot exits come before the context review (`packages/core/src/runtime.ts:9114-9136`). Foraging's query and page reads go straight to its ports (`packages/core/src/runtime.ts:9405-9410`, `packages/core/src/runtime-foraging.ts:156`, `packages/core/src/runtime-foraging.ts:186-194`). A forged tool's tests run in process (`packages/core/src/forge-compile.ts:28-58`), and `forge_tool` is below the default threshold (`packages/core/src/forge-tool.ts:111-119`, `packages/core/src/runtime.ts:1792-1799`).
+The budget refusals (`packages/core/src/runtime.ts:3197-3221`). The handoff and rot exits come before the context review (`packages/core/src/runtime.ts:9114-9136`). Foraging's query and page reads go straight to its ports (`packages/core/src/runtime.ts:9405-9410`, `packages/core/src/runtime-foraging.ts:156`, `packages/core/src/runtime-foraging.ts:186-194`). A forged tool's tests run in process (`packages/core/src/forge-compile.ts:28-58`), and `forge_tool` is below the default threshold (`packages/core/src/forge-tool.ts:111-119`, `packages/core/src/runtime.ts:1796-1803`).
 
 </details>
 

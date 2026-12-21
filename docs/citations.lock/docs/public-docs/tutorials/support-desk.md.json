@@ -18,7 +18,7 @@
       "packages/core/src/runtime.ts:7226-7269": [{ "text": "metadata: {", "sha": "46b146b7b84a" }],
       "packages/core/src/runtime.ts:9122-9136": [{ "text": "const error = \"not run: a sibling tool failed under the fail_fast reliability policy\";", "sha": "ecb110003cc5" }],
       "packages/core/src/runtime.ts:9824": [{ "text": "novelty: 0.4,", "sha": "e2f0bc5aa62d" }],
-      "packages/core/src/tools.ts:567-583": [{ "text": "/**", "sha": "3e69ad423e95" }],
+      "packages/core/src/tools.ts:574-590": [{ "text": "/**", "sha": "3e69ad423e95" }],
       "packages/gateway/src/adapters/slack.ts:24": [{ "text": "export const SLACK_REPLAY_WINDOW_SEC = 300;", "sha": "f37fe5c61bf9" }],
       "packages/gateway/src/adapters/slack.ts:31-46": [{ "text": "export function verifySlackSignature(secret: string, rawBody: string, header: HeaderAccessor, now: number = Date.now()): boolean {", "sha": "ffc58dc7548b" }],
       "packages/gateway/src/runner.ts:100": [{ "text": "const authorize = options.authorize ?? (() => false);", "sha": "5d0b717f13b3" }],

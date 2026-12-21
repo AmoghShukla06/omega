@@ -173,7 +173,7 @@ OMEGA_LIVE_MATRIX=1 PERPLEXITY_API_KEY=<value> node --import tsx --test examples
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:6960-6977`, `packages/core/src/models.ts:7171-7173`, `packages/core/src/models.ts:7202-7214`.
+`packages/core/src/models.ts:6977-6994`, `packages/core/src/models.ts:7188-7190`, `packages/core/src/models.ts:7219-7231`.
 
 </details>
 
@@ -191,7 +191,7 @@ Reasoning effort, extra headers and fields Omega has no option for need `chatCom
 
 <details><summary>Source</summary>
 
-`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6902-6923`, `packages/core/src/models.ts:7109-7157`, `packages/core/src/models.ts:9957-9961`, `packages/core/src/models.ts:10081-10103`. Responses-only option refusal: `packages/core/src/models.ts:7013-7033`, `packages/core/src/models.ts:7047-7049`, `packages/core/src/models.ts:7102-7104`.
+`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6919-6940`, `packages/core/src/models.ts:7126-7174`, `packages/core/src/models.ts:10003-10007`, `packages/core/src/models.ts:10127-10149`. Responses-only option refusal: `packages/core/src/models.ts:7030-7050`, `packages/core/src/models.ts:7064-7066`, `packages/core/src/models.ts:7119-7121`.
 
 </details>
 

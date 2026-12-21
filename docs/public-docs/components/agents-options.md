@@ -122,7 +122,7 @@ Use `providerDefaults` when `runAgent` builds a provider from a `vendor:model` s
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:2907-2919`, `packages/core/src/models.ts:7178`, `packages/core/src/models.ts:7214`, `packages/core/src/models.ts:7250-7264`.
+`packages/core/src/framework.ts:2907-2919`, `packages/core/src/models.ts:7195`, `packages/core/src/models.ts:7231`, `packages/core/src/models.ts:7267-7281`.
 
 </details>
 
@@ -130,7 +130,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:2271`, `packages/core/src/runtime.ts:9965-9997`, `packages/core/src/openai-responses-state.ts:107-133`, `packages/core/src/models.ts:3148-3162`.
+`packages/core/src/runtime.ts:2271`, `packages/core/src/runtime.ts:9965-9997`, `packages/core/src/openai-responses-state.ts:107-133`, `packages/core/src/models.ts:3165-3179`.
 
 </details>
 
@@ -1250,6 +1250,8 @@ The default is 1: a turn's tool calls run one after another. Only calls to tools
 
 `toolTimeoutMs` sets the longest one tool call may run, in milliseconds; there is no limit by default. A call still running at the limit becomes a failed result, `Tool <name> timed out after <n> ms.`, which the model reads like any other tool error, and the call's `context.signal` is aborted so a tool that passes it on stops (an MCP tool tells its server to cancel). A tool's own `annotations.timeoutMs` wins over it. Set it when a tool that hangs must not hold the run; a body that ignores the signal keeps running in the background. See [Tools](tools-options.md#defining-a-tool).
 
+`toolTimeoutMsByTool` gives one tool its own default in place of `toolTimeoutMs`, keyed by the registered tool name; a tool's `annotations.timeoutMs` still wins over both. `toolMaxTimeoutMs` is a hard ceiling that also clamps that annotation and a `timeoutMs` the model asks for, and `toolMaxTimeoutMsByTool` sets the ceiling for one tool. Neither has a default. A call stopped by a configured limit fails with `Tool <name> timed out after <n> ms. Limit: <setting>.` (for example `chat.toolMaxTimeoutMs`), and its result's `metadata.timeoutLimitSource` names the same setting. A value that is not a positive number of milliseconds throws when the runtime is created. Set a ceiling when a model must not be able to give a tool longer than you allow.
+
 ### Tool media: `toolMediaBudget`
 
 `toolMediaBudget` bounds the tool media, such as screenshots and images, that a run keeps in the model's view, since every later request resends it: `maxParts` parts (16 by default) and `maxEncodedBytes` bytes of them as JSON (16 MiB by default). A field you leave out keeps its default, and a limit that is not a whole number of 0 or more throws when the app is built. Past the budget, a tool's new media is refused (`emitMedia` returns `accepted: false` with reason `budget_exceeded`), unless older media from a tool annotated `resultMediaRetention: "recent"` can leave the model's view to make room. The computer tools are `"recent"`, so a computer-use run keeps its newest screenshots in view; a screenshot is refused only when evicting older `"recent"` media cannot make room (one larger than `maxEncodedBytes`, a `maxParts` of 0, or a budget full of other tools' media), and the computer tools then refuse the run's later actions. `toolMediaBudget: { maxParts: 8 }` halves the default for a model with a short context window. See [Tools](tools-options.md#media-that-later-results-replace-resultmediaretention) and [Computer use](../integrations/tools/computer-use.md#long-tasks-the-screenshots-in-the-models-view).
@@ -1828,7 +1830,7 @@ Pass a nonempty secret as `handoffPendingKey` when you save a gated handoff for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/runtime.ts:1445-1450`, `packages/core/src/framework.ts:4558-4564`, `packages/core/src/runtime.ts:5279`, `packages/core/src/types.ts:391-399`, `packages/core/src/models.ts:1663-1665`, `packages/core/src/models.ts:5389-5404`, `packages/core/src/models.ts:5147-5152`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/runtime.ts:1445-1450`, `packages/core/src/framework.ts:4558-4564`, `packages/core/src/runtime.ts:5279`, `packages/core/src/types.ts:391-399`, `packages/core/src/models.ts:1680-1682`, `packages/core/src/models.ts:5406-5421`, `packages/core/src/models.ts:5164-5169`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 
@@ -1881,7 +1883,7 @@ Values in the options override the same fields of a `RunInput` object; `metadata
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1362-1367`, `packages/core/src/framework.ts:4765-4771`, `packages/core/src/tools.ts:28-33`, `packages/core/src/tools.ts:934-940`.
+`packages/core/src/runtime.ts:1362-1367`, `packages/core/src/framework.ts:4765-4771`, `packages/core/src/tools.ts:28-33`, `packages/core/src/tools.ts:948-954`.
 
 </details>
 
@@ -1889,7 +1891,7 @@ Values in the options override the same fields of a `RunInput` object; `metadata
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:4765-4771`, `packages/core/src/tools.ts:684-691`, `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-101`.
+`packages/core/src/framework.ts:4765-4771`, `packages/core/src/tools.ts:691-698`, `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-101`.
 
 </details>
 
@@ -1982,7 +1984,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:688-694`, `packages/core/src/framework.ts:608-611`, `packages/core/src/runtime.ts:1445-1450`, `packages/core/src/framework.ts:2787-2794`, `packages/core/src/framework.ts:2808-2815`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/framework.ts:1885-1893`, `packages/core/src/framework.ts:4635-4641`, `packages/core/src/runtime.ts:5279`, `packages/core/src/models.ts:5147-5152`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:688-694`, `packages/core/src/framework.ts:608-611`, `packages/core/src/runtime.ts:1445-1450`, `packages/core/src/framework.ts:2787-2794`, `packages/core/src/framework.ts:2808-2815`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/framework.ts:1885-1893`, `packages/core/src/framework.ts:4635-4641`, `packages/core/src/runtime.ts:5279`, `packages/core/src/models.ts:5164-5169`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 
@@ -2014,7 +2016,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:631-649`, `packages/core/src/framework.ts:2280-2290`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/runtime.ts:1362-1367`, `packages/core/src/tools.ts:934-940`.
+`packages/core/src/framework.ts:631-649`, `packages/core/src/framework.ts:2280-2290`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/runtime.ts:1362-1367`, `packages/core/src/tools.ts:948-954`.
 
 </details>
 
@@ -2022,7 +2024,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:631-649`, `packages/core/src/framework.ts:2748-2761`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/tools.ts:684-691`, `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-101`.
+`packages/core/src/framework.ts:631-649`, `packages/core/src/framework.ts:2748-2761`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/tools.ts:691-698`, `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-101`.
 
 </details>
 
@@ -2143,7 +2145,7 @@ Use `deniedTools` to exclude named tools from one agent, even with `toolAccess: 
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/types.ts:1132-1136`; marker selection and defaults: `packages/core/src/models.ts:5215`, `packages/core/src/models.ts:5260-5266`, `packages/core/src/models.ts:5482-5491`; retained hints: `packages/core/src/runtime.ts:12189-12208`; validation: `packages/core/src/schema.ts:1396`, `packages/core/src/schema.ts:2613-2617`.
+Declaration: `packages/core/src/types.ts:1132-1136`; marker selection and defaults: `packages/core/src/models.ts:5232`, `packages/core/src/models.ts:5277-5283`, `packages/core/src/models.ts:5499-5508`; retained hints: `packages/core/src/runtime.ts:12189-12208`; validation: `packages/core/src/schema.ts:1396`, `packages/core/src/schema.ts:2613-2617`.
 
 </details>
 

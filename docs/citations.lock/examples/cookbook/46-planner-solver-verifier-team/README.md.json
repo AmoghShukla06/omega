@@ -11,7 +11,7 @@
       "packages/core/src/framework.ts:3857-3863": [{ "text": "id: options.id ?? slugId(options.name),", "sha": "855f3175992e" }],
       "packages/core/src/framework.ts:5611-5616": [{ "text": "registerScaffoldIfMissing(registry, toolDefinition);", "sha": "c845eda114b1" }],
       "packages/core/src/framework.ts:5676-5684": [{ "text": "}", "sha": "7f0ee6db7d0f" }],
-      "packages/core/src/tools.ts:567-583": [{ "text": "/**", "sha": "3e69ad423e95" }],
+      "packages/core/src/tools.ts:574-590": [{ "text": "/**", "sha": "3e69ad423e95" }],
       "packages/core/src/workflow.ts:2644-2658": [{ "text": "if (node.kind === \"agent\") {", "sha": "dd801d5e7db0" }],
       "packages/core/src/workflow.ts:2646": [{ "text": "const agent = leasedRunSpec(multiAgentRunSpec(this.resolveAgent(node), this.agents.size > 1 || runsSeveralAgents(this.agents.keys(), workflow)), routeLimits);", "sha": "d0485c7c7c26" }],
       "packages/core/src/workflow.ts:2733-2740": [{ "text": "return {", "sha": "08d88dc07f78" }],

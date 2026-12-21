@@ -28,9 +28,9 @@
       "packages/core/src/tool-media-window.ts:152-171": [{ "text": "prune(messages) {", "sha": "00a53ade02a9" }, { "text": "prune(messages) {", "sha": "00a53ade02a9" }],
       "packages/core/src/tool-media-window.ts:57-89": [{ "text": "export function createRunToolMediaWindow(", "sha": "c7aeb9ba94fd" }],
       "packages/core/src/tool-media-window.ts:92-151": [{ "text": "readmit(executed, rewritten) {", "sha": "4cbcda9ce2a9" }],
-      "packages/core/src/tools.ts:343-453": [{ "text": "/**", "sha": "7db67d43d1b9" }, { "text": "/**", "sha": "7db67d43d1b9" }],
-      "packages/core/src/tools.ts:72-73": [{ "text": "export const OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN = 16;", "sha": "1968c0de11e8" }],
-      "packages/core/src/tools.ts:870-878": [{ "text": "// Only this last reservation may be replaceable: its parts are the very objects the result", "sha": "a72742376df5" }],
+      "packages/core/src/tools.ts:344-454": [{ "text": "/**", "sha": "7db67d43d1b9" }, { "text": "/**", "sha": "7db67d43d1b9" }],
+      "packages/core/src/tools.ts:73-74": [{ "text": "export const OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN = 16;", "sha": "1968c0de11e8" }],
+      "packages/core/src/tools.ts:884-892": [{ "text": "// Only this last reservation may be replaceable: its parts are the very objects the result", "sha": "a72742376df5" }],
       "packages/core/src/types.ts:2013-2022": [{ "text": "/**", "sha": "8b0687a4ff3e" }]
     }
   }

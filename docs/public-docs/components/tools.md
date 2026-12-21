@@ -161,7 +161,7 @@ offered: add
 
 <details><summary>Source</summary>
 
-The registry validates only with `validateInput` (`packages/core/src/tools.ts:634-654`), and the app uses a registry you pass as it is (`packages/core/src/framework.ts:5515-5527`).
+The registry validates only with `validateInput` (`packages/core/src/tools.ts:641-661`), and the app uses a registry you pass as it is (`packages/core/src/framework.ts:5515-5527`).
 
 </details>
 
@@ -333,7 +333,7 @@ Refusals by the approval gate and the pre-action authorizer are failed calls too
 
 <details><summary>Source</summary>
 
-The `tool.finished` trace event carries the call's name, id, `ok` and metadata (`packages/core/src/runtime.ts:8548-8557`), and a thrown error's message is on the result's `error`, not in its metadata (`packages/core/src/tools.ts:941-946`).
+The `tool.finished` trace event carries the call's name, id, `ok` and metadata (`packages/core/src/runtime.ts:8548-8557`), and a thrown error's message is on the result's `error`, not in its metadata (`packages/core/src/tools.ts:955-960`).
 
 </details>
 

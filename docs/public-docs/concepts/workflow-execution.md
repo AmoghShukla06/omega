@@ -222,7 +222,7 @@ What a checkpoint holds: `packages/core/src/workflow.ts:4714-4735`; where each p
 
 <details><summary>Source</summary>
 
-A tool node calls `runtime.tools.execute`, not the agent loop's tool path (`packages/core/src/workflow.ts:2743-2894`); `execute` validates the arguments first (`packages/core/src/tools.ts:674-682`). The test beside the example checks that `approveTool` is not asked, and that a call with bad arguments fails the step.
+A tool node calls `runtime.tools.execute`, not the agent loop's tool path (`packages/core/src/workflow.ts:2743-2894`); `execute` validates the arguments first (`packages/core/src/tools.ts:681-689`). The test beside the example checks that `approveTool` is not asked, and that a call with bad arguments fails the step.
 
 </details>
 

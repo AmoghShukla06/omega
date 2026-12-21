@@ -33,11 +33,11 @@
       "packages/cli/src/gateway/gateway-turn-policy.ts:62-77": [{ "text": "export function gatewaySenderArgs(", "sha": "2a4ff0c06c3b" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:82-97": [{ "text": "export function gatewaySenderProjectId(project: string, platform: string, userId: string): string {", "sha": "96db29f437c5" }],
       "packages/core/src/vertex-credentials.ts:3-18": [{ "text": "export const VERTEX_CREDENTIAL_ENV_KEYS = [", "sha": "8084985d4df3" }],
-      "packages/gateway/src/adapters/telegram.ts:348": [{ "text": "export function createTelegramPoller(options: TelegramPollerOptions): TelegramPoller {", "sha": "8d88fe72cfa0" }],
-      "packages/gateway/src/adapters/telegram.ts:351": [{ "text": "const backoffMs = options.errorBackoffMs ?? 1000;", "sha": "e2b13e2bf451" }],
-      "packages/gateway/src/adapters/telegram.ts:367-385": [{ "text": "const loop = async (): Promise<void> => {", "sha": "6459c2bb5688" }],
-      "packages/gateway/src/adapters/telegram.ts:444-445": [{ "text": "const url = `https://api.telegram.org/bot${deps.botToken}/getUpdates?offset=${offset}&timeout=${inFlight.size > 0 ? 0 : deps.timeoutSec}&allowed_updates=${JSON.stringify(TELEGRAM_ALLOWED_UPDATES)}`;", "sha": "4cace31bcba7" }],
-      "packages/gateway/src/adapters/telegram.ts:447-449": [{ "text": "if (json.ok !== true) {", "sha": "03a18fd1ed4e" }],
+      "packages/gateway/src/adapters/telegram.ts:372": [{ "text": "export function createTelegramPoller(options: TelegramPollerOptions): TelegramPoller {", "sha": "8d88fe72cfa0" }],
+      "packages/gateway/src/adapters/telegram.ts:375": [{ "text": "const backoffMs = options.errorBackoffMs ?? 1000;", "sha": "e2b13e2bf451" }],
+      "packages/gateway/src/adapters/telegram.ts:416-437": [{ "text": "const loop = async (): Promise<void> => {", "sha": "f147d56d1e85" }],
+      "packages/gateway/src/adapters/telegram.ts:500-501": [{ "text": "const url = `https://api.telegram.org/bot${deps.botToken}/getUpdates?offset=${offset}&timeout=${pollTimeoutSec}&allowed_updates=${JSON.stringify(TELEGRAM_ALLOWED_UPDATES)}`;", "sha": "2c55031abc2d" }],
+      "packages/gateway/src/adapters/telegram.ts:503-505": [{ "text": "if (json.ok !== true) {", "sha": "03a18fd1ed4e" }],
       "packages/gateway/src/runner.ts:21": [{ "text": "const DEFAULT_DEDUPE_CAP = 4096;", "sha": "dc4bc446cf36" }]
     }
   }

@@ -17,7 +17,7 @@
       "packages/core/src/runtime.ts:8558-8565": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
       "packages/core/src/runtime.ts:8656-8705": [{ "text": "...(runCall === call ? {} : { toolSuspensionArguments: runCall.arguments })", "sha": "d28f12406ee9" }],
       "packages/core/src/runtime.ts:8707-8713": [{ "text": "const checkedWrappedArguments = new Set<string>([canonicalJson(runCall.arguments)]);", "sha": "7f3230f8dd6d" }],
-      "packages/core/src/tools.ts:941-971": [{ "text": "const failed: ToolResult = {", "sha": "0502b07dba34" }]
+      "packages/core/src/tools.ts:955-991": [{ "text": "const failed: ToolResult = {", "sha": "ab86699f12e0" }]
     }
   }
 }

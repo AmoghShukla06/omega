@@ -30,7 +30,7 @@
       "packages/cli/src/gateway/gateway-turn-policy.ts:62-77": [{ "text": "export function gatewaySenderArgs(", "sha": "2a4ff0c06c3b" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:68": [{ "text": "if (options.user === undefined) return own;", "sha": "1168b3310f0b" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:81-97": [{ "text": "/** The memory project of one sender when the bot admits more than one user: `<project>-<platform>-user-<id>`. */", "sha": "e336e66589d3" }],
-      "packages/core/src/models.ts:611-620": [{ "text": "/** Returns `Echo: ` followed by the text of the last caller message (a protected-origin generated message is never the caller's words). */", "sha": "7b565ee6fcda" }]
+      "packages/core/src/models.ts:612-621": [{ "text": "/** Returns `Echo: ` followed by the text of the last caller message (a protected-origin generated message is never the caller's words). */", "sha": "7b565ee6fcda" }]
     }
   }
 }

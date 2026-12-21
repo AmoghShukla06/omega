@@ -43,7 +43,7 @@ Let an agent use a real browser driven through Playwright, with every action dec
 
 <details><summary>Source</summary>
 
-The governed agent (`packages/browser-tools-provider/src/governed-agent.ts:23-47`, `packages/browser-tools-provider/src/governed-agent.ts:286-352`); the origin boundary (`packages/browser-tools-provider/src/index.ts:417-444`); the engines (`packages/browser-tools-provider/src/index.ts:310`); the package (`packages/browser-tools-provider/package.json:1-35`); the OpenAI key variable (`packages/core/src/models.ts:6938`). CI installs Chromium independently in `docs-examples` before the snippet tests (`.github/workflows/ci.yml:310-311`) and in `docs-outputs` before checking displayed output (`.github/workflows/ci.yml:405-406`).
+The governed agent (`packages/browser-tools-provider/src/governed-agent.ts:23-47`, `packages/browser-tools-provider/src/governed-agent.ts:286-352`); the origin boundary (`packages/browser-tools-provider/src/index.ts:417-444`); the engines (`packages/browser-tools-provider/src/index.ts:310`); the package (`packages/browser-tools-provider/package.json:1-35`); the OpenAI key variable (`packages/core/src/models.ts:6955`). CI installs Chromium independently in `docs-examples` before the snippet tests (`.github/workflows/ci.yml:310-311`) and in `docs-outputs` before checking displayed output (`.github/workflows/ci.yml:405-406`).
 
 **Run it on a real model.** A live test runs the governed agent with `gemini-3.5-flash` on Vertex AI, a real Chromium and a page served on loopback. The task asks for the allowed page and then for an off-list site; CI does not run it:
 
@@ -703,7 +703,7 @@ Attaching over `cdpEndpoint` adopts the first context, then installs the origin 
 
 <details><summary>Source</summary>
 
-Governed agent and run options (`packages/browser-tools-provider/src/governed-agent.ts:299-305`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`). Response chaining (`packages/core/src/runtime.ts:1770-1781`, `packages/core/src/models.ts:3148-3162`). Memory write condition and sweep (`packages/core/src/runtime.ts:9715-9717`, `packages/core/src/runtime.ts:9185`, `packages/core/src/runtime.ts:12361-12402`, `packages/memory/src/memory-maintenance.ts:70-85`).
+Governed agent and run options (`packages/browser-tools-provider/src/governed-agent.ts:299-305`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`). Response chaining (`packages/core/src/runtime.ts:1770-1785`, `packages/core/src/models.ts:3165-3179`). Memory write condition and sweep (`packages/core/src/runtime.ts:9715-9717`, `packages/core/src/runtime.ts:9185`, `packages/core/src/runtime.ts:12361-12402`, `packages/memory/src/memory-maintenance.ts:70-85`).
 
 </details>
 
@@ -756,6 +756,7 @@ The inherited run option and both forwarded runs (`packages/browser-tools-provid
 
 - **`autoTracing`** defaults to `true`; set it to `false` for a local governed browser runtime that must not attach environment-configured file, OTLP or Future AGI export. An explicit `trace` stays active, and sink errors are not swallowed.
 - **`toolTimeoutMs`** bounds each tool call, browser actions included: a call still running at the limit fails with `Tool <name> timed out after <n> ms.` and its signal is aborted. No limit by default. **`knownAgents`** matters only under a `contractPolicy` that sets `requireResolvedHandoffs`, where it lists the agents a handoff may target. Both are described under [Runtime options](../../components/runtime-and-context-options.md#tool-time-limit-tooltimeoutms).
+- **`toolTimeoutMsByTool`**, **`toolMaxTimeoutMs`** and **`toolMaxTimeoutMsByTool`** work as on `createOmega`: a per-tool default, a hard ceiling that also clamps a tool's own `annotations.timeoutMs` and a model-requested timeout, and a per-tool ceiling. None has a default; a call stopped by one fails with `Tool <name> timed out after <n> ms. Limit: <setting>.`, and a value that is not a positive number of milliseconds throws before the run starts.
 - **`extraAuthorizer`** narrows one run: read-only browsing, a time window, or a per-user rule. The host gate decides first, and the first denial wins.
 - **`guardrailChecks`** and **`strictGuardrails`** have no effect here: they act only on guardrails the agent declares, and the governed agent declares none. Use `extraAuthorizer` for a rule about a browser action.
 

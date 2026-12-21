@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/tutorials/voice-agent.md": {
       "packages/core/src/framework.ts:2991-2995": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
-      "packages/core/src/models.ts:2346-2347": [{ "text": ".filter((text) => text !== \"\")", "sha": "a7600f46a7c9" }],
+      "packages/core/src/models.ts:2363-2364": [{ "text": ".filter((text) => text !== \"\")", "sha": "a7600f46a7c9" }],
       "packages/core/src/realtime-latency-governor.ts:200-256": [{ "text": "// Check per-stage caps — find the first offending stage in canonical order.", "sha": "bf4fe7a957c2" }],
       "packages/core/src/realtime.ts:2659-2672": [{ "text": "} else if (command.kind === \"realtime.response.interrupt\") {", "sha": "64033b80b946" }],
       "packages/core/src/realtime.ts:2817-2820": [{ "text": "onInterrupt: async (event, interruptOptions) => {", "sha": "814ecf671d48" }],

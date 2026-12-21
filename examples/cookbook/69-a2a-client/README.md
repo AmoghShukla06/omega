@@ -170,7 +170,7 @@ A JSON-RPC error from the peer is thrown as `A2AClientError`, and so is an HTTP 
 
 <details><summary>Source</summary>
 
-`sendMessage` (`packages/core/src/a2a-client.ts:1155-1164`); the message it builds (`packages/core/src/a2a-client.ts:1915-1937`); the exchange it returns (`packages/core/src/a2a-client.ts:1870-1913`); JSON-RPC errors (`packages/core/src/a2a-client.ts:3852-3856`); a thrown tool error as `ok: false` (`packages/core/src/tools.ts:912-972`).
+`sendMessage` (`packages/core/src/a2a-client.ts:1155-1164`); the message it builds (`packages/core/src/a2a-client.ts:1915-1937`); the exchange it returns (`packages/core/src/a2a-client.ts:1870-1913`); JSON-RPC errors (`packages/core/src/a2a-client.ts:3852-3856`); a thrown tool error as `ok: false` (`packages/core/src/tools.ts:926-992`).
 
 </details>
 

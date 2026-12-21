@@ -19,7 +19,7 @@
       "packages/cli/src/gateway/gateway-sessions.ts:100-102": [{ "text": "if (opts.slashCommandReply !== undefined && text.trimStart().startsWith(\"/\")) {", "sha": "7cb6b89374fc" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:137-138": [{ "text": "export const GATEWAY_SLASH_REFUSAL =", "sha": "f48477958800" }],
       "packages/gateway/src/adapters/echo.ts:33-53": [{ "text": "export function decodeEchoBody(rawBody: string): MessageEvent {", "sha": "db59e2b1b736" }],
-      "packages/gateway/src/adapters/telegram.ts:388-399": [{ "text": "async start(): Promise<boolean> {", "sha": "32aabe91c8e7" }],
+      "packages/gateway/src/adapters/telegram.ts:440-451": [{ "text": "async start(): Promise<boolean> {", "sha": "48b420c91c44" }],
       "packages/gateway/src/runner.ts:100": [{ "text": "const authorize = options.authorize ?? (() => false);", "sha": "5d0b717f13b3" }],
       "packages/gateway/src/runner.ts:122-135": [{ "text": "reply = await options.brain.runTurn({", "sha": "ff7eb9aeccfb" }],
       "packages/gateway/src/runner.ts:144-159": [{ "text": "// Dedupe FIRST so a provider retry never re-runs a turn OR re-issues a pairing code. The key is scoped", "sha": "b699f1e52192" }],

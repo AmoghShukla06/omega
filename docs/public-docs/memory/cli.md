@@ -123,7 +123,7 @@ Every public command: omega help --all
 
 <details><summary>Source</summary>
 
-The default store paths are `packages/cli/src/memory-command.ts:148-150`, and every subcommand opens its store through `storePathFromArgs`, `packages/cli/src/memory-command.ts:2160-2166`. The list flags are parsed by `flagList`, `packages/cli/src/memory-command.ts:2907-2912`. `omega chat` opens `.omega/chat-memory.json` by default, `packages/cli/src/chat-command.ts:1098-1107`.
+The default store paths are `packages/cli/src/memory-command.ts:148-150`, and every subcommand opens its store through `storePathFromArgs`, `packages/cli/src/memory-command.ts:2160-2166`. The list flags are parsed by `flagList`, `packages/cli/src/memory-command.ts:2907-2912`. `omega chat` opens `.omega/chat-memory.json` by default, `packages/cli/src/chat-command.ts:1103-1112`.
 
 </details>
 
@@ -145,7 +145,7 @@ Every group also answers to a second spelling: `block` or `blocks`, `link` or `l
 
 <details><summary>Source</summary>
 
-The subcommands and their second spellings are dispatched in `packages/cli/src/memory-command.ts:162-253`, which hands `export` and `import` to `packages/cli/src/memory-portable-command.ts:61-65`, and the usage text is `packages/cli/src/memory-command.ts:312-441`.
+The subcommands and their second spellings are dispatched in `packages/cli/src/memory-command.ts:162-277`, which hands `export` and `import` to `packages/cli/src/memory-portable-command.ts:61-65`, and the usage text is `packages/cli/src/memory-command.ts:336-465`.
 
 </details>
 

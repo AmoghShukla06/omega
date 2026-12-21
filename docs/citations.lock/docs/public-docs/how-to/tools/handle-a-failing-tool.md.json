@@ -9,10 +9,10 @@
       "packages/core/src/runtime.ts:7134-7164": [{ "text": "|| sharedBudgetRemaining === 0", "sha": "eb91cba930b8" }],
       "packages/core/src/runtime.ts:8547-8557": [{ "text": "};", "sha": "13cc0f424f2b" }],
       "packages/core/src/runtime.ts:8558-8565": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
-      "packages/core/src/tool-guards.ts:78-107": [{ "text": "export function createToolTimeout(toolName: string, timeoutMs: number, parent: AbortSignal | undefined): ToolTimeout {", "sha": "2a344827c369" }],
-      "packages/core/src/tools.ts:785": [{ "text": "timeout = timeoutMs === undefined ? undefined : createToolTimeout(name, timeoutMs, context.signal);", "sha": "6526a6642fe6" }],
-      "packages/core/src/tools.ts:828-839": [{ "text": "const execution = tool.execute(input, execContext);", "sha": "0db8917dc574" }],
-      "packages/core/src/tools.ts:941-971": [{ "text": "const failed: ToolResult = {", "sha": "0502b07dba34" }]
+      "packages/core/src/tool-guards.ts:80-113": [{ "text": "export function createToolTimeout(", "sha": "1cbdcc0dea33" }],
+      "packages/core/src/tools.ts:799": [{ "text": "timeout = timeoutMs === undefined ? undefined : createToolTimeout(name, timeoutMs, context.signal, timeoutSource);", "sha": "24705cd56ab5" }],
+      "packages/core/src/tools.ts:842-853": [{ "text": "const execution = tool.execute(input, execContext);", "sha": "0db8917dc574" }],
+      "packages/core/src/tools.ts:955-991": [{ "text": "const failed: ToolResult = {", "sha": "ab86699f12e0" }]
     }
   }
 }

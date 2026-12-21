@@ -220,7 +220,7 @@ The approval check: `packages/core/src/framework.ts:2007-2025` and `packages/cor
 
 <details><summary>Source</summary>
 
-Missing tool list means every tool: `packages/core/src/tools.ts:567-583`, unless the app has more than one agent: `packages/core/src/agent-tool-allowlist.ts:31-33`, `packages/core/src/framework.ts:1888`. `tools: []` is closed: `packages/core/src/framework.ts:5235-5256`, `packages/core/src/workflow.ts:2650-2658`. `runJson` routes through the same loop: `packages/core/src/framework.ts:2297`. `runAgent` registers one agent: `packages/core/src/framework.ts:3000-3005`. Unregistered targets: `packages/core/src/framework.ts:1999-2006`.
+Missing tool list means every tool: `packages/core/src/tools.ts:574-590`, unless the app has more than one agent: `packages/core/src/agent-tool-allowlist.ts:31-33`, `packages/core/src/framework.ts:1888`. `tools: []` is closed: `packages/core/src/framework.ts:5235-5256`, `packages/core/src/workflow.ts:2650-2658`. `runJson` routes through the same loop: `packages/core/src/framework.ts:2297`. `runAgent` registers one agent: `packages/core/src/framework.ts:3000-3005`. Unregistered targets: `packages/core/src/framework.ts:1999-2006`.
 
 </details>
 

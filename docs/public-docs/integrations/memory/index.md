@@ -681,7 +681,7 @@ A real model chooses its own words and calls, so the answers differ from the rec
 
 <details><summary>Source</summary>
 
-An app's agents run on its runtime, whose memory store is the app's (`packages/core/src/framework.ts:1718-1719`). A tool's `remember` writes to that store (`packages/core/src/runtime.ts:8146-8203`). A routed handoff runs the target with the run's session, user, org and workspace ids (`packages/core/src/framework.ts:2030-2041`). A refused call returns `{ approval: "rejected", reason }` to the model without running (`packages/core/src/runtime.ts:11342-11363`). An empty `tools` list runs with a strict allowlist on the app's run methods (`packages/core/src/framework.ts:5235-5256`), while an absent one means every registered tool (`packages/core/src/tools.ts:567-591`).
+An app's agents run on its runtime, whose memory store is the app's (`packages/core/src/framework.ts:1718-1719`). A tool's `remember` writes to that store (`packages/core/src/runtime.ts:8146-8203`). A routed handoff runs the target with the run's session, user, org and workspace ids (`packages/core/src/framework.ts:2030-2041`). A refused call returns `{ approval: "rejected", reason }` to the model without running (`packages/core/src/runtime.ts:11342-11363`). An empty `tools` list runs with a strict allowlist on the app's run methods (`packages/core/src/framework.ts:5235-5256`), while an absent one means every registered tool (`packages/core/src/tools.ts:574-598`).
 
 </details>
 
@@ -959,7 +959,7 @@ if (process.argv[1] === import.meta.filename) await main();
 
 <details><summary>Source</summary>
 
-Admission by `ownerId` for `user`-scoped records is `packages/memory/src/types.ts:702-709`, so a question that names another user recalls nothing. The `anthropic-version` value is the one Omega's own Anthropic provider sends (`packages/core/src/models.ts:3324`, `packages/core/src/models.ts:5120`).
+Admission by `ownerId` for `user`-scoped records is `packages/memory/src/types.ts:702-709`, so a question that names another user recalls nothing. The `anthropic-version` value is the one Omega's own Anthropic provider sends (`packages/core/src/models.ts:3341`, `packages/core/src/models.ts:5137`).
 
 </details>
 
@@ -980,7 +980,7 @@ Admission by `ownerId` for `user`-scoped records is `packages/memory/src/types.t
 
 <details><summary>Source</summary>
 
-Each driver's `search` loads every record under its prefix, for example `packages/memory/src/backends/memory-qdrant.ts:362-380`; pgvector's loads the rows of the query's scopes and tenant (`packages/memory/src/backends/memory-pgvector.ts:639-656`). In `@omega/memory`, only the in-memory and file stores redact their operation log (`packages/memory/src/stores/memory.ts:2643-2646`, implemented at `packages/memory/src/stores/memory.ts:3054` and `packages/memory/src/stores/memory.ts:3825`), and SQLite + vector, which keeps none, reports none redacted (`packages/memory/src/backends/memory-sqlite-vector.ts:282-290`); the receipt flag is set at `packages/memory/src/memory-deletion.ts:169-177`. A routed handoff passes the first agent's messages, its tool calls included, to the next agent as history (`packages/core/src/framework.ts:5142-5176`). The Chat Completions provider keeps a tool call's `extra_content`, where Gemini puts the thought signature (`packages/core/src/models.ts:1325-1327`), the runtime keeps those tool calls in the run's messages (`packages/core/src/runtime.ts:6733-6735`), and the provider sends the signature back when it replays the call (`packages/core/src/models.ts:8128-8137`). The task tree's memory is `packages/core/src/verified-tree-memory.ts:1-13`, and the society's plane composes `LayeredMemory` (`packages/core/src/shared-memory-plane.ts:1-20`).
+Each driver's `search` loads every record under its prefix, for example `packages/memory/src/backends/memory-qdrant.ts:362-380`; pgvector's loads the rows of the query's scopes and tenant (`packages/memory/src/backends/memory-pgvector.ts:639-656`). In `@omega/memory`, only the in-memory and file stores redact their operation log (`packages/memory/src/stores/memory.ts:2643-2646`, implemented at `packages/memory/src/stores/memory.ts:3054` and `packages/memory/src/stores/memory.ts:3825`), and SQLite + vector, which keeps none, reports none redacted (`packages/memory/src/backends/memory-sqlite-vector.ts:282-290`); the receipt flag is set at `packages/memory/src/memory-deletion.ts:169-177`. A routed handoff passes the first agent's messages, its tool calls included, to the next agent as history (`packages/core/src/framework.ts:5142-5176`). The Chat Completions provider keeps a tool call's `extra_content`, where Gemini puts the thought signature (`packages/core/src/models.ts:1327-1329`), the runtime keeps those tool calls in the run's messages (`packages/core/src/runtime.ts:6733-6735`), and the provider sends the signature back when it replays the call (`packages/core/src/models.ts:8145-8154`). The task tree's memory is `packages/core/src/verified-tree-memory.ts:1-13`, and the society's plane composes `LayeredMemory` (`packages/core/src/shared-memory-plane.ts:1-20`).
 
 </details>
 

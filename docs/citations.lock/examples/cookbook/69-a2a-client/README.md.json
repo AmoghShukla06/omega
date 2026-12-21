@@ -25,7 +25,7 @@
       "packages/core/src/a2a-client.ts:3852-3856": [{ "text": "function assertJsonRpcResponseOk(response: A2AJsonRpcResponse): void {", "sha": "6e50be99ac21" }],
       "packages/core/src/a2a-client.ts:3920-3931": [{ "text": "function normalizeA2AAuthPolicy(policy: A2AAuthPolicyInput | undefined): Required<A2AAuthPolicyOptions> {", "sha": "76fccb33d5af" }, { "text": "function normalizeA2AAuthPolicy(policy: A2AAuthPolicyInput | undefined): Required<A2AAuthPolicyOptions> {", "sha": "76fccb33d5af" }],
       "packages/core/src/agent-interaction-adapters.ts:200-227": [{ "text": "// A peer may answer in `artifacts` rather than in a `history` message. Each artifact with parts", "sha": "b033886ad5c4" }],
-      "packages/core/src/tools.ts:912-972": [{ "text": "} catch (error) {", "sha": "295dee58a457" }]
+      "packages/core/src/tools.ts:926-992": [{ "text": "} catch (error) {", "sha": "91d91183cf45" }]
     }
   }
 }

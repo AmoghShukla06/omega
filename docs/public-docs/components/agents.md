@@ -128,7 +128,7 @@ The `tool()` call defines `lookup_order`: a name and a description the model rea
 
 <details><summary>Source</summary>
 
-Declaration and copy: `packages/core/src/framework.ts:364-368`, `packages/core/src/framework.ts:3285-3300`; readers: `packages/core/src/models.ts:5260-5266`, `packages/core/src/models.ts:5482-5491`, `packages/core/src/models.ts:5215`, `packages/core/src/models.ts:5248-5250`, `packages/core/src/models.ts:7247-7267`, `packages/core/src/runtime.ts:12189-12208`; validation: `packages/core/src/schema.ts:1388-1396`, `packages/core/src/schema.ts:2613-2617`.
+Declaration and copy: `packages/core/src/framework.ts:364-368`, `packages/core/src/framework.ts:3285-3300`; readers: `packages/core/src/models.ts:5277-5283`, `packages/core/src/models.ts:5499-5508`, `packages/core/src/models.ts:5232`, `packages/core/src/models.ts:5265-5267`, `packages/core/src/models.ts:7264-7284`, `packages/core/src/runtime.ts:12189-12208`; validation: `packages/core/src/schema.ts:1388-1396`, `packages/core/src/schema.ts:2613-2617`.
 
 </details>
 
@@ -808,7 +808,7 @@ An unannotated tool asks only when the runtime option `unannotatedTools` is `"as
 
 <details><summary>Source</summary>
 
-The runtime's tool loop checks the agent's allowlist (`packages/core/src/runtime.ts:7134-7164`), then runs the registry's schema preflight (`packages/core/src/runtime.ts:7226-7244`, `packages/core/src/tools.ts:623-665`), then asks for approval (`packages/core/src/runtime.ts:7676-7680`), then the pre-action authorizer (`packages/core/src/runtime.ts:7784-7793`) and the syscall table (`packages/core/src/runtime.ts:7846-7856`).
+The runtime's tool loop checks the agent's allowlist (`packages/core/src/runtime.ts:7134-7164`), then runs the registry's schema preflight (`packages/core/src/runtime.ts:7226-7244`, `packages/core/src/tools.ts:630-672`), then asks for approval (`packages/core/src/runtime.ts:7676-7680`), then the pre-action authorizer (`packages/core/src/runtime.ts:7784-7793`) and the syscall table (`packages/core/src/runtime.ts:7846-7856`).
 
 </details>
 
@@ -978,7 +978,7 @@ The first line, on standard output, is the verdict: the spec is well-formed. The
 
 <details><summary>Source</summary>
 
-`omega validate` prints the schema verdict on standard output, the tools and skills it cannot resolve on standard error, and exits 1 only for an invalid spec (`packages/cli/src/cli-main.ts:1709-1761`).
+`omega validate` prints the schema verdict on standard output, the tools and skills it cannot resolve on standard error, and exits 1 only for an invalid spec (`packages/cli/src/cli-main.ts:1712-1764`).
 
 </details>
 

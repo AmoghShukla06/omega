@@ -302,7 +302,7 @@ The test checks the exact failed result the model received on its second request
 
 <details><summary>Source</summary>
 
-A body that throws becomes a result with `ok: false` and the error's message: `packages/core/src/tools.ts:941-971`. The model receives `{ ok: false, error }` as the tool message: `packages/core/src/runtime.ts:8558-8565`.
+A body that throws becomes a result with `ok: false` and the error's message: `packages/core/src/tools.ts:955-991`. The model receives `{ ok: false, error }` as the tool message: `packages/core/src/runtime.ts:8558-8565`.
 
 </details>
 

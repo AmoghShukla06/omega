@@ -7,18 +7,7 @@ Which setting wins (flags, environment, spec, defaults), the `.omega/` layout, a
 
 The TUI can move a clean-window turn to another configured provider after a provider brownout. A clean window has no visible assistant text and no started tool, so automatic retry does not duplicate work. Failover is still bounded by the normal retry budget; a turn that already streamed text or started a tool remains failed rather than being replayed unsafely.
 
-Set the policy in the `chat` object of `~/.omega/config.json` or a project `.omega/chat.config.json`:
-
-```json
-{
-  "chat": {
-    "failover": {
-      "enabled": true,
-      "chain": "anthropic:claude-opus-4-8,openrouter:openai/gpt-5.5"
-    }
-  }
-}
-```
+Set the policy in the `chat` object of `~/.omega/config.json` or a project `.omega/chat.config.json`, for example `{ "chat": { "failover": { "enabled": true, "chain": "anthropic:claude-opus-4-8,openrouter:openai/gpt-5.5" } } }`.
 
 `chain` is an ordered, comma-separated list of `provider:model` pairs. Each provider must already be configured; the first eligible entry is used, then the existing configured-provider fallback. Set `enabled` to `false` to keep same-provider retry while disabling provider failover. The legacy `OMEGA_BENCH_FAILOVER` environment variable remains supported and overrides the configured chain for that process.
 

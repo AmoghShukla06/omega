@@ -3,12 +3,12 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/production/self-improvement.md": {
-      "packages/cli/src/chat/help-text.ts:57": [{ "text": "...helpOption(\"--forge-tools\", \"Write/test tools for trusted tasks; saved for next time. Calls ask, reduced too (full access approves); subprocesses lack host env but use files/network.\"),", "sha": "9234b84d098a" }],
-      "packages/cli/src/cli-main.ts:10191-10196": [{ "text": "omega deployment check [--target deployment.json | --endpoint http://127.0.0.1:8787/health] [--json]", "sha": "a7b15a91b193" }],
-      "packages/cli/src/cli-main.ts:10683-10685": [{ "text": "--omega-delegated-work-store <path>", "sha": "3d609fafad8e" }],
-      "packages/cli/src/cli-main.ts:1248-1256": [{ "text": "process.exitCode = await gatewayLoginCommand(args.slice(1), {", "sha": "2540bd9bbb63" }],
-      "packages/cli/src/cli-main.ts:6796-6831": [{ "text": "}", "sha": "75d8de6e9cf3" }],
-      "packages/cli/src/cli-main.ts:7122-7159": [{ "text": "return benchRepairSnapshotGetCommand(commandArgs);", "sha": "519c6f158a4e" }],
+      "packages/cli/src/chat/help-text.ts:58": [{ "text": "...helpOption(\"--forge-tools\", \"Write/test tools for trusted tasks; saved for next time. Calls ask, reduced too (full access approves); subprocesses lack host env but use files/network.\"),", "sha": "9234b84d098a" }],
+      "packages/cli/src/cli-main.ts:10239-10244": [{ "text": "omega deployment check [--target deployment.json | --endpoint http://127.0.0.1:8787/health] [--json]", "sha": "a7b15a91b193" }],
+      "packages/cli/src/cli-main.ts:10732-10734": [{ "text": "--omega-delegated-work-store <path>", "sha": "3d609fafad8e" }],
+      "packages/cli/src/cli-main.ts:1251-1259": [{ "text": "process.exitCode = await gatewayLoginCommand(args.slice(1), {", "sha": "2540bd9bbb63" }],
+      "packages/cli/src/cli-main.ts:6844-6879": [{ "text": "}", "sha": "75d8de6e9cf3" }],
+      "packages/cli/src/cli-main.ts:7170-7207": [{ "text": "return benchRepairSnapshotGetCommand(commandArgs);", "sha": "519c6f158a4e" }],
       "packages/cli/src/learn-command.ts:151-193": [{ "text": "async function readResultsFile(filePath: string, io: LearnCommandIo): Promise<Record<string, OmegaHoldoutResult> | undefined> {", "sha": "c8b0322a7133" }],
       "packages/cli/src/learn-command.ts:242-266": [{ "text": "/**", "sha": "249e7dad61f0" }],
       "packages/cli/src/learn-command.ts:42-65": [{ "text": "if (command === \"gate\") {", "sha": "ff2ed4c8b5bd" }],

@@ -37,9 +37,9 @@
       "packages/cli/src/gateway/gateway-turn-policy.ts:24-26": [{ "text": "export function gatewaySessionId(platform: string, operatorId: string): string {", "sha": "b38dd8b1d83e" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:32-36": [{ "text": "export function gatewayControllerArgs(args: readonly string[], stableSessionId: string): string[] {", "sha": "791c15ea3104" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:62-97": [{ "text": "export function gatewaySenderArgs(", "sha": "be203a465d7d" }],
-      "packages/gateway/src/adapters/telegram.ts:351": [{ "text": "const backoffMs = options.errorBackoffMs ?? 1000;", "sha": "e2b13e2bf451" }],
-      "packages/gateway/src/adapters/telegram.ts:367-385": [{ "text": "const loop = async (): Promise<void> => {", "sha": "6459c2bb5688" }, { "text": "const loop = async (): Promise<void> => {", "sha": "6459c2bb5688" }],
-      "packages/gateway/src/adapters/telegram.ts:388-399": [{ "text": "async start(): Promise<boolean> {", "sha": "32aabe91c8e7" }],
+      "packages/gateway/src/adapters/telegram.ts:375": [{ "text": "const backoffMs = options.errorBackoffMs ?? 1000;", "sha": "e2b13e2bf451" }],
+      "packages/gateway/src/adapters/telegram.ts:416-437": [{ "text": "const loop = async (): Promise<void> => {", "sha": "f147d56d1e85" }, { "text": "const loop = async (): Promise<void> => {", "sha": "f147d56d1e85" }],
+      "packages/gateway/src/adapters/telegram.ts:440-451": [{ "text": "async start(): Promise<boolean> {", "sha": "48b420c91c44" }],
       "packages/gateway/src/delivery.ts:76": [{ "text": "const startTyping = (): void => { void Promise.resolve(adapter.typing?.(chatId)).catch(() => undefined); };", "sha": "ce5ef2fb5826" }],
       "packages/gateway/src/runner.ts:190": [{ "text": "try { opts?.onAdmitted?.(); } catch { /* a caller hook must not break the turn */ }", "sha": "f2e514928af5" }]
     }
