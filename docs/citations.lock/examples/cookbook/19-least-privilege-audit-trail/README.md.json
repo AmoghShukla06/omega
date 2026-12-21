@@ -21,9 +21,9 @@
       "packages/core/src/runtime.ts:10342-10345": [{ "text": "return response;", "sha": "7683db8213e9" }],
       "packages/core/src/runtime.ts:11226-11259": [{ "text": "reason: \"output_limit_stop\", error: outputLimitTurnToolCallError(stop),", "sha": "6f8656c6525b" }],
       "packages/core/src/runtime.ts:6132-6196": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }],
-      "packages/core/src/runtime.ts:7675-7679": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
-      "packages/core/src/runtime.ts:7761": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/core/src/runtime.ts:7824-7875": [{ "text": "journalStepId: existing.stepId,", "sha": "5b274c9125ac" }],
+      "packages/core/src/runtime.ts:7676-7680": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
+      "packages/core/src/runtime.ts:7762": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/core/src/runtime.ts:7825-7876": [{ "text": "journalStepId: existing.stepId,", "sha": "5b274c9125ac" }],
       "packages/core/src/types.ts:1865-1896": [{ "text": "export type ToolPermissionSurface =", "sha": "3f0c18c82a4c" }]
     }
   }

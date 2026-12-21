@@ -33,7 +33,7 @@ export {
 
 // ── The LLM agent-authoring idiom (values): declare tools + a model provider, then `runAgent`. This is the
 //    "prompt + tools + reasoning loop" surface a LangGraph/CrewAI developer reaches for — BYO-model, no daemon.
-export { createOmega, agent, tool, runAgent } from "@omega/core";
+export { createOmega, agent, tool, runAgent } from "@omega/core/framework";
 export type { DefineAgentOptions, OmegaAgent, OmegaAppOptions, AgentSpec, RunOutput, OutputTruncation } from "@omega/core";
 
 // ── The SDK surface types (config, handles, definitions, results, errors) ──────

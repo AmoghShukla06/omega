@@ -266,7 +266,7 @@ function converseMessages(
   for (const message of messages) {
     if (message.role === "system" || message.role === "developer") {
       const text = plainText(message.content);
-      if (text.text.length > 0) system.push(text);
+      if (text.text.length > 0 && !placeKeptTurnHint(message, out, text)) system.push(text);
     } else if (message.role === "tool") {
       const id = message.toolCallId ?? message.name ?? "tool";
       push("user", toolsDeclared
@@ -396,3 +396,23 @@ function isObject(value: unknown): value is JsonObject {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { refuseProviderFileReference } from "./provider-file-reference.js";
+
+// Declared last so the lines above keep their numbers (docs cite them).
+const SYSTEM_REMINDER_OPEN = "<system-reminder>\n";
+const SYSTEM_REMINDER_CLOSE = "\n</system-reminder>";
+
+/**
+ * Places a turn hint the runtime kept in the transcript (`metadata.omegaTurnHint`, set on a route that declares
+ * `keepsTurnHints`) where it was shown: a `<system-reminder>` text block at the end of the user turn it follows, after
+ * that turn's text or tool results. The `system` field and the history then stay the same from one request to the next,
+ * so the cached prefix holds. Returns `false`, and the caller adds the text to `system` as before, for any other system
+ * message, and for a kept hint that no user turn precedes (a text block may not come before a turn's tool results).
+ */
+function placeKeptTurnHint(message: Message, out: ConverseMessage[], text: ReturnType<typeof providerMessageText>): boolean {
+  const metadata = ownField(message, "metadata");
+  if (metadata === undefined || metadata === null || ownField(metadata, "omegaTurnHint") !== true) return false;
+  const last = out[out.length - 1];
+  if (last === undefined || last.role !== "user") return false;
+  last.content.push({ text: composeProviderText(message, [SYSTEM_REMINDER_OPEN, text, SYSTEM_REMINDER_CLOSE]) });
+  return true;
+}

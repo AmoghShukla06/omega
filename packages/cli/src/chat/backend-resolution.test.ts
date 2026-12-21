@@ -903,6 +903,146 @@ describe("F-034: --backend gateway fails closed without OMEGA_MODEL_BASE_URL", (
   });
 });
 
+describe("chat stream timeout propagation", () => {
+  it("applies config overrides to an explicit one-key model selection", async () => {
+    const oldFirstByte = process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS;
+    const oldStreamIdle = process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS;
+    process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS = "100";
+    process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS = "100";
+    let calls = 0;
+    const fetchImpl = markTestFetch((async () => {
+      calls += 1;
+      return new Response(new ReadableStream<Uint8Array>({ start() {} }), {
+        status: 200,
+        headers: { "content-type": "text/event-stream" }
+      });
+    }) as typeof fetch);
+    try {
+      const resolved = await resolveChatBackend({
+        env: {
+          OMEGA_HOME: EMPTY_OMEGA_HOME,
+          AGENTCC_API_KEY: "sk-agentcc-test-fixture-12345678",
+          AGENTCC_BASE_URL: "http://127.0.0.1:9/v1",
+          OMEGA_MODEL_RETRY: "off"
+        },
+        fetch: fetchImpl
+      }, ["--model", "futureagi:openai/gpt-4o-mini"], {
+        config: { firstByteTimeoutMs: 20, streamIdleTimeoutMs: 0 }
+      });
+      expect(resolved.ok).toBe(true);
+      if (!resolved.ok) throw new Error(resolved.message);
+      let error: unknown;
+      try {
+        for await (const _event of resolved.provider.stream!(request)) {
+          // The endpoint intentionally never yields a body byte.
+        }
+      } catch (caught) {
+        error = caught;
+      }
+      expect(calls).toBe(1);
+      const cause = (error as { cause?: unknown }).cause as { code?: unknown; message?: unknown } | undefined;
+      expect(cause).toMatchObject({ code: "MODEL_STREAM_STALLED" });
+      expect(cause?.message).toContain("0.02 s");
+    } finally {
+      if (oldFirstByte === undefined) delete process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS;
+      else process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS = oldFirstByte;
+      if (oldStreamIdle === undefined) delete process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS;
+      else process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS = oldStreamIdle;
+    }
+  });
+
+  it("applies config overrides to automatic vendor selection", async () => {
+    const oldFirstByte = process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS;
+    const oldStreamIdle = process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS;
+    process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS = "100";
+    process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS = "100";
+    let calls = 0;
+    const fetchImpl = markTestFetch((async () => {
+      calls += 1;
+      return new Response(new ReadableStream<Uint8Array>({ start() {} }), {
+        status: 200,
+        headers: { "content-type": "text/event-stream" }
+      });
+    }) as typeof fetch);
+    vi.stubGlobal("fetch", fetchImpl);
+    try {
+      const resolved = await resolveChatBackend({
+        env: {
+          OMEGA_HOME: EMPTY_OMEGA_HOME,
+          OPENAI_API_KEY: "sk-test-not-real-0000000000000000",
+          OPENAI_BASE_URL: "http://127.0.0.1:9/v1",
+          OMEGA_MODEL_RETRY: "off"
+        }
+      }, ["--model", "auto"], {
+        config: { firstByteTimeoutMs: 20, streamIdleTimeoutMs: 0 }
+      });
+      expect(resolved.ok).toBe(true);
+      if (!resolved.ok) throw new Error(resolved.message);
+      let error: unknown;
+      try {
+        for await (const _event of resolved.provider.stream!(request)) {
+          // The endpoint intentionally never yields a body byte.
+        }
+      } catch (caught) {
+        error = caught;
+      }
+      expect(calls).toBe(1);
+      expect(String(error)).toContain("0.02 s");
+    } finally {
+      vi.unstubAllGlobals();
+      if (oldFirstByte === undefined) delete process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS;
+      else process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS = oldFirstByte;
+      if (oldStreamIdle === undefined) delete process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS;
+      else process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS = oldStreamIdle;
+    }
+  });
+
+  it("applies config overrides to an explicit Anthropic model selection", async () => {
+    const oldFirstByte = process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS;
+    const oldStreamIdle = process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS;
+    process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS = "100";
+    process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS = "100";
+    let calls = 0;
+    const fetchImpl = markTestFetch((async () => {
+      calls += 1;
+      return new Response(new ReadableStream<Uint8Array>({ start() {} }), {
+        status: 200,
+        headers: { "content-type": "text/event-stream" }
+      });
+    }) as typeof fetch);
+    try {
+      const resolved = await resolveChatBackend({
+        env: {
+          OMEGA_HOME: EMPTY_OMEGA_HOME,
+          ANTHROPIC_API_KEY: "sk-ant-test",
+          ANTHROPIC_BASE_URL: "http://127.0.0.1:9/v1",
+          OMEGA_MODEL_RETRY: "off"
+        },
+        fetch: fetchImpl
+      }, ["--model", "anthropic/claude-sonnet-4-5"], {
+        config: { firstByteTimeoutMs: 20, streamIdleTimeoutMs: 0 }
+      });
+      expect(resolved.ok).toBe(true);
+      if (!resolved.ok) throw new Error(resolved.message);
+      let error: unknown;
+      try {
+        for await (const _event of resolved.provider.stream!(request)) {
+          // The endpoint intentionally never yields a body byte.
+        }
+      } catch (caught) {
+        error = caught;
+      }
+      expect(calls).toBe(1);
+      expect(String(error)).toContain("0.02 s");
+    } finally {
+      if (oldFirstByte === undefined) delete process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS;
+      else process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS = oldFirstByte;
+      if (oldStreamIdle === undefined) delete process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS;
+      else process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS = oldStreamIdle;
+    }
+  });
+});
+
 describe("--backend claude-code", () => {
   it.skipIf(process.platform === "win32")(
     "resolves --backend claude-code (and alias claude-sub) and streams through a local claude CLI executable",

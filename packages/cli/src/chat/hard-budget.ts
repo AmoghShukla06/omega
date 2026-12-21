@@ -106,11 +106,6 @@ export function parseMaxBudgetUsdFlag(args: readonly string[]): {
   return { present: true, budgetUsd: parsed };
 }
 
-/** The cap a TUI launch card should display when chat was started with --max-budget-usd. */
-export function hardBudgetUsdFromArgs(args: readonly string[]): number | undefined {
-  return parseMaxBudgetUsdFlag(args).budgetUsd;
-}
-
 export function checkHardBudgetRoutePricing(input: {
   readonly budgetUsd: number;
   readonly providerId: string;

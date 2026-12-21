@@ -88,7 +88,7 @@ The CLI has no scheduler that runs by itself: cron starts each tick. [Cookbook 4
 
 <details><summary>Source</summary>
 
-`omega run --durable --queued` submits to the run store (`packages/cli/src/cli-main.ts:1530-1544`). The worker's providers and their default ids are `packages/cli/src/cli-main.ts:7812-7878`, and a claim is atomic, so several workers can drain one store ([Durable runs](../orchestration/durable-runs.md#durable-runs-and-workers)).
+`omega run --durable --queued` submits to the run store (`packages/cli/src/cli-main.ts:1540-1554`). The worker's providers and their default ids are `packages/cli/src/cli-main.ts:7822-7888`, and a claim is atomic, so several workers can drain one store ([Durable runs](../orchestration/durable-runs.md#durable-runs-and-workers)).
 
 </details>
 
@@ -141,7 +141,7 @@ These commands require a managed Future AGI server; the public CLI refuses or re
 
 <details><summary>Source</summary>
 
-The SQLite stores load `node:sqlite` and refuse to open without it, as the core stores (`packages/core/src/sqlite.ts:2566-2577`) and the lease store (`packages/core/src/harness-os/tenant-lease/sqlite-store.ts:387-398`) show; [Installation](../get-started/installation.md) gives the Node.js release that ships it. The pnpm version is the `packageManager` field (`package.json:138`). The installation guide builds and runs the checkout (`docs/public-docs/get-started/installation.md:80-105`); configured npm coordinates are declared in `release/distribution.json:2-7`, and publication receipts for the shipped `@future-agi/omega*` packages are recorded in `release/npm-publish-receipts.json`. Each query of the memory event log's default Postgres bridge is one `psql` process (`packages/memory/src/event-log/postgres-store.ts:322-358`); the harness stores share the worker-thread bridge in `packages/core/src/harness-os/runtime/psql-bridge.ts`.
+The SQLite stores load `node:sqlite` and refuse to open without it, as the core stores (`packages/core/src/sqlite.ts:2566-2577`) and the lease store (`packages/core/src/harness-os/tenant-lease/sqlite-store.ts:387-398`) show; [Installation](../get-started/installation.md) gives the Node.js release that ships it. The pnpm version is the `packageManager` field (`package.json:143`). The installation guide builds and runs the checkout (`docs/public-docs/get-started/installation.md:80-105`); configured npm coordinates are declared in `release/distribution.json:2-7`, and publication receipts for the shipped `@future-agi/omega*` packages are recorded in `release/npm-publish-receipts.json`. Each query of the memory event log's default Postgres bridge is one `psql` process (`packages/memory/src/event-log/postgres-store.ts:322-358`); the harness stores share the worker-thread bridge in `packages/core/src/harness-os/runtime/psql-bridge.ts`.
 
 </details>
 

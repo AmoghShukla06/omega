@@ -179,7 +179,7 @@ Each `run` creates a container from `image`, with the root mounted and the netwo
 
 > [!WARNING]
 > **Limits.**
-> - Commands can read any file your user can (except secrets under macOS confinement); only file tools stay inside `root` ([Known issues](../../help/known-issues.md#localsandbox-confines-shell-reads-only-of-secrets-and-only-on-macos)).
+> - Commands can read any file your user can (except secrets under macOS confinement); only file tools stay inside `root` ([Known issues](../../help/known-issues.md#localsandbox-confines-shell-writes-on-macos-and-linux-and-secret-reads-only-on-macos)).
 > - Off macOS, writes are unconfined: `commandApproval` inspects command lines, not child process behavior.
 > - `inheritEnv: true` exposes your full environment; otherwise commands receive `PATH`, `HOME`, temp variables, `env` and `secretEnv`.
 > - `commandApproval` refuses commands above threshold without prompting.

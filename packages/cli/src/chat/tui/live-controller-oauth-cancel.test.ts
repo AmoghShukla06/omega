@@ -157,22 +157,21 @@ describe("live TUI browser login: visible, cancellable, and honest about a timeo
     controller.stop();
   }, 30_000);
 
-  it("a Claude Pro/Max login on a desktop has no browser step (the local Claude Code CLI signs in): refused at once, no waiting status", async () => {
+  it("a Claude Pro/Max login on a desktop is the native browser OAuth login: it shows its waiting step and cancels cleanly", async () => {
     const { controller, env } = await startController();
     const waiting: PendingLoginInfo[] = [];
-    const result = await controller.loginOAuth!("anthropic", {
+    const pending = controller.loginOAuth!("anthropic", {
       confirmTerms: async () => true,
       onWaiting: (info) => {
         waiting.push(info);
       },
     });
-    expect(result.ok).toBe(false);
-    expect(result.cancelled).toBeUndefined();
-    expect(result.timedOut).toBeUndefined();
-    expect(waiting).toEqual([]);
-    expect(opened).toEqual([]);
+    await vi.waitFor(() => expect(opened).toHaveLength(1));
+    expect(new URL(opened[0]!).hostname).toBe("claude.ai");
+    expect(waiting).toEqual([expect.objectContaining({ vendor: "anthropic", flow: "browser" })]);
+    expect(controller.cancelOAuthLogin!()).toMatchObject({ cancelled: true, vendor: "anthropic" });
+    expect(await pending).toMatchObject({ ok: false, cancelled: true });
     expect((await new OmegaConnectStore({ env }).load()).credentials.anthropic).toBeUndefined();
-    expect(controller.cancelOAuthLogin!()).toEqual({ cancelled: false });
     controller.stop();
   }, 30_000);
 

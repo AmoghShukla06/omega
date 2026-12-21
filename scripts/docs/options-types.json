@@ -500,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1723,
-    "fields": 13795
+    "types": 1724,
+    "fields": 13832
   },
   "types": [
     {
@@ -1306,7 +1306,10 @@
       "declaredIn": "packages/core/src/agent-mailbox-guards.ts",
       "reachedFrom": "new FileAgentMailboxStore().acknowledgeDelivery(options) (@omega/core API imported by a docs example)",
       "fields": [
-        "takeover"
+        "takeover",
+        "caller",
+        "requireCaller",
+        "requireRecipientMatch"
       ]
     },
     {
@@ -1318,7 +1321,8 @@
       "fields": [
         "leaseMs",
         "now",
-        "metadata"
+        "metadata",
+        "caller"
       ]
     },
     {
@@ -1359,6 +1363,16 @@
       ]
     },
     {
+      "id": "AgentMailboxDeliveryOptions",
+      "name": "AgentMailboxDeliveryOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/agent-mailbox.ts",
+      "reachedFrom": "new FileAgentMailboxStore().appendDelivery(options) (@omega/core API imported by a docs example)",
+      "fields": [
+        "caller"
+      ]
+    },
+    {
       "id": "AgentMailboxSessionFilter",
       "name": "AgentMailboxSessionFilter",
       "module": "@omega/core",
@@ -1386,6 +1400,7 @@
         "defaultClaimLeaseMs",
         "maxDeliveryAttempts",
         "allowedIntentKinds",
+        "allowedPeerEdges",
         "metadata"
       ]
     },
@@ -2357,6 +2372,8 @@
         "strictTools",
         "timeoutMs",
         "totalTimeoutMs",
+        "firstByteTimeoutMs",
+        "streamIdleTimeoutMs",
         "model",
         "baseUrl",
         "authMode",
@@ -8008,6 +8025,8 @@
         "fetch",
         "timeoutMs",
         "totalTimeoutMs",
+        "firstByteTimeoutMs",
+        "streamIdleTimeoutMs",
         "nativeStructuredOutput",
         "retry",
         "mcpServers",
@@ -13640,6 +13659,11 @@
         },
         {
           "name": "threadStore",
+          "from": "OmegaAppOptions",
+          "in": "packages/core/src/framework.ts"
+        },
+        {
+          "name": "threadHistoryMode",
           "from": "OmegaAppOptions",
           "in": "packages/core/src/framework.ts"
         },
@@ -21428,6 +21452,8 @@
         "defaultHeaders",
         "timeoutMs",
         "totalTimeoutMs",
+        "firstByteTimeoutMs",
+        "streamIdleTimeoutMs",
         "fetch",
         "toolResultImages"
       ]
@@ -22290,6 +22316,11 @@
           "in": "packages/core/src/framework.ts"
         },
         {
+          "name": "threadHistoryMode",
+          "from": "OmegaAppOptions",
+          "in": "packages/core/src/framework.ts"
+        },
+        {
           "name": "threadMutations",
           "from": "OmegaAppOptions",
           "in": "packages/core/src/framework.ts"
@@ -22319,6 +22350,7 @@
         "agents",
         "defaultAgent",
         "threadStore",
+        "threadHistoryMode",
         "threadMutations",
         "controller",
         "askAgents",
@@ -23905,6 +23937,16 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "firstByteTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "defaultHeaders",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
@@ -24062,6 +24104,16 @@
         },
         {
           "name": "totalTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "firstByteTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -24317,6 +24369,16 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "firstByteTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "defaultHeaders",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
@@ -24492,6 +24554,16 @@
         },
         {
           "name": "totalTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "firstByteTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -25034,6 +25106,16 @@
         },
         {
           "name": "totalTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "firstByteTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -27193,6 +27275,16 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "firstByteTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "defaultHeaders",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
@@ -27504,6 +27596,16 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "firstByteTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "defaultHeaders",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
@@ -27744,6 +27846,16 @@
         },
         {
           "name": "totalTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "firstByteTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -29702,6 +29814,16 @@
         },
         {
           "name": "totalTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "firstByteTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -35275,6 +35397,11 @@
           "in": "packages/core/src/framework.ts"
         },
         {
+          "name": "threadHistoryMode",
+          "from": "OmegaAppOptions",
+          "in": "packages/core/src/framework.ts"
+        },
+        {
           "name": "threadMutations",
           "from": "OmegaAppOptions",
           "in": "packages/core/src/framework.ts"
@@ -36458,6 +36585,11 @@
         },
         {
           "name": "probeNamespace",
+          "from": "SandboxNetworkConfinementInput",
+          "in": "packages/core/src/sandbox-network-confinement.ts"
+        },
+        {
+          "name": "probeEgressNamespace",
           "from": "SandboxNetworkConfinementInput",
           "in": "packages/core/src/sandbox-network-confinement.ts"
         }
@@ -38314,6 +38446,8 @@
         "id",
         "timeoutMs",
         "totalTimeoutMs",
+        "firstByteTimeoutMs",
+        "streamIdleTimeoutMs",
         "model",
         "baseUrl",
         "apiKey",

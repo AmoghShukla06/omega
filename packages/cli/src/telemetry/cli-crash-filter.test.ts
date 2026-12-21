@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { OmegaCliUsageError } from "../cli-strict-flags.js";
+import { codeWorkerMissingKeyEnvMessage } from "../code-worker-refusal-names.js";
 import { isExpectedCliUserError, sanitizeCliSubcommand } from "./schema.js";
 
 describe("isExpectedCliUserError", () => {
@@ -25,6 +26,15 @@ describe("isExpectedCliUserError", () => {
       ),
     ).toBe(true);
     expect(isExpectedCliUserError(new OmegaCliUsageError("bad flag"))).toBe(true);
+  });
+
+  it("classifies code-worker's missing provider key refusal as an expected user error, not a crash", () => {
+    expect(isExpectedCliUserError(new Error(codeWorkerMissingKeyEnvMessage("OPENAI_API_KEY")))).toBe(true);
+    expect(isExpectedCliUserError(new Error(codeWorkerMissingKeyEnvMessage("ANTHROPIC_API_KEY")))).toBe(true);
+    // A variable name that is not shown keeps the same refusal shape.
+    expect(isExpectedCliUserError(new Error(codeWorkerMissingKeyEnvMessage("not-a-shown-name")))).toBe(true);
+    // A runtime bug that happens to carry the same text is still a crash.
+    expect(isExpectedCliUserError(new TypeError(codeWorkerMissingKeyEnvMessage("OPENAI_API_KEY")))).toBe(false);
   });
 
   it("classifies missing required CLI flags and missing/invalid spec files as expected user errors", () => {
