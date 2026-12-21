@@ -44,6 +44,11 @@ from harbor.models.trajectories import (
 )
 from harbor.utils.trajectory_utils import compute_model_usage, format_trajectory_json
 
+try:
+    from integrations.harbor.omega_mcp import harbor_mcp_to_omega
+except ImportError:  # pragma: no cover - direct PYTHONPATH=integrations/harbor
+    from omega_mcp import harbor_mcp_to_omega
+
 OMEGA_NPM_PACKAGE = "@future-agi/omega"
 
 
@@ -99,10 +104,26 @@ class OmegaOptions(InstalledAgentOptions):
     base_url: str | None = None
     api_key_env: str | None = None
     backend: str | None = None
+    api_mode: str | None = None
+    self_verify: bool = False
+    self_verify_max_rounds: int | None = None
+    fusion_model: str | None = None
+    fusion_mode: str | None = None
+    fusion_effort: str | None = None
+    fusion_max_turns: int | None = None
+    fusion_base_url: str | None = None
     npm_tarball_url: str | None = None
     npm_tarball_sha256: str | None = None
     local_node_tarball: str | None = None
     local_npm_tarball: str | None = None
+
+
+_TASK_SKILL_SEARCH_DIRS: tuple[str, ...] = (
+    "/app/.claude/skills",
+    "/root/.claude/skills",
+    "/workspace/.claude/skills",
+)
+_OMEGA_SANDBOX_HOME = "/tmp/hlb-omega-home"
 
 
 def _split_provider_model(model_name: str | None) -> tuple[str | None, str]:
@@ -123,6 +144,8 @@ def _resolve_backend_and_model(
     """Map Harbor `-m <provider>/<model>` onto shipped `omega chat --backend --model`."""
     provider, bare_model = _split_provider_model(model_name)
     if backend_override:
+        if backend_override in ("anthropic", "openai", "deepseek", "google", "groq", "mistral", "xai", "together", "fireworks", "huggingface") and provider == backend_override:
+            return backend_override, bare_model
         return backend_override, model_name or bare_model
     if base_url:
         return "gateway", model_name or bare_model
@@ -320,7 +343,13 @@ class OmegaHarborAgent(BaseInstalledAgent):
     """Native Harbor BaseInstalledAgent running shipped `omega chat` inside the task sandbox."""
 
     options_model = OmegaOptions
-    capabilities = AgentCapabilities(atif=True, base_url=True, reasoning_effort=True)
+    capabilities = AgentCapabilities(
+        atif=True,
+        base_url=True,
+        reasoning_effort=True,
+        skills=True,
+        mcp_servers=True,
+    )
     MODEL_CONNECTION = ModelConnectionSpec(
         default_provider="gateway",
         agent_provider_access=ProviderAccess(
@@ -346,6 +375,14 @@ class OmegaHarborAgent(BaseInstalledAgent):
         base_url: str | None = None,
         api_key_env: str | None = None,
         backend: str | None = None,
+        api_mode: str | None = None,
+        self_verify: bool = False,
+        self_verify_max_rounds: int | None = None,
+        fusion_model: str | None = None,
+        fusion_mode: str | None = None,
+        fusion_effort: str | None = None,
+        fusion_max_turns: int | None = None,
+        fusion_base_url: str | None = None,
         npm_tarball_url: str | None = None,
         npm_tarball_sha256: str | None = None,
         local_node_tarball: str | None = None,
@@ -363,6 +400,14 @@ class OmegaHarborAgent(BaseInstalledAgent):
             base_url=base_url,
             api_key_env=api_key_env,
             backend=backend,
+            api_mode=api_mode,
+            self_verify=self_verify,
+            self_verify_max_rounds=self_verify_max_rounds,
+            fusion_model=fusion_model,
+            fusion_mode=fusion_mode,
+            fusion_effort=fusion_effort,
+            fusion_max_turns=fusion_max_turns,
+            fusion_base_url=fusion_base_url,
             npm_tarball_url=npm_tarball_url,
             npm_tarball_sha256=npm_tarball_sha256,
             local_node_tarball=local_node_tarball,
@@ -376,6 +421,14 @@ class OmegaHarborAgent(BaseInstalledAgent):
         self._base_url = base_url
         self._api_key_env = api_key_env
         self._backend = backend
+        self._api_mode = api_mode
+        self._self_verify = bool(self_verify)
+        self._self_verify_max_rounds = self_verify_max_rounds
+        self._fusion_model = fusion_model
+        self._fusion_mode = fusion_mode
+        self._fusion_effort = fusion_effort
+        self._fusion_max_turns = fusion_max_turns
+        self._fusion_base_url = fusion_base_url
         self._npm_tarball_url = npm_tarball_url
         self._npm_tarball_sha256 = npm_tarball_sha256
         self._local_node_tarball = local_node_tarball
@@ -484,9 +537,14 @@ class OmegaHarborAgent(BaseInstalledAgent):
         env: dict[str, str] = {
             "PATH": f"{OMEGA_INSTALL_DIR}/node/bin:{OMEGA_INSTALL_DIR}/node_modules/.bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
             "OMEGA_TELEMETRY_DISABLED": "1",
-            "OMEGA_HOME": "/tmp/hlb-omega-home",
-            "OMEGA_CHAT_STATE_DIR": "/tmp/hlb-omega-home",
-            "NODE_OPTIONS": "--max-old-space-size=512",
+            "OMEGA_NO_UPDATE_CHECK": "1",
+            "OMEGA_HOME": _OMEGA_SANDBOX_HOME,
+            "OMEGA_CHAT_STATE_DIR": _OMEGA_SANDBOX_HOME,
+            "NODE_OPTIONS": os.environ.get("NODE_OPTIONS", "--max-old-space-size=1536"),
+            "OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS": os.environ.get("OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS", "600000"),
+            "OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS": os.environ.get("OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS", "600000"),
+            "OMEGA_STREAM_IDLE_TIMEOUT_MS": os.environ.get("OMEGA_STREAM_IDLE_TIMEOUT_MS", "600000"),
+            "OMEGA_FIRST_BYTE_TIMEOUT_MS": os.environ.get("OMEGA_FIRST_BYTE_TIMEOUT_MS", "600000"),
         }
         provider, _ = _split_provider_model(self.model_name)
         backend, _ = _resolve_backend_and_model(self.model_name, self._backend, self._base_url)
@@ -514,6 +572,13 @@ class OmegaHarborAgent(BaseInstalledAgent):
             base_url = self._base_url or os.environ.get("OMEGA_MODEL_BASE_URL") or os.environ.get("OPENAI_BASE_URL")
             if base_url:
                 env["OMEGA_MODEL_BASE_URL"] = base_url
+        elif backend == "anthropic":
+            if resolved_key:
+                env["ANTHROPIC_API_KEY"] = resolved_key
+            base_url = self._base_url or os.environ.get("ANTHROPIC_BASE_URL") or os.environ.get("OMEGA_MODEL_BASE_URL")
+            if base_url:
+                env["ANTHROPIC_BASE_URL"] = base_url
+                env["OMEGA_MODEL_BASE_URL"] = base_url
 
         if self._context_window:
             env["OMEGA_CONTEXT_WINDOW"] = str(self._context_window)
@@ -522,6 +587,24 @@ class OmegaHarborAgent(BaseInstalledAgent):
             env["OMEGA_MAX_OUTPUT_TOKENS"] = str(self._max_output_tokens)
         if self._reasoning_effort:
             env["OMEGA_REASONING_EFFORT"] = self._reasoning_effort
+        if self._api_mode:
+            env["OMEGA_OPENAI_API_MODE"] = self._api_mode
+        if self._self_verify:
+            env["OMEGA_SELF_VERIFY"] = "1"
+        if self._self_verify_max_rounds is not None:
+            env["OMEGA_SELF_VERIFY_MAX_ROUNDS"] = str(self._self_verify_max_rounds)
+        if self._fusion_model:
+            env["OMEGA_FUSION_MODEL"] = self._fusion_model
+            if resolved_key and "OMEGA_MODEL_API_KEY" not in env:
+                env["OMEGA_MODEL_API_KEY"] = resolved_key
+        if self._fusion_mode:
+            env["OMEGA_FUSION_MODE"] = self._fusion_mode
+        if self._fusion_effort:
+            env["OMEGA_FUSION_EFFORT"] = self._fusion_effort
+        if self._fusion_max_turns is not None:
+            env["OMEGA_FUSION_MAX_TURNS"] = str(self._fusion_max_turns)
+        if self._fusion_base_url:
+            env["OMEGA_FUSION_BASE_URL"] = self._fusion_base_url
 
         return env
 
@@ -558,11 +641,60 @@ class OmegaHarborAgent(BaseInstalledAgent):
             argv.extend(["--context-window", str(self._context_window)])
         if self._max_output_tokens:
             argv.extend(["--max-output-tokens", str(self._max_output_tokens)])
+        if self._api_mode:
+            argv.extend(["--api-mode", self._api_mode])
+        if self._self_verify:
+            argv.append("--self-verify")
+        if self._fusion_model:
+            argv.extend(["--fusion-model", self._fusion_model])
+        if self._fusion_mode:
+            argv.extend(["--fusion-mode", self._fusion_mode])
+        if self._fusion_effort:
+            argv.extend(["--fusion-effort", self._fusion_effort])
+        if self._fusion_max_turns is not None:
+            argv.extend(["--fusion-max-turns", str(self._fusion_max_turns)])
 
         argv.append("--")
         argv.append(instruction)
         cmd = " ".join(shlex.quote(tok) for tok in argv)
         return f"{cmd} > {shlex.quote(events_remote)} 2> {shlex.quote(stderr_remote)}"
+
+    def _build_skills_sync_command(self) -> str:
+        """Dereference any container task skills (`SKILL.md` folders) into `~/.omega/skills` and `$OMEGA_HOME/skills`."""
+        candidate_dirs: list[str] = []
+        skills_dir = getattr(self, "skills_dir", None)
+        if isinstance(skills_dir, str) and skills_dir.strip():
+            candidate_dirs.append(skills_dir.strip())
+        for d in _TASK_SKILL_SEARCH_DIRS:
+            if d not in candidate_dirs:
+                candidate_dirs.append(d)
+        quoted_dirs = " ".join(shlex.quote(d) for d in candidate_dirs)
+        return (
+            f"mkdir -p \"$HOME/.omega/skills\" {shlex.quote(f'{_OMEGA_SANDBOX_HOME}/skills')} && "
+            f"for sroot in {quoted_dirs}; do "
+            f"  [ -d \"$sroot\" ] || continue; "
+            f"  find -L \"$sroot\" -mindepth 1 -maxdepth 3 -name SKILL.md -type f 2>/dev/null | "
+            f"  while IFS= read -r sm; do "
+            f"    sd=$(dirname \"$sm\"); bn=$(basename \"$sd\"); "
+            f"    [ -n \"$bn\" ] && [ \"$bn\" != \".\" ] && [ \"$bn\" != \"/\" ] || continue; "
+            f"    rm -rf \"$HOME/.omega/skills/$bn\" {shlex.quote(f'{_OMEGA_SANDBOX_HOME}/skills')}/\"$bn\"; "
+            f"    cp -rL \"$sd\" \"$HOME/.omega/skills/$bn\" 2>/dev/null || true; "
+            f"    cp -rL \"$sd\" {shlex.quote(f'{_OMEGA_SANDBOX_HOME}/skills')}/\"$bn\" 2>/dev/null || true; "
+            f"  done; "
+            f"done; true"
+        )
+
+    def _build_mcp_config_command(self) -> str | None:
+        """Translate Harbor `mcp_servers` into `$OMEGA_HOME/config.json` (`chat.mcpServers`)."""
+        servers = harbor_mcp_to_omega(getattr(self, "mcp_servers", None))
+        if not servers:
+            return None
+        payload = json.dumps({"chat": {"mcpServers": servers}}, ensure_ascii=False)
+        cfg_path = f"{_OMEGA_SANDBOX_HOME}/config.json"
+        return (
+            f"mkdir -p {shlex.quote(_OMEGA_SANDBOX_HOME)} && "
+            f"printf '%s\\n' {shlex.quote(payload)} > {shlex.quote(cfg_path)}"
+        )
 
     @override
     @with_prompt_template
@@ -574,6 +706,14 @@ class OmegaHarborAgent(BaseInstalledAgent):
     ) -> None:
         self._last_instruction = instruction
         run_env = self._build_run_env()
+        # Sync native Harbor task skills and MCP servers cleanly before launching `omega chat`.
+        try:
+            await self.exec_as_agent(environment, command=self._build_skills_sync_command(), env=run_env)
+        except Exception:
+            pass
+        mcp_cmd = self._build_mcp_config_command()
+        if mcp_cmd is not None:
+            await self.exec_as_agent(environment, command=mcp_cmd, env=run_env)
         command = self.build_run_command(instruction)
         try:
             await self.exec_as_agent(environment, command=command, env=run_env)

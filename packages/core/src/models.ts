@@ -1454,6 +1454,19 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     if (!sawDone && !state.finished) {
       throw withOneKeyGatewayEvidence(new ModelStreamInterruptedError(this.id, "chat.completions", "a finish_reason or [DONE]"), gatewayEvidence);
     }
+    const abortedReason = state.abortedFinishReason();
+    if (abortedReason !== undefined) {
+      throw withOneKeyGatewayEvidence(
+        new ModelStreamInterruptedError(
+          this.id,
+          "chat.completions",
+          "a normal finish_reason",
+          `Model provider ${this.id} stream terminated with finish_reason=${abortedReason} (chat.completions): the answer is incomplete.`,
+          { transportCut: true }
+        ),
+        gatewayEvidence
+      );
+    }
 
     // A call the stream never named cannot be run: fail the turn here, before any tool call or completion escapes.
     const nameless = state.namelessToolCallError(this.id);
@@ -9159,6 +9172,24 @@ class ChatCompletionStreamState {
   /** True once a choice has sent its `finish_reason`. */
   get finished(): boolean {
     return this.finishReasons.size > 0;
+  }
+
+  /** Abnormal/aborted `finish_reason` reported by a proxy or upstream when a stream failed mid-flight. */
+  abortedFinishReason(): string | undefined {
+    for (const reason of this.finishReasons) {
+      const normalized = reason.trim().toLowerCase();
+      if (
+        normalized === "error" ||
+        normalized === "abort" ||
+        normalized === "aborted" ||
+        normalized === "cancelled" ||
+        normalized === "canceled" ||
+        normalized === "interrupted"
+      ) {
+        return reason;
+      }
+    }
+    return undefined;
   }
 
   rawSummary(): JsonObject {

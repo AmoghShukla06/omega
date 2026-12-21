@@ -110,6 +110,8 @@ export interface AtifRecorderOptions {
 
 export interface AtifTrajectoryRecorder {
   beginTurn(userMessage: string, timestamp?: string): void;
+  /** Allow a follow-up phase (e.g. Phase-2 cross-family reviewer) to append its steps into the same trajectory. */
+  beginPhase(): void;
   observeTrace(event: TraceEvent): void;
   endTurn(fallback?: {
     readonly usage?: ModelUsage;
@@ -383,6 +385,10 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
         message: scrubText(userMessage),
       });
       writeAtomic();
+    },
+
+    beginPhase(): void {
+      activeRunId = undefined;
     },
 
     observeTrace(event: TraceEvent): void {

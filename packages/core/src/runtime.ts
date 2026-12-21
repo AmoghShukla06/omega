@@ -1601,6 +1601,18 @@ export interface OmegaRuntimeRunOptions {
    */
   readonly preFinishCheck?: boolean;
   /**
+   * Opt-in general-purpose in-session self-verification (`--self-verify` / `OMEGA_SELF_VERIFY=1`).
+   * Disabled by default. When enabled, after the agent produces a final non-tool-call answer
+   * following workspace/tool work, appends a clean verification follow-up turn (up to `maxRounds`,
+   * default 2, stopping early if no further tool calls were needed) in the same session and ATIF
+   * trajectory while preserving KV prefix cache.
+   */
+  readonly selfVerify?: boolean | {
+    readonly enabled?: boolean;
+    readonly maxRounds?: number;
+    readonly prompt?: string;
+  };
+  /**
    * Zero-LLM completion audit and turn hygiene; absent or `false` means off, and the run is unchanged.
    * When `true`: the reserved `omega_plan_action` tool is offered (the model names a mutating tool it
    * proposes to call; nothing executes); a user turn after it confirms the action; the run's end is
@@ -2181,6 +2193,18 @@ export interface OmegaRuntimeOptions extends RuntimeMiddlewareOptions, ContextRe
    * @default true
    */
   readonly preFinishCheck?: boolean;
+  /**
+   * Opt-in general-purpose in-session self-verification (`--self-verify` / `OMEGA_SELF_VERIFY=1`).
+   * Disabled by default. When enabled, after the agent produces a final non-tool-call answer
+   * following workspace/tool work, appends a clean verification follow-up turn (up to `maxRounds`,
+   * default 2, stopping early if no further tool calls were needed) in the same session and ATIF
+   * trajectory while preserving KV prefix cache.
+   */
+  readonly selfVerify?: boolean | {
+    readonly enabled?: boolean;
+    readonly maxRounds?: number;
+    readonly prompt?: string;
+  };
 }
 
 const BLOCK_EDITOR_NAMES = new Set(["update_working_memory", "memory_block_replace", "memory_block_append", "memory_block_rewrite"]);
@@ -4696,6 +4720,16 @@ export class OmegaRuntime {
       let modelCallBudgetLowSent = false;
       const preFinishCheckEnabled = (ownField(options, "preFinishCheck") ?? this.preFinishCheck) !== false;
       let preFinishCheckTriggered = false;
+      const rawSelfVerify = ownField(options, "selfVerify");
+      const selfVerifyEnabled = rawSelfVerify === true || (typeof rawSelfVerify === "object" && rawSelfVerify !== null && rawSelfVerify.enabled !== false);
+      const selfVerifyMaxRounds = typeof rawSelfVerify === "object" && rawSelfVerify !== null && typeof rawSelfVerify.maxRounds === "number" && Number.isSafeInteger(rawSelfVerify.maxRounds) && rawSelfVerify.maxRounds >= 1
+        ? rawSelfVerify.maxRounds
+        : 2;
+      const selfVerifyPrompt = typeof rawSelfVerify === "object" && rawSelfVerify !== null && typeof rawSelfVerify.prompt === "string" && rawSelfVerify.prompt.trim().length > 0
+        ? rawSelfVerify.prompt
+        : "Before finishing, rigorously verify your solution from scratch: re-read every requirement, run independent edge-case and adversarial tests against all modified files/outputs, check for subtle bugs, formatting/schema mismatches, missing files, or leftover temporary artifacts, and fix anything that fails. If everything passes completely, reply with your concise final summary.";
+      let selfVerifyRoundsCompleted = 0;
+      let selfVerifyBaselineToolCalls = 0;
       const forgetRemovedToolResults = (removed: readonly string[] | undefined): void => {
         if (removed === undefined || removed.length === 0) return;
         const ids = new Set(removed);
@@ -5694,9 +5728,24 @@ export class OmegaRuntime {
           tools.length > 0 &&
           (this.unboundedTurns || turn + 2 < this.maxTurns) &&
           (this.callControls.maxModelCalls === undefined || callCounts.modelCalls + 3 <= this.callControls.maxModelCalls);
+        // Opt-in in-session self-verification (`--self-verify` / `OMEGA_SELF_VERIFY=1`).
+        const selfVerifyMaySendBack =
+          selfVerifyEnabled &&
+          selfVerifyRoundsCompleted < selfVerifyMaxRounds &&
+          deadlinePermitsPostStopCheck &&
+          !finalizationOnly && !finalizationPending && !finalizationAttempted &&
+          (!thinkingOnlyReaskThisTurn || thinkingOnlyReaskWasTruncatedThisTurn) &&
+          structuredTool === undefined &&
+          tools.length > 0 &&
+          (selfVerifyRoundsCompleted === 0
+            ? toolGuidance.executedToolCalls > 0
+            : toolGuidance.executedToolCalls > selfVerifyBaselineToolCalls) &&
+          (this.unboundedTurns || turn + 2 < this.maxTurns) &&
+          (this.callControls.maxModelCalls === undefined || callCounts.modelCalls + 2 <= this.callControls.maxModelCalls);
         // Bounded one-shot pre-finish completeness verification for substantial multi-step action runs
         // when no explicit caller gate or executable contract verifier is configured.
         const preFinishCheckMaySendBack =
+          !selfVerifyEnabled &&
           preFinishCheckEnabled &&
           !preFinishCheckTriggered &&
           !pidFinalVerifyMaySendBack &&
@@ -5785,7 +5834,7 @@ export class OmegaRuntime {
           (!inputPublished || selectsToolOutput || (activeAdversarialVerify !== undefined && !verifierStreamsProvisionally) || runtimeHasOutputCheck(agent, this.guardrailChecks))
           ? createRuntimeStreamHold(options.onModelStreamEvent, { ...context, turn, model: modelRequest.agent.model }, runSignal)
           : undefined;
-        const streamsProvisionally = heldStream === undefined && (continueOnOutputTruncation || failOnOutputTruncation || completionMaySendBack || verifyBeforeFinishMaySendBack || verifyGateMaySendBack || completionAuditMaySendBack || contractVerifyMaySendBack || pidFinalVerifyMaySendBack || preFinishCheckMaySendBack || actionFollowThroughMaySendBack || verifierStreamsProvisionally) && options.onModelStreamEvent !== undefined;
+        const streamsProvisionally = heldStream === undefined && (continueOnOutputTruncation || failOnOutputTruncation || completionMaySendBack || verifyBeforeFinishMaySendBack || verifyGateMaySendBack || completionAuditMaySendBack || contractVerifyMaySendBack || pidFinalVerifyMaySendBack || selfVerifyMaySendBack || preFinishCheckMaySendBack || actionFollowThroughMaySendBack || verifierStreamsProvisionally) && options.onModelStreamEvent !== undefined;
         let provisionalStreamDelivered = false; const verifierDraftForTurn = verifierDraft = streamsProvisionally && verifierStreamsProvisionally ? createReadOnlyVerificationDraft(ownField(options, "onModelStreamEvent")!, { ...context, turn, model: modelRequest.agent.model }, runSignal, capturedResponseHandoffs) : undefined;
         const onModelStreamEvent = verifierDraftForTurn?.capture ?? heldStream?.capture ?? (!streamsProvisionally
           ? options.onModelStreamEvent
@@ -6870,6 +6919,36 @@ export class OmegaRuntime {
               );
               return false;
             }
+          }
+          // Opt-in in-session self-verification follow-up turn (append-only, preserves KV prefix cache & ATIF trajectory).
+          if (
+            !fromTool && selfVerifyMaySendBack &&
+            runSignal?.aborted !== true &&
+            response.decline === undefined && responseHandoff(response, capturedResponseHandoffs) === undefined &&
+            (this.callControls.maxModelCalls === undefined || callCounts.modelCalls + 1 <= this.callControls.maxModelCalls) &&
+            thinkingOnlyReaskSpendLeft()
+          ) {
+            selfVerifyRoundsCompleted += 1;
+            selfVerifyBaselineToolCalls = toolGuidance.executedToolCalls;
+            await retractProvisionalStream("self_verify", "unverified");
+            await this.trace.record(traceEvent(traceId, runId, "model.self_verify.continued", {
+              turn,
+              round: selfVerifyRoundsCompleted,
+              maxRounds: selfVerifyMaxRounds,
+              executedToolCalls: toolGuidance.executedToolCalls,
+              nonReadOnlyActionCalls: toolGuidance.nonReadOnlyActionCalls,
+            }));
+            messages.push({ role: "assistant", content: response.content, ...providerTurnMetadata(response) });
+            messages.push({
+              role: "user",
+              metadata: { runtimeContinuation: "self_verify" },
+              content: selfVerifyPrompt
+            });
+            await onTurnCommitted?.(
+              { index: turn, messages: [...messages], receiptCarry: receiptCarry.snapshot() },
+              context
+            );
+            return false;
           }
           // Bounded one-shot pre-finish verification for substantial multi-step action runs.
           if (

@@ -23,6 +23,7 @@ import {
   estimatePromptOverheadTokens,
   InMemoryOmegaDurableTaskJournalStore,
   InMemoryTraceSink,
+  modelRetryEnabled,
   teeWithDefaultTraceEgress,
   type AgentSpec,
   type MemoryStore,
@@ -30,6 +31,7 @@ import {
   type RunOutput,
   type TraceEvent
 } from "@omega/core";
+import { resolveChatSelfVerifyOptions } from "./chat/self-verify.js";
 import { ChatSentinel } from "./chat-sentinel.js";
 import { foldSteeringInput, steerableInterruptNotice, type SteerContext } from "./chat-steering.js";
 import {
@@ -557,6 +559,30 @@ async function runChatCommand(
       if (launchRefusal.exitCode === 2 && launchRefusal.stdout !== true) process.stderr.write(launchRefusal.message);
       else writeOut(io, launchRefusal.message);
       return launchRefusal.exitCode;
+    }
+    const apiModeFlag = valueAfter(args, "--api-mode")?.trim();
+    const fusionModelFlag = valueAfter(args, "--fusion-model")?.trim();
+    const fusionModeFlag = valueAfter(args, "--fusion-mode")?.trim();
+    const fusionEffortFlag = valueAfter(args, "--fusion-effort")?.trim();
+    const fusionMaxTurnsFlag = valueAfter(args, "--fusion-max-turns")?.trim();
+    if (
+      (apiModeFlag && apiModeFlag.length > 0) ||
+      (fusionModelFlag && fusionModelFlag.length > 0) ||
+      (fusionModeFlag && fusionModeFlag.length > 0) ||
+      (fusionEffortFlag && fusionEffortFlag.length > 0) ||
+      (fusionMaxTurnsFlag && fusionMaxTurnsFlag.length > 0)
+    ) {
+      io = {
+        ...io,
+        env: {
+          ...(io.env ?? process.env),
+          ...(apiModeFlag && apiModeFlag.length > 0 ? { OMEGA_OPENAI_API_MODE: apiModeFlag } : {}),
+          ...(fusionModelFlag && fusionModelFlag.length > 0 ? { OMEGA_FUSION_MODEL: fusionModelFlag } : {}),
+          ...(fusionModeFlag && fusionModeFlag.length > 0 ? { OMEGA_FUSION_MODE: fusionModeFlag } : {}),
+          ...(fusionEffortFlag && fusionEffortFlag.length > 0 ? { OMEGA_FUSION_EFFORT: fusionEffortFlag } : {}),
+          ...(fusionMaxTurnsFlag && fusionMaxTurnsFlag.length > 0 ? { OMEGA_FUSION_MAX_TURNS: fusionMaxTurnsFlag } : {}),
+        },
+      };
     }
   }
 
@@ -2594,6 +2620,7 @@ async function runChatCommand(
 
     let lastCallContextTokens = 0;
     let turnRuntime!: Awaited<ReturnType<typeof runChatCommandTurnRuntime>>;
+    const selfVerifyOptions = resolveChatSelfVerifyOptions(args, effectiveEnv);
     const verifyGateSetting = oneShot ? chatVerifyGateSetting(args, config) : "off";
     const oneShotPidController = oneShot
       ? new PidBudgetController(
@@ -2647,6 +2674,18 @@ async function runChatCommand(
           journal: { store: turnToolJournal, runId: durableTurnRunId({ sessionId: liveSessionId, turn }) },
           promptCacheKey: deriveStickyPromptCacheKey(liveSessionId),
           rawStringToolResults: true,
+          ...(maxRetries > 0 && modelRetryEnabled(effectiveEnv.OMEGA_MODEL_RETRY, true)
+            ? { modelRetry: { maxRetries, resendStreamCutAfterOutput: true } }
+            : {}),
+          ...(selfVerifyOptions.enabled
+            ? {
+                selfVerify: {
+                  enabled: true,
+                  maxRounds: selfVerifyOptions.maxRounds,
+                  prompt: selfVerifyOptions.prompt,
+                },
+              }
+            : {}),
           ...chatHeadlessVerifyGateOption({ oneShot, setting: verifyGateSetting, workspaceRoot }),
           ...(oneShot ? { ...(verifyGateSetting === "off" ? { preFinishCheck: false } : {}), completionAudit: true, epistemicLedger: new EpistemicLedger(), ...(oneShotPidController !== undefined ? { pidBudgetController: oneShotPidController } : {}), ...(oneShotWorkspaceTransactions !== undefined ? { workspaceTransactions: oneShotWorkspaceTransactions } : {}), ...chatHeadlessContractVerifierOption({ oneShot, setting: resolveChatContractVerifierSetting(args, effectiveEnv), explicitlyOff: isChatContractVerifierExplicitlyOff(args, effectiveEnv), verifyGateSetting, verifyMode: verifyTreeController.getMode(), env: effectiveEnv, provider: activeProvider, workspaceRoot }) } : {}), // a one-shot run's verify gate (chat/headless-verify-gate.ts) + completion audit + CLTH harness organs
           contextOverflowRefillFraction: CHAT_ALPHA_PARITY_COST_OPTIONS.contextOverflowRefillFraction,
@@ -2712,6 +2751,16 @@ async function runChatCommand(
           ? chooseAssistantContent(contentToText(output.content), completedContent)
           : streamed;
       try {
+        atifRecorder?.beginPhase();
+        const baseFusionTrace = teeWithDefaultTraceEgress(capturingTraceSink);
+        const fusionTrace = atifRecorder !== undefined
+          ? {
+              async record(event: TraceEvent): Promise<void> {
+                atifRecorder.observeTrace(event);
+                await baseFusionTrace.record(event);
+              },
+            }
+          : baseFusionTrace;
         const fusionPhase2 = await executeClthFusionPhase2({
           oneShot,
           env: io.env ?? process.env,
@@ -2723,7 +2772,7 @@ async function runChatCommand(
           tools,
           sandboxFactory,
           approveTool: approveToolGoverned,
-          trace: teeWithDefaultTraceEgress(capturingTraceSink),
+          trace: fusionTrace,
           fullAccess: operatorState.permissionMode === "full-access",
           ...(output !== undefined ? { phase1Output: output } : {}),
           phase1Content: phase1SummaryText,

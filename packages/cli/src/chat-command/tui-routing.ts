@@ -64,6 +64,7 @@ export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
   ...CHAT_USER_FLAGS, "--verify-gate", // the headless verify gate (chat/headless-verify-gate.ts)
   "--permission-profile", "--sandbox-network", "--sandbox-egress-allowlist", "--org",
   "--atif-path", "--effort", "--reasoning-effort", "--context-window", "--max-output-tokens",
+  "--api-mode", "--fusion-model", "--fusion-mode", "--fusion-effort", "--fusion-max-turns",
 ];
 
 const ORCHESTRATION_TOGGLE_FLAGS: readonly string[] = ["--orchestration-scripts", "--no-orchestration-scripts"];
@@ -80,7 +81,7 @@ export const CHAT_TUI_BOOL_FLAGS: readonly string[] = [
   // Society lane toggles (same harness-forwarded launch args as the value flags above).
   "--solo", "--lean",
   "--spend-warn",
-  "--no-record-tool-arguments", "--no-context-repair-policy",
+  "--no-record-tool-arguments", "--no-context-repair-policy", "--self-verify",
   "--help",
 ];
 

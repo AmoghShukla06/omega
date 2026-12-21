@@ -2566,6 +2566,7 @@ export type TraceEventKind =
   | "model.verify_before_finish.continued"
   /** One-shot pre-finish completion verification continuation on substantial multi-step action runs. */
   | "model.pre_finish_verify.continued"
+  | "model.self_verify.continued"
   | "model.completion_audit"
   | "model.action_follow_through.continued"
   | "model.action_follow_through.skipped"

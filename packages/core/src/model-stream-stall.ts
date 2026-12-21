@@ -325,8 +325,14 @@ export function resolveModelStreamStallLimits(
 ): ModelStreamStallLimits {
   const local = route.local === true;
   return {
-    firstByteMs: limitMs(options.firstByteTimeoutMs ?? envMs(MODEL_FIRST_BYTE_TIMEOUT_ENV), local ? DEFAULT_LOCAL_MODEL_FIRST_BYTE_TIMEOUT_MS : DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS),
-    idleMs: limitMs(options.streamIdleTimeoutMs ?? envMs(MODEL_STREAM_IDLE_TIMEOUT_ENV), local ? DEFAULT_LOCAL_MODEL_STREAM_IDLE_TIMEOUT_MS : DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS)
+    firstByteMs: limitMs(
+      options.firstByteTimeoutMs ?? envMs(MODEL_FIRST_BYTE_TIMEOUT_ENV) ?? envMs("OMEGA_FIRST_BYTE_TIMEOUT_MS"),
+      local ? DEFAULT_LOCAL_MODEL_FIRST_BYTE_TIMEOUT_MS : DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS
+    ),
+    idleMs: limitMs(
+      options.streamIdleTimeoutMs ?? envMs(MODEL_STREAM_IDLE_TIMEOUT_ENV) ?? envMs("OMEGA_STREAM_IDLE_TIMEOUT_MS"),
+      local ? DEFAULT_LOCAL_MODEL_STREAM_IDLE_TIMEOUT_MS : DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS
+    )
   };
 }
 
