@@ -17,7 +17,7 @@ Rule files in `.omega/rules/` (`.md`) and `.cursor/rules/` (`.md` and `.mdc`) ap
 
 <details><summary>Source</summary>
 
-The file list: `packages/cli/src/instruction-files.ts:32` and `:355`; the limits: `packages/cli/src/chat/project-instructions.ts:23-24`. The layer order: `packages/cli/src/instruction-files.ts:345-362`. Imports and their refusals: `packages/cli/src/instruction-files.ts:243-257` and `:270`. Rule scope: `packages/cli/src/instruction-files.ts:118-150` and `:363-379`. Reduced trust withholds the files: `packages/cli/src/instruction-files.ts:263` and `packages/cli/src/chat/project-instructions.ts:113`. `/init`: `packages/cli/src/chat/project-init-surface.ts:153`.
+The file list: `packages/cli/src/instruction-files.ts:32` and `:355`; the limits: `packages/cli/src/chat/project-instructions.ts:24-25`. The layer order: `packages/cli/src/instruction-files.ts:345-362`. Imports and their refusals: `packages/cli/src/instruction-files.ts:243-257` and `:270`. Rule scope: `packages/cli/src/instruction-files.ts:118-150` and `:363-379`. Reduced trust withholds the files: `packages/cli/src/instruction-files.ts:263` and `packages/cli/src/chat/project-instructions.ts:114`. `/init`: `packages/cli/src/chat/project-init-surface.ts:153`.
 
 </details>
 
@@ -77,7 +77,7 @@ The word "project" is a display label, not a separate scope. `scopes.visible` is
 
 <details><summary>Source</summary>
 
-`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:73-79`. The memory store path is `packages/cli/src/chat-command.ts:967-995`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:109-115`, `:938-942` and `:1925-1928`; the `scope` object is at `:1083-1090`.
+`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:73-79`. The memory store path is `packages/cli/src/chat-command.ts:967-995`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:110-116`, `:938-942` and `:1925-1928`; the `scope` object is at `:1083-1090`.
 
 </details>
 

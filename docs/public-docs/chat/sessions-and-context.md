@@ -139,7 +139,7 @@ An entry over 64 KiB is not stored, and a line repeated right after itself is st
 
 <details><summary>Source</summary>
 
-The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:21-26`, `packages/cli/src/chat/tui/input-history-store.ts:53-56` and `packages/cli/src/chat/tui/input-history-store.ts:285-313`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:166-171` and `packages/cli/src/connect/store.ts:192-196`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:733-784`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:2470-2478` and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:1999-2014`.
+The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:21-26`, `packages/cli/src/chat/tui/input-history-store.ts:53-56` and `packages/cli/src/chat/tui/input-history-store.ts:285-313`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:166-171` and `packages/cli/src/connect/store.ts:192-196`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:734-785`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:2470-2478` and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2000-2015`.
 
 </details>
 
