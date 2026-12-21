@@ -376,7 +376,7 @@ The HTTP error: `packages/core/src/models.ts:1306-1308`, `packages/core/src/mode
 
 <details><summary>Source</summary>
 
-The recovery from a refused tool call: `packages/core/src/tool-choice-none-recovery.ts:1-15`, `packages/core/src/tool-choice-none-recovery.ts:57-96`; every direct route applies it: `packages/core/src/models.ts:7239-7241`, `packages/cli/src/connect/backend.ts:1816-1823`, `packages/cli/src/providers/resolve-selection.ts:419-429`. The body fields the provider can send: `packages/core/src/models.ts:1654-1716`. What it reads from a reply: `packages/core/src/models.ts:1320-1376`, `packages/core/src/models.ts:8968-9074`. The error: `packages/core/src/models.ts:1306-1308`, `packages/core/src/models.ts:1430-1432`.
+The recovery from a refused tool call: `packages/core/src/tool-choice-none-recovery.ts:1-15`, `packages/core/src/tool-choice-none-recovery.ts:57-96`; every direct route applies it: `packages/core/src/models.ts:7239-7241`, `packages/cli/src/connect/backend.ts:1822-1829`, `packages/cli/src/providers/resolve-selection.ts:419-429`. The body fields the provider can send: `packages/core/src/models.ts:1654-1716`. What it reads from a reply: `packages/core/src/models.ts:1320-1376`, `packages/core/src/models.ts:8968-9074`. The error: `packages/core/src/models.ts:1306-1308`, `packages/core/src/models.ts:1430-1432`.
 
 </details>
 

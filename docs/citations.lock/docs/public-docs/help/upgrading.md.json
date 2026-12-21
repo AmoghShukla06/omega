@@ -53,7 +53,7 @@
       "packages/cli/src/code-worker-provider-names.ts:16-67": [{ "text": "/** Every `--provider` name `omega code-worker` runs; its refusals list them in this order. */", "sha": "00c88b5cbe1d" }],
       "packages/cli/src/code-worker-provider-setup.ts:168-177": [{ "text": "const rawAnthropicBaseUrl = valueAfter(args, \"--base-url\") ?? env.OMEGA_CODE_WORKER_BASE_URL ?? env.ANTHROPIC_BASE_URL;", "sha": "10a324313cd5" }],
       "packages/cli/src/code-worker-tool-forge.ts:103-117": [{ "text": "const approver = forgeGoverned.governedAdmission === undefined", "sha": "5f1619c2048e" }],
-      "packages/cli/src/connect/backend.ts:1692-1763": [{ "text": "// safe. It shares the same transport-retry state and does not reset the replay budget.", "sha": "82f960ce963a" }],
+      "packages/cli/src/connect/backend.ts:1698-1769": [{ "text": "// safe. It shares the same transport-retry state and does not reset the replay budget.", "sha": "82f960ce963a" }],
       "packages/cli/src/connect/setup-provider-flag.ts:58-120": [{ "text": "export function setupProviderRefusal(named: SetupProviderFlag, receiptOrHeadless: boolean): string | undefined {", "sha": "5f5f8c21734a" }],
       "packages/cli/src/connect/store.ts:567-586": [{ "text": "/**", "sha": "91acdf58989f" }],
       "packages/cli/src/connect/vendor-argument.ts:74-79": [{ "text": "if (token.startsWith(\"--provider=\")) {", "sha": "566d22ab389b" }],
