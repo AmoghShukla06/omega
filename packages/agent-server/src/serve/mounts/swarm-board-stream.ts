@@ -305,11 +305,7 @@ export function createSwarmBoardStore(options: BoardStoreOptions = {}): SwarmBoa
   const persist = (swarmId: string, event: SocietyTreeStreamEvent): void => {
     if (options.eventLogPath === undefined) return;
     mkdirSync(dirname(options.eventLogPath), { recursive: true });
-    appendFileSync(
-      options.eventLogPath,
-      `${JSON.stringify({ swarmId, event })}\n`,
-      "utf8",
-    );
+    appendFileSync(options.eventLogPath, `${JSON.stringify({ swarmId, event })}\n`, "utf8");
   };
   const appendToState = (
     swarmId: string,
