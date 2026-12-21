@@ -21,7 +21,7 @@
  * - A word whose value is unknown, a glob too large to expand, a relative path after a `cd` whose
  *   target is not static: reported as `unresolvable_path_shape` for the approval gate.
  */
-import { lstat, realpath } from "node:fs/promises";
+import { access, constants, lstat, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import type { ShellField } from "./shell-line-expand.js";
 import { expandGlobOnDisk, fieldGlobSegments, normalizeGlobSegments, patternCouldReference, type GlobBudget } from "./shell-line-glob.js";
@@ -60,12 +60,17 @@ type Report = (factor: SandboxCommandUnresolved["factor"], detail: string) => vo
 const CHDIR_PROGRAMS = new Set(["env", "git", "make", "gmake", "bmake", "tar", "gtar", "bsdtar", "sudo", "pnpm", "ninja", "go", "cargo", "meson"]);
 /** Long options naming that directory, and their abbreviations (`--dir=`, `--ch`): getopt takes any unique prefix. */
 const CHDIR_LONG = ["directory", "chdir", "dir"];
+/** Builtins that can move the shell, or run code in it, where no plain `cd DIR` shows. */
+const SHELL_STATE_PROGRAMS = new Set(["cd", "pushd", "popd", "builtin", "command", "source", ".", "eval", "exec", "trap", "mapfile", "readarray", "enable"]);
 
 export class ShellPathTracker {
   private readonly cwds = new Set<string>();
   /** Where the current command's program moves to (`-C DIR`): its operands resolve from there too. */
   private commandCwds: string[] = [];
   private cwdUnknown = false;
+  /** Where the shell is after a plain `cd DIR` that is the line's first command, until something may move it again. */
+  private only: string[] | undefined;
+  private walked = false;
   /** bash's leading-dot rule is off (`shopt -s dotglob`, `GLOBIGNORE`): `*` may match `.env`. */
   globRelaxed = false;
   /** The first protected path found. */
@@ -137,9 +142,14 @@ export class ShellPathTracker {
     return matches.map((match) => (glob.absolute ? match : path.relative(base, match)));
   }
 
-  /** Every directory the line may be in at this point, or undefined after a `cd` the guard cannot follow. */
-  possibleCwds(): readonly string[] | undefined {
-    return this.cwdUnknown ? undefined : [...this.cwds];
+  /**
+   * Every directory the line may be in at this point, or undefined after a `cd` the guard cannot follow. `command`: asked
+   * for a program that is itself a top-level command of the line (`cd nested && git commit`), which starts where the shell
+   * is: after a plain first `cd DIR`, only there.
+   */
+  possibleCwds(command = false): readonly string[] | undefined {
+    if (this.cwdUnknown) return undefined;
+    return command && this.only !== undefined ? this.only : [...this.cwds];
   }
 
   /**
@@ -181,9 +191,17 @@ export class ShellPathTracker {
     this.commandCwds = [];
   }
 
-  /** After `cd DIR` / `pushd DIR`, later relative paths may resolve from DIR too. */
-  async trackCd(fields: readonly ShellFieldInfo[], home: string | undefined, cdPathSet: boolean): Promise<void> {
-    let i = fields[0]?.literal === "builtin" || fields[0]?.literal === "command" ? 1 : 0;
+  /**
+   * After `cd DIR` / `pushd DIR`, later relative paths may resolve from DIR too. Called for every command of the line.
+   * `plain`: the command certainly runs, once, in this shell, with no assignment or redirect of its own; when it is the
+   * line's first command and reads `cd DIR` into a directory that exists, the shell is in DIR afterwards.
+   */
+  async trackCd(fields: readonly ShellFieldInfo[], home: string | undefined, cdPathSet: boolean, plain = false): Promise<void> {
+    const first = !this.walked;
+    this.walked = true;
+    const program = fields[0]?.literal;
+    if (fields.length > 0 && (program === undefined || SHELL_STATE_PROGRAMS.has(program))) this.only = undefined;
+    let i = program === "builtin" || program === "command" ? 1 : 0;
     const name = fields[i]?.literal;
     if (name !== "cd" && name !== "pushd") return;
     i += 1;
@@ -194,6 +212,14 @@ export class ShellPathTracker {
     if (text === undefined || cdPathSet) this.cwdUnknown = true;
     if (text === undefined) return;
     for (const base of [...this.cwds]) await this.addCwd(path.resolve(base, text));
+    const options = fields.slice(1, i).map((field) => field.literal ?? "");
+    if (!first || !plain || name !== "cd" || fields.length !== i + 1 || !options.every((option) => PLAIN_CD_OPTIONS.has(option))) return;
+    const base = [...this.cwds][0]!; // the line's own directory: nothing ran before this cd
+    if (!(await enters(path.resolve(base, text)))) return; // the cd fails and the shell stays
+    this.only = [];
+    for (const directory of [path.resolve(base, text), await physical(base, text)]) {
+      this.only.push(directory, await realpath(directory).catch(() => directory));
+    }
   }
 
   /** Every absolute path a word can name: from each possible cwd, lexically and through symlinked `..`. */
@@ -233,6 +259,14 @@ export function exclusionOperands(fields: readonly ShellFieldInfo[]): Set<ShellF
     }
   }
   return out;
+}
+
+const PLAIN_CD_OPTIONS = new Set(["-L", "-P", "--"]);
+
+/** Whether `cd` into `directory` succeeds: it is a directory the shell may search. */
+async function enters(directory: string): Promise<boolean> {
+  const isDirectory = await stat(directory).then((info) => info.isDirectory(), () => false);
+  return isDirectory && (await access(directory, constants.X_OK).then(() => true, () => false));
 }
 
 /** Resolve `candidate` from `base` the way the kernel does: `..` leaves the REAL parent of a symlink. */

@@ -506,7 +506,7 @@ function classifyCandidates(candidates: readonly string[]): OmegaCommandRiskAsse
     for (const factor of assessed.factors) if (!factors.includes(factor)) factors.push(factor);
     if (RISK_ORDER[assessed.level] > RISK_ORDER[level]) level = assessed.level;
   }
-  return { level, factors };
+  return withNestingTooDeep(candidates, { level, factors });
 }
 
 function matchesCommandRule(rule: string, command: string, wholeWords = false): boolean {
@@ -610,7 +610,7 @@ function noAllowRuleReason(policy: OmegaWorkerCommandApprovalPolicy, decision: O
 }
 
 // Command-approval hardening, kept at the end of the file so the lines above, which the docs cite, do not move.
-import { shellLineRedirectsAtAnyDepth } from "./worker-command-segments.js";
+import { readShellLineAtAnyDepth } from "./worker-command-segments.js";
 
 /**
  * Whether a line opens a file through a redirect an allow rule never saw: an allow rule names words (`cat`), and
@@ -619,7 +619,7 @@ import { shellLineRedirectsAtAnyDepth } from "./worker-command-segments.js";
  * (`2>/dev/null`) and descriptor copies (`2>&1`) stay covered; the whole line written as an exact rule still is.
  */
 function lineOpensUnreviewedTargets(command: string): boolean {
-  return shellLineRedirectsAtAnyDepth(command).some(({ op, target }) => {
+  return readShellLineAtAnyDepth(command).redirects.some(({ op, target }) => {
     if (op === "<<<" || ((op === ">&" || op === "<&") && /^(?:\d+-?|-)$/u.test(target))) return false;
     if (/^\/dev\/(?:tcp|udp)\//u.test(target)) return true;
     return op.includes(">") && !["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/fd/1", "/dev/fd/2"].includes(target);
@@ -632,19 +632,21 @@ const RM_LONG_OPTIONS = ["force", "interactive", "one-file-system", "no-preserve
 /**
  * The removal factors of the risk table read from `rm`'s own grammar rather than its spelling: `-r -f`, `-fR`,
  * `--recursive --force`, `--rec --fo` and `-rf -- /` are the same command. Each `rm` (or `/bin/rm`) word in the line is
- * read up to the end of its simple command.
+ * read up to the end of its simple command, also where a substitution or group starts it (`$(rm`, `` `rm ``, `(rm`).
+ * The approval also grades each simple command of the line on its own (`worker-command-segments.ts`).
  */
 function removeShapeMatches(factor: string, command: string): boolean {
   if (factor !== "recursive_remove" && factor !== "recursive_force_remove" && factor !== "recursive_force_remove_root") return false;
-  const words = command.split(/\s+/u);
+  const words = command.split(/\s+/u).map((word) => word.replace(/^(?:\$\(|[<>]\(|[`({])+/u, ""));
   const program = (word: string | undefined): string => (word ?? "").replace(/^.*\//u, "");
   for (let start = 0; start < words.length; start += 1) {
     if (program(words[start]) !== "rm" || program(words[start - 1]) === "git") continue; // `git rm -r` only unstages
     let recursive = false, force = false, root = false, operands = false;
-    for (const word of words.slice(start + 1)) {
-      if (/^(?:;|&&?|\|\|?)$/u.test(word)) break;
-      if (!operands && word === "--") { operands = true; continue; }
-      if (!operands && word.startsWith("--")) {
+    for (const written of words.slice(start + 1)) {
+      if (/^(?:;|&&?|\|\|?)$/u.test(written)) break;
+      const word = written.replace(/[;&|)`]+$/u, ""); // `--force)` and `victim;` end the command
+      if (!operands && word === "--") operands = true;
+      else if (!operands && word.startsWith("--")) {
         const name = word.slice(2).split("=")[0]!;
         const matches = RM_LONG_OPTIONS.filter((option) => option.startsWith(name));
         const option = RM_LONG_OPTIONS.includes(name) ? name : matches.length === 1 ? matches[0] : undefined;
@@ -654,8 +656,18 @@ function removeShapeMatches(factor: string, command: string): boolean {
         recursive ||= /[rR]/u.test(word);
         force ||= word.includes("f");
       } else root ||= /^\/\*?$/u.test(word);
+      if (word !== written) break;
     }
     if (factor === "recursive_remove" ? recursive : factor === "recursive_force_remove" ? recursive && force : recursive && force && root) return true;
   }
   return false;
+}
+
+/**
+ * A line part of which nests deeper than its commands are read (`worker-command-segments.ts`) is rated high
+ * (`nested_too_deep`): the deny and require-approval rules never saw the commands in that part.
+ */
+function withNestingTooDeep(candidates: readonly string[], risk: OmegaCommandRiskAssessment): OmegaCommandRiskAssessment {
+  if (!candidates.some((candidate) => readShellLineAtAnyDepth(candidate).tooDeep)) return risk;
+  return { level: RISK_ORDER[risk.level] > RISK_ORDER.high ? risk.level : "high", factors: [...risk.factors, "nested_too_deep"] };
 }

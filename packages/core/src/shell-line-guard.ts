@@ -137,6 +137,8 @@ class ShellLineWalk implements ShellProgramHost {
   private depth = 0;
   /** > 0 while walking a `$(…)`/`<(…)`/`${…}` body: a subshell, whose assignments never replace. */
   private subDepth = 0;
+  /** The command being checked is git itself, at the top of the line. */
+  private gitIsCommand = false;
   private readonly facts: ShellVariableFacts = { unknown: new Set(), all: false };
   /**
    * The values a variable may hold at this point of the walk — `for NAME in …` values, and literal
@@ -156,7 +158,8 @@ class ShellLineWalk implements ShellProgramHost {
     this.gitTargetsProtectedRepository = protectedGit === undefined ? undefined : async (target) => {
       // GIT_DIR / GIT_COMMON_DIR in the command's environment or anywhere in the line point git elsewhere.
       if (policy.env["GIT_DIR"] !== undefined || policy.env["GIT_COMMON_DIR"] !== undefined || /\bGIT_(?:COMMON_)?DIR\b/.test(this.rawAll)) return false;
-      const bases = this.paths.possibleCwds();
+      const bases = this.paths.possibleCwds(this.gitIsCommand);
+      if (bases === undefined) this.unresolve("unresolvable_path_shape", "a git write after a cd the guard cannot follow");
       return bases !== undefined && gitTargetIsProtected(bases, target, protectedGit);
     };
     this.paths = new ShellPathTracker(policy, (factor, detail) => this.unresolve(factor, detail));
@@ -229,7 +232,7 @@ class ShellLineWalk implements ShellProgramHost {
       if (this.denied !== undefined) return;
       combo.forEach(([name, value]) => this.binding.set(name, value));
       try {
-        for (const [name, value] of await this.eventOnce(event, frame)) {
+        for (const [name, value] of await this.eventOnce(event, frame, combos.length === 1)) {
           const seen = assigned.has(name) ? assigned.get(name) : new Set<string>();
           assigned.set(name, value === undefined || seen === undefined ? undefined : seen.add(value));
         }
@@ -254,8 +257,11 @@ class ShellLineWalk implements ShellProgramHost {
     }
   }
 
-  /** One event with the current bindings; returns what it assigns (name, literal value or undefined). */
-  private async eventOnce(event: ShellEvent, frame: Frame): Promise<Array<readonly [string, string | undefined]>> {
+  /**
+   * One event with the current bindings; returns what it assigns (name, literal value or undefined). `single`: the
+   * event is read with one binding only, so its words have one value each.
+   */
+  private async eventOnce(event: ShellEvent, frame: Frame, single = false): Promise<Array<readonly [string, string | undefined]>> {
     const nested: (readonly ShellToken[])[] = [];
     const scope = this.scope(frame, nested);
     if (event.kind === "for") {
@@ -321,9 +327,18 @@ class ShellLineWalk implements ShellProgramHost {
     for (const field of opened) await this.checkPath(field, { opened: true });
     this.paths.leaveCommand();
     const effectiveStdin = stdin ?? ownField(this.policy, "stdin");
-    await checkShellPrograms(this, fields, 0, effectiveStdin);
+    const outer = this.gitIsCommand;
+    this.gitIsCommand = this.depth === 0 && this.subDepth === 0 && path.basename(fields[0]?.literal ?? "") === "git";
+    try {
+      await checkShellPrograms(this, fields, 0, effectiveStdin);
+    } finally {
+      this.gitIsCommand = outer;
+    }
     const home = this.param("HOME", { positional: undefined });
-    await this.paths.trackCd(fields, home.kind === "text" ? home.text : undefined, /\bCDPATH\b/.test(this.rawAll));
+    // Only a `cd` that certainly runs here, as bash's own builtin, says where the shell is (`shell-line-paths.ts`).
+    const plain = single && event.certain && this.depth === 0 && this.subDepth === 0 && event.assignments.length === 0 && event.redirects.length === 0
+      && this.functionNames().size === 0 && !/\b(?:alias|enable)\b/.test(this.rawAll);
+    await this.paths.trackCd(fields, home.kind === "text" ? home.text : undefined, /\bCDPATH\b/.test(this.rawAll), plain);
     const out: Array<readonly [string, string | undefined]> = [];
     for (const target of assignmentTargets(event, this.functionNames().size > 0).targets) {
       if (!target.trackable || target.word === undefined || this.untracked(target.name)) continue;

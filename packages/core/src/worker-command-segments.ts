@@ -44,7 +44,7 @@ const MAX_DEPTH = 8;
 export function splitOmegaShellCommandSegments(line: string): OmegaShellCommandSegments {
   const all: string[] = [];
   const leaves: string[] = [];
-  collect(lexShellLine(line).tokens, 0, all, leaves);
+  collect(tokensOf(line, leaves), 0, all, leaves);
   return { all: unique(all), leaves: unique(leaves) };
 }
 
@@ -54,14 +54,23 @@ export interface ShellLineRedirect {
   readonly target: string;
 }
 
-/**
- * Every redirect the line's simple commands make, at every depth the segments are read at: in `$(…)`, behind a
- * wrapper, and in the literal script of `bash -c '…'`. Internal: the allow-rule check reads it.
- */
-export function shellLineRedirectsAtAnyDepth(line: string): readonly ShellLineRedirect[] {
-  const redirects: ShellLineRedirect[] = [];
-  collect(lexShellLine(line).tokens, 0, [], [], redirects);
-  return redirects;
+/** What the rules read of a line besides its commands. Internal: the command approval reads it. */
+export interface ShellLineReading {
+  /**
+   * Every redirect the line's simple commands make, at every depth the segments are read at: in `$(…)`, behind a
+   * wrapper, and in the literal script of `bash -c '…'`.
+   */
+  readonly redirects: ShellLineRedirect[];
+  /** Part of the line nests deeper than the segments are read, so commands in it are in neither list. */
+  tooDeep: boolean;
+}
+
+/** Read a line's redirects and depth (see {@link ShellLineReading}). Internal. */
+export function readShellLineAtAnyDepth(line: string): ShellLineReading {
+  const reading: ShellLineReading = { redirects: [], tooDeep: false };
+  const leaves: string[] = [];
+  collect(tokensOf(line, leaves, reading), 0, [], leaves, reading);
+  return reading;
 }
 
 /** The texts of {@link OmegaShellCommandSegments.all}: every simple command of the line. */
@@ -80,26 +89,49 @@ export function formatOmegaShellArgv(argv: readonly string[]): string {
   return argv.map((word) => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(word) ? word : `'${word.replace(/'/g, "'\\''")}'`)).join(" ");
 }
 
-function collect(tokens: readonly ShellToken[], depth: number, all: string[], leaves: string[], redirects?: ShellLineRedirect[]): void {
-  if (depth > MAX_DEPTH) return;
+/** The tokens of `text`; a part nested too deeply for the lexer is not among them, which {@link tooDeep} records. */
+function tokensOf(text: string, leaves: string[], reading?: ShellLineReading): readonly ShellToken[] {
+  const lexed = lexShellLine(text);
+  if (lexed.anomalies.includes("nesting too deep")) tooDeep(leaves, reading);
+  return lexed.tokens;
+}
+
+/** Commands nested deeper than the rules are read: no allow rule covers them, and the approval asks about the line. */
+function tooDeep(leaves: string[], reading?: ShellLineReading): void {
+  leaves.push("$(…)");
+  if (reading !== undefined) reading.tooDeep = true;
+}
+
+function collect(tokens: readonly ShellToken[], depth: number, all: string[], leaves: string[], reading?: ShellLineReading): void {
+  if (depth > MAX_DEPTH) {
+    tooDeep(leaves, reading);
+    return;
+  }
   for (const event of parseShellEvents(tokens)) {
-    if (event.kind === "command" && redirects !== undefined) {
-      for (const redirect of event.redirects) {
-        if (redirect.target === undefined) continue;
-        redirects.push({ op: redirect.op, target: renderWord(redirect.target) });
-        collectSubstitutions([redirect.target], depth, all, leaves, redirects);
-      }
-    }
-    if (event.kind !== "command" || event.words.length === 0) {
-      if (event.kind === "data" || event.kind === "pattern") collectSubstitutions(event.words, depth, all, leaves, redirects);
+    if (event.kind === "arith") {
+      for (const body of event.nested) collect(body, depth + 1, all, leaves, reading);
       continue;
     }
-    collectSubstitutions(event.words, depth, all, leaves, redirects);
+    if (event.kind !== "command") {
+      collectSubstitutions(event.words ?? [], depth, all, leaves, reading);
+      continue;
+    }
+    // A substitution runs wherever it is written: in an assignment, a redirect target or an unquoted here-document body too.
+    collectSubstitutions(event.assignments, depth, all, leaves, reading);
+    for (const redirect of event.redirects) {
+      if (redirect.target !== undefined) {
+        reading?.redirects.push({ op: redirect.op, target: renderWord(redirect.target) });
+        collectSubstitutions([redirect.target], depth, all, leaves, reading);
+      }
+      if (redirect.heredoc !== undefined) collectSubstitutions([{ kind: "word", parts: redirect.heredoc }], depth, all, leaves, reading);
+    }
+    if (event.words.length === 0) continue;
+    collectSubstitutions(event.words, depth, all, leaves, reading);
     const texts = event.words.map(renderWord);
     const literals = event.words.map(literalText);
     const segment = texts.join(" ");
     all.push(segment);
-    if (!collectInvocation(texts, literals, 0, depth, all, leaves, redirects)) leaves.push(segment);
+    if (!collectInvocation(texts, literals, 0, depth, all, leaves, reading)) leaves.push(segment);
   }
 }
 
@@ -114,7 +146,7 @@ function collectInvocation(
   depth: number,
   all: string[],
   leaves: string[],
-  redirects?: ShellLineRedirect[]
+  reading?: ShellLineReading
 ): boolean {
   const program = baseName(literals[start]);
   if (program === undefined) return false;
@@ -122,7 +154,7 @@ function collectInvocation(
     const scan = scanShellInvocation(literals, start + 1);
     const script = scan.inlineCommand ?? (scan.command !== undefined ? literals[scan.command] : undefined);
     if (script === undefined) return false;
-    collect(lexShellLine(script).tokens, depth + 1, all, leaves, redirects);
+    collect(tokensOf(script, leaves, reading), depth + 1, all, leaves, reading);
     return true;
   }
   const wrapper = COMMAND_WRAPPERS[program];
@@ -130,17 +162,18 @@ function collectInvocation(
     const scan = scanWrapper(wrapper, literals, start + 1);
     if (scan.program > start) {
       all.push(texts.slice(scan.program).join(" "));
-      collectInvocation(texts, literals, scan.program, depth, all, [], redirects);
+      collectInvocation(texts, literals, scan.program, depth, all, [], reading);
     }
-    if (scan.split !== undefined) collect(lexShellLine(scan.split).tokens, depth + 1, all, [], redirects);
+    if (scan.split !== undefined) collect(tokensOf(scan.split, leaves, reading), depth + 1, all, [], reading);
   }
   return false;
 }
 
-function collectSubstitutions(words: readonly ShellWord[], depth: number, all: string[], leaves: string[], redirects?: ShellLineRedirect[]): void {
+function collectSubstitutions(words: readonly ShellWord[], depth: number, all: string[], leaves: string[], reading?: ShellLineReading): void {
   for (const word of words) {
     for (const part of word.parts) {
-      if (part.kind === "command-sub" || part.kind === "process-sub") collect(part.body, depth + 1, all, leaves, redirects);
+      if (part.kind === "command-sub" || part.kind === "process-sub") collect(part.body, depth + 1, all, leaves, reading);
+      else if (part.kind === "complex-param" || part.kind === "arith") for (const body of part.nested) collect(body, depth + 1, all, leaves, reading);
     }
   }
 }

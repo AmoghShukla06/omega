@@ -3,6 +3,7 @@
  * (`env -C`, `tar -C`), `--` that ends a wrapper's options but not its operands, launchers in front of git, find or a
  * shell, git option abbreviations, and git following a symlink with chdir(2).
  */
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -185,5 +186,98 @@ describe("git reaches its repository through symlinks physically", () => {
 
   it("another repository still runs", async () => {
     expect((await inspect(protectedGit(), "git -C nested commit -m y")).refusal).toBeUndefined();
+  });
+});
+
+describe("a cd does not take git away from the protected repository unless it certainly left it", () => {
+  const protectedGit = (): LocalSandbox => box({ antiLeak: { forbiddenPaths: [".git"] } });
+  it.each([
+    "cd sub && git -C .. commit --allow-empty -m y",
+    "cd sub; git -C .. commit --allow-empty -m y",
+    "cd sub && cd .. && git commit --allow-empty -m y",
+    "mkdir n && cd n && git -C .. commit --allow-empty -m y",
+    "cd sub && git -C .. update-ref -d refs/heads/keep",
+    "false && cd nested; git commit -m y",
+    "(cd nested); git commit -m y",
+    "cd nested | true; git commit -m y",
+    "echo $(cd nested); git commit -m y",
+    "cd nested; cd -; git commit -m y",
+    "pushd nested; popd; git commit -m y",
+    "pushd -n nested; git commit -m y",
+    "cd nested x; git commit -m y",
+    "D=.; false && D=nested; cd $D; git commit -m y",
+    "cd() { :; }; cd nested; git commit -m y",
+    "cd nested; git -C .. commit -m y",
+    "mv nested gone; cd nested; git commit -m y",
+    "cd nested </nonexistent; git commit -m y",
+    "cd -x nested; git commit -m y",
+    "cd nested; command -p cd ..; git commit -m y",
+    "cd nested; builtin cd ..; git commit -m y",
+    "cd nested; eval 'cd ..'; git commit -m y",
+    "cd nested; trap 'cd ..' DEBUG; git commit -m y",
+    "cd nested; . ./x.sh; git commit -m y",
+    "cd nested; env -C .. git commit -m y",
+    "cd nested; find .. -maxdepth 0 -execdir git commit -m y ';'",
+  ])("%s is refused before it runs", async (text) => {
+    expect((await inspect(protectedGit(), text)).refusal).toMatch(/git \S+ writes \.git/);
+  });
+
+  it.each([
+    "cd nested && git commit -m y",
+    "cd nested; git commit -m y",
+    "cd -- nested && git add .",
+    "cd sub && git -C ../nested commit -m y",
+  ])("%s writes another repository and runs", async (text) => {
+    expect((await inspect(protectedGit(), text)).refusal).toBeUndefined();
+  });
+
+  it("a git write after a cd the guard cannot follow is asked about", async () => {
+    const inspection = await inspect(protectedGit(), 'cd "$NOPE" && git commit -m y');
+    expect(inspection.refusal).toBeUndefined();
+    expect(inspection.unresolved.map((entry) => entry.factor)).toContain("unresolvable_path_shape");
+  });
+
+  it("with a real repository, its refs are what they were", async () => {
+    const repo = await mkdtemp(path.join(tmpdir(), "omega-cd-git-"));
+    const git = (...args: string[]): string =>
+      execFileSync("git", ["-c", "user.name=Ada", "-c", "user.email=ada@example.com", ...args], {
+        cwd: repo,
+        encoding: "utf8",
+      });
+    try {
+      git("init", "-q");
+      git("commit", "-q", "--allow-empty", "-m", "first");
+      git("branch", "keep");
+      await mkdir(path.join(repo, "sub"));
+      const refs = git("show-ref");
+      const sandbox = new LocalSandbox({
+        mode: "local",
+        root: repo,
+        inheritEnv: false,
+        env: {
+          HOME: repo,
+          PATH: process.env["PATH"] ?? "/usr/bin:/bin",
+          GIT_AUTHOR_NAME: "Ada",
+          GIT_AUTHOR_EMAIL: "ada@example.com",
+          GIT_COMMITTER_NAME: "Ada",
+          GIT_COMMITTER_EMAIL: "ada@example.com",
+        },
+        antiLeak: { forbiddenPaths: [".git"] },
+      });
+      for (const text of [
+        "cd sub && git -C .. commit --allow-empty -m y",
+        "cd sub; git -C .. commit --allow-empty -m y",
+        "cd sub && cd .. && git commit --allow-empty -m y",
+        "mkdir n && cd n && git -C .. commit --allow-empty -m y",
+        "cd sub && git -C .. update-ref -d refs/heads/keep",
+      ]) {
+        await expect(sandbox.run({ command: "bash", args: ["-lc", text] }), text).rejects.toThrow(
+          /writes \.git, which this sandbox protects/,
+        );
+        expect(git("show-ref"), text).toBe(refs);
+      }
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
   });
 });

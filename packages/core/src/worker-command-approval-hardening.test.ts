@@ -11,6 +11,7 @@ import { importMcpTools, type McpClient } from "./index.js";
 import { LocalSandbox } from "./sandbox.js";
 import { gradeSandboxCommandApproval } from "./sandbox-command-risk.js";
 import {
+  classifyOmegaCommandRisk,
   createOmegaWorkerCommandApproval,
   type OmegaWorkerCommandApprovalPolicy,
 } from "./worker-command-approval.js";
@@ -126,6 +127,134 @@ describe("recursive removal is rated by rm's grammar", () => {
         "rm --rec --fo victim",
       ]) {
         await expect(sandbox.run({ command: "bash", args: ["-lc", line] }), line).rejects.toThrow();
+      }
+      expect(existsSync(path.join(root, "victim", "kept.txt"))).toBe(true);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+const CODE_WORKER_POLICY: OmegaWorkerCommandApprovalPolicy = {
+  autoApproveMaxRisk: "moderate",
+  requireApprovalFor: ["git push", "rm -rf", "sudo", "curl *|*sh", "wget *|*sh"],
+};
+const heredoc = (body: string): string => `cat <<EOF\n${body}\nEOF`;
+const nestedTenDeep = `cat ${"$(cat ".repeat(10)}$(touch PWN)${")".repeat(10)}`;
+const nestedQuoted = `cat ${'"$(cat '.repeat(9)}$(touch PWN)${')"'.repeat(9)}`;
+const pushNineDeep = `echo ${"$(echo ".repeat(9)}$(git push origin main)${")".repeat(9)}`;
+
+describe("a substitution is graded wherever the shell runs it", () => {
+  it.each([
+    "cat <<< $(touch PWN)",
+    "cat a < $(touch PWN; echo a)",
+    "cat a 2>/dev/null <<< `touch PWN`",
+    heredoc("$(touch PWN)"),
+    "< $(touch PWN)",
+    "X=$(touch PWN) cat a",
+    "X=$(touch PWN)",
+    "for x in $(touch PWN); do cat a; done",
+    "cat ${X:-$(touch PWN)}",
+    "cat $(( $(touch PWN) ))",
+    "(( $(touch PWN) ))",
+  ])("%s is not covered by an allow rule for cat", (command) => {
+    expect(grade(command, { allow: ["cat"] }).decision).toBe("denied");
+  });
+
+  it.each(["cat <<< $(cat a)", "cat <<'EOF'\n$(touch PWN)\nEOF", "cat a < a"])(
+    "%s is covered by an allow rule for cat",
+    (command) => {
+      expect(grade(command, { allow: ["cat"] }).decision).toBe("allowed");
+    },
+  );
+
+  it.each([
+    "cat <<< $(rm --recursive --force victim)",
+    "true < $(rm --recursive --force victim; echo /dev/null)",
+    heredoc("$(rm --recursive --force victim)"),
+    "X=$(rm --recursive --force victim) true",
+  ])("%s is rated as the removal it runs", (command) => {
+    const approval = grade(command, CODE_WORKER_POLICY);
+    expect(approval.riskFactors).toContain("recursive_force_remove");
+    expect(approval.decision).toBe("requires_approval");
+  });
+
+  it.each([
+    ["the code-worker policy", CODE_WORKER_POLICY],
+    ["a deny rule", { deny: ["git push"] }],
+    ["an allow rule for echo", { allow: ["echo"] }],
+  ] as const)(
+    "a command nested deeper than the rules read is never allowed under %s",
+    (_name, policy) => {
+      const approval = grade(pushNineDeep, policy);
+      expect(approval.decision).not.toBe("allowed");
+      expect(approval.riskFactors).toContain("nested_too_deep");
+      expect(grade(`bash -c ${JSON.stringify(pushNineDeep)}`, policy).decision).not.toBe("allowed");
+    },
+  );
+
+  it.each([nestedTenDeep, nestedQuoted])(
+    "%s is not allowed by an allow rule for cat",
+    (command) => {
+      expect(grade(command, { allow: ["cat"] }).decision).not.toBe("allowed");
+    },
+  );
+
+  it("a require-approval rule sees a command in a here-string", () => {
+    expect(grade("cat <<< $(git push origin main)", CODE_WORKER_POLICY).decision).toBe(
+      "requires_approval",
+    );
+    expect(grade("cat <<< $(git push origin main)", { deny: ["git push"] }).decision).toBe(
+      "denied",
+    );
+  });
+
+  it.each([
+    "echo $(rm --recursive --force victim)",
+    "echo `rm --rec --fo victim`",
+    "(rm -r -f victim)",
+  ])("the line's own reading finds rm behind %s", (command) => {
+    expect(classifyOmegaCommandRisk(command).factors).toContain("recursive_force_remove");
+  });
+
+  it("sandboxes refuse them before they run: nothing is created and nothing is removed", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-substitution-anywhere-"));
+    try {
+      await writeFile(path.join(root, "a"), "a\n");
+      await mkdir(path.join(root, "victim"));
+      await writeFile(path.join(root, "victim", "kept.txt"), "k\n");
+      const options = { mode: "local", root, inheritEnv: false, env: { HOME: root } } as const;
+      const allowCat = new LocalSandbox({ ...options, commandApproval: { allow: ["cat"] } });
+      for (const line of [
+        "cat <<< $(touch PWN)",
+        "cat a < $(touch PWN; echo a)",
+        "cat a 2>/dev/null <<< `touch PWN`",
+        heredoc("$(touch PWN)"),
+      ]) {
+        await expect(
+          allowCat.run({ command: "bash", args: ["-lc", line] }),
+          line,
+        ).rejects.toThrow();
+      }
+      expect(existsSync(path.join(root, "PWN"))).toBe(false);
+      expect(
+        (await allowCat.run({ command: "bash", args: ["-lc", "cat <<< $(cat a)"] })).stdout,
+      ).toBe("a\n");
+
+      const codeWorker = new LocalSandbox({
+        ...options,
+        commandApproval: CODE_WORKER_POLICY,
+        commandApprover: () => false,
+      });
+      for (const line of [
+        "cat <<< $(rm --recursive --force victim)",
+        "true < $(rm --recursive --force victim; echo /dev/null)",
+        heredoc("$(rm --recursive --force victim)"),
+      ]) {
+        await expect(
+          codeWorker.run({ command: "bash", args: ["-lc", line] }),
+          line,
+        ).rejects.toThrow();
       }
       expect(existsSync(path.join(root, "victim", "kept.txt"))).toBe(true);
     } finally {
