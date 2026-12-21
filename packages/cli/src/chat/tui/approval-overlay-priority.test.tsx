@@ -346,12 +346,12 @@ describe("approval overlay priority", () => {
     const { lastFrame, stdin } = render(<ChatApp controller={h.controller} initialStatus={STATUS} columns={110} rows={30} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/mcp key NOTION_TOKEN");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("enter the secret for NOTION_TOKEN"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("enter the MCP secret for NOTION_TOKEN"));
 
     h.setBusy(true);
     h.emit(REQUEST);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Omega is blocked — an approval is waiting: rm -rf tmp"));
-    expect(lastFrame() ?? "").toContain("enter the secret for NOTION_TOKEN");
+    expect(lastFrame() ?? "").toContain("enter the MCP secret for NOTION_TOKEN");
 
     stdin.write("sk-secret-9");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("•"));

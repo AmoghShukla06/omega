@@ -139,7 +139,7 @@ describe("resolveTuiSlash", () => {
     expect(resolveTuiSlash("/mcp key NOTION_TOKEN")).toEqual({ kind: "mcpKey", envVar: "NOTION_TOKEN" });
     expect(resolveTuiSlash("/mcp key")).toEqual({ kind: "passthrough", text: "/mcp key" }); // no var → passthrough
     expect(resolveTuiSlash("/secret DEPLOY_TOKEN")).toEqual({ kind: "secret", envVar: "DEPLOY_TOKEN" });
-    expect(resolveTuiSlash("/secret")).toEqual({ kind: "passthrough", text: "/secret" });
+    expect(resolveTuiSlash("/secret")).toEqual({ kind: "usage", command: "/secret", text: "/secret needs a variable name — usage: /secret <ENV_VAR>" });
     // `/mcp reconnect [name]` is now TUI-native (MCP.4 real in-session re-bridge), not receipt-only passthrough
     expect(resolveTuiSlash("/mcp reconnect gh")).toEqual({ kind: "mcpReconnect", target: "gh" });
     expect(resolveTuiSlash("/mcp reconnect")).toEqual({ kind: "mcpReconnect" }); // no name → all not-yet-loaded

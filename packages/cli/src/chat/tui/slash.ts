@@ -959,7 +959,7 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     }
     case "/secret": {
       const envVar = trimmed.split(/\s+/u)[1];
-      return envVar !== undefined && envVar.length > 0 ? { kind: "secret", envVar } : { kind: "passthrough", text: trimmed };
+      return envVar !== undefined && envVar.length > 0 ? { kind: "secret", envVar } : { kind: "usage", command: "/secret", text: "/secret needs a variable name — usage: /secret <ENV_VAR>" };
     }
     case "/mcp": {
       // ONLY `/mcp add …` is TUI-native (a REAL config write via controller.addMcpServer). Every other

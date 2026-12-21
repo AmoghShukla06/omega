@@ -7911,7 +7911,7 @@ function createUncappedProvider(
       ...(apiKey ? { apiKey } : {})
     }), env));
     return {
-      label: `chat-completions (model ${model}, provider id ${id}, endpoints ${baseUrls.length})`,
+      label: `chat-completions (model ${model}, provider id ${id}${baseUrls.length > 1 ? `, endpoints ${baseUrls.length}` : ""})`,
       id,
       provider: baseUrls.length === 1 ? providers[0]! : createWorkerEndpointPool(id, providers)
     };

@@ -66,10 +66,10 @@ const TOUR_STEPS: readonly TourStep[] = [
     tryIt: "/review --uncommitted"
   },
   {
-    title: "Carry lessons forward",
+    title: "Inspect project memory",
     body: [
-      "Use /memory to inspect project records and /recall to find a fact you want to reuse,",
-      "then /correct to save a convention for the next project. Capture is on by default; use --no-learning to turn it off."
+      "Use /memory to inspect stored project records and /recall to search for a specific fact,",
+      "and /correct: line mode can save; capture defaults to on.\n  --no-learning turns capture off.\n  Full-screen sends a message; no convention capture."
     ],
     tryIt: "/memory        ·  /correct <convention text>"
   },
