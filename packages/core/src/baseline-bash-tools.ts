@@ -58,10 +58,6 @@ export interface BaselineBashToolOptions {
   /** With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. @default 4 */ readonly maxBackgroundJobs?: number;
   /** Default working directory for shell/grep/find (default "."). */
   readonly cwd?: string;
-  /** Additional ignore files applied to grep and find_files. */
-  readonly ignoreFiles?: readonly string[];
-  /** Additional ignore globs for the no-ripgrep fallback. */
-  readonly ignoreGlobs?: readonly string[];
   /** Run bash as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. */
   readonly loginShell?: boolean;
   /** Approval policy for `shell`. `editApproval` covers `edit_file`, and `networkApproval` covers `fetch_url`. */
@@ -339,8 +335,6 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           ...(optString(input, "mode") !== undefined ? { mode: optString(input, "mode") as GrepOutputMode } : {}),
           ...(optBool(input, "includeIgnored") !== undefined ? { includeIgnored: optBool(input, "includeIgnored") as boolean } : {}),
           ...(optBool(input, "includeHidden") !== undefined ? { includeHidden: optBool(input, "includeHidden") as boolean } : {}),
-          ...(options.ignoreFiles !== undefined ? { ignoreFiles: options.ignoreFiles } : {}),
-          ...(options.ignoreGlobs !== undefined ? { ignoreGlobs: options.ignoreGlobs } : {}),
           ...(optNumber(input, "maxColumns") !== undefined ? { maxColumns: optNumber(input, "maxColumns") as number } : {}),
         };
         const plan = buildGrepArgs(request);
@@ -417,8 +411,6 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         await confineSearchPath(context, path);
         const cap = Math.max(1, optNumber(input, "maxResults") ?? 500);
         const search = {
-          ...(options.ignoreFiles !== undefined ? { ignoreFiles: options.ignoreFiles } : {}),
-          ...(options.ignoreGlobs !== undefined ? { ignoreGlobs: options.ignoreGlobs } : {}),
           ...(optBool(input, "includeIgnored") === true ? { includeIgnored: true } : {}),
           ...(optBool(input, "includeHidden") === true ? { includeHidden: true } : {}),
         };

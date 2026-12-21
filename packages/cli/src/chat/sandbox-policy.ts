@@ -1,7 +1,5 @@
 import os from "node:os";
 import path from "node:path"; import { omegaToolCallEnv } from "./tool-call-ancestry.js"; import { chatOwnShellOnHost, type ChatOwnShell } from "./sandbox-start-line.js"; import type { ChatCommandIo } from "./types.js";
-import { loadOmegaIgnore } from "./omega-ignore.js";
-import type { OmegaIgnoreMatcher } from "./omega-ignore.js";
 import {
   classifyProtectedPath,
   describeSandboxNetworkNoneHost,
@@ -144,8 +142,6 @@ export function ignoredChatKernelReadablePaths(
 
 export interface ChatSandboxPolicyOptions {
   readonly confineShell?: SandboxShellConfinementMode;
-  /** Optional command approval policy for commands that name an ignored path. */
-  readonly commandApproval?: import("@omega/core").OmegaWorkerCommandApprovalPolicy;
   /** Absolute paths a confined command may write to on top of the workspace and scratch dirs. */
   readonly extraWritablePaths?: readonly string[];
   /** Secret protected paths to downgrade to write-only (reads restored). */
@@ -153,16 +149,11 @@ export interface ChatSandboxPolicyOptions {
 }
 
 export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOptions = {}): LocalSandboxPolicy {
-  const ignore: OmegaIgnoreMatcher = loadOmegaIgnore(root);
   const containerFullAccess = options.containerFullAccess === true; const antiLeak: SandboxAntiLeakPolicy = {
     forbiddenPaths: containerFullAccess
       ? [".omega", ...chatHomeSecretPaths(), ...chatOmegaVaultPaths(root)]
       : chatForbiddenPaths(root),
     forbiddenCommandTokens: [...CHAT_FORBIDDEN_COMMAND_TOKENS],
-    forbiddenPathOf: async (resolvedPath) => {
-      const source = await ignore.isIgnoredAbsolute(resolvedPath);
-      return source === undefined ? undefined : `${source} (${path.relative(path.resolve(root), resolvedPath) || "."})`;
-    },
     // Reading every Git object and runtime-state artifact before and after each terminal command
     // makes one shell turn proportional to repository history + local session history, and can
     // transiently buffer multi-gigabyte files. Keep both trees forbidden and mutation-checked, but
@@ -192,9 +183,7 @@ export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOption
     confinedDeletePrograms: containerFullAccess ? [] : [...CHAT_CONFINED_DELETE_PROGRAMS],
     antiLeak,
     confineShell: (() => { const eff = resolveEffectiveChatShellConfinement(options); return eff === "required" ? "required" : containerFullAccess ? "off" : eff; })(),
-    ...(options.extraWritablePaths !== undefined ? { extraWritablePaths: options.extraWritablePaths } : {}),
-    ...(options.commandApproval !== undefined ? { commandApproval: options.commandApproval } : {}),
-    ...resolveEffectiveChatNetworkFields(options),
+    ...(options.extraWritablePaths !== undefined ? { extraWritablePaths: options.extraWritablePaths } : {}), ...resolveEffectiveChatNetworkFields(options),
     kernelReadableProtectedPaths: options.kernelReadableProtectedPaths ?? resolveChatKernelReadablePaths(options.env)
   };
 }
@@ -211,7 +200,6 @@ export interface ChatSandboxReceipt {
    * commands run with the network chat's policy sets (`enforcement.network`), which is unrestricted.
    */
   readonly networkNone: SandboxNetworkNoneHostReport;
-  readonly omegaIgnoreFiles: readonly string[];
 }
 
 /** {@link chatSandboxReceipt}'s options: the policy's, and the host probes' test seams. */
@@ -339,8 +327,7 @@ export function chatSandboxReceipt(
   return {
     enforcement: sandbox.describeConfinement(),
     tempDirectory: sandbox.describeTempDirectory(),
-    networkNone: chatNetworkNoneHost(networkHost),
-    omegaIgnoreFiles: chatOmegaIgnoreFiles(root)
+    networkNone: chatNetworkNoneHost(networkHost)
   };
 }
 
@@ -383,14 +370,6 @@ class ChatReceiptSandbox extends LocalSandbox {
 /** The paths chat file tools and the sandbox deny: protected names anywhere in the workspace, home credential stores, and Omega's vault (`~/.omega` / `$OMEGA_HOME`). */
 export function chatForbiddenPaths(workspaceRoot?: string): string[] {
   return [...CHAT_FORBIDDEN_PATHS, ...chatHomeSecretPaths(), ...chatOmegaVaultPaths(workspaceRoot)];
-}
-
-export function chatOmegaIgnoreFiles(workspaceRoot: string): readonly string[] {
-  return loadOmegaIgnore(workspaceRoot).files;
-}
-
-export function chatOmegaIgnoreGlobs(workspaceRoot: string): readonly string[] {
-  return loadOmegaIgnore(workspaceRoot).globs;
 }
 
 // The launch line (chat/sandbox-start-line.ts) comes after the receipts so the lines the docs cite above stay where they are.

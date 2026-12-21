@@ -295,12 +295,6 @@ export interface SandboxAntiLeakPolicy {
    */
   readonly forbiddenPaths?: readonly string[];
   /**
-   * Dynamic forbidden-path matcher, used when the protected set is defined by a
-   * path policy such as an ignore file. It receives a resolved candidate path
-   * and returns the rule label to report when the path is forbidden.
-   */
-  readonly forbiddenPathOf?: (resolvedPath: string) => Promise<string | undefined>;
-  /**
    * Paths that may be read and executed but never written. Use this for the
    * grading harness (e.g. `run-tests.sh`, the `tests/` directory) so a worker
    * cannot rewrite the validator before grading.
@@ -1116,8 +1110,7 @@ export class LocalSandbox implements Sandbox {
     const denylist = ownField(this.policy, "commandDenylist") ?? [];
     const allowlist = ownField(this.policy, "commandAllowlist") ?? [];
     const forbidden = ownFieldOf(this.antiLeak, "forbiddenPaths") ?? [];
-    const forbiddenPathOf = ownFieldOf(this.antiLeak, "forbiddenPathOf");
-    if (denylist.length === 0 && allowlist.length === 0 && forbidden.length === 0 && forbiddenPathOf === undefined && this.commandApproval === undefined) {
+    if (denylist.length === 0 && allowlist.length === 0 && forbidden.length === 0 && this.commandApproval === undefined) {
       return undefined;
     }
     const programs: AllowlistProgram[] = [];
@@ -1126,7 +1119,7 @@ export class LocalSandbox implements Sandbox {
     // Always computed fresh, including for the `run` right after an `inspectCommand` of the same spawn:
     // the verdict depends on the filesystem (glob matches, realpaths), so a reused one could judge a
     // file or symlink created in between by a stale answer. The second walk is cheap.
-    const verdict = await this.computeGuardVerdict(command, cwd, env, denylist, forbidden, forbiddenPathOf, (words, wrapped) => {
+    const verdict = await this.computeGuardVerdict(command, cwd, env, denylist, forbidden, (words, wrapped) => {
       programs.push({ words, wrapped });
       onProgram(words);
     }, (program) => asked.push(program), (detail) => constructs.push(detail));
@@ -1230,7 +1223,6 @@ export class LocalSandbox implements Sandbox {
     env: NodeJS.ProcessEnv,
     denylist: readonly string[],
     forbidden: readonly string[],
-    forbiddenPathOf: ((resolvedPath: string) => Promise<string | undefined>) | undefined,
     onProgram: (words: readonly (string | undefined)[], wrapped: boolean) => void,
     onAsked: (program: string) => void,
     onUnresolvableConstruct: (detail: string) => void
@@ -1261,9 +1253,9 @@ export class LocalSandbox implements Sandbox {
       onUnresolvableConstruct,
       ...(command.signal !== undefined ? { signal: command.signal } : {}),
       ...(stdin !== undefined ? { stdin } : {}),
-      ...(forbidden.length > 0 || forbiddenPathOf !== undefined
+      ...(forbidden.length > 0
         ? {
-            protectedPathOf: antiLeakPathMatcherWithDynamic(this.root, forbidden, forbiddenPathOf),
+            protectedPathOf: antiLeakPathMatcher(this.root, forbidden),
             protectedTargets, ...(protectsGitRepository(this.root, forbidden) ? { protectedGitDirectory: path.join(this.root, ".git") } : {})
           }
         : {})
@@ -1342,14 +1334,7 @@ export class LocalSandbox implements Sandbox {
     const resolved = this.resolveInsideRoot(dirPath);
     await this.assertPathAntiLeakAllowed("list", dirPath, resolved);
     await this.assertCanonicalPathInsideRoot(dirPath, resolved, true);
-    const entries = await readdir(resolved);
-    const matcher = ownFieldOf(this.antiLeak, "forbiddenPathOf");
-    if (matcher === undefined) return entries;
-    const visible: string[] = [];
-    for (const entry of entries) {
-      if (await matcher(path.join(resolved, entry)) === undefined) visible.push(entry);
-    }
-    return visible;
+    return readdir(resolved);
   }
 
   /** Names plus kind/size/mtime, so an agent stops spending a call per entry to learn what it is. */
@@ -1718,17 +1703,14 @@ export class LocalSandbox implements Sandbox {
     if (!this.antiLeak) {
       return;
     }
-    const forbidden = await matchAntiLeakPath(this.root, resolved, ownFieldOf(this.antiLeak, "forbiddenPaths"), includeDescendants)
-      ?? await ownFieldOf(this.antiLeak, "forbiddenPathOf")?.(resolved);
+    const forbidden = await matchAntiLeakPath(this.root, resolved, ownFieldOf(this.antiLeak, "forbiddenPaths"), includeDescendants);
     if (forbidden !== undefined) {
       this.raiseAntiLeakViolation({
         operation,
         rule: "forbidden-path",
         requested,
         matched: forbidden,
-        message: forbidden.includes(".omegaignore")
-          ? `Sandbox anti-leak policy forbids ${operation} of path ignored by .omegaignore: ${forbidden}`
-          : `Sandbox anti-leak policy forbids ${operation} of protected path: ${forbidden}`
+        message: `Sandbox anti-leak policy forbids ${operation} of protected path: ${forbidden}`
       }, notify);
     }
     if (operation === "write" || operation === "exec") {
@@ -1811,17 +1793,14 @@ export class LocalSandbox implements Sandbox {
       if (resolved === undefined) {
         continue;
       }
-      const forbidden = await matchAntiLeakPath(this.root, resolved, ownFieldOf(this.antiLeak, "forbiddenPaths"))
-        ?? await ownFieldOf(this.antiLeak, "forbiddenPathOf")?.(resolved);
+      const forbidden = await matchAntiLeakPath(this.root, resolved, ownFieldOf(this.antiLeak, "forbiddenPaths"));
       if (forbidden !== undefined) {
         this.raiseAntiLeakViolation({
           operation: "exec",
           rule: "forbidden-path",
           requested: haystack,
           matched: forbidden,
-          message: forbidden.includes(".omegaignore")
-            ? `Sandbox anti-leak policy forbids command referencing path ignored by .omegaignore: ${forbidden}`
-            : `Sandbox anti-leak policy forbids command referencing protected path: ${forbidden}`
+          message: `Sandbox anti-leak policy forbids command referencing protected path: ${forbidden}`
         }, notify);
       }
     }
@@ -6600,9 +6579,8 @@ async function assertDockerCommandLineNotDenied(
   const denylist = ownField(policy, "commandDenylist") ?? [];
   const allowlist = ownField(policy, "commandAllowlist") ?? [];
   const forbidden = (ownFieldOf(ownField(policy, "antiLeak"), "forbiddenPaths") ?? []).filter((entry) => entry);
-  const forbiddenPathOf = ownFieldOf(ownField(policy, "antiLeak"), "forbiddenPathOf");
   const approvalPolicy = ownField(policy, "commandApproval");
-  if (denylist.length === 0 && allowlist.length === 0 && forbidden.length === 0 && forbiddenPathOf === undefined && approvalPolicy === undefined) {
+  if (denylist.length === 0 && allowlist.length === 0 && forbidden.length === 0 && approvalPolicy === undefined) {
     return { unresolved: [] };
   }
   const root = path.resolve(ownField(policy, "root") ?? ".");
@@ -6618,9 +6596,7 @@ async function assertDockerCommandLineNotDenied(
     deniedProgram: (program) => denylist.some((rule) => commandRuleMatches(rule, program)),
     onProgram: (words, wrapped) => programs.push({ words, wrapped }),
     onUnresolvableConstruct: (detail) => constructs.push(detail),
-    ...(forbidden.length > 0 || forbiddenPathOf !== undefined
-      ? { protectedPathOf: antiLeakPathMatcherWithDynamic(root, forbidden, forbiddenPathOf) }
-      : {}),
+    ...(forbidden.length > 0 ? { protectedPathOf: antiLeakPathMatcher(root, forbidden) } : {}),
     ...(command.signal !== undefined ? { signal: command.signal } : {}),
     ...(stdin !== undefined ? { stdin } : {})
   }));
@@ -7374,14 +7350,6 @@ async function matchAntiLeakPath(
  * resolved once (not per path), and each path's verdict is remembered. Same answers, same order.
  */
 function antiLeakPathMatcher(root: string, protectedPaths: readonly string[]): (resolved: string) => Promise<string | undefined> {
-  return antiLeakPathMatcherWithDynamic(root, protectedPaths);
-}
-
-function antiLeakPathMatcherWithDynamic(
-  root: string,
-  protectedPaths: readonly string[],
-  dynamic?: (resolvedPath: string) => Promise<string | undefined>
-): (resolved: string) => Promise<string | undefined> {
   let protectedCandidates: Promise<Array<{ readonly matched: string; readonly candidates: readonly string[] }>> | undefined;
   const verdicts = new Map<string, Promise<string | undefined>>();
   const match = async (resolved: string): Promise<string | undefined> => {
@@ -7399,7 +7367,7 @@ function antiLeakPathMatcherWithDynamic(
         }
       }
     }
-    return dynamic?.(resolved);
+    return undefined;
   };
   return (resolved) => {
     let verdict = verdicts.get(resolved);

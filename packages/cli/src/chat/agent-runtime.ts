@@ -64,10 +64,6 @@ export interface ChatToolsOptions {
   readonly findFilesTimeoutMs?: number; /** Offer background shell jobs (`shell` with `background`, `shell_output`, `shell_kill`); the chat tool runtime turns it on. */ readonly backgroundJobs?: boolean;
   /** Reserve model calls made by orchestration tools against the chat session budget. */
   readonly getSessionSpend?: () => Pick<ChatSessionSpend, "reserve"> | undefined;
-  /** Additional ignore files applied to repository search tools. */
-  readonly ignoreFiles?: readonly string[];
-  /** Additional ignore globs used by repository search fallbacks. */
-  readonly ignoreGlobs?: readonly string[];
   /**
    * Attach-later cooperative wiring for `delegate_to_society`. The live runtime, current agent,
    * session, and UI sinks are bound after the initial tool list has been constructed.
@@ -140,8 +136,6 @@ export function chatTools(
     maxStderrChars: Math.floor(toolOutputChars / 4),
     ...(options.defaultTimeoutMs !== undefined ? { defaultTimeoutMs: options.defaultTimeoutMs } : {}),
     findFilesTimeoutMs,
-    ...(options.ignoreFiles !== undefined ? { ignoreFiles: options.ignoreFiles } : {}),
-    ...(options.ignoreGlobs !== undefined ? { ignoreGlobs: options.ignoreGlobs } : {}),
     terminalApproval: { mode: "always", reason: "Destructive/irreversible commands are confirmed before they run (Phase 3C)." },
     fileWriteApproval: { mode: "always", reason: "Interactive edits are diff-reviewed before they land (X5)." },
     fileDeleteApproval: { mode: "always", reason: "Deleting a file is irreversible; confirm before it happens." },

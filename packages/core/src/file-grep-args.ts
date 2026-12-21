@@ -26,9 +26,6 @@ export interface GrepToolRequest {
   readonly mode?: GrepOutputMode;
   readonly includeIgnored?: boolean;
   readonly includeHidden?: boolean;
-  /** Additional ignore-file globs to pass to ripgrep. */
-  readonly ignoreGlobs?: readonly string[];
-  readonly ignoreFiles?: readonly string[];
   /** Characters per line before the line is elided. Keeps a minified bundle out of the context. */
   readonly maxColumns?: number;
 }
@@ -56,8 +53,6 @@ export function buildGrepArgs(request: GrepToolRequest): GrepArgumentPlan {
   if (request.includeIgnored === true) ripgrep.push("--no-ignore");
   if (request.includeHidden === true) ripgrep.push("--hidden");
   if (request.glob !== undefined && request.glob.length > 0) ripgrep.push("--glob", request.glob);
-  for (const glob of request.ignoreGlobs ?? []) ripgrep.push("--glob", `!${glob}`);
-  for (const file of request.ignoreFiles ?? []) ripgrep.push("--ignore-file", file);
   if (mode === "content" && request.context !== undefined && request.context > 0) {
     ripgrep.push("--context", String(Math.min(20, Math.trunc(request.context))));
   }

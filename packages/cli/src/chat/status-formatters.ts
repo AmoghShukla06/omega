@@ -2389,7 +2389,7 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
   const gates = permissionGatesForMode(mode);
   // `writableRoot` is the FILE-TOOL claim. A spawned shell honours a different, weaker boundary, so
   // the enforcement report ships alongside it rather than letting one root imply both.
-  const { enforcement: confinement, tempDirectory, networkNone, omegaIgnoreFiles } = chatSandboxReceipt(
+  const { enforcement: confinement, tempDirectory, networkNone } = chatSandboxReceipt(
     input.workspaceRoot,
     input.operator.extraReadDirs,
     input.networkHost !== undefined ? { networkHost: input.networkHost } : {}
@@ -2442,7 +2442,6 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
       enforcement: confinement,
       tempDirectory,
       networkNone,
-      omegaIgnoreFiles,
       deniedCommands: [...input.deniedCommands],
       forbiddenPaths: [...input.forbiddenPaths]
     },
@@ -2488,7 +2487,6 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
     `    ${permissionModeHeadline(mode)}`,
     ...(shellGate === UNCONFINED_SHELL_GATE ? [`    Shell commands: ${UNCONFINED_SHELL_GATE}`] : []),
     `    Workspace: ${input.workspaceRoot} — file-tool writes stay inside it (${input.forbiddenPaths.length} protected path(s), ${input.deniedCommands.length} blocked command(s))`,
-    `    .omegaignore: ${omegaIgnoreFiles.length > 0 ? omegaIgnoreFiles.join(", ") : "none"}`,
     `    Shell: ${confinement.shell.writeConfinement === "enforced" && confinement.shell.kernelRules !== undefined
       ? `writes confined by ${confinement.shell.mechanism}; kernel-enforced (${describeKernelRules(confinement.shell.kernelRules, input.workspaceRoot)}); other reads NOT confined`
       : confinement.shell.writeConfinement === "enforced"
