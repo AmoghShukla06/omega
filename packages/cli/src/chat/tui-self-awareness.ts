@@ -16,6 +16,8 @@ export interface OmegaTuiSelfAwarenessHooks {
   readonly events: readonly string[];
   /** Count of validation errors for entries the loader skipped while the valid hooks stay active. */
   readonly invalidEntries?: number;
+  /** An invalid entry may be a PreToolUse guard, so tool calls are refused until it is fixed. */
+  readonly refusesToolCalls?: true;
 }
 
 /**
@@ -237,6 +239,7 @@ export function inspectTuiSelfAwarenessHooks(
     totalHooks: loaded.totalHooks,
     events,
     ...(loaded.partial === true ? { invalidEntries: loaded.errors?.length ?? 0 } : {}),
+    ...(loaded.partial === true && loaded.invalidEvents?.includes("PreToolUse") === true ? { refusesToolCalls: true as const } : {}),
   };
 }
 
@@ -408,7 +411,7 @@ function formatHooksDetailed(hooks: OmegaTuiSelfAwarenessHooks | undefined, hasH
     return `invalid config in \`.omega/hooks.json\`${cmdHint}`;
   }
   const skipped = hooks.invalidEntries !== undefined && hooks.invalidEntries > 0
-    ? `; ${hooks.invalidEntries} validation error${hooks.invalidEntries === 1 ? "" : "s"}, those entries skipped`
+    ? `; ${hooks.invalidEntries} validation error${hooks.invalidEntries === 1 ? "" : "s"}, those entries skipped${hooks.refusesToolCalls === true ? ", tool calls refused until fixed" : ""}`
     : "";
   return `${hooks.totalHooks} active (${hooks.events.join(", ")}) from \`.omega/hooks.json\`${skipped}${cmdHint}`;
 }

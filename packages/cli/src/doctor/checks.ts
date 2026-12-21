@@ -509,7 +509,7 @@ export function checkProjectHooksConfig(file: DoctorJsonFile): DoctorCheckResult
     const loaded = validated.totalHooks ?? 0;
     // Same rule as the runtime loader: entry-scoped errors skip only those entries.
     const effect = validated.hooksByEvent !== undefined && loaded > 0
-      ? `those entries are skipped; ${loaded} valid hook ${loaded === 1 ? "entry still loads" : "entries still load"}`
+      ? `those entries are skipped; ${loaded} valid hook ${loaded === 1 ? "entry still loads" : "entries still load"}${validated.invalidEvents?.includes("PreToolUse") === true ? ", and tool calls are refused until the entries that may guard them are fixed" : ""}`
       : "ALL workspace hooks in .omega/hooks.json are ignored until fixed";
     return {
       ...base,

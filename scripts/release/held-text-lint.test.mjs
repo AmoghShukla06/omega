@@ -150,7 +150,7 @@ test("only the configured public repository passes, never a prefix, sibling, or 
 test("a published GHCR image passes, an unpublished sibling image does not", () => {
   const distribution = loadDistribution();
   assert.deepEqual(rules("dist/types.js", 'export const DEFAULT_CONTAINER_IMAGE = "ghcr.io/future-agi/omega-sandbox:latest";\n', distribution), []);
-  for (const image of ["ghcr.io/future-agi/omega-sandbox-private:latest", "ghcr.io/future-agi/omega-ee:latest", "example.test/future-agi/omega-sandbox:latest"]) {
+  for (const image of ["ghcr.io/future-agi/omega-sandbox-private:latest", "ghcr.io/future-agi/omega-ee:latest", "example.test/future-agi/omega-sandbox:latest", "xghcr.io/future-agi/omega-sandbox:latest"]) {
     assert.deepEqual(rules("dist/types.js", `const IMAGE = "${image}";\n`, distribution), ["internal-repository"], image);
   }
 });

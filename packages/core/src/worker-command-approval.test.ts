@@ -145,6 +145,17 @@ describe("shell one-liners are graded per simple command (cap:544, cap:112)", ()
     expect(formatOmegaShellArgv(["bash", "-lc", "git push origin"])).toBe("bash -lc 'git push origin'");
     expect(omegaShellCommandSegments(formatOmegaShellArgv(["bash", "-lc", "echo 'a b' && git push"]))).toContain("git push");
   });
+
+  it("lists what a prefix assignment, a redirect or a here-document runs", () => {
+    const prefixed = omegaShellCommandSegments("GIT_SSH_COMMAND='sh a' git fetch");
+    expect(prefixed).toContain("git fetch");
+    expect(prefixed.some((segment) => segment.startsWith("GIT_SSH_COMMAND=") && segment.endsWith(" git fetch"))).toBe(true);
+    for (const line of ["X=$(sh a) npm test", "X=$(sh a); npm test", "npm test < <(sh a)", "npm test > \"$(sh a)\"", "cat <<EOF\n$(sh a)\nEOF"]) {
+      expect(omegaShellCommandSegments(line), line).toContain("sh a");
+    }
+    expect(createOmegaWorkerCommandApproval({ command: "PATH=./bin:$PATH git status", policy: { allow: ["git status"], defaultDecision: "requires_approval" } }).decision).toBe("requires_approval");
+    expect(createOmegaWorkerCommandApproval({ command: "git status", policy: { allow: ["git status"], defaultDecision: "requires_approval" } }).decision).toBe("allowed");
+  });
 });
 
 describe("default risk grading of recursive and find-based deletes (red-team verifier)", () => {

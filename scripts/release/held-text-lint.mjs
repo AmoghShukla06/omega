@@ -216,7 +216,8 @@ export function lintText(file, text, { scope = "@futureagi", ts = loadTypeScript
   const internal = new RegExp(INTERNAL_REPOSITORY.source, "g");
   const publicRepository = distribution.links?.repository ? new URL(distribution.links.repository) : undefined;
   for (const match of text.matchAll(internal)) {
-    if (PUBLISHED_IMAGE.test(text.slice(match.index - "ghcr.io/".length, match.index + match[0].length))) continue;
+    const image = match.index - "ghcr.io/".length;
+    if (image >= 0 && !/[\w.-]/.test(text[image - 1] ?? "") && PUBLISHED_IMAGE.test(text.slice(image, match.index + match[0].length))) continue;
     if (!isPublicRepositoryReference(text, match, publicRepository)) add("internal-repository", match.index, snippet(text, match.index, match[0].length));
   }
   for (const { index, url } of unownedZoneUrls(text)) add("unowned-zone-url", index, url);

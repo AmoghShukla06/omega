@@ -1,6 +1,7 @@
-// one invalid `.omega/hooks.json` entry must never silently disable the valid hooks
-// (including a PreToolUse guard). The runtime skips only the invalid entries and reports them;
-// doctor, the trust inventory and the self-awareness status use the same validator.
+// one invalid `.omega/hooks.json` entry must never silently disable the valid hooks. The runtime
+// skips only the invalid entries and reports them; an invalid entry that may be a PreToolUse guard
+// (its event cannot be told) refuses tool calls until fixed. Doctor, the trust inventory and the
+// self-awareness status use the same validator.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -76,6 +77,7 @@ describe("mixed valid/invalid hooks.json", () => {
     expect(doctor?.status).toBe("fail");
     expect(doctor?.measured).toContain(expectedError);
     expect(doctor?.measured).toContain("1 valid hook entry still loads");
+    expect(doctor?.measured).toContain("tool calls are refused until the entries that may guard them are fixed");
     expect(doctor?.measured).not.toContain("ALL workspace hooks");
 
     // runtime: the unsupported entry may be a misspelt guard, so PreToolUse fails closed and names it.
@@ -142,7 +144,7 @@ describe("mixed valid/invalid hooks.json", () => {
 
     recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "hooks-mixed-sa", env });
     const status = inspectTuiSelfAwarenessHooks(workspace, env);
-    expect(status).toMatchObject({ status: "active", totalHooks: 1, events: ["PreToolUse"], invalidEntries: 1 });
+    expect(status).toMatchObject({ status: "active", totalHooks: 1, events: ["PreToolUse"], invalidEntries: 1, refusesToolCalls: true });
   });
 
   it("blocks the guarded tool in createChatOmegaRuntime and warns once through onLifecycleHookAudit", async () => {

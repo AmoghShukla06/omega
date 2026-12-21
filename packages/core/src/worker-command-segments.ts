@@ -13,7 +13,7 @@
  * one. Pure and synchronous: nothing is expanded against a filesystem or an environment.
  */
 import { parseShellEvents } from "./shell-line-commands.js";
-import { lexShellLine, type ShellPart, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
+import { lexShellLine, type ShellPart, type ShellRedirect, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 import { COMMAND_WRAPPERS, SHELL_PROGRAMS, scanShellInvocation, scanWrapper } from "./shell-line-wrappers.js";
 
 /** The simple commands of a line, split two ways. */
@@ -67,6 +67,8 @@ export function formatOmegaShellArgv(argv: readonly string[]): string {
 function collect(tokens: readonly ShellToken[], depth: number, all: string[], leaves: string[]): void {
   if (depth > MAX_DEPTH) return;
   for (const event of parseShellEvents(tokens)) {
+    // A substitution in a prefix assignment or a redirect runs too: `X=$(sh a) npm test`, `npm test < <(sh a)`.
+    if (event.kind === "command") collectSubstitutions([...event.assignments, ...redirectWords(event.redirects)], depth, all, leaves);
     if (event.kind !== "command" || event.words.length === 0) {
       if (event.kind === "data" || event.kind === "pattern") collectSubstitutions(event.words, depth, all, leaves);
       continue;
@@ -76,7 +78,12 @@ function collect(tokens: readonly ShellToken[], depth: number, all: string[], le
     const literals = event.words.map(literalText);
     const segment = texts.join(" ");
     all.push(segment);
-    if (!collectInvocation(texts, literals, 0, depth, all, leaves)) leaves.push(segment);
+    // `NAME=value cmd` runs cmd with an environment the bare command does not show (`GIT_SSH_COMMAND=…`,
+    // `PATH=./bin:$PATH`): list the prefixed command too, so a deny still matches the bare command and an
+    // allow must name the prefixed one.
+    const prefixed = event.assignments.length > 0 ? [...event.assignments.map(renderWord), ...texts].join(" ") : undefined;
+    if (prefixed !== undefined) all.push(prefixed);
+    if (!collectInvocation(texts, literals, 0, depth, all, leaves) || prefixed !== undefined) leaves.push(prefixed ?? segment);
   }
 }
 
@@ -113,7 +120,15 @@ function collectInvocation(
   return false;
 }
 
-function collectSubstitutions(words: readonly ShellWord[], depth: number, all: string[], leaves: string[]): void {
+/** The words a redirect evaluates: its target, and an unquoted here-document body. */
+function redirectWords(redirects: readonly ShellRedirect[]): readonly Pick<ShellWord, "parts">[] {
+  return redirects.flatMap((redirect) => [
+    ...(redirect.target !== undefined ? [redirect.target] : []),
+    ...(redirect.heredoc !== undefined ? [{ parts: redirect.heredoc }] : [])
+  ]);
+}
+
+function collectSubstitutions(words: readonly Pick<ShellWord, "parts">[], depth: number, all: string[], leaves: string[]): void {
   for (const word of words) {
     for (const part of word.parts) {
       if (part.kind === "command-sub" || part.kind === "process-sub") collect(part.body, depth + 1, all, leaves);

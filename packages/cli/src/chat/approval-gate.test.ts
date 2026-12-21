@@ -542,6 +542,30 @@ describe("chat approval gate", () => {
     }
   });
 
+  it.each([
+    "NODE_OPTIONS=--require=./x.js npm install",
+    "PATH=./bin:$PATH npm install"
+  ])("never lets a remembered grant carry a command with a changed environment (%s)", async (command) => {
+    const prompts: ChatConfirmRequest[] = [];
+    const approve = makeChatApproveTool(
+      { confirm: async (request) => { prompts.push(promptOf(request)); return false; } },
+      false,
+      fakeSandbox(),
+      true,
+      () => ["npm install"],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      trustedDirectory
+    );
+
+    const decision = await approve(approval("shell", { command }));
+
+    expect(decision.approved).toBe(false);
+    expect(prompts).toHaveLength(1);
+  });
+
   it("still prompts for a destructive segment in a remembered chain", async () => {
     const prompts: ChatConfirmRequest[] = [];
     const approve = makeChatApproveTool(
