@@ -924,6 +924,16 @@ export function formatChatConfigDiagnostics(
   ].join("\n");
 }
 
+/** First-party backends whose own model ids never carry another vendor's `vendor/` prefix. */
+const SINGLE_VENDOR_BACKENDS: ReadonlySet<string> = new Set([
+  "anthropic",
+  "openai",
+  "google",
+  "xai",
+  "deepseek",
+  "mistral",
+]);
+
 export function augmentArgsWithConfig(
   args: readonly string[],
   config: ChatConfig,
@@ -932,15 +942,22 @@ export function augmentArgsWithConfig(
   const out = [...args];
   const explicitBackend = valueAfter(args, "--backend");
   const explicitModel = valueAfter(args, "--model");
-  // A provider-qualified model is a complete route. It must not inherit a saved backend, because
-  // that backend would make the resolver treat the model's provider prefix as a model id instead.
-  const modelRoute = explicitModel?.trim().match(/^([^/:]+)[/:]/u)?.[1];
+  // A provider-qualified model (`anthropic/claude-…`) names its own route, so it replaces a saved
+  // single-vendor backend that could never serve it. Hosts and aggregators (OpenRouter, the gateway,
+  // Together, …) serve `vendor/model` ids natively and keep the saved backend, so the prompt still goes
+  // where the user configured. Only the slash form is a route: `llama3:8b` is a native model tag.
+  const modelRoute = explicitModel?.trim().match(/^([^/]+)\//u)?.[1];
+  const routedAwayFromSaved =
+    modelRoute !== undefined
+    && config.backend !== undefined
+    && chatProviderCatalogEntryForBackend(modelRoute) !== undefined
+    && SINGLE_VENDOR_BACKENDS.has(chatProviderBackendId(config.backend))
+    && chatProviderBackendId(modelRoute) !== chatProviderBackendId(config.backend);
   const savedBackendApplies =
     config.backend === undefined
     || ((explicitBackend === undefined
       || chatProviderBackendId(explicitBackend) === chatProviderBackendId(config.backend))
-      && (modelRoute === undefined
-        || chatProviderBackendId(modelRoute) === chatProviderBackendId(config.backend)));
+      && !routedAwayFromSaved);
   const backend = explicitBackend ?? (config.backend !== undefined && savedBackendApplies ? config.backend : undefined);
   if (config.backend !== undefined && explicitBackend === undefined && savedBackendApplies) {
     out.push("--backend", config.backend);

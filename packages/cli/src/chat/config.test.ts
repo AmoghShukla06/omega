@@ -496,6 +496,24 @@ describe("augmentArgsWithConfig — a saved model belongs to its saved backend",
     expect(out).toEqual(["--model", "anthropic/claude-opus-5-5"]);
   });
 
+  it("keeps a saved aggregator backend for a vendor-qualified model id it serves natively", () => {
+    const out = augmentArgsWithConfig(
+      ["--model", "openai/gpt-4o-mini"],
+      { backend: "openrouter", model: "anthropic/claude-sonnet-4" } as Parameters<typeof augmentArgsWithConfig>[1],
+      {},
+    );
+    expect(out).toEqual(["--model", "openai/gpt-4o-mini", "--backend", "openrouter"]);
+  });
+
+  it("keeps a saved local backend for a model id with a native tag", () => {
+    const out = augmentArgsWithConfig(
+      ["--model", "llama3:8b"],
+      { backend: "ollama", model: "qwen3" } as Parameters<typeof augmentArgsWithConfig>[1],
+      {},
+    );
+    expect(out).toEqual(["--model", "llama3:8b", "--backend", "ollama"]);
+  });
+
   it("still applies the saved model when no backend is named at all", () => {
     const out = augmentArgsWithConfig([], saved);
     expect(out[out.indexOf("--model") + 1]).toBe("gpt-5.6-sol");
