@@ -16,7 +16,7 @@
 
 import { randomUUID } from "node:crypto";
 import { Console } from "node:console";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Readable, Writable } from "node:stream";
@@ -215,6 +215,53 @@ export interface AcpServerOptions {
   readonly framing?: "ndjson" | "content-length";
   readonly permissionTimeoutMs?: number;
   readonly maxFrameBytes?: number;
+  /**
+   * Where sessions are kept (owner-only files) so a later server process, such as the one an editor
+   * starts after a reload, can `session/load` and `session/list` them. Absent: sessions live only in
+   * this process.
+   */
+  readonly sessionDir?: string;
+}
+
+/** The per-user directory `omega acp` keeps its sessions in: `$OMEGA_HOME/acp-sessions` or `~/.omega/acp-sessions`. */
+export function defaultAcpSessionDirectory(env: NodeJS.ProcessEnv = process.env): string {
+  const home = env["OMEGA_HOME"]?.trim();
+  return path.join(home !== undefined && home.length > 0 ? path.resolve(home) : path.join(env["HOME"]?.trim() || os.homedir(), ".omega"), "acp-sessions");
+}
+
+const ACP_SESSION_ID_RE = /^acp_[0-9a-f-]{36}$/u;
+
+/** A stored session, validated field by field; anything malformed is treated as absent. */
+function storedAcpSession(file: string, sessionId: string): AcpSessionRecord | undefined {
+  try {
+    const raw = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+    const history = raw["history"];
+    if (
+      raw === null || typeof raw !== "object" || raw["sessionId"] !== sessionId ||
+      typeof raw["cwd"] !== "string" || typeof raw["mode"] !== "string" || !VALID_MODES.has(raw["mode"]) ||
+      typeof raw["createdAt"] !== "string" || typeof raw["updatedAt"] !== "string" || !Array.isArray(history)
+    ) {
+      return undefined;
+    }
+    const turns: AcpSessionRecord["history"] = [];
+    for (const turn of history as unknown[]) {
+      if (turn === null || typeof turn !== "object") return undefined;
+      const { role, text, timestamp } = turn as Record<string, unknown>;
+      if ((role !== "user" && role !== "assistant") || typeof text !== "string" || typeof timestamp !== "string") return undefined;
+      turns.push({ role, text, timestamp });
+    }
+    return {
+      sessionId,
+      cwd: raw["cwd"],
+      mode: raw["mode"] as AcpSessionMode,
+      mcpServers: [],
+      history: turns,
+      createdAt: raw["createdAt"],
+      updatedAt: raw["updatedAt"]
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 interface PendingClientRequest {
@@ -604,6 +651,7 @@ export class AcpServer {
   private readonly framing: "ndjson" | "content-length";
   private readonly permissionTimeoutMs: number;
   private readonly maxFrameBytes: number;
+  private readonly sessionDir: string | undefined;
 
   private initialized = false;
   private closed = false;
@@ -627,6 +675,7 @@ export class AcpServer {
     this.framing = options.framing ?? "ndjson";
     this.permissionTimeoutMs = options.permissionTimeoutMs ?? 120_000;
     this.maxFrameBytes = Math.max(1024, Math.min(options.maxFrameBytes ?? ACP_MAX_FRAME_BYTES, ACP_MAX_FRAME_BYTES));
+    this.sessionDir = options.sessionDir;
 
     this.onDataBound = (chunk: Buffer | string) => {
       if (this.closed) return;
@@ -684,6 +733,52 @@ export class AcpServer {
   /** Returns active session metadata (useful for diagnostics and tests). */
   getSession(sessionId: string): AcpSessionRecord | undefined {
     return this.sessions.get(sessionId);
+  }
+
+  /** A session of this process, or one an earlier server process stored. */
+  private findSession(sessionId: string, mcpServers?: ReadonlyArray<Record<string, unknown>>): AcpSessionRecord | undefined {
+    const live = this.sessions.get(sessionId);
+    if (live !== undefined || this.sessionDir === undefined || !ACP_SESSION_ID_RE.test(sessionId)) return live;
+    const stored = storedAcpSession(path.join(this.sessionDir, `${sessionId}.json`), sessionId);
+    if (stored === undefined) return undefined;
+    // MCP server configs can carry credentials, so they are never stored; a load passes them again.
+    const restored = mcpServers !== undefined ? { ...stored, mcpServers } : stored;
+    this.sessions.set(sessionId, restored);
+    return restored;
+  }
+
+  /** Every stored session this process has not loaded. */
+  private storedSessions(): AcpSessionRecord[] {
+    if (this.sessionDir === undefined) return [];
+    let names: string[];
+    try {
+      names = readdirSync(this.sessionDir);
+    } catch {
+      return [];
+    }
+    const found: AcpSessionRecord[] = [];
+    for (const name of names) {
+      const sessionId = name.endsWith(".json") ? name.slice(0, -".json".length) : "";
+      if (!ACP_SESSION_ID_RE.test(sessionId) || this.sessions.has(sessionId)) continue;
+      const stored = storedAcpSession(path.join(this.sessionDir, name), sessionId);
+      if (stored !== undefined) found.push(stored);
+    }
+    return found;
+  }
+
+  /** Store a session owner-only, atomically. Best effort: a failed write never breaks the live session. */
+  private persistSession(session: AcpSessionRecord): void {
+    if (this.sessionDir === undefined) return;
+    try {
+      mkdirSync(this.sessionDir, { recursive: true, mode: 0o700 });
+      const file = path.join(this.sessionDir, `${session.sessionId}.json`);
+      const temporary = `${file}.${process.pid}.tmp`;
+      const { sessionId, cwd, mode, history, createdAt, updatedAt } = session;
+      writeFileSync(temporary, JSON.stringify({ sessionId, cwd, mode, history, createdAt, updatedAt }), { mode: 0o600 });
+      renameSync(temporary, file);
+    } catch {
+      // The session keeps working in this process; only a later reload cannot restore it.
+    }
   }
 
   private writeMessage(payload: Record<string, unknown>): void {
@@ -1020,6 +1115,7 @@ export class AcpServer {
         updatedAt: createdAt
       };
       this.sessions.set(sessionId, record);
+      this.persistSession(record);
       if (id !== undefined) {
         this.sendResponse(id, {
           sessionId,
@@ -1046,7 +1142,7 @@ export class AcpServer {
         }
         return;
       }
-      const sessions = Array.from(this.sessions.values())
+      const sessions = [...this.sessions.values(), ...this.storedSessions()]
         .filter((session) => requestedCwd === undefined || session.cwd === requestedCwd)
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
         .map(toAcpSessionSummary);
@@ -1058,7 +1154,10 @@ export class AcpServer {
 
     if (method === "session/load") {
       const sessionId = typeof params["sessionId"] === "string" ? params["sessionId"] : "";
-      const session = this.sessions.get(sessionId);
+      const mcpServers = Array.isArray(params["mcpServers"])
+        ? params["mcpServers"].filter((s): s is Record<string, unknown> => typeof s === "object" && s !== null)
+        : undefined;
+      const session = this.findSession(sessionId, mcpServers);
       if (!session) {
         if (id !== undefined) {
           this.sendError(id, ACP_ERROR_CODES.SESSION_NOT_FOUND, `Unknown sessionId: ${sessionId}`);
@@ -1088,7 +1187,7 @@ export class AcpServer {
     if (method === "session/set_mode") {
       const sessionId = typeof params["sessionId"] === "string" ? params["sessionId"] : "";
       const modeId = typeof params["modeId"] === "string" ? params["modeId"] : "";
-      const session = this.sessions.get(sessionId);
+      const session = this.findSession(sessionId);
       if (!session) {
         if (id !== undefined) {
           this.sendError(id, ACP_ERROR_CODES.SESSION_NOT_FOUND, `Unknown sessionId: ${sessionId}`);
@@ -1102,6 +1201,7 @@ export class AcpServer {
         return;
       }
       session.mode = modeId as AcpSessionMode;
+      this.persistSession(session);
       this.sendNotification("session/update", {
         sessionId: session.sessionId,
         update: { sessionUpdate: "current_mode_update", currentModeId: session.mode }
@@ -1126,7 +1226,7 @@ export class AcpServer {
 
     if (method === "session/prompt") {
       const sessionId = typeof params["sessionId"] === "string" ? params["sessionId"] : "";
-      const session = this.sessions.get(sessionId);
+      const session = this.findSession(sessionId);
       if (!session) {
         if (id !== undefined) {
           this.sendError(id, ACP_ERROR_CODES.SESSION_NOT_FOUND, `Unknown sessionId: ${sessionId}`);
@@ -1232,6 +1332,7 @@ export class AcpServer {
         if (this.activeControllers.get(sessionId) === controller) {
           this.activeControllers.delete(sessionId);
         }
+        this.persistSession(session);
       }
       return;
     }
@@ -1415,7 +1516,7 @@ if (isDirectAcpEntrypoint()) {
   const useEchoTest =
     process.argv.includes("--echo-test") || process.env["OMEGA_ACP_ECHO_TEST"] === "1";
   startStdioAcpServer(
-    { backend: useEchoTest ? createDefaultAcpBackend() : createOmegaAcpBackend() },
+    { backend: useEchoTest ? createDefaultAcpBackend() : createOmegaAcpBackend(), sessionDir: defaultAcpSessionDirectory() },
     stdioGuard
   );
 }

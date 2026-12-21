@@ -1,3 +1,6 @@
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -17,7 +20,7 @@ interface RpcMessage {
   error?: { code: number; message: string; data?: unknown };
 }
 
-function createHarness(backend?: AcpAgentBackend, framing: "ndjson" | "content-length" = "ndjson") {
+function createHarness(backend?: AcpAgentBackend, framing: "ndjson" | "content-length" = "ndjson", sessionDir?: string) {
   const input = new PassThrough();
   const output = new PassThrough();
   const received: RpcMessage[] = [];
@@ -52,7 +55,7 @@ function createHarness(backend?: AcpAgentBackend, framing: "ndjson" | "content-l
     }
   });
 
-  const server = new AcpServer({ input, output, ...(backend ? { backend } : {}), framing });
+  const server = new AcpServer({ input, output, ...(backend ? { backend } : {}), framing, ...(sessionDir !== undefined ? { sessionDir } : {}) });
   server.start();
 
   const send = (msg: Record<string, unknown>) => {
@@ -324,6 +327,47 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
     const cancelledRes = await h.waitFor((msgs) => msgs.find((m) => m.id === 3));
     expect(sawAbort).toBe(true);
     expect((cancelledRes.result as { stopReason: string }).stopReason).toBe("cancelled");
+  });
+
+  it("restores a session in a new server process from the stored session directory", async () => {
+    const sessionDir = path.join(mkdtempSync(path.join(tmpdir(), "omega-acp-sessions-")), "acp-sessions");
+    try {
+      const first = createHarness(undefined, "ndjson", sessionDir);
+      servers.push(first.server);
+      first.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } });
+      await first.waitFor((msgs) => msgs.find((m) => m.id === 1));
+      first.send({ jsonrpc: "2.0", id: 2, method: "session/new", params: { cwd: "/repo", mcpServers: [{ name: "secret-env", env: [{ name: "TOKEN", value: "s3cret" }] }] } });
+      const { sessionId } = (await first.waitFor((msgs) => msgs.find((m) => m.id === 2))).result as { sessionId: string };
+      first.send({ jsonrpc: "2.0", id: 3, method: "session/set_mode", params: { sessionId, modeId: "plan" } });
+      await first.waitFor((msgs) => msgs.find((m) => m.id === 3));
+      first.send({ jsonrpc: "2.0", id: 4, method: "session/prompt", params: { sessionId, prompt: [{ type: "text", text: "Remember the plan" }] } });
+      await first.waitFor((msgs) => msgs.find((m) => m.id === 4));
+      first.server.close();
+
+      const stored = path.join(sessionDir, `${sessionId}.json`);
+      if (process.platform !== "win32") expect(statSync(stored).mode & 0o077).toBe(0);
+      expect(readdirSync(sessionDir)).toEqual([`${sessionId}.json`]);
+
+      const second = createHarness(undefined, "ndjson", sessionDir);
+      servers.push(second.server);
+      second.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } });
+      await second.waitFor((msgs) => msgs.find((m) => m.id === 1));
+      second.send({ jsonrpc: "2.0", id: 2, method: "session/list", params: { cwd: "/repo" } });
+      const listed = (await second.waitFor((msgs) => msgs.find((m) => m.id === 2))).result as { sessions: Array<{ sessionId: string; title: string }> };
+      expect(listed.sessions).toEqual([expect.objectContaining({ sessionId, title: "Remember the plan" })]);
+      second.send({ jsonrpc: "2.0", id: 3, method: "session/load", params: { sessionId, mcpServers: [] } });
+      const loaded = await second.waitFor((msgs) => msgs.find((m) => m.id === 3));
+      expect(loaded.error).toBeUndefined();
+      expect(loaded.result).toMatchObject({ sessionId, cwd: "/repo", modes: { currentModeId: "plan" } });
+      const replayed = second.received.filter((m) => m.method === "session/update")
+        .map((m) => (m.params?.["update"] as { sessionUpdate: string; content?: { text: string } }));
+      expect(replayed[0]).toMatchObject({ sessionUpdate: "user_message_chunk", content: { text: "Remember the plan" } });
+      expect(replayed.some((update) => update.sessionUpdate === "agent_message_chunk")).toBe(true);
+      // MCP server configs (which can carry credentials) are never written to disk.
+      expect(readFileSync(stored, "utf8")).not.toContain("s3cret");
+    } finally {
+      rmSync(path.dirname(sessionDir), { recursive: true, force: true });
+    }
   });
 
   it("supports session/load replay, LSP Content-Length framing, and JSON-RPC error codes", async () => {

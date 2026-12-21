@@ -402,7 +402,7 @@ export async function acpCommand(args: readonly string[], io: IdeCommandIo = {})
     );
     return 0;
   }
-  const { startStdioAcpServer, createOmegaAcpBackend, createDefaultAcpBackend } = await import(
+  const { startStdioAcpServer, createOmegaAcpBackend, createDefaultAcpBackend, defaultAcpSessionDirectory } = await import(
     "@omega/agent-server/acp"
   );
   const env = io.env ?? process.env;
@@ -411,6 +411,8 @@ export async function acpCommand(args: readonly string[], io: IdeCommandIo = {})
     serverName: "omega-acp",
     serverVersion: cliVersion(),
     backend: useEchoTest ? createDefaultAcpBackend() : createOmegaAcpBackend(),
+    // Sessions outlive this process, so an editor that reconnects or reloads can load them again.
+    sessionDir: defaultAcpSessionDirectory(env),
   });
   await new Promise<void>((resolve) => {
     process.stdin.once("end", () => resolve());
