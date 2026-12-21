@@ -58,28 +58,56 @@ function gate(mode: ChatPermissionMode): {
   return { approve, prompts };
 }
 
-describe("chat deploy approval through bash expansions", () => {
-  it.each(["default", "auto-edit"] as const)(
-    "asks before a brace or glob spelling of omega deploy runs (%s mode)",
-    async (mode) => {
+// A launcher reached through a runner the gate does not know, or past the runner's options, is still the
+// launcher: every one of these runs `omega deploy --yes` in a directory that holds a file named deploy.
+const DEPLOYS = [
+  "omega {deploy,} --yes",
+  "omega d{e,}ploy --yes",
+  "omega {deploy,x} --yes",
+  "{omega,} deploy --yes",
+  "{omega,deploy} --yes",
+  "omega dep?oy --yes",
+  "omega de{p..p}loy --yes",
+  "pnpm omega d?ploy --yes",
+  "mkdir -p deploy && pnpm omega d?ploy --yes",
+  "pnpm om?ga deploy --yes",
+  "pnpm om?ga d?ploy --yes",
+  "pnpm omega [d]eploy --yes",
+  "yarn omega d?ploy --yes",
+  "bun omega d?ploy --yes",
+  "pnpm -s omega d?ploy --yes",
+  "pnpm run omega d?ploy --yes",
+  "node --no-warnings omega.mjs d?ploy --yes",
+  "node --no-warnings packages/cli/dist/index.js d?ploy --yes",
+  "direnv exec . omega d?ploy --yes",
+  "corepack pnpm omega d* --yes",
+  "npm exec -- @future-agi/om?ga@latest d?ploy --yes",
+  "X=deploy; pnpm omega $X --yes",
+  "pnpm omega ${X:-deploy} --yes",
+  "pnpm omega $(echo deploy) --yes",
+  "O=omega; pnpm $O deploy --yes",
+  "O=omega; $O d?ploy --yes",
+  "ssh host 'pnpm omega d?ploy --yes'",
+];
+
+// Lines that only name omega as text, globs no launcher or subcommand can match, and a read-only deploy.
+const NOT_DEPLOYS = ["ls -la", "ls *.ts *.md", "grep -rn omega src/*", "pnpm omega deploy status"];
+
+describe.each(["default", "auto-edit"] as const)(
+  "chat deploy approval through bash expansions (%s mode)",
+  (mode) => {
+    it.each(DEPLOYS)("asks before %j runs", async (command) => {
       const { approve, prompts } = gate(mode);
-      const control = await approve(shell("ls -la"));
-      expect(control.approved).toBe(true);
+      const decision = await approve(shell(command));
+      expect(decision.approved).toBe(false);
+      expect(prompts).toHaveLength(1);
+    });
+
+    it.each(NOT_DEPLOYS)("runs %j without a deploy card", async (command) => {
+      const { approve, prompts } = gate(mode);
+      const decision = await approve(shell(command));
+      expect(decision.approved).toBe(true);
       expect(prompts).toHaveLength(0);
-      for (const command of [
-        "omega {deploy,} --yes",
-        "omega d{e,}ploy --yes",
-        "omega {deploy,x} --yes",
-        "{omega,} deploy --yes",
-        "{omega,deploy} --yes",
-        "omega dep?oy --yes",
-        "omega de{p..p}loy --yes",
-      ]) {
-        const before = prompts.length;
-        const decision = await approve(shell(command));
-        expect(decision.approved, command).toBe(false);
-        expect(prompts.length, command).toBe(before + 1);
-      }
-    },
-  );
-});
+    });
+  },
+);

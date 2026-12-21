@@ -95,8 +95,40 @@ function isOmegaLauncher(word: string | undefined): boolean {
   return /(?:^|\/)cli\/dist\/index\.js$/.test(lower) || /^omega(?:@.*)?(?:\.[cm]?js)?$/.test(lower.slice(lower.lastIndexOf("/") + 1));
 }
 
-/** Words before the launcher that run it: `npx omega`, `pnpm dlx omega`, `node omega.mjs`. */
-const LAUNCHER_RUNNERS = new Set(["node", "npx", "bunx", "dlx", "exec"]);
+/**
+ * Programs that only read their words, so an `omega` among them is text: `grep -rn omega $DIR`,
+ * `echo $X deploy`, `cp dist/* deploy`. Any other program may run a later word (`pnpm -s omega`,
+ * `direnv exec . omega`, `node --no-warnings omega.mjs`), whatever stands between them.
+ */
+const TEXT_PROGRAMS = new Set(["echo", "printf", "grep", "egrep", "fgrep", "ls", "cat", "head", "tail", "wc", "cp", "mv", "rm", "mkdir", "touch"]);
+
+const EXPANSION = /[$`{]|<\(/;
+
+/** Whether a word the shell decides may become one of `words`: an expansion may be anything, a glob what it matches. */
+function mayBecome(text: string, words: readonly string[]): boolean {
+  if (EXPANSION.test(text)) return true;
+  let source = "";
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index]!;
+    const close = char === "[" ? text.indexOf("]", index + 2) : -1;
+    if (close > 0) index = close;
+    source += char === "*" ? ".*" : char === "?" || close > 0 ? "." : char.replace(/[\\^$.|+()[\]{}]/g, "\\$&");
+  }
+  const glob = new RegExp(`^${source}$`, "is");
+  return words.some((word) => glob.test(word));
+}
+
+/** An unknown word that may name the launcher: its last path part, before a version (`om?ga@latest`). */
+function mayBeLauncher(text: string): boolean {
+  const base = text.slice(text.lastIndexOf("/") + 1);
+  const at = base.indexOf("@", 1);
+  return EXPANSION.test(text) || mayBecome(at > 0 ? base.slice(0, at) : base, ["omega", "omega.js", "omega.mjs", "omega.cjs", "index.js"]);
+}
+
+/** An unknown word in the subcommand's place: `deploy`, or a flag (an env file) that moves the subcommand on. */
+function mayBeSubcommand(text: string): boolean {
+  return mayBecome(text, ["deploy"]) || /^[-*?[]/.test(text);
+}
 
 /** The index of the word the launcher reads as the subcommand, past the leading env-file flags it consumes. */
 function subcommandIndex(literals: readonly (string | undefined)[], launcher: number): number {
@@ -119,19 +151,19 @@ function isDeploymentChange(command: string, depth = 0): boolean {
   const { commands, anomalies } = omegaShellCommandWords(command);
   let exemptSeen = false;
   for (const { texts, literals, patterns } of commands) {
+    const runs = !TEXT_PROGRAMS.has(literals[0]?.slice(literals[0].lastIndexOf("/") + 1).toLowerCase() ?? "");
     for (let i = 0; i + 1 < literals.length; i += 1) {
       const sub = subcommandIndex(literals, i);
-      const runs = i === 0 || LAUNCHER_RUNNERS.has(literals[i - 1] ?? "");
+      const unknownSub = runs && sub < literals.length && literals[sub] === undefined && mayBeSubcommand(texts[sub]!);
       // A word the shell decides (an expansion or a glob) is unknown until it runs: `$o deploy`, `omega $sub`,
-      // `omega dep?oy`, `npx om{e,}ga deploy`. An unknown launcher before `deploy` or an unknown subcommand is
-      // a deploy, and so is a launcher pattern before an unknown word: `om?ga d?ploy`.
+      // `omega dep?oy`, `pnpm om{e,}ga deploy`. An unknown launcher before `deploy` or an unknown subcommand is
+      // a deploy, and so is a launcher before an unknown word when either is a pattern: `om?ga d?ploy`, `$o d?ploy`.
       if (literals[i] === undefined) {
-        const patternBeforeUnknown = patterns[i] === true && sub < literals.length && literals[sub] === undefined;
-        if (runs && (literals[sub]?.toLowerCase() === "deploy" || patternBeforeUnknown)) return true;
+        if (runs && mayBeLauncher(texts[i]!) && (literals[sub]?.toLowerCase() === "deploy" || ((patterns[i] === true || patterns[sub] === true) && unknownSub))) return true;
         continue;
       }
       if (!isOmegaLauncher(literals[i])) continue;
-      if (runs && sub < literals.length && literals[sub] === undefined) return true;
+      if (unknownSub) return true;
       if (literals[sub]?.toLowerCase() !== "deploy") continue;
       const rest = literals.slice(sub + 1);
       // Help is read from known words only: an unknown one may be `import` (`i{m..m}port`, `imp?rt`).

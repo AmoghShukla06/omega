@@ -151,7 +151,19 @@ describe("classifyOmegaCommandRisk", () => {
     "omega * --yes",
     "om?ga deploy --yes",
     "om?ga d?ploy --yes",
-    "node om?ga.mjs deploy --yes"
+    "node om?ga.mjs deploy --yes",
+    // Whatever runner reaches the launcher, and whatever options stand before it.
+    "pnpm omega d?ploy --yes",
+    "pnpm om?ga deploy --yes",
+    "pnpm omega [d]eploy --yes",
+    "pnpm -s omega d?ploy --yes",
+    "node --no-warnings packages/cli/dist/index.js d?ploy --yes",
+    "direnv exec . omega d?ploy --yes",
+    "npm exec -- @future-agi/om?ga@latest d?ploy --yes",
+    "pnpm omega -* deploy --yes",
+    "X=deploy; pnpm omega $X --yes",
+    "O=omega; pnpm $O deploy --yes",
+    "O=omega; $O d?ploy --yes"
   ])("needs approval when a brace or glob spells the launcher or its subcommand: %j", (command) => {
     const risk = classifyOmegaCommandRisk(command);
     expect(risk.level).toBe("high");
@@ -173,7 +185,16 @@ describe("classifyOmegaCommandRisk", () => {
       // A lone `[` is the test command, and `${…}` is an expansion, not a brace.
       "[ \"$x\" = y ] && echo ok",
       "if [ $# -gt 0 ]; then :; fi",
-      "${EDITOR:-vi} \"$f\""
+      "${EDITOR:-vi} \"$f\"",
+      // Globs no launcher or subcommand can match, and programs that only read their words.
+      "ls *.ts *.md",
+      "git add src/*.ts test/*.ts",
+      "npx prettier --write src/*.ts *.md",
+      "npx eslint src/* test/*",
+      "omega src/*.ts",
+      "grep -rn omega src/*",
+      "cp dist/* deploy",
+      "echo omega d?ploy"
     ]) expect(classifyOmegaCommandRisk(command).level, command).toBe("low");
   });
 
