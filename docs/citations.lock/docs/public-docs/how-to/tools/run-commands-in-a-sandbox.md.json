@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/tools/run-commands-in-a-sandbox.md": {
       "packages/core/src/baseline-bash-tools.ts:202": [{ "text": "* `options` whose prototype is neither `Object.prototype` nor `null` throws a `TypeError` rather than lose its fields. */", "sha": "2b82562bc374" }],
-      "packages/core/src/baseline-bash-tools.ts:228-256": [{ "text": "cwd: { type: \"string\", description: \"Working directory (default the sandbox root).\" },", "sha": "856c6c86eb91" }],
+      "packages/core/src/baseline-bash-tools.ts:228-256": [{ "text": "cwd: { type: \"string\", description: \"Working directory (default the sandbox root).\" },", "sha": "0f5c6d07c8a4" }],
       "packages/core/src/baseline-bash-tools.ts:659": [{ "text": "};", "sha": "df3982fd6101" }],
       "packages/core/src/runtime.ts:2389-2393": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
       "packages/core/src/sandbox-shell-confinement.ts:358-370": [{ "text": "readonly shell: {", "sha": "899c0a8df11f" }],

@@ -227,7 +227,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         properties: {
           command: { type: "string", description: `The bash command line to run (evaluated by \`bash ${bashCommandFlag}\`).` },
           cwd: { type: "string", description: "Working directory (default the sandbox root)." },
-          timeoutMs: { type: "number" },
+          timeoutMs: { type: "number", description: `Milliseconds before the command is stopped (${timeoutMs > 0 ? `default ${timeoutMs}` : "no limit by default"}). A typecheck, test suite or build in a large repository can take several minutes: give it 600000.` },
           stdin: { type: "string" }, ...(options.backgroundJobs === true ? SHELL_BACKGROUND_PROPERTIES : {}),
         },
         required: ["command"],
