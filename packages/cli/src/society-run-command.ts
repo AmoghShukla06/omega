@@ -25,7 +25,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import path from "node:path";
 import { DockerSandbox, LocalSandbox, OMEGA_FAN_OUT_MAX_CONCURRENCY, resolveSocietyFanOutConcurrency, type ModelProvider, type Sandbox } from "@omega/core";
 import { parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
@@ -54,15 +54,15 @@ export const SOCIETY_RUN_ROUTES = Object.freeze(["fixed", "elastic", "tree"] as 
 export type SocietyRunRoute = (typeof SOCIETY_RUN_ROUTES)[number];
 
 /**
- * The largest `--max-agents` on each route. `fixed` and `tree` run the society tree, and runSociety passes the value
- * as the survival carrying capacity, which core refuses above the tree's flat role limit (spanOfControl, 5 unless set;
- * society-tree.ts); `elastic` takes up to the shared fan-out ceiling of 32 members.
+ * `--max-agents` takes any whole number of at least 1, or `unlimited` (also `0`) for no member limit, on every route.
+ * `fixed` and `tree` run the society tree, which seats at most 5 members per team (run-society.ts SOCIETY_TREE_SEATS),
+ * so a larger value runs at that limit. `elastic` runs one member per part of the goal, at most `--max-agents` of them,
+ * and at most `--max-concurrent-subtasks` at the same time ({@link societyRunConcurrency}); the rest wait their turn.
+ * What protects the machine and the bill is that width and the run's budgets, not the member count.
  */
-export const SOCIETY_RUN_MAX_AGENTS: Readonly<Record<SocietyRunRoute, number>> = Object.freeze({
-  fixed: 5,
-  elastic: OMEGA_FAN_OUT_MAX_CONCURRENCY,
-  tree: 5
-});
+export const SOCIETY_RUN_UNLIMITED = Number.POSITIVE_INFINITY;
+/** The member rows the text report prints; `--json` lists every member. */
+export const SOCIETY_RUN_MEMBER_ROWS = 50;
 
 /**
  * Each route's whole-run time limit in seconds when `--max-seconds` is absent. `fixed` and `elastic` keep the bounds
@@ -242,11 +242,9 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   const route = (valueAfter(args, "--route") ?? "fixed") as SocietyRunRoute;
   if (!SOCIETY_RUN_ROUTES.includes(route)) return usage(err, `--route must be fixed, elastic or tree, not ${JSON.stringify(route)}.`);
   const agentsArg = valueAfter(args, "--max-agents");
-  const maxAgents = agentsArg === undefined ? undefined : /^[1-9][0-9]*$/u.test(agentsArg) ? Number(agentsArg) : Number.NaN;
-  const agentLimit = SOCIETY_RUN_MAX_AGENTS[route];
-  if (maxAgents !== undefined && !(maxAgents >= 1 && maxAgents <= agentLimit)) {
-    const other = route === "elastic" ? "" : ` (the society tree seats at most ${agentLimit}; --route elastic takes up to ${SOCIETY_RUN_MAX_AGENTS.elastic})`;
-    return usage(err, `--max-agents needs a whole number from 1 to ${agentLimit} on --route ${route}${other}, not ${JSON.stringify(agentsArg)}.`);
+  const maxAgents = parseSocietyRunCount(agentsArg, true);
+  if (Number.isNaN(maxAgents)) {
+    return usage(err, `--max-agents needs a whole number of at least 1, or unlimited (also 0) for no member limit, not ${JSON.stringify(agentsArg)}.`);
   }
   const secondsArg = valueAfter(args, "--max-seconds");
   const maxSeconds = secondsArg === undefined ? undefined : /^[1-9][0-9]*$/u.test(secondsArg) ? Number(secondsArg) : Number.NaN;
@@ -316,7 +314,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   process.on("SIGINT", onSigint);
   let ran: RouteOutcome; let live = EMPTY_SOCIETY_TREE; const used = { inputTokens: 0, outputTokens: 0 }; // what Ctrl-C keeps: the tree so far and the usage
   try {
-    ran = await runRoute(route, goal, provider, { onUsage: (usage) => { used.inputTokens += usage.inputTokens ?? 0; used.outputTokens += usage.outputTokens ?? 0; }, maxAgents, maxWallClockMs: limitSeconds * 1000, budget, env: io.env, sandboxMode: sandboxArg, dockerImage, signal: interruptController.signal, ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io } } : {}) }, (event) => { live = foldSocietyEvent(live, event); onEvent(event); });
+    ran = await runRoute(route, goal, provider, { onUsage: (usage) => { used.inputTokens += usage.inputTokens ?? 0; used.outputTokens += usage.outputTokens ?? 0; }, maxAgents, maxWallClockMs: limitSeconds * 1000, budget, env: io.env, sandboxMode: sandboxArg, dockerImage, signal: interruptController.signal, ...(copies.width !== undefined ? { maxConcurrent: copies.width } : {}), ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io } } : {}) }, (event) => { live = foldSocietyEvent(live, event); onEvent(event); });
   } catch (error) { if (!interrupted) throw error; ran = interruptedSocietyRun(live, { ...used }); } finally { // fixed and tree throw on Ctrl-C: report the finished members' work, exit 130
     process.off("SIGINT", onSigint);
   }
@@ -483,29 +481,25 @@ async function runRoute(
   route: SocietyRunRoute,
   goal: string,
   provider: ModelProvider,
-  { maxAgents, maxWallClockMs, budget, env, sandboxMode = "auto", dockerImage = "python:3.12-slim", explicitDockerImage, memberCopies, signal, onUsage }: RouteLimits,
+  { maxAgents, maxConcurrent, maxWallClockMs, budget, env, sandboxMode = "auto", dockerImage = "python:3.12-slim", explicitDockerImage, memberCopies, signal, onUsage }: RouteLimits,
   onEvent: (event: SocietyEvent) => void
 ): Promise<RouteOutcome> {
-  const blocked = budget !== undefined ? { getWorkBlockReason: budget.blockReason } : {}; const copying = memberCopies !== undefined ? await societyRunMemberCopiesOptions(memberCopies, provider) : {}; // --member-copies: tool-capable members in their own copies, one card at the end
+  const blocked = budget !== undefined ? { getWorkBlockReason: budget.blockReason } : {}; const treeAgents = maxAgents !== undefined && Number.isFinite(maxAgents) ? { budget: { maxAgents } } : {}; const width = maxConcurrent !== undefined ? { maxConcurrentSubtasks: maxConcurrent } : {}; const copying = memberCopies !== undefined ? await societyRunMemberCopiesOptions(memberCopies, provider) : {}; // --member-copies: tool-capable members in their own copies, one card at the end
   if (route === "fixed") {
     const { runSocietyChatTurn } = await import("./society/society-turn.js");
     const result = await runSocietyChatTurn({ text: goal, provider, onEvent, maxWallClockMs, ...blocked, ...(onUsage !== undefined ? { spend: { add: onUsage, blockReason: () => undefined } } : {}),
-      ...(signal !== undefined ? { signal } : {}), ...(maxAgents !== undefined ? { budget: { maxAgents } } : {}), ...copying });
+      ...(signal !== undefined ? { signal } : {}), ...treeAgents, ...width, ...copying });
     const deadline = result.execution?.["outcome"] === "deadline";
     return { text: result.text, tree: result.tree, usage: result.usage, deliverable: result.deliverable !== false,
       ...(deadline ? { timeLimit: true } : {}), ...(result.memberCopies !== undefined ? { memberCopies: result.memberCopies } : {}) };
   }
   if (route === "elastic") {
     const { runElasticSocietyChatTurn } = await import("./society/elastic-turn.js");
-    // As omega chat's elastic route: the decomposition sets the width, at most --max-agents members.
-    const explicitEnvWidth = env?.OMEGA_SOCIETY_FAN_OUT_CONCURRENCY;
-    const maxConcurrent = explicitEnvWidth !== undefined && explicitEnvWidth.trim().length > 0
-      ? resolveSocietyFanOutConcurrency(env)
-      : maxAgents !== undefined
-        ? Math.min(maxAgents, OMEGA_FAN_OUT_MAX_CONCURRENCY)
-        : undefined;
-    const result = await runElasticSocietyChatTurn({ text: goal, provider, onEvent, minimumIndependentMembers: 1,
-      deadlineMs: maxWallClockMs, ...(signal !== undefined ? { signal } : {}), ...(maxAgents !== undefined ? { maxMembers: maxAgents } : {}), ...(maxConcurrent !== undefined ? { maxConcurrent } : {}) });
+    // As omega chat's elastic route: the decomposition sets the members, at most --max-agents of them, and at most
+    // --max-concurrent-subtasks run at once; a spent budget starts no further member.
+    const atOnce = maxConcurrent ?? societyRunConcurrency(maxAgents, env);
+    const result = await runElasticSocietyChatTurn({ text: goal, provider, onEvent, minimumIndependentMembers: 1, ...(budget !== undefined ? { spend: { blockReason: () => budget.blockReason()?.replace(/^stopped at the /u, "") } } : {}),
+      deadlineMs: maxWallClockMs, ...(signal !== undefined ? { signal } : {}), ...(maxAgents !== undefined ? { maxMembers: maxAgents } : {}), ...(atOnce !== undefined ? { maxConcurrent: atOnce } : {}) });
     return { text: result.text, tree: result.tree, usage: result.usage, deliverable: result.deliverable !== false };
   }
   const [{ runSociety }, { createExecutionVerifier, extractRunnableBlock }, { createUsageCountingProvider }, { chatSandboxPolicy }] = await Promise.all([
@@ -541,7 +535,7 @@ async function runRoute(
       return verdict;
     };
     const result = await runSociety({ text: goal }, { provider: counted, verifyNode, maxWallClockMs, ...blocked,
-      ...(signal !== undefined ? { signal } : {}), ...(maxAgents !== undefined ? { budget: { maxAgents } } : {}), ...copying }, onEvent);
+      ...(signal !== undefined ? { signal } : {}), ...treeAgents, ...width, ...copying }, onEvent);
     let verification: SocietyRunVerificationReport | undefined;
     const finalBlock = result.text.split("\n---\n").reverse().map(extractRunnableBlock).find((b) => b !== undefined);
     if (finalBlock !== undefined) {
@@ -581,8 +575,9 @@ export function formatSocietyRun(report: SocietyRunReport): string {
     `  Model       : ${report.model}`,
     `  Members (${report.members.length})${report.members.length === 0 ? "  : none ran" : ":"}`
   ];
-  const width = Math.max(0, ...report.members.map((member) => member.role.length));
-  for (const member of report.members) lines.push(`    ${member.role.padEnd(width)}  ${member.id}  ${member.status}${member.reason !== undefined ? ` (${maskForDisplay(member.reason)})` : ""}`);
+  const shown = report.members.slice(0, SOCIETY_RUN_MEMBER_ROWS), width = Math.max(0, ...shown.map((member) => member.role.length));
+  if (report.members.length > shown.length) lines.push(`    (the first ${shown.length}; --json lists all ${report.members.length})`);
+  for (const member of shown) lines.push(`    ${member.role.padEnd(width)}  ${member.id}  ${member.status}${member.reason !== undefined ? ` (${maskForDisplay(member.reason)})` : ""}`);
   const verificationLines: string[] = [];
   if (report.verification !== undefined) {
     if (report.verification.status === "unverified") {
@@ -659,14 +654,16 @@ interface RouteLimits {
   readonly memberCopies?: { readonly width: number | undefined; readonly io: SocietyRunIo };
 }
 
-/** `--member-copies [--max-concurrent-subtasks <2-32>]`, checked before any model is resolved. */
+/** `--max-concurrent-subtasks <n>` (any width; 2 to 32 with `--member-copies`), checked before any model is resolved. */
 function parseSocietyRunMemberCopies(args: readonly string[], route: SocietyRunRoute):
-  | { readonly ok: true; readonly memberCopies?: { readonly width: number | undefined } }
+  | { readonly ok: true; readonly memberCopies?: { readonly width: number | undefined }; readonly width?: number }
   | { readonly ok: false; readonly message: string } {
   const on = args.includes("--member-copies");
   const raw = valueAfter(args, "--max-concurrent-subtasks");
   if (!on) {
-    return raw === undefined ? { ok: true } : { ok: false, message: "--max-concurrent-subtasks needs --member-copies (members working at once, each in its own copy)." };
+    const width = parseSocietyRunCount(raw, false);
+    if (Number.isNaN(width)) return { ok: false, message: `--max-concurrent-subtasks needs a whole number of members at once of at least 1, not ${JSON.stringify(raw)}.` };
+    return width === undefined ? { ok: true } : { ok: true, width };
   }
   if (route === "elastic") return { ok: false, message: "--member-copies needs --route fixed or --route tree; the elastic route has no member copies." };
   const width = parseSocietyMemberCopiesWidth(raw);
@@ -764,4 +761,30 @@ import {
 function societyRunFailureReason(summary: string | undefined): string {
   const line = summary?.replace(/^\s*member failed:\s*/iu, "").replace(/\s+/gu, " ").trim();
   return line === undefined || line === "" ? "no reason reported" : cutForDisplay(line, 160);
+}
+
+interface RouteLimits {
+  /** `--max-concurrent-subtasks` without `--member-copies`: the members that work at the same time. */
+  readonly maxConcurrent?: number;
+}
+
+/**
+ * A count flag's value: undefined when absent; a whole number of at least 1; with `unlimited` allowed, `unlimited` or
+ * `0` as {@link SOCIETY_RUN_UNLIMITED}; NaN for anything else (empty, negative, a fraction, words, or past 2^53).
+ */
+export function parseSocietyRunCount(raw: string | undefined, unlimited: boolean): number | undefined {
+  if (raw === undefined) return undefined;
+  if (unlimited && (raw === "unlimited" || raw === "0")) return SOCIETY_RUN_UNLIMITED;
+  return /^[1-9][0-9]*$/u.test(raw) && Number.isSafeInteger(Number(raw)) ? Number(raw) : Number.NaN;
+}
+
+/**
+ * How many elastic members work at once without `--max-concurrent-subtasks`: `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY` when
+ * set; `--max-agents` itself up to 32, as before; above 32 or unlimited, min(32, 2 x the CPUs); without `--max-agents`,
+ * undefined, the elastic turn's own default (4).
+ */
+export function societyRunConcurrency(maxAgents: number | undefined, env: NodeJS.ProcessEnv | undefined, cpus = availableParallelism()): number | undefined {
+  if ((env?.OMEGA_SOCIETY_FAN_OUT_CONCURRENCY ?? "").trim().length > 0) return resolveSocietyFanOutConcurrency(env);
+  if (maxAgents === undefined) return undefined;
+  return maxAgents <= OMEGA_FAN_OUT_MAX_CONCURRENCY ? maxAgents : Math.min(OMEGA_FAN_OUT_MAX_CONCURRENCY, 2 * cpus);
 }

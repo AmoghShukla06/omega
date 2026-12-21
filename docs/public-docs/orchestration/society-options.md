@@ -5164,7 +5164,7 @@ A fitness record gives an agent's `successRate` on a `taskType` over `sampleSize
 
 <details><summary>Source</summary>
 
-`packages/cli/src/society-command.ts:206-222`, `:352-362`, `:497-500`; the bidder and one member per role (`packages/cli/src/society-command.ts:514-526`); the unformed plan (`packages/cli/src/society-command.ts:435-446`); the optimization thresholds (`packages/core/src/society-optimization.ts:97-100`).
+`packages/cli/src/society-command.ts:208-224`, `:352-362`, `:497-500`; the bidder and one member per role (`packages/cli/src/society-command.ts:516-528`); the unformed plan (`packages/cli/src/society-command.ts:437-448`); the optimization thresholds (`packages/core/src/society-optimization.ts:97-100`).
 
 </details>
 

@@ -117,7 +117,7 @@
       "packages/cli/src/chat/worktree-sweep.ts:6-24": [{ "text": "/**", "sha": "56d488e6746c" }],
       "packages/cli/src/society/brain.ts:1-10": [{ "text": "/**", "sha": "524a6fe0d8d2" }],
       "packages/cli/src/society/elastic-turn.ts:1-17": [{ "text": "/**", "sha": "e848e2f622e6" }],
-      "packages/cli/src/society/elastic-turn.ts:454": [{ "text": "const result = await runElasticSociety({", "sha": "0a55606de4d7" }],
+      "packages/cli/src/society/elastic-turn.ts:453": [{ "text": "const result = await runElasticSociety({", "sha": "0a55606de4d7" }],
       "packages/cli/src/society/elastic-turn.ts:576-581": [{ "text": "// Lead ruling 262: the answer comes from the runtime's whole-task unit, not a split of the request, when the accepted", "sha": "22a1c4031f14" }],
       "packages/cli/src/society/elastic-turn.ts:627": [{ "text": "if (planSubstituted) joined = `${joined}\\n\\n${SOCIETY_ELASTIC_WHOLE_TASK_NOTE}`;", "sha": "365acdffb859" }],
       "packages/cli/src/society/elastic-turn.ts:632-664": [{ "text": "let brainContribution: SocietyChatTurnResult[\"brainContribution\"];", "sha": "e5e3c6753835" }],

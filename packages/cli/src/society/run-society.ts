@@ -18,8 +18,8 @@ import {
   type JsonObject,
 } from "@omega/core";
 import { createSocietyExecutionRecorder, type SocietyExecutionRecorder } from "./execution-diagnostics.js";
-import { foldSocietyTree, reportSocietyCheck } from "./fold-tree.js";
-import type { SocietyEvent, SocietyTree } from "./contract.js";
+import { foldSocietyEvent, reportSocietyCheck } from "./fold-tree.js";
+import { EMPTY_SOCIETY_TREE, type SocietyEvent, type SocietyTree } from "./contract.js";
 import { presentSocietyFinalAnswer } from "./final-answer.js";
 import { roleOfMemberLabel } from "./roster.js";
 import type { FixedSocietyMemberRunner } from "./tool-member-runner.js";
@@ -297,8 +297,8 @@ function buildGoal(task: SocietyTask): string {
  */
 export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emit: (event: SocietyEvent) => void): Promise<SocietyResult> {
   if (opts.memberCopies === true && !memberCopiesBindings.has(opts)) return runSocietyWithMemberCopies(task, opts, emit); const diagnostics = opts.executionRecorder ?? createSocietyExecutionRecorder();
-  const captured: SocietyEvent[] = [];
-  const out = (event: SocietyEvent): void => { captured.push(event); emit(event); };
+  let folded = EMPTY_SOCIETY_TREE; // folded as it streams: a run keeps one row per member, never every event it sent
+  const out = (event: SocietyEvent): void => { folded = foldSocietyEvent(folded, event); emit(event); };
 
   // Resolve the ceiling before seeding the roster: survival selection happens after work, so it cannot
   // enforce --max-agents on the initial formation or the tree's candidate-based expansion.
@@ -336,7 +336,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     // culls/reproduces across waves so it ADJUSTS/GROWS within a run (fleet-proven; governed, reversible).
     societyLearning: {
       enabled: true,
-      survivalPressure: { enabled: true, carryingCapacity: cap.maxAgents, selection: { atRiskBelow: 0.4, cullAtRisk: true } },
+      survivalPressure: { enabled: true, carryingCapacity: Math.min(cap.maxAgents, SOCIETY_TREE_SEATS), selection: { atRiskBelow: 0.4, cullAtRisk: true } },
     },
     // Chat-appropriate backstop: a stalled subtask fails in 60s, not the 180s global default.
     termination: { perSubtaskMs: 60_000 },
@@ -483,7 +483,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
   return {
     execution: diagnostics.snapshot(result.rootResult.succeeded || substitutedButFinished ? "returned" : "failed"),
     text: finalText,
-    tree: foldSocietyTree(captured),
+    tree: folded,
     // DEFECT B — an early stop must be REPORTABLE, not invisible. The engine already knows why it
     // stopped (budget, stall rounds, degraded memory); this carries that up to the chat surface so the
     // reply can say so instead of silently returning a partial (or nothing).
@@ -662,3 +662,9 @@ async function runSocietyWithMemberCopies(task: SocietyTask, opts: SocietyRunOpt
 // Imports for the opt-in member copies, at the end so the lines above do not move.
 import type { ChatConfirmRequest } from "../chat/types.js";
 import { societyTreeWorkDirectoryReports, startSocietyMemberCopies, type SocietyMemberCopiesIntegratorMode, type SocietyMemberCopiesOutcome, type SocietyMemberCopiesRun } from "./member-copies.js";
+
+/**
+ * The members one team of the society tree seats: core's spanOfControl default (society-tree.ts), which refuses a
+ * survival capacity above it. A larger `budget.maxAgents` runs at this limit; the elastic route scales past it.
+ */
+export const SOCIETY_TREE_SEATS = 5;

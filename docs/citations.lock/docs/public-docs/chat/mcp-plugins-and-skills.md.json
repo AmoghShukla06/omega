@@ -66,7 +66,7 @@
       "packages/cli/src/mcp-command.ts:390-428": [{ "text": "// W2-06 — `omega mcp test <name>`: live probe of ONE configured server (connect → list tools →", "sha": "90507111b5b7" }],
       "packages/cli/src/mcp-command.ts:691-695": [{ "text": "}", "sha": "5f46b14638d2" }],
       "packages/cli/src/mcp-command.ts:815-825": [{ "text": "}", "sha": "be1c3a0050df" }],
-      "packages/cli/src/society/elastic-turn.ts:424-425": [{ "text": "// Why the last turn's FORGED_TOOL markers were refused reaches the members with the shared context.", "sha": "8cbb8d0f4b25" }],
+      "packages/cli/src/society/elastic-turn.ts:423-424": [{ "text": "// Why the last turn's FORGED_TOOL markers were refused reaches the members with the shared context.", "sha": "8cbb8d0f4b25" }],
       "packages/cli/src/society/society-turn.ts:304-313": [{ "text": "/**", "sha": "02f76a9bfc16" }],
       "packages/cli/src/society/society-turn.ts:604-607": [{ "text": "/** The forge guidance a society turn's members read: SOCIETY_FORGE_GUIDANCE, then the last refusals' feedback, if any. */", "sha": "643aff8101da" }],
       "packages/core/src/built-in-tool-identity.ts:48-76": [{ "text": "/**", "sha": "8181fc464f49" }],

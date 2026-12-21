@@ -6822,7 +6822,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:272"
+        "packages/cli/src/society-run-command.ts:270"
       ],
       "named": [],
       "literals": []
@@ -6835,7 +6835,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:501",
+        "packages/cli/src/society-run-command.ts:787",
         "packages/core/src/fan-out-limits.ts:92"
       ],
       "named": [
@@ -6864,7 +6864,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:441"
+        "packages/cli/src/society-run-command.ts:439"
       ],
       "named": [],
       "literals": []
@@ -6890,11 +6890,11 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:440",
+        "packages/cli/src/society-run-command.ts:438",
         "packages/cli/src/society/execution-verifier-opt-in.ts:18"
       ],
       "named": [
-        "packages/cli/src/society-run-command.ts:520",
+        "packages/cli/src/society-run-command.ts:514",
         "packages/cli/src/society/execution-verifier-opt-in.ts:12"
       ],
       "literals": []

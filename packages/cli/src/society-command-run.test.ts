@@ -221,8 +221,8 @@ describe("SURF-09 omega society run (s1-society-run)", () => {
   it("checks --route, --max-agents and --max-output-tokens before it resolves a model", async () => {
     for (const [args, message] of [
       [["--route", "mesh"], /--route must be fixed, elastic or tree, not "mesh"/u],
-      [["--max-agents", "0"], /--max-agents needs a whole number from 1 to 5 on --route fixed \(.*\), not "0"/u],
-      [["--route", "elastic", "--max-agents", "33"], /--max-agents needs a whole number from 1 to 32 on --route elastic, not "33"/u],
+      [["--max-agents", "-1"], /--max-agents needs a whole number of at least 1, or unlimited \(also 0\) for no member limit, not "-1"/u],
+      [["--route", "elastic", "--max-agents", "many"], /--max-agents needs a whole number of at least 1, or unlimited \(also 0\) for no member limit, not "many"/u],
       [["--max-output-tokens", "lots"], /--max-output-tokens needs a whole number of tokens/u]
     ] as const) {
       const model = scriptedModel(() => ANSWER);

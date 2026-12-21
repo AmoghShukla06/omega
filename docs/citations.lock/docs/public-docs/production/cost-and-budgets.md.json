@@ -28,7 +28,7 @@
       "packages/cli/src/providers/resolve-selection.ts:501-502": [{ "text": "// A subscription login (a Claude subscription, a ChatGPT account) is billed by the account's plan, not per token.", "sha": "7afdb7d47700" }],
       "packages/cli/src/providers/resolve-selection.ts:548-581": [{ "text": "}", "sha": "3e36f624a342" }],
       "packages/cli/src/run-route-policy.ts:31-65": [{ "text": "", "sha": "1fedd16a1524" }],
-      "packages/cli/src/society/elastic-turn.ts:375-380": [{ "text": "const bound = createElasticExecutionBound(input.signal, input.deadlineMs ?? 120_000);", "sha": "06f4d1222eca" }],
+      "packages/cli/src/society/elastic-turn.ts:374-379": [{ "text": "const bound = createElasticExecutionBound(input.signal, input.deadlineMs ?? 120_000);", "sha": "06f4d1222eca" }],
       "packages/cli/src/society/elastic-turn.ts:504-509": [{ "text": "for (const tr of solved.toolResults) {", "sha": "11271e060f43" }],
       "packages/cli/src/society/society-turn.ts:369-377": [{ "text": "// One ledger for every call of the turn: the provider path, the member runner and the session budget.", "sha": "4213b415e751" }],
       "packages/cli/src/society/society-turn.ts:440": [{ "text": ": (input.signal?.aborted === true || provider.ledger.blockReason() !== undefined ? [] : await bound.run((signal) => deriveTaskRoster(provider, input.text, signal))));", "sha": "778373d9c735" }],

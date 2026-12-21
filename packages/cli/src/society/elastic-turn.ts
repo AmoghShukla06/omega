@@ -17,7 +17,6 @@
  * bounds that amplification.
  */
 import {
-  OMEGA_FAN_OUT_MAX_CONCURRENCY,
   resolveSocietyFanOutConcurrency,
   runAgent,
   runElasticSociety,
@@ -26,7 +25,7 @@ import {
   type ToolResult,
   type RuntimeToolCallBudget,
 } from "@omega/core";
-import { createSocietyUsageLedger, type SocietyLedgerProvider, type SocietySpendSession } from "./society-usage-ledger.js";
+import { createSocietyUsageLedger, SocietySpendBudgetError, type SocietyLedgerProvider, type SocietySpendSession } from "./society-usage-ledger.js";
 import { foldSocietyEvent } from "./fold-tree.js";
 import { EMPTY_SOCIETY_TREE, type SocietyEvent, type SocietyTree } from "./contract.js";
 import { formatRecall, MEMBER_SEARCH_QUERY_GUIDANCE, SOCIETY_FORGE_GUIDANCE, SOCIETY_PLAN_SUBSTITUTED_BRAIN_SKIP, type SocietyChatTurnInput, type SocietyChatTurnResult } from "./society-turn.js";
@@ -49,7 +48,7 @@ export interface ElasticChatTurnInput {
   /** Called with the folded tree after EACH event — drives the live UI (reuses the society tree renderer). */
   readonly onTree?: (tree: SocietyTree) => void;
   readonly onEvent?: (event: SocietyEvent) => void;
-  /** Hard cap on parallel membership (default 8 — conservative for an interactive chat, and the elastic engine's own default). */
+  /** Most members, one per unit of the decomposition (default 8, the elastic engine's own); `Infinity` sets no limit. */
   readonly maxMembers?: number;
   /**
    * Minimum number of genuinely independent lanes once a caller has already earned the elastic
@@ -59,9 +58,9 @@ export interface ElasticChatTurnInput {
    * the joiner real disagreement/completeness evidence instead of a one-member "team".
    */
   readonly minimumIndependentMembers?: number;
-  /** Concurrency cap. Defaults to the shared core fan-out contract (`fan-out-limits.ts`: default 4,
-   *  `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY` override); caller-supplied values clamp to the shared
-   *  ceiling of 32. Bounds the amplification of any per-member call-rate failure. */
+  /** Members at the same time; the rest wait. Defaults to the shared core fan-out contract (`fan-out-limits.ts`:
+   *  default 4, `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY` override); a caller's value is used as given, up to `maxMembers`.
+   *  Bounds the amplification of any per-member call-rate failure. */
   readonly maxConcurrent?: number;
   /** Wall-clock budget for the fork–join loop in ms (default 120s). Bounds the re-decompose-on-empty retry. */
   readonly deadlineMs?: number;
@@ -224,8 +223,8 @@ async function decompose(
           "never spend a lane on planning alone. Add at most two narrowly scoped corroborators that do not duplicate " +
           "the executor's collection or stateful browser work. Prefer one bounded batch operation over one request per " +
           "collection item. Return ONLY a JSON array of short sub-task strings (no prose). If the request is simple or " +
-          "inherently sequential, return a single-element array. Never return more than " +
-          `${cap} elements.`,
+          "inherently sequential, return a single-element array." +
+          (Number.isFinite(cap) ? ` Never return more than ${cap} elements.` : ""),
         model: provider.id,
         tools: [],
       },
@@ -412,12 +411,12 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
     maxMembers,
     Math.max(1, input.minimumIndependentMembers ?? 1),
   );
-  // Caller/model-supplied widths clamp to the shared ceiling (reported honestly via the engine's
-  // society_scale progress meta); absent a caller value, the shared env-aware default applies.
+  // A caller's width is used as given (the model-facing tools bound their own; `omega society run
+  // --max-concurrent-subtasks` takes any), and the engine's society_scale progress meta reports it;
+  // absent a caller value, the shared env-aware default applies.
   const maxConcurrent = Math.max(1, Math.min(
     input.maxConcurrent ?? resolveSocietyFanOutConcurrency(process.env),
-    maxMembers,
-    OMEGA_FAN_OUT_MAX_CONCURRENCY
+    maxMembers
   ));
   let priorKnowledge: string | undefined;
   if (input.brain !== undefined) priorKnowledge = formatRecall(await bound.run(() => input.brain!.recall({ text: input.text })));
@@ -478,8 +477,9 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
     },
     solveMember: async (unit, ctx) => {
       checkAdmission("member");
+      if (spendStop !== undefined) throw new SocietySpendBudgetError(spendStop); // a spent budget starts no further member
       const agentId = `elastic-${ctx.round}-${ctx.index}`;
-      emit({ kind: "agent.start", nodeId: ROOT_ID, agentId, label: `member ${ctx.index + 1}/${ctx.total}`, task: unit.subtask, at: Date.now() });
+      emit({ kind: "agent.start", nodeId: ROOT_ID, agentId, label: `member ${ctx.index + 1}/${ctx.total}`, task: cutForDisplay(unit.subtask, 200), at: Date.now() });
       // The ledger counts this member's calls under its name, on either path (provider or memberRunner).
       const participant = ctx.round === 1 ? `member ${ctx.index + 1}` : `member ${ctx.index + 1} (round ${ctx.round})`;
       try {

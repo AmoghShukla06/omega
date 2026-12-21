@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/orchestration/society-formation-and-evolution.md": {
       "packages/cli/src/society-command.ts:28-33": [{ "text": "* `omega society optimize --fitness <fitness.json> [--current <allocation.json>] [--json]`", "sha": "8fce0bdb2e9c" }],
-      "packages/cli/src/society-command.ts:514-526": [{ "text": "// --- Bid: the capability scorer (no model, zero spend), or with --model the model bidder runSociety uses ---", "sha": "7699dcd51af0" }],
+      "packages/cli/src/society-command.ts:516-528": [{ "text": "// --- Bid: the capability scorer (no model, zero spend), or with --model the model bidder runSociety uses ---", "sha": "7699dcd51af0" }],
       "packages/core/src/agent-society-session.ts:1152-1159": [{ "text": "function agentSocietyMemberCarriesDissent(role: string): boolean {", "sha": "585521808cf0" }],
       "packages/core/src/agent-society-session.ts:327-410": [{ "text": "export function createAgentSocietySessionPlan(input: CreateAgentSocietySessionPlanInput): AgentSocietySessionPlan {", "sha": "35ce876bec1c" }],
       "packages/core/src/harness-os/promotion/engine.ts:205-224": [{ "text": "export function decideRollback(input: DecideRollbackInput): PromotionDecision {", "sha": "88a19264edac" }],
