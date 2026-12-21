@@ -20,9 +20,9 @@ export type ManagedPolicyDecision =
   | { readonly decision: "deny"; readonly reason: string }
   | { readonly decision: "ask"; readonly reason: string }
   /**
-   * `byEffect`: the rule was `operation:`, `path:`, `risk:` or a bare operation name (`network`), which
-   * describes what a call does rather than naming it, so the approval gate still applies its command
-   * safety net before skipping a prompt.
+   * `byEffect`: the rule matched only what a call does (`operation:write`, `write`, `*write*`,
+   * `risk:low`, `path:…`) rather than naming the tool or a command, so the approval gate still applies
+   * its command safety net before skipping a prompt.
    */
   | { readonly decision: "allow"; readonly reason: string; readonly byEffect?: true }
   | { readonly decision: "defer" };
@@ -56,8 +56,6 @@ type Mode = "allow" | "deny";
 const PATH_TOOL = /(?:^|[_:-])(file|path|read|write|delete|edit)/i;
 const READ_TOOL =
   /(?:^|[_:-])(read|get|list|search|find|query|view|show|glob|grep|ls|cat|status|describe)(?:$|[_:-])/i;
-/** A rule that describes what a call does: `operation:`, `path:`, `risk:`, or a bare operation name. */
-const EFFECT_RULE = /^(?:(?:operation|path|risk):|(?:read|write|delete|network)$)/i;
 /** What an allow may add after the command it names: plain operands, never an option or assignment. */
 const PLAIN_OPERAND = /^(?!-)(?!.*::)[\w./@:+^~,]+$/u;
 const SHELL_BREAK = /[\s;&|<>()]/u;
@@ -136,10 +134,20 @@ export function evaluateManagedToolPolicy(
   }
   const allowed = matchesAllow(policy.allow);
   if (allowed !== undefined) {
+    // A rule names the call only when it matches the tool, the line or one of its commands.
+    const names = [
+      ...targets,
+      ...segments.flatMap((segment) => [segment, `${toolName}:${segment}`]),
+    ];
+    const byEffect = allowed.some(
+      (rule) =>
+        /^path:/i.test(rule.trim()) ||
+        !names.some((name) => matchesCommandPolicyPattern(rule.trim(), name, "allow")),
+    );
     return {
       decision: "allow",
       reason: `Tool "${toolName}" is pre-approved by managed policy rule "${allowed[0]}".`,
-      ...(allowed.some((rule) => EFFECT_RULE.test(rule.trim())) ? { byEffect: true as const } : {}),
+      ...(byEffect ? { byEffect: true as const } : {}),
     };
   }
   return { decision: "defer" };

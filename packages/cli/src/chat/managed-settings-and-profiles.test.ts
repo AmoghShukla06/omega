@@ -511,10 +511,12 @@ describe("Managed settings layer and named permission profiles", () => {
     ],
     [["risk:low"], "node -e \"require('fs').rmSync('x')\""],
     [["risk:low"], "perl -e 'unlink q(x)'"],
-    // A bare operation name is the same effect rule as its `operation:` spelling.
+    // A bare or glob spelling of an operation is the same effect rule as `operation:`.
     [["network"], "ssh host 'rm -rf ~'"],
     [["write"], "git push --force origin main"],
     [["delete"], "git clean -fdx"],
+    [["*write*"], "git push --force origin main"],
+    [["net*"], "ssh host 'rm -rf ~'"],
   ])("a managed allow %j does not pre-approve %s", async (allow, command) => {
     const dir = await makeTempDir("omega-managed-allow-floor-");
     const env = await writeManaged(dir, { tools: { allow } });
