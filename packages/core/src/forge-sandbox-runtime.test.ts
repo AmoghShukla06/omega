@@ -116,7 +116,7 @@ describe("forge-sandbox harness (mock Sandbox)", () => {
     // Installed the declared dep BEFORE running.
     const install = calls.find((c) => c.kind === "run" && c.command === "python3" && (c.args ?? []).includes("pip"));
     expect(install).toBeDefined();
-    expect(install?.args).toEqual(["-m", "pip", "install", "--quiet", "requests"]);
+    expect(install?.args).toEqual(["-m", "pip", "install", "--quiet", "--no-cache-dir", "--target", "__omega_forge_pydeps", "requests"]);
 
     // Ran the content-addressed script with the input projected as an env var.
     const run = calls.find((c) => c.kind === "run" && /^__omega_forge_tool-[0-9a-f]{16}\.py$/.test((c.args ?? [])[0] ?? ""));

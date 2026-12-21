@@ -1,6 +1,16 @@
 // The v2 session index is derived data under `<workspace>/.omega/`, which a repository can ship. A record file name it
 // gives is read only as a plain name inside `records/`: one that leads elsewhere is never opened, renamed or quarantined.
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -66,4 +76,35 @@ describe("chat session store v2 index file names", () => {
     await tamperIndex([{ file: "../../../decoy.txt", chatSessionId: "sess-real" }]);
     expect((await store.findBySessionId("sess-real"))?.id).toBe(record.id);
   });
+});
+
+describe("chat session store v2 folders that are symbolic links", () => {
+  it.each([["records"], ["store"]])(
+    "refuses a store whose %s folder links elsewhere, and reads, renames and chmods nothing there",
+    async (which) => {
+      await new ChatSessionStoreV2(legacyPath, { notify: () => undefined }).list();
+      const root = chatSessionStoreV2Root(legacyPath);
+      const outside = path.join(dir, "outside");
+      const victims = which === "records" ? outside : path.join(outside, "records");
+      await mkdir(victims, { recursive: true });
+      await chmod(victims, 0o755);
+      await writeFile(path.join(victims, "settings.json"), '{"theme":"dark"}\n');
+      const linked = which === "records" ? path.join(root, "records") : root;
+      await rm(linked, { recursive: true, force: true });
+      await symlink(outside, linked);
+      await expect(
+        new ChatSessionStoreV2(legacyPath, { notify: () => undefined }).list(),
+      ).rejects.toThrow(/symbolic link/);
+      await expect(
+        new ChatSessionStoreV2(legacyPath, { notify: () => undefined }).findBySessionId(
+          "predicted-id",
+        ),
+      ).rejects.toThrow(/symbolic link/);
+      expect(await readdir(victims)).toEqual(["settings.json"]);
+      expect(await readFile(path.join(victims, "settings.json"), "utf8")).toBe(
+        '{"theme":"dark"}\n',
+      );
+      expect((await stat(victims)).mode & 0o777).toBe(0o755);
+    },
+  );
 });

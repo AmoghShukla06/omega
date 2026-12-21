@@ -1,6 +1,7 @@
 // Forged tools run under the shell confinement the session's commands get: `--confine-shell`, else OMEGA_SHELL_CONFINEMENT,
 // else `auto`. Where the host enforces it, a forged body (and any process it starts) cannot write outside its scratch
 // directory. The behaviour test runs where this host's report says writes are enforced; the policy test runs everywhere.
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -80,5 +81,58 @@ describe("chat forge sandbox shell confinement", () => {
       ).toBe(false);
     },
     30_000,
+  );
+
+  // The python under test: a fresh venv first on PATH, as a developer's active venv is (outside the scratch directory).
+  const venvOf = (dir: string): string | undefined => {
+    try {
+      execFileSync("python3", ["-m", "venv", path.join(dir, "venv")], { stdio: "ignore" });
+      return existsSync(path.join(dir, "venv", "bin", "pip"))
+        ? path.join(dir, "venv", "bin")
+        : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const venvWorks = (() => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-forge-venv-"));
+    try {
+      return venvOf(dir) !== undefined;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  })();
+  it.skipIf(!enforced || !venvWorks)(
+    "installs a forged python body's deps inside the scratch directory, so they install under confinement",
+    async () => {
+      vi.stubEnv("OMEGA_SHELL_CONFINEMENT", "");
+      vi.stubEnv("PATH", `${venvOf(scratch())}${path.delimiter}${process.env.PATH ?? ""}`);
+      // A local wheel (no network): one module whose VALUE the body returns.
+      const wheel = path.join(scratch(), "omega_forge_probe-1.0-py3-none-any.whl");
+      execFileSync("python3", [
+        "-c",
+        [
+          "import sys, zipfile",
+          "z = zipfile.ZipFile(sys.argv[1], 'w')",
+          "z.writestr('omega_forge_probe/__init__.py', 'VALUE = 42\\n')",
+          "z.writestr('omega_forge_probe-1.0.dist-info/METADATA', 'Metadata-Version: 2.1\\nName: omega-forge-probe\\nVersion: 1.0\\n')",
+          "z.writestr('omega_forge_probe-1.0.dist-info/WHEEL', 'Wheel-Version: 1.0\\nGenerator: test\\nRoot-Is-Purelib: true\\nTag: py3-none-any\\n')",
+          "z.writestr('omega_forge_probe-1.0.dist-info/RECORD', '')",
+          "z.close()",
+        ].join("\n"),
+        wheel,
+      ]);
+      const body =
+        "def tool(input):\n    import omega_forge_probe\n    return {'value': omega_forge_probe.VALUE}\n";
+      const result = await executeForgedToolInSandbox(
+        sandboxOf(["--forge-tools"]),
+        { runtime: "sandbox", language: "python", deps: [wheel] },
+        body,
+        {},
+        60_000,
+      );
+      expect(result).toEqual({ value: 42 });
+    },
+    90_000,
   );
 });

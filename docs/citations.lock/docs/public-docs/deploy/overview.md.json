@@ -89,7 +89,7 @@
       "packages/studio/src/routes/deploy.ts:18-66": [{ "text": "export function createStudioDeploy(run?: StudioDeploy, target?: \"self-hosted\") {", "sha": "77ceeb94cba4" }],
       "packages/studio/src/routes/history.ts:217-227": [{ "text": "Object.defineProperty(own, key, { value: metadata[key], enumerable: true, writable: true, configurable: true });", "sha": "3e7cd7332183" }],
       "packages/studio/src/routes/history.ts:26-171": [{ "text": "", "sha": "bcf0a657d12f" }],
-      "packages/studio/src/routes/run-actions.ts:121-156": [{ "text": "}", "sha": "ad069ecc3dd1" }],
+      "packages/studio/src/routes/run-actions.ts:123-158": [{ "text": "}", "sha": "2f7a5311f2ed" }],
       "packages/studio/src/routes/runs.ts:470-492": [{ "text": "export const runsRoutes: readonly StudioRoute[] = [", "sha": "da13db0d869a" }],
       "packages/studio/src/routes/state.ts:133-146": [{ "text": "const found = checkpoint === undefined ? [] : childrenIn(checkpoint, namespace);", "sha": "7de5ed67cf80" }],
       "packages/studio/src/routes/state.ts:24-83": [{ "text": "// `subgraphs=true` adds the selected checkpoint's nested child states; without it the body is unchanged.", "sha": "4a26d73bf3fe" }],

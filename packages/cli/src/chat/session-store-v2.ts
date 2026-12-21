@@ -14,7 +14,7 @@
  * — never clobbers newer v2 state) and crash-safe (receipt LAST); the legacy file is never touched.
  */
 import { createHash } from "node:crypto";
-import { chmod, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   checkpointDurableRunRecord,
@@ -202,9 +202,17 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
 
   private async ensureDirsLocked(): Promise<void> {
     await mkdir(this.recordsDir, { recursive: true, mode: 0o700 });
+    // A store folder that is a symbolic link (a checked-in `.omega` can carry one) would read, quarantine (rename) and
+    // chmod files elsewhere: refused before anything is touched.
+    for (const dir of [this.root, this.recordsDir]) {
+      if ((await lstat(dir)).isSymbolicLink()) {
+        throw new Error(`chat session store folder ${dir} is a symbolic link; refusing to use it. Remove the link to start a fresh store.`);
+      }
+    }
     // mkdir's mode is unreliable (umask/recursive quirks) — tighten explicitly (owner-only transcripts).
     for (const dir of [path.dirname(this.root), this.root, this.recordsDir]) {
-      await chmod(dir, 0o700).catch(() => undefined);
+      // Never through a link: chmod would change the folder it points at.
+      if (!(await lstat(dir).then((info) => info.isSymbolicLink(), () => true))) await chmod(dir, 0o700).catch(() => undefined);
     }
     // Transcripts are the first thing chat writes into `<workspace>/.omega/` (even a launch-and-quit
     // creates this store), so this is where the self-ignoring `.omega/.gitignore` lands.

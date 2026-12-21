@@ -117,19 +117,25 @@ interface LanguagePlan {
   wrap(body: string): string;
 }
 
+/** Where a python body's declared deps are installed, inside the sandbox root; the wrapper puts it first on sys.path. */
+const PYTHON_DEPS_DIR = "__omega_forge_pydeps";
+
 const PYTHON_PLAN: LanguagePlan = {
   interpreter: "python3", interpreterArgs: [],
   scriptPrefix: "__omega_forge_tool",
   scriptExt: "py",
   installCommand(deps) {
     if (deps.length === 0) return null;
-    return { command: "python3", args: ["-m", "pip", "install", "--quiet", ...deps] };
+    // `--target`: into the sandbox root the script runs from (which shell confinement lets it write), never the
+    // interpreter's own site-packages or a venv outside it; no cache, which would be written under HOME.
+    return { command: "python3", args: ["-m", "pip", "install", "--quiet", "--no-cache-dir", "--target", PYTHON_DEPS_DIR, ...deps] };
   },
   wrap(body) {
     // The author body defines `def tool(input):` (single dict arg → return value). The wrapper reads
     // the input JSON, calls tool(), and prints json.dumps(result) on its own final line.
     return [
       "import json, os, sys",
+      `sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '${PYTHON_DEPS_DIR}'))`,
       body,
       "",
       "_omega_raw = os.environ.get('OMEGA_FORGE_INPUT', '{}')",

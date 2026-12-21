@@ -266,3 +266,62 @@ describe("stepApproversOf with a lifted path", () => {
     expect(stepApproversOf(plainParent.workflow, "each")).toBeUndefined();
   });
 });
+
+describe("step approvers on the run's resume route (scripted: no model)", () => {
+  it.each([["top"], ["in-subworkflow"], ["in-map"], ["two-deep"]])(
+    "%s: refuses an unlisted caller in every body shape, leaves the run waiting, then admits a listed one",
+    async (entryId) => {
+      const server = await serve();
+      const approval = await waiting(server, entryId);
+      const route = `/studio/v1/runs/${encodeURIComponent(approval.runId)}/resume`;
+      const view = await call(
+        server,
+        "GET",
+        `/studio/v1/runs/${encodeURIComponent(approval.runId)}`,
+        undefined,
+        alice,
+      );
+      const checkpointId: string = view.body.lastCheckpointId;
+      const gate = view.body.approvals[0] as { nodeId: string; approvalId: string };
+      for (const body of [
+        { checkpointId, metadata: { workflowApprovals: { [approval.id]: true } } },
+        { checkpointId, approval: { nodeId: gate.nodeId, approved: true } },
+        { checkpointId, metadata: { workflowApprovals: { [gate.approvalId]: true } } },
+      ]) {
+        const answer = await call(server, "POST", route, body, bob);
+        expect(answer.status, JSON.stringify(body)).not.toBe(200);
+        expect([403, 409, 422], JSON.stringify(answer.body)).toContain(answer.status);
+        if (answer.status === 403) notAllowed(answer);
+        const still = await call(
+          server,
+          "GET",
+          `/studio/v1/runs/${encodeURIComponent(approval.runId)}`,
+          undefined,
+          alice,
+        );
+        expect(still.body.status).toBe("waiting");
+        expect(still.body.lastCheckpointId).toBe(checkpointId);
+      }
+      // The binding spelling is the one every gate takes: it is refused for the approvers, not for its shape.
+      notAllowed(
+        await call(
+          server,
+          "POST",
+          route,
+          { checkpointId, metadata: { workflowApprovals: { [approval.id]: true } } },
+          bob,
+        ),
+      );
+      const decided = await call(
+        server,
+        "POST",
+        route,
+        { checkpointId, metadata: { workflowApprovals: { [approval.id]: true } } },
+        alice,
+      );
+      expect(decided.status).toBe(200);
+      expect(decided.body.status).toBe("succeeded");
+    },
+    30_000,
+  );
+});

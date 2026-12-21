@@ -530,7 +530,7 @@ The tool read files in the sandbox root and could not see `DEMO_SECRET`; neither
 
 <details><summary>Source</summary>
 
-`packages/core/src/forge-sandbox-runtime.ts:27-40`, `packages/core/src/forge-sandbox-runtime.ts:333-347`; the refusal without a sandbox is `packages/core/src/runtime-tool-forge.ts:676-743`.
+`packages/core/src/forge-sandbox-runtime.ts:27-40`, `packages/core/src/forge-sandbox-runtime.ts:339-353`; the refusal without a sandbox is `packages/core/src/runtime-tool-forge.ts:676-743`.
 
 </details>
 

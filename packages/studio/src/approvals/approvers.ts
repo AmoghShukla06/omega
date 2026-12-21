@@ -1,8 +1,8 @@
 // Step approvers: one concern. An approval step's config may name `approvers` (identities or emails). Under omega serve
 // a decision on that step is taken only from a listed caller: the serve auth user's identity or email, or the id of a
 // `user:<id>` receipt actor. Every decision path calls checkStepApprovers before it claims the row
-// (interrupts/decisions.ts: one interrupt, a batch, and so the approvals route and channels too), so a refusal decides
-// nothing. A value that is not a non-empty list of non-blank strings refuses everyone (fail closed), and so does a gate
+// (interrupts/decisions.ts: one interrupt, a batch, and so the approvals route and channels too), and the run's resume
+// route on the gate its body selected before the run goes on (routes/run-actions.ts), so a refusal decides nothing. A value that is not a non-empty list of non-blank strings refuses everyone (fail closed), and so does a gate
 // whose step cannot be found (one in a subworkflow or map is found by its lifted path). A step that names no approvers
 // keeps the roles check alone. Under `omega dev` the one local caller is OMEGA_APPROVER when set, else the
 // OS user name (as `omega workflow approve` names the CLI user), and a step's approvers are checked against that name.
