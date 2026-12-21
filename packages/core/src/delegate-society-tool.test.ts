@@ -1000,6 +1000,37 @@ describe("delegate-society-tool", () => {
       expect(() => createDelegateSocietyTool(makeOptions(bad))).toThrowError(TypeError);
     }
   });
+
+  it("maxAgents and maxRoles take any value, Infinity included; the defaults (12 and 8) are unchanged", () => {
+    const schemaOf = (tool: ReturnType<typeof createDelegateSocietyTool>) =>
+      (tool.inputSchema as JsonObject)["properties"] as JsonObject;
+    const plain = createDelegateSocietyTool(makeOptions({ fanOutAdmission: false }));
+    expect(schemaOf(plain)).toMatchObject({ maxAgents: { maximum: 12 }, roles: { maxItems: 8 } });
+    expect(plain.annotations?.metadata).toMatchObject({ maxRoles: 8 });
+    const nineRoles = Array.from({ length: 9 }, (_, i) => `role-${i + 1}`);
+    expect(() => createDelegateSocietyTool(makeOptions({ defaultRoles: nineRoles }))).toThrowError(/1-8 bounded role names/u);
+
+    const manyRoles = Array.from({ length: 200 }, (_, i) => `role-${i + 1}`);
+    const large = createDelegateSocietyTool(makeOptions({ fanOutAdmission: false, maxAgents: 10_000, maxRoles: 1_000, defaultRoles: manyRoles }));
+    expect(schemaOf(large)).toMatchObject({ maxAgents: { maximum: 10_000 }, roles: { maxItems: 1_000 } });
+    expect(large.annotations?.metadata).toMatchObject({ maxRoles: 1_000 });
+
+    const unlimited = createDelegateSocietyTool(makeOptions({ fanOutAdmission: false, maxAgents: Number.POSITIVE_INFINITY, maxRoles: Number.POSITIVE_INFINITY }));
+    expect(schemaOf(unlimited)["maxAgents"]).not.toHaveProperty("maximum");
+    expect(schemaOf(unlimited)["roles"]).not.toHaveProperty("maxItems");
+    expect(unlimited.annotations?.metadata).toMatchObject({ maxRoles: "unlimited" });
+
+    for (const bad of [{ maxAgents: 1 }, { maxAgents: 2.5 }, { maxRoles: 0 }, { maxRoles: -3 }]) {
+      expect(() => createDelegateSocietyTool(makeOptions(bad))).toThrowError(TypeError);
+    }
+  });
+
+  it("the admission text names the host's children bound, not a fixed eight", () => {
+    const tool = createDelegateSocietyTool(makeOptions({ fanOutAdmission: true, admissionMaxChildren: 200 }));
+    expect(tool.description).toContain("caps wider proposals at 200 children");
+    expect(tool.description).not.toContain("eight");
+    expect(createDelegateSocietyTool(makeOptions({ fanOutAdmission: true })).description).toContain("caps wider proposals at 8 children");
+  });
 });
 
 // ---------------------------------------------------------------------------
