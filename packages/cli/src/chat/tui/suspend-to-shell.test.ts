@@ -4,7 +4,7 @@ import {
   enableKeyboardEnhance,
   type TtyControlStream,
 } from "./terminal-input.js";
-import { suspendTuiToShell, type TuiSuspendProcess } from "./suspend-to-shell.js";
+import { TUI_SUSPEND_FALLBACK_MS, suspendTuiToShell, type TuiSuspendProcess } from "./suspend-to-shell.js";
 
 const output: TtyControlStream & { readonly writes: string[] } = {
   isTTY: true,
@@ -23,7 +23,6 @@ describe("suspendTuiToShell", () => {
   it("restores terminal modes and redraws after SIGCONT", () => {
     let onContinue: (() => void) | undefined;
     const signalProcess: TuiSuspendProcess = {
-      pid: 42,
       once: vi.fn((_event, listener) => {
         onContinue = listener;
       }),
@@ -49,7 +48,8 @@ describe("suspendTuiToShell", () => {
     ).toBe(true);
 
     expect(setRawMode).toHaveBeenNthCalledWith(1, false);
-    expect(signalProcess.kill).toHaveBeenCalledWith(42, "SIGTSTP");
+    // Process id 0 is the caller's whole process group, as a terminal's Ctrl-Z stops it.
+    expect(signalProcess.kill).toHaveBeenCalledWith(0, "SIGTSTP");
     expect(output.writes.join("")).toContain("\x1b[?1049l");
     expect(onResume).not.toHaveBeenCalled();
 
@@ -63,10 +63,43 @@ describe("suspendTuiToShell", () => {
     expect(onResume).toHaveBeenCalledTimes(1);
   });
 
+  it("restores the TUI itself when the stop is dropped and SIGCONT never comes", () => {
+    vi.useFakeTimers();
+    try {
+      const signalProcess: TuiSuspendProcess = { once: vi.fn(), kill: vi.fn(() => true), off: vi.fn() };
+      const setRawMode = vi.fn();
+      const onResume = vi.fn();
+      expect(suspendTuiToShell({ stdout: output, isRawModeSupported: true, setRawMode, fullscreen: true, onResume, process: signalProcess })).toBe(true);
+      expect(onResume).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(TUI_SUSPEND_FALLBACK_MS);
+      expect(signalProcess.off).toHaveBeenCalledWith("SIGCONT", expect.any(Function));
+      expect(setRawMode).toHaveBeenLastCalledWith(true);
+      expect(output.writes.join("")).toContain("\x1b[?1049h");
+      expect(output.writes.join("")).toContain("\x1b[?2004h");
+      expect(onResume).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a real resume clears the fallback, so the TUI is restored once", () => {
+    vi.useFakeTimers();
+    try {
+      let onContinue: (() => void) | undefined;
+      const signalProcess: TuiSuspendProcess = { once: vi.fn((_event, listener) => { onContinue = listener; }), kill: vi.fn(() => true), off: vi.fn() };
+      const onResume = vi.fn();
+      suspendTuiToShell({ stdout: output, isRawModeSupported: true, setRawMode: vi.fn(), onResume, process: signalProcess });
+      onContinue!();
+      vi.advanceTimersByTime(TUI_SUSPEND_FALLBACK_MS * 4);
+      expect(onResume).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("does nothing when raw TTY suspension is unavailable", () => {
     const setRawMode = vi.fn();
     const signalProcess: TuiSuspendProcess = {
-      pid: 42,
       once: vi.fn(),
       kill: vi.fn(() => true),
     };
