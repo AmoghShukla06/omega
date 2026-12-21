@@ -669,17 +669,20 @@ export function repairDefaultUserChatBackendOnLogout(
   }
 }
 
-/** `target` with symlinks resolved through its deepest existing ancestor; undefined for a dangling link. */
+/**
+ * `target` with symlinks resolved through its deepest existing ancestor. Undefined (refuse the route) for a
+ * dangling link, a link loop, a file used as a directory or anything else that cannot be resolved.
+ */
 function realPathThroughExisting(target: string): string | undefined {
   const missing: string[] = [];
   let probe = target;
-  while (lstatSync(probe, { throwIfNoEntry: false }) === undefined) {
-    const parent = path.dirname(probe);
-    if (parent === probe) return target;
-    missing.unshift(path.basename(probe));
-    probe = parent;
-  }
   try {
+    while (lstatSync(probe, { throwIfNoEntry: false }) === undefined) {
+      const parent = path.dirname(probe);
+      if (parent === probe) return target;
+      missing.unshift(path.basename(probe));
+      probe = parent;
+    }
     return path.join(realpathSync(probe), ...missing);
   } catch {
     return undefined;

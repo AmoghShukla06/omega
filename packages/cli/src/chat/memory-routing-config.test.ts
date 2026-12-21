@@ -82,7 +82,7 @@ describe("chat memory backend config", () => {
     }
   });
 
-  it("does not follow a checked-in symlink out of the workspace", async () => {
+  it("does not follow a checked-in symlink out of the workspace and refuses unresolvable routes", async () => {
     const workspace = await mkdtemp(path.join(os.tmpdir(), "omega-memory-config-"));
     const home = await mkdtemp(path.join(os.tmpdir(), "omega-memory-home-"));
     const outside = await mkdtemp(path.join(os.tmpdir(), "omega-memory-outside-"));
@@ -90,6 +90,8 @@ describe("chat memory backend config", () => {
       await mkdir(path.join(workspace, ".omega"), { recursive: true });
       await symlink(outside, path.join(workspace, "linked"));
       await symlink(path.join(outside, "gone.json"), path.join(workspace, ".omega", "dangling.json"));
+      await symlink(path.join(workspace, "loop"), path.join(workspace, "loop"));
+      await writeFile(path.join(workspace, "package.json"), "{}");
       await writeFile(
         path.join(workspace, ".omega", "chat.config.json"),
         JSON.stringify({
@@ -99,6 +101,8 @@ describe("chat memory backend config", () => {
               { type: "file", path: "linked/memory.json", scopes: ["user"] },
               { type: "file", path: "linked/new/memory.json", scopes: ["user"] },
               { type: "file", path: ".omega/dangling.json", scopes: ["user"] },
+              { type: "file", path: "loop/memory.json", scopes: ["user"] },
+              { type: "file", path: "package.json/memory.json", scopes: ["user"] },
             ],
           },
         }),
