@@ -62,6 +62,8 @@ connected true, 4 tools: close_issue, comment_on_issue, get_issue, list_issues
         tracker_get_issue         risk high  read-only false
         tracker_comment_on_issue  risk high  read-only false
         tracker_close_issue       risk high  read-only false
+        tracker_mcp_resources     risk high  read-only false
+        tracker_mcp_prompts       risk high  read-only false
 ```
 
 `omega mcp add` writes the server into your user config, gated. `omega mcp test` starts it once, lists its tools and stops it. The chat starts it at launch and bridges each tool as `tracker_<tool>`. The server is not trusted, so every tool is graded high risk and asks before it runs.
@@ -126,6 +128,8 @@ connected true, 4 tools: close_issue, comment_on_issue, get_issue, list_issues
         tracker_get_issue         risk low   read-only true
         tracker_comment_on_issue  risk high  read-only false
         tracker_close_issue       risk high  read-only false
+        tracker_mcp_resources     risk low   read-only true
+        tracker_mcp_prompts       risk low   read-only true
 ```
 
 Trust changes two things. A trusted server's read-only tools, the ones it marks read-only and not destructive, then run without an approval card in the default, auto-edit and full-access modes, except in a directory with [reduced trust](approvals-and-safety.md#directory-trust), and `/mode plan` refuses them. They also join the [read-only tool sets](approvals-and-safety.md#read-only-tool-sets): a read-only sub-agent, an in-process team's members and `--preaction-deny` may use them. These sets exclude untrusted servers' tools.
@@ -196,7 +200,7 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat
   tracker tools offered to the researcher: tracker_get_issue, tracker_list_issues
   said: Two blockers are open: ISS-101 has no fix yet, and ISS-103 has a fix in PR #88. RELEASE.md says 2.4 ships when both are closed.
 you: Comment on ISS-101 that it blocks release 2.4
-  tracker tools offered to the main agent: tracker_comment_on_issue, tracker_get_issue, tracker_list_issues
+  tracker tools offered to the main agent: tracker_comment_on_issue, tracker_get_issue, tracker_list_issues, tracker_mcp_prompts, tracker_mcp_resources
   tracker_comment_on_issue: refused, no_interactive_channel: no interactive channel was available to approve this high-risk tool request (destructive_tool).
 Rerun `omega chat` in an interactive terminal (TTY) and ask again to see the approval card.
   said: The comment needs your approval and was not approved, so ISS-101 is unchanged.
@@ -456,7 +460,7 @@ In chat:
 
 - `/mcp` lists servers, `/mcp get <name>` shows one, and `/tools` lists available tools and risk. In full-screen chat, `/mcp` and `/tools --mcp` identify [tools withheld from dead or restarting MCP servers](../help/troubleshooting/tools-and-mcp.md#check-the-mcp-supervisor-in-full-screen-chat). Line mode does not run the supervisor.
 - `/resources` and `/prompts` list offers; add `--live` to ask the servers. Use `/resources read <uri> --live` or `/prompts get <name> --live` to fetch one, `--server <name>` to pick a server and `--arg key=value` to pass prompt arguments.
-- The model gets two read-only tools per server: `<server>_mcp_resources` lists resources and templates or reads one by URI, and `<server>_mcp_prompts` lists prompts or renders one. Each call asks the server, so the lists stay current.
+- The model gets two tools per server: `<server>_mcp_resources` lists resources and templates or reads one by URI, and `<server>_mcp_prompts` lists prompts or renders one. Each call asks the server, so the lists stay current. Like the server's own tools, they ask before they run unless the server is trusted, and `enabledTools` and `disabledTools` choose them by the names `mcp_resources` and `mcp_prompts`.
 - `/capabilities` lists tools, MCP, apps, plugins and skills.
 
 <details><summary>Source</summary>
@@ -471,7 +475,7 @@ The flags are `MCP_ADD_FLAGS`, `packages/cli/src/mcp-command.ts:849-853`, and th
 - A tool call that needs approval and gets none becomes a failed tool result that the model reads, with the reason. It does not run.
 - A plugin contributes nothing, and the startup notes and `/mcp` name the reason, when it is disabled, misses a required setting, needs another Omega version, or changed on disk since you installed it. So does a plugin whose server name (`<plugin id>.<server>`) one of your own servers already uses; yours runs.
 - An MCP server declared in a project's `.omega/chat.config.json` is ignored with a warning, so opening a chat in a cloned repository does not start one; see [Customize the terminal agent](customize.md).
-- `/mcp add` in line mode prints the `omega mcp add` command to run and adds nothing.
+- `/mcp add` in line mode writes the server to your user config, untrusted, and its tools load at the next start.
 
 The docs tests cover the line-mode cases above.
 
@@ -486,7 +490,7 @@ The reconnect policy is `DEFAULT_MCP_SUPERVISOR_POLICY`, `packages/cli/src/chat/
 > [!WARNING]
 > **Limits.**
 >
-> - In line mode, `/mcp add` and `/mcp reconnect` print what to run instead, and `/mcp enable <name>` and `/mcp disable <name>` write your config for the next start while this session keeps its tools.
+> - In line mode, `/mcp reconnect` prints what to run instead, and `/mcp add`, `/mcp enable <name>` and `/mcp disable <name>` write your config for the next start while this session keeps its tools.
 >
 >   Full-screen chat supports in-session toggles. See [disable, verify and re-enable in full-screen chat](../help/troubleshooting/tools-and-mcp.md#mcp-server-disabled-in-full-screen-chat). It also supports in-session `add`, `reconnect` and `/mcp key`.
 >

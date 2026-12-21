@@ -108,13 +108,13 @@ The chat prints six JSON receipts, keyed `model`, `mode`, `permissions`, `privac
 
 ## Every command
 
-The tables list 149 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 162`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
+The tables list 150 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 162`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
 
 - The names below come from other terminal agents and do nothing in Omega, so no menu, palette, completion or `/help all` offers them. Typed, each prints one line that names what to use instead, for example `/yolo → /mode full-access lets Omega act without asking; or start it with omega chat --yolo`, and changes nothing. With `--json`, each prints a receipt with `status: "guidance-only"`.
   - Providers and your account: `/setup-vertex`, `/setup-bedrock`, `/claude-api`, `/usage-credits`, `/upgrade`, `/passes`, `/stickers`, `/privacy-settings`, `/profile`
   - Plugins, skills and the browser: `/plugin`, `/reload-plugins`, `/reload-skills`, `/chrome`
   - Sessions in other apps: `/desktop`, `/teleport`, `/remote-control`, `/mobile`, `/remote`, `/unarchive`
-  - Display, keys and input: `/keybindings`, `/color`, `/focus`, `/scroll-speed`, `/tui`, `/voice`, `/image`
+  - Display, keys and input: `/keybindings`, `/color`, `/focus`, `/scroll-speed`, `/tui`, `/image`
   - Settings: `/experimental`, `/enable`, `/disable`, `/fewer-permission-prompts`, `/yolo`, `/heapdump`
   - Guides: `/powerup`, `/team-onboarding`
 - `/release`, `/release-notes`, `/dogfood`, `/readiness`, `/progress`, `/blockers`, `/todos`, `/components`, `/framework` and `/platforms` are for the people who ship Omega: they check a release and change nothing in your project. Typed, each one and each of its aliases runs, in both terminals and during a turn. They are offered only when `OMEGA_MAINTAINER=1` is set:
@@ -330,6 +330,7 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 | `/statusline` |  | toggle compact statusline metadata — `/statusline [on\|off]` | instant |
 | `/keymap` |  | show the keymap preference — line mode has no vim editing; `/keymap vim\|default` works in the full-screen terminal | instant |
 | `/vim` |  | show the vim-keys preference — line mode has no vim editing; `/vim on\|off` works in the full-screen terminal | instant |
+| `/voice` |  | set up voice prompt input — terminal system dictation; web microphone button with `OMEGA_SPEECH_BASE_URL` | instant |
 
 <details><summary>Source</summary>
 
@@ -361,6 +362,7 @@ The full-screen terminal (`omega chat` in a terminal, or `omega chat --tui`) han
 | `/motion` | `/animation` | animation motion — `full · reduced · off` (calmer / still) | TUI only |
 | `/keys` | `/keybindings` | show keyboard shortcuts (also `/keymap`) | TUI only |
 | `/vim` |  | vim editing mode in the composer — `/vim on · off · status` (bare toggles) | same name |
+| `/ime` | `/hardware-cursor` | keep IME candidates at the input caret — `/ime on · off · status` | TUI only |
 | `/access` | `/accessibility` | accessibility profile — calm & quiet: no motion, plain high-contrast, quiet notifications — `/access on\|off` | TUI only |
 | `/keymap` |  | rebind keys — `/keymap list · set <action> <key> · reset [action]`; `/keymap vim\|default` turns vim keys on or off | same name |
 | `/workflow` | `/workflow-mode`, `/route`, `/routing` | choose how tasks run — quick answer or a team of agents | same name |

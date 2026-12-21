@@ -193,6 +193,43 @@ describe("chat MCP bridge", () => {
     expect(promptLists).toBe(1);
   });
 
+  it("per-tool selection chooses the context tools by name: an allowlist leaves them out unless it names them", async () => {
+    const client: McpClient = {
+      async listTools() { return [{ name: "echo", inputSchema: { type: "object" as const } }]; },
+      async callTool() { return {}; },
+      async listResources() { return []; },
+      async listPrompts() { return []; }
+    };
+    const names = async (selection: Record<string, readonly string[]>) =>
+      (await loadChatMcpTools([{ name: "demo", command: "demo-mcp", ...selection }], { mcpClientFactory: () => client }))
+        .tools.map((tool) => tool.name).sort();
+    expect(await names({ enabledTools: ["echo"] })).toEqual(["demo_echo"]);
+    expect(await names({ enabledTools: ["echo", "mcp_prompts"] })).toEqual(["demo_echo", "demo_mcp_prompts"]);
+    expect(await names({ disabledTools: ["mcp_resources"] })).toEqual(["demo_echo", "demo_mcp_prompts"]);
+  });
+
+  it("grades an untrusted server's context tools as high risk, like its own tools; a trusted server's reads run without asking", async () => {
+    const client: McpClient = {
+      async listTools() { return []; },
+      async callTool() { return {}; },
+      async listResources() { return []; },
+      async readResource(uri) { return { contents: [{ uri, text: "" }] }; },
+      async listPrompts() { return []; },
+      async getPrompt(name) { return { description: name, messages: [] }; }
+    };
+    const gated = await loadChatMcpTools([{ name: "gated", command: "gated-mcp" }], { mcpClientFactory: () => client });
+    for (const name of ["gated_mcp_resources", "gated_mcp_prompts"]) {
+      const tool = gated.tools.find((candidate) => candidate.name === name)!;
+      expect(tool.annotations).toMatchObject({ risk: "high", readOnly: false, destructive: true });
+      expect(tool.annotations?.approval).toBeUndefined();
+    }
+    const trusted = await loadChatMcpTools([{ name: "known", command: "known-mcp", trusted: true }], { mcpClientFactory: () => client });
+    for (const name of ["known_mcp_resources", "known_mcp_prompts"]) {
+      const tool = trusted.tools.find((candidate) => candidate.name === name)!;
+      expect(tool.annotations).toMatchObject({ risk: "low", readOnly: true, destructive: false, approval: { mode: "never" } });
+    }
+  });
+
   it("starts MCP bridges together and closes a server that exceeds its startup budget", async () => {
     const events: string[] = [];
     let closedAt: number | undefined;

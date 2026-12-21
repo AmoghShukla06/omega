@@ -315,7 +315,7 @@ For capability pack structure and loading rules, see [Capability packs](plugins-
 | `contributes.commands` | `{ name, prompt, summary?, usage?, argumentHint? }[]` | `[]` | Prompt commands; each starts a model turn with its `prompt` and runs no plugin code. |
 
 - **`manifest`**, **`id`**, **`name`**, **`version`** and **`description`** are required. The `id` must have a dot, such as `acme.notes`, so a plugin's servers, named `<id>.<server>`, cannot take the name of any server you configured yourself. **`publisher`** and **`homepage`** are shown at install.
-- **`engines.omega`** is checked against the running CLI's version; a plugin outside its range reads `engine-mismatch` and is not started. Only `*`, `>=X.Y.Z` and `^X.Y.Z` parse; anything else is refused at install.
+- **`engines.omega`** is checked against the running CLI's version: `add` installs nothing outside its range, and an installed plugin the running CLI no longer meets reads `engine-mismatch` and is not started. Only `*`, `>=X.Y.Z` and `^X.Y.Z` parse; anything else is refused at install.
 - **`config`** lists variables by name, in upper snake case. Each is **`required`** and **`secret`** unless it says `false`: a missing required variable holds the plugin in `needs-config`, and the CLI prints a variable's name and at no point its value.
 - **`contributes.mcpServers`** entries each have a **`name`** (lowercase) and exactly one of **`command`** (stdio) or **`url`** (HTTP):
   - **`command`** is a program on `PATH` or a path inside the plugin; an absolute path or `..` is refused, and a path inside the plugin must exist at install.

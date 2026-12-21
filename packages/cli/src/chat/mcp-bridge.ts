@@ -319,23 +319,25 @@ function mcpContextStringArg(input: JsonObject, key: string): string {
 function createMcpContextTools(
   serverName: string,
   client: McpClient,
-  usedNames: ReadonlySet<string>
+  usedNames: ReadonlySet<string>,
+  trusted: boolean,
+  selected: (rawToolName: string) => boolean
 ): ToolDefinition[] {
   const prefix = mcpServerToolPrefix(serverName);
   const tools: ToolDefinition[] = [];
   const subscribedResourceUris = new Set<string>();
+  // Graded like the server's own tools: a URI or prompt argument goes to the server, so only a trusted
+  // server's reads run without asking; an untrusted server's are high risk and ask first.
   const annotations = (operationId: string) => ({
     title: `MCP ${operationId}`,
-    readOnly: true,
-    destructive: false,
-    idempotent: true,
-    openWorld: true,
-    risk: "low" as const,
-    approval: { mode: "never" as const, reason: "MCP context reads do not mutate server state." },
+    ...(trusted
+      ? { readOnly: true, destructive: false, idempotent: true, openWorld: true, risk: "low" as const,
+        approval: { mode: "never" as const, reason: "MCP context reads do not mutate server state." } }
+      : { readOnly: false, destructive: true, idempotent: false, openWorld: true, risk: "high" as const }),
     provenance: { kind: "mcp" as const, source: serverName, operationId }
   });
 
-  if (typeof client.listResources === "function" || typeof client.readResource === "function") {
+  if (selected(MCP_CONTEXT_RESOURCE_TOOL_SUFFIX) && (typeof client.listResources === "function" || typeof client.readResource === "function")) {
     const name = uniqueMcpContextToolName(`${prefix}${MCP_CONTEXT_RESOURCE_TOOL_SUFFIX}`, usedNames);
     tools.push(defineTool({
       name,
@@ -381,7 +383,7 @@ function createMcpContextTools(
     }));
   }
 
-  if (typeof client.listPrompts === "function" || typeof client.getPrompt === "function") {
+  if (selected(MCP_CONTEXT_PROMPT_TOOL_SUFFIX) && (typeof client.listPrompts === "function" || typeof client.getPrompt === "function")) {
     const name = uniqueMcpContextToolName(`${prefix}${MCP_CONTEXT_PROMPT_TOOL_SUFFIX}`, new Set([...usedNames, ...tools.map((tool) => tool.name)]));
     tools.push(defineTool({
       name,
@@ -749,7 +751,10 @@ export async function loadChatMcpTools(
       const contextTools = createMcpContextTools(
         outcome.serverName,
         outcome.client,
-        new Set(tools.map((tool) => tool.name))
+        new Set(tools.map((tool) => tool.name)),
+        outcome.diagnostic.trusted,
+        // enabledTools and disabledTools choose them by these names, as they choose the server's own tools.
+        (rawToolName) => isMcpToolSelected(serverByName.get(outcome.serverName) ?? {}, rawToolName)
       ).map((tool) => guardBridgedMcpTool(outcome.serverName, wrapMcpReauth(outcome.serverName, tool)));
       tools.push(...contextTools);
     }
