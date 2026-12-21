@@ -9,7 +9,9 @@ const MAX_COMMAND_CHARS = 200;
 
 function contentField(result: ToolResult, key: string): unknown {
   const content = result.content;
-  return content !== null && typeof content === "object" && !Array.isArray(content) ? (content as Record<string, unknown>)[key] : undefined;
+  return content !== null && typeof content === "object" && !Array.isArray(content)
+    ? (content as Record<string, unknown>)[key]
+    : undefined;
 }
 
 function changedAFile(result: ToolResult): boolean {
@@ -18,8 +20,15 @@ function changedAFile(result: ToolResult): boolean {
 
 function commandText(result: ToolResult, call: ChatToolCallRecord | undefined): string {
   const args = call?.arguments;
-  if (args === undefined) return call?.argumentDigest !== undefined ? `${result.name} #${call.argumentDigest}` : result.name;
-  const text = oneLine(result.name === "terminal_exec" ? commandLineFromArgs(args) : stringArg(args, "command") ?? commandLineFromArgs(args));
+  if (args === undefined)
+    return call?.argumentDigest !== undefined
+      ? `${result.name} #${call.argumentDigest}`
+      : result.name;
+  const text = oneLine(
+    result.name === "terminal_exec"
+      ? commandLineFromArgs(args)
+      : (stringArg(args, "command") ?? commandLineFromArgs(args)),
+  );
   return text.length > 0 ? truncateText(text, MAX_COMMAND_CHARS) : result.name;
 }
 
@@ -31,36 +40,52 @@ function commandText(result: ToolResult, call: ChatToolCallRecord | undefined): 
  */
 export function commandsAfterLastEdit(
   results: readonly ToolResult[],
-  calls: readonly ChatToolCallRecord[]
+  calls: readonly ChatToolCallRecord[],
 ): ChatCommandsAfterEdit | undefined {
   let lastEdit = -1;
-  results.forEach((result, index) => { if (changedAFile(result)) lastEdit = index; });
+  results.forEach((result, index) => {
+    if (changedAFile(result)) lastEdit = index;
+  });
   if (lastEdit < 0) return undefined;
   const callsById = new Map(calls.map((call) => [call.id, call]));
   const edit = results[lastEdit]!;
   const editArgs = callsById.get(edit.id)?.arguments;
-  const path = editArgs !== undefined ? stringArg(editArgs, "to") ?? stringArg(editArgs, "path") : undefined;
-  const commands = results.slice(lastEdit + 1).filter((result) => COMMAND_TOOLS.has(result.name)).map((result) => {
-    const exitCode = contentField(result, "exitCode");
-    return {
-      command: commandText(result, callsById.get(result.id)),
-      ...(!result.ok ? { notRun: true as const } : typeof exitCode === "number" ? { exitCode } : {}),
-      ...(contentField(result, "timedOut") === true ? { timedOut: true as const } : {})
-    };
-  });
+  const path =
+    editArgs !== undefined ? (stringArg(editArgs, "to") ?? stringArg(editArgs, "path")) : undefined;
+  const commands = results
+    .slice(lastEdit + 1)
+    .filter((result) => COMMAND_TOOLS.has(result.name))
+    .map((result) => {
+      const exitCode = contentField(result, "exitCode");
+      return {
+        command: commandText(result, callsById.get(result.id)),
+        ...(!result.ok
+          ? { notRun: true as const }
+          : typeof exitCode === "number"
+            ? { exitCode }
+            : {}),
+        ...(contentField(result, "timedOut") === true ? { timedOut: true as const } : {}),
+      };
+    });
   const omitted = Math.max(0, commands.length - MAX_COMMANDS);
   return {
     lastEdit: { tool: edit.name, ...(path !== undefined ? { path } : {}) },
     commands: commands.slice(omitted),
-    ...(omitted > 0 ? { omitted } : {})
+    ...(omitted > 0 ? { omitted } : {}),
   };
 }
 
 /** One plain line for a one-shot run's text output: what ran after the last edit, or that nothing did. */
 export function formatCommandsAfterEdit(record: ChatCommandsAfterEdit): string {
   const outcome = (command: ChatCommandsAfterEdit["commands"][number]): string =>
-    command.notRun === true ? "not run" : command.timedOut === true ? "timed out" : `exit ${command.exitCode ?? "?"}`;
-  const listed = record.commands.map((command) => `${command.command} (${outcome(command)})`).join("; ");
+    command.notRun === true
+      ? "not run"
+      : command.timedOut === true
+        ? "timed out"
+        : `exit ${command.exitCode ?? "?"}`;
+  const listed = record.commands
+    .map((command) => `${command.command} (${outcome(command)})`)
+    .join("; ");
   const earlier = record.omitted !== undefined ? `${record.omitted} earlier, then ` : "";
   return record.commands.length === 0
     ? "Commands run after the last file edit: none"

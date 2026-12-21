@@ -6,14 +6,19 @@
  * 39,000 each. An outline (the file's top-level lines with their line numbers) costs a fraction of that and tells the
  * model which range to read next.
  */
-import { windowFileContent, type FileReadWindow, type FileReadWindowRequest } from "./file-read-window.js";
+import {
+  windowFileContent,
+  type FileReadWindow,
+  type FileReadWindowRequest,
+} from "./file-read-window.js";
 
 /** Characters of outline at most, whatever the read's budget: an outline is a map of the file, not its text. */
 export const FILE_READ_OUTLINE_CHARS = 8_000;
 const OUTLINE_LINE_CHARS = 160;
 /** A declaration or heading starts at the left margin; imports and re-exports say nothing about where code lives. */
 const OUTLINE_LINE = /^[\p{L}_$@#]/u;
-const OUTLINE_SKIP = /^(?:import|from|use|package|require)\b|^#include\b|^export\b[^;]*\bfrom\s*["']/u;
+const OUTLINE_SKIP =
+  /^(?:import|from|use|package|require)\b|^#include\b|^export\b[^;]*\bfrom\s*["']/u;
 const MARKDOWN_HEADING = /^#{1,6}\s/u;
 
 export interface FileReadOutlineRequest extends FileReadWindowRequest {
@@ -28,7 +33,10 @@ export type FileReadOutlineWindow = FileReadWindow & { readonly outline?: true }
  * {@link windowFileContent}, except that a file that does not fit one window comes back as its outline, when it has
  * one. It has none when most of its lines sit at the margin (prose, data, one long line): the plain window says more.
  */
-export function readFileWindow(content: string, request: FileReadOutlineRequest): FileReadOutlineWindow {
+export function readFileWindow(
+  content: string,
+  request: FileReadOutlineRequest,
+): FileReadOutlineWindow {
   const window = windowFileContent(content, request);
   if (!request.outline || !window.truncated) return window;
   const lines = content.split("\n");
@@ -36,7 +44,9 @@ export function readFileWindow(content: string, request: FileReadOutlineRequest)
   const markdown = request.path !== undefined && /\.mdx?$/iu.test(request.path);
   const entries: string[] = [];
   lines.forEach((line, index) => {
-    if (markdown ? MARKDOWN_HEADING.test(line) : OUTLINE_LINE.test(line) && !OUTLINE_SKIP.test(line)) {
+    if (
+      markdown ? MARKDOWN_HEADING.test(line) : OUTLINE_LINE.test(line) && !OUTLINE_SKIP.test(line)
+    ) {
       entries.push(`${index + 1}: ${line.slice(0, OUTLINE_LINE_CHARS)}`);
     }
   });
@@ -50,11 +60,21 @@ export function readFileWindow(content: string, request: FileReadOutlineRequest)
     used += entry.length + 1;
   }
   if (shown.length === 0) return window;
-  const more = shown.length < entries.length ? ` It shows ${shown.length} of ${entries.length} such lines; grep for a name to find the rest.` : "";
+  const more =
+    shown.length < entries.length
+      ? ` It shows ${shown.length} of ${entries.length} such lines; grep for a name to find the rest.`
+      : "";
   return {
-    text: shown.join("\n"), startLine: 1, endLine: 0, totalLines: window.totalLines, truncated: true, nextOffset: 1, outline: true,
-    notice: `${request.path ?? "The file"} has ${window.totalLines} lines, more than one read returns, so this is its outline: ` +
+    text: shown.join("\n"),
+    startLine: 1,
+    endLine: 0,
+    totalLines: window.totalLines,
+    truncated: true,
+    nextOffset: 1,
+    outline: true,
+    notice:
+      `${request.path ?? "The file"} has ${window.totalLines} lines, more than one read returns, so this is its outline: ` +
       `top-level lines with their line numbers, not the file text.${more} Read the part you need with offset and limit, ` +
-      "for example offset=<line> limit=200."
+      "for example offset=<line> limit=200.",
   };
 }

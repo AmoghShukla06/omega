@@ -21,21 +21,28 @@ export interface ScratchWriteRefusalNotice extends JsonObject {
 
 const REFUSED = /permission denied|operation not permitted|read-only file system/iu;
 /** An absolute path in `/tmp`, `/var/tmp` or `/var/folders` (macOS per-user temp), with or without `/private`. */
-const SHARED_TEMP_PATH = /(?:^|[\s'"`‘“(:=])(?:\/private)?\/(?:tmp|var\/tmp|var\/folders)(?=[/\s'"`’”):]|$)/u;
+const SHARED_TEMP_PATH =
+  /(?:^|[\s'"`‘“(:=])(?:\/private)?\/(?:tmp|var\/tmp|var\/folders)(?=[/\s'"`’”):]|$)/u;
 
 /** The notice for one finished command, when its stderr shows a refused write to a shared temp directory. */
-export function detectScratchWriteRefusal(result: { readonly exitCode: number; readonly stderr?: string }): ScratchWriteRefusalNotice | undefined {
-  const line = splitLiteral(result.stderr ?? "", "\n").find((text) => regExpTest(REFUSED, text) && regExpTest(SHARED_TEMP_PATH, text));
+export function detectScratchWriteRefusal(result: {
+  readonly exitCode: number;
+  readonly stderr?: string;
+}): ScratchWriteRefusalNotice | undefined {
+  const line = splitLiteral(result.stderr ?? "", "\n").find(
+    (text) => regExpTest(REFUSED, text) && regExpTest(SHARED_TEMP_PATH, text),
+  );
   if (line === undefined) return undefined;
-  const exited = result.exitCode === 0
-    ? "The command line exited 0 only because its last step succeeded: an earlier step failed, so its output was not saved and anything after it that read that file read nothing."
-    : "A step of this command failed because it could not write there.";
+  const exited =
+    result.exitCode === 0
+      ? "The command line exited 0 only because its last step succeeded: an earlier step failed, so its output was not saved and anything after it that read that file read nothing."
+      : "A step of this command failed because it could not write there.";
   return {
     status: "scratch-write-refused",
     line: line.trim().slice(0, 300),
     message:
       `${exited} This shell cannot write /tmp, /var/tmp or the shared temp directory. Put scratch files and logs ` +
-      "under \"$TMPDIR\", this shell's own temp directory (for example `cmd > \"$TMPDIR/build.log\" 2>&1` or " +
-      "`mktemp -d -p \"$TMPDIR\"`), then re-run the failed step. Do not make scratch folders inside the repository."
+      'under "$TMPDIR", this shell\'s own temp directory (for example `cmd > "$TMPDIR/build.log" 2>&1` or ' +
+      '`mktemp -d -p "$TMPDIR"`), then re-run the failed step. Do not make scratch folders inside the repository.',
   };
 }

@@ -8,7 +8,13 @@ import { createBaselineBashTools } from "./baseline-bash-tools.js";
 
 // The grep tool on a host without ripgrep: the same regex must find the same lines, and a bad pattern must come back
 // as an error, never as a clean "0 matches".
-type GrepOut = { exitCode: number; engine: string; matches: string; matchCount: number; error?: string };
+type GrepOut = {
+  exitCode: number;
+  engine: string;
+  matches: string;
+  matchCount: number;
+  error?: string;
+};
 
 let root: string;
 let binDir: string;
@@ -19,7 +25,15 @@ beforeAll(() => {
   root = mkdtempSync(path.join(tmpdir(), "omega-grep-norg-"));
   writeFileSync(
     path.join(root, "live.ts"),
-    ["// PERSISTENT-MEMORY RECALL", "export function recallWithOperationalLessons() {}", "loadBaz();", "fooBaz();", "call(1);", "a|b", ""].join("\n"),
+    [
+      "// PERSISTENT-MEMORY RECALL",
+      "export function recallWithOperationalLessons() {}",
+      "loadBaz();",
+      "fooBaz();",
+      "call(1);",
+      "a|b",
+      "",
+    ].join("\n"),
     "utf8",
   );
   // A PATH with only what the fallback needs, so an installed rg can never be picked up.
@@ -38,11 +52,19 @@ afterAll(() => {
 });
 
 const grep = async (pattern: string): Promise<GrepOut> =>
-  (await grepTool.execute({ pattern, path: "." }, { sandbox, runId: "r", agentId: "a", turn: 1 } as never)) as GrepOut;
+  (await grepTool.execute({ pattern, path: "." }, {
+    sandbox,
+    runId: "r",
+    agentId: "a",
+    turn: 1,
+  } as never)) as GrepOut;
 
 describe("grep tool without ripgrep", () => {
   it.each([
-    ["PERSISTENT-MEMORY RECALL|recallWithOperationalLessons", ["PERSISTENT-MEMORY RECALL", "recallWithOperationalLessons"]],
+    [
+      "PERSISTENT-MEMORY RECALL|recallWithOperationalLessons",
+      ["PERSISTENT-MEMORY RECALL", "recallWithOperationalLessons"],
+    ],
     ["(foo|load)Baz", ["loadBaz", "fooBaz"]],
     ["call\\(", ["call(1)"]],
     ["a\\|b", ["a|b"]],

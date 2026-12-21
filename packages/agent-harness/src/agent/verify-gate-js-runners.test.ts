@@ -8,47 +8,102 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { JsonObject, ToolCall, ToolResult } from "@omega/core";
 import { createVerifyGate } from "./verify-gate.js";
 
-const HEADLESS = { strictFallbackCommands: true, extendedTestRunners: true, allowCompoundVerification: true, ignoreReadOnlyCommands: true } as const;
+const HEADLESS = {
+  strictFallbackCommands: true,
+  extendedTestRunners: true,
+  allowCompoundVerification: true,
+  ignoreReadOnlyCommands: true,
+} as const;
 const VITEST_PASS = [
-  "", " RUN  v3.2.7 /work/app/packages/cli", "",
-  " \u2713 |cli| src/schedule.test.ts (18 tests) 96ms", "",
-  " Test Files  1 passed (1)", "      Tests  18 passed (18)", "   Start at  13:21:50", "   Duration  49.29s", ""
+  "",
+  " RUN  v3.2.7 /work/app/packages/cli",
+  "",
+  " \u2713 |cli| src/schedule.test.ts (18 tests) 96ms",
+  "",
+  " Test Files  1 passed (1)",
+  "      Tests  18 passed (18)",
+  "   Start at  13:21:50",
+  "   Duration  49.29s",
+  "",
 ].join("\n");
-const VITEST_FAIL = VITEST_PASS.replace("Tests  18 passed (18)", "Tests  1 failed | 17 passed (18)");
-const TSC_ERROR = "src/schedule.ts(4,7): error TS2322: Type 'string' is not assignable to type 'number'.\n";
+const VITEST_FAIL = VITEST_PASS.replace(
+  "Tests  18 passed (18)",
+  "Tests  1 failed | 17 passed (18)",
+);
+const TSC_ERROR =
+  "src/schedule.ts(4,7): error TS2322: Type 'string' is not assignable to type 'number'.\n";
 
 const dirs: string[] = [];
-afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
 
 /** A pnpm-style monorepo: a root package with a test script, and packages/cli with a typecheck script and a test file. */
 function monorepo(): string {
   const dir = mkdtempSync(join(tmpdir(), "omega-vg-jsrun-"));
   dirs.push(dir);
   mkdirSync(join(dir, "packages/cli/src"), { recursive: true });
-  writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "root", scripts: { test: "pnpm -r test" } }));
-  writeFileSync(join(dir, "packages/cli/package.json"), JSON.stringify({ name: "cli", scripts: { typecheck: "tsc -p tsconfig.json --noEmit" } }));
+  writeFileSync(
+    join(dir, "package.json"),
+    JSON.stringify({ name: "root", scripts: { test: "pnpm -r test" } }),
+  );
+  writeFileSync(
+    join(dir, "packages/cli/package.json"),
+    JSON.stringify({ name: "cli", scripts: { typecheck: "tsc -p tsconfig.json --noEmit" } }),
+  );
   writeFileSync(join(dir, "packages/cli/tsconfig.json"), "{}");
   writeFileSync(join(dir, "packages/cli/src/schedule.test.ts"), "");
   return dir;
 }
 
-const shell = (command: string, cwd?: string): ToolCall => ({ id: "c1", name: "shell", arguments: { command, ...(cwd === undefined ? {} : { cwd }), timeoutMs: 600000 } as JsonObject });
-const result = (stdout: string, exitCode = 0): ToolResult => ({ id: "c1", name: "shell", ok: true, content: { exitCode, timedOut: false, stdout, stderr: "" } });
+const shell = (command: string, cwd?: string): ToolCall => ({
+  id: "c1",
+  name: "shell",
+  arguments: { command, ...(cwd === undefined ? {} : { cwd }), timeoutMs: 600000 } as JsonObject,
+});
+const result = (stdout: string, exitCode = 0): ToolResult => ({
+  id: "c1",
+  name: "shell",
+  ok: true,
+  content: { exitCode, timedOut: false, stdout, stderr: "" },
+});
 type Gate = ReturnType<typeof createVerifyGate>;
-const qualifies = (gate: Gate, call: ToolCall, stdout: string): boolean => gate.invokesEntryPoint(call) && gate.testsRan!(call, result(stdout));
+const qualifies = (gate: Gate, call: ToolCall, stdout: string): boolean =>
+  gate.invokesEntryPoint(call) && gate.testsRan!(call, result(stdout));
 
 describe("verify gate: JS runners and typechecks on the headless chat gate", () => {
   it("counts the vitest and tsc runs a coding agent makes, from the package folder or through cd", () => {
     const dir = monorepo();
     const gate = createVerifyGate(dir, HEADLESS);
     const cli = join(dir, "packages/cli");
-    expect(qualifies(gate, shell("npx vitest run src/schedule.test.ts", cli), VITEST_PASS)).toBe(true);
-    expect(qualifies(gate, shell("cd packages/cli && npx vitest run src/schedule.test.ts --reporter=dot", dir), VITEST_PASS)).toBe(true);
-    expect(qualifies(gate, shell("pnpm exec vitest run src/schedule.test.ts", cli), VITEST_PASS)).toBe(true);
+    expect(qualifies(gate, shell("npx vitest run src/schedule.test.ts", cli), VITEST_PASS)).toBe(
+      true,
+    );
+    expect(
+      qualifies(
+        gate,
+        shell("cd packages/cli && npx vitest run src/schedule.test.ts --reporter=dot", dir),
+        VITEST_PASS,
+      ),
+    ).toBe(true);
+    expect(
+      qualifies(gate, shell("pnpm exec vitest run src/schedule.test.ts", cli), VITEST_PASS),
+    ).toBe(true);
     expect(qualifies(gate, shell("npx tsc -p tsconfig.json --noEmit", cli), "")).toBe(true);
-    expect(qualifies(gate, shell("cd packages/cli && npx tsc --noEmit -p tsconfig.json", dir), "")).toBe(true);
+    expect(
+      qualifies(gate, shell("cd packages/cli && npx tsc --noEmit -p tsconfig.json", dir), ""),
+    ).toBe(true);
     expect(qualifies(gate, shell("npx tsc --noEmit -p packages/cli"), "")).toBe(true);
-    expect(qualifies(gate, shell("npx tsc --noEmit -p packages/cli && cd packages/cli && npx vitest run src/schedule.test.ts --reporter=dot", dir), VITEST_PASS)).toBe(true);
+    expect(
+      qualifies(
+        gate,
+        shell(
+          "npx tsc --noEmit -p packages/cli && cd packages/cli && npx vitest run src/schedule.test.ts --reporter=dot",
+          dir,
+        ),
+        VITEST_PASS,
+      ),
+    ).toBe(true);
     expect(qualifies(gate, shell("pnpm typecheck", cli), "")).toBe(true);
     expect(qualifies(gate, shell("npm run typecheck", cli), "")).toBe(true);
   });
@@ -57,14 +112,22 @@ describe("verify gate: JS runners and typechecks on the headless chat gate", () 
     const dir = monorepo();
     const gate = createVerifyGate(dir, HEADLESS);
     const cli = join(dir, "packages/cli");
-    expect(qualifies(gate, shell("npx vitest run src/schedule.test.ts", cli), VITEST_FAIL)).toBe(false);
-    expect(gate.testsRan!(shell("npx vitest run src/schedule.test.ts", cli), result(VITEST_FAIL, 1))).toBe(false);
+    expect(qualifies(gate, shell("npx vitest run src/schedule.test.ts", cli), VITEST_FAIL)).toBe(
+      false,
+    );
+    expect(
+      gate.testsRan!(shell("npx vitest run src/schedule.test.ts", cli), result(VITEST_FAIL, 1)),
+    ).toBe(false);
     expect(qualifies(gate, shell("npx tsc -p tsconfig.json --noEmit", cli), TSC_ERROR)).toBe(false);
     expect(qualifies(gate, shell("npx tsc --noEmit -p tsconfig.json; true", cli), "")).toBe(false);
-    expect(qualifies(gate, shell("npx tsc --noEmit -p tsconfig.json | tail -1", cli), "")).toBe(false);
+    expect(qualifies(gate, shell("npx tsc --noEmit -p tsconfig.json | tail -1", cli), "")).toBe(
+      false,
+    );
     // No typecheck script at the root, no package.json at all, an unknown option, a path outside the workdir.
     expect(gate.invokesEntryPoint(shell("pnpm typecheck", dir))).toBe(false);
-    expect(gate.invokesEntryPoint(shell("npx vitest run src/schedule.test.ts --config=../evil.ts", cli))).toBe(false);
+    expect(
+      gate.invokesEntryPoint(shell("npx vitest run src/schedule.test.ts --config=../evil.ts", cli)),
+    ).toBe(false);
     expect(gate.invokesEntryPoint(shell("npx vitest run /tests/grader.test.ts", cli))).toBe(false);
     const bare = mkdtempSync(join(tmpdir(), "omega-vg-jsrun-bare-"));
     dirs.push(bare);
@@ -74,7 +137,11 @@ describe("verify gate: JS runners and typechecks on the headless chat gate", () 
   it("the default gate keeps its strict grammar: no direct runners and no read-only hook", () => {
     const dir = monorepo();
     const gate = createVerifyGate(dir);
-    expect(gate.invokesEntryPoint(shell("npx vitest run src/schedule.test.ts", join(dir, "packages/cli")))).toBe(false);
+    expect(
+      gate.invokesEntryPoint(
+        shell("npx vitest run src/schedule.test.ts", join(dir, "packages/cli")),
+      ),
+    ).toBe(false);
     expect(gate.invokesEntryPoint(shell("npx tsc --noEmit -p packages/cli"))).toBe(false);
     expect(gate.readOnlyCall).toBeUndefined();
   });
@@ -95,6 +162,12 @@ describe("verify gate: JS runners and typechecks on the headless chat gate", () 
     expect(readOnly("git status & rm -rf src")).toBe(false);
     expect(readOnly("ls & touch x")).toBe(false);
     expect(readOnly("npx vitest run")).toBe(false);
-    expect(gate.readOnlyCall!({ id: "c1", name: "shell", arguments: { command: "git status", background: true } })).toBe(false);
+    expect(
+      gate.readOnlyCall!({
+        id: "c1",
+        name: "shell",
+        arguments: { command: "git status", background: true },
+      }),
+    ).toBe(false);
   });
 });

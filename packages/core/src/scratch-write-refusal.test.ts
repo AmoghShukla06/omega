@@ -8,7 +8,14 @@ import { OmegaRuntime } from "./runtime.js";
 import { LocalSandbox } from "./sandbox.js";
 import { detectScratchWriteRefusal } from "./scratch-write-refusal.js";
 import { ToolRegistry } from "./tools.js";
-import type { ModelProvider, ModelRequest, ModelResponse, Sandbox, ToolCall, ToolExecutionContext } from "./types.js";
+import type {
+  ModelProvider,
+  ModelRequest,
+  ModelResponse,
+  Sandbox,
+  ToolCall,
+  ToolExecutionContext,
+} from "./types.js";
 
 describe("detectScratchWriteRefusal", () => {
   it("names a refused write to a shared temp directory, in the shapes bash, mkdir and mktemp print", () => {
@@ -19,18 +26,27 @@ describe("detectScratchWriteRefusal", () => {
       "mktemp: failed to create directory via template '/var/tmp/wip.XXXX': Permission denied",
       "mktemp: mkstemp failed on /var/folders/x1/T/tmp.ab12: Operation not permitted",
       "bash: /private/tmp/out.json: Operation not permitted",
-      "tee: /tmp/corebuild.log: Read-only file system"
+      "tee: /tmp/corebuild.log: Read-only file system",
     ]) {
-      const notice = detectScratchWriteRefusal({ exitCode: 1, stderr: `warning: something\n${stderr}\n` });
+      const notice = detectScratchWriteRefusal({
+        exitCode: 1,
+        stderr: `warning: something\n${stderr}\n`,
+      });
       expect(notice, stderr).toMatchObject({ status: "scratch-write-refused", line: stderr });
       expect(notice?.message).toContain("$TMPDIR");
     }
   });
 
   it("says plainly that an exit code of 0 hid the failed step", () => {
-    const notice = detectScratchWriteRefusal({ exitCode: 0, stderr: "bash: /tmp/corebuild.log: Permission denied\n" });
+    const notice = detectScratchWriteRefusal({
+      exitCode: 0,
+      stderr: "bash: /tmp/corebuild.log: Permission denied\n",
+    });
     expect(notice?.message).toContain("exited 0 only because its last step succeeded");
-    expect(detectScratchWriteRefusal({ exitCode: 1, stderr: "bash: /tmp/x: Permission denied" })?.message).not.toContain("exited 0");
+    expect(
+      detectScratchWriteRefusal({ exitCode: 1, stderr: "bash: /tmp/x: Permission denied" })
+        ?.message,
+    ).not.toContain("exited 0");
   });
 
   it("stays quiet for refusals that are not about shared temp directories", () => {
@@ -41,7 +57,7 @@ describe("detectScratchWriteRefusal", () => {
       "bash: /tmpfoo/x: Permission denied",
       "rm: cannot remove 'src/a.ts': Permission denied",
       "wrote /tmp/out.log",
-      ""
+      "",
     ]) {
       expect(detectScratchWriteRefusal({ exitCode: 1, stderr }), stderr).toBeUndefined();
     }
@@ -50,21 +66,41 @@ describe("detectScratchWriteRefusal", () => {
 });
 
 const sandboxReturning = (run: { exitCode: number; stdout: string; stderr: string }): Sandbox =>
-  ({ mode: "local", async run() { return { ...run, timedOut: false }; } }) as unknown as Sandbox;
+  ({
+    mode: "local",
+    async run() {
+      return { ...run, timedOut: false };
+    },
+  }) as unknown as Sandbox;
 
 describe("scratch write refusal on tool results", () => {
-  const refused = { exitCode: 0, stdout: "done\n", stderr: "bash: /tmp/corebuild.log: Permission denied\n" };
+  const refused = {
+    exitCode: 0,
+    stdout: "done\n",
+    stderr: "bash: /tmp/corebuild.log: Permission denied\n",
+  };
 
   it("shell and terminal_exec carry the notice and keep the real exit code and output", async () => {
     const shell = createBaselineBashTools().find((tool) => tool.name === "shell")!;
-    const terminalExec = createCorePersonalTools({ permissionEnforcement: false }).find((tool) => tool.name === "terminal_exec")!;
-    for (const [tool, input] of [[shell, { command: "pnpm build > /tmp/corebuild.log 2>&1; echo done" }], [terminalExec, { command: "pnpm", args: ["build"] }]] as const) {
-      const result = (await tool.execute(input, { sandbox: sandboxReturning(refused) } as unknown as ToolExecutionContext)) as Record<string, unknown>;
-      expect(result.scratchWriteRefused, tool.name).toMatchObject({ status: "scratch-write-refused" });
+    const terminalExec = createCorePersonalTools({ permissionEnforcement: false }).find(
+      (tool) => tool.name === "terminal_exec",
+    )!;
+    for (const [tool, input] of [
+      [shell, { command: "pnpm build > /tmp/corebuild.log 2>&1; echo done" }],
+      [terminalExec, { command: "pnpm", args: ["build"] }],
+    ] as const) {
+      const result = (await tool.execute(input, {
+        sandbox: sandboxReturning(refused),
+      } as unknown as ToolExecutionContext)) as Record<string, unknown>;
+      expect(result.scratchWriteRefused, tool.name).toMatchObject({
+        status: "scratch-write-refused",
+      });
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toBe("done\n");
     }
-    const quiet = (await shell.execute({ command: "true" }, { sandbox: sandboxReturning({ exitCode: 0, stdout: "", stderr: "" }) } as unknown as ToolExecutionContext)) as Record<string, unknown>;
+    const quiet = (await shell.execute({ command: "true" }, {
+      sandbox: sandboxReturning({ exitCode: 0, stdout: "", stderr: "" }),
+    } as unknown as ToolExecutionContext)) as Record<string, unknown>;
     expect("scratchWriteRefused" in quiet).toBe(false);
   });
 
@@ -77,21 +113,39 @@ describe("scratch write refusal on tool results", () => {
       await chmod(locked, 0o555);
       try {
         const command = `echo built > ${locked}/build.log; echo done`;
-        const provider = new ScriptedProvider([{ id: "run-1", name: "shell", arguments: { command } }]);
-        const shell = createBaselineBashTools({ loginShell: false }).find((tool) => tool.name === "shell")!;
+        const provider = new ScriptedProvider([
+          { id: "run-1", name: "shell", arguments: { command } },
+        ]);
+        const shell = createBaselineBashTools({ loginShell: false }).find(
+          (tool) => tool.name === "shell",
+        )!;
         const runtime = new OmegaRuntime({
           providers: new ProviderRegistry().register(provider),
           tools: new ToolRegistry().register(shell),
           sandboxFactory: () => new LocalSandbox(root),
-          approveTool: async () => ({ approved: true, reason: "test approves every call" })
+          approveTool: async () => ({ approved: true, reason: "test approves every call" }),
         });
         const output = await runtime.run(
-          { id: "scratch-agent", name: "Scratch agent", instructions: "Run shell.", model: provider.id, tools: ["shell"], sandbox: { mode: "local", root } },
+          {
+            id: "scratch-agent",
+            name: "Scratch agent",
+            instructions: "Run shell.",
+            model: provider.id,
+            tools: ["shell"],
+            sandbox: { mode: "local", root },
+          },
           { input: "Run shell.", sessionId: "scratch-session" },
-          { rawStringToolResults: true }
+          { rawStringToolResults: true },
         );
-        expect(output.toolResults[0]?.content).toMatchObject({ exitCode: 0, stdout: "done\n", scratchWriteRefused: { status: "scratch-write-refused" } });
-        const toolMessage = String((provider.requests.at(-1)?.messages ?? []).find((message) => message.role === "tool")?.content);
+        expect(output.toolResults[0]?.content).toMatchObject({
+          exitCode: 0,
+          stdout: "done\n",
+          scratchWriteRefused: { status: "scratch-write-refused" },
+        });
+        const toolMessage = String(
+          (provider.requests.at(-1)?.messages ?? []).find((message) => message.role === "tool")
+            ?.content,
+        );
         expect(toolMessage).toContain("exitCode=0");
         expect(toolMessage).toContain("[scratch write refused]");
         expect(toolMessage).toContain("$TMPDIR");
@@ -100,7 +154,7 @@ describe("scratch write refusal on tool results", () => {
         await rm(locked, { recursive: true, force: true });
         await rm(root, { recursive: true, force: true });
       }
-    }
+    },
   );
 });
 
