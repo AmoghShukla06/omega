@@ -202,7 +202,13 @@ function hashDraft(
 ): string {
   // Primitives only: JSON.stringify of an object would consult a callable Object.prototype.toJSON.
   return hashText(
-    files.map((file) => [JSON.stringify(file.path), String(file.existed), JSON.stringify(file.contentHash)].join(",")).join("\n"),
+    files
+      .map((file) =>
+        [JSON.stringify(file.path), String(file.existed), JSON.stringify(file.contentHash)].join(
+          ",",
+        ),
+      )
+      .join("\n"),
   );
 }
 
