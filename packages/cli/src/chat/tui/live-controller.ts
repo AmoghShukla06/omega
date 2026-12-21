@@ -11642,6 +11642,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   ? { collectionOutputMode: turnAnswerContractShape.collectionOutputMode }
                   : {}),
                 coherentRatioGranularity: turnAnswerContractShape.coherentRatioGranularity,
+                ...(turnAnswerContractShape.statisticalDefinition !== undefined
+                  ? { statisticalDefinition: turnAnswerContractShape.statisticalDefinition }
+                  : {}),
                 ...(turnAnswerContractShape.expectedCollectionArity !== undefined
                   ? { expectedCollectionArity: turnAnswerContractShape.expectedCollectionArity }
                   : {}),

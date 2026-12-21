@@ -90,6 +90,7 @@ const CONTRACT_KEYS = new Set([
   "collectionCardinality",
   "collectionOutputMode",
   "coherentRatioGranularity",
+  "statisticalDefinition",
   "expectedCollectionArity",
   "expectedPeriodCount",
 ]);
@@ -105,6 +106,7 @@ const SUPPORT_KEYS = new Set([
   "sourceVintage",
   "comparisonVintage",
   "predicate",
+  "statisticalDefinition",
   "requestedMemberCount",
   "coveredMemberCount",
   "matchedExamples",
@@ -189,6 +191,8 @@ function parseContract(value: unknown): CandidateResolutionRuntimeContract | und
   );
   const expectedPeriodCount = parseOptionalInteger(input, "expectedPeriodCount", 1);
   if (expectedCollectionArity === false || expectedPeriodCount === false) return undefined;
+  const statisticalDefinition = parseOptionalString(input, "statisticalDefinition");
+  if (statisticalDefinition === false) return undefined;
 
   return {
     sourceRepresentation: input["sourceRepresentation"],
@@ -196,6 +200,7 @@ function parseContract(value: unknown): CandidateResolutionRuntimeContract | und
     collectionCardinality: input["collectionCardinality"],
     ...(collectionOutputMode !== undefined ? { collectionOutputMode } : {}),
     coherentRatioGranularity: input["coherentRatioGranularity"],
+    ...(statisticalDefinition !== undefined ? { statisticalDefinition } : {}),
     ...(expectedCollectionArity !== undefined ? { expectedCollectionArity } : {}),
     ...(expectedPeriodCount !== undefined ? { expectedPeriodCount } : {}),
   };
@@ -231,8 +236,10 @@ function parseSupport(
   const sourceVintage = parseOptionalString(input, "sourceVintage");
   const comparisonVintage = parseOptionalString(input, "comparisonVintage");
   const predicate = parseOptionalString(input, "predicate");
+  const statisticalDefinition = parseOptionalString(input, "statisticalDefinition");
   if (
-    quote === false
+    statisticalDefinition === false
+    || quote === false
     || operation === false
     || output === false
     || sourceBasis === false
@@ -278,6 +285,7 @@ function parseSupport(
     ...(sourceVintage !== undefined ? { sourceVintage } : {}),
     ...(comparisonVintage !== undefined ? { comparisonVintage } : {}),
     ...(predicate !== undefined ? { predicate } : {}),
+    ...(statisticalDefinition !== undefined ? { statisticalDefinition } : {}),
     ...(requestedMemberCount !== undefined ? { requestedMemberCount } : {}),
     ...(coveredMemberCount !== undefined ? { coveredMemberCount } : {}),
     ...(matchedExamples !== undefined ? { matchedExamples } : {}),
@@ -393,6 +401,7 @@ function candidateResolutionSupportSchema(): JsonObject {
       sourceVintage: { type: "string" },
       comparisonVintage: { type: "string" },
       predicate: { type: "string" },
+      statisticalDefinition: { type: "string" },
       requestedMemberCount: { type: "integer", minimum: 0 },
       coveredMemberCount: { type: "integer", minimum: 0 },
       matchedExamples: stringArraySchema(),

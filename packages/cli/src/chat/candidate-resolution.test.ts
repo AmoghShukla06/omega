@@ -175,6 +175,7 @@ function computation(options: {
   readonly memberOutputs?: readonly string[];
   readonly matchedExamples?: readonly string[];
   readonly excludedExamples?: readonly string[];
+  readonly statisticalDefinition?: string;
 } = {}): string {
   return `${CANDIDATE_COMPUTATION_RECEIPT_MARKER} ${JSON.stringify({
     protocol: "omega-candidate-computation/v1",
@@ -182,6 +183,7 @@ function computation(options: {
     output: options.output ?? "1,0",
     operation: "independently count the requested records",
     predicate: options.predicate ?? "record matches the requested reference predicate",
+    ...(options.statisticalDefinition !== undefined ? { statisticalDefinition: options.statisticalDefinition } : {}),
     requestedMemberCount: options.requested ?? 2,
     coveredMemberCount: options.covered ?? 2,
     inputArtifactDigests: options.digests ?? [DIGEST],
@@ -208,6 +210,7 @@ function computationResult(options: {
   readonly inlineExpression?: string;
   /** Task-derived bindings evaluated before an artifact-free arithmetic expression. */
   readonly inlineBindings?: string;
+  readonly statisticalDefinition?: string;
 }): ToolResult {
   const digests = options.digests ?? [DIGEST];
   const output = options.output ?? "1,0";
@@ -259,6 +262,7 @@ function computationResult(options: {
       memberOutputs,
       ...(options.matchedExamples !== undefined ? { matchedExamples: options.matchedExamples } : {}),
       ...(options.excludedExamples !== undefined ? { excludedExamples: options.excludedExamples } : {}),
+      ...(options.statisticalDefinition !== undefined ? { statisticalDefinition: options.statisticalDefinition } : {}),
     })}`,
     evidence: { commandLine: ["node", "-e", command] },
   });
@@ -384,6 +388,7 @@ interface SocietyContract {
   readonly collectionCardinality: boolean;
   readonly collectionOutputMode?: "aggregate" | "per-member";
   readonly coherentRatioGranularity: boolean;
+  readonly statisticalDefinition?: string;
   readonly expectedCollectionArity?: number;
   readonly expectedPeriodCount?: number;
 }
@@ -6884,6 +6889,40 @@ describe("candidate resolution validation", () => {
     expect(additionOnly.reasons).toContain(
       "ratio computation ratio-addition-only has no host-observed data-dependent division",
     );
+  });
+
+  it("accepts a statistical answer whose support and executed computation keep the requested definition", () => {
+    const taskText = "Using the supplied values 2, 4, 6 and 8, what is the population variance (divide by n)?";
+    const support = {
+      kind: "deterministic-computation",
+      resultIds: ["variance-compute"],
+      artifactDigests: [],
+      operation: "population variance of the supplied values 2, 4, 6 and 8, dividing by n",
+      output: "5",
+      statisticalDefinition: "population-variance",
+    };
+    const validation = validateCandidateResolution({
+      output: supportedOutput({
+        candidate: "5",
+        contract: { ...plainSocietyContract, statisticalDefinition: "population-variance" },
+        support,
+      }),
+      contract: contract({ statisticalDefinition: "population-variance" }),
+      toolResults: [computationResult({
+        id: "variance-compute",
+        output: "5",
+        requested: 0,
+        covered: 0,
+        digests: [],
+        inlineExpression: "[2, 4, 6, 8].reduce((sum, value) => sum + (value - (2 + 4 + 6 + 8) / 4) ** 2, 0) / 4",
+        semanticEvidence: "population variance of the supplied values",
+        statisticalDefinition: "population-variance",
+      })],
+      hasSourceQuote: () => false,
+      taskText,
+    });
+    expect(validation.reasons).toEqual([]);
+    expect(validation.accepted).toBe(true);
   });
 
   it("supersedes a failed ratio acquisition only with the exact later retry", () => {

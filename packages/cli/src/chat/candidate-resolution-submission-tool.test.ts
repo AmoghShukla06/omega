@@ -216,6 +216,30 @@ describe("candidate-resolution typed submission tools", () => {
     },
   );
 
+  it("carries a requested statistical definition in the receipt contract and support", () => {
+    const contract: CandidateResolutionRuntimeContract = {
+      sourceRepresentation: false,
+      completePeriodPanel: false,
+      collectionCardinality: false,
+      coherentRatioGranularity: false,
+      statisticalDefinition: "population-variance",
+    };
+    const { sink, candidate } = makeTools({ contract });
+    const support = {
+      kind: "deterministic-computation" as const,
+      resultIds: ["variance-compute"],
+      artifactDigests: [],
+      operation: "population variance of the supplied values",
+      output: "2",
+      statisticalDefinition: "population-variance",
+    };
+    const input = { generationToken: "turn-a", selectedCandidate: "2", support };
+    expectSchemaValid(candidate, input);
+    expect(execute(candidate, input)).toMatchObject({ accepted: true, code: "accepted" });
+    expect(sink.accepted?.receipt.contract).toEqual(contract);
+    expect(sink.accepted?.receipt.support?.statisticalDefinition).toBe("population-variance");
+  });
+
   it("derives and clones the supported host receipt", () => {
     const { sink, candidate } = makeTools();
     const input = candidateInput();
