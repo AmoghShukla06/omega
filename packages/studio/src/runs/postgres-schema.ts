@@ -18,7 +18,6 @@ import { DEPLOYMENT_CONTROL_WRITES_MIGRATION, REVISION_LEDGER_MIGRATION } from "
 import { SECRET_MASKS_MIGRATION } from "./postgres-secret-masks.js";
 import { WRITE_KEY_FENCE_MIGRATION } from "./postgres-write-key-fence-schema.js";
 import { WRITE_OUTCOME_MIGRATION } from "./postgres-write-outcome-schema.js";
-import { DATASETS_MIGRATION } from "./postgres-datasets-schema.js";
 import { checkOut, postgresSchemaName, storeError, type PostgresPool } from "./postgres-connection.js";
 
 /** Migration n is MIGRATIONS[n - 1]. Never edit a released one; add the next. */
@@ -101,9 +100,7 @@ const MIGRATIONS: readonly string[] = [
   // Exact write evidence for stop receipts, retained across later control writes.
   DEPLOYMENT_CONTROL_WRITES_MIGRATION,
   // The asked (child) runs an ask_agent call started and their retained evidence events (runs/asked-run-store.ts).
-  ASKED_RUN_SCHEMA,
-  // Datasets and immutable dataset versions shared by every server on this run store.
-  DATASETS_MIGRATION
+  ASKED_RUN_SCHEMA
 ];
 
 /** The schema version this code writes. */

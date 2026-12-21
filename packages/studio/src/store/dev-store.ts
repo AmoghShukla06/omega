@@ -41,7 +41,6 @@ import { setupRevisionRecovery } from "./revision-recovery.js";
 import { setupRevisionTickets } from "./revision-tickets.js";
 import { revisionOverlapEnabled, setupRevisionWork } from "./revision-work.js";
 import { setupRevisionCrons } from "../runs/revision-crons.js";
-import type { StudioDatasetStore } from "../datasets/store.js";
 
 export { StudioRunNotices, STUDIO_ANY_CALLBACK_ORIGIN, type StudioRunEventsOptions, type StudioRunNoticeRow, type StudioRunNoticeState } from "../runs/run-index.js";
 
@@ -80,8 +79,8 @@ export interface StudioDevStoreOptions {
   readonly runtimeLeaseLiveness?: boolean;
   /**
    * A run store on another database (`omega serve --run-store-url`): `runStore` and `records` (run index,
-   * events, threads, idempotency and write keys, notices) are this store, not the SQLite file's. HYBRID: datasets are
-   * shared on the run store too; experiments, evaluators, presets, and the copy of each run's policy only this server reads stay on the SQLite file; with `graphs`, `lineage` and `forks` the run graph and lineage move too. Pass core's
+   * events, threads, idempotency and write keys, notices) are this store, not the SQLite file's. HYBRID: everything
+   * else (datasets, experiments, evaluators, presets, and the copy of each run's policy only this server reads) stays on the SQLite file; with `graphs`, `lineage` and `forks` the run graph and lineage move too. Pass core's
    * run records on the same database as `runs`. The caller opens it; `close` (when given) runs when this store closes.
    * `runProjects` is its run → tracing project map, kept beside its runs (the projects themselves stay on the SQLite file).
    */
@@ -100,8 +99,6 @@ export interface StudioDevStoreOptions {
     readonly revisionLedger?: RevisionLedger & { close?(): Promise<void> };
     /** Opens a server's cron store on the database that holds these runs (the run store's `crons`). Absent: crons are not available with this run store. */
     readonly crons?: (options: PostgresStudioCronOptions) => PostgresStudioCronStore;
-    /** Datasets shared with the run store's replicas. */
-    readonly datasets?: StudioDatasetStore;
   };
 }
 
@@ -224,9 +221,6 @@ export class StudioDevStore {
    * (a server's crons are then the SQLite file's) and for a run store that has none.
    */
   get cronRecords(): ((options: PostgresStudioCronOptions) => PostgresStudioCronStore) | undefined { return this.external?.crons; }
-
-  /** The shared dataset catalog, when this server was opened with a Postgres run store URL. */
-  get remoteDatasets(): StudioDatasetStore | undefined { return this.external?.datasets; }
 
   /** True when the run path is on another database (`runStore` was given): the SQLite run tables are not used. */
   get runStoreExternal(): boolean { return this.external !== undefined; }

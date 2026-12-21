@@ -21,7 +21,7 @@ export interface ServeArgs extends ServeChannelsConfig {
   readonly host: string;
   readonly port: number;
   readonly storePath: string;
-  /** `--run-store-url`, else OMEGA_STUDIO_RUN_STORE_URL: the run path and datasets on Postgres (hybrid; agent-server.ts runStoreUrl). */
+  /** `--run-store-url`, else OMEGA_STUDIO_RUN_STORE_URL: the run path on Postgres (hybrid; agent-server.ts runStoreUrl). */
   readonly runStoreUrl?: string;
   readonly revisionMode?: "bootstrap" | "candidate"; readonly revisionControlPort?: number; readonly revisionAdmissionGeneration?: number;
   readonly tokenFile?: string;
@@ -72,7 +72,7 @@ export const SERVE_FLAGS: readonly ServeFlag[] = [
   { names: ["--host"], value: "<address>", help: `address to bind (default ${DEFAULT_SERVE_HOST}; 0.0.0.0 in a container)`, apply: (d, v) => { d.host = v; } },
   { names: ["--port"], value: "<n>", help: `port to listen on (default ${DEFAULT_SERVE_PORT}; 0 picks a free one)`, apply: (d, v) => { d.port = parseInteger(v, "--port", 0, 65535); } },
   { names: ["--store"], value: "<path>", help: `the durable SQLite run store (default ${DEFAULT_SERVE_STORE_PATH} in the project)`, apply: (d, v) => { d.store = v; } },
-  { names: ["--run-store-url"], value: "<postgres://…>", help: `put the run path and datasets on Postgres; experiments and the rest stay in --store (else ${SERVE_RUN_STORE_URL_ENV})`,
+  { names: ["--run-store-url"], value: "<postgres://…>", help: `put the run path (runs, events, threads, keys, notices) on Postgres; datasets and the rest stay in --store (else ${SERVE_RUN_STORE_URL_ENV})`,
     apply: (d, v) => { d.runStoreUrl = serveRunStoreUrl(v); } },
   { names: ["--memory-store"], value: "<path>", help: "serve this chat memory file (the one omega chat --memory-store writes) at /studio/v1/memory/records, /blocks and /erase, for the operator only",
     apply: (d, v) => { if (v.trim() === "") throw new Error("--memory-store requires a path"); d.memoryStore = v; } },

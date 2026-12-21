@@ -16,7 +16,6 @@ import { POSTGRES_RUN_STORE_MIGRATIONS, POSTGRES_RUN_STORE_SCHEMA_VERSION } from
 import { SECRET_MASKS_MIGRATION } from "./postgres-secret-masks.js";
 import { WRITE_KEY_FENCE_MIGRATION } from "./postgres-write-key-fence-schema.js";
 import { WRITE_OUTCOME_MIGRATION } from "./postgres-write-outcome-schema.js";
-import { DATASETS_MIGRATION } from "./postgres-datasets-schema.js";
 
 // Use a short identifier in failure output. Inline migrations without exported constants are identified by their SQL.
 const pinned = [
@@ -37,8 +36,7 @@ const pinned = [
   ["WRITE_KEY_FENCE_MIGRATION", WRITE_KEY_FENCE_MIGRATION],
   ["WRITE_OUTCOME_MIGRATION", WRITE_OUTCOME_MIGRATION],
   ["DEPLOYMENT_CONTROL_WRITES_MIGRATION", DEPLOYMENT_CONTROL_WRITES_MIGRATION],
-  ["ASKED_RUN_SCHEMA", ASKED_RUN_SCHEMA],
-  ["DATASETS_MIGRATION", DATASETS_MIGRATION]
+  ["ASKED_RUN_SCHEMA", ASKED_RUN_SCHEMA]
 ] as const;
 
 function migrationId(sql: string): string {
@@ -48,9 +46,9 @@ function migrationId(sql: string): string {
 describe("the Postgres run store's migration numbering", () => {
   it("STUDIO-POSTGRES-SCHEMA-PIN: pins the exact migration count and ordered migration ids", () => {
     const migrations = POSTGRES_RUN_STORE_MIGRATIONS;
-    expect(migrations).toHaveLength(19);
-    expect(POSTGRES_RUN_STORE_SCHEMA_VERSION).toBe(19);
-    expect(new Set(migrations).size).toBe(19);
+    expect(migrations).toHaveLength(18);
+    expect(POSTGRES_RUN_STORE_SCHEMA_VERSION).toBe(18);
+    expect(new Set(migrations).size).toBe(18);
     // The first, third and fourth migrations are inline in the runner; identify those by their opening SQL.
     expect(migrations.map((sql, index) => ({ id: index + 1, sql }))).toEqual([
       { id: 1, sql: expect.stringMatching(/^CREATE TABLE studio_runs \(/) },
@@ -70,8 +68,7 @@ describe("the Postgres run store's migration numbering", () => {
       { id: 15, sql: WRITE_KEY_FENCE_MIGRATION },
       { id: 16, sql: WRITE_OUTCOME_MIGRATION },
       { id: 17, sql: DEPLOYMENT_CONTROL_WRITES_MIGRATION },
-      { id: 18, sql: ASKED_RUN_SCHEMA },
-      { id: 19, sql: DATASETS_MIGRATION }
+      { id: 18, sql: ASKED_RUN_SCHEMA }
     ]);
   });
 
@@ -83,9 +80,8 @@ describe("the Postgres run store's migration numbering", () => {
       WRITE_OUTCOME_MIGRATION, DEPLOYMENT_CONTROL_WRITES_MIGRATION].map(version)).toEqual([6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
   });
 
-  it("pins every released migration in order, with DATASETS_MIGRATION at slot 19", () => {
+  it("pins every released migration in order, with ASKED_RUN_SCHEMA at slot 18", () => {
     expect(POSTGRES_RUN_STORE_MIGRATIONS.map(migrationId)).toEqual(pinned.map(([id]) => id));
     expect(POSTGRES_RUN_STORE_MIGRATIONS[17]).toBe(ASKED_RUN_SCHEMA);
-    expect(POSTGRES_RUN_STORE_MIGRATIONS[18]).toBe(DATASETS_MIGRATION);
   });
 });

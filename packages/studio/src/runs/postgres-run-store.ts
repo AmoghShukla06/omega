@@ -28,7 +28,6 @@ import { PostgresStudioForkStore, PostgresStudioRunGraphStore, PostgresStudioRun
 import { PostgresStudioRunNoticeStore } from "./postgres-run-notices.js";
 import { PostgresStudioRunProjectMap } from "./postgres-run-projects.js";
 import { PostgresStudioThreadsStore } from "./postgres-run-threads.js";
-import { PostgresStudioDatasets } from "../datasets/postgres-store.js";
 import { migratePostgresRunStore } from "./postgres-schema.js";
 import type { StudioRunEventsOptions } from "./run-index.js";
 import type { StudioRunRecords } from "./run-store-records.js";
@@ -79,8 +78,6 @@ export class PostgresStudioRunStore implements StudioRunStore, StudioRunRecords 
   readonly retention: PostgresStudioRunRetention;
   /** The evaluations of runs, read and listed by every server (postgres-run-evaluations.ts). */
   readonly evaluations: PostgresStudioRunEvaluations;
-  /** Datasets and immutable dataset versions shared by every server on this run store. */
-  readonly datasets: PostgresStudioDatasets;
   /**
    * What this handle's writes of run content wait on first (postgres-connection.ts barrierPool): the server sets it to its shared mask
    * set's barrier (postgres-secret-masks.ts), so no event or checkpoint is stored before the mask of a value it may carry.
@@ -109,7 +106,6 @@ export class PostgresStudioRunStore implements StudioRunStore, StudioRunRecords 
     this.policies = new PostgresStudioRunPolicyStore(pool, options.runEvents?.held);
     this.retention = new PostgresStudioRunRetention(pool, this.deletion);
     this.evaluations = new PostgresStudioRunEvaluations(pool, this.writeKeys);
-    this.datasets = new PostgresStudioDatasets(pool);
   }
 
   /**
