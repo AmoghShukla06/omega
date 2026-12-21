@@ -200,14 +200,9 @@ async function currentDraftHash(
 function hashDraft(
   files: readonly Pick<BuildDraftFile, "path" | "existed" | "contentHash">[],
 ): string {
+  // Primitives only: JSON.stringify of an object would consult a callable Object.prototype.toJSON.
   return hashText(
-    JSON.stringify(
-      files.map((file) => ({
-        path: file.path,
-        existed: file.existed,
-        contentHash: file.contentHash,
-      })),
-    ),
+    files.map((file) => [JSON.stringify(file.path), String(file.existed), JSON.stringify(file.contentHash)].join(",")).join("\n"),
   );
 }
 

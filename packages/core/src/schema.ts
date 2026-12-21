@@ -2400,7 +2400,7 @@ function validateSandboxProviderAndEgress(value: Record<string, JsonValue>, path
       issues.push({ path: `${path}.dockerNetwork`, message: "dockerNetwork applies only to mode 'docker'." });
     } else if (typeof value.dockerNetwork !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/u.test(value.dockerNetwork) || value.dockerNetwork === "host" || value.dockerNetwork === "none") {
       issues.push({ path: `${path}.dockerNetwork`, message: "dockerNetwork must be a named Docker network, not host or none." });
-    } else if (value.network === "none" || value.network === "egress") {
+    } else if (Object.hasOwn(value, "network") && (value.network === "none" || value.network === "egress")) {
       issues.push({ path: `${path}.dockerNetwork`, message: "dockerNetwork cannot be combined with network 'none' or 'egress'." });
     }
   }

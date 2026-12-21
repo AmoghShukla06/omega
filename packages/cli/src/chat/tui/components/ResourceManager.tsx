@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import { truncateText } from "../../utils.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
+import { ownField } from "../../../own-fields.js";
 
 /** The shared manager's five durable resource surfaces. */
 export type ResourceManagerTabId = "agents" | "skills" | "memory" | "schedules" | "sessions";
@@ -56,7 +57,7 @@ export function filterResourceManagerItems(
       item.id.toLowerCase().includes(needle) ||
       item.label.toLowerCase().includes(needle) ||
       (item.detail?.toLowerCase().includes(needle) ?? false) ||
-      (item.status?.toLowerCase().includes(needle) ?? false),
+      (ownField(item, "status")?.toLowerCase().includes(needle) ?? false),
   );
 }
 
@@ -294,7 +295,8 @@ export function ResourceManager({
           const index = start + offset;
           const active = index === safeSelection;
           const pendingDelete = item.id === confirmId;
-          const suffix = item.status !== undefined ? ` · ${item.status}` : "";
+          const status = ownField(item, "status");
+          const suffix = status !== undefined ? ` · ${status}` : "";
           const detail = item.detail !== undefined ? ` — ${item.detail}` : "";
           const label = `${item.label}${detail}${suffix}`;
           return (

@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { JsonObject, JsonValue, ModelProvider, ToolExecutionContext } from "@omega/core";
 import { withDelegatedWorkArtifactStore } from "../delegated-work-artifact-store.js";
+import { ownField } from "../own-fields.js";
 import { createDelegatedWorkArtifactSink } from "./independent-review-artifact-sink.js";
 import {
   INDEPENDENT_REVIEW_DIFF_CHAR_CAP,
@@ -33,6 +34,7 @@ export interface LiveIndependentReviewOptions {
 export function createLiveIndependentReviewRunner(
   options: LiveIndependentReviewOptions,
 ): IndependentReviewRunner {
+  const sessionId = ownField(options, "sessionId");
   return async (request: IndependentReviewRunnerRequest) => {
     const parsed = parseReviewScope(request.scope);
     const scope: ReviewScope =
@@ -126,7 +128,7 @@ export function createLiveIndependentReviewRunner(
             model: provider.id,
           },
           artifactSink: createDelegatedWorkArtifactSink(store, {
-            ...(options.sessionId !== undefined ? { sessionId: options.sessionId() } : {}),
+            ...(sessionId !== undefined ? { sessionId: sessionId() } : {}),
           }),
         }),
     );

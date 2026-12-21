@@ -118,7 +118,7 @@ export function resolveChatSecretEnvNames(
   return [...new Set((env[CHAT_SHELL_SECRET_ENV_VAR] ?? "")
     .split(/[,\s]+/u)
     .map((entry) => entry.trim())
-    .filter((entry) => CHAT_ENV_NAME.test(entry)))];
+    .filter((entry) => regExpTest(CHAT_ENV_NAME, entry)))];
 }
 
 export function resolveChatShellConfinement(
@@ -527,4 +527,4 @@ function resolveEffectiveChatNetworkFields(
   };
 }
 
-import { ownField } from "../own-fields.js";
+import { ownField, regExpTest } from "../own-fields.js";

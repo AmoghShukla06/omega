@@ -6954,7 +6954,7 @@ function minimalProcessEnv(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 const DOCKER_NETWORK_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/u;
 
 function resolveDockerNetworkName(value: string): string {
-  if (!DOCKER_NETWORK_NAME.test(value) || value === "host" || value === "none") {
+  if (!regExpTest(DOCKER_NETWORK_NAME, value) || value === "host" || value === "none") {
     throw new Error("Docker sandbox dockerNetwork must be a non-empty named network, not host or none.");
   }
   return value;
@@ -7522,7 +7522,7 @@ void executedVerificationAttemptOptionFieldsComplete;
 
 // PPOLL-SANDBOX: the request, the policy and the host variables are read as their owners hold them (sandbox-request.ts).
 // Imports are hoisted; they sit here so the change leaves every earlier line where it was.
-import { ownCopy, ownField } from "./own-fields.js";
+import { ownCopy, ownField, regExpTest } from "./own-fields.js";
 import { childEnvironment, hostVariable, ownFieldOf, ownOptionCopy, ownRunCommand, type EveryField } from "./sandbox-request.js";
 import type { FileHandle } from "node:fs/promises";
 

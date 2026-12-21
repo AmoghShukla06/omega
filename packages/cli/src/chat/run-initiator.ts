@@ -1,4 +1,5 @@
 import { chatLaunchFlagTakesValue } from "../chat-command/launch-flag-redirects.js";
+import { regExpTest } from "../own-fields.js";
 
 /** Who started a turn, independent of the agent that executes it. */
 export type ChatInitiatorKind = "human" | "automation";
@@ -79,12 +80,12 @@ export function chatInitiatorHeader(initiator: ChatInitiator): string {
 
 function parseCandidate(candidate: InitiatorCandidate): ChatInitiator | undefined {
   const value = nonEmpty(candidate.value);
-  if (value === undefined || !INITIATOR_ID.test(value)) return undefined;
+  if (value === undefined || !regExpTest(INITIATOR_ID, value)) return undefined;
   const separator = value.indexOf(":");
   if (separator > 0) {
     const kind = value.slice(0, separator);
     const id = value.slice(separator + 1);
-    if ((kind === "human" || kind === "automation") && INITIATOR_ID.test(id)) {
+    if ((kind === "human" || kind === "automation") && regExpTest(INITIATOR_ID, id)) {
       return { kind, id, source: candidate.source };
     }
   }
