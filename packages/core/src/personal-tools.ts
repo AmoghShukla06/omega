@@ -14,7 +14,7 @@ import { FILE_READ_DEFAULT_LINE_LIMIT, FILE_READ_HARD_CHAR_CAP, windowFileConten
 import { documentSourceMaxBytes, isDocumentTextSource } from "./document-text.js";
 import { documentFileReadResult } from "./file-read-document.js";
 import { fileMutationKey, withFileMutationLock, withSandboxFileLock } from "./file-mutation-queue.js";
-import { readBeforeWrite, replacedFields } from "./file-write-replaced.js";
+import { readBeforeWrite, replacedFields, shrinkRefusal } from "./file-write-replaced.js";
 import { COMMAND_OUTPUT_DEFAULT_CHARS, COMMAND_OUTPUT_SANDBOX_KEEP_BYTES, COMMAND_STDERR_DEFAULT_CHARS, spillCommandOutput } from "./command-output-spill.js";
 import { decodeBase64FileContent, resolveBinaryWriteMaxBytes } from "./file-write-binary.js";
 import { planTerminalExecCommand, terminalExecShellLineRefusal, terminalExecSpawnArgv } from "./terminal-exec-command.js";
@@ -996,7 +996,8 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
       // ToolResult, which keeps it.
       projectResultForModel: withoutEvidenceFields(["contentPreview", "diff"]),
       description:
-        "Write a file inside the active sandbox. `content` is UTF-8 text by default. For a binary file " +
+        "Write a file inside the active sandbox. Over an existing file, `content` replaces the whole file: to change " +
+        "or add part of a file, edit it in place instead. `content` is UTF-8 text by default. For a binary file " +
         "(PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard " +
         `base64 (at most ${Math.floor(maxBinaryWriteBytes / (1024 * 1024))} MiB decoded).`,
       inputSchema: {
@@ -1008,6 +1009,10 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
             type: "string",
             enum: ["utf8", "base64"],
             description: "\"utf8\" (default) writes content as text; \"base64\" writes the bytes it encodes."
+          },
+          overwrite: {
+            type: "boolean",
+            description: "Set true to replace an existing file with content less than half its size; without it, that write is refused."
           }
         },
         required: ["path", "content"],
@@ -1070,6 +1075,8 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           // Missing file ⇒ old="" ⇒ the diff is rendered as an Added file. A file that is there but could not be
           // read gets no diff: one from "" would present it as Added too. A read failure never blocks the write.
           const before = await readBeforeWrite(context.sandbox, filePath);
+          const refusal = declaredField(input, "overwrite") === true ? undefined : shrinkRefusal(filePath, before, content);
+          if (refusal !== undefined) return { path: filePath, ok: false, error: refusal, evidence: { path: filePath } };
           await context.sandbox.writeFile(filePath, content);
           const diff = before.state === "unreadable"
             ? ""
