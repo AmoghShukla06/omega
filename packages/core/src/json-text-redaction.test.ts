@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ContentEncoder } from "./futureagi-content.js";
 import { toOpenTelemetryGenAISpans, traceEvent } from "./index.js";
-import { JSON_TEXT_REDACTION_MAX_CHARS, redactSecretsInJsonText } from "./json-text-redaction.js";
+import { JSON_TEXT_REDACTION_MAX_CHARS, redactSecretsInJsonText, UNWALKABLE_JSON_MARKER } from "./json-text-redaction.js";
 
 // JSON returned as TEXT (a tool result, a failed run's error) reaches the two off-machine
 // callers of the free-text redactor — Future AGI trace content (futureagi-content.ts) and the OTel failed-run status
@@ -43,14 +43,14 @@ describe("JSON sent as text is redacted by key before it leaves the machine", ()
     expect(content.text('{\n  "password": "correct horse",\n  "user": "ada"\n}')).toBe('{\n  "password": "[redacted]",\n  "user": "ada"\n}');
   });
 
-  it("leaves a document over the size cap, or too deep to walk, as it was, and stays fast", () => {
+  it("leaves a document over the size cap as it was, withholds one too deep to walk, and stays fast", () => {
     const huge = '{"password":"' + "x".repeat(JSON_TEXT_REDACTION_MAX_CHARS) + '"}';
     const deep = "[".repeat(100_000) + "]".repeat(100_000);
     const wide = JSON.stringify(Array.from({ length: 8_000 }, (_, index) => ({ id: index, name: `n${String(index)}` })));
-    for (const text of [huge, deep, wide]) {
+    for (const [text, expected] of [[huge, huge], [deep, UNWALKABLE_JSON_MARKER], [wide, wide]]) {
       const started = performance.now();
-      expect(redactSecretsInJsonText(text)).toBe(text);
-      expect(performance.now() - started, `${String(text.length)} chars`).toBeLessThan(2_000);
+      expect(redactSecretsInJsonText(text!)).toBe(expected);
+      expect(performance.now() - started, `${String(text!.length)} chars`).toBeLessThan(2_000);
     }
   });
 });

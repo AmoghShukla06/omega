@@ -1975,7 +1975,7 @@ Measure fitness on held-out tasks. `evolveChatPopulation` and `createChatFitness
 
 <details><summary>Source</summary>
 
-`packages/core/src/evolutionary-round.ts:52-115`, `packages/core/src/local-rsi.ts:38-77`, `packages/core/src/lineage-dag.ts:67-129`, `packages/core/src/evolutionary-branch-population.ts:102-223`, `packages/core/src/multi-goal-rsi.ts:350-369`, `packages/core/src/index.ts:702-750`.
+`packages/core/src/evolutionary-round.ts:52-115`, `packages/core/src/local-rsi.ts:38-77`, `packages/core/src/lineage-dag.ts:67-129`, `packages/core/src/evolutionary-branch-population.ts:102-223`, `packages/core/src/multi-goal-rsi.ts:350-369`, `packages/core/src/index.ts:703-751`.
 
 </details>
 

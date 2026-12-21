@@ -55,7 +55,7 @@ import { redactFindings, scanSecretsAndPii } from "../../../harness-os-memory-gu
 import type { JsonValue, ToolResult } from "../../../types.js";
 import { LIVE_TAIL_CAP_BYTES } from "../live-output.js";
 import type { TaskOutputTail } from "../types.js";
-import { isPrivateInputEcho, sanitizeUrl } from "./activity.js";
+import { isManagedCredentialKey, isPrivateInputEcho, sanitizeUrl } from "./activity.js";
 
 /**
  * Per-step cap on a SYNTHESIZED capture. Deliberately far below the exec tail's 64 KiB: this text is a
@@ -93,20 +93,6 @@ const REDACTED_VALUE = "[redacted]";
 
 /** Appended when a capture was cut short. Mirrors the `truncated` flag, for a reader who only sees text. */
 const TRUNCATION_MARKER = "…";
-
-/**
- * Values that are credentials by NAME, whatever they hold. The credential half of `activity.ts`'s list.
- *
- * EVERY name carries the `[a-z0-9_-]*` prefix, because a RESULT names things differently from an argument:
- * an HTTP or browser tool returns `setCookie`, `responseHeaders`, `resHeaders` and `sessionCookie`, not the
- * bare `cookie`/`headers` an argument uses. A name-anchored list would have redacted the ones nobody sends
- * and passed through the ones every `http_request` returns.
- *
- * Deliberately NOT pluralised on `token`: `promptTokens`/`totalTokens` are usage counts a result legitimately
- * reports, and redacting them would hide real evidence to protect nothing.
- */
-const CREDENTIAL_RESULT_KEY =
-  /^[a-z0-9_-]*(?:api[-_]?key|auth(?:orization)?|bearer|cookies?|credentials?|env(?:ironment)?|headers?|passphrase|password|passwd|private[-_]?key|secret(?:[-_]?keys?)?|storage[-_]?state|token)$/i;
 
 /**
  * Keys whose string value is a URL, and so goes through {@link sanitizeUrl} before the secret scan. The
@@ -460,7 +446,7 @@ function writeValue(
     }
     first = false;
     emit(sink, `${JSON.stringify(redactString(key, key.length))}:`);
-    if (shouldRedactResultValue(toolName, key)) {
+    if (shouldRedactResultValue(toolName, key, item as JsonValue)) {
       emit(sink, JSON.stringify(REDACTED_VALUE));
       continue;
     }
@@ -469,8 +455,8 @@ function writeValue(
   emit(sink, "}");
 }
 
-function shouldRedactResultValue(toolName: string, key: string): boolean {
-  return regExpTest(CREDENTIAL_RESULT_KEY, key) ||
+function shouldRedactResultValue(toolName: string, key: string, value: JsonValue): boolean {
+  return isManagedCredentialKey(key, value) ||
     regExpTest(OPAQUE_BLOB_RESULT_KEY, key) ||
     isPrivateInputEcho(toolName, key);
 }

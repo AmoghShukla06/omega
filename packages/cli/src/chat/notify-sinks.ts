@@ -21,6 +21,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
+import { knownSecretValuesNow, redactSecretsInText } from "@omega/core";
 import { buildSendMessageRequest } from "@omega/gateway";
 import {
   decideTurnNotification,
@@ -280,6 +281,14 @@ export interface NotifyRouterDeps {
   readonly now?: () => Date;
 }
 
+/** `event` with secret shapes and the process's own credential values masked in each of its text fields. */
+function redactNotifyEvent(event: TuiNotifyEvent, env: NodeJS.ProcessEnv): TuiNotifyEvent {
+  let values: readonly string[] = [];
+  try { values = knownSecretValuesNow(env); } catch { /* the rules still apply */ }
+  return Object.fromEntries(Object.entries(event).map(([key, value]) =>
+    [key, key !== "kind" && typeof value === "string" ? redactSecretsInText(value, { values }) : value])) as TuiNotifyEvent;
+}
+
 /**
  * The one entry point callers use: decide (policy + toggles) and, when the decision stands, fan out
  * to every configured sink. Returns the decision so callers can keep their own bookkeeping (the
@@ -297,6 +306,8 @@ export function createNotifyRouter(deps: NotifyRouterDeps): (event: TuiNotifyEve
     } catch {
       settings = { events: {} }; // an unreadable store must never mute OR break a session — defaults apply
     }
+    // Notifications leave the terminal (Telegram, the hook's argv): every text field is redacted before any copy is made.
+    event = redactNotifyEvent(event, env);
     const decision = decideTurnNotification(event, settings.events);
     if (decision === undefined) {
       return undefined;

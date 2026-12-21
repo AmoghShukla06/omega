@@ -158,6 +158,9 @@ export type OssTelemetrySurface = "studio" | "studio-ui" | "agent-server" | "sdk
 export function readOssTelemetryStatus(options?: OssTelemetryConfigOptions): OssTelemetryStatus;
 
 // @public
+export function redactTelemetrySecrets(text: string): string;
+
+// @public
 export function resolveOmegaTelemetryDir(options?: OssTelemetryConfigOptions): string;
 
 // @public

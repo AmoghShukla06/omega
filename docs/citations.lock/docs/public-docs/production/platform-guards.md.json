@@ -39,9 +39,9 @@
       "packages/core/src/secret-redaction.ts:112-161": [{ "text": "", "sha": "960bf9ae85a7" }],
       "packages/core/src/secret-redaction.ts:18-35": [{ "text": "*/", "sha": "a0d1e7e7143b" }],
       "packages/core/src/secret-redaction.ts:180-191": [{ "text": "", "sha": "562448fd92bb" }],
-      "packages/core/src/secret-redaction.ts:193-229": [{ "text": "", "sha": "c88163c18722" }],
-      "packages/core/src/secret-redaction.ts:264-270": [{ "text": "*/", "sha": "ab8456eed069" }],
-      "packages/core/src/secret-redaction.ts:46-88": [{ "text": "", "sha": "28eae44ae205" }],
+      "packages/core/src/secret-redaction.ts:193-210": [{ "text": "", "sha": "29c6bd704f1a" }],
+      "packages/core/src/secret-redaction.ts:245-251": [{ "text": "*/", "sha": "de2e5c7cdc7d" }],
+      "packages/core/src/secret-redaction.ts:46-88": [{ "text": "", "sha": "34d7aa202cf8" }],
       "packages/core/src/secret-redaction.ts:5-17": [{ "text": "", "sha": "4e96a16ca89b" }],
       "packages/core/src/shell-file-writes.ts:39": [{ "text": "export const SHELL_EVALUATING_TOOL_NAMES: ReadonlySet<string> = new Set([\"shell\", \"bash\", \"exec\", \"run_command\"]);", "sha": "4d24afc5f878" }]
     }

@@ -51,7 +51,7 @@ interface SecretValueShape { readonly shape: SecretShapeClass; readonly pattern:
  */
 const SECRET_VALUE_SHAPES: readonly SecretValueShape[] = Object.freeze([
   // PEM private-key block, whole.
-  { shape: "private-key", pattern: /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----[\s\S]*?-----END (?:[A-Z ]+ )?PRIVATE KEY-----/ },
+  { shape: "private-key", pattern: /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY(?: BLOCK)?-----[\s\S]*?-----END (?:[A-Z ]+ )?PRIVATE KEY(?: BLOCK)?-----/ },
   // OpenAI / Anthropic style keys: sk-..., sk-proj-..., sk-ant-... (`secretValueShape` names an `sk-ant-` match anthropic-key).
   { shape: "openai-key", pattern: /\bsk-(?:[A-Za-z0-9]+-)*[A-Za-z0-9_]{20,}\b/ },
   // GitHub tokens: ghp_, gho_, ghu_, ghs_, ghr_, and fine-grained github_pat_.
@@ -162,7 +162,7 @@ export function isSensitiveSecretFieldName(
     || normalized === "authorization"
     || normalized === "proxyauthorization"
     || normalized === "cookie"
-    || normalized === "setcookie" || normalized === "cookies" || isKeyMaterialName(normalized);
+    || normalized === "setcookie" || normalized === "cookies" || isKeyMaterialName(normalized) || isCredentialNameByWords(key, normalized);
 }
 
 /**
@@ -194,39 +194,20 @@ export function redactedSecretMarker(value: JsonValue, mode: SecretRedactionMode
 /**
  * Redacts every sensitive field anywhere in a JSON value. Returns a new value.
  *
- * Only SCALAR leaves are redacted. A secret is a string (or a number); a field
- * whose value is an object or an array is a container, and blanking it would
- * destroy public structure that merely shares a name with a secret. An A2A agent
- * card declares `securitySchemes: { apiKey: { type, name, in } }` — the scheme is
- * named `apiKey` and carries no secret at all. Walking into it redacts a nested
- * `password` while leaving the declaration readable.
+ * A scalar under a secret name is masked. Below a secret name, every string is masked at any depth, arrays and objects
+ * keep their shape, and only fields that describe a credential or name its owner stay readable (`type`, `name`, `in`,
+ * `scheme`, `username`, ..., and `secretRef`-style references): an A2A card's `securitySchemes: { apiKey: { type, name,
+ * in } }` declares a scheme and stays readable, while `apiKeys: ["..."]` and `token: { value }` are masked. A pair held
+ * as data (`{ name: "DB_PASSWORD", value }`, or a `["X-Api-Key", value]` item of a list) masks its value by its name.
+ * A boolean is a verdict, never a credential, and a finite number under a token-count name (`maxTokens`, `input_tokens`)
+ * is usage: both stay.
  */
 export function redactSecretsInJsonValue(
   value: JsonValue,
   options: SecretRedactionOptions = {},
   key?: string
 ): JsonValue {
-  const mode = options.mode ?? "placeholder";
-  const additional = options.additionalSensitiveKeys ?? [];
-  const normalized = toJsonRepresentation(value);
-  // The decoded auth user is personal data as a whole: its subtree is withheld, containers included.
-  if (key !== undefined && isAuthUserFieldName(key)) return REDACTED_PLACEHOLDER;
-  if (key !== undefined && isSensitiveSecretFieldName(key, additional) && isScalarLeaf(normalized)) {
-    return redactedSecretMarker(normalized, mode);
-  }
-  if (Array.isArray(normalized)) {
-    return normalized.map((item) => redactSecretsInJsonValue(item, options));
-  }
-  if (normalized !== null && typeof normalized === "object") {
-    return Object.fromEntries(Object.entries(normalized).map(([itemKey, itemValue]) => [
-      itemKey,
-      redactSecretsInJsonValue(itemValue as JsonValue, options, itemKey)
-    ])) as JsonObject;
-  }
-  if (typeof normalized === "string" && options.scanValues !== false) {
-    return redactSecretValuesInText(normalized, mode);
-  }
-  return normalized;
+  return redactJsonTree(value, options, key, false);
 }
 
 /** A secret is a scalar. Containers are walked, never blanked. */
@@ -267,7 +248,7 @@ export function redactSecretsForRendering<T>(value: T, options: SecretRedactionO
 }
 
 function normalizeFieldName(key: string): string {
-  return regExpReplace(key, /[-_\s]/g, "").toLowerCase();
+  return (fieldNameLetters ??= regExpReplacer(/[^A-Za-z0-9]/g, ""))(key).toLowerCase();
 }
 
 /** Credentials inside a URL (`scheme://user:pass@host`); {@link redactSecretsInText} applies it with {@link redactUrlUserinfo}. */
@@ -316,7 +297,7 @@ export const SECRET_TEXT_REDACTION_RULES: ReadonlyArray<readonly [RegExp, string
   [URL_USERINFO_RULE, `$1${REDACTED_PLACEHOLDER}@`],
   [/(Authorization:\s*)(Bearer|Basic)\s+\S+/gi, `$1$2 ${REDACTED_PLACEHOLDER}`],
   [/(\bBearer\s+)[A-Za-z0-9._~+/-]{16,}=*/g, `$1${REDACTED_PLACEHOLDER}`],
-  [/((?:api[_-]?key|secret|token|password|passwd|access[_-]?key)=)[^&\s"']+/gi, `$1${REDACTED_PLACEHOLDER}`],
+  [/((?:api[_-]?key|secret|token|password|passwd|access[_-]?key|(?<![a-z])pass|_pwd?|(?:signing|encryption|master|hmac|app|license|store)[_-]?key)=)[^&\s"']+/gi, `$1${REDACTED_PLACEHOLDER}`],
   // A bare `key=` only as a URL query parameter (Google's `?key=AIza…`), so `key=value` in prose survives.
   [/([?&]key=)[^&\s"'#]+/gi, `$1${REDACTED_PLACEHOLDER}`],
   [/\bAIza[0-9A-Za-z_-]{35}\b/g, REDACTED_PLACEHOLDER],
@@ -325,12 +306,13 @@ export const SECRET_TEXT_REDACTION_RULES: ReadonlyArray<readonly [RegExp, string
   [/\bAKIA[0-9A-Z]{16}\b/g, REDACTED_PLACEHOLDER],
   [/\b(?:[sr]k_live_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9]{24,})\b/g, REDACTED_PLACEHOLDER],
   [/\bgh[pousr]_[A-Za-z0-9]{20,}\b/g, REDACTED_PLACEHOLDER],
-  [/-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----[\s\S]*?-----END (?:[A-Z ]+ )?PRIVATE KEY-----/g, "[redacted private key]"]
+  [/-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY(?: BLOCK)?-----[\s\S]*?-----END (?:[A-Z ]+ )?PRIVATE KEY(?: BLOCK)?-----/g, "[redacted private key]"],
+  ...moreSecretTextRedactionRules()
 ];
 
 /** A PEM private-key block's BEGIN and END lines, in the grammar of the block rule above. */
-const PRIVATE_KEY_BEGIN = /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----/g;
-const PRIVATE_KEY_END = /-----END (?:[A-Z ]+ )?PRIVATE KEY-----/g;
+const PRIVATE_KEY_BEGIN = /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY(?: BLOCK)?-----/g;
+const PRIVATE_KEY_END = /-----END (?:[A-Z ]+ )?PRIVATE KEY(?: BLOCK)?-----/g;
 const PRIVATE_KEY_MARKER = "[redacted private key]";
 /** The length of a key-body window: a run of this many characters of a key body is masked wherever it appears. */
 const KEY_BODY_WINDOW = 8;
@@ -345,7 +327,7 @@ const KEY_BODY_MAX_CHARS = 16_384;
  */
 function privateKeyBodyWindows(text: string): Set<string> {
   const windows = new Set<string>();
-  if (!text.includes("PRIVATE KEY-----")) return windows;
+  if (!text.includes("PRIVATE KEY")) return windows;
   const begins: Array<readonly [number, number]> = [];
   PRIVATE_KEY_BEGIN.lastIndex = 0;
   for (let begin = regExpExec(PRIVATE_KEY_BEGIN, text); begin !== null; begin = regExpExec(PRIVATE_KEY_BEGIN, text)) {
@@ -423,6 +405,7 @@ export function redactSecretsInText(text: string, options: SecretTextRedactionOp
   }
   // The shared token shapes (JWT, Slack, ASIA session keys, fine-grained GitHub tokens) the rules above lack.
   out = redactSecretValuesInText(out);
+  out = redactBase64PrivateKeys(out);
   // Unprefixed credentials next to a secret-like name (`"client_secret": "..."`, `aws_secret_access_key = ...`),
   // and on a command line, after the name or flag and a space (`aws_secret_access_key <value>`, `--password <value>`).
   const named = [
@@ -448,7 +431,7 @@ export function redactSecretsInText(text: string, options: SecretTextRedactionOp
  * a value that is itself a name is scanned again) a value: the command-line form of an assignment.
  */
 const COMMAND_LINE_SECRET = new RegExp(
-  String.raw`(?<![A-Za-z0-9_.-])(-{0,2}[A-Za-z0-9_.-]*(?:secret|passw(?:or)?d|passwd|pwd|api[_-]?key|access[_-]?key|private[_-]?key|auth[_-]?key|credential|tokens?(?![a-z])|_tokens?)[A-Za-z0-9_.-]*)([ \t]+)` +
+  String.raw`(?<![A-Za-z0-9_.-])(-{0,2}[A-Za-z0-9_.-]*(?:secret|passw(?:or)?d|passwd|pwd|(?<![a-z])pass(?![a-z])|_pw(?![a-z])|api[_-]?key|access[_-]?key|private[_-]?key|auth[_-]?key|(?:signing|encryption|master|hmac|app|session|license|store)[_-]?key|credential|tokens?(?![a-z])|_tokens?)[A-Za-z0-9_.-]*)([ \t]+)` +
     String.raw`(?=(["']?)([A-Za-z0-9+/_.~!@#$%^&*-]{8,}={0,2})\3(?![A-Za-z0-9+/_.~!@#$%^&*=-]))`,
   "gi"
 );
@@ -473,7 +456,7 @@ function commandLineSecretFindings(text: string): GuardFinding[] {
 
 // Through the RegExp.prototype methods captured at load (no-proto-reads regexp-decision). Imported last so the
 // cited lines above keep their numbers.
-import { regExpExec, regExpMatchAll, regExpReplace, regExpTester } from "./own-fields.js";
+import { regExpExec, regExpMatchAll, regExpReplace, regExpReplacer, regExpTester } from "./own-fields.js";
 
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
@@ -504,4 +487,141 @@ let keyMaterialTest: ((value: string) => boolean) | undefined;
 function isKeyMaterialName(normalized: string): boolean {
   keyMaterialTest ??= regExpTester(/(?:private|signing|encryption|decryption|access|session|master|hmac)keys?(?:pem|der|hex|b64|base64|bytes|jwk|value|data|material)?$/);
   return keyMaterialTest(normalized);
+}
+
+/**
+ * Free-text rules added at the end so the cited lines above keep their numbers: header lines (`Cookie:`,
+ * `Set-Cookie:`, `Authorization:` with any scheme or none), signed URLs (`sig=`, `X-Amz-Signature=`,
+ * `X-Goog-Signature=`), webhook and bot URLs whose path is the credential, and the credential flags of `curl -u`,
+ * `mysql -p`, `sshpass -p` and `redis-cli -a`.
+ */
+function moreSecretTextRedactionRules(): ReadonlyArray<readonly [RegExp, string]> {
+  const masked = `$1${REDACTED_PLACEHOLDER}`;
+  return [
+    [/((?:^|['"])[ \t]*[<>]?[ \t]*(?:proxy-)?authorization:[ \t]*)([A-Za-z]{2,20}[ \t]+)?[^\s'"]+/gim, `$1$2${REDACTED_PLACEHOLDER}`],
+    [/((?:^|['"])[ \t]*[<>]?[ \t]*(?:set-)?cookie:[ \t]*)[^\r\n'"]+/gim, masked],
+    [/([?&](?:sig|signature|x-amz-signature|x-goog-signature)=)[^&\s"'#]+/gi, masked],
+    [/(hooks\.slack\.com\/services\/[^/\s]+\/[^/\s]+\/)[^\s"'?#/]+/gi, masked],
+    [/(discord(?:app)?\.com\/api\/webhooks\/\d+\/)[\w-]+/gi, masked],
+    [/(api\.telegram\.org\/(?:file\/)?bot)\d+:[\w-]+/gi, masked],
+    [/((?<!\S)(?:-u|--user)(?:[ \t]+|=)['"]?[^\s:'"]+:)[^\s'"]+/g, masked],
+    [/(\b(?:mysql|mysqldump|mariadb|mysqladmin)\b[^\n]{0,256}?[ \t]-p)[^\s'"]+/g, masked],
+    [/(\bsshpass[ \t]+-p[ \t]*)[^\s'"]+/g, masked],
+    [/(\bredis-cli\b[^\n]{0,256}?[ \t]-a[ \t]+)[^\s'"]+/g, masked]
+  ];
+}
+
+/** A base64 run that starts with the encoding of `-----BEGIN` (a kubeconfig `client-key-data`, a wrapped PEM). */
+const BASE64_PEM = /\bLS0tLS1CRUdJTi[A-Za-z0-9+/]{16,}={0,2}/g;
+
+/** `text` with every base64-wrapped private key masked whole; a wrapped certificate (public) stays. */
+function redactBase64PrivateKeys(text: string): string {
+  if (!text.includes("LS0tLS1CRUdJTi")) return text;
+  return regExpReplace(text, BASE64_PEM, (run: string) =>
+    Buffer.from(run, "base64").toString("latin1").includes("PRIVATE KEY") ? REDACTED_PLACEHOLDER : run);
+}
+
+/** Field names that describe a credential or name its owner rather than hold it: below a secret name they stay readable. */
+const DESCRIPTIVE_FIELD_NAMES = new Set(["type", "in", "name", "location", "scheme", "bearerformat", "description", "title", "format", "user", "username"]);
+
+/** The walk behind {@link redactSecretsInJsonValue}; `above` is true below a secret name. */
+function redactJsonTree(value: JsonValue, options: SecretRedactionOptions, key: string | undefined, above: boolean): JsonValue {
+  const mode = options.mode ?? "placeholder";
+  const additional = options.additionalSensitiveKeys ?? [];
+  const normalized = toJsonRepresentation(value);
+  // The decoded auth user is personal data as a whole: its subtree is withheld, containers included.
+  if (key !== undefined && isAuthUserFieldName(key)) return REDACTED_PLACEHOLDER;
+  const named = key !== undefined && isSensitiveSecretFieldName(key, additional);
+  if (isScalarLeaf(normalized)) {
+    // A boolean is a verdict (`pass: true`, `auth: false`), never a credential; a token count is usage.
+    if (named && typeof normalized !== "boolean" && !(typeof normalized === "number" && Number.isFinite(normalized) && isTokenCountFieldName(key!))) {
+      return redactedSecretMarker(normalized, mode);
+    }
+    if (above && typeof normalized === "string" && !isReadableUnderSecret(key)) return redactedSecretMarker(normalized, mode);
+    return typeof normalized === "string" && options.scanValues !== false ? redactSecretValuesInText(normalized, mode) : normalized;
+  }
+  const secret = named || (above && !isReadableUnderSecret(key));
+  if (Array.isArray(normalized)) {
+    return normalized.map((item) => {
+      const pair = secretPairName(item, additional);
+      if (pair === undefined || pair.slot !== 1) return redactJsonTree(item, options, undefined, secret);
+      const [name, inner] = toJsonRepresentation(item) as JsonValue[];
+      return [redactJsonTree(name!, options, undefined, secret), redactJsonTree(inner!, options, pair.name, secret)];
+    });
+  }
+  const pair = secretPairName(normalized, additional);
+  return Object.fromEntries(Object.entries(normalized as JsonObject).map(([itemKey, itemValue]) => [
+    itemKey,
+    redactJsonTree(itemValue as JsonValue, options, pair !== undefined && pair.slot === itemKey ? pair.name : itemKey, secret)
+  ])) as JsonObject;
+}
+
+function isReadableUnderSecret(key: string | undefined): boolean {
+  return key !== undefined && (DESCRIPTIVE_FIELD_NAMES.has(normalizeFieldName(key)) || isSecretReferenceFieldName(key));
+}
+
+let tokenCountTest: ((value: string) => boolean) | undefined;
+/** A count of model tokens (`maxTokens`, `input_tokens`, `tokenBudget`): a finite number under it is usage. */
+function isTokenCountFieldName(key: string): boolean {
+  tokenCountTest ??= regExpTester(/tokens|token(?:count|budget|limit|usage|used|total)/);
+  return tokenCountTest(normalizeFieldName(key));
+}
+
+/** A key/value pair held as data, whose name is a secret name: its name and where its value is. */
+export interface SecretPair {
+  readonly name: string;
+  readonly slot: "value" | "val" | 1;
+}
+
+/**
+ * The pair `value` holds as data when its name is a secret name ({@link isSensitiveSecretFieldName}), else undefined.
+ * A pair is an object with a string `name`, `key` or `header` member and a `value` or `val` member (an env list
+ * `[{ name: "DB_PASSWORD", value }]`, a HAR header), or a two-item array whose first item is a string (a header tuple
+ * `["X-Api-Key", value]`). Walkers consult the array form only for an ITEM of a list, so `required: ["password",
+ * "email"]` is not read as a pair.
+ */
+export function secretPairName(value: unknown, additional: readonly string[] = []): SecretPair | undefined {
+  if (value === null || typeof value !== "object") return undefined;
+  if (Array.isArray(value)) {
+    const name: unknown = value.length === 2 ? value[0] : undefined;
+    return typeof name === "string" && isSensitiveSecretFieldName(name, additional) ? { name, slot: 1 } : undefined;
+  }
+  const slot = Object.hasOwn(value, "value") ? "value" : Object.hasOwn(value, "val") ? "val" : undefined;
+  if (slot === undefined) return undefined;
+  for (const field of ["name", "key", "header"]) {
+    const name = ownField(value, field);
+    if (typeof name === "string") return isSensitiveSecretFieldName(name, additional) ? { name, slot } : undefined;
+  }
+  return undefined;
+}
+
+let fieldNameLetters: ((value: string) => string) | undefined;
+let nameWordTest: ((value: string) => boolean) | undefined;
+let wordRuleTest: ((value: string) => boolean) | undefined;
+let envStyleTest: ((value: string) => boolean) | undefined;
+/** Words that make a `*_KEY` name a credential: `X-Auth-Key`, `ocp-apim-subscription-key`, `OMEGA_STORE_KEY`. */
+const KEY_OWNER_WORDS = new Set(["auth", "access", "secret", "subscription", "functions", "master", "app", "store", "signing", "encryption", "decryption", "private", "session", "hmac", "license", "webhook"]);
+const CREDENTIAL_EXACT_NAMES = new Set(["auth", "bearer", "credential"]);
+
+/**
+ * Credential names the substring rule misses: `passwd`, `auth`, `bearer`, `credential`, names that end in
+ * `authorization`, `cookie(s)`, `credential` or `keydata`, with or without a trailing `header(s)`
+ * (`http.request.header.authorization`, `authorizationHeader`, `sessionCookie`, `client-key-data`), and by the name's last word `pass`, `pwd` or `pw` (`DB_PASS`, `mysqlPwd`) or a `key` that a
+ * credential word owns (`X-Auth-Key`, `OMEGA_STORE_KEY`), or any upper-case env name ending `_KEY` that is not public.
+ * The shell's own `PWD` and `OLDPWD` hold the working directory and stay readable.
+ */
+function isCredentialNameByWords(key: string, normalized: string): boolean {
+  wordRuleTest ??= regExpTester(/pass|pw|key|auth|bearer|credential|cookie/);
+  if (!wordRuleTest(normalized) || key === "PWD" || key === "OLDPWD") return false;
+  if (normalized.includes("passwd") || normalized.includes("authkey") || CREDENTIAL_EXACT_NAMES.has(normalized)) return true;
+  const unheaded = regExpReplace(normalized, /headers?$/, "");
+  if (["authorization", "cookie", "cookies", "credential", "keydata"].some((end) => unheaded.endsWith(end))) return true;
+  nameWordTest ??= regExpTester(/[A-Za-z]/);
+  if (!nameWordTest(key)) return false;
+  const words = regExpMatchAll(regExpReplace(key, /([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase(), /[a-z0-9]+/g).map((match) => match[0]);
+  const last = words[words.length - 1];
+  if (last === "pass" || last === "pwd" || last === "pw") return true;
+  if ((last !== "key" && last !== "keys") || words.length < 2 || words.includes("public")) return false;
+  envStyleTest ??= regExpTester(/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/);
+  return words.slice(0, -1).some((word) => KEY_OWNER_WORDS.has(word)) || envStyleTest(key);
 }

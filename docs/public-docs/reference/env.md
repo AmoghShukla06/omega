@@ -158,7 +158,7 @@ Read by `@omega/core/testing`: `liveOrScripted` returns its scripted model unles
 
 | Variable | Description | Read at | Package |
 | --- | --- | --- | --- |
-| `OMEGA_OFFLINE` | `1` stops the CLI fetching its model list over the network (the models.dev catalog and each connected provider's own model list), and keeps the CLI's default memory embedder off, so recall stays lexical whatever embedding keys are set. | `packages/agent-harness/src/bench/host-requirements.ts:77`, `packages/cli/src/chat/trajectdb-bridge.ts:711`, `packages/cli/src/connect/model-list-refresh.ts:173` (+8 more) | `@omega/agent-harness`, `@omega/cli` |
+| `OMEGA_OFFLINE` | `1` stops the CLI fetching its model list over the network (the models.dev catalog and each connected provider's own model list), and keeps the CLI's default memory embedder off, so recall stays lexical whatever embedding keys are set. | `packages/agent-harness/src/bench/host-requirements.ts:77`, `packages/cli/src/chat/trajectdb-bridge.ts:716`, `packages/cli/src/connect/model-list-refresh.ts:173` (+8 more) | `@omega/agent-harness`, `@omega/cli` |
 | `OMEGA_MODELS_DEV_REFRESH` | `0` has the same effect as `OMEGA_OFFLINE=1` on the model list refresh (the models.dev catalog and each connected provider's own model list). | `packages/cli/src/connect/model-list-refresh.ts:173`, `packages/cli/src/connect/models-dev.ts:182` | `@omega/cli` |
 | `OMEGA_NO_UPDATE_CHECK` | Any non-empty value turns off the startup update check, which otherwise refreshes at most once a day in a detached `omega update --check --background`. | `packages/cli/src/update/auto-update.ts:60`, `packages/cli/src/update/update-command.ts:789` | `@omega/cli` |
 | `OMEGA_RELEASE_BASE_URL` | Release server for `omega update` on a bundle install. It wins over `releaseBaseUrl` in `~/.omega/config.json`. There is no default, so without one the bundle path makes no network request. | `packages/cli/src/update/release-source.ts:117`; named at `packages/cli/src/update/release-source.ts:35` | `@omega/cli` |
@@ -285,7 +285,7 @@ See [Automatic trace export policy](../production/observability.md#automatic-tra
 
 | Variable | Description | Read at | Package |
 | --- | --- | --- | --- |
-| `TELEGRAM_BOT_TOKEN` | Bot token for the local Telegram DM bot (`omega gateway --platform telegram`). Chat's Telegram notifications use it too. | `packages/cli/src/chat/notifications-surface.ts:325`, `packages/cli/src/chat/notify-sinks.ts:316`, `packages/cli/src/gateway/gateway-config.ts:36` | `@omega/cli` |
+| `TELEGRAM_BOT_TOKEN` | Bot token for the local Telegram DM bot (`omega gateway --platform telegram`). Chat's Telegram notifications use it too. | `packages/cli/src/chat/notifications-surface.ts:325`, `packages/cli/src/chat/notify-sinks.ts:327`, `packages/cli/src/gateway/gateway-config.ts:36` | `@omega/cli` |
 | `TELEGRAM_ALLOWED_USERS` | Comma-separated Telegram user ids (plain positive integers) the local bot accepts, added to `--allow`. Everyone else is denied unless `--allow-all` is passed (`packages/cli/src/gateway/gateway-config.ts:34-58`). | `packages/cli/src/gateway/gateway-config.ts:38`, `packages/cli/src/gateway/gateway-config.ts:48` | `@omega/cli` |
 | `OMEGA_OUTPUT_TRUNCATION_BYTES` | Cap on each agent step's answer in UTF-8 bytes for `omega serve` and the served daemon, unless the step's agent spec sets its own `outputTruncation`. A positive integer is the limit, `0` or `off` removes the cap, and unset means 262144. Any other value refuses to start. A cut answer is reported as `outputTruncation` with reason `byte_limit` on the run and on `studio.end`. The library applies no cap unless `outputTruncation` is set on the agent spec or the run; native-path `runJson` applies none. | `packages/core/src/output-byte-cap.ts:29`; named at `packages/core/src/output-byte-cap.ts:8` | `@omega/core` |
 | `OMEGA_OS_URL` | Omega OS daemon URL for `omega os` when `--url` is not passed. The default is `http://127.0.0.1:8787`. The daemon needs a hosted Omega server. | `packages/cli/src/os-command.ts:601` | `@omega/cli` |
@@ -757,10 +757,10 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_SOCIETY_DOCKER_IMAGE` | `packages/cli/src/society-run-command.ts:272` | `@omega/cli` |
 | `OMEGA_SOCIETY_SANDBOX` | `packages/cli/src/society-run-command.ts:441` | `@omega/cli` |
 | `OMEGA_TELEMETRY_FLUSH_TOKEN` | `packages/cli/src/telemetry/detached-flush.ts:133`, `packages/cli/src/telemetry/detached-flush.ts:197`; named at `packages/cli/src/telemetry/detached-flush.ts:33` | `@omega/cli` |
-| `OMEGA_TRAJECTDB_API_KEY` | `packages/cli/src/chat/trajectdb-bridge.ts:709`, `packages/core/src/trajectdb-client.ts:664`; named at `packages/core/src/default-trace-sink.ts:124` | `@omega/cli`, `@omega/core` |
-| `OMEGA_TRAJECTDB_AUTODETECT` | `packages/cli/src/chat/trajectdb-bridge.ts:710` | `@omega/cli` |
-| `OMEGA_TRAJECTDB_RECALL` | `packages/cli/src/chat/trajectdb-bridge.ts:719` | `@omega/cli` |
-| `OMEGA_TRAJECTDB_URL` | `packages/cli/src/chat/trajectdb-bridge.ts:705`, `packages/core/src/trajectdb-client.ts:656`; named at `packages/cli/src/chat-command.ts:1506` (+2 more) | `@omega/cli`, `@omega/core` |
+| `OMEGA_TRAJECTDB_API_KEY` | `packages/cli/src/chat/trajectdb-bridge.ts:714`, `packages/core/src/trajectdb-client.ts:664`; named at `packages/core/src/default-trace-sink.ts:124` | `@omega/cli`, `@omega/core` |
+| `OMEGA_TRAJECTDB_AUTODETECT` | `packages/cli/src/chat/trajectdb-bridge.ts:715` | `@omega/cli` |
+| `OMEGA_TRAJECTDB_RECALL` | `packages/cli/src/chat/trajectdb-bridge.ts:724` | `@omega/cli` |
+| `OMEGA_TRAJECTDB_URL` | `packages/cli/src/chat/trajectdb-bridge.ts:710`, `packages/core/src/trajectdb-client.ts:656`; named at `packages/cli/src/chat-command.ts:1506` (+2 more) | `@omega/cli`, `@omega/core` |
 | `OMEGA_TUI_APPROVAL_TIMEOUT_MS` | `packages/cli/src/chat/orchestration-script-remote-approval.ts:32` | `@omega/cli` |
 | `OMEGA_VERIFY_MODE` | `packages/cli/src/chat/verify-tree.ts:317` | `@omega/cli` |
 | `OMEGA_VERIFY_TREE_MODE` | `packages/cli/src/chat/verify-tree.ts:317`; named at `packages/cli/src/chat/verify-tree.ts:35` | `@omega/cli` |
@@ -770,7 +770,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_XAI_CLIENT_VERSION` | `packages/cli/src/connect/providers.ts:429` | `@omega/cli` |
 | `OPENCODE_API_KEY` | named only: `packages/cli/src/connect/vendor-metadata.ts:322`, `packages/core/src/model-registry/builtin-providers.ts:343` | `@omega/cli`, `@omega/core` |
 | `SONIOX_API_KEY` | named only: `packages/realtime-soniox-provider/src/index.ts:54` | `packages/realtime-soniox-provider` |
-| `TRAJECTDB_API_KEY` | `packages/cli/src/chat/trajectdb-bridge.ts:709`, `packages/core/src/trajectdb-client.ts:664`; named at `packages/core/src/default-trace-sink.ts:125` | `@omega/cli`, `@omega/core` |
+| `TRAJECTDB_API_KEY` | `packages/cli/src/chat/trajectdb-bridge.ts:714`, `packages/core/src/trajectdb-client.ts:664`; named at `packages/core/src/default-trace-sink.ts:125` | `@omega/cli`, `@omega/core` |
 
 ## Described but not found
 

@@ -410,7 +410,7 @@ This setting does not erase existing traces, change local files, or configure an
 
 <details><summary>Source</summary>
 
-FI content gate: `packages/core/src/futureagi-content.ts:47-52`, `packages/core/src/futureagi-content.ts:111-119`; Studio content lane: [dev command options](../../../../packages/cli/src/dev/dev-command.ts).
+FI content gate: `packages/core/src/futureagi-content.ts:47-52`, `packages/core/src/futureagi-content.ts:116-124`; Studio content lane: [dev command options](../../../../packages/cli/src/dev/dev-command.ts).
 
 </details>
 

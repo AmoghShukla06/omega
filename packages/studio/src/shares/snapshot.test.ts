@@ -82,3 +82,68 @@ describe("run share snapshot: a secret name masks every string below it", () => 
     });
   });
 });
+
+describe("run share snapshot: secrets held in data, text and other container names", () => {
+  it("masks JSON held as a string by the share's own rules inside it", () => {
+    const result = JSON.stringify({
+      db: { password: "not a real pass" },
+      headers: { "X-Auth-Key": KEY },
+      rows: 2,
+    });
+    const tree = shared({ steps: [{ output: result }] }) as { steps: Array<{ output: string }> };
+    expect(tree.steps[0]!.output).not.toContain(KEY);
+    expect(tree.steps[0]!.output).not.toContain("not a real pass");
+    expect(JSON.parse(tree.steps[0]!.output)).toEqual({ db: { password: R }, rows: 2 });
+  });
+
+  it("withholds header, cookie and env containers under any name", () => {
+    expect(
+      shared({
+        url: "https://api.example.test",
+        requestHeaders: { "X-Auth-Key": KEY },
+        responseHeaders: { "ocp-apim-subscription-key": KEY },
+        envVars: { SMTP_PASSWD: KEY },
+        env_vars: { DB_PASS: KEY },
+        processEnv: { OMEGA_STORE_KEY: KEY },
+        setCookies: [KEY],
+      }),
+    ).toEqual({ url: "https://api.example.test" });
+  });
+
+  it("masks name/value pairs and the credential spellings the core names", () => {
+    expect(
+      shared({
+        params: [
+          { name: "X-Api-Key", value: KEY },
+          { name: "Accept", value: "text/plain" },
+        ],
+        tuples: [["X-Api-Key", KEY]],
+        passwd: KEY,
+        pwd: KEY,
+        bearer: KEY,
+        "http.request.header.authorization": KEY,
+      }),
+    ).toEqual({
+      params: [
+        { name: "X-Api-Key", value: R },
+        { name: "Accept", value: "text/plain" },
+      ],
+      tuples: [["X-Api-Key", R]],
+      passwd: R,
+      pwd: R,
+      bearer: R,
+      "http.request.header.authorization": R,
+    });
+  });
+});
+
+describe("run share snapshot: text that needs no masking is kept as written", () => {
+  it("returns JSON text unchanged when nothing in it is masked", () => {
+    const pretty = JSON.stringify({ rows: 2, note: "plain" }, null, 2);
+    expect(shared({ output: pretty })).toEqual({ output: pretty });
+    expect(shared({ nextPageToken: null, done: true })).toEqual({
+      nextPageToken: null,
+      done: true,
+    });
+  });
+});

@@ -50,7 +50,7 @@ import type { OtlpKeyValue, OtlpSpan } from "./otel-export.js";
 import type { TraceEvent, TraceSink } from "./types.js";
 import { updateOpenCalls } from "./trace-call-lifecycle.js";
 import { continuationBatch, continuationSpan, forgetContinuations } from "./otel-egress-continuation.js";
-import { genAiContentBySpan, genAiEvaluationEventsBySpan } from "./otel-genai-content.js";
+import { genAiContentBySpan, genAiEvaluationEventsBySpan } from "./otel-genai-content.js"; import { environmentSecretValues } from "./futureagi-content.js";
 import { registerTraceEventDetailConsumer, releaseTraceEventDetail } from "./trace-detail.js";
 import { startOtelGenAiMetrics } from "./otel-genai-metrics.js";
 
@@ -904,7 +904,7 @@ export class OtelEgressSink implements TraceSink {
     const continued = continuationBatch(this, batch, { bound: this.maxQueue, now: this.now(), maxAgeMs: 4 * this.maxTraceAgeMs });
     const spans = toOtelSpans(continued.events).map((span) => continuationSpan(span, continued));
     if (spans.length === 0) return [];
-    const content = this.releaseDetail ? genAiContentBySpan(continued.events) : undefined;
+    const content = this.releaseDetail ? genAiContentBySpan(continued.events, environmentSecretValues(process.env)) : undefined;
     const evaluations = genAiEvaluationEventsBySpan(batch, this.releaseDetail !== undefined);
     const filtered = spans.map((span) => this.withAllowedAttributes({ ...span,
       attributes: [...span.attributes, ...(content?.get(span.spanId) ?? [])],

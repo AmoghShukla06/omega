@@ -232,3 +232,20 @@ describe("createNotifyRouter", () => {
     expect(h.hooks).toEqual([]);
   });
 });
+
+describe("createNotifyRouter: notifications carry no credential", () => {
+  it("masks secret shapes and the process's own credential values before any sink", () => {
+    const own = ["Zq8fake", "0fake0fake0"].join("");
+    const bearer = ["fake0fake0", "fake0fake0"].join("");
+    const { terminal, hooks, fetches, route } = harness({
+      settings: { events: {}, notifyCommand: ["notify-hook"], telegramChatId: "42" },
+      env: { TELEGRAM_BOT_TOKEN: "bot-token-for-test", MYSVC_TOKEN: own }
+    });
+    route({ kind: "approval", command: `$ curl -H "Authorization: Bearer ${bearer}" https://api.example.test && echo ${own}` });
+    route({ kind: "schedule-fired", taskId: "t1", prompt: `deploy with ${own}` });
+    const sent = JSON.stringify({ terminal, hooks, fetches: fetches.map((fetch) => fetch.body) });
+    expect(sent).not.toContain(bearer);
+    expect(sent).not.toContain(own);
+    expect(hooks[0]!.payload.message).toContain("Omega needs approval");
+  });
+});

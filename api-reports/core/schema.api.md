@@ -2650,7 +2650,7 @@ export const omegaRuntimeAdapterSchema: {
         };
         RuntimeAdapterRuntimeProtocol: {
             type: string;
-            enum: ("omega" | "openapi" | "mcp" | "a2a" | "realtime" | "custom" | "webhook" | "ag_ui")[];
+            enum: ("omega" | "webhook" | "openapi" | "mcp" | "a2a" | "realtime" | "custom" | "ag_ui")[];
         };
         RuntimeAdapterCapability: {
             type: string;
@@ -2682,7 +2682,7 @@ export const omegaRuntimeAdapterSchema: {
         };
         RuntimeAdapterCredentialKind: {
             type: string;
-            enum: ("header" | "api_key" | "bearer")[];
+            enum: ("header" | "bearer" | "api_key")[];
         };
         RuntimeAdapterLifecycleStatus: {
             type: string;

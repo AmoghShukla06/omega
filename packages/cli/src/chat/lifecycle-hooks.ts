@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   isSensitiveSecretFieldName,
   redactSecretsInText,
+  secretPairName,
   type JsonObject,
   type Message,
   type RuntimeMiddleware
@@ -937,6 +938,9 @@ function collectEnvSecretValues(sourceEnv: NodeJS.ProcessEnv): readonly string[]
   return [...values];
 }
 
+/** A count of model tokens (`max_tokens`, `inputTokens`): a number under it is usage, not a credential. */
+const TOKEN_COUNT_NAME = /tokens|token[-_]?(?:count|budget|limit|usage|used|total)/i;
+
 function scrubHookValue(
   value: unknown,
   secretValues: readonly string[],
@@ -959,14 +963,21 @@ function scrubHookValue(
   seen.add(value);
   try {
     if (Array.isArray(value)) {
-      return value.map((item) => scrubHookValue(item, secretValues, depth + 1, seen));
+      // A `[name, value]` item whose name is a credential name (a header tuple) keeps its name and masks its value.
+      return value.map((item) => secretPairName(item)?.slot === 1
+        ? [scrubHookValue((item as unknown[])[0], secretValues, depth + 2, seen), "[REDACTED]"]
+        : scrubHookValue(item, secretValues, depth + 1, seen));
     }
     const source = value as Record<string, unknown>;
     const out: Record<string, unknown> = {};
+    const pair = secretPairName(source);
     for (const key of Object.keys(source)) {
       if (FORBIDDEN_JSON_KEYS.has(key)) continue;
       const item = source[key];
-      if (isSensitiveSecretFieldName(key, [], { passphrase: true }) && typeof item === "string" && item.length > 0) {
+      // Any value under a credential name, or as the value of a `{ name, value }` pair that names one, is masked whole
+      // (strings, numbers and containers alike); a count under a token-count name (`max_tokens`) is usage and stays.
+      const named = key === pair?.slot || isSensitiveSecretFieldName(key, [], { passphrase: true });
+      if (named && item !== null && item !== undefined && item !== "" && !(typeof item === "number" && regExpTest(TOKEN_COUNT_NAME, key))) {
         out[key] = "[REDACTED]";
       } else {
         out[key] = scrubHookValue(item, secretValues, depth + 1, seen);

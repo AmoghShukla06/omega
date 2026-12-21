@@ -63,7 +63,7 @@
       "packages/core/src/framework.ts:3207-3219": [{ "text": ": listedEvents;", "sha": "f3d6becc2cd4" }],
       "packages/core/src/framework.ts:955-971": [{ "text": "| {", "sha": "ebbf3562224b" }],
       "packages/core/src/harness-os/forge/github-app.ts:341-382": [{ "text": "export function createGitHubPullRequestPort(", "sha": "8db5579bbf80" }],
-      "packages/core/src/index.ts:702-750": [{ "text": "", "sha": "7fc2971e4f57" }],
+      "packages/core/src/index.ts:703-751": [{ "text": "", "sha": "7fc2971e4f57" }],
       "packages/core/src/learning.ts:1561-1796": [{ "text": "async captureSignal(agent: AgentSpec, signal: LearningSignal): Promise<LearningItem | undefined> {", "sha": "e309b82112e3" }],
       "packages/core/src/learning.ts:1561-1878": [{ "text": "async captureSignal(agent: AgentSpec, signal: LearningSignal): Promise<LearningItem | undefined> {", "sha": "b27ddf1e1586" }],
       "packages/core/src/learning.ts:1761-1796": [{ "text": "async captureToolResults(agent: AgentSpec, results: ToolResult[]): Promise<LearningItem[]> {", "sha": "47e54a2810be" }],

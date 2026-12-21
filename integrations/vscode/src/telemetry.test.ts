@@ -174,3 +174,17 @@ describe("VS Code extension telemetry & crash scrubbing", () => {
     }
   });
 });
+
+describe("VS Code exception scrubber: credential names in any spelling", () => {
+  it("masks prefixed env names, JSON-quoted keys and URL credentials", async () => {
+    const { scrubVsCodeString } = await import("./telemetry.js");
+    for (const [text, value] of [
+      ["Command failed: OPENAI_API_KEY=fakekey0001 node x.js", "fakekey0001"],
+      ['{"apiKey":"fakekey0002"}', "fakekey0002"],
+      ["client_secret=fakekey0003", "fakekey0003"],
+      ["amqp://admin:fakekey0004@10.0.0.5:5672/app", "fakekey0004"]
+    ] as const) {
+      expect(scrubVsCodeString(text), text).not.toContain(value);
+    }
+  });
+});

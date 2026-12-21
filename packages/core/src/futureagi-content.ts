@@ -9,7 +9,7 @@
  * Internal: not exported from the package index. Pure: no I/O.
  */
 
-import { redactSecretsInJsonText } from "./json-text-redaction.js";
+import { JSON_TEXT_REDACTION_MAX_CHARS, redactSecretsInJsonText } from "./json-text-redaction.js";
 import { isSensitiveSecretFieldName, redactSecretsInJsonValue, redactSecretsInText } from "./secret-redaction.js";
 import type { FutureAgiSpanOptions } from "./futureagi-spans.js";
 import type { ContentPart, JsonObject, JsonValue, Message, ToolCall } from "./types.js";
@@ -23,7 +23,7 @@ const DEFAULT_MAX_VALUE_CHARS = 16_000;
  */
 const REDACTION_MARGIN_CHARS = 8_192;
 /** A private key block whose end the cut removed. */
-const UNTERMINATED_PRIVATE_KEY = /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----[\s\S]*$/;
+const UNTERMINATED_PRIVATE_KEY = /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY(?: BLOCK)?-----[\s\S]*$/;
 /** How many characters of message history one model span carries, as a multiple of `maxValueChars`. */
 const HISTORY_BUDGET_VALUES = 4;
 
@@ -66,8 +66,11 @@ export class ContentEncoder {
   }
 
   private encodeText(value: string): string {
-    // Only what can be sent, plus the margin, is scanned; the rest is counted, never read.
-    const scanned = value.length > this.maxChars + this.margin ? value.slice(0, this.maxChars + this.margin) : value;
+    // JSON is read whole, before any cut, so its keys are seen (a cut document no longer parses); JSON over the parse cap
+    // is withheld. Of other text only what can be sent, plus the margin, is scanned; the rest is counted, never read.
+    const json = /^\s*[[{]/.test(value);
+    if (json && value.length > JSON_TEXT_REDACTION_MAX_CHARS) return "[redacted oversized JSON]";
+    const scanned = !json && value.length > this.maxChars + this.margin ? value.slice(0, this.maxChars + this.margin) : value;
     // JSON sent as text (a tool result) is then masked by key, LAST, on the free-text redactor's output, so that step
     // can only add masking; any other text is unchanged by it.
     const redacted = redactSecretsInJsonText(redactSecretsInText(scanned, { values: this.secretValues }));
@@ -104,8 +107,10 @@ export class ContentEncoder {
     return Math.min(this.maxChars, contentText(message.content).length) + calls;
   }
 
+  /** A structured value: masked by key, each string leaf that holds JSON masked by its keys too, then sent as text. */
   json(value: JsonValue): string {
-    return this.text(JSON.stringify(redactSecretsInJsonValue(value)) ?? "null");
+    return this.text(JSON.stringify(redactSecretsInJsonValue(value), (_key, item: unknown) =>
+      typeof item === "string" ? redactSecretsInJsonText(item) : item) ?? "null");
   }
 
   /** `input.value` / `output.value` with the matching mime type, only when content is captured. */

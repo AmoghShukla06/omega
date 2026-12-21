@@ -364,7 +364,7 @@ An empty patch has an `info` finding and passes.
 
 <details><summary>Source</summary>
 
-The capture (`packages/core/src/worker-patch-capture.ts:375-472`, `:1062-1074`), the secret masks (`packages/core/src/secret-redaction.ts:314-327`, applied at `packages/core/src/worker-patch-capture.ts:1302-1313`), the comparison (`packages/core/src/worker-patch-capture.ts:557-598`, `:845-866`), the per-file digests (`packages/core/src/patch-content-digest.ts:1-28`) and the policy (`packages/core/src/worker-patch-capture.ts:308-336`, `:619-666`, `:914-1022`).
+The capture (`packages/core/src/worker-patch-capture.ts:375-472`, `:1062-1074`), the secret masks (`packages/core/src/secret-redaction.ts:295-308`, applied at `packages/core/src/worker-patch-capture.ts:1302-1313`), the comparison (`packages/core/src/worker-patch-capture.ts:557-598`, `:845-866`), the per-file digests (`packages/core/src/patch-content-digest.ts:1-28`) and the policy (`packages/core/src/worker-patch-capture.ts:308-336`, `:619-666`, `:914-1022`).
 
 </details>
 

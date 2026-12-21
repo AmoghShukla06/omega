@@ -146,7 +146,7 @@ Enable `captureMessageContent` (default `false`) to export redacted model messag
 
 <details><summary>Source</summary>
 
-Content capture and its bounds (`packages/core/src/otel-egress.ts:115-117`, `packages/core/src/otel-egress.ts:502-505`, `packages/core/src/otel-egress.ts:903-923`, `packages/core/src/otel-egress.ts:953-970`, `packages/core/src/otel-genai-content.ts:12-40`, `packages/core/src/otel-genai-content.ts:74-100`).
+Content capture and its bounds (`packages/core/src/otel-egress.ts:115-117`, `packages/core/src/otel-egress.ts:502-505`, `packages/core/src/otel-egress.ts:903-923`, `packages/core/src/otel-egress.ts:953-970`, `packages/core/src/otel-genai-content.ts:12-41`, `packages/core/src/otel-genai-content.ts:75-104`).
 
 </details>
 
@@ -799,7 +799,7 @@ The exporter sends a measured recall as a GenAI `retrieval` span that keeps coun
 
 <details><summary>Source</summary>
 
-The metadata and reserved content keys (`packages/core/src/otel-attribute-allowlist.ts:15-117`); opt-in and custom-encoder handling (`packages/core/src/otel-egress.ts:115-127`, `packages/core/src/otel-egress.ts:502-505`, `packages/core/src/otel-egress.ts:877-923`); both wire formats and the final attribute filter (`packages/core/src/otel-egress.ts:916-922`, `packages/core/src/otel-egress.ts:953-970`); content redaction, bounds, evaluation explanations and retained event details (`packages/core/src/otel-genai-content.ts:12-40`, `packages/core/src/otel-genai-content.ts:54-100`). The test beside the example checks that a measured recall's retrieval span does not hold the number, and that the unfiltered point span of a legacy recall (no `queryCount`) does, so the allowlist is what removes it there: sent through an allowlist without `session.id`, that legacy point span reaches the collector and no POST body holds the number.
+The metadata and reserved content keys (`packages/core/src/otel-attribute-allowlist.ts:15-117`); opt-in and custom-encoder handling (`packages/core/src/otel-egress.ts:115-127`, `packages/core/src/otel-egress.ts:502-505`, `packages/core/src/otel-egress.ts:877-923`); both wire formats and the final attribute filter (`packages/core/src/otel-egress.ts:916-922`, `packages/core/src/otel-egress.ts:953-970`); content redaction, bounds, evaluation explanations and retained event details (`packages/core/src/otel-genai-content.ts:12-41`, `packages/core/src/otel-genai-content.ts:55-104`). The test beside the example checks that a measured recall's retrieval span does not hold the number, and that the unfiltered point span of a legacy recall (no `queryCount`) does, so the allowlist is what removes it there: sent through an allowlist without `session.id`, that legacy point span reaches the collector and no POST body holds the number.
 
 </details>
 

@@ -46,7 +46,7 @@
       "packages/core/src/default-trace-sink.ts:280-294": [{ "text": "", "sha": "6fc3cfabc22e" }],
       "packages/core/src/default-trace-sink.ts:281-309": [{ "text": "const filePath = env.OMEGA_TRACE_FILE?.trim();", "sha": "d4d7348878f1" }],
       "packages/core/src/default-trace-sink.ts:407-422": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "288fb28c8ee9" }],
-      "packages/core/src/futureagi-content.ts:111-119": [{ "text": "/** `input.value` / `output.value` with the matching mime type, only when content is captured. */", "sha": "5dc8984a6493" }],
+      "packages/core/src/futureagi-content.ts:116-124": [{ "text": "/** `input.value` / `output.value` with the matching mime type, only when content is captured. */", "sha": "5dc8984a6493" }],
       "packages/core/src/futureagi-content.ts:47-52": [{ "text": "constructor(options: Pick<FutureAgiSpanOptions, \"captureContent\" | \"secretValues\" | \"maxValueChars\">) {", "sha": "2cdb3f131396" }],
       "packages/core/src/futureagi-tracing.ts:146-158": [{ "text": "const DEFAULT_RETRY: OtelEgressRetryPolicy = { maxAttempts: 3, backoffMs: 250, maxBackoffMs: 1_000, retryOn: \"transient\" };", "sha": "9d4df5ad9d8f" }],
       "packages/core/src/futureagi-tracing.ts:150-158": [{ "text": "* A `TraceSink` that sends each finished trace to Future AGI in the background.", "sha": "b3991fe8d183" }],

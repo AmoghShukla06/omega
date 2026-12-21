@@ -110,7 +110,7 @@ describe("R-VAL: the FI credentials the process holds reach the persistence call
   });
 
   it("stated limit: a value under a name the field-name rule does not match is not collected (no blanket *_FI_* rule)", () => {
-    expect(environmentSecretValues(env({ ACME_FI_KEY: FI_API }))).toEqual([]);
+    expect(environmentSecretValues(env({ ACME_FI_ACCOUNT: FI_API }))).toEqual([]);
   });
 
   it("stated limit: a credential value under 8 characters is not collected (the 8-character floor)", () => {

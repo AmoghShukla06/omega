@@ -2,12 +2,27 @@ import { redactFindings, scanSecretsAndPii } from "../../../harness-os-memory-gu
 import { OMEGA_NESTED_MODEL_PROVIDER_METADATA_KEY } from "../../../spend-budget.js";
 import type { JsonObject, JsonValue, ToolCall, ToolDefinition } from "../../../types.js";
 import { approvalActionSummary } from "../approval-action.js";
+import { isSensitiveSecretFieldName } from "../../../secret-redaction.js";
 import type { CommandPlanStep, ManagedTaskExecutionContext } from "../types.js";
 
 const REDACTED_VALUE = "[redacted]";
 
-/** Values that are payloads or credentials, rather than useful live-activity coordinates. */
-const REDACTED_ARGUMENT_KEYS = /^(?:(?:[a-z0-9_-]*(?:api[-_]?key|credentials?|password|passwd|private[-_]?key|secret|token))|auth(?:orization)?|bearer|cookies?|env|environment|headers?|secret[-_]?keys?|storage[-_]?state|base64|bytes|data|html|image|markdown|new[-_]?string|old[-_]?string|screenshot|(?:[a-z0-9_-]*(?:body|code|content|contents|diff|patch|payload|source|stdin)))$/i;
+/** Values that are payloads, rather than useful live-activity coordinates (credentials: {@link isManagedCredentialKey}). */
+const REDACTED_ARGUMENT_KEYS = /^(?:base64|bytes|data|html|image|markdown|new[-_]?string|old[-_]?string|screenshot|(?:[a-z0-9_-]*(?:body|code|content|contents|diff|patch|payload|source|stdin)))$/i;
+
+/** Containers of credentials the managed feed withholds whole, under any prefix (`responseHeaders`, `setCookie`). */
+const MANAGED_CREDENTIAL_KEY = /^[a-z0-9_-]*(?:auth(?:orization)?|bearer|cookies?|credentials?|env(?:ironment)?|headers?|storage[-_]?state)$/i;
+const TOKEN_COUNT_KEY = /tokens|token[-_]?(?:count|budget|limit|usage|used|total)/i;
+
+/**
+ * Whether the managed feed withholds `value` under `key`, in a tool's arguments and in its result alike: the core's
+ * credential name rule (`secretAccessKey`, `apiKeys`, `passphrase`, `aws_secret_access_key`) plus the containers above.
+ * A count under a token-count name (`promptTokens`) is usage evidence and stays.
+ */
+export function isManagedCredentialKey(key: string, value?: JsonValue): boolean {
+  if (typeof value === "number" && regExpTest(TOKEN_COUNT_KEY, key)) return false;
+  return isSensitiveSecretFieldName(key) || regExpTest(MANAGED_CREDENTIAL_KEY, key);
+}
 
 const PRIVATE_INPUT_TOOL = /(?:^|_)(?:type|fill|fill_form|input|select)(?:_|$)/i;
 const PRIVATE_INPUT_KEY = /^(?:text|value|values)$/i;
@@ -139,7 +154,7 @@ function sanitizeObject(toolName: string, value: JsonObject): JsonObject {
     if (key === "callId") continue;
     const item = value[key];
     if (item === undefined) continue;
-    safe[key] = shouldRedact(toolName, key)
+    safe[key] = shouldRedact(toolName, key, item)
       ? REDACTED_VALUE
       : sanitizeValue(toolName, key, item);
   }
@@ -160,8 +175,8 @@ function sanitizeValue(toolName: string, key: string, value: JsonValue): JsonVal
   return value;
 }
 
-function shouldRedact(toolName: string, key: string): boolean {
-  return regExpTest(REDACTED_ARGUMENT_KEYS, key) || isPrivateInputEcho(toolName, key);
+function shouldRedact(toolName: string, key: string, value: JsonValue): boolean {
+  return isManagedCredentialKey(key, value) || regExpTest(REDACTED_ARGUMENT_KEYS, key) || isPrivateInputEcho(toolName, key);
 }
 
 /**

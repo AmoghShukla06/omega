@@ -65657,7 +65657,7 @@ export const omegaRuntimeAdapterSchema: {
         };
         RuntimeAdapterRuntimeProtocol: {
             type: string;
-            enum: ("omega" | "openapi" | "mcp" | "a2a" | "realtime" | "custom" | "webhook" | "ag_ui")[];
+            enum: ("omega" | "webhook" | "openapi" | "mcp" | "a2a" | "realtime" | "custom" | "ag_ui")[];
         };
         RuntimeAdapterCapability: {
             type: string;
@@ -65689,7 +65689,7 @@ export const omegaRuntimeAdapterSchema: {
         };
         RuntimeAdapterCredentialKind: {
             type: string;
-            enum: ("header" | "api_key" | "bearer")[];
+            enum: ("header" | "bearer" | "api_key")[];
         };
         RuntimeAdapterLifecycleStatus: {
             type: string;
@@ -79610,6 +79610,9 @@ export function redactSecretsForRendering<T>(value: T, options?: SecretRedaction
 export function redactSecretsInJsonObject<T extends JsonObject | undefined>(value: T, options?: SecretRedactionOptions): T;
 
 // @public
+export function redactSecretsInJsonText(text: string): string;
+
+// @public
 export function redactSecretsInJsonValue(value: JsonValue, options?: SecretRedactionOptions, key?: string): JsonValue;
 
 // @public
@@ -86784,6 +86787,17 @@ export type SecretLedgerEntry = {
     readonly op: "decision";
     readonly entry: SecretAuditEntry;
 };
+
+// @public
+export interface SecretPair {
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly slot: "value" | "val" | 1;
+}
+
+// @public
+export function secretPairName(value: unknown, additional?: readonly string[]): SecretPair | undefined;
 
 // @public (undocumented)
 export type SecretRedactionMode = "placeholder" | "fingerprint";

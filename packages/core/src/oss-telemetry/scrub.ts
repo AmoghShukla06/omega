@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import os from "node:os";
 import { regExpExec, regExpReplace } from "../own-fields.js";
+import { collectKnownSecretValues } from "../provider-secret-mask.js";
+import { redactSecretsInText } from "../secret-redaction.js";
 
 /** Path prefixes stripped when redacting strings and crash stack traces. */
 export interface OssTelemetryScrubOptions {
@@ -25,7 +27,7 @@ const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bAIza[0-9A-Za-z_-]{20,}\b/g, "<redacted-token>"],
   [/\b(?:npm|pypi|studio|omega)[-_][A-Za-z0-9_-]{12,}\b/gi, "<redacted-token>"],
   [
-    /\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|session[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key|password|passwd|pwd|authorization|x-api-key|cookie|set-cookie|token|secret)\s*[:=]\s*["']?[^\s"',;})]{4,}["']?/gi,
+    /(?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]*(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|session[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key|password|passwd|pwd|authorization|x-api-key|cookie|set-cookie|token|secret)\\?["']?\s*[:=]\s*\\?["']?[^\s"',;})]{4,}["']?/gi,
     "<redacted-secret>"
   ],
   [/([?&](?:key|token|api_key|apikey|secret|password|auth|access_token|sig|signature)=)[^&#\s]+/gi, "$1<redacted>"]
@@ -72,7 +74,7 @@ function normalizeAbsolutePath(rawPath: string): string {
  * and absolute filesystem paths from an arbitrary string.
  */
 export function scrubTelemetryString(input: string, options: OssTelemetryScrubOptions = {}): string {
-  let out = String(input);
+  let out = redactTelemetrySecrets(String(input));
   if (out.length === 0) return out;
 
   const homeDir = (Object.hasOwn(options, "homeDir") ? options.homeDir : undefined) ?? (() => {
@@ -133,10 +135,23 @@ export function scrubTelemetryString(input: string, options: OssTelemetryScrubOp
   return out;
 }
 
+/**
+ * The shared secret redaction every other egress uses (name rules in any spelling, JSON-quoted keys, private keys, token
+ * shapes, URL credentials) plus the process's own credential values, before the telemetry-specific scrubbing. Every Node
+ * telemetry scrubber calls it, so their secret rules cannot drift apart.
+ */
+export function redactTelemetrySecrets(text: string): string {
+  if (text.length === 0) return text;
+  let values: readonly string[] = [];
+  try { values = collectKnownSecretValues(process.env).values; } catch { /* the rules still apply */ }
+  return redactSecretsInText(text, { values });
+}
+
 /** Scrub a stack trace line-by-line, bounded to safe line count and total length. */
 export function scrubStackTrace(stack: string | undefined, options: OssTelemetryScrubOptions = {}): string {
   if (typeof stack !== "string" || stack.trim().length === 0) return "";
-  const lines = regExpReplace(stack, CRLF_RE, "\n")
+  // Credentials first, on the whole stack, so a block that spans lines (a private key in the message) is seen whole.
+  const lines = regExpReplace(redactTelemetrySecrets(stack), CRLF_RE, "\n")
     .split("\n")
     .slice(0, MAX_STACK_LINES)
     .map((line) => scrubTelemetryString(line, { ...options, maxLength: 240 }));

@@ -464,6 +464,7 @@ export { isRunSteerable, steerRun, type RunSteerOutcome, type RunSteerRequest } 
 export * from "./runtime-adapters.js";
 export * from "./enum-admission.js";
 export * from "./secret-redaction.js";
+export { redactSecretsInJsonText } from "./json-text-redaction.js";
 export * from "./runtime-adapter-admissions.js";
 export * from "./runtime-adapter-dispatch-guard.js";
 export * from "./native-runtime-session.js";

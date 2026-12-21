@@ -16,7 +16,7 @@ import { randomBytes } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import path from "node:path";
-import { redactSecretsInText, type Message } from "@omega/core";
+import { knownSecretValuesNow, redactSecretsInJsonText, redactSecretsInText, type Message } from "@omega/core";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
 import { ownField, regExpTest } from "../own-fields.js";
@@ -76,9 +76,17 @@ function isEntry(value: unknown): value is ChatShareEntry {
     typeof ownField(v, "turns") === "number";
 }
 
-/** One text field as it may appear on a shared page: secrets and home-folder user names removed. */
-export function redactForShare(text: string): string {
-  return redactSensitiveText(redactSecretsInText(text));
+/**
+ * One text field as it may appear on a shared page: the process's own credential values, secret shapes, JSON held in
+ * the text masked by key, and home-folder user names removed.
+ */
+export function redactForShare(text: string, values: readonly string[] = shareSecretValues()): string {
+  return redactSensitiveText(redactSecretsInJsonText(redactSecretsInText(text, { values })));
+}
+
+/** The credential values this process knows; an incomplete set still masks what it has. */
+function shareSecretValues(): readonly string[] {
+  try { return knownSecretValuesNow(); } catch { return []; }
 }
 
 function escapeHtml(text: string): string {
@@ -93,15 +101,16 @@ export function renderChatShareHtml(input: {
   readonly messages: readonly Message[];
 }): { readonly html: string; readonly turns: number } {
   const rows: string[] = [];
+  const values = shareSecretValues();
   let turns = 0;
   for (const message of input.messages) {
     if (message.role !== "user" && message.role !== "assistant") continue;
     const text = contentToText(message.content).trim();
     if (text.length === 0) continue;
     if (message.role === "user") turns += 1;
-    rows.push(`<section class="${message.role}"><h2>${message.role === "user" ? "You" : "Omega"}</h2><pre>${escapeHtml(redactForShare(text))}</pre></section>`);
+    rows.push(`<section class="${message.role}"><h2>${message.role === "user" ? "You" : "Omega"}</h2><pre>${escapeHtml(redactForShare(text, values))}</pre></section>`);
   }
-  const title = `Omega chat ${escapeHtml(redactForShare(input.sessionId))}`;
+  const title = `Omega chat ${escapeHtml(redactForShare(input.sessionId, values))}`;
   const html = [
     "<!doctype html>",
     "<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
@@ -113,7 +122,7 @@ export function renderChatShareHtml(input: {
     "pre{white-space:pre-wrap;word-wrap:break-word;font:inherit;margin:0}",
     "@media (prefers-color-scheme: dark){body{color:#eee;background:#161616}.user{background:#1e2a44}.assistant{background:#242424}h2{color:#aaa}header{border-color:#333}}</style>",
     "</head><body>",
-    `<header><h1>${title}</h1><p>Read-only copy shared from Omega on ${escapeHtml(input.createdAt)} · folder ${escapeHtml(redactForShare(input.workspace))} · ${turns} turn${turns === 1 ? "" : "s"} · secrets and home-folder names redacted</p></header>`,
+    `<header><h1>${title}</h1><p>Read-only copy shared from Omega on ${escapeHtml(input.createdAt)} · folder ${escapeHtml(redactForShare(input.workspace, values))} · ${turns} turn${turns === 1 ? "" : "s"} · secrets and home-folder names redacted</p></header>`,
     rows.length > 0 ? rows.join("\n") : "<p>This conversation has no turns yet.</p>",
     "</body></html>",
     ""

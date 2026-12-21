@@ -123,7 +123,7 @@
       "packages/core/src/otel-egress.ts:808": [{ "text": "forgetContinuations(this);", "sha": "fa35bf000546" }],
       "packages/core/src/otel-egress.ts:849-865": [{ "text": "private async sweepStaleTraces(): Promise<void> {", "sha": "29eba5db8d0e" }],
       "packages/core/src/otel-egress.ts:904": [{ "text": "const continued = continuationBatch(this, batch, { bound: this.maxQueue, now: this.now(), maxAgeMs: 4 * this.maxTraceAgeMs });", "sha": "d258f0fb8190" }],
-      "packages/core/src/otel-egress.ts:904-914": [{ "text": "const continued = continuationBatch(this, batch, { bound: this.maxQueue, now: this.now(), maxAgeMs: 4 * this.maxTraceAgeMs });", "sha": "b567f6b3d314" }],
+      "packages/core/src/otel-egress.ts:904-914": [{ "text": "const continued = continuationBatch(this, batch, { bound: this.maxQueue, now: this.now(), maxAgeMs: 4 * this.maxTraceAgeMs });", "sha": "66d7ae36fdb2" }],
       "packages/core/src/permissions.ts:589": [{ "text": "const raw = JSON.parse(await readStoreText(this.filePath, \"permissions\")) as unknown;", "sha": "4d0d4daf583d" }],
       "packages/core/src/permissions.ts:611": [{ "text": "const text = encodeStoreText(`${JSON.stringify(payload, null, 2)}\\n`, { label: \"permissions\", file: this.filePath });", "sha": "1bc3f422f0cb" }],
       "packages/core/src/quality-gated-evaluator-heap-flag.test.ts:66-103": [{ "text": "describe(\"worker-isolated evaluation under a process heap flag\", () => {", "sha": "6a2d5b723284" }],

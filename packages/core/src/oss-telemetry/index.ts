@@ -19,6 +19,7 @@ export {
 export {
   buildScrubbedExceptionProperties,
   computeExceptionFingerprint,
+  redactTelemetrySecrets,
   scrubStackTrace,
   scrubTelemetryString,
   type OssTelemetryScrubOptions,

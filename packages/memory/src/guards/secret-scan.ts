@@ -282,7 +282,7 @@ const pemPrivateKeyDetector: GuardDetector = {
   class: "secret",
   scan(text: string): readonly GuardFinding[] {
     const findings: GuardFinding[] = [];
-    const pattern = /-----BEGIN ([A-Z ]*)PRIVATE KEY-----(?:[\s\S]*?-----END \1PRIVATE KEY-----|[\s\S]*$)/g;
+    const pattern = /-----BEGIN ([A-Z ]*)PRIVATE KEY( BLOCK)?-----(?:[\s\S]*?-----END \1PRIVATE KEY\2-----|[\s\S]*$)/g;
     for (const match of regExpMatchAll(text, pattern)) {
       if (match.index === undefined) {
         continue;
@@ -299,7 +299,7 @@ const pemPrivateKeyDetector: GuardDetector = {
 };
 
 /** Names whose value is a credential: `secret`, `token`, `password`, `api key`, `access key`, ... (not `max_tokens`). */
-const SECRET_NAME = String.raw`[A-Za-z0-9_.-]{0,128}(?:secret|passw(?:or)?d|passwd|pwd|api[_-]?key|access[_-]?key|private[_-]?key|auth[_-]?key|credential|tokens?(?![a-z])|_tokens?)[A-Za-z0-9_.-]{0,128}`;
+const SECRET_NAME = String.raw`[A-Za-z0-9_.-]{0,128}(?:secret(?:[ \t]key)?|passw(?:or)?d|passwd|pwd|_pass(?![a-z])|_pw(?![a-z])|(?:api|access|private)[_ \t-]?key|auth[_-]?key|(?:signing|encryption|master|hmac|app|session|license|store)[_-]?key|key[_-]data|_auth(?![a-z])|credential|tokens?(?![a-z])|_tokens?)[A-Za-z0-9_.-]{0,128}`;
 const ASSIGNED_VALUE = new RegExp(
   String.raw`(?<![A-Za-z0-9_.-])(${SECRET_NAME})((?:\\?["'])?\s*[:=]\s*(?:\\?["'])?)([A-Za-z0-9+/_.~!@#$%^&*-]{8,}={0,2})`,
   "gi"

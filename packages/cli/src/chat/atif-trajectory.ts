@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import {
+  redactSecretsInJsonText,
   redactSecretsInText,
   registerTraceEventDetailConsumer,
   screenToolResultSecrets,
@@ -174,8 +175,10 @@ export function resolvePositiveIntLaunchOption(
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
 }
 
-function scrubText(text: string): string {
-  const redacted = redactSecretsInText(text);
+/** One text of a trajectory as written: secret shapes, JSON held in the text by key, then known credential values. */
+export function scrubText(text: string): string {
+  // Free-text rules, then JSON held in the text (a `cat settings.json`, an NDJSON log) masked by key.
+  const redacted = redactSecretsInJsonText(redactSecretsInText(text));
   const masked = maskKnownSecretValuesInJson(redacted, "mask");
   return typeof masked === "string" ? masked : redacted;
 }

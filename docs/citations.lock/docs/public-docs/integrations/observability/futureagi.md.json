@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/observability/futureagi.md": {
-      "packages/core/src/futureagi-content.ts:123-139": [{ "text": "export function flattenMessages(prefix: string, messages: readonly Message[], content: ContentEncoder): JsonObject {", "sha": "4369612bc4f8" }],
-      "packages/core/src/futureagi-content.ts:166-170": [{ "text": "export function environmentSecretValues(env: Readonly<Record<string, string | undefined>>): string[] {", "sha": "d299cbc040d6" }],
-      "packages/core/src/futureagi-content.ts:40-115": [{ "text": "export class ContentEncoder {", "sha": "313f1b26dbca" }],
+      "packages/core/src/futureagi-content.ts:128-144": [{ "text": "export function flattenMessages(prefix: string, messages: readonly Message[], content: ContentEncoder): JsonObject {", "sha": "4369612bc4f8" }],
+      "packages/core/src/futureagi-content.ts:171-175": [{ "text": "export function environmentSecretValues(env: Readonly<Record<string, string | undefined>>): string[] {", "sha": "d299cbc040d6" }],
+      "packages/core/src/futureagi-content.ts:40-120": [{ "text": "export class ContentEncoder {", "sha": "f72d35c648b8" }],
       "packages/core/src/futureagi-exporter.ts:49-113": [{ "text": "export class FutureAgiTraceExporter {", "sha": "401ca70fac30" }],
       "packages/core/src/futureagi-spans.ts:116-149": [{ "text": "export function toFutureAgiTraceRequest(", "sha": "07acc6eee5d1" }],
       "packages/core/src/futureagi-spans.ts:211": [{ "text": "}", "sha": "d10b36aa74a5" }],
@@ -42,7 +42,7 @@
       "packages/core/src/runtime.ts:8102-8121": [{ "text": "context", "sha": "2d6c722d6c4b" }],
       "packages/core/src/runtime.ts:8549-8556": [{ "text": "let resultProducedAtMs: number | undefined;", "sha": "f6fbf86e6413" }],
       "packages/core/src/runtime.ts:9944-9959": [{ "text": "if (activeAdversarialVerify !== undefined) {", "sha": "d114d24f96fa" }],
-      "packages/core/src/secret-redaction.ts:314-470": [{ "text": "*/", "sha": "49aee2de4b76" }],
+      "packages/core/src/secret-redaction.ts:295-453": [{ "text": "*/", "sha": "1dd9ecfd4239" }],
       "packages/core/src/trace-context/deployment-identity.ts:63-79": [{ "text": "export function resolveDeploymentIdentity(env: Env = process.env): DeploymentIdentity | undefined {", "sha": "5b1807809aac" }],
       "packages/core/src/trace-context/span-identity.ts:43-55": [{ "text": "export function stampSpanIdentity(", "sha": "aa7a9831dfae" }],
       "packages/core/src/trace-detail.ts:61-96": [{ "text": "export function traceEventDetailWanted(): boolean {", "sha": "7d47ef801eab" }]

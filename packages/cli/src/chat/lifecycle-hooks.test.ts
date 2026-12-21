@@ -832,3 +832,33 @@ describe("lifecycle-hooks end-to-end chat runtime and notification integration",
     expect(received.message).toContain("npm test");
   });
 });
+
+describe("lifecycle hook stdin masks every value under a credential name", () => {
+  it("masks containers, numbers and name/value pairs, and keeps token counts", async () => {
+    const workspace = makeTempDir("omega-hooks-nested-");
+    const dumpFile = path.join(workspace, "hook-stdin.json");
+    const hookScript = `require("node:fs").writeFileSync(${JSON.stringify(dumpFile)}, require("node:fs").readFileSync(0, "utf8"));`;
+    writeHooksConfig(workspace, { hooks: { PreToolUse: [{ matcher: "http_request", command: [process.execPath, "-e", hookScript] }] } });
+    await runWorkspaceLifecycleHooks({
+      workspaceRoot: workspace,
+      event: "PreToolUse",
+      env: { PATH: process.env.PATH ?? "", HOME: workspace },
+      trusted: true,
+      toolName: "http_request",
+      toolInput: {
+        auth: { token: { value: "fakeplainvalue" } },
+        apiKeys: ["fakeplainkeyvalue"],
+        pin: { password: 12345678 },
+        env: [{ name: "DB_PASSWORD", value: "not-a-real-pass" }],
+        headers: [["X-Api-Key", "fakeplainkeyvalue"]],
+        max_tokens: 256
+      }
+    });
+    const stdin = readFileSync(dumpFile, "utf8");
+    for (const value of ["fakeplainvalue", "fakeplainkeyvalue", "12345678", "not-a-real-pass"]) expect(stdin).not.toContain(value);
+    const toolInput = (JSON.parse(stdin) as { toolInput: Record<string, unknown> }).toolInput;
+    expect(toolInput.max_tokens).toBe(256);
+    expect(toolInput.env).toEqual([{ name: "DB_PASSWORD", value: "[REDACTED]" }]);
+    expect(toolInput.headers).toEqual([["X-Api-Key", "[REDACTED]"]]);
+  });
+});

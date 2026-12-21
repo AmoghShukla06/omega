@@ -403,3 +403,19 @@ describe("deeply nested JSON message text fails closed", () => {
     expect(JSON.stringify(spans)).not.toContain("violet river pebble");
   });
 });
+
+describe("OTLP GenAI content: the process's own credential values", () => {
+  it("masks a credential value a tool printed as bare text, as the Future AGI exporter does", async () => {
+    const own = ["Zq8fake", "0fake0fake0"].join("");
+    const previous = process.env.COHERE_API_KEY;
+    process.env.COHERE_API_KEY = own;
+    try {
+      const spans = await exportFixture("hello", { finish: { result: `printenv says ${own}` }, start: { arguments: { command: `echo ${own}` } } });
+      const tool = toolOf(spans);
+      expect(textOf(tool, "gen_ai.tool.call.result")).not.toContain(own);
+      expect(textOf(tool, "gen_ai.tool.call.arguments")).not.toContain(own);
+    } finally {
+      if (previous === undefined) delete process.env.COHERE_API_KEY; else process.env.COHERE_API_KEY = previous;
+    }
+  });
+});

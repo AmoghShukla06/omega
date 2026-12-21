@@ -424,7 +424,8 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
       expect(scrubbed).toContain("<home>");
       expect(scrubbed).toContain("<email>");
       expect(scrubbed).toContain("<url>");
-      expect(scrubbed).toContain("[REDACTED_");
+      // The shared secret rules run first and mark what they mask `[redacted]`; the crash rules mark theirs `[REDACTED_*]`.
+      expect(scrubbed).toMatch(/\[REDACTED_|\[redacted\]/);
 
       const report1 = buildScrubbedCrashReport(err, {
         homeDir: "/Users/alice",

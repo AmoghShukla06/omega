@@ -18,6 +18,8 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from "n
 import path from "node:path";
 import {
   deriveTrajectTraceId,
+  knownSecretValuesNow,
+  redactSecretsInText,
   TrajectClient,
   type TrajectHybridSearchHit
 } from "@omega/core";
@@ -216,8 +218,11 @@ function normalizeHttpUrl(raw: string | undefined): string | undefined {
   }
 }
 
+/** Text as a record keeps it: the shared secret rules and the process's own credential values, then home paths, then cut. */
 function sanitizeText(text: string, maxLen: number): string {
-  const redacted = redactSensitiveText(text).split("\r\n").join("\n").trim();
+  let values: readonly string[] = [];
+  try { values = knownSecretValuesNow(); } catch { /* the rules still apply */ }
+  const redacted = redactSensitiveText(redactSecretsInText(text, { values })).split("\r\n").join("\n").trim();
   return redacted.length > maxLen ? `${redacted.slice(0, maxLen - 1)}…` : redacted;
 }
 

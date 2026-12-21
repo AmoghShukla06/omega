@@ -1,31 +1,62 @@
 // What a public share link may show: one concern. The snapshot is the trace-tree answer, redacted once at creation and
 // again on every read (so a secret Studio learned since is masked too). Redaction that throws is a refusal, never a pass.
 
-import { isSensitiveSecretFieldName, redactSecretsInText, REDACTED_PLACEHOLDER, type JsonValue } from "@omega/core";
+import { isSensitiveSecretFieldName, redactSecretsInJsonText, redactSecretsInText, REDACTED_PLACEHOLDER, secretPairName, type JsonValue } from "@omega/core";
 import type { StudioSecretSet } from "../http/redaction.js";
 import { redactStudioValue } from "../http/redaction.js";
 
 /** Fields that name a person, a connection or the request's own credentials: dropped, whatever their value. */
 const WITHHELD = /^(headers?|env|environment|cookies?|authorization|credentials?|connector|connectors?|connectorConfig|presetContext|memory|memories|email|emails|userId|userEmail|authUser|files?|artifacts?|bytes)$/i;
 const NEVER_NUMBER = /secret|password|passphrase|apikey/i;
+/** Header, cookie and env containers under any other name (`requestHeaders`, `envVars`, `processEnv`, `setCookies`). */
+const WITHHELD_CONTAINER = /(?:headers?|cookies?|env|envvars?|environment|environmentvariables?)$/;
+/** The largest JSON text read as JSON; larger JSON text is withheld. */
+const JSON_TEXT_MAX_CHARS = 262_144;
+
+function withheld(key: string): boolean {
+  return WITHHELD.test(key) || WITHHELD_CONTAINER.test(key.toLowerCase().replace(/[^a-z0-9]/g, ""));
+}
+
+/** Text as the share shows it: JSON held as text is scrubbed by the share's own rules inside it, other text by the text rules. */
+function scrubText(text: string): JsonValue | undefined {
+  const trimmed = text.trim();
+  if (trimmed[0] === "{" || trimmed[0] === "[") {
+    if (text.length > JSON_TEXT_MAX_CHARS) return undefined;
+    let parsed: unknown;
+    try { parsed = JSON.parse(trimmed); } catch { parsed = undefined; }
+    if (parsed !== undefined) {
+      const scrubbed = JSON.stringify(scrub(parsed) ?? null);
+      return scrubbed === JSON.stringify(parsed) ? text : scrubbed;
+    }
+  }
+  return redactSecretsInJsonText(redactSecretsInText(text));
+}
 
 /**
  * The share's copy of `value`, found under `key`. Below a secret name (`secretAbove`) every string is masked, at any depth,
- * while arrays and objects keep their shape.
+ * while arrays and objects keep their shape. A pair held as data (`{ name: "DB_PASSWORD", value }`, a `["X-Api-Key",
+ * value]` item of a list) is judged by the pair's name.
  */
 function scrub(value: unknown, key?: string, secretAbove = false): JsonValue | undefined {
-  if (key !== undefined && WITHHELD.test(key)) return undefined;
+  if (key !== undefined && withheld(key)) return undefined;
   const secret = secretAbove || (key !== undefined && isSensitiveSecretFieldName(key));
-  if (typeof value === "string") return secret ? REDACTED_PLACEHOLDER : redactSecretsInText(value);
+  if (typeof value === "string") return secret ? REDACTED_PLACEHOLDER : scrubText(value);
   if (typeof value === "number" || typeof value === "boolean" || value === null) {
     // A count named after tokens (inputTokens) is public data; a number that is a secret by name is not.
     return typeof value === "number" && key !== undefined && NEVER_NUMBER.test(key) ? REDACTED_PLACEHOLDER : value;
   }
-  if (Array.isArray(value)) return value.map((item) => scrub(item, undefined, secret) ?? null);
-  if (typeof value === "object" && value !== undefined) {
+  if (Array.isArray(value)) {
+    return value.map((item) => {
+      if (secretPairName(item)?.slot !== 1) return scrub(item, undefined, secret) ?? null;
+      const [name, inner] = item as [string, unknown];
+      return [scrub(name, undefined, secret) ?? null, scrub(inner, name, secret) ?? null];
+    });
+  }
+  if (typeof value === "object" && value !== null) {
     const out: Record<string, JsonValue> = {};
+    const pair = secretPairName(value);
     for (const [name, item] of Object.entries(value)) {
-      const kept = scrub(item, name, secret);
+      const kept = scrub(item, pair !== undefined && name === pair.slot ? pair.name : name, secret);
       if (kept !== undefined) out[name] = kept;
     }
     return out;
