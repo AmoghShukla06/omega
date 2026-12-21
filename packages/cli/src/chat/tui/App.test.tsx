@@ -1793,6 +1793,22 @@ describe("ChatApp — /schedule (Phase V: the wired path App→parser→controll
 });
 
 describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
+  it("shows the main process CPU, RSS and disk line when rows come from the async process list", async () => {
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const controller = {
+      ...base,
+      listProcesses: undefined,
+      listProcessesAsync: async () => [
+        { id: "sh-1", kind: "shell" as const, label: "sleep 30", status: "running" as const }
+      ]
+    } as typeof base;
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/ps");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("sleep 30"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/main · CPU .* · RSS \d/u));
+  });
+
   it("redacts scheduled and background process rows supplied by a controller", async () => {
     const secret = "sk-ant-process-secret-424242";
     const base = createMockTuiController({ schedule: (fn) => { fn(); } });

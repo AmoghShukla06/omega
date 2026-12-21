@@ -900,19 +900,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
   // The rows on screen, for the same reason; every read of the live list goes through here.
   const processesRef = useRef<readonly RunningProcess[]>([]);
-  const refreshProcesses = (): readonly RunningProcess[] => {
-    const rows = (controller.listProcesses?.() ?? []).map(safeProcessRow);
-    processesRef.current = rows;
-    setProcesses(rows);
-    setProcessResources(processResourceSamplerRef.current(workspaceRoot));
-    return rows;
-  };
+  // Every caller refreshes the `/ps` panel, so the host sample rides along: it is one resource
+  // read and one statfs, taken only while the panel asks for rows.
   const refreshProcessesAsync = async (): Promise<readonly RunningProcess[]> => {
     const rows = (controller.listProcessesAsync !== undefined
       ? await controller.listProcessesAsync()
       : controller.listProcesses?.() ?? []).map(safeProcessRow);
     processesRef.current = rows;
     setProcesses(rows);
+    setProcessResources(processResourceSamplerRef.current(workspaceRoot));
     return rows;
   };
   const [authOverlayOpen, setAuthOverlayOpen] = useState(false); const pendingLogin = usePendingLogin(controller.cancelOAuthLogin !== undefined ? () => controller.cancelOAuthLogin!() : undefined); // the waiting browser/device login's status line, Esc and /login cancel
