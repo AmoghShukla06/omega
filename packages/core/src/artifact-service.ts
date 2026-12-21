@@ -48,10 +48,13 @@ export interface LoadedArtifact {
   readonly bytes: Uint8Array;
   /** The byte-detected MIME type used for the artifact and its blob reference. */
   readonly mimeType: string;
-  /** The MIME type declared by the caller before byte detection. */
-  readonly declaredMimeType: string;
-  /** The MIME type detected from the saved bytes. */
-  readonly detectedMimeType: string;
+  /**
+   * The MIME type declared by the caller before byte detection. {@link ArtifactService.load} always sets it (a
+   * version saved before it was recorded reports `mimeType`); optional so other producers of this type still fit.
+   */
+  readonly declaredMimeType?: string;
+  /** The MIME type detected from the saved bytes. Set like {@link LoadedArtifact.declaredMimeType}. */
+  readonly detectedMimeType?: string;
   /** The existing content-addressed blob, not a filename-based copy. */
   readonly ref: ArtifactRef;
 }
@@ -83,7 +86,7 @@ export interface ScopedArtifactService {
   delete(filename: string): Promise<void>;
 }
 
-type CatalogVersion = Omit<LoadedArtifact, "bytes">;
+type CatalogVersion = Omit<LoadedArtifact, "bytes"> & { readonly declaredMimeType: string; readonly detectedMimeType: string };
 interface CatalogEntry {
   readonly partition: string;
   readonly filename: string;

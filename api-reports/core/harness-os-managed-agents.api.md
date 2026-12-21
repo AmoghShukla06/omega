@@ -3459,8 +3459,8 @@ export class LiveStepOutputRegistry {
 // @public
 interface LoadedArtifact {
     readonly bytes: Uint8Array;
-    readonly declaredMimeType: string;
-    readonly detectedMimeType: string;
+    readonly declaredMimeType?: string;
+    readonly detectedMimeType?: string;
     readonly mimeType: string;
     readonly ref: ArtifactRef;
     readonly version: number;
