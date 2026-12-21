@@ -30,6 +30,13 @@ export const TURN_INTERRUPTED_NO_REPLY_MARKER =
 export const TURN_WITHHELD_NO_REPLY_MARKER =
   "[the request above got no reply — omega withheld the draft answer]";
 
+/** After text shown before a tool call, when omega then stopped the turn's repeated tool calls with no answer. */
+export const TURN_TOOL_LOOP_SHOWN_MARKER =
+  "[the assistant text above was shown before its tool calls — omega stopped the repeated tool calls and the turn ended without an answer]";
+/** After a user request whose turn omega stopped for repeated tool calls before the assistant answered. */
+export const TURN_TOOL_LOOP_NO_REPLY_MARKER =
+  "[the request above got no reply — omega stopped the assistant's repeated tool calls before it answered]";
+
 const TURN_HISTORY_MARKERS: ReadonlySet<string> = new Set([
   TURN_INTERRUPTED_CUT_OFF_MARKER,
   TURN_FAILED_CUT_OFF_MARKER,
@@ -38,6 +45,8 @@ const TURN_HISTORY_MARKERS: ReadonlySet<string> = new Set([
   TURN_FAILED_NO_REPLY_MARKER,
   TURN_INTERRUPTED_NO_REPLY_MARKER,
   TURN_WITHHELD_NO_REPLY_MARKER,
+  TURN_TOOL_LOOP_SHOWN_MARKER,
+  TURN_TOOL_LOOP_NO_REPLY_MARKER,
 ]);
 
 /** True for a system row that is exactly one of the markers above. */

@@ -31,8 +31,9 @@ export function classifiedTurnFailureHeadline(firstLine: string): ClassifiedTurn
 }
 
 /** True when `code` appears as a whole number, not inside a port or an id (`:52999` is not a 529). */
+/** A whole-number `code` in `message`, not one that reports a JSON parse position, line or column. */
 function hasStatusCode(message: string, code: string): boolean {
-  return new RegExp(`(^|[^0-9])${code}([^0-9]|$)`).test(message);
+  return new RegExp(`(?<!\\b(?:position|line|column)\\s*)(^|[^0-9])${code}([^0-9]|$)`, "iu").test(message);
 }
 
 /** True when a turn-error message looks like a provider AUTH failure (401 / invalid credentials). */

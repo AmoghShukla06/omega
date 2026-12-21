@@ -25,6 +25,8 @@ import { safeTuiDetailText } from "./error-safety.js";
 import {
   TURN_FAILED_CUT_OFF_MARKER,
   TURN_FAILED_NO_REPLY_MARKER,
+  TURN_TOOL_LOOP_NO_REPLY_MARKER,
+  TURN_TOOL_LOOP_SHOWN_MARKER,
   TURN_WITHHELD_DRAFT_MARKER,
   TURN_WITHHELD_NO_REPLY_MARKER,
 } from "../turn-history-markers.js";
@@ -117,7 +119,8 @@ export function turnFailureDisposition(input: {
 /**
  * The rows a failed turn adds to model history, so it says what the screen shows:
  * a salvaged partial with its cut-off marker; for a refused draft, only the text already settled on
- * screen before a tool call (`shownBeforeTool`), marked withheld; otherwise a no-reply marker. An
+ * screen before a tool call (`shownBeforeTool`), marked withheld (or, for a stopped tool loop, marked
+ * stopped); otherwise a no-reply marker. An
  * answer already committed adds nothing.
  */
 export function turnFailureHistoryRows(input: {
@@ -136,9 +139,14 @@ export function turnFailureHistoryRows(input: {
   if (!(input.error instanceof HostRejectedAnswerError)) {
     return [{ role: "system", content: TURN_FAILED_NO_REPLY_MARKER }];
   }
+  // A stopped tool loop had no draft to withhold, so its rows say the loop was stopped, as its card does.
+  const stopped = input.error.toolLoopStopped;
   return input.shownBeforeTool.trim().length > 0
-    ? [{ role: "assistant", content: input.shownBeforeTool }, { role: "system", content: TURN_WITHHELD_DRAFT_MARKER }]
-    : [{ role: "system", content: TURN_WITHHELD_NO_REPLY_MARKER }];
+    ? [
+        { role: "assistant", content: input.shownBeforeTool },
+        { role: "system", content: stopped ? TURN_TOOL_LOOP_SHOWN_MARKER : TURN_WITHHELD_DRAFT_MARKER },
+      ]
+    : [{ role: "system", content: stopped ? TURN_TOOL_LOOP_NO_REPLY_MARKER : TURN_WITHHELD_NO_REPLY_MARKER }];
 }
 
 /**

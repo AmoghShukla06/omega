@@ -151,6 +151,14 @@ describe("decorateTurnError: stream, server and access faults name the cause and
     expect(decorateTurnError(raw)).toBe(`${headline}\n${fix}\nDetails withheld.`);
   });
 
+  it.each([
+    "Expected ',' or '}' after property value in JSON at position 500 (line 1 column 501)",
+    "Unexpected token in JSON at position 403",
+    "Unexpected token in JSON at position 429 (line 2 column 502)"
+  ])("reads a JSON parse position, line or column as a position, not a status code: %s", (raw) => {
+    expect(decorateTurnError(raw).split("\n")[0]).toBe("Message failed: the AI provider sent a response Omega could not read.");
+  });
+
   it("keeps a 400 request error on the model-selection fallback", () => {
     expect(decorateTurnError('400 {"error":{"message":"invalid request shape"}}').split("\n")[1]).toBe("Use /model to choose another model.");
   });
