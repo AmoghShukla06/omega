@@ -2034,6 +2034,23 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
   });
 });
 
+describe("ChatApp — focus view", () => {
+  it("keeps the scrollback transcript and points to --fullscreen when /focus is asked for outside it", async () => {
+    let handlers: TuiEventHandlers | undefined;
+    const base = createMockTuiController({ schedule: () => {} });
+    const controller = { ...base, start(h: TuiEventHandlers) { handlers = h; base.start(h); } };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    handlers!.onMessage({ id: "focus-history", role: "assistant", text: "an earlier settled answer" });
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("an earlier settled answer"));
+    await submitSlashLine(stdin, lastFrame, "/focus on");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("focus view needs the full-screen layout"));
+    const frame = lastFrame() ?? "";
+    expect(frame).not.toContain("focus · latest turn");
+    expect(frame.match(/an earlier settled answer/gu)).toHaveLength(1);
+  });
+});
+
 describe("ChatApp — resize awareness (Phase RESIZE)", () => {
   const widest = (frame: string): number =>
     Math.max(0, ...frame.split("\n").map((l) => l.replace(/\x1b\[[0-9;]*m/g, "").length));

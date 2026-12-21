@@ -10,7 +10,6 @@ import { detectReusableLogins as probeReusableLogins, reusableLoginOffer, type R
 import { Branding } from "./components/Branding.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
 import { Transcript } from "./components/Transcript.js";
-import { FocusView } from "./components/FocusView.js";
 import { FullscreenTranscript } from "./components/FullscreenTranscript.js";
 import { FULLSCREEN_WHEEL_ROWS, useFullscreenTranscript } from "./use-fullscreen-transcript.js";
 import { StreamingAssistant } from "./components/StreamingAssistant.js";
@@ -851,7 +850,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [verbose, setVerbose] = useState(seeded.verbose);
   // Answer-first transcript projection. Like verbose, this is a durable display preference rather
   // than session data: the full record remains available through Ctrl-T.
-  const [focusMode, setFocusMode] = useState(seeded.focus === true);
+  // The focus view needs the full-screen layout's bounded viewport. In scrollback mode it would be an
+  // unbounded live region (every repaint a full clear once it passes the terminal's height), so a
+  // saved `focus: true` applies only to full-screen launches.
+  const [focusMode, setFocusMode] = useState(fullscreen && seeded.focus === true);
   // Read at message arrival by the controller handlers (bound once), so a `verboseOnly` receipt is
   // admitted exactly when /verbose is on at that moment; settled <Static> rows never re-render.
   const verboseRef = useRef(verbose);
@@ -3426,6 +3428,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       },
       focus: (mode) => {
         dispatch({ type: "localEcho", text: line });
+        if (!fullscreen) {
+          dispatch({ type: "system", text: "focus view needs the full-screen layout — start Omega with --fullscreen. Here, Ctrl-T pages the whole transcript." });
+          return;
+        }
         if (mode === "status") {
           dispatch({ type: "system", text: `focus view is ${focusMode ? "on" : "off"} — /focus on · /focus off` });
           return;
@@ -4685,15 +4691,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             {...(plain ? { plain: true } : {})}
           />
         </>
-      ) : focusMode ? (
-        <FocusView
-          theme={theme}
-          messages={state.messages}
-          columns={cols}
-          progressGrouping={progressGrouping}
-          {...(verbose ? { outputMax: 1000 } : {})}
-          {...(plain ? { plain: true } : {})}
-        />
       ) : (
         <Transcript
           theme={theme}
