@@ -692,12 +692,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // gets the auto-deny + countdown.
   const approvalTimeoutMs = approvalTimeoutFromEnv(env ?? process.env);
   const [state, dispatch] = useReducer(applyTuiEvent, undefined, () => initialTuiState(initialStatus, onboarding));
-  useEffect(() => {
-    const quarantined = preferencesStoreRef.current?.corruptionNotice();
-    if (quarantined !== undefined) {
-      dispatch({ type: "system", text: `⚠ malformed TUI preferences were moved aside to ${quarantined}; defaults were used.` });
-    }
-  }, []);
   const currentProcessingLocation = useMemo(() => resolveChatProcessingLocation({
     backend: state.status.vendor ?? state.status.providerId,
     provider: state.status.vendor ?? state.status.providerId,
