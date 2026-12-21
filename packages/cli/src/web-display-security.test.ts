@@ -97,7 +97,7 @@ function browser(responses: Record<string, unknown>, error?: string, html = serv
       createElement: (tag: string) => new DomNode(tag, onHtml),
       createTextNode: (text: string) => { const node = new DomNode("#text", onHtml); node.textContent = text; return node; }
     },
-    crypto: webcrypto, TextDecoder,
+    crypto: webcrypto, TextDecoder, navigator: {},
     fetch: async (url: string) => { if (error !== undefined) throw new Error(error); const key = url.replace(/^\/api\/s\/[^/]+\//, "/api/"); return { json: async () => responses[key] }; }
   });
   runInContext(pageScript(html), context);

@@ -1,9 +1,11 @@
 import {
   DockerSandbox,
   LocalSandbox,
+  createSlackTools,
   createToolSearchTool,
   type JsonObject,
   type McpClient,
+  type McpElicitationOptions,
   type ModelProvider,
   type SandboxCommandInspection,
   type SandboxCommandResult,
@@ -109,6 +111,8 @@ export interface CreateChatToolRuntimeOptions {
   readonly json: boolean;
   readonly isTty: boolean; /** Where a consequential browser call (submit, pay, send, delete, a password or card form) is put to the person: the surface's confirmation prompt, read when asked. Absent or `undefined`: the call is refused. */ readonly browserConfirm?: () => ((request: ChatConfirmRequest) => Promise<boolean>) | undefined;
   readonly loadMcpTools?: typeof loadChatMcpTools;
+  /** Interactive MCP form answers; omitted by line/headless surfaces, which fail closed. */
+  readonly elicitation?: McpElicitationOptions;
   /**
    * REVIEW-33 — which chat surface prints the MCP failure hints. The TUI (default) advertises its
    * real `/mcp key`//`/mcp reconnect` commands; line mode passes "line" to get shell/restart fixes.
@@ -1368,6 +1372,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     {
       hintSurface: options.mcpHintSurface ?? "interactive",
       onClient: (client) => { openMcpClients.add(client); },
+      ...(options.elicitation !== undefined ? { elicitation: options.elicitation } : {}),
       ...(options.config.mcpDeferLoading !== undefined ? { deferLoading: options.config.mcpDeferLoading } : {})
     }
   );
@@ -1377,9 +1382,23 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const platform = terminalBenchReleasePolicy.releaseGate
     ? { tools: [], notes: [] }
     : await discoverPlatformTools();
-  if (options.isTty && !options.json && platform.notes.length > 0) {
+  // The native Slack connector is available in local chat when the operator supplies the official
+  // bot token. Keep the token in the environment closure; it is never part of a tool definition,
+  // note, or model-visible value. Benchmark-isolated chat must not inherit host credentials.
+  const slackToken = runtimeEnv.SLACK_BOT_TOKEN;
+  const slackConfigured = typeof slackToken === "string" && slackToken.trim() !== "";
+  const slackTools = benchmarkIsolation === undefined && slackConfigured
+    ? createSlackTools({
+      getToken: () => slackToken,
+      ...(options.io.fetch === undefined ? {} : { fetch: options.io.fetch })
+    })
+    : [];
+  const platformNotes = slackConfigured && benchmarkIsolation === undefined
+    ? [...platform.notes, "slack: enabled (SLACK_BOT_TOKEN)"]
+    : platform.notes;
+  if (options.isTty && !options.json && platformNotes.length > 0) {
     options.beforeStatusWrite?.();
-    options.io.stdout?.write(`tools: ${platform.notes.join("; ")}\n`);
+    options.io.stdout?.write(`tools: ${platformNotes.join("; ")}\n`);
   }
 
   const baseTools = filterBenchmarkIsolationTools(
@@ -1387,6 +1406,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       ...buildBaseTools(options.provider),
       ...mcp.tools,
       ...platform.tools,
+      ...slackTools,
       ...(terminalBenchReleasePolicy.releaseGate ? [] : (options.extraTools ?? []))
     ],
     runtimeEnv
@@ -1575,7 +1595,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       servers: pluginServers?.servers ?? [],
       ...(options.config.mcpDeferLoading !== undefined ? { configDeferLoading: options.config.mcpDeferLoading } : {})
     }),
-    platformNotes: platform.notes,
+    platformNotes,
     sandboxFactory,
     ...(executedVerifierSandboxFactory !== undefined ? { executedVerifierSandboxFactory } : {}),
     hardIsolationProven: benchmarkIsolation !== undefined,

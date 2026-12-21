@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/components/agents.md": {
-      "packages/cli/src/cli-main.ts:1709-1761": [{ "text": "});", "sha": "21b30cef842b" }],
+      "packages/cli/src/cli-main.ts:1719-1771": [{ "text": "});", "sha": "21b30cef842b" }],
       "packages/core/src/agent-contract.ts:1006-1012": [{ "text": "} catch {", "sha": "a35f77153c50" }],
       "packages/core/src/agent-contract.ts:1023-1030": [{ "text": "const tool = registry?.get(name);", "sha": "ef18a7089c1e" }],
       "packages/core/src/agent-contract.ts:1042-1049": [{ "text": "const skill = registry?.get(name);", "sha": "1864cdca1741" }],

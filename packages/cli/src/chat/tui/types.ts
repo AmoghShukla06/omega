@@ -10,6 +10,7 @@ import type { rememberVerifiedUserFact } from "../memory-operator.js";
 import type { ConnectorStatus } from "../connectors.js";
 import type { McpServerEntry } from "../../mcp-command.js";
 import type { McpAddProbeOutcome } from "../mcp-probe.js";
+import type { McpToolChecklistItem, McpToolSelectionConfig } from "../mcp-tool-selection.js";
 import type { ScheduledTask, ScheduleTrigger } from "../scheduler.js";
 import type { ChatFailedTurnRecord, ChatSessionSummary } from "../session-controls.js";
 import type { ChatCompletionListPathEntries } from "../input-completion.js";
@@ -138,6 +139,11 @@ export interface TuiStatus {
   readonly branch?: string;
   /** Approval/patch posture: "on-request" (asks per action) · "auto-edit" (pre-approved prefixes) · "read-only". */
   readonly mode?: string;
+  /** An operator-requested task-only posture (`/mode full-access --task`), restored when that task settles, fails, or is canceled. */
+  readonly temporaryPermissionMode?: {
+    readonly mode: ChatPermissionMode;
+    readonly restoreTo: ChatPermissionMode;
+  } | undefined;
   /** Native reasoning effort in use: "low" · "medium" · "high" · "xhigh" · "max" (from operator state; change with `/effort`). */
   readonly effort?: string;
   /**
@@ -438,6 +444,12 @@ export type TuiControllerIdentity =
   | { readonly kind: "local" }
   | { readonly kind: "remote"; readonly origin: string };
 
+export interface TuiTranscriptEditResult {
+  readonly ok: boolean;
+  readonly text?: string;
+  readonly reason?: string;
+}
+
 /**
  * The backend bridge. The React app calls `start` once with handlers, then renders whatever flows in.
  * A real controller wraps the existing chat backend (agent runtime, slash registry, tools); a mock
@@ -452,6 +464,15 @@ export interface ChatTuiController {
   start(handlers: TuiEventHandlers): void | Promise<void>;
   /** User submitted a line (a task or a /slash command). */
   submit(text: string): void;
+  /**
+   * Submit a prompt from a local automation client without touching the visible composer. The reply is
+   * an admission receipt, not a model completion receipt; the prompt may still be queued behind a turn.
+   */
+  submitExternal?(text: string): {
+    readonly accepted: boolean;
+    readonly turnId?: string;
+    readonly error?: string;
+  };
   /** Ctrl-C / interrupt the active turn. Remote controllers may wait for server acknowledgement. */
   interrupt(): void | Promise<void>;
   /** RESUME-AFTER-CANCEL: re-run the most-recently-cancelled turn (e.g. a society run stopped by Esc).
@@ -484,6 +505,8 @@ export interface ChatTuiController {
    * `/…` commands here so stateful commands mutate the same session as turns.
    */
   dispatchSlash?(line: string): void;
+  /** Fork the current session, rewind through a selected user turn, and return its text for editing. */
+  editTranscriptTurn?(turn: number): Promise<TuiTranscriptEditResult>;
   /** Run a `!cmd` quick-shell through the governed sandbox, rendering output to the transcript. */
   runShell?(cmd: string): void;
   /** Pick a model from the model picker (vendor id). */
@@ -545,6 +568,16 @@ export interface ChatTuiController {
   probeAddMcpServer?(entry: McpServerEntry): Promise<McpAddProbeOutcome>;
   /** MCP.4 — hot-reconnect: load a configured server's tools into THIS session (no restart). Omit target = all not-yet-loaded. */
   reconnectMcp?(target?: string): Promise<{ readonly ok: boolean; readonly note: string }>;
+  /** List and persist one server's per-tool selection, then re-bridge live. */
+  mcpToolSelection?(target: string): Promise<{
+    readonly ok: boolean;
+    readonly note: string;
+    readonly server?: string;
+    readonly items?: readonly McpToolChecklistItem[];
+    readonly selection?: McpToolSelectionConfig;
+  }>;
+  /** Apply a checklist selection to one server and re-bridge it live. */
+  setMcpToolSelection?(target: string, selection: McpToolSelectionConfig): Promise<{ readonly ok: boolean; readonly note: string }>;
   /** Phase MCP 3b — store a server secret (by env var) to the governed 0600 store; injected at next start. */
   storeMcpSecret?(envVarName: string, value: string): void;
   /** Phase IMPORT.2 — copy provider keys from another CLI (hermes/openclaw) into the connect store (no echo). */
@@ -650,10 +683,18 @@ export interface ChatTuiController {
   listForgedSkills?(): readonly { readonly name: string; readonly description: string }[];
   /** SW-TOOLS-11: the `/skills` rows of the learned skills and runbooks this session loaded (each marked LEARNED, with its source and admission), and those a store holds that did not load. */
   listLearnedSkills?(): readonly string[];
+  /** Bare, slash-safe names the composer may offer as `@skill` mentions. */
+  listSkillMentionNames?(): readonly string[];
   /** The current named permission mode (Phase Y): default | auto-edit | plan | full-access. */
   permissionMode?(): ChatPermissionMode;
   /** Set the named permission mode (Phase Y) — drives the approval-gate policy + HUD tag. */
   setPermissionMode?(mode: ChatPermissionMode): void;
+  /**
+   * Operator-only `/mode full-access --task`: full access until the current (or next) task ends,
+   * then the session mode returns. Refused from plan mode, by managed settings, or by an untrusted
+   * directory; the string is the reason.
+   */
+  setTaskPermissionMode?(mode: "full-access"): { readonly ok: true } | { readonly ok: false; readonly reason: string };
   /** Cycle the permission mode (Phase W, Shift+Tab) through default→auto-edit→plan; returns the new mode. */
   cyclePermissionMode?(): ChatPermissionMode;
   /** Current browser-autonomy posture. */
@@ -694,6 +735,8 @@ export interface TuiEventHandlers {
   /** Remote-controller hook for a matching approval resolved by another client or a server acknowledgement. */
   onApprovalResolved?(id: string): void;
   onModelOptions(options: readonly TuiModelOption[]): void;
+  /** Replace the visible transcript after a session edit or resume. */
+  onTranscriptLoad?(messages: readonly TuiMessage[]): void;
   /** Society live tree update (Phase F) — fired per event during a society turn; undefined when no tree. */
   onSocietyTree?(tree: SocietyTree | undefined): void;
   /**

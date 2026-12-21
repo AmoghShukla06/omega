@@ -178,7 +178,7 @@ The identity arms joined the kit on 2026-10-20. That day they passed on SQLite +
 
 <details><summary>Source</summary>
 
-The kit is `packages/memory/src/memory-store-conformance.ts:386-633`, with the tenants at `packages/memory/src/memory-store-conformance.ts:324-353`, the identity arms at `packages/memory/src/memory-store-conformance-identity.ts:37-113` and the verdict at `packages/memory/src/memory-store-conformance.ts:605-645`. It is exported from `@omega/memory` and `@omega/core` (`packages/core/src/index.ts:43`). Each backend's evidence is its page's badge; [Evidence classes](#evidence-classes) defines them.
+The kit is `packages/memory/src/memory-store-conformance.ts:386-633`, with the tenants at `packages/memory/src/memory-store-conformance.ts:324-353`, the identity arms at `packages/memory/src/memory-store-conformance-identity.ts:37-113` and the verdict at `packages/memory/src/memory-store-conformance.ts:605-645`. It is exported from `@omega/memory` and `@omega/core` (`packages/core/src/index.ts:44`). Each backend's evidence is its page's badge; [Evidence classes](#evidence-classes) defines them.
 
 </details>
 
@@ -353,7 +353,7 @@ To write your own, see [Custom backends](custom-backend.md).
 
 <details><summary>Source</summary>
 
-The drivers are listed in `packages/memory/src/backends/index.ts:14-94`; Vertex AI Vector Search stays in `@omega/core` (`packages/memory/src/backends/index.ts:1-11`, `packages/core/src/index.ts:100`). `@omega/core` re-exports the other backends at `packages/core/src/index.ts:43`. The optional-package runs are recorded outside this repository (2026-08-12).
+The drivers are listed in `packages/memory/src/backends/index.ts:14-94`; Vertex AI Vector Search stays in `@omega/core` (`packages/memory/src/backends/index.ts:1-11`, `packages/core/src/index.ts:101`). `@omega/core` re-exports the other backends at `packages/core/src/index.ts:44`. The optional-package runs are recorded outside this repository (2026-08-12).
 
 </details>
 
@@ -369,7 +369,7 @@ The Evidence column above says what ran for each backend:
 
 <details><summary>Source</summary>
 
-CI's `workspace-tests` job runs every package's tests, the `pnpm test` that `pnpm verify` ends with, split by package (`.github/workflows/ci.yml:963-971`); the `verify` job runs the rest of `pnpm verify` (`.github/workflows/ci.yml:86-92`, `package.json:67`). The docs examples and displayed outputs run in parallel jobs. A docker suite skips by name when no server answers, for example `packages/memory/src/backends/memory-redis.docker.test.ts:156-157`; the service fakes sit beside their drivers and are not exported (`packages/memory/src/backends/index.ts:1-11`).
+CI's `workspace-tests` job runs every package's tests, the `pnpm test` that `pnpm verify` ends with, split by package (`.github/workflows/ci.yml:1069-1077`); the `verify` job runs the rest of `pnpm verify` (`.github/workflows/ci.yml:86-92`, `package.json:67`). The docs examples and displayed outputs run in parallel jobs. A docker suite skips by name when no server answers, for example `packages/memory/src/backends/memory-redis.docker.test.ts:156-157`; the service fakes sit beside their drivers and are not exported (`packages/memory/src/backends/index.ts:1-11`).
 
 </details>
 

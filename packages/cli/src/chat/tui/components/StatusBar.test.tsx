@@ -168,6 +168,17 @@ describe("StatusBar (Ink HUD) — CALM DEFAULT essential-only line", () => {
     expect(on).not.toContain("sandbox");
   });
 
+  it("shows the temporary task posture and its restore target", () => {
+    const { lastFrame } = render(
+      <StatusBar theme={defaultTuiTheme} status={baseStatus({
+        mode: "full-access",
+        temporaryPermissionMode: { mode: "full-access", restoreTo: "plan" }
+      })} columns={120} />
+    );
+    const frame = plain(lastFrame() ?? "");
+    expect(frame).toContain("full access · this task → plan");
+  });
+
   it("keeps the FULL-ACCESS danger tag always-on — it screams with ⚠ + plain words", () => {
     const { lastFrame } = render(
       <StatusBar theme={defaultTuiTheme} status={baseStatus({ mode: "full-access" })} columns={120} />

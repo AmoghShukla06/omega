@@ -649,13 +649,13 @@ The server is not marked trusted, so its tools arrive graded high risk, and in t
 
 <details><summary>Source</summary>
 
-The CLI bridge starts only servers that could provide a tool the spec names, and preserves its tool allowlist: `packages/cli/src/run-mcp.ts:16-40`, `packages/cli/src/run-mcp.ts:86-136`.
+The CLI bridge starts only servers that could provide a tool the spec names, and preserves its tool allowlist: `packages/cli/src/run-mcp.ts:16-40`, `packages/cli/src/run-mcp.ts:88-138`.
 
 </details>
 
 <details><summary>Source</summary>
 
-Why the catalog has no Gmail recipe: `packages/cli/src/chat/connectors.ts:252-261`; the test checks that the command writes exactly the entry above and that the catalog lists none. `omega mcp add`: `packages/cli/src/mcp-command.ts:144-212`. The chat imports a server with its trust setting (`packages/cli/src/chat/mcp-bridge.ts:420-424`), and an untrusted server's tools get risk `high`, `destructive` and `openWorld` (`packages/core/src/mcp.ts:4417-4460`). The chat grades a tool that is not a shell command from those annotations (`packages/cli/src/chat/approval-gate.ts:1371-1417`) and asks before a high-risk call (`packages/cli/src/chat/approval-gate.ts:1261-1360`). `full-access` approves them before that (`packages/cli/src/chat/approval-gate.ts:695-712`), and `/mode full-access` switches to it (`packages/cli/src/chat/command-palette.ts:196`).
+Why the catalog has no Gmail recipe: `packages/cli/src/chat/connectors.ts:252-261`; the test checks that the command writes exactly the entry above and that the catalog lists none. `omega mcp add`: `packages/cli/src/mcp-command.ts:162-236`. The chat imports a server with its trust setting (`packages/cli/src/chat/mcp-bridge.ts:420-424`), and an untrusted server's tools get risk `high`, `destructive` and `openWorld` (`packages/core/src/mcp.ts:4469-4512`). The chat grades a tool that is not a shell command from those annotations (`packages/cli/src/chat/approval-gate.ts:1371-1417`) and asks before a high-risk call (`packages/cli/src/chat/approval-gate.ts:1261-1360`). `full-access` approves them before that (`packages/cli/src/chat/approval-gate.ts:695-712`), and `/mode full-access` switches to it (`packages/cli/src/chat/command-palette.ts:197`).
 
 </details>
 

@@ -123,7 +123,7 @@ The model is offered every tool in the table under [The tools](#the-tools). It w
 
 <details><summary>Source</summary>
 
-`createFullAccessAgentToolkit` sets the approval overrides, merges the file tools with the shell tools, and adds `forge_tool`, `compose_tool`, `sync_tools` and `tool_search` (`packages/core/src/agent-toolkit.ts:215-285`). Without a policy or factory the run's sandbox is a `NoopSandbox`, which refuses every operation (`packages/core/src/sandbox.ts:505-537`, `packages/core/src/sandbox.ts:6356-6359`).
+`createFullAccessAgentToolkit` sets the approval overrides, merges the file tools with the shell tools, and adds `forge_tool`, `compose_tool`, `sync_tools` and `tool_search` (`packages/core/src/agent-toolkit.ts:215-285`). Without a policy or factory the run's sandbox is a `NoopSandbox`, which refuses every operation (`packages/core/src/sandbox.ts:507-539`, `packages/core/src/sandbox.ts:6362-6365`).
 
 </details>
 
@@ -865,7 +865,7 @@ The `put` options are in [ArtifactPutOptions](built-in-toolkit-options.md#artifa
 
 <details><summary>Source</summary>
 
-In the default profile `forge_tool` has the approval mode `never` (`packages/core/src/agent-toolkit.ts:144-160`), and it compiles the model's code in the calling process, in a `node:vm` context where code generation from strings is off (`packages/core/src/forge-compile.ts:28-58`, `packages/core/src/forged-context.ts:190-208`). The permission guard wraps the file tools and `terminal_exec` (`packages/core/src/personal-tools.ts:1308-1315`), `edit_file`, `shell` and `fetch_url` (`packages/core/src/baseline-bash-permission-guard.ts:34-45`). A `LocalSandbox` root confines the file tools and a command's working directory, not the command (`packages/core/src/sandbox.ts:548-561`).
+In the default profile `forge_tool` has the approval mode `never` (`packages/core/src/agent-toolkit.ts:144-160`), and it compiles the model's code in the calling process, in a `node:vm` context where code generation from strings is off (`packages/core/src/forge-compile.ts:28-58`, `packages/core/src/forged-context.ts:190-208`). The permission guard wraps the file tools and `terminal_exec` (`packages/core/src/personal-tools.ts:1308-1315`), `edit_file`, `shell` and `fetch_url` (`packages/core/src/baseline-bash-permission-guard.ts:34-45`). A `LocalSandbox` root confines the file tools and a command's working directory, not the command (`packages/core/src/sandbox.ts:550-563`).
 
 </details>
 

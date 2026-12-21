@@ -451,6 +451,39 @@ async function executeShell(toolDefinition: ToolDefinition): Promise<{
 }
 
 describe("chat tool runtime", () => {
+  it("mounts the native Slack tools from the configured bot token", async () => {
+    const workspaceRoot = await mkdtemp(path.join(os.tmpdir(), "omega-chat-tools-slack-"));
+    const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
+      expect(init.headers).toMatchObject({ authorization: "Bearer xoxb-fixture-token" });
+      return new Response(JSON.stringify({ ok: true, channels: [], response_metadata: { next_cursor: "" } }), { status: 200 });
+    });
+    const runtime = await createChatToolRuntime({
+      provider: new EchoModelProvider(),
+      config: {},
+      workspaceRoot,
+      io: { env: { SLACK_BOT_TOKEN: "xoxb-fixture-token" }, fetch: fetchImpl as typeof fetch },
+      json: true,
+      isTty: false,
+      buildBaseTools: () => [],
+      loadMcpTools: async () => ({ tools: [], notes: [], diagnostics: [] }),
+      discoverPlatformTools: async () => ({ tools: [], notes: [] })
+    });
+
+    try {
+      expect(runtime.baseTools.filter((tool) => tool.name.startsWith("slack_")).map((tool) => tool.name)).toEqual([
+        "slack_list_channels", "slack_channel_history", "slack_thread_replies", "slack_user_info",
+        "slack_search_messages", "slack_post_message", "slack_reply_in_thread", "slack_add_reaction"
+      ]);
+      expect(runtime.platformNotes).toContain("slack: enabled (SLACK_BOT_TOKEN)");
+      await expect(runtime.baseTools.find((tool) => tool.name === "slack_list_channels")!.execute({}, {} as never)).resolves.toEqual({
+        channels: [], nextCursor: null
+      });
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    } finally {
+      await runtime.dispose();
+    }
+  });
+
   it("rejects a tag that resolves to a foreign image before Docker can create a preflight container", async () => {
     const calls: string[][] = [];
     const foreignImageId = `sha256:${"b".repeat(64)}`;
@@ -1346,7 +1379,7 @@ describe("chat tool runtime", () => {
         mcpServers: [{ name: "docs", command: "omega-docs" }]
       },
       workspaceRoot,
-      io: {},
+      io: { env: {} },
       json: true,
       isTty: false,
       buildBaseTools: () => [tool("terminal_exec"), tool("file_read")],
@@ -1763,6 +1796,7 @@ describe("chat tool runtime", () => {
       config: {},
       workspaceRoot,
       io: {
+        env: {},
         stdout: {
           write: (chunk: string) => {
             writes.push(chunk);
@@ -1785,6 +1819,7 @@ describe("chat tool runtime", () => {
       config: {},
       workspaceRoot,
       io: {
+        env: {},
         stdout: {
           write: (chunk: string) => {
             writes.push(chunk);

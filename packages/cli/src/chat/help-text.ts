@@ -13,9 +13,11 @@ import { chatProviderBackendChoices } from "./provider-catalog-data.js";
 export function chatHelpText(): string {
   return [
     "omega chat [--backend <backend>] [--model <model>] [--session <id> | --continue [title]]",
+    "           [--image <path>]... [--attach <path>]...",
     "           [--workspace <dir>] [--project <id>] [--memory-store <path>] [--session-store <path>]",
     "           [--no-learning | --learning on|off] [--json] [--tui | --no-tui | --classic] [--fullscreen]",
     "omega chat [options] \"<prompt>\"   run one turn and exit; with --json, print its JSON record",
+    "omega chat send --session <id> [--json] \"<prompt>\"   submit to a running local TUI and get an ack",
     "",
     "An agent chat in the terminal with file, shell and search tools.",
     "Local interactive chat (TTY, no --json, flagship) shows answers after its built-in check decision.",
@@ -42,6 +44,8 @@ export function chatHelpText(): string {
       CHAT_HELP_OPTION_INDENT
     ),
     ...helpOption("--model <model>", "Model (default: the backend's own); <vendor>/<model> also names the backend."),
+    ...helpOption("--image <path>", "Attach a local PNG, JPEG, GIF or WebP image; repeat for multiple images."),
+    ...helpOption("--attach <path>", "Attach a local text or document file; repeat to preserve command-line order. Text files are included directly."),
     ...helpOption("--session <id>", "Session id; reuse one to resume its transcript and memory (default: new)."),
     ...helpOption("--continue [title]", "Last-active saved-turn session in this project, or unique [title] match."),
     ...helpOption("--workspace <dir>", "Sandbox root for the file, shell and search tools (default: cwd)."),
@@ -123,7 +127,7 @@ export function chatHelpText(): string {
 export const CHAT_HELP_MAX_LINE = 100;
 
 /** The approved help line budget, shared by unit and PTY help checks. It grew from 85 when every accepted flag got its line (121: `--user`). */
-export const CHAT_HELP_MAX_LINES = 144; // 144: `--retry-window <seconds>` (+1) on top of main's 143-line budget.
+export const CHAT_HELP_MAX_LINES = 146; // 146: `--retry-window <seconds>` (+1) on top of 145. 145: `omega chat send`, the `--image`/`--attach` usage line and the `--image`, `--attach` options (+4) on top of `--atif-path`, `--effort`, `--context-window` and `--max-output-tokens`. 137: `--worktree <name>` (+1). 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
 
 /** Option text starts in this column; a longer flag keeps its text on the same line, two spaces after it. */
 const CHAT_HELP_OPTION_INDENT = " ".repeat(23);
