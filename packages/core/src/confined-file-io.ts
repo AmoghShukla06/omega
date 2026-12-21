@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { constants, type BigIntStats } from "node:fs";
 import {
   lstat,
+  mkdir,
   open,
   readdir,
   readlink,
@@ -28,7 +29,14 @@ import path from "node:path";
  *
  * Windows has no `O_NOFOLLOW` and no directory descriptors; there the canonical-path and descriptor
  * identity checks still run, right before each act.
+ *
+ * Staying under the root is not always enough: a caller that guards paths inside it (a forbidden or
+ * read-only path) passes `admit`, which is called with the real path the operation is about to act on,
+ * found from what was opened, and throws to refuse it.
  */
+
+/** Refuses (throws) when the operation may not act on `real`, the real path it found for its target. */
+export type Admit = (real: string) => Promise<void>;
 
 const NO_FOLLOW = constants.O_NOFOLLOW ?? 0;
 const NON_BLOCK = constants.O_NONBLOCK ?? 0;
@@ -59,7 +67,7 @@ async function locate(
   handle: FileHandle,
   spelled: string,
   realRoot: string,
-): Promise<{ readonly pinned: boolean }> {
+): Promise<{ readonly pinned: boolean; readonly where: string }> {
   const info = await handle.stat({ bigint: true });
   let where: string | undefined;
   if (process.platform === "linux")
@@ -72,21 +80,22 @@ async function locate(
   }
   if (!isInside(realRoot, where))
     throw confinedPathError(`Path leaves its root: ${spelled}`, "EXDEV");
-  return { pinned };
+  return { pinned, where };
 }
 
 /**
- * Open `target` for reading and prove the descriptor is a regular file under `root`. The caller reads
- * from the returned handle and closes it.
+ * Open `target` for reading and prove the descriptor is a regular file under `root` that `admit`
+ * allows. The caller reads from the returned handle and closes it.
  */
-export async function openFileInside(root: string, target: string): Promise<FileHandle> {
+export async function openFileInside(root: string, target: string, admit?: Admit): Promise<FileHandle> {
   const realRoot = await realpath(root);
   const handle = await open(await realpath(target), constants.O_RDONLY | NO_FOLLOW | NON_BLOCK);
   try {
     const info = await handle.stat();
     if (info.isDirectory()) throw confinedPathError(`Is a directory: ${target}`, "EISDIR");
     if (!info.isFile()) throw confinedPathError(`Not a regular file: ${target}`, "EINVAL");
-    await locate(handle, target, realRoot);
+    const { where } = await locate(handle, target, realRoot);
+    await admit?.(where);
     return handle;
   } catch (error) {
     await handle.close().catch(() => undefined);
@@ -98,9 +107,10 @@ export async function openFileInside(root: string, target: string): Promise<File
 export async function readFileInside(
   root: string,
   target: string,
-  maxBytes?: number,
+  options: { readonly maxBytes?: number | undefined; readonly admit?: Admit | undefined } = {},
 ): Promise<Buffer> {
-  const handle = await openFileInside(root, target);
+  const { maxBytes } = options;
+  const handle = await openFileInside(root, target, options.admit);
   try {
     if (maxBytes === undefined) return await handle.readFile();
     const bytes = Buffer.allocUnsafe(maxBytes);
@@ -116,41 +126,46 @@ export async function readFileInside(
   }
 }
 
-/** A directory held open: `at(name)` names an entry of it, through the descriptor itself when `pinned`. */
+/**
+ * A directory held open: `at(name)` names an entry of it, through the descriptor itself when `pinned`;
+ * `real` is where the directory really is.
+ */
 export interface PinnedParent {
   readonly at: (name: string) => string;
   readonly pinned: boolean;
+  readonly real: string;
   readonly realRoot: string;
 }
 
 /**
  * Run `act` with the parent directory of `target` held open and proven to be under `root`; `act` gets
- * that parent and `target`'s last component.
+ * that parent and `target`'s last component, once `admit` allows the real path they name.
  */
 export async function withPinnedParent<T>(
   root: string,
   target: string,
   act: (parent: PinnedParent, name: string) => Promise<T>,
+  admit?: Admit,
 ): Promise<T> {
   const realRoot = await realpath(root);
   const real = await realpath(path.dirname(target));
+  const name = path.basename(target);
   if (process.platform === "win32") {
     // No directory descriptors to pin: the canonical parent is checked, then used.
     if (!isInside(realRoot, real))
       throw confinedPathError(`Path leaves its root: ${target}`, "EXDEV");
-    return act(
-      { at: (name) => path.join(real, name), pinned: false, realRoot },
-      path.basename(target),
-    );
+    await admit?.(path.join(real, name));
+    return act({ at: (entry) => path.join(real, entry), pinned: false, real, realRoot }, name);
   }
   const handle = await open(real, constants.O_RDONLY | DIRECTORY | NO_FOLLOW);
   try {
     if (!(await handle.stat()).isDirectory())
       throw confinedPathError(`Not a directory: ${path.dirname(target)}`, "ENOTDIR");
-    const { pinned } = await locate(handle, real, realRoot);
-    const at = (name: string): string =>
-      pinned ? `/proc/self/fd/${handle.fd}/${name}` : path.join(real, name);
-    return await act({ at, pinned, realRoot }, path.basename(target));
+    const { pinned, where } = await locate(handle, real, realRoot);
+    await admit?.(path.join(where, name));
+    const at = (entry: string): string =>
+      pinned ? `/proc/self/fd/${handle.fd}/${entry}` : path.join(real, entry);
+    return await act({ at, pinned, real: where, realRoot }, name);
   } finally {
     await handle.close().catch(() => undefined);
   }
@@ -167,8 +182,9 @@ export async function replaceFileInside(
   root: string,
   target: string,
   fill: (handle: FileHandle) => Promise<void>,
-  mode?: number,
+  options: { readonly mode?: number; readonly admit?: Admit | undefined } = {},
 ): Promise<void> {
+  const { mode } = options;
   const destination = await realpath(target).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return target;
     throw error;
@@ -203,12 +219,12 @@ export async function replaceFileInside(
       await rm(temporary, { force: true }).catch(() => undefined);
       throw error;
     }
-  });
+  }, options.admit);
 }
 
 /** Copy the regular file `from` over `to`, both under `root`, with {@link replaceFileInside}; `to` takes `from`'s permission bits. */
-export async function copyFileInside(root: string, from: string, to: string): Promise<void> {
-  const source = await openFileInside(root, from);
+export async function copyFileInside(root: string, from: string, to: string, admit?: Admit): Promise<void> {
+  const source = await openFileInside(root, from, admit);
   try {
     const mode = Number((await source.stat()).mode & 0o7777);
     const buffer = Buffer.allocUnsafe(1 << 20);
@@ -224,7 +240,7 @@ export async function copyFileInside(root: string, from: string, to: string): Pr
           await target.writeFile(buffer.subarray(0, read.bytesRead));
         }
       },
-      mode,
+      { mode, admit },
     );
   } finally {
     await source.close();
@@ -232,17 +248,38 @@ export async function copyFileInside(root: string, from: string, to: string): Pr
 }
 
 /** Rename `from` to `to`, both under `root`, through their pinned parents. A link is moved, never followed. */
-export async function renameInside(root: string, from: string, to: string): Promise<void> {
+export async function renameInside(root: string, from: string, to: string, admit?: Admit): Promise<void> {
   await withPinnedParent(root, from, (source, fromName) =>
     withPinnedParent(root, to, (destination, toName) =>
       rename(source.at(fromName), destination.at(toName)),
-    ),
-  );
+    admit),
+  admit);
 }
 
 /** Unlink the file (or link) at `target` under `root` through its pinned parent. */
-export async function unlinkInside(root: string, target: string): Promise<void> {
-  await withPinnedParent(root, target, ({ at }, name) => unlink(at(name)));
+export async function unlinkInside(root: string, target: string, admit?: Admit): Promise<void> {
+  await withPinnedParent(root, target, ({ at }, name) => unlink(at(name)), admit);
+}
+
+/**
+ * Create the directory `target` and its missing parents under `root`, one level at a time through the
+ * pinned parent. Anything but a plain directory in the way, a link included, is refused, never followed.
+ */
+export async function mkdirInside(root: string, target: string): Promise<void> {
+  const relative = path.relative(root, target);
+  if (relative === "") return;
+  if (!isInside(root, target)) throw confinedPathError(`Path leaves its root: ${target}`, "EXDEV");
+  let level = root;
+  for (const part of relative.split(path.sep)) {
+    level = path.join(level, part);
+    await withPinnedParent(root, level, async ({ at }, name) => {
+      await mkdir(at(name)).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "EEXIST") throw error;
+      });
+      if (!(await lstat(at(name))).isDirectory())
+        throw confinedPathError(`Not a directory: ${level}`, "ENOTDIR");
+    });
+  }
 }
 
 /**
@@ -254,12 +291,13 @@ export async function removeDirectoryInside(
   root: string,
   target: string,
   recursive: boolean,
+  admit?: Admit,
 ): Promise<void> {
   await withPinnedParent(root, target, async ({ at, pinned }, name) => {
     if (!recursive) return rmdir(at(name));
     if (!pinned) return rm(at(name), { recursive: true, force: false });
     return removeTree(at, name);
-  });
+  }, admit);
 }
 
 async function removeTree(at: (name: string) => string, name: string): Promise<void> {

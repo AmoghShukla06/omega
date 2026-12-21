@@ -26,14 +26,13 @@ import {
   rmdir,
   stat,
   symlink,
-  unlink,
-  writeFile
+  unlink
 } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
-import { readFileInside } from "../../confined-file-io.js";
+import { mkdirInside, readFileInside, replaceFileInside } from "../../confined-file-io.js";
 import { createId } from "../../id.js";
 import type { ArtifactFS } from "../../harness-os-artifact-fs.js";
 import type { ArtifactRef } from "../../harness-os-contracts.js";
@@ -534,8 +533,9 @@ export async function seedHostWorkspace(
   for (const [relPath, content] of Object.entries(files)) {
     const rootDir = workspace.rootDir;
     const resolved = resolveInsideRoot(rootDir, relPath);
-    await mkdir(path.dirname(resolved), { recursive: true });
-    await writeFile(resolved, typeof content === "string" ? Buffer.from(content, "utf8") : content);
+    // Level by level and through the pinned parent: a link planted in the workspace is refused, never written through.
+    await mkdirInside(rootDir, path.dirname(resolved));
+    await replaceFileInside(rootDir, resolved, (handle) => handle.writeFile(typeof content === "string" ? Buffer.from(content, "utf8") : content));
   }
 }
 

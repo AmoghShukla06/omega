@@ -1,6 +1,7 @@
 import type { Stats } from "node:fs";
 import { lstat, readdir, realpath, stat } from "node:fs/promises";
-import { basename, extname, join, resolve, sep } from "node:path";
+import { basename, dirname, extname, join, resolve, sep } from "node:path";
+import { withPinnedParent } from "./confined-file-io.js";
 import { loadDocuments, type LoadedDocument } from "./document-loaders.js";
 import { matchGlob } from "./glob-match.js";
 
@@ -103,6 +104,8 @@ interface Resolved {
   maxFiles: number;
   maxFileBytes: number | undefined;
   loaders: ReadonlyMap<string, DirectoryFileLoader>;
+  /** The default loader, which opens files without following links and so may be handed a pinned path. */
+  builtIn: DirectoryFileLoader;
   fileMetadata: ((path: string) => Record<string, unknown>) | undefined;
   onError: "skip" | "throw";
   concurrency: number;
@@ -162,7 +165,8 @@ function resolveOptions(options: DirectoryLoaderOptions, factory: string): Resol
   if (fileMetadata !== undefined && typeof fileMetadata !== "function") throw new TypeError("fileMetadata must be a function");
   const signal = own(options, "signal");
   if (signal !== undefined && !(signal instanceof AbortSignal)) throw new TypeError("signal must be an AbortSignal");
-  const loaders = new Map<string, DirectoryFileLoader>(Object.keys(DEFAULT_LOADERS).map(extension => [extension, (path: string) => loadDocuments(path, maxFileBytes === undefined ? {} : { maxBytes: maxFileBytes })] as const));
+  const builtIn = (path: string): Promise<LoadedDocument[]> => loadDocuments(path, maxFileBytes === undefined ? {} : { maxBytes: maxFileBytes });
+  const loaders = new Map<string, DirectoryFileLoader>(Object.keys(DEFAULT_LOADERS).map(extension => [extension, builtIn] as const));
   const custom = own(options, "loaders");
   if (custom !== undefined) {
     if (custom === null || typeof custom !== "object" || Array.isArray(custom)) throw new TypeError("loaders must be an object");
@@ -175,7 +179,7 @@ function resolveOptions(options: DirectoryLoaderOptions, factory: string): Resol
     }
   }
   return {
-    recursive, includeHidden, followSymlinks, maxFiles, maxFileBytes, concurrency, onError, loaders,
+    recursive, includeHidden, followSymlinks, maxFiles, maxFileBytes, concurrency, onError, loaders, builtIn,
     extensions: extensions === undefined ? undefined : new Set(extensions),
     exclude: exclude ?? [],
     fileMetadata: fileMetadata as Resolved["fileMetadata"],
@@ -185,7 +189,7 @@ function resolveOptions(options: DirectoryLoaderOptions, factory: string): Resol
 
 /** A planned file: `load` is its real path, and `dev`/`ino` the node it named, so a later swap is caught before and after loading. */
 interface Candidate { relative: string; absolute: string; load: string; extension: string; dev: number; ino: number }
-type Plan = { files: Candidate[]; skipped: DirectorySkip[]; overflow: boolean };
+type Plan = { root: string; files: Candidate[]; skipped: DirectorySkip[]; overflow: boolean };
 
 function throwIfAborted(signal: AbortSignal | undefined): void {
   if (signal?.aborted) throw new DirectoryLoaderError("aborted");
@@ -264,7 +268,7 @@ async function plan(dir: string, options: Resolved, stopAtOverflow: boolean): Pr
   await walk(dir, rootReal, "", [rootReal]);
   const byPath = (a: { relative: string }, b: { relative: string }): number => (a.relative < b.relative ? -1 : a.relative > b.relative ? 1 : 0);
   files.sort(byPath);
-  return { files, skipped, overflow: overflow || files.length > options.maxFiles };
+  return { root: rootReal, files, skipped, overflow: overflow || files.length > options.maxFiles };
 }
 
 type Event = { kind: "file"; path: string; documents: LoadedDocument[] } | { kind: "skip"; skip: DirectorySkip };
@@ -278,7 +282,7 @@ async function assertUnmoved(candidate: Candidate): Promise<Stats> {
   return info;
 }
 
-async function loadOne(candidate: Candidate, options: Resolved): Promise<Event> {
+async function loadOne(candidate: Candidate, root: string, options: Resolved): Promise<Event> {
   throwIfAborted(options.signal);
   let documents: LoadedDocument[];
   let info;
@@ -286,7 +290,14 @@ async function loadOne(candidate: Candidate, options: Resolved): Promise<Event> 
     // Checked before and after the loader runs: a folder swapped for a link in between is not loaded from.
     info = await assertUnmoved(candidate);
     const loader = options.loaders.get(candidate.extension)!;
-    const result: unknown = await loader(candidate.load);
+    // A built-in loader reads through the planned folder, held open (by descriptor on Linux), so a folder flipped to a
+    // link and back while it reads is never walked. A custom loader is handed the real path, as documented.
+    const result: unknown = loader === options.builtIn
+      ? await withPinnedParent(root, candidate.load, async ({ at, real }, name) => {
+        if (real !== dirname(candidate.load)) throw new Error("moved");
+        return loader(at(name));
+      })
+      : await loader(candidate.load);
     if (!Array.isArray(result)) throw new Error("loader result");
     await assertUnmoved(candidate);
     documents = result as LoadedDocument[];
@@ -318,13 +329,13 @@ async function* run(dir: string, input: DirectoryLoaderOptions, yieldSkips: bool
   const options = resolveOptions(input, factory);
   throwIfAborted(options.signal);
   // loadDirectory rejects on overflow before loading, so its walk stops at the first file past maxFiles.
-  const { files, skipped, overflow } = await plan(dir, options, yieldSkips);
+  const { root, files, skipped, overflow } = await plan(dir, options, yieldSkips);
   const batch = options.concurrency;
   const allowed = files.slice(0, options.maxFiles);
   if (yieldSkips && overflow) throw new DirectoryLoaderError("too_many_files");
   const late: DirectorySkip[] = [];
   for (let start = 0; start < allowed.length; start += batch) {
-    const events = await Promise.all(allowed.slice(start, start + batch).map(candidate => loadOne(candidate, options)));
+    const events = await Promise.all(allowed.slice(start, start + batch).map(candidate => loadOne(candidate, root, options)));
     for (const event of events) {
       if (event.kind === "skip") late.push(event.skip);
       else yield event;

@@ -58,7 +58,7 @@
  */
 import { createRemoteSandbox, type RemoteSandboxLinePreflightOptions, type RemoteSandboxLinePreflightResult } from "./sandbox-remote.js";
 import { isProviderCredentialEnvName, stripProviderCredentialEnv } from "./child-env-scrub.js";
-import { copyFileInside, readFileInside, removeDirectoryInside, renameInside, replaceFileInside, unlinkInside } from "./confined-file-io.js";
+import { copyFileInside, readFileInside, removeDirectoryInside, renameInside, replaceFileInside, unlinkInside, type Admit } from "./confined-file-io.js";
 import { spawn } from "node:child_process";
 import {
   accessSync,
@@ -1267,7 +1267,7 @@ export class LocalSandbox implements Sandbox {
     const { resolved, allowedRoot } = this.resolveReadablePath(filePath);
     await this.assertPathAntiLeakAllowed("read", filePath, resolved);
     await this.assertCanonicalPathInsideAllowedRoot(filePath, resolved, allowedRoot, true);
-    return (await readFileInside(allowedRoot, resolved)).toString("utf8");
+    return (await readFileInside(allowedRoot, resolved, { admit: this.admitAntiLeak("read") })).toString("utf8");
   }
 
   /**
@@ -1301,7 +1301,19 @@ export class LocalSandbox implements Sandbox {
    * cannot redirect the write.
    */
   private async writeFileAtomically(resolved: string, content: string | Uint8Array): Promise<void> {
-    await replaceFileInside(this.root, resolved, (handle) => handle.writeFile(content, typeof content === "string" ? "utf8" : undefined));
+    await replaceFileInside(this.root, resolved, (handle) => handle.writeFile(content, typeof content === "string" ? "utf8" : undefined), {
+      admit: this.admitAntiLeak("write")
+    });
+  }
+
+  /**
+   * The anti-leak guard again, on the real path a confined file operation found for what it opened: a
+   * path swapped for a link after the first check is judged by where it leads now, and reported by that
+   * real path. None without a policy.
+   */
+  private admitAntiLeak(operation: SandboxAntiLeakOperation, includeDescendants = false): Admit | undefined {
+    if (!this.antiLeak) return undefined;
+    return (real) => this.assertPathAntiLeakAllowed(operation, real, real, true, includeDescendants);
   }
 
   /** Lists the names in a directory inside the root. */
@@ -1510,7 +1522,7 @@ export class LocalSandbox implements Sandbox {
     if (maxBytes !== undefined && (!Number.isSafeInteger(maxBytes) || maxBytes < 1)) {
       throw new Error(`Sandbox byte-read maxBytes must be a positive safe integer; received ${maxBytes}.`);
     }
-    return readFileInside(allowedRoot, resolved, maxBytes);
+    return readFileInside(allowedRoot, resolved, { maxBytes, admit: this.admitAntiLeak("read") });
   }
 
   /** Canonical identity, used to serialize concurrent mutations of one underlying file. */
@@ -1523,7 +1535,7 @@ export class LocalSandbox implements Sandbox {
   /** Rename/move inside the root. BOTH endpoints are confined and anti-leak checked as writes. */
   async moveFile(from: string, to: string, options: SandboxMoveOptions = {}): Promise<void> {
     const source = await this.resolveMutablePair(from, to, options);
-    await renameInside(this.root, source.from, source.to);
+    await renameInside(this.root, source.from, source.to, this.admitAntiLeak("write", true));
   }
 
   /** Copy inside the root, byte-preserving. Same governance as {@link moveFile}. */
@@ -1533,7 +1545,7 @@ export class LocalSandbox implements Sandbox {
     if (info.isDirectory()) {
       throw new Error(`Sandbox copy source is a directory: ${from}`);
     }
-    await copyFileInside(this.root, resolved.from, resolved.to);
+    await copyFileInside(this.root, resolved.from, resolved.to, this.admitAntiLeak("write", true));
   }
 
   private async resolveMutablePair(
@@ -1582,7 +1594,7 @@ export class LocalSandbox implements Sandbox {
       throw new Error(`Sandbox path is not a directory: ${dirPath}`);
     }
     await this.assertPathAntiLeakAllowed("write", dirPath, resolved, true, true);
-    await removeDirectoryInside(this.root, resolved, options.recursive === true);
+    await removeDirectoryInside(this.root, resolved, options.recursive === true, this.admitAntiLeak("write", true));
   }
 
   /**
@@ -1598,7 +1610,7 @@ export class LocalSandbox implements Sandbox {
     if ((await stat(resolved)).isDirectory()) {
       await this.assertPathAntiLeakAllowed("write", filePath, resolved, true, true);
     }
-    await unlinkInside(this.root, resolved);
+    await unlinkInside(this.root, resolved, this.admitAntiLeak("write", true));
   }
 
   private resolveInsideRoot(inputPath: string): string {
