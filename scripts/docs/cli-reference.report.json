@@ -583,7 +583,7 @@
       "signals": [],
       "pageSource": "omega help --all",
       "expandedUsage": [
-        "omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--max-concurrent-subtasks <n>] [--member-copies]"
+        "omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--goal-file <path>] [--member-timeout <n>] [--max-concurrent-subtasks <n>] [--member-copies] [--copies-dir <path>] [--copies-max-files <n>] [--copies-max-mb <n>]"
       ],
       "collapsedUsage": []
     },

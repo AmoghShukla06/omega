@@ -84,7 +84,7 @@ export function foldSocietyEvent(tree: SocietyTree, event: SocietyEvent): Societ
       if (!node.agents.some((a) => a.id === event.agentId)) {
         nodes.set(event.nodeId, { ...node, agents: [...node.agents, makeAgent(event.agentId, event.label, { ...(event.task !== undefined ? { activity: event.task } : {}), ...(event.at !== undefined ? { startedAt: event.at } : {}) })] });
       } else {
-        nodes.set(event.nodeId, node);
+        nodes.set(event.nodeId, node); updateAgent(event.nodeId, event.agentId, (a) => (a.status === "running" ? a : { ...a, status: "running", attempts: (a.attempts ?? 1) + 1 })); // an ended member started again: a retry of its part
       }
       break;
     }

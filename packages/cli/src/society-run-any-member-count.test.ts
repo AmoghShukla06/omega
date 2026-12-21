@@ -33,6 +33,8 @@ const DECOMPOSE_PROMPT = "Return the JSON array of independent sub-tasks";
 const ELASTIC_MEMBER = "You are one member of a team working in parallel";
 
 let root: string;
+// The elastic members' tool runtime is imported on the first elastic run: load it once, outside any test's time limit.
+beforeAll(() => import("./society/member-copies-runtime.js"), 120_000);
 beforeAll(async () => {
   root = await mkdtemp(path.join(tmpdir(), "omega-society-any-count-"));
 });

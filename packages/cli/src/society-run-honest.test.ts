@@ -1,0 +1,173 @@
+/**
+ * `omega society run --route elastic` reports what its members did, not that they finished. A real swarm run exited 0
+ * with `deliverable: true` while every member had answered that it could not read the files the goal named, or had
+ * returned a bare `{"findings":[]}`; and a provider's content refusal, sent as an HTTP 500, was run again for 3 rounds.
+ *
+ * - No member could act: the run is not delivered (exit 1), says why, and each such member is not "ok".
+ * - Some members could not act: the answer is delivered with a note naming the parts not covered.
+ * - A short, real answer from a member that used no tool is still delivered.
+ * - A refused member is not run again: the run stops after the first round, naming the refusal.
+ *
+ * The model is scripted and never calls a tool.
+ */
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { ModelProvider, ModelRequest, ModelResponse } from "@omega/core";
+import { societyCommand, type SocietyCommandIo } from "./society-command.js";
+import type { SocietyModelResolution } from "./society-run-command.js";
+
+const DECOMPOSE_PROMPT = "Return the JSON array of independent sub-tasks";
+const MEMBER_PROMPT = "Assigned independent sub-task:";
+const PARTS = ["Audit alpha.ts", "Audit beta.ts", "Audit gamma.ts"];
+const REFUSAL =
+  'Model provider scripted-model failed: 500 {"error":{"message":"refusal (cyber): safeguards flagged this message"}}';
+
+let workspace: string;
+beforeAll(async () => {
+  workspace = await mkdtemp(path.join(tmpdir(), "omega-society-honest-"));
+  // The members' tool runtime is imported on the first elastic run; load it once, outside any test's time limit.
+  await import("./society/member-copies-runtime.js");
+}, 120_000);
+afterAll(async () => {
+  await rm(workspace, { recursive: true, force: true });
+});
+
+function textOf(request: ModelRequest): string {
+  return request.messages
+    .map((message) =>
+      typeof message.content === "string" ? message.content : JSON.stringify(message.content),
+    )
+    .join("\n");
+}
+
+/** Splits the goal into PARTS and answers member `i` with `member(i)` (thrown when it is an Error). */
+function scripted(member: (part: string) => string | Error) {
+  let memberCalls = 0;
+  const provider: ModelProvider = {
+    id: "scripted-model",
+    supports: ["text"],
+    async generate(request: ModelRequest): Promise<ModelResponse> {
+      const prompt = textOf(request);
+      const usage = { inputTokens: 10, outputTokens: 5, totalTokens: 15 };
+      if (prompt.includes(DECOMPOSE_PROMPT)) return { content: JSON.stringify(PARTS), usage };
+      if (prompt.includes(MEMBER_PROMPT)) {
+        memberCalls += 1;
+        const part = PARTS.find((p) => prompt.includes(`${MEMBER_PROMPT}\n${p}`)) ?? "";
+        const answer = member(part);
+        if (answer instanceof Error) throw answer;
+        return { content: answer, usage };
+      }
+      return { content: `Joined: ${prompt.slice(prompt.indexOf("parallel parts"))}`, usage };
+    },
+  };
+  return {
+    calls: () => memberCalls,
+    resolveModel: async (): Promise<SocietyModelResolution> => ({ ok: true, provider }),
+  };
+}
+
+interface Report {
+  deliverable: boolean;
+  terminatedBy: string | null;
+  result: string;
+  members: Array<{ id: string; status: string; reason?: string }>;
+}
+
+async function run(model: ReturnType<typeof scripted>) {
+  let out = "";
+  let err = "";
+  const io: SocietyCommandIo = {
+    stdout: {
+      write: (chunk: string) => {
+        out += chunk;
+        return true;
+      },
+    },
+    stderr: {
+      write: (chunk: string) => {
+        err += chunk;
+        return true;
+      },
+    },
+    env: { HOME: workspace, OMEGA_HOME: path.join(workspace, ".omega-home") },
+    workspaceRoot: workspace,
+    isTty: false,
+    resolveModel: model.resolveModel,
+  };
+  const code = await societyCommand(
+    [
+      "run",
+      "--goal",
+      "Audit alpha.ts, beta.ts and gamma.ts",
+      "--route",
+      "elastic",
+      "--max-agents",
+      "8",
+      "--json",
+    ],
+    io,
+  );
+  return { code, err, report: JSON.parse(out) as Report };
+}
+
+describe("omega society run --route elastic reports what its members did", () => {
+  it("no member could act (no access, empty result): not delivered, exit 1, with the reason, and no member is ok", async () => {
+    const model = scripted((part) =>
+      part === PARTS[0]
+        ? '{"findings":[]}'
+        : "Status: not audited. I could not read the files in scope: no file tool was available.",
+    );
+    const { code, err, report } = await run(model);
+    expect(code, err).toBe(1);
+    expect(report.deliverable).toBe(false);
+    expect(report.terminatedBy).toMatch(/no member could do its part/u);
+    expect(report.members).toHaveLength(3);
+    for (const member of report.members) {
+      expect(member.status, member.id).toBe("failed");
+      expect(member.reason, member.id).toMatch(
+        /could not do its part: (returned an empty result|said it could not do its part)/u,
+      );
+    }
+  });
+
+  it("some members could not act: delivered, with a note naming the parts not covered and those members not ok", async () => {
+    const model = scripted((part) =>
+      part === PARTS[1] ? '{"findings":[]}' : `${part}: the parser checks every index before use.`,
+    );
+    const { code, err, report } = await run(model);
+    expect(code, err).toBe(0);
+    expect(report.deliverable).toBe(true);
+    expect(report.result).toMatch(
+      /_Note: 1 of 3 members could not do their part, so the parts they owned are not covered: u1 returned an empty result/u,
+    );
+    expect(report.members.map((member) => member.status)).toEqual(["ok", "failed", "ok"]);
+  });
+
+  it("short, real answers from members that used no tool are delivered", async () => {
+    const { code, err, report } = await run(scripted((part) => `${part}: no bugs found.`));
+    expect(code, err).toBe(0);
+    expect(report).toMatchObject({ deliverable: true, terminatedBy: null });
+    expect(report.result).not.toContain("could not do their part");
+  });
+
+  it("a provider's content refusal, sent as a 500, is not run again: one round, stopped, naming the refusal", async () => {
+    const model = scripted((part) =>
+      part === PARTS[2] ? new Error(REFUSAL) : `${part}: no bugs found.`,
+    );
+    const { code, err, report } = await run(model);
+    expect(code, err).toBe(1);
+    expect(report.deliverable).toBe(false);
+    expect(report.terminatedBy).toMatch(
+      /the provider refused the content of 1 member unit \(u2\)/u,
+    );
+    // Three members in one round; before, the refused unit ran again each round until three rounds had failed.
+    expect(model.calls()).toBe(3);
+    expect(report.members.find((member) => member.status === "failed")?.reason).toMatch(
+      /the provider refused its content \(not retried\)/u,
+    );
+    // The members that did their part are kept in the partial result.
+    expect(report.result).toContain("Audit alpha.ts: no bugs found.");
+  });
+});

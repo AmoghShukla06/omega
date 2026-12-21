@@ -13,7 +13,7 @@ For the engine behind them, see [Societies](../../orchestration/society.md).
 
 <!-- verified-by: packages/cli/src/society-command-run.test.ts -->
 ```text
-omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--max-concurrent-subtasks <n>] [--member-copies] [--json]
+omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--goal-file <path>] [--member-timeout <n>] [--max-concurrent-subtasks <n>] [--member-copies] [--copies-dir <path>] [--copies-max-files <n>] [--copies-max-mb <n>] [--json]
 omega society form --goal <text> --roster <roster.json> [--roles <roles.json>] [--model <vendor:model>] [--json]
 omega society optimize --fitness <fitness.json> [--current <allocation.json>] [--json]
 ```
@@ -27,7 +27,7 @@ Runs one society on the goal and prints its members with their roles, the result
 | Route | What runs | Time limit |
 | --- | --- | --- |
 | `fixed` (default) | `omega chat`'s fixed society turn: one model call proposes 2 to 5 roles for the goal (the standing roles manager, researcher, implementer and critic when the reply holds fewer than 2), the society plans and its members work, and when more than one member answered, one more call merges their answers into one. | 60 s for the whole run |
-| `elastic` | `omega chat`'s elastic turn: one call splits the goal into independent parts, one member works on each, and one call joins their answers. | 120 s for the whole run |
+| `elastic` | `omega chat`'s elastic turn: one call splits the goal into independent parts, one member works on each, and one call joins their answers. The split gives each independent part the goal names (a file, a directory, an area, a listed item) its own member, up to `--max-agents`. Members read and search the workspace with the read-only tools `omega chat` gives its elastic members, and change nothing. | 120 s for the whole run |
 | `tree` | The society tree with `omega chat`'s execution verifier: no roles call and no merge call; execution depends on the language, host and opt-in described below. | 180 s for the whole tree, within the tree's step and per-subtask limits |
 
 `--max-seconds <n>` sets the whole run's time limit to `n` seconds on any route. On `fixed` and `tree`, a call still running when the society tree's result is final is stopped, so the run does not wait for it.
@@ -67,12 +67,18 @@ An unverified answer is not an exit-code check. A block that runs and fails make
 | `--max-output-tokens <n>` | none | The most output tokens any one model call may produce. |
 | `--member-copies` | off | Opt-in, on the `fixed` and `tree` routes (`elastic` is refused, exit 2). Each member changes files and runs commands in its own copy under `.omega/society-copies/<run>`. Each write and command asks for approval, as `omega chat` asks. At the end one approval card shows the diff against the directory and any conflicts: approve applies it, deny keeps the staged copy and changes nothing. |
 | `--max-concurrent-subtasks <n>` | 4; on `elastic` with `--max-agents`, that many up to 32, then min(32, 2 x CPU cores) | The members working at once, any whole number of at least 1, on every route; the others wait their turn. With `--member-copies`, 2 to 32. Another value is refused (exit 2) before any model call. The width and the budgets (`--token-budget`, `--cost-budget-usd`, `--max-seconds`) bound the run, not the member count: a spent budget starts no further member. |
-| `--json` | off | Print `{ route, goal, model, members, roles, result, deliverable, usage, terminatedBy }`, and `inFlightAtStop` (`calls`, `estimatedInputTokens`) when a budget stopped the run. |
+| `--goal-file <path>` | none | Reads the goal from a file, for a goal too long for one argument (Linux takes at most 128 KiB in one). Refused (exit 2) with `--goal`, or when the file cannot be read or is empty. |
+| `--member-timeout <n>` | `--max-seconds`, else 60 | On `fixed` and `tree`, how long one member may work, in seconds, any whole number of at least 1. A member past it fails with `member execution timed out after <ms>ms`. |
+| `--copies-dir <path>` | `.omega/society-copies` here, or `society-copies` in Omega's home when this directory cannot be written | With `--member-copies`: where the run's copies are made. A folder inside this directory but outside its `.omega` is refused (exit 2): the copies would copy themselves. |
+| `--copies-max-files <n>`, `--copies-max-mb <n>` | 20000 files, 256 MB | With `--member-copies`: the most files and megabytes this directory may hold to be copied, any whole number or `unlimited`. Copies are reflinked (copy-on-write) where the file system can, and copied otherwise. |
+| `--json` | off | Print `{ route, goal, model, members, roles, result, deliverable, usage, terminatedBy }`, and `inFlightAtStop` (`calls`, `estimatedInputTokens`) when a budget stopped the run. On `elastic` it adds `plan`: `{ members, maxAgents, why }`, how many members the split started, of how many allowed (`null`: no limit), and the planner's reason. A run that fails before its result (its copies cannot be made, for example) still prints one report, with `deliverable: false` and `error`, and exits 1. |
 
 What it prints:
 
-- **Members:** each member's role, its id and how it ended. A member's role is the label the society tree shows. An `elastic` member is a part of the goal (`member 1/3`), not a role. Past 50 members the text lists the first 50 and says so; `--json` lists every member.
-- **Roles:** the distinct roles of the members (none on the `elastic` route).
+- **Members:** each member's role, its id and how it ended. A member's role is the label the society tree shows. An `elastic` member is a part of the goal (`member 1/3`), not a role. A member run again keeps one row, with its latest outcome and, in `--json`, `attempts`. Past 50 members the text lists the first 50 and says so; `--json` lists every member.
+- **A member that could not do its part:** an `elastic` member that says it could not read or access what its part needed, or returns an empty result (`[]`, `{}`, `{"findings":[]}`) without using a tool, is `failed` with that reason; the answer says which parts are not covered. When no member could do its part, the run is not delivered (exit 1). A provider's content refusal, even sent as an HTTP 500, is not sent again: the run stops with the members' finished work and names the refusal.
+- **Roles:** the distinct roles of the members; on `elastic`, each member's part of the goal.
+- **Plan** (`elastic`): how many members the split started, of how many `--max-agents` allowed, and the planner's reason.
 - **Usage:** the input and output tokens the model reported for the run's calls.
 - **Terminated:** `no` when the run delivered its result (`terminatedBy: null`). Otherwise why it stopped: a spent budget's `stopped at the token budget: ...` or `stopped at the cost budget: ...`, `stopped at the <n> s time limit (--max-seconds)` at the run's time limit on any route (`stopped at the 180 s time limit (--max-seconds)` for the tree's default), the tree's termination reason (such as `failed`), the `elastic` route's reason, or `the assembled answer read as working notes, not a final answer`. A partial result is still printed.
 

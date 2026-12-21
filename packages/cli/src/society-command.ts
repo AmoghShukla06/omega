@@ -136,7 +136,7 @@ function closestFlag(flag: string, known: readonly string[]): string | undefined
 }
 
 export const SOCIETY_RUN_USAGE =
-  "omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--max-concurrent-subtasks <n>] [--member-copies]";
+  "omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--goal-file <path>] [--member-timeout <n>] [--max-concurrent-subtasks <n>] [--member-copies] [--copies-dir <path>] [--copies-max-files <n>] [--copies-max-mb <n>]";
 
 const RUN_SECTION = [
   SOCIETY_RUN_USAGE,
@@ -144,9 +144,9 @@ const RUN_SECTION = [
   "  Runs a society of agents on the goal, through the runners omega chat uses for its society turns, and prints",
   "  the members and their roles, the result, the token usage, and why the run stopped (terminatedBy).",
   "",
-  "  --goal <text>             Required. What the society works on.",
+  "  --goal <text>             What the society works on. Required, unless --goal-file gives it.", "  --goal-file <path>        Reads the goal from a file, for a goal too long for one argument.",
   "  --route <route>           fixed (default): a team with roles from the goal, one synthesized answer, 60 s in all.",
-  "                            elastic: members scale to the independent parts of the goal, 120 s in all.",
+  "                            elastic: members scale to the independent parts of the goal, 120 s in all.", "                            One member per part, up to --max-agents; members read and search the workspace and change", "                            nothing. A member that says it could not do its part, or returns an empty result without", "                            using a tool, is not ok; when no member could, the run is not delivered. Content the", "                            provider refuses is not sent again.",
   "                            tree: the society tree with omega chat's execution verifier, 180 s in all; a runnable",
   "                            code block runs only when confined (Docker sandbox via --sandbox auto/docker, or Node",
   "                            permission model for js/ts) or with OMEGA_SOCIETY_VERIFY_UNCONFINED=1 (bash locally;",
@@ -156,7 +156,7 @@ const RUN_SECTION = [
   "                            else the environment), refused when that is the offline echo fallback.",
   "  --max-agents <n>          The member limit: any whole number, or unlimited (also 0) for none (default 5 on fixed and tree, 8 on elastic).",
   "                            The society tree seats at most 5 members per team; elastic runs one member per part of the goal.",
-  "  --max-seconds <n>         The whole run's time limit in seconds, 1 to 3600, on every route (default: 60 fixed, 120 elastic, 180 tree).",
+  "  --max-seconds <n>         The whole run's time limit in seconds, 1 to 3600, on every route (default: 60 fixed, 120 elastic, 180 tree).", "  --member-timeout <n>      Fixed and tree: how long one member may work, in seconds, any whole number (default --max-seconds, else 60).",
   "  --token-budget <n>        Stops the run once its model calls have used n tokens (input, output and reasoning), on every route.",
   "                            n is a whole number of at least 1; refused on a model that reports no token usage, such as echo.",
   "  --cost-budget-usd <usd>   Stops the run once its model calls have cost <usd> US dollars, on every route; refused on a model Omega has no price for.",
@@ -169,10 +169,10 @@ const RUN_SECTION = [
   "  --member-copies           Opt-in, off by default, on fixed and tree: members change files and run commands, each in its own copy",
   "                            under .omega/society-copies/<run>; each write and command asks for approval as omega chat asks.",
   "                            At the end one card shows the diff against this directory and any conflicts: approve applies the",
-  "                            files here; deny changes nothing here and keeps the staged copy, which the status line names.",
+  "                            files here; deny changes nothing here and keeps the staged copy, which the status line names.", "                            Copies are reflinked (copy-on-write) where the file system can, else copied.", "  --copies-dir <path>       With --member-copies: where the copies go (default .omega/society-copies here, or Omega's home", "                            when this directory cannot be written). Outside this directory, or in its .omega folder.", "  --copies-max-files <n>    With --member-copies: the most files this directory may hold to be copied, or unlimited (default 20000).", "  --copies-max-mb <n>       With --member-copies: the most megabytes it may hold to be copied, or unlimited (default 256).",
   "  --max-concurrent-subtasks <n>  Members working at once, any whole number of at least 1; the others wait their turn (default 4;",
   "                            on elastic with --max-agents, that many up to 32, then min(32, 2 x CPU cores)). With --member-copies, 2 to 32.",
-  "  --json                    Print { route, goal, model, members, roles, result, deliverable, usage, terminatedBy } (and inFlightAtStop at a budget stop).",
+  "  --json                    Print { route, goal, model, members, roles, result, deliverable, usage, terminatedBy } (and inFlightAtStop at a budget stop,", "                            plan on elastic: members started, of how many allowed, and why; error when the run failed).",
 ].join("\n");
 
 const RUN_EXIT_CODES = [
