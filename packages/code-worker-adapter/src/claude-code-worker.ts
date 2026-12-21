@@ -58,14 +58,16 @@ export type OmegaSwarmProgressSink = (progress: OmegaSwarmWorkerProgress) => Pro
 export class SwarmProgressCoalescer {
   private pending: OmegaSwarmWorkerProgress | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
-  private lastSentAt = 0;
+  private lastSentAt: number;
   private sending: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly sink: OmegaSwarmProgressSink,
     private readonly intervalMs = 1_000,
     private readonly now: () => number = Date.now
-  ) {}
+  ) {
+    this.lastSentAt = now();
+  }
 
   report(progress: OmegaSwarmWorkerProgress): void {
     this.pending = {
