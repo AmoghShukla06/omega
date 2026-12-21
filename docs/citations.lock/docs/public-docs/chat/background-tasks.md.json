@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/background-tasks.md": {
-      "packages/cli/src/chat-command.ts:2023-2085": [{ "text": "setWorkflowOverride: workflowRouteState.setMode,", "sha": "e3d159e2fb54" }],
+      "packages/cli/src/chat-command.ts:2025-2087": [{ "text": "setWorkflowOverride: workflowRouteState.setMode,", "sha": "e3d159e2fb54" }],
       "packages/cli/src/chat-command.ts:2444-2445": [{ "text": "", "sha": "c8c4c6d06e24" }],
       "packages/cli/src/chat-command/member-tool-bridge.ts:61-74": [{ "text": "function createTaskTreePlanSink(input: TaskTreePlanSinkInput): TaskTreePlanObserver {", "sha": "ce236c76daf2" }],
       "packages/cli/src/chat/agent-control-surface.ts:33-81": [{ "text": "export function createAgentControlSlashCommand<Ctx>(", "sha": "ba279e919e4c" }],
@@ -106,7 +106,7 @@
       "packages/cli/src/chat/tui/live-controller.ts:4912-4915": [{ "text": "// Keep streamed reasoning isolated to its owning turn; this feeds the live thinking panel and a", "sha": "30a07540c20b" }],
       "packages/cli/src/chat/tui/live-controller.ts:4916-4985": [{ "text": "// a tool call is flushed as its own message BEFORE the tool card (so the turn reads top-to-bottom). `turnAcc`", "sha": "434c8884f918" }],
       "packages/cli/src/chat/tui/live-controller.ts:4986-4998": [{ "text": "// Report the skip without notifying or tagging it as a real turn.", "sha": "c25b29cd0a5f" }],
-      "packages/cli/src/chat/tui/live-controller.ts:5290-5295": [{ "text": "via: `team: ${event.unitId}`,", "sha": "334867758458" }],
+      "packages/cli/src/chat/tui/live-controller.ts:5391-5396": [{ "text": "via: `team: ${event.unitId}`,", "sha": "334867758458" }],
       "packages/cli/src/chat/tui/live-controller.ts:9004": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/cli/src/chat/tui/live-controller.ts:9197-9284": [{ "text": "// answerable at all — by then the core runtime's own accumulator is gone).", "sha": "9ee23459ca7c" }],
       "packages/cli/src/chat/tui/mock-controller.ts:68-111": [{ "text": "// Society routing (Phase F): when on, `submit` scripts a multi-agent society turn — a live tree that grows", "sha": "152307168eb4" }],

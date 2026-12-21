@@ -16,7 +16,7 @@
       "packages/core/src/models.ts:1325-1327": [{ "text": "const fn = toolCall.function as JsonObject | undefined;", "sha": "0c3b15058f8f" }],
       "packages/core/src/models.ts:3324": [{ "text": "parameters: tool.inputSchema,", "sha": "42e54d6d09d2" }],
       "packages/core/src/models.ts:5120": [{ "text": "await refresh;", "sha": "5cfc125ad179" }],
-      "packages/core/src/models.ts:8128-8137": [{ "text": "));", "sha": "402248994467" }],
+      "packages/core/src/models.ts:8129-8138": [{ "text": "));", "sha": "402248994467" }],
       "packages/core/src/runtime.ts:11342-11363": [{ "text": "", "sha": "86acbd9cfa9e" }],
       "packages/core/src/runtime.ts:2363": [{ "text": "readonly syscallPrincipal: OmegaPrincipal | undefined;", "sha": "2961572c4e62" }],
       "packages/core/src/runtime.ts:6733-6735": [{ "text": "}));", "sha": "67b7b1367e87" }],

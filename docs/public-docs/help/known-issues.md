@@ -939,7 +939,7 @@ With two or more allowed ids, `omega gateway` gives each user their own project,
 
 <details><summary>Source</summary>
 
-`gatewaySenderDir` (`packages/cli/src/gateway/gateway-turn-policy.ts:86-97`).
+`gatewaySenderDir` (`packages/cli/src/gateway/gateway-turn-policy.ts:96-107`).
 
 </details>
 

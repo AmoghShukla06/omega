@@ -95,7 +95,7 @@
       "packages/core/src/regression.ts:164-213": [{ "text": "export function createRegressionSuiteFromEvalResult(", "sha": "941011397aa3" }],
       "packages/core/src/regression.ts:233-348": [{ "text": "export function createRegressionSuiteFromTraceEvents(", "sha": "b47cf4096a90" }],
       "packages/core/src/regression.ts:32-69": [{ "text": "export interface RegressionSuiteFromTraceOptions {", "sha": "6c3edeb518bb" }],
-      "packages/core/src/runtime.ts:1362-1367": [{ "text": "/** Exact incomplete tool-bearing turn restored after an external approval suspension. */", "sha": "bab807c12db1" }],
+      "packages/core/src/runtime.ts:1363-1368": [{ "text": "/** Exact incomplete tool-bearing turn restored after an external approval suspension. */", "sha": "bab807c12db1" }],
       "packages/core/src/simulation.ts:104-222": [{ "text": "export class SimulationRunner {", "sha": "f3280a31dca9" }],
       "packages/core/src/simulation.ts:143-149": [{ "text": "const { score, passedTurns, failedTurns, passed } = aggregateTurns(turnResults);", "sha": "fa7f45ded003" }],
       "packages/core/src/sqlite.ts:1364-1371": [{ "text": "/**", "sha": "de39b0413d20" }],

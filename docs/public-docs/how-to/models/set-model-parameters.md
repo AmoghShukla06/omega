@@ -93,7 +93,7 @@ export async function main(provider = openai()) {
 
 <details><summary>Source</summary>
 
-`agent()` copies its `temperature` option into the spec (`packages/core/src/framework.ts`); the runtime sends the spec's `temperature` on each request, and nothing when it has none (`packages/core/src/runtime.ts:5292-5294`). `createProviderFromModel` takes a key, an environment, a `fetch`, the two deadlines, `nativeStructuredOutput` and `retry`, and no temperature, output limit or reasoning effort (`packages/core/src/models.ts:6975-7071`). The Responses provider sends `temperature`, `reasoning` and `max_output_tokens` (`packages/core/src/models.ts:3266-3273`).
+`agent()` copies its `temperature` option into the spec (`packages/core/src/framework.ts`); the runtime sends the spec's `temperature` on each request, and nothing when it has none (`packages/core/src/runtime.ts:5292-5294`). `createProviderFromModel` takes a key, an environment, a `fetch`, the two deadlines, `nativeStructuredOutput` and `retry`, and no temperature, output limit or reasoning effort (`packages/core/src/models.ts:6976-7072`). The Responses provider sends `temperature`, `reasoning` and `max_output_tokens` (`packages/core/src/models.ts:3266-3273`).
 
 </details>
 

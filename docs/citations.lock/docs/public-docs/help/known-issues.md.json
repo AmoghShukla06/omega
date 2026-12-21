@@ -29,7 +29,7 @@
       "packages/cli/src/delegated-work-code-worker-admit-command.ts:124": [{ "text": "refuseManifestCarryingLiteralSecrets(manifestInput, valuesAfter(args, \"--allow-literal\"));", "sha": "25d842c02815" }],
       "packages/cli/src/framework-command.ts:557-588": [{ "text": "function verifiedFrameworkReceiptStatus(value: unknown, requireIntegrity = false): {", "sha": "a8037977fb5d" }],
       "packages/cli/src/gateway/gateway-config.ts:34-60": [{ "text": "export function parseGatewayConfig(args: readonly string[], env: NodeJS.ProcessEnv): GatewayConfig {", "sha": "5ab906a7a629" }],
-      "packages/cli/src/gateway/gateway-turn-policy.ts:86-97": [{ "text": "/**", "sha": "2e84d51b4d5d" }],
+      "packages/cli/src/gateway/gateway-turn-policy.ts:96-107": [{ "text": "/**", "sha": "2e84d51b4d5d" }],
       "packages/cli/src/init-command.ts:1266-1269": [{ "text": "function initWritesPnpmWorkspace(plan: ScaffoldDependencyPlan): boolean {", "sha": "b1e94ca82240" }],
       "packages/cli/src/init-sandbox-host.ts:43-94": [{ "text": "/** The `fix` wording of a refused line: how to get a docker sandbox, and the explicit opt-in to full network. */", "sha": "08e6856ac9a8" }],
       "packages/cli/src/learn-loop-command.ts:212-222": [{ "text": "const graderModel = stringFlag(flags, \"grader-model\");", "sha": "ff6fcbf45e9d" }],

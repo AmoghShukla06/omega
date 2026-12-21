@@ -163,7 +163,7 @@ When a [`beforeTool` middleware](middleware-and-wrappers.md#run-middleware) edit
 
 <details><summary>Source</summary>
 
-The existing handler types (`packages/core/src/runtime.ts:1063-1317`) and hook options (`packages/core/src/runtime.ts:1339-1381`), plus the merged `onSelectedToolPlan` declaration (`packages/core/src/runtime.ts:11259-11271`). The selected-plan argument and routed frame (`packages/core/src/runtime-selected-tool-plan.ts:4-76`), allocation checkpoint (`packages/core/src/runtime-tool-journal-checkpoint.ts:173-191`), and hook call sites (`packages/core/src/runtime.ts:5984-5985`, `packages/core/src/runtime.ts:6055-6058`, `packages/core/src/runtime.ts:5984-6058`). `onToolExecutionStarted` fires at the physical execution boundary (`packages/core/src/runtime.ts:7315-7327`). The app forwards the hooks (`packages/core/src/framework.ts:612-647`, `packages/core/src/framework.ts:5187-5194`), including admitted handoff targets (`packages/core/src/framework.ts:1908-1915`, `packages/core/src/framework.ts:2030-2035`); the session and `runAgent` delegate to `app.run` (`packages/core/src/framework.ts:2752-2767`, `packages/core/src/framework.ts:2949-2974`).
+The existing handler types (`packages/core/src/runtime.ts:1064-1318`) and hook options (`packages/core/src/runtime.ts:1340-1382`), plus the merged `onSelectedToolPlan` declaration (`packages/core/src/runtime.ts:11259-11271`). The selected-plan argument and routed frame (`packages/core/src/runtime-selected-tool-plan.ts:4-76`), allocation checkpoint (`packages/core/src/runtime-tool-journal-checkpoint.ts:173-191`), and hook call sites (`packages/core/src/runtime.ts:5984-5985`, `packages/core/src/runtime.ts:6055-6058`, `packages/core/src/runtime.ts:5984-6058`). `onToolExecutionStarted` fires at the physical execution boundary (`packages/core/src/runtime.ts:7315-7327`). The app forwards the hooks (`packages/core/src/framework.ts:612-647`, `packages/core/src/framework.ts:5187-5194`), including admitted handoff targets (`packages/core/src/framework.ts:1908-1915`, `packages/core/src/framework.ts:2030-2035`); the session and `runAgent` delegate to `app.run` (`packages/core/src/framework.ts:2752-2767`, `packages/core/src/framework.ts:2949-2974`).
 
 </details>
 
@@ -259,7 +259,7 @@ The turn's calls are dispatched, then their results applied in call order with `
 
 <details><summary>Source</summary>
 
-The directive and the handler's output type (`packages/core/src/runtime.ts:1214-1241`); how the runtime applies it (`packages/core/src/runtime.ts:7747-7764`); a pending finalization runs one more turn past the limit (`packages/core/src/runtime.ts:4360-4364`).
+The directive and the handler's output type (`packages/core/src/runtime.ts:1215-1242`); how the runtime applies it (`packages/core/src/runtime.ts:7747-7764`); a pending finalization runs one more turn past the limit (`packages/core/src/runtime.ts:4360-4364`).
 
 </details>
 

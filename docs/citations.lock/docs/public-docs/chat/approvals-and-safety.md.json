@@ -55,7 +55,7 @@
       "packages/cli/src/chat/tui/components/approval-card-text.ts:255-326": [{ "text": "* change is longer than what anyone can review here).", "sha": "f156ecee4df5" }],
       "packages/cli/src/chat/tui/components/approval-card-text.ts:377-393": [{ "text": "export function approvalCardKind(kind: string | undefined, allowedDecisions?: readonly string[]): ApprovalCardKind {", "sha": "0e7bd6b5742d" }],
       "packages/cli/src/chat/tui/components/approval-keys.ts:273-278": [{ "text": "}", "sha": "a2228e17e470" }],
-      "packages/cli/src/chat/tui/live-controller.ts:12773-12776": [{ "text": "// salvage path, and its disowned settle can no longer advance the now-inactive loop.", "sha": "20dfae99f6fc" }],
+      "packages/cli/src/chat/tui/live-controller.ts:13110-13113": [{ "text": "// salvage path, and its disowned settle can no longer advance the now-inactive loop.", "sha": "20dfae99f6fc" }],
       "packages/cli/src/chat/tui/live-controller.ts:8761-8780": [{ "text": "if (completion.kind === \"verified\") {", "sha": "04826f340cf7" }],
       "packages/cli/src/society/tool-member-runner.ts:191-193": [{ "text": "export function memberSafeTools(tools: readonly ToolDefinition[]): ToolDefinition[] {", "sha": "48e02834fd2f" }],
       "packages/core/src/built-in-tool-identity.ts:20-46": [{ "text": "const BUILT_IN_TOOL_IDENTITY: unique symbol = Symbol(\"omega.builtInToolIdentity\");", "sha": "4d58b38dd42e" }],

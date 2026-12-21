@@ -64,11 +64,11 @@ When `omega gateway --platform telegram` admits more than one user, each user ge
 
 Source:
 
-- `packages/cli/src/gateway/gateway-turn-policy.ts:62-77`
-- `packages/cli/src/gateway/gateway-turn-policy.ts:81-97`
-- `packages/cli/src/gateway/gateway-turn-policy.ts:116-138`
-- `packages/cli/src/gateway/gateway-command.ts:60-82`
-- `packages/cli/src/gateway/gateway-command.ts:114-137`
+- `packages/cli/src/gateway/gateway-turn-policy.ts:67-82`
+- `packages/cli/src/gateway/gateway-turn-policy.ts:91-107`
+- `packages/cli/src/gateway/gateway-turn-policy.ts:126-148`
+- `packages/cli/src/gateway/gateway-command.ts:61-83`
+- `packages/cli/src/gateway/gateway-command.ts:115-141`
 
 </details>
 
@@ -80,8 +80,8 @@ The local Telegram bot keeps a separate conversation for each sender, so two mem
 
 Source:
 
-- `packages/cli/src/gateway/gateway-sessions.ts:1-15`
-- `packages/cli/src/gateway/gateway-sessions.ts:28-38`
+- `packages/cli/src/gateway/gateway-sessions.ts:1-16`
+- `packages/cli/src/gateway/gateway-sessions.ts:29-39`
 
 </details>
 
@@ -163,7 +163,7 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 Source:
 
 - `packages/core/src/models.ts:5284-5293`
-- `packages/core/src/models.ts:10335-10340`
+- `packages/core/src/models.ts:10336-10341`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>

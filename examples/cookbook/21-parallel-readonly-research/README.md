@@ -244,7 +244,7 @@ Once the cap is reached, the next model request has `toolChoice: "none"`, so the
 
 <details><summary>Source</summary>
 
-The runtime option and its default of 1: `packages/core/src/runtime.ts:1896-1907`, `packages/core/src/runtime.ts:2411`. The agent override: `packages/core/src/types.ts:1155-1162`, applied at `packages/core/src/runtime.ts:8710-8713`. `maxToolCalls`: documented at `packages/core/src/runtime.ts:1465-1470`, checked at `packages/core/src/runtime.ts:2764-2767`, counted per plan at `packages/core/src/runtime.ts:6740-6748`, skipped calls at `packages/core/src/runtime.ts:6890-6938`, the answer turn at `packages/core/src/runtime.ts:6803-6822` and `packages/core/src/runtime.ts:5284-5288`. `app.run()` forwards the run options: `packages/core/src/framework.ts:1889-1893`, `packages/core/src/framework.ts:5227-5233`, and ends in `runtime.run()`: `packages/core/src/canonical-agent-controller.ts:173`.
+The runtime option and its default of 1: `packages/core/src/runtime.ts:1896-1907`, `packages/core/src/runtime.ts:2411`. The agent override: `packages/core/src/types.ts:1155-1162`, applied at `packages/core/src/runtime.ts:8710-8713`. `maxToolCalls`: documented at `packages/core/src/runtime.ts:1466-1471`, checked at `packages/core/src/runtime.ts:2764-2767`, counted per plan at `packages/core/src/runtime.ts:6740-6748`, skipped calls at `packages/core/src/runtime.ts:6890-6938`, the answer turn at `packages/core/src/runtime.ts:6803-6822` and `packages/core/src/runtime.ts:5284-5288`. `app.run()` forwards the run options: `packages/core/src/framework.ts:1889-1893`, `packages/core/src/framework.ts:5227-5233`, and ends in `runtime.run()`: `packages/core/src/canonical-agent-controller.ts:173`.
 
 </details>
 
