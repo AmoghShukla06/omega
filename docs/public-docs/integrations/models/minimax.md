@@ -178,7 +178,7 @@ OMEGA_LIVE_MATRIX=1 MINIMAX_API_KEY=<value> node --import tsx --test examples/do
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:6977-6994`, `packages/core/src/models.ts:7188-7190`, `packages/core/src/models.ts:7219-7231`.
+`packages/core/src/models.ts:6886-6903`, `packages/core/src/models.ts:7093-7095`, `packages/core/src/models.ts:7124-7136`.
 
 </details>
 
@@ -216,7 +216,7 @@ Pass the returned provider in `providers`. `defaultHeaders` adds headers; `think
 
 <details><summary>Source</summary>
 
-`providerDefaults` and MiniMax Anthropic Messages route construction: `packages/core/src/models.ts:4006-4014`, `packages/core/src/models.ts:4511-4531`, `packages/core/src/models.ts:4573`, `packages/core/src/models.ts:6919-6940`, `packages/core/src/models.ts:7126-7174`, `packages/core/src/models.ts:9997-10002`, `packages/core/src/models.ts:10127-10149`. Responses-only option refusal: `packages/core/src/models.ts:7030-7050`, `packages/core/src/models.ts:7064-7066`, `packages/core/src/models.ts:7119-7121`.
+`providerDefaults` and MiniMax Anthropic Messages route construction: `packages/core/src/models.ts:3915-3923`, `packages/core/src/models.ts:4420-4440`, `packages/core/src/models.ts:4482`, `packages/core/src/models.ts:6828-6849`, `packages/core/src/models.ts:7031-7079`, `packages/core/src/models.ts:9839-9844`, `packages/core/src/models.ts:9969-9991`. Responses-only option refusal: `packages/core/src/models.ts:6939-6959`, `packages/core/src/models.ts:6973-6975`, `packages/core/src/models.ts:7028-7030`.
 
 </details>
 
