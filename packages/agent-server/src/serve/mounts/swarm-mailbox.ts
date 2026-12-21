@@ -125,10 +125,13 @@ function referenceOf(value: unknown, field: string): AgentReference {
   };
 }
 
-function stringsOf(value: unknown): readonly string[] | undefined {
+/** `{ [key]: the strings in value }` when value is an array, `{}` otherwise. */
+function listOf<K extends string>(key: K, value: unknown): { readonly [P in K]?: readonly string[] } {
   return Array.isArray(value)
-    ? value.filter((entry): entry is string => typeof entry === "string")
-    : undefined;
+    ? ({ [key]: value.filter((entry): entry is string => typeof entry === "string") } as unknown as {
+        readonly [P in K]: readonly string[];
+      })
+    : {};
 }
 
 async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
@@ -197,7 +200,7 @@ function sha256(text: string): string {
 
 export function createAgentMailboxRoutes(options: AgentMailboxRoutesOptions = {}): AgentMailboxRoutes {
   const now = options.now ?? Date.now;
-  const store =
+  const store: AgentMailboxStore =
     options.store ??
     (options.postgres !== undefined
       ? new PostgresAgentMailboxStore({ streamId: MAILBOX_STREAM, ...options.postgres })
@@ -287,15 +290,19 @@ export function createAgentMailboxRoutes(options: AgentMailboxRoutesOptions = {}
       ...(typeof input.taskId === "string" ? { taskId: input.taskId } : {}),
       ...(typeof input.contentSummary === "string" ? { contentSummary: input.contentSummary } : {}),
       ...(typeof input.priority === "string"
-        ? { priority: input.priority as CreateAgentMessageInput["priority"] }
+        ? { priority: input.priority as NonNullable<CreateAgentMessageInput["priority"]> }
         : {}),
       ...(typeof input.confidentiality === "string"
-        ? { confidentiality: input.confidentiality as CreateAgentMessageInput["confidentiality"] }
+        ? {
+            confidentiality: input.confidentiality as NonNullable<
+              CreateAgentMessageInput["confidentiality"]
+            >,
+          }
         : {}),
-      ...(stringsOf(input.contextRefs) === undefined ? {} : { contextRefs: stringsOf(input.contextRefs) }),
-      ...(stringsOf(input.memoryRefs) === undefined ? {} : { memoryRefs: stringsOf(input.memoryRefs) }),
-      ...(stringsOf(input.artifactRefs) === undefined ? {} : { artifactRefs: stringsOf(input.artifactRefs) }),
-      ...(stringsOf(input.traceRefs) === undefined ? {} : { traceRefs: stringsOf(input.traceRefs) }),
+      ...listOf("contextRefs", input.contextRefs),
+      ...listOf("memoryRefs", input.memoryRefs),
+      ...listOf("artifactRefs", input.artifactRefs),
+      ...listOf("traceRefs", input.traceRefs),
       ...(typeof input.timestamp === "string" ? { timestamp: input.timestamp } : {}),
       from,
       to,
@@ -350,7 +357,7 @@ export function createAgentMailboxRoutes(options: AgentMailboxRoutesOptions = {}
           : {}),
         ...(typeof body.threadId === "string" ? { threadId: body.threadId } : {}),
         ...(typeof body.requiresAck === "boolean" ? { requiresAck: body.requiresAck } : {}),
-        ...(stringsOf(body.evidenceRefs) === undefined ? {} : { evidenceRefs: stringsOf(body.evidenceRefs) }),
+        ...listOf("evidenceRefs", body.evidenceRefs),
         ...(objectOf(body.metadata) === undefined ? {} : { metadata: body.metadata as JsonObject }),
       },
       { caller: from },
@@ -405,8 +412,8 @@ export function createAgentMailboxRoutes(options: AgentMailboxRoutesOptions = {}
       by,
       ...(typeof body.at === "string" ? { at: body.at } : {}),
       ...(typeof body.summary === "string" ? { summary: body.summary } : {}),
-      ...(stringsOf(body.evidenceRefs) === undefined ? {} : { evidenceRefs: stringsOf(body.evidenceRefs) }),
-      ...(stringsOf(body.artifactRefs) === undefined ? {} : { artifactRefs: stringsOf(body.artifactRefs) }),
+      ...listOf("evidenceRefs", body.evidenceRefs),
+      ...listOf("artifactRefs", body.artifactRefs),
       ...(objectOf(body.metadata) === undefined ? {} : { metadata: body.metadata as JsonObject }),
     };
     const delivery = await store.acknowledgeDelivery(deliveryId, acknowledgement, { caller: by });
