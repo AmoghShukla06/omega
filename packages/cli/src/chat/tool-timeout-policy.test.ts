@@ -46,11 +46,15 @@ describe("chat tool timeout policy", () => {
         name: "terminal_exec",
         description: "a long build",
         inputSchema: { type: "object", properties: {} },
-        execute: () => new Promise((resolve) => { finish = () => resolve({ exitCode: 0 }); }),
+        execute: () =>
+          new Promise((resolve) => {
+            finish = () => resolve({ exitCode: 0 });
+          }),
       });
-      const pending = registry.execute("terminal_exec", {}, { signal: new AbortController().signal }, {
-        timeoutMs: 120_000,
-      });
+      const context = { signal: new AbortController().signal } as Parameters<
+        ToolRegistry["execute"]
+      >[2];
+      const pending = registry.execute("terminal_exec", {}, context, { timeoutMs: 120_000 });
       await vi.advanceTimersByTimeAsync(61_000);
       finish?.();
       await expect(pending).resolves.toMatchObject({ ok: true });

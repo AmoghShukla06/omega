@@ -89,7 +89,10 @@ describe("chat memory backend config", () => {
     try {
       await mkdir(path.join(workspace, ".omega"), { recursive: true });
       await symlink(outside, path.join(workspace, "linked"));
-      await symlink(path.join(outside, "gone.json"), path.join(workspace, ".omega", "dangling.json"));
+      await symlink(
+        path.join(outside, "gone.json"),
+        path.join(workspace, ".omega", "dangling.json"),
+      );
       await symlink(path.join(workspace, "loop"), path.join(workspace, "loop"));
       await writeFile(path.join(workspace, "package.json"), "{}");
       await writeFile(
