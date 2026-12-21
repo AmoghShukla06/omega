@@ -84,7 +84,6 @@ import { chatSandboxPolicy } from "./sandbox-policy.js";
 import {
   persistBackgroundArtifacts,
   persistBackgroundTaskRecords,
-  type ChatBackgroundSessionRef,
   restoreBackgroundArtifacts,
   restoreBackgroundTaskRecords
 } from "./session-controls.js";
@@ -101,7 +100,6 @@ import type {
   BackgroundTaskToolStartSpec
 } from "./background-task-tool.js";
 import { resolveChatProviderGetter } from "./provider-ref.js";
-import { liveChatSessionRef } from "./session-switch.js";
 import { DEFAULT_CHAT_MAX_RETRIES } from "./retry-policy.js";
 import { runTurnWithRetry } from "./tui/turn-retry.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
@@ -335,12 +333,6 @@ export function permissionModeForChatRun(mode: ChatPermissionMode): ChatPermissi
 }
 
 export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeInput): Promise<ChatBackgroundRuntime> {
-  const bootSession: ChatBackgroundSessionRef = {
-    sessionId: input.sessionId,
-    recordId: input.sessionRecord.id
-  };
-  const currentSession = (): ChatBackgroundSessionRef => liveChatSessionRef(input.sessionStore) ?? bootSession;
-  const sessionForTask = (task: ChatBackgroundTask): ChatBackgroundSessionRef => task.session ?? bootSession;
   const getProvider = resolveChatProviderGetter(input);
   const getSubagents = input.getSubagents ?? (() => input.subagents ?? CHAT_SUBAGENTS);
   const checkToolLaneAgent = (
@@ -381,18 +373,11 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   const restoredBackgroundArtifacts = restoreBackgroundArtifacts(input.sessionRecord);
   const restoredArtifactsByTask = new Map(restoredBackgroundArtifacts.map((artifact) => [artifact.taskId, artifact]));
   const backgroundTasks: ChatBackgroundTask[] = restoreBackgroundTaskRecords(input.sessionRecord, { preserveRunning: true })
-    .map((record) => {
-      const task = backgroundTaskFromRecord(record, restoredArtifactsByTask.get(record.id));
-      // Older records predate the session binding; they were restored from the boot record.
-      task.session ??= bootSession;
-      return task;
-    });
+    .map((record) => backgroundTaskFromRecord(record, restoredArtifactsByTask.get(record.id)));
   const restoredTaskIds = new Set(backgroundTasks.map((task) => task.id));
   for (const artifact of restoredBackgroundArtifacts) {
     if (!restoredTaskIds.has(artifact.taskId)) {
-      const task = backgroundTaskFromArtifact(artifact);
-      task.session ??= bootSession;
-      backgroundTasks.push(task);
+      backgroundTasks.push(backgroundTaskFromArtifact(artifact));
       restoredTaskIds.add(artifact.taskId);
     }
   }
@@ -449,40 +434,22 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   };
 
   const checkpointBackgroundArtifacts = async (): Promise<void> => {
-    const bySession = new Map<string, { readonly ref: ChatBackgroundSessionRef; readonly artifacts: ChatBackgroundArtifact[] }>();
-    for (const task of backgroundTasks) {
-      const artifact = backgroundObjectField(task, "artifact");
-      if (artifact === undefined) continue;
-      const ref = sessionForTask(task);
-      const key = ref.recordId;
-      const group = bySession.get(key);
-      if (group === undefined) {
-        bySession.set(key, { ref, artifacts: [artifact] });
-      } else {
-        group.artifacts.push(artifact);
-      }
-    }
-    await Promise.all([...bySession.values()].map(({ ref, artifacts }) =>
-      persistBackgroundArtifacts(input.sessionStore, ref.recordId, artifacts)
-    ));
+    await persistBackgroundArtifacts(
+      input.sessionStore,
+      input.sessionRecord.id,
+      backgroundTasks.flatMap((task) => {
+        const artifact = backgroundObjectField(task, "artifact");
+        return artifact === undefined ? [] : [artifact];
+      })
+    );
   };
 
   const checkpointBackgroundTasks = async (): Promise<void> => {
-    const bySession = new Map<string, { readonly ref: ChatBackgroundSessionRef; readonly records: ReturnType<typeof backgroundTaskToRecord>[] }>();
-    for (const task of backgroundTasks) {
-      const ref = sessionForTask(task);
-      const key = ref.recordId;
-      const group = bySession.get(key);
-      const record = backgroundTaskToRecord(task);
-      if (group === undefined) {
-        bySession.set(key, { ref, records: [record] });
-      } else {
-        group.records.push(record);
-      }
-    }
-    await Promise.all([...bySession.values()].map(({ ref, records }) =>
-      persistBackgroundTaskRecords(input.sessionStore, ref.recordId, records)
-    ));
+    await persistBackgroundTaskRecords(
+      input.sessionStore,
+      input.sessionRecord.id,
+      backgroundTasks.map((task) => backgroundTaskToRecord(task))
+    );
   };
 
   if (backgroundTasks.some((task) => task.status === "stale")) {
@@ -668,10 +635,6 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     extras?: ChatBackgroundLaunchExtras,
   ): Promise<ChatSubAgentDescriptor | undefined> => {
     const continuation = extras?.continuation;
-    // Capture the live conversation before any checkout/provider await. A later /resume changes the
-    // view, but must not rebind this lane's result or checkpoint.
-    record.session ??= currentSession();
-    const taskSession = sessionForTask(record);
     const laneOptions = extras === undefined ? undefined : ownField(extras, "laneOptions");
     const maxToolCalls = laneOptions === undefined ? undefined : ownField(laneOptions, "maxToolCalls");
     const carryHistory = laneOptions === undefined ? undefined : ownField(laneOptions, "carryHistory");
@@ -694,7 +657,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         : descriptor.scope === "all" || laneBase !== undefined
         ? prepareBackgroundWorktree({
             workspaceRoot: input.workspaceRoot,
-            sessionId: taskSession.sessionId,
+            sessionId: input.sessionId,
             taskId: record.id,
             ...(laneBase !== undefined ? { base: laneBase } : {})
           })
@@ -745,9 +708,9 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     // SEC-3: a lane's agent is not offered the lane-control tools (tool-surface.ts CHAT_LANE_WITHHELD_TOOL_NAMES).
     const sub = buildChatSubAgent(backgroundDescriptor, extras?.admittedModel?.base ?? input.getAgentSpec(), chatLaneTools(input.tools));
     const launchProvenance = {
-      sessionId: taskSession.sessionId,
+      sessionId: input.sessionId,
       projectId: input.projectId,
-      durableRunRecordId: taskSession.recordId,
+      durableRunRecordId: input.sessionRecord.id,
       agentId: sub.spec.id,
       model: sub.spec.model,
       providerId: provider.id,
@@ -839,7 +802,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
             "",
             ...laneContextLines()
           ]).join("\n"),
-      sessionId: taskSession.sessionId,
+      sessionId: input.sessionId,
       workspaceId: input.projectId,
       ...(input.userId !== undefined ? { userId: input.userId } : {}),
       ...(carried.length > 0 ? { history: carried } : {}),
@@ -1112,8 +1075,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       status: "running",
       startedAt: new Date().toISOString(),
       carriedTurns: 0,
-      promise: Promise.resolve(),
-      session: currentSession()
+      promise: Promise.resolve()
     };
     backgroundTasks.push(record);
     const backgroundDescriptor = await launchBackgroundTask(record, parsed.agent, false);
@@ -1210,7 +1172,6 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       startedAt: new Date().toISOString(),
       carriedTurns: 0,
       promise: Promise.resolve(),
-      session: currentSession(),
       ...(spec.origin !== undefined ? { origin: spec.origin } : {}),
       ...(scriptLane !== undefined ? { scriptLane: { ...scriptLane } } : {})
     };
@@ -1384,7 +1345,6 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       promise: Promise.resolve(),
       completedAt: now,
       result,
-      session: currentSession(),
       origin,
       artifact,
     };
@@ -1571,7 +1531,6 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       startedAt: new Date().toISOString(),
       carriedTurns: 0,
       promise: Promise.resolve(),
-      session: currentSession(),
       ...(spec.workflowRun !== undefined ? { workflowRun: spec.workflowRun } : {})
     };
     backgroundTasks.push(record);

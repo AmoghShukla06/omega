@@ -13,7 +13,6 @@ import {
 import { createBackgroundLaneGate } from "./background-lane-gate.js";
 import { createChatBackgroundRuntime, type ChatBackgroundRuntime } from "./background-runtime.js";
 import { browserOriginPolicyFromConfig } from "./browser-origin-policy.js";
-import { bindLiveChatSession, switchLiveChatSession } from "./session-switch.js";
 
 // Ruling 313: two lanes of one chat session reach the provider one at a time, whatever awaits sit
 // before the provider call, and a policy store that throws still fails a lane before its first call.
@@ -74,7 +73,7 @@ class SlowPolicyStore extends InMemoryContextRepairPolicyStore {
   }
 }
 
-async function sessionWithLanes(store: SlowPolicyStore, onLaneUsage?: (usage: ModelResponse["usage"]) => void): Promise<{ provider: GatedProvider; runtime: ChatBackgroundRuntime; sessionStore: InMemoryDurableRunStore; sessionRecord: Awaited<ReturnType<InMemoryDurableRunStore["create"]>>; agent: AgentSpec }> {
+async function sessionWithLanes(store: SlowPolicyStore, onLaneUsage?: (usage: ModelResponse["usage"]) => void): Promise<{ provider: GatedProvider; runtime: ChatBackgroundRuntime }> {
   const provider = new GatedProvider();
   const memory = new InMemoryMemoryStore();
   const app = createOmega({ providers: [provider], memory, contextRepairPolicies: store });
@@ -107,7 +106,7 @@ async function sessionWithLanes(store: SlowPolicyStore, onLaneUsage?: (usage: Mo
     subagents: [{ id: "researcher", name: "Researcher", scope: "read-only", instructions: "Inspect only." }],
     worktreeSweepFs: { listCandidates: () => [], directorySizeBytes: () => 0, removeDirectory: () => {} },
   });
-  return { provider, runtime, sessionStore, sessionRecord, agent };
+  return { provider, runtime };
 }
 
 async function startLane(runtime: ChatBackgroundRuntime, task: string): Promise<string> {
@@ -185,41 +184,6 @@ describe("background lanes of one chat session reach the provider one at a time"
       await realPause(50);
       expect(provider.calls.map((call) => call.task)).toEqual(["lane-a"]);
       expect(store.lists).toBe(1);
-    } finally {
-      provider.releaseAll();
-      await Promise.allSettled(runtime.tasks.map((task) => task.promise));
-    }
-  });
-});
-
-describe("background lane session ownership", () => {
-  it("keeps a lane started in A in A after the live chat switches to B", async () => {
-    const store = new SlowPolicyStore(0, false);
-    const { provider, runtime, sessionStore, sessionRecord, agent } = await sessionWithLanes(store);
-    const secondRecord = await sessionStore.create({
-      agent,
-      input: { input: "", sessionId: "session-b", workspaceId: "project" },
-      metadata: { chatSessionId: "session-b", projectId: "project" },
-    });
-    bindLiveChatSession(sessionStore, { sessionId: "session-a", recordId: sessionRecord.id });
-    try {
-      const laneA = await startLane(runtime, "lane-a");
-      await vi.waitFor(() => expect(provider.calls).toHaveLength(1));
-      switchLiveChatSession(sessionStore, { sessionId: "session-b", recordId: secondRecord.id });
-      const laneB = await startLane(runtime, "lane-b");
-
-      provider.calls[0]!.gate.resolve();
-      await vi.waitFor(() => expect(statusOf(runtime, laneA)).toBe("done"));
-      await vi.waitFor(() => expect(provider.calls).toHaveLength(2));
-      provider.calls[1]!.gate.resolve();
-      await vi.waitFor(() => expect(statusOf(runtime, laneB)).toBe("done"));
-
-      const savedA = await sessionStore.get(sessionRecord.id);
-      const savedB = await sessionStore.get(secondRecord.id);
-      expect((savedA?.metadata?.backgroundTasks as { id: string }[]).map((task) => task.id)).toContain(laneA);
-      expect((savedA?.metadata?.backgroundTasks as { id: string }[]).map((task) => task.id)).not.toContain(laneB);
-      expect((savedB?.metadata?.backgroundTasks as { id: string }[]).map((task) => task.id)).toContain(laneB);
-      expect((savedB?.metadata?.backgroundTasks as { id: string }[]).map((task) => task.id)).not.toContain(laneA);
     } finally {
       provider.releaseAll();
       await Promise.allSettled(runtime.tasks.map((task) => task.promise));
