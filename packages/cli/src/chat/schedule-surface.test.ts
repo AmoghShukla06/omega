@@ -23,8 +23,7 @@ describe("runLineModeSchedule (on-disk)", () => {
     expect(runLineModeSchedule(dir, "/schedule on-event deploy notify team", false, NOW, env)).toContain("on event deploy");
     const [a, b] = tasks(dir);
     expect(a!.trigger.kind).toBe("once");
-    expect(a).toMatchObject({ owner: { kind: "agent", id: "omega-chat" }, permissionState: "default" });
-    expect(b).toMatchObject({ status: "waiting", trigger: { kind: "event" }, owner: { kind: "agent", id: "omega-chat" } });
+    expect(b).toMatchObject({ status: "waiting", trigger: { kind: "event" } });
     expect(runLineModeSchedule(dir, "/schedule list", false, NOW, env)).toContain(a!.id);
     expect(runLineModeSchedule(dir, `/schedule cancel ${a!.id}`, false, NOW, env)).toBe(`cancelled ${a!.id}\n`);
     expect(tasks(dir)[0]!.status).toBe("cancelled");

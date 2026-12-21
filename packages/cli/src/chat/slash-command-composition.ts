@@ -318,8 +318,6 @@ export interface ChatSlashCompositionInput {
   /** Live controllers route model mutation through their revision-owned provider binder. */
   readonly switchModel?: (target: string) => Promise<ChatModelSwitchResult>;
   readonly getAgent: () => OmegaAgent; readonly getMemoryBlockSend?: () => ChatMemoryBlockSendSetting; // whether each turn sends the project blocks, and the cap
-  /** Owner identity for schedules created through this slash surface. */
-  readonly scheduleOwner?: import("./scheduler.js").ScheduledTaskOwner;
   readonly setAgent: (agent: OmegaAgent) => void;
   readonly getProjectInstructionText: () => string | undefined;
   /** The tool surface the runtime sends, so a `/model` rebuild keeps the prompt in agreement with it. */
@@ -1436,8 +1434,6 @@ export function createChatSlashComposition(
       ...(input.surfaceCommands !== undefined ? { getSurfaceCommands: () => input.surfaceCommands ?? [] } : {})
     },
     scheduleWorkspaceRoot: input.workspaceRoot,
-    scheduleOwner: input.scheduleOwner ?? { kind: "agent", id: input.getAgent().spec.id },
-    schedulePermissionState: input.operatorState.permissionMode,
     projectInstructions: {
       io: io,
       json: input.json,

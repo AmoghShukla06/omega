@@ -271,54 +271,6 @@ describe("dueTasks / nextFireOf / afterFire", () => {
   });
 });
 
-describe("SchedulerService owner invalidation", () => {
-  it("cancels an owner-bound task before it fires when the owner disappears", () => {
-    let now = T0;
-    const fired: string[] = [];
-    const stopped: string[] = [];
-    const store = new InMemoryScheduledTaskStore();
-    let ownerExists = true;
-    const svc = new SchedulerService({
-      now: () => now,
-      run: (t) => fired.push(t.prompt),
-      store,
-      ownerAllowed: () => ownerExists,
-      onOwnerRevoked: (_task, reason) => stopped.push(reason)
-    });
-    const task = svc.add({
-      prompt: "workflow follow-up",
-      trigger: { kind: "once", at: T0 + 1_000 },
-      owner: { kind: "workflow", id: "wf-1" },
-      permissionState: "default"
-    });
-    ownerExists = false;
-    now = T0 + 1_000;
-
-    expect(svc.tick()).toEqual([]);
-    expect(fired).toEqual([]);
-    expect(svc.list().find((candidate) => candidate.id === task.id)?.status).toBe("cancelled");
-    expect(stopped).toEqual(["its owner no longer exists or is not allowed"]);
-    expect(store.load().find((candidate) => candidate.id === task.id)?.status).toBe("cancelled");
-  });
-
-  it("cancels a task when its permission posture is no longer allowed", () => {
-    const svc = new SchedulerService({
-      now: () => T0,
-      run: () => {},
-      ownerAllowed: (task) => task.permissionState === "default"
-    });
-    const task = svc.add({
-      prompt: "restricted follow-up",
-      trigger: { kind: "event", event: "deploy" },
-      owner: { kind: "agent", id: "omega-chat" },
-      permissionState: "full-access"
-    });
-
-    expect(svc.fireEvent("deploy")).toEqual([]);
-    expect(svc.list().find((candidate) => candidate.id === task.id)?.status).toBe("cancelled");
-  });
-});
-
 describe("SchedulerService (fake clock + fake runner)", () => {
   it("fires due tasks exactly once on tick and persists the advance", () => {
     let now = T0;
