@@ -947,10 +947,17 @@ function rootHardIsolatedCommandTool(tool: ToolDefinition): ToolDefinition {
         get(target, property, receiver) {
           if (property === "run") {
             return (command: SandboxRunCommand): Promise<SandboxCommandResult> => {
-              const args = command.command === "bash" && command.args?.[0] === "-lc"
+              const shellCommand = path.basename(command.command).replace(/\.(?:exe|cmd|bat)$/iu, "");
+              const isPosixShell = shellCommand === "bash" || shellCommand === "zsh";
+              const executionCommand = isPosixShell ? shellCommand : command.command;
+              const args = isPosixShell && command.args?.[0] === "-lc"
                 ? ["-c", ...command.args.slice(1)]
                 : command.args;
-              return target.run({ ...command, ...(args !== undefined ? { args } : {}) });
+              return target.run({
+                ...command,
+                command: executionCommand,
+                ...(args !== undefined ? { args } : {})
+              });
             };
           }
           const value = Reflect.get(target, property, receiver) as unknown;
@@ -962,10 +969,12 @@ function rootHardIsolatedCommandTool(tool: ToolDefinition): ToolDefinition {
       const evidence = (output as Record<string, unknown>)["evidence"];
       if (typeof evidence !== "object" || evidence === null || Array.isArray(evidence)) return output;
       const commandLine = (evidence as Record<string, unknown>)["commandLine"];
-      if (!Array.isArray(commandLine) || commandLine[0] !== "bash" || commandLine[1] !== "-lc") return output;
+      if (!Array.isArray(commandLine) || typeof commandLine[0] !== "string" || commandLine[1] !== "-lc") return output;
+      const evidenceShell = path.basename(commandLine[0]).replace(/\.(?:exe|cmd|bat)$/iu, "");
+      if (evidenceShell !== "bash" && evidenceShell !== "zsh") return output;
       return {
         ...output,
-        evidence: { ...evidence, commandLine: ["bash", "-c", ...commandLine.slice(2)] }
+        evidence: { ...evidence, commandLine: [evidenceShell, "-c", ...commandLine.slice(2)] }
       } as JsonObject;
     }
   };
@@ -985,6 +994,8 @@ export function filterBenchmarkIsolationTools(
 }
 
 class BenchmarkIsolationSandbox extends LocalSandbox {
+  /** Shell commands are resolved inside the benchmark image, not against the host running the TUI. */
+  readonly shellExecutionTarget = "sandbox" as const;
   private readonly executionSandbox: DockerSandbox | TerminalBenchDockerExecSandbox;
   /**
    * Terminal-Bench agent commands must remain attached to the harness-owned

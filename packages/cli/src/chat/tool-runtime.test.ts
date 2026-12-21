@@ -4,7 +4,7 @@ import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:f
 import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DockerSandbox,
   EchoModelProvider,
@@ -35,6 +35,9 @@ const browserProviderMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@omega/browser-tools-provider", () => browserProviderMocks);
+
+beforeEach(() => vi.stubEnv("OMEGA_SHELL", "bash"));
+afterEach(() => vi.unstubAllEnvs());
 
 const TEST_DOCKER_IMAGE_ID = `sha256:${"a".repeat(64)}`;
 const TEST_DOCKERFILE_SHA256 = "c".repeat(64);

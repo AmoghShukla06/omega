@@ -12988,6 +12988,7 @@ export interface BaselineBashToolOptions {
     readonly permissionController?: PermissionController;
     readonly permissionEnforcement?: ToolPermissionEnforcementOptions | false;
     readonly salienceCompression?: boolean;
+    readonly shell?: ResolvedShell;
     readonly shellApproval?: ToolApprovalPolicy;
 }
 
@@ -21233,6 +21234,7 @@ export interface CorePersonalToolOptions {
     readonly permissionController?: PermissionController;
     // (undocumented)
     readonly permissionEnforcement?: ToolPermissionEnforcementOptions | false;
+    readonly shell?: ResolvedShell;
     // (undocumented)
     readonly terminalApproval?: ToolApprovalPolicy;
     readonly terminalExecShellLines?: "refuse" | "shell";
@@ -81316,6 +81318,15 @@ export interface ResolvedSearchProvider {
     readonly requested?: true;
 }
 
+// @public (undocumented)
+export interface ResolvedShell {
+    readonly executable: string;
+    // (undocumented)
+    readonly name: SupportedShellName;
+    // (undocumented)
+    readonly source: ShellResolutionSource;
+}
+
 // @public
 export interface ResolvedSocietyMemberWorkDirectoryOptions {
     readonly ignoreNames: ReadonlySet<string>;
@@ -81483,6 +81494,12 @@ export function resolveSelection(input: {
     readonly role?: ModelRole;
     readonly orgPolicy?: OrgModelPolicy;
 }): SelectionOutcome;
+
+// @public
+export function resolveShell(options?: ShellResolutionOptions): ResolvedShell;
+
+// @public
+export function resolveShellForTarget(options?: ShellResolutionOptions, target?: ShellExecutionTarget): ResolvedShell;
 
 // @public
 export function resolveSocietyFanOutConcurrency(env?: Readonly<Record<string, string | undefined>>): number;
@@ -88393,6 +88410,12 @@ export function shellCommandWritesFiles(command: string, options?: ShellWriteTar
 // @public
 export function shellCommandWriteTargets(command: string, options?: ShellWriteTargetOptions): readonly string[];
 
+// @public (undocumented)
+export function shellExecutableForSandbox(shell: ResolvedShell, target: ShellExecutionTarget): string;
+
+// @public
+export type ShellExecutionTarget = "local" | "sandbox";
+
 // @public
 export class ShellJobError extends Error {
     constructor(code: ShellJobErrorCode, message: string, mode?: string);
@@ -88487,6 +88510,39 @@ export interface ShellNetworkIsolationNotice extends JsonObject {
     readonly status: "network-unavailable";
 }
 
+// @public (undocumented)
+export function shellResolutionDescription(shell: ResolvedShell): string;
+
+// @public (undocumented)
+export class ShellResolutionError extends Error {
+    constructor(code: "unsupported" | "missing", source: Exclude<ShellResolutionSource, "default"> | "default", candidate: string, message: string);
+    // (undocumented)
+    readonly candidate: string;
+    // (undocumented)
+    readonly code: "unsupported" | "missing";
+    // (undocumented)
+    readonly source: Exclude<ShellResolutionSource, "default"> | "default";
+}
+
+// @public (undocumented)
+export function shellResolutionErrorDescription(error: unknown): string;
+
+// @public (undocumented)
+export interface ShellResolutionOptions {
+    // (undocumented)
+    readonly env?: NodeJS.ProcessEnv;
+    readonly hasExecutable?: (executable: string) => boolean;
+}
+
+// @public (undocumented)
+export type ShellResolutionSource = "OMEGA_SHELL" | "SHELL" | "default";
+
+// @public (undocumented)
+export function shellResolutionTarget(sandbox: {
+    readonly mode: string;
+    readonly shellExecutionTarget?: unknown;
+}): ShellExecutionTarget;
+
 // @public
 export class ShellSessionError extends Error {
     constructor(code: "invalid_option" | "invalid_input", message: string);
@@ -88511,7 +88567,7 @@ export interface ShellSessionToolkit {
 }
 
 // @public
-export interface ShellSessionToolOptions extends Pick<BaselineBashToolOptions, "cwd" | "loginShell" | "shellApproval" | "permissionController" | "permissionEnforcement" | "maxOutputChars" | "defaultTimeoutMs"> {
+export interface ShellSessionToolOptions extends Pick<BaselineBashToolOptions, "cwd" | "loginShell" | "shell" | "shellApproval" | "permissionController" | "permissionEnforcement" | "maxOutputChars" | "defaultTimeoutMs"> {
     readonly carryCwd?: boolean;
     readonly carryEnv?: boolean;
     readonly maxEnvValueChars?: number;
@@ -96204,6 +96260,9 @@ export function supersedePolicyRecord<T extends VersionedPolicyRecordLike>(recor
     readonly status?: string;
 }): T;
 
+// @public (undocumented)
+export const SUPPORTED_SHELL_NAMES: readonly ["bash", "zsh"];
+
 // @public
 export const SUPPORTED_SNAPSHOT_VERSIONS: readonly number[];
 
@@ -96212,6 +96271,9 @@ export type SupportedImageMime = "image/png" | "image/jpeg" | "image/gif" | "ima
 
 // @public
 export function supportedImageMime(bytes: Uint8Array): SupportedImageMime | undefined;
+
+// @public (undocumented)
+export type SupportedShellName = (typeof SUPPORTED_SHELL_NAMES)[number];
 
 // @public (undocumented)
 export type SupportJudge = (claim: string, pageText: string) => Promise<"supported" | "partial" | "unsupported">;
@@ -97936,7 +97998,7 @@ export type TerminalExecShellConstruct = "operator" | "expansion" | "glob" | "ti
 export function terminalExecShellLineRefusal(line: string, construct: TerminalExecShellConstruct): string;
 
 // @public
-export function terminalExecSpawnArgv(plan: TerminalExecCommandPlan): readonly string[];
+export function terminalExecSpawnArgv(plan: TerminalExecCommandPlan, shellExecutable?: string): readonly string[];
 
 // @public (undocumented)
 export interface TerminalFilesystemEvidence {
@@ -107389,6 +107451,9 @@ export interface ZoomToolsOptions {
     readonly timeoutMs?: number;
     readonly token?: string;
 }
+
+// @public
+export function zshCommandLineDivergence(argv: readonly string[]): string | undefined;
 
 
 export * from "@omega/memory/backends";

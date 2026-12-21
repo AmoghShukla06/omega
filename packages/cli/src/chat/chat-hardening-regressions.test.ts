@@ -590,6 +590,7 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
 
       const doctorSandboxReport: DoctorSandboxReport = {
         protocol: "omega-doctor-sandbox/v1",
+        shell: { available: true, description: "bash (bash, from default)" },
         networkNone: {
           enforceable: true,
           mechanism: "unshare",

@@ -182,7 +182,7 @@
       "packages/core/src/sandbox.ts:6556-6747": [{ "text": "/** False keeps a violation from the policy's `onViolation`. */", "sha": "ae78f27447a4" }],
       "packages/core/src/sandbox.ts:6749-6775": [{ "text": "* against the PATH the guard fixed. A name with a directory in it is not matched by its base name (a", "sha": "7825df90d851" }],
       "packages/core/src/sandbox.ts:6749-6785": [{ "text": "* against the PATH the guard fixed. A name with a directory in it is not matched by its base name (a", "sha": "d0384e7a41bd" }],
-      "packages/core/src/sandbox.ts:6787-6812": [{ "text": "if (constructs.length > 0) throw refuse(`the line cannot be checked program by program (${constructs[0]})`);", "sha": "d112ca901fb1" }],
+      "packages/core/src/sandbox.ts:6787-6812": [{ "text": "if (constructs.length > 0) throw refuse(`the line cannot be checked program by program (${constructs[0]})`);", "sha": "5478ecdf9574" }],
       "packages/core/src/sandbox.ts:6814-6816": [{ "text": "const options = argv.slice(1, scan.command ?? argv.length);", "sha": "71e3e9c32857" }, { "text": "const options = argv.slice(1, scan.command ?? argv.length);", "sha": "71e3e9c32857" }],
       "packages/core/src/sandbox.ts:6896-6941": [{ "text": "}", "sha": "a28bb4269955" }],
       "packages/core/src/sandbox.ts:798-819": [{ "text": "/**", "sha": "08f80360f4ff" }],
