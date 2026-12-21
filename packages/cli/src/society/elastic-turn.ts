@@ -449,7 +449,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
   let lastRoundFailedUnits: Array<{ readonly id: string; readonly error: string }> = [];
   // Units of the current plan to run again: set only when some of the plan's units completed and others failed.
   let pendingFailedUnits: ParallelUnit[] = [];
-  const deadlineMs = bound.deadlineAt; const planNote: { why?: string | undefined } = {}; const concerns = { unable: new Map<string, string>(), refused: new Map<string, string>() }; const memberIds = new Map<string, string>(); // per plan: members that could not act, and units the provider refused
+  const deadlineMs = bound.deadlineAt; const planNote: { why?: string | undefined } = {}; const concerns = { unable: new Map<string, string>(), refused: new Map<string, string>() }; const memberIds = new Map<string, string>(); // per plan: members that could not act, and units the provider refused; per run: each seat's member
   const result = await runElasticSociety({
     decomposeParallel: async (_feedback, round) => {
       checkAdmission("decompose");
@@ -459,7 +459,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
       }
       // A fresh decomposition starts a new plan: lane outputs and failures of an earlier plan's units (whose ids a new
       // plan can reuse) must not be merged into this plan's join.
-      completedByUnitId.clear(); concerns.unable.clear(); concerns.refused.clear(); memberIds.clear();
+      completedByUnitId.clear(); concerns.unable.clear(); concerns.refused.clear();
       pendingFailedUnits = [];
       lastRoundFailedUnits = [];
       const units = input.signal?.aborted === true
@@ -478,7 +478,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
     solveMember: async (unit, ctx) => {
       checkAdmission("member");
       if (spendStop !== undefined) throw new SocietySpendBudgetError(spendStop); // a spent budget starts no further member
-      const agentId = memberIds.get(unit.id) ?? `elastic-${ctx.round}-${ctx.index}`; memberIds.set(unit.id, agentId); // a unit run again is the same member, run again
+      const seat = unit.id === "whole" ? "u0" : unit.id; const agentId = memberIds.get(seat) ?? `elastic-${ctx.round}-${ctx.index}`; memberIds.set(seat, agentId); // a plan's unit i is seat i: run again, or re-planned, it is the same member, so a run never has more members than --max-agents
       emit({ kind: "agent.start", nodeId: ROOT_ID, agentId, label: `member ${ctx.index + 1}/${ctx.total}`, task: cutForDisplay(unit.subtask, 200), at: Date.now() });
       // The ledger counts this member's calls under its name, on either path (provider or memberRunner).
       const participant = ctx.round === 1 ? `member ${ctx.index + 1}` : `member ${ctx.index + 1} (round ${ctx.round})`;

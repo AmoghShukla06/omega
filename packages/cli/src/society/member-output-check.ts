@@ -16,8 +16,11 @@ const COULD_NOT_ACT: readonly RegExp[] = [
   /\b(?:I|we)\s+(?:could not|couldn't|cannot|can't|can not|was unable to|were unable to|am unable to|are unable to|did not|didn't)\s+(?:read|open|access|inspect|view|see|load|audit|examine|review)\b[^.\n]{0,120}?\b(?:files?|code|source|repositor(?:y|ies)|repo|workspace|director(?:y|ies)|folders?|paths?)\b/iu,
   /\b(?:I|we)\s+(?:do not|don't|did not|didn't)\s+have\s+(?:any\s+)?(?:access|file access|(?:file|read|search|shell)[- ]?(?:access|tools?)|tools?)\b/iu,
   /\bno\s+(?:file[- ]?read(?:ing)?|file|search|shell|read|filesystem)\b[^.\n]{0,40}?\b(?:tools?|tooling|access)\b[^.\n]{0,20}?\b(?:was|were|is|are)\s+(?:available|provided|mounted|given)\b/iu,
-  /\bnone of the\b[^.\n]{0,60}\bfiles?\b[^.\n]{0,40}\bwere\s+(?:read|opened|audited|reviewed)\b/iu,
-  /\bstatus:\s*not\s+(?:audited|executed|performed|reviewed)\b/iu,
+  /\b(?:I|we)\s+had\s+no\s+(?:way|tools?|access|means)\s+to\s+(?:read|open|access|inspect|view|search|load|audit|examine|review)\b/iu,
+  /\bnone of the\b[^.\n]{0,60}\bfiles?\b[^.\n]{0,40}\b(?:were|was|could be)\s+(?:read|opened|audited|reviewed)\b/iu,
+  /\bstatus"?\s*[:=]\s*"?not[\s_-]+(?:audited|executed|performed|reviewed|completed|done|run)\b/iu,
+  /\b(?:audit|review)\b[^.\n]{0,20}?\b(?:was not|wasn't|could not be|did not|not)\s+(?:performed|done|run|completed|carried out)\b/iu,
+  /\bno\s+(?:audit|review)\s+was\s+(?:performed|done|run|carried out)\b/iu,
 ];
 
 /**

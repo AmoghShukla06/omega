@@ -5,6 +5,8 @@
  *
  * - `roles` holds each member's part of the goal.
  * - A member whose part is run again after a failure keeps one row: its latest outcome, with `attempts`.
+ * - A plan made again after a round where every member failed seats the same members, so the run never lists more
+ *   members than `--max-agents`.
  *
  * The model is scripted; it never calls a tool.
  */
@@ -59,7 +61,47 @@ function flakyOnce() {
   return { resolveModel: async (): Promise<SocietyModelResolution> => ({ ok: true, provider }) };
 }
 
+/** Splits the goal into PARTS; every member fails with a transient error, every round. */
+function alwaysFailing() {
+  const provider: ModelProvider = {
+    id: "scripted-model",
+    supports: ["text"],
+    async generate(request: ModelRequest): Promise<ModelResponse> {
+      const prompt = request.messages
+        .map((message) =>
+          typeof message.content === "string" ? message.content : JSON.stringify(message.content),
+        )
+        .join("\n");
+      if (prompt.includes(MEMBER_PROMPT)) throw new Error("503 the model is overloaded, try again");
+      return { content: JSON.stringify(PARTS), usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 } };
+    },
+  };
+  return { resolveModel: async (): Promise<SocietyModelResolution> => ({ ok: true, provider }) };
+}
+
 describe("omega society run --route elastic --json: members and roles", () => {
+  it("lists no more members than --max-agents when every round fails and the goal is planned again", async () => {
+    let out = "";
+    const io: SocietyCommandIo = {
+      stdout: { write: (chunk: string) => { out += chunk; return true; } },
+      stderr: { write: () => true },
+      env: { HOME: workspace, OMEGA_HOME: path.join(workspace, ".omega-home") },
+      workspaceRoot: workspace,
+      isTty: false,
+      resolveModel: alwaysFailing().resolveModel,
+    };
+    const code = await societyCommand(
+      ["run", "--goal", "Review alpha.ts, beta.ts and gamma.ts", "--route", "elastic", "--max-agents", "3", "--json"],
+      io,
+    );
+    expect(code).toBe(1);
+    const report = JSON.parse(out) as { deliverable: boolean; members: Array<{ id: string; status: string; attempts?: number }> };
+    expect(report.deliverable).toBe(false);
+    expect(report.members).toHaveLength(3);
+    expect(report.members.every((member) => member.status === "failed" && (member.attempts ?? 1) > 1)).toBe(true);
+  });
+
+
   it("fills roles with the parts, and a member run again keeps one row with its latest outcome and attempts", async () => {
     let out = "";
     let err = "";

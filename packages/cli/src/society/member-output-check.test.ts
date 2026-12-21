@@ -31,6 +31,14 @@ describe("societyMemberOutputConcern", () => {
       "No file-read, search or shell tool was available, so the list below is empty.",
       "I don't have access to the repository, so I cannot review it.",
       "We were unable to open the source directory you named.",
+      // The wording other runs of the same swarm used.
+      '{"status":"not_audited","findings":[]}',
+      "No audit was performed. I had no way to open any of the eight files.",
+      "I had no tool to read, search or run shell commands in this session.",
+      "Audit result: not performed.",
+      "The audit did not run: there was nothing to read the code with.",
+      "Status: not completed.",
+      "No findings, because none of the 12 files could be read.",
     ]) {
       expect(societyMemberOutputConcern(output, 0), output).toMatch(
         /^said it could not do its part: "/u,
@@ -44,6 +52,8 @@ describe("societyMemberOutputConcern", () => {
       '{"findings":[{"file":"a.ts","line":3,"issue":"unchecked index"}]}',
       "The function cannot access the network when the sandbox is on; that is by design.",
       "Users cannot read files outside their workspace, as the docs say.",
+      "Status: done. The review found two bugs in a.ts.",
+      "The code review process did not change; it still runs on every pull request.",
       "0",
     ]) {
       expect(societyMemberOutputConcern(output, 0), output).toBeUndefined();

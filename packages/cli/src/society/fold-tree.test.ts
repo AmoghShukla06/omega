@@ -47,6 +47,17 @@ describe("foldSocietyTree (Phase C)", () => {
     expect(t.nodes.get("n")?.status).toBe("failed");
   });
 
+  it("an ended member that starts again is one member, running again, with its attempts counted", () => {
+    const t = foldSocietyTree([
+      { kind: "plan", nodeId: "n", title: "t" },
+      { kind: "agent.start", nodeId: "n", agentId: "a", label: "a" },
+      { kind: "agent.end", nodeId: "n", agentId: "a", ok: false, summary: "503 overloaded" },
+      { kind: "agent.start", nodeId: "n", agentId: "a", label: "a" },
+    ]);
+    expect(t.nodes.get("n")?.agents).toHaveLength(1);
+    expect(t.nodes.get("n")?.agents[0]).toMatchObject({ status: "running", attempts: 2 });
+  });
+
   it("folds agent.tool → bumps toolCount and records the tool name + ok (per-member badge)", () => {
     const t = foldSocietyTree([
       { kind: "plan", nodeId: "root", title: "do the thing" },
