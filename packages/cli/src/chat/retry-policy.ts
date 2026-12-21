@@ -4,6 +4,7 @@ import {
   isTransientModelError,
   modelRetryDelayMs
 } from "@omega/core";
+import { isModelUnavailableError } from "./auth-error-hint.js";
 import { valueAfter } from "./utils.js";
 
 /** The TUI uses the core transport default unless the user explicitly overrides it. */
@@ -35,6 +36,8 @@ export function isTransientChatError(error: unknown): boolean {
   // turn would stack a second policy on top of it.
   if (isModelTransportFinal(error)) return false;
   const chain = errorCauseChain(error);
+  // A model the account cannot use fails the same way on every attempt, even behind a 503 status.
+  if (chain.some((entry) => isModelUnavailableError(typeof entry === "string" ? entry : entry instanceof Error ? entry.message : ""))) return false;
   if (chain.some((entry) => {
     if (typeof entry !== "object" || entry === null) return false;
     const metadata = entry as TransportErrorMetadata;

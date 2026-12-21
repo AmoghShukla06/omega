@@ -8,6 +8,7 @@
 export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   revoked: "Message failed: this OAuth session was revoked or replaced.",
   auth: "Message failed: the AI provider rejected the current credential.",
+  model: "Message failed: this model is not available on your account.",
   usage: "Message failed: your provider plan's usage limit has been reached.",
   quota: "Message failed: your provider account is out of credit.",
   rate: "Message failed: the AI provider is rate-limiting or overloaded right now.",
@@ -82,8 +83,17 @@ export function isQuotaError(message: string): boolean {
   );
 }
 
+/**
+ * True when the provider says the account cannot use this model (`model_not_found`, "the X model is not supported",
+ * `auth_unavailable`, a missing entitlement). Waiting does not fix it, even when it comes back as a 503.
+ */
+export function isModelUnavailableError(message: string): boolean {
+  return /\bmodel_not_found\b|\bauth_unavailable\b|\bentitlement|\bmodel (?:is )?not supported\b/iu.test(message);
+}
+
 /** True when the provider is rate-limiting or overloaded (transient — waiting helps). */
 export function isRateLimitError(message: string): boolean {
+  if (isModelUnavailableError(message)) return false;
   const m = message.toLowerCase();
   return (
     hasStatusCode(m, "429") ||
@@ -243,6 +253,12 @@ export function decorateTurnError(message: string): string {
   }
   if (isTlsCertificateVerificationError(message)) {
     return formatTlsSetupCard("turn");
+  }
+  if (isModelUnavailableError(message)) {
+    return withDetails([
+      CLASSIFIED_TURN_FAILURE_HEADLINES.model,
+      "Fix: pick another model with /model, or check that your account's plan includes this one."
+    ]);
   }
   if (isUsageLimitError(message)) {
     return withDetails([
