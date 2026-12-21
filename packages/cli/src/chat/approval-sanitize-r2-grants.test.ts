@@ -129,11 +129,12 @@ for (const row of displays) it(row.id, async () => {
   let reads = 0;
   const input = producerInput("TERMEXEC", "fixture");
   trustFixtureWorkspace(input.workspace);
+  // A session store, as chat has: a gate with none offers once or deny only, not the pinned session card.
   const approve = makeChatApproveTool({ stdout: { write(value) {
     const text = String(value); if (text.includes("Safety approval required")) output += text; return true;
   } },
     isTty: true, color: false, readControlLine: async () => { reads += 1; return "d"; }
-  }, true, fixtureSandbox(input), false, () => [], undefined, undefined, undefined, undefined,
+  }, true, fixtureSandbox(input), false, () => [], undefined, () => {}, undefined, undefined,
     directoryTrustAutoApprovalGate({ workspaceRoot: input.workspace, env: { OMEGA_HOME: trustHome } }));
   const request = asBuiltInCall({ ...input.request, arguments: { command: row.command, args: row.args } });
   const decision = await approve(request);
