@@ -115,6 +115,11 @@ const DEPLOYS = [
   "c='omega d?ploy --yes'; $c",
   "a='omega d'; b=eploy; $a$b --yes",
   "c='omega d?ploy --yes'; bash -c \"$c\"",
+  'shopt -s extglob\npnpm omega d@(e|"x)")ploy --yes',
+  "npm run omega --silent -- deploy --yes",
+  "node dist/index deploy --yes",
+  "echo deploy --yes | xargs pnpm omega",
+  "o=om; p=ega; s=dep; t=loy; $o$p $s$t --yes",
 ];
 
 // Lines that only name omega as text, globs no launcher or subcommand can match, and a read-only deploy.
@@ -126,6 +131,7 @@ const NOT_DEPLOYS = [
   "git add * */*",
   "rg omega *.md",
   'PY=python3; "$PY" x.py',
+  "E=vi; F=a.md; $E $F",
 ];
 
 describe.each(["default", "auto-edit"] as const)(

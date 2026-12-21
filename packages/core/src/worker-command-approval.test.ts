@@ -209,7 +209,24 @@ describe("classifyOmegaCommandRisk", () => {
     "c='omega d?ploy --yes'; bash -c \"$c\"",
     "export c='omega d?ploy --yes'; eval \"$c\"",
     "shopt -s expand_aliases\nalias o='omega d?ploy --yes'\no",
-    "X=$(omega d?ploy --yes)"
+    "X=$(omega d?ploy --yes)",
+    // An extglob group may hold a quoted or escaped `)`.
+    "shopt -s extglob\npnpm omega d@(e|\"x)\")ploy --yes",
+    "shopt -s extglob\npnpm omega d@(e|x\\))ploy --yes",
+    // A runner's own options before its `--`, the entry as a runtime resolves it, and words read from input.
+    "npm run omega --silent -- deploy --yes",
+    "npm run omega --workspace x -- deploy --yes",
+    "node dist/index deploy --yes",
+    "node packages/cli/dist deploy --yes",
+    "pnpm exec tsx packages/cli/src/index.ts deploy --yes",
+    "echo deploy --yes | xargs pnpm omega",
+    "xargs -I{} omega {} --yes < list",
+    // Variables set without a `NAME=value` word, and values glued from fragments.
+    "printf -v c 'omega d?ploy --yes'; $c",
+    ": ${c:='omega d?ploy --yes'}; $c",
+    "printf -v a 'omega d'; $a'eploy' --yes",
+    "o=om; p=ega; s=dep; t=loy; $o$p $s$t --yes",
+    "S=; omega $S deploy --yes"
   ])("needs approval for a deploy spelled through a bracket, extglob, brace, runner or line variable: %j", (command) => {
     const risk = classifyOmegaCommandRisk(command);
     expect(risk.level).toBe("high");
@@ -249,7 +266,11 @@ describe("classifyOmegaCommandRisk", () => {
       // Values the line assigns that spell no deploy.
       "PY=python3; \"$PY\" x.py",
       "D=src; cd $D && ls",
-      "MSG='fix things'; git commit -m \"$MSG\""
+      "MSG='fix things'; git commit -m \"$MSG\"",
+      "E=vi; F=a.md; $E $F",
+      "T=tests; pytest $T",
+      "SRC=a; DST=b; rsync $SRC $DST",
+      "BASE=main; git diff $BASE $HEAD"
     ]) expect(classifyOmegaCommandRisk(command).level, command).toBe("low");
   });
 
