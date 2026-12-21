@@ -359,6 +359,10 @@ export async function main(url: string) {
 
 `close()` on the HTTP client sends nothing: it marks the client uninitialized, so the next call runs `initialize` again.
 
+#### `webSocket`
+
+`webSocket` is the factory that opens the socket for the WebSocket client, which `createMcpRemoteClient` builds for `transport: "websocket"` or for a `ws:` or `wss:` URL given no transport. It receives the URL and the headers to send, which carry `headers` and the `authToken` bearer token, and returns the socket. The default uses the runtime's native `WebSocket`, which cannot send headers. So with `headers` or `authToken` set, or on a runtime without `WebSocket`, pass a factory built on a WebSocket library. A factory that throws, including the default in those cases, or a socket that reports an error before it opens, fails the call with `MCP WebSocket connection failed.` The HTTP and SSE clients ignore `webSocket`.
+
 #### Servers on the HTTP+SSE transport: `McpSseClient` and `McpAutoClient`
 
 `new McpSseClient(options)` talks to a server built for the HTTP+SSE transport of protocol version 2024-11-05. It opens a `GET` event stream at `url`, reads the `endpoint` event, and posts each JSON-RPC message to that endpoint. Replies, notifications and progress arrive as `message` events on the stream. An endpoint on another origin fails the connection, so headers and tokens reach the origin of `url` only.
