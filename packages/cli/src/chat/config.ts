@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { MemoryKind, MemoryPolicy, MemoryScope } from "@omega/core";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError } from "@omega/core";
@@ -669,6 +669,23 @@ export function repairDefaultUserChatBackendOnLogout(
   }
 }
 
+/** `target` with symlinks resolved through its deepest existing ancestor; undefined for a dangling link. */
+function realPathThroughExisting(target: string): string | undefined {
+  const missing: string[] = [];
+  let probe = target;
+  while (lstatSync(probe, { throwIfNoEntry: false }) === undefined) {
+    const parent = path.dirname(probe);
+    if (parent === probe) return target;
+    missing.unshift(path.basename(probe));
+    probe = parent;
+  }
+  try {
+    return path.join(realpathSync(probe), ...missing);
+  } catch {
+    return undefined;
+  }
+}
+
 function restrictProjectMemoryBackends(
   project: ChatConfig,
   workspaceRoot: string,
@@ -676,9 +693,12 @@ function restrictProjectMemoryBackends(
 ): { readonly project: ChatConfig; readonly diagnostics: readonly ChatConfigDiagnostic[] } {
   const backends = project.memory?.backends;
   if (backends === undefined) return { project, diagnostics: [] };
+  // Compare real paths: a checked-in symlink (`link -> ~`) must not carry a route out of the workspace.
+  const root = realPathThroughExisting(path.resolve(workspaceRoot)) ?? path.resolve(workspaceRoot);
   const inside = backends.filter((backend) => {
-    const resolved = path.resolve(workspaceRoot, backend.path);
-    const relative = path.relative(workspaceRoot, resolved);
+    const resolved = realPathThroughExisting(path.resolve(workspaceRoot, backend.path));
+    if (resolved === undefined) return false;
+    const relative = path.relative(root, resolved);
     return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
   });
   // A cloned repository must not choose a remote embedder: every routed write and search would send the
