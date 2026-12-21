@@ -38,7 +38,7 @@ import { countTranscriptTurns, validCompactedTurns } from "./transcript-turns.js
 import { assertHeldSecretAdmission, knownSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
 
 export const CHAT_SESSION_INDEX_PROTOCOL = "omega-chat-session-index/v1" as const;
-export const CHAT_SESSION_SEARCH_INDEX_PROTOCOL = "omega-chat-session-search-index/v2" as const;
+export const CHAT_SESSION_SEARCH_INDEX_PROTOCOL = "omega-chat-session-search-index/v3" as const;
 export const CHAT_SESSION_MIGRATION_PROTOCOL = "omega-chat-session-store-migration/v1" as const;
 const STORE_NAME = "chat session store v2";
 
@@ -688,8 +688,19 @@ function searchGrams(record: DurableRunRecord): string[] {
     typeof meta["chatSessionId"] === "string" ? meta["chatSessionId"] : undefined,
     typeof meta["projectId"] === "string" ? meta["projectId"] : undefined,
     typeof meta["sessionTitle"] === "string" ? meta["sessionTitle"] : undefined,
-    ...stringValues(meta)
+    ...stringValues(meta),
+    ...indexedTranscript(record).flatMap(searchedSummaryText)
   ].filter((value): value is string => value !== undefined).join("\n").toLowerCase());
+}
+
+/**
+ * A `/compact` summary is stored as one JSON string (`"` as `\"`, curly quotes as `\u201c`), but the
+ * search matches it decoded and sanitized (session-search.ts); index that text too.
+ */
+function searchedSummaryText(message: Message): string[] {
+  if (message.role !== "user" || typeof message.content !== "string") return [];
+  const text = sanitizeExternalTerminalText(readableCompactSummary(message.content) ?? message.content);
+  return text === message.content ? [] : [text];
 }
 
 function stringValues(value: unknown): string[] {
@@ -757,3 +768,7 @@ async function fileExists(filePath: string): Promise<boolean> {
 function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT";
 }
+
+// Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
+import { readableCompactSummary } from "./auto-compaction.js";
+import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";

@@ -22,6 +22,9 @@ import {
   restoreTranscript
 } from "./session-controls.js";
 import { bindLiveChatSession, switchLiveChatSession } from "./session-switch.js";
+import { searchChatSessions } from "./session-search.js";
+import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER } from "./auto-compaction.js";
+import { fencedJsonString } from "@omega/memory";
 
 const agent: AgentSpec = { id: "omega-chat", name: "Omega", instructions: "chat", model: "fixture" };
 
@@ -327,6 +330,39 @@ describe("ChatSessionStoreV2 layout and record IO", () => {
     expect(fresh.records.map((found) => found.id)).toEqual([record.id]);
     expect((await store.searchCandidates("oldneedle", "proj-1")).records).toEqual([]);
   });
+
+  it.each(["\"parser\"", "parser\" bug", "c:\\work\\app", "\u201ccurly\u201d", "redalert", "boldword", "plain words"])(
+    "finds a /compact summary through the index exactly as the full scan does: %s",
+    async (query) => {
+      const store = new ChatSessionStoreV2(legacyPath, { notify });
+      const record = await store.create({
+        agent,
+        input: { input: "", sessionId: "sess-summary", workspaceId: "proj-1" },
+        metadata: { chatSessionId: "sess-summary", projectId: "proj-1", transcript: [] }
+      });
+      const summary = "fixed \"parser\" bug in C:\\work\\app; \u201ccurly\u201d text; \u001b[31mred\u001b[0malert; plain words";
+      await persistTranscript(store, record.id, [
+        { role: "user", content: `${COMPACT_SUMMARY_HEADER}\n${COMPACT_SUMMARY_FENCE_HEADER}\n${fencedJsonString(summary)}` },
+        { role: "assistant", content: "ok" }
+      ]);
+      // A summary saved before summaries were fenced: the search reads it sanitized.
+      await store.create({
+        agent,
+        input: { input: "", sessionId: "sess-old-summary", workspaceId: "proj-1" },
+        metadata: {
+          chatSessionId: "sess-old-summary",
+          projectId: "proj-1",
+          transcript: [{ role: "user", content: `${COMPACT_SUMMARY_HEADER}\nolder \u001b[1mbold\u001b[0mword` }]
+        }
+      });
+
+      const fullScan = searchChatSessions(await store.list(), query).hits.map((hit) => hit.recordId);
+      const candidates = await store.searchCandidates(query);
+      expect(candidates.indexed).toBe(true);
+      expect(fullScan).toHaveLength(1);
+      expect(searchChatSessions(candidates.records, query).hits.map((hit) => hit.recordId)).toEqual(fullScan);
+    }
+  );
 
   it("falls back to the full scan when the search index cannot be written", async () => {
     const store = new ChatSessionStoreV2(legacyPath, { notify });
