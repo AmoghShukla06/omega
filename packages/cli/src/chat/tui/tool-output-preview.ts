@@ -21,7 +21,7 @@ import { NO_INTERACTIVE_CHANNEL_REFUSAL } from "../approval-decline-copy.js"; im
 import { safeTuiDetailText, safeTuiError, safeTuiText } from "./error-safety.js";
 import { redactVisibleCredentialAndPathText } from "../sensitive-text-redaction.js";
 import { credentialValueMustBeHidden, isCredentialKeyName } from "../credential-value.js";
-import { sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "../terminal-text-sanitizer.js";
+import { sanitizeExternalTerminalText, stringifyTerminalSafeJson, TERMINAL_UNSAFE_TEXT_PATTERN } from "../terminal-text-sanitizer.js";
 import { toolResultBody, toolCardBody, isOmegaWireEnvelope } from "./tool-card-body.js";
 import { taskTreeResultPresentation } from "./task-tree-result-presentation.js";
 
@@ -229,8 +229,8 @@ function terminalSafeJsonString(value: string): string {
   try {
     return JSON.parse(sanitizeExternalTerminalText(JSON.stringify(value))) as string;
   } catch {
-    // A removed sequence took an escape's backslash, so the string no longer parses: strip the raw text.
-    return sanitizeExternalTerminalText(value);
+    // A removed sequence took an escape's backslash. Drop only the unsafe characters: stripping whole sequences
+    return value.replace(TERMINAL_UNSAFE_TEXT_PATTERN, ""); // would also eat the printable text redaction reads.
   }
 }
 
