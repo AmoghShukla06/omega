@@ -161,6 +161,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/model` | `/backend` | show or switch the model mid-session — `/model <name>` | instant |
 | `/models` |  | show model/provider and how to switch | instant |
 | `/cost` |  | session token + USD total | instant |
+| `/checkpoint-fresh` | `/continue-fresh`, `/fresh-start` | checkpoint the task and continue in a fresh session from a compact brief | instant |
 | `/stop` | `/cancel` | stop the active turn or session cleanly; queued messages are returned to the composer draft and transcript stays preserved | instant |
 | `/exit` | `/quit`, `:q` | end the session (or Ctrl-D / EOF) | instant |
 
@@ -180,7 +181,6 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/recap` | `/summary` | recap what happened this session | instant |
 | `/export` |  | export the current transcript as markdown — `/export [workspace-relative-file]` | instant |
 | `/fork` |  | fork this transcript into a new resumable session — `/fork [session-id]` | instant |
-| `/checkpoint-fresh` | `/continue-fresh`, `/fresh-start` | checkpoint the task and continue in a fresh session from a compact brief | instant |
 | `/archive` |  | archive/checkpoint this session transcript | instant |
 | `/delete` |  | clear this session transcript — requires `/delete confirm` | instant |
 | `/resume` | `/continue` | load another session transcript into this chat — `/resume <n\|session-id>` · `omega chat --continue` reopens the last | instant |
