@@ -262,7 +262,7 @@ After a successful user-scope probe, exit and restart `omega chat --no-tui`. Che
 
 <details><summary>Source</summary>
 
-Line-mode guidance: `packages/cli/src/chat/capability-surface.ts:1149-1160`. Inventory statuses: `packages/cli/src/chat/status-formatters.ts:954-976`, `packages/cli/src/chat/mcp-bridge.ts:97-114`.
+Line-mode guidance: `packages/cli/src/chat/capability-surface.ts:1150-1161`. Inventory statuses: `packages/cli/src/chat/status-formatters.ts:954-976`, `packages/cli/src/chat/mcp-bridge.ts:97-114`.
 
 </details>
 

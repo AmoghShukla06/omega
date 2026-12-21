@@ -194,6 +194,8 @@ function changedGateDefinition(
   return filesChanged.find((file) => GATE_DEFINITION_FILES.has(path.basename(file)) || named.has(relative(file)));
 }
 
+const GATE_NOT_RUN = "not run:";
+
 function gatesForTurn(
   checks: readonly VerifyTreeAcceptanceCheck[],
   definition: string | undefined
@@ -202,7 +204,7 @@ function gatesForTurn(
   return checks.map((check) => check.command === undefined ? check : {
     id: check.id,
     description: check.description,
-    run: () => ({ passed: false, detail: `not run: ${definition} changed during this goal, which can change what the gate runs; review it and run the gate yourself` })
+    run: () => ({ passed: false, detail: `${GATE_NOT_RUN} ${definition} changed during this goal, which can change what the gate runs; review it and run the gate yourself` })
   });
 }
 
@@ -210,6 +212,11 @@ function gatesForTurn(
 export function configuredGatesPassed(receipt: VerifyTreeReceipt | undefined): boolean | undefined {
   const gates = receipt?.checks.filter((check) => check.id.startsWith("config:")) ?? [];
   return gates.length === 0 ? undefined : gates.every((check) => check.passed);
+}
+
+/** Whether a configured gate was held back this turn because a file that defines it changed. */
+export function configuredGatesRefused(receipt: VerifyTreeReceipt | undefined): boolean {
+  return receipt?.checks.some((check) => check.id.startsWith("config:") && check.detail?.startsWith(GATE_NOT_RUN) === true) ?? false;
 }
 
 export interface VerifyTreeCheckExecutionResult {

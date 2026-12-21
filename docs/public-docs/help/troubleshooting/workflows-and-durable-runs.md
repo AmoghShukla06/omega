@@ -45,8 +45,8 @@ Trace: <trace>
 Status: failed
 Supersteps: 2
 Steps: 2
-Checkpoints: 2
-Trace events: 11
+Checkpoints: 3
+Trace events: 12
 Run store: runs.json
 Failed node: draft Workflow node draft references unknown agent: drafter
 
@@ -69,8 +69,8 @@ Status: waiting
 Waiting for approval release-manager at node sign-off. Approve: omega workflow approve <workflow_run> --approval release-manager --run-store runs.json   Reject: add --reject --reason "<why>"
 Supersteps: 3
 Steps: 3
-Checkpoints: 3
-Trace events: 22
+Checkpoints: 4
+Trace events: 23
 Run store: runs.json
 
 Output: {"waiting":{"kind":"approval","nodeId":"sign-off","reason":"A release manager reads the notes.","approvalId":...
@@ -106,7 +106,7 @@ $ omega workflow list --run-store runs.json
 Workflow run store: runs.json
 Runs: 1
 
-- <workflow_run> waiting workflow=release-notes steps=3 checkpoints=3 events=14
+- <workflow_run> waiting workflow=release-notes steps=3 checkpoints=4 events=15
 ```
 
 **Related:** [Run stores](../../orchestration/workflows-execution.md#run-stores) · [Inspect a workflow run](../../how-to/workflows/inspect-a-workflow-run.md)
@@ -156,7 +156,7 @@ Trace: <trace>
 Status: succeeded
 Supersteps: 5
 Steps: 5
-Checkpoints: 6
+Checkpoints: 7
 Trace events: 9
 Run store: runs.json
 Continuations: 1

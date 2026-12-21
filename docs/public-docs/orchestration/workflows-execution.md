@@ -840,8 +840,8 @@ Status: waiting
 Waiting for approval release-manager at node sign-off. Approve: omega workflow approve <workflow_run> --approval release-manager --run-store runs.json   Reject: add --reject --reason "<why>"
 Supersteps: 3
 Steps: 3
-Checkpoints: 3
-Trace events: 22
+Checkpoints: 4
+Trace events: 23
 Run store: runs.json
 
 Output: {"waiting":{"kind":"approval","nodeId":"sign-off","reason":"A release manager reads the notes.","approvalId":...
@@ -863,7 +863,7 @@ Trace: <trace>
 Status: succeeded
 Supersteps: 5
 Steps: 5
-Checkpoints: 6
+Checkpoints: 7
 Trace events: 9
 Run store: runs.json
 Continuations: 1
@@ -875,7 +875,7 @@ $ omega workflow list --run-store runs.json
 Workflow run store: runs.json
 Runs: 1
 
-- <workflow_run> succeeded workflow=release-notes steps=5 checkpoints=6 events=25
+- <workflow_run> succeeded workflow=release-notes steps=5 checkpoints=7 events=26
 (exit 0)
 
 $ omega workflow resume <runId> --run-store runs.json

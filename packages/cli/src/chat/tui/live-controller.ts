@@ -5987,7 +5987,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       runOutput,
       currentRunId: runOutput?.id,
       turnFailed: input.turnFailed,
-      ...(gatesPassed !== undefined ? { verificationPassed: gatesPassed } : {})
+      ...(gatesPassed !== undefined ? { verificationPassed: gatesPassed } : {}), ...(configuredGatesRefused(liveLastVerifyReceipt) ? { verificationRefused: true } : {})
     });
     if (result === undefined) { return; }
     h.onMessage({ id: `goal-iter-${result.iteration.iteration}-${createIdentifierSuffix()}`, role: "system", text: formatGoalLoopIteration(result.iteration) });
@@ -14715,7 +14715,7 @@ import type { McpSmartRoutingPlan } from "../mcp-tool-selection.js";
 import { createTrajectDbBridge, formatPriorTrajectoriesHint, type ChatApprovalAudit, type ChatToolCallAudit, type TrajectDbBridge } from "../trajectdb-bridge.js";
 import { ownField } from "../../own-fields.js";
 import {
-  configuredGatesPassed,
+  configuredGatesPassed, configuredGatesRefused,
   configuredVerifyTreeAcceptanceChecks,
   createVerifyTreeController,
   extractChangedFilesFromToolResults,

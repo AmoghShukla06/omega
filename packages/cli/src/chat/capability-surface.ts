@@ -43,6 +43,7 @@ import {
 import { chatOutputColumns } from "./terminal-io.js";
 import { chatStyle, resolveChatColor, sectionRule, type ChatStyle } from "./theme.js";
 import type { ChatCommandIo } from "./types.js";
+import { isOmegaOffline } from "./offline-network-tools.js";
 import { writeOut } from "./utils.js";
 
 /** Color + content-width for a themed inventory render, derived from the live io (TTY/NO_COLOR aware). */
@@ -1603,7 +1604,8 @@ async function probeMcpLiveServer(
   const bridgedTools = mcpLiveBridgedTools(server, toolNames);
   let client: McpLiveClient | undefined;
   try {
-    if (input.createMcpClient === undefined) {
+    const offline = transport !== "stdio" && isOmegaOffline(input.io.env ?? process.env);
+    if (input.createMcpClient === undefined || offline) {
       return {
         name: server.name,
         transport,
@@ -1611,7 +1613,7 @@ async function probeMcpLiveServer(
         status: "unsupported" as const,
         bridgedTools,
         gate: "human-review" as const,
-        error: "no MCP client factory available in this chat session",
+        error: offline ? "OMEGA_OFFLINE=1 keeps remote MCP servers disconnected" : "no MCP client factory available in this chat session",
         counts: emptyMcpLiveCounts(kind, action)
       };
     }

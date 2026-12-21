@@ -262,6 +262,7 @@ MCP probe "search" (user scope)
   status:    ✗ not connected (<n>ms)
   ⚠ MCP "search" — command "no-such-mcp-server" not found on PATH · install it, then restart chat to re-bridge
     details: MCP server 'search' unavailable: spawn no-such-mcp-server ENOENT
+    logs: omega mcp logs search
   retry:     omega mcp test search
 (exit status 1)
 ```

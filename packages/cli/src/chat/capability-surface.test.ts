@@ -38,6 +38,7 @@ function capabilityCommands(input: {
   readonly mcpServers?: readonly {
     readonly name: string;
     readonly command?: string;
+    readonly url?: string;
     readonly args?: readonly string[];
     readonly env?: Readonly<Record<string, string>>;
   }[];
@@ -1744,5 +1745,19 @@ describe("capability chat surface", () => {
       "get:demo:summarize:{\"topic\":\"omega\"}",
       "close:demo"
     ]);
+  });
+});
+
+describe("live MCP probes under OMEGA_OFFLINE=1", () => {
+  it("does not dial a remote MCP server", async () => {
+    let created = 0;
+    const { commands, out } = capabilityCommands({
+      env: { OMEGA_OFFLINE: "1" },
+      mcpServers: [{ name: "remote", url: "https://mcp.example.test/mcp" }],
+      createMcpClient: () => { created += 1; throw new Error("dialed"); }
+    });
+    await expect(dispatchCapabilityCommand(commands, "/resources --live --json")).resolves.toBe(true);
+    expect(created).toBe(0);
+    expect(out.text()).toContain("OMEGA_OFFLINE=1 keeps remote MCP servers disconnected");
   });
 });

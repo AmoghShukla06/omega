@@ -784,3 +784,13 @@ describe("current correlated goal acceptance", () => {
     expect(result?.action).toBe("continue");
   });
 });
+
+describe("goal loop with configured gates held back", () => {
+  it("stops as blocked instead of spending every iteration when the gates cannot run", () => {
+    const loop = createGoalLoop();
+    loop.start({ objective: "make the suite pass", budget: { maxIterations: 5, maxIterationsDefaulted: false }, tokensAtStart: 0 });
+    const result = loop.recordSettledIteration({ assistantText: "Goal met.", tokensNow: 10, verificationPassed: false, verificationRefused: true });
+    expect(result?.iteration.outcome).toBe("blocked");
+    expect(result?.action).toBe("stop");
+  });
+});

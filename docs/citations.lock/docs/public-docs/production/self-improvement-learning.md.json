@@ -7,7 +7,7 @@
       "packages/cli/src/chat/approval-gate.ts:1455-1456": [{ "text": "const command = typeof args[\"command\"] === \"string\" ? args[\"command\"] : undefined;", "sha": "a663eea48c3c" }],
       "packages/cli/src/chat/approval-gate.ts:329-340": [{ "text": "const unknownRun = card.runId !== undefined ? orchestrationRunNotFound(card.runId, workspaceRoot, owner?.sessionId) : undefined;", "sha": "277bbfeffa46" }],
       "packages/cli/src/chat/approval-gate.ts:415-425": [{ "text": "reason: consoleApprover === undefined", "sha": "520d0c8d2c0f" }],
-      "packages/cli/src/chat/capability-surface.ts:388": [{ "text": "toolSearchEnabled: input.tools.some((tool) => tool.name === \"tool_search\"),", "sha": "a289273b8638" }],
+      "packages/cli/src/chat/capability-surface.ts:389": [{ "text": "toolSearchEnabled: input.tools.some((tool) => tool.name === \"tool_search\"),", "sha": "a289273b8638" }],
       "packages/cli/src/chat/learned-skills-loader.ts:130-253": [{ "text": "export async function loadLearnedSkillSet(options: LoadLearnedSkillsOptions): Promise<LearnedSkillSet> {", "sha": "ae62ea0c8ee0" }],
       "packages/cli/src/chat/learned-skills-loader.ts:437-669": [{ "text": "export function learnedSkillIndexText(entries: readonly LearnedSkillEntry[]): string {", "sha": "aca2bef28520" }],
       "packages/cli/src/chat/learned-skills-loader.ts:685-722": [{ "text": "export async function applyLearnedSkillsToRunSpec(agent: AgentSpec, tools: ToolRegistry, options: RunSpecLearnedSkillsOptions): Promise<AgentSpec> {", "sha": "01563860ef8f" }],

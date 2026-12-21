@@ -9,6 +9,7 @@ import { createVerificationSlashCommand } from "./verification-surface.js";
 import {
   collectWorkspaceDiffStats,
   configuredGatesPassed,
+  configuredGatesRefused,
   configuredVerifyTreeAcceptanceChecks,
   countLineDiff,
   createRewindCheckpointDriver,
@@ -481,6 +482,7 @@ describe("configured acceptance gates: what defines a gate", () => {
       });
       expect(ran, changed).toEqual([]);
       expect(configuredGatesPassed(receipt), changed).toBe(false);
+      expect(configuredGatesRefused(receipt), changed).toBe(true);
     }
   });
 });
