@@ -1360,8 +1360,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const buildBaseTools = options.buildBaseTools
     ?? ((provider: ModelProvider) => chatTools(provider, {
       defaultTimeoutMs: terminalBenchReleasePolicy.terminalToolTimeoutMs, backgroundJobs: benchmarkIsolation === undefined && !terminalBenchReleasePolicy.releaseGate,
-      // Benchmark and release runs keep the plain `bash -c` shell and its exact timeout; the session shell is for people.
-      ...(benchmarkIsolation === undefined && !terminalBenchReleasePolicy.releaseGate ? { shellSession } : {}),
+      shellSession,
       ...(options.delegateSociety !== undefined ? { delegateSociety: options.delegateSociety } : {})
     }));
 
