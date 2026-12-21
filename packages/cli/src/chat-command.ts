@@ -1110,7 +1110,7 @@ async function runChatCommand(
 
   // Phase 2A: a PERSISTENT governed memory store so session + project memory survives across
   // sessions and processes. Injectable (tests share one store across invocations); otherwise a core
-  // `FileMemoryStore` at the resolved path (workspace-local by default, or profile-wide for `--user`) is the
+  // `FileMemoryStore` at the resolved path (default `<workspace>/.omega/chat-memory.json`) is the
   // catch-all, and optional chat.memory.backends route selected scopes or kinds to additional durable file
   // stores. `graph: true` (associative recall, see the TUI controller) stays on every local backend:
   // non-TUI chat is the same product surface and must not have a weaker memory.
