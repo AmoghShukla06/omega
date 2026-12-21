@@ -2,8 +2,9 @@
  * The Docker line guard reads a path as the container sees it: a forbidden path named through the container's workspace
  * root (`/workspace/secrets/key`, `cd /workspace/secrets && cat key`, or a glob such as `/workspace/secrets*`), through a
  * process's `/proc` root or cwd link, or from the container's HOME (`~/../workspace/secrets/key`) is refused as
- * `secrets/key` is. The Docker executable is a path that is never created and `inspectCommand` never touches it, so no
- * container is involved.
+ * `secrets/key` is, and so is one reached through `..` after a workspace link, from the parent the container sees
+ * (`wb -> /workspace/a/b`: `wb/../secrets/key`). The Docker executable is a path that is never created and
+ * `inspectCommand` never touches it, so no container is involved.
  */
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -129,6 +130,79 @@ describe.skipIf(process.platform === "win32")(
       expect((await docker.inspectCommand(sh(line))).refusal).toBe(REFUSAL);
       expect((await docker.inspectCommand(sh("cat w/notes.txt"))).refusal).toBeUndefined();
     });
+
+    const NESTED_REFUSAL =
+      "Sandbox anti-leak policy forbids command referencing protected path: a/secrets";
+    async function nestedSandbox(): Promise<DockerSandbox> {
+      const docker = await sandbox({ antiLeak: { forbiddenPaths: ["a/secrets"] } });
+      const root = dirs[dirs.length - 1]!;
+      await mkdir(path.join(root, "a", "secrets"), { recursive: true });
+      await mkdir(path.join(root, "a", "b"));
+      await writeFile(path.join(root, "a", "secrets", "key"), "fixture\n");
+      await writeFile(path.join(root, "a", "notes.txt"), "notes\n");
+      await symlink("/workspace/a/b", path.join(root, "wb"));
+      await symlink("/proc/self/root/workspace/a/b", path.join(root, "pb"));
+      await symlink("wb", path.join(root, "wc"));
+      await symlink("/etc/ssl", path.join(root, "out"));
+      return docker;
+    }
+
+    it.each(
+      ["wb", "pb", "wc"]
+        .flatMap((link) => [
+          `cat ${link}/../secrets/key`,
+          `cd ${link} && cat ../secrets/key`,
+          `cat /workspace/${link}/../secrets/key`,
+          `cat /proc/self/root/workspace/${link}/../secrets/key`,
+          `cat ${link}/../../a/secrets/key`,
+          `cat ${link}/../secre*/key`,
+          `cat ${link.slice(0, -1)}[${link.slice(-1)}]/../secrets/key`,
+          `cd ${link} && cat ../secre*/key`,
+          `cd ${link} && cat /proc/self/cwd/../secrets/key`,
+          `cd -P ${link}/.. && cat secrets/key`,
+          `for f in ${link}/../secre*; do cat "$f/key"; done`,
+          `cd ${link} && for f in ../secre*; do cat "$f/key"; done`,
+          `cat < ${link}/../secrets/key`,
+          `cat ${link}/./../secrets/key`,
+          `cat ${link}//..//secrets/key`,
+        ])
+        .concat([
+          "cat ../workspace/a/secrets/key",
+          "cat out/../../workspace/a/secrets/key",
+          "cat wb/../../../workspace/a/secrets/key",
+        ]),
+    )(
+      "refuses %s: a `..` after a workspace link leaves the parent the container sees",
+      async (line) => {
+        const docker = await nestedSandbox();
+        const call = await docker.inspectCommand(sh(line));
+        expect(call.refusal).toBe(NESTED_REFUSAL);
+      },
+    );
+
+    it("refuses a `..` from a linked cwd", async () => {
+      const docker = await nestedSandbox();
+      const call = await docker.inspectCommand({ ...sh("cat ../secrets/key"), cwd: "wb" });
+      expect(call.refusal).toBe(NESTED_REFUSAL);
+    });
+
+    it.each(["wb", "pb", "wc"])(
+      "asks about $PWD/.. after cd %s (bash sets PWD when the line runs)",
+      async (link) => {
+        const call = await (await nestedSandbox()).inspectCommand(
+          sh(`cd ${link} && cat $PWD/../secrets/key`),
+        );
+        expect(call.unresolved.map((entry) => entry.factor)).toContain("unresolvable_path_shape");
+      },
+    );
+
+    it.each(["cat wb/../notes.txt", "cd wb && cat ../notes.txt", "cat pb/../notes.txt"])(
+      "still allows %s",
+      async (line) => {
+        const call = await (await nestedSandbox()).inspectCommand(sh(line));
+        expect(call.refusal).toBeUndefined();
+      },
+    );
 
     it("refuses the run itself before any container starts", async () => {
       await expect((await sandbox()).run(sh("cat /workspace/secrets/key"))).rejects.toThrow(

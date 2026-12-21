@@ -7685,9 +7685,9 @@ async function containerPathOnHost(resolved: string, root: string, containerRoot
     if (relative === ".." || relative.startsWith("../") || path.posix.isAbsolute(relative)) return undefined;
     return path.join(root, ...relative.split("/").filter((segment) => segment.length > 0));
   };
-  const hostRelative = path.relative(root, resolved);
-  const inRoot = hostRelative !== ".." && !hostRelative.startsWith(`..${path.sep}`) && !path.isAbsolute(hostRelative);
-  const pending = (inRoot ? path.posix.join(containerRoot, ...hostRelative.split(path.sep)) : resolved.split(path.sep).join("/")).split("/");
+  // Spelled from the container's `/` with every `..` kept (`wb/..`, `/workspace/..`): the walk reads each where the container does.
+  const inRoot = resolved === root || resolved.startsWith(root.endsWith(path.sep) ? root : `${root}${path.sep}`);
+  const pending = (inRoot ? `${containerRoot}/${resolved.slice(root.length)}` : resolved).split(path.sep === "/" ? "/" : /[\\/]/);
   let current = "/";
   let hops = 0;
   while (pending.length > 0) {

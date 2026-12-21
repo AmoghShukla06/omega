@@ -173,21 +173,21 @@ export interface GlobBudget {
   readonly maxEntries: number;
   /** A cancelled command stops the walk (reported as `overflow`); the sandbox then never spawns it. */
   readonly signal?: AbortSignal;
-  /** Where `directory` is listed when it is not the host directory of that name (a container's path, or one through a link it follows). */
+  /** Where `directory` (`..` kept) is listed when it is not the host directory of that name (a container's path, or one through a link it follows). */
   readonly directoryOnHost?: (directory: string) => Promise<string | undefined>;
 }
 
 /**
  * Expand the pattern against the filesystem, from `base` (`/` for an absolute pattern), the way bash
- * would. Literal segments (including `..`) are joined without checking they exist. Returns the
- * matching paths (unnormalised) or `overflow` once the budget of directory entries is spent.
+ * would. Literal segments (`..` too, never normalised: `wb/..` is the link's real parent) are joined without checking
+ * they exist. Returns the matching paths (unnormalised) or `overflow` once the budget of directory entries is spent.
  */
 export async function expandGlobOnDisk(base: string, segments: readonly GlobSegment[], leadingDot: boolean, budget: GlobBudget): Promise<string[] | "overflow"> {
   let current = [base];
   for (const segment of segments) {
     if (!segmentHasWildcard(segment)) {
       const text = segment.map((token) => (token.kind === "char" ? token.ch : "")).join("");
-      current = current.map((dir) => path.join(dir, text));
+      current = current.map((dir) => joinKept(dir, text));
       continue;
     }
     const next: string[] = [];
@@ -201,12 +201,17 @@ export async function expandGlobOnDisk(base: string, segments: readonly GlobSegm
       }
       budget.entries += names.length;
       if (budget.entries > budget.maxEntries) return "overflow";
-      for (const name of names) if (matchGlobSegment(segment, name, leadingDot, false)) next.push(path.join(dir, name));
+      for (const name of names) if (matchGlobSegment(segment, name, leadingDot, false)) next.push(joinKept(dir, name));
     }
     current = next;
     if (current.length === 0) return [];
   }
   return current;
+}
+
+/** `dir/name` with no `..` resolved away: `path.join` would read `wb/..` lexically, where the kernel leaves the link's real parent. */
+function joinKept(dir: string, name: string): string {
+  return dir.endsWith(path.sep) ? `${dir}${name}` : `${dir}${path.sep}${name}`;
 }
 
 /** The segments of a literal path (`/a/b` -> `a`, `b`), each matching only itself. */
@@ -242,9 +247,9 @@ export function procLinkPatterns(segments: readonly GlobSegment[], cwds: readonl
 }
 export const PROC_LINK_STEPS = 4096;
 
-/** {@link procLinkPatterns} for a literal path: the absolute paths it also names (`..` applied). */
+/** {@link procLinkPatterns} for a literal path: the absolute paths it also names (unnormalised, `..` kept). */
 export function procLinkPaths(absolute: string, cwds: readonly string[]): string[] | "overflow" {
   const text = (segment: GlobSegment): string => segment.map((token) => (token.kind === "char" ? token.ch : "")).join("");
   const patterns = procLinkPatterns(literalSegments(absolute), cwds);
-  return patterns === "overflow" ? patterns : patterns.map((segments) => path.resolve("/", ...segments.map(text)));
+  return patterns === "overflow" ? patterns : patterns.map((segments) => `/${segments.map(text).join("/")}`);
 }

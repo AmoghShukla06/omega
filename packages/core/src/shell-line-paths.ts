@@ -52,7 +52,7 @@ export interface ShellPathPolicy {
   readonly protectedPathOf?: (absolutePath: string) => Promise<string | undefined>;
   readonly protectedTargets?: readonly { readonly path: string; readonly matched: string }[];
   readonly signal?: AbortSignal;
-  /** See {@link GlobBudget.directoryOnHost}: a Docker run lists its workspace through the links the container follows. */
+  /** See {@link GlobBudget.directoryOnHost}: a Docker run lists its workspace, and reads each `..`, through the links the container follows. */
   readonly directoryOnHost?: (directory: string) => Promise<string | undefined>;
 }
 
@@ -73,8 +73,9 @@ export class ShellPathTracker {
 
   async addCwd(directory: string): Promise<void> {
     this.cwds.add(directory);
-    const real = await realpath(directory).catch(() => undefined);
-    if (real !== undefined) this.cwds.add(real);
+    for (const real of [await realpath(directory).catch(() => undefined), await this.policy.directoryOnHost?.(directory)]) {
+      if (real !== undefined) this.cwds.add(real);
+    }
   }
 
   /**
@@ -121,8 +122,10 @@ export class ShellPathTracker {
     const matches = await expandGlobOnDisk(base, segments, !this.globRelaxed, this.budget);
     if (matches === "overflow") this.report("unresolvable_path_shape", "a glob too large to expand in advance");
     else for (const match of matches) {
-      const matched = await protectedPathOf(path.resolve(match));
-      if (matched !== undefined) { this.hit = { matched }; return true; }
+      for (const absolute of await this.physical(match)) {
+        const matched = await protectedPathOf(absolute);
+        if (matched !== undefined) { this.hit = { matched }; return true; }
+      }
     }
     const pattern = normalizeGlobSegments(base, segments);
     const target = (this.policy.protectedTargets ?? []).find((entry) => patternCouldReference(pattern, entry.path, !this.globRelaxed));
@@ -139,7 +142,7 @@ export class ShellPathTracker {
     const matches = await expandGlobOnDisk(base, glob.segments, !this.globRelaxed, this.budget);
     if (matches === "overflow") return undefined;
     if (matches.length === 0) return [field.field.pieces.map((piece) => (piece.kind === "lit" ? piece.text : "")).join("")];
-    return matches.map((match) => (glob.absolute ? match : path.relative(base, match)));
+    return matches.map((match) => (glob.absolute ? match : match.slice(base.length + (base.endsWith(path.sep) ? 0 : 1))));
   }
 
   /** Every directory the line may be in at this point, or undefined after a `cd` the guard cannot follow. */
@@ -159,7 +162,7 @@ export class ShellPathTracker {
     const text = target === undefined ? home : target.literal;
     if (text === undefined || cdPathSet) this.cwdUnknown = true;
     if (text === undefined) return;
-    for (const base of [...this.cwds]) await this.addCwd(path.resolve(base, text));
+    for (const base of [...this.cwds]) for (const directory of await this.physical(path.isAbsolute(text) ? text : `${base}/${text}`)) await this.addCwd(directory);
   }
 
   /** Every absolute path a word can name: from each possible cwd, lexically, through symlinked `..` and through `/proc` links. */
@@ -167,12 +170,24 @@ export class ShellPathTracker {
     if (!path.isAbsolute(candidate) && this.cwdUnknown) this.report("unresolvable_path_shape", "a relative path after a cd the guard cannot follow");
     const out = new Set<string>();
     for (const base of path.isAbsolute(candidate) ? ["/"] : [...this.cwds]) {
-      out.add(path.resolve(base, candidate));
-      if (candidate.split("/").includes("..")) out.add(await physical(base, candidate));
-      const linked = procLinkPaths(path.isAbsolute(candidate) ? candidate : `${base}/${candidate}`, [...this.cwds]);
+      const spelling = path.isAbsolute(candidate) ? candidate : `${base}/${candidate}`;
+      const linked = procLinkPaths(spelling, [...this.cwds]);
       if (linked === "overflow") this.report("unresolvable_path_shape", "a path through more /proc links than the guard follows");
-      else for (const spelling of linked) out.add(spelling);
+      for (const each of [spelling, ...(linked === "overflow" ? [] : linked)]) for (const absolute of await this.physical(each)) out.add(absolute);
     }
+    return [...out];
+  }
+
+  /**
+   * Where an absolute, unnormalised spelling can lead: lexically and, when it has a `..`, as the kernel resolves it (`..`
+   * leaves the REAL parent of a symlink) and as the sandbox's process does ({@link ShellPathPolicy.directoryOnHost}).
+   */
+  private async physical(spelling: string): Promise<string[]> {
+    const out = new Set([path.resolve(spelling)]);
+    if (!spelling.split(SEPARATOR).includes("..")) return [...out];
+    out.add(await kernelPath(spelling));
+    const onHost = await this.policy.directoryOnHost?.(spelling);
+    if (onHost !== undefined) out.add(onHost);
     return [...out];
   }
 }
@@ -204,10 +219,13 @@ export function exclusionOperands(fields: readonly ShellFieldInfo[]): Set<ShellF
   return out;
 }
 
-/** Resolve `candidate` from `base` the way the kernel does: `..` leaves the REAL parent of a symlink. */
-async function physical(base: string, candidate: string): Promise<string> {
-  let current = base;
-  for (const segment of candidate.split("/")) {
+const SEPARATOR = path.sep === "/" ? "/" : /[\\/]/;
+
+/** Resolve an absolute spelling the way the kernel does: `..` leaves the REAL parent of a symlink. */
+async function kernelPath(spelling: string): Promise<string> {
+  const { root } = path.parse(spelling);
+  let current = root;
+  for (const segment of spelling.slice(root.length).split(SEPARATOR)) {
     if (segment === "" || segment === ".") continue;
     if (segment === "..") current = path.dirname(await realpath(current).catch(() => current));
     else current = path.join(current, segment);
