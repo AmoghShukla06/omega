@@ -41,6 +41,8 @@ A `notifications/tools/list_changed` notification from the current connection in
 | `args` | `string[]` | No | — | Arguments for `command`. |
 | `cwd` | `string` | No | — | Working directory of the server process. When absent, the current one. |
 | `env` | `Record<string, string>` | No | — | Explicit child environment grants, added to a fixed minimal execution environment. |
+| `spawn` | `(request) => …` | No | — | Optional process launcher, used by callers that add an OS-level confinement boundary. |
+| `dispose` | `() => Promise<void> \| void` | No | — | Called when this client closes so an external process boundary can release resources. |
 | `protocolVersion` | `string` | No | `"2025-06-18"` | MCP protocol version sent in `initialize`. |
 | `cacheToolsList` | `boolean` | No | `false` | Reuse the complete tool list for this connection until invalidated. |
 | `clientInfo` | `McpClientInfo` | No | — | Name and version sent in `initialize`. When absent, `{ name: "omega", version: <this Omega release> }`. |

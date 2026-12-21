@@ -207,7 +207,7 @@ The task goes to the command's stdin, and the command runs through the sandbox (
 > **Limits.**
 > - Even with `confineShell`, the agent can read any file your user can, except paths an `antiLeak` policy protects. A local sandbox does not isolate the network; [Docker mode](../../components/sandbox.md#dockersandbox) with `network: "none"` does.
 > - The agent sees only `PATH`, `HOME` and a few basic variables. Give it its API key with `--pass-env <NAME>`.
-> - Subagents have not been run on Windows. [Known issue](../../help/known-issues.md#subagents-are-untested-on-windows).
+> - On Windows, CI runs only a setup-and-one-shell smoke and two subagent test files; subagents are not otherwise run there. [Known issue](../../help/known-issues.md#subagents-have-partial-windows-coverage).
 
 <details><summary>Source</summary>
 

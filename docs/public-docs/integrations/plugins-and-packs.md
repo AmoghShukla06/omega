@@ -403,6 +403,7 @@ Every rule above (`packages/core/src/plugin-manifest.ts:139-144`, `packages/core
 | `reservedServerNames` | `string[]` | No | — | Server names already claimed by operator-configured `mcpServers`. A plugin never overwrites one: shadowing an operator's server is how a plugin would silently intercept their tools. |
 | `joinPath` | `(root: string, relative: string) => string` | Yes | — | Join a plugin root with a relative path. Injected so this module stays platform-pure. |
 | `env` | `Readonly<Record<string, string \| undefined>>` | Yes | — | — |
+| `configOf` | `(plugin) => …` | No | — | Resolve persisted plugin settings for one plugin. Environment values remain the fallback. |
 | `omegaVersion` | `string` | Yes | — | — |
 | `integrityOf` | `(plugin: InstalledOmegaPlugin) => OmegaPluginIntegrityCheck` | No | — | Re-digest of the plugin on disk, injected so this module stays pure. When ABSENT, integrity is not consulted — the caller is stating it has not checked, and nothing here pretends otherwise. |
 
