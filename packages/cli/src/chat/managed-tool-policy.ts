@@ -20,8 +20,9 @@ export type ManagedPolicyDecision =
   | { readonly decision: "deny"; readonly reason: string }
   | { readonly decision: "ask"; readonly reason: string }
   /**
-   * `byEffect`: the rule was `operation:`, `path:` or `risk:`, which describes what a call does rather
-   * than naming it, so the approval gate still applies its command safety net before skipping a prompt.
+   * `byEffect`: the rule was `operation:`, `path:`, `risk:` or a bare operation name (`network`), which
+   * describes what a call does rather than naming it, so the approval gate still applies its command
+   * safety net before skipping a prompt.
    */
   | { readonly decision: "allow"; readonly reason: string; readonly byEffect?: true }
   | { readonly decision: "defer" };
@@ -55,7 +56,8 @@ type Mode = "allow" | "deny";
 const PATH_TOOL = /(?:^|[_:-])(file|path|read|write|delete|edit)/i;
 const READ_TOOL =
   /(?:^|[_:-])(read|get|list|search|find|query|view|show|glob|grep|ls|cat|status|describe)(?:$|[_:-])/i;
-const EFFECT_RULE = /^(?:operation|path|risk):/i;
+/** A rule that describes what a call does: `operation:`, `path:`, `risk:`, or a bare operation name. */
+const EFFECT_RULE = /^(?:(?:operation|path|risk):|(?:read|write|delete|network)$)/i;
 /** What an allow may add after the command it names: plain operands, never an option or assignment. */
 const PLAIN_OPERAND = /^(?!-)(?!.*::)[\w./@:+^~,]+$/u;
 const SHELL_BREAK = /[\s;&|<>()]/u;
