@@ -107,7 +107,7 @@ The chat prints six JSON receipts, keyed `model`, `mode`, `permissions`, `privac
 
 ## Every command
 
-The tables list 149 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 162`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
+The tables list 150 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 163`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
 
 - The names below come from other terminal agents and do nothing in Omega, so no menu, palette, completion or `/help all` offers them. Typed, each prints one line that names what to use instead, for example `/yolo → /mode full-access lets Omega act without asking; or start it with omega chat --yolo`, and changes nothing. With `--json`, each prints a receipt with `status: "guidance-only"`.
   - Providers and your account: `/setup-vertex`, `/setup-bedrock`, `/claude-api`, `/usage-credits`, `/upgrade`, `/passes`, `/stickers`, `/privacy-settings`, `/profile`
@@ -161,7 +161,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/model` | `/backend` | show or switch the model mid-session — `/model <name>` | instant |
 | `/models` |  | show model/provider and how to switch | instant |
 | `/cost` |  | session token + USD total | instant |
-| `/checkpoint-fresh` | `/continue-fresh`, `/fresh-start` | checkpoint the task and continue in a fresh session from a compact brief | instant |
+| `/checkpoint-fresh` | `/continue-fresh`, `/fresh-start` | checkpoint this task and continue in a fresh session from a compact brief | instant |
 | `/stop` | `/cancel` | stop the active turn or session cleanly; queued messages are returned to the composer draft and transcript stays preserved | instant |
 | `/exit` | `/quit`, `:q` | end the session (or Ctrl-D / EOF) | instant |
 
