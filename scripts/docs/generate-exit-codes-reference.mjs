@@ -121,7 +121,7 @@ export const SECTIONS = [
       {
         args: ["eval", "--spec", "agent/omega.agent.json", "--suite", "missing.eval.json", "--fail-on-regression"],
         expect: 2,
-        says: "ENOENT: no such file or directory, open 'missing.eval.json'",
+        says: "suite file not found: missing.eval.json",
         note: "With `--fail-on-regression`, a suite file that cannot be read is a configuration error and exits 2. Without the flag, the same command exits 1."
       },
       {
