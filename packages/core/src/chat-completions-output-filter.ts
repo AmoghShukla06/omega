@@ -1,4 +1,10 @@
-/** Filters protocol markup that compatible chat models sometimes put in answer text. */
+/**
+ * Filters protocol markup that compatible chat models sometimes put in answer text. It is narrow on
+ * purpose, because it runs on every answer: a thinking block counts only before any answer text, a
+ * `to=functions.x` marker only at the start of the message, a chat-template header ends at its line, and
+ * nothing inside a markdown code span or fence is touched. Plain-text tokens such as `<s>` or `[INST]`
+ * are left alone: they are also ordinary answer text (HTML strikethrough, prompt-format docs).
+ */
 
 export const CHAT_COMPLETIONS_PROTOCOL_NOTICE = "Model protocol markup was hidden from the answer.";
 
@@ -41,12 +47,6 @@ const STATIC_TOKENS: readonly [string, TokenKind][] = [
   ["</function_call>", "tool-close"],
   ["<function_calls>", "tool-open"],
   ["</function_calls>", "tool-close"],
-  ["<s>", "control"],
-  ["</s>", "control"],
-  ["[INST]", "control"],
-  ["[/INST]", "control"],
-  ["<<SYS>>", "control"],
-  ["<</SYS>>", "control"],
 ];
 
 const TOKEN_PREFIXES = STATIC_TOKENS.map(([token]) => token).concat(["<|", "<function="]);
@@ -59,6 +59,10 @@ export class ChatCompletionsOutputFilter {
   private reasoning = "";
   private protocolResidue = false;
   private hiddenToolCall = false;
+  /** Non-whitespace answer text has been kept; thinking and start-only markers no longer apply. */
+  private answerStarted = false;
+  /** The backtick run that opened the current code span or fence, while inside one. */
+  private codeDelimiter: string | undefined;
 
   accept(input: string): FilterDelta {
     const beforeContent = this.content.length;
@@ -78,7 +82,7 @@ export class ChatCompletionsOutputFilter {
     const beforeReasoning = this.reasoning.length;
     const beforeResidue = this.protocolResidue;
     if (this.pending.length > 0) {
-      if (this.mode === "tool" || (this.pending.length > 1 && isProtocolPrefix(this.pending))) {
+      if (this.mode === "tool" || (this.pending.length > 1 && this.codeDelimiter === undefined && isProtocolPrefix(this.pending, !this.answerStarted))) {
         this.protocolResidue = true;
         this.pending = "";
       } else {
@@ -104,16 +108,39 @@ export class ChatCompletionsOutputFilter {
 
   private drain(): void {
     while (this.pending.length > 0) {
-      const token = protocolTokenAtStart(this.pending);
-      if (token !== undefined) {
-        this.pending = this.pending.slice(token.length);
-        this.protocolResidue = true;
-        this.apply(token.kind);
+      if (this.mode === "content" && this.pending.startsWith("`")) {
+        const run = /^`+/.exec(this.pending)![0];
+        // A run at the end of the chunk may continue in the next one.
+        if (run.length === this.pending.length) return;
+        if (this.codeDelimiter === undefined) this.codeDelimiter = run;
+        else if (run === this.codeDelimiter) this.codeDelimiter = undefined;
+        this.append(run);
+        this.pending = this.pending.slice(run.length);
         continue;
       }
-      if (isProtocolPrefix(this.pending)) return;
+      if (this.codeDelimiter !== undefined) {
+        this.append(this.pending[0]!);
+        this.pending = this.pending.slice(1);
+        continue;
+      }
+      const token = protocolTokenAtStart(this.pending);
+      if (token !== undefined) {
+        const text = this.pending.slice(0, token.length);
+        this.pending = this.pending.slice(token.length);
+        if (this.honors(token.kind)) {
+          this.protocolResidue = true;
+          this.apply(token.kind);
+        } else {
+          this.append(text);
+        }
+        continue;
+      }
+      const atMessageStart = !this.answerStarted && this.mode === "content";
+      if (isProtocolPrefix(this.pending, atMessageStart)) return;
 
-      const functionMarker = this.pending.match(/^to=(?:functions?|tools?)\.[A-Za-z0-9_.:-]+/i);
+      const functionMarker = atMessageStart
+        ? this.pending.match(/^to=(?:functions?|tools?)\.[A-Za-z0-9_.:-]+/i)
+        : null;
       if (functionMarker !== null) {
         this.pending = this.pending.slice(functionMarker[0].length);
         this.protocolResidue = true;
@@ -125,6 +152,13 @@ export class ChatCompletionsOutputFilter {
       this.append(this.pending[0]!);
       this.pending = this.pending.slice(1);
     }
+  }
+
+  /** A thinking block opens only before any answer text, and closes only one that is open. */
+  private honors(kind: TokenKind): boolean {
+    if (kind === "think-open") return this.mode === "content" && !this.answerStarted;
+    if (kind === "think-close") return this.mode === "reasoning";
+    return true;
   }
 
   private apply(kind: TokenKind): void {
@@ -153,8 +187,19 @@ export class ChatCompletionsOutputFilter {
   }
 
   private append(text: string): void {
-    if (this.mode === "content") this.content += text;
-    else if (this.mode === "reasoning") this.reasoning += text;
+    if (this.mode === "content") {
+      this.content += text;
+      if (/\S/u.test(text)) this.answerStarted = true;
+    } else if (this.mode === "reasoning") {
+      this.reasoning += text;
+    } else if (this.mode === "header") {
+      // A chat-template header is one role line: the message body after it is the answer.
+      const newline = text.indexOf("\n");
+      if (newline >= 0) {
+        this.mode = "content";
+        this.append(text.slice(newline + 1));
+      }
+    }
   }
 }
 
@@ -198,13 +243,13 @@ function protocolTokenAtStart(value: string): ProtocolToken | undefined {
   return undefined;
 }
 
-function isProtocolPrefix(value: string): boolean {
+function isProtocolPrefix(value: string, atMessageStart: boolean): boolean {
   return (
     TOKEN_PREFIXES.some((token) => token.startsWith(value)) ||
     (value.startsWith("<|") && /^[A-Za-z0-9_.:-]*$/.test(value.slice(2))) ||
     (value.startsWith("<function=") &&
       /^[A-Za-z0-9_.:-]*$/.test(value.slice("<function=".length))) ||
-    isFunctionMarkerPrefix(value)
+    (atMessageStart && isFunctionMarkerPrefix(value))
   );
 }
 

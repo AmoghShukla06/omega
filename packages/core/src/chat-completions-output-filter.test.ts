@@ -57,11 +57,11 @@ describe("Chat Completions protocol output filter", () => {
     const filter = new ChatCompletionsOutputFilter();
     for (const chunk of [
       "<|im_",
-      "start|>assistant<|im_end|>Answer ",
+      "start|>assistant<|im_end|>",
       "<thi",
       "nk>plan",
       "</thi",
-      "nk>done",
+      "nk>Answer done",
     ])
       filter.accept(chunk);
     filter.finish();
@@ -72,6 +72,37 @@ describe("Chat Completions protocol output filter", () => {
       protocolResidue: true,
       hiddenToolCall: false,
     });
+  });
+
+  it("leaves ordinary answer text that only looks like markup", () => {
+    for (const text of [
+      "Use <s>old</s> for strikethrough.",
+      "```html\n<s>old</s>\n```",
+      "DeepSeek wraps reasoning in <think> tags. Done.",
+      "send(to=tools.mail) and then more text",
+      "Llama 2 prompts look like `[INST] hi [/INST]` and `<|im_start|>`.",
+    ]) {
+      expect(filterChatCompletionsOutput(text)).toEqual({
+        content: text,
+        reasoning: "",
+        protocolResidue: false,
+        hiddenToolCall: false,
+      });
+    }
+  });
+
+  it("keeps the message body after a chat-template role line", () => {
+    expect(filterChatCompletionsOutput("<|im_start|>assistant\nHello<|im_end|>")).toEqual({
+      content: "Hello",
+      reasoning: "",
+      protocolResidue: true,
+      hiddenToolCall: false,
+    });
+  });
+
+  it("still hides a leading thinking block and a leading tool marker", () => {
+    expect(filterChatCompletionsOutput("<think>plan</think>Answer")).toMatchObject({ content: "Answer", reasoning: "plan" });
+    expect(filterChatCompletionsOutput('to=functions.lookup {"q":"x"}')).toMatchObject({ content: "", hiddenToolCall: true });
   });
 
   it("hides text tool-call markup and reports protocol residue", () => {
