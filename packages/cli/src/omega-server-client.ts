@@ -12,7 +12,7 @@ import {
   type OmegaDelegatedWorkArtifactRecord,
   type OmegaWorkerRuntimeAdmissionRecord,
   type OmegaWorkerRuntimeAdmissionRecordFilter,
-  type RunOutput
+  type RunOutput,
 } from "@omega/core";
 // GATE-CT-006 — every request below goes through this, so a server that is not there is reported
 // by name instead of as Node's bare "fetch failed".
@@ -29,7 +29,7 @@ export class OmegaServerHttpError extends Error {
   constructor(
     readonly pathname: string,
     readonly status: number,
-    readonly responseText: string
+    readonly responseText: string,
   ) {
     super(`Omega server ${pathname} failed with ${status}: ${responseText}`);
     this.name = "OmegaServerHttpError";
@@ -40,11 +40,11 @@ export async function getServerJson(
   serverUrl: string,
   pathname: string,
   auth: OmegaCliServerAuth,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
 ): Promise<JsonObject> {
   const response = await fetchOmegaServerOrExplain(fetchImpl, serverUrl, pathname, {
     method: "GET",
-    headers: auth.headers
+    headers: auth.headers,
   });
   return parseServerJsonResponse(pathname, response);
 }
@@ -53,11 +53,11 @@ export async function tryGetServerJson(
   serverUrl: string,
   pathname: string,
   auth: OmegaCliServerAuth,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
 ): Promise<JsonObject | undefined> {
   const response = await fetchOmegaServerOrExplain(fetchImpl, serverUrl, pathname, {
     method: "GET",
-    headers: auth.headers
+    headers: auth.headers,
   });
   if (response.status === 404) {
     await response.text();
@@ -71,15 +71,15 @@ export async function postServerJson(
   pathname: string,
   body: JsonObject,
   auth: OmegaCliServerAuth,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
 ): Promise<JsonObject> {
   const response = await fetchOmegaServerOrExplain(fetchImpl, serverUrl, pathname, {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      ...auth.headers
+      ...auth.headers,
     },
-    body: JSON.stringify(maskServerPostBody(pathname, body, serverAuthSecretValues(auth.headers)))
+    body: JSON.stringify(maskServerPostBody(pathname, body, serverAuthSecretValues(auth.headers))),
   });
   return parseServerJsonResponse(pathname, response);
 }
@@ -88,7 +88,7 @@ export async function createRemoteAgentRelease(
   serverUrl: string,
   auth: OmegaCliServerAuth,
   body: JsonObject,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
 ): Promise<JsonObject> {
   return postServerJson(serverUrl, "/releases", body, auth, fetchImpl);
 }
@@ -128,7 +128,7 @@ export function readJsonObjectField(input: JsonObject, key: string): JsonObject 
 export async function claimRemoteRun(
   serverUrl: string,
   auth: OmegaCliServerAuth,
-  body: JsonObject
+  body: JsonObject,
 ): Promise<DurableRunRecord | undefined> {
   const response = await postServerJson(serverUrl, "/runs/claim-next", body, auth);
   return response.record === null ? undefined : parseDurableRunRecord(response.record);
@@ -158,7 +158,7 @@ export async function claimSwarmWork(
   serverUrl: string,
   auth: OmegaCliServerAuth,
   body: JsonObject,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
 ): Promise<SwarmWorkLease | undefined> {
   const response = await postServerJson(serverUrl, "/swarm/v1/lease", body, auth, fetchImpl);
   if (response.lease === null || response.lease === undefined || response.claimed === false) {
@@ -171,7 +171,7 @@ export async function renewSwarmWorkLease(
   serverUrl: string,
   auth: OmegaCliServerAuth,
   body: JsonObject,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
 ): Promise<SwarmWorkLease> {
   const response = await postServerJson(serverUrl, "/swarm/v1/renew", body, auth, fetchImpl);
   return parseSwarmWorkLease(response.lease ?? response, "/swarm/v1/renew");
@@ -181,7 +181,7 @@ export async function heartbeatSwarmWorkLease(
   serverUrl: string,
   auth: OmegaCliServerAuth,
   body: JsonObject,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
 ): Promise<SwarmWorkLease> {
   const response = await postServerJson(serverUrl, "/swarm/v1/heartbeat", body, auth, fetchImpl);
   return parseSwarmWorkLease(response.lease ?? response, "/swarm/v1/heartbeat");
@@ -191,7 +191,7 @@ export async function completeSwarmWork(
   serverUrl: string,
   auth: OmegaCliServerAuth,
   body: JsonObject,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
 ): Promise<JsonObject> {
   return postServerJson(serverUrl, "/swarm/v1/complete", body, auth, fetchImpl);
 }
@@ -200,7 +200,7 @@ export async function failSwarmWork(
   serverUrl: string,
   auth: OmegaCliServerAuth,
   body: JsonObject,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
 ): Promise<JsonObject> {
   return postServerJson(serverUrl, "/swarm/v1/fail", body, auth, fetchImpl);
 }
@@ -209,7 +209,7 @@ export async function postSwarmProgress(
   serverUrl: string,
   auth: OmegaCliServerAuth,
   body: JsonObject,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
 ): Promise<JsonObject> {
   return postServerJson(serverUrl, "/swarm/v1/progress", body, auth, fetchImpl);
 }
@@ -218,7 +218,7 @@ export async function uploadSwarmTranscript(
   serverUrl: string,
   auth: OmegaCliServerAuth,
   body: JsonObject,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
 ): Promise<JsonObject> {
   return postServerJson(serverUrl, "/swarm/v1/artifacts", body, auth, fetchImpl);
 }
@@ -228,10 +228,19 @@ export function parseSwarmWorkLease(value: unknown, pathname: string): SwarmWork
     throw new Error(`Omega server ${pathname} returned an invalid swarm lease.`);
   }
   const itemValue = value.item ?? value.work ?? value;
-  if (!isJsonObject(itemValue) || typeof itemValue.id !== "string" || !isJsonObject(itemValue.payload)) {
+  if (
+    !isJsonObject(itemValue) ||
+    typeof itemValue.id !== "string" ||
+    !isJsonObject(itemValue.payload)
+  ) {
     throw new Error(`Omega server ${pathname} returned a lease without a work item payload.`);
   }
-  const leaseId = typeof value.leaseId === "string" ? value.leaseId : typeof itemValue.leaseId === "string" ? itemValue.leaseId : undefined;
+  const leaseId =
+    typeof value.leaseId === "string"
+      ? value.leaseId
+      : typeof itemValue.leaseId === "string"
+        ? itemValue.leaseId
+        : undefined;
   if (leaseId === undefined || leaseId.length === 0) {
     throw new Error(`Omega server ${pathname} returned a lease without a leaseId.`);
   }
@@ -241,13 +250,15 @@ export function parseSwarmWorkLease(value: unknown, pathname: string): SwarmWork
       id: itemValue.id,
       kind: typeof itemValue.kind === "string" ? itemValue.kind : OMEGA_SWARM_WORK_KIND,
       payload: itemValue.payload,
-      ...(typeof itemValue.idempotencyKey === "string" ? { idempotencyKey: itemValue.idempotencyKey } : {}),
+      ...(typeof itemValue.idempotencyKey === "string"
+        ? { idempotencyKey: itemValue.idempotencyKey }
+        : {}),
       ...(typeof itemValue.attempts === "number" ? { attempts: itemValue.attempts } : {}),
       ...(typeof itemValue.maxAttempts === "number" ? { maxAttempts: itemValue.maxAttempts } : {}),
-      ...(isJsonObject(itemValue.leaseFence) ? { leaseFence: itemValue.leaseFence } : {})
+      ...(isJsonObject(itemValue.leaseFence) ? { leaseFence: itemValue.leaseFence } : {}),
     },
     ...(typeof value.expiresAt === "number" ? { expiresAt: value.expiresAt } : {}),
-    ...(typeof value.workerId === "string" ? { workerId: value.workerId } : {})
+    ...(typeof value.workerId === "string" ? { workerId: value.workerId } : {}),
   };
 }
 
@@ -256,12 +267,17 @@ export async function completeRemoteRun(
   auth: OmegaCliServerAuth,
   id: string,
   output: RunOutput,
-  metadata: JsonObject
+  metadata: JsonObject,
 ): Promise<JsonObject> {
-  const response = await postServerJson(serverUrl, `/runs/${encodeURIComponent(id)}/complete`, {
-    output: JSON.parse(JSON.stringify(output)) as JsonObject,
-    metadata
-  }, auth);
+  const response = await postServerJson(
+    serverUrl,
+    `/runs/${encodeURIComponent(id)}/complete`,
+    {
+      output: JSON.parse(JSON.stringify(output)) as JsonObject,
+      metadata,
+    },
+    auth,
+  );
   return readJsonObjectField(response, "run");
 }
 
@@ -270,12 +286,17 @@ export async function failRemoteRun(
   auth: OmegaCliServerAuth,
   id: string,
   error: string,
-  metadata: JsonObject
+  metadata: JsonObject,
 ): Promise<JsonObject> {
-  const response = await postServerJson(serverUrl, `/runs/${encodeURIComponent(id)}/fail`, {
-    error,
-    metadata
-  }, auth);
+  const response = await postServerJson(
+    serverUrl,
+    `/runs/${encodeURIComponent(id)}/fail`,
+    {
+      error,
+      metadata,
+    },
+    auth,
+  );
   return readJsonObjectField(response, "run");
 }
 
@@ -283,7 +304,7 @@ export async function postRemoteWorkflowRun(
   serverUrl: string,
   auth: OmegaCliServerAuth,
   body: JsonObject,
-  streamEvents: JsonObject[]
+  streamEvents: JsonObject[],
 ): Promise<AgentWorkflowRunOutput> {
   const response = await postServerJson(serverUrl, "/workflows/run", body, auth);
   if (Array.isArray(response.streamEvents)) {
@@ -299,19 +320,21 @@ export async function postRemoteWorkflowRunStream(
   input: {
     readonly streamEvents: JsonObject[];
     readonly onStreamEvent?: (event: JsonObject) => void;
-  }
+  },
 ): Promise<AgentWorkflowRunOutput> {
   const response = await fetchOmegaServerOrExplain(fetch, serverUrl, "/workflows/run/stream", {
     method: "POST",
     headers: {
       accept: "text/event-stream",
       "content-type": "application/json",
-      ...auth.headers
+      ...auth.headers,
     },
-    body: JSON.stringify(body)
+    body: JSON.stringify(body),
   });
   if (!response.ok || !response.body) {
-    throw new Error(`Omega server /workflows/run/stream failed with ${response.status}: ${await response.text()}`);
+    throw new Error(
+      `Omega server /workflows/run/stream failed with ${response.status}: ${await response.text()}`,
+    );
   }
 
   const decoder = new SseDecoder();
@@ -321,7 +344,9 @@ export async function postRemoteWorkflowRunStream(
   try {
     while (true) {
       const chunk = await reader.read();
-      const decoded = chunk.done ? textDecoder.decode() : textDecoder.decode(chunk.value, { stream: true });
+      const decoded = chunk.done
+        ? textDecoder.decode()
+        : textDecoder.decode(chunk.value, { stream: true });
       const events = decoded ? decoder.push(decoded) : [];
       for (const event of events) {
         const data = parseSseJsonObject(event);
@@ -333,7 +358,8 @@ export async function postRemoteWorkflowRunStream(
           continue;
         }
         if (event.event === "workflow.error") {
-          const message = typeof data.message === "string" ? data.message : "Workflow stream failed.";
+          const message =
+            typeof data.message === "string" ? data.message : "Workflow stream failed.";
           throw new Error(message);
         }
         if (isWorkflowStreamJson(data)) {
@@ -357,7 +383,7 @@ export async function postRemoteWorkflowRunStream(
 export async function getRemoteAgentMailboxSession(
   serverUrl: string,
   auth: OmegaCliServerAuth,
-  sessionId: string
+  sessionId: string,
 ): Promise<AgentMailboxSession> {
   return (await getRemoteAgentMailboxSnapshot(serverUrl, auth, sessionId)).session;
 }
@@ -365,18 +391,26 @@ export async function getRemoteAgentMailboxSession(
 export async function getRemoteAgentMailboxSnapshot(
   serverUrl: string,
   auth: OmegaCliServerAuth,
-  sessionId: string
+  sessionId: string,
 ): Promise<AgentMailboxSnapshot> {
-  const response = await getServerJson(serverUrl, `/agent-mailboxes/${encodeURIComponent(sessionId)}`, auth);
+  const response = await getServerJson(
+    serverUrl,
+    `/agent-mailboxes/${encodeURIComponent(sessionId)}`,
+    auth,
+  );
   return readJsonObjectField(response, "snapshot") as unknown as AgentMailboxSnapshot;
 }
 
 export async function tryGetRemoteAgentMailboxSnapshot(
   serverUrl: string,
   auth: OmegaCliServerAuth,
-  sessionId: string
+  sessionId: string,
 ): Promise<AgentMailboxSnapshot | undefined> {
-  const response = await tryGetServerJson(serverUrl, `/agent-mailboxes/${encodeURIComponent(sessionId)}`, auth);
+  const response = await tryGetServerJson(
+    serverUrl,
+    `/agent-mailboxes/${encodeURIComponent(sessionId)}`,
+    auth,
+  );
   if (response === undefined) {
     return undefined;
   }
@@ -386,9 +420,13 @@ export async function tryGetRemoteAgentMailboxSnapshot(
 export async function tryGetRemoteAgentMailboxSession(
   serverUrl: string,
   auth: OmegaCliServerAuth,
-  sessionId: string
+  sessionId: string,
 ): Promise<AgentMailboxSession | undefined> {
-  const parsed = await tryGetServerJson(serverUrl, `/agent-mailboxes/${encodeURIComponent(sessionId)}`, auth);
+  const parsed = await tryGetServerJson(
+    serverUrl,
+    `/agent-mailboxes/${encodeURIComponent(sessionId)}`,
+    auth,
+  );
   if (parsed === undefined) {
     return undefined;
   }
@@ -400,7 +438,7 @@ export async function ensureRemoteAgentMailboxSession(
   serverUrl: string,
   auth: OmegaCliServerAuth,
   sessionId: string,
-  input: JsonObject
+  input: JsonObject,
 ): Promise<AgentMailboxSession> {
   const existing = await tryGetRemoteAgentMailboxSession(serverUrl, auth, sessionId);
   if (existing !== undefined) {
@@ -414,9 +452,14 @@ export async function appendRemoteAgentMailboxDelivery(
   serverUrl: string,
   auth: OmegaCliServerAuth,
   sessionId: string,
-  input: JsonObject
+  input: JsonObject,
 ): Promise<AgentMailboxDelivery> {
-  const response = await postServerJson(serverUrl, `/agent-mailboxes/${encodeURIComponent(sessionId)}/deliveries`, input, auth);
+  const response = await postServerJson(
+    serverUrl,
+    `/agent-mailboxes/${encodeURIComponent(sessionId)}/deliveries`,
+    input,
+    auth,
+  );
   return readJsonObjectField(response, "delivery") as unknown as AgentMailboxDelivery;
 }
 
@@ -424,33 +467,38 @@ export async function claimRemoteAgentMailboxDelivery(
   serverUrl: string,
   auth: OmegaCliServerAuth,
   sessionId: string,
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
 ): Promise<AgentMailboxDelivery | undefined> {
   const response = await postServerJson(
     serverUrl,
     `/agent-mailboxes/${encodeURIComponent(sessionId)}/claim`,
     cleanJsonObject(body),
-    auth
+    auth,
   );
   return response.claimed === false
     ? undefined
-    : readJsonObjectField(response, "delivery") as unknown as AgentMailboxDelivery;
+    : (readJsonObjectField(response, "delivery") as unknown as AgentMailboxDelivery);
 }
 
 export async function acknowledgeRemoteAgentMailboxDelivery(
   serverUrl: string,
   auth: OmegaCliServerAuth,
   deliveryId: string,
-  body: JsonObject
+  body: JsonObject,
 ): Promise<AgentMailboxDelivery> {
-  const response = await postServerJson(serverUrl, `/agent-mailbox-deliveries/${encodeURIComponent(deliveryId)}/ack`, body, auth);
+  const response = await postServerJson(
+    serverUrl,
+    `/agent-mailbox-deliveries/${encodeURIComponent(deliveryId)}/ack`,
+    body,
+    auth,
+  );
   return readJsonObjectField(response, "delivery") as unknown as AgentMailboxDelivery;
 }
 
 export async function saveRemoteDelegatedWorkArtifactRecord(
   serverUrl: string,
   auth: OmegaCliServerAuth,
-  body: JsonObject
+  body: JsonObject,
 ): Promise<OmegaDelegatedWorkArtifactRecord> {
   const response = await postServerJson(serverUrl, "/delegated-work-artifacts", body, auth);
   return remoteDelegatedWorkArtifactRecordFromResponse(response, "/delegated-work-artifacts");
@@ -459,7 +507,7 @@ export async function saveRemoteDelegatedWorkArtifactRecord(
 export async function planRemoteWorkerRecovery(
   serverUrl: string,
   auth: OmegaCliServerAuth,
-  body: JsonObject
+  body: JsonObject,
 ): Promise<JsonObject> {
   return postServerJson(serverUrl, "/workers/recovery-plan", body, auth);
 }
@@ -467,7 +515,7 @@ export async function planRemoteWorkerRecovery(
 export async function applyRemoteWorkerRecovery(
   serverUrl: string,
   auth: OmegaCliServerAuth,
-  body: JsonObject
+  body: JsonObject,
 ): Promise<JsonObject> {
   return postServerJson(serverUrl, "/workers/apply-recovery", body, auth);
 }
@@ -476,7 +524,7 @@ export async function getRemoteDelegatedWorkArtifactRecord(
   serverUrl: string,
   auth: OmegaCliServerAuth,
   recordId: string,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
 ): Promise<OmegaDelegatedWorkArtifactRecord | undefined> {
   const pathname = `/delegated-work-artifacts/${encodeURIComponent(recordId)}`;
   const response = await tryGetServerJson(serverUrl, pathname, auth, fetchImpl);
@@ -497,7 +545,7 @@ export async function listRemoteDelegatedWorkArtifactRecords(
     readonly source?: string;
     readonly tags?: readonly string[];
     readonly limit?: number;
-  } = {}
+  } = {},
 ): Promise<OmegaDelegatedWorkArtifactRecord[]> {
   const params = new URLSearchParams();
   if (filter.sessionId !== undefined) params.set("sessionId", filter.sessionId);
@@ -513,7 +561,9 @@ export async function listRemoteDelegatedWorkArtifactRecords(
   const response = await getServerJson(serverUrl, `/delegated-work-artifacts${suffix}`, auth);
   const records = response.delegatedWorkArtifacts;
   if (!Array.isArray(records)) {
-    throw new Error("Omega server /delegated-work-artifacts returned a non-array delegatedWorkArtifacts field.");
+    throw new Error(
+      "Omega server /delegated-work-artifacts returned a non-array delegatedWorkArtifacts field.",
+    );
   }
   return records
     .filter(isOmegaDelegatedWorkArtifactRecord)
@@ -522,7 +572,7 @@ export async function listRemoteDelegatedWorkArtifactRecords(
 
 export function remoteDelegatedWorkArtifactRecordFromResponse(
   response: JsonObject,
-  pathname: string
+  pathname: string,
 ): OmegaDelegatedWorkArtifactRecord {
   const record = readJsonObjectField(response, "delegatedWorkArtifact");
   if (!isOmegaDelegatedWorkArtifactRecord(record)) {
@@ -535,7 +585,7 @@ export async function getRemoteWorkerRuntimeAdmissionRecord(
   serverUrl: string,
   auth: OmegaCliServerAuth,
   recordId: string,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
 ): Promise<OmegaWorkerRuntimeAdmissionRecord | undefined> {
   const pathname = `/worker-runtime-admissions/${encodeURIComponent(recordId)}`;
   const response = await tryGetServerJson(serverUrl, pathname, auth, fetchImpl);
@@ -549,7 +599,7 @@ export async function listRemoteWorkerRuntimeAdmissionRecords(
   serverUrl: string,
   auth: OmegaCliServerAuth,
   filter: OmegaWorkerRuntimeAdmissionRecordFilter = {},
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
 ): Promise<OmegaWorkerRuntimeAdmissionRecord[]> {
   const params = new URLSearchParams();
   params.set("full", "true");
@@ -558,23 +608,24 @@ export async function listRemoteWorkerRuntimeAdmissionRecords(
   if (filter.status !== undefined) params.set("status", filter.status);
   if (filter.ready !== undefined) params.set("ready", String(filter.ready));
   if (filter.controlReady !== undefined) params.set("controlReady", String(filter.controlReady));
-  if (filter.minControlAnswers !== undefined) params.set("minControlAnswers", String(filter.minControlAnswers));
+  if (filter.minControlAnswers !== undefined)
+    params.set("minControlAnswers", String(filter.minControlAnswers));
   if (filter.source !== undefined) params.set("source", filter.source);
   for (const role of uniqueStrings([
     ...(filter.roles ?? []),
-    ...(filter.role !== undefined ? [filter.role] : [])
+    ...(filter.role !== undefined ? [filter.role] : []),
   ])) {
     params.append("role", role);
   }
   for (const capability of uniqueStrings([
     ...(filter.capabilities ?? []),
-    ...(filter.capability !== undefined ? [filter.capability] : [])
+    ...(filter.capability !== undefined ? [filter.capability] : []),
   ])) {
     params.append("capability", capability);
   }
   for (const tag of uniqueStrings([
     ...(filter.tags ?? []),
-    ...(filter.tag !== undefined ? [filter.tag] : [])
+    ...(filter.tag !== undefined ? [filter.tag] : []),
   ])) {
     params.append("tag", tag);
   }
@@ -585,32 +636,42 @@ export async function listRemoteWorkerRuntimeAdmissionRecords(
   if (!Array.isArray(records)) {
     throw new Error("Omega server /worker-runtime-admissions returned a non-array records field.");
   }
-  return records.map((record) => parseRemoteWorkerRuntimeAdmissionRecord(record, "/worker-runtime-admissions"));
+  return records.map((record) =>
+    parseRemoteWorkerRuntimeAdmissionRecord(record, "/worker-runtime-admissions"),
+  );
 }
 
 export async function saveRemoteWorkerRuntimeAdmissionRecord(
   serverUrl: string,
   auth: OmegaCliServerAuth,
   body: JsonObject,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
 ): Promise<OmegaWorkerRuntimeAdmissionRecord> {
-  const response = await postServerJson(serverUrl, "/worker-runtime-admissions", body, auth, fetchImpl);
+  const response = await postServerJson(
+    serverUrl,
+    "/worker-runtime-admissions",
+    body,
+    auth,
+    fetchImpl,
+  );
   return remoteWorkerRuntimeAdmissionRecordFromResponse(response, "/worker-runtime-admissions");
 }
 
 export function remoteWorkerRuntimeAdmissionRecordFromResponse(
   response: JsonObject,
-  pathname: string
+  pathname: string,
 ): OmegaWorkerRuntimeAdmissionRecord {
   return parseRemoteWorkerRuntimeAdmissionRecord(readJsonObjectField(response, "record"), pathname);
 }
 
 export function parseRemoteWorkerRuntimeAdmissionRecord(
   value: unknown,
-  pathname: string
+  pathname: string,
 ): OmegaWorkerRuntimeAdmissionRecord {
   if (!isOmegaWorkerRuntimeAdmissionRecord(value)) {
-    throw new Error(`Omega server ${pathname} returned an invalid worker-runtime admission record.`);
+    throw new Error(
+      `Omega server ${pathname} returned an invalid worker-runtime admission record.`,
+    );
   }
   return value as unknown as OmegaWorkerRuntimeAdmissionRecord;
 }
@@ -631,12 +692,19 @@ function parseDurableRunRecord(value: JsonValue | undefined): DurableRunRecord {
     ...value,
     agent: parseAgentSpec(value.agent),
     input: value.input as unknown as DurableRunRecord["input"],
-    checkpoints: Array.isArray(value.checkpoints) ? (value.checkpoints as unknown as DurableRunRecord["checkpoints"]) : []
+    checkpoints: Array.isArray(value.checkpoints)
+      ? (value.checkpoints as unknown as DurableRunRecord["checkpoints"])
+      : [],
   } as DurableRunRecord;
 }
 
 function parseRemoteWorkflowRun(value: unknown): AgentWorkflowRunOutput {
-  if (!isJsonObject(value) || typeof value.id !== "string" || typeof value.status !== "string" || !Array.isArray(value.steps)) {
+  if (
+    !isJsonObject(value) ||
+    typeof value.id !== "string" ||
+    typeof value.status !== "string" ||
+    !Array.isArray(value.steps)
+  ) {
     throw new Error("Expected workflowRun object from Omega server.");
   }
   return value as unknown as AgentWorkflowRunOutput;
@@ -665,32 +733,60 @@ function maskServerRecord(record: JsonObject, spellings: readonly string[]): Jso
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { knownSecretValuesNow, maskKnownSecretSpellingsInJson, secretValueSpellings } from "@omega/core";
+import {
+  knownSecretValuesNow,
+  maskKnownSecretSpellingsInJson,
+  secretValueSpellings,
+} from "@omega/core";
 
-function maskServerPostBody(pathname: string, body: JsonObject, extraValues: readonly string[] = []): JsonObject {
+function maskServerPostBody(
+  pathname: string,
+  body: JsonObject,
+  extraValues: readonly string[] = [],
+): JsonObject {
   // Request-local credentials are known for this body only, never registered as global sources.
   if (pathname === "/workflows/run" || pathname === "/workflows/run/stream") return body;
   const spellings = secretValueSpellings([...knownSecretValuesNow(), ...extraValues]);
-  if (regExpTest(/^\/realtime\/sessions\/[^/]+\/input$/, pathname) || regExpTest(/^\/workspace\/conversations(?:\/[^/]+\/messages)?$/, pathname)) return maskServerRecordExcept(body, "input", spellings);
-  if (regExpTest(/^\/realtime\/sessions\/[^/]+\/media-frame-speech-input$/, pathname)) return maskServerMediaFrameBody(body, spellings);
+  if (
+    regExpTest(/^\/realtime\/sessions\/[^/]+\/input$/, pathname) ||
+    regExpTest(/^\/workspace\/conversations(?:\/[^/]+\/messages)?$/, pathname)
+  )
+    return maskServerRecordExcept(body, "input", spellings);
+  if (regExpTest(/^\/realtime\/sessions\/[^/]+\/media-frame-speech-input$/, pathname))
+    return maskServerMediaFrameBody(body, spellings);
   if (regExpTest(/^\/realtime\/sessions\/[^/]+\/signal$/, pathname) && isJsonObject(body.signal)) {
     const { signal, ...record } = body;
-    return { ...maskServerRecord(record, spellings), signal: maskServerRecordExcept(signal as JsonObject, "text", spellings) };
+    return {
+      ...maskServerRecord(record, spellings),
+      signal: maskServerRecordExcept(signal as JsonObject, "text", spellings),
+    };
   }
   return maskServerControlRecord(pathname, body, spellings);
 }
 
-function maskServerRecordExcept(record: JsonObject, userField: string, spellings: readonly string[]): JsonObject {
+function maskServerRecordExcept(
+  record: JsonObject,
+  userField: string,
+  spellings: readonly string[],
+): JsonObject {
   const { [userField]: input, ...fields } = record;
   const masked = maskServerRecord(fields, spellings);
-  return Object.prototype.hasOwnProperty.call(record, userField) ? { ...record, ...masked, [userField]: input! } : masked;
+  return Object.prototype.hasOwnProperty.call(record, userField)
+    ? { ...record, ...masked, [userField]: input! }
+    : masked;
 }
 
-function maskServerControlRecord(pathname: string, body: JsonObject, spellings: readonly string[]): JsonObject {
+function maskServerControlRecord(
+  pathname: string,
+  body: JsonObject,
+  spellings: readonly string[],
+): JsonObject {
   // Provisioning deliberately transfers a credential, not a copy in a readable record. Keep only
   // that field exact at its dedicated endpoint; neighbouring descriptions and other records are masked.
-  if (regExpTest(/^\/os\/connectors\/[^/]+\/api-key\/(?:connect|rotate)$/, pathname)) return maskServerRecordExcept(body, "apiKey", spellings);
-  if (regExpTest(/^\/os\/channels\/[^/]+\/subscriptions(?:\/[^/]+\/signing-secret)?$/, pathname)) return maskServerRecordExcept(body, "signingSecret", spellings);
+  if (regExpTest(/^\/os\/connectors\/[^/]+\/api-key\/(?:connect|rotate)$/, pathname))
+    return maskServerRecordExcept(body, "apiKey", spellings);
+  if (regExpTest(/^\/os\/channels\/[^/]+\/subscriptions(?:\/[^/]+\/signing-secret)?$/, pathname))
+    return maskServerRecordExcept(body, "signingSecret", spellings);
   return maskServerRecord(body, spellings);
 }
 
@@ -701,7 +797,11 @@ function maskServerMediaFrameBody(body: JsonObject, spellings: readonly string[]
   const { transcribe, ...record } = body;
   if (!isJsonObject(transcribe)) return maskServerRecordExcept(body, "frames", spellings);
   // The transcription prompt is user input, just like the frames; its other options are not.
-  return { ...body, ...maskServerRecordExcept(record, "frames", spellings), transcribe: maskServerRecordExcept(transcribe, "prompt", spellings) };
+  return {
+    ...body,
+    ...maskServerRecordExcept(record, "frames", spellings),
+    transcribe: maskServerRecordExcept(transcribe, "prompt", spellings),
+  };
 }
 
 /** A header credential may come from argv or a neutrally named env var, not a registered source. */

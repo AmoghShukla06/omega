@@ -1,4 +1,5 @@
-let currentProcessCommand: typeof import("@omega/studio").currentProcessCommand = studioProcessCommandNotLoaded; // set by loadStudioProcessCommand (#12848)
+let currentProcessCommand: typeof import("@omega/studio").currentProcessCommand =
+  studioProcessCommandNotLoaded; // set by loadStudioProcessCommand (#12848)
 import { SANDBOX_COMMAND_USAGE } from "./sandbox-command.js";
 import { withOutputTruncationNotice } from "./output-truncation.js";
 import { commandOwnsProcess, markBinOwnsProcess } from "./bin-process.js";
@@ -37,8 +38,10 @@ let {
   terminalBenchRepairCheckpointResumeSteps,
   terminalBenchWorkspaceSnapshotRef,
   validateTerminalBenchTask,
-  runTuiCorpusCommand
-} = {} as typeof import("@omega/bench"); import type { // the values above: set by loadBenchFamily, which bench() awaits (#12848)
+  runTuiCorpusCommand,
+} = {} as typeof import("@omega/bench");
+import type {
+  // the values above: set by loadBenchFamily, which bench() awaits (#12848)
   TerminalBenchRepairCheckpoint,
   TerminalBenchRepairLoopPlan,
   TerminalBenchRepairRunRecord,
@@ -46,7 +49,8 @@ let {
   TerminalBenchRepairRunResult,
   TerminalBenchTask,
   TerminalBenchValidationResult,
-  TerminalBenchWorkspaceFreshness } from "@omega/bench";
+  TerminalBenchWorkspaceFreshness,
+} from "@omega/bench";
 let {
   benchBridgeVerifyCommand,
   benchHarborRepairProofCommand,
@@ -54,10 +58,17 @@ let {
   benchOfficialImportCommand,
   benchOfficialPlanCommand,
   benchOfficialResumeCommand,
-  benchOfficialRunCommand
+  benchOfficialRunCommand,
 } = {} as typeof import("./bench-official-command.js");
 let { benchOfficialCampaignCommand } = {} as typeof import("./bench-official-campaign-command.js");
-import { staleRunningReport, workerStaleJson, workerExitVerdict, workerExitCodeHelp, type StaleRunningReport, type WorkerExitVerdict } from "./worker-exit-code.js";
+import {
+  staleRunningReport,
+  workerStaleJson,
+  workerExitVerdict,
+  workerExitCodeHelp,
+  type StaleRunningReport,
+  type WorkerExitVerdict,
+} from "./worker-exit-code.js";
 import { modelSmokeExitCodeHelp } from "./model-smoke-exit-code.js";
 import {
   CONTEXT_COMMANDS,
@@ -78,30 +89,36 @@ import {
   PROMPT_COMMANDS,
   PERSONAL_COMMANDS,
   renderFamilyHelp,
-  renderFamilyReference
+  renderFamilyReference,
 } from "./family-command-lines.js";
 import { renderSupplementalFamilyReferences } from "./family-reference-supplement.js";
 import { needsCentralHelp, renderCentralCommandHelp, requestsHelp } from "./cli-command-help.js";
 import { localServerNote, vendorListText } from "./connect/vendor-argument.js";
-import { FAMILIES_WITH_OWN_SUBCOMMAND_HELP, PATHS_WITH_OWN_HELP, REFERENCE_NAME, asksMorePathForOwnHelp, resolveSubcommandHelp } from "./cli-subcommand-help.js";
+import {
+  FAMILIES_WITH_OWN_SUBCOMMAND_HELP,
+  PATHS_WITH_OWN_HELP,
+  REFERENCE_NAME,
+  asksMorePathForOwnHelp,
+  resolveSubcommandHelp,
+} from "./cli-subcommand-help.js";
 import { renderFastTopLevelHelp } from "./startup-fast-path.js";
 import {
   PROJECT_CAPABILITIES_FILENAME,
   findProjectCapabilitiesFile,
   loadProjectCapabilities,
-  registerProjectCapabilities
+  registerProjectCapabilities,
 } from "./project-capabilities.js";
 import { installDefaultMemoryEmbedder } from "./model-resolver.js";
 let {
   benchDockerPlanCommand,
   benchDockerSmokeCommand,
-  terminalBenchDockerWorkspaceOptionsFromArgs
+  terminalBenchDockerWorkspaceOptionsFromArgs,
 } = {} as typeof import("./bench-docker-command.js");
 let {
   benchSchedulePlanCommand,
   benchSchedulePreflightCommand,
   benchScheduleRunCommand,
-  benchScheduleRunsCommand
+  benchScheduleRunsCommand,
 } = {} as typeof import("./bench-schedule-command.js");
 let {
   benchAttemptFeedbackCommand,
@@ -122,7 +139,7 @@ let {
   benchScoreLoopRunChainCommand,
   benchScoreLoopRunNextCommand,
   benchTop5PriorityPlanCommand,
-  benchTop5PriorityRunNextCommand
+  benchTop5PriorityRunNextCommand,
 } = {} as typeof import("./bench-readiness-command.js");
 let {
   benchRepairCheckpointGetCommand,
@@ -132,64 +149,67 @@ let {
   benchRepairRegressionCommand,
   benchRepairReportCommand,
   benchRepairSnapshotGetCommand,
-  benchRepairSnapshotsCommand
+  benchRepairSnapshotsCommand,
 } = {} as typeof import("./bench-repair-artifacts-command.js");
-let {
-  closeTerminalBenchRunStore,
-  terminalBenchRepairRunStoreFromPath
-} = {} as typeof import("./bench-run-stores.js");
+let { closeTerminalBenchRunStore, terminalBenchRepairRunStoreFromPath } =
+  {} as typeof import("./bench-run-stores.js");
 import {
   durabilityPresetFromArgs,
   omegaCliBenchmarkStorePathsFromArgs,
   omegaCliStorePathDefaults,
-  storePathFromArgs
+  storePathFromArgs,
 } from "./durability-preset.js";
 let {
   benchSubmissionPackageCommand,
   benchSubmissionRemoteCommand,
   benchSubmissionRemoteExecuteCommand,
   benchSubmissionTransportCommand,
-  benchSubmissionTransportExecuteCommand
+  benchSubmissionTransportExecuteCommand,
 } = {} as typeof import("./bench-submission-command.js");
-let {
-  benchSiaGateCommand,
-  benchSiaImportCommand,
-  benchSiaInspectCommand,
-  benchSiaPlanCommand
-} = {} as typeof import("./bench-sia-command.js");
-let {
-  benchTauGateCommand,
-  benchTauImportCommand,
-  benchTauPlanCommand
-} = {} as typeof import("./bench-tau-command.js");
+let { benchSiaGateCommand, benchSiaImportCommand, benchSiaInspectCommand, benchSiaPlanCommand } =
+  {} as typeof import("./bench-sia-command.js");
+let { benchTauGateCommand, benchTauImportCommand, benchTauPlanCommand } =
+  {} as typeof import("./bench-tau-command.js");
 let { blueprintCommand } = {} as typeof import("./blueprint-command.js");
 // capability-packs-command (@omega/studio): imported by its dispatch branch in main() (startup slice 2, #12848).
 import { studioDevUsage } from "./studio-dev-usage.js"; // dev-command itself (@omega/studio) is imported by the `dev` branch
 // @omega/agent-harness/agents: imported by the `agents` branch of main() (startup slice 2, #12848).
 import { workflowDispatchPolicyReceiptCommand } from "./workflow-dispatch-policy-receipt-command.js";
-import { CLI_APPROVAL_CLAIM_SOURCE, CLI_RESUME_CLAIM_SOURCE, claimWaitingWorkflowRunForCli, refuseDisallowedWorkflowApproval, refuseUnavailableAgents, refuseUnavailableTools, releaseLeftoverClaimIfAsked, requireWaitingWorkflowRunForCli, resumeUnderClaim, workflowApprovalsForCliResume, workflowGraphResumeSwitches, workflowResumeValueFromArgs, workflowWaitStates } from "./workflow-resume-claim.js";
+import {
+  CLI_APPROVAL_CLAIM_SOURCE,
+  CLI_RESUME_CLAIM_SOURCE,
+  claimWaitingWorkflowRunForCli,
+  refuseDisallowedWorkflowApproval,
+  refuseUnavailableAgents,
+  refuseUnavailableTools,
+  releaseLeftoverClaimIfAsked,
+  requireWaitingWorkflowRunForCli,
+  resumeUnderClaim,
+  workflowApprovalsForCliResume,
+  workflowGraphResumeSwitches,
+  workflowResumeValueFromArgs,
+  workflowWaitStates,
+} from "./workflow-resume-claim.js";
 import {
   isWorkflowRunStoreSubcommand,
-  workflowRunStoreCommand
+  workflowRunStoreCommand,
 } from "./workflow-run-store-command.js";
 import {
   envFromArgs,
   subagentCommand,
   subagentRuntimeFromArgs,
-  subagentTaskFromArgs
+  subagentTaskFromArgs,
 } from "./subagent-command.js";
-import {
-  type DelegatedWorkLaneExecutor
-} from "./delegated-work-lane-runner.js";
+import { type DelegatedWorkLaneExecutor } from "./delegated-work-lane-runner.js";
 import {
   delegatedWorkDispatchRunEvalCommand,
   delegatedWorkWorkerPoolEvalCompareCommand,
   delegatedWorkWorkerPoolEvalCommand,
-  type DelegatedWorkEvalCommandDeps
+  type DelegatedWorkEvalCommandDeps,
 } from "./delegated-work-eval-command.js";
 import {
   delegatedWorkTeamOptimizeCommand,
-  type DelegatedWorkOptimizationCommandDeps
+  type DelegatedWorkOptimizationCommandDeps,
 } from "./delegated-work-optimization-command.js";
 import {
   delegatedWorkGetCommand,
@@ -197,48 +217,71 @@ import {
   delegatedWorkListCommand,
   delegatedWorkSaveCommand,
   type DelegatedWorkArtifactCommandDeps,
-  type DelegatedWorkLeaseTransitionCommandDeps
+  type DelegatedWorkLeaseTransitionCommandDeps,
 } from "./delegated-work-artifact-command.js";
 import {
   delegatedWorkArtifactStoreFromPath,
-  withDelegatedWorkArtifactStore
+  withDelegatedWorkArtifactStore,
 } from "./delegated-work-artifact-store.js";
-import { evalRegistryFromPath, recordEvalRunFromArgs, recordedEvalRunLines, withEvalRegistry, type RecordedEvalRun } from "./eval-registry-store.js";
+import {
+  evalRegistryFromPath,
+  recordEvalRunFromArgs,
+  recordedEvalRunLines,
+  withEvalRegistry,
+  type RecordedEvalRun,
+} from "./eval-registry-store.js";
 import {
   collectDueWaitingRunExpiries,
   durableRunStoreFromPath,
   workflowApprovalRecordsForRun,
   workflowRunStoreFromPath,
   withDurableRunStore,
-  withWorkflowRunStore
+  withWorkflowRunStore,
 } from "./run-stores.js";
 import {
   workflowRunStoreHelpLines,
-  workflowRunStoreUsageFragment
+  workflowRunStoreUsageFragment,
 } from "./workflow-run-store-path.js";
 import {
   createDefaultToolRegistry,
   createDefaultSkillRegistry,
   evaluateSpecContractReadiness,
-  projectRuntimeCapabilities as resolveProjectRuntimeCapabilities
+  projectRuntimeCapabilities as resolveProjectRuntimeCapabilities,
 } from "./contract-registries.js";
-import { contractProviderDefaults, contractProviderDefaultsJson, formatContractProviderDefaults, keylessBackendProvider, type MissingKeyWarning } from "./contract-provider-defaults.js";
-import { RunRoutePolicyStoreMissingError, resolveRunRoutePolicyStore, routePolicyDisclosures } from "./run-route-policy.js"; import { discloseContextRepairPolicyNotices, refuseLocalWorkerRunFlags, runContextRepairPolicyOptions, runMemoryStoreFromArgs, selectRunContextRepairPolicies } from "./run-context-repair-policies.js";
+import {
+  contractProviderDefaults,
+  contractProviderDefaultsJson,
+  formatContractProviderDefaults,
+  keylessBackendProvider,
+  type MissingKeyWarning,
+} from "./contract-provider-defaults.js";
+import {
+  RunRoutePolicyStoreMissingError,
+  resolveRunRoutePolicyStore,
+  routePolicyDisclosures,
+} from "./run-route-policy.js";
+import {
+  discloseContextRepairPolicyNotices,
+  refuseLocalWorkerRunFlags,
+  runContextRepairPolicyOptions,
+  runMemoryStoreFromArgs,
+  selectRunContextRepairPolicies,
+} from "./run-context-repair-policies.js";
 import {
   hasWorkflowRunStoreOptOut,
   workflowRunStorePath,
-  workflowRunStoreWritePath
+  workflowRunStoreWritePath,
 } from "./workflow-run-store-path.js";
 import {
   agentReleaseOnlineEvalWorkerRunStoreFromPath,
-  appProofBundleDriftWorkerRunStoreFromPath
+  appProofBundleDriftWorkerRunStoreFromPath,
 } from "./worker-run-stores.js";
 import {
   delegatedWorkAdapterGetCommand,
   delegatedWorkAdapterListCommand,
   delegatedWorkAdapterRunCommand,
   type DelegatedWorkAdapterRunCommandDeps,
-  delegatedWorkAdapterSaveCommand
+  delegatedWorkAdapterSaveCommand,
 } from "./delegated-work-adapter-command.js";
 import {
   delegatedWorkFromSubagentCommand,
@@ -246,24 +289,24 @@ import {
   delegatedWorkPatchReleaseGateCommand,
   delegatedWorkRestCommand,
   delegatedWorkReviewCommand,
-  type DelegatedWorkReceiptCommandDeps
+  type DelegatedWorkReceiptCommandDeps,
 } from "./delegated-work-receipt-command.js";
 import {
   delegatedWorkPatchCompareCommand,
   delegatedWorkPatchCaptureCommand,
   delegatedWorkPatchPolicyEvalCommand,
   delegatedWorkRunCommand,
-  type DelegatedWorkRunCommandDeps
+  type DelegatedWorkRunCommandDeps,
 } from "./delegated-work-run-command.js";
 import {
   delegatedWorkMailboxRunCommand,
-  type DelegatedWorkMailboxRunCommandDeps
+  type DelegatedWorkMailboxRunCommandDeps,
 } from "./delegated-work-mailbox-run-command.js";
 import {
   delegatedWorkMailboxLoweringOptions as delegatedWorkMailboxLoweringOptionsFromModule,
   delegatedWorkMailboxWorkerFromArgs as delegatedWorkMailboxWorkerFromArgsFromModule,
   delegatedWorkSubagentSessionSummary as delegatedWorkSubagentSessionSummaryFromModule,
-  type DelegatedWorkMailboxWorkerHelpersDeps
+  type DelegatedWorkMailboxWorkerHelpersDeps,
 } from "./delegated-work-mailbox-worker-helpers.js";
 import {
   delegatedWorkMailboxInteractiveTurnDeliveryInput as delegatedWorkMailboxInteractiveTurnDeliveryInputFromModule,
@@ -275,12 +318,12 @@ import {
   delegatedWorkMailboxShouldEmitInteractiveTurns as delegatedWorkMailboxShouldEmitInteractiveTurnsFromModule,
   delegatedWorkMailboxShouldParseWorkerEvents as delegatedWorkMailboxShouldParseWorkerEventsFromModule,
   type DelegatedWorkMailboxInteractionDeps,
-  type DelegatedWorkMailboxLoopConfig
+  type DelegatedWorkMailboxLoopConfig,
 } from "./delegated-work-mailbox-interaction-helpers.js";
 import {
   delegatedWorkDispatchPlanCommand,
   delegatedWorkDispatchRunCommand,
-  type DelegatedWorkDispatchCommandDeps
+  type DelegatedWorkDispatchCommandDeps,
 } from "./delegated-work-dispatch-command.js";
 import {
   appendDelegatedWorkMailboxRunInteractiveFlags,
@@ -290,23 +333,23 @@ import {
   delegatedWorkDispatchRunWorkerConcurrency,
   delegatedWorkDispatchString,
   delegatedWorkDispatchStringList,
-  printDelegatedWorkDispatchPlanResult
+  printDelegatedWorkDispatchPlanResult,
 } from "./delegated-work-dispatch-helpers.js";
 import {
   delegatedWorkCodeWorkerAdmitCommand,
-  type DelegatedWorkCodeWorkerAdmitCommandDeps
+  type DelegatedWorkCodeWorkerAdmitCommandDeps,
 } from "./delegated-work-code-worker-admit-command.js";
 import {
   delegatedWorkInteractiveWorkerResponderPolicyOptimizeCommand,
   delegatedWorkInteractiveWorkerSessionEvalCommand,
   delegatedWorkInteractiveWorkerSessionSaveCommand,
   delegatedWorkInteractiveWorkerSessionSendCommand,
-  type DelegatedWorkInteractiveSessionCommandDeps
+  type DelegatedWorkInteractiveSessionCommandDeps,
 } from "./delegated-work-interactive-session-command.js";
 import {
   delegatedWorkRuntimeMeshOpenCommand,
   delegatedWorkRuntimeMeshPlanCommand,
-  type DelegatedWorkRuntimeMeshCommandDeps
+  type DelegatedWorkRuntimeMeshCommandDeps,
 } from "./delegated-work-runtime-mesh-command.js";
 import {
   delegatedWorkAssertCompatibleWorkerAdapterRoutes,
@@ -326,12 +369,12 @@ import {
   delegatedWorkWorkerRuntimeAdmissionSummariesFromRecordMetadata,
   type DelegatedWorkDispatchLearnedPolicy,
   type DelegatedWorkWorkerRuntimeAdmissionRouteResolution,
-  type DelegatedWorkWorkerRuntimeAdmissionRouteResolutionOptions
+  type DelegatedWorkWorkerRuntimeAdmissionRouteResolutionOptions,
 } from "./delegated-work-routing-policy.js";
 import {
   delegatedWorkWorkerPoolCommand,
   type DelegatedWorkWorkerPoolCommandDeps,
-  type DelegatedWorkWorkerPoolWorkerConfig
+  type DelegatedWorkWorkerPoolWorkerConfig,
 } from "./delegated-work-worker-pool-command.js";
 import {
   delegatedWorkWorkerPoolAppendRetryDeliveries as delegatedWorkWorkerPoolAppendRetryDeliveriesFromModule,
@@ -345,7 +388,7 @@ import {
   delegatedWorkWorkerPoolSessionId as delegatedWorkWorkerPoolSessionIdFromModule,
   delegatedWorkWorkerPoolSubagentSessionStorePath as delegatedWorkWorkerPoolSubagentSessionStorePathFromModule,
   delegatedWorkWorkerPoolWorkers as delegatedWorkWorkerPoolWorkersFromModule,
-  type DelegatedWorkWorkerPoolHelpersDeps
+  type DelegatedWorkWorkerPoolHelpersDeps,
 } from "./delegated-work-worker-pool-helpers.js";
 import {
   delegatedWorkWorkerPoolAdapterStorePath as delegatedWorkWorkerPoolAdapterStorePathFromModule,
@@ -356,23 +399,23 @@ import {
   resolveDelegatedWorkWorkerPoolRuntimeAdmissions,
   resolveDelegatedWorkWorkerRuntimeAdmissionRoutes,
   saveDelegatedWorkWorkerRuntimeAdmissionAdapter,
-  type DelegatedWorkAdmissionRoutingDeps
+  type DelegatedWorkAdmissionRoutingDeps,
 } from "./delegated-work-admission-routing.js";
 import {
   delegatedWorkArgsUseNativeCodeWorker,
-  runDelegatedWorkNativeCodeWorkerMailboxRun
+  runDelegatedWorkNativeCodeWorkerMailboxRun,
 } from "./delegated-work-native-code-worker.js";
 import {
   createOmegaCodeWorkerAdapterManifest,
   findClaudeCodeBinary,
   runClaudeCodeWorker,
   type CreateOmegaCodeWorkerAdapterManifestInput,
-  type OmegaSwarmWorkerProgress
+  type OmegaSwarmWorkerProgress,
 } from "@omega/code-worker-adapter";
 import {
   runSwarmWorker,
   type SwarmWorkerResult,
-  type SwarmWorkerTaskResult
+  type SwarmWorkerTaskResult,
 } from "./swarm-worker.js";
 import {
   createProviderFromModel,
@@ -472,7 +515,8 @@ import {
   evaluateOmegaInteractiveWorkerSession,
   createOmegaDelegatedWorkTeamOptimizationProfile,
   createOmegaInteractiveWorkerResponderPolicyOptimizationProfile,
-  isOmegaDelegatedWorkTeamOptimizationMemoryRecord, sameTenancy,
+  isOmegaDelegatedWorkTeamOptimizationMemoryRecord,
+  sameTenancy,
   isOmegaDelegatedWorkTeamOptimizationProfile,
   isOmegaInteractiveWorkerSessionEval,
   isOmegaInteractiveWorkerResponderPolicyOptimizationMemoryRecord,
@@ -615,32 +659,36 @@ import {
   onModelStreamStallRetry,
   projectModelRequestForProviderToolResultMedia,
   closeDefaultTraceEgress,
-  teeWithDefaultTraceEgress
+  teeWithDefaultTraceEgress,
 } from "@omega/core";
 import {
   personalServiceArgsFromHealthArgs,
   personalServiceArgsFromRecoveryArgs,
-  personalSupervisorArgsFromRecoveryArgs
+  personalSupervisorArgsFromRecoveryArgs,
 } from "./personal-command-args.js";
 import {
   createPersonalHealthReport,
   formatPersonalHealthReport,
   type PersonalHealthReport,
-  type PersonalServerProbe
+  type PersonalServerProbe,
 } from "./personal-health.js";
 import {
   createPersonalRecoveryPlan,
   formatPersonalRecoveryPlan,
-  type PersonalRecoveryPlan
+  type PersonalRecoveryPlan,
 } from "./personal-recovery.js";
 import {
   createPersonalServicePlan,
   formatPersonalServicePlan,
   serviceFlagEnabled,
   type PersonalServiceCommand,
-  type PersonalServicePlan
+  type PersonalServicePlan,
 } from "./personal-service.js";
-import { createPersonalSupervisorPlan, formatPersonalSupervisorPlan, type PersonalSupervisorPlan } from "./personal-supervisor.js";
+import {
+  createPersonalSupervisorPlan,
+  formatPersonalSupervisorPlan,
+  type PersonalSupervisorPlan,
+} from "./personal-supervisor.js";
 import {
   acknowledgeRemoteAgentMailboxDelivery,
   appendRemoteAgentMailboxDelivery,
@@ -663,13 +711,18 @@ import {
   remoteDelegatedWorkArtifactRecordFromResponse,
   saveRemoteDelegatedWorkArtifactRecord,
   type SwarmWorkLease,
-  type OmegaCliServerAuth as ServerAuth
+  type OmegaCliServerAuth as ServerAuth,
 } from "./omega-server-client.js";
 let { memoryCommand } = {} as typeof import("./memory-command.js");
 let { mcpCommand } = {} as typeof import("./mcp-command.js");
 let { pluginCommand } = {} as typeof import("./plugin-command.js");
 import { RUNS_COMMAND_USAGE, runsCommand } from "./runs-command.js";
-import { cliUnknownProviderError, createCliModelProvider, parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
+import {
+  cliUnknownProviderError,
+  createCliModelProvider,
+  parseMaxOutputTokens,
+  withMaxOutputTokens,
+} from "./cli-model-providers.js";
 let { learningCommand } = {} as typeof import("./learning-command.js");
 let { promptCommand } = {} as typeof import("./prompt-command.js");
 let { contextCommand } = {} as typeof import("./context-command.js");
@@ -688,12 +741,8 @@ let { schemaCommand } = {} as typeof import("./schema-command.js");
 let { traceCommand } = {} as typeof import("./trace-command.js");
 // a2a-command: lazy-loaded on dispatch (startup slice 3)
 // (a2aPushReceiversFromArgs / a2aPushRequireAuthenticationFromArgs unused in cli-main)
-let {
-  a2aCommand
-} = {} as typeof import("./a2a-command.js");
-let {
-  permissionsCliCommand
-} = {} as typeof import("./permissions-command.js");
+let { a2aCommand } = {} as typeof import("./a2a-command.js");
+let { permissionsCliCommand } = {} as typeof import("./permissions-command.js");
 let { proofCommand } = {} as typeof import("./proof-command.js");
 let { portableCommand } = {} as typeof import("./portable-command.js");
 let { realtimeCommand } = {} as typeof import("./realtime-command.js");
@@ -728,7 +777,7 @@ import {
   agentMailboxSessionIdFromArgs,
   agentMessageConfidentialityFromCli,
   agentMessagePriorityFromCli,
-  printAgentMailboxDelivery
+  printAgentMailboxDelivery,
 } from "./agent-mailbox-command.js";
 import {
   createDelegatedWorkMailboxWorkerEventStreamParser,
@@ -738,13 +787,13 @@ import {
   type DelegatedWorkMailboxWorkerEvent,
   type DelegatedWorkMailboxWorkerEventParseError,
   type DelegatedWorkMailboxWorkerEventSource,
-  type DelegatedWorkMailboxWorkerEventStreamParser
+  type DelegatedWorkMailboxWorkerEventStreamParser,
 } from "./delegated-work-mailbox-events.js";
 import {
   delegatedWorkMailboxWorkerControlEnv,
   delegatedWorkMailboxWorkerControlFilePath,
   delegatedWorkMailboxWorkerControlResponderProfile,
-  type DelegatedWorkMailboxWorkerControlResponderProfile
+  type DelegatedWorkMailboxWorkerControlResponderProfile,
 } from "./delegated-work-mailbox-control.js";
 
 export { agentMailboxCommand as agentMailbox } from "./agent-mailbox-command.js";
@@ -772,7 +821,8 @@ interface ManagedSandbox {
 }
 
 interface ProviderSetup {
-  readonly id: string; readonly label?: string; // the Provider line of omega eval, when the id alone does not name the route
+  readonly id: string;
+  readonly label?: string; // the Provider line of omega eval, when the id alone does not name the route
   readonly provider: ModelProvider;
 }
 
@@ -790,11 +840,14 @@ interface RemoteWorkerResult {
 }
 
 function localServerCommandUnavailable(command: string): void {
-  process.stderr.write(`${maskEchoedSpan(command)} is not included in the public CLI. It needs a hosted Omega server (--server), which is part of the hosted Future AGI product, not included in the open-source packages.\n`);
+  process.stderr.write(
+    `${maskEchoedSpan(command)} is not included in the public CLI. It needs a hosted Omega server (--server), which is part of the hosted Future AGI product, not included in the open-source packages.\n`,
+  );
   process.exitCode = 1;
 }
 
-type DelegatedWorkMailboxStopReason = "max-deliveries" | "idle" | "idle-timeout" | "max-idle-polls" | "failure";
+type DelegatedWorkMailboxStopReason =
+  "max-deliveries" | "idle" | "idle-timeout" | "max-idle-polls" | "failure";
 
 interface OptimizationPlan {
   readonly id?: string;
@@ -825,7 +878,7 @@ const SELF_IMPROVEMENT_IMPORT_VALUE_FLAGS = [
   "--hardware",
   "--source",
   "--out",
-  "--metadata"
+  "--metadata",
 ] as const;
 
 const SELF_IMPROVEMENT_GATE_VALUE_FLAGS = [
@@ -834,14 +887,15 @@ const SELF_IMPROVEMENT_GATE_VALUE_FLAGS = [
   "--min-score",
   "--max-score",
   "--out",
-  "--metadata"
+  "--metadata",
 ] as const;
 
 export async function main(args = process.argv.slice(2)): Promise<void> {
   const command = args[0];
   // The application factory owns this surface; do not install chat/host defaults first.
   if (command === "agents") {
-    const { runOmegaAgentsCli } = await import("@omega/agent-harness/agents"); process.exitCode = await runOmegaAgentsCli(args.slice(1));
+    const { runOmegaAgentsCli } = await import("@omega/agent-harness/agents");
+    process.exitCode = await runOmegaAgentsCli(args.slice(1));
     return;
   }
   // `sandbox.mode: "remote"` in any spec this process runs: E2B and Daytona machines (keys from the environment).
@@ -876,15 +930,22 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     const allowedHelpTokens = new Set(["--all", "all", "full", "--full", "--internal", "society"]);
     const unknownHelpFlag = restHelp.find((a) => !allowedHelpTokens.has(a));
     if (unknownHelpFlag !== undefined) {
-      process.stderr.write(`Unknown option for ${command}: ${unknownHelpFlag}. Use --all, --full, or --internal.\n`);
+      process.stderr.write(
+        `Unknown option for ${command}: ${unknownHelpFlag}. Use --all, --full, or --internal.\n`,
+      );
       process.exitCode = 2;
       return;
     }
-    const wantsAll = restHelp.some((a) => a === "--all" || a === "all" || a === "full" || a === "--full" || a === "--internal");
+    const wantsAll = restHelp.some(
+      (a) => a === "--all" || a === "all" || a === "full" || a === "--full" || a === "--internal",
+    );
     if (wantsAll) {
       process.stdout.write((await import("./help-public.js")).renderPublicHelp(fullHelpText()));
     } else {
-      args[1] === "society" ? (({ societyCommand } = await import("./society-command.js")), await societyCommand(["help"])) : printHelp(); // `omega help society`: the family's own help
+      args[1] === "society"
+        ? (({ societyCommand } = await import("./society-command.js")),
+          await societyCommand(["help"]))
+        : printHelp(); // `omega help society`: the family's own help
     }
     return;
   }
@@ -894,7 +955,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     process.exitCode = await telemetryCommand(args.slice(1), {
       stdout: process.stdout,
       stderr: process.stderr,
-      env: process.env
+      env: process.env,
     });
     return;
   }
@@ -919,7 +980,9 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   // can run: a handler that does not look for the flag used to execute (SURF-01).
   const subcommandHelp = resolveSubcommandHelp(args, fullHelpText());
   if (subcommandHelp !== undefined) {
-    writeWorkflowOutput(workflowOutputWriter("stdout"), { lines: renderSubcommandHelpRows(fullHelpText(), subcommandHelp) });
+    writeWorkflowOutput(workflowOutputWriter("stdout"), {
+      lines: renderSubcommandHelpRows(fullHelpText(), subcommandHelp),
+    });
     return;
   }
 
@@ -946,13 +1009,17 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     command === "firstrun" ||
     (command === "memory" && (args[1] === "key" || args[1] === "keys"));
   if (!skipAutoMigration) {
-    const [{ ensureOmegaUserDataMigrated }, { resolveChatWorkspaceFlag }] = await Promise.all([import("./user-data-migration.js"), import("./user-data-migration-probe.js")]);
+    const [{ ensureOmegaUserDataMigrated }, { resolveChatWorkspaceFlag }] = await Promise.all([
+      import("./user-data-migration.js"),
+      import("./user-data-migration-probe.js"),
+    ]);
     await ensureOmegaUserDataMigrated({
       env: process.env,
-      workspaceRoot: command === "chat" ? resolveChatWorkspaceFlag(args, process.cwd()) : process.cwd(),
+      workspaceRoot:
+        command === "chat" ? resolveChatWorkspaceFlag(args, process.cwd()) : process.cwd(),
       notice: (line) => {
         process.stderr.write(`${line}\n`);
-      }
+      },
     });
   }
 
@@ -981,12 +1048,15 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
-  if (command === "dev" || command === "studio") { ({ studioDevCommand, studioDevHelp } = await import("./dev/dev-command.js"));
+  if (command === "dev" || command === "studio") {
+    ({ studioDevCommand, studioDevHelp } = await import("./dev/dev-command.js"));
     if (requestsHelp(args.slice(1))) {
       process.stdout.write(`${studioDevHelp()}\n`);
       return;
     }
-    if (args[0] === "studio") process.stderr.write("Note: `omega studio` is an alias for `omega dev`.\n"); await studioDevCommand(args.slice(1));
+    if (args[0] === "studio")
+      process.stderr.write("Note: `omega studio` is an alias for `omega dev`.\n");
+    await studioDevCommand(args.slice(1));
     return;
   }
 
@@ -1001,32 +1071,38 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   }
 
   if (command === "prompt" || command === "prompts") {
-    ({ promptCommand } = await import("./prompt-command.js")); process.exitCode = await promptCommand(args.slice(1));
+    ({ promptCommand } = await import("./prompt-command.js"));
+    process.exitCode = await promptCommand(args.slice(1));
     return;
   }
 
   if (command === "context" || command === "contexts") {
-    ({ contextCommand } = await import("./context-command.js")); process.exitCode = await contextCommand(args.slice(1));
+    ({ contextCommand } = await import("./context-command.js"));
+    process.exitCode = await contextCommand(args.slice(1));
     return;
   }
 
   if (command === "release" || command === "releases") {
-    ({ releaseCommand } = await import("./release-command.js")); process.exitCode = await releaseCommand(args.slice(1));
+    ({ releaseCommand } = await import("./release-command.js"));
+    process.exitCode = await releaseCommand(args.slice(1));
     return;
   }
 
   if (command === "deployment" || command === "deployments") {
-    ({ deploymentCommand } = await import("./deployment-command.js")); process.exitCode = await deploymentCommand(args.slice(1));
+    ({ deploymentCommand } = await import("./deployment-command.js"));
+    process.exitCode = await deploymentCommand(args.slice(1));
     return;
   }
 
   if (command === "framework" || command === "frameworks") {
-    ({ frameworkCommand } = await import("./framework-command.js")); process.exitCode = await frameworkCommand(args.slice(1));
+    ({ frameworkCommand } = await import("./framework-command.js"));
+    process.exitCode = await frameworkCommand(args.slice(1));
     return;
   }
 
   if (command === "prototype" || command === "prototypes") {
-    ({ prototypeCommand } = await import("./prototype-command.js")); process.exitCode = await prototypeCommand(args.slice(1));
+    ({ prototypeCommand } = await import("./prototype-command.js"));
+    process.exitCode = await prototypeCommand(args.slice(1));
     return;
   }
 
@@ -1035,129 +1111,178 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   // those route to the guided setup wizard below (naming-collision fix). Keep the agent-builder tool on
   // its own explicit names.
   if (command === "first-run" || command === "firstrun") {
-    ({ firstRunCommand } = await import("./first-run-command.js")); process.exitCode = await firstRunCommand(args.slice(1));
+    ({ firstRunCommand } = await import("./first-run-command.js"));
+    process.exitCode = await firstRunCommand(args.slice(1));
     return;
   }
 
   if (command === "model" || command === "models") {
-    const modelArgs = args.slice(1); if (["add", "edit", "remove", "rm", "import", "hide", "unhide", "show", "validate", "compaction"].includes(String(modelArgs[0]))) { const { modelsRegistryCommand } = await import("./models-registry-command.js"); process.exitCode = await modelsRegistryCommand(modelArgs, { stdout: process.stdout, stderr: process.stderr }); return; } // the model registry overlay (~/.omega/models.json)
+    const modelArgs = args.slice(1);
+    if (
+      [
+        "add",
+        "edit",
+        "remove",
+        "rm",
+        "import",
+        "hide",
+        "unhide",
+        "show",
+        "validate",
+        "compaction",
+      ].includes(String(modelArgs[0]))
+    ) {
+      const { modelsRegistryCommand } = await import("./models-registry-command.js");
+      process.exitCode = await modelsRegistryCommand(modelArgs, {
+        stdout: process.stdout,
+        stderr: process.stderr,
+      });
+      return;
+    } // the model registry overlay (~/.omega/models.json)
     const wantsCatalog =
       command === "models"
         ? modelArgs[0] === undefined ||
           (String(modelArgs[0]).startsWith("--") &&
             modelArgs[0] !== "--help" &&
             modelArgs[0] !== "-h") ||
-          modelArgs[0] === "list" || modelArgs[0] === "refresh" ||
+          modelArgs[0] === "list" ||
+          modelArgs[0] === "refresh" ||
           modelArgs[0] === "catalog"
         : modelArgs[0] === "list" || modelArgs[0] === "catalog";
     if (wantsCatalog) {
       // `UNKNOWN_MODEL_FIX` sends stuck operators here by name; this is the listing it promises.
-      ({ modelCatalogList } = await import("./model-catalog-list.js")); process.exitCode = await modelCatalogList(
-        modelArgs[0] === "list" || modelArgs[0] === "catalog" ? modelArgs.slice(1) : modelArgs
+      ({ modelCatalogList } = await import("./model-catalog-list.js"));
+      process.exitCode = await modelCatalogList(
+        modelArgs[0] === "list" || modelArgs[0] === "catalog" ? modelArgs.slice(1) : modelArgs,
       );
       return;
     }
-    const { modelCommand } = await import("./model-command.js"); process.exitCode = await modelCommand(modelArgs);
+    const { modelCommand } = await import("./model-command.js");
+    process.exitCode = await modelCommand(modelArgs);
     return;
   }
 
   if (command === "speech-provider" || command === "speech-providers" || command === "speech") {
-    ({ speechProviderCommand } = await import("./speech-provider-command.js")); process.exitCode = await speechProviderCommand(args.slice(1));
+    ({ speechProviderCommand } = await import("./speech-provider-command.js"));
+    process.exitCode = await speechProviderCommand(args.slice(1));
     return;
   }
 
   if (command === "trace" || command === "traces") {
-    ({ traceCommand } = await import("./trace-command.js")); process.exitCode = await traceCommand(args.slice(1));
+    ({ traceCommand } = await import("./trace-command.js"));
+    process.exitCode = await traceCommand(args.slice(1));
     return;
   }
 
   if (command === "proof" || command === "proofs") {
-    ({ proofCommand } = await import("./proof-command.js")); process.exitCode = await proofCommand(args.slice(1));
+    ({ proofCommand } = await import("./proof-command.js"));
+    process.exitCode = await proofCommand(args.slice(1));
     return;
   }
 
   if (command === "portable" || command === "pcl") {
-    ({ portableCommand } = await import("./portable-command.js")); process.exitCode = await portableCommand(args.slice(1));
+    ({ portableCommand } = await import("./portable-command.js"));
+    process.exitCode = await portableCommand(args.slice(1));
     return;
   }
 
   if (command === "realtime") {
-    ({ realtimeCommand } = await import("./realtime-command.js")); process.exitCode = await realtimeCommand(args.slice(1));
+    ({ realtimeCommand } = await import("./realtime-command.js"));
+    process.exitCode = await realtimeCommand(args.slice(1));
     return;
   }
 
   if (command === "os") {
-    ({ osCommand } = await import("./os-command.js")); process.exitCode = await osCommand(args.slice(1));
+    ({ osCommand } = await import("./os-command.js"));
+    process.exitCode = await osCommand(args.slice(1));
     return;
   }
 
   if (command === "runtime-adapter" || command === "runtime-adapters") {
-    ({ runtimeAdapterCommand } = await import("./runtime-adapter-command.js")); process.exitCode = await runtimeAdapterCommand(args.slice(1));
+    ({ runtimeAdapterCommand } = await import("./runtime-adapter-command.js"));
+    process.exitCode = await runtimeAdapterCommand(args.slice(1));
     return;
   }
 
   if (command === "runtime-session" || command === "runtime-sessions") {
-    ({ runtimeSessionCommand } = await import("./runtime-session-command.js")); process.exitCode = await runtimeSessionCommand(args.slice(1));
+    ({ runtimeSessionCommand } = await import("./runtime-session-command.js"));
+    process.exitCode = await runtimeSessionCommand(args.slice(1));
     return;
   }
 
-  if (command === "worker-runtime" || command === "worker-runtimes" || command === "worker-engine") {
-    ({ workerRuntimeCommand } = await import("./worker-runtime-command.js")); process.exitCode = await workerRuntimeCommand(args.slice(1));
+  if (
+    command === "worker-runtime" ||
+    command === "worker-runtimes" ||
+    command === "worker-engine"
+  ) {
+    ({ workerRuntimeCommand } = await import("./worker-runtime-command.js"));
+    process.exitCode = await workerRuntimeCommand(args.slice(1));
     return;
   }
 
   if (command === "code-worker" || command === "codeworker" || command === "coder") {
-    ({ codeWorkerCommand } = await import("./code-worker-command.js")); process.exitCode = await codeWorkerCommand(args.slice(1));
+    ({ codeWorkerCommand } = await import("./code-worker-command.js"));
+    process.exitCode = await codeWorkerCommand(args.slice(1));
     return;
   }
 
   if (command === "workers") {
-    ({ workersRecoveryCommand } = await import("./workers-recovery-command.js")); process.exitCode = await workersRecoveryCommand(args.slice(1));
+    ({ workersRecoveryCommand } = await import("./workers-recovery-command.js"));
+    process.exitCode = await workersRecoveryCommand(args.slice(1));
     return;
   }
 
   if (command === "orchestrate" || command === "orchestration") {
-    ({ orchestrateCommand } = await import("./orchestrate-command.js")); process.exitCode = await orchestrateCommand(args.slice(1));
+    ({ orchestrateCommand } = await import("./orchestrate-command.js"));
+    process.exitCode = await orchestrateCommand(args.slice(1));
     return;
   }
 
   if (command === "audit") {
-    ({ auditCommand } = await import("./audit-command.js")); process.exitCode = await auditCommand(args.slice(1));
+    ({ auditCommand } = await import("./audit-command.js"));
+    process.exitCode = await auditCommand(args.slice(1));
     return;
   }
 
   if (command === "living-agents") {
-    ({ livingAgentsCommand } = await import("./living-agents-command.js")); process.exitCode = await livingAgentsCommand(args.slice(1));
+    ({ livingAgentsCommand } = await import("./living-agents-command.js"));
+    process.exitCode = await livingAgentsCommand(args.slice(1));
     return;
   }
 
   if (command === "skill" || command === "skills") {
-    ({ skillCommand } = await import("./skill-command.js")); process.exitCode = await skillCommand(args.slice(1));
+    ({ skillCommand } = await import("./skill-command.js"));
+    process.exitCode = await skillCommand(args.slice(1));
     return;
   }
 
   if (command === "experiment" || command === "experiments") {
-    ({ experimentCommand } = await import("./experiment-command.js")); process.exitCode = await experimentCommand(args.slice(1));
+    ({ experimentCommand } = await import("./experiment-command.js"));
+    process.exitCode = await experimentCommand(args.slice(1));
     return;
   }
 
   if (command === "attribute") {
-    ({ attributeCommand } = await import("./attribute-command.js")); process.exitCode = await attributeCommand(args.slice(1));
+    ({ attributeCommand } = await import("./attribute-command.js"));
+    process.exitCode = await attributeCommand(args.slice(1));
     return;
   }
 
   if (command === "society") {
-    ({ societyCommand } = await import("./society-command.js")); process.exitCode = await societyCommand(args.slice(1));
+    ({ societyCommand } = await import("./society-command.js"));
+    process.exitCode = await societyCommand(args.slice(1));
     return;
   }
 
   if (command === "gaia") {
-    ({ gaiaCommand } = await import("./gaia-command.js")); process.exitCode = await gaiaCommand(args.slice(1));
+    ({ gaiaCommand } = await import("./gaia-command.js"));
+    process.exitCode = await gaiaCommand(args.slice(1));
     return;
   }
 
   if (command === "chat") {
-    ({ chatCommand } = await import("./chat-command.js")); process.exitCode = await chatCommand(args.slice(1));
+    ({ chatCommand } = await import("./chat-command.js"));
+    process.exitCode = await chatCommand(args.slice(1));
     return;
   }
 
@@ -1174,23 +1299,38 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     // `omega gateway <connect|approve|status|disconnect>` = owner setup/management (writes the shared config +
     // pairing stores the daemon reads). Anything else (e.g. `--platform telegram`) runs the LOCAL bot.
     if (isGatewaySubcommand(gatewayArgs[0])) {
-      process.exitCode = await runGatewayManage(gatewayArgs[0], gatewayArgs, { env: process.env, workspace: process.cwd() });
+      process.exitCode = await runGatewayManage(gatewayArgs[0], gatewayArgs, {
+        env: process.env,
+        workspace: process.cwd(),
+      });
       return;
     }
     const { runGatewayCommand } = await import("./gateway/gateway-command.js");
-    process.exitCode = await runGatewayCommand(gatewayArgs, { env: process.env, workspace: process.cwd() });
+    process.exitCode = await runGatewayCommand(gatewayArgs, {
+      env: process.env,
+      workspace: process.cwd(),
+    });
     return;
   }
 
   if (command === "doctor") {
     const { runDoctorCli } = await import("./doctor/doctor-command.js");
-    process.exitCode = await runDoctorCli(args.slice(1), { env: process.env, workspace: process.cwd(), stdout: process.stdout, stderr: process.stderr });
+    process.exitCode = await runDoctorCli(args.slice(1), {
+      env: process.env,
+      workspace: process.cwd(),
+      stdout: process.stdout,
+      stderr: process.stderr,
+    });
     return;
   }
 
   if (command === "update" || command === "upgrade") {
     const { runUpdateCommand } = await import("./update/update-command.js");
-    process.exitCode = await runUpdateCommand(args.slice(1), { env: process.env, workspace: process.cwd(), stdout: process.stdout });
+    process.exitCode = await runUpdateCommand(args.slice(1), {
+      env: process.env,
+      workspace: process.cwd(),
+      stdout: process.stdout,
+    });
     return;
   }
 
@@ -1204,7 +1344,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
       stdout: process.stdout,
       stderr: process.stderr,
       env: process.env,
-      workspaceRoot: process.cwd()
+      workspaceRoot: process.cwd(),
     });
     return;
   }
@@ -1215,7 +1355,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
       stdout: process.stdout,
       stderr: process.stderr,
       env: process.env,
-      workspaceRoot: process.cwd()
+      workspaceRoot: process.cwd(),
     });
     return;
   }
@@ -1225,7 +1365,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     process.exitCode = await themeCliCommand(args.slice(1), {
       stdout: process.stdout,
       stderr: process.stderr,
-      env: process.env
+      env: process.env,
     });
     return;
   }
@@ -1236,33 +1376,42 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
       stdout: process.stdout,
       stderr: process.stderr,
       env: process.env,
-      isTty: interactive
+      isTty: interactive,
     });
     return;
   }
 
   if (command === "login") {
-    const { hasExplicitLoginProviderFlag, multiProviderLoginCommand } = await import("./auth/index.js");
+    const { hasExplicitLoginProviderFlag, multiProviderLoginCommand } = await import(
+      "./auth/index.js"
+    );
     if (hasExplicitLoginProviderFlag(args.slice(1))) {
       process.exitCode = await multiProviderLoginCommand(args.slice(1), {
         stdout: process.stdout,
         stderr: process.stderr,
         env: process.env,
-        isTty: interactive
+        isTty: interactive,
       });
       return;
     }
-    const { shouldRouteToGatewayLogin, gatewayLoginCommand } = await import("./gateway-cli-commands.js");
+    const { shouldRouteToGatewayLogin, gatewayLoginCommand } = await import(
+      "./gateway-cli-commands.js"
+    );
     if (shouldRouteToGatewayLogin(args.slice(1), process.env)) {
       process.exitCode = await gatewayLoginCommand(args.slice(1), {
         stdout: process.stdout,
         stderr: process.stderr,
         env: process.env,
-        isTty: interactive
+        isTty: interactive,
       });
       return;
     }
-    ({ loginCommand } = await import("./auth-command.js")); process.exitCode = await loginCommand(args.slice(1), { stdout: process.stdout, stderr: process.stderr, isTty: interactive });
+    ({ loginCommand } = await import("./auth-command.js"));
+    process.exitCode = await loginCommand(args.slice(1), {
+      stdout: process.stdout,
+      stderr: process.stderr,
+      isTty: interactive,
+    });
     return;
   }
 
@@ -1272,7 +1421,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
       stdout: process.stdout,
       stderr: process.stderr,
       env: process.env,
-      isTty: interactive
+      isTty: interactive,
     });
     return;
   }
@@ -1283,7 +1432,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
       stdout: process.stdout,
       stderr: process.stderr,
       env: process.env,
-      isTty: interactive
+      isTty: interactive,
     });
     return;
   }
@@ -1294,23 +1443,30 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
       stdout: process.stdout,
       stderr: process.stderr,
       env: process.env,
-      isTty: interactive
+      isTty: interactive,
     });
     return;
   }
 
   if (command === "auth") {
-    const { isMultiProviderAuthSubcommand, multiProviderAuthCommand } = await import("./auth/index.js");
+    const { isMultiProviderAuthSubcommand, multiProviderAuthCommand } = await import(
+      "./auth/index.js"
+    );
     if (isMultiProviderAuthSubcommand(args.slice(1))) {
       process.exitCode = await multiProviderAuthCommand(args.slice(1), {
         stdout: process.stdout,
         stderr: process.stderr,
         env: process.env,
-        isTty: interactive
+        isTty: interactive,
       });
       return;
     }
-    ({ authCommand } = await import("./auth-command.js")); process.exitCode = await authCommand(args.slice(1), { stdout: process.stdout, stderr: process.stderr, isTty: interactive });
+    ({ authCommand } = await import("./auth-command.js"));
+    process.exitCode = await authCommand(args.slice(1), {
+      stdout: process.stdout,
+      stderr: process.stderr,
+      isTty: interactive,
+    });
     return;
   }
 
@@ -1325,7 +1481,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
         stderr: process.stderr,
         env: process.env,
         // The command masks the CREDENTIAL prompts (code, password) and leaves the email visible.
-        ...(interactive ? { prompt: readLine } : {})
+        ...(interactive ? { prompt: readLine } : {}),
       });
     } finally {
       if (interactive) {
@@ -1336,24 +1492,41 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   }
 
   if (command === "providers" || command === "provider") {
-    ({ providersCommand } = await import("./providers/providers-command.js")); process.exitCode = await providersCommand(args.slice(1), {
+    ({ providersCommand } = await import("./providers/providers-command.js"));
+    process.exitCode = await providersCommand(args.slice(1), {
       stdout: process.stdout,
-      stderr: process.stderr
+      stderr: process.stderr,
     });
     return;
   }
 
-  if (command === "setup" || command === "connect" || command === "onboarding" || command === "onboard") {
-    ({ setupCommand } = await import("./setup-command.js")); process.exitCode = await setupCommand(args.slice(1), { stdout: process.stdout, stderr: process.stderr, isTty: interactive });
+  if (
+    command === "setup" ||
+    command === "connect" ||
+    command === "onboarding" ||
+    command === "onboard"
+  ) {
+    ({ setupCommand } = await import("./setup-command.js"));
+    process.exitCode = await setupCommand(args.slice(1), {
+      stdout: process.stdout,
+      stderr: process.stderr,
+      isTty: interactive,
+    });
     return;
   }
 
   if (command === "web" || command === "web-chat" || command === "gui") {
-    ({ webCommand } = await import("./web-command.js")); process.exitCode = await webCommand(args.slice(1));
+    ({ webCommand } = await import("./web-command.js"));
+    process.exitCode = await webCommand(args.slice(1));
     return;
   }
 
-  if (command === "agent-mailbox" || command === "mailbox" || command === "mailboxes" || command === "agent-bus") {
+  if (
+    command === "agent-mailbox" ||
+    command === "mailbox" ||
+    command === "mailboxes" ||
+    command === "agent-bus"
+  ) {
     process.exitCode = await agentMailboxCommand(args.slice(1));
     return;
   }
@@ -1364,12 +1537,14 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   }
 
   if (command === "learn" && args[1] === "loop") {
-    ({ learnLoopCommand } = await import("./learn-loop-command.js")); process.exitCode = await learnLoopCommand(args.slice(2));
+    ({ learnLoopCommand } = await import("./learn-loop-command.js"));
+    process.exitCode = await learnLoopCommand(args.slice(2));
     return;
   }
 
   if (command === "learn") {
-    ({ learnCommand } = await import("./learn-command.js")); process.exitCode = await learnCommand(args.slice(1));
+    ({ learnCommand } = await import("./learn-command.js"));
+    process.exitCode = await learnCommand(args.slice(1));
     return;
   }
 
@@ -1379,12 +1554,14 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   }
 
   if (command === "blueprint") {
-    ({ blueprintCommand } = await import("./blueprint-command.js")); process.exitCode = await blueprintCommand(args.slice(1));
+    ({ blueprintCommand } = await import("./blueprint-command.js"));
+    process.exitCode = await blueprintCommand(args.slice(1));
     return;
   }
 
   if (command === "capability-packs" || command === "skillpacks") {
-    ({ capabilityPacksCommand } = await import("./capability-packs-command.js")); process.exitCode = await capabilityPacksCommand(args.slice(1));
+    ({ capabilityPacksCommand } = await import("./capability-packs-command.js"));
+    process.exitCode = await capabilityPacksCommand(args.slice(1));
     return;
   }
 
@@ -1399,17 +1576,20 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   }
 
   if (command === "a2a") {
-    ({ a2aCommand } = await import("./a2a-command.js")); process.exitCode = await a2aCommand(args.slice(1));
+    ({ a2aCommand } = await import("./a2a-command.js"));
+    process.exitCode = await a2aCommand(args.slice(1));
     return;
   }
 
   if (command === "channels") {
-    ({ channelsCommand } = await import("./channels-command.js")); process.exitCode = await channelsCommand(args.slice(1));
+    ({ channelsCommand } = await import("./channels-command.js"));
+    process.exitCode = await channelsCommand(args.slice(1));
     return;
   }
 
   if (command === "fleet") {
-    ({ fleetCommand } = await import("./fleet-command.js")); process.exitCode = await fleetCommand(args.slice(1));
+    ({ fleetCommand } = await import("./fleet-command.js"));
+    process.exitCode = await fleetCommand(args.slice(1));
     return;
   }
 
@@ -1419,23 +1599,34 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   }
 
   if (command === "permissions") {
-    ({ permissionsCliCommand } = await import("./permissions-command.js")); process.exitCode = await permissionsCliCommand(args.slice(1));
+    ({ permissionsCliCommand } = await import("./permissions-command.js"));
+    process.exitCode = await permissionsCliCommand(args.slice(1));
     return;
   }
 
   if (command === "memory") {
-    ({ memoryCommand } = await import("./memory-command.js")); process.exitCode = await memoryCommand(args.slice(1));
+    ({ memoryCommand } = await import("./memory-command.js"));
+    process.exitCode = await memoryCommand(args.slice(1));
     return;
   }
 
   if (command === "evolve") {
-    process.exitCode = await (await import("./memory-living-command.js")).evolveCommand(args.slice(1));
+    process.exitCode = await (await import("./memory-living-command.js")).evolveCommand(
+      args.slice(1),
+    );
     return;
   }
 
   if (command === "mcp") {
-    if (args[1] === "serve") { process.exitCode = await (await import("./mcp-serve-command.js")).mcpServeCommand(args.slice(2)); return; }
-    ({ mcpCommand } = await import("./mcp-command.js")); process.exitCode = await mcpCommand(args.slice(1)); return;
+    if (args[1] === "serve") {
+      process.exitCode = await (await import("./mcp-serve-command.js")).mcpServeCommand(
+        args.slice(2),
+      );
+      return;
+    }
+    ({ mcpCommand } = await import("./mcp-command.js"));
+    process.exitCode = await mcpCommand(args.slice(1));
+    return;
   }
 
   if (command === "ide") {
@@ -1451,7 +1642,8 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   }
 
   if (command === "plugins" || command === "plugin") {
-    ({ pluginCommand } = await import("./plugin-command.js")); process.exitCode = await pluginCommand(args.slice(1));
+    ({ pluginCommand } = await import("./plugin-command.js"));
+    process.exitCode = await pluginCommand(args.slice(1));
     return;
   }
 
@@ -1462,12 +1654,16 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   }
 
   if (command === "learning") {
-    ({ learningCommand } = await import("./learning-command.js")); process.exitCode = await learningCommand(args.slice(1));
+    ({ learningCommand } = await import("./learning-command.js"));
+    process.exitCode = await learningCommand(args.slice(1));
     return;
   }
 
   if (command === "serve") {
-    process.exitCode = args[1] === "token" ? (await import("./serve-token-command.js")).serveTokenCommand(args.slice(2)) : await (await import("./serve-command.js")).serveCommand(args.slice(1));
+    process.exitCode =
+      args[1] === "token"
+        ? (await import("./serve-token-command.js")).serveTokenCommand(args.slice(2))
+        : await (await import("./serve-command.js")).serveCommand(args.slice(1));
     return;
   }
 
@@ -1483,13 +1679,29 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   }
 
   if (command === "threads") {
-    const { THREADS_ADMIN_ACTIONS, THREADS_HELP, threadsAdminCommand } = await import("./threads-admin.js");
-    if ((THREADS_ADMIN_ACTIONS as readonly string[]).includes(args[1] ?? "")) { process.exitCode = await threadsAdminCommand(args.slice(1)); return; }
+    const { THREADS_ADMIN_ACTIONS, THREADS_HELP, threadsAdminCommand } = await import(
+      "./threads-admin.js"
+    );
+    if ((THREADS_ADMIN_ACTIONS as readonly string[]).includes(args[1] ?? "")) {
+      process.exitCode = await threadsAdminCommand(args.slice(1));
+      return;
+    }
     // The family page (list, get and count included) is threads-admin.ts THREADS_HELP, printed once, before threads-command.ts can print its own.
-    const delimiter = args.indexOf("--"), optionArgs = delimiter < 0 ? args : args.filter((_, index) => index < delimiter);
-    if (args.length === 1 || args[1] === "help" || optionArgs.includes("--help") || optionArgs.includes("-h")) { process.stdout.write(THREADS_HELP); process.exitCode = 0; return; }
+    const delimiter = args.indexOf("--"),
+      optionArgs = delimiter < 0 ? args : args.filter((_, index) => index < delimiter);
+    if (
+      args.length === 1 ||
+      args[1] === "help" ||
+      optionArgs.includes("--help") ||
+      optionArgs.includes("-h")
+    ) {
+      process.stdout.write(THREADS_HELP);
+      process.exitCode = 0;
+      return;
+    }
     const { threadsCommand } = await import("./threads-command.js");
-    process.exitCode = await threadsCommand(args.slice(1)); return;
+    process.exitCode = await threadsCommand(args.slice(1));
+    return;
   }
 
   if (command === "crons") {
@@ -1525,7 +1737,11 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     process.exitCode = await interruptsCommand(args.slice(1));
     return;
   }
-  if (command === "approvals") { const { approvalsCommand } = await import("./approvals-command.js"); process.exitCode = await approvalsCommand(args.slice(1)); return; }
+  if (command === "approvals") {
+    const { approvalsCommand } = await import("./approvals-command.js");
+    process.exitCode = await approvalsCommand(args.slice(1));
+    return;
+  }
   if (command === "datasets") {
     const { datasetsCommand } = await import("./datasets-command.js");
     process.exitCode = await datasetsCommand(args.slice(1));
@@ -1543,13 +1759,20 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   }
 
   if (command === "durable-task" || command === "durable-tasks") {
-    ({ durableTaskCommand } = await import("./durable-task-command.js")); process.exitCode = await durableTaskCommand(args.slice(1));
+    ({ durableTaskCommand } = await import("./durable-task-command.js"));
+    process.exitCode = await durableTaskCommand(args.slice(1));
     return;
   }
 
   if (command === "eval") {
-    if (args[1] === "runs" || args[1] === "suites") { process.exitCode = await (await import("./eval-history-command.js")).evalHistoryCommand(args.slice(1)); return; }
-    const evalFlags = await import("./eval-flags.js"), evalArgs = evalFlags.strictEvalArgs(args.slice(1));
+    if (args[1] === "runs" || args[1] === "suites") {
+      process.exitCode = await (await import("./eval-history-command.js")).evalHistoryCommand(
+        args.slice(1),
+      );
+      return;
+    }
+    const evalFlags = await import("./eval-flags.js"),
+      evalArgs = evalFlags.strictEvalArgs(args.slice(1));
     if (evalArgs === undefined || evalFlags.evalMaxTurnsRefused(evalArgs)) return; // a bad --max-turns: exit 2 with code, cause and Next
     process.exitCode = await runGatedEval(evalArgs, () => evalSpec(evalArgs)); // --fail-on-regression: a thrown config error exits 2
     return;
@@ -1571,7 +1794,8 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   }
 
   if (command === "completions" || command === "completion") {
-    ({ completionsCommand } = await import("./completions-command.js")); process.exitCode = await completionsCommand(args.slice(1));
+    ({ completionsCommand } = await import("./completions-command.js"));
+    process.exitCode = await completionsCommand(args.slice(1));
     return;
   }
 
@@ -1579,11 +1803,27 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
 }
 
 async function runSpec(rawArgs: string[]): Promise<void> {
-  const runFile = await import("./run-spec-file.js"), given = runFile.strictRunArgs(rawArgs), args = given === undefined ? undefined : runFile.runFlagArgs(given); // a mistyped gate flag must not run ungated; flags are read only before a bare --
-  if (args === undefined || given === undefined) return; const durableOptions = await import("./run-durable-options.js"), retryArgs = durableOptions.durableRetryFromArgs(args); if (!retryArgs.ok) { process.stderr.write(`${retryArgs.message}\n`); process.exitCode = 2; return; } if (args.includes("--mcp") && args.includes("--no-mcp")) { process.stderr.write("omega run: --mcp and --no-mcp cannot be used together.\n"); process.exitCode = 2; return; } // refused with exit code 2 (a bad --retries or --retry-backoff-ms too, and --mcp with --no-mcp). Project tools/skills: declared stubs merge in, undeclared ones block.
+  const runFile = await import("./run-spec-file.js"),
+    given = runFile.strictRunArgs(rawArgs),
+    args = given === undefined ? undefined : runFile.runFlagArgs(given); // a mistyped gate flag must not run ungated; flags are read only before a bare --
+  if (args === undefined || given === undefined) return;
+  const durableOptions = await import("./run-durable-options.js"),
+    retryArgs = durableOptions.durableRetryFromArgs(args);
+  if (!retryArgs.ok) {
+    process.stderr.write(`${retryArgs.message}\n`);
+    process.exitCode = 2;
+    return;
+  }
+  if (args.includes("--mcp") && args.includes("--no-mcp")) {
+    process.stderr.write("omega run: --mcp and --no-mcp cannot be used together.\n");
+    process.exitCode = 2;
+    return;
+  } // refused with exit code 2 (a bad --retries or --retry-backoff-ms too, and --mcp with --no-mcp). Project tools/skills: declared stubs merge in, undeclared ones block.
   const eventMode = hasFlag(args, "--events");
   if (eventMode && hasFlag(args, "--durable")) {
-    process.stderr.write("omega run: --events can't be used with --durable; a durable run keeps its own records (omega runs get <id>).\nNothing was run. `omega run --help` lists its options.\n");
+    process.stderr.write(
+      "omega run: --events can't be used with --durable; a durable run keeps its own records (omega runs get <id>).\nNothing was run. `omega run --help` lists its options.\n",
+    );
     process.exitCode = 2;
     return;
   }
@@ -1591,24 +1831,48 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   if (typed.refused) return;
   const capabilities = await projectRuntimeCapabilities(args);
   const specPath = valueAfter(args, "--spec") ?? "omega.agent.json";
-  const givenInput = typed.prompt ?? typed.input, input = givenInput ?? "hello"; // no input: said on stderr once the run starts
-  const agent = await runFile.prepareRunSpecSandbox(parseAgentSpec(await runFile.readRunSpecJson(specPath)), specPath);
+  const givenInput = typed.prompt ?? typed.input,
+    input = givenInput ?? "hello"; // no input: said on stderr once the run starts
+  const agent = await runFile.prepareRunSpecSandbox(
+    parseAgentSpec(await runFile.readRunSpecJson(specPath)),
+    specPath,
+  );
   const trace = new InMemoryTraceSink();
   const contractPolicy = await contractPolicyFromArgs(args);
-  const contextStorePath = valueAfter(args, "--context-store"); const repairPolicies = selectRunContextRepairPolicies(args); if (repairPolicies === null) return; // promoted context repair policies
+  const contextStorePath = valueAfter(args, "--context-store");
+  const repairPolicies = selectRunContextRepairPolicies(args);
+  if (repairPolicies === null) return; // promoted context repair policies
   // Real-model execution: with `--backend <vendor|custom>` (+ optional `--model`), resolve a real
   // provider via the SAME path `omega chat` uses (connect creds / custom providers.json). Without
   // `--backend`, the echo provider is the default (deterministic spec smoke) — unchanged behavior.
   const providers = new ProviderRegistry().register(new EchoModelProvider());
-  const promotedAgent = promoteRegisteredRecommendedCapabilities(agent, capabilities.tools, capabilities.skills);
-  let runAgent = await (await import("./chat/learned-skills-loader.js")).applyLearnedSkillsToRunSpec(promotedAgent, capabilities.tools, { workspaceRoot: process.cwd(), off: hasFlag(args, "--no-learned-skills"), durable: hasFlag(args, "--durable"), ...(contractPolicy !== undefined ? { contractPolicy } : {}) }); // SW-TOOLS-11: admitted learned skills, runbooks and signed skills: index + load_skill (none into a --durable run, or under a contract policy that refuses load_skill)
+  const promotedAgent = promoteRegisteredRecommendedCapabilities(
+    agent,
+    capabilities.tools,
+    capabilities.skills,
+  );
+  let runAgent = await (
+    await import("./chat/learned-skills-loader.js")
+  ).applyLearnedSkillsToRunSpec(promotedAgent, capabilities.tools, {
+    workspaceRoot: process.cwd(),
+    off: hasFlag(args, "--no-learned-skills"),
+    durable: hasFlag(args, "--durable"),
+    ...(contractPolicy !== undefined ? { contractPolicy } : {}),
+  }); // SW-TOOLS-11: admitted learned skills, runbooks and signed skills: index + load_skill (none into a --durable run, or under a contract policy that refuses load_skill)
   if (args.includes("--backend")) {
     const { resolveBackendProvider } = await import("./backend-provider.js");
     const resolved = await resolveBackendProvider(args, process.env);
     if (!resolved.ok) {
-      const noKey = (await import("./run-key-lines.js")).noKeySentence(valueAfter(args, "--backend"), resolved.message);
-      if (noKey === undefined) process.stderr.write(`Provider unavailable: ${maskEchoedSpan(resolved.message)}\n`);
-      else if (args.includes("--debug")) process.stderr.write(`${noKey}\nNo request was sent.\nCause: ${maskEchoedSpan(resolved.message)}\n`);
+      const noKey = (await import("./run-key-lines.js")).noKeySentence(
+        valueAfter(args, "--backend"),
+        resolved.message,
+      );
+      if (noKey === undefined)
+        process.stderr.write(`Provider unavailable: ${maskEchoedSpan(resolved.message)}\n`);
+      else if (args.includes("--debug"))
+        process.stderr.write(
+          `${noKey}\nNo request was sent.\nCause: ${maskEchoedSpan(resolved.message)}\n`,
+        );
       else process.stderr.write(`${noKey} Run with --debug for the full error.\n`);
       process.exitCode = resolved.exitCode ?? 1; // 2 for a --backend name no command knows
       return;
@@ -1626,7 +1890,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   try {
     routePolicy = resolveRunRoutePolicyStore({
       explicitPath: valueAfter(args, "--model-route-policy-store"),
-      disabled: hasFlag(args, "--no-route-policy")
+      disabled: hasFlag(args, "--no-route-policy"),
     });
   } catch (error) {
     if (!(error instanceof RunRoutePolicyStoreMissingError)) throw error;
@@ -1635,35 +1899,60 @@ async function runSpec(rawArgs: string[]): Promise<void> {
     return;
   }
   const discloseRoutePolicies = (): void => {
-    discloseContextRepairPolicyNotices(trace.events, repairPolicies); if (routePolicy === undefined) return;
+    discloseContextRepairPolicyNotices(trace.events, repairPolicies);
+    if (routePolicy === undefined) return;
     for (const line of routePolicyDisclosures(trace.events, routePolicy.path)) {
       process.stderr.write(`${line}\n`);
     }
   };
-  const runMcpMod = await import("./run-mcp.js"), { directoryTrustAutoApprovalGate } = await import("./chat/directory-trust.js");
+  const runMcpMod = await import("./run-mcp.js"),
+    { directoryTrustAutoApprovalGate } = await import("./chat/directory-trust.js");
   let mcpApproval: ReturnType<typeof runMcpMod.runMcpApprovalOptions>;
-  try { mcpApproval = runMcpMod.runMcpApprovalOptions(args); }
-  catch (error) { process.stderr.write(`omega run: ${error instanceof Error ? error.message : String(error)}\n`); process.exitCode = 2; return; }
-  const mcpRefusals = runMcpMod.runMcpRefusalTap(hasFlag(args, "--json")), events = eventMode ? (await import("./event-stream.js")).createEventStream( // mcpRefusals: one stderr line for the first refused call per gated MCP server
-    (line) => { process.stdout.write(line); }, { approvals: mcpApproval !== undefined, recordArguments: process.env.OMEGA_RECORD_TOOL_ARGUMENTS !== "0", refusalReason: (name) => mcpRefusals.reason(name) }
-  ) : undefined;
+  try {
+    mcpApproval = runMcpMod.runMcpApprovalOptions(args);
+  } catch (error) {
+    process.stderr.write(`omega run: ${error instanceof Error ? error.message : String(error)}\n`);
+    process.exitCode = 2;
+    return;
+  }
+  const mcpRefusals = runMcpMod.runMcpRefusalTap(hasFlag(args, "--json")),
+    events = eventMode
+      ? (await import("./event-stream.js")).createEventStream(
+          // mcpRefusals: one stderr line for the first refused call per gated MCP server
+          (line) => {
+            process.stdout.write(line);
+          },
+          {
+            approvals: mcpApproval !== undefined,
+            recordArguments: process.env.OMEGA_RECORD_TOOL_ARGUMENTS !== "0",
+            refusalReason: (name) => mcpRefusals.reason(name),
+          },
+        )
+      : undefined;
   let eventRunId: string | undefined;
-  const localTrace: Pick<InMemoryTraceSink, "record" | "list"> = events === undefined ? mcpRefusals.tee(trace) : {
-    // Keep only the public summary in memory, not the original object carrying private tool detail.
-    record(event) {
-      if (event.kind === "run.started") eventRunId ??= event.runId;
-      trace.record({ ...event });
-      events.trace(event); mcpRefusals.tap(event);
-    },
-    list: (id) => trace.list(id)
-  };
+  const localTrace: Pick<InMemoryTraceSink, "record" | "list"> =
+    events === undefined
+      ? mcpRefusals.tee(trace)
+      : {
+          // Keep only the public summary in memory, not the original object carrying private tool detail.
+          record(event) {
+            if (event.kind === "run.started") eventRunId ??= event.runId;
+            trace.record({ ...event });
+            events.trace(event);
+            mcpRefusals.tap(event);
+          },
+          list: (id) => trace.list(id),
+        };
   const runMemory = runMemoryStoreFromArgs(args);
-  const livingLearningEnabled = !hasFlag(args, "--no-learning") && !hasFlag(args, "--durable") && process.env["OMEGA_NO_LIVING_LEARNING"] !== "1";
+  const livingLearningEnabled =
+    !hasFlag(args, "--no-learning") &&
+    !hasFlag(args, "--durable") &&
+    process.env["OMEGA_NO_LIVING_LEARNING"] !== "1";
   const livingTenant = {
     scope: "workspace" as const,
     workspaceId: path.basename(process.cwd()) || "default-workspace",
     agentId: runAgent.id,
-    strict: false
+    strict: false,
   };
   if (livingLearningEnabled && valueAfter(args, "--memory-store") !== undefined) {
     const { hydrateAgentWithLivingBrief } = await import("./living-memory-hook.js");
@@ -1672,57 +1961,98 @@ async function runSpec(rawArgs: string[]): Promise<void> {
       memory: runMemory,
       tenant: livingTenant,
       enabled: true,
-      query: input
+      query: input,
     });
     runAgent = hydrated.agent;
   }
   const runtime = new OmegaRuntime({
-    providers, redactToolResultSecrets: true, // secret-named fields and secret-shaped spans (sk- keys, JWTs, ...) in a tool result are masked before the model reads it
+    providers,
+    redactToolResultSecrets: true, // secret-named fields and secret-shaped spans (sk- keys, JWTs, ...) in a tool result are masked before the model reads it
     memory: runMemory,
     trace: teeWithDefaultTraceEgress(localTrace),
     ...capabilities,
-    ...(mcpApproval !== undefined ? { approveTool: runMcpMod.createRunMcpApprovalHandler({ ...mcpApproval, json: hasFlag(args, "--json"), trustAllowsAutoApprovals: directoryTrustAutoApprovalGate({ workspaceRoot: process.cwd(), env: process.env }) }) } : {}), // standing grants only in a trusted cwd
-    ...(contextStorePath !== undefined ? { contextVersions: new FileContextVersionRegistry(contextStorePath) } : {}), ...runContextRepairPolicyOptions(repairPolicies),
+    ...(mcpApproval !== undefined
+      ? {
+          approveTool: runMcpMod.createRunMcpApprovalHandler({
+            ...mcpApproval,
+            json: hasFlag(args, "--json"),
+            trustAllowsAutoApprovals: directoryTrustAutoApprovalGate({
+              workspaceRoot: process.cwd(),
+              env: process.env,
+            }),
+          }),
+        }
+      : {}), // standing grants only in a trusted cwd
+    ...(contextStorePath !== undefined
+      ? { contextVersions: new FileContextVersionRegistry(contextStorePath) }
+      : {}),
+    ...runContextRepairPolicyOptions(repairPolicies),
     ...(contractPolicy !== undefined ? { contractPolicy } : {}),
-    ...(routePolicy !== undefined ? { routePolicyStore: routePolicy.store } : {})
-  }); if (givenInput === undefined) process.stderr.write("omega run: no --input given; using the default input \"hello\"\n");
-  const unserved = hasFlag(args, "--durable") ? undefined : runAgentModelWithoutProvider(runAgent, providers, capabilities); // a durable run records the failure in its record instead
+    ...(routePolicy !== undefined ? { routePolicyStore: routePolicy.store } : {}),
+  });
+  if (givenInput === undefined)
+    process.stderr.write('omega run: no --input given; using the default input "hello"\n');
+  const unserved = hasFlag(args, "--durable")
+    ? undefined
+    : runAgentModelWithoutProvider(runAgent, providers, capabilities); // a durable run records the failure in its record instead
   if (unserved !== undefined) {
     process.stderr.write(`${unserved}\n`);
     process.exitCode = 1;
     return;
   }
-  const runMcp = await import("./run-mcp.js"), mcp = await runMcp.bridgeRunMcpServers(args, capabilities.tools, runAgent); mcpRefusals.use(mcp?.refusals); // user-scope `omega mcp` servers: on when the spec names a tool nothing else provides (--mcp config: on for every run; --no-mcp: off)
+  const runMcp = await import("./run-mcp.js"),
+    mcp = await runMcp.bridgeRunMcpServers(args, capabilities.tools, runAgent);
+  mcpRefusals.use(mcp?.refusals); // user-scope `omega mcp` servers: on when the spec names a tool nothing else provides (--mcp config: on for every run; --no-mcp: off)
   if (hasFlag(args, "--durable")) {
     const runStorePath = valueAfter(args, "--run-store") ?? ".omega/runs.json";
     const resolvedSpecPath = path.resolve(specPath);
     const resolvedCapabilitiesPath = findProjectCapabilitiesFile({
       specPath,
-      explicit: valueAfter(args, "--capabilities")
+      explicit: valueAfter(args, "--capabilities"),
     });
     const submitMetadata: Record<string, string> = {
       ...(hasFlag(args, "--no-mcp") ? { [runMcp.RUN_MCP_MODE_METADATA_KEY]: "off" } : {}),
       [RUN_PROJECT_SPEC_METADATA_KEY]: resolvedSpecPath,
-      ...(resolvedCapabilitiesPath !== undefined ? { [RUN_PROJECT_CAPABILITIES_METADATA_KEY]: path.resolve(resolvedCapabilitiesPath) } : {})
+      ...(resolvedCapabilitiesPath !== undefined
+        ? { [RUN_PROJECT_CAPABILITIES_METADATA_KEY]: path.resolve(resolvedCapabilitiesPath) }
+        : {}),
     };
-    const submitReason = valueAfter(args, "--reason"), submitOptions = {
-      ...(Object.keys(submitMetadata).length > 0 ? { metadata: submitMetadata } : {}),
-      ...(retryArgs.retry !== undefined ? { retry: retryArgs.retry } : {})
-    }; // --no-mcp is saved on the record, so the worker that claims the run starts no MCP server for it; project spec/capabilities paths let a worker started outside the project find its declarations
+    const submitReason = valueAfter(args, "--reason"),
+      submitOptions = {
+        ...(Object.keys(submitMetadata).length > 0 ? { metadata: submitMetadata } : {}),
+        ...(retryArgs.retry !== undefined ? { retry: retryArgs.retry } : {}),
+      }; // --no-mcp is saved on the record, so the worker that claims the run starts no MCP server for it; project spec/capabilities paths let a worker started outside the project find its declarations
     const isQueuedOrPaused = hasFlag(args, "--queued") || hasFlag(args, "--paused");
     const record = await withDurableRunStore(runStorePath, async (store) => {
       const controller = new DurableRunController({
         runtime,
         trace: teeWithDefaultTraceEgress(trace),
-        store
+        store,
       });
       return isQueuedOrPaused
-        ? controller.submit(mcp?.agent ?? runAgent, { input }, {
-          paused: hasFlag(args, "--paused"), ...submitOptions,
-          ...(submitReason !== undefined ? { reason: submitReason } : {})
-        })
-        : durableOptions.startDurableRunInProcess(controller, mcp?.agent ?? runAgent, { input }, submitOptions).then((done) => { if (durableOptions.takenByAnotherWorker(done)) process.exitCode = 1; return done; }); // a retryable failure waits here and the run is dispatched again; a run another worker took meanwhile exits 1
-    }).finally(() => mcp?.close()); const noMcpWarning = await runMcp.noMcpQueueWarning(args, capabilities.tools, mcp?.agent ?? runAgent); if (noMcpWarning !== undefined) process.stderr.write(runMcp.formatRunNotice(noMcpWarning, hasFlag(args, "--json"))); // a --queued or --paused --no-mcp run whose spec names a user-scope MCP tool is stored, with a warning on stderr
+        ? controller.submit(
+            mcp?.agent ?? runAgent,
+            { input },
+            {
+              paused: hasFlag(args, "--paused"),
+              ...submitOptions,
+              ...(submitReason !== undefined ? { reason: submitReason } : {}),
+            },
+          )
+        : durableOptions
+            .startDurableRunInProcess(controller, mcp?.agent ?? runAgent, { input }, submitOptions)
+            .then((done) => {
+              if (durableOptions.takenByAnotherWorker(done)) process.exitCode = 1;
+              return done;
+            }); // a retryable failure waits here and the run is dispatched again; a run another worker took meanwhile exits 1
+    }).finally(() => mcp?.close());
+    const noMcpWarning = await runMcp.noMcpQueueWarning(
+      args,
+      capabilities.tools,
+      mcp?.agent ?? runAgent,
+    );
+    if (noMcpWarning !== undefined)
+      process.stderr.write(runMcp.formatRunNotice(noMcpWarning, hasFlag(args, "--json"))); // a --queued or --paused --no-mcp run whose spec names a user-scope MCP tool is stored, with a warning on stderr
     discloseRoutePolicies();
     // The exit code is the run's outcome: a run that failed is not a successful `omega run`, whatever was stored.
     if (record.status === "failed") process.exitCode = 1;
@@ -1730,18 +2060,24 @@ async function runSpec(rawArgs: string[]): Promise<void> {
       writeJson({
         store: runStorePath,
         run: summarizeDurableRun(record),
-        traceEvents: trace.events.length
+        traceEvents: trace.events.length,
       });
       return;
     }
-    const capsArg = resolvedCapabilitiesPath !== undefined && path.dirname(path.resolve(resolvedCapabilitiesPath)) !== path.resolve(process.cwd())
-      ? ` --capabilities ${path.relative(process.cwd(), resolvedCapabilitiesPath) || resolvedCapabilitiesPath}`
-      : "";
-    const drainHint = isQueuedOrPaused && capsArg !== ""
-      ? `Drain with: omega worker --run-store ${runStorePath}${capsArg} --max-runs 1\n`
-      : "";
-    process.stdout.write(`${withOutputTruncationNotice(renderContent(record.output?.content ?? ""), record.output)}\nDurable run: ${record.id}\nRun store: ${runStorePath}\n${drainHint}`);
-    if (record.status === "failed") process.stderr.write(`omega run: the run failed: ${record.error ?? "no reason recorded"}\n`);
+    const capsArg =
+      resolvedCapabilitiesPath !== undefined &&
+      path.dirname(path.resolve(resolvedCapabilitiesPath)) !== path.resolve(process.cwd())
+        ? ` --capabilities ${path.relative(process.cwd(), resolvedCapabilitiesPath) || resolvedCapabilitiesPath}`
+        : "";
+    const drainHint =
+      isQueuedOrPaused && capsArg !== ""
+        ? `Drain with: omega worker --run-store ${runStorePath}${capsArg} --max-runs 1\n`
+        : "";
+    process.stdout.write(
+      `${withOutputTruncationNotice(renderContent(record.output?.content ?? ""), record.output)}\nDurable run: ${record.id}\nRun store: ${runStorePath}\n${drainHint}`,
+    );
+    if (record.status === "failed")
+      process.stderr.write(`omega run: the run failed: ${record.error ?? "no reason recorded"}\n`);
     return;
   }
 
@@ -1752,7 +2088,8 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   // writes the terminal record if it is not out and exits at once with its own code. A shutdown that
   // has not settled within the deadline does the same with the first signal's code. An in-process main()
   // installs no listener and arms no deadline: the host keeps its signals and its exit.
-  const interrupt = events === undefined || !commandOwnsProcess() ? undefined : new AbortController();
+  const interrupt =
+    events === undefined || !commandOwnsProcess() ? undefined : new AbortController();
   const signalShutdownDeadlineMs = 2_000;
   let interruptCode: number | undefined;
   let shutdownDeadline: NodeJS.Timeout | undefined;
@@ -1778,7 +2115,8 @@ async function runSpec(rawArgs: string[]): Promise<void> {
     // Keep the loop alive to write the terminal record if abort or close stalls without an I/O handle.
     shutdownDeadline = setTimeout(() => exitInterrupted(code), signalShutdownDeadlineMs);
   };
-  const onSigint = interruptWith(130), onSigterm = interruptWith(143);
+  const onSigint = interruptWith(130),
+    onSigterm = interruptWith(143);
   if (interrupt) {
     process.on("SIGINT", onSigint);
     process.on("SIGTERM", onSigterm);
@@ -1786,19 +2124,39 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   try {
     // The model stream feeds the event records in every caller; the abort signal exists only under the bin.
     // A stalled model stream sent once more (the stream-idle guard) shows its status line on stderr in both modes.
-    const stopStallStatus = onModelStreamStallRetry(({ status }) => { process.stderr.write(`${status}\n`); });
-    const output = await runtime.run(ranAgent, { input }, events === undefined ? {} : {
-      ...(interrupt !== undefined ? { signal: interrupt.signal } : {}),
-      onModelStreamEvent(event, context) {
-        if (context.runId === eventRunId && !context.provisional && (context.streaming === true ||
-          event.kind === "model.stream.completed" || event.kind === "model.stream.retracted")) events.model(event);
-      }
-    }).finally(() => events?.close()).finally(() => mcp?.close()).finally(stopStallStatus);
+    const stopStallStatus = onModelStreamStallRetry(({ status }) => {
+      process.stderr.write(`${status}\n`);
+    });
+    const output = await runtime
+      .run(
+        ranAgent,
+        { input },
+        events === undefined
+          ? {}
+          : {
+              ...(interrupt !== undefined ? { signal: interrupt.signal } : {}),
+              onModelStreamEvent(event, context) {
+                if (
+                  context.runId === eventRunId &&
+                  !context.provisional &&
+                  (context.streaming === true ||
+                    event.kind === "model.stream.completed" ||
+                    event.kind === "model.stream.retracted")
+                )
+                  events.model(event);
+              },
+            },
+      )
+      .finally(() => events?.close())
+      .finally(() => mcp?.close())
+      .finally(stopStallStatus);
     interrupt?.signal.throwIfAborted();
     discloseRoutePolicies();
     const answer = withOutputTruncationNotice(renderContent(output.content), output);
     if (livingLearningEnabled && valueAfter(args, "--memory-store") !== undefined) {
-      const { deriveClosedLoopOutcome, recordClosedLoopActionEpisode } = await import("./living-memory-hook.js");
+      const { deriveClosedLoopOutcome, recordClosedLoopActionEpisode } = await import(
+        "./living-memory-hook.js"
+      );
       await recordClosedLoopActionEpisode({
         memory: runMemory,
         tenant: livingTenant,
@@ -1808,7 +2166,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
         outcome: deriveClosedLoopOutcome(output.toolResults, trace.events, answer),
         summary: answer,
         traceEvents: trace.events,
-        toolResults: output.toolResults
+        toolResults: output.toolResults,
       });
     }
     if (events !== undefined) {
@@ -1822,7 +2180,11 @@ async function runSpec(rawArgs: string[]): Promise<void> {
       finishInterrupted(); // guarded: a throwing write keeps the interrupt's exit code
       return; // Don't let the top-level error handler replace the interrupt's exit code with 1.
     }
-    events?.finish(error instanceof Error && error.name === "AbortError" ? "interrupted" : "failed", undefined, error instanceof Error ? error.message : String(error));
+    events?.finish(
+      error instanceof Error && error.name === "AbortError" ? "interrupted" : "failed",
+      undefined,
+      error instanceof Error ? error.message : String(error),
+    );
     throw error;
   } finally {
     if (interrupt) {
@@ -1840,7 +2202,15 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   }
   // Walk 2 S4: one stderr line after the answer, so stdout stays the answer alone. A plain run is held in memory and
   // records no run id (--durable prints its id on stdout above), so the line points to Studio, which runs and shows it.
-  for (const line of (await import("./run-screen-notice.js")).screenedToolTextLines(trace.events, eventMode)) process.stderr.write(`${line}\n`); if (!hasFlag(args, "--json")) process.stderr.write(`${maskEchoedValue(`ran ${ranAgent.id} (${specPath}, model ${ranAgent.model})`)} · to run it in Studio and see each step: ${runStudioCommand(ranAgent)}\n`);
+  for (const line of (await import("./run-screen-notice.js")).screenedToolTextLines(
+    trace.events,
+    eventMode,
+  ))
+    process.stderr.write(`${line}\n`);
+  if (!hasFlag(args, "--json"))
+    process.stderr.write(
+      `${maskEchoedValue(`ran ${ranAgent.id} (${specPath}, model ${ranAgent.model})`)} · to run it in Studio and see each step: ${runStudioCommand(ranAgent)}\n`,
+    );
 }
 
 /**
@@ -1850,7 +2220,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
 function promoteRegisteredRecommendedCapabilities(
   agent: AgentSpec,
   tools: { get(name: string): unknown } | undefined,
-  skills: { get(name: string): unknown } | undefined
+  skills: { get(name: string): unknown } | undefined,
 ): AgentSpec {
   const briefMeta = agent.metadata?.omegaBuilderBrief as
     | { recommendedTools?: readonly string[]; recommendedSkills?: readonly string[] }
@@ -1858,21 +2228,29 @@ function promoteRegisteredRecommendedCapabilities(
   const kitMeta = agent.metadata?.omegaPersonalKit as
     | { recommendedTools?: readonly string[]; recommendedSkills?: readonly string[] }
     | undefined;
-  const candidateTools = [...(briefMeta?.recommendedTools ?? []), ...(kitMeta?.recommendedTools ?? [])];
-  const candidateSkills = [...(briefMeta?.recommendedSkills ?? []), ...(kitMeta?.recommendedSkills ?? [])];
+  const candidateTools = [
+    ...(briefMeta?.recommendedTools ?? []),
+    ...(kitMeta?.recommendedTools ?? []),
+  ];
+  const candidateSkills = [
+    ...(briefMeta?.recommendedSkills ?? []),
+    ...(kitMeta?.recommendedSkills ?? []),
+  ];
   const promotedTools = candidateTools.filter((name) => tools?.get(name) !== undefined);
   const promotedSkills = candidateSkills.filter((name) => skills?.get(name) !== undefined);
   if (promotedTools.length === 0 && promotedSkills.length === 0) return agent;
-  const nextTools = promotedTools.length > 0 && agent.toolAccess !== "all"
-    ? [...new Set([...(agent.tools ?? []), ...promotedTools])]
-    : agent.tools;
-  const nextSkills = promotedSkills.length > 0
-    ? [...new Set([...(agent.skills ?? []), ...promotedSkills])]
-    : agent.skills;
+  const nextTools =
+    promotedTools.length > 0 && agent.toolAccess !== "all"
+      ? [...new Set([...(agent.tools ?? []), ...promotedTools])]
+      : agent.tools;
+  const nextSkills =
+    promotedSkills.length > 0
+      ? [...new Set([...(agent.skills ?? []), ...promotedSkills])]
+      : agent.skills;
   return {
     ...agent,
     ...(nextTools !== undefined ? { tools: nextTools } : {}),
-    ...(nextSkills !== undefined ? { skills: nextSkills } : {})
+    ...(nextSkills !== undefined ? { skills: nextSkills } : {}),
   };
 }
 
@@ -1891,12 +2269,12 @@ const SPEC_MODEL_ENV_KEYS: Readonly<Record<string, readonly string[]>> = {
   perplexity: ["PERPLEXITY_API_KEY"],
   fireworks: ["FIREWORKS_API_KEY"],
   bedrock: ["AWS_ACCESS_KEY_ID", "AWS_PROFILE", "AWS_BEARER_TOKEN_BEDROCK"],
-  vertex: ["GOOGLE_CLOUD_PROJECT", "VERTEX_PROJECT", "GOOGLE_APPLICATION_CREDENTIALS"]
+  vertex: ["GOOGLE_CLOUD_PROJECT", "VERTEX_PROJECT", "GOOGLE_APPLICATION_CREDENTIALS"],
 };
 
 function hasSpecModelCredentials(
   model: string,
-  env: Readonly<Record<string, string | undefined>>
+  env: Readonly<Record<string, string | undefined>>,
 ): boolean {
   const vendor = model.slice(0, model.indexOf(":")).trim().toLowerCase();
   const keys = SPEC_MODEL_ENV_KEYS[vendor];
@@ -1909,7 +2287,7 @@ function hasSpecModelCredentials(
 
 function tryCreateProviderFromSpecModel(
   model: string,
-  env: Readonly<Record<string, string | undefined>>
+  env: Readonly<Record<string, string | undefined>>,
 ): ReturnType<typeof createProviderFromModel> | undefined {
   if (!hasSpecModelCredentials(model, env)) return undefined;
   try {
@@ -1919,35 +2297,63 @@ function tryCreateProviderFromSpecModel(
   }
 }
 
-function runAgentModelWithoutProvider(agent: AgentSpec, providers: ProviderRegistry, capabilities: Awaited<ReturnType<typeof projectRuntimeCapabilities>>): string | undefined {
+function runAgentModelWithoutProvider(
+  agent: AgentSpec,
+  providers: ProviderRegistry,
+  capabilities: Awaited<ReturnType<typeof projectRuntimeCapabilities>>,
+): string | undefined {
   const readiness = evaluateSpecContractReadiness(agent, { providers, ...capabilities });
-  if (!readiness.contract.issues.some((issue) => issue.severity === "error" && issue.code === "model.missing_provider")) return undefined;
+  if (
+    !readiness.contract.issues.some(
+      (issue) => issue.severity === "error" && issue.code === "model.missing_provider",
+    )
+  )
+    return undefined;
   return `omega run: no provider for model ${maskEchoedSpan(agent.model)}; pass ${maskEchoedSpan(missingProviderFlags(agent.model))}, or set the spec's model to echo for a local check.`;
 }
 
 /** The `--backend` flags that give a spec's model a provider: the vendor and model of a `vendor:model` id, else placeholders. */
 function missingProviderFlags(model: string): string {
   const parts = /^([a-z][a-z0-9-]*):([A-Za-z0-9._/-]+)$/.exec(model);
-  return parts !== null ? `--backend ${parts[1]} --model ${parts[2]}` : "--backend <vendor> [--model <id>]";
+  return parts !== null
+    ? `--backend ${parts[1]} --model ${parts[2]}`
+    : "--backend <vendor> [--model <id>]";
 }
 
 /**
  * `omega contract`'s readiness with the CLI's words for a model no provider serves: the `--backend` flags first, then
  * the in-code registration the SDK's message names. Only the printed copy changes; the contract version keeps the original.
  */
-function withCliMissingProviderHint(readiness: AgentContractReadiness, model: string): AgentContractReadiness {
-  if (!readiness.contract.issues.some((issue) => issue.code === "model.missing_provider")) return readiness;
+function withCliMissingProviderHint(
+  readiness: AgentContractReadiness,
+  model: string,
+): AgentContractReadiness {
+  if (!readiness.contract.issues.some((issue) => issue.code === "model.missing_provider"))
+    return readiness;
   const message = `No provider is registered for model '${maskEchoedSpan(model)}': pass ${maskEchoedSpan(missingProviderFlags(model))} to check it with that vendor's provider, as omega run does. In code, register one with providers on createOmega or runAgent, or on a ProviderRegistry.`;
   return {
     ...readiness,
-    contract: { ...readiness.contract, issues: readiness.contract.issues.map((issue) => issue.code === "model.missing_provider" ? { ...issue, message } : issue) },
-    reasons: readiness.reasons.map((reason) => reason.code === "model.unresolved" ? { ...reason, message } : reason)
+    contract: {
+      ...readiness.contract,
+      issues: readiness.contract.issues.map((issue) =>
+        issue.code === "model.missing_provider" ? { ...issue, message } : issue,
+      ),
+    },
+    reasons: readiness.reasons.map((reason) =>
+      reason.code === "model.unresolved" ? { ...reason, message } : reason,
+    ),
   };
 }
 
 async function validateSpec(args: string[]): Promise<void> {
-  const specPath = valueAfter(args, "--spec") ?? firstPositionalArg(args, ["--spec", "--capabilities"]) ?? "omega.agent.json";
-  const raw = await (await import("./run-spec-file.js")).readRunSpecJson(specPath, "omega validate");
+  const specPath =
+    valueAfter(args, "--spec") ??
+    firstPositionalArg(args, ["--spec", "--capabilities"]) ??
+    "omega.agent.json";
+  const raw = await (await import("./run-spec-file.js")).readRunSpecJson(
+    specPath,
+    "omega validate",
+  );
   const validation = validateAgentSpec(raw);
   // `validate` answers "is this spec well-formed?" and stays a SCHEMA verdict — `omega contract` is
   // the registry check, and an SDK project that registers its tools in TypeScript is legitimately
@@ -1974,17 +2380,21 @@ async function validateSpec(args: string[]): Promise<void> {
   if (unresolved.unresolvedTools.length > 0 || unresolved.unresolvedSkills.length > 0) {
     process.stderr.write(
       `Warning: the spec is valid but ${unresolved.unresolvedTools.length + unresolved.unresolvedSkills.length} ` +
-        `capability declaration(s) resolve to nothing this CLI can run, so \`omega run --spec ${specPath}\` will be blocked:\n`
+        `capability declaration(s) resolve to nothing this CLI can run, so \`omega run --spec ${specPath}\` will be blocked:\n`,
     );
     for (const name of unresolved.unresolvedTools) {
-      process.stderr.write(`- tool '${name}' is not registered and is not declared in ${PROJECT_CAPABILITIES_FILENAME}.\n`);
+      process.stderr.write(
+        `- tool '${name}' is not registered and is not declared in ${PROJECT_CAPABILITIES_FILENAME}.\n`,
+      );
     }
     for (const name of unresolved.unresolvedSkills) {
-      process.stderr.write(`- skill '${name}' is not registered and is not declared in ${PROJECT_CAPABILITIES_FILENAME}.\n`);
+      process.stderr.write(
+        `- skill '${name}' is not registered and is not declared in ${PROJECT_CAPABILITIES_FILENAME}.\n`,
+      );
     }
     process.stderr.write(
       `Declare them in ${PROJECT_CAPABILITIES_FILENAME}, register them through the SDK, or remove them from the spec. ` +
-        `\`omega contract --spec ${specPath}\` is the full registry verdict.\n`
+        `\`omega contract --spec ${specPath}\` is the full registry verdict.\n`,
     );
   }
 
@@ -1997,7 +2407,7 @@ async function validateSpec(args: string[]): Promise<void> {
 async function unresolvedSpecCapabilities(
   args: string[],
   specPath: string,
-  raw: unknown
+  raw: unknown,
 ): Promise<{
   readonly declaredTools: string[];
   readonly declaredSkills: string[];
@@ -2006,11 +2416,15 @@ async function unresolvedSpecCapabilities(
   readonly projectCapabilities: string | null;
 }> {
   const spec = (raw ?? {}) as { readonly tools?: unknown; readonly skills?: unknown };
-  const declaredTools = Array.isArray(spec.tools) ? spec.tools.filter((v): v is string => typeof v === "string") : [];
-  const declaredSkills = Array.isArray(spec.skills) ? spec.skills.filter((v): v is string => typeof v === "string") : [];
+  const declaredTools = Array.isArray(spec.tools)
+    ? spec.tools.filter((v): v is string => typeof v === "string")
+    : [];
+  const declaredSkills = Array.isArray(spec.skills)
+    ? spec.skills.filter((v): v is string => typeof v === "string")
+    : [];
   const source = await loadProjectCapabilities({
     specPath,
-    explicit: valueAfter(args, "--capabilities")
+    explicit: valueAfter(args, "--capabilities"),
   });
   const registration = registerProjectCapabilities(createDefaultToolRegistry(), source);
   return {
@@ -2018,7 +2432,7 @@ async function unresolvedSpecCapabilities(
     declaredSkills,
     unresolvedTools: declaredTools.filter((name) => registration.tools.get(name) === undefined),
     unresolvedSkills: declaredSkills.filter((name) => registration.skills?.get(name) === undefined),
-    projectCapabilities: registration.source ?? null
+    projectCapabilities: registration.source ?? null,
   };
 }
 
@@ -2033,7 +2447,9 @@ async function contractSpec(args: string[]): Promise<number> {
   // merged in (stubs, explicitly labelled); anything undeclared still blocks. See project-capabilities.ts.
   const capabilities = await projectRuntimeCapabilities(args);
   const specPath = valueAfter(args, "--spec") ?? args[0] ?? "omega.agent.json";
-  const agent = parseAgentSpec(await (await import("./run-spec-file.js")).readRunSpecJson(specPath, "omega contract"));
+  const agent = parseAgentSpec(
+    await (await import("./run-spec-file.js")).readRunSpecJson(specPath, "omega contract"),
+  );
   // `--backend` resolves the provider the way `omega run` does and stands in for the spec's model; `--provider` keeps its own.
   let provider: ProviderSetup;
   let contractAgent = agent;
@@ -2051,17 +2467,41 @@ async function contractSpec(args: string[]): Promise<number> {
       // The model is the one a keyed run resolves: --model, then the vendor's OMEGA_<VENDOR>_MODEL, then its default. A native
       // vendor @omega/core routes (cohere, bedrock, ...) takes --model and names its key variables in NATIVE_PROTOCOL_VENDOR_INFO.
       const { chatProviderVendor } = await import("./chat/provider-catalog.js");
-      const { API_KEY_ENV, VENDOR_PROFILES, defaultModelForVendor } = await import("./connect/backend.js");
+      const { API_KEY_ENV, VENDOR_PROFILES, defaultModelForVendor } = await import(
+        "./connect/backend.js"
+      );
       const { canonicalizeModelAlias } = await import("./connect/model-aliases.js");
       const backend = valueAfter(args, "--backend");
       const vendor = chatProviderVendor(backend);
-      const native = vendor === undefined ? NATIVE_PROTOCOL_VENDOR_INFO.find((entry) => entry.vendor === backend?.toLowerCase()) : undefined;
-      const envModel = vendor === undefined ? undefined : process.env[VENDOR_PROFILES[vendor].modelEnv]?.trim() || undefined;
-      const keyless = vendor !== undefined
-        ? keylessBackendProvider(vendor, canonicalizeModelAlias(vendor, valueAfter(args, "--model") ?? envModel ?? defaultModelForVendor(vendor)), resolved.message, API_KEY_ENV[vendor], undefined)
-        : native !== undefined && native.requiredEnv.length === 1
-          ? keylessBackendProvider(native.vendor, valueAfter(args, "--model"), resolved.message, native.requiredEnv[0], undefined)
+      const native =
+        vendor === undefined
+          ? NATIVE_PROTOCOL_VENDOR_INFO.find((entry) => entry.vendor === backend?.toLowerCase())
           : undefined;
+      const envModel =
+        vendor === undefined
+          ? undefined
+          : process.env[VENDOR_PROFILES[vendor].modelEnv]?.trim() || undefined;
+      const keyless =
+        vendor !== undefined
+          ? keylessBackendProvider(
+              vendor,
+              canonicalizeModelAlias(
+                vendor,
+                valueAfter(args, "--model") ?? envModel ?? defaultModelForVendor(vendor),
+              ),
+              resolved.message,
+              API_KEY_ENV[vendor],
+              undefined,
+            )
+          : native !== undefined && native.requiredEnv.length === 1
+            ? keylessBackendProvider(
+                native.vendor,
+                valueAfter(args, "--model"),
+                resolved.message,
+                native.requiredEnv[0],
+                undefined,
+              )
+            : undefined;
       if (keyless === undefined) {
         process.stderr.write(`Provider unavailable: ${maskEchoedSpan(resolved.message)}\n`);
         return resolved.exitCode ?? 1; // 2 for a --backend name no command knows
@@ -2081,54 +2521,86 @@ async function contractSpec(args: string[]): Promise<number> {
   const readiness = evaluateSpecContractReadiness(contractAgent, {
     provider: provider.provider,
     ...capabilities,
-    ...(contractPolicy !== undefined ? { contractPolicy } : {})
+    ...(contractPolicy !== undefined ? { contractPolicy } : {}),
   });
   const contract = readiness.contract;
   const policyResult = readiness.contractPolicy;
   // The printed copy names `--backend` for a model with no provider; `contract` (hashed into the version) is unchanged.
-  const shown = args.includes("--backend") ? readiness : withCliMissingProviderHint(readiness, agent.model);
+  const shown = args.includes("--backend")
+    ? readiness
+    : withCliMissingProviderHint(readiness, agent.model);
   // The tools a run offers the agent: its listed (or every registered) function tools and the provider server tools,
   // without the names in `deniedTools`.
   // The server tools are the ones the provider for the spec's model sends (Anthropic's web search and fetch; none from
   // OpenAI's defaults), read from the request it builds; a model that names no vendor keeps the full list.
-  const explicitProvider = args.includes("--backend") || (valueAfter(args, "--provider") ?? "echo") !== "echo" ? provider.provider : undefined;
+  const explicitProvider =
+    args.includes("--backend") || (valueAfter(args, "--provider") ?? "echo") !== "echo"
+      ? provider.provider
+      : undefined;
   const reported = contractProviderDefaults(contractAgent, explicitProvider);
-  const providerDefaults = reported !== undefined && keylessModel !== undefined ? { ...reported, model: keylessModel } : reported; // the model as a keyed `--backend` run names it
-  const effective = effectiveAgentTools(agent, capabilities.tools.list().map((tool) => tool.name), providerDefaults?.serverTools);
+  const providerDefaults =
+    reported !== undefined && keylessModel !== undefined
+      ? { ...reported, model: keylessModel }
+      : reported; // the model as a keyed `--backend` run names it
+  const effective = effectiveAgentTools(
+    agent,
+    capabilities.tools.list().map((tool) => tool.name),
+    providerDefaults?.serverTools,
+  );
   const version = createAgentContractVersion(contract, {
-    ...(valueAfter(args, "--label") !== undefined ? { label: valueAfter(args, "--label")! } : {})
+    ...(valueAfter(args, "--label") !== undefined ? { label: valueAfter(args, "--label")! } : {}),
   });
   const versionOut = valueAfter(args, "--version-out");
   if (versionOut !== undefined) {
     await writeJsonFile(versionOut, version);
   }
   const diffFromPath = valueAfter(args, "--diff-from");
-  const diff = diffFromPath !== undefined ? diffAgentContracts(await readAgentContractReference(diffFromPath), contract) : undefined;
+  const diff =
+    diffFromPath !== undefined
+      ? diffAgentContracts(await readAgentContractReference(diffFromPath), contract)
+      : undefined;
 
   if (hasFlag(args, "--json")) {
     writeJson({
       spec: specPath,
       provider: provider.id,
       contract: summarizeAgentContract(shown.contract),
-      effectiveTools: { tools: [...effective.tools], serverTools: [...effective.serverTools], deniedTools: [...(agent.deniedTools ?? [])] },
-      providerDefaults: providerDefaults === undefined ? null : {
-        model: providerDefaults.model,
-        ...(providerDefaults.provider !== undefined ? { provider: providerDefaults.provider } : {}),
-        defaults: contractProviderDefaultsJson(providerDefaults),
-        optedOut: [...providerDefaults.optedOut]
+      effectiveTools: {
+        tools: [...effective.tools],
+        serverTools: [...effective.serverTools],
+        deniedTools: [...(agent.deniedTools ?? [])],
       },
+      providerDefaults:
+        providerDefaults === undefined
+          ? null
+          : {
+              model: providerDefaults.model,
+              ...(providerDefaults.provider !== undefined
+                ? { provider: providerDefaults.provider }
+                : {}),
+              defaults: contractProviderDefaultsJson(providerDefaults),
+              optedOut: [...providerDefaults.optedOut],
+            },
       warnings,
       readiness: summarizeAgentContractReadiness(shown),
-      ...(policyResult !== undefined ? { policy: summarizeAgentContractPolicyResult(policyResult) } : {}),
-      ...(versionOut !== undefined ? { version: summarizeAgentContractVersion(version), versionOut } : {}),
-      ...(diff !== undefined ? { diffFrom: diffFromPath, diff: summarizeAgentContractDiff(diff) } : {})
+      ...(policyResult !== undefined
+        ? { policy: summarizeAgentContractPolicyResult(policyResult) }
+        : {}),
+      ...(versionOut !== undefined
+        ? { version: summarizeAgentContractVersion(version), versionOut }
+        : {}),
+      ...(diff !== undefined
+        ? { diffFrom: diffFromPath, diff: summarizeAgentContractDiff(diff) }
+        : {}),
     });
   } else {
     process.stdout.write(`${formatAgentContract(shown.contract)}\n`);
     process.stdout.write(`Effective tools: ${effective.tools.join(", ") || "none"}\n`);
     process.stdout.write(`Effective server tools: ${effective.serverTools.join(", ") || "none"}\n`);
-    if (agent.deniedTools !== undefined && agent.deniedTools.length > 0) process.stdout.write(`Denied tools: ${agent.deniedTools.join(", ")}\n`);
-    if (providerDefaults !== undefined) process.stdout.write(formatContractProviderDefaults(providerDefaults));
+    if (agent.deniedTools !== undefined && agent.deniedTools.length > 0)
+      process.stdout.write(`Denied tools: ${agent.deniedTools.join(", ")}\n`);
+    if (providerDefaults !== undefined)
+      process.stdout.write(formatContractProviderDefaults(providerDefaults));
     process.stdout.write(`\n${formatAgentContractReadiness(shown)}\n`);
     if (policyResult !== undefined) {
       process.stdout.write(`\n${formatAgentContractPolicyResult(policyResult)}\n`);
@@ -2137,7 +2609,9 @@ async function contractSpec(args: string[]): Promise<number> {
       process.stdout.write(`\nContract version written: ${versionOut}\n`);
     }
     if (diff !== undefined) {
-      process.stdout.write(`\nContract diff from ${diffFromPath}: ${diff.changed ? `${diff.changes.length} changes` : "no changes"}\n`);
+      process.stdout.write(
+        `\nContract diff from ${diffFromPath}: ${diff.changed ? `${diff.changes.length} changes` : "no changes"}\n`,
+      );
       for (const change of diff.changes.slice(0, 20)) {
         process.stdout.write(`- ${change.kind} ${change.path}\n`);
       }
@@ -2149,7 +2623,8 @@ async function contractSpec(args: string[]): Promise<number> {
 }
 
 async function schema(args: string[]): Promise<void> {
-  ({ schemaCommand } = await import("./schema-command.js")); process.exitCode = await schemaCommand(args);
+  ({ schemaCommand } = await import("./schema-command.js"));
+  process.exitCode = await schemaCommand(args);
 }
 
 async function workflow(args: string[]): Promise<number> {
@@ -2211,7 +2686,7 @@ async function workflowValidate(args: string[]): Promise<number> {
   printWorkflowValidation({
     path: workflowPath,
     issues,
-    json: hasFlag(args, "--json")
+    json: hasFlag(args, "--json"),
   });
   return issues.some((issue) => issue.severity === "error") ? 1 : 0;
 }
@@ -2224,7 +2699,11 @@ function agentWorkflowShapeIssues(value: unknown): AgentWorkflowIssue[] {
   const issues: AgentWorkflowIssue[] = [];
   for (const key of ["id", "name"] as const) {
     if (typeof value[key] !== "string" || !String(value[key]).trim()) {
-      issues.push({ severity: "error", path: `$.${key}`, message: `${key} must be a non-empty string.` });
+      issues.push({
+        severity: "error",
+        path: `$.${key}`,
+        message: `${key} must be a non-empty string.`,
+      });
     }
   }
   if (!Array.isArray(value.nodes)) {
@@ -2247,7 +2726,7 @@ async function workflowRun(args: string[]): Promise<number> {
     printWorkflowValidation({
       path: workflowPath,
       issues,
-      json: hasFlag(args, "--json")
+      json: hasFlag(args, "--json"),
     });
     return 1;
   }
@@ -2273,11 +2752,13 @@ async function workflowRun(args: string[]): Promise<number> {
             if (stream && !hasFlag(args, "--json")) {
               printWorkflowStreamEvent(event);
             }
-          }
+          },
         }
-      : {})
+      : {}),
   });
-  const workflowInput = workflowRunInputFromArgs(args, workflowPath, "omega-cli", { provider: provider.id });
+  const workflowInput = workflowRunInputFromArgs(args, workflowPath, "omega-cli", {
+    provider: provider.id,
+  });
   const result = await runner.run(parsed, workflowInput);
 
   const traceOut = valueAfter(args, "--trace-out");
@@ -2292,7 +2773,7 @@ async function workflowRun(args: string[]): Promise<number> {
         input: workflowInput,
         run: result,
         streamEvents,
-        metadata: { workflowPath, provider: provider.id, source: "omega-cli" }
+        metadata: { workflowPath, provider: provider.id, source: "omega-cli" },
       });
     });
   }
@@ -2305,13 +2786,18 @@ async function workflowRun(args: string[]): Promise<number> {
     json: hasFlag(args, "--json"),
     ...(traceOut !== undefined ? { traceOut } : {}),
     ...(runStorePath !== undefined ? { runStorePath } : {}),
-    ...(stream ? { streamEvents } : {})
+    ...(stream ? { streamEvents } : {}),
   });
 
   return result.status === "failed" || result.status === "refused" ? 1 : 0; // exit 1: refused or failed (the run record tells them apart)
 }
 
-async function remoteWorkflowRun(args: string[], workflowPath: string, workflow: AgentWorkflow, serverUrl: string): Promise<number> {
+async function remoteWorkflowRun(
+  args: string[],
+  workflowPath: string,
+  workflow: AgentWorkflow,
+  serverUrl: string,
+): Promise<number> {
   const auth = serverAuthFromArgs(args);
   const stream = hasFlag(args, "--stream");
   const body = await remoteWorkflowRunBody(args, workflowPath, workflow);
@@ -2319,7 +2805,7 @@ async function remoteWorkflowRun(args: string[], workflowPath: string, workflow:
   const result = stream
     ? await postRemoteWorkflowRunStream(serverUrl, auth, body, {
         streamEvents,
-        ...(!hasFlag(args, "--json") ? { onStreamEvent: printWorkflowStreamJsonEvent } : {})
+        ...(!hasFlag(args, "--json") ? { onStreamEvent: printWorkflowStreamJsonEvent } : {}),
       })
     : await postRemoteWorkflowRun(serverUrl, auth, body, streamEvents);
   const runStorePath = workflowRunStoreWritePath(args);
@@ -2330,7 +2816,7 @@ async function remoteWorkflowRun(args: string[], workflowPath: string, workflow:
         input: workflowRunInputFromArgs(args, workflowPath, "omega-cli-remote"),
         run: result,
         streamEvents,
-        metadata: { workflowPath, serverUrl, source: "omega-cli-remote" }
+        metadata: { workflowPath, serverUrl, source: "omega-cli-remote" },
       });
     });
   }
@@ -2341,7 +2827,7 @@ async function remoteWorkflowRun(args: string[], workflowPath: string, workflow:
     traceEvents: 0,
     json: hasFlag(args, "--json"),
     ...(runStorePath !== undefined ? { runStorePath } : {}),
-    ...(stream ? { streamEvents } : {})
+    ...(stream ? { streamEvents } : {}),
   });
   return result.status === "failed" || result.status === "refused" ? 1 : 0; // exit 1: refused or failed (the run record tells them apart)
 }
@@ -2349,11 +2835,14 @@ async function remoteWorkflowRun(args: string[], workflowPath: string, workflow:
 async function workflowEval(args: string[]): Promise<number> {
   // Project-local capabilities: a spec may name tools/skills the PROJECT owns. Declared ones are
   // merged in (stubs, explicitly labelled); anything undeclared still blocks. See project-capabilities.ts.
-  const repeatsOptions = evalRepeatsFromArgs(args); const capabilities = await projectRuntimeCapabilities(args); // --repeats first: a bad value reads no file
+  const repeatsOptions = evalRepeatsFromArgs(args);
+  const capabilities = await projectRuntimeCapabilities(args); // --repeats first: a bad value reads no file
   const workflowPath = workflowPathFromArgs(args, "eval");
   const suitePath = valueAfter(args, "--suite") ?? valueAfter(args, "--workflow-suite");
   if (!suitePath) {
-    throw new Error("Usage: omega workflow eval <omega.workflow.json> --suite omega.workflow.eval.json");
+    throw new Error(
+      "Usage: omega workflow eval <omega.workflow.json> --suite omega.workflow.eval.json",
+    );
   }
 
   const workflow = parseAgentWorkflow(JSON.parse(await readFile(workflowPath, "utf8")));
@@ -2362,7 +2851,7 @@ async function workflowEval(args: string[]): Promise<number> {
     printWorkflowValidation({
       path: workflowPath,
       issues,
-      json: hasFlag(args, "--json")
+      json: hasFlag(args, "--json"),
     });
     return 1;
   }
@@ -2377,7 +2866,7 @@ async function workflowEval(args: string[]): Promise<number> {
     trace: teeWithDefaultTraceEgress(trace),
     ...capabilities,
     ...(contractPolicy !== undefined ? { contractPolicy } : {}),
-    maxTurns: optionalInt(args, "--max-turns") ?? DEFAULT_CLI_RUN_MAX_TURNS
+    maxTurns: optionalInt(args, "--max-turns") ?? DEFAULT_CLI_RUN_MAX_TURNS,
   });
   const maxSupersteps = optionalInt(args, "--max-supersteps");
   const agents = await loadWorkflowAgents(args);
@@ -2385,24 +2874,27 @@ async function workflowEval(args: string[]): Promise<number> {
     runtime,
     workflow,
     agents,
-    ...(maxSupersteps !== undefined ? { maxSupersteps } : {})
+    ...(maxSupersteps !== undefined ? { maxSupersteps } : {}),
   }).runSuite(suite, repeatsOptions);
 
   const shouldSaveSuite = hasFlag(args, "--save-suite") || hasFlag(args, "--record-suite");
   const shouldRecordRun = hasFlag(args, "--record-run") || hasFlag(args, "--record");
-  const evalStorePath = valueAfter(args, "--eval-store") ?? valueAfter(args, "--store") ?? ".omega/evals.json";
+  const evalStorePath =
+    valueAfter(args, "--eval-store") ?? valueAfter(args, "--store") ?? ".omega/evals.json";
   let suiteRecord: WorkflowEvalSuiteRecord | undefined;
   let runRecord: WorkflowEvalRunRecord | undefined;
   if (shouldSaveSuite || shouldRecordRun) {
     await withEvalRegistry(evalStorePath, async (registry) => {
       suiteRecord = shouldSaveSuite
         ? await registry.saveWorkflowSuite({
-          suite,
-          tags: valuesAfter(args, "--tag"),
-          ...(valueAfter(args, "--author") !== undefined ? { authorId: valueAfter(args, "--author")! } : {}),
-          ...(hasFlag(args, "--force-new-version") ? { forceNewVersion: true } : {}),
-          metadata: { source: "omega-cli", workflowPath, suitePath }
-        })
+            suite,
+            tags: valuesAfter(args, "--tag"),
+            ...(valueAfter(args, "--author") !== undefined
+              ? { authorId: valueAfter(args, "--author")! }
+              : {}),
+            ...(hasFlag(args, "--force-new-version") ? { forceNewVersion: true } : {}),
+            metadata: { source: "omega-cli", workflowPath, suitePath },
+          })
         : undefined;
       if (shouldRecordRun) {
         runRecord = await registry.recordWorkflowRun({
@@ -2411,8 +2903,10 @@ async function workflowEval(args: string[]): Promise<number> {
           workflow,
           agents,
           result,
-          ...(valueAfter(args, "--label") !== undefined ? { label: valueAfter(args, "--label")! } : {}),
-          metadata: { source: "omega-cli", workflowPath, suitePath, provider: provider.id }
+          ...(valueAfter(args, "--label") !== undefined
+            ? { label: valueAfter(args, "--label")! }
+            : {}),
+          metadata: { source: "omega-cli", workflowPath, suitePath, provider: provider.id },
         });
       }
     });
@@ -2434,7 +2928,7 @@ async function workflowEval(args: string[]): Promise<number> {
     ...(traceOut !== undefined ? { traceOut } : {}),
     ...(shouldSaveSuite || shouldRecordRun ? { evalStore: evalStorePath } : {}),
     ...(suiteRecord !== undefined ? { suiteRecord } : {}),
-    ...(runRecord !== undefined ? { runRecord } : {})
+    ...(runRecord !== undefined ? { runRecord } : {}),
   });
   return result.passed ? 0 : 1;
 }
@@ -2445,35 +2939,40 @@ async function workflowEvalCompare(args: string[]): Promise<number> {
   const candidateId = valueAfter(args, "--candidate") ?? valueAfter(args, "--to") ?? positional[1];
   if (!baselineId || !candidateId) {
     throw new Error(
-      "Usage: omega workflow eval-compare <baselineRunId> <candidateRunId> [--eval-store .omega/evals.json|.omega/evals.sqlite]"
+      "Usage: omega workflow eval-compare <baselineRunId> <candidateRunId> [--eval-store .omega/evals.json|.omega/evals.sqlite]",
     );
   }
 
-  const evalStorePath = valueAfter(args, "--eval-store") ?? valueAfter(args, "--store") ?? ".omega/evals.json";
+  const evalStorePath =
+    valueAfter(args, "--eval-store") ?? valueAfter(args, "--store") ?? ".omega/evals.json";
   const { baseline, candidate } = await withEvalRegistry(evalStorePath, async (registry) => {
     const baseline = await registry.getWorkflowRun(baselineId);
     const candidate = await registry.getWorkflowRun(candidateId);
     return { baseline, candidate };
   });
   if (baseline === undefined) {
-    throw new Error(`Workflow eval baseline run not found: ${workflowApprovalDisplayText(String(baselineId))}`);
+    throw new Error(
+      `Workflow eval baseline run not found: ${workflowApprovalDisplayText(String(baselineId))}`,
+    );
   }
   if (candidate === undefined) {
-    throw new Error(`Workflow eval candidate run not found: ${workflowApprovalDisplayText(String(candidateId))}`);
+    throw new Error(
+      `Workflow eval candidate run not found: ${workflowApprovalDisplayText(String(candidateId))}`,
+    );
   }
 
   const generatedAt = valueAfter(args, "--generated-at");
   const comparison = compareWorkflowEvalRuns(
     baseline,
     candidate,
-    generatedAt !== undefined ? { generatedAt } : {}
+    generatedAt !== undefined ? { generatedAt } : {},
   );
   const payload = {
     evalStore: evalStorePath,
     baseline: summarizeWorkflowEvalRunRecord(baseline),
     candidate: summarizeWorkflowEvalRunRecord(candidate),
     comparison,
-    summary: summarizeWorkflowEvalRunComparison(comparison)
+    summary: summarizeWorkflowEvalRunComparison(comparison),
   };
   const outPath = valueAfter(args, "--out");
   if (outPath !== undefined) {
@@ -2482,12 +2981,20 @@ async function workflowEvalCompare(args: string[]): Promise<number> {
   if (hasFlag(args, "--json")) {
     writeWorkflowDisplayJson(payload);
   } else {
-    writeWorkflowOutput(workflowOutputWriter("stdout"), { lines: formatWorkflowEvalRunComparison(comparison, outPath).split("\n") });
+    writeWorkflowOutput(workflowOutputWriter("stdout"), {
+      lines: formatWorkflowEvalRunComparison(comparison, outPath).split("\n"),
+    });
   }
-  if ((hasFlag(args, "--fail-on-regression") || hasFlag(args, "--check")) && comparison.regressions > 0) {
+  if (
+    (hasFlag(args, "--fail-on-regression") || hasFlag(args, "--check")) &&
+    comparison.regressions > 0
+  ) {
     return 1;
   }
-  if ((hasFlag(args, "--fail-on-critical") || hasFlag(args, "--fail-on-critical-regression")) && comparison.criticalRegressions > 0) {
+  if (
+    (hasFlag(args, "--fail-on-critical") || hasFlag(args, "--fail-on-critical-regression")) &&
+    comparison.criticalRegressions > 0
+  ) {
     return 1;
   }
   return 0;
@@ -2496,84 +3003,111 @@ async function workflowEvalCompare(args: string[]): Promise<number> {
 async function workflowOptimize(args: string[]): Promise<number> {
   // Project-local capabilities: a spec may name tools/skills the PROJECT owns. Declared ones are
   // merged in (stubs, explicitly labelled); anything undeclared still blocks. See project-capabilities.ts.
-  const repeatsOptions = evalRepeatsFromArgs(args); const capabilities = await projectRuntimeCapabilities(args); // --repeats first: a bad value reads no file
-  const planPath = valueAfter(args, "--plan") ?? firstPositionalArg(args, [
-    "--plan", "--repeats",
-    "--trace-out",
-    "--selected-workflow-out",
-    "--provider",
-    "--provider-id",
-    "--base-url",
-    "--model",
-    "--api-key-env",
-    "--max-turns",
-    "--communication-profile",
-    "--communication-policy",
-    "--communication-policy-store",
-    "--ship-cockpit-route-dispatch-plan",
-    "--route-dispatch-plan",
-    "--ship-cockpit-route-dispatch-strictness",
-    "--profile",
-    "--policy",
-    "--contract-policy",
-    "--policy-file",
-    "--contract-policy-file"
-  ]);
+  const repeatsOptions = evalRepeatsFromArgs(args);
+  const capabilities = await projectRuntimeCapabilities(args); // --repeats first: a bad value reads no file
+  const planPath =
+    valueAfter(args, "--plan") ??
+    firstPositionalArg(args, [
+      "--plan",
+      "--repeats",
+      "--trace-out",
+      "--selected-workflow-out",
+      "--provider",
+      "--provider-id",
+      "--base-url",
+      "--model",
+      "--api-key-env",
+      "--max-turns",
+      "--communication-profile",
+      "--communication-policy",
+      "--communication-policy-store",
+      "--ship-cockpit-route-dispatch-plan",
+      "--route-dispatch-plan",
+      "--ship-cockpit-route-dispatch-strictness",
+      "--profile",
+      "--policy",
+      "--contract-policy",
+      "--policy-file",
+      "--contract-policy-file",
+    ]);
   if (!planPath) {
     throw new Error("Usage: omega workflow optimize --plan omega.workflow.optimize.json");
   }
 
   const provider = createProvider(args);
   const plan = await loadWorkflowOptimizationPlan(planPath);
-  const communicationProfilePath = valueAfter(args, "--communication-profile") ?? valueAfter(args, "--profile");
+  const communicationProfilePath =
+    valueAfter(args, "--communication-profile") ?? valueAfter(args, "--profile");
   const communicationPolicySelector = valueAfter(args, "--communication-policy");
   const communicationPolicyStore = valueAfter(args, "--communication-policy-store");
-  const communicationPolicy = communicationProfilePath === undefined && communicationPolicySelector !== undefined
-    ? await workflowCommunicationPolicyRecordFromSelector(
-        communicationPolicySelector,
-        communicationPolicyStore ?? workflowCommunicationPolicyStorePath(args)
-      )
-    : undefined;
-  const communicationProfile = communicationProfilePath !== undefined
-    ? JSON.parse(await readFile(communicationProfilePath, "utf8")) as WorkflowCommunicationOptimizationProfile
-    : communicationPolicy?.profile ?? plan.communicationProfile;
-  const shipCockpitRouteDispatchPlanPath = valueAfter(args, "--ship-cockpit-route-dispatch-plan") ?? valueAfter(args, "--route-dispatch-plan");
+  const communicationPolicy =
+    communicationProfilePath === undefined && communicationPolicySelector !== undefined
+      ? await workflowCommunicationPolicyRecordFromSelector(
+          communicationPolicySelector,
+          communicationPolicyStore ?? workflowCommunicationPolicyStorePath(args),
+        )
+      : undefined;
+  const communicationProfile =
+    communicationProfilePath !== undefined
+      ? (JSON.parse(
+          await readFile(communicationProfilePath, "utf8"),
+        ) as WorkflowCommunicationOptimizationProfile)
+      : (communicationPolicy?.profile ?? plan.communicationProfile);
+  const shipCockpitRouteDispatchPlanPath =
+    valueAfter(args, "--ship-cockpit-route-dispatch-plan") ??
+    valueAfter(args, "--route-dispatch-plan");
   const shipCockpitRouteDispatchStrictness = workflowCommunicationOptimizationStrictnessFromArg(
-    valueAfter(args, "--ship-cockpit-route-dispatch-strictness")
+    valueAfter(args, "--ship-cockpit-route-dispatch-strictness"),
   );
-  const shipCockpitRouteDispatchOptimization = shipCockpitRouteDispatchPlanPath !== undefined
-    ? createShipCockpitRouteDispatchCommunicationOptimizationProfile(
-        await loadShipCockpitRouteDispatchOptimizationPlan(shipCockpitRouteDispatchPlanPath),
-        {
-          ...(communicationProfile !== undefined ? { baseProfile: communicationProfile } : {}),
-          ...(shipCockpitRouteDispatchStrictness !== undefined ? { strictness: shipCockpitRouteDispatchStrictness } : {}),
-          metadata: {
-            source: "omega-cli",
-            planPath: shipCockpitRouteDispatchPlanPath
-          }
-        }
-      )
-    : undefined;
-  const effectiveCommunicationProfile = shipCockpitRouteDispatchOptimization?.profile ?? communicationProfile;
+  const shipCockpitRouteDispatchOptimization =
+    shipCockpitRouteDispatchPlanPath !== undefined
+      ? createShipCockpitRouteDispatchCommunicationOptimizationProfile(
+          await loadShipCockpitRouteDispatchOptimizationPlan(shipCockpitRouteDispatchPlanPath),
+          {
+            ...(communicationProfile !== undefined ? { baseProfile: communicationProfile } : {}),
+            ...(shipCockpitRouteDispatchStrictness !== undefined
+              ? { strictness: shipCockpitRouteDispatchStrictness }
+              : {}),
+            metadata: {
+              source: "omega-cli",
+              planPath: shipCockpitRouteDispatchPlanPath,
+            },
+          },
+        )
+      : undefined;
+  const effectiveCommunicationProfile =
+    shipCockpitRouteDispatchOptimization?.profile ?? communicationProfile;
   const trace = new InMemoryTraceSink();
   const contractPolicy = await contractPolicyFromArgs(args);
   const result = await new WorkflowOptimizer({
     candidates: plan.candidates,
-    evalSuites: plan.evalSuites, ...repeatsOptions,
+    evalSuites: plan.evalSuites,
+    ...repeatsOptions,
     ...(plan.constraints !== undefined ? { constraints: plan.constraints } : {}),
-    ...(effectiveCommunicationProfile !== undefined ? { communicationProfile: effectiveCommunicationProfile } : {}),
+    ...(effectiveCommunicationProfile !== undefined
+      ? { communicationProfile: effectiveCommunicationProfile }
+      : {}),
     trace: teeWithDefaultTraceEgress(trace),
     metadata: {
       ...(plan.metadata ?? {}),
       planPath,
       provider: provider.id,
       ...(communicationProfilePath !== undefined ? { communicationProfilePath } : {}),
-      ...(communicationPolicy !== undefined ? { communicationPolicyId: communicationPolicy.id } : {}),
+      ...(communicationPolicy !== undefined
+        ? { communicationPolicyId: communicationPolicy.id }
+        : {}),
       ...(communicationPolicyStore !== undefined ? { communicationPolicyStore } : {}),
-      ...(shipCockpitRouteDispatchPlanPath !== undefined ? { shipCockpitRouteDispatchPlanPath } : {}),
+      ...(shipCockpitRouteDispatchPlanPath !== undefined
+        ? { shipCockpitRouteDispatchPlanPath }
+        : {}),
       ...(shipCockpitRouteDispatchOptimization !== undefined
-        ? { shipCockpitRouteDispatchOptimization: summarizeShipCockpitRouteDispatchCommunicationOptimization(shipCockpitRouteDispatchOptimization) }
-        : {})
+        ? {
+            shipCockpitRouteDispatchOptimization:
+              summarizeShipCockpitRouteDispatchCommunicationOptimization(
+                shipCockpitRouteDispatchOptimization,
+              ),
+          }
+        : {}),
     },
     runtimeFactory: () =>
       new OmegaRuntime({
@@ -2582,8 +3116,8 @@ async function workflowOptimize(args: string[]): Promise<number> {
         trace: teeWithDefaultTraceEgress(trace),
         ...capabilities,
         ...(contractPolicy !== undefined ? { contractPolicy } : {}),
-        maxTurns: optionalInt(args, "--max-turns") ?? DEFAULT_CLI_RUN_MAX_TURNS
-      })
+        maxTurns: optionalInt(args, "--max-turns") ?? DEFAULT_CLI_RUN_MAX_TURNS,
+      }),
   }).run();
 
   const traceOut = valueAfter(args, "--trace-out");
@@ -2595,7 +3129,11 @@ async function workflowOptimize(args: string[]): Promise<number> {
   const selectedWorkflowOut = valueAfter(args, "--selected-workflow-out");
   if (selectedWorkflowOut) {
     await mkdir(path.dirname(selectedWorkflowOut), { recursive: true });
-    await writeFile(selectedWorkflowOut, `${JSON.stringify(result.selected.candidate.workflow, null, 2)}\n`, "utf8");
+    await writeFile(
+      selectedWorkflowOut,
+      `${JSON.stringify(result.selected.candidate.workflow, null, 2)}\n`,
+      "utf8",
+    );
   }
 
   printWorkflowOptimizationResult({
@@ -2604,7 +3142,7 @@ async function workflowOptimize(args: string[]): Promise<number> {
     result,
     json: hasFlag(args, "--json"),
     ...(traceOut !== undefined ? { traceOut } : {}),
-    ...(selectedWorkflowOut !== undefined ? { selectedWorkflowOut } : {})
+    ...(selectedWorkflowOut !== undefined ? { selectedWorkflowOut } : {}),
   });
   return result.selected.passed ? 0 : 1;
 }
@@ -2620,18 +3158,25 @@ async function workflowAdaptCommunication(args: string[]): Promise<number> {
       "--id",
       "--strictness",
       "--out",
-      "--profile-out"
-    ])
+      "--profile-out",
+    ]),
   ];
   if (resultPaths.length === 0) {
-    throw new Error("Usage: omega workflow adapt-communication --workflow-eval-result workflow.eval.json [--base-profile profile.json]");
+    throw new Error(
+      "Usage: omega workflow adapt-communication --workflow-eval-result workflow.eval.json [--base-profile profile.json]",
+    );
   }
 
   const baseProfilePath = valueAfter(args, "--base-profile");
-  const baseProfile = baseProfilePath !== undefined
-    ? JSON.parse(await readFile(baseProfilePath, "utf8")) as WorkflowCommunicationOptimizationProfile
-    : undefined;
-  const strictness = workflowCommunicationOptimizationStrictnessFromArg(valueAfter(args, "--strictness"));
+  const baseProfile =
+    baseProfilePath !== undefined
+      ? (JSON.parse(
+          await readFile(baseProfilePath, "utf8"),
+        ) as WorkflowCommunicationOptimizationProfile)
+      : undefined;
+  const strictness = workflowCommunicationOptimizationStrictnessFromArg(
+    valueAfter(args, "--strictness"),
+  );
   const adaptation = createAdaptiveWorkflowCommunicationOptimizationProfile({
     ...(valueAfter(args, "--id") !== undefined ? { id: valueAfter(args, "--id")! } : {}),
     ...(baseProfile !== undefined ? { baseProfile } : {}),
@@ -2640,8 +3185,8 @@ async function workflowAdaptCommunication(args: string[]): Promise<number> {
     metadata: {
       source: "omega-cli",
       resultPaths,
-      ...(baseProfilePath !== undefined ? { baseProfilePath } : {})
-    }
+      ...(baseProfilePath !== undefined ? { baseProfilePath } : {}),
+    },
   });
 
   const outPath = valueAfter(args, "--out");
@@ -2658,7 +3203,7 @@ async function workflowAdaptCommunication(args: string[]): Promise<number> {
     resultPaths,
     ...(outPath !== undefined ? { outPath } : {}),
     ...(profileOutPath !== undefined ? { profileOutPath } : {}),
-    json: hasFlag(args, "--json")
+    json: hasFlag(args, "--json"),
   });
   return 0;
 }
@@ -2686,37 +3231,68 @@ async function workflowCommunicationPolicy(args: string[]): Promise<number> {
   if (command === "get") {
     return workflowCommunicationPolicyGet(commandArgs);
   }
-  if (command === "promote" || command === "accept" || command === "retire" || command === "review") {
+  if (
+    command === "promote" ||
+    command === "accept" ||
+    command === "retire" ||
+    command === "review"
+  ) {
     return workflowCommunicationPolicyReview(command, commandArgs);
   }
 
-  throw new Error(`Unknown workflow communication-policy command: ${workflowApprovalDisplayText(String(command))}`);
+  throw new Error(
+    `Unknown workflow communication-policy command: ${workflowApprovalDisplayText(String(command))}`,
+  );
 }
 
 async function workflowCommunicationPolicySave(args: string[]): Promise<number> {
   const storePath = workflowCommunicationPolicyStorePath(args);
   const profilePath = valueAfter(args, "--profile") ?? valueAfter(args, "--communication-profile");
-  const adaptationPath = valueAfter(args, "--adaptation") ?? valueAfter(args, "--communication-adaptation");
-  const optimizationPath = valueAfter(args, "--workflow-optimization-result") ?? valueAfter(args, "--optimization-result");
-  const profile = profilePath !== undefined ? workflowCommunicationProfileFromJson(await readJsonFile(profilePath), profilePath) : undefined;
-  const adaptation = adaptationPath !== undefined ? adaptiveWorkflowCommunicationOptimizationFromJson(await readJsonFile(adaptationPath), adaptationPath) : undefined;
-  const workflowOptimizationResult = optimizationPath !== undefined ? workflowOptimizationResultFromJson(await readJsonFile(optimizationPath), optimizationPath) : undefined;
+  const adaptationPath =
+    valueAfter(args, "--adaptation") ?? valueAfter(args, "--communication-adaptation");
+  const optimizationPath =
+    valueAfter(args, "--workflow-optimization-result") ?? valueAfter(args, "--optimization-result");
+  const profile =
+    profilePath !== undefined
+      ? workflowCommunicationProfileFromJson(await readJsonFile(profilePath), profilePath)
+      : undefined;
+  const adaptation =
+    adaptationPath !== undefined
+      ? adaptiveWorkflowCommunicationOptimizationFromJson(
+          await readJsonFile(adaptationPath),
+          adaptationPath,
+        )
+      : undefined;
+  const workflowOptimizationResult =
+    optimizationPath !== undefined
+      ? workflowOptimizationResultFromJson(await readJsonFile(optimizationPath), optimizationPath)
+      : undefined;
   const status = workflowCommunicationPolicyStatusFromArg(valueAfter(args, "--status"));
   const metadata = jsonObjectArg(args, "--metadata-json");
   const store = new FileWorkflowCommunicationPolicyStore(storePath);
   const record = await store.save({
-    ...(valueAfter(args, "--policy-id") !== undefined ? { policyId: valueAfter(args, "--policy-id")! } : {}),
-    ...(valueAfter(args, "--workflow-id") !== undefined ? { workflowId: valueAfter(args, "--workflow-id")! } : {}),
+    ...(valueAfter(args, "--policy-id") !== undefined
+      ? { policyId: valueAfter(args, "--policy-id")! }
+      : {}),
+    ...(valueAfter(args, "--workflow-id") !== undefined
+      ? { workflowId: valueAfter(args, "--workflow-id")! }
+      : {}),
     ...(profile !== undefined ? { profile } : {}),
     ...(adaptation !== undefined ? { adaptation } : {}),
     ...(workflowOptimizationResult !== undefined ? { workflowOptimizationResult } : {}),
     ...(status !== undefined ? { status } : {}),
-    ...(valueAfter(args, "--release-id") !== undefined ? { releaseId: valueAfter(args, "--release-id")! } : {}),
+    ...(valueAfter(args, "--release-id") !== undefined
+      ? { releaseId: valueAfter(args, "--release-id")! }
+      : {}),
     ...(valueAfter(args, "--owner") !== undefined ? { ownerId: valueAfter(args, "--owner")! } : {}),
-    ...(valueAfter(args, "--reviewer") !== undefined ? { reviewerId: valueAfter(args, "--reviewer")! } : {}),
-    ...(valueAfter(args, "--review-notes") !== undefined ? { reviewNotes: valueAfter(args, "--review-notes")! } : {}),
+    ...(valueAfter(args, "--reviewer") !== undefined
+      ? { reviewerId: valueAfter(args, "--reviewer")! }
+      : {}),
+    ...(valueAfter(args, "--review-notes") !== undefined
+      ? { reviewNotes: valueAfter(args, "--review-notes")! }
+      : {}),
     tags: valuesAfter(args, "--tag"),
-    ...(metadata !== undefined ? { metadata } : {})
+    ...(metadata !== undefined ? { metadata } : {}),
   });
 
   printWorkflowCommunicationPolicyRecord({ storePath, record, json: hasFlag(args, "--json") });
@@ -2725,7 +3301,8 @@ async function workflowCommunicationPolicySave(args: string[]): Promise<number> 
 
 async function workflowCommunicationPolicyPromoteFromOptimization(args: string[]): Promise<number> {
   const storePath = workflowCommunicationPolicyStorePath(args);
-  const optimizationPath = valueAfter(args, "--workflow-optimization-result") ??
+  const optimizationPath =
+    valueAfter(args, "--workflow-optimization-result") ??
     valueAfter(args, "--optimization-result") ??
     firstPositionalArg(args, [
       "--store",
@@ -2740,25 +3317,40 @@ async function workflowCommunicationPolicyPromoteFromOptimization(args: string[]
       "--reviewer",
       "--review-notes",
       "--metadata-json",
-      "--tag"
+      "--tag",
     ]);
   if (!optimizationPath) {
-    throw new Error("Usage: omega workflow communication-policy promote-from-optimization --workflow-optimization-result workflow.opt.json [--policy-id team-coordination]");
+    throw new Error(
+      "Usage: omega workflow communication-policy promote-from-optimization --workflow-optimization-result workflow.opt.json [--policy-id team-coordination]",
+    );
   }
   const status = workflowCommunicationPolicyPromotionStatusFromArg(valueAfter(args, "--status"));
-  const workflowOptimizationResult = workflowOptimizationResultFromJson(await readJsonFile(optimizationPath), optimizationPath);
+  const workflowOptimizationResult = workflowOptimizationResultFromJson(
+    await readJsonFile(optimizationPath),
+    optimizationPath,
+  );
   const metadata = jsonObjectArg(args, "--metadata-json");
   const plan = planWorkflowCommunicationPolicyPromotion({
     workflowOptimizationResult,
-    ...(valueAfter(args, "--policy-id") !== undefined ? { policyId: valueAfter(args, "--policy-id")! } : {}),
-    ...(valueAfter(args, "--workflow-id") !== undefined ? { workflowId: valueAfter(args, "--workflow-id")! } : {}),
+    ...(valueAfter(args, "--policy-id") !== undefined
+      ? { policyId: valueAfter(args, "--policy-id")! }
+      : {}),
+    ...(valueAfter(args, "--workflow-id") !== undefined
+      ? { workflowId: valueAfter(args, "--workflow-id")! }
+      : {}),
     ...(status !== undefined ? { status } : {}),
-    ...(valueAfter(args, "--release-id") !== undefined ? { releaseId: valueAfter(args, "--release-id")! } : {}),
+    ...(valueAfter(args, "--release-id") !== undefined
+      ? { releaseId: valueAfter(args, "--release-id")! }
+      : {}),
     ...(valueAfter(args, "--owner") !== undefined ? { ownerId: valueAfter(args, "--owner")! } : {}),
-    ...(valueAfter(args, "--reviewer") !== undefined ? { reviewerId: valueAfter(args, "--reviewer")! } : {}),
-    ...(valueAfter(args, "--review-notes") !== undefined ? { reviewNotes: valueAfter(args, "--review-notes")! } : {}),
+    ...(valueAfter(args, "--reviewer") !== undefined
+      ? { reviewerId: valueAfter(args, "--reviewer")! }
+      : {}),
+    ...(valueAfter(args, "--review-notes") !== undefined
+      ? { reviewNotes: valueAfter(args, "--review-notes")! }
+      : {}),
     tags: valuesAfter(args, "--tag"),
-    ...(metadata !== undefined ? { metadata } : {})
+    ...(metadata !== undefined ? { metadata } : {}),
   });
   if (!plan.ready || plan.createInput === undefined) {
     if (hasFlag(args, "--json")) {
@@ -2766,10 +3358,15 @@ async function workflowCommunicationPolicyPromoteFromOptimization(args: string[]
         store: workflowApprovalJsonField(storePath),
         ready: false,
         reasons: plan.reasons,
-        summary: plan.summary
+        summary: plan.summary,
       });
     } else {
-      writeWorkflowOutput(workflowOutputWriter("stdout"), { lines: ["Workflow communication policy promotion blocked:", ...plan.reasons.map((reason) => `- ${workflowApprovalDisplayText(reason)}`)] });
+      writeWorkflowOutput(workflowOutputWriter("stdout"), {
+        lines: [
+          "Workflow communication policy promotion blocked:",
+          ...plan.reasons.map((reason) => `- ${workflowApprovalDisplayText(reason)}`),
+        ],
+      });
     }
     return 1;
   }
@@ -2816,42 +3413,69 @@ async function workflowCommunicationPolicyEvolveProtocol(args: string[]): Promis
       "--learning-review-store",
       "--review-store",
       "--author",
-      "--out"
-    ])
+      "--out",
+    ]),
   ];
   if (resultPaths.length === 0) {
-    throw new Error("Usage: omega workflow communication-policy evolve-protocol --workflow-eval-result workflow.eval.json --protocol-id team-protocol --reviewer id");
+    throw new Error(
+      "Usage: omega workflow communication-policy evolve-protocol --workflow-eval-result workflow.eval.json --protocol-id team-protocol --reviewer id",
+    );
   }
 
   const storePath = workflowCommunicationPolicyStorePath(args);
   const baseProfilePath = valueAfter(args, "--base-profile") ?? valueAfter(args, "--profile");
-  const workflowOptimizationPlanPath = valueAfter(args, "--workflow-optimization-plan") ?? valueAfter(args, "--optimization-plan");
-  const workflowOptimizationResultPath = valueAfter(args, "--workflow-optimization-result") ?? valueAfter(args, "--optimization-result");
-  const workflowOptimizationPlan = workflowOptimizationPlanPath !== undefined
-    ? await loadWorkflowOptimizationPlan(workflowOptimizationPlanPath)
-    : undefined;
-  const workflowOptimizationResult = workflowOptimizationResultPath !== undefined
-    ? workflowOptimizationResultFromJson(await readJsonFile(workflowOptimizationResultPath), workflowOptimizationResultPath)
-    : undefined;
-  const baseProfile = baseProfilePath !== undefined
-    ? workflowCommunicationProfileFromJson(await readJsonFile(baseProfilePath), baseProfilePath)
-    : workflowOptimizationPlan?.communicationProfile ?? workflowOptimizationResult?.communicationProfile;
-  const strictness = workflowCommunicationOptimizationStrictnessFromArg(valueAfter(args, "--strictness"));
+  const workflowOptimizationPlanPath =
+    valueAfter(args, "--workflow-optimization-plan") ?? valueAfter(args, "--optimization-plan");
+  const workflowOptimizationResultPath =
+    valueAfter(args, "--workflow-optimization-result") ?? valueAfter(args, "--optimization-result");
+  const workflowOptimizationPlan =
+    workflowOptimizationPlanPath !== undefined
+      ? await loadWorkflowOptimizationPlan(workflowOptimizationPlanPath)
+      : undefined;
+  const workflowOptimizationResult =
+    workflowOptimizationResultPath !== undefined
+      ? workflowOptimizationResultFromJson(
+          await readJsonFile(workflowOptimizationResultPath),
+          workflowOptimizationResultPath,
+        )
+      : undefined;
+  const baseProfile =
+    baseProfilePath !== undefined
+      ? workflowCommunicationProfileFromJson(await readJsonFile(baseProfilePath), baseProfilePath)
+      : (workflowOptimizationPlan?.communicationProfile ??
+        workflowOptimizationResult?.communicationProfile);
+  const strictness = workflowCommunicationOptimizationStrictnessFromArg(
+    valueAfter(args, "--strictness"),
+  );
   const status = workflowCommunicationPolicyPromotionStatusFromArg(valueAfter(args, "--status"));
   const metadata = jsonObjectArg(args, "--metadata-json");
   const plan = planWorkflowCommunicationProtocolEvolution({
     evalResults: await Promise.all(resultPaths.map(loadWorkflowEvalResultReference)),
     ...(baseProfile !== undefined ? { baseProfile } : {}),
     ...(strictness !== undefined ? { strictness } : {}),
-    ...(valueAfter(args, "--protocol-id") !== undefined ? { protocolId: valueAfter(args, "--protocol-id")! } : {}),
-    ...(valueAfter(args, "--policy-id") !== undefined ? { protocolId: valueAfter(args, "--policy-id")! } : {}),
-    ...(valueAfter(args, "--workflow-id") !== undefined ? { workflowId: valueAfter(args, "--workflow-id")! } : {}),
-    ...(valueAfter(args, "--release-id") !== undefined ? { releaseId: valueAfter(args, "--release-id")! } : {}),
+    ...(valueAfter(args, "--protocol-id") !== undefined
+      ? { protocolId: valueAfter(args, "--protocol-id")! }
+      : {}),
+    ...(valueAfter(args, "--policy-id") !== undefined
+      ? { protocolId: valueAfter(args, "--policy-id")! }
+      : {}),
+    ...(valueAfter(args, "--workflow-id") !== undefined
+      ? { workflowId: valueAfter(args, "--workflow-id")! }
+      : {}),
+    ...(valueAfter(args, "--release-id") !== undefined
+      ? { releaseId: valueAfter(args, "--release-id")! }
+      : {}),
     ...(valueAfter(args, "--owner") !== undefined ? { ownerId: valueAfter(args, "--owner")! } : {}),
-    ...(valueAfter(args, "--reviewer") !== undefined ? { reviewerId: valueAfter(args, "--reviewer")! } : {}),
+    ...(valueAfter(args, "--reviewer") !== undefined
+      ? { reviewerId: valueAfter(args, "--reviewer")! }
+      : {}),
     ...(status !== undefined ? { policyStatus: status } : {}),
-    ...(optionalInt(args, "--min-evidence-count") !== undefined ? { minEvidenceCount: optionalInt(args, "--min-evidence-count")! } : {}),
-    requireGovernanceReview: !(hasFlag(args, "--allow-unreviewed") || hasFlag(args, "--no-governance-review")),
+    ...(optionalInt(args, "--min-evidence-count") !== undefined
+      ? { minEvidenceCount: optionalInt(args, "--min-evidence-count")! }
+      : {}),
+    requireGovernanceReview: !(
+      hasFlag(args, "--allow-unreviewed") || hasFlag(args, "--no-governance-review")
+    ),
     metadata: {
       ...(metadata ?? {}),
       source: "omega-cli",
@@ -2859,9 +3483,13 @@ async function workflowCommunicationPolicyEvolveProtocol(args: string[]): Promis
       ...(baseProfilePath !== undefined ? { baseProfilePath } : {}),
       ...(workflowOptimizationPlanPath !== undefined ? { workflowOptimizationPlanPath } : {}),
       ...(workflowOptimizationResultPath !== undefined ? { workflowOptimizationResultPath } : {}),
-      ...(workflowOptimizationPlan?.id !== undefined ? { workflowOptimizationPlanId: workflowOptimizationPlan.id } : {}),
-      ...(workflowOptimizationResult?.id !== undefined ? { workflowOptimizationResultId: workflowOptimizationResult.id } : {})
-    }
+      ...(workflowOptimizationPlan?.id !== undefined
+        ? { workflowOptimizationPlanId: workflowOptimizationPlan.id }
+        : {}),
+      ...(workflowOptimizationResult?.id !== undefined
+        ? { workflowOptimizationResultId: workflowOptimizationResult.id }
+        : {}),
+    },
   });
 
   const outPath = valueAfter(args, "--out");
@@ -2880,11 +3508,13 @@ async function workflowCommunicationPolicyEvolveProtocol(args: string[]): Promis
         plan,
         ...(learning !== undefined ? { learning } : {}),
         ...(outPath !== undefined ? { outPath } : {}),
-        json: hasFlag(args, "--json")
+        json: hasFlag(args, "--json"),
       });
       return 1;
     }
-    record = await new FileWorkflowCommunicationPolicyStore(storePath).save(plan.materialization.createInput);
+    record = await new FileWorkflowCommunicationPolicyStore(storePath).save(
+      plan.materialization.createInput,
+    );
   }
 
   printWorkflowCommunicationProtocolEvolutionPlan({
@@ -2894,7 +3524,7 @@ async function workflowCommunicationPolicyEvolveProtocol(args: string[]): Promis
     ...(record !== undefined ? { record } : {}),
     ...(learning !== undefined ? { learning } : {}),
     ...(outPath !== undefined ? { outPath } : {}),
-    json: hasFlag(args, "--json")
+    json: hasFlag(args, "--json"),
   });
   return 0;
 }
@@ -2910,15 +3540,19 @@ interface WorkflowCommunicationProtocolLearningArtifacts {
 
 async function workflowCommunicationProtocolLearningArtifacts(
   args: string[],
-  plan: WorkflowCommunicationProtocolEvolutionPlan
+  plan: WorkflowCommunicationProtocolEvolutionPlan,
 ): Promise<WorkflowCommunicationProtocolLearningArtifacts | undefined> {
-  const artifactPlanOut = valueAfter(args, "--learning-artifact-plan-out") ?? valueAfter(args, "--artifact-plan-out");
-  const materializationOut = valueAfter(args, "--learning-materialization-out") ?? valueAfter(args, "--materialization-out");
-  const materialize = hasFlag(args, "--materialize-learning") ||
+  const artifactPlanOut =
+    valueAfter(args, "--learning-artifact-plan-out") ?? valueAfter(args, "--artifact-plan-out");
+  const materializationOut =
+    valueAfter(args, "--learning-materialization-out") ?? valueAfter(args, "--materialization-out");
+  const materialize =
+    hasFlag(args, "--materialize-learning") ||
     hasFlag(args, "--queue-learning-reviews") ||
     hasFlag(args, "--queue-reviews") ||
     materializationOut !== undefined;
-  const queueReviews = hasFlag(args, "--queue-learning-reviews") || hasFlag(args, "--queue-reviews");
+  const queueReviews =
+    hasFlag(args, "--queue-learning-reviews") || hasFlag(args, "--queue-reviews");
   const shouldPlan = artifactPlanOut !== undefined || materialize || queueReviews;
   if (!shouldPlan) {
     return undefined;
@@ -2933,15 +3567,21 @@ async function workflowCommunicationProtocolLearningArtifacts(
   const ownerId = valueAfter(args, "--owner");
   const releaseId = valueAfter(args, "--release-id");
   const reviewerId = valueAfter(args, "--reviewer");
-  const artifactPlan = createLearningArtifactPlanFromWorkflowCommunicationProtocolEvolution(agent, plan, {
-    ...(valueAfter(args, "--workflow-id") !== undefined ? { workflowId: valueAfter(args, "--workflow-id")! } : {}),
-    ...(releaseId !== undefined ? { releaseId } : {}),
-    ...(ownerId !== undefined ? { ownerId } : {}),
-    metadata: {
-      source: "omega-cli",
-      protocolEvolutionId: plan.id
-    }
-  });
+  const artifactPlan = createLearningArtifactPlanFromWorkflowCommunicationProtocolEvolution(
+    agent,
+    plan,
+    {
+      ...(valueAfter(args, "--workflow-id") !== undefined
+        ? { workflowId: valueAfter(args, "--workflow-id")! }
+        : {}),
+      ...(releaseId !== undefined ? { releaseId } : {}),
+      ...(ownerId !== undefined ? { ownerId } : {}),
+      metadata: {
+        source: "omega-cli",
+        protocolEvolutionId: plan.id,
+      },
+    },
+  );
   if (artifactPlanOut !== undefined) {
     await writeJsonFile(artifactPlanOut, learningArtifactPlanToJson(artifactPlan));
   }
@@ -2951,22 +3591,25 @@ async function workflowCommunicationProtocolLearningArtifacts(
   }
 
   const evalStorePath = valueAfter(args, "--eval-store") ?? ".omega/evals.json";
-  const regressionStorePath = valueAfter(args, "--regression-store") ?? ".omega/regression-packs.json";
+  const regressionStorePath =
+    valueAfter(args, "--regression-store") ?? ".omega/regression-packs.json";
   const materialization = await withEvalRegistry(evalStorePath, async (evalRegistry) =>
     materializeLearningArtifactPlan(artifactPlan, {
       evalRegistry,
       regressionPackStore: new FileRegressionPackStore(regressionStorePath),
       ...(ownerId !== undefined ? { ownerId } : {}),
       ...(releaseId !== undefined ? { releaseId } : {}),
-      ...(valueAfter(args, "--author") !== undefined ? { authorId: valueAfter(args, "--author")! } : {}),
+      ...(valueAfter(args, "--author") !== undefined
+        ? { authorId: valueAfter(args, "--author")! }
+        : {}),
       ...(reviewerId !== undefined ? { reviewerId } : {}),
       ...(hasFlag(args, "--force-new-version") ? { forceNewVersion: true } : {}),
       ...(hasFlag(args, "--save-without-review") ? { saveWithoutReview: true } : {}),
       metadata: {
         source: "omega-cli",
-        protocolEvolutionId: plan.id
-      }
-    })
+        protocolEvolutionId: plan.id,
+      },
+    }),
   );
   if (materializationOut !== undefined) {
     await writeJsonFile(materializationOut, learningArtifactMaterializationToJson(materialization));
@@ -2977,25 +3620,32 @@ async function workflowCommunicationProtocolLearningArtifacts(
       plan: artifactPlan,
       materialization,
       ...(artifactPlanOut !== undefined ? { artifactPlanOut } : {}),
-      ...(materializationOut !== undefined ? { materializationOut } : {})
+      ...(materializationOut !== undefined ? { materializationOut } : {}),
     };
   }
 
-  const reviewStore = valueAfter(args, "--learning-review-store") ?? valueAfter(args, "--review-store") ?? ".omega/learning-reviews.json";
-  const reviews = await queueLearningArtifactReviews(materialization, new FileLearningArtifactReviewStore(reviewStore), {
-    ...(ownerId !== undefined ? { ownerId } : {}),
-    metadata: {
-      source: "omega-cli",
-      protocolEvolutionId: plan.id
-    }
-  });
+  const reviewStore =
+    valueAfter(args, "--learning-review-store") ??
+    valueAfter(args, "--review-store") ??
+    ".omega/learning-reviews.json";
+  const reviews = await queueLearningArtifactReviews(
+    materialization,
+    new FileLearningArtifactReviewStore(reviewStore),
+    {
+      ...(ownerId !== undefined ? { ownerId } : {}),
+      metadata: {
+        source: "omega-cli",
+        protocolEvolutionId: plan.id,
+      },
+    },
+  );
   return {
     plan: artifactPlan,
     materialization,
     reviews,
     reviewStore,
     ...(artifactPlanOut !== undefined ? { artifactPlanOut } : {}),
-    ...(materializationOut !== undefined ? { materializationOut } : {})
+    ...(materializationOut !== undefined ? { materializationOut } : {}),
   };
 }
 
@@ -3004,12 +3654,18 @@ async function workflowCommunicationPolicyList(args: string[]): Promise<number> 
   const status = workflowCommunicationPolicyStatusFromArg(valueAfter(args, "--status"));
   const limit = optionalInt(args, "--limit");
   const records = await new FileWorkflowCommunicationPolicyStore(storePath).list({
-    ...(valueAfter(args, "--policy-id") !== undefined ? { policyId: valueAfter(args, "--policy-id")! } : {}),
-    ...(valueAfter(args, "--workflow-id") !== undefined ? { workflowId: valueAfter(args, "--workflow-id")! } : {}),
-    ...(valueAfter(args, "--profile-id") !== undefined ? { profileId: valueAfter(args, "--profile-id")! } : {}),
+    ...(valueAfter(args, "--policy-id") !== undefined
+      ? { policyId: valueAfter(args, "--policy-id")! }
+      : {}),
+    ...(valueAfter(args, "--workflow-id") !== undefined
+      ? { workflowId: valueAfter(args, "--workflow-id")! }
+      : {}),
+    ...(valueAfter(args, "--profile-id") !== undefined
+      ? { profileId: valueAfter(args, "--profile-id")! }
+      : {}),
     ...(status !== undefined ? { status } : {}),
     tags: valuesAfter(args, "--tag"),
-    ...(limit !== undefined ? { limit } : {})
+    ...(limit !== undefined ? { limit } : {}),
   });
   printWorkflowCommunicationPolicyList({ storePath, records, json: hasFlag(args, "--json") });
   return 0;
@@ -3017,13 +3673,18 @@ async function workflowCommunicationPolicyList(args: string[]): Promise<number> 
 
 async function workflowCommunicationPolicyGet(args: string[]): Promise<number> {
   const storePath = workflowCommunicationPolicyStorePath(args);
-  const id = valueAfter(args, "--id") ?? firstPositionalArg(args, ["--store", "--policy-store", "--id"]);
+  const id =
+    valueAfter(args, "--id") ?? firstPositionalArg(args, ["--store", "--policy-store", "--id"]);
   if (!id) {
-    throw new Error("Usage: omega workflow communication-policy get <policyRecordId> [--store .omega/workflow-communication-policies.json]");
+    throw new Error(
+      "Usage: omega workflow communication-policy get <policyRecordId> [--store .omega/workflow-communication-policies.json]",
+    );
   }
   const record = await new FileWorkflowCommunicationPolicyStore(storePath).get(id);
   if (record === undefined) {
-    throw new Error(`Workflow communication policy not found: ${workflowApprovalDisplayText(String(id))}`);
+    throw new Error(
+      `Workflow communication policy not found: ${workflowApprovalDisplayText(String(id))}`,
+    );
   }
   printWorkflowCommunicationPolicyRecord({ storePath, record, json: hasFlag(args, "--json") });
   return 0;
@@ -3031,34 +3692,49 @@ async function workflowCommunicationPolicyGet(args: string[]): Promise<number> {
 
 async function workflowCommunicationPolicyReview(command: string, args: string[]): Promise<number> {
   const storePath = workflowCommunicationPolicyStorePath(args);
-  const id = valueAfter(args, "--id") ?? firstPositionalArg(args, [
-    "--store",
-    "--policy-store",
-    "--id",
-    "--status",
-    "--reviewer",
-    "--review-notes",
-    "--release-id",
-    "--metadata-json"
-  ]);
+  const id =
+    valueAfter(args, "--id") ??
+    firstPositionalArg(args, [
+      "--store",
+      "--policy-store",
+      "--id",
+      "--status",
+      "--reviewer",
+      "--review-notes",
+      "--release-id",
+      "--metadata-json",
+    ]);
   if (!id) {
-    throw new Error(`Usage: omega workflow communication-policy ${workflowApprovalDisplayText(String(command))} <policyRecordId> [--store .omega/workflow-communication-policies.json]`);
+    throw new Error(
+      `Usage: omega workflow communication-policy ${workflowApprovalDisplayText(String(command))} <policyRecordId> [--store .omega/workflow-communication-policies.json]`,
+    );
   }
   const status =
-    command === "promote" ? "promoted" :
-    command === "accept" ? "accepted" :
-    command === "retire" ? "retired" :
-    workflowCommunicationPolicyStatusFromArg(valueAfter(args, "--status"));
+    command === "promote"
+      ? "promoted"
+      : command === "accept"
+        ? "accepted"
+        : command === "retire"
+          ? "retired"
+          : workflowCommunicationPolicyStatusFromArg(valueAfter(args, "--status"));
   if (status === undefined) {
-    throw new Error("Usage: omega workflow communication-policy review <policyRecordId> --status candidate|accepted|promoted|retired");
+    throw new Error(
+      "Usage: omega workflow communication-policy review <policyRecordId> --status candidate|accepted|promoted|retired",
+    );
   }
   const metadata = jsonObjectArg(args, "--metadata-json");
   const record = await new FileWorkflowCommunicationPolicyStore(storePath).review(id, {
     status,
-    ...(valueAfter(args, "--reviewer") !== undefined ? { reviewerId: valueAfter(args, "--reviewer")! } : {}),
-    ...(valueAfter(args, "--review-notes") !== undefined ? { reviewNotes: valueAfter(args, "--review-notes")! } : {}),
-    ...(valueAfter(args, "--release-id") !== undefined ? { releaseId: valueAfter(args, "--release-id")! } : {}),
-    ...(metadata !== undefined ? { metadata } : {})
+    ...(valueAfter(args, "--reviewer") !== undefined
+      ? { reviewerId: valueAfter(args, "--reviewer")! }
+      : {}),
+    ...(valueAfter(args, "--review-notes") !== undefined
+      ? { reviewNotes: valueAfter(args, "--review-notes")! }
+      : {}),
+    ...(valueAfter(args, "--release-id") !== undefined
+      ? { releaseId: valueAfter(args, "--release-id")! }
+      : {}),
+    ...(metadata !== undefined ? { metadata } : {}),
   });
   printWorkflowCommunicationPolicyRecord({ storePath, record, json: hasFlag(args, "--json") });
   return 0;
@@ -3075,16 +3751,39 @@ export async function delegatedWork(args: string[]): Promise<number> {
     return delegatedWorkSaveCommand(commandArgs, delegatedWorkArtifactCommandDeps());
   }
   if (command === "lease-transition" || command === "worktree-lease-transition") {
-    return delegatedWorkLeaseTransitionCommand(commandArgs, delegatedWorkLeaseTransitionCommandDeps());
+    return delegatedWorkLeaseTransitionCommand(
+      commandArgs,
+      delegatedWorkLeaseTransitionCommandDeps(),
+    );
   }
-  if (command === "lease-release" || command === "worktree-lease-release" || command === "release-lease") {
-    return delegatedWorkLeaseTransitionCommand(commandArgs, delegatedWorkLeaseTransitionCommandDeps(), "released");
+  if (
+    command === "lease-release" ||
+    command === "worktree-lease-release" ||
+    command === "release-lease"
+  ) {
+    return delegatedWorkLeaseTransitionCommand(
+      commandArgs,
+      delegatedWorkLeaseTransitionCommandDeps(),
+      "released",
+    );
   }
-  if (command === "lease-expire" || command === "worktree-lease-expire" || command === "expire-lease") {
-    return delegatedWorkLeaseTransitionCommand(commandArgs, delegatedWorkLeaseTransitionCommandDeps(), "expired");
+  if (
+    command === "lease-expire" ||
+    command === "worktree-lease-expire" ||
+    command === "expire-lease"
+  ) {
+    return delegatedWorkLeaseTransitionCommand(
+      commandArgs,
+      delegatedWorkLeaseTransitionCommandDeps(),
+      "expired",
+    );
   }
   if (command === "lease-conflict" || command === "worktree-lease-conflict") {
-    return delegatedWorkLeaseTransitionCommand(commandArgs, delegatedWorkLeaseTransitionCommandDeps(), "conflict");
+    return delegatedWorkLeaseTransitionCommand(
+      commandArgs,
+      delegatedWorkLeaseTransitionCommandDeps(),
+      "conflict",
+    );
   }
   if (command === "run" || command === "worker-run") {
     return delegatedWorkRunCommand(commandArgs, delegatedWorkRunCommandDeps());
@@ -3092,19 +3791,35 @@ export async function delegatedWork(args: string[]): Promise<number> {
   if (command === "patch-capture" || command === "capture-patch" || command === "patch") {
     return delegatedWorkPatchCaptureCommand(commandArgs);
   }
-  if (command === "patch-compare" || command === "compare-patches" || command === "patch-comparison") {
+  if (
+    command === "patch-compare" ||
+    command === "compare-patches" ||
+    command === "patch-comparison"
+  ) {
     return delegatedWorkPatchCompareCommand(commandArgs);
   }
   if (command === "patch-policy-eval" || command === "patch-risk" || command === "patch-policy") {
     return delegatedWorkPatchPolicyEvalCommand(commandArgs);
   }
-  if (command === "patch-release-gate" || command === "patch-gate" || command === "code-worker-patch-release-gate") {
+  if (
+    command === "patch-release-gate" ||
+    command === "patch-gate" ||
+    command === "code-worker-patch-release-gate"
+  ) {
     return delegatedWorkPatchReleaseGateCommand(commandArgs, delegatedWorkReceiptCommandDeps());
   }
-  if (command === "adapter-save" || command === "save-adapter" || command === "worker-adapter-save") {
+  if (
+    command === "adapter-save" ||
+    command === "save-adapter" ||
+    command === "worker-adapter-save"
+  ) {
     return delegatedWorkAdapterSaveCommand(commandArgs);
   }
-  if (command === "adapter-list" || command === "list-adapters" || command === "worker-adapter-list") {
+  if (
+    command === "adapter-list" ||
+    command === "list-adapters" ||
+    command === "worker-adapter-list"
+  ) {
     return delegatedWorkAdapterListCommand(commandArgs);
   }
   if (command === "adapter-get" || command === "get-adapter" || command === "worker-adapter-get") {
@@ -3113,19 +3828,40 @@ export async function delegatedWork(args: string[]): Promise<number> {
   if (command === "adapter-run" || command === "run-adapter" || command === "worker-adapter-run") {
     return delegatedWorkAdapterRunCommand(commandArgs, delegatedWorkAdapterRunCommandDeps());
   }
-  if (command === "code-worker-admit" || command === "code-worker-kit" || command === "admit-code-worker") {
+  if (
+    command === "code-worker-admit" ||
+    command === "code-worker-kit" ||
+    command === "admit-code-worker"
+  ) {
     return delegatedWorkCodeWorkerAdmit(commandArgs);
   }
-  if (command === "interactive-session-save" || command === "worker-session-save" || command === "worker-session" || command === "interactive-worker-session") {
+  if (
+    command === "interactive-session-save" ||
+    command === "worker-session-save" ||
+    command === "worker-session" ||
+    command === "interactive-worker-session"
+  ) {
     return delegatedWorkInteractiveWorkerSessionSave(commandArgs);
   }
-  if (command === "interactive-session-eval" || command === "worker-session-eval" || command === "interactive-worker-session-eval") {
+  if (
+    command === "interactive-session-eval" ||
+    command === "worker-session-eval" ||
+    command === "interactive-worker-session-eval"
+  ) {
     return delegatedWorkInteractiveWorkerSessionEval(commandArgs);
   }
-  if (command === "interactive-session-optimize" || command === "worker-session-optimize" || command === "responder-policy-optimize") {
+  if (
+    command === "interactive-session-optimize" ||
+    command === "worker-session-optimize" ||
+    command === "responder-policy-optimize"
+  ) {
     return delegatedWorkInteractiveWorkerResponderPolicyOptimize(commandArgs);
   }
-  if (command === "interactive-session-send" || command === "worker-session-send" || command === "interactive-worker-session-send") {
+  if (
+    command === "interactive-session-send" ||
+    command === "worker-session-send" ||
+    command === "interactive-worker-session-send"
+  ) {
     return delegatedWorkInteractiveWorkerSessionSend(commandArgs);
   }
   if (command === "dispatch-plan" || command === "dispatch" || command === "mission-dispatch") {
@@ -3134,40 +3870,90 @@ export async function delegatedWork(args: string[]): Promise<number> {
   if (command === "dispatch-run" || command === "mission-run" || command === "run-dispatch") {
     return delegatedWorkDispatchRun(commandArgs);
   }
-  if (command === "dispatch-run-eval" || command === "eval-dispatch-run" || command === "dispatch-eval") {
+  if (
+    command === "dispatch-run-eval" ||
+    command === "eval-dispatch-run" ||
+    command === "dispatch-eval"
+  ) {
     return delegatedWorkDispatchRunEvalCommand(commandArgs, delegatedWorkEvalCommandDeps());
   }
-  if (command === "worker-pool-eval" || command === "supervisor-pool-eval" || command === "pool-eval") {
+  if (
+    command === "worker-pool-eval" ||
+    command === "supervisor-pool-eval" ||
+    command === "pool-eval"
+  ) {
     return delegatedWorkWorkerPoolEvalCommand(commandArgs, delegatedWorkEvalCommandDeps());
   }
-  if (command === "worker-pool-eval-compare" || command === "compare-worker-pool-eval" || command === "supervisor-pool-eval-compare" || command === "pool-eval-compare") {
+  if (
+    command === "worker-pool-eval-compare" ||
+    command === "compare-worker-pool-eval" ||
+    command === "supervisor-pool-eval-compare" ||
+    command === "pool-eval-compare"
+  ) {
     return delegatedWorkWorkerPoolEvalCompareCommand(commandArgs, delegatedWorkEvalCommandDeps());
   }
   if (command === "dispatch-run-optimize" || command === "optimize-dispatch-run") {
-    return delegatedWorkTeamOptimizeCommand(commandArgs, "dispatch", delegatedWorkOptimizationCommandDeps());
+    return delegatedWorkTeamOptimizeCommand(
+      commandArgs,
+      "dispatch",
+      delegatedWorkOptimizationCommandDeps(),
+    );
   }
-  if (command === "worker-pool-optimize" || command === "optimize-worker-pool" || command === "supervisor-pool-optimize") {
-    return delegatedWorkTeamOptimizeCommand(commandArgs, "worker_pool", delegatedWorkOptimizationCommandDeps());
+  if (
+    command === "worker-pool-optimize" ||
+    command === "optimize-worker-pool" ||
+    command === "supervisor-pool-optimize"
+  ) {
+    return delegatedWorkTeamOptimizeCommand(
+      commandArgs,
+      "worker_pool",
+      delegatedWorkOptimizationCommandDeps(),
+    );
   }
   if (command === "team-optimize") {
-    return delegatedWorkTeamOptimizeCommand(commandArgs, "mixed", delegatedWorkOptimizationCommandDeps());
+    return delegatedWorkTeamOptimizeCommand(
+      commandArgs,
+      "mixed",
+      delegatedWorkOptimizationCommandDeps(),
+    );
   }
-  if (command === "team-optimization-memory" || command === "dispatch-run-optimize-memory" || command === "optimize-memory") {
+  if (
+    command === "team-optimization-memory" ||
+    command === "dispatch-run-optimize-memory" ||
+    command === "optimize-memory"
+  ) {
     return delegatedWorkTeamOptimizationMemory(commandArgs);
   }
-  if (command === "responder-policy-optimization-memory" || command === "interactive-session-optimize-memory" || command === "interactive-session-optimization-memory") {
+  if (
+    command === "responder-policy-optimization-memory" ||
+    command === "interactive-session-optimize-memory" ||
+    command === "interactive-session-optimization-memory"
+  ) {
     return delegatedWorkResponderPolicyOptimizationMemory(commandArgs);
   }
-  if (command === "runtime-mesh-plan" || command === "capability-runtime-mesh-plan" || command === "runtime-mesh") {
+  if (
+    command === "runtime-mesh-plan" ||
+    command === "capability-runtime-mesh-plan" ||
+    command === "runtime-mesh"
+  ) {
     return delegatedWorkRuntimeMeshPlan(commandArgs);
   }
-  if (command === "runtime-mesh-open" || command === "capability-runtime-mesh-open" || command === "open-runtime-mesh") {
+  if (
+    command === "runtime-mesh-open" ||
+    command === "capability-runtime-mesh-open" ||
+    command === "open-runtime-mesh"
+  ) {
     return delegatedWorkRuntimeMeshOpen(commandArgs);
   }
   if (command === "mailbox-run" || command === "mailbox-worker" || command === "worker-loop") {
     return delegatedWorkMailboxRun(commandArgs);
   }
-  if (command === "worker-pool" || command === "worker-pool-run" || command === "supervisor-pool" || command === "supervisor-run") {
+  if (
+    command === "worker-pool" ||
+    command === "worker-pool-run" ||
+    command === "supervisor-pool" ||
+    command === "supervisor-run"
+  ) {
     return delegatedWorkWorkerPoolRun(commandArgs);
   }
   if (command === "review" || command === "code-review") {
@@ -3199,7 +3985,7 @@ function delegatedWorkEvalCommandDeps(): DelegatedWorkEvalCommandDeps {
     remoteDelegatedWorkArtifactRecordFromResponse,
     writeJson,
     printDelegatedWorkRecord,
-    printDelegatedWorkRemoteRecord
+    printDelegatedWorkRemoteRecord,
   };
 }
 
@@ -3212,13 +3998,13 @@ function delegatedWorkOptimizationCommandDeps(): DelegatedWorkOptimizationComman
     printDelegatedWorkRecord,
     printDelegatedWorkRemoteRecord,
     dispatchPolicyFromEvalRecords: delegatedWorkDispatchPolicyFromEvalRecords,
-    supervisorPoolPolicyFromEvalRecords: delegatedWorkSupervisorPoolPolicyFromEvalRecords
+    supervisorPoolPolicyFromEvalRecords: delegatedWorkSupervisorPoolPolicyFromEvalRecords,
   };
 }
 
 function delegatedWorkArtifactCommandDeps(): DelegatedWorkArtifactCommandDeps {
   return {
-    printDelegatedWorkRecord
+    printDelegatedWorkRecord,
   };
 }
 
@@ -3230,13 +4016,13 @@ function delegatedWorkLeaseTransitionCommandDeps(): DelegatedWorkLeaseTransition
     getRemoteDelegatedWorkArtifactRecord,
     listRemoteDelegatedWorkArtifactRecords,
     saveRemoteDelegatedWorkArtifactRecord,
-    printDelegatedWorkRemoteRecord
+    printDelegatedWorkRemoteRecord,
   };
 }
 
 function delegatedWorkAdapterRunCommandDeps(): DelegatedWorkAdapterRunCommandDeps {
   return {
-    printDelegatedWorkRecord
+    printDelegatedWorkRecord,
   };
 }
 
@@ -3249,13 +4035,13 @@ function delegatedWorkReceiptCommandDeps(): DelegatedWorkReceiptCommandDeps {
     saveRemoteDelegatedWorkArtifactRecord,
     remoteDelegatedWorkArtifactRecordFromResponse,
     printDelegatedWorkRecord,
-    printDelegatedWorkRemoteRecord
+    printDelegatedWorkRemoteRecord,
   };
 }
 
 function delegatedWorkRunCommandDeps(): DelegatedWorkRunCommandDeps {
   return {
-    printDelegatedWorkRecord
+    printDelegatedWorkRecord,
   };
 }
 
@@ -3290,7 +4076,7 @@ function delegatedWorkMailboxRunCommandDeps(): DelegatedWorkMailboxRunCommandDep
     claimRemoteAgentMailboxDelivery,
     appendRemoteAgentMailboxDelivery,
     acknowledgeRemoteAgentMailboxDelivery,
-    saveRemoteDelegatedWorkArtifactRecord
+    saveRemoteDelegatedWorkArtifactRecord,
   };
 }
 
@@ -3312,7 +4098,7 @@ function delegatedWorkCodeWorkerAdmitCommandDeps(): DelegatedWorkCodeWorkerAdmit
     delegatedWorkStorePath,
     delegatedWorkMailboxStorePath,
     delegatedWorkCodeWorkerManifestFromArgs,
-    delegatedWorkMailboxRun
+    delegatedWorkMailboxRun,
   };
 }
 
@@ -3348,24 +4134,38 @@ function delegatedWorkInteractiveSessionCommandDeps(): DelegatedWorkInteractiveS
     listRemoteDelegatedWorkArtifactRecords,
     saveRemoteDelegatedWorkArtifactRecord,
     printDelegatedWorkRecord,
-    printDelegatedWorkRemoteRecord
+    printDelegatedWorkRemoteRecord,
   };
 }
 
 async function delegatedWorkInteractiveWorkerSessionSave(args: string[]): Promise<number> {
-  return delegatedWorkInteractiveWorkerSessionSaveCommand(args, delegatedWorkInteractiveSessionCommandDeps());
+  return delegatedWorkInteractiveWorkerSessionSaveCommand(
+    args,
+    delegatedWorkInteractiveSessionCommandDeps(),
+  );
 }
 
 async function delegatedWorkInteractiveWorkerSessionEval(args: string[]): Promise<number> {
-  return delegatedWorkInteractiveWorkerSessionEvalCommand(args, delegatedWorkInteractiveSessionCommandDeps());
+  return delegatedWorkInteractiveWorkerSessionEvalCommand(
+    args,
+    delegatedWorkInteractiveSessionCommandDeps(),
+  );
 }
 
-async function delegatedWorkInteractiveWorkerResponderPolicyOptimize(args: string[]): Promise<number> {
-  return delegatedWorkInteractiveWorkerResponderPolicyOptimizeCommand(args, delegatedWorkInteractiveSessionCommandDeps());
+async function delegatedWorkInteractiveWorkerResponderPolicyOptimize(
+  args: string[],
+): Promise<number> {
+  return delegatedWorkInteractiveWorkerResponderPolicyOptimizeCommand(
+    args,
+    delegatedWorkInteractiveSessionCommandDeps(),
+  );
 }
 
 async function delegatedWorkInteractiveWorkerSessionSend(args: string[]): Promise<number> {
-  return delegatedWorkInteractiveWorkerSessionSendCommand(args, delegatedWorkInteractiveSessionCommandDeps());
+  return delegatedWorkInteractiveWorkerSessionSendCommand(
+    args,
+    delegatedWorkInteractiveSessionCommandDeps(),
+  );
 }
 
 function delegatedWorkDispatchCommandDeps(): DelegatedWorkDispatchCommandDeps {
@@ -3408,7 +4208,7 @@ function delegatedWorkDispatchCommandDeps(): DelegatedWorkDispatchCommandDeps {
     delegatedWorkDispatchRunWorkerAdapterId,
     delegatedWorkDispatchRunMailboxArgs,
     delegatedWorkDispatchRunWorkerConcurrency,
-    executeDelegatedWorkLaneJob
+    executeDelegatedWorkLaneJob,
   };
 }
 
@@ -3427,27 +4227,35 @@ async function delegatedWorkTeamOptimizationMemory(args: string[]): Promise<numb
   }
   const storePath = delegatedWorkStorePath(args);
   const memoryStorePath = valueAfter(args, "--memory-store") ?? ".omega/memory.json";
-  const recordId = valueAfter(args, "--profile-record-id") ??
+  const recordId =
+    valueAfter(args, "--profile-record-id") ??
     valueAfter(args, "--optimization-record-id") ??
     valueAfter(args, "--record-id") ??
     valueAfter(args, "--id") ??
     firstPositionalArg(args, DELEGATED_WORK_TEAM_OPTIMIZATION_MEMORY_VALUE_FLAGS);
-	  if (recordId === undefined) {
-	    throw new Error("Usage: omega delegated-work team-optimization-memory <profileRecordId> [--store .omega/delegated-work.json|--server http://127.0.0.1:8787] [--memory-store .omega/memory.json] [--promotion-compare worker-pool.eval.compare.json] [--json]");
+  if (recordId === undefined) {
+    throw new Error(
+      "Usage: omega delegated-work team-optimization-memory <profileRecordId> [--store .omega/delegated-work.json|--server http://127.0.0.1:8787] [--memory-store .omega/memory.json] [--promotion-compare worker-pool.eval.compare.json] [--json]",
+    );
   }
-  const profileRecord = await withDelegatedWorkArtifactStore(storePath, (store) => store.get(recordId));
+  const profileRecord = await withDelegatedWorkArtifactStore(storePath, (store) =>
+    store.get(recordId),
+  );
   if (profileRecord === undefined) {
     throw new Error(`Delegated-work team optimization record not found: ${recordId}`);
   }
   if (!isOmegaDelegatedWorkTeamOptimizationProfile(profileRecord.artifact)) {
-    throw new Error(`Delegated-work record is ${profileRecord.kind}, expected team_optimization_profile: ${recordId}`);
+    throw new Error(
+      `Delegated-work record is ${profileRecord.kind}, expected team_optimization_profile: ${recordId}`,
+    );
   }
-  const promotionComparisonMetadata = await delegatedWorkTeamOptimizationPromotionComparisonMetadata(args);
+  const promotionComparisonMetadata =
+    await delegatedWorkTeamOptimizationPromotionComparisonMetadata(args);
   const memory = new FileMemoryStore(memoryStorePath);
   const result = await materializeDelegatedWorkTeamOptimizationMemoryRecord(
     memory,
     profileRecord.artifact,
-    delegatedWorkTeamOptimizationMemoryOptionsFromArgs(args, promotionComparisonMetadata)
+    delegatedWorkTeamOptimizationMemoryOptionsFromArgs(args, promotionComparisonMetadata),
   );
   printDelegatedWorkTeamOptimizationMemoryMaterialization({
     storePath,
@@ -3456,25 +4264,35 @@ async function delegatedWorkTeamOptimizationMemory(args: string[]): Promise<numb
     record: result.record,
     created: result.created,
     legacyActiveRecord: result.legacyActiveRecord,
-    json: hasFlag(args, "--json")
+    json: hasFlag(args, "--json"),
   });
   // --check is for automation that wants active, recallable memory: a quarantined write is a
   // refusal to promote, and so is finding the old active record still in place. (GATE-RW-212)
-  return hasFlag(args, "--check") && (isQuarantinedMemoryRecord(result.record) || result.legacyActiveRecord) ? 1 : 0;
+  return hasFlag(args, "--check") &&
+    (isQuarantinedMemoryRecord(result.record) || result.legacyActiveRecord)
+    ? 1
+    : 0;
 }
 
-async function delegatedWorkTeamOptimizationMemoryRemote(args: string[], serverUrlInput: string): Promise<number> {
+async function delegatedWorkTeamOptimizationMemoryRemote(
+  args: string[],
+  serverUrlInput: string,
+): Promise<number> {
   const serverUrl = normalizeServerUrl(serverUrlInput);
   const auth = serverAuthFromArgs(args);
-  const recordId = valueAfter(args, "--profile-record-id") ??
+  const recordId =
+    valueAfter(args, "--profile-record-id") ??
     valueAfter(args, "--optimization-record-id") ??
     valueAfter(args, "--record-id") ??
     valueAfter(args, "--id") ??
     firstPositionalArg(args, DELEGATED_WORK_TEAM_OPTIMIZATION_MEMORY_VALUE_FLAGS);
-	  if (recordId === undefined) {
-	    throw new Error("Usage: omega delegated-work team-optimization-memory <profileRecordId> --server http://127.0.0.1:8787 [--promotion-compare worker-pool.eval.compare.json] [--json]");
-	  }
-  const promotionComparisonMetadata = await delegatedWorkTeamOptimizationPromotionComparisonMetadata(args);
+  if (recordId === undefined) {
+    throw new Error(
+      "Usage: omega delegated-work team-optimization-memory <profileRecordId> --server http://127.0.0.1:8787 [--promotion-compare worker-pool.eval.compare.json] [--json]",
+    );
+  }
+  const promotionComparisonMetadata =
+    await delegatedWorkTeamOptimizationPromotionComparisonMetadata(args);
   const response = await postServerJson(
     serverUrl,
     `/delegated-work-artifacts/${encodeURIComponent(recordId)}/memory`,
@@ -3485,20 +4303,25 @@ async function delegatedWorkTeamOptimizationMemoryRemote(args: string[], serverU
       agentId: valueAfter(args, "--agent-id"),
       sessionId: valueAfter(args, "--session-id"),
       tags: valuesAfter(args, "--tag"),
-      metadata: delegatedWorkTeamOptimizationMemoryMetadataFromArgs(args, promotionComparisonMetadata)
+      metadata: delegatedWorkTeamOptimizationMemoryMetadataFromArgs(
+        args,
+        promotionComparisonMetadata,
+      ),
     }),
-    auth
+    auth,
   );
   if (hasFlag(args, "--json")) {
     writeJson({ serverUrl, ...response });
   } else {
     const record = readJsonObjectField(response, "record");
-    process.stdout.write([
-      `Delegated-work team optimization memory: ${String(record.id ?? "")}`,
-      `Created: ${response.created === true ? "yes" : "no"}`,
-      `Profile record: ${recordId}`,
-      `Server: ${serverUrl}`
-    ].join("\n") + "\n");
+    process.stdout.write(
+      [
+        `Delegated-work team optimization memory: ${String(record.id ?? "")}`,
+        `Created: ${response.created === true ? "yes" : "no"}`,
+        `Profile record: ${recordId}`,
+        `Server: ${serverUrl}`,
+      ].join("\n") + "\n",
+    );
   }
   return 0;
 }
@@ -3510,26 +4333,35 @@ async function delegatedWorkResponderPolicyOptimizationMemory(args: string[]): P
   }
   const storePath = delegatedWorkStorePath(args);
   const memoryStorePath = valueAfter(args, "--memory-store") ?? ".omega/memory.json";
-  const recordId = valueAfter(args, "--profile-record-id") ??
+  const recordId =
+    valueAfter(args, "--profile-record-id") ??
     valueAfter(args, "--optimization-record-id") ??
     valueAfter(args, "--record-id") ??
     valueAfter(args, "--id") ??
     firstPositionalArg(args, DELEGATED_WORK_RESPONDER_POLICY_OPTIMIZATION_MEMORY_VALUE_FLAGS);
   if (recordId === undefined) {
-    throw new Error("Usage: omega delegated-work responder-policy-optimization-memory <profileRecordId> [--store .omega/delegated-work.json|--server http://127.0.0.1:8787] [--memory-store .omega/memory.json] [--json]");
+    throw new Error(
+      "Usage: omega delegated-work responder-policy-optimization-memory <profileRecordId> [--store .omega/delegated-work.json|--server http://127.0.0.1:8787] [--memory-store .omega/memory.json] [--json]",
+    );
   }
-  const profileRecord = await withDelegatedWorkArtifactStore(storePath, (store) => store.get(recordId));
+  const profileRecord = await withDelegatedWorkArtifactStore(storePath, (store) =>
+    store.get(recordId),
+  );
   if (profileRecord === undefined) {
-    throw new Error(`Interactive worker responder-policy optimization record not found: ${recordId}`);
+    throw new Error(
+      `Interactive worker responder-policy optimization record not found: ${recordId}`,
+    );
   }
   if (!isOmegaInteractiveWorkerResponderPolicyOptimizationProfile(profileRecord.artifact)) {
-    throw new Error(`Delegated-work record is ${profileRecord.kind}, expected responder_policy_optimization_profile: ${recordId}`);
+    throw new Error(
+      `Delegated-work record is ${profileRecord.kind}, expected responder_policy_optimization_profile: ${recordId}`,
+    );
   }
   const memory = new FileMemoryStore(memoryStorePath);
   const result = await materializeInteractiveWorkerResponderPolicyOptimizationMemoryRecord(
     memory,
     profileRecord.artifact,
-    delegatedWorkResponderPolicyOptimizationMemoryOptionsFromArgs(args)
+    delegatedWorkResponderPolicyOptimizationMemoryOptionsFromArgs(args),
   );
   printDelegatedWorkResponderPolicyOptimizationMemoryMaterialization({
     storePath,
@@ -3537,23 +4369,29 @@ async function delegatedWorkResponderPolicyOptimizationMemory(args: string[]): P
     profileRecord,
     record: result.record,
     created: result.created,
-    json: hasFlag(args, "--json")
+    json: hasFlag(args, "--json"),
   });
   // --check is for automation that wants active, recallable memory: a quarantined
   // write is a refusal to promote, so it must not read as success.
   return hasFlag(args, "--check") && isQuarantinedMemoryRecord(result.record) ? 1 : 0;
 }
 
-async function delegatedWorkResponderPolicyOptimizationMemoryRemote(args: string[], serverUrlInput: string): Promise<number> {
+async function delegatedWorkResponderPolicyOptimizationMemoryRemote(
+  args: string[],
+  serverUrlInput: string,
+): Promise<number> {
   const serverUrl = normalizeServerUrl(serverUrlInput);
   const auth = serverAuthFromArgs(args);
-  const recordId = valueAfter(args, "--profile-record-id") ??
+  const recordId =
+    valueAfter(args, "--profile-record-id") ??
     valueAfter(args, "--optimization-record-id") ??
     valueAfter(args, "--record-id") ??
     valueAfter(args, "--id") ??
     firstPositionalArg(args, DELEGATED_WORK_RESPONDER_POLICY_OPTIMIZATION_MEMORY_VALUE_FLAGS);
   if (recordId === undefined) {
-    throw new Error("Usage: omega delegated-work responder-policy-optimization-memory <profileRecordId> --server http://127.0.0.1:8787 [--json]");
+    throw new Error(
+      "Usage: omega delegated-work responder-policy-optimization-memory <profileRecordId> --server http://127.0.0.1:8787 [--json]",
+    );
   }
   const response = await postServerJson(
     serverUrl,
@@ -3565,20 +4403,22 @@ async function delegatedWorkResponderPolicyOptimizationMemoryRemote(args: string
       agentId: valueAfter(args, "--agent-id"),
       sessionId: valueAfter(args, "--session-id"),
       tags: valuesAfter(args, "--tag"),
-      metadata: jsonObjectArg(args, "--metadata-json")
+      metadata: jsonObjectArg(args, "--metadata-json"),
     }),
-    auth
+    auth,
   );
   if (hasFlag(args, "--json")) {
     writeJson({ serverUrl, ...response });
   } else {
     const record = readJsonObjectField(response, "record");
-    process.stdout.write([
-      `Interactive worker responder-policy optimization memory: ${String(record.id ?? "")}`,
-      `Created: ${response.created === true ? "yes" : "no"}`,
-      `Profile record: ${recordId}`,
-      `Server: ${serverUrl}`
-    ].join("\n") + "\n");
+    process.stdout.write(
+      [
+        `Interactive worker responder-policy optimization memory: ${String(record.id ?? "")}`,
+        `Created: ${response.created === true ? "yes" : "no"}`,
+        `Profile record: ${recordId}`,
+        `Server: ${serverUrl}`,
+      ].join("\n") + "\n",
+    );
   }
   return 0;
 }
@@ -3607,7 +4447,7 @@ function delegatedWorkRuntimeMeshCommandDeps(): DelegatedWorkRuntimeMeshCommandD
     saveRemoteDelegatedWorkArtifactRecord,
     getRemoteDelegatedWorkArtifactRecord,
     ensureRemoteAgentMailboxSession,
-    appendRemoteAgentMailboxDelivery
+    appendRemoteAgentMailboxDelivery,
   };
 }
 
@@ -3655,7 +4495,7 @@ function delegatedWorkWorkerPoolCommandDeps(): DelegatedWorkWorkerPoolCommandDep
     getRemoteAgentMailboxSnapshot,
     listRemoteDelegatedWorkArtifactRecords,
     saveRemoteDelegatedWorkArtifactRecord,
-    executeDelegatedWorkLaneJob
+    executeDelegatedWorkLaneJob,
   };
 }
 
@@ -3708,12 +4548,13 @@ const DELEGATED_WORK_CODE_WORKER_ADMIT_VALUE_FLAGS = [
   "--proof-ref",
   "--release-evidence-ref",
   "--redaction-secret",
-  "--forbidden-substring", "--allow-literal",
+  "--forbidden-substring",
+  "--allow-literal",
   "--arg",
   "--pass-env",
   "--cwd",
   "--timeout-ms",
-  "--task-delivery"
+  "--task-delivery",
 ] as const;
 
 const DELEGATED_WORK_INTERACTIVE_SESSION_VALUE_FLAGS = [
@@ -3747,7 +4588,7 @@ const DELEGATED_WORK_INTERACTIVE_SESSION_VALUE_FLAGS = [
   "--artifact-ref",
   "--source",
   "--tag",
-  "--metadata-json"
+  "--metadata-json",
 ] as const;
 
 const DELEGATED_WORK_INTERACTIVE_SESSION_EVAL_VALUE_FLAGS = [
@@ -3768,7 +4609,7 @@ const DELEGATED_WORK_INTERACTIVE_SESSION_EVAL_VALUE_FLAGS = [
   "--min-score",
   "--evidence-ref",
   "--source",
-  "--tag"
+  "--tag",
 ] as const;
 
 const DELEGATED_WORK_INTERACTIVE_SESSION_OPTIMIZE_VALUE_FLAGS = [
@@ -3788,7 +4629,7 @@ const DELEGATED_WORK_INTERACTIVE_SESSION_OPTIMIZE_VALUE_FLAGS = [
   "--source-tag",
   "--limit",
   "--source",
-  "--tag"
+  "--tag",
 ] as const;
 
 const DELEGATED_WORK_RUNTIME_MESH_PLAN_VALUE_FLAGS = [
@@ -3848,7 +4689,7 @@ const DELEGATED_WORK_RUNTIME_MESH_PLAN_VALUE_FLAGS = [
   "--source",
   "--tag",
   "--out",
-  "--metadata-json"
+  "--metadata-json",
 ] as const;
 
 const DELEGATED_WORK_RUNTIME_MESH_OPEN_VALUE_FLAGS = [
@@ -3877,7 +4718,7 @@ const DELEGATED_WORK_RUNTIME_MESH_OPEN_VALUE_FLAGS = [
   "--available-at",
   "--expires-at",
   "--evidence-ref",
-  "--metadata-json"
+  "--metadata-json",
 ] as const;
 
 const DELEGATED_WORK_INTERACTIVE_SESSION_SEND_VALUE_FLAGS = [
@@ -3923,7 +4764,7 @@ const DELEGATED_WORK_INTERACTIVE_SESSION_SEND_VALUE_FLAGS = [
   "--trace-ref",
   "--evidence-ref",
   "--metadata-json",
-  "--message-metadata-json"
+  "--message-metadata-json",
 ] as const;
 
 const DELEGATED_WORK_DISPATCH_PLAN_VALUE_FLAGS = [
@@ -3989,7 +4830,7 @@ const DELEGATED_WORK_DISPATCH_PLAN_VALUE_FLAGS = [
   "--team-optimization-session-id",
   "--team-optimization-memory",
   "--dispatch-policy-memory",
-  "--memory-store"
+  "--memory-store",
 ] as const;
 
 const DELEGATED_WORK_DISPATCH_RUN_VALUE_FLAGS = [
@@ -4050,11 +4891,11 @@ const DELEGATED_WORK_DISPATCH_RUN_VALUE_FLAGS = [
   "--model",
   "--base-url",
   "--api-key-env",
-    "--api-key",
-    "--env-file",
-    "--profile",
-    "--terminal-profile",
-    "--terminal-worker-profile",
+  "--api-key",
+  "--env-file",
+  "--profile",
+  "--terminal-profile",
+  "--terminal-worker-profile",
   "--workspace-id",
   "--agent-id",
   "--name",
@@ -4076,7 +4917,7 @@ const DELEGATED_WORK_DISPATCH_RUN_VALUE_FLAGS = [
   "--max-untracked-files",
   "--max-diff-bytes",
   "--max-files",
-  "--patch-summary"
+  "--patch-summary",
 ] as const;
 
 const DELEGATED_WORK_TEAM_OPTIMIZATION_MEMORY_VALUE_FLAGS = [
@@ -4101,7 +4942,7 @@ const DELEGATED_WORK_TEAM_OPTIMIZATION_MEMORY_VALUE_FLAGS = [
   "--promotion-comparison",
   "--worker-pool-eval-compare",
   "--metadata-json",
-  "--tag"
+  "--tag",
 ] as const;
 
 const DELEGATED_WORK_RESPONDER_POLICY_OPTIMIZATION_MEMORY_VALUE_FLAGS = [
@@ -4123,7 +4964,7 @@ const DELEGATED_WORK_RESPONDER_POLICY_OPTIMIZATION_MEMORY_VALUE_FLAGS = [
   "--agent-id",
   "--session-id",
   "--metadata-json",
-  "--tag"
+  "--tag",
 ] as const;
 
 const DELEGATED_WORK_MAILBOX_RUN_VALUE_FLAGS = [
@@ -4234,7 +5075,7 @@ const DELEGATED_WORK_MAILBOX_RUN_VALUE_FLAGS = [
   "--record-metadata-json",
   "--trace-id",
   "--run-id",
-  "--trace-out"
+  "--trace-out",
 ] as const;
 
 const DELEGATED_WORK_WORKER_POOL_VALUE_FLAGS = [
@@ -4306,7 +5147,7 @@ const DELEGATED_WORK_WORKER_POOL_VALUE_FLAGS = [
   "--max-untracked-files",
   "--max-diff-bytes",
   "--max-files",
-  "--patch-summary"
+  "--patch-summary",
 ] as const;
 
 function delegatedWorkMailboxWorkerHelpersDeps(): DelegatedWorkMailboxWorkerHelpersDeps {
@@ -4325,7 +5166,7 @@ function delegatedWorkMailboxWorkerHelpersDeps(): DelegatedWorkMailboxWorkerHelp
     mergeCliEnv,
     delegatedWorkerTaskDeliveryFromCli,
     getRemoteWorkerRuntimeAdmissionRecord,
-    delegatedWorkWorkerPoolSaveRuntimeAdmissionAdapter
+    delegatedWorkWorkerPoolSaveRuntimeAdmissionAdapter,
   };
 }
 
@@ -4336,14 +5177,14 @@ async function delegatedWorkMailboxWorkerFromArgs(
   remote?: {
     readonly serverUrl: string;
     readonly auth: ServerAuth;
-  }
+  },
 ) {
   return delegatedWorkMailboxWorkerFromArgsFromModule(
     args,
     task,
     delegatedWorkMailboxWorkerHelpersDeps(),
     delivery,
-    remote
+    remote,
   );
 }
 
@@ -4352,7 +5193,7 @@ function delegatedWorkMailboxLoweringOptions(
   session: AgentMailboxSession,
   delivery: AgentMailboxDelivery,
   manifest: OmegaDelegatedWorkerAdapterManifest | undefined,
-  adapterRecord?: OmegaDelegatedWorkerAdapterRecord | undefined
+  adapterRecord?: OmegaDelegatedWorkerAdapterRecord | undefined,
 ): NonNullable<Parameters<typeof createDelegatedWorkSessionFromSubagentSession>[1]> {
   return delegatedWorkMailboxLoweringOptionsFromModule(
     args,
@@ -4360,7 +5201,7 @@ function delegatedWorkMailboxLoweringOptions(
     delivery,
     manifest,
     delegatedWorkMailboxWorkerHelpersDeps(),
-    adapterRecord
+    adapterRecord,
   );
 }
 
@@ -4377,7 +5218,7 @@ function delegatedWorkMailboxInteractionDeps(): DelegatedWorkMailboxInteractionD
     uniqueCliStrings,
     sanitizeCliId,
     getRemoteAgentMailboxSnapshot,
-    acknowledgeRemoteAgentMailboxDelivery
+    acknowledgeRemoteAgentMailboxDelivery,
   };
 }
 
@@ -4393,16 +5234,26 @@ async function executeDelegatedWorkLaneJob(job: {
 async function delegatedWorkDispatchPolicyFromEvalRecords(
   store: OmegaDelegatedWorkArtifactStore,
   evalRecords: readonly OmegaDelegatedWorkArtifactRecord[],
-  evals: readonly ReturnType<typeof evaluateOmegaDelegatedWorkDispatchRunReceipt>[]
+  evals: readonly ReturnType<typeof evaluateOmegaDelegatedWorkDispatchRunReceipt>[],
 ): Promise<JsonObject | undefined> {
   const dispatchRunRecordIds = uniqueCliStrings([
-    ...evals.map((evaluation) => evaluation.dispatchRunRecordId).filter((recordId): recordId is string => recordId !== undefined),
+    ...evals
+      .map((evaluation) => evaluation.dispatchRunRecordId)
+      .filter((recordId): recordId is string => recordId !== undefined),
     ...evalRecords
-      .map((record) => isJsonObject(record.metadata) ? delegatedWorkDispatchString(record.metadata.dispatchRunRecordId) : undefined)
-      .filter((recordId): recordId is string => recordId !== undefined)
+      .map((record) =>
+        isJsonObject(record.metadata)
+          ? delegatedWorkDispatchString(record.metadata.dispatchRunRecordId)
+          : undefined,
+      )
+      .filter((recordId): recordId is string => recordId !== undefined),
   ]);
-  const dispatchRunRecords = (await Promise.all(dispatchRunRecordIds.map(async (recordId) => store.get(recordId))))
-    .filter((record): record is OmegaDelegatedWorkArtifactRecord => record !== undefined && isOmegaDelegatedWorkDispatchRunReceipt(record.artifact));
+  const dispatchRunRecords = (
+    await Promise.all(dispatchRunRecordIds.map(async (recordId) => store.get(recordId)))
+  ).filter(
+    (record): record is OmegaDelegatedWorkArtifactRecord =>
+      record !== undefined && isOmegaDelegatedWorkDispatchRunReceipt(record.artifact),
+  );
   if (dispatchRunRecords.length === 0) {
     return undefined;
   }
@@ -4413,47 +5264,79 @@ async function delegatedWorkDispatchPolicyFromEvalRecords(
     for (const [workerId, adapterRecordId] of routes) {
       const current = workerAdapterRoutes.get(workerId);
       if (current !== undefined && current !== adapterRecordId) {
-        routeConflicts.push({ workerId, firstAdapterRecordId: current, conflictingAdapterRecordId: adapterRecordId, dispatchRunRecordId: record.id });
+        routeConflicts.push({
+          workerId,
+          firstAdapterRecordId: current,
+          conflictingAdapterRecordId: adapterRecordId,
+          dispatchRunRecordId: record.id,
+        });
         continue;
       }
       workerAdapterRoutes.set(workerId, adapterRecordId);
     }
   }
   const selectedRunRecord = [...dispatchRunRecords].sort((left, right) =>
-    delegatedWorkDispatchRunPolicyTimestamp(right).localeCompare(delegatedWorkDispatchRunPolicyTimestamp(left))
+    delegatedWorkDispatchRunPolicyTimestamp(right).localeCompare(
+      delegatedWorkDispatchRunPolicyTimestamp(left),
+    ),
   )[0];
-  const metadata = isJsonObject(selectedRunRecord?.artifact.metadata) ? selectedRunRecord.artifact.metadata : {};
-  const workerExecutionMode = delegatedWorkDispatchPolicyExecutionMode(metadata.workerExecutionMode);
+  const metadata = isJsonObject(selectedRunRecord?.artifact.metadata)
+    ? selectedRunRecord.artifact.metadata
+    : {};
+  const workerExecutionMode = delegatedWorkDispatchPolicyExecutionMode(
+    metadata.workerExecutionMode,
+  );
   const workerConcurrency = delegatedWorkDispatchPolicyConcurrency(metadata.workerConcurrency);
-  const workerRuntimeAdmissionPolicy = delegatedWorkWorkerRuntimeAdmissionSummariesFromRecordMetadata(dispatchRunRecords);
+  const workerRuntimeAdmissionPolicy =
+    delegatedWorkWorkerRuntimeAdmissionSummariesFromRecordMetadata(dispatchRunRecords);
   const dispatchPolicy = cleanCliJson({
     source: "delegated-work-dispatch-run-optimize",
     sourceEvalRecordIds: evalRecords.map((record) => record.id),
     sourceEvalIds: evals.map((evaluation) => evaluation.evalId),
     sourceDispatchRunRecordIds: dispatchRunRecords.map((record) => record.id),
-    ...(workerAdapterRoutes.size > 0 ? { workerAdapterRoutes: Object.fromEntries(workerAdapterRoutes) } : {}),
-    ...(workerRuntimeAdmissionPolicy.admissions.length > 0 ? { workerRuntimeAdmissions: workerRuntimeAdmissionPolicy.admissions } : {}),
+    ...(workerAdapterRoutes.size > 0
+      ? { workerAdapterRoutes: Object.fromEntries(workerAdapterRoutes) }
+      : {}),
+    ...(workerRuntimeAdmissionPolicy.admissions.length > 0
+      ? { workerRuntimeAdmissions: workerRuntimeAdmissionPolicy.admissions }
+      : {}),
     ...(workerExecutionMode !== undefined ? { workerExecutionMode } : {}),
     ...(workerConcurrency !== undefined ? { workerConcurrency } : {}),
     ...(routeConflicts.length > 0 ? { routeConflicts } : {}),
-    ...(workerRuntimeAdmissionPolicy.conflicts.length > 0 ? { workerRuntimeAdmissionConflicts: workerRuntimeAdmissionPolicy.conflicts } : {})
+    ...(workerRuntimeAdmissionPolicy.conflicts.length > 0
+      ? { workerRuntimeAdmissionConflicts: workerRuntimeAdmissionPolicy.conflicts }
+      : {}),
   });
-  return Object.keys(dispatchPolicy).length > 4 || routeConflicts.length > 0 || workerRuntimeAdmissionPolicy.conflicts.length > 0 ? dispatchPolicy : undefined;
+  return Object.keys(dispatchPolicy).length > 4 ||
+    routeConflicts.length > 0 ||
+    workerRuntimeAdmissionPolicy.conflicts.length > 0
+    ? dispatchPolicy
+    : undefined;
 }
 
 async function delegatedWorkSupervisorPoolPolicyFromEvalRecords(
   store: OmegaDelegatedWorkArtifactStore,
   evalRecords: readonly OmegaDelegatedWorkArtifactRecord[],
-  evals: readonly ReturnType<typeof evaluateOmegaDelegatedWorkerSupervisorPoolReceipt>[]
+  evals: readonly ReturnType<typeof evaluateOmegaDelegatedWorkerSupervisorPoolReceipt>[],
 ): Promise<JsonObject | undefined> {
   const supervisorPoolRecordIds = uniqueCliStrings([
-    ...evals.map((evaluation) => evaluation.supervisorPoolRecordId).filter((recordId): recordId is string => recordId !== undefined),
+    ...evals
+      .map((evaluation) => evaluation.supervisorPoolRecordId)
+      .filter((recordId): recordId is string => recordId !== undefined),
     ...evalRecords
-      .map((record) => isJsonObject(record.metadata) ? delegatedWorkDispatchString(record.metadata.supervisorPoolRecordId) : undefined)
-      .filter((recordId): recordId is string => recordId !== undefined)
+      .map((record) =>
+        isJsonObject(record.metadata)
+          ? delegatedWorkDispatchString(record.metadata.supervisorPoolRecordId)
+          : undefined,
+      )
+      .filter((recordId): recordId is string => recordId !== undefined),
   ]);
-  const supervisorPoolRecords = (await Promise.all(supervisorPoolRecordIds.map(async (recordId) => store.get(recordId))))
-    .filter((record): record is OmegaDelegatedWorkArtifactRecord => record !== undefined && isOmegaDelegatedWorkerSupervisorPoolReceipt(record.artifact));
+  const supervisorPoolRecords = (
+    await Promise.all(supervisorPoolRecordIds.map(async (recordId) => store.get(recordId)))
+  ).filter(
+    (record): record is OmegaDelegatedWorkArtifactRecord =>
+      record !== undefined && isOmegaDelegatedWorkerSupervisorPoolReceipt(record.artifact),
+  );
   if (supervisorPoolRecords.length === 0) {
     return undefined;
   }
@@ -4478,7 +5361,7 @@ async function delegatedWorkSupervisorPoolPolicyFromEvalRecords(
           workerId: worker.workerId,
           firstAdapterRecordId: current,
           conflictingAdapterRecordId: worker.adapterRecordId,
-          supervisorPoolRecordId: record.id
+          supervisorPoolRecordId: record.id,
         });
         continue;
       }
@@ -4486,31 +5369,60 @@ async function delegatedWorkSupervisorPoolPolicyFromEvalRecords(
     }
   }
   const selectedPoolRecord = [...supervisorPoolRecords].sort((left, right) =>
-    delegatedWorkSupervisorPoolPolicyTimestamp(right).localeCompare(delegatedWorkSupervisorPoolPolicyTimestamp(left))
+    delegatedWorkSupervisorPoolPolicyTimestamp(right).localeCompare(
+      delegatedWorkSupervisorPoolPolicyTimestamp(left),
+    ),
   )[0];
-  const selectedPoolReceipt = selectedPoolRecord !== undefined && isOmegaDelegatedWorkerSupervisorPoolReceipt(selectedPoolRecord.artifact)
-    ? selectedPoolRecord.artifact
-    : undefined;
-  const selectedPoolRetryPolicy = selectedPoolReceipt !== undefined && isJsonObject(selectedPoolReceipt.metadata?.retryPolicy)
-    ? selectedPoolReceipt.metadata.retryPolicy
-    : undefined;
-  const selectedPoolMaxRetries = delegatedWorkDispatchPolicyRetryLimit(selectedPoolRetryPolicy?.maxRetries);
-  const workerRuntimeAdmissionPolicy = delegatedWorkWorkerRuntimeAdmissionSummariesFromPoolWorkers(supervisorPoolRecords);
+  const selectedPoolReceipt =
+    selectedPoolRecord !== undefined &&
+    isOmegaDelegatedWorkerSupervisorPoolReceipt(selectedPoolRecord.artifact)
+      ? selectedPoolRecord.artifact
+      : undefined;
+  const selectedPoolRetryPolicy =
+    selectedPoolReceipt !== undefined && isJsonObject(selectedPoolReceipt.metadata?.retryPolicy)
+      ? selectedPoolReceipt.metadata.retryPolicy
+      : undefined;
+  const selectedPoolMaxRetries = delegatedWorkDispatchPolicyRetryLimit(
+    selectedPoolRetryPolicy?.maxRetries,
+  );
+  const workerRuntimeAdmissionPolicy =
+    delegatedWorkWorkerRuntimeAdmissionSummariesFromPoolWorkers(supervisorPoolRecords);
   const supervisorPoolPolicy = cleanCliJson({
     source: "delegated-work-worker-pool-optimize",
     sourceEvalRecordIds: evalRecords.map((record) => record.id),
     sourceEvalIds: evals.map((evaluation) => evaluation.evalId),
     sourceSupervisorPoolRecordIds: supervisorPoolRecords.map((record) => record.id),
-    ...(workerAdapterRoutes.size > 0 ? { workerAdapterRoutes: Object.fromEntries(workerAdapterRoutes) } : {}),
-    ...(workerRuntimeAdmissionPolicy.admissions.length > 0 ? { workerRuntimeAdmissions: workerRuntimeAdmissionPolicy.admissions } : {}),
-    ...(workerRuntimeKinds.size > 0 ? { workerRuntimeKinds: Object.fromEntries(workerRuntimeKinds) } : {}),
-    ...(selectedPoolReceipt !== undefined ? { workerExecutionMode: selectedPoolReceipt.workerExecutionMode } : {}),
-    ...(selectedPoolReceipt !== undefined ? { workerConcurrency: selectedPoolReceipt.workerConcurrency } : {}),
-    ...(selectedPoolMaxRetries !== undefined ? { workerMaxRetries: selectedPoolMaxRetries, retryPolicy: { maxRetries: selectedPoolMaxRetries } } : {}),
+    ...(workerAdapterRoutes.size > 0
+      ? { workerAdapterRoutes: Object.fromEntries(workerAdapterRoutes) }
+      : {}),
+    ...(workerRuntimeAdmissionPolicy.admissions.length > 0
+      ? { workerRuntimeAdmissions: workerRuntimeAdmissionPolicy.admissions }
+      : {}),
+    ...(workerRuntimeKinds.size > 0
+      ? { workerRuntimeKinds: Object.fromEntries(workerRuntimeKinds) }
+      : {}),
+    ...(selectedPoolReceipt !== undefined
+      ? { workerExecutionMode: selectedPoolReceipt.workerExecutionMode }
+      : {}),
+    ...(selectedPoolReceipt !== undefined
+      ? { workerConcurrency: selectedPoolReceipt.workerConcurrency }
+      : {}),
+    ...(selectedPoolMaxRetries !== undefined
+      ? {
+          workerMaxRetries: selectedPoolMaxRetries,
+          retryPolicy: { maxRetries: selectedPoolMaxRetries },
+        }
+      : {}),
     ...(routeConflicts.length > 0 ? { routeConflicts } : {}),
-    ...(workerRuntimeAdmissionPolicy.conflicts.length > 0 ? { workerRuntimeAdmissionConflicts: workerRuntimeAdmissionPolicy.conflicts } : {})
+    ...(workerRuntimeAdmissionPolicy.conflicts.length > 0
+      ? { workerRuntimeAdmissionConflicts: workerRuntimeAdmissionPolicy.conflicts }
+      : {}),
   });
-  return Object.keys(supervisorPoolPolicy).length > 4 || routeConflicts.length > 0 || workerRuntimeAdmissionPolicy.conflicts.length > 0 ? supervisorPoolPolicy : undefined;
+  return Object.keys(supervisorPoolPolicy).length > 4 ||
+    routeConflicts.length > 0 ||
+    workerRuntimeAdmissionPolicy.conflicts.length > 0
+    ? supervisorPoolPolicy
+    : undefined;
 }
 
 function delegatedWorkDispatchRunPolicyTimestamp(record: OmegaDelegatedWorkArtifactRecord): string {
@@ -4520,9 +5432,13 @@ function delegatedWorkDispatchRunPolicyTimestamp(record: OmegaDelegatedWorkArtif
   return record.createdAt;
 }
 
-function delegatedWorkSupervisorPoolPolicyTimestamp(record: OmegaDelegatedWorkArtifactRecord): string {
+function delegatedWorkSupervisorPoolPolicyTimestamp(
+  record: OmegaDelegatedWorkArtifactRecord,
+): string {
   if (isOmegaDelegatedWorkerSupervisorPoolReceipt(record.artifact)) {
-    return record.artifact.windowEndedAt ?? record.artifact.windowStartedAt ?? record.artifact.createdAt;
+    return (
+      record.artifact.windowEndedAt ?? record.artifact.windowStartedAt ?? record.artifact.createdAt
+    );
   }
   return record.createdAt;
 }
@@ -4533,72 +5449,105 @@ async function delegatedWorkDispatchRunLearnedPolicyFromArgs(
   remote?: {
     readonly serverUrl: string;
     readonly auth: ServerAuth;
-  }
+  },
 ): Promise<DelegatedWorkDispatchLearnedPolicy | undefined> {
-  const profileRecordId = valueAfter(args, "--team-optimization-profile") ??
+  const profileRecordId =
+    valueAfter(args, "--team-optimization-profile") ??
     valueAfter(args, "--dispatch-policy-profile") ??
     valueAfter(args, "--learned-dispatch-policy");
-  const memoryRecordId = valueAfter(args, "--team-optimization-memory") ??
-    valueAfter(args, "--dispatch-policy-memory");
+  const memoryRecordId =
+    valueAfter(args, "--team-optimization-memory") ?? valueAfter(args, "--dispatch-policy-memory");
   if (profileRecordId !== undefined && memoryRecordId !== undefined) {
-    throw new Error("Use either --team-optimization-profile or --team-optimization-memory, not both.");
+    throw new Error(
+      "Use either --team-optimization-profile or --team-optimization-memory, not both.",
+    );
   }
   if (profileRecordId !== undefined) {
-    const profileRecord = remote !== undefined
-      ? profileRecordId === "latest"
-        ? await delegatedWorkLatestRemoteTeamOptimizationProfileRecord(remote.serverUrl, remote.auth, args)
-        : await getRemoteDelegatedWorkArtifactRecord(remote.serverUrl, remote.auth, profileRecordId)
-      : await withDelegatedWorkArtifactStore(storePath, (store) => profileRecordId === "latest"
-          ? delegatedWorkLatestTeamOptimizationProfileRecord(store, args)
-          : store.get(profileRecordId));
+    const profileRecord =
+      remote !== undefined
+        ? profileRecordId === "latest"
+          ? await delegatedWorkLatestRemoteTeamOptimizationProfileRecord(
+              remote.serverUrl,
+              remote.auth,
+              args,
+            )
+          : await getRemoteDelegatedWorkArtifactRecord(
+              remote.serverUrl,
+              remote.auth,
+              profileRecordId,
+            )
+        : await withDelegatedWorkArtifactStore(storePath, (store) =>
+            profileRecordId === "latest"
+              ? delegatedWorkLatestTeamOptimizationProfileRecord(store, args)
+              : store.get(profileRecordId),
+          );
     if (profileRecord === undefined) {
       throw new Error(`Delegated-work team optimization record not found: ${profileRecordId}`);
     }
     if (!isOmegaDelegatedWorkTeamOptimizationProfile(profileRecord.artifact)) {
-      throw new Error(`Delegated-work record is ${profileRecord.kind}, expected team_optimization_profile: ${profileRecord.id}`);
+      throw new Error(
+        `Delegated-work record is ${profileRecord.kind}, expected team_optimization_profile: ${profileRecord.id}`,
+      );
     }
     // `--team-optimization-profile latest` already asks the store for status "ready", but the
     // status on a record is the artifact's own CLAIM. Ask the same recomputed verdict the
     // promotion asks, so a forged label cannot walk into a dispatch through the profile
     // transport after being refused on the memory one. (GATE-RW-212)
-    const profileRefusal = omegaDelegatedWorkTeamOptimizationProfileMemoryQuarantineVerdict(profileRecord.artifact);
+    const profileRefusal = omegaDelegatedWorkTeamOptimizationProfileMemoryQuarantineVerdict(
+      profileRecord.artifact,
+    );
     if (profileRefusal !== undefined && !delegatedWorkReuseUnreadyTeamPolicy(args)) {
-      throw new Error(`Delegated-work team optimization profile ${profileRecord.id} will not be reused as a dispatch policy: ${String(profileRefusal.reason)} Optimize a ready profile, or pass --include-quarantined to apply this one deliberately.`);
+      throw new Error(
+        `Delegated-work team optimization profile ${profileRecord.id} will not be reused as a dispatch policy: ${String(profileRefusal.reason)} Optimize a ready profile, or pass --include-quarantined to apply this one deliberately.`,
+      );
     }
     return delegatedWorkDispatchLearnedPolicyFromMetadata({
       source: "profile",
       sourceRecordId: profileRecord.id,
       profileRecordId: profileRecord.id,
       profileId: profileRecord.artifact.profileId,
-      ...(profileRecord.artifact.metadata !== undefined ? { metadata: profileRecord.artifact.metadata } : {})
+      ...(profileRecord.artifact.metadata !== undefined
+        ? { metadata: profileRecord.artifact.metadata }
+        : {}),
     });
   }
   if (memoryRecordId !== undefined) {
     if (remote !== undefined) {
-      throw new Error("--team-optimization-memory is only available with a local memory store. Use --team-optimization-profile for hosted dispatch plans.");
+      throw new Error(
+        "--team-optimization-memory is only available with a local memory store. Use --team-optimization-profile for hosted dispatch plans.",
+      );
     }
     const memoryStorePath = valueAfter(args, "--memory-store") ?? ".omega/memory.json";
     const reuseUnready = delegatedWorkReuseUnreadyTeamPolicy(args);
-    const memoryRecord = await delegatedWorkTeamOptimizationMemoryRecord(memoryStorePath, memoryRecordId, reuseUnready);
+    const memoryRecord = await delegatedWorkTeamOptimizationMemoryRecord(
+      memoryStorePath,
+      memoryRecordId,
+      reuseUnready,
+    );
     if (memoryRecord === undefined) {
-      throw new Error(memoryRecordId === "latest" && !reuseUnready
-        ? `No ready delegated-work team optimization memory to reuse in ${memoryStorePath}. A quarantined or pre-gate policy is not selected by latest; promote a ready profile, or pass --include-quarantined to reuse one deliberately.`
-        : `Delegated-work team optimization memory record not found: ${memoryRecordId}`);
+      throw new Error(
+        memoryRecordId === "latest" && !reuseUnready
+          ? `No ready delegated-work team optimization memory to reuse in ${memoryStorePath}. A quarantined or pre-gate policy is not selected by latest; promote a ready profile, or pass --include-quarantined to reuse one deliberately.`
+          : `Delegated-work team optimization memory record not found: ${memoryRecordId}`,
+      );
     }
     // An explicitly named record gets the same verdict `latest` filters on, so naming the id is
     // not a way around the gate. (GATE-RW-212)
     const memoryRefusal = omegaDelegatedWorkTeamOptimizationMemoryReuseRefusal(memoryRecord);
     if (memoryRefusal !== undefined && !reuseUnready) {
-      throw new Error(`Delegated-work team optimization memory record ${memoryRecord.id} will not be reused as a dispatch policy: ${memoryRefusal} Promote a ready profile, or pass --include-quarantined to apply this one deliberately.`);
+      throw new Error(
+        `Delegated-work team optimization memory record ${memoryRecord.id} will not be reused as a dispatch policy: ${memoryRefusal} Promote a ready profile, or pass --include-quarantined to apply this one deliberately.`,
+      );
     }
     return delegatedWorkDispatchLearnedPolicyFromMetadata({
       source: "memory",
       sourceRecordId: memoryRecord.id,
       memoryRecordId: memoryRecord.id,
-      ...(isJsonObject(memoryRecord.metadata) && delegatedWorkDispatchString(memoryRecord.metadata.profileId) !== undefined
+      ...(isJsonObject(memoryRecord.metadata) &&
+      delegatedWorkDispatchString(memoryRecord.metadata.profileId) !== undefined
         ? { profileId: delegatedWorkDispatchString(memoryRecord.metadata.profileId)! }
         : {}),
-      ...(memoryRecord.metadata !== undefined ? { metadata: memoryRecord.metadata } : {})
+      ...(memoryRecord.metadata !== undefined ? { metadata: memoryRecord.metadata } : {}),
     });
   }
   return undefined;
@@ -4607,11 +5556,11 @@ async function delegatedWorkDispatchRunLearnedPolicyFromArgs(
 async function delegatedWorkLatestRemoteTeamOptimizationProfileRecord(
   serverUrl: string,
   auth: ServerAuth,
-  args: string[]
+  args: string[],
 ): Promise<OmegaDelegatedWorkArtifactRecord | undefined> {
   const params = new URLSearchParams({
     kind: "team_optimization_profile",
-    status: valueAfter(args, "--team-optimization-status") ?? "ready"
+    status: valueAfter(args, "--team-optimization-status") ?? "ready",
   });
   const planId = valueAfter(args, "--team-optimization-plan-id");
   const sessionId = valueAfter(args, "--team-optimization-session-id");
@@ -4621,9 +5570,15 @@ async function delegatedWorkLatestRemoteTeamOptimizationProfileRecord(
   if (sessionId !== undefined) {
     params.set("sessionId", sessionId);
   }
-  const response = await getServerJson(serverUrl, `/delegated-work-artifacts?${params.toString()}`, auth);
+  const response = await getServerJson(
+    serverUrl,
+    `/delegated-work-artifacts?${params.toString()}`,
+    auth,
+  );
   const records = Array.isArray(response.delegatedWorkArtifacts)
-    ? response.delegatedWorkArtifacts.filter(isOmegaDelegatedWorkArtifactRecord) as unknown as OmegaDelegatedWorkArtifactRecord[]
+    ? (response.delegatedWorkArtifacts.filter(
+        isOmegaDelegatedWorkArtifactRecord,
+      ) as unknown as OmegaDelegatedWorkArtifactRecord[])
     : [];
   return records
     .filter((record) => isOmegaDelegatedWorkTeamOptimizationProfile(record.artifact))
@@ -4632,13 +5587,17 @@ async function delegatedWorkLatestRemoteTeamOptimizationProfileRecord(
 
 async function delegatedWorkLatestTeamOptimizationProfileRecord(
   store: OmegaDelegatedWorkArtifactStore,
-  args: string[]
+  args: string[],
 ): Promise<OmegaDelegatedWorkArtifactRecord | undefined> {
   const records = await store.list({
     kind: "team_optimization_profile",
     status: valueAfter(args, "--team-optimization-status") ?? "ready",
-    ...(valueAfter(args, "--team-optimization-plan-id") !== undefined ? { planId: valueAfter(args, "--team-optimization-plan-id")! } : {}),
-    ...(valueAfter(args, "--team-optimization-session-id") !== undefined ? { sessionId: valueAfter(args, "--team-optimization-session-id")! } : {})
+    ...(valueAfter(args, "--team-optimization-plan-id") !== undefined
+      ? { planId: valueAfter(args, "--team-optimization-plan-id")! }
+      : {}),
+    ...(valueAfter(args, "--team-optimization-session-id") !== undefined
+      ? { sessionId: valueAfter(args, "--team-optimization-session-id")! }
+      : {}),
   });
   return records
     .filter((record) => isOmegaDelegatedWorkTeamOptimizationProfile(record.artifact))
@@ -4653,21 +5612,26 @@ async function delegatedWorkLatestTeamOptimizationProfileRecord(
 async function delegatedWorkTeamOptimizationMemoryRecord(
   memoryStorePath: string,
   memoryRecordId: string,
-  includeUnready: boolean
+  includeUnready: boolean,
 ): Promise<MemoryRecord | undefined> {
   const records = await new FileMemoryStore(memoryStorePath).list();
   if (memoryRecordId !== "latest") {
     return records.find((record) => record.id === memoryRecordId);
   }
   return records
-    .filter((record) =>
-      record.tags.includes("delegated-work") &&
-      record.tags.includes("team-optimization") &&
-      record.tags.includes("dispatch-policy") &&
-      isJsonObject(record.metadata) &&
-      record.metadata.source === "delegated-work-team-optimization"
+    .filter(
+      (record) =>
+        record.tags.includes("delegated-work") &&
+        record.tags.includes("team-optimization") &&
+        record.tags.includes("dispatch-policy") &&
+        isJsonObject(record.metadata) &&
+        record.metadata.source === "delegated-work-team-optimization",
     )
-    .filter((record) => includeUnready || omegaDelegatedWorkTeamOptimizationMemoryReuseRefusal(record) === undefined)
+    .filter(
+      (record) =>
+        includeUnready ||
+        omegaDelegatedWorkTeamOptimizationMemoryReuseRefusal(record) === undefined,
+    )
     .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))[0];
 }
 
@@ -4700,7 +5664,7 @@ function delegatedWorkAdmissionRoutingDeps(): DelegatedWorkAdmissionRoutingDeps 
     cleanCliJson,
     uniqueCliStrings,
     getRemoteWorkerRuntimeAdmissionRecord,
-    listRemoteWorkerRuntimeAdmissionRecords
+    listRemoteWorkerRuntimeAdmissionRecords,
   };
 }
 
@@ -4712,7 +5676,7 @@ async function delegatedWorkWorkerRuntimeAdmissionRouteResolution(
     readonly serverUrl: string;
     readonly auth: ServerAuth;
   },
-  options: DelegatedWorkWorkerRuntimeAdmissionRouteResolutionOptions = {}
+  options: DelegatedWorkWorkerRuntimeAdmissionRouteResolutionOptions = {},
 ): Promise<DelegatedWorkWorkerRuntimeAdmissionRouteResolution> {
   return resolveDelegatedWorkWorkerRuntimeAdmissionRoutes(
     args,
@@ -4720,20 +5684,23 @@ async function delegatedWorkWorkerRuntimeAdmissionRouteResolution(
     workerIds,
     delegatedWorkAdmissionRoutingDeps(),
     remote,
-    options
+    options,
   );
 }
 
 async function delegatedWorkWorkerPoolSaveRuntimeAdmissionAdapter(
   store: FileOmegaDelegatedWorkerAdapterStore,
   admissionRecord: OmegaWorkerRuntimeAdmissionRecord,
-  worker: Pick<DelegatedWorkWorkerPoolWorkerConfig, "workerId" | "adapterId" | "adapterRecordId" | "workerRuntimeAdmissionSelection">,
+  worker: Pick<
+    DelegatedWorkWorkerPoolWorkerConfig,
+    "workerId" | "adapterId" | "adapterRecordId" | "workerRuntimeAdmissionSelection"
+  >,
   args: string[],
   source?: {
     readonly source: "file" | "server";
     readonly storePath?: string;
     readonly serverUrl?: string;
-  }
+  },
 ): Promise<OmegaDelegatedWorkerAdapterRecord> {
   return saveDelegatedWorkWorkerRuntimeAdmissionAdapter(
     store,
@@ -4741,7 +5708,7 @@ async function delegatedWorkWorkerPoolSaveRuntimeAdmissionAdapter(
     worker,
     args,
     delegatedWorkAdmissionRoutingDeps(),
-    source
+    source,
   );
 }
 
@@ -4760,7 +5727,7 @@ function delegatedWorkWorkerPoolHelpersDeps(): DelegatedWorkWorkerPoolHelpersDep
     workerPoolValueFlags: DELEGATED_WORK_WORKER_POOL_VALUE_FLAGS,
     delegatedWorkWorkerPoolAdapterStorePath,
     appendDelegatedWorkMailboxRunInteractiveFlags,
-    appendRemoteAgentMailboxDelivery
+    appendRemoteAgentMailboxDelivery,
   };
 }
 
@@ -4769,15 +5736,24 @@ async function delegatedWorkWorkerPoolConfig(args: string[]): Promise<JsonObject
 }
 
 function delegatedWorkWorkerPoolSessionId(args: string[], config: JsonObject | undefined): string {
-  return delegatedWorkWorkerPoolSessionIdFromModule(args, config, delegatedWorkWorkerPoolHelpersDeps());
+  return delegatedWorkWorkerPoolSessionIdFromModule(
+    args,
+    config,
+    delegatedWorkWorkerPoolHelpersDeps(),
+  );
 }
 
 function delegatedWorkWorkerPoolWorkers(
   args: string[],
   config: JsonObject | undefined,
-  snapshot: AgentMailboxSnapshot
+  snapshot: AgentMailboxSnapshot,
 ): DelegatedWorkWorkerPoolWorkerConfig[] {
-  return delegatedWorkWorkerPoolWorkersFromModule(args, config, snapshot, delegatedWorkWorkerPoolHelpersDeps());
+  return delegatedWorkWorkerPoolWorkersFromModule(
+    args,
+    config,
+    snapshot,
+    delegatedWorkWorkerPoolHelpersDeps(),
+  );
 }
 
 async function delegatedWorkWorkerPoolResolveRuntimeAdmissions(
@@ -4787,19 +5763,19 @@ async function delegatedWorkWorkerPoolResolveRuntimeAdmissions(
   remote?: {
     readonly serverUrl: string;
     readonly auth: ServerAuth;
-  }
+  },
 ): Promise<DelegatedWorkWorkerPoolWorkerConfig[]> {
   return resolveDelegatedWorkWorkerPoolRuntimeAdmissions(
     args,
     config,
     workers,
     delegatedWorkAdmissionRoutingDeps(),
-    remote
+    remote,
   );
 }
 
 function delegatedWorkWorkerPoolRuntimeAdmissionSummaries(
-  workers: readonly DelegatedWorkWorkerPoolWorkerConfig[]
+  workers: readonly DelegatedWorkWorkerPoolWorkerConfig[],
 ): JsonObject[] {
   return delegatedWorkWorkerPoolRuntimeAdmissionSummariesFromModule(workers, cleanCliJson);
 }
@@ -4808,14 +5784,14 @@ function delegatedWorkWorkerPoolNativeCodeWorkerMailboxArgs(
   args: string[],
   config: JsonObject | undefined,
   worker: DelegatedWorkWorkerPoolWorkerConfig,
-  sessionId: string
+  sessionId: string,
 ): string[] {
   return delegatedWorkWorkerPoolNativeCodeWorkerMailboxArgsFromModule(
     args,
     config,
     worker,
     sessionId,
-    delegatedWorkWorkerPoolHelpersDeps()
+    delegatedWorkWorkerPoolHelpersDeps(),
   );
 }
 
@@ -4824,7 +5800,7 @@ function delegatedWorkWorkerPoolMailboxArgs(
   config: JsonObject | undefined,
   worker: DelegatedWorkWorkerPoolWorkerConfig,
   sessionId: string,
-  serverUrl: string | undefined
+  serverUrl: string | undefined,
 ): string[] {
   return delegatedWorkWorkerPoolMailboxArgsFromModule(
     args,
@@ -4832,7 +5808,7 @@ function delegatedWorkWorkerPoolMailboxArgs(
     worker,
     sessionId,
     serverUrl,
-    delegatedWorkWorkerPoolHelpersDeps()
+    delegatedWorkWorkerPoolHelpersDeps(),
   );
 }
 
@@ -4840,17 +5816,28 @@ function delegatedWorkWorkerPoolConcurrency(
   args: string[],
   config: JsonObject | undefined,
   workerCount: number,
-  learnedPolicy?: DelegatedWorkDispatchLearnedPolicy
+  learnedPolicy?: DelegatedWorkDispatchLearnedPolicy,
 ): number {
-  return delegatedWorkWorkerPoolConcurrencyFromModule(args, config, workerCount, delegatedWorkWorkerPoolHelpersDeps(), learnedPolicy);
+  return delegatedWorkWorkerPoolConcurrencyFromModule(
+    args,
+    config,
+    workerCount,
+    delegatedWorkWorkerPoolHelpersDeps(),
+    learnedPolicy,
+  );
 }
 
 function delegatedWorkWorkerPoolMaxRetries(
   args: string[],
   config: JsonObject | undefined,
-  learnedPolicy?: DelegatedWorkDispatchLearnedPolicy
+  learnedPolicy?: DelegatedWorkDispatchLearnedPolicy,
 ): number {
-  return delegatedWorkWorkerPoolMaxRetriesFromModule(args, config, delegatedWorkWorkerPoolHelpersDeps(), learnedPolicy);
+  return delegatedWorkWorkerPoolMaxRetriesFromModule(
+    args,
+    config,
+    delegatedWorkWorkerPoolHelpersDeps(),
+    learnedPolicy,
+  );
 }
 
 async function delegatedWorkWorkerPoolAppendRetryDeliveries(input: {
@@ -4863,31 +5850,67 @@ async function delegatedWorkWorkerPoolAppendRetryDeliveries(input: {
   readonly serverUrl?: string | undefined;
   readonly auth?: ServerAuth | undefined;
 }): Promise<AgentMailboxDelivery[]> {
-  return delegatedWorkWorkerPoolAppendRetryDeliveriesFromModule(input, delegatedWorkWorkerPoolHelpersDeps());
+  return delegatedWorkWorkerPoolAppendRetryDeliveriesFromModule(
+    input,
+    delegatedWorkWorkerPoolHelpersDeps(),
+  );
 }
 
-function delegatedWorkWorkerPoolMailboxStorePath(args: string[], config: JsonObject | undefined): string {
-  return delegatedWorkWorkerPoolMailboxStorePathFromModule(args, config, delegatedWorkWorkerPoolHelpersDeps());
+function delegatedWorkWorkerPoolMailboxStorePath(
+  args: string[],
+  config: JsonObject | undefined,
+): string {
+  return delegatedWorkWorkerPoolMailboxStorePathFromModule(
+    args,
+    config,
+    delegatedWorkWorkerPoolHelpersDeps(),
+  );
 }
 
-function delegatedWorkWorkerPoolDelegatedWorkStorePath(args: string[], config: JsonObject | undefined): string {
-  return delegatedWorkWorkerPoolDelegatedWorkStorePathFromModule(args, config, delegatedWorkWorkerPoolHelpersDeps());
+function delegatedWorkWorkerPoolDelegatedWorkStorePath(
+  args: string[],
+  config: JsonObject | undefined,
+): string {
+  return delegatedWorkWorkerPoolDelegatedWorkStorePathFromModule(
+    args,
+    config,
+    delegatedWorkWorkerPoolHelpersDeps(),
+  );
 }
 
-function delegatedWorkWorkerPoolSubagentSessionStorePath(args: string[], config: JsonObject | undefined): string {
-  return delegatedWorkWorkerPoolSubagentSessionStorePathFromModule(args, config, delegatedWorkWorkerPoolHelpersDeps());
+function delegatedWorkWorkerPoolSubagentSessionStorePath(
+  args: string[],
+  config: JsonObject | undefined,
+): string {
+  return delegatedWorkWorkerPoolSubagentSessionStorePathFromModule(
+    args,
+    config,
+    delegatedWorkWorkerPoolHelpersDeps(),
+  );
 }
 
 function delegatedWorkWorkerPoolAdapterStorePath(
   args: string[],
   config: JsonObject | undefined,
-  withDefault: boolean
+  withDefault: boolean,
 ): string | undefined {
-  return delegatedWorkWorkerPoolAdapterStorePathFromModule(args, config, withDefault, delegatedWorkAdmissionRoutingDeps());
+  return delegatedWorkWorkerPoolAdapterStorePathFromModule(
+    args,
+    config,
+    withDefault,
+    delegatedWorkAdmissionRoutingDeps(),
+  );
 }
 
-function delegatedWorkWorkerRuntimeAdmissionStorePath(args: string[], config: JsonObject | undefined): string {
-  return delegatedWorkWorkerRuntimeAdmissionStorePathFromModule(args, config, delegatedWorkAdmissionRoutingDeps());
+function delegatedWorkWorkerRuntimeAdmissionStorePath(
+  args: string[],
+  config: JsonObject | undefined,
+): string {
+  return delegatedWorkWorkerRuntimeAdmissionStorePathFromModule(
+    args,
+    config,
+    delegatedWorkAdmissionRoutingDeps(),
+  );
 }
 
 function delegatedWorkWorkerAdapterRoutesFromArgs(args: string[]): Map<string, string> {
@@ -4897,7 +5920,9 @@ function delegatedWorkWorkerAdapterRoutesFromArgs(args: string[]): Map<string, s
       const route = delegatedWorkWorkerAdapterRouteFromValue(value, flag);
       const existing = routes.get(route.workerId);
       if (existing !== undefined && existing !== route.adapterRecordId) {
-        throw new Error(`Conflicting delegated-worker adapter routes for ${route.workerId}: ${existing} and ${route.adapterRecordId}`);
+        throw new Error(
+          `Conflicting delegated-worker adapter routes for ${route.workerId}: ${existing} and ${route.adapterRecordId}`,
+        );
       }
       routes.set(route.workerId, route.adapterRecordId);
     }
@@ -4907,7 +5932,7 @@ function delegatedWorkWorkerAdapterRoutesFromArgs(args: string[]): Map<string, s
 
 function delegatedWorkWorkerAdapterRouteFromValue(
   value: string,
-  flag: string
+  flag: string,
 ): { readonly workerId: string; readonly adapterRecordId: string } {
   const index = value.indexOf("=");
   if (index <= 0 || index === value.length - 1) {
@@ -4926,11 +5951,17 @@ function delegatedWorkMailboxLoopConfig(args: string[]): DelegatedWorkMailboxLoo
 }
 
 function delegatedWorkMailboxShouldEmitInteractiveTurns(args: string[]): boolean {
-  return delegatedWorkMailboxShouldEmitInteractiveTurnsFromModule(args, delegatedWorkMailboxInteractionDeps());
+  return delegatedWorkMailboxShouldEmitInteractiveTurnsFromModule(
+    args,
+    delegatedWorkMailboxInteractionDeps(),
+  );
 }
 
 function delegatedWorkMailboxShouldParseWorkerEvents(args: string[]): boolean {
-  return delegatedWorkMailboxShouldParseWorkerEventsFromModule(args, delegatedWorkMailboxInteractionDeps());
+  return delegatedWorkMailboxShouldParseWorkerEventsFromModule(
+    args,
+    delegatedWorkMailboxInteractionDeps(),
+  );
 }
 
 function delegatedWorkMailboxInteractiveTurnDeliveryInput(input: {
@@ -4956,7 +5987,10 @@ function delegatedWorkMailboxInteractiveTurnDeliveryInput(input: {
   readonly parentDeliveryId?: string;
   readonly metadata?: JsonObject;
 }): CreateAgentMailboxDeliveryInput {
-  return delegatedWorkMailboxInteractiveTurnDeliveryInputFromModule(input, delegatedWorkMailboxInteractionDeps());
+  return delegatedWorkMailboxInteractiveTurnDeliveryInputFromModule(
+    input,
+    delegatedWorkMailboxInteractionDeps(),
+  );
 }
 
 async function delegatedWorkMailboxMaybeAnswerWorkerQuestion(input: {
@@ -4973,9 +6007,14 @@ async function delegatedWorkMailboxMaybeAnswerWorkerQuestion(input: {
   readonly liveSubagentSessionId?: string;
   readonly transport?: "server";
   readonly cwd: string;
-  readonly appendDelivery: (delivery: CreateAgentMailboxDeliveryInput) => Promise<AgentMailboxDelivery>;
+  readonly appendDelivery: (
+    delivery: CreateAgentMailboxDeliveryInput,
+  ) => Promise<AgentMailboxDelivery>;
 }): Promise<AgentMailboxDelivery | undefined> {
-  return delegatedWorkMailboxMaybeAnswerWorkerQuestionFromModule(input, delegatedWorkMailboxInteractionDeps());
+  return delegatedWorkMailboxMaybeAnswerWorkerQuestionFromModule(
+    input,
+    delegatedWorkMailboxInteractionDeps(),
+  );
 }
 
 async function delegatedWorkMailboxMaybeStreamHostedWorkerControlAnswer(input: {
@@ -4992,7 +6031,10 @@ async function delegatedWorkMailboxMaybeStreamHostedWorkerControlAnswer(input: {
   readonly recordId?: string;
   readonly liveSubagentSessionId?: string;
 }): Promise<AgentMailboxDelivery | undefined> {
-  return delegatedWorkMailboxMaybeStreamHostedWorkerControlAnswerFromModule(input, delegatedWorkMailboxInteractionDeps());
+  return delegatedWorkMailboxMaybeStreamHostedWorkerControlAnswerFromModule(
+    input,
+    delegatedWorkMailboxInteractionDeps(),
+  );
 }
 
 async function delegatedWorkMailboxMaybePollHostedWorkerControlAnswer(input: {
@@ -5009,46 +6051,72 @@ async function delegatedWorkMailboxMaybePollHostedWorkerControlAnswer(input: {
   readonly recordId?: string;
   readonly liveSubagentSessionId?: string;
 }): Promise<AgentMailboxDelivery | undefined> {
-  return delegatedWorkMailboxMaybePollHostedWorkerControlAnswerFromModule(input, delegatedWorkMailboxInteractionDeps());
+  return delegatedWorkMailboxMaybePollHostedWorkerControlAnswerFromModule(
+    input,
+    delegatedWorkMailboxInteractionDeps(),
+  );
 }
 
-function delegatedWorkMailboxRecordId(args: string[], delivery: AgentMailboxDelivery, index: number, maxDeliveries: number | undefined): string | undefined {
-  return delegatedWorkMailboxRecordIdFromModule(args, delivery, index, maxDeliveries, delegatedWorkMailboxInteractionDeps());
+function delegatedWorkMailboxRecordId(
+  args: string[],
+  delivery: AgentMailboxDelivery,
+  index: number,
+  maxDeliveries: number | undefined,
+): string | undefined {
+  return delegatedWorkMailboxRecordIdFromModule(
+    args,
+    delivery,
+    index,
+    maxDeliveries,
+    delegatedWorkMailboxInteractionDeps(),
+  );
 }
 
 async function delegatedWorkCodeWorkerManifestFromArgs(
   args: string[],
-  manifestPath: string | undefined
+  manifestPath: string | undefined,
 ): Promise<OmegaDelegatedWorkerAdapterManifest> {
   const parsed = hasFlag(args, "--stdin")
-    ? JSON.parse(await readStdin()) as unknown
+    ? (JSON.parse(await readStdin()) as unknown)
     : await readJsonFile(manifestPath!);
-  const candidate = isJsonObject(parsed) && isJsonObject(parsed.manifest) ? parsed.manifest : parsed;
-  if (isJsonObject(candidate) && candidate.protocol === "omega-delegated-worker-adapter-manifest/v0") {
+  const candidate =
+    isJsonObject(parsed) && isJsonObject(parsed.manifest) ? parsed.manifest : parsed;
+  if (
+    isJsonObject(candidate) &&
+    candidate.protocol === "omega-delegated-worker-adapter-manifest/v0"
+  ) {
     return parseOmegaDelegatedWorkerAdapterManifest(candidate);
   }
   if (!isJsonObject(candidate)) {
     throw new Error("Code worker adapter manifest input must be a JSON object.");
   }
-  return createOmegaCodeWorkerAdapterManifest(candidate as unknown as CreateOmegaCodeWorkerAdapterManifestInput);
+  return createOmegaCodeWorkerAdapterManifest(
+    candidate as unknown as CreateOmegaCodeWorkerAdapterManifestInput,
+  );
 }
 
 function delegatedWorkStorePath(args: string[]): string {
-  return valueAfter(args, "--store") ??
+  return (
+    valueAfter(args, "--store") ??
     valueAfter(args, "--delegated-work-store") ??
-    ".omega/delegated-work.json";
+    ".omega/delegated-work.json"
+  );
 }
 
 function delegatedWorkerAdapterStorePath(args: string[]): string {
-  return valueAfter(args, "--adapter-store") ??
+  return (
+    valueAfter(args, "--adapter-store") ??
     valueAfter(args, "--worker-adapter-store") ??
-    ".omega/delegated-worker-adapters.json";
+    ".omega/delegated-worker-adapters.json"
+  );
 }
 
 function delegatedWorkMailboxStorePath(args: string[]): string {
-  return valueAfter(args, "--mailbox-store") ??
+  return (
+    valueAfter(args, "--mailbox-store") ??
     valueAfter(args, "--agent-mailbox-store") ??
-    ".omega/agent-mailboxes.json";
+    ".omega/agent-mailboxes.json"
+  );
 }
 
 function printDelegatedWorkRecord(input: {
@@ -5057,21 +6125,28 @@ function printDelegatedWorkRecord(input: {
   readonly json: boolean;
 }): void {
   if (input.json) {
-    writeJson({ storePath: input.storePath, record: omegaDelegatedWorkArtifactRecordToJson(input.record) });
+    writeJson({
+      storePath: input.storePath,
+      record: omegaDelegatedWorkArtifactRecordToJson(input.record),
+    });
     return;
   }
-  process.stdout.write([
-    `Delegated-work artifact: ${input.record.id}`,
-    `Kind: ${input.record.kind}`,
-    `Artifact: ${input.record.artifactId}`,
-    `Protocol: ${input.record.protocol}`,
-    `Status: ${input.record.status}`,
-    input.record.planId !== undefined ? `Plan: ${input.record.planId}` : undefined,
-    input.record.workItemId !== undefined ? `Work item: ${input.record.workItemId}` : undefined,
-    input.record.sessionId !== undefined ? `Session: ${input.record.sessionId}` : undefined,
-    `Fingerprint: ${input.record.fingerprint}`,
-    `Store: ${input.storePath}`
-  ].filter((line): line is string => line !== undefined).join("\n") + "\n");
+  process.stdout.write(
+    [
+      `Delegated-work artifact: ${input.record.id}`,
+      `Kind: ${input.record.kind}`,
+      `Artifact: ${input.record.artifactId}`,
+      `Protocol: ${input.record.protocol}`,
+      `Status: ${input.record.status}`,
+      input.record.planId !== undefined ? `Plan: ${input.record.planId}` : undefined,
+      input.record.workItemId !== undefined ? `Work item: ${input.record.workItemId}` : undefined,
+      input.record.sessionId !== undefined ? `Session: ${input.record.sessionId}` : undefined,
+      `Fingerprint: ${input.record.fingerprint}`,
+      `Store: ${input.storePath}`,
+    ]
+      .filter((line): line is string => line !== undefined)
+      .join("\n") + "\n",
+  );
 }
 
 function printDelegatedWorkRemoteRecord(input: {
@@ -5080,21 +6155,28 @@ function printDelegatedWorkRemoteRecord(input: {
   readonly json: boolean;
 }): void {
   if (input.json) {
-    writeJson({ serverUrl: input.serverUrl, record: omegaDelegatedWorkArtifactRecordToJson(input.record) });
+    writeJson({
+      serverUrl: input.serverUrl,
+      record: omegaDelegatedWorkArtifactRecordToJson(input.record),
+    });
     return;
   }
-  process.stdout.write([
-    `Delegated-work artifact: ${input.record.id}`,
-    `Kind: ${input.record.kind}`,
-    `Artifact: ${input.record.artifactId}`,
-    `Protocol: ${input.record.protocol}`,
-    `Status: ${input.record.status}`,
-    input.record.planId !== undefined ? `Plan: ${input.record.planId}` : undefined,
-    input.record.workItemId !== undefined ? `Work item: ${input.record.workItemId}` : undefined,
-    input.record.sessionId !== undefined ? `Session: ${input.record.sessionId}` : undefined,
-    `Fingerprint: ${input.record.fingerprint}`,
-    `Server: ${input.serverUrl}`
-  ].filter((line): line is string => line !== undefined).join("\n") + "\n");
+  process.stdout.write(
+    [
+      `Delegated-work artifact: ${input.record.id}`,
+      `Kind: ${input.record.kind}`,
+      `Artifact: ${input.record.artifactId}`,
+      `Protocol: ${input.record.protocol}`,
+      `Status: ${input.record.status}`,
+      input.record.planId !== undefined ? `Plan: ${input.record.planId}` : undefined,
+      input.record.workItemId !== undefined ? `Work item: ${input.record.workItemId}` : undefined,
+      input.record.sessionId !== undefined ? `Session: ${input.record.sessionId}` : undefined,
+      `Fingerprint: ${input.record.fingerprint}`,
+      `Server: ${input.serverUrl}`,
+    ]
+      .filter((line): line is string => line !== undefined)
+      .join("\n") + "\n",
+  );
 }
 
 function printDelegatedWorkTeamOptimizationMemoryMaterialization(input: {
@@ -5120,23 +6202,27 @@ function printDelegatedWorkTeamOptimizationMemoryMaterialization(input: {
       recallable: !quarantined,
       legacyActiveRecord,
       profileRecord: omegaDelegatedWorkArtifactRecordToJson(input.profileRecord),
-      record: input.record
+      record: input.record,
     });
     return;
   }
-  process.stdout.write([
-    `Delegated-work team optimization memory: ${input.record.id}`,
-    `Created: ${input.created ? "yes" : "no"}`,
-    `Quarantined: ${quarantined ? "yes (recall excludes it until a review releases it)" : "no"}`,
-    legacyActiveRecord
-      ? `WARNING: this store already holds this profile as ACTIVE, recallable memory (${input.record.id}), written before the readiness gate. Default recall still returns it. Remove it with \`omega memory delete ${input.record.id}\` and re-run, or release it deliberately through the memory promotion queue.`
-      : undefined,
-    `Profile record: ${input.profileRecord.id}`,
-    `Memory store: ${input.memoryStorePath}`,
-    `Scope: ${input.record.scope}`,
-    input.record.agentId ? `Agent: ${input.record.agentId}` : undefined,
-    `Tags: ${input.record.tags.join(", ")}`
-  ].filter((line): line is string => line !== undefined).join("\n") + "\n");
+  process.stdout.write(
+    [
+      `Delegated-work team optimization memory: ${input.record.id}`,
+      `Created: ${input.created ? "yes" : "no"}`,
+      `Quarantined: ${quarantined ? "yes (recall excludes it until a review releases it)" : "no"}`,
+      legacyActiveRecord
+        ? `WARNING: this store already holds this profile as ACTIVE, recallable memory (${input.record.id}), written before the readiness gate. Default recall still returns it. Remove it with \`omega memory delete ${input.record.id}\` and re-run, or release it deliberately through the memory promotion queue.`
+        : undefined,
+      `Profile record: ${input.profileRecord.id}`,
+      `Memory store: ${input.memoryStorePath}`,
+      `Scope: ${input.record.scope}`,
+      input.record.agentId ? `Agent: ${input.record.agentId}` : undefined,
+      `Tags: ${input.record.tags.join(", ")}`,
+    ]
+      .filter((line): line is string => line !== undefined)
+      .join("\n") + "\n",
+  );
 }
 
 function printDelegatedWorkResponderPolicyOptimizationMemoryMaterialization(input: {
@@ -5158,40 +6244,54 @@ function printDelegatedWorkResponderPolicyOptimizationMemoryMaterialization(inpu
       quarantined,
       recallable: !quarantined,
       profileRecord: omegaDelegatedWorkArtifactRecordToJson(input.profileRecord),
-      record: input.record
+      record: input.record,
     });
     return;
   }
-  process.stdout.write([
-    `Interactive worker responder-policy memory: ${input.record.id}`,
-    `Created: ${input.created ? "yes" : "no"}`,
-    `Quarantined: ${quarantined ? "yes (recall excludes it until a review releases it)" : "no"}`,
-    `Profile record: ${input.profileRecord.id}`,
-    `Memory store: ${input.memoryStorePath}`,
-    `Scope: ${input.record.scope}`,
-    input.record.agentId ? `Agent: ${input.record.agentId}` : undefined,
-    `Tags: ${input.record.tags.join(", ")}`
-  ].filter((line): line is string => line !== undefined).join("\n") + "\n");
+  process.stdout.write(
+    [
+      `Interactive worker responder-policy memory: ${input.record.id}`,
+      `Created: ${input.created ? "yes" : "no"}`,
+      `Quarantined: ${quarantined ? "yes (recall excludes it until a review releases it)" : "no"}`,
+      `Profile record: ${input.profileRecord.id}`,
+      `Memory store: ${input.memoryStorePath}`,
+      `Scope: ${input.record.scope}`,
+      input.record.agentId ? `Agent: ${input.record.agentId}` : undefined,
+      `Tags: ${input.record.tags.join(", ")}`,
+    ]
+      .filter((line): line is string => line !== undefined)
+      .join("\n") + "\n",
+  );
 }
 
 function workflowApprovalAliasReceiptMetadata(
   record: WorkflowRunRecord,
-  decisions: readonly { readonly id: string; readonly approvalId: string }[]
+  decisions: readonly { readonly id: string; readonly approvalId: string }[],
 ): JsonObject {
   // Legacy receipts have a verdict under the alias, but may lack the original checkpoint after replay.
   const legacy = record.input.metadata?.workflowApprovals;
   const metadata = record.metadata;
-  const saved = metadata !== undefined && Object.hasOwn(metadata, "workflowApprovalAliasReceipts") ? metadata.workflowApprovalAliasReceipts : undefined;
-  const aliases = Object.keys(isJsonObject(legacy) ? legacy : {}).filter((key) => !key.startsWith("approval:v1:"));
-  if (metadata !== undefined && Object.hasOwn(metadata, "approvalId") && Object.hasOwn(metadata, "approved") &&
-      typeof metadata.approvalId === "string" && typeof metadata.approved === "boolean") {
+  const saved =
+    metadata !== undefined && Object.hasOwn(metadata, "workflowApprovalAliasReceipts")
+      ? metadata.workflowApprovalAliasReceipts
+      : undefined;
+  const aliases = Object.keys(isJsonObject(legacy) ? legacy : {}).filter(
+    (key) => !key.startsWith("approval:v1:"),
+  );
+  if (
+    metadata !== undefined &&
+    Object.hasOwn(metadata, "approvalId") &&
+    Object.hasOwn(metadata, "approved") &&
+    typeof metadata.approvalId === "string" &&
+    typeof metadata.approved === "boolean"
+  ) {
     aliases.push(metadata.approvalId);
   }
   // Preserve the first binding when a later occurrence is decided by exact ID.
   const receipts = Object.fromEntries([
     ...decisions.map(({ approvalId, id }) => [approvalId, id] as const),
     ...aliases.map((alias) => [alias, null] as const),
-    ...Object.entries(isJsonObject(saved) ? saved : {})
+    ...Object.entries(isJsonObject(saved) ? saved : {}),
   ]);
   return Object.keys(receipts).length > 0 ? { workflowApprovalAliasReceipts: receipts } : {};
 }
@@ -5201,64 +6301,108 @@ async function workflowApprove(args: string[]): Promise<number> {
   // merged in (stubs, explicitly labelled); anything undeclared still blocks. See project-capabilities.ts.
   const capabilities = await projectRuntimeCapabilities(args);
   const runStorePath = workflowRunStorePath(args);
-  const id = valueAfter(args, "--id") ?? firstPositionalArg(args, [
-    "--run-store",
-    "--id",
-    "--approval",
-    "--reason",
-    "--approver",
-    "--trace-out",
-    "--spec",
-    "--provider",
-    "--provider-id",
-    "--base-url",
-    "--model",
-    "--api-key-env",
-    "--max-turns",
-    "--policy",
-    "--contract-policy",
-    "--policy-file",
-    "--contract-policy-file"
-  ]);
+  const id =
+    valueAfter(args, "--id") ??
+    firstPositionalArg(args, [
+      "--run-store",
+      "--id",
+      "--approval",
+      "--reason",
+      "--approver",
+      "--trace-out",
+      "--spec",
+      "--provider",
+      "--provider-id",
+      "--base-url",
+      "--model",
+      "--api-key-env",
+      "--max-turns",
+      "--policy",
+      "--contract-policy",
+      "--policy-file",
+      "--contract-policy-file",
+    ]);
   if (!id) {
-    throw new Error("Usage: omega workflow approve <runId> [--approval <approvalId>] [--reject] [--reason text] [--approver id] [--release-claim] [--allow-unfingerprinted-checkpoint] [--allow-graph-change] [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite]");
+    throw new Error(
+      "Usage: omega workflow approve <runId> [--approval <approvalId>] [--reject] [--reason text] [--approver id] [--release-claim] [--allow-unfingerprinted-checkpoint] [--allow-graph-change] [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite]",
+    );
   }
 
   // RL G9: a rejection needs a reason on every surface. Refused before the store is read, so nothing is claimed or recorded;
   // the wording is served's (studio interrupts/decision.ts, 422 invalid_decision).
   if (workflowApproveRejectFlag(args) && (valueAfter(args, "--reason") ?? "").trim() === "") {
-    process.stderr.write("omega workflow approve: Add a reason to reject: it is kept on the receipt and passed to the workflow. Give it with --reason \"<why>\". Nothing was decided.\n");
+    process.stderr.write(
+      'omega workflow approve: Add a reason to reject: it is kept on the receipt and passed to the workflow. Give it with --reason "<why>". Nothing was decided.\n',
+    );
     return 2;
   }
   const store = await workflowRunStoreFromPath(runStorePath);
   const records = await workflowApprovalRecordsForRun(store, id);
   const approvalId = valueAfter(args, "--approval") ?? inferApprovalId(records, id);
   if (!approvalId) {
-    throw new Error(`Approval id required for ${workflowApprovalDisplayText(String(id))}. Use omega workflow approvals --run-store ${workflowApprovalDisplayText(String(runStorePath))}`);
+    throw new Error(
+      `Approval id required for ${workflowApprovalDisplayText(String(id))}. Use omega workflow approvals --run-store ${workflowApprovalDisplayText(String(runStorePath))}`,
+    );
   }
   const approval = workflowApprovalRequest(records, id, approvalId);
   if (!approval) {
-    const matching = workflowApprovalQueue(records).filter((request) => request.runId === id && request.approvalId === approvalId);
+    const matching = workflowApprovalQueue(records).filter(
+      (request) => request.runId === id && request.approvalId === approvalId,
+    );
     if (matching.length === 1) {
       const currentApprovalId = matching[0]!.id;
       if (hasFlag(args, "--json")) {
-        writeWorkflowDisplayJson({ path: workflowApprovalJsonField(runStorePath), runId: workflowApprovalJsonField(id), approvalId: workflowApprovalJsonField(approvalId), found: false, pending: true, currentApprovalId: workflowApprovalJsonField(currentApprovalId) });
+        writeWorkflowDisplayJson({
+          path: workflowApprovalJsonField(runStorePath),
+          runId: workflowApprovalJsonField(id),
+          approvalId: workflowApprovalJsonField(approvalId),
+          found: false,
+          pending: true,
+          currentApprovalId: workflowApprovalJsonField(currentApprovalId),
+        });
       } else {
-        writeWorkflowOutput(workflowOutputWriter("stdout"), { lines: [`Approval alias ${workflowApprovalDisplayText(approvalId)} identifies an earlier gate. Use the current exact id with --approval ${workflowApprovalDisplayText(currentApprovalId)}.`] });
+        writeWorkflowOutput(workflowOutputWriter("stdout"), {
+          lines: [
+            `Approval alias ${workflowApprovalDisplayText(approvalId)} identifies an earlier gate. Use the current exact id with --approval ${workflowApprovalDisplayText(currentApprovalId)}.`,
+          ],
+        });
       }
       return 1;
     }
     // A shared alias cannot select a gate. Preserve the approver-policy refusal for ambiguous listed steps.
     const stored = records.find((item) => item.id === id);
     if (matching.length > 1 && stored !== undefined) {
-      workflowApproverForCli({ workflow: stored.workflow, approvalId, requested: valueAfter(args, "--approver") });
+      workflowApproverForCli({
+        workflow: stored.workflow,
+        approvalId,
+        requested: valueAfter(args, "--approver"),
+      });
     }
     // RC walk H5b: when the run exists, the approval is no longer pending (decided already, or the run moved on): say so.
-    const existing = await store.get(id); const status = existing === undefined ? undefined : String(existing.run.status);
+    const existing = await store.get(id);
+    const status = existing === undefined ? undefined : String(existing.run.status);
     if (hasFlag(args, "--json")) {
-      writeWorkflowDisplayJson({ path: workflowApprovalJsonField(runStorePath), runId: workflowApprovalJsonField(id), approvalId: workflowApprovalJsonField(approvalId), found: false, ...(status !== undefined ? { pending: false, status: workflowApprovalJsonField(status) } : {}) });
+      writeWorkflowDisplayJson({
+        path: workflowApprovalJsonField(runStorePath),
+        runId: workflowApprovalJsonField(id),
+        approvalId: workflowApprovalJsonField(approvalId),
+        found: false,
+        ...(status !== undefined
+          ? { pending: false, status: workflowApprovalJsonField(status) }
+          : {}),
+      });
     } else {
-      writeWorkflowOutput(workflowOutputWriter("stdout"), { lines: [`Workflow approval not found: ${workflowApprovalDisplayText(String(id))} approval=${workflowApprovalDisplayText(String(approvalId))}`, `Store: ${workflowApprovalDisplayText(String(runStorePath))}`, ...(status !== undefined ? [`No pending approval ${workflowApprovalDisplayText(String(approvalId))} on this run (status ${workflowApprovalDisplayText(status)}): it was already decided, or the run moved on. Nothing changed. See: omega workflow get ${workflowApprovalDisplayText(String(id))} --run-store ${workflowApprovalDisplayText(String(runStorePath))}`] : [])] });
+      writeWorkflowOutput(workflowOutputWriter("stdout"), {
+        lines: [
+          `Workflow approval not found: ${workflowApprovalDisplayText(String(id))} approval=${workflowApprovalDisplayText(String(approvalId))}`,
+          `Store: ${workflowApprovalDisplayText(String(runStorePath))}`,
+          ...(status !== undefined
+            ? [
+                `No pending approval ${workflowApprovalDisplayText(String(approvalId))} on this run (status ${workflowApprovalDisplayText(status)}): it was already decided, or the run moved on. Nothing changed. See: omega workflow get ${workflowApprovalDisplayText(String(id))} --run-store ${workflowApprovalDisplayText(String(runStorePath))}`,
+              ]
+            : []),
+        ],
+      });
     }
     return 1;
   }
@@ -5267,10 +6411,15 @@ async function workflowApprove(args: string[]): Promise<number> {
   const record = records.find((item) => item.id === id)!;
   const approved = !workflowApproveRejectFlag(args);
   const reason =
-    valueAfter(args, "--reason") ?? (approved ? "Approved from omega workflow approve." : "Rejected from omega workflow approve.");
+    valueAfter(args, "--reason") ??
+    (approved ? "Approved from omega workflow approve." : "Rejected from omega workflow approve.");
   const requestedApprover = valueAfter(args, "--approver");
   // Who decided: the CLI user, checked against the step's `approvers` before the claim (KI #50; a local check, not auth).
-  workflowApproverForCli({ workflow: record.workflow, approvalId: approval.approvalId, requested: requestedApprover });
+  workflowApproverForCli({
+    workflow: record.workflow,
+    approvalId: approval.approvalId,
+    requested: requestedApprover,
+  });
   refuseDisallowedWorkflowApproval(record, approval, approved);
   const provider = createProvider(args);
   const trace = new InMemoryTraceSink();
@@ -5281,21 +6430,34 @@ async function workflowApprove(args: string[]): Promise<number> {
     trace: teeWithDefaultTraceEgress(trace),
     ...capabilities,
     ...(contractPolicy !== undefined ? { contractPolicy } : {}),
-    maxTurns: optionalInt(args, "--max-turns") ?? DEFAULT_CLI_RUN_MAX_TURNS
+    maxTurns: optionalInt(args, "--max-turns") ?? DEFAULT_CLI_RUN_MAX_TURNS,
   });
   const streamEvents: JsonObject[] = [];
   const graphSwitches = workflowGraphResumeSwitches(args); // --allow-graph-change, --allow-unfingerprinted-checkpoint: off unless given
   await releaseLeftoverClaimIfAsked(args, store, record.id); // --release-claim: drop a claim an interrupted approve/resume left
   // Approvals require the atomic waiting-run claim. Historical replay is reserved for workflow resume.
-  const claim = await requireWaitingWorkflowRunForCli(store, record.id, CLI_APPROVAL_CLAIM_SOURCE, approval.checkpointId);
+  const claim = await requireWaitingWorkflowRunForCli(
+    store,
+    record.id,
+    CLI_APPROVAL_CLAIM_SOURCE,
+    approval.checkpointId,
+  );
   const continued = await resumeUnderClaim(store, claim, async () => {
     const current = claim.record;
-    const pending = workflowRunApprovalRequests(current).find((request) => request.id === approval.id);
+    const pending = workflowRunApprovalRequests(current).find(
+      (request) => request.id === approval.id,
+    );
     if (pending === undefined) {
-      throw new Error(`No pending approval matches ${workflowApprovalDisplayText(approval.id)} on workflow run ${workflowApprovalDisplayText(current.id)}. Reload the approval queue before deciding.`);
+      throw new Error(
+        `No pending approval matches ${workflowApprovalDisplayText(approval.id)} on workflow run ${workflowApprovalDisplayText(current.id)}. Reload the approval queue before deciding.`,
+      );
     }
     refuseDisallowedWorkflowApproval(current, pending, approved);
-    const { approvedBy, decision: approver } = workflowApproverForCli({ workflow: current.workflow, approvalId: pending.approvalId, requested: requestedApprover });
+    const { approvedBy, decision: approver } = workflowApproverForCli({
+      workflow: current.workflow,
+      approvalId: pending.approvalId,
+      requested: requestedApprover,
+    });
     const decision: JsonObject = { approved, reason, ...approver };
     const checkpoint = workflowRunCheckpoint(current, pending.checkpointId);
     const resumedInput = {
@@ -5305,37 +6467,53 @@ async function workflowApprove(args: string[]): Promise<number> {
         source: "omega-cli-approval",
         resumedFromRunId: current.id,
         resumedFromCheckpointId: checkpoint.id,
-        workflowApprovals: { [approval.id]: decision }
-      }
+        workflowApprovals: { [approval.id]: decision },
+      },
     };
     const result = await new AgentWorkflowRunner({
       runtime,
       agents: await loadWorkflowAgents(args),
       onEvent: (event) => {
         streamEvents.push(agentWorkflowStreamEventToJson(event));
-      }
+      },
     }).resume(current.workflow, resumedInput, {
       checkpoint,
       ...graphSwitches,
       previousSteps: current.run.steps.filter((step) => step.superstep <= checkpoint.superstep),
       previousCheckpoints: workflowRunCheckpointsThrough(current, checkpoint),
-      runId: current.id
+      runId: current.id,
     });
     return continueWorkflowRunRecord({
       record: current,
       workflow: current.workflow,
       // Keep the legacy receipt separate from the bound decision used for this execution.
-      input: { ...resumedInput, metadata: { ...resumedInput.metadata, workflowApprovals: {
-        ...Object.fromEntries(Object.entries(isJsonObject(current.input.metadata?.workflowApprovals)
-          ? current.input.metadata.workflowApprovals : {}).filter(([key]) => !key.startsWith("approval:v1:"))),
-        [approval.approvalId]: decision
-      } } },
+      input: {
+        ...resumedInput,
+        metadata: {
+          ...resumedInput.metadata,
+          workflowApprovals: {
+            ...Object.fromEntries(
+              Object.entries(
+                isJsonObject(current.input.metadata?.workflowApprovals)
+                  ? current.input.metadata.workflowApprovals
+                  : {},
+              ).filter(([key]) => !key.startsWith("approval:v1:")),
+            ),
+            [approval.approvalId]: decision,
+          },
+        },
+      },
       run: result,
       streamEvents,
       checkpointId: checkpoint.id,
       source: "omega-cli-approval",
       metadata: workflowApprovalAliasReceiptMetadata(current, [pending]),
-      approval: { approvalId: approval.approvalId, approved, reason, ...(approvedBy !== undefined ? { approvedBy } : {}) }
+      approval: {
+        approvalId: approval.approvalId,
+        approved,
+        reason,
+        ...(approvedBy !== undefined ? { approvedBy } : {}),
+      },
     });
   });
   const traceOut = valueAfter(args, "--trace-out");
@@ -5351,12 +6529,15 @@ async function workflowApprove(args: string[]): Promise<number> {
     json: hasFlag(args, "--json"),
     ...(traceOut !== undefined ? { traceOut } : {}),
     runStorePath,
-    lineage: summarizeWorkflowRunLineage(continued)
+    lineage: summarizeWorkflowRunLineage(continued),
   });
   return continued.run.status === "failed" || continued.run.status === "refused" ? 1 : 0;
 }
 
-async function workflowResumeRuntime(args: string[], capabilities: Awaited<ReturnType<typeof projectRuntimeCapabilities>>) {
+async function workflowResumeRuntime(
+  args: string[],
+  capabilities: Awaited<ReturnType<typeof projectRuntimeCapabilities>>,
+) {
   const provider = createProvider(args);
   const trace = new InMemoryTraceSink();
   const contractPolicy = await contractPolicyFromArgs(args);
@@ -5366,7 +6547,7 @@ async function workflowResumeRuntime(args: string[], capabilities: Awaited<Retur
     trace: teeWithDefaultTraceEgress(trace),
     ...capabilities,
     ...(contractPolicy !== undefined ? { contractPolicy } : {}),
-    maxTurns: optionalInt(args, "--max-turns") ?? DEFAULT_CLI_RUN_MAX_TURNS
+    maxTurns: optionalInt(args, "--max-turns") ?? DEFAULT_CLI_RUN_MAX_TURNS,
   });
   return { provider, trace, runtime };
 }
@@ -5376,43 +6557,63 @@ async function workflowResume(args: string[]): Promise<number> {
   // merged in (stubs, explicitly labelled); anything undeclared still blocks. See project-capabilities.ts.
   const capabilities = await projectRuntimeCapabilities(args);
   const runStorePath = workflowRunStorePath(args);
-  const id = valueAfter(args, "--id") ?? firstPositionalArg(args, [
-    "--run-store",
-    "--id",
-    "--checkpoint",
-    "--resume-key",
-    "--value",
-    "--value-json",
-    "--trace-out",
-    "--spec",
-    "--provider",
-    "--provider-id",
-    "--base-url",
-    "--model",
-    "--api-key-env",
-    "--max-turns",
-    "--policy",
-    "--contract-policy",
-    "--policy-file",
-    "--contract-policy-file"
-  ]);
+  const id =
+    valueAfter(args, "--id") ??
+    firstPositionalArg(args, [
+      "--run-store",
+      "--id",
+      "--checkpoint",
+      "--resume-key",
+      "--value",
+      "--value-json",
+      "--trace-out",
+      "--spec",
+      "--provider",
+      "--provider-id",
+      "--base-url",
+      "--model",
+      "--api-key-env",
+      "--max-turns",
+      "--policy",
+      "--contract-policy",
+      "--policy-file",
+      "--contract-policy-file",
+    ]);
   if (!id) {
-    throw new Error("Usage: omega workflow resume <runId> --checkpoint <checkpointId|latest> [--value text|--value-json json] [--resume-key key] [--release-claim] [--allow-unfingerprinted-checkpoint] [--allow-graph-change] [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite]");
+    throw new Error(
+      "Usage: omega workflow resume <runId> --checkpoint <checkpointId|latest> [--value text|--value-json json] [--resume-key key] [--release-claim] [--allow-unfingerprinted-checkpoint] [--allow-graph-change] [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite]",
+    );
   }
   const store = await workflowRunStoreFromPath(runStorePath);
   const record = await store.get(id);
   if (!record) {
     if (hasFlag(args, "--json")) {
-      writeWorkflowDisplayJson({ path: workflowApprovalJsonField(runStorePath), id: workflowApprovalJsonField(id), found: false });
+      writeWorkflowDisplayJson({
+        path: workflowApprovalJsonField(runStorePath),
+        id: workflowApprovalJsonField(id),
+        found: false,
+      });
     } else {
-      writeWorkflowOutput(workflowOutputWriter("stdout"), { lines: [`Workflow run not found: ${workflowApprovalDisplayText(String(id))}`, `Store: ${workflowApprovalDisplayText(String(runStorePath))}`] });
+      writeWorkflowOutput(workflowOutputWriter("stdout"), {
+        lines: [
+          `Workflow run not found: ${workflowApprovalDisplayText(String(id))}`,
+          `Store: ${workflowApprovalDisplayText(String(runStorePath))}`,
+        ],
+      });
     }
     return 1;
   }
   const checkpointId = valueAfter(args, "--checkpoint") ?? "latest";
   const targetCheckpoint = workflowRunCheckpoint(record, checkpointId); // an unknown checkpoint, a key no pause has, or a tool/agent the CLI lacks fails before the claim: the run stays waiting
   // --value / --value-json answer a wait step: written under its resume key, as a reply handler does. The key is checked before tools and agents.
-  const resumeValue = workflowResumeValueFromArgs(args, record); refuseUnavailableTools(record, capabilities.tools); const loadedAgents = await precheckCliWorkflowResumeAgents(args, record, targetCheckpoint, resumeValue);
+  const resumeValue = workflowResumeValueFromArgs(args, record);
+  refuseUnavailableTools(record, capabilities.tools);
+  const loadedAgents = await precheckCliWorkflowResumeAgents(
+    args,
+    record,
+    targetCheckpoint,
+    resumeValue,
+  );
   const provider = createProvider(args);
   const trace = new InMemoryTraceSink();
   const contractPolicy = await contractPolicyFromArgs(args);
@@ -5422,7 +6623,7 @@ async function workflowResume(args: string[]): Promise<number> {
     trace: teeWithDefaultTraceEgress(trace),
     ...capabilities,
     ...(contractPolicy !== undefined ? { contractPolicy } : {}),
-    maxTurns: optionalInt(args, "--max-turns") ?? DEFAULT_CLI_RUN_MAX_TURNS
+    maxTurns: optionalInt(args, "--max-turns") ?? DEFAULT_CLI_RUN_MAX_TURNS,
   });
   const streamEvents: JsonObject[] = [];
   const graphSwitches = workflowGraphResumeSwitches(args); // --allow-graph-change, --allow-unfingerprinted-checkpoint: off unless given
@@ -5444,30 +6645,38 @@ async function workflowResume(args: string[]): Promise<number> {
         resumedFromCheckpointId: checkpoint.id,
         ...(resumeValue !== undefined
           ? {
-            workflowResumes: {
-              ...(isJsonObject(current.input.metadata?.workflowResumes) ? current.input.metadata.workflowResumes : {}),
-              [resumeValue.key]: resumeValue.value
+              workflowResumes: {
+                ...(isJsonObject(current.input.metadata?.workflowResumes)
+                  ? current.input.metadata.workflowResumes
+                  : {}),
+                [resumeValue.key]: resumeValue.value,
+              },
             }
-          }
-          : {})
-      }
+          : {}),
+      },
     };
     const result = await new AgentWorkflowRunner({
       runtime,
       agents: loadedAgents,
       onEvent: (event) => {
         streamEvents.push(agentWorkflowStreamEventToJson(event));
-      }
-    }).resume(current.workflow, approvals === undefined ? resumedInput : {
-      ...resumedInput,
-      metadata: { ...resumedInput.metadata, workflowApprovals: approvals }
-    }, {
-      checkpoint,
-      ...graphSwitches,
-      previousSteps: current.run.steps.filter((step) => step.superstep <= checkpoint.superstep),
-      previousCheckpoints: workflowRunCheckpointsThrough(current, checkpoint),
-      runId: current.id
-    });
+      },
+    }).resume(
+      current.workflow,
+      approvals === undefined
+        ? resumedInput
+        : {
+            ...resumedInput,
+            metadata: { ...resumedInput.metadata, workflowApprovals: approvals },
+          },
+      {
+        checkpoint,
+        ...graphSwitches,
+        previousSteps: current.run.steps.filter((step) => step.superstep <= checkpoint.superstep),
+        previousCheckpoints: workflowRunCheckpointsThrough(current, checkpoint),
+        runId: current.id,
+      },
+    );
     return continueWorkflowRunRecord({
       record: current,
       workflow: current.workflow,
@@ -5476,8 +6685,12 @@ async function workflowResume(args: string[]): Promise<number> {
       streamEvents,
       checkpointId: checkpoint.id,
       source: "omega-cli-resume",
-      metadata: workflowApprovalAliasReceiptMetadata(current, approvals === undefined ? [] :
-        workflowRunApprovalRequests(current).filter(({ id }) => Object.hasOwn(approvals, id)))
+      metadata: workflowApprovalAliasReceiptMetadata(
+        current,
+        approvals === undefined
+          ? []
+          : workflowRunApprovalRequests(current).filter(({ id }) => Object.hasOwn(approvals, id)),
+      ),
     });
   });
   const traceOut = valueAfter(args, "--trace-out");
@@ -5493,8 +6706,10 @@ async function workflowResume(args: string[]): Promise<number> {
     json: hasFlag(args, "--json"),
     ...(traceOut !== undefined ? { traceOut } : {}),
     runStorePath,
-    ...(continued.status === "waiting" ? { approvalRequests: workflowRunApprovalRequests(continued) } : {}),
-    lineage: summarizeWorkflowRunLineage(continued)
+    ...(continued.status === "waiting"
+      ? { approvalRequests: workflowRunApprovalRequests(continued) }
+      : {}),
+    lineage: summarizeWorkflowRunLineage(continued),
   });
   return continued.run.status === "failed" || continued.run.status === "refused" ? 1 : 0;
 }
@@ -5510,22 +6725,33 @@ async function workflowExpire(args: string[]): Promise<number> {
   let resumed: readonly { readonly id: string; readonly status: string }[] = [];
   let skipped: readonly { readonly id: string; readonly reason: string }[] = [];
   if (hasFlag(args, "--dry-run")) {
-    lines.push(...[...dueExpiresAt.entries()].map(([id, expiresAt]) => `- ${text(id)} expired at ${text(expiresAt)}: due`));
+    lines.push(
+      ...[...dueExpiresAt.entries()].map(
+        ([id, expiresAt]) => `- ${text(id)} expired at ${text(expiresAt)}: due`,
+      ),
+    );
   } else if (dueExpiresAt.size > 0) {
     const { runtime } = await workflowResumeRuntime(args, capabilities);
     const agents = await loadWorkflowAgents(args);
-    ({ resumed, skipped } = await expireDueWorkflowRuns(store, async (record, checkpoint) => {
-      refuseUnavailableTools(record, capabilities.tools);
-      return new AgentWorkflowRunner({ runtime, agents }).resume(record.workflow, record.input, {
-        checkpoint,
-        previousSteps: record.run.steps.filter((step) => step.superstep <= checkpoint.superstep),
-        previousCheckpoints: workflowRunCheckpointsThrough(record, checkpoint),
-        runId: record.id
-      });
-    }, { at }));
+    ({ resumed, skipped } = await expireDueWorkflowRuns(
+      store,
+      async (record, checkpoint) => {
+        refuseUnavailableTools(record, capabilities.tools);
+        return new AgentWorkflowRunner({ runtime, agents }).resume(record.workflow, record.input, {
+          checkpoint,
+          previousSteps: record.run.steps.filter((step) => step.superstep <= checkpoint.superstep),
+          previousCheckpoints: workflowRunCheckpointsThrough(record, checkpoint),
+          runId: record.id,
+        });
+      },
+      { at },
+    ));
     lines.push(
-      ...resumed.map((item) => `- ${text(item.id)} expired at ${text(dueExpiresAt.get(item.id) ?? "")}: resumed, ${text(item.status)}`),
-      ...skipped.map((item) => `- ${text(item.id)} skipped: ${text(item.reason)}`)
+      ...resumed.map(
+        (item) =>
+          `- ${text(item.id)} expired at ${text(dueExpiresAt.get(item.id) ?? "")}: resumed, ${text(item.status)}`,
+      ),
+      ...skipped.map((item) => `- ${text(item.id)} skipped: ${text(item.reason)}`),
     );
   }
   if (hasFlag(args, "--json")) {
@@ -5533,14 +6759,27 @@ async function workflowExpire(args: string[]): Promise<number> {
       path: workflowApprovalJsonField(runStorePath),
       dryRun: hasFlag(args, "--dry-run"),
       due: [...dueExpiresAt.keys()].map((id) => workflowApprovalJsonField(id)),
-      resumed: resumed.map((item) => ({ id: workflowApprovalJsonField(item.id), status: item.status })),
-      skipped: skipped.map((item) => ({ id: workflowApprovalJsonField(item.id), reason: workflowApprovalJsonField(item.reason) }))
+      resumed: resumed.map((item) => ({
+        id: workflowApprovalJsonField(item.id),
+        status: item.status,
+      })),
+      skipped: skipped.map((item) => ({
+        id: workflowApprovalJsonField(item.id),
+        reason: workflowApprovalJsonField(item.reason),
+      })),
     });
   } else {
-    lines.push(hasFlag(args, "--dry-run") ? `Due runs: ${dueExpiresAt.size}` : `Expired runs: ${resumed.length} resumed, ${skipped.length} skipped`);
+    lines.push(
+      hasFlag(args, "--dry-run")
+        ? `Due runs: ${dueExpiresAt.size}`
+        : `Expired runs: ${resumed.length} resumed, ${skipped.length} skipped`,
+    );
     writeWorkflowOutput(workflowOutputWriter("stdout"), { lines });
   }
-  return skipped.length > 0 || resumed.some((item) => item.status === "failed" || item.status === "refused") ? 1 : 0;
+  return skipped.length > 0 ||
+    resumed.some((item) => item.status === "failed" || item.status === "refused")
+    ? 1
+    : 0;
 }
 
 async function personal(args: string[]): Promise<number> {
@@ -5571,7 +6810,8 @@ async function personal(args: string[]): Promise<number> {
   throw new Error(`Unknown personal command: ${command}`);
 }
 
-async function personalSupervise(args: string[]): Promise<number> { await loadStudioProcessCommand();
+async function personalSupervise(args: string[]): Promise<number> {
+  await loadStudioProcessCommand();
   const plan = createPersonalSupervisorPlan(args, omegaProcess());
   const json = hasFlag(args, "--json");
   if (plan.dryRun) {
@@ -5601,28 +6841,37 @@ async function personalSupervise(args: string[]): Promise<number> { await loadSt
   try {
     while (true) {
       launches += 1;
-      emitPersonalSupervisorEvent("personal.supervisor.launch", {
-        launch: launches,
-        restarts,
-        command: plan.command,
-        args: [...plan.args]
-      }, json);
+      emitPersonalSupervisorEvent(
+        "personal.supervisor.launch",
+        {
+          launch: launches,
+          restarts,
+          command: plan.command,
+          args: [...plan.args],
+        },
+        json,
+      );
       const result = await runPersonalSupervisorChild(plan, (child) => {
         activeChild = child;
       });
       activeChild = undefined;
-      emitPersonalSupervisorEvent("personal.supervisor.exit", {
-        launch: launches,
-        restarts,
-        code: result.code,
-        signal: result.signal ?? "",
-        ...(result.error !== undefined ? { error: result.error } : {})
-      }, json);
+      emitPersonalSupervisorEvent(
+        "personal.supervisor.exit",
+        {
+          launch: launches,
+          restarts,
+          code: result.code,
+          signal: result.signal ?? "",
+          ...(result.error !== undefined ? { error: result.error } : {}),
+        },
+        json,
+      );
 
       if (stopping) {
         return exitCodeForChild(result);
       }
-      const failed = result.error !== undefined || result.signal !== null || (result.code ?? 1) !== 0;
+      const failed =
+        result.error !== undefined || result.signal !== null || (result.code ?? 1) !== 0;
       if (!failed) {
         return 0;
       }
@@ -5630,13 +6879,17 @@ async function personalSupervise(args: string[]): Promise<number> { await loadSt
         return exitCodeForChild(result);
       }
       restarts += 1;
-      emitPersonalSupervisorEvent("personal.supervisor.restart_scheduled", {
-        nextLaunch: launches + 1,
-        restarts,
-        restartDelayMs: plan.restartDelayMs,
-        previousCode: result.code,
-        previousSignal: result.signal ?? ""
-      }, json);
+      emitPersonalSupervisorEvent(
+        "personal.supervisor.restart_scheduled",
+        {
+          nextLaunch: launches + 1,
+          restarts,
+          restartDelayMs: plan.restartDelayMs,
+          previousCode: result.code,
+          previousSignal: result.signal ?? "",
+        },
+        json,
+      );
       if (plan.restartDelayMs > 0) {
         await sleep(plan.restartDelayMs);
       }
@@ -5658,12 +6911,14 @@ async function personalService(args: string[]): Promise<number> {
     throw new Error(`Unknown personal service command: ${command}`);
   }
 
-  await loadStudioProcessCommand(); const plan = createPersonalServicePlan(commandArgs, { // after help and unknown: they never load @omega/studio
+  await loadStudioProcessCommand();
+  const plan = createPersonalServicePlan(commandArgs, {
+    // after help and unknown: they never load @omega/studio
     ...omegaProcess(),
     cwd: process.cwd(),
     homeDir: homedir(),
     platform: process.platform,
-    env: process.env
+    env: process.env,
   });
   const json = hasFlag(commandArgs, "--json");
   const dryRun = serviceFlagEnabled(commandArgs, "--dry-run") || command === "plan";
@@ -5688,15 +6943,20 @@ async function personalService(args: string[]): Promise<number> {
 async function personalHealth(args: string[]): Promise<number> {
   const context = await loadPersonalHealthContext(args, {
     includeService: hasFlag(args, "--service") || hasFlag(args, "--require-service"),
-    serviceArgs: personalServiceArgsFromHealthArgs(args)
+    serviceArgs: personalServiceArgsFromHealthArgs(args),
   });
   const json = hasFlag(args, "--json");
 
   printPersonalHealthReport(context.report, json);
-  return context.report.status === "healthy" ? 0 : hasFlag(args, "--fail-on-degraded") || context.report.status === "unhealthy" ? 1 : 0;
+  return context.report.status === "healthy"
+    ? 0
+    : hasFlag(args, "--fail-on-degraded") || context.report.status === "unhealthy"
+      ? 1
+      : 0;
 }
 
-async function personalRecover(args: string[]): Promise<number> { await loadStudioProcessCommand();
+async function personalRecover(args: string[]): Promise<number> {
+  await loadStudioProcessCommand();
   const json = hasFlag(args, "--json");
   const apply = hasFlag(args, "--apply");
   const activateService = hasFlag(args, "--activate-service");
@@ -5707,19 +6967,30 @@ async function personalRecover(args: string[]): Promise<number> { await loadStud
     activateService;
   const context = await loadPersonalHealthContext(args, {
     includeService,
-    serviceArgs: personalServiceArgsFromRecoveryArgs(args)
+    serviceArgs: personalServiceArgsFromRecoveryArgs(args),
   });
-  const supervisorCommand = context.servicePlan === undefined
-    ? currentProcessCommand(["personal", "supervise", ...personalSupervisorArgsFromRecoveryArgs(args)])
-    : undefined;
-  const recovery = withoutPublicCliSupervisorCommand(createPersonalRecoveryPlan({
-    health: context.report,
-    ...(context.servicePlan !== undefined ? { servicePlan: context.servicePlan } : {}),
-    ...(context.serviceExists !== undefined ? { serviceArtifactExists: context.serviceExists } : {}),
-    ...(supervisorCommand !== undefined ? { supervisorCommand } : {}),
-    activateService
-  }));
-  const applied = apply ? await applyPersonalRecoveryPlan(recovery, context, { activateService }) : [];
+  const supervisorCommand =
+    context.servicePlan === undefined
+      ? currentProcessCommand([
+          "personal",
+          "supervise",
+          ...personalSupervisorArgsFromRecoveryArgs(args),
+        ])
+      : undefined;
+  const recovery = withoutPublicCliSupervisorCommand(
+    createPersonalRecoveryPlan({
+      health: context.report,
+      ...(context.servicePlan !== undefined ? { servicePlan: context.servicePlan } : {}),
+      ...(context.serviceExists !== undefined
+        ? { serviceArtifactExists: context.serviceExists }
+        : {}),
+      ...(supervisorCommand !== undefined ? { supervisorCommand } : {}),
+      activateService,
+    }),
+  );
+  const applied = apply
+    ? await applyPersonalRecoveryPlan(recovery, context, { activateService })
+    : [];
 
   printPersonalRecoveryPlan(recovery, { json, apply, applied });
   return 0;
@@ -5742,10 +7013,10 @@ function withoutPublicCliSupervisorCommand(plan: PersonalRecoveryPlan): Personal
             mode: "manual",
             reason:
               "Supervising the personal process (omega personal supervise) needs the hosted Future AGI product, which the open-source packages do not include; this public CLI cannot start " +
-              "or restart it."
+              "or restart it.",
           }
-        : action
-    )
+        : action,
+    ),
   };
 }
 
@@ -5763,8 +7034,9 @@ async function loadPersonalHealthContext(
   options: {
     readonly includeService?: boolean | undefined;
     readonly serviceArgs?: readonly string[] | undefined;
-  } = {}
-): Promise<PersonalHealthContext> { await loadStudioProcessCommand();
+  } = {},
+): Promise<PersonalHealthContext> {
+  await loadStudioProcessCommand();
   const statePath = personalProcessStatePath(args);
   const store = new FilePersonalAgentProcessStore(statePath);
   const id = valueAfter(args, "--id");
@@ -5777,20 +7049,31 @@ async function loadPersonalHealthContext(
         cwd: process.cwd(),
         homeDir: homedir(),
         platform: process.platform,
-        env: process.env
+        env: process.env,
       })
     : undefined;
-  const serviceExists = servicePlan !== undefined ? await pathExists(servicePlan.installPath) : undefined;
-  const serverProbe = record?.serverUrl && probeServer
-    ? await probePersonalServerHealth(record.serverUrl, optionalInt(args, "--probe-timeout-ms") ?? 1_000)
-    : undefined;
+  const serviceExists =
+    servicePlan !== undefined ? await pathExists(servicePlan.installPath) : undefined;
+  const serverProbe =
+    record?.serverUrl && probeServer
+      ? await probePersonalServerHealth(
+          record.serverUrl,
+          optionalInt(args, "--probe-timeout-ms") ?? 1_000,
+        )
+      : undefined;
   const report = createPersonalHealthReport({
     ...(record !== undefined ? { record } : {}),
     heartbeatStaleMs,
     ...(serverProbe !== undefined ? { serverProbe } : {}),
     ...(servicePlan !== undefined && serviceExists !== undefined
-      ? { service: { plan: servicePlan, artifactExists: serviceExists, required: hasFlag(args, "--require-service") } }
-      : {})
+      ? {
+          service: {
+            plan: servicePlan,
+            artifactExists: serviceExists,
+            required: hasFlag(args, "--require-service"),
+          },
+        }
+      : {}),
   });
 
   return {
@@ -5799,7 +7082,7 @@ async function loadPersonalHealthContext(
     ...(servicePlan !== undefined ? { servicePlan } : {}),
     ...(serviceExists !== undefined ? { serviceExists } : {}),
     ...(serverProbe !== undefined ? { serverProbe } : {}),
-    report
+    report,
   };
 }
 
@@ -5833,7 +7116,10 @@ async function personalStop(args: string[]): Promise<number> {
     }
     return 1;
   }
-  const stopped = await new PersonalAgentProcessController(store).requestStop(record.id, valueAfter(args, "--reason") ?? "Stop requested from omega personal stop.");
+  const stopped = await new PersonalAgentProcessController(store).requestStop(
+    record.id,
+    valueAfter(args, "--reason") ?? "Stop requested from omega personal stop.",
+  );
   printPersonalProcessStatus({ statePath, record: stopped, json: hasFlag(args, "--json") });
   return 0;
 }
@@ -5846,12 +7132,12 @@ interface PersonalSupervisorChildResult {
 
 async function runPersonalSupervisorChild(
   plan: PersonalSupervisorPlan,
-  onChild: (child: ChildProcess) => void
+  onChild: (child: ChildProcess) => void,
 ): Promise<PersonalSupervisorChildResult> {
   return new Promise((resolve) => {
     const child = spawn(plan.command, [...plan.args], {
       stdio: "inherit",
-      env: process.env
+      env: process.env,
     });
     onChild(child);
     child.once("error", (error) => {
@@ -5869,11 +7155,17 @@ function emitPersonalSupervisorEvent(kind: string, data: JsonObject, json: boole
     return;
   }
   if (kind === "personal.supervisor.launch") {
-    process.stdout.write(`Omega personal supervisor launching child #${data.launch}: ${String(data.command)} ${(data.args as string[]).join(" ")}\n`);
+    process.stdout.write(
+      `Omega personal supervisor launching child #${data.launch}: ${String(data.command)} ${(data.args as string[]).join(" ")}\n`,
+    );
   } else if (kind === "personal.supervisor.restart_scheduled") {
-    process.stdout.write(`Omega personal supervisor restarting after ${data.restartDelayMs}ms (restart ${data.restarts}).\n`);
+    process.stdout.write(
+      `Omega personal supervisor restarting after ${data.restartDelayMs}ms (restart ${data.restarts}).\n`,
+    );
   } else if (kind === "personal.supervisor.exit") {
-    process.stdout.write(`Omega personal supervisor observed child exit code=${String(data.code)} signal=${String(data.signal || "")}${data.error ? ` error=${String(data.error)}` : ""}\n`);
+    process.stdout.write(
+      `Omega personal supervisor observed child exit code=${String(data.code)} signal=${String(data.signal || "")}${data.error ? ` error=${String(data.error)}` : ""}\n`,
+    );
   }
 }
 
@@ -5904,7 +7196,10 @@ async function installPersonalService(plan: PersonalServicePlan, activate: boole
   }
 }
 
-async function uninstallPersonalService(plan: PersonalServicePlan, activate: boolean): Promise<void> {
+async function uninstallPersonalService(
+  plan: PersonalServicePlan,
+  activate: boolean,
+): Promise<void> {
   if (activate) {
     await runPersonalServiceCommands(plan.deactivateCommands);
   }
@@ -5914,7 +7209,9 @@ async function uninstallPersonalService(plan: PersonalServicePlan, activate: boo
   }
 }
 
-async function runPersonalServiceCommands(commands: readonly PersonalServiceCommand[]): Promise<void> {
+async function runPersonalServiceCommands(
+  commands: readonly PersonalServiceCommand[],
+): Promise<void> {
   for (const command of commands) {
     await runProcessCommand(command);
   }
@@ -5924,7 +7221,7 @@ async function runProcessCommand(command: PersonalServiceCommand): Promise<void>
   await new Promise<void>((resolve, reject) => {
     const child = spawn(command.command, [...command.args], {
       stdio: "inherit",
-      env: process.env
+      env: process.env,
     });
     child.once("error", reject);
     child.once("exit", (code, signal) => {
@@ -5932,20 +7229,24 @@ async function runProcessCommand(command: PersonalServiceCommand): Promise<void>
         resolve();
         return;
       }
-      reject(new Error(`${command.command} exited with code ${String(code)} signal ${String(signal ?? "")}`));
+      reject(
+        new Error(
+          `${command.command} exited with code ${String(code)} signal ${String(signal ?? "")}`,
+        ),
+      );
     });
   });
 }
 
 function printPersonalServicePlan(
   plan: PersonalServicePlan,
-  options: { readonly json: boolean; readonly action: string; readonly activated?: boolean }
+  options: { readonly json: boolean; readonly action: string; readonly activated?: boolean },
 ): void {
   if (options.json) {
     writeJson({
       action: options.action,
       activated: options.activated ?? false,
-      service: plan
+      service: plan,
     });
     return;
   }
@@ -5953,8 +7254,8 @@ function printPersonalServicePlan(
     [
       formatPersonalServicePlan(plan),
       `  action: ${options.action}`,
-      `  activated: ${options.activated ? "yes" : "no"}`
-    ].join("\n") + "\n"
+      `  activated: ${options.activated ? "yes" : "no"}`,
+    ].join("\n") + "\n",
   );
 }
 
@@ -5969,7 +7270,7 @@ function printPersonalHealthReport(report: PersonalHealthReport, json: boolean):
 async function applyPersonalRecoveryPlan(
   recovery: PersonalRecoveryPlan,
   context: PersonalHealthContext,
-  options: { readonly activateService: boolean }
+  options: { readonly activateService: boolean },
 ): Promise<string[]> {
   const applied: string[] = [];
   let installedService = false;
@@ -6004,13 +7305,13 @@ async function applyPersonalRecoveryPlan(
 
 function printPersonalRecoveryPlan(
   recovery: PersonalRecoveryPlan,
-  options: { readonly json: boolean; readonly apply: boolean; readonly applied: readonly string[] }
+  options: { readonly json: boolean; readonly apply: boolean; readonly applied: readonly string[] },
 ): void {
   if (options.json) {
     writeJson({
       apply: options.apply,
       applied: options.applied,
-      recovery
+      recovery,
     });
     return;
   }
@@ -6022,8 +7323,10 @@ function printPersonalRecoveryPlan(
         ? `Applied: ${options.applied.join(", ")}`
         : options.apply
           ? "Applied: nothing applied (no automatic action in this plan could run)"
-          : undefined
-    ].filter((line): line is string => line !== undefined).join("\n") + "\n"
+          : undefined,
+    ]
+      .filter((line): line is string => line !== undefined)
+      .join("\n") + "\n",
   );
 }
 
@@ -6039,7 +7342,10 @@ async function pathExists(filePath: string): Promise<boolean> {
   }
 }
 
-async function probePersonalServerHealth(serverUrl: string, timeoutMs: number): Promise<PersonalServerProbe> {
+async function probePersonalServerHealth(
+  serverUrl: string,
+  timeoutMs: number,
+): Promise<PersonalServerProbe> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), Math.max(1, timeoutMs));
   try {
@@ -6047,13 +7353,13 @@ async function probePersonalServerHealth(serverUrl: string, timeoutMs: number): 
     return {
       checked: true,
       ok: response.ok,
-      status: response.status
+      status: response.status,
     };
   } catch (error) {
     return {
       checked: true,
       ok: false,
-      error: maskCaughtErrorText(error, errorMessage(error))
+      error: maskCaughtErrorText(error, errorMessage(error)),
     };
   } finally {
     clearTimeout(timeout);
@@ -6075,22 +7381,25 @@ async function worker(args: string[]): Promise<number> {
   }
 
   const runStorePath = valueAfter(args, "--run-store") ?? ".omega/runs.json";
-  const trace = new InMemoryTraceSink(); const repairPolicies = selectRunContextRepairPolicies(args); if (repairPolicies === null) return 1;
-  const runMcp = await import("./run-mcp.js"), store = await durableRunStoreFromPath(runStorePath); // one run store, shared by the controller and the stored-mode read
+  const trace = new InMemoryTraceSink();
+  const repairPolicies = selectRunContextRepairPolicies(args);
+  if (repairPolicies === null) return 1;
+  const runMcp = await import("./run-mcp.js"),
+    store = await durableRunStoreFromPath(runStorePath); // one run store, shared by the controller and the stored-mode read
   const explicitCapabilitiesPath = valueAfter(args, "--capabilities");
   const queuedRuns = await store.list("queued");
   const workerCapabilities = await resolveWorkerCapabilitiesForQueuedRuns({
     base: capabilities,
     explicitCapabilitiesPath,
     runStorePath,
-    queuedRuns
+    queuedRuns,
   });
   const missingContext = await preflightWorkerQueuedCapabilities({
     queuedRuns,
     capabilities: workerCapabilities,
     runStorePath,
     args,
-    runMcp
+    runMcp,
   });
   if (missingContext !== undefined && missingContext.blockedRuns < queuedRuns.length) {
     // Other queued runs can still run: name the undeclared ones and keep draining (one bad run must not block the queue).
@@ -6104,7 +7413,7 @@ async function worker(args: string[]): Promise<number> {
         stoppedReason: "missing_project_capabilities",
         error: missingContext.message,
         missing: missingContext.missing,
-        hint: missingContext.hint
+        hint: missingContext.hint,
       });
     } else {
       process.stderr.write(`${missingContext.message}\n${missingContext.hint}\n`);
@@ -6112,25 +7421,34 @@ async function worker(args: string[]): Promise<number> {
     return 2;
   }
   const runtime = new OmegaRuntime({
-    providers: workerProviders(args, provider.provider).reduce((registry, each) => registry.register(each), new ProviderRegistry()), // also under the --model value (worker-provider-alias.ts)
+    providers: workerProviders(args, provider.provider).reduce(
+      (registry, each) => registry.register(each),
+      new ProviderRegistry(),
+    ), // also under the --model value (worker-provider-alias.ts)
     memory: runMemoryStoreFromArgs(args),
     trace: teeWithDefaultTraceEgress(trace),
-    ...workerCapabilities, ...runContextRepairPolicyOptions(repairPolicies, args),
-    maxTurns: maxTurnsArg(args, DEFAULT_CLI_RUN_MAX_TURNS)
+    ...workerCapabilities,
+    ...runContextRepairPolicyOptions(repairPolicies, args),
+    maxTurns: maxTurnsArg(args, DEFAULT_CLI_RUN_MAX_TURNS),
   });
   // User-scope `omega mcp` servers start the first time a claimed run's spec names a tool nothing else provides; the worker's `--no-mcp`, or a run saved with `omega run --no-mcp`, starts none.
   const mcp = runMcp.bridgeWorkerMcpServers(args, workerCapabilities.tools);
   if (mcp !== undefined) {
     const baseRun = runtime.run.bind(runtime);
-    runtime.run = (async (agent: AgentSpec, input: Parameters<typeof runtime.run>[1], options?: Parameters<typeof runtime.run>[2]) => {
-      if (await runMcp.storedRunMcpOffFor(store, input)) mcp.refuseBridged(agent); else await mcp.ensure(agent); // a stored --no-mcp narrows this run: connect nothing, refuse tools bridged for earlier runs
+    runtime.run = (async (
+      agent: AgentSpec,
+      input: Parameters<typeof runtime.run>[1],
+      options?: Parameters<typeof runtime.run>[2],
+    ) => {
+      if (await runMcp.storedRunMcpOffFor(store, input)) mcp.refuseBridged(agent);
+      else await mcp.ensure(agent); // a stored --no-mcp narrows this run: connect nothing, refuse tools bridged for earlier runs
       return baseRun(agent, input, options);
     }) as typeof runtime.run;
   }
   const controller = new DurableRunController({
     runtime,
     trace: teeWithDefaultTraceEgress(trace),
-    store
+    store,
   });
   const watch = hasFlag(args, "--watch");
   const maxRuns = optionalInt(args, "--max-runs") ?? (watch ? undefined : 1);
@@ -6145,30 +7463,46 @@ async function worker(args: string[]): Promise<number> {
     ...(recoverStaleAfterMs !== undefined ? { recoverStaleAfterMs } : {}),
     metadata: {
       provider: provider.id,
-      source: "omega-cli-worker"
-    }
+      source: "omega-cli-worker",
+    },
   });
   const drained = await workerRunner.run().finally(() => mcp?.close());
   // A zero timeout is how a one-shot worker stops at its first empty poll; report that as "idle",
   // not as a timeout the caller never set.
   const result: DurableRunWorkerResult =
-    !idle.explicit && drained.stoppedReason === "idle-timeout" ? { ...drained, stoppedReason: "idle" } : drained;
+    !idle.explicit && drained.stoppedReason === "idle-timeout"
+      ? { ...drained, stoppedReason: "idle" }
+      : drained;
 
   // The process exit code must agree with what was drained: a claimed run that FAILED is not a
   // successful worker invocation, however cleanly the loop itself exited (OMEGA-QA-013).
   const verdict = workerExitVerdict({
     runs: result.runs,
     dispatched: result.dispatched,
-    failOnIdle: hasFlag(args, "--fail-on-idle")
+    failOnIdle: hasFlag(args, "--fail-on-idle"),
   });
-  const stale = result.dispatched === 0 ? await store.list("running").then((running) => staleRunningReport({ running, nowMs: Date.now(), argv: args, failOnIdle: hasFlag(args, "--fail-on-idle"), ...(recoverStaleAfterMs !== undefined ? { recoverStaleAfterMs } : {}) }), () => undefined) : undefined; // nothing claimable while runs sit `running` (their worker killed, say): count them, name one, and print the command that takes it over
+  const stale =
+    result.dispatched === 0
+      ? await store.list("running").then(
+          (running) =>
+            staleRunningReport({
+              running,
+              nowMs: Date.now(),
+              argv: args,
+              failOnIdle: hasFlag(args, "--fail-on-idle"),
+              ...(recoverStaleAfterMs !== undefined ? { recoverStaleAfterMs } : {}),
+            }),
+          () => undefined,
+        )
+      : undefined; // nothing claimable while runs sit `running` (their worker killed, say): count them, name one, and print the command that takes it over
   printWorkerResult({
     path: runStorePath,
     providerId: provider.id,
     result: withWorkerRunAdvice(result, provider.id),
     traceEvents: trace.events.length,
     json: hasFlag(args, "--json"),
-    verdict, stale
+    verdict,
+    stale,
   });
 
   return verdict.code;
@@ -6184,7 +7518,10 @@ async function worker(args: string[]): Promise<number> {
  * `maxRuns` nor `idleTimeoutMs` is set, which made a one-shot worker poll forever and `--watch` exit
  * at once (F-005).
  */
-function workerIdleTimeout(args: string[], watch: boolean): { readonly ms: number; readonly explicit: boolean } {
+function workerIdleTimeout(
+  args: string[],
+  watch: boolean,
+): { readonly ms: number; readonly explicit: boolean } {
   const explicit = optionalInt(args, "--idle-timeout-ms");
   if (explicit !== undefined) {
     return { ms: explicit, explicit: true };
@@ -6192,7 +7529,11 @@ function workerIdleTimeout(args: string[], watch: boolean): { readonly ms: numbe
   return { ms: watch ? Number.POSITIVE_INFINITY : 0, explicit: false };
 }
 
-async function swarmWorker(args: string[], provider: ProviderSetup, serverUrl: string): Promise<number> {
+async function swarmWorker(
+  args: string[],
+  provider: ProviderSetup,
+  serverUrl: string,
+): Promise<number> {
   const capabilities = await projectRuntimeCapabilities(args);
   const normalizedServerUrl = normalizeServerUrl(serverUrl);
   const auth = swarmAuthFromArgs(args);
@@ -6207,13 +7548,22 @@ async function swarmWorker(args: string[], provider: ProviderSetup, serverUrl: s
     workerId,
     slots,
     labels,
-    ...(valueAfter(args, "--swarm-id") !== undefined ? { swarmId: valueAfter(args, "--swarm-id")! } : {}),
+    ...(valueAfter(args, "--swarm-id") !== undefined
+      ? { swarmId: valueAfter(args, "--swarm-id")! }
+      : {}),
     ...(maxRuns !== undefined ? { maxRuns } : {}),
     ...(watch ? { watch: true } : {}),
-    ...(optionalInt(args, "--idle-timeout-ms") !== undefined ? { idleTimeoutMs: optionalInt(args, "--idle-timeout-ms")! } : {}),
-    ...(optionalInt(args, "--lease-ttl-ms") !== undefined ? { leaseTtlMs: optionalInt(args, "--lease-ttl-ms")! } : {}),
-    ...(optionalInt(args, "--poll-ms") !== undefined ? { pollTimeoutMs: optionalInt(args, "--poll-ms")! } : {}),
-    runTask: (lease, signal, progress) => runSwarmTask(args, provider, capabilities, lease, signal, progress)
+    ...(optionalInt(args, "--idle-timeout-ms") !== undefined
+      ? { idleTimeoutMs: optionalInt(args, "--idle-timeout-ms")! }
+      : {}),
+    ...(optionalInt(args, "--lease-ttl-ms") !== undefined
+      ? { leaseTtlMs: optionalInt(args, "--lease-ttl-ms")! }
+      : {}),
+    ...(optionalInt(args, "--poll-ms") !== undefined
+      ? { pollTimeoutMs: optionalInt(args, "--poll-ms")! }
+      : {}),
+    runTask: (lease, signal, progress) =>
+      runSwarmTask(args, provider, capabilities, lease, signal, progress),
   });
   printSwarmWorkerResult(result, hasFlag(args, "--json"));
   return result.runs.some((run) => run.status !== "completed") ? 1 : 0;
@@ -6225,18 +7575,25 @@ async function runSwarmTask(
   capabilities: Awaited<ReturnType<typeof projectRuntimeCapabilities>>,
   lease: SwarmWorkLease,
   signal: AbortSignal,
-  progress: (value: OmegaSwarmWorkerProgress) => void
+  progress: (value: OmegaSwarmWorkerProgress) => void,
 ): Promise<SwarmWorkerTaskResult> {
   const payload = lease.item.payload;
-  const task = typeof payload.task === "string"
-    ? payload.task
-    : typeof payload.objective === "string"
-      ? payload.objective
-      : undefined;
-  const requestedBinary = valueAfter(args, "--claude-bin") ?? (typeof payload.command === "string" && payload.command === "claude" ? payload.command : undefined);
+  const task =
+    typeof payload.task === "string"
+      ? payload.task
+      : typeof payload.objective === "string"
+        ? payload.objective
+        : undefined;
+  const requestedBinary =
+    valueAfter(args, "--claude-bin") ??
+    (typeof payload.command === "string" && payload.command === "claude"
+      ? payload.command
+      : undefined);
   if (task !== undefined || requestedBinary !== undefined) {
     if (task === undefined) throw new Error("A swarm code-worker item requires a task.");
-    const lookup = findClaudeCodeBinary(requestedBinary !== undefined ? { explicitPath: requestedBinary } : {});
+    const lookup = findClaudeCodeBinary(
+      requestedBinary !== undefined ? { explicitPath: requestedBinary } : {},
+    );
     if (!lookup.ok) throw new Error(lookup.reason);
     const maxTurns = optionalInt(args, "--max-turns");
     const permissionMode = valueAfter(args, "--permission-mode");
@@ -6247,14 +7604,23 @@ async function runSwarmTask(
       signal,
       ...(valueAfter(args, "--model") !== undefined ? { model: valueAfter(args, "--model")! } : {}),
       ...(maxTurns !== undefined ? { maxTurns } : {}),
-      ...(permissionMode !== undefined ? { permissionMode: permissionMode as "default" | "plan" | "dontAsk" | "acceptEdits" | "bypassPermissions" } : {}),
+      ...(permissionMode !== undefined
+        ? {
+            permissionMode: permissionMode as
+              | "default"
+              | "plan"
+              | "dontAsk"
+              | "acceptEdits"
+              | "bypassPermissions",
+          }
+        : {}),
       allowAcceptEdits: hasFlag(args, "--allow-accept-edits"),
       allowBypassPermissions: hasFlag(args, "--allow-bypass-permissions"),
-      onProgress: ({ line }) => progress({ status: "running", lastLine: line })
+      onProgress: ({ line }) => progress({ status: "running", lastLine: line }),
     });
     return {
       result: { kind: "code-worker", run: JSON.parse(JSON.stringify(run)) as JsonObject },
-      transcript: JSON.stringify(run)
+      transcript: JSON.stringify(run),
     };
   }
 
@@ -6265,7 +7631,7 @@ async function runSwarmTask(
       memory: new InMemoryMemoryStore(),
       trace: teeWithDefaultTraceEgress(new InMemoryTraceSink()),
       ...capabilities,
-      maxTurns: maxTurnsArg(args, DEFAULT_CLI_RUN_MAX_TURNS)
+      maxTurns: maxTurnsArg(args, DEFAULT_CLI_RUN_MAX_TURNS),
     });
     const input = isJsonObject(payload.input)
       ? payload.input
@@ -6273,19 +7639,25 @@ async function runSwarmTask(
     const output = await runtime.run(agent, input as unknown as Parameters<typeof runtime.run>[1]);
     return {
       result: { kind: "harness", output: JSON.parse(JSON.stringify(output)) as JsonObject },
-      transcript: JSON.stringify(output)
+      transcript: JSON.stringify(output),
     };
   }
 
   throw new Error("Swarm work item has no supported task or agent payload.");
 }
 
-async function remoteWorker(args: string[], provider: ProviderSetup, serverUrl: string): Promise<number> {
+async function remoteWorker(
+  args: string[],
+  provider: ProviderSetup,
+  serverUrl: string,
+): Promise<number> {
   // Project-local capabilities: a spec may name tools/skills the PROJECT owns. Declared ones are
   // merged in (stubs, explicitly labelled); anything undeclared still blocks. See project-capabilities.ts.
   const capabilities = await projectRuntimeCapabilities(args);
   const trace = new InMemoryTraceSink();
-  const refused = refuseLocalWorkerRunFlags(args); if (refused !== undefined) return refused; const normalizedServerUrl = normalizeServerUrl(serverUrl);
+  const refused = refuseLocalWorkerRunFlags(args);
+  if (refused !== undefined) return refused;
+  const normalizedServerUrl = normalizeServerUrl(serverUrl);
   const auth = serverAuthFromArgs(args);
   const workerId = valueAfter(args, "--worker-id") ?? `omega-worker-${process.pid}`;
   const watch = hasFlag(args, "--watch");
@@ -6305,8 +7677,8 @@ async function remoteWorker(args: string[], provider: ProviderSetup, serverUrl: 
       ...(recoverStaleAfterMs !== undefined ? { recoverStaleAfterMs } : {}),
       metadata: {
         provider: provider.id,
-        source: "omega-cli-remote-worker"
-      }
+        source: "omega-cli-remote-worker",
+      },
     });
 
     if (!claimed) {
@@ -6326,7 +7698,7 @@ async function remoteWorker(args: string[], provider: ProviderSetup, serverUrl: 
         memory: new InMemoryMemoryStore(),
         trace: teeWithDefaultTraceEgress(trace),
         ...capabilities,
-        maxTurns: maxTurnsArg(args, DEFAULT_CLI_RUN_MAX_TURNS)
+        maxTurns: maxTurnsArg(args, DEFAULT_CLI_RUN_MAX_TURNS),
       });
       const output = await runtime.run(claimed.agent, {
         ...claimed.input,
@@ -6335,19 +7707,25 @@ async function remoteWorker(args: string[], provider: ProviderSetup, serverUrl: 
           ...(claimed.input.metadata ?? {}),
           durableRunId: claimed.id,
           durableTraceId: claimed.traceId,
-          workerId
-        }
+          workerId,
+        },
       });
       const completed = await completeRemoteRun(normalizedServerUrl, auth, claimed.id, output, {
         completedByWorkerId: workerId,
-        provider: provider.id
+        provider: provider.id,
       });
       runs.push(completed);
     } catch (error) {
-      const failed = await failRemoteRun(normalizedServerUrl, auth, claimed.id, error instanceof Error ? error.message : String(error), {
-        failedByWorkerId: workerId,
-        provider: provider.id
-      });
+      const failed = await failRemoteRun(
+        normalizedServerUrl,
+        auth,
+        claimed.id,
+        error instanceof Error ? error.message : String(error),
+        {
+          failedByWorkerId: workerId,
+          provider: provider.id,
+        },
+      );
       runs.push(failed);
     }
 
@@ -6368,20 +7746,20 @@ async function remoteWorker(args: string[], provider: ProviderSetup, serverUrl: 
     endedAt: new Date(endedAtMs).toISOString(),
     durationMs: endedAtMs - startedAtMs,
     stoppedReason,
-    runs
+    runs,
   };
 
   const verdict = workerExitVerdict({
     runs: runs as ReadonlyArray<{ readonly id?: unknown; readonly status?: unknown }>,
     dispatched: result.dispatched,
-    failOnIdle: hasFlag(args, "--fail-on-idle")
+    failOnIdle: hasFlag(args, "--fail-on-idle"),
   });
 
   printRemoteWorkerResult({
     result,
     traceEvents: trace.events.length,
     json: hasFlag(args, "--json"),
-    verdict
+    verdict,
   });
 
   return verdict.code;
@@ -6399,12 +7777,17 @@ async function evalSpec(args: string[]): Promise<number> {
 
   const agent = parseAgentSpec(JSON.parse(await readEvalInputFile(specPath, "spec")));
   const suite = parseEvalSuite(JSON.parse(await readEvalInputFile(suitePath, "suite")));
-  const provider = createProvider(args); const keyToMask = evalKeyToMask(args); // the key it sends, for masking only (fi-sec r9 P3 a)
+  const provider = createProvider(args);
+  const keyToMask = evalKeyToMask(args); // the key it sends, for masking only (fi-sec r9 P3 a)
   let modelCallFix: EvalModelCallFixContext | undefined; // for the Fix line after a 401 or 403 (UX walk E5/E6)
-  if (valueAfter(args, "--provider") === "chat-completions") { // said before the first case: without a key every case ends in the same refusal
+  if (valueAfter(args, "--provider") === "chat-completions") {
+    // said before the first case: without a key every case ends in the same refusal
     const keyVariable = valueAfter(args, "--api-key-env") ?? "OMEGA_MODEL_API_KEY";
     const keySent = Boolean(process.env[keyVariable]);
-    if (!keySent) process.stderr.write(`Warning: ${environmentVariableNameForMessage(keyVariable)} is not set; sending requests without a key.\n`);
+    if (!keySent)
+      process.stderr.write(
+        `Warning: ${environmentVariableNameForMessage(keyVariable)} is not set; sending requests without a key.\n`,
+      );
     const baseUrl = valueAfter(args, "--base-url");
     modelCallFix = { keyVariable, keySent, ...(baseUrl !== undefined ? { baseUrl } : {}) };
   }
@@ -6414,13 +7797,13 @@ async function evalSpec(args: string[]): Promise<number> {
     memory: new InMemoryMemoryStore(),
     trace: teeWithDefaultTraceEgress(trace),
     ...capabilities,
-    maxTurns: optionalInt(args, "--max-turns") ?? DEFAULT_CLI_RUN_MAX_TURNS
+    maxTurns: optionalInt(args, "--max-turns") ?? DEFAULT_CLI_RUN_MAX_TURNS,
   });
   const repeats = valueAfter(args, "--repeats");
   const concurrency = valueAfter(args, "--concurrency");
   const result = await new EvalRunner({ runtime, agent }).runSuite(suite, {
     ...(repeats !== undefined ? { repeats: Number(repeats) } : {}),
-    ...(concurrency !== undefined ? { concurrency: Number(concurrency) } : {})
+    ...(concurrency !== undefined ? { concurrency: Number(concurrency) } : {}),
   });
   const traceOut = valueAfter(args, "--trace-out");
   if (traceOut) {
@@ -6430,12 +7813,18 @@ async function evalSpec(args: string[]): Promise<number> {
   const regression = await writeRegressionSuite(args, result, {
     sourceSpecPath: specPath,
     sourceSuitePath: suitePath,
-    provider: provider.id
+    provider: provider.id,
   });
-  const recorded = await recordEvalRunFromArgs(args, { suite, agent, result, metadata: { specPath, suitePath, provider: provider.id } });
+  const recorded = await recordEvalRunFromArgs(args, {
+    suite,
+    agent,
+    result,
+    metadata: { specPath, suitePath, provider: provider.id },
+  });
 
   printEvalResult({
-    providerId: provider.id, providerLabel: provider.label ?? provider.id, // the text names the route and model; --json keeps the id
+    providerId: provider.id,
+    providerLabel: provider.label ?? provider.id, // the text names the route and model; --json keeps the id
     agentName: agent.name,
     specPath,
     suitePath,
@@ -6444,11 +7833,17 @@ async function evalSpec(args: string[]): Promise<number> {
     ...(recorded !== undefined ? { recorded } : {}),
     ...(traceOut !== undefined ? { traceOut } : {}),
     ...(regression !== undefined ? { regression } : {}),
-    ...(modelCallFix !== undefined ? { modelCallFix } : {}), ...(keyToMask !== undefined ? { keyToMask } : {})
+    ...(modelCallFix !== undefined ? { modelCallFix } : {}),
+    ...(keyToMask !== undefined ? { keyToMask } : {}),
   });
-  if (result.caseResults.some((caseResult) => caseResult.output.stopReason === "turn_limit")) process.stderr.write(turnLimitHint(optionalInt(args, "--max-turns") ?? DEFAULT_CLI_RUN_MAX_TURNS));
+  if (result.caseResults.some((caseResult) => caseResult.output.stopReason === "turn_limit"))
+    process.stderr.write(
+      turnLimitHint(optionalInt(args, "--max-turns") ?? DEFAULT_CLI_RUN_MAX_TURNS),
+    );
 
-  return finishEvalSuiteRun(args, result, (text) => maskEchoedValue(redactWithKnownValues(withEvalKeyMasked(text, keyToMask)))); // --junit, then 0 or 1 (with --fail-on-regression: 0, 1, or 3 for an errored run)
+  return finishEvalSuiteRun(args, result, (text) =>
+    maskEchoedValue(redactWithKnownValues(withEvalKeyMasked(text, keyToMask))),
+  ); // --junit, then 0 or 1 (with --fail-on-regression: 0, 1, or 3 for an errored run)
 }
 
 async function simulateSpec(args: string[]): Promise<number> {
@@ -6458,7 +7853,9 @@ async function simulateSpec(args: string[]): Promise<number> {
   const specPath = valueAfter(args, "--spec") ?? "omega.agent.json";
   const scenarioPath = valueAfter(args, "--scenario") ?? args[0];
   if (!scenarioPath) {
-    throw new Error("Usage: omega simulate --spec omega.agent.json --scenario omega.simulation.json");
+    throw new Error(
+      "Usage: omega simulate --spec omega.agent.json --scenario omega.simulation.json",
+    );
   }
 
   const agent = parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")));
@@ -6470,7 +7867,7 @@ async function simulateSpec(args: string[]): Promise<number> {
     memory: new InMemoryMemoryStore(),
     trace: teeWithDefaultTraceEgress(trace),
     ...capabilities,
-    maxTurns: optionalInt(args, "--max-turns") ?? DEFAULT_CLI_RUN_MAX_TURNS
+    maxTurns: optionalInt(args, "--max-turns") ?? DEFAULT_CLI_RUN_MAX_TURNS,
   });
   const result = await new SimulationRunner({ runtime, agent }).runScenario(scenario);
   const traceOut = valueAfter(args, "--trace-out");
@@ -6485,7 +7882,7 @@ async function simulateSpec(args: string[]): Promise<number> {
     scenarioPath,
     result,
     json: hasFlag(args, "--json"),
-    ...(traceOut !== undefined ? { traceOut } : {})
+    ...(traceOut !== undefined ? { traceOut } : {}),
   });
 
   return result.passed ? 0 : 1;
@@ -6494,25 +7891,71 @@ async function simulateSpec(args: string[]): Promise<number> {
 async function optimizeSpec(args: string[]): Promise<number> {
   // Project-local capabilities: a spec may name tools/skills the PROJECT owns. Declared ones are
   // merged in (stubs, explicitly labelled); anything undeclared still blocks. See project-capabilities.ts.
-  const generate = hasFlag(args, "--generate") ? (await import("./optimize-generate-command.js")).optimizeGenerateBoundsFromArgs(args) : undefined; if (generate !== undefined && !generate.ok) { process.stderr.write(`${generate.message}\n`); return 2; } const repeatsOptions = evalRepeatsFromArgs(args); const capabilities = await projectRuntimeCapabilities(args); // --repeats first: a bad value reads no file
-  const planPath = valueAfter(args, "--plan") ?? firstPositionalArg(args, ["--plan", "--repeats", "--trace-out", "--selected-out", "--provider", "--provider-id", "--base-url", "--model", "--api-key-env", "--max-output-tokens", "--max-turns", "--capabilities", "--spec", ...(generate?.ok ? generate.valueFlags : [])]);
+  const generate = hasFlag(args, "--generate")
+    ? (await import("./optimize-generate-command.js")).optimizeGenerateBoundsFromArgs(args)
+    : undefined;
+  if (generate !== undefined && !generate.ok) {
+    process.stderr.write(`${generate.message}\n`);
+    return 2;
+  }
+  const repeatsOptions = evalRepeatsFromArgs(args);
+  const capabilities = await projectRuntimeCapabilities(args); // --repeats first: a bad value reads no file
+  const planPath =
+    valueAfter(args, "--plan") ??
+    firstPositionalArg(args, [
+      "--plan",
+      "--repeats",
+      "--trace-out",
+      "--selected-out",
+      "--provider",
+      "--provider-id",
+      "--base-url",
+      "--model",
+      "--api-key-env",
+      "--max-output-tokens",
+      "--max-turns",
+      "--capabilities",
+      "--spec",
+      ...(generate?.ok ? generate.valueFlags : []),
+    ]);
   if (!planPath) {
     throw new Error("Usage: omega optimize --plan omega.optimize.json");
   }
 
   const provider = createProvider(args);
   const plan = await loadOptimizationPlan(planPath);
-  const trace = new InMemoryTraceSink(); if (generate?.ok) return (await import("./optimize-generate-command.js")).optimizeGenerateSpec({ args, planPath, plan, bounds: generate.bounds, providerId: provider.id, proposer: provider.provider, ...repeatsOptions, trace: teeWithDefaultTraceEgress(trace), traceEvents: trace, runtimeFactory: () => new OmegaRuntime({ providers: new ProviderRegistry().register(provider.provider), memory: new InMemoryMemoryStore(), trace: teeWithDefaultTraceEgress(trace), ...capabilities, maxTurns: optionalInt(args, "--max-turns") ?? DEFAULT_CLI_RUN_MAX_TURNS }) });
+  const trace = new InMemoryTraceSink();
+  if (generate?.ok)
+    return (await import("./optimize-generate-command.js")).optimizeGenerateSpec({
+      args,
+      planPath,
+      plan,
+      bounds: generate.bounds,
+      providerId: provider.id,
+      proposer: provider.provider,
+      ...repeatsOptions,
+      trace: teeWithDefaultTraceEgress(trace),
+      traceEvents: trace,
+      runtimeFactory: () =>
+        new OmegaRuntime({
+          providers: new ProviderRegistry().register(provider.provider),
+          memory: new InMemoryMemoryStore(),
+          trace: teeWithDefaultTraceEgress(trace),
+          ...capabilities,
+          maxTurns: optionalInt(args, "--max-turns") ?? DEFAULT_CLI_RUN_MAX_TURNS,
+        }),
+    });
   const result = await new AgentOptimizer({
     candidates: plan.candidates,
-    evalSuites: plan.evalSuites, ...repeatsOptions,
+    evalSuites: plan.evalSuites,
+    ...repeatsOptions,
     simulationScenarios: plan.simulationScenarios,
     ...(plan.constraints !== undefined ? { constraints: plan.constraints } : {}),
     trace: teeWithDefaultTraceEgress(trace),
     metadata: {
       ...(plan.metadata ?? {}),
       planPath,
-      provider: provider.id
+      provider: provider.id,
     },
     runtimeFactory: () =>
       new OmegaRuntime({
@@ -6520,8 +7963,8 @@ async function optimizeSpec(args: string[]): Promise<number> {
         memory: new InMemoryMemoryStore(),
         trace: teeWithDefaultTraceEgress(trace),
         ...capabilities,
-        maxTurns: optionalInt(args, "--max-turns") ?? DEFAULT_CLI_RUN_MAX_TURNS
-      })
+        maxTurns: optionalInt(args, "--max-turns") ?? DEFAULT_CLI_RUN_MAX_TURNS,
+      }),
   }).run();
 
   const traceOut = valueAfter(args, "--trace-out");
@@ -6533,7 +7976,11 @@ async function optimizeSpec(args: string[]): Promise<number> {
   const selectedOut = valueAfter(args, "--selected-out");
   if (selectedOut) {
     await mkdir(path.dirname(selectedOut), { recursive: true });
-    await writeFile(selectedOut, `${JSON.stringify(result.selected.candidate.agent, null, 2)}\n`, "utf8");
+    await writeFile(
+      selectedOut,
+      `${JSON.stringify(result.selected.candidate.agent, null, 2)}\n`,
+      "utf8",
+    );
   }
 
   printOptimizationResult({
@@ -6542,7 +7989,7 @@ async function optimizeSpec(args: string[]): Promise<number> {
     result,
     json: hasFlag(args, "--json"),
     ...(traceOut !== undefined ? { traceOut } : {}),
-    ...(selectedOut !== undefined ? { selectedOut } : {})
+    ...(selectedOut !== undefined ? { selectedOut } : {}),
   });
 
   return result.selected.passed ? 0 : 1;
@@ -6570,14 +8017,24 @@ async function loadOptimizationPlan(planPath: string): Promise<OptimizationPlan>
     candidates.push({
       id,
       agent,
-      ...(typeof rawCandidate.description === "string" ? { description: rawCandidate.description } : {}),
-      ...(isJsonObject(rawCandidate.metadata) ? { metadata: rawCandidate.metadata } : {})
+      ...(typeof rawCandidate.description === "string"
+        ? { description: rawCandidate.description }
+        : {}),
+      ...(isJsonObject(rawCandidate.metadata) ? { metadata: rawCandidate.metadata } : {}),
     });
   }
 
-  const evalSuites = await Promise.all(stringArray(raw.evalSuites).map(async (filePath) => parseEvalSuite(await readPlanJson(resolvePlanReference(planDir, filePath), filePath, "Eval suite"))));
+  const evalSuites = await Promise.all(
+    stringArray(raw.evalSuites).map(async (filePath) =>
+      parseEvalSuite(
+        await readPlanJson(resolvePlanReference(planDir, filePath), filePath, "Eval suite"),
+      ),
+    ),
+  );
   const simulationScenarios = await Promise.all(
-    stringArray(raw.simulationScenarios).map((filePath) => loadSimulationScenario(resolvePlanReference(planDir, filePath)))
+    stringArray(raw.simulationScenarios).map((filePath) =>
+      loadSimulationScenario(resolvePlanReference(planDir, filePath)),
+    ),
   );
 
   if (evalSuites.length === 0 && simulationScenarios.length === 0) {
@@ -6589,8 +8046,10 @@ async function loadOptimizationPlan(planPath: string): Promise<OptimizationPlan>
     candidates,
     evalSuites,
     simulationScenarios,
-    ...(isJsonObject(raw.constraints) ? { constraints: raw.constraints as AgentOptimizationConstraints } : {}),
-    ...(isJsonObject(raw.metadata) ? { metadata: raw.metadata } : {})
+    ...(isJsonObject(raw.constraints)
+      ? { constraints: raw.constraints as AgentOptimizationConstraints }
+      : {}),
+    ...(isJsonObject(raw.metadata) ? { metadata: raw.metadata } : {}),
   };
 }
 
@@ -6612,19 +8071,28 @@ async function loadWorkflowOptimizationPlan(planPath: string): Promise<WorkflowO
     if (!isJsonObject(rawCandidate)) {
       throw new Error(`Workflow optimization candidate must be an object: $.candidates[${index}]`);
     }
-    const agents = await loadWorkflowOptimizationAgents(rawCandidate.agents, planDir, `$.candidates[${index}].agents`);
+    const agents = await loadWorkflowOptimizationAgents(
+      rawCandidate.agents,
+      planDir,
+      `$.candidates[${index}].agents`,
+    );
     const mergedAgents = mergeAgents(commonAgents, agents);
     const candidate: WorkflowOptimizationCandidate = {
       id: typeof rawCandidate.id === "string" ? rawCandidate.id : `candidate-${index}`,
       workflow: await loadCandidateWorkflow(rawCandidate, planDir, index),
       ...(mergedAgents.length ? { agents: mergedAgents } : {}),
-      ...(typeof rawCandidate.description === "string" ? { description: rawCandidate.description } : {}),
-      ...(isJsonObject(rawCandidate.metadata) ? { metadata: rawCandidate.metadata } : {})
+      ...(typeof rawCandidate.description === "string"
+        ? { description: rawCandidate.description }
+        : {}),
+      ...(isJsonObject(rawCandidate.metadata) ? { metadata: rawCandidate.metadata } : {}),
     };
     candidates.push(candidate);
   }
 
-  const evalSuites = await loadWorkflowEvalSuitesFromPlan(raw.workflowEvalSuites ?? raw.evalSuites ?? raw.suites, planDir);
+  const evalSuites = await loadWorkflowEvalSuitesFromPlan(
+    raw.workflowEvalSuites ?? raw.evalSuites ?? raw.suites,
+    planDir,
+  );
   if (evalSuites.length === 0) {
     throw new Error("Workflow optimization plan requires at least one workflow eval suite.");
   }
@@ -6633,9 +8101,16 @@ async function loadWorkflowOptimizationPlan(planPath: string): Promise<WorkflowO
     ...(typeof raw.id === "string" ? { id: raw.id } : {}),
     candidates,
     evalSuites,
-    ...(isJsonObject(raw.constraints) ? { constraints: raw.constraints as WorkflowOptimizationConstraints } : {}),
-    ...(isJsonObject(raw.communicationProfile) ? { communicationProfile: raw.communicationProfile as WorkflowCommunicationOptimizationProfile } : {}),
-    ...(isJsonObject(raw.metadata) ? { metadata: raw.metadata } : {})
+    ...(isJsonObject(raw.constraints)
+      ? { constraints: raw.constraints as WorkflowOptimizationConstraints }
+      : {}),
+    ...(isJsonObject(raw.communicationProfile)
+      ? {
+          communicationProfile:
+            raw.communicationProfile as WorkflowCommunicationOptimizationProfile,
+        }
+      : {}),
+    ...(isJsonObject(raw.metadata) ? { metadata: raw.metadata } : {}),
   };
 }
 
@@ -6673,7 +8148,7 @@ async function loadWorkflowEvalResultReference(filePath: string): Promise<Workfl
 }
 
 function workflowCommunicationOptimizationStrictnessFromArg(
-  value: string | undefined
+  value: string | undefined,
 ): WorkflowCommunicationOptimizationStrictness | undefined {
   if (value === undefined) {
     return undefined;
@@ -6685,19 +8160,24 @@ function workflowCommunicationOptimizationStrictnessFromArg(
 }
 
 function workflowCommunicationPolicyStatusFromArg(
-  value: string | undefined
+  value: string | undefined,
 ): WorkflowCommunicationPolicyStatus | undefined {
   if (value === undefined) {
     return undefined;
   }
-  if (value === "candidate" || value === "accepted" || value === "promoted" || value === "retired") {
+  if (
+    value === "candidate" ||
+    value === "accepted" ||
+    value === "promoted" ||
+    value === "retired"
+  ) {
     return value;
   }
   throw new Error("--status must be candidate, accepted, promoted, or retired.");
 }
 
 function workflowCommunicationPolicyPromotionStatusFromArg(
-  value: string | undefined
+  value: string | undefined,
 ): WorkflowCommunicationPolicyPromotionStatus | undefined {
   const status = workflowCommunicationPolicyStatusFromArg(value);
   if (status === undefined || status === "accepted" || status === "promoted") {
@@ -6708,28 +8188,36 @@ function workflowCommunicationPolicyPromotionStatusFromArg(
 
 async function workflowCommunicationPolicyRecordFromSelector(
   selector: string,
-  storePath: string
+  storePath: string,
 ): Promise<WorkflowCommunicationPolicyRecord> {
   const store = new FileWorkflowCommunicationPolicyStore(storePath);
-  const record = selector === "latest"
-    ? await store.latest()
-    : ((await store.get(selector)) ?? (await store.latest(selector)));
+  const record =
+    selector === "latest"
+      ? await store.latest()
+      : ((await store.get(selector)) ?? (await store.latest(selector)));
   if (record === undefined) {
-    throw new Error(`Workflow communication policy not found: ${workflowApprovalDisplayText(String(selector))}`);
+    throw new Error(
+      `Workflow communication policy not found: ${workflowApprovalDisplayText(String(selector))}`,
+    );
   }
   return record;
 }
 
-function workflowCommunicationProfileFromJson(value: unknown, label: string): WorkflowCommunicationOptimizationProfile {
+function workflowCommunicationProfileFromJson(
+  value: unknown,
+  label: string,
+): WorkflowCommunicationOptimizationProfile {
   if (!isJsonObject(value)) {
-    throw new Error(`Workflow communication profile must be an object: ${workflowApprovalDisplayText(String(label))}`);
+    throw new Error(
+      `Workflow communication profile must be an object: ${workflowApprovalDisplayText(String(label))}`,
+    );
   }
   return JSON.parse(JSON.stringify(value)) as WorkflowCommunicationOptimizationProfile;
 }
 
 function adaptiveWorkflowCommunicationOptimizationFromJson(
   value: unknown,
-  label: string
+  label: string,
 ): ReturnType<typeof createAdaptiveWorkflowCommunicationOptimizationProfile> {
   const candidate = isJsonObject(value) && isJsonObject(value.result) ? value.result : value;
   if (
@@ -6740,12 +8228,19 @@ function adaptiveWorkflowCommunicationOptimizationFromJson(
     !Array.isArray(candidate.sourceEvalResultIds) ||
     typeof candidate.evidenceCount !== "number"
   ) {
-    throw new Error(`Adaptive workflow communication optimization must be a result object: ${label}`);
+    throw new Error(
+      `Adaptive workflow communication optimization must be a result object: ${label}`,
+    );
   }
-  return JSON.parse(JSON.stringify(candidate)) as ReturnType<typeof createAdaptiveWorkflowCommunicationOptimizationProfile>;
+  return JSON.parse(JSON.stringify(candidate)) as ReturnType<
+    typeof createAdaptiveWorkflowCommunicationOptimizationProfile
+  >;
 }
 
-function workflowOptimizationResultFromJson(value: unknown, label: string): WorkflowOptimizationResult {
+function workflowOptimizationResultFromJson(
+  value: unknown,
+  label: string,
+): WorkflowOptimizationResult {
   const candidate = isJsonObject(value) && isJsonObject(value.result) ? value.result : value;
   if (
     isJsonObject(candidate) &&
@@ -6767,7 +8262,9 @@ function workflowOptimizationResultFromJson(value: unknown, label: string): Work
   ) {
     return workflowOptimizationResultFromSummary(candidate);
   }
-  throw new Error(`Workflow optimization result must be a result object: ${workflowApprovalDisplayText(String(label))}`);
+  throw new Error(
+    `Workflow optimization result must be a result object: ${workflowApprovalDisplayText(String(label))}`,
+  );
 }
 
 function workflowOptimizationResultFromSummary(value: JsonObject): WorkflowOptimizationResult {
@@ -6784,7 +8281,7 @@ function workflowOptimizationResultFromSummary(value: JsonObject): WorkflowOptim
     numberFromJson(selectedSummary?.score) ?? numberFromJson(value.selectedScore) ?? 0,
     booleanFromJson(selectedSummary?.passed) ?? true,
     stringArray(selectedSummary?.violations),
-    workflowEvalResultsFromOptimizationSummary(selectedSummary?.evals)
+    workflowEvalResultsFromOptimizationSummary(selectedSummary?.evals),
   );
   const baseline = workflowOptimizationCandidateResultFromSummary(
     baselineCandidateId,
@@ -6792,7 +8289,7 @@ function workflowOptimizationResultFromSummary(value: JsonObject): WorkflowOptim
     numberFromJson(baselineSummary?.score) ?? numberFromJson(value.baselineScore) ?? 0,
     booleanFromJson(baselineSummary?.passed) ?? true,
     stringArray(baselineSummary?.violations),
-    workflowEvalResultsFromOptimizationSummary(baselineSummary?.evals)
+    workflowEvalResultsFromOptimizationSummary(baselineSummary?.evals),
   );
   return {
     id: value.id as string,
@@ -6800,18 +8297,25 @@ function workflowOptimizationResultFromSummary(value: JsonObject): WorkflowOptim
     selected,
     baseline,
     candidates: candidates.length
-      ? candidates.map((candidate) => workflowOptimizationCandidateResultFromSummary(
-        typeof candidate.id === "string" ? candidate.id : "candidate",
-        typeof candidate.workflowId === "string" ? candidate.workflowId : selectedWorkflowId,
-        numberFromJson(candidate.score) ?? 0,
-        booleanFromJson(candidate.passed) ?? false,
-        stringArray(candidate.violations),
-        workflowEvalResultsFromOptimizationSummary(candidate.evals)
-      ))
+      ? candidates.map((candidate) =>
+          workflowOptimizationCandidateResultFromSummary(
+            typeof candidate.id === "string" ? candidate.id : "candidate",
+            typeof candidate.workflowId === "string" ? candidate.workflowId : selectedWorkflowId,
+            numberFromJson(candidate.score) ?? 0,
+            booleanFromJson(candidate.passed) ?? false,
+            stringArray(candidate.violations),
+            workflowEvalResultsFromOptimizationSummary(candidate.evals),
+          ),
+        )
       : [baseline, selected],
     constraints: workflowOptimizationConstraintsFromSummary(value.constraints),
-    ...(isJsonObject(value.communicationProfile) ? { communicationProfile: value.communicationProfile as WorkflowCommunicationOptimizationProfile } : {}),
-    ...(isJsonObject(value.metadata) ? { metadata: value.metadata } : {})
+    ...(isJsonObject(value.communicationProfile)
+      ? {
+          communicationProfile:
+            value.communicationProfile as WorkflowCommunicationOptimizationProfile,
+        }
+      : {}),
+    ...(isJsonObject(value.metadata) ? { metadata: value.metadata } : {}),
   };
 }
 
@@ -6821,7 +8325,7 @@ function workflowOptimizationCandidateResultFromSummary(
   score: number,
   passed: boolean,
   violations: readonly string[],
-  evalResults: readonly WorkflowEvalSuiteResult[]
+  evalResults: readonly WorkflowEvalSuiteResult[],
 ): WorkflowOptimizationResult["selected"] {
   return {
     candidate: {
@@ -6830,13 +8334,13 @@ function workflowOptimizationCandidateResultFromSummary(
         id: workflowId,
         name: workflowId,
         nodes: [],
-        edges: []
-      }
+        edges: [],
+      },
     },
     score,
     passed,
     evalResults,
-    violations
+    violations,
   };
 }
 
@@ -6849,17 +8353,19 @@ function workflowEvalResultsFromOptimizationSummary(value: unknown): WorkflowEva
     score: numberFromJson(item.score) ?? 0,
     passedCases: booleanFromJson(item.passed) === false ? 0 : 1,
     failedCases: booleanFromJson(item.passed) === false ? 1 : 0,
-    caseResults: []
+    caseResults: [],
   }));
 }
 
-function workflowOptimizationConstraintsFromSummary(value: unknown): WorkflowOptimizationResult["constraints"] {
+function workflowOptimizationConstraintsFromSummary(
+  value: unknown,
+): WorkflowOptimizationResult["constraints"] {
   const raw = isJsonObject(value) ? value : {};
   return {
     minScore: numberFromJson(raw.minScore) ?? 0,
     minImprovement: numberFromJson(raw.minImprovement) ?? 0,
     requireAllPassed: booleanFromJson(raw.requireAllPassed) ?? true,
-    maxFailedSuites: numberFromJson(raw.maxFailedSuites) ?? 0
+    maxFailedSuites: numberFromJson(raw.maxFailedSuites) ?? 0,
   };
 }
 
@@ -6871,9 +8377,15 @@ function booleanFromJson(value: unknown): boolean | undefined {
   return typeof value === "boolean" ? value : undefined;
 }
 
-async function loadCandidateAgent(rawCandidate: JsonObject, planDir: string, index: number): Promise<AgentSpec> {
+async function loadCandidateAgent(
+  rawCandidate: JsonObject,
+  planDir: string,
+  index: number,
+): Promise<AgentSpec> {
   if (typeof rawCandidate.spec === "string") {
-    return parseAgentSpec(JSON.parse(await readFile(resolvePlanReference(planDir, rawCandidate.spec), "utf8")));
+    return parseAgentSpec(
+      JSON.parse(await readFile(resolvePlanReference(planDir, rawCandidate.spec), "utf8")),
+    );
   }
   if (rawCandidate.agent !== undefined) {
     return parseAgentSpec(rawCandidate.agent);
@@ -6881,15 +8393,24 @@ async function loadCandidateAgent(rawCandidate: JsonObject, planDir: string, ind
   throw new Error(`Optimization candidate requires either spec or agent: $.candidates[${index}]`);
 }
 
-async function loadCandidateWorkflow(rawCandidate: JsonObject, planDir: string, index: number): Promise<AgentWorkflow> {
-  const workflowRef = rawCandidate.workflowPath ?? rawCandidate.workflowFile ?? rawCandidate.workflow;
+async function loadCandidateWorkflow(
+  rawCandidate: JsonObject,
+  planDir: string,
+  index: number,
+): Promise<AgentWorkflow> {
+  const workflowRef =
+    rawCandidate.workflowPath ?? rawCandidate.workflowFile ?? rawCandidate.workflow;
   if (typeof workflowRef === "string") {
-    return parseAgentWorkflow(JSON.parse(await readFile(resolvePlanReference(planDir, workflowRef), "utf8")));
+    return parseAgentWorkflow(
+      JSON.parse(await readFile(resolvePlanReference(planDir, workflowRef), "utf8")),
+    );
   }
   if (isJsonObject(workflowRef)) {
     return parseAgentWorkflow(workflowRef);
   }
-  throw new Error(`Workflow optimization candidate requires workflow, workflowPath, or workflowFile: $.candidates[${index}]`);
+  throw new Error(
+    `Workflow optimization candidate requires workflow, workflowPath, or workflowFile: $.candidates[${index}]`,
+  );
 }
 
 async function loadEvalSuite(filePath: string): Promise<EvalSuite> {
@@ -6900,24 +8421,41 @@ async function loadWorkflowEvalSuite(filePath: string): Promise<WorkflowEvalSuit
   return parseWorkflowEvalSuite(JSON.parse(await readFile(filePath, "utf8")));
 }
 
-async function loadWorkflowEvalSuitesFromPlan(value: unknown, planDir: string): Promise<WorkflowEvalSuite[]> {
+async function loadWorkflowEvalSuitesFromPlan(
+  value: unknown,
+  planDir: string,
+): Promise<WorkflowEvalSuite[]> {
   if (!Array.isArray(value)) {
     return [];
   }
   const suites: WorkflowEvalSuite[] = [];
   for (const [index, rawSuite] of value.entries()) {
     if (typeof rawSuite === "string") {
-      suites.push(parseWorkflowEvalSuite(await readPlanJson(resolvePlanReference(planDir, rawSuite), rawSuite, "Workflow eval suite")));
+      suites.push(
+        parseWorkflowEvalSuite(
+          await readPlanJson(
+            resolvePlanReference(planDir, rawSuite),
+            rawSuite,
+            "Workflow eval suite",
+          ),
+        ),
+      );
     } else if (isJsonObject(rawSuite)) {
       suites.push(parseWorkflowEvalSuite(rawSuite));
     } else {
-      throw new Error(`Workflow eval suite reference must be a file path or object: $.evalSuites[${index}]`);
+      throw new Error(
+        `Workflow eval suite reference must be a file path or object: $.evalSuites[${index}]`,
+      );
     }
   }
   return suites;
 }
 
-async function loadWorkflowOptimizationAgents(value: unknown, planDir: string, pathLabel: string): Promise<AgentSpec[]> {
+async function loadWorkflowOptimizationAgents(
+  value: unknown,
+  planDir: string,
+  pathLabel: string,
+): Promise<AgentSpec[]> {
   if (value === undefined) {
     return [];
   }
@@ -6927,7 +8465,9 @@ async function loadWorkflowOptimizationAgents(value: unknown, planDir: string, p
   const agents: AgentSpec[] = [];
   for (const [index, rawAgent] of value.entries()) {
     if (typeof rawAgent === "string") {
-      agents.push(parseAgentSpec(JSON.parse(await readFile(resolvePlanReference(planDir, rawAgent), "utf8"))));
+      agents.push(
+        parseAgentSpec(JSON.parse(await readFile(resolvePlanReference(planDir, rawAgent), "utf8"))),
+      );
     } else if (isJsonObject(rawAgent)) {
       agents.push(parseAgentSpec(rawAgent));
     } else {
@@ -6937,7 +8477,10 @@ async function loadWorkflowOptimizationAgents(value: unknown, planDir: string, p
   return agents;
 }
 
-function mergeAgents(commonAgents: readonly AgentSpec[], candidateAgents: readonly AgentSpec[]): AgentSpec[] {
+function mergeAgents(
+  commonAgents: readonly AgentSpec[],
+  candidateAgents: readonly AgentSpec[],
+): AgentSpec[] {
   const byId = new Map<string, AgentSpec>();
   for (const agent of commonAgents) {
     byId.set(agent.id, agent);
@@ -6955,7 +8498,7 @@ async function loadSimulationScenario(filePath: string): Promise<SimulationScena
 async function writeRegressionSuite(
   args: string[],
   result: EvalSuiteResult,
-  metadata: JsonObject
+  metadata: JsonObject,
 ): Promise<RegressionOutputSummary | undefined> {
   const outputPath = valueAfter(args, "--regression-out");
   if (!outputPath) {
@@ -6966,14 +8509,14 @@ async function writeRegressionSuite(
   try {
     const suite = createRegressionSuiteFromEvalResult(result, {
       mode,
-      metadata
+      metadata,
     });
     await mkdir(path.dirname(outputPath), { recursive: true });
     await writeFile(outputPath, `${JSON.stringify(suite, null, 2)}\n`, "utf8");
     return {
       path: outputPath,
       mode,
-      cases: suite.cases.length
+      cases: suite.cases.length,
     };
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("No eval cases available")) {
@@ -6982,14 +8525,15 @@ async function writeRegressionSuite(
         mode,
         cases: 0,
         skipped: true,
-        reason: maskCaughtErrorText(error, error.message)
+        reason: maskCaughtErrorText(error, error.message),
       };
     }
     throw error;
   }
 }
 
-export async function bench(args: string[]): Promise<number> { await loadBenchFamily();
+export async function bench(args: string[]): Promise<number> {
+  await loadBenchFamily();
   const command = args[0];
   const commandArgs = args.slice(1);
 
@@ -7036,7 +8580,11 @@ export async function bench(args: string[]): Promise<number> { await loadBenchFa
     return benchOfficialGateCommand(commandArgs);
   }
 
-  if (command === "bridge-verify" || command === "bridge-verification" || command === "verify-bridge") {
+  if (
+    command === "bridge-verify" ||
+    command === "bridge-verification" ||
+    command === "verify-bridge"
+  ) {
     return benchBridgeVerifyCommand(commandArgs);
   }
 
@@ -7101,23 +8649,43 @@ export async function bench(args: string[]): Promise<number> { await loadBenchFa
     return benchScoreLoopCommand(commandArgs);
   }
 
-  if (command === "top5-priority-plan" || command === "top5-plan" || command === "terminal-bench-priority") {
+  if (
+    command === "top5-priority-plan" ||
+    command === "top5-plan" ||
+    command === "terminal-bench-priority"
+  ) {
     return benchTop5PriorityPlanCommand(commandArgs);
   }
 
-  if (command === "top5-priority-run-next" || command === "top5-run-next" || command === "terminal-bench-priority-run-next") {
+  if (
+    command === "top5-priority-run-next" ||
+    command === "top5-run-next" ||
+    command === "terminal-bench-priority-run-next"
+  ) {
     return benchTop5PriorityRunNextCommand(commandArgs);
   }
 
-  if (command === "score-ladder-plan" || command === "terminal-bench-ladder" || command === "tbench-ladder") {
+  if (
+    command === "score-ladder-plan" ||
+    command === "terminal-bench-ladder" ||
+    command === "tbench-ladder"
+  ) {
     return benchScoreLadderPlanCommand(commandArgs);
   }
 
-  if (command === "score-ladder-run-chain" || command === "score-ladder-chain" || command === "tbench-ladder-chain") {
+  if (
+    command === "score-ladder-run-chain" ||
+    command === "score-ladder-chain" ||
+    command === "tbench-ladder-chain"
+  ) {
     return benchScoreLadderRunChainCommand(commandArgs);
   }
 
-  if (command === "score-ladder-cycle-run" || command === "score-ladder-iterate" || command === "tbench-ladder-iterate") {
+  if (
+    command === "score-ladder-cycle-run" ||
+    command === "score-ladder-iterate" ||
+    command === "tbench-ladder-iterate"
+  ) {
     return benchScoreLadderCycleRunCommand(commandArgs);
   }
 
@@ -7132,14 +8700,26 @@ export async function bench(args: string[]): Promise<number> { await loadBenchFa
   if (command === "score-loop-run-chain" || command === "score-loop-chain") {
     return benchScoreLoopRunChainCommand(commandArgs);
   }
-  if (command === "score-loop-repair-chain" || command === "score-loop-repair-run-chain" || command === "repair-chain") {
+  if (
+    command === "score-loop-repair-chain" ||
+    command === "score-loop-repair-run-chain" ||
+    command === "repair-chain"
+  ) {
     return benchScoreLoopRepairChainCommand(commandArgs);
   }
 
-  if (command === "score-loop-repair-cycle-run" || command === "score-loop-repair-iterate" || command === "repair-cycle-run") {
+  if (
+    command === "score-loop-repair-cycle-run" ||
+    command === "score-loop-repair-iterate" ||
+    command === "repair-cycle-run"
+  ) {
     return benchScoreLoopRepairCycleRunCommand(commandArgs);
   }
-  if (command === "score-loop-repair-cycle-compare" || command === "repair-cycle-compare" || command === "score-loop-compare") {
+  if (
+    command === "score-loop-repair-cycle-compare" ||
+    command === "repair-cycle-compare" ||
+    command === "score-loop-compare"
+  ) {
     return benchScoreLoopRepairCycleCompareCommand(commandArgs);
   }
 
@@ -7254,7 +8834,7 @@ async function benchInspect(args: string[]): Promise<void> {
   const task = await loadTerminalBenchTask(requiredTaskDir(args, "inspect"));
   const plan = createTerminalBenchRunPlan(task, {
     model: valueAfter(args, "--agent-model") ?? "echo",
-    sandboxRoot: task.taskDir
+    sandboxRoot: task.taskDir,
   });
   const summary = {
     task: summarizeTask(task),
@@ -7266,10 +8846,10 @@ async function benchInspect(args: string[]): Promise<void> {
       modalities: plan.agent.modalities,
       sandbox: plan.agent.sandbox,
       memory: plan.agent.memory,
-      learning: plan.agent.learning
+      learning: plan.agent.learning,
     },
     repairLoop: plan.repairLoop,
-    benchmarkObjectivePreview: cutForDisplay(plan.benchmarkObjective, 1_500)
+    benchmarkObjectivePreview: cutForDisplay(plan.benchmarkObjective, 1_500),
   };
 
   if (hasFlag(args, "--json")) {
@@ -7294,10 +8874,10 @@ async function benchInspect(args: string[]): Promise<void> {
       `  solution.sh: ${task.paths.solution ? "present, not printed" : "no"}`,
       "",
       `Required tools: ${plan.requiredTools.join(", ")}`,
-      `Repair loop: ${plan.repairLoop.steps.map((step) => step.phase).join(" -> ")}`
+      `Repair loop: ${plan.repairLoop.steps.map((step) => step.phase).join(" -> ")}`,
     ]
       .filter((line): line is string => line !== undefined)
-      .join("\n") + "\n"
+      .join("\n") + "\n",
   );
 }
 
@@ -7306,13 +8886,13 @@ async function benchPlan(args: string[]): Promise<void> {
   const plan = createTerminalBenchRunPlan(task, {
     model: valueAfter(args, "--agent-model") ?? "echo",
     sandboxRoot: task.taskDir,
-    ...optionalPositiveInt(args, "--max-repair-iterations", "maxRepairIterations")
+    ...optionalPositiveInt(args, "--max-repair-iterations", "maxRepairIterations"),
   });
   const summary = {
     task: summarizeTask(task),
     requiredTools: plan.requiredTools,
     repairLoop: plan.repairLoop,
-    benchmarkObjectivePreview: cutForDisplay(plan.benchmarkObjective, 1_500)
+    benchmarkObjectivePreview: cutForDisplay(plan.benchmarkObjective, 1_500),
   };
 
   if (hasFlag(args, "--json")) {
@@ -7326,26 +8906,39 @@ async function benchPlan(args: string[]): Promise<void> {
       task.category ? `Category: ${task.category}` : undefined,
       task.difficulty ? `Difficulty: ${task.difficulty}` : undefined,
       "",
-      formatBenchRepairLoopForCli(plan.repairLoop)
+      formatBenchRepairLoopForCli(plan.repairLoop),
     ]
       .filter((line): line is string => line !== undefined)
-      .join("\n") + "\n"
+      .join("\n") + "\n",
   );
 }
 
 async function benchSelfImprovementImport(args: string[]): Promise<void> {
-  const runDir = valueAfter(args, "--run-dir") ?? firstPositionalArg(args, SELF_IMPROVEMENT_IMPORT_VALUE_FLAGS);
+  const runDir =
+    valueAfter(args, "--run-dir") ?? firstPositionalArg(args, SELF_IMPROVEMENT_IMPORT_VALUE_FLAGS);
   if (!runDir) {
-    throw new Error("Usage: omega bench self-improvement-import <runDir> [--task-dir path] [--task-id id] [--metric-direction metric:higher|lower] [--out evidence.json] [--json]");
+    throw new Error(
+      "Usage: omega bench self-improvement-import <runDir> [--task-dir path] [--task-id id] [--metric-direction metric:higher|lower] [--out evidence.json] [--json]",
+    );
   }
 
   const evidence = await importSelfImprovementBenchmarkRunEvidence({
     runDir,
-    ...(valueAfter(args, "--task-dir") !== undefined ? { taskDir: valueAfter(args, "--task-dir")! } : {}),
-    ...(valueAfter(args, "--task-id") !== undefined ? { taskId: valueAfter(args, "--task-id")! } : {}),
-    ...(selfImprovementMetricDirectionsFromArgs(args) !== undefined ? { metricDirections: selfImprovementMetricDirectionsFromArgs(args)! } : {}),
-    ...(selfImprovementBudgetFromArgs(args) !== undefined ? { budget: selfImprovementBudgetFromArgs(args)! } : {}),
-    ...(valueAfter(args, "--source") !== undefined ? { source: valueAfter(args, "--source")! } : {})
+    ...(valueAfter(args, "--task-dir") !== undefined
+      ? { taskDir: valueAfter(args, "--task-dir")! }
+      : {}),
+    ...(valueAfter(args, "--task-id") !== undefined
+      ? { taskId: valueAfter(args, "--task-id")! }
+      : {}),
+    ...(selfImprovementMetricDirectionsFromArgs(args) !== undefined
+      ? { metricDirections: selfImprovementMetricDirectionsFromArgs(args)! }
+      : {}),
+    ...(selfImprovementBudgetFromArgs(args) !== undefined
+      ? { budget: selfImprovementBudgetFromArgs(args)! }
+      : {}),
+    ...(valueAfter(args, "--source") !== undefined
+      ? { source: valueAfter(args, "--source")! }
+      : {}),
   } as Parameters<typeof importSelfImprovementBenchmarkRunEvidence>[0]);
   const evidenceJson = selfImprovementBenchmarkRunEvidenceToJson(evidence);
   const summary = summarizeSelfImprovementBenchmarkRunEvidence(evidence);
@@ -7358,7 +8951,7 @@ async function benchSelfImprovementImport(args: string[]): Promise<void> {
     writeJson({
       ...(out !== undefined ? { out } : {}),
       evidence: evidenceJson,
-      summary
+      summary,
     });
     return;
   }
@@ -7371,24 +8964,38 @@ async function benchSelfImprovementImport(args: string[]): Promise<void> {
  * 2 on a usage error, so a gate that ran and failed is told apart from one that never ran.
  */
 async function benchSelfImprovementGate(args: string[]): Promise<number> {
-  const evidencePath = valueAfter(args, "--evidence") ?? firstPositionalArg(args, SELF_IMPROVEMENT_GATE_VALUE_FLAGS);
+  const evidencePath =
+    valueAfter(args, "--evidence") ?? firstPositionalArg(args, SELF_IMPROVEMENT_GATE_VALUE_FLAGS);
   if (!evidencePath) {
-    process.stderr.write("Usage: omega bench self-improvement-gate <evidence.json> [--metric metricName] [--min-score n] [--max-score n] [--require-private-boundary] [--require-no-leak] [--out gate.json] [--json]\n");
+    process.stderr.write(
+      "Usage: omega bench self-improvement-gate <evidence.json> [--metric metricName] [--min-score n] [--max-score n] [--require-private-boundary] [--require-no-leak] [--out gate.json] [--json]\n",
+    );
     return 2;
   }
   // The score bounds compare --metric's final value; without --metric they were silently ignored (cli:108).
-  if (valueAfter(args, "--metric") === undefined && (hasFlag(args, "--min-score") || hasFlag(args, "--max-score"))) {
-    process.stderr.write("omega bench self-improvement-gate: --min-score/--max-score need --metric <metricName> to compare against.\n");
+  if (
+    valueAfter(args, "--metric") === undefined &&
+    (hasFlag(args, "--min-score") || hasFlag(args, "--max-score"))
+  ) {
+    process.stderr.write(
+      "omega bench self-improvement-gate: --min-score/--max-score need --metric <metricName> to compare against.\n",
+    );
     return 2;
   }
   const evidence = parseSelfImprovementEvidence(await readJsonFile(evidencePath), evidencePath);
   const gateResult = createSelfImprovementBenchmarkGateResult(evidence, {
-    ...(valueAfter(args, "--metric") !== undefined ? { metric: valueAfter(args, "--metric")! } : {}),
-    ...(optionalNumber(args, "--min-score") !== undefined ? { minScore: optionalNumber(args, "--min-score")! } : {}),
-    ...(optionalNumber(args, "--max-score") !== undefined ? { maxScore: optionalNumber(args, "--max-score")! } : {}),
+    ...(valueAfter(args, "--metric") !== undefined
+      ? { metric: valueAfter(args, "--metric")! }
+      : {}),
+    ...(optionalNumber(args, "--min-score") !== undefined
+      ? { minScore: optionalNumber(args, "--min-score")! }
+      : {}),
+    ...(optionalNumber(args, "--max-score") !== undefined
+      ? { maxScore: optionalNumber(args, "--max-score")! }
+      : {}),
     requirePrivateBoundary: hasFlag(args, "--require-private-boundary"),
     requireNoLeak: hasFlag(args, "--require-no-leak"),
-    ...(metadataFromCliArgs(args) !== undefined ? { metadata: metadataFromCliArgs(args)! } : {})
+    ...(metadataFromCliArgs(args) !== undefined ? { metadata: metadataFromCliArgs(args)! } : {}),
   } as Parameters<typeof createSelfImprovementBenchmarkGateResult>[1]);
   const gateJson = selfImprovementBenchmarkGateResultToJson(gateResult);
   const summary = summarizeSelfImprovementBenchmarkGateResult(gateResult);
@@ -7401,7 +9008,7 @@ async function benchSelfImprovementGate(args: string[]): Promise<number> {
     writeJson({
       ...(out !== undefined ? { out } : {}),
       gate: gateJson,
-      summary
+      summary,
     });
   } else {
     printSelfImprovementGate(summary, out);
@@ -7411,16 +9018,20 @@ async function benchSelfImprovementGate(args: string[]): Promise<number> {
 
 function parseSelfImprovementEvidence(
   raw: unknown,
-  label: string
+  label: string,
 ): Parameters<typeof createSelfImprovementBenchmarkGateResult>[0] {
   const evidence = isJsonObject(raw) && isJsonObject(raw.evidence) ? raw.evidence : raw;
   if (!isJsonObject(evidence) || typeof evidence.id !== "string") {
-    throw new Error(`Self-improvement benchmark evidence file must contain evidence with an id: ${label}`);
+    throw new Error(
+      `Self-improvement benchmark evidence file must contain evidence with an id: ${label}`,
+    );
   }
   return evidence as unknown as Parameters<typeof createSelfImprovementBenchmarkGateResult>[0];
 }
 
-function selfImprovementMetricDirectionsFromArgs(args: string[]): Record<string, "maximize" | "minimize"> | undefined {
+function selfImprovementMetricDirectionsFromArgs(
+  args: string[],
+): Record<string, "maximize" | "minimize"> | undefined {
   const entries = valuesAfter(args, "--metric-direction");
   if (entries.length === 0) {
     return undefined;
@@ -7483,36 +9094,55 @@ function selfImprovementBudgetFromArgs(args: string[]): JsonObject | undefined {
 
 function printSelfImprovementEvidence(summary: unknown, out: string | undefined): void {
   const summaryObject = jsonObject(summary);
-  const metricCount = summaryNumber(summaryObject, "metricCount") ?? summaryArrayLength(summaryObject, "metrics");
+  const metricCount =
+    summaryNumber(summaryObject, "metricCount") ?? summaryArrayLength(summaryObject, "metrics");
   const generationCount =
     summaryNumber(summaryObject, "generationCount") ??
     summaryNumber(summaryObject, "generations") ??
     summaryArrayLength(summaryObject, "generationSummaries");
-  process.stdout.write([
-    `Self-improvement benchmark evidence: ${summaryString(summaryObject, "id", "evidenceId") ?? "unknown"}`,
-    summaryString(summaryObject, "taskId", "task") !== undefined ? `Task: ${summaryString(summaryObject, "taskId", "task")}` : undefined,
-    summaryString(summaryObject, "runDir") !== undefined ? `Run dir: ${summaryString(summaryObject, "runDir")}` : undefined,
-    generationCount !== undefined ? `Generations: ${generationCount}` : undefined,
-    metricCount !== undefined ? `Metrics: ${metricCount}` : undefined,
-    out !== undefined ? `Evidence written: ${out}` : undefined
-  ].filter((line): line is string => line !== undefined).join("\n") + "\n");
+  process.stdout.write(
+    [
+      `Self-improvement benchmark evidence: ${summaryString(summaryObject, "id", "evidenceId") ?? "unknown"}`,
+      summaryString(summaryObject, "taskId", "task") !== undefined
+        ? `Task: ${summaryString(summaryObject, "taskId", "task")}`
+        : undefined,
+      summaryString(summaryObject, "runDir") !== undefined
+        ? `Run dir: ${summaryString(summaryObject, "runDir")}`
+        : undefined,
+      generationCount !== undefined ? `Generations: ${generationCount}` : undefined,
+      metricCount !== undefined ? `Metrics: ${metricCount}` : undefined,
+      out !== undefined ? `Evidence written: ${out}` : undefined,
+    ]
+      .filter((line): line is string => line !== undefined)
+      .join("\n") + "\n",
+  );
 }
 
 function printSelfImprovementGate(summary: unknown, out: string | undefined): void {
   const summaryObject = jsonObject(summary);
   const score = summaryNumber(summaryObject, "score", "selectedScore");
   const reasons = summaryStringArray(summaryObject, "reasons", "failureReasons");
-  process.stdout.write([
-    `Self-improvement benchmark gate: ${summaryBoolean(summaryObject, "passed", "ok") === true ? "passed" : summaryBoolean(summaryObject, "passed", "ok") === false ? "failed" : "unknown"}`,
-    summaryString(summaryObject, "id", "evalResultId", "gateId") !== undefined ? `Gate: ${summaryString(summaryObject, "id", "evalResultId", "gateId")}` : undefined,
-    summaryString(summaryObject, "evidenceId") !== undefined ? `Evidence: ${summaryString(summaryObject, "evidenceId")}` : undefined,
-    summaryString(summaryObject, "metric") !== undefined ? `Metric: ${summaryString(summaryObject, "metric")}` : undefined,
-    score !== undefined ? `Score: ${score.toFixed(4)}` : undefined,
-    out !== undefined ? `Gate written: ${out}` : undefined,
-    reasons.length ? "" : undefined,
-    reasons.length ? "Reasons:" : undefined,
-    ...reasons.map((reason) => `- ${reason}`)
-  ].filter((line): line is string => line !== undefined).join("\n") + "\n");
+  process.stdout.write(
+    [
+      `Self-improvement benchmark gate: ${summaryBoolean(summaryObject, "passed", "ok") === true ? "passed" : summaryBoolean(summaryObject, "passed", "ok") === false ? "failed" : "unknown"}`,
+      summaryString(summaryObject, "id", "evalResultId", "gateId") !== undefined
+        ? `Gate: ${summaryString(summaryObject, "id", "evalResultId", "gateId")}`
+        : undefined,
+      summaryString(summaryObject, "evidenceId") !== undefined
+        ? `Evidence: ${summaryString(summaryObject, "evidenceId")}`
+        : undefined,
+      summaryString(summaryObject, "metric") !== undefined
+        ? `Metric: ${summaryString(summaryObject, "metric")}`
+        : undefined,
+      score !== undefined ? `Score: ${score.toFixed(4)}` : undefined,
+      out !== undefined ? `Gate written: ${out}` : undefined,
+      reasons.length ? "" : undefined,
+      reasons.length ? "Reasons:" : undefined,
+      ...reasons.map((reason) => `- ${reason}`),
+    ]
+      .filter((line): line is string => line !== undefined)
+      .join("\n") + "\n",
+  );
 }
 
 function summaryString(summary: JsonObject, ...keys: string[]): string | undefined {
@@ -7569,14 +9199,14 @@ function formatBenchRepairLoopForCli(repairLoop: TerminalBenchRepairLoopPlan): s
       `     Tools: ${step.tools.join(", ")}`,
       `     Evidence: ${step.evidence.join("; ")}`,
       `     Stop: ${step.stopCondition}`,
-      ...(step.commandHint ? [`     Command: ${step.commandHint}`] : [])
+      ...(step.commandHint ? [`     Command: ${step.commandHint}`] : []),
     ]),
     "Integrity:",
     `  Never read: ${repairLoop.antiLeakPolicy.forbiddenPaths.join(", ")}`,
     `  Memory scopes: ${repairLoop.antiLeakPolicy.memoryScopes.join(", ")}`,
     `  Block promotion tags: ${repairLoop.antiLeakPolicy.blockedPromotionTags.join(", ")}`,
     `  Promotion: ${repairLoop.antiLeakPolicy.promotionRule}`,
-    `  Final validation: ${repairLoop.validationCommand ?? "discover official validator"}`
+    `  Final validation: ${repairLoop.validationCommand ?? "discover official validator"}`,
   ].join("\n");
 }
 
@@ -7586,7 +9216,7 @@ async function benchValidate(args: string[]): Promise<number> {
   try {
     const validation = await validateTerminalBenchTask(task, {
       sandbox: managed.sandbox,
-      ...optionalPositiveInt(args, "--test-timeout-ms", "testTimeoutMs")
+      ...optionalPositiveInt(args, "--test-timeout-ms", "testTimeoutMs"),
     });
     printValidation(validation, hasFlag(args, "--json"));
     return validation.passed ? 0 : 1;
@@ -7603,7 +9233,7 @@ async function benchRun(args: string[]): Promise<number> {
   const plan = createTerminalBenchRunPlan(task, {
     model: provider.id,
     sandboxRoot: task.taskDir,
-    ...optionalPositiveInt(args, "--agent-timeout-ms", "timeoutMs")
+    ...optionalPositiveInt(args, "--agent-timeout-ms", "timeoutMs"),
   });
   const managed = await createManagedBenchSandbox(task, args);
   const runtime = new OmegaRuntime({
@@ -7611,7 +9241,7 @@ async function benchRun(args: string[]): Promise<number> {
     tools: registerTerminalTools(),
     memory: new InMemoryMemoryStore(),
     maxTurns: optionalInt(args, "--max-turns") ?? 12,
-    sandboxFactory: () => managed.sandbox
+    sandboxFactory: () => managed.sandbox,
   });
 
   try {
@@ -7623,9 +9253,12 @@ async function benchRun(args: string[]): Promise<number> {
     const preSolve = hasFlag(args, "--validate")
       ? await probeTerminalBenchPreSolvedWorkspace(task, {
           sandboxMode: managed.mode,
-          ...optionalPositiveInt(args, "--test-timeout-ms", "testTimeoutMs")
+          ...optionalPositiveInt(args, "--test-timeout-ms", "testTimeoutMs"),
         })
-      : { status: "skipped" as const, reason: "Run did not validate, so there is no pass to credit." };
+      : {
+          status: "skipped" as const,
+          reason: "Run did not validate, so there is no pass to credit.",
+        };
 
     const output = await runtime.run(plan.agent, {
       input: plan.benchmarkObjective,
@@ -7635,15 +9268,15 @@ async function benchRun(args: string[]): Promise<number> {
         taskId: task.id,
         provider: provider.id,
         sandbox: managed.mode,
-        source: "omega-cli"
-      }
+        source: "omega-cli",
+      },
     });
 
     let validation: TerminalBenchValidationResult | undefined;
     if (hasFlag(args, "--validate")) {
       validation = await validateTerminalBenchTask(task, {
         sandbox: managed.sandbox,
-        ...optionalPositiveInt(args, "--test-timeout-ms", "testTimeoutMs")
+        ...optionalPositiveInt(args, "--test-timeout-ms", "testTimeoutMs"),
       });
     }
 
@@ -7653,7 +9286,7 @@ async function benchRun(args: string[]): Promise<number> {
       postRun: postRunSnapshot,
       preSolve,
       toolCalls: output.toolResults.length,
-      ...(validation !== undefined ? { validationPassed: validation.passed } : {})
+      ...(validation !== undefined ? { validationPassed: validation.passed } : {}),
     });
 
     printBenchRun({
@@ -7663,7 +9296,7 @@ async function benchRun(args: string[]): Promise<number> {
       output,
       json: hasFlag(args, "--json"),
       freshness,
-      ...(validation ? { validation } : {})
+      ...(validation ? { validation } : {}),
     });
 
     // A validation that cannot be credited is not a pass, whatever run-tests.sh
@@ -7682,10 +9315,11 @@ async function benchRun(args: string[]): Promise<number> {
 async function benchRepair(args: string[]): Promise<number> {
   const task = await loadTerminalBenchTask(requiredTaskDir(args, "repair"));
   const provider = createProvider(args);
-  const safeIntegrity = hasFlag(args, "--safe-integrity")
-    || hasFlag(args, "--benchmark-safe")
-    || hasFlag(args, "--pristine-grade")
-    || hasFlag(args, "--pristine-grading");
+  const safeIntegrity =
+    hasFlag(args, "--safe-integrity") ||
+    hasFlag(args, "--benchmark-safe") ||
+    hasFlag(args, "--pristine-grade") ||
+    hasFlag(args, "--pristine-grading");
   if (safeIntegrity && (valueAfter(args, "--sandbox") ?? "local") !== "local") {
     throw new Error("--safe-integrity for bench repair currently requires --sandbox local.");
   }
@@ -7693,56 +9327,73 @@ async function benchRepair(args: string[]): Promise<number> {
     model: provider.id,
     sandboxRoot: task.taskDir,
     ...optionalPositiveInt(args, "--agent-timeout-ms", "timeoutMs"),
-    ...optionalPositiveInt(args, "--max-repair-iterations", "maxRepairIterations")
+    ...optionalPositiveInt(args, "--max-repair-iterations", "maxRepairIterations"),
   });
   const safe = safeIntegrity
     ? await createTerminalBenchSafeRepairRuntime(task, {
         provider: provider.provider,
         maxTurns: optionalInt(args, "--max-turns") ?? 6,
-        ...optionalPositiveInt(args, "--test-timeout-ms", "testTimeoutMs")
+        ...optionalPositiveInt(args, "--test-timeout-ms", "testTimeoutMs"),
       })
     : undefined;
   const managed = safe === undefined ? await createManagedBenchSandbox(task, args) : undefined;
-  const runtime = safe?.runtime ?? new OmegaRuntime({
-    providers: new ProviderRegistry().register(provider.provider),
-    tools: registerTerminalTools(),
-    memory: new InMemoryMemoryStore(),
-    maxTurns: optionalInt(args, "--max-turns") ?? 6,
-    sandboxFactory: () => managed!.sandbox
-  });
+  const runtime =
+    safe?.runtime ??
+    new OmegaRuntime({
+      providers: new ProviderRegistry().register(provider.provider),
+      tools: registerTerminalTools(),
+      memory: new InMemoryMemoryStore(),
+      maxTurns: optionalInt(args, "--max-turns") ?? 6,
+      sandboxFactory: () => managed!.sandbox,
+    });
   const sandbox = safe?.sandbox ?? managed!.sandbox;
   const sandboxMode = safe !== undefined ? "local-safe-integrity" : managed!.mode;
   const storePath = valueAfter(args, "--repair-store");
-  const store = storePath !== undefined ? await terminalBenchRepairRunStoreFromPath(storePath) : undefined;
-  const checkpointStorePath = valueAfter(args, "--checkpoint-store") ?? valueAfter(args, "--repair-checkpoint-store");
-  const checkpointStore = checkpointStorePath !== undefined
-    ? new FileTerminalBenchRepairCheckpointStore(checkpointStorePath)
-    : undefined;
-  const snapshotStorePath = valueAfter(args, "--snapshot-store") ?? valueAfter(args, "--workspace-snapshot-store");
+  const store =
+    storePath !== undefined ? await terminalBenchRepairRunStoreFromPath(storePath) : undefined;
+  const checkpointStorePath =
+    valueAfter(args, "--checkpoint-store") ?? valueAfter(args, "--repair-checkpoint-store");
+  const checkpointStore =
+    checkpointStorePath !== undefined
+      ? new FileTerminalBenchRepairCheckpointStore(checkpointStorePath)
+      : undefined;
+  const snapshotStorePath =
+    valueAfter(args, "--snapshot-store") ?? valueAfter(args, "--workspace-snapshot-store");
   if (snapshotStorePath !== undefined && checkpointStore === undefined) {
-    throw new Error("--snapshot-store requires --checkpoint-store so snapshots can be referenced by checkpoints.");
+    throw new Error(
+      "--snapshot-store requires --checkpoint-store so snapshots can be referenced by checkpoints.",
+    );
   }
-  const snapshotStore = snapshotStorePath !== undefined
-    ? new FileTerminalBenchWorkspaceSnapshotStore(snapshotStorePath)
-    : undefined;
+  const snapshotStore =
+    snapshotStorePath !== undefined
+      ? new FileTerminalBenchWorkspaceSnapshotStore(snapshotStorePath)
+      : undefined;
   const resumeFromId = valueAfter(args, "--resume-from");
   const resumeCheckpointId = valueAfter(args, "--resume-checkpoint");
   if (resumeFromId !== undefined && resumeCheckpointId !== undefined) {
     throw new Error("Use either --resume-from or --resume-checkpoint, not both.");
   }
-  const resumeRecord = resumeFromId !== undefined ? await requiredBenchRepairRecord(store, resumeFromId) : undefined;
-  const resumeCheckpoint = resumeCheckpointId !== undefined
-    ? await requiredBenchRepairCheckpoint(checkpointStore, resumeCheckpointId)
-    : undefined;
+  const resumeRecord =
+    resumeFromId !== undefined ? await requiredBenchRepairRecord(store, resumeFromId) : undefined;
+  const resumeCheckpoint =
+    resumeCheckpointId !== undefined
+      ? await requiredBenchRepairCheckpoint(checkpointStore, resumeCheckpointId)
+      : undefined;
   if (resumeRecord !== undefined && resumeRecord.taskId !== task.id) {
-    throw new Error(`Repair run ${resumeRecord.id} belongs to task ${resumeRecord.taskId}, not ${task.id}.`);
+    throw new Error(
+      `Repair run ${resumeRecord.id} belongs to task ${resumeRecord.taskId}, not ${task.id}.`,
+    );
   }
   if (resumeCheckpoint !== undefined && resumeCheckpoint.taskId !== task.id) {
-    throw new Error(`Repair checkpoint ${resumeCheckpoint.id} belongs to task ${resumeCheckpoint.taskId}, not ${task.id}.`);
+    throw new Error(
+      `Repair checkpoint ${resumeCheckpoint.id} belongs to task ${resumeCheckpoint.taskId}, not ${task.id}.`,
+    );
   }
-  const previousSteps = resumeRecord?.result.steps ?? (
-    resumeCheckpoint !== undefined ? terminalBenchRepairCheckpointResumeSteps(resumeCheckpoint) : undefined
-  );
+  const previousSteps =
+    resumeRecord?.result.steps ??
+    (resumeCheckpoint !== undefined
+      ? terminalBenchRepairCheckpointResumeSteps(resumeCheckpoint)
+      : undefined);
   const resumedFrom = resumeRecord?.id ?? resumeCheckpoint?.runId;
 
   try {
@@ -7756,7 +9407,9 @@ async function benchRepair(args: string[]): Promise<number> {
       runtime,
       sandbox,
       runId: repairRunId,
-      ...(repairSurfaceParity !== undefined ? { surfaceParityAttestation: repairSurfaceParity } : {}),
+      ...(repairSurfaceParity !== undefined
+        ? { surfaceParityAttestation: repairSurfaceParity }
+        : {}),
       ...(safe !== undefined ? { integrity: safe.integrity } : {}),
       ...(valueAfter(args, "--branch-id") !== undefined
         ? { branchId: valueAfter(args, "--branch-id")! }
@@ -7771,7 +9424,7 @@ async function benchRepair(args: string[]): Promise<number> {
           ? { parentRunId: resumeRecord.id }
           : resumeCheckpoint !== undefined
             ? { parentRunId: resumeCheckpoint.runId }
-          : {}),
+            : {}),
       ...(resumedFrom !== undefined ? { resumeFromRunId: resumedFrom } : {}),
       ...(previousSteps !== undefined ? { previousSteps } : {}),
       ...(checkpointStore !== undefined
@@ -7780,70 +9433,94 @@ async function benchRepair(args: string[]): Promise<number> {
             ...(snapshotStore !== undefined
               ? {
                   captureWorkspaceSnapshot: async (snapshotInput) => {
-                    const snapshot = await createTerminalBenchWorkspaceSnapshot(task, snapshotInput.sandbox, {
-                      runId: snapshotInput.runId,
-                      checkpointId: snapshotInput.checkpointId,
-                      ...(snapshotInput.branchId !== undefined ? { branchId: snapshotInput.branchId } : {}),
-                      ...(snapshotInput.parentRunId !== undefined ? { parentRunId: snapshotInput.parentRunId } : {}),
-                      ...(snapshotInput.resumeFromRunId !== undefined ? { resumeFromRunId: snapshotInput.resumeFromRunId } : {}),
-                      status: snapshotInput.status,
-                      sequence: snapshotInput.sequence,
-                      iteration: snapshotInput.iteration,
-                      ...(snapshotInput.stepId !== undefined ? { stepId: snapshotInput.stepId } : {}),
-                      ...(snapshotInput.phase !== undefined ? { phase: snapshotInput.phase } : {}),
-                      metadata: {
-                        source: "omega-cli",
-                        command: "bench repair",
-                        ...(snapshotInput.metadata ?? {})
-                      }
-                    });
+                    const snapshot = await createTerminalBenchWorkspaceSnapshot(
+                      task,
+                      snapshotInput.sandbox,
+                      {
+                        runId: snapshotInput.runId,
+                        checkpointId: snapshotInput.checkpointId,
+                        ...(snapshotInput.branchId !== undefined
+                          ? { branchId: snapshotInput.branchId }
+                          : {}),
+                        ...(snapshotInput.parentRunId !== undefined
+                          ? { parentRunId: snapshotInput.parentRunId }
+                          : {}),
+                        ...(snapshotInput.resumeFromRunId !== undefined
+                          ? { resumeFromRunId: snapshotInput.resumeFromRunId }
+                          : {}),
+                        status: snapshotInput.status,
+                        sequence: snapshotInput.sequence,
+                        iteration: snapshotInput.iteration,
+                        ...(snapshotInput.stepId !== undefined
+                          ? { stepId: snapshotInput.stepId }
+                          : {}),
+                        ...(snapshotInput.phase !== undefined
+                          ? { phase: snapshotInput.phase }
+                          : {}),
+                        metadata: {
+                          source: "omega-cli",
+                          command: "bench repair",
+                          ...(snapshotInput.metadata ?? {}),
+                        },
+                      },
+                    );
                     const saved = await snapshotStore.save(snapshot);
                     return terminalBenchWorkspaceSnapshotRef(saved);
-                  }
+                  },
                 }
               : {}),
             checkpointMetadata: {
               source: "omega-cli",
               command: "bench repair",
-              ...(resumeCheckpoint !== undefined ? { resumedFromCheckpoint: resumeCheckpoint.id } : {})
-            }
+              ...(resumeCheckpoint !== undefined
+                ? { resumedFromCheckpoint: resumeCheckpoint.id }
+                : {}),
+            },
           }
         : {}),
       sessionId: valueAfter(args, "--session-id") ?? `terminal-bench-repair-${task.id}`,
-      ...optionalPositiveInt(args, "--test-timeout-ms", "testTimeoutMs")
+      ...optionalPositiveInt(args, "--test-timeout-ms", "testTimeoutMs"),
     });
-    const record = store !== undefined
-      ? await store.save({
-          result,
-          providerId: provider.id,
-          sandboxMode,
-          metadata: {
-            source: "omega-cli",
-            command: "bench repair",
-            safeIntegrity,
-            ...(resumeRecord !== undefined ? { resumedFrom: resumeRecord.id } : {}),
-            ...(resumeCheckpoint !== undefined ? { resumedFromCheckpoint: resumeCheckpoint.id } : {})
-          }
-        })
-      : undefined;
+    const record =
+      store !== undefined
+        ? await store.save({
+            result,
+            providerId: provider.id,
+            sandboxMode,
+            metadata: {
+              source: "omega-cli",
+              command: "bench repair",
+              safeIntegrity,
+              ...(resumeRecord !== undefined ? { resumedFrom: resumeRecord.id } : {}),
+              ...(resumeCheckpoint !== undefined
+                ? { resumedFromCheckpoint: resumeCheckpoint.id }
+                : {}),
+            },
+          })
+        : undefined;
 
     // Emit a gradeable worker patch from the run's workspace snapshots (the first
     // real producer of omega-worker-patch-capture/v0). Persist to the delegated-work
     // ledger only when --capture-patch is passed; otherwise surface it in output.
-    const patchCapture = snapshotStore !== undefined
-      ? await createWorkerPatchCaptureFromRepairRun({
-          snapshotStore,
-          runId: result.id,
-          sessionId: valueAfter(args, "--session-id") ?? `terminal-bench-repair-${task.id}`
-        })
-      : undefined;
+    const patchCapture =
+      snapshotStore !== undefined
+        ? await createWorkerPatchCaptureFromRepairRun({
+            snapshotStore,
+            runId: result.id,
+            sessionId: valueAfter(args, "--session-id") ?? `terminal-bench-repair-${task.id}`,
+          })
+        : undefined;
     let patchCaptureRecordId: string | undefined;
     if (patchCapture !== undefined && hasFlag(args, "--capture-patch")) {
-      const patchRecord = await withDelegatedWorkArtifactStore(delegatedWorkStorePath(args), (store) => store.save({
-        artifact: patchCapture,
-        source: "omega-cli:bench-repair-patch",
-        tags: uniqueCliStrings(["worker-patch-capture", task.id, result.id])
-      }));
+      const patchRecord = await withDelegatedWorkArtifactStore(
+        delegatedWorkStorePath(args),
+        (store) =>
+          store.save({
+            artifact: patchCapture,
+            source: "omega-cli:bench-repair-patch",
+            tags: uniqueCliStrings(["worker-patch-capture", task.id, result.id]),
+          }),
+      );
       patchCaptureRecordId = patchRecord.id;
     }
 
@@ -7857,7 +9534,7 @@ async function benchRepair(args: string[]): Promise<number> {
       ...(snapshotStorePath !== undefined ? { snapshotStorePath } : {}),
       ...(patchCapture !== undefined ? { patchCapture } : {}),
       ...(patchCaptureRecordId !== undefined ? { patchCaptureRecordId } : {}),
-      json: hasFlag(args, "--json")
+      json: hasFlag(args, "--json"),
     });
 
     return result.status === "passed" ? 0 : 1;
@@ -7891,33 +9568,33 @@ async function benchSmoke(args: string[]): Promise<number> {
         "  - terminal-bench",
         "parser_name: bash",
         "max_agent_timeout_sec: 10",
-        "max_test_timeout_sec: 10"
+        "max_test_timeout_sec: 10",
       ].join("\n"),
-      "utf8"
+      "utf8",
     );
     await writeFile(
       path.join(taskDir, "run-tests.sh"),
-      "#!/usr/bin/env bash\nset -euo pipefail\ntest \"$(cat answer.txt)\" = \"omega\"\n",
-      { encoding: "utf8", mode: 0o755 }
+      '#!/usr/bin/env bash\nset -euo pipefail\ntest "$(cat answer.txt)" = "omega"\n',
+      { encoding: "utf8", mode: 0o755 },
     );
 
     const task = await loadTerminalBenchTask(taskDir);
     const provider = new SmokeTerminalProvider();
     const plan = createTerminalBenchRunPlan(task, {
       model: provider.id,
-      sandboxRoot: task.taskDir
+      sandboxRoot: task.taskDir,
     });
     const sandbox = new LocalSandbox({ mode: "local", root: task.taskDir, inheritEnv: true }); // benchmark runs keep the host environment
     const runtime = new OmegaRuntime({
       providers: new ProviderRegistry().register(provider),
       tools: registerTerminalTools(),
       maxTurns: 4,
-      sandboxFactory: () => sandbox
+      sandboxFactory: () => sandbox,
     });
     const output = await runtime.run(plan.agent, {
       input: plan.benchmarkObjective,
       sessionId: "omega-bench-smoke",
-      metadata: { benchmark: "terminal-bench", taskId: task.id, source: "omega-cli-smoke" }
+      metadata: { benchmark: "terminal-bench", taskId: task.id, source: "omega-cli-smoke" },
     });
     const validation = await validateTerminalBenchTask(task, { sandbox });
 
@@ -7928,7 +9605,7 @@ async function benchSmoke(args: string[]): Promise<number> {
       output,
       validation,
       json: hasFlag(args, "--json"),
-      ...(keep ? { smokeTaskDir: taskDir } : {})
+      ...(keep ? { smokeTaskDir: taskDir } : {}),
     });
 
     return validation.passed ? 0 : 1;
@@ -7955,10 +9632,10 @@ class SmokeTerminalProvider implements ModelProvider {
             name: "terminal.write_file",
             arguments: {
               path: "answer.txt",
-              content: "omega"
-            }
-          }
-        ]
+              content: "omega",
+            },
+          },
+        ],
       };
     }
 
@@ -7968,17 +9645,19 @@ class SmokeTerminalProvider implements ModelProvider {
 
 export function createProvider(
   args: string[],
-  env: Readonly<Record<string, string | undefined>> = process.env
+  env: Readonly<Record<string, string | undefined>> = process.env,
 ): ProviderSetup {
   const setup = createUncappedProvider(args, env);
   const cap = parseMaxOutputTokens(valueAfter(args, "--max-output-tokens"));
   if (!cap.ok) throw new Error(cap.message);
-  return cap.tokens === undefined ? setup : { ...setup, provider: withMaxOutputTokens(setup.provider, cap.tokens) };
+  return cap.tokens === undefined
+    ? setup
+    : { ...setup, provider: withMaxOutputTokens(setup.provider, cap.tokens) };
 }
 
 function createUncappedProvider(
   args: string[],
-  env: Readonly<Record<string, string | undefined>>
+  env: Readonly<Record<string, string | undefined>>,
 ): ProviderSetup {
   const providerKind = valueAfter(args, "--provider") ?? "echo";
 
@@ -8001,14 +9680,18 @@ function createUncappedProvider(
       throw new Error("Missing --model or OMEGA_MODEL for chat-completions provider.");
     }
 
-    return { label: `chat-completions (model ${model}, provider id ${id})`,
+    return {
+      label: `chat-completions (model ${model}, provider id ${id})`,
       id,
-      provider: withChatCompletionsRetry(new ChatCompletionsCompatibleProvider({
-        id,
-        baseUrl,
-        model,
-        ...(apiKey ? { apiKey } : {})
-      }), env)
+      provider: withChatCompletionsRetry(
+        new ChatCompletionsCompatibleProvider({
+          id,
+          baseUrl,
+          model,
+          ...(apiKey ? { apiKey } : {}),
+        }),
+        env,
+      ),
     };
   }
 
@@ -8019,19 +9702,26 @@ function createUncappedProvider(
     const model = valueAfter(args, "--model") ?? env.OMEGA_MODEL;
     const explicitApiKeyEnv = valueAfter(args, "--api-key-env");
     const apiKeyEnv = explicitApiKeyEnv ?? "ANTHROPIC_API_KEY";
-    const apiKey = explicitApiKeyEnv !== undefined
-      ? env[explicitApiKeyEnv]
-      : (env.ANTHROPIC_API_KEY?.trim() || env.ANTHROPIC_AUTH_TOKEN?.trim() || undefined);
-    const rawBaseUrl = valueAfter(args, "--base-url") ?? env.ANTHROPIC_BASE_URL ?? env.OMEGA_MODEL_BASE_URL;
+    const apiKey =
+      explicitApiKeyEnv !== undefined
+        ? env[explicitApiKeyEnv]
+        : env.ANTHROPIC_API_KEY?.trim() || env.ANTHROPIC_AUTH_TOKEN?.trim() || undefined;
+    const rawBaseUrl =
+      valueAfter(args, "--base-url") ?? env.ANTHROPIC_BASE_URL ?? env.OMEGA_MODEL_BASE_URL;
     const baseUrl = rawBaseUrl?.trim()
-      ? rawBaseUrl.trim().replace(/\/+$/u, "").replace(/\/v1(?:\/messages)?$/iu, "")
+      ? rawBaseUrl
+          .trim()
+          .replace(/\/+$/u, "")
+          .replace(/\/v1(?:\/messages)?$/iu, "")
       : undefined;
 
     if (!model) {
       throw new Error("Missing --model or OMEGA_MODEL for anthropic provider.");
     }
     if (!apiKey) {
-      throw new Error(`Missing ${environmentVariableNameForMessage(apiKeyEnv)} for anthropic provider.`);
+      throw new Error(
+        `Missing ${environmentVariableNameForMessage(apiKeyEnv)} for anthropic provider.`,
+      );
     }
 
     return {
@@ -8041,8 +9731,8 @@ function createUncappedProvider(
         model,
         authMode: "apiKey",
         token: () => apiKey,
-        ...(baseUrl ? { baseUrl } : {})
-      })
+        ...(baseUrl ? { baseUrl } : {}),
+      }),
     };
   }
 
@@ -8052,23 +9742,29 @@ function createUncappedProvider(
   throw cliUnknownProviderError(providerKind);
 }
 
-async function createManagedBenchSandbox(task: TerminalBenchTask, args: string[]): Promise<ManagedSandbox> {
+async function createManagedBenchSandbox(
+  task: TerminalBenchTask,
+  args: string[],
+): Promise<ManagedSandbox> {
   const mode = valueAfter(args, "--sandbox") ?? "local";
 
   if (mode === "local") {
     return {
       mode: "local",
       sandbox: new LocalSandbox({ mode: "local", root: task.taskDir, inheritEnv: true }), // benchmark runs keep the host environment
-      async dispose() {}
+      async dispose() {},
     };
   }
 
   if (mode === "docker") {
-    const workspace = await TerminalBenchDockerWorkspace.create(task, terminalBenchDockerWorkspaceOptionsFromArgs(task, args));
+    const workspace = await TerminalBenchDockerWorkspace.create(
+      task,
+      terminalBenchDockerWorkspaceOptionsFromArgs(task, args),
+    );
     return {
       mode: "docker",
       sandbox: workspace,
-      dispose: () => workspace.dispose()
+      dispose: () => workspace.dispose(),
     };
   }
 
@@ -8077,7 +9773,7 @@ async function createManagedBenchSandbox(task: TerminalBenchTask, args: string[]
 
 async function requiredBenchRepairRecord(
   store: TerminalBenchRepairRunStore | undefined,
-  id: string
+  id: string,
 ): Promise<TerminalBenchRepairRunRecord> {
   if (store === undefined) {
     throw new Error("--resume-from requires --repair-store.");
@@ -8091,7 +9787,7 @@ async function requiredBenchRepairRecord(
 
 async function requiredBenchRepairCheckpoint(
   store: InstanceType<typeof FileTerminalBenchRepairCheckpointStore> | undefined,
-  id: string
+  id: string,
 ): Promise<TerminalBenchRepairCheckpoint> {
   if (store === undefined) {
     throw new Error("--resume-checkpoint requires --checkpoint-store.");
@@ -8113,7 +9809,7 @@ async function projectRuntimeCapabilities(args: string[]): Promise<{
 }> {
   return resolveProjectRuntimeCapabilities({
     specPath: valueAfter(args, "--spec"),
-    explicit: valueAfter(args, "--capabilities")
+    explicit: valueAfter(args, "--capabilities"),
   });
 }
 
@@ -8139,11 +9835,15 @@ async function resolveWorkerCapabilitiesForQueuedRuns(input: {
   for (const run of input.queuedRuns) {
     const meta = run.metadata;
     if (meta !== undefined && typeof meta === "object") {
-      const capMeta = Object.hasOwn(meta, RUN_PROJECT_CAPABILITIES_METADATA_KEY) ? meta[RUN_PROJECT_CAPABILITIES_METADATA_KEY] : undefined;
+      const capMeta = Object.hasOwn(meta, RUN_PROJECT_CAPABILITIES_METADATA_KEY)
+        ? meta[RUN_PROJECT_CAPABILITIES_METADATA_KEY]
+        : undefined;
       if (typeof capMeta === "string" && capMeta.trim().length > 0 && existsSync(capMeta)) {
         candidateFiles.add(path.resolve(capMeta));
       }
-      const specMeta = Object.hasOwn(meta, RUN_PROJECT_SPEC_METADATA_KEY) ? meta[RUN_PROJECT_SPEC_METADATA_KEY] : undefined;
+      const specMeta = Object.hasOwn(meta, RUN_PROJECT_SPEC_METADATA_KEY)
+        ? meta[RUN_PROJECT_SPEC_METADATA_KEY]
+        : undefined;
       if (typeof specMeta === "string" && specMeta.trim().length > 0) {
         const besideSpec = findProjectCapabilitiesFile({ specPath: specMeta });
         if (besideSpec !== undefined) candidateFiles.add(path.resolve(besideSpec));
@@ -8185,7 +9885,7 @@ async function resolveWorkerCapabilitiesForQueuedRuns(input: {
   }
   return {
     tools: input.base.tools,
-    ...(skills !== undefined ? { skills } : {})
+    ...(skills !== undefined ? { skills } : {}),
   };
 }
 
@@ -8195,10 +9895,27 @@ async function preflightWorkerQueuedCapabilities(input: {
   readonly runStorePath: string;
   readonly args: string[];
   readonly runMcp: typeof import("./run-mcp.js");
-}): Promise<{ readonly message: string; readonly warning: string; readonly hint: string; readonly blockedRuns: number; readonly missing: { readonly runId: string; readonly tools: readonly string[]; readonly skills: readonly string[] } } | undefined> {
+}): Promise<
+  | {
+      readonly message: string;
+      readonly warning: string;
+      readonly hint: string;
+      readonly blockedRuns: number;
+      readonly missing: {
+        readonly runId: string;
+        readonly tools: readonly string[];
+        readonly skills: readonly string[];
+      };
+    }
+  | undefined
+> {
   if (input.queuedRuns.length === 0) return undefined;
   const workerNoMcp = hasFlag(input.args, "--no-mcp");
-  const blocked: { readonly run: import("@omega/core").DurableRunRecord; readonly tools: readonly string[]; readonly skills: readonly string[] }[] = [];
+  const blocked: {
+    readonly run: import("@omega/core").DurableRunRecord;
+    readonly tools: readonly string[];
+    readonly skills: readonly string[];
+  }[] = [];
   for (const run of input.queuedRuns) {
     const registeredTools = new Set(input.capabilities.tools.list().map((t) => t.name));
     const registeredSkills = new Set((input.capabilities.skills?.list() ?? []).map((s) => s.name));
@@ -8208,13 +9925,20 @@ async function preflightWorkerQueuedCapabilities(input: {
       continue;
     }
     const meta = run.metadata;
-    const runMcpOff = workerNoMcp || (meta !== undefined && typeof meta === "object" && Object.hasOwn(meta, input.runMcp.RUN_MCP_MODE_METADATA_KEY) && meta[input.runMcp.RUN_MCP_MODE_METADATA_KEY] === "off");
+    const runMcpOff =
+      workerNoMcp ||
+      (meta !== undefined &&
+        typeof meta === "object" &&
+        Object.hasOwn(meta, input.runMcp.RUN_MCP_MODE_METADATA_KEY) &&
+        meta[input.runMcp.RUN_MCP_MODE_METADATA_KEY] === "off");
     if (runMcpOff && missingSkills.length === 0) {
       continue;
     }
     if (missingSkills.length === 0 && missingTools.length > 0 && !runMcpOff) {
       const { loadChatConfig } = await import("./chat/config.js");
-      const enabledMcp = (loadChatConfig(process.cwd(), process.env).mcpServers ?? []).filter((s) => s.enabled !== false);
+      const enabledMcp = (loadChatConfig(process.cwd(), process.env).mcpServers ?? []).filter(
+        (s) => s.enabled !== false,
+      );
       if (enabledMcp.length > 0) {
         continue;
       }
@@ -8224,22 +9948,25 @@ async function preflightWorkerQueuedCapabilities(input: {
   const first = blocked[0];
   if (first === undefined) return undefined;
   const inferredDir = inferProjectDirFromRunStorePath(input.runStorePath);
-  const suggestedCapPath = inferredDir !== undefined
-    ? path.relative(process.cwd(), path.join(inferredDir, PROJECT_CAPABILITIES_FILENAME)) || path.join(inferredDir, PROJECT_CAPABILITIES_FILENAME)
-    : PROJECT_CAPABILITIES_FILENAME;
+  const suggestedCapPath =
+    inferredDir !== undefined
+      ? path.relative(process.cwd(), path.join(inferredDir, PROJECT_CAPABILITIES_FILENAME)) ||
+        path.join(inferredDir, PROJECT_CAPABILITIES_FILENAME)
+      : PROJECT_CAPABILITIES_FILENAME;
   const missingOf = (entry: (typeof blocked)[number]): string => {
     const parts: string[] = [];
     if (entry.tools.length > 0) parts.push(`unregistered tool(s): ${entry.tools.join(", ")}`);
     if (entry.skills.length > 0) parts.push(`unregistered skill(s): ${entry.skills.join(", ")}`);
     return parts.join("; ");
   };
-  const describe = (entry: (typeof blocked)[number]): string => `${entry.run.id} (${missingOf(entry)})`;
+  const describe = (entry: (typeof blocked)[number]): string =>
+    `${entry.run.id} (${missingOf(entry)})`;
   return {
     message: `omega worker: left queued run ${first.run.id} untouched — missing project declarations (${missingOf(first)}).`,
     warning: `omega worker: queued run(s) missing project declarations will fail when claimed: ${blocked.map(describe).join(", ")}; draining the other queued runs.`,
     hint: `Pass --capabilities ${suggestedCapPath} (or run omega worker inside the project directory containing ${PROJECT_CAPABILITIES_FILENAME}).`,
     blockedRuns: blocked.length,
-    missing: { runId: first.run.id, tools: first.tools, skills: first.skills }
+    missing: { runId: first.run.id, tools: first.tools, skills: first.skills },
   };
 }
 
@@ -8260,7 +9987,7 @@ function summarizeTask(task: TerminalBenchTask): JsonObject {
       runTestsInSameShell: task.runTestsInSameShell ?? false,
       disableAsciinema: task.disableAsciinema ?? false,
       expertTimeEstimateMin: task.expertTimeEstimateMin ?? 0,
-      juniorTimeEstimateMin: task.juniorTimeEstimateMin ?? 0
+      juniorTimeEstimateMin: task.juniorTimeEstimateMin ?? 0,
     },
     paths: {
       taskYaml: task.paths.taskYaml,
@@ -8268,8 +9995,8 @@ function summarizeTask(task: TerminalBenchTask): JsonObject {
       dockerCompose: Boolean(task.paths.dockerCompose),
       runTests: Boolean(task.paths.runTests),
       testsDir: Boolean(task.paths.testsDir),
-      solutionPresent: Boolean(task.paths.solution)
-    }
+      solutionPresent: Boolean(task.paths.solution),
+    },
   };
 }
 
@@ -8283,13 +10010,15 @@ function printOptimizationResult(input: {
 }): void {
   const summary = summarizeOptimizationResult(input.result);
   if (input.json) {
-    writeJson(withMaskedEvidenceIntegrity({
-      provider: input.providerId,
-      plan: input.planPath,
-      ...(input.traceOut !== undefined ? { traceOut: input.traceOut } : {}),
-      ...(input.selectedOut !== undefined ? { selectedOut: input.selectedOut } : {}),
-      ...summary
-    }));
+    writeJson(
+      withMaskedEvidenceIntegrity({
+        provider: input.providerId,
+        plan: input.planPath,
+        ...(input.traceOut !== undefined ? { traceOut: input.traceOut } : {}),
+        ...(input.selectedOut !== undefined ? { selectedOut: input.selectedOut } : {}),
+        ...summary,
+      }),
+    );
     return;
   }
 
@@ -8304,9 +10033,11 @@ function printOptimizationResult(input: {
     input.selectedOut ? `Selected spec: ${input.selectedOut}` : undefined,
     "",
     ...input.result.candidates.map((candidate) => {
-      const suffix = candidate.violations.length ? `; violations: ${candidate.violations.join("; ")}` : "";
+      const suffix = candidate.violations.length
+        ? `; violations: ${candidate.violations.join("; ")}`
+        : "";
       return `- ${candidate.candidate.id}: ${candidate.passed ? "passed" : "failed"} score=${candidate.score.toFixed(3)}${suffix}`;
-    })
+    }),
   ].filter((line): line is string => line !== undefined);
   process.stdout.write(`${lines.join("\n")}\n`);
 }
@@ -8323,7 +10054,7 @@ function printWorkflowValidation(input: {
     writeWorkflowDisplayJson({
       path: input.path,
       ok: errors.length === 0,
-      issues: input.issues
+      issues: input.issues,
     });
     return;
   }
@@ -8332,7 +10063,15 @@ function printWorkflowValidation(input: {
     `Workflow: ${workflowApprovalDisplayText(String(input.path))}`,
     `Validation: ${workflowApprovalDisplayText(String(errors.length === 0 ? "ready" : "blocked"))}`,
     `Issues: ${workflowApprovalDisplayText(String(errors.length))} error(s), ${workflowApprovalDisplayText(String(warnings.length))} warning(s), ${workflowApprovalDisplayText(String(infos.length))} info`,
-    ...(input.issues.length ? ["", ...input.issues.map((issue) => `- ${workflowApprovalDisplayText(String(issue.severity))} ${workflowApprovalDisplayText(String(issue.path))}: ${workflowApprovalDisplayText(String(issue.message))}`)] : [])
+    ...(input.issues.length
+      ? [
+          "",
+          ...input.issues.map(
+            (issue) =>
+              `- ${workflowApprovalDisplayText(String(issue.severity))} ${workflowApprovalDisplayText(String(issue.path))}: ${workflowApprovalDisplayText(String(issue.message))}`,
+          ),
+        ]
+      : []),
   ];
   writeWorkflowOutput(workflowOutputWriter("stdout"), { lines });
 }
@@ -8351,16 +10090,18 @@ function printWorkflowRun(input: {
 }): void {
   const summary = summarizeWorkflowRun(input.result);
   if (input.json) {
-    writeWorkflowOutput(workflowOutputWriter("stdout"), { json: {
-      provider: input.providerId,
-      workflow: input.path,
-      traceEvents: input.traceEvents,
-      ...(input.traceOut !== undefined ? { traceOut: input.traceOut } : {}),
-      ...(input.runStorePath !== undefined ? { runStore: input.runStorePath } : {}),
-      ...(input.streamEvents !== undefined ? { streamEvents: input.streamEvents } : {}),
-      ...(input.lineage !== undefined ? { lineage: input.lineage } : {}),
-      run: summary
-    } });
+    writeWorkflowOutput(workflowOutputWriter("stdout"), {
+      json: {
+        provider: input.providerId,
+        workflow: input.path,
+        traceEvents: input.traceEvents,
+        ...(input.traceOut !== undefined ? { traceOut: input.traceOut } : {}),
+        ...(input.runStorePath !== undefined ? { runStore: input.runStorePath } : {}),
+        ...(input.streamEvents !== undefined ? { streamEvents: input.streamEvents } : {}),
+        ...(input.lineage !== undefined ? { lineage: input.lineage } : {}),
+        run: summary,
+      },
+    });
     return;
   }
 
@@ -8370,44 +10111,55 @@ function printWorkflowRun(input: {
     `Provider: ${workflowApprovalDisplayText(input.providerId)}`,
     `Run: ${workflowApprovalDisplayText(input.result.id)}`,
     `Trace: ${workflowApprovalDisplayText(input.result.traceId)}`,
-    `Status: ${workflowApprovalDisplayText(input.result.status)}`, ...(workflowApprovalWaitLine(input)?.split("\n") ?? []),
+    `Status: ${workflowApprovalDisplayText(input.result.status)}`,
+    ...(workflowApprovalWaitLine(input)?.split("\n") ?? []),
     `Supersteps: ${workflowApprovalDisplayText(String(input.result.supersteps))}`,
     `Steps: ${workflowApprovalDisplayText(String(input.result.steps.length))}`,
     `Checkpoints: ${workflowApprovalDisplayText(String(input.result.checkpoints.length))}`,
     `Trace events: ${workflowApprovalDisplayText(String(input.traceEvents))}`,
     input.traceOut ? `Trace output: ${workflowApprovalDisplayText(input.traceOut)}` : undefined,
-    input.runStorePath ? `Run store: ${workflowApprovalDisplayText(input.runStorePath)}` : undefined,
-    input.lineage ? `Continuations: ${workflowApprovalDisplayText(String(input.lineage.continuationCount ?? 0))}` : undefined,
-    failed ? `Failed node: ${workflowApprovalDisplayText(failed.nodeId)} ${workflowApprovalDisplayText(failed.error ?? "")}` : undefined,
+    input.runStorePath
+      ? `Run store: ${workflowApprovalDisplayText(input.runStorePath)}`
+      : undefined,
+    input.lineage
+      ? `Continuations: ${workflowApprovalDisplayText(String(input.lineage.continuationCount ?? 0))}`
+      : undefined,
+    failed
+      ? `Failed node: ${workflowApprovalDisplayText(failed.nodeId)} ${workflowApprovalDisplayText(failed.error ?? "")}`
+      : undefined,
     "",
-    `Output: ${workflowApprovalDisplayText(renderWorkflowValue(input.result.output))}`
+    `Output: ${workflowApprovalDisplayText(renderWorkflowValue(input.result.output))}`,
   ].filter((line): line is string => line !== undefined);
   writeWorkflowOutput(workflowOutputWriter("stdout"), { lines });
 }
 
 function printWorkflowStreamEvent(event: AgentWorkflowStreamEvent): void {
-  writeWorkflowOutput(workflowOutputWriter("stdout"), { text: formatWorkflowStreamLine(event.kind, {
-    path: event.path,
-    nodeId: event.nodeId,
-    superstep: event.superstep,
-    attempt: event.attempt,
-    currentNodeIds: event.currentNodeIds,
-    nextNodeIds: event.nextNodeIds,
-    error: event.error
-  }) });
+  writeWorkflowOutput(workflowOutputWriter("stdout"), {
+    text: formatWorkflowStreamLine(event.kind, {
+      path: event.path,
+      nodeId: event.nodeId,
+      superstep: event.superstep,
+      attempt: event.attempt,
+      currentNodeIds: event.currentNodeIds,
+      nextNodeIds: event.nextNodeIds,
+      error: event.error,
+    }),
+  });
 }
 
 function printWorkflowStreamJsonEvent(event: JsonObject): void {
   const kind = typeof event.kind === "string" ? event.kind : "workflow.event";
-  writeWorkflowOutput(workflowOutputWriter("stdout"), { text: formatWorkflowStreamLine(kind, {
-    path: stringArray(event.path),
-    nodeId: typeof event.nodeId === "string" ? event.nodeId : undefined,
-    superstep: typeof event.superstep === "number" ? event.superstep : undefined,
-    attempt: typeof event.attempt === "number" ? event.attempt : undefined,
-    currentNodeIds: stringArray(event.currentNodeIds),
-    nextNodeIds: stringArray(event.nextNodeIds),
-    error: typeof event.error === "string" ? event.error : undefined
-  }) });
+  writeWorkflowOutput(workflowOutputWriter("stdout"), {
+    text: formatWorkflowStreamLine(kind, {
+      path: stringArray(event.path),
+      nodeId: typeof event.nodeId === "string" ? event.nodeId : undefined,
+      superstep: typeof event.superstep === "number" ? event.superstep : undefined,
+      attempt: typeof event.attempt === "number" ? event.attempt : undefined,
+      currentNodeIds: stringArray(event.currentNodeIds),
+      nextNodeIds: stringArray(event.nextNodeIds),
+      error: typeof event.error === "string" ? event.error : undefined,
+    }),
+  });
 }
 
 function formatWorkflowStreamLine(
@@ -8421,15 +10173,29 @@ function formatWorkflowStreamLine(
     readonly currentNodeIds?: readonly string[] | undefined;
     readonly nextNodeIds?: readonly string[] | undefined;
     readonly error?: string | undefined;
-  }
+  },
 ): string {
-  const path = event.path?.length ? ` path=${workflowApprovalDisplayText(String(event.path.join("/")))}` : "";
-  const node = event.nodeId !== undefined ? ` node=${workflowApprovalDisplayText(String(event.nodeId))}` : "";
-  const superstep = event.superstep !== undefined ? ` superstep=${workflowApprovalDisplayText(String(event.superstep))}` : "";
-  const attempt = event.attempt !== undefined ? ` attempt=${workflowApprovalDisplayText(String(event.attempt))}` : "";
-  const active = event.currentNodeIds?.length ? ` active=${workflowApprovalDisplayText(String(event.currentNodeIds.join(",")))}` : "";
-  const next = event.nextNodeIds?.length ? ` next=${workflowApprovalDisplayText(String(event.nextNodeIds.join(",")))}` : "";
-  const error = event.error !== undefined ? ` error=${workflowApprovalDisplayText(String(event.error))}` : "";
+  const path = event.path?.length
+    ? ` path=${workflowApprovalDisplayText(String(event.path.join("/")))}`
+    : "";
+  const node =
+    event.nodeId !== undefined ? ` node=${workflowApprovalDisplayText(String(event.nodeId))}` : "";
+  const superstep =
+    event.superstep !== undefined
+      ? ` superstep=${workflowApprovalDisplayText(String(event.superstep))}`
+      : "";
+  const attempt =
+    event.attempt !== undefined
+      ? ` attempt=${workflowApprovalDisplayText(String(event.attempt))}`
+      : "";
+  const active = event.currentNodeIds?.length
+    ? ` active=${workflowApprovalDisplayText(String(event.currentNodeIds.join(",")))}`
+    : "";
+  const next = event.nextNodeIds?.length
+    ? ` next=${workflowApprovalDisplayText(String(event.nextNodeIds.join(",")))}`
+    : "";
+  const error =
+    event.error !== undefined ? ` error=${workflowApprovalDisplayText(String(event.error))}` : "";
   return `[workflow] ${workflowApprovalDisplayText(String(kind))}${workflowApprovalDisplayText(String(path))}${workflowApprovalDisplayText(String(node))}${workflowApprovalDisplayText(String(superstep))}${workflowApprovalDisplayText(String(attempt))}${workflowApprovalDisplayText(String(active))}${workflowApprovalDisplayText(String(next))}${workflowApprovalDisplayText(String(error))}`;
 }
 
@@ -8447,20 +10213,26 @@ function printWorkflowEvalResult(input: {
 }): void {
   const summary = summarizeWorkflowEvalSuiteResult(input.result);
   if (input.json) {
-    writeWorkflowDisplayJson(withMaskedEvidenceIntegrity({
-      provider: input.providerId,
-      workflow: input.workflowPath,
-      suite: input.suitePath,
-      traceEvents: input.traceEvents,
-      ...(input.traceOut !== undefined ? { traceOut: input.traceOut } : {}),
-      ...(input.evalStore !== undefined ? { evalStore: input.evalStore } : {}),
-      ...(input.suiteRecord !== undefined ? { suiteRecord: summarizeWorkflowEvalSuiteRecord(input.suiteRecord) } : {}),
-      ...(input.runRecord !== undefined ? { runRecord: summarizeWorkflowEvalRunRecord(input.runRecord) } : {}),
-      ...summary,
-      // Canonical, portable WorkflowEvalSuiteResult so this output can be piped
-      // straight into adapt-communication, optimize and release create.
-      result: portableWorkflowEvalSuiteResult(input.result)
-    }));
+    writeWorkflowDisplayJson(
+      withMaskedEvidenceIntegrity({
+        provider: input.providerId,
+        workflow: input.workflowPath,
+        suite: input.suitePath,
+        traceEvents: input.traceEvents,
+        ...(input.traceOut !== undefined ? { traceOut: input.traceOut } : {}),
+        ...(input.evalStore !== undefined ? { evalStore: input.evalStore } : {}),
+        ...(input.suiteRecord !== undefined
+          ? { suiteRecord: summarizeWorkflowEvalSuiteRecord(input.suiteRecord) }
+          : {}),
+        ...(input.runRecord !== undefined
+          ? { runRecord: summarizeWorkflowEvalRunRecord(input.runRecord) }
+          : {}),
+        ...summary,
+        // Canonical, portable WorkflowEvalSuiteResult so this output can be piped
+        // straight into adapt-communication, optimize and release create.
+        result: portableWorkflowEvalSuiteResult(input.result),
+      }),
+    );
     return;
   }
 
@@ -8471,23 +10243,33 @@ function printWorkflowEvalResult(input: {
     `Suite: ${workflowApprovalDisplayText(String(input.suitePath))}`,
     `Result: ${workflowApprovalDisplayText(String(input.result.passed ? "passed" : "failed"))} (${workflowApprovalDisplayText(String(input.result.passedCases))}/${workflowApprovalDisplayText(String(input.result.caseResults.length))} cases, score ${workflowApprovalDisplayText(String(input.result.score.toFixed(3)))})`,
     `Trace events: ${workflowApprovalDisplayText(String(input.traceEvents))}`,
-    input.traceOut ? `Trace output: ${workflowApprovalDisplayText(String(input.traceOut))}` : undefined,
-    input.evalStore ? `Eval store: ${workflowApprovalDisplayText(String(input.evalStore))}` : undefined,
-    input.suiteRecord ? `Saved suite: ${workflowApprovalDisplayText(String(input.suiteRecord.id))} v${workflowApprovalDisplayText(String(input.suiteRecord.version))}` : undefined,
-    input.runRecord ? `Saved run: ${workflowApprovalDisplayText(String(input.runRecord.id))}` : undefined,
+    input.traceOut
+      ? `Trace output: ${workflowApprovalDisplayText(String(input.traceOut))}`
+      : undefined,
+    input.evalStore
+      ? `Eval store: ${workflowApprovalDisplayText(String(input.evalStore))}`
+      : undefined,
+    input.suiteRecord
+      ? `Saved suite: ${workflowApprovalDisplayText(String(input.suiteRecord.id))} v${workflowApprovalDisplayText(String(input.suiteRecord.version))}`
+      : undefined,
+    input.runRecord
+      ? `Saved run: ${workflowApprovalDisplayText(String(input.runRecord.id))}`
+      : undefined,
     "",
     ...input.result.caseResults.map((caseResult) => {
-      const failingJudges = caseResult.judgeResults.filter((judge) => !judge.passed && judge.required);
+      const failingJudges = caseResult.judgeResults.filter(
+        (judge) => !judge.passed && judge.required,
+      );
       const suffix = `${failingJudges.length ? `; failed: ${workflowApprovalDisplayText(String(failingJudges.map((judge) => judge.id).join(", ")))}` : ""}${caseResult.repeats !== undefined ? `; runs passed ${caseResult.repeats.passedRuns}/${caseResult.repeats.runs}, score stddev ${caseResult.repeats.stddevScore.toFixed(3)}` : ""}`;
       return `- ${workflowApprovalDisplayText(String(caseResult.id))}: ${workflowApprovalDisplayText(String(caseResult.passed ? "passed" : "failed"))} score=${workflowApprovalDisplayText(String(caseResult.score.toFixed(3)))} workflowRun=${workflowApprovalDisplayText(String(caseResult.workflowRunId))}${workflowApprovalDisplayText(String(suffix))}`;
-    })
+    }),
   ].filter((line): line is string => line !== undefined);
   writeWorkflowOutput(workflowOutputWriter("stdout"), { lines });
 }
 
 function formatWorkflowEvalRunComparison(
   comparison: ReturnType<typeof compareWorkflowEvalRuns>,
-  outPath: string | undefined
+  outPath: string | undefined,
 ): string {
   return [
     `Workflow eval comparison: ${workflowApprovalDisplayText(String(comparison.status))}`,
@@ -8497,10 +10279,18 @@ function formatWorkflowEvalRunComparison(
     `Regressions: ${workflowApprovalDisplayText(String(comparison.regressions))}`,
     `Critical regressions: ${workflowApprovalDisplayText(String(comparison.criticalRegressions))}`,
     ...(comparison.changes.length
-      ? ["Changes:", ...comparison.changes.map((change) => `- ${workflowApprovalDisplayText(String(change.id))}: ${workflowApprovalDisplayText(String(change.direction))} (${workflowApprovalDisplayText(String(change.severity))}) ${workflowApprovalDisplayText(String(change.summary))}`)]
+      ? [
+          "Changes:",
+          ...comparison.changes.map(
+            (change) =>
+              `- ${workflowApprovalDisplayText(String(change.id))}: ${workflowApprovalDisplayText(String(change.direction))} (${workflowApprovalDisplayText(String(change.severity))}) ${workflowApprovalDisplayText(String(change.summary))}`,
+          ),
+        ]
       : ["Changes: none"]),
-    outPath !== undefined ? `Out: ${workflowApprovalDisplayText(String(outPath))}` : undefined
-  ].filter((line): line is string => line !== undefined).join("\n");
+    outPath !== undefined ? `Out: ${workflowApprovalDisplayText(String(outPath))}` : undefined,
+  ]
+    .filter((line): line is string => line !== undefined)
+    .join("\n");
 }
 
 function printWorkflowOptimizationResult(input: {
@@ -8513,24 +10303,34 @@ function printWorkflowOptimizationResult(input: {
 }): void {
   const summary = summarizeWorkflowOptimizationResult(input.result);
   if (input.json) {
-    writeWorkflowDisplayJson(withMaskedEvidenceIntegrity({
-      provider: input.providerId,
-      plan: input.planPath,
-      ...(input.traceOut !== undefined ? { traceOut: input.traceOut } : {}),
-      ...(input.selectedWorkflowOut !== undefined ? { selectedWorkflowOut: input.selectedWorkflowOut } : {}),
-      result: input.result,
-      ...summary
-    }));
+    writeWorkflowDisplayJson(
+      withMaskedEvidenceIntegrity({
+        provider: input.providerId,
+        plan: input.planPath,
+        ...(input.traceOut !== undefined ? { traceOut: input.traceOut } : {}),
+        ...(input.selectedWorkflowOut !== undefined
+          ? { selectedWorkflowOut: input.selectedWorkflowOut }
+          : {}),
+        result: input.result,
+        ...summary,
+      }),
+    );
     return;
   }
 
-  const shipRouteOptimization = isJsonObject(input.result.metadata?.shipCockpitRouteDispatchOptimization)
+  const shipRouteOptimization = isJsonObject(
+    input.result.metadata?.shipCockpitRouteDispatchOptimization,
+  )
     ? input.result.metadata.shipCockpitRouteDispatchOptimization
     : undefined;
-  const shipRouteOptimizationId = typeof shipRouteOptimization?.id === "string" ? shipRouteOptimization.id : undefined;
-  const shipRouteOptimizationRecommendations = typeof shipRouteOptimization?.recommendations === "number"
-    ? shipRouteOptimization.recommendations
-    : Array.isArray(shipRouteOptimization?.recommendations) ? shipRouteOptimization.recommendations.length : undefined;
+  const shipRouteOptimizationId =
+    typeof shipRouteOptimization?.id === "string" ? shipRouteOptimization.id : undefined;
+  const shipRouteOptimizationRecommendations =
+    typeof shipRouteOptimization?.recommendations === "number"
+      ? shipRouteOptimization.recommendations
+      : Array.isArray(shipRouteOptimization?.recommendations)
+        ? shipRouteOptimization.recommendations.length
+        : undefined;
   const lines = [
     `Workflow optimization: ${workflowApprovalDisplayText(String(input.result.id))}`,
     `Provider: ${workflowApprovalDisplayText(String(input.providerId))}`,
@@ -8541,13 +10341,19 @@ function printWorkflowOptimizationResult(input: {
     shipRouteOptimizationId !== undefined
       ? `Ship route dispatch profile: ${workflowApprovalDisplayText(String(shipRouteOptimizationId))}${workflowApprovalDisplayText(String(shipRouteOptimizationRecommendations !== undefined ? ` (${shipRouteOptimizationRecommendations} recommendation${shipRouteOptimizationRecommendations === 1 ? "" : "s"})` : ""))}`
       : undefined,
-    input.traceOut ? `Trace output: ${workflowApprovalDisplayText(String(input.traceOut))}` : undefined,
-    input.selectedWorkflowOut ? `Selected workflow: ${workflowApprovalDisplayText(String(input.selectedWorkflowOut))}` : undefined,
+    input.traceOut
+      ? `Trace output: ${workflowApprovalDisplayText(String(input.traceOut))}`
+      : undefined,
+    input.selectedWorkflowOut
+      ? `Selected workflow: ${workflowApprovalDisplayText(String(input.selectedWorkflowOut))}`
+      : undefined,
     "",
     ...input.result.candidates.map((candidate) => {
-      const suffix = candidate.violations.length ? `; violations: ${workflowApprovalDisplayText(String(candidate.violations.join("; ")))}` : "";
+      const suffix = candidate.violations.length
+        ? `; violations: ${workflowApprovalDisplayText(String(candidate.violations.join("; ")))}`
+        : "";
       return `- ${workflowApprovalDisplayText(String(candidate.candidate.id))}: ${workflowApprovalDisplayText(String(candidate.passed ? "passed" : "failed"))} score=${workflowApprovalDisplayText(String(candidate.score.toFixed(3)))} workflow=${workflowApprovalDisplayText(String(candidate.candidate.workflow.id))}${workflowApprovalDisplayText(String(suffix))}`;
-    })
+    }),
   ].filter((line): line is string => line !== undefined);
   writeWorkflowOutput(workflowOutputWriter("stdout"), { lines });
 }
@@ -8565,7 +10371,7 @@ function printAdaptiveWorkflowCommunicationOptimization(input: {
       resultPaths: [...input.resultPaths],
       ...(input.outPath !== undefined ? { out: input.outPath } : {}),
       ...(input.profileOutPath !== undefined ? { profileOut: input.profileOutPath } : {}),
-      ...summary
+      ...summary,
     });
     return;
   }
@@ -8575,12 +10381,17 @@ function printAdaptiveWorkflowCommunicationOptimization(input: {
     `Strictness: ${workflowApprovalDisplayText(String(input.result.strictness))}`,
     `Evidence: ${workflowApprovalDisplayText(String(input.result.evidenceCount))} failed communication judge(s) from ${workflowApprovalDisplayText(String(input.result.sourceEvalResultIds.length))} workflow eval result(s)`,
     `Recommendations: ${workflowApprovalDisplayText(String(input.result.recommendations.length))}`,
-    input.outPath ? `Adaptation output: ${workflowApprovalDisplayText(String(input.outPath))}` : undefined,
-    input.profileOutPath ? `Profile output: ${workflowApprovalDisplayText(String(input.profileOutPath))}` : undefined,
+    input.outPath
+      ? `Adaptation output: ${workflowApprovalDisplayText(String(input.outPath))}`
+      : undefined,
+    input.profileOutPath
+      ? `Profile output: ${workflowApprovalDisplayText(String(input.profileOutPath))}`
+      : undefined,
     "",
-    ...input.result.recommendations.map((recommendation) =>
-      `- ${workflowApprovalDisplayText(String(recommendation.focus))}: ${workflowApprovalDisplayText(String(recommendation.reason))} (${workflowApprovalDisplayText(String(recommendation.evidence.length))} evidence item${workflowApprovalDisplayText(String(recommendation.evidence.length === 1 ? "" : "s"))})`
-    )
+    ...input.result.recommendations.map(
+      (recommendation) =>
+        `- ${workflowApprovalDisplayText(String(recommendation.focus))}: ${workflowApprovalDisplayText(String(recommendation.reason))} (${workflowApprovalDisplayText(String(recommendation.evidence.length))} evidence item${workflowApprovalDisplayText(String(recommendation.evidence.length === 1 ? "" : "s"))})`,
+    ),
   ].filter((line): line is string => line !== undefined);
   writeWorkflowOutput(workflowOutputWriter("stdout"), { lines });
 }
@@ -8595,7 +10406,7 @@ function printWorkflowCommunicationPolicyRecord(input: {
     writeWorkflowDisplayJson({
       store: input.storePath,
       policy: workflowCommunicationPolicyRecordToJson(input.record),
-      summary
+      summary,
     });
     return;
   }
@@ -8606,12 +10417,18 @@ function printWorkflowCommunicationPolicyRecord(input: {
     `Policy: ${workflowApprovalDisplayText(String(input.record.policyId))} v${workflowApprovalDisplayText(String(input.record.version))}`,
     `Status: ${workflowApprovalDisplayText(String(input.record.status))}`,
     `Profile: ${workflowApprovalDisplayText(String(input.record.profileId ?? input.record.profile.id ?? "inline"))}`,
-    input.record.workflowId ? `Workflow: ${workflowApprovalDisplayText(String(input.record.workflowId))}` : undefined,
-    input.record.adaptationId ? `Adaptation: ${workflowApprovalDisplayText(String(input.record.adaptationId))}` : undefined,
-    input.record.workflowOptimizationResultId ? `Workflow optimization: ${workflowApprovalDisplayText(String(input.record.workflowOptimizationResultId))}` : undefined,
+    input.record.workflowId
+      ? `Workflow: ${workflowApprovalDisplayText(String(input.record.workflowId))}`
+      : undefined,
+    input.record.adaptationId
+      ? `Adaptation: ${workflowApprovalDisplayText(String(input.record.adaptationId))}`
+      : undefined,
+    input.record.workflowOptimizationResultId
+      ? `Workflow optimization: ${workflowApprovalDisplayText(String(input.record.workflowOptimizationResultId))}`
+      : undefined,
     `Evidence: ${workflowApprovalDisplayText(String(input.record.evidenceCount))} item${workflowApprovalDisplayText(String(input.record.evidenceCount === 1 ? "" : "s"))}`,
     `Recommendations: ${workflowApprovalDisplayText(String(input.record.recommendationCount))}`,
-    `Fingerprint: ${workflowApprovalDisplayText(String(input.record.fingerprint))}`
+    `Fingerprint: ${workflowApprovalDisplayText(String(input.record.fingerprint))}`,
   ].filter((line): line is string => line !== undefined);
   writeWorkflowOutput(workflowOutputWriter("stdout"), { lines });
 }
@@ -8632,13 +10449,19 @@ function printWorkflowCommunicationProtocolEvolutionPlan(input: {
       ...(input.outPath !== undefined ? { out: input.outPath } : {}),
       plan: JSON.parse(JSON.stringify(input.plan)) as JsonObject,
       summary: input.plan.summary,
-      ...(input.record !== undefined ? { policy: workflowCommunicationPolicyRecordToJson(input.record) } : {}),
+      ...(input.record !== undefined
+        ? { policy: workflowCommunicationPolicyRecordToJson(input.record) }
+        : {}),
       ...(input.learning !== undefined
         ? {
             learning: {
               artifactPlan: learningArtifactPlanToJson(input.learning.plan),
               ...(input.learning.materialization !== undefined
-                ? { materialization: learningArtifactMaterializationToJson(input.learning.materialization) }
+                ? {
+                    materialization: learningArtifactMaterializationToJson(
+                      input.learning.materialization,
+                    ),
+                  }
                 : {}),
               ...(input.learning.reviews !== undefined
                 ? { reviews: input.learning.reviews.map(learningArtifactReviewRecordToJson) }
@@ -8646,14 +10469,20 @@ function printWorkflowCommunicationProtocolEvolutionPlan(input: {
               summary: {
                 artifacts: input.learning.plan.items.length,
                 materialized: input.learning.materialization?.records.length ?? 0,
-                reviews: input.learning.reviews?.length ?? 0
+                reviews: input.learning.reviews?.length ?? 0,
               },
-              ...(input.learning.artifactPlanOut !== undefined ? { artifactPlanOut: input.learning.artifactPlanOut } : {}),
-              ...(input.learning.materializationOut !== undefined ? { materializationOut: input.learning.materializationOut } : {}),
-              ...(input.learning.reviewStore !== undefined ? { reviewStore: input.learning.reviewStore } : {})
-            }
+              ...(input.learning.artifactPlanOut !== undefined
+                ? { artifactPlanOut: input.learning.artifactPlanOut }
+                : {}),
+              ...(input.learning.materializationOut !== undefined
+                ? { materializationOut: input.learning.materializationOut }
+                : {}),
+              ...(input.learning.reviewStore !== undefined
+                ? { reviewStore: input.learning.reviewStore }
+                : {}),
+            },
           }
-        : {})
+        : {}),
     });
     return;
   }
@@ -8666,18 +10495,39 @@ function printWorkflowCommunicationProtocolEvolutionPlan(input: {
     `Learning actions: ${workflowApprovalDisplayText(String(input.plan.learningActions.length))}`,
     `Rehearsal cases: ${workflowApprovalDisplayText(String(input.plan.rehearsalEvalCases.length))}`,
     `Governance gates: ${workflowApprovalDisplayText(String(input.plan.governanceGates.length))}`,
-    input.record ? `Recorded policy: ${workflowApprovalDisplayText(String(input.record.id))}` : undefined,
-    input.learning ? `Learning artifacts: ${workflowApprovalDisplayText(String(input.learning.plan.items.length))}` : undefined,
-    input.learning?.materialization ? `Learning materialized records: ${workflowApprovalDisplayText(String(input.learning.materialization.records.length))}` : undefined,
-    input.learning?.reviews ? `Learning reviews queued: ${workflowApprovalDisplayText(String(input.learning.reviews.length))}` : undefined,
-    input.outPath ? `Plan output: ${workflowApprovalDisplayText(String(input.outPath))}` : undefined,
-    input.learning?.artifactPlanOut ? `Learning plan output: ${workflowApprovalDisplayText(String(input.learning.artifactPlanOut))}` : undefined,
-    input.learning?.materializationOut ? `Learning materialization output: ${workflowApprovalDisplayText(String(input.learning.materializationOut))}` : undefined,
-    input.learning?.reviewStore ? `Learning review store: ${workflowApprovalDisplayText(String(input.learning.reviewStore))}` : undefined,
+    input.record
+      ? `Recorded policy: ${workflowApprovalDisplayText(String(input.record.id))}`
+      : undefined,
+    input.learning
+      ? `Learning artifacts: ${workflowApprovalDisplayText(String(input.learning.plan.items.length))}`
+      : undefined,
+    input.learning?.materialization
+      ? `Learning materialized records: ${workflowApprovalDisplayText(String(input.learning.materialization.records.length))}`
+      : undefined,
+    input.learning?.reviews
+      ? `Learning reviews queued: ${workflowApprovalDisplayText(String(input.learning.reviews.length))}`
+      : undefined,
+    input.outPath
+      ? `Plan output: ${workflowApprovalDisplayText(String(input.outPath))}`
+      : undefined,
+    input.learning?.artifactPlanOut
+      ? `Learning plan output: ${workflowApprovalDisplayText(String(input.learning.artifactPlanOut))}`
+      : undefined,
+    input.learning?.materializationOut
+      ? `Learning materialization output: ${workflowApprovalDisplayText(String(input.learning.materializationOut))}`
+      : undefined,
+    input.learning?.reviewStore
+      ? `Learning review store: ${workflowApprovalDisplayText(String(input.learning.reviewStore))}`
+      : undefined,
     input.plan.reasons.length > 0 ? "" : undefined,
-    ...input.plan.reasons.map((reason) => `- BLOCKED ${workflowApprovalDisplayText(String(reason))}`),
+    ...input.plan.reasons.map(
+      (reason) => `- BLOCKED ${workflowApprovalDisplayText(String(reason))}`,
+    ),
     input.plan.learningActions.length > 0 ? "" : undefined,
-    ...input.plan.learningActions.map((action) => `- ${workflowApprovalDisplayText(String(action.priority.toUpperCase()))} ${workflowApprovalDisplayText(String(action.stage))} ${workflowApprovalDisplayText(String(action.action))}: ${workflowApprovalDisplayText(String(action.summary))}`)
+    ...input.plan.learningActions.map(
+      (action) =>
+        `- ${workflowApprovalDisplayText(String(action.priority.toUpperCase()))} ${workflowApprovalDisplayText(String(action.stage))} ${workflowApprovalDisplayText(String(action.action))}: ${workflowApprovalDisplayText(String(action.summary))}`,
+    ),
   ].filter((line): line is string => line !== undefined);
   writeWorkflowOutput(workflowOutputWriter("stdout"), { lines });
 }
@@ -8692,7 +10542,7 @@ function printWorkflowCommunicationPolicyList(input: {
       store: input.storePath,
       count: input.records.length,
       policies: input.records.map(workflowCommunicationPolicyRecordToJson),
-      summaries: input.records.map(summarizeWorkflowCommunicationPolicyRecord)
+      summaries: input.records.map(summarizeWorkflowCommunicationPolicyRecord),
     });
     return;
   }
@@ -8701,9 +10551,10 @@ function printWorkflowCommunicationPolicyList(input: {
     `Workflow communication policies: ${workflowApprovalDisplayText(String(input.records.length))}`,
     `Store: ${workflowApprovalDisplayText(String(input.storePath))}`,
     "",
-    ...input.records.map((record) =>
-      `- ${workflowApprovalDisplayText(String(record.id))}: ${workflowApprovalDisplayText(String(record.policyId))} v${workflowApprovalDisplayText(String(record.version))} ${workflowApprovalDisplayText(String(record.status))} profile=${workflowApprovalDisplayText(String(record.profileId ?? record.profile.id ?? "inline"))}`
-    )
+    ...input.records.map(
+      (record) =>
+        `- ${workflowApprovalDisplayText(String(record.id))}: ${workflowApprovalDisplayText(String(record.policyId))} v${workflowApprovalDisplayText(String(record.version))} ${workflowApprovalDisplayText(String(record.status))} profile=${workflowApprovalDisplayText(String(record.profileId ?? record.profile.id ?? "inline"))}`,
+    ),
   ];
   writeWorkflowOutput(workflowOutputWriter("stdout"), { lines });
 }
@@ -8720,7 +10571,7 @@ function printPersonalProcessStatus(input: {
       process: summary,
       sessions: input.record.sessions,
       channelBindings: input.record.channelBindings,
-      recentEvents: input.record.events.slice(-10)
+      recentEvents: input.record.events.slice(-10),
     });
     return;
   }
@@ -8737,7 +10588,7 @@ function printPersonalProcessStatus(input: {
     `Channel bindings: ${input.record.channelBindings.length}`,
     `Events: ${input.record.events.length}`,
     `State: ${input.statePath}`,
-    input.record.stopReason ? `Stop reason: ${input.record.stopReason}` : undefined
+    input.record.stopReason ? `Stop reason: ${input.record.stopReason}` : undefined,
   ].filter((line): line is string => line !== undefined);
   process.stdout.write(`${lines.join("\n")}\n`);
 }
@@ -8752,13 +10603,15 @@ function printSimulationResult(input: {
 }): void {
   const summary = summarizeSimulationResult(input.result);
   if (input.json) {
-    writeJson(withMaskedEvidenceIntegrity({
-      provider: input.providerId,
-      spec: input.specPath,
-      scenario: input.scenarioPath,
-      ...(input.traceOut !== undefined ? { traceOut: input.traceOut } : {}),
-      ...summary
-    }));
+    writeJson(
+      withMaskedEvidenceIntegrity({
+        provider: input.providerId,
+        spec: input.specPath,
+        scenario: input.scenarioPath,
+        ...(input.traceOut !== undefined ? { traceOut: input.traceOut } : {}),
+        ...summary,
+      }),
+    );
     return;
   }
 
@@ -8772,9 +10625,11 @@ function printSimulationResult(input: {
     "",
     ...input.result.turnResults.map((turn) => {
       const failingJudges = turn.judgeResults.filter((judge) => !judge.passed && judge.required);
-      const suffix = failingJudges.length ? `; failed: ${failingJudges.map((judge) => judge.id).join(", ")}` : "";
+      const suffix = failingJudges.length
+        ? `; failed: ${failingJudges.map((judge) => judge.id).join(", ")}`
+        : "";
       return `- ${turn.id}: ${turn.passed ? "passed" : "failed"} score=${turn.score.toFixed(3)} trace=${turn.traceId}${suffix}`;
-    })
+    }),
   ].filter((line): line is string => line !== undefined);
   process.stdout.write(`${lines.join("\n")}\n`);
 }
@@ -8792,7 +10647,12 @@ export function evalErrorSummaryLines(result: EvalSuiteResult, keyToMask?: strin
     counts.set(message, (counts.get(message) ?? 0) + 1);
   }
   if (counts.size === 0) return [];
-  return ["", ...[...counts].map(([message, count]) => `Error: ${message} (${count} of ${result.caseResults.length} cases)`)];
+  return [
+    "",
+    ...[...counts].map(
+      ([message, count]) => `Error: ${message} (${count} of ${result.caseResults.length} cases)`,
+    ),
+  ];
 }
 
 /** What `omega eval --provider chat-completions` knows for the Fix line after a refused model call (UX walk E5/E6). */
@@ -8810,9 +10670,17 @@ export interface EvalModelCallFixContext {
  * a 401 or a 403, or undefined: no context (another provider), or no such failure. It names the key variable and the
  * endpoint, never the key.
  */
-export function evalModelCallFix(errors: readonly string[], context: EvalModelCallFixContext | undefined): string | undefined {
+export function evalModelCallFix(
+  errors: readonly string[],
+  context: EvalModelCallFixContext | undefined,
+): string | undefined {
   if (context === undefined) return undefined;
-  if (!errors.some((message) => message.includes(" failed: 401 ") || message.includes(" failed: 403 "))) return undefined;
+  if (
+    !errors.some(
+      (message) => message.includes(" failed: 401 ") || message.includes(" failed: 403 "),
+    )
+  )
+    return undefined;
   const variable = environmentVariableNameForMessage(context.keyVariable);
   const endpoint = evalEndpointForMessage(context.baseUrl);
   return context.keySent
@@ -8861,18 +10729,24 @@ export function evalSuiteVerdict(result: EvalSuiteResult): "passed" | "failed" |
 
 /** The Result line when every case errored: "the model call" only when every error is a model or provider error. */
 export function evalErroredResultLine(result: EvalSuiteResult): string {
-  const allModel = result.caseResults.every((caseResult) => evalErrorCause(caseResult.error) === "the model call");
+  const allModel = result.caseResults.every(
+    (caseResult) => evalErrorCause(caseResult.error) === "the model call",
+  );
   return `Result: errored (${allModel ? "the model call" : "the run"} failed for all ${result.caseResults.length} cases, so none was judged)`;
 }
 
 /** One case's line in the text output of `omega eval`. */
 export function evalCaseLine(caseResult: EvalCaseOutcome): string {
-  const failingJudges = (evalCaseJudgedFailure(caseResult)?.judgeResults ?? []).filter((judge) => !judge.passed && judge.required); // an errored run was not judged
-  const repeats = caseResult.repeats !== undefined
-    ? `; runs passed ${caseResult.repeats.passedRuns}/${caseResult.repeats.runs}, score stddev ${caseResult.repeats.stddevScore.toFixed(3)}`
-    : "";
+  const failingJudges = (evalCaseJudgedFailure(caseResult)?.judgeResults ?? []).filter(
+    (judge) => !judge.passed && judge.required,
+  ); // an errored run was not judged
+  const repeats =
+    caseResult.repeats !== undefined
+      ? `; runs passed ${caseResult.repeats.passedRuns}/${caseResult.repeats.runs}, score stddev ${caseResult.repeats.stddevScore.toFixed(3)}`
+      : "";
   // A case whose run threw was never judged: it reads errored, not failed (UX walk E5/E6).
-  if (evalCaseErrored(caseResult)) return `- ${caseResult.id}: errored${evalErroredTurnLabel(caseResult)} trace=${caseResult.traceId}; ${evalErrorCause(caseResult.error)} failed, so the case was not judged`;
+  if (evalCaseErrored(caseResult))
+    return `- ${caseResult.id}: errored${evalErroredTurnLabel(caseResult)} trace=${caseResult.traceId}; ${evalErrorCause(caseResult.error)} failed, so the case was not judged`;
   const suffix = `${failingJudges.length ? `; failed: ${failingJudges.map((judge) => judge.id).join(", ")}` : ""}${caseResult.error !== undefined ? "; errored" : ""}${repeats}`;
   return `- ${caseResult.id}: ${caseResult.passed ? "passed" : "failed"} score=${caseResult.score.toFixed(3)} trace=${caseResult.traceId}${suffix}`;
 }
@@ -8880,15 +10754,22 @@ export function evalCaseLine(caseResult: EvalCaseOutcome): string {
 /** A JSON value with every string masked as {@link redactWithKnownValues} masks text, after the key eval sent (r10); keys and other values as they are. */
 function redactJsonStrings(value: JsonValue, keyToMask?: string): JsonValue {
   if (typeof value === "string") return redactWithKnownValues(withEvalKeyMasked(value, keyToMask));
-  if (Array.isArray(value)) return value.map((entry: JsonValue) => redactJsonStrings(entry, keyToMask));
+  if (Array.isArray(value))
+    return value.map((entry: JsonValue) => redactJsonStrings(entry, keyToMask));
   if (value !== null && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, redactJsonStrings(entry as JsonValue, keyToMask)]));
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [
+        key,
+        redactJsonStrings(entry as JsonValue, keyToMask),
+      ]),
+    );
   }
   return value;
 }
 
 function printEvalResult(input: {
-  readonly providerId: string; readonly providerLabel?: string; // the Provider line; --json's `provider` stays the id
+  readonly providerId: string;
+  readonly providerLabel?: string; // the Provider line; --json's `provider` stays the id
   readonly agentName: string; // the agent spec's name: --json's `name` when the suite has none (walk 2 E6)
   readonly specPath: string;
   readonly suitePath: string;
@@ -8897,26 +10778,39 @@ function printEvalResult(input: {
   readonly regression?: RegressionOutputSummary;
   readonly recorded?: RecordedEvalRun;
   readonly json: boolean;
-  readonly modelCallFix?: EvalModelCallFixContext; readonly keyToMask?: string; // the key eval sent: masked wherever it is echoed, never printed
+  readonly modelCallFix?: EvalModelCallFixContext;
+  readonly keyToMask?: string; // the key eval sent: masked wherever it is echoed, never printed
 }): void {
   const summary = summarizeEvalSuiteResult(input.result);
   const verdict = evalSuiteVerdict(input.result);
   const errored = evalErroredCaseCount(input.result);
-  const fix = evalModelCallFix(input.result.caseResults.flatMap((caseResult) => (caseResult.error !== undefined ? [caseResult.error] : [])), input.modelCallFix);
+  const fix = evalModelCallFix(
+    input.result.caseResults.flatMap((caseResult) =>
+      caseResult.error !== undefined ? [caseResult.error] : [],
+    ),
+    input.modelCallFix,
+  );
   if (input.json) {
-    writeJson(withMaskedEvidenceIntegrity({
-      provider: input.providerId,
-      spec: input.specPath,
-      suite: input.suitePath,
-      status: verdict,
-      ...(fix !== undefined ? { fix } : {}),
-      ...(input.traceOut !== undefined ? { traceOut: input.traceOut } : {}),
-      ...(input.regression !== undefined ? { regression: input.regression } : {}),
-      ...(input.recorded !== undefined ? { evalStore: input.recorded.evalStore, evalRunId: input.recorded.runRecord.id } : {}),
-      providerLabel: input.providerLabel ?? input.providerId, // the Provider line: the route and model, not only the id (a chat-completions endpoint can be registered as echo)
-      // A provider's error can echo a key (a 401 body) into a case's, turn's or tool result's error: every string is masked.
-      ...(redactJsonStrings(evalJsonSummary(input.result, summary, input.agentName), input.keyToMask) as JsonObject)
-    }));
+    writeJson(
+      withMaskedEvidenceIntegrity({
+        provider: input.providerId,
+        spec: input.specPath,
+        suite: input.suitePath,
+        status: verdict,
+        ...(fix !== undefined ? { fix } : {}),
+        ...(input.traceOut !== undefined ? { traceOut: input.traceOut } : {}),
+        ...(input.regression !== undefined ? { regression: input.regression } : {}),
+        ...(input.recorded !== undefined
+          ? { evalStore: input.recorded.evalStore, evalRunId: input.recorded.runRecord.id }
+          : {}),
+        providerLabel: input.providerLabel ?? input.providerId, // the Provider line: the route and model, not only the id (a chat-completions endpoint can be registered as echo)
+        // A provider's error can echo a key (a 401 body) into a case's, turn's or tool result's error: every string is masked.
+        ...(redactJsonStrings(
+          evalJsonSummary(input.result, summary, input.agentName),
+          input.keyToMask,
+        ) as JsonObject),
+      }),
+    );
     return;
   }
 
@@ -8927,7 +10821,7 @@ function printEvalResult(input: {
     `Suite: ${input.suitePath}`,
     verdict === "errored" && errored === input.result.caseResults.length // every case errored: none was judged
       ? evalErroredResultLine(input.result)
-      :`Result: ${verdict} (${input.result.passedCases}/${input.result.caseResults.length} cases, score ${input.result.score.toFixed(3)}${errored > 0 ? `; ${errored} errored` : ""})`,
+      : `Result: ${verdict} (${input.result.passedCases}/${input.result.caseResults.length} cases, score ${input.result.score.toFixed(3)}${errored > 0 ? `; ${errored} errored` : ""})`,
     input.traceOut ? `Trace events: ${input.traceOut}` : undefined,
     input.regression && !input.regression.skipped
       ? `Regression suite: ${input.regression.path} (${input.regression.cases} ${input.regression.mode} case${input.regression.cases === 1 ? "" : "s"})`
@@ -8937,7 +10831,7 @@ function printEvalResult(input: {
     "",
     ...evalCaseLines(input.result, input.keyToMask),
     ...evalErrorSummaryLines(input.result, input.keyToMask),
-    ...(fix !== undefined ? [`Fix: ${fix}`] : [])
+    ...(fix !== undefined ? [`Fix: ${fix}`] : []),
   ].filter((line): line is string => line !== undefined);
   process.stdout.write(`${lines.join("\n")}\n`);
 }
@@ -8959,15 +10853,20 @@ function printBenchRun(input: {
       provider: input.providerId,
       sandbox: input.sandboxMode,
       run: summarizeRun(input.output),
-      ...(input.freshness ? { freshness: summarizeTerminalBenchWorkspaceFreshness(input.freshness) } : {}),
+      ...(input.freshness
+        ? { freshness: summarizeTerminalBenchWorkspaceFreshness(input.freshness) }
+        : {}),
       // `credited` is a verdict, so it appears only where a freshness check
       // actually produced one (bench smoke has its own path and runs none).
       ...(input.validation
-        ? { validation: input.freshness === undefined
-            ? summarizeValidation(input.validation)
-            : { ...summarizeValidation(input.validation), credited } }
+        ? {
+            validation:
+              input.freshness === undefined
+                ? summarizeValidation(input.validation)
+                : { ...summarizeValidation(input.validation), credited },
+          }
         : {}),
-      ...(input.smokeTaskDir ? { smokeTaskDir: input.smokeTaskDir } : {})
+      ...(input.smokeTaskDir ? { smokeTaskDir: input.smokeTaskDir } : {}),
     });
     return;
   }
@@ -8987,12 +10886,14 @@ function printBenchRun(input: {
     "",
     `Final output: ${renderContent(input.output.content)}`,
     input.validation ? "" : undefined,
-    input.validation ? `Validation: ${input.validation.passed ? "passed" : "failed"}${credited ? "" : " (NOT CREDITED)"} (${input.validation.durationMs}ms)` : undefined,
+    input.validation
+      ? `Validation: ${input.validation.passed ? "passed" : "failed"}${credited ? "" : " (NOT CREDITED)"} (${input.validation.durationMs}ms)`
+      : undefined,
     input.validation ? `Command: ${input.validation.command}` : undefined,
     input.freshness ? `Workspace freshness: ${input.freshness.status}` : undefined,
     ...(input.freshness?.reasons ?? []).map((reason) => `! ${reason}`),
     input.validation?.result.stdout ? `stdout:\n${input.validation.result.stdout}` : undefined,
-    input.validation?.result.stderr ? `stderr:\n${input.validation.result.stderr}` : undefined
+    input.validation?.result.stderr ? `stderr:\n${input.validation.result.stderr}` : undefined,
   ].filter((line): line is string => line !== undefined);
   process.stdout.write(`${lines.join("\n")}\n`);
 }
@@ -9012,7 +10913,11 @@ function printBenchRepair(input: {
     readonly method: string;
     readonly summary: string;
     readonly diffRedacted: boolean;
-    readonly stats: { readonly filesChanged: number; readonly insertions: number; readonly deletions: number };
+    readonly stats: {
+      readonly filesChanged: number;
+      readonly insertions: number;
+      readonly deletions: number;
+    };
   };
   readonly patchCaptureRecordId?: string;
   readonly json: boolean;
@@ -9023,22 +10928,30 @@ function printBenchRepair(input: {
       provider: input.providerId,
       sandbox: input.sandboxMode,
       repair: summarizeRepair(input.result),
-      ...(input.record !== undefined ? { repairRecord: summarizeRepairRunRecord(input.record), repairStore: input.storePath } : {}),
-      ...(input.checkpointStorePath !== undefined ? { checkpointStore: input.checkpointStorePath } : {}),
+      ...(input.record !== undefined
+        ? { repairRecord: summarizeRepairRunRecord(input.record), repairStore: input.storePath }
+        : {}),
+      ...(input.checkpointStorePath !== undefined
+        ? { checkpointStore: input.checkpointStorePath }
+        : {}),
       ...(input.snapshotStorePath !== undefined ? { snapshotStore: input.snapshotStorePath } : {}),
-      ...(input.patchCapture !== undefined ? {
-        patchCapture: {
-          captureId: input.patchCapture.captureId,
-          status: input.patchCapture.status,
-          method: input.patchCapture.method,
-          filesChanged: input.patchCapture.stats.filesChanged,
-          insertions: input.patchCapture.stats.insertions,
-          deletions: input.patchCapture.stats.deletions,
-          diffRedacted: input.patchCapture.diffRedacted,
-          summary: input.patchCapture.summary,
-          ...(input.patchCaptureRecordId !== undefined ? { recordId: input.patchCaptureRecordId } : {})
-        }
-      } : {})
+      ...(input.patchCapture !== undefined
+        ? {
+            patchCapture: {
+              captureId: input.patchCapture.captureId,
+              status: input.patchCapture.status,
+              method: input.patchCapture.method,
+              filesChanged: input.patchCapture.stats.filesChanged,
+              insertions: input.patchCapture.stats.insertions,
+              deletions: input.patchCapture.stats.deletions,
+              diffRedacted: input.patchCapture.diffRedacted,
+              summary: input.patchCapture.summary,
+              ...(input.patchCaptureRecordId !== undefined
+                ? { recordId: input.patchCaptureRecordId }
+                : {}),
+            },
+          }
+        : {}),
     });
     return;
   }
@@ -9050,29 +10963,39 @@ function printBenchRepair(input: {
     `Sandbox: ${input.sandboxMode}`,
     input.record !== undefined ? `Repair run: ${input.record.id}` : undefined,
     input.storePath !== undefined ? `Repair store: ${input.storePath}` : undefined,
-    input.checkpointStorePath !== undefined ? `Checkpoint store: ${input.checkpointStorePath}` : undefined,
-    input.snapshotStorePath !== undefined ? `Snapshot store: ${input.snapshotStorePath}` : undefined,
+    input.checkpointStorePath !== undefined
+      ? `Checkpoint store: ${input.checkpointStorePath}`
+      : undefined,
+    input.snapshotStorePath !== undefined
+      ? `Snapshot store: ${input.snapshotStorePath}`
+      : undefined,
     input.result.checkpointSummary !== undefined
       ? `Checkpoints: ${input.result.checkpointSummary.checkpointCount} latest=${input.result.checkpointSummary.lastCheckpointId ?? "n/a"} resumableSteps=${input.result.checkpointSummary.resumableSteps}`
       : undefined,
     `Repair: ${input.result.status} (${input.result.iterationsCompleted} iteration${input.result.iterationsCompleted === 1 ? "" : "s"}, ${input.result.durationMs}ms)`,
-    input.result.failureAnalysis ? `Failure category: ${input.result.failureAnalysis.primaryCategory}` : undefined,
+    input.result.failureAnalysis
+      ? `Failure category: ${input.result.failureAnalysis.primaryCategory}`
+      : undefined,
     input.patchCapture !== undefined
       ? `Patch capture: ${input.patchCapture.captureId} (${input.patchCapture.stats.filesChanged} file${input.patchCapture.stats.filesChanged === 1 ? "" : "s"}${input.patchCaptureRecordId !== undefined ? `, ledger ${input.patchCaptureRecordId}` : ""})`
       : undefined,
     input.result.integrity !== undefined
       ? `Integrity: antiLeak=${input.result.integrity.antiLeakChecksPassed ? "passed" : "failed"} pristineGraded=${input.result.integrity.pristineGraded ? "yes" : "no"} violations=${input.result.integrity.violations.length}`
       : undefined,
-    finalValidation ? `Final validation: ${finalValidation.passed ? "passed" : "failed"} (${finalValidation.durationMs}ms)` : undefined,
+    finalValidation
+      ? `Final validation: ${finalValidation.passed ? "passed" : "failed"} (${finalValidation.durationMs}ms)`
+      : undefined,
     finalValidation ? `Command: ${finalValidation.command}` : undefined,
     "",
     ...input.result.steps.map((step) => {
-      const validation = step.validation ? ` validation=${step.validation.passed ? "passed" : "failed"}` : "";
+      const validation = step.validation
+        ? ` validation=${step.validation.passed ? "passed" : "failed"}`
+        : "";
       const run = step.runId ? ` run=${step.runId}` : "";
       return `- i${step.iteration} [${step.phase}] ${step.status}${run} tools=${step.toolResults.length}${validation}`;
     }),
     finalValidation?.result.stdout ? `stdout:\n${finalValidation.result.stdout}` : undefined,
-    finalValidation?.result.stderr ? `stderr:\n${finalValidation.result.stderr}` : undefined
+    finalValidation?.result.stderr ? `stderr:\n${finalValidation.result.stderr}` : undefined,
   ].filter((line): line is string => line !== undefined);
   process.stdout.write(`${lines.join("\n")}\n`);
 }
@@ -9083,7 +11006,8 @@ function printWorkerResult(input: {
   readonly result: DurableRunWorkerResult;
   readonly traceEvents: number;
   readonly json: boolean;
-  readonly verdict: WorkerExitVerdict; readonly stale?: StaleRunningReport | undefined;
+  readonly verdict: WorkerExitVerdict;
+  readonly stale?: StaleRunningReport | undefined;
 }): void {
   if (input.json) {
     // The JSON is unchanged apart from `exit`, so existing parsers keep working while a caller
@@ -9096,8 +11020,9 @@ function printWorkerResult(input: {
       exit: {
         code: input.verdict.code,
         reason: input.verdict.reason,
-        failedRunIds: [...input.verdict.failedRunIds], ...(input.stale !== undefined ? { stale: workerStaleJson(input.stale) } : {}) // `reason` keeps its idle wording for parsers that compare it
-      }
+        failedRunIds: [...input.verdict.failedRunIds],
+        ...(input.stale !== undefined ? { stale: workerStaleJson(input.stale) } : {}), // `reason` keeps its idle wording for parsers that compare it
+      },
     });
     return;
   }
@@ -9110,9 +11035,13 @@ function printWorkerResult(input: {
     `Stopped: ${input.result.stoppedReason}`,
     `Trace events: ${input.traceEvents}`,
     "",
-    ...input.result.runs.map((record) => `- ${record.id}: ${record.status}${record.error ? ` (${record.error})` : ""}`), ...workerMissingProviderHints(input.result.runs, input.providerId),
+    ...input.result.runs.map(
+      (record) => `- ${record.id}: ${record.status}${record.error ? ` (${record.error})` : ""}`,
+    ),
+    ...workerMissingProviderHints(input.result.runs, input.providerId),
     "",
-    `Exit ${input.verdict.code}: ${input.stale?.cause ?? input.verdict.reason}`, ...(input.stale !== undefined ? [input.stale.hint] : [])
+    `Exit ${input.verdict.code}: ${input.stale?.cause ?? input.verdict.reason}`,
+    ...(input.stale !== undefined ? [input.stale.hint] : []),
   ];
   process.stdout.write(`${lines.join("\n")}\n`);
 }
@@ -9125,20 +11054,27 @@ function printSwarmWorkerResult(result: SwarmWorkerResult, json: boolean): void 
       exit: {
         code: result.runs.some((run) => run.status !== "completed") ? 1 : 0,
         reason: result.stoppedReason,
-        failedWorkIds: result.runs.filter((run) => run.status !== "completed").map((run) => run.workId)
-      }
+        failedWorkIds: result.runs
+          .filter((run) => run.status !== "completed")
+          .map((run) => run.workId),
+      },
     });
     return;
   }
-  process.stdout.write([
-    `Worker: ${result.workerId}`,
-    `Server: ${result.serverUrl}`,
-    `Slots: ${result.slots}`,
-    `Dispatched: ${result.dispatched}`,
-    `Stopped: ${result.stoppedReason}`,
-    "",
-    ...result.runs.map((run) => `- ${run.workId}: ${run.status}${run.error !== undefined ? ` (${run.error})` : ""}`)
-  ].join("\\n") + "\\n");
+  process.stdout.write(
+    [
+      `Worker: ${result.workerId}`,
+      `Server: ${result.serverUrl}`,
+      `Slots: ${result.slots}`,
+      `Dispatched: ${result.dispatched}`,
+      `Stopped: ${result.stoppedReason}`,
+      "",
+      ...result.runs.map(
+        (run) =>
+          `- ${run.workId}: ${run.status}${run.error !== undefined ? ` (${run.error})` : ""}`,
+      ),
+    ].join("\\n") + "\\n",
+  );
 }
 
 function printRemoteWorkerResult(input: {
@@ -9156,8 +11092,8 @@ function printRemoteWorkerResult(input: {
       exit: {
         code: input.verdict.code,
         reason: input.verdict.reason,
-        failedRunIds: [...input.verdict.failedRunIds]
-      }
+        failedRunIds: [...input.verdict.failedRunIds],
+      },
     });
     return;
   }
@@ -9170,9 +11106,12 @@ function printRemoteWorkerResult(input: {
     `Stopped: ${input.result.stoppedReason}`,
     `Trace events: ${input.traceEvents}`,
     "",
-    ...withRemoteWorkerRunAdvice(input.result).runs.map((run) => `- ${String(run.id)}: ${String(run.status)}${run.error ? ` (${String(run.error)})` : ""}`),
+    ...withRemoteWorkerRunAdvice(input.result).runs.map(
+      (run) =>
+        `- ${String(run.id)}: ${String(run.status)}${run.error ? ` (${String(run.error)})` : ""}`,
+    ),
     "",
-    `Exit ${input.verdict.code}: ${input.verdict.reason}`
+    `Exit ${input.verdict.code}: ${input.verdict.reason}`,
   ];
   process.stdout.write(`${lines.join("\n")}\n`);
 }
@@ -9189,10 +11128,10 @@ function printValidation(validation: TerminalBenchValidationResult, json: boolea
       `Validation: ${validation.passed ? "passed" : "failed"} (${validation.durationMs}ms)`,
       `Command: ${validation.command}`,
       validation.result.stdout ? `stdout:\n${validation.result.stdout}` : undefined,
-      validation.result.stderr ? `stderr:\n${validation.result.stderr}` : undefined
+      validation.result.stderr ? `stderr:\n${validation.result.stderr}` : undefined,
     ]
       .filter((line): line is string => line !== undefined)
-      .join("\n") + "\n"
+      .join("\n") + "\n",
   );
 }
 
@@ -9204,17 +11143,19 @@ function summarizeRun(output: RunOutput): JsonObject {
     sessionId: output.sessionId,
     content: typeof output.content === "string" ? output.content : JSON.stringify(output.content),
     ...(output.outputTruncation !== undefined ? { outputTruncation: output.outputTruncation } : {}),
-    ...(output.verificationVerdict !== undefined ? { verificationVerdict: output.verificationVerdict } : {}),
+    ...(output.verificationVerdict !== undefined
+      ? { verificationVerdict: output.verificationVerdict }
+      : {}),
     toolResults: output.toolResults.map((result) => ({
       id: result.id,
       name: result.name,
       ok: result.ok,
       error: result.error ?? "",
-      content: result.content
+      content: result.content,
     })),
     learningItems: output.learningItems.length,
     memoriesWritten: output.memoriesWritten.length,
-    metadata: output.metadata ?? null
+    metadata: output.metadata ?? null,
   };
 }
 
@@ -9247,23 +11188,29 @@ function summarizeRepair(result: TerminalBenchRepairRunResult): JsonObject {
         ok: tool.ok,
         error: tool.error ?? "",
         contentPreview: tool.contentPreview,
-        metadata: tool.metadata ?? null
+        metadata: tool.metadata ?? null,
       })),
       validation: step.validation ? summarizeValidation(step.validation) : null,
-      error: step.error ?? ""
+      error: step.error ?? "",
     })),
     finalValidation: result.finalValidation ? summarizeValidation(result.finalValidation) : null,
     finalRun: result.finalRun ? summarizeRunPreview(result.finalRun) : null,
-    failureAnalysis: result.failureAnalysis ? (JSON.parse(JSON.stringify(result.failureAnalysis)) as JsonObject) : null,
-    checkpointSummary: result.checkpointSummary ? (JSON.parse(JSON.stringify(result.checkpointSummary)) as JsonObject) : null,
+    failureAnalysis: result.failureAnalysis
+      ? (JSON.parse(JSON.stringify(result.failureAnalysis)) as JsonObject)
+      : null,
+    checkpointSummary: result.checkpointSummary
+      ? (JSON.parse(JSON.stringify(result.checkpointSummary)) as JsonObject)
+      : null,
     integrity: result.integrity
-      ? JSON.parse(JSON.stringify({
-          antiLeakChecksPassed: result.integrity.antiLeakChecksPassed,
-          integrityFailed: result.integrity.integrityFailed,
-          pristineGraded: result.integrity.pristineGraded,
-          violations: result.integrity.violations
-        })) as JsonObject
-      : null
+      ? (JSON.parse(
+          JSON.stringify({
+            antiLeakChecksPassed: result.integrity.antiLeakChecksPassed,
+            integrityFailed: result.integrity.integrityFailed,
+            pristineGraded: result.integrity.pristineGraded,
+            violations: result.integrity.violations,
+          }),
+        ) as JsonObject)
+      : null,
   };
 }
 
@@ -9276,7 +11223,7 @@ function summarizeWorkerResult(result: DurableRunWorkerResult): JsonObject {
     endedAt: result.endedAt,
     durationMs: result.durationMs,
     stoppedReason: result.stoppedReason,
-    runs: result.runs.map(summarizeDurableRun)
+    runs: result.runs.map(summarizeDurableRun),
   };
 }
 
@@ -9288,10 +11235,12 @@ function summarizeRunPreview(output: RunOutput): JsonObject {
     sessionId: output.sessionId,
     contentPreview: cutForDisplay(renderContent(output.content), 600),
     ...(output.outputTruncation !== undefined ? { outputTruncation: output.outputTruncation } : {}),
-    ...(output.verificationVerdict !== undefined ? { verificationVerdict: output.verificationVerdict } : {}),
+    ...(output.verificationVerdict !== undefined
+      ? { verificationVerdict: output.verificationVerdict }
+      : {}),
     toolResults: output.toolResults.length,
     learningItems: output.learningItems.length,
-    memoriesWritten: output.memoriesWritten.length
+    memoriesWritten: output.memoriesWritten.length,
   };
 }
 
@@ -9299,7 +11248,7 @@ function workflowRunInputFromArgs(
   args: string[],
   workflowPath: string,
   source: string,
-  metadata: JsonObject = {}
+  metadata: JsonObject = {},
 ): AgentWorkflowRunInput {
   const sessionId = valueAfter(args, "--session-id");
   const userId = valueAfter(args, "--user-id");
@@ -9312,12 +11261,16 @@ function workflowRunInputFromArgs(
     metadata: {
       workflowPath,
       source,
-      ...metadata
-    }
+      ...metadata,
+    },
   };
 }
 
-async function remoteWorkflowRunBody(args: string[], workflowPath: string, workflow: AgentWorkflow): Promise<JsonObject> {
+async function remoteWorkflowRunBody(
+  args: string[],
+  workflowPath: string,
+  workflow: AgentWorkflow,
+): Promise<JsonObject> {
   const workflowInput = workflowRunInputFromArgs(args, workflowPath, "omega-cli-remote");
   const agents = await loadWorkflowAgents(args);
   const contractPolicy = await contractPolicyFromArgs(args);
@@ -9327,9 +11280,11 @@ async function remoteWorkflowRunBody(args: string[], workflowPath: string, workf
     ...(workflowInput.sessionId !== undefined ? { sessionId: workflowInput.sessionId } : {}),
     ...(workflowInput.userId !== undefined ? { userId: workflowInput.userId } : {}),
     ...(workflowInput.workspaceId !== undefined ? { workspaceId: workflowInput.workspaceId } : {}),
-    ...(workflowInput.metadata !== undefined ? { metadata: jsonObject(workflowInput.metadata) } : {}),
+    ...(workflowInput.metadata !== undefined
+      ? { metadata: jsonObject(workflowInput.metadata) }
+      : {}),
     ...(agents.length ? { agents: jsonValue(agents) } : {}),
-    ...(contractPolicy !== undefined ? { contractPolicy: jsonValue(contractPolicy) } : {})
+    ...(contractPolicy !== undefined ? { contractPolicy: jsonValue(contractPolicy) } : {}),
   };
 }
 
@@ -9338,17 +11293,25 @@ function providerRegistryForAgent(provider: ModelProvider, agent: AgentSpec): Pr
   if (provider.id !== agent.model) {
     registry.register({
       id: agent.model,
-      get supports() { return provider.supports; },
-      get toolResultMedia() { return provider.toolResultMedia; },
-      generate: (request) => provider.generate(projectModelRequestForProviderToolResultMedia(provider, request)),
+      get supports() {
+        return provider.supports;
+      },
+      get toolResultMedia() {
+        return provider.toolResultMedia;
+      },
+      generate: (request) =>
+        provider.generate(projectModelRequestForProviderToolResultMedia(provider, request)),
       ...(provider.stream
         ? {
             async *stream(request) {
-              const physicalRequest = projectModelRequestForProviderToolResultMedia(provider, request);
+              const physicalRequest = projectModelRequestForProviderToolResultMedia(
+                provider,
+                request,
+              );
               yield* provider.stream!(physicalRequest);
-            }
+            },
           }
-        : {})
+        : {}),
     });
   }
   return registry;
@@ -9368,7 +11331,7 @@ function allowOriginsFromArgs(args: string[]): readonly string[] | undefined {
 
 function serverApiKeyFromArgs(
   args: string[],
-  env: Readonly<Record<string, string | undefined>> = process.env
+  env: Readonly<Record<string, string | undefined>> = process.env,
 ): string | undefined {
   const envName = valueAfter(args, "--server-api-key-env");
   if (envName === undefined) {
@@ -9376,7 +11339,9 @@ function serverApiKeyFromArgs(
   }
   const apiKey = env[envName]?.trim();
   if (!apiKey) {
-    throw new Error(`Environment variable ${environmentVariableNameForMessage(envName)} is required by --server-api-key-env.`);
+    throw new Error(
+      `Environment variable ${environmentVariableNameForMessage(envName)} is required by --server-api-key-env.`,
+    );
   }
   return apiKey;
 }
@@ -9389,8 +11354,8 @@ function serverAuthFromArgs(args: string[]): ServerAuth {
   return {
     enabled: true,
     headers: {
-      authorization: `Bearer ${apiKey}`
-    }
+      authorization: `Bearer ${apiKey}`,
+    },
   };
 }
 
@@ -9431,7 +11396,7 @@ function summarizeWorkflowRun(output: AgentWorkflowRunOutput): JsonObject {
       runtimeRunId: step.runtimeRunId ?? "",
       runtimeTraceId: step.runtimeTraceId ?? "",
       tool: step.toolResult?.name ?? "",
-      error: step.error ?? ""
+      error: step.error ?? "",
     })),
     checkpoints: output.checkpoints.map((checkpoint) => ({
       id: checkpoint.id,
@@ -9441,8 +11406,8 @@ function summarizeWorkflowRun(output: AgentWorkflowRunOutput): JsonObject {
       scheduledNodeIds: [...checkpoint.scheduledNodeIds],
       matchedEdgeIds: [...checkpoint.matchedEdgeIds],
       nextNodeIds: [...checkpoint.nextNodeIds],
-      state: checkpoint.state
-    }))
+      state: checkpoint.state,
+    })),
   };
 }
 
@@ -9452,13 +11417,15 @@ function summarizeValidation(validation: TerminalBenchValidationResult): JsonObj
     passed: validation.passed,
     durationMs: validation.durationMs,
     command: validation.command,
-    ...(validation.pristineGraded !== undefined ? { pristineGraded: validation.pristineGraded } : {}),
+    ...(validation.pristineGraded !== undefined
+      ? { pristineGraded: validation.pristineGraded }
+      : {}),
     result: {
       exitCode: validation.result.exitCode,
       timedOut: validation.result.timedOut,
       stdout: validation.result.stdout,
-      stderr: validation.result.stderr
-    }
+      stderr: validation.result.stderr,
+    },
   };
 }
 
@@ -9483,58 +11450,81 @@ function requiredTaskDir(args: string[], command: string): string {
 }
 
 function workflowPathFromArgs(args: string[], command: string): string {
-  const workflowPath = valueAfter(args, "--workflow") ?? firstPositionalArg(args, [
-    "--workflow",
-    "--input",
-    "--input-json",
-    "--suite",
-    "--workflow-suite",
-    "--session-id",
-    "--trace-out",
-    "--run-store",
-    "--server",
-    "--server-url",
-    "--server-api-key-env",
-    "--spec",
-    "--user-id",
-    "--workspace-id",
-    "--provider",
-    "--provider-id",
-    "--base-url",
-    "--model",
-    "--api-key-env",
-    "--max-turns",
-    "--max-supersteps", "--repeats",
-    "--policy",
-    "--contract-policy",
-    "--policy-file",
-    "--contract-policy-file"
-  ]) ?? "omega.workflow.json";
+  const workflowPath =
+    valueAfter(args, "--workflow") ??
+    firstPositionalArg(args, [
+      "--workflow",
+      "--input",
+      "--input-json",
+      "--suite",
+      "--workflow-suite",
+      "--session-id",
+      "--trace-out",
+      "--run-store",
+      "--server",
+      "--server-url",
+      "--server-api-key-env",
+      "--spec",
+      "--user-id",
+      "--workspace-id",
+      "--provider",
+      "--provider-id",
+      "--base-url",
+      "--model",
+      "--api-key-env",
+      "--max-turns",
+      "--max-supersteps",
+      "--repeats",
+      "--policy",
+      "--contract-policy",
+      "--policy-file",
+      "--contract-policy-file",
+    ]) ??
+    "omega.workflow.json";
   if (!workflowPath) {
-    throw new Error(`Usage: omega workflow ${workflowApprovalDisplayText(String(command))} <omega.workflow.json>`);
+    throw new Error(
+      `Usage: omega workflow ${workflowApprovalDisplayText(String(command))} <omega.workflow.json>`,
+    );
   }
   return workflowPath;
 }
 
 function workflowCommunicationPolicyStorePath(args: string[]): string {
-  return valueAfter(args, "--store") ?? valueAfter(args, "--policy-store") ?? valueAfter(args, "--communication-policy-store") ?? ".omega/workflow-communication-policies.json";
+  return (
+    valueAfter(args, "--store") ??
+    valueAfter(args, "--policy-store") ??
+    valueAfter(args, "--communication-policy-store") ??
+    ".omega/workflow-communication-policies.json"
+  );
 }
 
 async function materializeDelegatedWorkTeamOptimizationMemoryRecord(
   memory: FileMemoryStore,
   profile: Parameters<typeof omegaDelegatedWorkTeamOptimizationProfileToMemoryRecordInput>[0],
-  options: Parameters<typeof omegaDelegatedWorkTeamOptimizationProfileToMemoryRecordInput>[1]
-): Promise<{ readonly created: boolean; readonly record: MemoryRecord; readonly legacyActiveRecord: boolean }> {
+  options: Parameters<typeof omegaDelegatedWorkTeamOptimizationProfileToMemoryRecordInput>[1],
+): Promise<{
+  readonly created: boolean;
+  readonly record: MemoryRecord;
+  readonly legacyActiveRecord: boolean;
+}> {
   // Idempotent per tenancy: only a copy in exactly the scope and ids this run writes (ingestion's sameTenancy) is this one. The input reads null-prototype copies, so an id only a polluted Object.prototype holds is no part of this run's tenancy.
-  const input = omegaDelegatedWorkTeamOptimizationProfileToMemoryRecordInput(Object.assign(Object.create(null) as typeof profile, profile), Object.assign(Object.create(null) as NonNullable<typeof options>, options));
-  const existing = (await memory.list()).find((record) => isOmegaDelegatedWorkTeamOptimizationMemoryRecord(record, profile) && sameTenancy(record, input));
+  const input = omegaDelegatedWorkTeamOptimizationProfileToMemoryRecordInput(
+    Object.assign(Object.create(null) as typeof profile, profile),
+    Object.assign(Object.create(null) as NonNullable<typeof options>, options),
+  );
+  const existing = (await memory.list()).find(
+    (record) =>
+      isOmegaDelegatedWorkTeamOptimizationMemoryRecord(record, profile) &&
+      sameTenancy(record, input),
+  );
   if (existing !== undefined) {
     // A store written before the readiness gate can already hold this profile as ACTIVE,
     // recallable memory. Idempotence must not repair it silently (nothing here may delete a
     // record the operator owns), and it must not report a bare "created: no" either - that
     // reads as "nothing to do" about a record recall still returns. Name it. (GATE-RW-212)
-    const legacyActiveRecord = omegaDelegatedWorkTeamOptimizationProfileMemoryQuarantineVerdict(profile) !== undefined
-      && !isQuarantinedMemoryRecord(existing);
+    const legacyActiveRecord =
+      omegaDelegatedWorkTeamOptimizationProfileMemoryQuarantineVerdict(profile) !== undefined &&
+      !isQuarantinedMemoryRecord(existing);
     return { created: false, record: existing, legacyActiveRecord };
   }
   const record = await memory.put(input);
@@ -9543,12 +11533,23 @@ async function materializeDelegatedWorkTeamOptimizationMemoryRecord(
 
 async function materializeInteractiveWorkerResponderPolicyOptimizationMemoryRecord(
   memory: FileMemoryStore,
-  profile: Parameters<typeof omegaInteractiveWorkerResponderPolicyOptimizationProfileToMemoryRecordInput>[0],
-  options: Parameters<typeof omegaInteractiveWorkerResponderPolicyOptimizationProfileToMemoryRecordInput>[1]
+  profile: Parameters<
+    typeof omegaInteractiveWorkerResponderPolicyOptimizationProfileToMemoryRecordInput
+  >[0],
+  options: Parameters<
+    typeof omegaInteractiveWorkerResponderPolicyOptimizationProfileToMemoryRecordInput
+  >[1],
 ): Promise<{ readonly created: boolean; readonly record: MemoryRecord }> {
   // Idempotent per tenancy: only a copy in exactly the scope and ids this run writes (ingestion's sameTenancy) is this one. The input reads null-prototype copies, so an id only a polluted Object.prototype holds is no part of this run's tenancy.
-  const input = omegaInteractiveWorkerResponderPolicyOptimizationProfileToMemoryRecordInput(Object.assign(Object.create(null) as typeof profile, profile), Object.assign(Object.create(null) as NonNullable<typeof options>, options));
-  const existing = (await memory.list()).find((record) => isOmegaInteractiveWorkerResponderPolicyOptimizationMemoryRecord(record, profile) && sameTenancy(record, input));
+  const input = omegaInteractiveWorkerResponderPolicyOptimizationProfileToMemoryRecordInput(
+    Object.assign(Object.create(null) as typeof profile, profile),
+    Object.assign(Object.create(null) as NonNullable<typeof options>, options),
+  );
+  const existing = (await memory.list()).find(
+    (record) =>
+      isOmegaInteractiveWorkerResponderPolicyOptimizationMemoryRecord(record, profile) &&
+      sameTenancy(record, input),
+  );
   if (existing !== undefined) {
     return { created: false, record: existing };
   }
@@ -9558,25 +11559,38 @@ async function materializeInteractiveWorkerResponderPolicyOptimizationMemoryReco
 
 function delegatedWorkTeamOptimizationMemoryOptionsFromArgs(
   args: string[],
-  promotionComparisonMetadata?: JsonObject
+  promotionComparisonMetadata?: JsonObject,
 ): Parameters<typeof omegaDelegatedWorkTeamOptimizationProfileToMemoryRecordInput>[1] {
-  const metadata = delegatedWorkTeamOptimizationMemoryMetadataFromArgs(args, promotionComparisonMetadata);
+  const metadata = delegatedWorkTeamOptimizationMemoryMetadataFromArgs(
+    args,
+    promotionComparisonMetadata,
+  );
   const tags = valuesAfter(args, "--tag");
   return {
     scope: workflowDispatchPolicyReceiptMemoryScopeFromArgs(args),
     ...(tags.length > 0 ? { tags } : {}),
     ...(metadata !== undefined ? { metadata } : {}),
-    ...(valueAfter(args, "--owner-id") !== undefined ? { ownerId: valueAfter(args, "--owner-id")! } : {}),
-    ...(valueAfter(args, "--user-id") !== undefined ? { ownerId: valueAfter(args, "--user-id")! } : {}),
-    ...(valueAfter(args, "--workspace-id") !== undefined ? { workspaceId: valueAfter(args, "--workspace-id")! } : {}),
-    ...(valueAfter(args, "--agent-id") !== undefined ? { agentId: valueAfter(args, "--agent-id")! } : {}),
-    ...(valueAfter(args, "--session-id") !== undefined ? { sessionId: valueAfter(args, "--session-id")! } : {})
+    ...(valueAfter(args, "--owner-id") !== undefined
+      ? { ownerId: valueAfter(args, "--owner-id")! }
+      : {}),
+    ...(valueAfter(args, "--user-id") !== undefined
+      ? { ownerId: valueAfter(args, "--user-id")! }
+      : {}),
+    ...(valueAfter(args, "--workspace-id") !== undefined
+      ? { workspaceId: valueAfter(args, "--workspace-id")! }
+      : {}),
+    ...(valueAfter(args, "--agent-id") !== undefined
+      ? { agentId: valueAfter(args, "--agent-id")! }
+      : {}),
+    ...(valueAfter(args, "--session-id") !== undefined
+      ? { sessionId: valueAfter(args, "--session-id")! }
+      : {}),
   };
 }
 
 function delegatedWorkTeamOptimizationMemoryMetadataFromArgs(
   args: string[],
-  promotionComparisonMetadata?: JsonObject
+  promotionComparisonMetadata?: JsonObject,
 ): JsonObject | undefined {
   const metadata = jsonObjectArg(args, "--metadata-json");
   if (promotionComparisonMetadata === undefined) {
@@ -9584,14 +11598,15 @@ function delegatedWorkTeamOptimizationMemoryMetadataFromArgs(
   }
   return cleanCliJson({
     ...(metadata ?? {}),
-    promotionComparison: promotionComparisonMetadata
+    promotionComparison: promotionComparisonMetadata,
   });
 }
 
 async function delegatedWorkTeamOptimizationPromotionComparisonMetadata(
-  args: string[]
+  args: string[],
 ): Promise<JsonObject | undefined> {
-  const comparePath = valueAfter(args, "--promotion-compare") ??
+  const comparePath =
+    valueAfter(args, "--promotion-compare") ??
     valueAfter(args, "--promotion-comparison") ??
     valueAfter(args, "--worker-pool-eval-compare");
   if (comparePath === undefined) {
@@ -9600,7 +11615,9 @@ async function delegatedWorkTeamOptimizationPromotionComparisonMetadata(
   const raw = await readJsonFile(comparePath);
   const comparison = delegatedWorkWorkerPoolEvalComparisonFromJson(raw, comparePath);
   if (comparison.status !== "improved") {
-    throw new Error(`Worker-pool policy comparison must have status improved before memory materialization: ${comparison.status} (${comparePath}).`);
+    throw new Error(
+      `Worker-pool policy comparison must have status improved before memory materialization: ${comparison.status} (${comparePath}).`,
+    );
   }
   return cleanCliJson({
     source: "worker_pool_eval_compare",
@@ -9608,51 +11625,75 @@ async function delegatedWorkTeamOptimizationPromotionComparisonMetadata(
     status: comparison.status,
     comparisonId: comparison.comparisonId,
     baselineEvalRecordId: comparison.baselineEvalRecordId,
-    candidateEvalRecordId: comparison.candidateEvalRecordId
+    candidateEvalRecordId: comparison.candidateEvalRecordId,
   });
 }
 
 function delegatedWorkWorkerPoolEvalComparisonFromJson(
   value: unknown,
-  source: string
+  source: string,
 ): {
   readonly status: "improved" | "unchanged" | "regressed";
   readonly comparisonId?: string;
   readonly baselineEvalRecordId?: string;
   readonly candidateEvalRecordId?: string;
 } {
-  const candidate = isJsonObject(value) && isJsonObject(value.comparison) ? value.comparison : value;
-  if (!isJsonObject(candidate) || candidate.protocol !== "omega-delegated-worker-supervisor-pool-eval-comparison/v0") {
-    throw new Error(`${source} is not an omega-delegated-worker-supervisor-pool-eval-comparison/v0 artifact.`);
+  const candidate =
+    isJsonObject(value) && isJsonObject(value.comparison) ? value.comparison : value;
+  if (
+    !isJsonObject(candidate) ||
+    candidate.protocol !== "omega-delegated-worker-supervisor-pool-eval-comparison/v0"
+  ) {
+    throw new Error(
+      `${source} is not an omega-delegated-worker-supervisor-pool-eval-comparison/v0 artifact.`,
+    );
   }
   const status = candidate.status;
   if (status !== "improved" && status !== "unchanged" && status !== "regressed") {
-    throw new Error(`${source} has unsupported worker-pool eval comparison status: ${String(status)}.`);
+    throw new Error(
+      `${source} has unsupported worker-pool eval comparison status: ${String(status)}.`,
+    );
   }
   const baseline = isJsonObject(candidate.baseline) ? candidate.baseline : undefined;
   const candidateSide = isJsonObject(candidate.candidate) ? candidate.candidate : undefined;
   return {
     status,
     ...(typeof candidate.comparisonId === "string" ? { comparisonId: candidate.comparisonId } : {}),
-    ...(typeof baseline?.evalRecordId === "string" ? { baselineEvalRecordId: baseline.evalRecordId } : {}),
-    ...(typeof candidateSide?.evalRecordId === "string" ? { candidateEvalRecordId: candidateSide.evalRecordId } : {})
+    ...(typeof baseline?.evalRecordId === "string"
+      ? { baselineEvalRecordId: baseline.evalRecordId }
+      : {}),
+    ...(typeof candidateSide?.evalRecordId === "string"
+      ? { candidateEvalRecordId: candidateSide.evalRecordId }
+      : {}),
   };
 }
 
 function delegatedWorkResponderPolicyOptimizationMemoryOptionsFromArgs(
-  args: string[]
-): Parameters<typeof omegaInteractiveWorkerResponderPolicyOptimizationProfileToMemoryRecordInput>[1] {
+  args: string[],
+): Parameters<
+  typeof omegaInteractiveWorkerResponderPolicyOptimizationProfileToMemoryRecordInput
+>[1] {
   const metadata = jsonObjectArg(args, "--metadata-json");
   const tags = valuesAfter(args, "--tag");
   return {
     scope: workflowDispatchPolicyReceiptMemoryScopeFromArgs(args),
     ...(tags.length > 0 ? { tags } : {}),
     ...(metadata !== undefined ? { metadata } : {}),
-    ...(valueAfter(args, "--owner-id") !== undefined ? { ownerId: valueAfter(args, "--owner-id")! } : {}),
-    ...(valueAfter(args, "--user-id") !== undefined ? { ownerId: valueAfter(args, "--user-id")! } : {}),
-    ...(valueAfter(args, "--workspace-id") !== undefined ? { workspaceId: valueAfter(args, "--workspace-id")! } : {}),
-    ...(valueAfter(args, "--agent-id") !== undefined ? { agentId: valueAfter(args, "--agent-id")! } : {}),
-    ...(valueAfter(args, "--session-id") !== undefined ? { sessionId: valueAfter(args, "--session-id")! } : {})
+    ...(valueAfter(args, "--owner-id") !== undefined
+      ? { ownerId: valueAfter(args, "--owner-id")! }
+      : {}),
+    ...(valueAfter(args, "--user-id") !== undefined
+      ? { ownerId: valueAfter(args, "--user-id")! }
+      : {}),
+    ...(valueAfter(args, "--workspace-id") !== undefined
+      ? { workspaceId: valueAfter(args, "--workspace-id")! }
+      : {}),
+    ...(valueAfter(args, "--agent-id") !== undefined
+      ? { agentId: valueAfter(args, "--agent-id")! }
+      : {}),
+    ...(valueAfter(args, "--session-id") !== undefined
+      ? { sessionId: valueAfter(args, "--session-id")! }
+      : {}),
   };
 }
 
@@ -9671,7 +11712,9 @@ function workflowDispatchPolicyReceiptMemoryScopeFromArgs(args: string[]): Memor
   throw new Error(`Unsupported memory scope: ${workflowApprovalDisplayText(String(value))}`);
 }
 
-async function contextRepairPolicyRecordStoreFromPath(storePath: string): Promise<ContextRepairPolicyStore> {
+async function contextRepairPolicyRecordStoreFromPath(
+  storePath: string,
+): Promise<ContextRepairPolicyStore> {
   return isSqliteStorePath(storePath)
     ? SqliteContextRepairPolicyStore.open(storePath)
     : new FileContextRepairPolicyStore(storePath);
@@ -9701,39 +11744,46 @@ function permissionStorePathFromArgs(args: string[]): string {
   return valueAfter(args, "--permission-store") ?? ".omega/tool-permissions.json";
 }
 
-function defaultPersonalProcessCapabilities(agent: AgentSpec): Array<{ readonly id: string; readonly label: string; readonly status: "ready" | "adapter-required" | "planned"; readonly metadata?: JsonObject }> {
+function defaultPersonalProcessCapabilities(
+  agent: AgentSpec,
+): Array<{
+  readonly id: string;
+  readonly label: string;
+  readonly status: "ready" | "adapter-required" | "planned";
+  readonly metadata?: JsonObject;
+}> {
   const tools = new Set(agent.tools ?? []);
   return [
     {
       id: "server.control-plane",
       label: "Local HTTP control plane",
-      status: "ready"
+      status: "ready",
     },
     {
       id: "durable.runs",
       label: "Durable run queue",
-      status: "ready"
+      status: "ready",
     },
     {
       id: "workflow.runs",
       label: "Workflow run persistence",
-      status: "ready"
+      status: "ready",
     },
     {
       id: "gateway.channels",
       label: "Reconnectable gateway channels",
-      status: "adapter-required"
+      status: "adapter-required",
     },
     {
       id: "subagent.sessions",
       label: "Long-lived subagent supervision",
-      status: tools.has("subagent_spawn") ? "ready" : "planned"
+      status: tools.has("subagent_spawn") ? "ready" : "planned",
     },
     {
       id: "permission.prompts",
       label: "User-scoped permission prompts",
-      status: "planned"
-    }
+      status: "planned",
+    },
   ];
 }
 
@@ -9742,7 +11792,9 @@ async function loadWorkflowAgents(args: string[]): Promise<AgentSpec[]> {
   if (specPaths.length === 0) {
     return [];
   }
-  return Promise.all(specPaths.map(async (specPath) => parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")))));
+  return Promise.all(
+    specPaths.map(async (specPath) => parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")))),
+  );
 }
 
 function inferApprovalId(records: readonly WorkflowRunRecord[], runId: string): string | undefined {
@@ -9760,14 +11812,14 @@ function parseWorkflowInput(args: string[]): JsonValue | ContentPart[] {
 
 function mergeCliEnv(
   first: Record<string, string> | undefined,
-  second: Record<string, string> | undefined
+  second: Record<string, string> | undefined,
 ): Record<string, string> | undefined {
   if (first === undefined && second === undefined) {
     return undefined;
   }
   return {
     ...(first ?? {}),
-    ...(second ?? {})
+    ...(second ?? {}),
   };
 }
 
@@ -9824,7 +11876,7 @@ function secretValueFromArgs(
   args: string[],
   flag: string,
   envFlag: string,
-  env: Readonly<Record<string, string | undefined>> = process.env
+  env: Readonly<Record<string, string | undefined>> = process.env,
 ): string | undefined {
   const direct = valueAfter(args, flag);
   if (direct !== undefined) {
@@ -9836,7 +11888,9 @@ function secretValueFromArgs(
   }
   const value = env[envName]?.trim();
   if (!value) {
-    throw new Error(`Environment variable ${environmentVariableNameForMessage(envName)} is required by ${envFlag}.`);
+    throw new Error(
+      `Environment variable ${environmentVariableNameForMessage(envName)} is required by ${envFlag}.`,
+    );
   }
   return value;
 }
@@ -9854,7 +11908,10 @@ function valueAfter(args: string[], flag: string): string | undefined {
   return index >= 0 ? args[index + 1] : undefined;
 }
 
-function firstPositionalArg(args: string[], valueFlags: readonly string[] = []): string | undefined {
+function firstPositionalArg(
+  args: string[],
+  valueFlags: readonly string[] = [],
+): string | undefined {
   return positionalArgs(args, valueFlags)[0];
 }
 
@@ -9885,7 +11942,7 @@ const WORKFLOW_EVAL_COMPARE_VALUE_FLAGS = [
   "--eval-store",
   "--store",
   "--out",
-  "--generated-at"
+  "--generated-at",
 ] as const;
 
 function optionalInt(args: string[], flag: string): number | undefined {
@@ -9906,14 +11963,22 @@ function optionalFloat(args: string[], flag: string): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
-function optionalPositiveInt<T extends string>(args: string[], flag: string, key: T): Record<T, number> | Record<string, never> {
+function optionalPositiveInt<T extends string>(
+  args: string[],
+  flag: string,
+  key: T,
+): Record<T, number> | Record<string, never> {
   const parsed = optionalInt(args, flag);
-  return parsed && parsed > 0 ? { [key]: parsed } as Record<T, number> : {};
+  return parsed && parsed > 0 ? ({ [key]: parsed } as Record<T, number>) : {};
 }
 
-function optionalNonNegativeInt<T extends string>(args: string[], flag: string, key: T): Record<T, number> | Record<string, never> {
+function optionalNonNegativeInt<T extends string>(
+  args: string[],
+  flag: string,
+  key: T,
+): Record<T, number> | Record<string, never> {
   const parsed = optionalInt(args, flag);
-  return parsed !== undefined && parsed >= 0 ? { [key]: parsed } as Record<T, number> : {};
+  return parsed !== undefined && parsed >= 0 ? ({ [key]: parsed } as Record<T, number>) : {};
 }
 
 function positiveIntValue(args: string[], flag: string): number | undefined {
@@ -9940,17 +12005,22 @@ function optionalNumber(args: string[], flag: string): number | undefined {
   return parsed;
 }
 
-function optionalPositiveNumber<T extends string>(args: string[], flag: string, key: T): Record<T, number> | Record<string, never> {
+function optionalPositiveNumber<T extends string>(
+  args: string[],
+  flag: string,
+  key: T,
+): Record<T, number> | Record<string, never> {
   const value = valueAfter(args, flag);
   if (!value) {
     return {};
   }
   const parsed = Number.parseFloat(value);
-  return Number.isFinite(parsed) && parsed > 0 ? { [key]: parsed } as Record<T, number> : {};
+  return Number.isFinite(parsed) && parsed > 0 ? ({ [key]: parsed } as Record<T, number>) : {};
 }
 
 async function contractPolicyFromArgs(args: string[]): Promise<AgentContractPolicy | undefined> {
-  const policyFile = valueAfter(args, "--policy-file") ?? valueAfter(args, "--contract-policy-file");
+  const policyFile =
+    valueAfter(args, "--policy-file") ?? valueAfter(args, "--contract-policy-file");
   if (policyFile !== undefined) {
     const parsed = JSON.parse(await readFile(policyFile, "utf8")) as unknown;
     try {
@@ -9962,11 +12032,13 @@ async function contractPolicyFromArgs(args: string[]): Promise<AgentContractPoli
 
   const policyName = hasFlag(args, "--strict")
     ? "enterprise"
-    : valueAfter(args, "--policy") ?? valueAfter(args, "--contract-policy");
+    : (valueAfter(args, "--policy") ?? valueAfter(args, "--contract-policy"));
   return policyName === undefined ? undefined : resolveAgentContractPolicy(policyName);
 }
 
-async function readAgentContractReference(inputPath: string): Promise<AgentContract | AgentContractVersion> {
+async function readAgentContractReference(
+  inputPath: string,
+): Promise<AgentContract | AgentContractVersion> {
   const parsed = JSON.parse(await readFile(inputPath, "utf8")) as unknown;
   if (isAgentContractVersionLike(parsed)) {
     return parsed;
@@ -10023,7 +12095,9 @@ function resolvePlanReference(planDir: string, filePath: string): string {
 }
 
 function stringArray(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
 }
 
 function uniqueCliStrings(values: readonly string[]): string[] {
@@ -10067,7 +12141,9 @@ function errorMessage(error: unknown): string {
 }
 
 function isMissingFileError(error: unknown): boolean {
-  return error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT";
+  return (
+    error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT"
+  );
 }
 
 function isRecord(value: unknown): value is Record<string, JsonValue> {
@@ -10091,7 +12167,9 @@ function numberField(value: Record<string, JsonValue>, key: string): number | un
 
 function stringArrayField(value: Record<string, JsonValue>, key: string): string[] {
   const item = value[key];
-  return Array.isArray(item) ? item.filter((entry): entry is string => typeof entry === "string" && entry.trim() !== "") : [];
+  return Array.isArray(item)
+    ? item.filter((entry): entry is string => typeof entry === "string" && entry.trim() !== "")
+    : [];
 }
 
 async function readJsonFile(filePath: string): Promise<unknown> {
@@ -10101,7 +12179,10 @@ async function readJsonFile(filePath: string): Promise<unknown> {
 async function writeJsonFile(outputPath: string, value: unknown): Promise<void> {
   const content = `${JSON.stringify(value, null, 2)}\n`;
   const outputDir = path.dirname(outputPath);
-  const tempPath = path.join(outputDir, `.${path.basename(outputPath)}.${process.pid}.${randomUUID()}.tmp`);
+  const tempPath = path.join(
+    outputDir,
+    `.${path.basename(outputPath)}.${process.pid}.${randomUUID()}.tmp`,
+  );
   await mkdir(outputDir, { recursive: true });
   try {
     await writeFile(tempPath, content, "utf8");
@@ -10338,8 +12419,12 @@ ${renderFamilyReference(RELEASE_COMMANDS)}
 ${renderFamilyReference(FRAMEWORK_COMMANDS)}
   omega first-run status [--dir .] [--evidence .omega/first-run-evidence.json] [--json] [--require-complete]
   omega first-run evidence [--dir .] [--secret OMEGA_MODEL_API_KEY] [--workflow-run trace_id] [--eval-result eval_id] [--simulation-result sim_id] [--release release_id] [--json]
-${renderFamilyReference(MODEL_COMMANDS).replace(/^ {2}omega model smoke \[.*$/mu, (smoke) => // its exit codes go under it, not under the family's last line
-  [smoke, ...modelSmokeExitCodeHelp().map((line) => `    ${line}`)].join("\n"))}
+${renderFamilyReference(MODEL_COMMANDS).replace(
+  /^ {2}omega model smoke \[.*$/mu,
+  (
+    smoke, // its exit codes go under it, not under the family's last line
+  ) => [smoke, ...modelSmokeExitCodeHelp().map((line) => `    ${line}`)].join("\n"),
+)}
   omega models [list|catalog] [--provider <id>] [--grep <text>] [--json]   list the model catalog, by provider; omega models refresh [--json] re-fetches it now
   omega speech-provider check --speech-provider audio-compatible --speech-base-url url [--live-smoke] [--sample-audio audio.wav] [--out .omega/speech-provider-conformance.json] [--check] [--json]
   omega trace communication-review --trace-file .omega/traces.json [--trace-id trace] [--check] [--json]
@@ -10444,7 +12529,9 @@ ${renderFamilyReference(MEMORY_COMMANDS)}
 ${renderFamilyReference(LEARNING_COMMANDS)}
   omega worker [--run-store .omega/runs.json|.omega/runs.sqlite | --server http://127.0.0.1:8787 | --swarm https://hub] [--token <swarm-token>] [--slots 4] [--labels k=v] [--swarm-id <id>] [--claude-bin <path>] [--capabilities omega.capabilities.json] [--server-api-key-env OMEGA_SERVER_API_KEY] [--max-runs 1] [--watch] [--idle-timeout-ms 30000] [--poll-ms 1000] [--recover-stale-after-ms <ms>] [--worker-id <id>] [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral|together|fireworks|cohere|bedrock|azure] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--memory-store .omega/memory.json] [--context-store .omega/contexts.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--fail-on-idle] [--no-mcp] [--json]
     Without --watch the worker drains up to --max-runs runs and exits at the first empty poll. --watch keeps polling until --max-runs is reached or the process is stopped. --idle-timeout-ms N stops either mode at the first empty poll N ms after start.
-${workerExitCodeHelp().map((line) => `  ${line}`).join("\n")}
+${workerExitCodeHelp()
+  .map((line) => `  ${line}`)
+  .join("\n")}
 ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega eval --spec omega.agent.json --suite omega.eval.json [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--trace-out trace.json] [--json] [--regression-out regressions.json] [--repeats N] [--concurrency N] [--fail-on-regression] [--junit <path>] [--record-run] [--eval-store <path>] [--label <label>]
   omega eval runs list [--suite <suiteId>] [--limit <n 1..1000>] [--offset <n>] [--eval-store <path>] [--json]
@@ -10545,16 +12632,17 @@ Durable run mode stores queued/running/succeeded/failed/cancelled state for API 
 Worker drains queued durable runs from a local run store or claims/completes runs through a hosted Omega server, with optional stale-running recovery.
 The public CLI connects to hosted control-plane routes with --server and --server-api-key-env; the Omega runtime API server is not included.
 Serve and deploy commands run a Studio project in production: omega serve answers /studio/v1 behind a bearer token with /health and a graceful drain; omega deploy bundles the project and runs it on local Docker or through a control plane.
-`// Personal hosting stays in the hosted product.
-  .replace(/^  omega personal (?:start|supervise|service) [^\n]*\n/gm, "");
+` // Personal hosting stays in the hosted product.
+    .replace(/^  omega personal (?:start|supervise|service) [^\n]*\n/gm, "");
 }
 
 function printWorkflowHelp(): void {
   const commands = renderFamilyHelp(WORKFLOW_COMMANDS).replace(
     /^ {2}omega workflow run [^\n]*$/mu,
-    (runLine) => [runLine, ...workflowRunStoreHelpLines()].join("\n")
+    (runLine) => [runLine, ...workflowRunStoreHelpLines()].join("\n"),
   );
-  writeWorkflowOutput(workflowOutputWriter("stdout"), { lines: `omega workflow
+  writeWorkflowOutput(workflowOutputWriter("stdout"), {
+    lines: `omega workflow
 
 Commands:
 ${commands}
@@ -10567,11 +12655,15 @@ expire resumes each waiting run past its deadline under a claim, so the step tak
 Repeat --spec to provide multiple agent definitions for team workflows.
 Use --provider chat-completions with --base-url and --model for non-echo model execution.
 Use --ship-cockpit-route-dispatch-plan to lower release route-dispatch remediation into the workflow communication profile before optimization; it reads the scorecard JSON that omega release report --out writes.
-`.trimEnd().split("\n") });
+`
+      .trimEnd()
+      .split("\n"),
+  });
 }
 
 function printWorkflowCommunicationPolicyHelp(): void {
-  writeWorkflowOutput(workflowOutputWriter("stdout"), { lines: `omega workflow communication-policy
+  writeWorkflowOutput(workflowOutputWriter("stdout"), {
+    lines: `omega workflow communication-policy
 
 Commands:
   omega workflow communication-policy save [--profile communication.profile.json|--adaptation communication.adapt.json|--workflow-optimization-result workflow.opt.json] [--policy-id team-coordination] [--workflow-id workflow] [--status candidate|accepted|promoted|retired] [--store .omega/workflow-communication-policies.json] [--json]
@@ -10584,11 +12676,15 @@ Commands:
   omega workflow communication-policy retire <policyRecordId> [--reviewer id] [--json]
 
 Use omega workflow optimize --communication-policy <policyRecordId|policyId|latest> to reuse an accepted or promoted profile.
-`.trimEnd().split("\n") });
+`
+      .trimEnd()
+      .split("\n"),
+  });
 }
 
 function printDelegatedWorkHelp(): void {
-  process.stdout.write(`omega delegated-work
+  process.stdout.write(
+    `omega delegated-work
 
 Commands:
 ${renderFamilyHelp(DELEGATED_WORK_COMMANDS)}
@@ -10624,7 +12720,8 @@ review turns a stored delegated-work session record into a separate omega-code-r
 merge reconciles stored session and review records into omega-merge-reconciliation-receipt/v0, recording integrator decisions, proof commands, rollback refs, and follow-up work. Add --worktree-scope-handoff-eval-record-id with --require-worktree-scope-handoff-eval to require passing scope evidence before acceptance.
 rest consolidates a completed loop into omega-rest-cycle-consolidation/v0, archiving replay refs and binding discoveries, learning artifacts, memory refs, context packs, retired tactics, and next work.
 from-subagent lowers a persisted omega-subagent session into a redacted delegated-work session receipt with replay refs, proof refs, and plan/work-item lineage.
-`.replace(/^  omega (?:serve|personal (?:start|supervise|service)) [^\n]*\n/gm, ""));
+`.replace(/^  omega (?:serve|personal (?:start|supervise|service)) [^\n]*\n/gm, ""),
+  );
 }
 
 function printPersonalHelp(): void {
@@ -11015,56 +13112,108 @@ Run options:
 async function runMainUnmasked(args: string[]): Promise<void> {
   const own = args.includes("--") ? args.slice(0, args.indexOf("--")) : args;
   const command = own[0];
-  const help = command === "profiles" ? profilesHelpRequested(args.slice(1))
-    : command === "help" || command === "--help" || command === "-h" || requestsHelp(own);
+  const help =
+    command === "profiles"
+      ? profilesHelpRequested(args.slice(1))
+      : command === "help" || command === "--help" || command === "-h" || requestsHelp(own);
   if (!help) {
     return await withCliTelemetry(args, async () => {
-    try {
-      return await main(args);
-    } catch (error) { if (command === "workflow" || command === "init") { process.exitCode = await workflowFailureExitCode(error); return; }
-      // A provider name no command knows is a usage error: its message on standard error, exit code 2.
-      const { isUnknownProviderNameError } = await import("./provider-name-refusal.js");
-      if (isOmegaCliUsageError(error) || isUnknownProviderNameError(error)) {
-        process.stderr.write(`${maskBinError(error, error.message)}\n`); // reads the connect store only now; stream first
-        process.exitCode = 2;
-        return;
-      }
-      // A run whose model call got no HTTP reply: the host, the network code, what to check and the troubleshooting
-      // page instead of fetch's bare "fetch failed" (with a proxy variable set, the proxy is named as a possible cause).
-      // `--debug` prints the full error instead, masked as every printed error is. Any other error is printed as it was.
-      if (command === "run") {
-        const { DEBUG_POINTER, modelErrorDebugView, modelKeyRefusalSentence, modelNetworkErrorSentence, modelProxyHint } = await import("./model-network-error.js");
-        // One plain line for each: a host not reached, or a key the vendor refused (the vendor's JSON waits behind --debug).
-        const networkSentence = modelNetworkErrorSentence(error);
-        const refusal = networkSentence === undefined ? modelKeyRefusalSentence(error, valueAfter(args, "--backend")) : undefined;
-        // A refused key also names the check that asks the vendor about it.
-        const checkIt = refusal === undefined ? undefined : (await import("./run-key-lines.js")).providerCheckSentence(valueAfter(args, "--backend"), valueAfter(args, "--model"), process.env);
-        const sentence = networkSentence ?? (refusal === undefined ? undefined : checkIt === undefined ? refusal : `${refusal} ${checkIt}`); const vertex = sentence === undefined ? (await import("./vertex-auth-refusal.js")).vertexAuthRefusalOutput(error, process.env, own.includes("--json")) : undefined; // a Vertex 400 or 401 about the token
-        if (vertex !== undefined && !own.includes("--debug")) { if (vertex.stdout !== undefined) process.stdout.write(`${maskBinError(error, vertex.stdout)}\n`); process.stderr.write(`${maskBinError(error, vertex.stderr)}\n`); process.exitCode = vertex.exitCode; return; } if (own.includes("--debug")) {
-          const plain = sentence ?? vertex?.stderr ?? (error instanceof Error ? error.message : String(error));
-          process.stderr.write(`${maskBinError(error, modelErrorDebugView(error, plain, process.env, valueAfter(args, "--backend")))}\n`);
-          process.exitCode = 1;
+      try {
+        return await main(args);
+      } catch (error) {
+        if (command === "workflow" || command === "init") {
+          process.exitCode = await workflowFailureExitCode(error);
           return;
         }
-        if (sentence !== undefined) {
-          process.stderr.write(`${maskBinError(error, sentence)} ${DEBUG_POINTER}\n`);
-          process.exitCode = 1;
+        // A provider name no command knows is a usage error: its message on standard error, exit code 2.
+        const { isUnknownProviderNameError } = await import("./provider-name-refusal.js");
+        if (isOmegaCliUsageError(error) || isUnknownProviderNameError(error)) {
+          process.stderr.write(`${maskBinError(error, error.message)}\n`); // reads the connect store only now; stream first
+          process.exitCode = 2;
           return;
         }
-        const hint = modelProxyHint(error);
-        if (hint !== undefined) process.stderr.write(`${hint}\n`);
+        // A run whose model call got no HTTP reply: the host, the network code, what to check and the troubleshooting
+        // page instead of fetch's bare "fetch failed" (with a proxy variable set, the proxy is named as a possible cause).
+        // `--debug` prints the full error instead, masked as every printed error is. Any other error is printed as it was.
+        if (command === "run") {
+          const {
+            DEBUG_POINTER,
+            modelErrorDebugView,
+            modelKeyRefusalSentence,
+            modelNetworkErrorSentence,
+            modelProxyHint,
+          } = await import("./model-network-error.js");
+          // One plain line for each: a host not reached, or a key the vendor refused (the vendor's JSON waits behind --debug).
+          const networkSentence = modelNetworkErrorSentence(error);
+          const refusal =
+            networkSentence === undefined
+              ? modelKeyRefusalSentence(error, valueAfter(args, "--backend"))
+              : undefined;
+          // A refused key also names the check that asks the vendor about it.
+          const checkIt =
+            refusal === undefined
+              ? undefined
+              : (await import("./run-key-lines.js")).providerCheckSentence(
+                  valueAfter(args, "--backend"),
+                  valueAfter(args, "--model"),
+                  process.env,
+                );
+          const sentence =
+            networkSentence ??
+            (refusal === undefined
+              ? undefined
+              : checkIt === undefined
+                ? refusal
+                : `${refusal} ${checkIt}`);
+          const vertex =
+            sentence === undefined
+              ? (await import("./vertex-auth-refusal.js")).vertexAuthRefusalOutput(
+                  error,
+                  process.env,
+                  own.includes("--json"),
+                )
+              : undefined; // a Vertex 400 or 401 about the token
+          if (vertex !== undefined && !own.includes("--debug")) {
+            if (vertex.stdout !== undefined)
+              process.stdout.write(`${maskBinError(error, vertex.stdout)}\n`);
+            process.stderr.write(`${maskBinError(error, vertex.stderr)}\n`);
+            process.exitCode = vertex.exitCode;
+            return;
+          }
+          if (own.includes("--debug")) {
+            const plain =
+              sentence ??
+              vertex?.stderr ??
+              (error instanceof Error ? error.message : String(error));
+            process.stderr.write(
+              `${maskBinError(error, modelErrorDebugView(error, plain, process.env, valueAfter(args, "--backend")))}\n`,
+            );
+            process.exitCode = 1;
+            return;
+          }
+          if (sentence !== undefined) {
+            process.stderr.write(`${maskBinError(error, sentence)} ${DEBUG_POINTER}\n`);
+            process.exitCode = 1;
+            return;
+          }
+          const hint = modelProxyHint(error);
+          if (hint !== undefined) process.stderr.write(`${hint}\n`);
+        }
+        // `main()` ends its dispatch with `throw new Error(\`Unknown command: ...\`)` (the command readers key on that
+        // line, so it stays as it is). On the way to the terminal the message gains the nearest public command.
+        const { unknownCommandHint } = await import("./help-public.js");
+        const message = error instanceof Error ? error.message : "";
+        const hint = /^Unknown command: /u.test(message)
+          ? unknownCommandHint(message.slice("Unknown command: ".length))
+          : "";
+        throw maskedCliError(hint === "" ? error : new Error(`${message}. ${hint}`));
       }
-      // `main()` ends its dispatch with `throw new Error(\`Unknown command: ...\`)` (the command readers key on that
-      // line, so it stays as it is). On the way to the terminal the message gains the nearest public command.
-      const { unknownCommandHint } = await import("./help-public.js");
-      const message = error instanceof Error ? error.message : "";
-      const hint = /^Unknown command: /u.test(message) ? unknownCommandHint(message.slice("Unknown command: ".length)) : "";
-      throw maskedCliError(hint === "" ? error : new Error(`${message}. ${hint}`));
-    }
     });
   }
   const { wrapHelpText } = await import("./help-public.js");
-  const { familyHelpFilter, referenceHelpFilter, subcommandHelpFilter } = await import("./help-family-filter.js");
+  const { familyHelpFilter, referenceHelpFilter, subcommandHelpFilter } = await import(
+    "./help-family-filter.js"
+  );
   // Each help page goes through its family's filter, which would drop an option whose input nothing listed writes (none
   // does now: help-option-sources-data.ts). `--internal` is an alias of `--all`; on any other page it changes nothing.
   const shown = own.filter((word) => word !== "--internal"); // an alias of --all, not a switch
@@ -11081,12 +13230,20 @@ async function runMainUnmasked(args: string[]): Promise<void> {
   const write = process.stdout.write.bind(process.stdout);
   const folded = (chunk: string | Uint8Array, ...rest: unknown[]): boolean =>
     (write as (chunk: string | Uint8Array, ...rest: unknown[]) => boolean)(
-      typeof chunk === "string" ? wrapHelpText(publicOnly === undefined ? chunk : publicOnly(chunk)) : chunk,
-      ...rest
+      typeof chunk === "string"
+        ? wrapHelpText(publicOnly === undefined ? chunk : publicOnly(chunk))
+        : chunk,
+      ...rest,
     );
   process.stdout.write = folded as typeof process.stdout.write;
   try {
-    await main(args).catch(async (error: unknown) => { if (command === "workflow" || command === "init") { process.exitCode = await workflowFailureExitCode(error); return; } throw maskedCliError(error); });
+    await main(args).catch(async (error: unknown) => {
+      if (command === "workflow" || command === "init") {
+        process.exitCode = await workflowFailureExitCode(error);
+        return;
+      }
+      throw maskedCliError(error);
+    });
   } finally {
     process.stdout.write = write;
   }
@@ -11097,7 +13254,12 @@ export { hardenOmegaEntryPoint } from "@omega/core";
 
 // The usage error (exit 2) and `omega worker --max-turns` (audit L13-F01, L01-F5). Imported last
 // (imports are hoisted) so the lines above keep the numbers the docs cite.
-import { DEFAULT_CLI_RUN_MAX_TURNS, isOmegaCliUsageError, maxTurnsArg, turnLimitHint } from "./cli-strict-flags.js";
+import {
+  DEFAULT_CLI_RUN_MAX_TURNS,
+  isOmegaCliUsageError,
+  maxTurnsArg,
+  turnLimitHint,
+} from "./cli-strict-flags.js";
 import { profilesCommand, profilesHelpRequested } from "./profiles-command.js";
 
 // What the bin prints for a failed command passes through core's free-text secret redactor, so
@@ -11105,7 +13267,16 @@ import { profilesCommand, profilesHelpRequested } from "./profiles-command.js";
 // "<value>"`) never prints a key typed in the wrong place. Masking happens here, on the way out, so the messages in the
 // source, which readers and docs pin, are unchanged. Imported and defined last so the line numbers above are unchanged.
 // The redactor also masks known credential values: env values, and keys saved in the connect store (maskPrintedError, 1524).
-import { environmentVariableNameForMessage, maskCaughtErrorText, maskEchoedField, maskEchoedSpan, maskEchoedValue, maskPrintedError, printedErrorSecrets, redactWithKnownValues } from "./environment-variable-name.js";
+import {
+  environmentVariableNameForMessage,
+  maskCaughtErrorText,
+  maskEchoedField,
+  maskEchoedSpan,
+  maskEchoedValue,
+  maskPrintedError,
+  printedErrorSecrets,
+  redactWithKnownValues,
+} from "./environment-variable-name.js";
 
 /** `error` as {@link runMain} passes it to the bin: the same error when its message holds no secret shape, else a new one with them masked. */
 function maskedCliError(error: unknown): unknown {
@@ -11117,7 +13288,10 @@ function maskedCliError(error: unknown): unknown {
 
 /** The bin's entry point: {@link runMainUnmasked} inside {@link withSecretsMaskedOnStderr}. */
 export async function runMain(args = process.argv.slice(2)): Promise<void> {
-  registerStoredSecretValuesForProviders(); await withSecretsMaskedOnStderr(() => withTypedEchoMaskedOnOutput(args, () => runMainUnmasked(args)));
+  registerStoredSecretValuesForProviders();
+  await withSecretsMaskedOnStderr(() =>
+    withTypedEchoMaskedOnOutput(args, () => runMainUnmasked(args)),
+  );
 }
 
 /**
@@ -11133,13 +13307,22 @@ export async function runMain(args = process.argv.slice(2)): Promise<void> {
  * store is read only by echoes and the bin's error mask, maskPrintedError). The original write is restored on every exit but the bin's.
  */
 export async function withSecretsMaskedOnStderr<T>(run: () => Promise<T>): Promise<T> {
-  const write = process.stderr.write; if (outputMaskedUntilExit) originalStderrWrite ??= write; stderrBeforeSecretMask = write;
+  const write = process.stderr.write;
+  if (outputMaskedUntilExit) originalStderrWrite ??= write;
+  stderrBeforeSecretMask = write;
   process.stderr.write = ((chunk: unknown, ...rest: unknown[]): boolean =>
-    (write as (chunk: unknown, ...rest: unknown[]) => boolean).call(process.stderr, typeof chunk === "string" ? redactWithKnownValues(chunk) : chunk, ...rest)) as typeof process.stderr.write;
+    (write as (chunk: unknown, ...rest: unknown[]) => boolean).call(
+      process.stderr,
+      typeof chunk === "string" ? redactWithKnownValues(chunk) : chunk,
+      ...rest,
+    )) as typeof process.stderr.write;
   try {
     return await run();
   } finally {
-    if (!outputMaskedUntilExit) { process.stderr.write = write; stderrBeforeSecretMask = undefined; }
+    if (!outputMaskedUntilExit) {
+      process.stderr.write = write;
+      stderrBeforeSecretMask = undefined;
+    }
   }
 }
 
@@ -11152,7 +13335,10 @@ export async function withSecretsMaskedOnStderr<T>(run: () => Promise<T>): Promi
 export function typedEchoSegments(args: readonly string[]): string[] {
   const segments = new Set<string>();
   for (const arg of args) {
-    for (const part of [arg, ...regExpMatchAll(arg, /[^=/\\.:,;@?&#\s]+/gu).map((match) => match[0])]) {
+    for (const part of [
+      arg,
+      ...regExpMatchAll(arg, /[^=/\\.:,;@?&#\s]+/gu).map((match) => match[0]),
+    ]) {
       if (part.length < 16) continue;
       for (const spelling of spelledForms(part)) segments.add(spelling); // encodings only: a normalized form of a long argument is never a short trigger (review R32S14-*-ARGV-*)
     }
@@ -11197,20 +13383,36 @@ export function typedEchoSegments(args: readonly string[]): string[] {
  * CLI source calls it on these streams); children on inherited descriptors that are not credential-capable (the hub's
  * attached run of the user's own code, $EDITOR, the personal supervisor's omega child, launchctl/systemctl).
  */
-export async function withTypedEchoMaskedOnOutput<T>(args: readonly string[], run: () => Promise<T>): Promise<T> {
+export async function withTypedEchoMaskedOnOutput<T>(
+  args: readonly string[],
+  run: () => Promise<T>,
+): Promise<T> {
   const always = byteSpellings(spellingsOf(environmentSecretValues(process.env, true)));
   const triggers = byteSpellings(typedEchoSegments(args));
   // One read for both streams; read again when this process wrote the store or its identity changed (one stat).
-  let stored: { readonly version: string; readonly spellings: readonly string[]; readonly unreadable: boolean } | undefined; const outerRead = sharedStoreState()[0]; // a nested boundary shares the outer read
+  let stored:
+    | {
+        readonly version: string;
+        readonly spellings: readonly string[];
+        readonly unreadable: boolean;
+      }
+    | undefined;
+  const outerRead = sharedStoreState()[0]; // a nested boundary shares the outer read
   const version = (): string => `${connectStoreWriteCount()}|${connectStoreIdentity()}`;
   const read = (): NonNullable<typeof stored> => {
-    const now = version(); if (outerRead !== undefined) { const outer = outerRead(); stored = { version: now, spellings: outer.spellings, unreadable: outer.unreadable }; return stored; }
+    const now = version();
+    if (outerRead !== undefined) {
+      const outer = outerRead();
+      stored = { version: now, spellings: outer.spellings, unreadable: outer.unreadable };
+      return stored;
+    }
     if (stored === undefined || stored.version !== now) {
       const found = readStoredSecretValues();
       const spellings = byteSpellings(spellingsOf(found.values));
       // fw107b r21 (fi-security (a)): a saved value longer than OUTPUT_MASK_MAX_PATTERN is masked as segments, not refused.
       stored = { version: now, spellings, unreadable: found.unreadable };
-      if (stored.unreadable) noteMaskingFailedClosed(found.reason ?? "too many or too long saved values");
+      if (stored.unreadable)
+        noteMaskingFailedClosed(found.reason ?? "too many or too long saved values");
     }
     return stored;
   };
@@ -11224,15 +13426,48 @@ export async function withTypedEchoMaskedOnOutput<T>(args: readonly string[], ru
     gatedLoaded: (): boolean => stored !== undefined || peekSharedStore() !== undefined,
     // Checked on every write after the read (one stat), so a store written or replaced since is read again.
     gatedVersion: version,
-    placeholder: REDACTED_PLACEHOLDER
+    placeholder: REDACTED_PLACEHOLDER,
   };
-  const priorNotice = failedClosedNotice; const outerActive = sharedStoreState()[0] !== undefined && failedClosedNotice !== undefined; if (!outerActive) failedClosedNotice = (stderrBeforeSecretMask ?? process.stderr.write).bind(process.stderr) as (text: string) => boolean; // a nested boundary keeps the outermost raw notice writer (review R32S6-OPS-NESTED-BOUNDARY-LEAVES-NOTICES-ROUTED-THROUGH-OUTER-MASKER)
-  if (!outerActive) maskingFailedClosedNoted = false; const priorListeners = [onOutputMaskFailure(noteMaskingFailure), onStoreUnreadable(noteMaskingFailedClosed)] as const; const priorShared = sharedStoreState(); if (priorShared[0] === undefined) setSharedStoreReader(read, (refresh = true) => (stored === undefined ? undefined : refresh ? read() : stored)); // refresh false: the loaded set as it is, no read (review R32S8-*-SHAPE-POSTPASS-*)
-  const stdoutJson = promisesJsonOutput(args) || stdoutJsonActive; const priorStdoutJson = stdoutJsonActive; stdoutJsonActive = stdoutJson; const restores = [process.stdout, process.stderr].map((stream) => maskStream(stream, new OutputMaskStream(stream === process.stdout ? { ...sources, jsonMode: stdoutJson, jsonFragment: priorStdoutJson } : sources))); // a nested boundary keeps the strongest active stdout JSON contract (review R32S11-OPS-NESTED-TEXT-BOUNDARY-BYPASSES-OUTER-JSON-CONTRACT)
+  const priorNotice = failedClosedNotice;
+  const outerActive = sharedStoreState()[0] !== undefined && failedClosedNotice !== undefined;
+  if (!outerActive)
+    failedClosedNotice = (stderrBeforeSecretMask ?? process.stderr.write).bind(process.stderr) as (
+      text: string,
+    ) => boolean; // a nested boundary keeps the outermost raw notice writer (review R32S6-OPS-NESTED-BOUNDARY-LEAVES-NOTICES-ROUTED-THROUGH-OUTER-MASKER)
+  if (!outerActive) maskingFailedClosedNoted = false;
+  const priorListeners = [
+    onOutputMaskFailure(noteMaskingFailure),
+    onStoreUnreadable(noteMaskingFailedClosed),
+  ] as const;
+  const priorShared = sharedStoreState();
+  if (priorShared[0] === undefined)
+    setSharedStoreReader(read, (refresh = true) =>
+      stored === undefined ? undefined : refresh ? read() : stored,
+    ); // refresh false: the loaded set as it is, no read (review R32S8-*-SHAPE-POSTPASS-*)
+  const stdoutJson = promisesJsonOutput(args) || stdoutJsonActive;
+  const priorStdoutJson = stdoutJsonActive;
+  stdoutJsonActive = stdoutJson;
+  const restores = [process.stdout, process.stderr].map((stream) =>
+    maskStream(
+      stream,
+      new OutputMaskStream(
+        stream === process.stdout
+          ? { ...sources, jsonMode: stdoutJson, jsonFragment: priorStdoutJson }
+          : sources,
+      ),
+    ),
+  ); // a nested boundary keeps the strongest active stdout JSON contract (review R32S11-OPS-NESTED-TEXT-BOUNDARY-BYPASSES-OUTER-JSON-CONTRACT)
   try {
     return await run();
   } finally {
-    for (const restore of restores.reverse()) restore(outputMaskedUntilExit); if (!outputMaskedUntilExit) { stdoutJsonActive = priorStdoutJson; restoreSharedStoreState(priorShared); onOutputMaskFailure(priorListeners[0]); onStoreUnreadable(priorListeners[1]); failedClosedNotice = priorNotice; } // a retained (keep-until-exit) JSON writer keeps its contract (review R32S13-OPS-RETAINED-JSON-WRITER-LOSES-ACTIVE-CONTRACT)
+    for (const restore of restores.reverse()) restore(outputMaskedUntilExit);
+    if (!outputMaskedUntilExit) {
+      stdoutJsonActive = priorStdoutJson;
+      restoreSharedStoreState(priorShared);
+      onOutputMaskFailure(priorListeners[0]);
+      onStoreUnreadable(priorListeners[1]);
+      failedClosedNotice = priorNotice;
+    } // a retained (keep-until-exit) JSON writer keeps its contract (review R32S13-OPS-RETAINED-JSON-WRITER-LOSES-ACTIVE-CONTRACT)
   }
 }
 
@@ -11249,7 +13484,12 @@ function maskStream(stream: NodeJS.WriteStream, mask: OutputMaskStream): (keep?:
     return write.call(stream, textOrBytes(bytes), callback);
   };
   const masked = (bytes: string): string => {
-    try { return mask.push(bytes); } catch { noteMaskingFailure("masking-error"); return REDACTED_PLACEHOLDER; }
+    try {
+      return mask.push(bytes);
+    } catch {
+      noteMaskingFailure("masking-error");
+      return REDACTED_PLACEHOLDER;
+    }
   };
   let ended = false;
   const end = (): void => {
@@ -11260,22 +13500,45 @@ function maskStream(stream: NodeJS.WriteStream, mask: OutputMaskStream): (keep?:
     // SEC-07/OPS-05), then the end: written as it is when it starts nothing, as the placeholder when it does.
     const last = carried.toString("latin1");
     carried = Buffer.alloc(0);
-    try { rest = (last === "" ? "" : mask.push(last)) + mask.flush(); } catch { noteMaskingFailure("masking-error"); rest = REDACTED_PLACEHOLDER; }
+    try {
+      rest = (last === "" ? "" : mask.push(last)) + mask.flush();
+    } catch {
+      noteMaskingFailure("masking-error");
+      rest = REDACTED_PLACEHOLDER;
+    }
     if (rest !== "") write.call(stream, textOrBytes(rest));
   };
-  const onExit = (): void => { end(); if (mask.failure !== undefined || maskingFailedThisRun()) exitNonzeroAfterMaskFailure(); };
+  const onExit = (): void => {
+    end();
+    if (mask.failure !== undefined || maskingFailedThisRun()) exitNonzeroAfterMaskFailure();
+  };
   process.once("exit", onExit);
-  stream.write = ((chunk: unknown, encodingOrCallback?: unknown, maybeCallback?: unknown): boolean => {
-    const callback = (typeof encodingOrCallback === "function" ? encodingOrCallback : maybeCallback) as ((error?: Error | null) => void) | undefined;
-    const encoding = typeof encodingOrCallback === "string" && Buffer.isEncoding(encodingOrCallback) ? encodingOrCallback : "utf8";
+  stream.write = ((
+    chunk: unknown,
+    encodingOrCallback?: unknown,
+    maybeCallback?: unknown,
+  ): boolean => {
+    const callback = (
+      typeof encodingOrCallback === "function" ? encodingOrCallback : maybeCallback
+    ) as ((error?: Error | null) => void) | undefined;
+    const encoding =
+      typeof encodingOrCallback === "string" && Buffer.isEncoding(encodingOrCallback)
+        ? encodingOrCallback
+        : "utf8";
     let bytes: Buffer;
     if (typeof chunk === "string") bytes = Buffer.from(chunk, encoding);
-    else if (chunk instanceof Uint8Array) bytes = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+    else if (chunk instanceof Uint8Array)
+      bytes = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
     else return write.call(stream, chunk, encodingOrCallback, maybeCallback);
     if (ended) {
       // A write after the end (another exit handler): masked and ended at once, nothing held.
       let out: string;
-      try { out = mask.push(bytes.toString("latin1")) + mask.flush(); } catch { noteMaskingFailure("masking-error"); out = REDACTED_PLACEHOLDER; }
+      try {
+        out = mask.push(bytes.toString("latin1")) + mask.flush();
+      } catch {
+        noteMaskingFailure("masking-error");
+        out = REDACTED_PLACEHOLDER;
+      }
       return emit(out, callback);
     }
     const joined = carried.length === 0 ? bytes : Buffer.concat([carried, bytes]);
@@ -11284,7 +13547,8 @@ function maskStream(stream: NodeJS.WriteStream, mask: OutputMaskStream): (keep?:
     return emit(masked(joined.toString("latin1", 0, whole)), callback);
   }) as typeof stream.write;
   return (keep = false) => {
-    end(); if (mask.failure !== undefined || maskingFailedThisRun()) exitNonzeroAfterMaskFailure();
+    end();
+    if (mask.failure !== undefined || maskingFailedThisRun()) exitNonzeroAfterMaskFailure();
     if (!keep) process.removeListener("exit", onExit);
     if (!keep) stream.write = write as typeof stream.write;
   };
@@ -11321,7 +13585,8 @@ function completeUtf8Length(bytes: Uint8Array): number {
 /** Every value's spellings ({@link outputSpellingsOf}), 8+ characters. */
 function spellingsOf(values: readonly string[]): string[] {
   const spellings = new Set<string>();
-  for (const value of values) if (value.length >= 8) for (const spelling of outputSpellingsOf(value)) spellings.add(spelling); // the floor is the credential's, not each spelling's: a normalized form of 4-7 bytes stays protected (review R32S13-*-FLOOR)
+  for (const value of values)
+    if (value.length >= 8) for (const spelling of outputSpellingsOf(value)) spellings.add(spelling); // the floor is the credential's, not each spelling's: a normalized form of 4-7 bytes stays protected (review R32S13-*-FLOOR)
   return [...spellings];
 }
 
@@ -11340,7 +13605,9 @@ function noteMaskingFailedClosed(reason: StoredSecretValuesUnreadableReason): vo
   if (maskingFailedClosedNoted || failedClosedNotice === undefined) return;
   maskingFailedClosedNoted = true;
   try {
-    failedClosedNotice(`omega: connect.json could not be used (${reason}), so long strings of letters and digits in this output are shown as [redacted] in case they are saved keys.\n`);
+    failedClosedNotice(
+      `omega: connect.json could not be used (${reason}), so long strings of letters and digits in this output are shown as [redacted] in case they are saved keys.\n`,
+    );
   } catch {
     // The notice is best-effort; masking already failed closed.
   }
@@ -11349,9 +13616,23 @@ function noteMaskingFailedClosed(reason: StoredSecretValuesUnreadableReason): vo
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { REDACTED_PLACEHOLDER } from "@omega/core";
 import { environmentSecretValues } from "./connect/known-secret-values.js";
-import { connectStoreIdentity, connectStoreWriteCount, readStoredSecretValues, type StoredSecretValuesUnreadableReason } from "./connect/stored-secret-values.js";
+import {
+  connectStoreIdentity,
+  connectStoreWriteCount,
+  readStoredSecretValues,
+  type StoredSecretValuesUnreadableReason,
+} from "./connect/stored-secret-values.js";
 import { outputSpellingsOf, spelledForms } from "./environment-variable-name.js";
-import { OutputMaskStream, onOutputMaskFailure, onStoreUnreadable, peekSharedStore, restoreSharedStoreState, setSharedStoreReader, sharedStoreState, type OutputMaskFailure } from "./output-mask-stream.js";
+import {
+  OutputMaskStream,
+  onOutputMaskFailure,
+  onStoreUnreadable,
+  peekSharedStore,
+  restoreSharedStoreState,
+  setSharedStoreReader,
+  sharedStoreState,
+  type OutputMaskFailure,
+} from "./output-mask-stream.js";
 export { OutputMaskStream };
 export { spawnWithMaskedOutput } from "./masked-child-output.js";
 
@@ -11388,13 +13669,18 @@ let originalStderrWrite: typeof process.stderr.write | undefined;
 
 /** The fixed notices (site gate site-claims-gate-fw107b-cli-notices-n1n2-1102): no name, path, value or error text. */
 export const OUTPUT_MASK_FAILURE_NOTICES: Readonly<Record<OutputMaskFailure, string>> = {
-  "too-many-matches": "omega: affected output was withheld or replaced with [redacted] because it contained too many possible saved-key or credential-value matches to mask individually, so the command exits with an error. The error is about the output only: the operation may already have completed, so check before running it again.\n",
-  "too-large": "omega: the masking patterns for saved keys, credential values and command-line text exceeded their size limit, so affected output was withheld or replaced with [redacted] and the command exits with an error. Output already written is unchanged. The error is about the output only: the operation may already have completed, so check before running it again.\n",
-  "unparseable-json": "omega: this command's output was handled as JSON and contained what may be a saved key or credential value that could not be masked safely there, so affected JSON output was withheld or replaced with [redacted] and the command exits with an error. The error is about the output only: the operation may already have completed, so check before running it again.\n",
+  "too-many-matches":
+    "omega: affected output was withheld or replaced with [redacted] because it contained too many possible saved-key or credential-value matches to mask individually, so the command exits with an error. The error is about the output only: the operation may already have completed, so check before running it again.\n",
+  "too-large":
+    "omega: the masking patterns for saved keys, credential values and command-line text exceeded their size limit, so affected output was withheld or replaced with [redacted] and the command exits with an error. Output already written is unchanged. The error is about the output only: the operation may already have completed, so check before running it again.\n",
+  "unparseable-json":
+    "omega: this command's output was handled as JSON and contained what may be a saved key or credential value that could not be masked safely there, so affected JSON output was withheld or replaced with [redacted] and the command exits with an error. The error is about the output only: the operation may already have completed, so check before running it again.\n",
   // N4: checking part of the output needed too much work.
-  "too-much-work": "omega: checking part of this output for saved keys or credential values needed too much work, so affected output was withheld or replaced with [redacted] and the command exits with an error. The error is about the output only: the operation may already have completed, so check before running it again.\n",
+  "too-much-work":
+    "omega: checking part of this output for saved keys or credential values needed too much work, so affected output was withheld or replaced with [redacted] and the command exits with an error. The error is about the output only: the operation may already have completed, so check before running it again.\n",
   // N5 (fw107b r26, site rows approvals-n1n2n5-draft-r26.jsonl; r27 bytes approvals-n1n5-draft-r27.jsonl): a masker threw and its caller wrote [redacted] instead.
-  "masking-error": "omega: output masking failed, so affected output was withheld or replaced with [redacted] and the command exits with an error. The error is about the output only: the operation may already have completed, so check before running it again.\n"
+  "masking-error":
+    "omega: output masking failed, so affected output was withheld or replaced with [redacted] and the command exits with an error. The error is about the output only: the operation may already have completed, so check before running it again.\n",
 };
 
 /**
@@ -11456,14 +13742,29 @@ function latchExitFailure(): void {
   const emit = process.emit;
   const exit = process.exit;
   try {
-    process.emit = function emitThenKeepFailure(this: NodeJS.Process, event: string | symbol, ...rest: unknown[]): boolean {
-      const result = (emit as (this: NodeJS.Process, ...args: unknown[]) => boolean).call(this, event, ...rest);
-      if (event === "exit" && maskingFailedSticky && exitsAsSuccess(process.exitCode)) process.exitCode = 1;
+    process.emit = function emitThenKeepFailure(
+      this: NodeJS.Process,
+      event: string | symbol,
+      ...rest: unknown[]
+    ): boolean {
+      const result = (emit as (this: NodeJS.Process, ...args: unknown[]) => boolean).call(
+        this,
+        event,
+        ...rest,
+      );
+      if (event === "exit" && maskingFailedSticky && exitsAsSuccess(process.exitCode))
+        process.exitCode = 1;
       return result;
     } as typeof process.emit;
-    process.exit = function exitKeepingFailure(this: NodeJS.Process, code?: string | number | null): never {
+    process.exit = function exitKeepingFailure(
+      this: NodeJS.Process,
+      code?: string | number | null,
+    ): never {
       const requested = code === undefined || code === null ? process.exitCode : code;
-      return (exit as (this: NodeJS.Process, code?: string | number | null) => never).call(this, maskingFailedSticky && exitsAsSuccess(requested) ? 1 : code);
+      return (exit as (this: NodeJS.Process, code?: string | number | null) => never).call(
+        this,
+        maskingFailedSticky && exitsAsSuccess(requested) ? 1 : code,
+      );
     } as typeof process.exit;
   } catch {
     // The plain assignment in exitNonzeroAfterMaskFailure stays.
@@ -11497,18 +13798,37 @@ function maskingFailedThisRun(): boolean {
  */
 export function promisesJsonOutput(args: readonly string[]): boolean {
   const command = args[0];
-  if (command === undefined || command.startsWith("-") || command === "help" || command === "version") return false;
+  if (
+    command === undefined ||
+    command.startsWith("-") ||
+    command === "help" ||
+    command === "version"
+  )
+    return false;
   if (command === "profiles") {
     const end = args.indexOf("--");
-    return !profilesHelpRequested(args.slice(1)) && args.slice(1, end < 0 ? undefined : end).includes("--json");
+    return (
+      !profilesHelpRequested(args.slice(1)) &&
+      args.slice(1, end < 0 ? undefined : end).includes("--json")
+    );
   }
   // Help first, as main answers it before any handler (review R25-SCHEMA-HELP-IS-CLASSIFIED-AS-JSON), and only where
   // main does answer it (review R25-HEAD-HELP-AFTER-SEPARATOR-DISABLES-JSON): the central help for a command in its
   // inventory (--help or -h anywhere), else the subcommand help main resolves (which stops at "--").
-  if (requestsHelp(args.slice(1)) && (needsCentralHelp(command) || resolveSubcommandHelp(args, fullHelpText()) !== undefined)) return false;
+  if (
+    requestsHelp(args.slice(1)) &&
+    (needsCentralHelp(command) || resolveSubcommandHelp(args, fullHelpText()) !== undefined)
+  )
+    return false;
   // blueprint answers its own help (blueprint-command.ts: the leaf "help"/--help/-h, or --help/-h anywhere after the
   // leaf, or "help" right after it), which main's resolver leaves to it.
-  if (command === "blueprint" && (["help", "--help", "-h"].includes(args[1] ?? "") || requestsHelp(args.slice(2)) || args[2] === "help")) return false;
+  if (
+    command === "blueprint" &&
+    (["help", "--help", "-h"].includes(args[1] ?? "") ||
+      requestsHelp(args.slice(2)) ||
+      args[2] === "help")
+  )
+    return false;
   // The other help main's resolver leaves to a handler that answers it (cli-subcommand-help.ts: the families with their
   // own subcommand help, the paths with their own help), and hub's (hub-command.ts: no leaf, or help as the leaf)
   // (fw107b r26, review R26-HANDLER-OWNED-HELP-MISCLASSIFIED-AS-JSON).
@@ -11517,20 +13837,46 @@ export function promisesJsonOutput(args: readonly string[]): boolean {
     const named = before.filter((arg) => !arg.startsWith("-"));
     // The family by the resolver's own alias map (releases is release: review R26-HEAD-RELEASES-HELP-ALIAS-CLOSED-RESIDUAL).
     const family = Object.hasOwn(REFERENCE_NAME, command) ? REFERENCE_NAME[command]! : command;
-    if (requestsHelp(before.slice(1)) && (FAMILIES_WITH_OWN_SUBCOMMAND_HELP.has(family) || PATHS_WITH_OWN_HELP.has([family, ...named.slice(1, 2)].join(" ")) || PATHS_WITH_OWN_HELP.has([family, ...named.slice(1, 3)].join(" ")))) return false;
-    if (asksMorePathForOwnHelp(args) || (command === "hub" && (args[1] === undefined || ["--help", "-h", "help"].includes(args[1])))) return false;
+    if (
+      requestsHelp(before.slice(1)) &&
+      (FAMILIES_WITH_OWN_SUBCOMMAND_HELP.has(family) ||
+        PATHS_WITH_OWN_HELP.has([family, ...named.slice(1, 2)].join(" ")) ||
+        PATHS_WITH_OWN_HELP.has([family, ...named.slice(1, 3)].join(" ")))
+    )
+      return false;
+    if (
+      asksMorePathForOwnHelp(args) ||
+      (command === "hub" && (args[1] === undefined || ["--help", "-h", "help"].includes(args[1])))
+    )
+      return false;
   }
   if (command === "schema") return schemaPromisesJson(args.slice(1));
   const end = args.indexOf("--");
   const head = end === -1 ? args : args.slice(0, end);
   const words = head.filter((arg) => !arg.startsWith("-"));
   const sub = words[1];
-  if (NO_STRUCTURED_STDOUT.has(command)) return command === "serve" && args[1] === "token" && head.includes("--json");
+  if (NO_STRUCTURED_STDOUT.has(command))
+    return command === "serve" && args[1] === "token" && head.includes("--json");
   // runs export writes JSONL by default; its exact --out flag selects a file, and help is text.
-  if (command === "runs" && args[1] === "export" && !args.includes("--out") && !requestsHelp(args.slice(2))) return true;
+  if (
+    command === "runs" &&
+    args[1] === "export" &&
+    !args.includes("--out") &&
+    !requestsHelp(args.slice(2))
+  )
+    return true;
   // Manifest handlers always write JSON, except their own --help (also honored after "--").
-  if (command === "channels" && args[1] === "manifest" && (args[2] === "slack" || args[2] === "teams")) return !args.includes("--help");
-  if (command === "learn" && (sub === "cohort" || sub === "gate" || sub === "loop" || sub === "export")) return true;
+  if (
+    command === "channels" &&
+    args[1] === "manifest" &&
+    (args[2] === "slack" || args[2] === "teams")
+  )
+    return !args.includes("--help");
+  if (
+    command === "learn" &&
+    (sub === "cohort" || sub === "gate" || sub === "loop" || sub === "export")
+  )
+    return true;
   // blueprint's own --out reader: the next argument after the first --out, written to a file only when it is a non-empty
   // string (review R25-HEAD-BLUEPRINT-OUT-PRESENCE-STILL-MISREADS-JSON-DESTINATION).
   if (command === "blueprint" && (sub === "from-spec" || sub === "compile")) {
@@ -11544,17 +13890,26 @@ export function promisesJsonOutput(args: readonly string[]): boolean {
   // JSON for the whole of both families: their human text (summaries, help) then fails closed on a collision, the
   // declared closed direction, never malformed JSON at exit 0.
   //
-  if (command === "realtime" || command === "runtime-session" || command === "runtime-sessions") return true;
+  if (command === "realtime" || command === "runtime-session" || command === "runtime-sessions")
+    return true;
   if (command === "mcp" && sub === "serve") return !head.includes("--http");
   // run's strict parser keeps "--" and what follows, and runSpec reads its flags only before that "--" (run-spec-file.ts
   // runFlagArgs; after it is the prompt): so the census does too (review R25-JSON-CENSUS-STILL-MISREADS-RUN-SEPARATOR, lens 15064).
   // The shared strict parser takes "--name=value" as "--name value" (strict-flags.ts), and handlers then read flags
   // from the whole array, so "--input=--durable" or "--tag=--json" reach them as the flag (corners CR-25..CR-29):
   // selectors are read from the arguments split that way.
-  const tokens = args.flatMap((arg) => arg.startsWith("--") && arg.includes("=") ? [arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)] : [arg]);
+  const tokens = args.flatMap((arg) =>
+    arg.startsWith("--") && arg.includes("=")
+      ? [arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)]
+      : [arg],
+  );
   if (command === "run") {
-    const cut = tokens.indexOf("--"), runTokens = cut === -1 ? tokens : tokens.slice(0, cut);
-    return runTokens.includes("--events") || (runTokens.includes("--json") && runTokens.includes("--durable"));
+    const cut = tokens.indexOf("--"),
+      runTokens = cut === -1 ? tokens : tokens.slice(0, cut);
+    return (
+      runTokens.includes("--events") ||
+      (runTokens.includes("--json") && runTokens.includes("--durable"))
+    );
   }
   // hub parses its own flags before "--" (parseHubArgs): --json or --json=<x> there, a value flag taking the next
   // argument as its value; what follows "--" is passthrough (reviews R25-HEAD-HUB-PASSTHROUGH-JSON-FLAG-TRUNCATES-HUMAN-OUTPUT,
@@ -11563,7 +13918,10 @@ export function promisesJsonOutput(args: readonly string[]): boolean {
   if (tokens.includes("--json")) return true;
   // --jsonl is code-worker's selector only (the census; review R26-OPS-GENERIC-JSONL-SELECTOR-TRUNCATES-MODEL-LISTING),
   // under every name main dispatches to it (review R26-HEAD-JSONL-ALIAS-REGRESSION-IS-OPEN-DIRECTION).
-  return (command === "code-worker" || command === "codeworker" || command === "coder") && tokens.includes("--jsonl");
+  return (
+    (command === "code-worker" || command === "codeworker" || command === "coder") &&
+    tokens.includes("--jsonl")
+  );
 }
 
 /** hub's own flag reading (hub-command.ts parseHubArgs): --json, or --json=<x>, not taken as a value flag's value. */
@@ -11596,12 +13954,46 @@ function schemaPromisesJson(rest: readonly string[]): boolean {
   return false;
 }
 
-const SCHEMA_DOCUMENT_LEAVES: ReadonlySet<string> = new Set(["agent-spec", "agent-interaction-protocol", "proof-receipt", "runtime-adapter", "stamp"]);
-const SCHEMA_REPORT_LEAVES: ReadonlySet<string> = new Set(["migration-plan", "plan", "sdk-conformance-report", "sdk-conformance"]);
-const SCHEMA_SUMMARY_LEAVES: ReadonlySet<string> = new Set(["artifacts", "list", "bindings", "sdk-bindings", "codegen", "sdk-codegen", "generated-sdk"]);
+const SCHEMA_DOCUMENT_LEAVES: ReadonlySet<string> = new Set([
+  "agent-spec",
+  "agent-interaction-protocol",
+  "proof-receipt",
+  "runtime-adapter",
+  "stamp",
+]);
+const SCHEMA_REPORT_LEAVES: ReadonlySet<string> = new Set([
+  "migration-plan",
+  "plan",
+  "sdk-conformance-report",
+  "sdk-conformance",
+]);
+const SCHEMA_SUMMARY_LEAVES: ReadonlySet<string> = new Set([
+  "artifacts",
+  "list",
+  "bindings",
+  "sdk-bindings",
+  "codegen",
+  "sdk-codegen",
+  "generated-sdk",
+]);
 
 /** Commands with no structured standard output, whatever their arguments (the census): --json does not make them JSON. */
-const NO_STRUCTURED_STDOUT: ReadonlySet<string> = new Set(["dev", "studio", "serve", "web", "web-chat", "gui", "gateway", "update", "upgrade", "login", "auth", "account", "completion", "completions"]);
+const NO_STRUCTURED_STDOUT: ReadonlySet<string> = new Set([
+  "dev",
+  "studio",
+  "serve",
+  "web",
+  "web-chat",
+  "gui",
+  "gateway",
+  "update",
+  "upgrade",
+  "login",
+  "auth",
+  "account",
+  "completion",
+  "completions",
+]);
 
 /**
  * A failed command's message as the bin prints it (fw107b r25/r26, reviews R25-BIN-ERROR-BYPASSES-PROTECTED-SPELLINGS,
@@ -11617,11 +14009,32 @@ const NO_STRUCTURED_STDOUT: ReadonlySet<string> = new Set(["dev", "studio", "ser
 function maskBinError(error: unknown, text: string): string {
   try {
     const secrets = printedErrorSecrets(error);
-    const mask = new OutputMaskStream({ always: byteSpellings(secrets.spellings), triggers: [], gated: () => [], gatedFailClosed: () => secrets.unreadable, placeholder: REDACTED_PLACEHOLDER });
+    const mask = new OutputMaskStream({
+      always: byteSpellings(secrets.spellings),
+      triggers: [],
+      gated: () => [],
+      gatedFailClosed: () => secrets.unreadable,
+      placeholder: REDACTED_PLACEHOLDER,
+    });
     const out = mask.push(Buffer.from(text, "utf8").toString("latin1")) + mask.flush();
     if (mask.failure !== undefined) return REDACTED_PLACEHOLDER;
-    if (secrets.unreadable) noteMaskingFailedClosed(secrets.reason ?? "too many or too long saved values");
-    const shaped = Buffer.from(maskPrintedError(error, Buffer.from(out, "latin1").toString("utf8")), "utf8").toString("latin1"); const final = new OutputMaskStream({ always: byteSpellings(secrets.spellings), triggers: [], gated: () => [], gatedFailClosed: () => secrets.unreadable, placeholder: REDACTED_PLACEHOLDER }); const last = final.push(shaped) + final.flush(); return final.failure !== undefined ? REDACTED_PLACEHOLDER : Buffer.from(last, "latin1").toString("utf8"); // core's shapes can insert [redacted] after a start the first pass kept: the marker rule again (review R32S7-SEC-STDERR-POSTPASS-INSERTS-A-MARKER-AFTER-THE-FINAL-STREAM-CHECK)
+    if (secrets.unreadable)
+      noteMaskingFailedClosed(secrets.reason ?? "too many or too long saved values");
+    const shaped = Buffer.from(
+      maskPrintedError(error, Buffer.from(out, "latin1").toString("utf8")),
+      "utf8",
+    ).toString("latin1");
+    const final = new OutputMaskStream({
+      always: byteSpellings(secrets.spellings),
+      triggers: [],
+      gated: () => [],
+      gatedFailClosed: () => secrets.unreadable,
+      placeholder: REDACTED_PLACEHOLDER,
+    });
+    const last = final.push(shaped) + final.flush();
+    return final.failure !== undefined
+      ? REDACTED_PLACEHOLDER
+      : Buffer.from(last, "latin1").toString("utf8"); // core's shapes can insert [redacted] after a start the first pass kept: the marker rule again (review R32S7-SEC-STDERR-POSTPASS-INSERTS-A-MARKER-AFTER-THE-FINAL-STREAM-CHECK)
   } catch {
     // A masker that threw is a closed failure (N5, sticky, exit 1), never a silent placeholder (site gate r27, lens a P2).
     noteMaskingFailure("masking-error");
@@ -11639,23 +14052,44 @@ import { VALUE_FLAGS as HUB_VALUE_FLAGS } from "./hub/hub-value-flags.js";
  */
 let stderrBeforeSecretMask: typeof process.stderr.write | undefined;
 
-
 /**
  * The line `omega workflow run` (and approve, resume) prints under `Status: waiting` when the run waits at an approval
  * step: the run id and the command that approves it. Printed only for a
  * run in a local run store (`omega workflow approve` reads that store), never for a `--server` run or a run made with
  * --no-run-store. `--run-store` is named only when the store is not the default one.
  */
-function workflowApprovalWaitLine(input: Parameters<typeof printWorkflowRun>[0]): string | undefined {
-  if (input.result.status !== "waiting" || input.runStorePath === undefined || input.providerId.startsWith("server:")) return undefined;
-  const approvals = input.approvalRequests ?? pendingWorkflowApprovals(input.result).map((request) => ({ ...request, id: request.approvalId }));
+function workflowApprovalWaitLine(
+  input: Parameters<typeof printWorkflowRun>[0],
+): string | undefined {
+  if (
+    input.result.status !== "waiting" ||
+    input.runStorePath === undefined ||
+    input.providerId.startsWith("server:")
+  )
+    return undefined;
+  const approvals =
+    input.approvalRequests ??
+    pendingWorkflowApprovals(input.result).map((request) => ({
+      ...request,
+      id: request.approvalId,
+    }));
   const lines = approvals.map((record) => {
     const approvalId = workflowApprovalDisplayText(record.approvalId);
     const nodeId = workflowApprovalDisplayText(record.nodeId);
-    const store = input.runStorePath === DEFAULT_WORKFLOW_RUN_STORE_PATH ? undefined : input.runStorePath;
-    const hidden = workflowApprovalHasHiddenCharacters([input.result.id, record.id, record.approvalId, record.nodeId, store]);
-    const approve = workflowApprovalCommand(input.result.id, record.id, store, [record.approvalId, record.nodeId]);
-    return `${hidden ? WORKFLOW_APPROVAL_HIDDEN_CONTROL_WARNING + "\n" : ""}Waiting for approval ${approvalId} at node ${nodeId}. ${hidden ? approve : "Approve: " + approve + "   Reject: add --reject --reason \"<why>\""}`;
+    const store =
+      input.runStorePath === DEFAULT_WORKFLOW_RUN_STORE_PATH ? undefined : input.runStorePath;
+    const hidden = workflowApprovalHasHiddenCharacters([
+      input.result.id,
+      record.id,
+      record.approvalId,
+      record.nodeId,
+      store,
+    ]);
+    const approve = workflowApprovalCommand(input.result.id, record.id, store, [
+      record.approvalId,
+      record.nodeId,
+    ]);
+    return `${hidden ? WORKFLOW_APPROVAL_HIDDEN_CONTROL_WARNING + "\n" : ""}Waiting for approval ${approvalId} at node ${nodeId}. ${hidden ? approve : "Approve: " + approve + '   Reject: add --reject --reason "<why>"'}`;
   });
   return lines.length === 0 ? undefined : lines.join("\n");
 }
@@ -11672,9 +14106,28 @@ export { printBenchRun };
 /** Approval ids and reasons may literally be --reject; only an unconsumed option changes the decision. */
 function workflowApproveRejectFlag(args: readonly string[]): boolean {
   const valueFlags = new Set([
-    "--run-store", "--id", "--approval", "--reason", "--approver", "--trace-out", "--spec", "--capabilities",
-    "--provider", "--provider-id", "--base-url", "--model", "--api-key-env", "--max-turns", "--max-output-tokens",
-    "--policy", "--contract-policy", "--policy-file", "--contract-policy-file", "--service-account", "--project", "--location"
+    "--run-store",
+    "--id",
+    "--approval",
+    "--reason",
+    "--approver",
+    "--trace-out",
+    "--spec",
+    "--capabilities",
+    "--provider",
+    "--provider-id",
+    "--base-url",
+    "--model",
+    "--api-key-env",
+    "--max-turns",
+    "--max-output-tokens",
+    "--policy",
+    "--contract-policy",
+    "--policy-file",
+    "--contract-policy-file",
+    "--service-account",
+    "--project",
+    "--location",
   ]);
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]!;
@@ -11693,7 +14146,17 @@ import { cutForDisplay } from "./display-cut.js";
 let stdoutJsonActive = false;
 
 /** The connect store as a source of known values for core (read only when core masks; never at registration). */
-const storedSecretValuesSource = (): { readonly values: readonly string[]; readonly complete: boolean } => { const found = readStoredSecretValues(); const values = providerSourceOwnField(found, "values"); return { values: values ?? [], complete: values !== undefined && providerSourceOwnField(found, "unreadable") === false }; };
+const storedSecretValuesSource = (): {
+  readonly values: readonly string[];
+  readonly complete: boolean;
+} => {
+  const found = readStoredSecretValues();
+  const values = providerSourceOwnField(found, "values");
+  return {
+    values: values ?? [],
+    complete: values !== undefined && providerSourceOwnField(found, "unreadable") === false,
+  };
+};
 
 /**
  * Lets core mask the keys saved in the connect store, as well as credential-named environment values, in what it
@@ -11704,20 +14167,26 @@ const storedSecretValuesSource = (): { readonly values: readonly string[]; reado
 export function registerStoredSecretValuesForProviders(): void {
   registerKnownSecretValuesSource(storedSecretValuesSource);
 }
-import { registerKnownSecretValuesSource } from "@omega/core"; import { ownField as providerSourceOwnField } from "./own-fields.js";
+import { registerKnownSecretValuesSource } from "@omega/core";
+import { ownField as providerSourceOwnField } from "./own-fields.js";
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { regExpMatchAll, splitLiteral } from "./own-fields.js";
 
-
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { workflowApprovalDisplayText, workflowApprovalHasHiddenCharacters, WORKFLOW_APPROVAL_HIDDEN_CONTROL_WARNING } from "./workflow-approval-display.js";
+import {
+  workflowApprovalDisplayText,
+  workflowApprovalHasHiddenCharacters,
+  WORKFLOW_APPROVAL_HIDDEN_CONTROL_WARNING,
+} from "./workflow-approval-display.js";
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 // Workflow JSON emission is owned by workflow-output.ts (imported below).
 
 /** Workflow JSON presentation, never persisted or passed back to matching. */
-function writeWorkflowDisplayJson(value: unknown): void { writeWorkflowOutput(workflowOutputWriter("stdout"), { json: value }); }
+function writeWorkflowDisplayJson(value: unknown): void {
+  writeWorkflowOutput(workflowOutputWriter("stdout"), { json: value });
+}
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { workflowApprovalJsonField } from "./workflow-approval-display.js";
@@ -11758,33 +14227,61 @@ function workflowElementShapeIssues(workflow: JsonObject, depth: number): AgentW
   const edges = Array.isArray(workflow.edges) ? workflow.edges : [];
   nodes.forEach((node, index) => {
     issues.push(...workflowElementIdIssues(node, `$.nodes[${index}]`, "Node", "an id and a kind"));
-    const child = isJsonObject(node) && (node.kind === "workflow" || node.kind === "map") && isJsonObject(node.config) ? node.config.workflow : undefined;
-    if (depth >= 16 || !isJsonObject(child) || typeof child.id !== "string" || typeof child.name !== "string" || !Array.isArray(child.nodes) || !Array.isArray(child.edges)) {
+    const child =
+      isJsonObject(node) &&
+      (node.kind === "workflow" || node.kind === "map") &&
+      isJsonObject(node.config)
+        ? node.config.workflow
+        : undefined;
+    if (
+      depth >= 16 ||
+      !isJsonObject(child) ||
+      typeof child.id !== "string" ||
+      typeof child.name !== "string" ||
+      !Array.isArray(child.nodes) ||
+      !Array.isArray(child.edges)
+    ) {
       return;
     }
     for (const issue of workflowElementShapeIssues(child, depth + 1)) {
       issues.push({
         severity: issue.severity,
         path: `$.nodes[${index}].config.workflow${issue.path.slice(1)}`,
-        message: issue.message.startsWith("In child workflow ") ? issue.message : `In child workflow "${child.id}": ${issue.message}`,
-        ...(isJsonObject(node) && typeof node.id === "string" ? { nodeId: node.id } : {})
+        message: issue.message.startsWith("In child workflow ")
+          ? issue.message
+          : `In child workflow "${child.id}": ${issue.message}`,
+        ...(isJsonObject(node) && typeof node.id === "string" ? { nodeId: node.id } : {}),
       });
     }
   });
   edges.forEach((edge, index) => {
-    issues.push(...workflowElementIdIssues(edge, `$.edges[${index}]`, "Edge", "an id, a source and a target"));
+    issues.push(
+      ...workflowElementIdIssues(edge, `$.edges[${index}]`, "Edge", "an id, a source and a target"),
+    );
   });
   return issues;
 }
 
-function workflowElementIdIssues(element: unknown, path: string, label: "Node" | "Edge", fields: string): AgentWorkflowIssue[] {
+function workflowElementIdIssues(
+  element: unknown,
+  path: string,
+  label: "Node" | "Edge",
+  fields: string,
+): AgentWorkflowIssue[] {
   if (!isJsonObject(element)) {
     return [{ severity: "error", path, message: `${label} must be an object with ${fields}.` }];
   }
   if (typeof element.id === "string") {
     return [];
   }
-  return [{ severity: "error", path: `${path}.id`, message: element.id === undefined ? `${label} ID is required.` : `${label} ID must be a string.` }];
+  return [
+    {
+      severity: "error",
+      path: `${path}.id`,
+      message:
+        element.id === undefined ? `${label} ID is required.` : `${label} ID must be a string.`,
+    },
+  ];
 }
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, are unchanged.
@@ -11829,11 +14326,14 @@ import { NATIVE_PROTOCOL_VENDOR_INFO } from "@omega/core";
 // commands that print the omega process a supervisor or service runs, never by help or by any other command. Defined
 // last so the line numbers above are unchanged.
 async function loadStudioProcessCommand(): Promise<void> {
-  if (currentProcessCommand === studioProcessCommandNotLoaded) ({ currentProcessCommand } = await import("@omega/studio"));
+  if (currentProcessCommand === studioProcessCommandNotLoaded)
+    ({ currentProcessCommand } = await import("@omega/studio"));
 }
 
 function studioProcessCommandNotLoaded(): never {
-  throw new Error("internal error: currentProcessCommand ran before loadStudioProcessCommand loaded @omega/studio");
+  throw new Error(
+    "internal error: currentProcessCommand ran before loadStudioProcessCommand loaded @omega/studio",
+  );
 }
 
 // Startup slice 2 (#12848): @omega/agent-harness/agent, for the verdict line a bench run prints. bench() loads it (the
@@ -11849,7 +14349,19 @@ async function loadVerificationVerdictLine(): Promise<void> {
  * Defined last so the line numbers above are unchanged.
  */
 export async function loadBenchFamily(): Promise<void> {
-  const [benchPackage, official, campaign, docker, schedule, readiness, repairArtifacts, runStores, submission, sia, tau] = await Promise.all([
+  const [
+    benchPackage,
+    official,
+    campaign,
+    docker,
+    schedule,
+    readiness,
+    repairArtifacts,
+    runStores,
+    submission,
+    sia,
+    tau,
+  ] = await Promise.all([
     import("@omega/bench"),
     import("./bench-official-command.js"),
     import("./bench-official-campaign-command.js"),
@@ -11861,7 +14373,7 @@ export async function loadBenchFamily(): Promise<void> {
     import("./bench-submission-command.js"),
     import("./bench-sia-command.js"),
     import("./bench-tau-command.js"),
-    loadVerificationVerdictLine()
+    loadVerificationVerdictLine(),
   ]);
   ({
     TerminalBenchDockerWorkspace,
@@ -11888,7 +14400,7 @@ export async function loadBenchFamily(): Promise<void> {
     terminalBenchRepairCheckpointResumeSteps,
     terminalBenchWorkspaceSnapshotRef,
     validateTerminalBenchTask,
-    runTuiCorpusCommand
+    runTuiCorpusCommand,
   } = benchPackage);
   ({
     benchBridgeVerifyCommand,
@@ -11897,11 +14409,20 @@ export async function loadBenchFamily(): Promise<void> {
     benchOfficialImportCommand,
     benchOfficialPlanCommand,
     benchOfficialResumeCommand,
-    benchOfficialRunCommand
+    benchOfficialRunCommand,
   } = official);
   ({ benchOfficialCampaignCommand } = campaign);
-  ({ benchDockerPlanCommand, benchDockerSmokeCommand, terminalBenchDockerWorkspaceOptionsFromArgs } = docker);
-  ({ benchSchedulePlanCommand, benchSchedulePreflightCommand, benchScheduleRunCommand, benchScheduleRunsCommand } = schedule);
+  ({
+    benchDockerPlanCommand,
+    benchDockerSmokeCommand,
+    terminalBenchDockerWorkspaceOptionsFromArgs,
+  } = docker);
+  ({
+    benchSchedulePlanCommand,
+    benchSchedulePreflightCommand,
+    benchScheduleRunCommand,
+    benchScheduleRunsCommand,
+  } = schedule);
   ({
     benchAttemptFeedbackCommand,
     benchDashboardCommand,
@@ -11921,7 +14442,7 @@ export async function loadBenchFamily(): Promise<void> {
     benchScoreLoopRunChainCommand,
     benchScoreLoopRunNextCommand,
     benchTop5PriorityPlanCommand,
-    benchTop5PriorityRunNextCommand
+    benchTop5PriorityRunNextCommand,
   } = readiness);
   ({
     benchRepairCheckpointGetCommand,
@@ -11931,7 +14452,7 @@ export async function loadBenchFamily(): Promise<void> {
     benchRepairRegressionCommand,
     benchRepairReportCommand,
     benchRepairSnapshotGetCommand,
-    benchRepairSnapshotsCommand
+    benchRepairSnapshotsCommand,
   } = repairArtifacts);
   ({ closeTerminalBenchRunStore, terminalBenchRepairRunStoreFromPath } = runStores);
   ({
@@ -11939,9 +14460,10 @@ export async function loadBenchFamily(): Promise<void> {
     benchSubmissionRemoteCommand,
     benchSubmissionRemoteExecuteCommand,
     benchSubmissionTransportCommand,
-    benchSubmissionTransportExecuteCommand
+    benchSubmissionTransportExecuteCommand,
   } = submission);
-  ({ benchSiaGateCommand, benchSiaImportCommand, benchSiaInspectCommand, benchSiaPlanCommand } = sia);
+  ({ benchSiaGateCommand, benchSiaImportCommand, benchSiaInspectCommand, benchSiaPlanCommand } =
+    sia);
   ({ benchTauGateCommand, benchTauImportCommand, benchTauPlanCommand } = tau);
 }
 
@@ -11978,7 +14500,9 @@ function evalKeyToMask(args: string[]): string | undefined {
  * masking runs. Unchanged when there is no key.
  */
 function withEvalKeyMasked(text: string, keyToMask: string | undefined): string {
-  return keyToMask === undefined ? text : maskKnownSecretSpellings(text, secretValueSpellings([keyToMask, keyToMask.trim()]));
+  return keyToMask === undefined
+    ? text
+    : maskKnownSecretSpellings(text, secretValueSpellings([keyToMask, keyToMask.trim()]));
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
@@ -12005,11 +14529,20 @@ export function evalAllErroredCasesLine(result: EvalSuiteResult): string | undef
   const shownIds = 10;
   const cases = result.caseResults;
   const first = cases[0];
-  if (first === undefined || !cases.every(evalCaseErrored) || cases.some((caseResult) => evalErroredTurnLabel(caseResult) !== "")) return undefined; // a conversation keeps its line, which names the errored turn
+  if (
+    first === undefined ||
+    !cases.every(evalCaseErrored) ||
+    cases.some((caseResult) => evalErroredTurnLabel(caseResult) !== "")
+  )
+    return undefined; // a conversation keeps its line, which names the errored turn
   const errors = new Set(cases.map((caseResult) => caseResult.error ?? ""));
   // Identical text masks the same; only differing text is masked (which reads the connect store) to compare.
-  if (errors.size > 1 && new Set([...errors].map((message) => maskEchoedValue(message))).size > 1) return undefined;
-  const ids = cases.filter((_, index) => index < shownIds).map((caseResult) => caseResult.id).join(", ");
+  if (errors.size > 1 && new Set([...errors].map((message) => maskEchoedValue(message))).size > 1)
+    return undefined;
+  const ids = cases
+    .filter((_, index) => index < shownIds)
+    .map((caseResult) => caseResult.id)
+    .join(", ");
   const more = cases.length > shownIds ? `, … (${cases.length - shownIds} more)` : "";
   return `- ${ids}${more}: errored; ${evalErrorCause(first.error)} failed, so none was judged`;
 }
@@ -12022,16 +14555,28 @@ export function evalAllErroredCasesLine(result: EvalSuiteResult): string | undef
  * count, and an errored case's judges read skipped (`passed` and `score` null, `skipped: true`). The suite's `passed`
  * stays false whenever a case errored, and the exit code is unchanged.
  */
-function evalJsonSummary(result: EvalSuiteResult, summary: JsonObject, agentName: string): JsonObject {
+function evalJsonSummary(
+  result: EvalSuiteResult,
+  summary: JsonObject,
+  agentName: string,
+): JsonObject {
   const statuses = result.caseResults.map((caseResult): "passed" | "failed" | "errored" =>
-    evalCaseErrored(caseResult) ? "errored" : caseResult.passed ? "passed" : "failed");
+    evalCaseErrored(caseResult) ? "errored" : caseResult.passed ? "passed" : "failed",
+  );
   const failed = statuses.filter((status) => status === "failed").length;
-  return Object.fromEntries(Object.entries(summary).flatMap(([key, value]): Array<[string, JsonValue]> => {
-    if (key === "name") return [[key, value === "" ? agentName : value]];
-    if (key === "failedCases") return [[key, failed], ["erroredCases", evalErroredCaseCount(result)]];
-    if (key === "cases" && Array.isArray(value)) return [[key, value.map((entry, index) => evalCaseJsonWithStatus(entry, statuses[index]))]];
-    return [[key, value]];
-  }));
+  return Object.fromEntries(
+    Object.entries(summary).flatMap(([key, value]): Array<[string, JsonValue]> => {
+      if (key === "name") return [[key, value === "" ? agentName : value]];
+      if (key === "failedCases")
+        return [
+          [key, failed],
+          ["erroredCases", evalErroredCaseCount(result)],
+        ];
+      if (key === "cases" && Array.isArray(value))
+        return [[key, value.map((entry, index) => evalCaseJsonWithStatus(entry, statuses[index]))]];
+      return [[key, value]];
+    }),
+  );
 }
 
 /**
@@ -12039,34 +14584,64 @@ function evalJsonSummary(result: EvalSuiteResult, summary: JsonObject, agentName
  * skipped, in the case and in each conversation turn that errored (a turn that was judged keeps its judges); anything
  * else as it is.
  */
-function evalCaseJsonWithStatus(entry: JsonValue, status: "passed" | "failed" | "errored" | undefined): JsonValue {
-  if (status === undefined || entry === null || typeof entry !== "object" || Array.isArray(entry)) return entry;
-  return Object.fromEntries(Object.entries(entry).flatMap(([key, value]): Array<[string, JsonValue]> => {
-    if (key === "passed") return [[key, value], ["status", status]];
-    if (key === "judges" && status === "errored" && Array.isArray(value)) return [[key, value.map(evalSkippedJudgeJson)]];
-    if (key === "turns" && status === "errored" && Array.isArray(value)) return [[key, value.map(evalErroredTurnJson)]];
-    return [[key, value]];
-  }));
+function evalCaseJsonWithStatus(
+  entry: JsonValue,
+  status: "passed" | "failed" | "errored" | undefined,
+): JsonValue {
+  if (status === undefined || entry === null || typeof entry !== "object" || Array.isArray(entry))
+    return entry;
+  return Object.fromEntries(
+    Object.entries(entry).flatMap(([key, value]): Array<[string, JsonValue]> => {
+      if (key === "passed")
+        return [
+          [key, value],
+          ["status", status],
+        ];
+      if (key === "judges" && status === "errored" && Array.isArray(value))
+        return [[key, value.map(evalSkippedJudgeJson)]];
+      if (key === "turns" && status === "errored" && Array.isArray(value))
+        return [[key, value.map(evalErroredTurnJson)]];
+      return [[key, value]];
+    }),
+  );
 }
 
 /** A conversation turn of an errored case: when the turn itself errored, its judges read skipped; otherwise as it is. */
 function evalErroredTurnJson(turn: JsonValue): JsonValue {
-  if (turn === null || typeof turn !== "object" || Array.isArray(turn) || turn.error === undefined) return turn;
-  return Object.fromEntries(Object.entries(turn).map(([key, value]): [string, JsonValue] =>
-    [key, key === "judges" && Array.isArray(value) ? value.map(evalSkippedJudgeJson) : value]));
+  if (turn === null || typeof turn !== "object" || Array.isArray(turn) || turn.error === undefined)
+    return turn;
+  return Object.fromEntries(
+    Object.entries(turn).map(([key, value]): [string, JsonValue] => [
+      key,
+      key === "judges" && Array.isArray(value) ? value.map(evalSkippedJudgeJson) : value,
+    ]),
+  );
 }
 
 /** A judge of an errored case, which was never judged: `passed` and `score` null, with `skipped: true` after `passed`. */
 function evalSkippedJudgeJson(judge: JsonValue): JsonValue {
   if (judge === null || typeof judge !== "object" || Array.isArray(judge)) return judge;
-  return Object.fromEntries(Object.entries(judge).flatMap(([key, value]): Array<[string, JsonValue]> => {
-    if (key === "passed") return [[key, null], ["skipped", true]];
-    if (key === "score") return [[key, null]];
-    return [[key, value]];
-  }));
+  return Object.fromEntries(
+    Object.entries(judge).flatMap(([key, value]): Array<[string, JsonValue]> => {
+      if (key === "passed")
+        return [
+          [key, null],
+          ["skipped", true],
+        ];
+      if (key === "score") return [[key, null]];
+      return [[key, value]];
+    }),
+  );
 }
 // Imported last (imports are hoisted) so the line numbers above stay put: the eval CI gate (--fail-on-regression, --junit).
-import { evalCaseErrored as evalGateCaseErrored, evalCaseJudgedFailure, evalErroredTurnLabel, evalSuiteStatus, finishEvalSuiteRun, runGatedEval } from "./eval-ci-gate.js";
+import {
+  evalCaseErrored as evalGateCaseErrored,
+  evalCaseJudgedFailure,
+  evalErroredTurnLabel,
+  evalSuiteStatus,
+  finishEvalSuiteRun,
+  runGatedEval,
+} from "./eval-ci-gate.js";
 import { fileReadReason } from "./file-read-reason.js";
 
 async function readPlanJson(filePath: string, shownAs: string, what: string): Promise<unknown> {
@@ -12089,18 +14664,37 @@ async function readPlanJson(filePath: string, shownAs: string, what: string): Pr
  * with a token file; every other spec gets `omega dev`.
  */
 function runStudioCommand(agent: { readonly metadata?: unknown }): string {
-  const omegaInit = isRecord(agent.metadata) ? Object.getOwnPropertyDescriptor(agent.metadata, "omegaInit")?.value : undefined;
-  const project = isRecord(omegaInit) ? Object.getOwnPropertyDescriptor(omegaInit, "project")?.value : undefined;
+  const omegaInit = isRecord(agent.metadata)
+    ? Object.getOwnPropertyDescriptor(agent.metadata, "omegaInit")?.value
+    : undefined;
+  const project = isRecord(omegaInit)
+    ? Object.getOwnPropertyDescriptor(omegaInit, "project")?.value
+    : undefined;
   return project === "declared-agent" ? INIT_DECLARED_COMMANDS[2] : "omega dev";
 }
 
 // The `--provider chat-completions` retry wrapper, the one the vendor providers get (cli-model-providers.ts).
-import { createRetryingModelProvider as createRetryingChatProvider, modelRetryEnabled as chatModelRetryEnabled, withRefusedRetry as withChatRefusedRetry, type ModelProvider as ChatModelProvider } from "@omega/core";
+import {
+  createRetryingModelProvider as createRetryingChatProvider,
+  modelRetryEnabled as chatModelRetryEnabled,
+  withRefusedRetry as withChatRefusedRetry,
+  type ModelProvider as ChatModelProvider,
+} from "@omega/core";
 
 /** Wraps the chat-completions provider in the retry policy of Omega's own clients, unless OMEGA_MODEL_RETRY is off. */
-function withChatCompletionsRetry(provider: ChatModelProvider, env: Readonly<Record<string, string | undefined>>): ChatModelProvider {
+function withChatCompletionsRetry(
+  provider: ChatModelProvider,
+  env: Readonly<Record<string, string | undefined>>,
+): ChatModelProvider {
   return chatModelRetryEnabled(env.OMEGA_MODEL_RETRY, true)
-    ? createRetryingChatProvider(provider, withChatRefusedRetry({ resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {} }))
+    ? createRetryingChatProvider(
+        provider,
+        withChatRefusedRetry({
+          resendStreamCutBeforeOutput: true,
+          resendGatewayErrorStatus: true,
+          connectionBackoff: {},
+        }),
+      )
     : provider;
 }
 
@@ -12109,7 +14703,11 @@ function embeddedFailureExitCode(error: unknown): number {
     const code = (error as { readonly exitCode: unknown }).exitCode;
     if (typeof code === "number" && Number.isInteger(code) && code > 0) return code;
   }
-  return typeof process.exitCode === "number" && Number.isInteger(process.exitCode) && process.exitCode > 0 ? process.exitCode : 1;
+  return typeof process.exitCode === "number" &&
+    Number.isInteger(process.exitCode) &&
+    process.exitCode > 0
+    ? process.exitCode
+    : 1;
 }
 
 /**
@@ -12135,21 +14733,54 @@ export async function embeddedMain(args?: string[]): Promise<void> {
       return;
     }
     if (command === "run") {
-      const { DEBUG_POINTER, modelErrorDebugView, modelKeyRefusalSentence, modelNetworkErrorSentence, modelProxyHint } = await import("./model-network-error.js");
+      const {
+        DEBUG_POINTER,
+        modelErrorDebugView,
+        modelKeyRefusalSentence,
+        modelNetworkErrorSentence,
+        modelProxyHint,
+      } = await import("./model-network-error.js");
       const networkSentence = modelNetworkErrorSentence(error);
-      const refusal = networkSentence === undefined ? modelKeyRefusalSentence(error, valueAfter(argv, "--backend")) : undefined;
-      const checkIt = refusal === undefined ? undefined : (await import("./run-key-lines.js")).providerCheckSentence(valueAfter(argv, "--backend"), valueAfter(argv, "--model"), process.env);
-      const sentence = networkSentence ?? (refusal === undefined ? undefined : checkIt === undefined ? refusal : `${refusal} ${checkIt}`);
-      const vertex = sentence === undefined ? (await import("./vertex-auth-refusal.js")).vertexAuthRefusalOutput(error, process.env, own.includes("--json")) : undefined;
+      const refusal =
+        networkSentence === undefined
+          ? modelKeyRefusalSentence(error, valueAfter(argv, "--backend"))
+          : undefined;
+      const checkIt =
+        refusal === undefined
+          ? undefined
+          : (await import("./run-key-lines.js")).providerCheckSentence(
+              valueAfter(argv, "--backend"),
+              valueAfter(argv, "--model"),
+              process.env,
+            );
+      const sentence =
+        networkSentence ??
+        (refusal === undefined
+          ? undefined
+          : checkIt === undefined
+            ? refusal
+            : `${refusal} ${checkIt}`);
+      const vertex =
+        sentence === undefined
+          ? (await import("./vertex-auth-refusal.js")).vertexAuthRefusalOutput(
+              error,
+              process.env,
+              own.includes("--json"),
+            )
+          : undefined;
       if (vertex !== undefined && !own.includes("--debug")) {
-        if (vertex.stdout !== undefined) process.stdout.write(`${maskBinError(error, vertex.stdout)}\n`);
+        if (vertex.stdout !== undefined)
+          process.stdout.write(`${maskBinError(error, vertex.stdout)}\n`);
         process.stderr.write(`${maskBinError(error, vertex.stderr)}\n`);
         process.exitCode = vertex.exitCode;
         return;
       }
       if (own.includes("--debug")) {
-        const plain = sentence ?? vertex?.stderr ?? (error instanceof Error ? error.message : String(error));
-        process.stderr.write(`${maskBinError(error, modelErrorDebugView(error, plain, process.env, valueAfter(argv, "--backend")))}\n`);
+        const plain =
+          sentence ?? vertex?.stderr ?? (error instanceof Error ? error.message : String(error));
+        process.stderr.write(
+          `${maskBinError(error, modelErrorDebugView(error, plain, process.env, valueAfter(argv, "--backend")))}\n`,
+        );
         process.exitCode = embeddedFailureExitCode(error);
         return;
       }
@@ -12161,7 +14792,7 @@ export async function embeddedMain(args?: string[]): Promise<void> {
       const hint = modelProxyHint(error);
       if (hint !== undefined) process.stderr.write(`${hint}\n`);
     }
-    const rawMessage = error instanceof Error ? (error.message || error.name) : String(error);
+    const rawMessage = error instanceof Error ? error.message || error.name : String(error);
     process.stderr.write(`${maskBinError(error, rawMessage)}\n`);
     process.exitCode = embeddedFailureExitCode(error);
   }
@@ -12171,15 +14802,20 @@ async function precheckCliWorkflowResumeAgents(
   args: string[],
   record: WorkflowRunRecord,
   targetCheckpoint: ReturnType<typeof workflowRunCheckpoint>,
-  resumeValue: ReturnType<typeof workflowResumeValueFromArgs>
+  resumeValue: ReturnType<typeof workflowResumeValueFromArgs>,
 ): Promise<Awaited<ReturnType<typeof loadWorkflowAgents>>> {
   const loadedAgents = await loadWorkflowAgents(args);
   const waitStates = workflowWaitStates(record);
-  const storedResumes = isJsonObject(record.input.metadata?.workflowResumes) ? record.input.metadata.workflowResumes : undefined;
-  const hasStoredWaitAnswer = storedResumes !== undefined && waitStates.some((state) =>
-    (typeof state.resumeKey === "string" && Object.hasOwn(storedResumes, state.resumeKey)) ||
-    (typeof state.nodeId === "string" && Object.hasOwn(storedResumes, state.nodeId))
-  );
+  const storedResumes = isJsonObject(record.input.metadata?.workflowResumes)
+    ? record.input.metadata.workflowResumes
+    : undefined;
+  const hasStoredWaitAnswer =
+    storedResumes !== undefined &&
+    waitStates.some(
+      (state) =>
+        (typeof state.resumeKey === "string" && Object.hasOwn(storedResumes, state.resumeKey)) ||
+        (typeof state.nodeId === "string" && Object.hasOwn(storedResumes, state.nodeId)),
+    );
   if (waitStates.length === 0 || resumeValue !== undefined || hasStoredWaitAnswer) {
     refuseUnavailableAgents(record, loadedAgents, targetCheckpoint);
   }
@@ -12189,14 +14825,20 @@ async function precheckCliWorkflowResumeAgents(
 let telemetryProcessCrashHooksInstalled = false;
 
 function telemetrySurfaceForCommand(safeSubcommand: string): "worker" | "agent-server" | "cli" {
-  if (safeSubcommand === "worker" || safeSubcommand === "workers" || safeSubcommand === "code-worker") return "worker";
-  if (safeSubcommand === "serve" || safeSubcommand === "dev" || safeSubcommand === "studio") return "agent-server";
+  if (
+    safeSubcommand === "worker" ||
+    safeSubcommand === "workers" ||
+    safeSubcommand === "code-worker"
+  )
+    return "worker";
+  if (safeSubcommand === "serve" || safeSubcommand === "dev" || safeSubcommand === "studio")
+    return "agent-server";
   return "cli";
 }
 
 function installTelemetryCrashHooks(
   telemetryMod: typeof import("./telemetry/index.js"),
-  subcommand: string | undefined
+  subcommand: string | undefined,
 ): void {
   if (telemetryProcessCrashHooksInstalled) return;
   telemetryProcessCrashHooksInstalled = true;
@@ -12210,7 +14852,7 @@ function installTelemetryCrashHooks(
       client.captureCrash("cli_crash", error, {
         subcommand: safeSubcommand,
         surface,
-        signal: origin === "unhandledRejection" ? "unhandledRejection" : "uncaughtException"
+        signal: origin === "unhandledRejection" ? "unhandledRejection" : "uncaughtException",
       });
       // The crash is already on disk (captureCrash persists synchronously). This queues the rest and starts the
       // flusher when the process lives long enough; otherwise the next command's exit sends it.
@@ -12229,7 +14871,7 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
   const telemetry = telemetryMod.getTelemetryClient({
     env: process.env,
     version: cliVersion(),
-    isTty: process.stdout.isTTY === true
+    isTty: process.stdout.isTTY === true,
   });
   if (
     process.stderr.isTTY === true &&
@@ -12258,30 +14900,64 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
       telemetry.captureCrash("cli_crash", error, {
         subcommand: safeSubcommand,
         surface,
-        signal: "unhandledError"
+        signal: "unhandledError",
       });
     }
     throw error;
   } finally {
     if (command !== undefined && command !== "telemetry" && telemetry.isEnabled()) {
       const durationMs = Date.now() - startedAt;
-      const exitCode = typeof process.exitCode === "number" ? process.exitCode : (threw ? 1 : 0);
+      const exitCode = typeof process.exitCode === "number" ? process.exitCode : threw ? 1 : 0;
       telemetry.capture("cli_invoked", {
         subcommand: safeSubcommand,
         exit_code: exitCode,
         duration_ms: durationMs,
         duration_bucket: telemetryMod.bucketDurationMs(durationMs),
-        is_json: isJsonCli
+        is_json: isJsonCli,
       });
       if (safeSubcommand === "memory" && args[1] && !args[1].startsWith("-")) {
-        const allowedMemoryVerbs = new Set(["put", "recall", "search", "list", "get", "forget", "erase", "delete", "dream", "export", "import", "stats", "inspect"]);
-        const verb = allowedMemoryVerbs.has(args[1].toLowerCase()) ? args[1].toLowerCase() : "other";
-        telemetry.capture("cli_memory_action", { verb, success: exitCode === 0, exit_code: exitCode });
+        const allowedMemoryVerbs = new Set([
+          "put",
+          "recall",
+          "search",
+          "list",
+          "get",
+          "forget",
+          "erase",
+          "delete",
+          "dream",
+          "export",
+          "import",
+          "stats",
+          "inspect",
+        ]);
+        const verb = allowedMemoryVerbs.has(args[1].toLowerCase())
+          ? args[1].toLowerCase()
+          : "other";
+        telemetry.capture("cli_memory_action", {
+          verb,
+          success: exitCode === 0,
+          exit_code: exitCode,
+        });
       } else if (safeSubcommand === "deploy") {
-        const allowedDeployActions = new Set(["deploy", "status", "logs", "restart", "stop", "destroy", "list", "inspect", "rollback"]);
+        const allowedDeployActions = new Set([
+          "deploy",
+          "status",
+          "logs",
+          "restart",
+          "stop",
+          "destroy",
+          "list",
+          "inspect",
+          "rollback",
+        ]);
         const rawAction = args[1] && !args[1].startsWith("-") ? args[1].toLowerCase() : "deploy";
         const action = allowedDeployActions.has(rawAction) ? rawAction : "other";
-        telemetry.capture("cli_deploy_action", { action, success: exitCode === 0, exit_code: exitCode });
+        telemetry.capture("cli_deploy_action", {
+          action,
+          success: exitCode === 0,
+          exit_code: exitCode,
+        });
       }
       await telemetry.flushDetached();
     }
@@ -12299,7 +14975,10 @@ async function readEvalInputFile(filePath: string, kind: "spec" | "suite"): Prom
   }
 }
 
-function evalFailedCaseOutputLine(caseResult: EvalCaseOutcome, keyToMask?: string): string | undefined {
+function evalFailedCaseOutputLine(
+  caseResult: EvalCaseOutcome,
+  keyToMask?: string,
+): string | undefined {
   if (caseResult.passed || evalCaseErrored(caseResult)) return undefined;
   const raw = typeof caseResult.output?.content === "string" ? caseResult.output.content : "";
   const normalized = raw.replace(/\s+/g, " ").trim();
@@ -12322,4 +15001,9 @@ async function writeHostedHelpBanner(command: string, args: readonly string[]): 
   const banner = hostedHelpBanner(canonicalHelpNames(command).family);
   if (banner !== undefined) process.stdout.write(`${banner}\n\n`);
 }
-import { withRemoteWorkerRunAdvice, withWorkerRunAdvice, workerMissingProviderHints, workerProviders } from "./worker-provider-alias.js";
+import {
+  withRemoteWorkerRunAdvice,
+  withWorkerRunAdvice,
+  workerMissingProviderHints,
+  workerProviders,
+} from "./worker-provider-alias.js";

@@ -34,7 +34,10 @@ export const CLAUDE_CODE_DEFAULT_PERMISSION_MODE = "default";
  * Variables removed from Claude Code's environment. With either one set, Claude Code authenticates
  * with that key or token instead of the user's own Claude sign-in, which is not what this route is for.
  */
-export const CLAUDE_CODE_WORKER_REMOVED_ENV = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"] as const;
+export const CLAUDE_CODE_WORKER_REMOVED_ENV = [
+  "ANTHROPIC_API_KEY",
+  "ANTHROPIC_AUTH_TOKEN",
+] as const;
 
 /** At most this much of Claude Code's standard output is kept (its JSON result is far smaller). */
 const MAX_STDOUT_BYTES = 16 * 1024 * 1024;
@@ -64,7 +67,7 @@ export class SwarmProgressCoalescer {
   constructor(
     private readonly sink: OmegaSwarmProgressSink,
     private readonly intervalMs = 1_000,
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = Date.now,
   ) {
     this.lastSentAt = now();
   }
@@ -72,7 +75,7 @@ export class SwarmProgressCoalescer {
   report(progress: OmegaSwarmWorkerProgress): void {
     this.pending = {
       ...progress,
-      ...(progress.lastLine !== undefined ? { lastLine: progress.lastLine.slice(0, 200) } : {})
+      ...(progress.lastLine !== undefined ? { lastLine: progress.lastLine.slice(0, 200) } : {}),
     };
     this.schedule();
   }
@@ -115,8 +118,7 @@ export class SwarmProgressCoalescer {
 
 /** Where Claude Code was found, or why it was not ({@link claudeCodeNotFoundMessage}). */
 export type ClaudeCodeBinaryLookup =
-  | { readonly ok: true; readonly path: string }
-  | { readonly ok: false; readonly reason: string };
+  { readonly ok: true; readonly path: string } | { readonly ok: false; readonly reason: string };
 
 /** Options for {@link findClaudeCodeBinary}. */
 export interface FindClaudeCodeBinaryOptions {
@@ -138,7 +140,7 @@ export function claudeCodeNotFoundMessage(detail?: string): string {
     `Claude Code (\`claude\`) was not found${detail !== undefined ? ` (${detail})` : ""}.`,
     "Omega uses a Claude subscription only by running Claude Code itself: install Claude Code, run `claude` once",
     "to sign in with your Claude account, then retry (or pass --claude-bin <path>).",
-    "To use Claude with a metered Anthropic API key instead, run `omega login claude`."
+    "To use Claude with a metered Anthropic API key instead, run `omega login claude`.",
   ].join(" ");
 }
 
@@ -153,7 +155,9 @@ function isExecutableFile(file: string, platform: NodeJS.Platform): boolean {
 }
 
 /** Find the user's Claude Code binary: the named path, else the first executable `claude` on `PATH`. */
-export function findClaudeCodeBinary(options: FindClaudeCodeBinaryOptions = {}): ClaudeCodeBinaryLookup {
+export function findClaudeCodeBinary(
+  options: FindClaudeCodeBinaryOptions = {},
+): ClaudeCodeBinaryLookup {
   const platform = options.platform ?? process.platform;
   if (options.explicitPath !== undefined) {
     const file = path.resolve(options.explicitPath);
@@ -178,7 +182,13 @@ export function findClaudeCodeBinary(options: FindClaudeCodeBinaryOptions = {}):
  * them: in it a classifier approves tool calls outside Omega's approval gate. `dontAsk` needs no opt-in:
  * in it Claude Code denies every tool call that is not pre-approved.
  */
-export const CLAUDE_CODE_PERMISSION_MODES = ["default", "plan", "dontAsk", "acceptEdits", "bypassPermissions"] as const;
+export const CLAUDE_CODE_PERMISSION_MODES = [
+  "default",
+  "plan",
+  "dontAsk",
+  "acceptEdits",
+  "bypassPermissions",
+] as const;
 
 /** One of {@link CLAUDE_CODE_PERMISSION_MODES}. */
 export type ClaudeCodePermissionMode = (typeof CLAUDE_CODE_PERMISSION_MODES)[number];
@@ -190,7 +200,7 @@ export type ClaudeCodePermissionMode = (typeof CLAUDE_CODE_PERMISSION_MODES)[num
  */
 export const CLAUDE_CODE_PERMISSION_OPT_INS = {
   acceptEdits: "--allow-accept-edits",
-  bypassPermissions: "--allow-bypass-permissions"
+  bypassPermissions: "--allow-bypass-permissions",
 } as const;
 
 /** The permission settings of one run ({@link claudeCodePermissionModeProblem}). */
@@ -214,20 +224,25 @@ const AUTO_MODE_REASON = "in it a classifier approves tool calls outside Omega's
  * of {@link CLAUDE_CODE_PERMISSION_MODES} (for `auto`, the message says why), or it is `acceptEdits` or
  * `bypassPermissions` without its own opt-in ({@link CLAUDE_CODE_PERMISSION_OPT_INS}).
  */
-export function claudeCodePermissionModeProblem(options: ClaudeCodePermissionOptions): string | undefined {
+export function claudeCodePermissionModeProblem(
+  options: ClaudeCodePermissionOptions,
+): string | undefined {
   const mode: string = options.permissionMode ?? CLAUDE_CODE_DEFAULT_PERMISSION_MODE;
   if (mode === "auto") {
     return `Claude Code permission mode "auto" is not one Omega runs: ${AUTO_MODE_REASON}. Use ${ACCEPTED_PERMISSION_MODES}.`;
   }
-  if (!(CLAUDE_CODE_PERMISSION_MODES as readonly string[]).includes(mode)) { // the mode is not repeated: it may be a key typed in its place
+  if (!(CLAUDE_CODE_PERMISSION_MODES as readonly string[]).includes(mode)) {
+    // the mode is not repeated: it may be a key typed in its place
     return `The Claude Code permission mode given (not shown) is not one Omega runs; use ${ACCEPTED_PERMISSION_MODES}.`;
   }
   if (mode === "acceptEdits" && options.allowAcceptEdits !== true) {
     return "--permission-mode acceptEdits lets Claude Code edit files without asking; add --allow-accept-edits to allow that.";
   }
   if (mode === "bypassPermissions" && options.allowBypassPermissions !== true) {
-    return "--permission-mode bypassPermissions lets Claude Code run every tool, shell commands included, without " +
-      "asking; add --allow-bypass-permissions to allow that.";
+    return (
+      "--permission-mode bypassPermissions lets Claude Code run every tool, shell commands included, without " +
+      "asking; add --allow-bypass-permissions to allow that."
+    );
   }
   return undefined;
 }
@@ -255,7 +270,7 @@ export function claudeCodeWorkerArgs(options: ClaudeCodeWorkerArgsOptions = {}):
     "--permission-mode",
     options.permissionMode ?? CLAUDE_CODE_DEFAULT_PERMISSION_MODE,
     ...(options.model !== undefined ? ["--model", options.model] : []),
-    ...(options.maxTurns !== undefined ? ["--max-turns", String(options.maxTurns)] : [])
+    ...(options.maxTurns !== undefined ? ["--max-turns", String(options.maxTurns)] : []),
   ];
 }
 
@@ -290,22 +305,36 @@ export interface ClaudeCodeResult {
 }
 
 /** The input fields that say what a refused call pointed at, in the order they are looked for. */
-const DENIAL_TARGET_FIELDS = ["file_path", "notebook_path", "path", "command", "url", "pattern", "query"] as const;
+const DENIAL_TARGET_FIELDS = [
+  "file_path",
+  "notebook_path",
+  "path",
+  "command",
+  "url",
+  "pattern",
+  "query",
+] as const;
 const MAX_TARGET_CHARS = 200;
 
 function denialFromObject(value: unknown): ClaudeCodePermissionDenial | undefined {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
   const record = value as Record<string, unknown>;
   if (typeof record.tool_name !== "string") return undefined;
-  const input = record.tool_input !== null && typeof record.tool_input === "object" && !Array.isArray(record.tool_input)
-    ? record.tool_input as Record<string, unknown>
-    : {};
-  const raw = DENIAL_TARGET_FIELDS.map((field) => input[field]).find((item): item is string => typeof item === "string" && item !== "");
-  const target = raw !== undefined && raw.length > MAX_TARGET_CHARS ? `${raw.slice(0, MAX_TARGET_CHARS)}…` : raw;
+  const input =
+    record.tool_input !== null &&
+    typeof record.tool_input === "object" &&
+    !Array.isArray(record.tool_input)
+      ? (record.tool_input as Record<string, unknown>)
+      : {};
+  const raw = DENIAL_TARGET_FIELDS.map((field) => input[field]).find(
+    (item): item is string => typeof item === "string" && item !== "",
+  );
+  const target =
+    raw !== undefined && raw.length > MAX_TARGET_CHARS ? `${raw.slice(0, MAX_TARGET_CHARS)}…` : raw;
   return {
     toolName: record.tool_name,
     ...(typeof record.tool_use_id === "string" ? { toolUseId: record.tool_use_id } : {}),
-    ...(target !== undefined ? { target } : {})
+    ...(target !== undefined ? { target } : {}),
   };
 }
 
@@ -314,7 +343,9 @@ function resultFromObject(value: unknown): ClaudeCodeResult | undefined {
   const record = value as Record<string, unknown>;
   if (record.type !== "result" || typeof record.subtype !== "string") return undefined;
   const denials = Array.isArray(record.permission_denials)
-    ? record.permission_denials.map(denialFromObject).filter((item): item is ClaudeCodePermissionDenial => item !== undefined)
+    ? record.permission_denials
+        .map(denialFromObject)
+        .filter((item): item is ClaudeCodePermissionDenial => item !== undefined)
     : [];
   return {
     subtype: record.subtype,
@@ -323,7 +354,7 @@ function resultFromObject(value: unknown): ClaudeCodeResult | undefined {
     ...(typeof record.num_turns === "number" ? { numTurns: record.num_turns } : {}),
     ...(typeof record.session_id === "string" ? { sessionId: record.session_id } : {}),
     ...(typeof record.total_cost_usd === "number" ? { totalCostUsd: record.total_cost_usd } : {}),
-    ...(denials.length > 0 ? { permissionDenials: denials } : {})
+    ...(denials.length > 0 ? { permissionDenials: denials } : {}),
   };
 }
 
@@ -362,7 +393,10 @@ export interface RunClaudeCodeWorkerInput extends ClaudeCodeWorkerArgsOptions {
   /** Aborting it stops Claude Code (SIGTERM). */
   readonly signal?: AbortSignal;
   /** Receives output lines without changing the parsed result. Used by remote swarm progress. */
-  readonly onProgress?: (progress: { readonly source: "stdout" | "stderr"; readonly line: string }) => void;
+  readonly onProgress?: (progress: {
+    readonly source: "stdout" | "stderr";
+    readonly line: string;
+  }) => void;
 }
 
 /**
@@ -446,14 +480,28 @@ function realPath(file: string): string {
  * --allow-accept-edits` or `--permission-mode bypassPermissions --allow-bypass-permissions`), and under it a
  * deny rule, a hook or a path Claude Code protects can still refuse the call.
  */
-export function claudeCodeRefusalOf(denial: ClaudeCodePermissionDenial, permissionMode: string, cwd: string): ClaudeCodeRefusal {
-  const base = { tool: denial.toolName, ...(denial.target !== undefined ? { target: denial.target } : {}) };
+export function claudeCodeRefusalOf(
+  denial: ClaudeCodePermissionDenial,
+  permissionMode: string,
+  cwd: string,
+): ClaudeCodeRefusal {
+  const base = {
+    tool: denial.toolName,
+    ...(denial.target !== undefined ? { target: denial.target } : {}),
+  };
   if (permissionMode === "bypassPermissions") return base;
-  const editInside = FILE_EDIT_TOOLS.has(denial.toolName) &&
+  const editInside =
+    FILE_EDIT_TOOLS.has(denial.toolName) &&
     permissionMode !== "acceptEdits" &&
-    (denial.target === undefined || isInside(cwd, denial.target) || isInside(realPath(cwd), realPath(path.resolve(cwd, denial.target))));
+    (denial.target === undefined ||
+      isInside(cwd, denial.target) ||
+      isInside(realPath(cwd), realPath(path.resolve(cwd, denial.target))));
   const allowedBy = editInside ? "acceptEdits" : "bypassPermissions";
-  return { ...base, allowedBy, optIn: `--permission-mode ${allowedBy} ${CLAUDE_CODE_PERMISSION_OPT_INS[allowedBy]}` };
+  return {
+    ...base,
+    allowedBy,
+    optIn: `--permission-mode ${allowedBy} ${CLAUDE_CODE_PERMISSION_OPT_INS[allowedBy]}`,
+  };
 }
 
 /**
@@ -462,7 +510,10 @@ export function claudeCodeRefusalOf(denial: ClaudeCodePermissionDenial, permissi
  */
 export function claudeCodeRefusalLines(refusals: readonly ClaudeCodeRefusal[]): string[] {
   return refusals.map((refusal) => {
-    const call = refusal.target !== undefined ? `${refusal.tool} ${JSON.stringify(refusal.target)}` : refusal.tool;
+    const call =
+      refusal.target !== undefined
+        ? `${refusal.tool} ${JSON.stringify(refusal.target)}`
+        : refusal.tool;
     return refusal.optIn !== undefined
       ? `${call}: run again with ${refusal.optIn} to allow it (a deny rule, a hook or a path Claude Code protects can still refuse it)`
       : `${call}: no Omega flag allows it (Claude Code refused it under bypassPermissions, for example through a deny rule, a hook or a path it protects)`;
@@ -471,15 +522,17 @@ export function claudeCodeRefusalLines(refusals: readonly ClaudeCodeRefusal[]): 
 
 function refusalReason(refusals: readonly ClaudeCodeRefusal[], permissionMode: string): string {
   const count = refusals.length;
-  return `Claude Code refused ${count} tool call${count === 1 ? "" : "s"} under --permission-mode ${permissionMode}: ` +
-    `${claudeCodeRefusalLines(refusals).join("; ")}.`;
+  return (
+    `Claude Code refused ${count} tool call${count === 1 ? "" : "s"} under --permission-mode ${permissionMode}: ` +
+    `${claudeCodeRefusalLines(refusals).join("; ")}.`
+  );
 }
 
 function emitProgressLines(
   sink: RunClaudeCodeWorkerInput["onProgress"],
   source: "stdout" | "stderr",
   buffer: string,
-  setRest: (rest: string) => void
+  setRest: (rest: string) => void,
 ): void {
   const lines = buffer.split(/\r?\n/u);
   const rest = lines.pop() ?? "";
@@ -504,11 +557,17 @@ export function runClaudeCodeWorker(input: RunClaudeCodeWorkerInput): Promise<Cl
       cwd: input.cwd,
       permissionMode,
       exitCode: null,
-      reason: problem
+      reason: problem,
     });
   }
   const args = claudeCodeWorkerArgs(input);
-  const base = { protocol: OMEGA_CLAUDE_CODE_WORKER_RUN_PROTOCOL, binary: input.binary, args, cwd: input.cwd, permissionMode } as const;
+  const base = {
+    protocol: OMEGA_CLAUDE_CODE_WORKER_RUN_PROTOCOL,
+    binary: input.binary,
+    args,
+    cwd: input.cwd,
+    permissionMode,
+  } as const;
   return new Promise((resolve) => {
     let stdout = "";
     let stdoutBytes = 0;
@@ -525,9 +584,11 @@ export function runClaudeCodeWorker(input: RunClaudeCodeWorkerInput): Promise<Cl
     const child = spawn(input.binary, args, {
       cwd: input.cwd,
       env: claudeCodeWorkerEnv(input.env ?? process.env),
-      stdio: ["pipe", "pipe", "pipe"]
+      stdio: ["pipe", "pipe", "pipe"],
     });
-    const onAbort = (): void => { child.kill("SIGTERM"); };
+    const onAbort = (): void => {
+      child.kill("SIGTERM");
+    };
     if (input.signal?.aborted === true) onAbort();
     input.signal?.addEventListener("abort", onAbort, { once: true });
     child.stdout.setEncoding("utf8");
@@ -536,12 +597,16 @@ export function runClaudeCodeWorker(input: RunClaudeCodeWorkerInput): Promise<Cl
       stdoutBytes += Buffer.byteLength(chunk);
       if (stdoutBytes <= MAX_STDOUT_BYTES) stdout += chunk;
       stdoutProgress += chunk;
-      emitProgressLines(input.onProgress, "stdout", stdoutProgress, (rest) => { stdoutProgress = rest; });
+      emitProgressLines(input.onProgress, "stdout", stdoutProgress, (rest) => {
+        stdoutProgress = rest;
+      });
     });
     child.stderr.on("data", (chunk: string) => {
       stderr = `${stderr}${chunk}`.slice(-STDERR_TAIL_CHARS);
       stderrProgress += chunk;
-      emitProgressLines(input.onProgress, "stderr", stderrProgress, (rest) => { stderrProgress = rest; });
+      emitProgressLines(input.onProgress, "stderr", stderrProgress, (rest) => {
+        stderrProgress = rest;
+      });
     });
     child.on("error", (error: NodeJS.ErrnoException) => {
       finish({
@@ -549,9 +614,10 @@ export function runClaudeCodeWorker(input: RunClaudeCodeWorkerInput): Promise<Cl
         status: "failed",
         ok: false,
         exitCode: null,
-        reason: error.code === "ENOENT" || error.code === "EACCES"
-          ? claudeCodeNotFoundMessage(`${input.binary}: ${error.code}`)
-          : `Claude Code could not start: ${error.message}`
+        reason:
+          error.code === "ENOENT" || error.code === "EACCES"
+            ? claudeCodeNotFoundMessage(`${input.binary}: ${error.code}`)
+            : `Claude Code could not start: ${error.message}`,
       });
     });
     child.on("close", (code, signal) => {
@@ -561,20 +627,26 @@ export function runClaudeCodeWorker(input: RunClaudeCodeWorkerInput): Promise<Cl
       if (trailingStderr.length > 0) input.onProgress?.({ source: "stderr", line: trailingStderr });
       const result = parseClaudeCodeResult(stdout);
       const stderrTail = stderr.trim();
-      const refusals = (result?.permissionDenials ?? []).map((denial) => claudeCodeRefusalOf(denial, permissionMode, input.cwd));
-      const succeeded = code === 0 && result !== undefined && result.subtype === "success" && !result.isError;
-      const status: ClaudeCodeWorkerRunStatus = refusals.length > 0 ? "refused" : succeeded ? "success" : "failed";
-      const failure = signal !== null
-        ? `Claude Code was stopped by ${signal}.`
-        : result === undefined
-          ? `Claude Code exited ${code ?? "without a code"} and printed no JSON result.` +
-            " If it is not signed in, run `claude` once and sign in, then retry."
-          : `Claude Code reported ${result.subtype}${result.result !== undefined ? `: ${result.result}` : "."}`;
-      const reason = status === "success"
-        ? undefined
-        : status === "refused"
-          ? `${refusalReason(refusals, permissionMode)}${succeeded ? "" : ` ${failure}`}`
-          : failure;
+      const refusals = (result?.permissionDenials ?? []).map((denial) =>
+        claudeCodeRefusalOf(denial, permissionMode, input.cwd),
+      );
+      const succeeded =
+        code === 0 && result !== undefined && result.subtype === "success" && !result.isError;
+      const status: ClaudeCodeWorkerRunStatus =
+        refusals.length > 0 ? "refused" : succeeded ? "success" : "failed";
+      const failure =
+        signal !== null
+          ? `Claude Code was stopped by ${signal}.`
+          : result === undefined
+            ? `Claude Code exited ${code ?? "without a code"} and printed no JSON result.` +
+              " If it is not signed in, run `claude` once and sign in, then retry."
+            : `Claude Code reported ${result.subtype}${result.result !== undefined ? `: ${result.result}` : "."}`;
+      const reason =
+        status === "success"
+          ? undefined
+          : status === "refused"
+            ? `${refusalReason(refusals, permissionMode)}${succeeded ? "" : ` ${failure}`}`
+            : failure;
       finish({
         ...base,
         status,
@@ -583,7 +655,7 @@ export function runClaudeCodeWorker(input: RunClaudeCodeWorkerInput): Promise<Cl
         ...(result !== undefined ? { result } : {}),
         ...(refusals.length > 0 ? { refusals } : {}),
         ...(reason !== undefined ? { reason } : {}),
-        ...(stderrTail.length > 0 ? { stderrTail } : {})
+        ...(stderrTail.length > 0 ? { stderrTail } : {}),
       });
     });
     child.stdin.on("error", () => undefined);

@@ -44,7 +44,11 @@ export class DurableRunSupervision {
   constructor(private readonly options: DurableRunSupervisionOptions) {
     this.lease = options.lease;
     this.stoppedPromise = new Promise<never>((_resolve, reject) => {
-      this.controller.signal.addEventListener("abort", () => reject(this.controller.signal.reason), { once: true });
+      this.controller.signal.addEventListener(
+        "abort",
+        () => reject(this.controller.signal.reason),
+        { once: true },
+      );
     });
     // Never an unhandled rejection: callers race it, and nobody awaits it after a normal finish.
     this.stoppedPromise.catch(() => undefined);
@@ -52,7 +56,10 @@ export class DurableRunSupervision {
       if (options.signal.aborted) this.stop({ kind: "cancelled" });
       else options.signal.addEventListener("abort", this.callerAbort, { once: true });
     }
-    const interval = Math.max(DURABLE_RUN_MIN_HEARTBEAT_MS, Math.floor(options.heartbeatIntervalMs));
+    const interval = Math.max(
+      DURABLE_RUN_MIN_HEARTBEAT_MS,
+      Math.floor(options.heartbeatIntervalMs),
+    );
     this.heartbeat = setInterval(() => {
       if (this.ticking || this.stopped) return;
       this.inFlightTick = this.tick();
@@ -60,7 +67,10 @@ export class DurableRunSupervision {
     this.heartbeat.unref?.();
     if (options.maxDurationMs !== undefined && options.maxDurationMs > 0) {
       const maxDurationMs = options.maxDurationMs;
-      this.deadline = setTimeout(() => this.stop({ kind: "deadline", maxDurationMs }), maxDurationMs);
+      this.deadline = setTimeout(
+        () => this.stop({ kind: "deadline", maxDurationMs }),
+        maxDurationMs,
+      );
       this.deadline.unref?.();
     }
   }
@@ -115,13 +125,17 @@ export class DurableRunSupervision {
       // Never read then update: a recovery or cancellation can land between those awaits.
       // Built-in stores check the claim and refresh its liveness under their existing write lock.
       // Custom stores without this optional operation keep their status-only supervision.
-      const record = startedAt !== undefined && store.heartbeat !== undefined
-        ? await store.heartbeat(runId, startedAt)
-        : await store.get(runId);
+      const record =
+        startedAt !== undefined && store.heartbeat !== undefined
+          ? await store.heartbeat(runId, startedAt)
+          : await store.get(runId);
       if (this.stopped) return;
       if (record === undefined) return;
       if (record.status === "cancelled") this.stop({ kind: "cancelled" });
-      else if (record.status !== "running" || (startedAt !== undefined && record.startedAt !== startedAt)) {
+      else if (
+        record.status !== "running" ||
+        (startedAt !== undefined && record.startedAt !== startedAt)
+      ) {
         this.stop({ kind: "superseded", status: record.status });
       }
     } catch {
@@ -137,7 +151,9 @@ export class DurableRunSupervision {
     if (leaseStore === undefined || held === undefined) return;
     if (this.stopped) return;
     const expiresAt = new Date(Date.now() + this.options.leaseTtlMs).toISOString();
-    const renewed = await leaseStore.withLease(held.runId, held.fenceToken, async () => true, { expiresAt });
+    const renewed = await leaseStore.withLease(held.runId, held.fenceToken, async () => true, {
+      expiresAt,
+    });
     // The fence check and renewal are one store operation. Never overwrite a new owner, and
     // immediately abort the old runtime so it cannot keep producing side effects after takeover.
     if (renewed === undefined) {
@@ -175,12 +191,19 @@ export class RemoteLeaseSupervision {
 
   constructor(private readonly options: RemoteLeaseSupervisionOptions) {
     this.stoppedPromise = new Promise<never>((_resolve, reject) => {
-      this.controller.signal.addEventListener("abort", () => reject(this.controller.signal.reason), { once: true });
+      this.controller.signal.addEventListener(
+        "abort",
+        () => reject(this.controller.signal.reason),
+        { once: true },
+      );
     });
     this.stoppedPromise.catch(() => undefined);
     if (options.signal?.aborted) this.stop("aborted");
     else options.signal?.addEventListener("abort", this.callerAbort, { once: true });
-    const interval = Math.max(DURABLE_RUN_MIN_HEARTBEAT_MS, Math.floor(options.heartbeatIntervalMs));
+    const interval = Math.max(
+      DURABLE_RUN_MIN_HEARTBEAT_MS,
+      Math.floor(options.heartbeatIntervalMs),
+    );
     this.timer = setInterval(() => {
       if (this.stopped || this.inFlight !== undefined) return;
       this.inFlight = this.tick();
