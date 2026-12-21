@@ -14,7 +14,7 @@ const dpapiPrefix = "omega-dpapi:";
 const probe = vi.hoisted(() => ({
   observe: false, effects: 0, moveParent: "", movedParent: "", moveHits: 0,
   bytesBeforeMove: false, needle: "", replaceStage: "", movedStage: "", replacement: "", stageHits: 0,
-  dpapiCalls: 0
+  dpapiCalls: 0, scripts: [] as string[]
 }));
 
 vi.mock("node:child_process", async (importOriginal) => ({
@@ -23,6 +23,7 @@ vi.mock("node:child_process", async (importOriginal) => ({
     const input = Buffer.from(options.input ?? []);
     const unprotect = (args[args.length - 1] ?? "").includes("Unprotect");
     probe.dpapiCalls += 1;
+    probe.scripts.push(args[args.length - 1] ?? "");
     const stdout = unprotect
       ? input.subarray(Buffer.byteLength("omega-dpapi:"))
       : Buffer.concat([Buffer.from("omega-dpapi:"), input]);
@@ -120,7 +121,7 @@ describe("W", () => {
     key = ["case", randomUUID()].join("-");
     Object.assign(probe, { observe: false, effects: 0, moveParent: "", movedParent: "",
       moveHits: 0, bytesBeforeMove: false, needle, replaceStage: "", movedStage: "", replacement: "", stageHits: 0,
-      dpapiCalls: 0 });
+      dpapiCalls: 0, scripts: [] });
   });
   afterEach(() => {
     // Restore the actual descriptor, including all flags, even after assertion failure.
@@ -148,6 +149,8 @@ describe("W", () => {
     privateWriter.writePrivateFileAtomic(absentFile, replacement);
     expect(privateWriter.readPrivateFile(absentFile)).toBe(replacement);
     expect(probe.dpapiCalls).toBe(4);
+    // Windows PowerShell 5.1 only finds ProtectedData after loading System.Security.
+    expect(probe.scripts.every((script) => script.startsWith("Add-Type -AssemblyName System.Security\n"))).toBe(true);
   });
 
   it("W-2", () => {

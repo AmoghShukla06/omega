@@ -72,12 +72,16 @@ function checkParent(directory: string, fd: number, before: Stats, uid: number):
   }
 }
 
-const WINDOWS_DPAPI_PROTECT = `$inputStream = [Console]::OpenStandardInput()
+// Windows PowerShell 5.1 does not load System.Security on its own, so ProtectedData is not found
+// without Add-Type (a no-op when the assembly is already loaded).
+const WINDOWS_DPAPI_PROTECT = `Add-Type -AssemblyName System.Security
+$inputStream = [Console]::OpenStandardInput()
 $buffer = New-Object System.IO.MemoryStream
 $inputStream.CopyTo($buffer)
 $output = [System.Security.Cryptography.ProtectedData]::Protect($buffer.ToArray(), $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser)
 [Console]::OpenStandardOutput().Write($output, 0, $output.Length)`;
-const WINDOWS_DPAPI_UNPROTECT = `$inputStream = [Console]::OpenStandardInput()
+const WINDOWS_DPAPI_UNPROTECT = `Add-Type -AssemblyName System.Security
+$inputStream = [Console]::OpenStandardInput()
 $buffer = New-Object System.IO.MemoryStream
 $inputStream.CopyTo($buffer)
 $output = [System.Security.Cryptography.ProtectedData]::Unprotect($buffer.ToArray(), $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser)
