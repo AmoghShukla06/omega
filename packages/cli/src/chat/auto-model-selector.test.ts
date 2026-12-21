@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  autoModelCanEscalate,
   classifyAutoModelOutcome,
   classifyAutoModelTask,
   createAutoModelOutcomeTracker,
@@ -184,8 +185,9 @@ describe("auto-model-selector (item 3)", () => {
       currentVendor: first.vendor,
       currentModel: first.model,
       minimumTier: escalation!.minimumTier,
-      excludeModel: escalation!.fromModel,
+      ...(escalation!.excludeModel !== undefined ? { excludeModel: escalation!.excludeModel } : {}),
     });
+    expect(escalation!.excludeModel).toBe(first.model);
     expect(retry.tier).toBe("balanced");
     expect(retry.model).toBe("claude-sonnet-4-6");
     expect(retry.reason).toContain("escalated to balanced");
@@ -199,6 +201,31 @@ describe("auto-model-selector (item 3)", () => {
       failedVerifyRate: 100,
       retryRate: 100,
     });
+  });
+
+  it("keeps a failed frontier turn on a frontier model instead of falling to a weaker one", () => {
+    const anthropicCandidates = configuredCandidates.filter((candidate) => candidate.vendor === "anthropic");
+    const prompt = "architect a multi-file migration and audit for race conditions across storage engines";
+    const first = selectAutoModelForTurn({ prompt, candidates: anthropicCandidates, currentVendor: "anthropic", currentModel: "claude-sonnet-4-6" });
+    expect(first).toMatchObject({ tier: "frontier", model: "claude-opus-4-6" });
+
+    const tracker = createAutoModelOutcomeTracker();
+    tracker.record({ selection: first, outcome: "failed-verify" });
+    const escalation = tracker.takeEscalation();
+    expect(escalation).toMatchObject({ minimumTier: "frontier" });
+    expect(escalation!.excludeModel).toBeUndefined();
+    expect(autoModelCanEscalate("frontier")).toBe(false);
+
+    const retry = selectAutoModelForTurn({
+      prompt: "now explain the plan in plain words",
+      candidates: anthropicCandidates,
+      currentVendor: first.vendor,
+      currentModel: first.model,
+      minimumTier: escalation!.minimumTier,
+      ...(escalation!.excludeModel !== undefined ? { excludeModel: escalation!.excludeModel } : {}),
+    });
+    expect(retry.tier).toBe("frontier");
+    expect(retry.model).toBe("claude-opus-4-6");
   });
 
   it("recognizes explicit user correction and repeated tool failures as feedback", () => {

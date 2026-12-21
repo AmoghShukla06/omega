@@ -54,6 +54,11 @@ export interface AutoModelEscalation {
   readonly fromModel: string;
   readonly fromTier: AutoModelTier;
   readonly minimumTier: AutoModelTier;
+  /**
+   * The model to skip next turn: set only when the escalation moves to a stronger tier. On the top
+   * tier the next turn stays on an equal model instead of falling to a weaker one.
+   */
+  readonly excludeModel?: string;
   readonly reason: string;
 }
 
@@ -80,6 +85,8 @@ const USER_CORRECTION_RE =
   /^(?:no[,.]?\s*)?(?:that(?:'s| is)|this is|you(?:'re| are))\s+(?:wrong|incorrect|not right)\b|\b(?:your|the)\s+(?:answer|result|solution)\s+is\s+(?:wrong|incorrect)\b/iu;
 
 const AUTO_MODEL_TIER_ORDER: readonly AutoModelTier[] = ["fast", "balanced", "frontier", "multimodal"];
+/** What a failed turn escalates through. Multimodal is a capability, not a stronger route than frontier. */
+const AUTO_MODEL_ESCALATION_LADDER: readonly AutoModelTier[] = ["fast", "balanced", "frontier"];
 
 function tierRank(tier: AutoModelTier): number {
   return AUTO_MODEL_TIER_ORDER.indexOf(tier);
@@ -90,7 +97,13 @@ function maxTier(a: AutoModelTier, b: AutoModelTier): AutoModelTier {
 }
 
 export function nextAutoModelTier(tier: AutoModelTier): AutoModelTier {
-  return AUTO_MODEL_TIER_ORDER[Math.min(tierRank(tier) + 1, AUTO_MODEL_TIER_ORDER.length - 1)]!;
+  const rung = AUTO_MODEL_ESCALATION_LADDER.indexOf(tier);
+  return rung < 0 || rung === AUTO_MODEL_ESCALATION_LADDER.length - 1 ? tier : AUTO_MODEL_ESCALATION_LADDER[rung + 1]!;
+}
+
+/** Whether a failed turn on `tier` has a stronger route to escalate to. */
+export function autoModelCanEscalate(tier: AutoModelTier): boolean {
+  return nextAutoModelTier(tier) !== tier;
 }
 
 export function isAutoModelUserCorrection(prompt: string): boolean {
@@ -98,10 +111,12 @@ export function isAutoModelUserCorrection(prompt: string): boolean {
 }
 
 function escalationFor(selection: AutoModelTurnSelection, reason: string): AutoModelEscalation {
+  const minimumTier = nextAutoModelTier(selection.tier);
   return {
     fromModel: selection.model,
     fromTier: selection.tier,
-    minimumTier: nextAutoModelTier(selection.tier),
+    minimumTier,
+    ...(tierRank(minimumTier) > tierRank(selection.tier) ? { excludeModel: selection.model } : {}),
     reason,
   };
 }

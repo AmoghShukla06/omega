@@ -1,5 +1,6 @@
 import { bindLiveTaskTreeTodoSource, createLiveTaskTreeTodoReader } from "./todo-feed.js";
 import {
+  autoModelCanEscalate,
   classifyAutoModelOutcome,
   createAutoModelOutcomeTracker,
   formatAutoModelTurnReceipt,
@@ -9607,7 +9608,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               ...(explicitBackend !== undefined ? { pinnedVendor: explicitBackend } : {}),
               ...(escalation !== undefined ? {
                 minimumTier: escalation.minimumTier,
-                excludeModel: escalation.fromModel,
+                ...(escalation.excludeModel !== undefined ? { excludeModel: escalation.excludeModel } : {}),
               } : {}),
             });
             let finalAutoPick = autoPick;
@@ -12545,7 +12546,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               h.onMessage({
                 id: `auto-model-feedback-${turn}-${createIdentifierSuffix()}`,
                 role: "system",
-                text: `auto model: ${outcome} — the next turn will try a stronger route when one is configured.`,
+                text: autoModelCanEscalate(autoModelSelection.tier)
+                  ? `auto model: ${outcome} — the next turn will try a stronger route when one is configured.`
+                  : `auto model: ${outcome} — already on the strongest route; the next turn stays on it.`,
               });
             }
           }
