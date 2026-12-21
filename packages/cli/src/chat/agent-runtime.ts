@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { Buffer } from "node:buffer";
+import { realpathSync } from "node:fs";
 import path from "node:path";
 import { TextDecoder } from "node:util";
 import type { Worker } from "node:worker_threads";
@@ -1036,13 +1037,29 @@ export function resolveMemoryStorePath(
   return path.join(workspaceRoot, ".omega", "chat-memory.json");
 }
 
+/** Resolve a workspace path the same way for project identity everywhere. */
+export function canonicalProjectPath(workspaceRoot: string): string {
+  const resolvedRoot = path.resolve(workspaceRoot);
+  try {
+    return realpathSync.native(resolvedRoot);
+  } catch {
+    return resolvedRoot;
+  }
+}
+
+function projectIdentityPath(workspaceRoot: string): string {
+  // realpathSync.native preserves the on-disk spelling on macOS and Windows, so no case folding is needed.
+  return canonicalProjectPath(workspaceRoot);
+}
+
 export function resolveProjectId(args: readonly string[], workspaceRoot: string): string {
   const override = valueAfter(args, "--project") ?? valueAfter(args, "--workspace-id");
   if (override !== undefined && override.length > 0) {
     return override;
   }
-  const resolvedRoot = path.resolve(workspaceRoot);
-  const base = path.basename(resolvedRoot) || "default-project";
+  const canonicalRoot = canonicalProjectPath(workspaceRoot);
+  const base = path.basename(canonicalRoot) || "default-project";
+  const identityPath = projectIdentityPath(workspaceRoot);
   // Workspace-local stores are already isolated by directory and historically used the basename.
   // Shared store overrides need a collision-safe, stable identity for same-named workspaces.
   const sharedStore = valueAfter(args, "--memory-store") !== undefined ||
@@ -1050,7 +1067,7 @@ export function resolveProjectId(args: readonly string[], workspaceRoot: string)
   if (!sharedStore) {
     return base;
   }
-  const rootHash = createHash("sha256").update(resolvedRoot).digest("hex").slice(0, 12);
+  const rootHash = createHash("sha256").update(identityPath).digest("hex").slice(0, 12);
   return `${base}-${rootHash}`;
 }
 

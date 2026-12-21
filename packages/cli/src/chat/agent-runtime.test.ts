@@ -1,3 +1,5 @@
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type {
@@ -25,7 +27,12 @@ import {
 import { chatMemberBaseAgentSpec } from "./agent-runtime.js";
 import { buildToolCapableSocietyMemberAgent, memberSafeTools } from "../society/tool-member-runner.js";
 import { resolveChatForgedToolStorePath } from "./chat-forge-wiring.js";
-import { resolveSessionStorePath } from "./session-controls.js";
+import {
+  chatSessionSummaries,
+  openChatSessionStore,
+  persistTranscript,
+  resolveSessionStorePath
+} from "./session-controls.js";
 import { resolveChatToolSurface } from "./tool-surface.js";
 
 /** The `OMEGA_CHAT_TOOL_SURFACE=full` opt-out: every tool shown, every organ's guidance in the prompt. */
@@ -288,11 +295,54 @@ describe("chat agent runtime helpers", () => {
     });
   });
 
+  it("canonicalizes a symlinked workspace to the target project identity", () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-project-id-"));
+    const target = path.join(root, "repo");
+    const link = path.join(root, "alias");
+    mkdirSync(target);
+    symlinkSync(target, link, "dir");
+    try {
+      expect(resolveProjectId([], link)).toBe(resolveProjectId([], target));
+      expect(resolveProjectId(["--memory-store", path.join(root, "shared.json")], link))
+        .toBe(resolveProjectId(["--memory-store", path.join(root, "shared.json")], target));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("finds a session saved through the real workspace path when resumed through a symlink", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-session-path-"));
+    const target = path.join(root, "repo");
+    const link = path.join(root, "alias");
+    mkdirSync(target);
+    symlinkSync(target, link, "dir");
+    try {
+      const savedStore = openChatSessionStore([], target, { notify: () => undefined });
+      const savedProjectId = resolveProjectId([], target);
+      const record = await savedStore.create({
+        agent: { id: "omega-chat", name: "Omega Chat", instructions: "test", model: "fixture" },
+        input: { input: "", sessionId: "saved-session", workspaceId: savedProjectId },
+        metadata: { chatSessionId: "saved-session", projectId: savedProjectId, transcript: [] }
+      });
+      await persistTranscript(savedStore, record.id, [{ role: "user", content: "saved question" }]);
+
+      const resumedStore = openChatSessionStore([], link, { notify: () => undefined });
+      const summaries = chatSessionSummaries(
+        await resumedStore.list(),
+        resolveProjectId([], link),
+        "different-session",
+      );
+      expect(summaries.map((summary) => summary.id)).toEqual(["saved-session"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("derives project ids and memory-store paths from chat args", () => {
     expect(resolveProjectId([], "/work/omega")).toBe("omega");
     const sharedArgs = ["--memory-store", "/shared/chat-memory.json"];
     const projectId = resolveProjectId(sharedArgs, "/work/omega");
-    expect(projectId).toMatch(/^omega-[0-9a-f]{12}$/);
+    expect(projectId).toBe("omega-537457cf1fed");
     expect(resolveProjectId(sharedArgs, "/work/omega")).toBe(projectId);
     expect(resolveProjectId(sharedArgs, "/other/omega")).not.toBe(projectId);
     expect(resolveProjectId(["--session-store", "/shared/chat-sessions.json"], "/work/omega")).toBe(projectId);

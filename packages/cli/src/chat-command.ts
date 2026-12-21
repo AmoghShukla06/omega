@@ -1,5 +1,6 @@
 import { cliVersion } from "./cli-version.js";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { commandOwnsProcess } from "./bin-process.js";
 import {
@@ -21,6 +22,7 @@ import { createScheduleSurfaceBeaconWriter } from "./schedule-daemon.js";
 import {
   estimateContextTokens,
   estimatePromptOverheadTokens,
+  isDurableRunRecord,
   InMemoryOmegaDurableTaskJournalStore,
   InMemoryTraceSink,
   teeWithDefaultTraceEgress,
@@ -283,6 +285,7 @@ import { createChatToolRuntime } from "./chat/tool-runtime.js";
 import { buildChatWorkflowRunInput } from "./chat/workflow-run-input.js";
 import { operatorRouteOptsIntoSignalRouting, organismSignalAutoRouteEnabled } from "./chat/organism-workflow-choice.js";
 import { createChatWorkflowRouteState } from "./chat/workflow-route-state.js";
+import { chatSessionStoreV2Root } from "./chat/session-store-v2.js";
 import { buildChatWorkflowTurnReceipt, type ChatWorkflowTurnReceipt } from "./chat/workflow-turn-receipt.js";
 import type {
   ChatCommandIo,
@@ -3464,12 +3467,71 @@ async function resolveContinueSessionArgs(
   }
   if (resolution.kind === "none") {
     if (!json) {
-      writeOut(io, summaries.some((row) => row.title !== undefined) ? "no session in this project has a saved turn yet — starting a new session (--continue \"<title>\" reopens a titled one).\n" : "no saved sessions in this project yet — starting a new session.\n");
+      const emptyMessage = summaries.some((row) => row.title !== undefined)
+        ? "no session in this project has a saved turn yet — starting a new session (--continue \"<title>\" reopens a titled one)."
+        : "no saved sessions in this project yet — starting a new session.";
+      const parentHint = await findParentSavedSessionsHint(workspaceRoot, args, io.env ?? process.env);
+      writeOut(io, `${emptyMessage}${parentHint}\n`);
     }
     return { args };
   }
   writeOut(io, formatContinueResolutionFailure(resolution, json));
   return { args, exitCode: 1 };
+}
+
+async function readParentSessionRecords(storePath: string): Promise<readonly import("@omega/core").DurableRunRecord[]> {
+  const recordsDir = path.join(chatSessionStoreV2Root(storePath), "records");
+  const records: import("@omega/core").DurableRunRecord[] = [];
+  try {
+    for (const file of await readdir(recordsDir)) {
+      if (!file.endsWith(".json")) continue;
+      try {
+        const parsed: unknown = JSON.parse(await readFile(path.join(recordsDir, file), "utf8"));
+        if (isDurableRunRecord(parsed)) records.push(parsed);
+      } catch {
+        // Ignore an unreadable record; the hint must never affect the launch.
+      }
+    }
+  } catch {
+    // The v2 directory may not exist or may be unreadable.
+  }
+  if (records.length > 0) return records;
+  try {
+    const parsed: unknown = JSON.parse(await readFile(storePath, "utf8"));
+    return Array.isArray(parsed) ? parsed.filter(isDurableRunRecord) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function findParentSavedSessionsHint(
+  workspaceRoot: string,
+  args: readonly string[] = [],
+  env: NodeJS.ProcessEnv = process.env
+): Promise<string> {
+  // A configured/shared store has no workspace-local parent to suggest, and must not be probed.
+  if (valueAfter(args, "--session-store") !== undefined || env.OMEGA_CHAT_STATE_DIR?.trim()) return "";
+  const gitRoot = resolveGitRoot(workspaceRoot);
+  const workspace = path.resolve(workspaceRoot);
+  let parent = path.dirname(workspace);
+  while (parent !== workspace && (gitRoot === undefined || parent.length >= gitRoot.length)) {
+    const storePath = path.join(parent, ".omega", "chat-sessions.json");
+    const sessions = chatSessionSummaries(
+      await readParentSessionRecords(storePath),
+      resolveProjectId([], parent),
+      "",
+      resolveChatUserId(args)
+    ).filter((session) => session.turns > 0);
+    if (sessions.length > 0) {
+      const noun = sessions.length === 1 ? "session" : "sessions";
+      return ` The parent folder ${parent} has ${sessions.length} saved ${noun}: run omega chat --continue there (or pass --workspace ${parent}).`;
+    }
+    if (gitRoot !== undefined && parent === gitRoot) break;
+    const next = path.dirname(parent);
+    if (next === parent) break;
+    parent = next;
+  }
+  return "";
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
