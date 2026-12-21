@@ -1751,7 +1751,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   let shutdownDeadline: NodeJS.Timeout | undefined;
   const finishInterrupted = (): void => {
     try {
-      events?.finish("interrupted", undefined, undefined, undefined, interruptCode ?? 130); // a no-op once the terminal record is out
+      events?.finish("interrupted"); // a no-op once the terminal record is out
     } catch {
       // A failed final write keeps the interrupt's exit code.
     }

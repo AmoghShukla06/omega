@@ -9,7 +9,6 @@ import type {
   MemoryStore,
   McpClient,
   ModelProvider,
-  ModelUsage,
   OmegaAdaptationPromotionGate,
   OmegaCommandRiskLevel,
   OutputTruncation,
@@ -250,30 +249,7 @@ export interface ChatSentinelRecord {
   readonly costBudgetNotice?: string;
 }
 
-export type ChatResultStatus = "completed" | "failed" | "interrupted";
-
-/** The stable final record shared by headless chat turns and event-stream runs. */
-export interface ChatResultRecord {
-  readonly protocol: "omega-headless-result/v1";
-  readonly scope: "turn" | "run";
-  readonly status: ChatResultStatus;
-  /** The exit status for this turn/run, not a shell signal name. */
-  readonly exitCode: number;
-  readonly runId?: string;
-  readonly traceId?: string;
-  readonly turn?: number;
-  readonly input?: string;
-  readonly content?: string;
-  readonly toolCalls: readonly ChatToolCallRecord[];
-  readonly toolResults: readonly ChatToolResultRecord[];
-  readonly changedFiles: readonly string[];
-  readonly usage?: ModelUsage;
-  readonly costUsd?: number;
-  readonly error?: string;
-}
-
-export interface ChatTurnRecord extends ChatResultRecord {
-  readonly scope: "turn";
+export interface ChatTurnRecord {
   readonly outputTruncation?: OutputTruncation;
   readonly turn: number;
   readonly input: string;

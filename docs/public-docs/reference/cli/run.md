@@ -22,24 +22,6 @@ stdout holds the agent's answer and nothing else, so a script can read it. After
 
 A plain run is held in memory and records no run id. With `--durable`, stdout also names the run id and the run store, and the stderr line is not printed. `--json` adds no stderr line.
 
-## Machine-readable results
-
-With `--events`, the terminal `run.finished` event carries a `result` object using the versioned `omega-headless-result/v1` envelope. It groups status, tool calls and results, changed files reported by tools, usage, cost, errors and the run exit code in one final record. `scope` is `run` for `omega run` and `turn` for `omega chat`.
-
-```json
-{
-  "protocol": "omega-headless-result/v1",
-  "scope": "run",
-  "status": "completed",
-  "exitCode": 0,
-  "toolCalls": [],
-  "toolResults": [],
-  "changedFiles": [],
-  "usage": { "inputTokens": 120, "outputTokens": 30 },
-  "costUsd": 0.0012
-}
-```
-
 When `--spec` names a file that does not exist and the current folder has `omega.agent.json`, the error ends with `This folder has omega.agent.json: omega run --spec omega.agent.json --input "..."`.
 
 ## Signals

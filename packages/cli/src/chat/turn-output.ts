@@ -141,10 +141,8 @@ export interface RenderSuccessfulTurnOutputInput {
   readonly workflowReceipt?: ChatWorkflowTurnReceipt;
   readonly attempt: number;
   readonly turnCostUsd?: number;
-  /** Changed workspace-relative paths observed in successful mutating tool results. */
-  readonly changedFiles?: readonly string[];
   /** The turn's whole usage (the lead's run plus its societies and lanes, SOC-S2); the cost card shows it. Defaults to `run.usage`. */
-  readonly turnUsage?: RunOutput["usage"];
+  readonly turnUsage?: { readonly inputTokens?: number; readonly outputTokens?: number };
   /** The session budget each society of the turn stopped at (SOC-S2); one line names them under the cost card. */
   readonly societyStops?: readonly string[];
   readonly sessionCost: ChatSuccessfulTurnCost;
@@ -209,7 +207,7 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   if (input.oneShot !== undefined) {
     const failure = buildOneShotTurnFailure({ ...input.oneShot, message: input.message });
     writeOut(input.io, input.json
-      ? `${JSON.stringify({ turn: input.turn, input: input.line, protocol: "omega-headless-result/v1", scope: "turn", status: "failed", exitCode: 1, error: input.message, toolCalls: [], toolResults: [], changedFiles: [], recovery: failure })}\n`
+      ? `${JSON.stringify({ turn: input.turn, input: input.line, error: input.message, recovery: failure })}\n`
       : formatOneShotTurnFailure(failure));
     return;
   }
@@ -218,14 +216,7 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
     writeOut(input.io, `${JSON.stringify({
       turn: input.turn,
       input: input.line,
-      protocol: "omega-headless-result/v1",
-      scope: "turn",
-      status: "failed",
-      exitCode: 1,
       error: input.message,
-      toolCalls: [],
-      toolResults: [],
-      changedFiles: [],
       recovery
     })}\n`);
     return;
@@ -312,27 +303,18 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
   const effectiveMemoryWarning = input.memoryWarning ?? (failedProjectWrites.length > 0 ? `not saved to project memory: ${failedWriteReason(failedProjectWrites)}` : undefined);
   const sessionMemoryWarning = failedSessionWrites.length > 0 ? `not saved to session memory: ${failedWriteReason(failedSessionWrites)}` : undefined;
   const effectiveSessionWarning = [input.sessionWarning, sessionMemoryWarning].filter((text) => text !== undefined).join("; ") || undefined;
-  const resultUsage = input.turnUsage ?? input.run.usage;
-  const resultCostUsd = input.turnCostUsd ?? input.run.usage?.costUsd;
   if (input.json) {
     const record: ChatTurnRecord = {
       turn: input.turn,
       input: input.line,
       events: input.events,
       content: input.content,
-      protocol: "omega-headless-result/v1",
-      scope: "turn",
-      status: "completed",
-      exitCode: 0,
       ...(input.run.outputTruncation !== undefined ? { outputTruncation: input.run.outputTruncation } : {}),
       ...(input.run.verifyGate !== undefined ? { verifyGate: input.run.verifyGate } : {}),
       runId: input.run.id,
       traceId: input.run.traceId,
       toolCalls: input.toolCalls,
       toolResults: input.run.toolResults.map(toToolResultRecord),
-      changedFiles: input.changedFiles ?? [],
-      ...(resultUsage !== undefined ? { usage: resultUsage } : {}),
-      ...(resultCostUsd !== undefined ? { costUsd: resultCostUsd } : {}),
       ...(input.sentinelRecord !== undefined ? { sentinel: input.sentinelRecord } : {}),
       ...(input.learned !== undefined ? { learned: input.learned } : {}),
       ...(input.workflowReceipt !== undefined ? { workflow: input.workflowReceipt } : {}),
