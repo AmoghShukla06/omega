@@ -306,6 +306,7 @@ export interface AgentMailboxStore {
     options?: AgentMailboxAcknowledgementGuardOptions
   ): Promise<AgentMailboxDelivery>;
   snapshot(sessionId: string): Promise<AgentMailboxSnapshot>;
+  close?(): void;
 }
 
 interface AgentMailboxStorePayload {

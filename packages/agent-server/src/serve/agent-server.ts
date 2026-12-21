@@ -490,6 +490,7 @@ async function startWithProjectAuth(
     swarm = createSwarmMount({
       databasePath: `${path.resolve(options.storePath)}.swarm.sqlite`,
       ownerId: `omega-serve-${process.pid}-${randomBytes(8).toString("hex")}`,
+      ...(runStoreUrl === undefined ? {} : { mailboxPostgres: { connectionString: runStoreUrl } }),
       ...(isServeTokenDigest(options.token) ? {} : { operatorToken: options.token })
     });
     const maxConcurrentRuns = resolveServeMaxConcurrentRuns(Object.hasOwn(options, "maxConcurrentRuns") ? options.maxConcurrentRuns : undefined, startEnv);

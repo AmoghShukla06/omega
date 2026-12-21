@@ -12,6 +12,16 @@ import {
   type WorkQueue,
   type WorkQueueItem,
   type WorkQueueItemPriority,
+  createAgentMessage,
+  InMemoryAgentMailboxStore,
+  PostgresAgentMailboxStore,
+  type AgentMailboxDelivery,
+  type AgentMailboxAcknowledgementStatus,
+  type AgentMailboxPostgresStoreOptions,
+  type AgentMailboxStore,
+  type AgentReference,
+  type CreateAgentMailboxSessionInput,
+  type CreateAgentMessageInput,
 } from "@omega/core";
 import type { ServeMount, ServeMountContext } from "./types.js";
 
@@ -19,6 +29,9 @@ export const SWARM_PROTOCOL = "omega-swarm/v1" as const;
 export const SWARM_PREFIX = "/swarm/v1";
 export const SWARM_LEASE_WAIT_MS = 25_000;
 const MAX_BODY_BYTES = 1 << 20;
+export const AGENT_MAILBOX_MAX_MESSAGE_BYTES = 64 * 1024;
+const DEFAULT_AGENT_MAILBOX_INBOX_SIZE = 1_000;
+const DEFAULT_AGENT_MAILBOX_RATE_LIMIT = { max: 60, windowMs: 60_000 } as const;
 const SWARM_META = "__omegaSwarm";
 const SHARD_PREFIX = "swarm:";
 
@@ -647,7 +660,39 @@ function jsonResponse(context: ServeMountContext, status: number, value: unknown
   context.sendJson(status, value, false, { ...context.cors, "cache-control": "no-store" });
 }
 
+class AgentMailboxHttpError extends Error {
+  constructor(
+    readonly code: string,
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "AgentMailboxHttpError";
+  }
+}
+
+interface AgentMailboxSubscriber {
+  readonly sessionId: string;
+  readonly response: import("node:http").ServerResponse;
+}
+
+interface AgentMailboxRuntime {
+  readonly store: AgentMailboxStore;
+  readonly maxInboxSize: number;
+  readonly rateLimit: { readonly max: number; readonly windowMs: number };
+  readonly senderWindows: Map<string, { startedAt: number; count: number }>;
+  readonly subscribers: Map<string, Set<AgentMailboxSubscriber>>;
+  readonly ownsStore: boolean;
+}
+
 function errorResponse(context: ServeMountContext, error: unknown): void {
+  if (error instanceof AgentMailboxHttpError) {
+    context.sendError(error.status, error.code, error.message, {
+      ...context.cors,
+      "cache-control": "no-store",
+    });
+    return;
+  }
   if (error instanceof SwarmHubError) {
     context.sendError(error.status, error.code, error.message, {
       ...context.cors,
@@ -661,11 +706,221 @@ function errorResponse(context: ServeMountContext, error: unknown): void {
   });
 }
 
+function mailboxIdentity(context: ServeMountContext): AgentReference {
+  const principal = context.principal;
+  if (principal === undefined) throw new AgentMailboxHttpError("unauthorized", 401, "An authenticated principal is required.");
+  if (principal.kind === "token") return { id: "principal:token", kind: "system" };
+  if (principal.kind === "service") return { id: "principal:service", kind: "system" };
+  return {
+    id: principal.id,
+    kind: principal.kind === "user" ? "human" : principal.kind === "channel" ? "tool" : "remote_agent"
+  };
+}
+
+function objectValue(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+}
+
+function requiredTextValue(value: unknown, field: string): string {
+  if (typeof value !== "string" || value.trim().length === 0 || value.length > 4096) {
+    throw new AgentMailboxHttpError("invalid_request", 400, `Invalid ${field}.`);
+  }
+  return value.trim();
+}
+
+function mailboxReference(value: unknown, field: string): AgentReference {
+  if (typeof value === "string") return { id: requiredTextValue(value, field) };
+  const object = objectValue(value);
+  if (object === undefined || typeof object.id !== "string") {
+    throw new AgentMailboxHttpError("invalid_request", 400, `Invalid ${field}.`);
+  }
+  return { id: requiredTextValue(object.id, field), ...(typeof object.kind === "string" ? { kind: object.kind as AgentReference["kind"] } : {}) };
+}
+
+function mailboxPathId(pathname: string, prefix: string, suffix = ""): string | undefined {
+  if (!pathname.startsWith(prefix) || !pathname.endsWith(suffix)) return undefined;
+  const encoded = pathname.slice(prefix.length, pathname.length - suffix.length);
+  return encoded.length === 0 || encoded.includes("/") ? undefined : decodeURIComponent(encoded);
+}
+
+function consumeMailboxRate(runtime: AgentMailboxRuntime, senderId: string, now: number): void {
+  const current = runtime.senderWindows.get(senderId);
+  if (current === undefined || now - current.startedAt >= runtime.rateLimit.windowMs) {
+    runtime.senderWindows.set(senderId, { startedAt: now, count: 1 });
+    return;
+  }
+  if (current.count >= runtime.rateLimit.max) {
+    throw new AgentMailboxHttpError("rate_limited", 429, "The sender mailbox rate limit has been exceeded.");
+  }
+  current.count += 1;
+}
+
+function publishMailbox(runtime: AgentMailboxRuntime, sessionId: string, event: string, value: unknown, id?: string): void {
+  const subscribers = runtime.subscribers.get(sessionId);
+  if (subscribers === undefined) return;
+  const frame = `${id === undefined ? "" : `id: ${id}\\n`}event: ${event}\\ndata: ${JSON.stringify(value)}\\n\\n`;
+  for (const subscriber of subscribers) {
+    try {
+      subscriber.response.write(frame);
+    } catch {
+      subscribers.delete(subscriber);
+    }
+  }
+  if (subscribers.size === 0) runtime.subscribers.delete(sessionId);
+}
+
+function mailboxInputFromBody(body: Record<string, unknown>): Record<string, unknown> {
+  const nested = objectValue(body.message);
+  return nested ?? body;
+}
+
+function mailboxError(error: unknown): AgentMailboxHttpError | undefined {
+  if (error instanceof AgentMailboxHttpError) return error;
+  if (typeof error === "object" && error !== null && typeof (error as { code?: unknown }).code === "string") {
+    const code = (error as { code: string }).code;
+    if (code.startsWith("agent_mailbox_")) return new AgentMailboxHttpError(code, code === "agent_mailbox_caller_required" ? 401 : 409, error instanceof Error ? error.message : code);
+  }
+  if (error instanceof Error && /not found/i.test(error.message)) return new AgentMailboxHttpError("not_found", 404, error.message);
+  if (error instanceof Error && /required|invalid|must be/i.test(error.message)) return new AgentMailboxHttpError("invalid_request", 400, error.message);
+  return undefined;
+}
+
+async function handleAgentMailbox(context: ServeMountContext, runtime: AgentMailboxRuntime): Promise<void> {
+  try {
+    const identity = mailboxIdentity(context);
+    const path = context.pathname;
+    if (path === "/agent-mailboxes" && context.method === "POST") {
+      const body = await readJson(context.req);
+      const session = await runtime.store.saveSession(body as unknown as CreateAgentMailboxSessionInput);
+      publishMailbox(runtime, session.id, "session", session);
+      jsonResponse(context, 201, { agentMailbox: session });
+      return;
+    }
+
+    const eventsId = mailboxPathId(path, "/agent-mailboxes/", "/events");
+    if (eventsId !== undefined && context.method === "GET") {
+      context.req.resume();
+      const snapshot = await runtime.store.snapshot(eventsId);
+      const header = context.req.headers["last-event-id"];
+      const after = Number.parseInt(typeof header === "string" ? header : "-1", 10);
+      if (context.res.headersSent === false) {
+        context.res.writeHead(200, { ...context.cors, "cache-control": "no-store", "content-type": "text/event-stream", connection: "keep-alive" });
+      }
+      if (!Number.isFinite(after) || after < 0) context.res.write(`event: snapshot\\ndata: ${JSON.stringify(snapshot)}\\n\\n`);
+      for (const delivery of snapshot.deliveries) {
+        if (delivery.sequence > after) context.res.write(`id: ${delivery.sequence}\\nevent: delivery\\ndata: ${JSON.stringify(delivery)}\\n\\n`);
+      }
+      const subscriber: AgentMailboxSubscriber = { sessionId: eventsId, response: context.res };
+      const subscribers = runtime.subscribers.get(eventsId) ?? new Set<AgentMailboxSubscriber>();
+      subscribers.add(subscriber);
+      runtime.subscribers.set(eventsId, subscribers);
+      context.req.once("close", () => {
+        subscribers.delete(subscriber);
+        if (subscribers.size === 0) runtime.subscribers.delete(eventsId);
+      });
+      return;
+    }
+
+    const snapshotId = mailboxPathId(path, "/agent-mailboxes/");
+    if (snapshotId !== undefined && context.method === "GET") {
+      context.req.resume();
+      jsonResponse(context, 200, { snapshot: await runtime.store.snapshot(snapshotId) });
+      return;
+    }
+
+    const sendMatch = /^\/agent-mailboxes\/([^/]+)\/deliveries$/u.exec(path);
+    if (sendMatch !== null && context.method === "POST") {
+      const sessionId = decodeURIComponent(sendMatch[1]!);
+      const body = await readJson(context.req);
+      const input = mailboxInputFromBody(body);
+      const target = mailboxReference(input.to ?? body.to, "to");
+      if (!Object.hasOwn(input, "content") && !Object.hasOwn(body, "content")) throw new AgentMailboxHttpError("invalid_request", 400, "A mailbox message requires content.");
+      const untrusted = { ...input };
+      delete untrusted.from;
+      delete untrusted.to;
+      const message = createAgentMessage({
+        ...(untrusted as unknown as CreateAgentMessageInput),
+        from: identity,
+        to: target,
+        intent: typeof input.intent === "string" ? input.intent as CreateAgentMessageInput["intent"] : "request",
+        content: (input.content ?? body.content) as CreateAgentMessageInput["content"]
+      });
+      const contentBytes = Buffer.byteLength(JSON.stringify(message.content) ?? "", "utf8");
+      if (contentBytes > AGENT_MAILBOX_MAX_MESSAGE_BYTES) throw new AgentMailboxHttpError("message_too_large", 413, "Mailbox messages are limited to 64 KiB.");
+      consumeMailboxRate(runtime, identity.id, Date.now());
+      const pending = await runtime.store.listDeliveries({ toId: target.id, statuses: ["queued", "claimed"], limit: runtime.maxInboxSize + 1 });
+      if (pending.length >= runtime.maxInboxSize) throw new AgentMailboxHttpError("inbox_full", 429, "The recipient inbox is full.");
+      const delivery = await runtime.store.appendDelivery({
+        sessionId,
+        message,
+        ...(typeof body.id === "string" ? { id: body.id } : {}),
+        ...(typeof body.deliveryId === "string" ? { id: body.deliveryId } : {}),
+        ...(typeof body.createdAt === "string" ? { createdAt: body.createdAt } : {}),
+        ...(typeof body.availableAt === "string" ? { availableAt: body.availableAt } : {}),
+        ...(typeof body.expiresAt === "string" ? { expiresAt: body.expiresAt } : {}),
+        ...(typeof body.parentDeliveryId === "string" ? { parentDeliveryId: body.parentDeliveryId } : {}),
+        ...(typeof body.threadId === "string" ? { threadId: body.threadId } : {}),
+        requiresAck: body.requiresAck !== false,
+        ...(objectValue(body.metadata) === undefined ? {} : { metadata: objectValue(body.metadata) as JsonObject })
+      });
+      publishMailbox(runtime, sessionId, "delivery", delivery, String(delivery.sequence));
+      jsonResponse(context, 201, { delivery });
+      return;
+    }
+
+    const claimMatch = /^\/agent-mailboxes\/([^/]+)\/claim$/u.exec(path);
+    if (claimMatch !== null && context.method === "POST") {
+      const sessionId = decodeURIComponent(claimMatch[1]!);
+      const body = await readJson(context.req);
+      const delivery = await runtime.store.claimNextDelivery({
+        sessionId,
+        toId: identity.id,
+        ...(typeof body.intent === "string" ? { intent: body.intent as AgentMailboxDelivery["message"]["intent"] } : {}),
+        ...(typeof body.threadId === "string" ? { threadId: body.threadId } : {})
+      }, identity, {
+        caller: identity,
+        ...(typeof body.leaseMs === "number" ? { leaseMs: body.leaseMs } : {})
+      });
+      if (delivery !== undefined) publishMailbox(runtime, sessionId, "delivery", delivery, String(delivery.sequence));
+      jsonResponse(context, 200, delivery === undefined ? { claimed: false, sessionId } : { claimed: true, delivery });
+      return;
+    }
+
+    const ackMatch = /^\/agent-mailbox-deliveries\/([^/]+)\/ack$/u.exec(path);
+    if (ackMatch !== null && context.method === "POST") {
+      const deliveryId = decodeURIComponent(ackMatch[1]!);
+      const body = await readJson(context.req);
+      const acknowledgement = {
+        status: typeof body.status === "string" ? body.status as AgentMailboxAcknowledgementStatus : "handled",
+        by: identity,
+        ...(typeof body.at === "string" ? { at: body.at } : {}),
+        ...(typeof body.summary === "string" ? { summary: body.summary } : {}),
+        ...(Array.isArray(body.evidenceRefs) ? { evidenceRefs: body.evidenceRefs.filter((value): value is string => typeof value === "string") } : {}),
+        ...(Array.isArray(body.artifactRefs) ? { artifactRefs: body.artifactRefs.filter((value): value is string => typeof value === "string") } : {}),
+        ...(objectValue(body.metadata) === undefined ? {} : { metadata: objectValue(body.metadata) as JsonObject })
+      };
+      const delivery = await runtime.store.acknowledgeDelivery(deliveryId, acknowledgement, { caller: identity });
+      publishMailbox(runtime, delivery.sessionId, "delivery", delivery, String(delivery.sequence));
+      jsonResponse(context, 200, { delivery });
+      return;
+    }
+    throw new AgentMailboxHttpError("not_found", 404, "Agent mailbox route not found.");
+  } catch (error) {
+    context.req.resume();
+    errorResponse(context, mailboxError(error) ?? error);
+  }
+}
+
 async function handleSwarm(
   context: ServeMountContext,
   hub: SwarmHub,
   operatorToken: string | undefined,
+  mailbox: AgentMailboxRuntime,
 ): Promise<void> {
+  if (context.pathname === "/agent-mailboxes" || context.pathname.startsWith("/agent-mailboxes/") || context.pathname.startsWith("/agent-mailbox-deliveries/")) {
+    await handleAgentMailbox(context, mailbox);
+    return;
+  }
   const headers = { ...context.cors, "cache-control": "no-store" };
   try {
     if (context.pathname === "/swarm/v1/swarms" && context.method === "POST") {
@@ -783,23 +1038,47 @@ async function handleSwarm(
 
 export interface SwarmMountOptions extends SwarmHubOptions {
   readonly operatorToken?: string;
+  readonly mailboxStore?: AgentMailboxStore;
+  readonly mailboxPostgres?: AgentMailboxPostgresStoreOptions;
+  readonly mailboxMaxInboxSize?: number;
+  readonly mailboxRateLimit?: { readonly max: number; readonly windowMs?: number };
 }
 
 export function createSwarmMount(options: SwarmMountOptions = {}): {
   readonly mount: ServeMount;
   readonly hub: SwarmHub;
+  readonly mailboxStore: AgentMailboxStore;
   close(): void;
 } {
   const hub = createSwarmHub(options);
+  const mailboxStore = options.mailboxStore ?? (options.mailboxPostgres === undefined ? new InMemoryAgentMailboxStore() : new PostgresAgentMailboxStore(options.mailboxPostgres));
+  const ownsMailboxStore = options.mailboxStore === undefined;
+  const maxInboxSize = Number.isSafeInteger(options.mailboxMaxInboxSize) && options.mailboxMaxInboxSize! > 0 ? options.mailboxMaxInboxSize! : DEFAULT_AGENT_MAILBOX_INBOX_SIZE;
+  const configuredRate = options.mailboxRateLimit ?? DEFAULT_AGENT_MAILBOX_RATE_LIMIT;
+  const rateLimit = {
+    max: Number.isSafeInteger(configuredRate.max) && configuredRate.max > 0 ? configuredRate.max : DEFAULT_AGENT_MAILBOX_RATE_LIMIT.max,
+    windowMs: Number.isFinite(configuredRate.windowMs) && configuredRate.windowMs! > 0 ? configuredRate.windowMs! : DEFAULT_AGENT_MAILBOX_RATE_LIMIT.windowMs
+  };
+  const mailbox: AgentMailboxRuntime = {
+    store: mailboxStore,
+    maxInboxSize,
+    rateLimit,
+    senderWindows: new Map(),
+    subscribers: new Map(),
+    ownsStore: ownsMailboxStore
+  };
   const mount: ServeMount = {
     name: "swarm",
     matches: ({ method, pathname }) =>
       pathname.startsWith(`${SWARM_PREFIX}/`) ||
+      pathname === "/agent-mailboxes" ||
+      pathname.startsWith("/agent-mailboxes/") ||
+      pathname.startsWith("/agent-mailbox-deliveries/") ||
       (method === "POST" && pathname === "/runs/claim-next"),
-    access: ({ pathname }) => (pathname === "/runs/claim-next" ? "token" : "open"),
-    handle: (context) => handleSwarm(context, hub, options.operatorToken),
+    access: ({ pathname }) => pathname.startsWith("/agent-mailboxes") || pathname.startsWith("/agent-mailbox-deliveries") || pathname === "/runs/claim-next" ? "token" : "open",
+    handle: (context) => handleSwarm(context, hub, options.operatorToken, mailbox),
   };
-  return { mount, hub, close: () => hub.close() };
+  return { mount, hub, mailboxStore, close: () => { hub.close(); if (mailbox.ownsStore) mailbox.store.close?.(); } };
 }
 
 export const swarmMount: ServeMount = createSwarmMount().mount;
