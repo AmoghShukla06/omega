@@ -105,6 +105,10 @@ export class RoutedChatMemoryStore implements MemoryStore, ChatMemoryBackendRepo
       Object.defineProperty(this, methodName, {
         value: (...args: readonly unknown[]) => method.apply(defaultStore, args),
         enumerable: false,
+        // A wrapping Proxy (provenance stamping) returns its own bound method; a non-configurable,
+        // read-only property would make that a TypeError on every access.
+        writable: true,
+        configurable: true,
       });
     }
   }

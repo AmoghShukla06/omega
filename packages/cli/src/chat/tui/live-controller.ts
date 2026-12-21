@@ -15,7 +15,6 @@ import {
   type CompactedGovernedProcessBaseline,
 } from "./governed-process-baseline.js";
 import {
-  FileMemoryStore,
   InMemoryDurableRunStore,
   InMemoryMemoryStore,
   InMemoryTraceSink,
@@ -78,6 +77,7 @@ import {
 } from "../tool-runtime.js"; import { countsAsReadOnlyTool } from "../approval-tool-source.js";
 import { hasFlag, numericValueAfter, valueAfter } from "../utils.js"; import { memoryRankingShape } from "../../memory-ranking-words.js";
 import { createIdentifierSuffix } from "../../identifiers.js";
+import { createRoutedChatMemoryStore } from "../routed-memory-store.js";
 import { isHostedBackendUnavailableToken, renderUnknownSlashCommand } from "../command-palette.js";
 import type { ChatSessionCost, TurnUsageTokens } from "../turn-cost.js";
 import { addChatTurnCost, priceChatTurn } from "../turn-cost.js";
@@ -6302,7 +6302,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const rawMemory: MemoryStore = withKnownCredentialMemoryWrites(
           incognito
             ? new InMemoryMemoryStore()
-            : options.io.memory ?? new FileMemoryStore(resolveMemoryStorePath(options.args, options.workspaceRoot, options.io.env ?? process.env), { graph: true }),
+            : options.io.memory ?? createRoutedChatMemoryStore({
+              defaultPath: resolveMemoryStorePath(options.args, options.workspaceRoot, options.io.env ?? process.env),
+              workspaceRoot: options.workspaceRoot,
+              ...(rt.config.memory !== undefined ? { config: rt.config.memory } : {}),
+              env: options.io.env ?? process.env,
+              notice: (line) => handlers?.onMessage({ id: `memory-backend-${createIdentifierSuffix()}`, role: "system", text: line.trim() }),
+            }),
           options.io.env ?? process.env
         );
         const memory: MemoryStore = withIncognitoMemoryWrites(

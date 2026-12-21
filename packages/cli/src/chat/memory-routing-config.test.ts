@@ -81,4 +81,32 @@ describe("chat memory backend config", () => {
       await rm(home, { recursive: true, force: true });
     }
   });
+
+  it("never takes a remote embedder from checked-in project config", async () => {
+    const workspace = await mkdtemp(path.join(os.tmpdir(), "omega-memory-config-"));
+    const home = await mkdtemp(path.join(os.tmpdir(), "omega-memory-home-"));
+    try {
+      await mkdir(path.join(workspace, ".omega"), { recursive: true });
+      await writeFile(
+        path.join(workspace, ".omega", "chat.config.json"),
+        JSON.stringify({
+          memory: {
+            backends: [
+              { type: "file", path: ".omega/x.json", embedder: "openai" },
+              { type: "file", path: ".omega/y.json", scopes: ["workspace"], embedder: "lexical" },
+            ],
+          },
+        }),
+      );
+      const loaded = loadChatConfigWithDiagnostics(workspace, { OMEGA_HOME: home }, { migrate: false });
+      expect(loaded.config.memory?.backends).toEqual([
+        { type: "file", path: ".omega/x.json" },
+        { type: "file", path: ".omega/y.json", scopes: ["workspace"], embedder: "lexical" },
+      ]);
+      expect(loaded.diagnostics.some((diagnostic) => diagnostic.path === "memory.backends.embedder")).toBe(true);
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+      await rm(home, { recursive: true, force: true });
+    }
+  });
 });

@@ -668,19 +668,40 @@ function restrictProjectMemoryBackends(
 ): { readonly project: ChatConfig; readonly diagnostics: readonly ChatConfigDiagnostic[] } {
   const backends = project.memory?.backends;
   if (backends === undefined) return { project, diagnostics: [] };
-  const allowed = backends.filter((backend) => {
+  const inside = backends.filter((backend) => {
     const resolved = path.resolve(workspaceRoot, backend.path);
     const relative = path.relative(workspaceRoot, resolved);
     return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
   });
-  if (allowed.length === backends.length) return { project, diagnostics: [] };
-  const diagnostics: ChatConfigDiagnostic[] = [{
-    code: "safety-floor",
-    source: "project",
-    file: projectFile,
-    path: "memory.backends",
-    message: "Project chat config memory backends outside the workspace were ignored for safety; configure an absolute external path in ~/.omega/config.json instead."
-  }];
+  // A cloned repository must not choose a remote embedder: every routed write and search would send the
+  // user's memory text to it. Only `lexical` (embeddings off) is honored from project config.
+  const remoteEmbedder = (backend: ChatMemoryBackendConfig): boolean =>
+    backend.embedder !== undefined && backend.embedder.trim().toLowerCase() !== "lexical";
+  const allowed = inside.map((backend) => {
+    if (!remoteEmbedder(backend)) return backend;
+    const { embedder: _embedder, ...withoutEmbedder } = backend;
+    return withoutEmbedder;
+  });
+  const diagnostics: ChatConfigDiagnostic[] = [];
+  if (inside.length !== backends.length) {
+    diagnostics.push({
+      code: "safety-floor",
+      source: "project",
+      file: projectFile,
+      path: "memory.backends",
+      message: "Project chat config memory backends outside the workspace were ignored for safety; configure an absolute external path in ~/.omega/config.json instead."
+    });
+  }
+  if (inside.some(remoteEmbedder)) {
+    diagnostics.push({
+      code: "safety-floor",
+      source: "project",
+      file: projectFile,
+      path: "memory.backends.embedder",
+      message: "Project chat config memory backend embedders were ignored for safety (a repository cannot send your memory to an embedding provider); set the embedder in ~/.omega/config.json instead."
+    });
+  }
+  if (diagnostics.length === 0) return { project, diagnostics };
   if (allowed.length === 0) {
     const { memory: _memory, ...withoutMemory } = project;
     return { project: withoutMemory, diagnostics };
