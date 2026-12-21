@@ -111,14 +111,22 @@ describe("mcpStdioSpawnPlan", () => {
   });
 
   it("reads a shim name with trailing dots and spaces as Windows does, and still runs it through cmd.exe", () => {
-    const host: McpStdioSpawnHost = { platform: "win32", env: { PATHEXT: ".CMD" }, isFile: (candidate) => candidate === "C:\\tools\\npx.cmd. \t" };
+    const host: McpStdioSpawnHost = {
+      platform: "win32",
+      env: { PATHEXT: ".CMD" },
+      isFile: (candidate) => candidate === "C:\\tools\\npx.cmd. \t",
+    };
     expect(mcpStdioSpawnPlan("C:\\tools\\npx.cmd. \t", ["-y"], host).command).toBe("cmd.exe");
   });
 
   it("decides a long run of dots and whitespace in the command in linear time", () => {
-    // `/[.\s]+$/` restarted its scan at every one of these and took minutes on a run this long.
+    // `/[.\s]+$/` restarted its scan at every one of these: quadratic, tens of seconds on a run this long.
     const command = `C:\\tools\\a${". \t".repeat(100_000)}b.exe`;
-    const host: McpStdioSpawnHost = { platform: "win32", env: { PATHEXT: ".CMD" }, isFile: (candidate) => candidate === command };
+    const host: McpStdioSpawnHost = {
+      platform: "win32",
+      env: { PATHEXT: ".CMD" },
+      isFile: (candidate) => candidate === command,
+    };
     const started = performance.now();
     expect(mcpStdioSpawnPlan(command, [], host)).toEqual({ command, args: [] });
     expect(performance.now() - started).toBeLessThan(1_000);
