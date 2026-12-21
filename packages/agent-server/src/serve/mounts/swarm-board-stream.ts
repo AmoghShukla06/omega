@@ -1,4 +1,8 @@
-import { OMEGA_SOCIETY_TREE_EVENT_PROTOCOL, type JsonObject, type SocietyTreeStreamEvent } from "@omega/core";
+import {
+  OMEGA_SOCIETY_TREE_EVENT_PROTOCOL,
+  type JsonObject,
+  type SocietyTreeStreamEvent,
+} from "@omega/core";
 import {
   SocietyBoardModel,
   type SocietyBoardEvent,
@@ -91,7 +95,11 @@ function matchesView(event: SocietyTreeStreamEvent, view: SwarmBoardView): boole
 
 function isProgressDelta(event: SocietyTreeStreamEvent): boolean {
   const kind = event.kind.toLowerCase();
-  return kind === "agent.task.progress" || kind.endsWith("task.progress") || kind.endsWith("member.delta");
+  return (
+    kind === "agent.task.progress" ||
+    kind.endsWith("task.progress") ||
+    kind.endsWith("member.delta")
+  );
 }
 
 function compactEvent(event: SocietyTreeStreamEvent): SocietyTreeStreamEvent {
@@ -99,9 +107,30 @@ function compactEvent(event: SocietyTreeStreamEvent): SocietyTreeStreamEvent {
   const metadata = event.metadata;
   const compact: Record<string, unknown> = {};
   for (const key of [
-    "memberId", "agentId", "taskId", "subtaskId", "objective", "role", "squad", "team", "placement",
-    "attempt", "tokens", "tokensDelta", "usd", "usdDelta", "costUsd", "spendUsd", "ok", "success",
-    "awaitingApproval", "overBudget", "budgetExceeded", "action", "reason", "steerId",
+    "memberId",
+    "agentId",
+    "taskId",
+    "subtaskId",
+    "objective",
+    "role",
+    "squad",
+    "team",
+    "placement",
+    "attempt",
+    "tokens",
+    "tokensDelta",
+    "usd",
+    "usdDelta",
+    "costUsd",
+    "spendUsd",
+    "ok",
+    "success",
+    "awaitingApproval",
+    "overBudget",
+    "budgetExceeded",
+    "action",
+    "reason",
+    "steerId",
   ]) {
     if (Object.hasOwn(metadata, key)) compact[key] = metadata[key];
   }
@@ -112,7 +141,12 @@ function compactEvent(event: SocietyTreeStreamEvent): SocietyTreeStreamEvent {
   return { ...event, metadata: compact as JsonObject };
 }
 
-function snapshotFrame(swarmId: string, state: BoardState, view: SwarmBoardView, resync: boolean): SwarmBoardFrame[] {
+function snapshotFrame(
+  swarmId: string,
+  state: BoardState,
+  view: SwarmBoardView,
+  resync: boolean,
+): SwarmBoardFrame[] {
   const snapshot = state.model.snapshot();
   const data = {
     kind: "snapshot",
@@ -124,7 +158,9 @@ function snapshotFrame(swarmId: string, state: BoardState, view: SwarmBoardView,
     snapshot,
   };
   return [
-    ...(resync ? [{ event: "resync", data: { kind: "resync", protocol: SWARM_BOARD_PROTOCOL, swarmId } }] : []),
+    ...(resync
+      ? [{ event: "resync", data: { kind: "resync", protocol: SWARM_BOARD_PROTOCOL, swarmId } }]
+      : []),
     { ...(state.latestId === undefined ? {} : { id: state.latestId }), event: "snapshot", data },
   ];
 }
@@ -161,7 +197,11 @@ class BoardSubscriber implements SwarmBoardSubscription {
           if (frame?.event !== event.kind || frame?.data === undefined) continue;
           const data = frame.data as SocietyTreeStreamEvent;
           if (memberIdOf(data) === memberId) {
-            this.queue[index] = { id: eventId(event), event: event.kind, data: compactEvent(event) };
+            this.queue[index] = {
+              id: eventId(event),
+              event: event.kind,
+              data: compactEvent(event),
+            };
             return;
           }
         }
@@ -173,7 +213,11 @@ class BoardSubscriber implements SwarmBoardSubscription {
       this.lastQueuedByMember.clear();
       this.queue.push(...snapshotFrame(this.swarmId, this.state, this.view, true));
     } else {
-      this.queue.push({ id: eventId(event), event: event.kind, data: this.view.kind === "summary" ? compactEvent(event) : event });
+      this.queue.push({
+        id: eventId(event),
+        event: event.kind,
+        data: this.view.kind === "summary" ? compactEvent(event) : event,
+      });
     }
     this.wake();
   }
@@ -182,7 +226,9 @@ class BoardSubscriber implements SwarmBoardSubscription {
     while (!this.closed) {
       const frame = this.queue.shift();
       if (frame === undefined) {
-        const next = await new Promise<SwarmBoardFrame | undefined>((resolve) => this.waiters.push(resolve));
+        const next = await new Promise<SwarmBoardFrame | undefined>((resolve) =>
+          this.waiters.push(resolve),
+        );
         if (next === undefined && this.closed) return undefined;
         if (next !== undefined) return this.throttle(next);
         continue;
@@ -258,7 +304,9 @@ export function createSwarmBoardStore(options: BoardStoreOptions = {}): SwarmBoa
   };
 
   return {
-    ensure(swarmId): void { stateFor(swarmId); },
+    ensure(swarmId): void {
+      stateFor(swarmId);
+    },
 
     append(swarmId, event): boolean {
       const state = stateFor(swarmId);
@@ -266,7 +314,10 @@ export function createSwarmBoardStore(options: BoardStoreOptions = {}): SwarmBoa
       const identity = eventId(event);
       if (state.identities.has(identity)) return false;
       state.identities.add(identity);
-      state.nextSequenceByRun.set(event.runId, Math.max(state.nextSequenceByRun.get(event.runId) ?? 0, event.sequence + 1));
+      state.nextSequenceByRun.set(
+        event.runId,
+        Math.max(state.nextSequenceByRun.get(event.runId) ?? 0, event.sequence + 1),
+      );
       state.ring.push(event);
       while (state.ring.length > ringSize) {
         const expired = state.ring.shift();
@@ -304,9 +355,16 @@ export function createSwarmBoardStore(options: BoardStoreOptions = {}): SwarmBoa
       } else if (after === undefined || after === "") {
         subscriber.seed(snapshotFrame(swarmId, state, view, false));
       } else {
-        subscriber.seed(state.ring.slice(index + 1).filter((event) => matchesView(event, view)).map((event) => ({
-          id: eventId(event), event: event.kind, data: view.kind === "summary" ? compactEvent(event) : event,
-        })));
+        subscriber.seed(
+          state.ring
+            .slice(index + 1)
+            .filter((event) => matchesView(event, view))
+            .map((event) => ({
+              id: eventId(event),
+              event: event.kind,
+              data: view.kind === "summary" ? compactEvent(event) : event,
+            })),
+        );
       }
       return subscriber;
     },
@@ -329,10 +387,13 @@ export function createSwarmBoardStore(options: BoardStoreOptions = {}): SwarmBoa
       };
     },
 
-    snapshot(swarmId): SocietyBoardSnapshot { return stateFor(swarmId).model.snapshot(); },
+    snapshot(swarmId): SocietyBoardSnapshot {
+      return stateFor(swarmId).model.snapshot();
+    },
 
     close(): void {
-      for (const state of boards.values()) for (const subscriber of [...state.subscribers]) subscriber.close();
+      for (const state of boards.values())
+        for (const subscriber of [...state.subscribers]) subscriber.close();
       boards.clear();
     },
   };
@@ -340,7 +401,9 @@ export function createSwarmBoardStore(options: BoardStoreOptions = {}): SwarmBoa
 
 export function parseSwarmBoardView(value: string | null): SwarmBoardView {
   if (value === null || value === "summary") return { kind: "summary" };
-  if (value.startsWith("squad:") && value.length > "squad:".length) return { kind: "squad", id: value.slice("squad:".length) };
-  if (value.startsWith("member:") && value.length > "member:".length) return { kind: "member", id: value.slice("member:".length) };
+  if (value.startsWith("squad:") && value.length > "squad:".length)
+    return { kind: "squad", id: value.slice("squad:".length) };
+  if (value.startsWith("member:") && value.length > "member:".length)
+    return { kind: "member", id: value.slice("member:".length) };
   throw new Error("view must be summary, squad:<id>, or member:<id>");
 }

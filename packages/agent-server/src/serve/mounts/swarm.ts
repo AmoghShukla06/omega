@@ -83,7 +83,11 @@ export interface SwarmResult {
   readonly error?: string;
 }
 
-export type { SwarmBoardMemberPage, SwarmBoardMemberQuery, SwarmBoardView } from "./swarm-board-stream.js";
+export type {
+  SwarmBoardMemberPage,
+  SwarmBoardMemberQuery,
+  SwarmBoardView,
+} from "./swarm-board-stream.js";
 
 export interface SwarmHubOptions {
   readonly shardCount?: number;
@@ -146,7 +150,11 @@ export interface SwarmHub {
     readonly metadata?: SocietyTreeStreamEvent["metadata"];
     readonly timestamp?: string;
   }): SocietyTreeStreamEvent;
-  subscribeEvents(swarmId: string, view: SwarmBoardView, after?: string): ReturnType<SwarmBoardStore["subscribe"]>;
+  subscribeEvents(
+    swarmId: string,
+    view: SwarmBoardView,
+    after?: string,
+  ): ReturnType<SwarmBoardStore["subscribe"]>;
   queryMembers(swarmId: string, query?: SwarmBoardMemberQuery): SwarmBoardMemberPage;
   authorize(swarmId: string, token: string | undefined): boolean;
   owns(swarmId: string, shard: number, fence?: number): boolean;
@@ -503,18 +511,21 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       // Verify after the append as well: a takeover cannot make a stale writer appear authoritative.
       assertOwned(id, shard, fence);
       if (!result.deduped) {
-        board.append(id, board.createEvent({
-          swarmId: id,
-          kind: "agent.task.delegated",
-          nodeId,
-          metadata: {
-            memberId: subtaskId,
-            taskId: result.item.idempotencyKey,
-            objective: kind,
-            ...(labels.squad === undefined ? {} : { squad: labels.squad }),
-            ...(labels.team === undefined ? {} : { team: labels.team }),
-          },
-        }));
+        board.append(
+          id,
+          board.createEvent({
+            swarmId: id,
+            kind: "agent.task.delegated",
+            nodeId,
+            metadata: {
+              memberId: subtaskId,
+              taskId: result.item.idempotencyKey,
+              objective: kind,
+              ...(labels.squad === undefined ? {} : { squad: labels.squad }),
+              ...(labels.team === undefined ? {} : { team: labels.team }),
+            },
+          }),
+        );
       }
       wake(id);
       return { item: publicItem(result.item), deduped: result.deduped, shard };
@@ -592,17 +603,20 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         now: now(),
         ...(input.result === undefined ? {} : { result: input.result }),
       });
-      board.append(id, board.createEvent({
-        swarmId: id,
-        kind: "agent.task.completed",
-        nodeId: meta.nodeId,
-        metadata: {
-          memberId: meta.subtaskId,
-          taskId: leased.idempotencyKey,
-          ok: true,
-          ...(input.result === undefined ? {} : { result: input.result }),
-        },
-      }));
+      board.append(
+        id,
+        board.createEvent({
+          swarmId: id,
+          kind: "agent.task.completed",
+          nodeId: meta.nodeId,
+          metadata: {
+            memberId: meta.subtaskId,
+            taskId: leased.idempotencyKey,
+            ok: true,
+            ...(input.result === undefined ? {} : { result: input.result }),
+          },
+        }),
+      );
       wake(id);
       return done;
     },
@@ -628,12 +642,15 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         retryable,
         ...(input.retryInMs === undefined ? {} : { retryInMs: input.retryInMs }),
       });
-      board.append(id, board.createEvent({
-        swarmId: id,
-        kind: "agent.task.failed",
-        nodeId: meta.nodeId,
-        metadata: { memberId: meta.subtaskId, taskId: leased.idempotencyKey, error, retryable },
-      }));
+      board.append(
+        id,
+        board.createEvent({
+          swarmId: id,
+          kind: "agent.task.failed",
+          nodeId: meta.nodeId,
+          metadata: { memberId: meta.subtaskId, taskId: leased.idempotencyKey, error, retryable },
+        }),
+      );
       wake(id);
       return failed;
     },
@@ -741,13 +758,26 @@ function errorResponse(context: ServeMountContext, error: unknown): void {
   });
 }
 
-function sseFrame(frame: { readonly id?: string; readonly event: string; readonly data: unknown }): string {
+function sseFrame(frame: {
+  readonly id?: string;
+  readonly event: string;
+  readonly data: unknown;
+}): string {
   const event = /^[A-Za-z0-9._-]+$/u.test(frame.event) ? frame.event : "workflow.event";
   return `${frame.id === undefined ? "" : `id: ${frame.id}\n`}event: ${event}\ndata: ${JSON.stringify(frame.data)}\n\n`;
 }
 
 const BOARD_STATUSES = new Set([
-  "running", "paused", "awaiting_approval", "over_budget", "stalled", "ok", "failed", "stopping", "stopped", "abandoned",
+  "running",
+  "paused",
+  "awaiting_approval",
+  "over_budget",
+  "stalled",
+  "ok",
+  "failed",
+  "stopping",
+  "stopped",
+  "abandoned",
 ]);
 
 function boardMemberQuery(params: URLSearchParams): SwarmBoardMemberQuery {
@@ -789,8 +819,13 @@ async function serveBoardStream(
   const subscription = hub.subscribeEvents(swarm, view, after);
   const response = context.res;
   let ended = false;
-  const close = () => { ended = true; subscription.close(); };
-  const responseWithEvents = response as typeof response & { readonly once?: (event: string, listener: () => void) => void };
+  const close = () => {
+    ended = true;
+    subscription.close();
+  };
+  const responseWithEvents = response as typeof response & {
+    readonly once?: (event: string, listener: () => void) => void;
+  };
   responseWithEvents.once?.("close", close);
   if (!response.headersSent) {
     response.writeHead(200, {
@@ -874,10 +909,15 @@ async function handleSwarm(
         try {
           view = parseSwarmBoardView(params.get("view"));
         } catch {
-          throw new SwarmHubError("invalid_request", 400, "view must be summary, squad:<id>, or member:<id>.");
+          throw new SwarmHubError(
+            "invalid_request",
+            400,
+            "view must be summary, squad:<id>, or member:<id>.",
+          );
         }
         const header = context.req.headers["last-event-id"];
-        const after = typeof header === "string" && header.trim() !== "" ? header.trim() : undefined;
+        const after =
+          typeof header === "string" && header.trim() !== "" ? header.trim() : undefined;
         await serveBoardStream(context, hub, id, view, after);
       } else {
         context.req.resume();

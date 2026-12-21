@@ -159,7 +159,10 @@ describe("swarm hub", () => {
 
   it("keeps a summary subscriber at twenty frames per second with 2,000 members", async () => {
     vi.useFakeTimers();
-    const hub = createSwarmHub({ ownerId: "server-a", board: { queueSize: 4_096, ringSize: 4_096 } });
+    const hub = createSwarmHub({
+      ownerId: "server-a",
+      board: { queueSize: 4_096, ringSize: 4_096 },
+    });
     hub.createSwarm("alpha", "swarm-token");
     const subscription = hub.subscribeEvents("alpha", { kind: "summary" });
     try {
@@ -197,20 +200,29 @@ describe("swarm hub", () => {
     try {
       await subscription.next(); // opening snapshot
       for (let i = 0; i < 20; i += 1) {
-        hub.appendEvent("alpha", hub.createEvent({
-          swarmId: "alpha",
-          runId: "run-1",
-          kind: "agent.task.progress",
-          nodeId: "squad-1",
-          timestamp: new Date(2_000 + i).toISOString(),
-          metadata: { memberId: "member-0", text: `line-${i}` },
-        }));
+        hub.appendEvent(
+          "alpha",
+          hub.createEvent({
+            swarmId: "alpha",
+            runId: "run-1",
+            kind: "agent.task.progress",
+            nodeId: "squad-1",
+            timestamp: new Date(2_000 + i).toISOString(),
+            metadata: { memberId: "member-0", text: `line-${i}` },
+          }),
+        );
       }
       const marker = await subscription.next();
       const snapshot = await subscription.next();
       expect(marker?.event).toBe("resync");
       expect(snapshot?.event).toBe("snapshot");
-      expect((snapshot?.data as { readonly snapshot: { readonly protocol: string; readonly members: readonly unknown[] } }).snapshot).toMatchObject({
+      expect(
+        (
+          snapshot?.data as {
+            readonly snapshot: { readonly protocol: string; readonly members: readonly unknown[] };
+          }
+        ).snapshot,
+      ).toMatchObject({
         protocol: "omega-society-board/v1",
         members: expect.arrayContaining([expect.objectContaining({ id: "member-0" })]),
       });
@@ -227,13 +239,29 @@ describe("swarm hub", () => {
     hub.createSwarm("alpha", "swarm-token");
     const first = hub.subscribeEvents("alpha", { kind: "member", id: "member-0" });
     await first.next();
-    const one = hub.createEvent({ swarmId: "alpha", runId: "run-1", kind: "agent.task.progress", nodeId: "squad-1", metadata: { memberId: "member-0", text: "one" } });
-    const two = hub.createEvent({ swarmId: "alpha", runId: "run-1", kind: "agent.task.progress", nodeId: "squad-1", metadata: { memberId: "member-0", text: "two" } });
+    const one = hub.createEvent({
+      swarmId: "alpha",
+      runId: "run-1",
+      kind: "agent.task.progress",
+      nodeId: "squad-1",
+      metadata: { memberId: "member-0", text: "one" },
+    });
+    const two = hub.createEvent({
+      swarmId: "alpha",
+      runId: "run-1",
+      kind: "agent.task.progress",
+      nodeId: "squad-1",
+      metadata: { memberId: "member-0", text: "two" },
+    });
     hub.appendEvent("alpha", one);
     hub.appendEvent("alpha", two);
     const receivedOne = await first.next();
     first.close();
-    const resumed = hub.subscribeEvents("alpha", { kind: "member", id: "member-0" }, `${one.runId}:${one.sequence}`);
+    const resumed = hub.subscribeEvents(
+      "alpha",
+      { kind: "member", id: "member-0" },
+      `${one.runId}:${one.sequence}`,
+    );
     try {
       expect((await resumed.next())?.data).toEqual(two);
     } finally {
