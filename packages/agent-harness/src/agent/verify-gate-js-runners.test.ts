@@ -92,6 +92,8 @@ describe("verify gate: JS runners and typechecks on the headless chat gate", () 
     expect(readOnly("git checkout -- src")).toBe(false);
     expect(readOnly("git diff --output=patch.diff")).toBe(false);
     expect(readOnly("ls $(touch x)")).toBe(false);
+    expect(readOnly("git status & rm -rf src")).toBe(false);
+    expect(readOnly("ls & touch x")).toBe(false);
     expect(readOnly("npx vitest run")).toBe(false);
     expect(gate.readOnlyCall!({ id: "c1", name: "shell", arguments: { command: "git status", background: true } })).toBe(false);
   });

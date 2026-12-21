@@ -1137,9 +1137,10 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
   const READ_ONLY_GIT = new Set(["status", "diff", "log", "show", "rev-parse", "ls-files", "blame"]);
 
   /**
-   * A blocking `shell` (or argument-free `terminal_exec`) line whose every `&&`, `||`, `;` and `|` stage only reads: a {@link READ_ONLY_COMMANDS} program,
-   * `git` with a {@link READ_ONLY_GIT} subcommand. Refused: any redirect other than `2>&1` or `2>/dev/null`, command
-   * substitution, and the options that write or run something (`find -delete`/`-exec`, `rg --pre`, `git diff --output`).
+   * A blocking `shell` (or argument-free `terminal_exec`) line whose every `&&`, `||`, `;` and `|` stage only reads:
+   * a {@link READ_ONLY_COMMANDS} program, `git` with a {@link READ_ONLY_GIT} subcommand. Refused: any redirect other
+   * than `2>&1` or `2>/dev/null`, command substitution, a lone `&`, and the options that write or run something
+   * (`find -delete`/`-exec`, `rg --pre`, `git diff --output`).
    */
   function readOnlyShellLine(call: ToolCall): boolean {
     if ((call.name !== "shell" && call.name !== "terminal_exec") || !isPlain(call.arguments)) return false;
@@ -1148,7 +1149,8 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
     const command = ownValue(call.arguments, "command");
     if (typeof command !== "string" || /[^\x20-\x7e\t\n]/u.test(command)) return false;
     const text = command.replace(/(?:^|[ \t])2>(?:&1|\/dev\/null)(?=[ \t;|&]|$)/gu, " ");
-    if (/[<>`]|\$\(/u.test(text)) return false;
+    // A lone `&` runs the rest of the line as a second command.
+    if (/[<>`]|\$\(/u.test(text) || text.replace(/&&/gu, "").includes("&")) return false;
     if (/(?:^|[ \t])(?:-delete|-exec|-execdir|-ok|-okdir|-fprint0?|-fprintf|-fls|--pre(?:=\S*)?|--output(?:=\S*)?)(?=[ \t]|$)/u.test(text)) return false;
     for (const stage of text.split(/&&|\|\||[;|\n]/u)) {
       const words = stage.trim().split(/[ \t]+/u).filter((word) => word !== "");
