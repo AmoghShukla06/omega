@@ -126,7 +126,11 @@ export interface SwarmControlReceipt {
 }
 
 interface SwarmControlReceiptLog {
-  append(input: Omit<SwarmControlReceipt, "id" | "seq" | "at" | "previousHash" | "hash"> & { readonly at?: string }): SwarmControlReceipt;
+  append(
+    input: Omit<SwarmControlReceipt, "id" | "seq" | "at" | "previousHash" | "hash"> & {
+      readonly at?: string;
+    },
+  ): SwarmControlReceipt;
   list(swarmId?: string): readonly SwarmControlReceipt[];
 }
 
@@ -149,7 +153,9 @@ function createSwarmControlReceiptLog(): SwarmControlReceiptLog {
       return receipt;
     },
     list(swarmId) {
-      return swarmId === undefined ? [...entries] : entries.filter((entry) => entry.swarmId === swarmId);
+      return swarmId === undefined
+        ? [...entries]
+        : entries.filter((entry) => entry.swarmId === swarmId);
     },
   };
 }
