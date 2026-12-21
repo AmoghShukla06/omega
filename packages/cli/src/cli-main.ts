@@ -6247,7 +6247,7 @@ async function runSwarmTask(
       signal,
       ...(valueAfter(args, "--model") !== undefined ? { model: valueAfter(args, "--model")! } : {}),
       ...(maxTurns !== undefined ? { maxTurns } : {}),
-      ...(permissionMode !== undefined ? { permissionMode: permissionMode as Parameters<typeof runClaudeCodeWorker>[0]["permissionMode"] } : {}),
+      ...(permissionMode !== undefined ? { permissionMode: permissionMode as "default" | "plan" | "dontAsk" | "acceptEdits" | "bypassPermissions" } : {}),
       allowAcceptEdits: hasFlag(args, "--allow-accept-edits"),
       allowBypassPermissions: hasFlag(args, "--allow-bypass-permissions"),
       onProgress: ({ line }) => progress({ status: "running", lastLine: line })
