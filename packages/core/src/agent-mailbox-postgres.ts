@@ -10,6 +10,7 @@ import {
   filterAgentMailboxDeliveries,
   filterAgentMailboxSessions,
   isClaimableAgentMailboxDelivery,
+  supersededAgentMailboxDeliveryIds,
   type AgentMailboxClaimOptions,
   type AgentMailboxDelivery,
   type AgentMailboxDeliveryFilter,
@@ -27,18 +28,17 @@ import {
 import {
   applyAgentMailboxClaimTakeover,
   assertAgentMailboxAcknowledgementAuthorized,
-  assertAgentMailboxClaimAuthorized,
+  assertAgentMailboxSessionAcceptsDeliveries,
   type AgentMailboxAcknowledgementGuardOptions
 } from "./agent-mailbox-guards.js";
 import {
   agentMailboxClaimOptionsWithPolicy,
   agentMailboxDeliveryAttemptsExhausted,
+  assertAgentMailboxClaimAuthorized,
   assertAgentMailboxPeerAuthorization,
   assertAgentMailboxPolicyAdmitsDelivery,
-  assertAgentMailboxSessionAcceptsDeliveries,
   assertAgentMailboxSessionMayClose,
-  deadLetterAgentMailboxDelivery,
-  supersededAgentMailboxDeliveryIds
+  deadLetterAgentMailboxDelivery
 } from "./agent-mailbox-policy.js";
 import type { AgentEndpoint, AgentReference } from "./agent-communication.js";
 import type { JsonObject } from "./types.js";
