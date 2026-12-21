@@ -740,7 +740,7 @@ function mailboxReference(value: unknown, field: string): AgentReference {
   }
   const id = requiredTextValue(object.id, field);
   return typeof object.kind === "string"
-    ? { id, kind: object.kind as AgentReference["kind"] }
+    ? { id, kind: object.kind as NonNullable<AgentReference["kind"]> }
     : { id };
 }
 
