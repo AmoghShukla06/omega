@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -141,7 +141,9 @@ describe("McpStdioClient failure modes", () => {
     const client = new McpStdioClient({ ...target, cwd: path.dirname(target.args[0]!), requestTimeoutMs: 2_000 });
     try {
       const result = await client.callTool("cwd", {});
-      expect((result.content as Array<{ text: string }>)[0]!.text).toBe(path.dirname(target.args[0]!));
+      // Compare real paths: on macOS the temp directory is under /var, a symlink to /private/var, and the server's
+      // process.cwd() reports the resolved path.
+      expect(await realpath((result.content as Array<{ text: string }>)[0]!.text)).toBe(await realpath(path.dirname(target.args[0]!)));
     } finally {
       await client.close();
     }
