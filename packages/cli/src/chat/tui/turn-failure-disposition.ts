@@ -100,14 +100,6 @@ export function turnFailureDisposition(input: {
  * compact transcript learns the reason.
  */
 export function formatTuiTurnFailure(error: unknown, timing?: { elapsedMs: number; retries: number }): string {
-  if (isTurnRetryWindowExpiredError(error)) {
-    return [
-      "Message failed: the provider stayed unavailable.",
-      `Waited ${(error.elapsedMs / 1000).toFixed(1)}s in the bounded retry window before giving up.`,
-      "Use /retry to try again, or switch models with /model.",
-      `[${TUI_TURN_CODE}]`
-    ].join("\n");
-  }
   if (error instanceof HostRejectedAnswerError && error.scriptDeclined) {
     return [
       SCRIPT_DECLINED_ANSWER_HEADLINE,
@@ -121,6 +113,14 @@ export function formatTuiTurnFailure(error: unknown, timing?: { elapsedMs: numbe
       HOST_REJECTED_ANSWER_HEADLINE,
       `Why: ${safeTuiDetailText(error.message)}`,
       "Fix: resend to try again; /verbose shows the final checks as they run.",
+      `[${TUI_TURN_CODE}]`
+    ].join("\n");
+  }
+  if (isTurnRetryWindowExpiredError(error)) {
+    return [
+      "Message failed: the provider stayed unavailable.",
+      `Waited ${(error.elapsedMs / 1000).toFixed(1)}s in the bounded retry window before giving up.`,
+      "Use /retry to try again, or switch models with /model.",
       `[${TUI_TURN_CODE}]`
     ].join("\n");
   }
