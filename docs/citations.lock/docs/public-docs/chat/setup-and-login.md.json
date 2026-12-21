@@ -79,7 +79,7 @@
       "packages/cli/src/code-worker-command.ts:1446-1452": [{ "text": "if (valueAfter(args, \"--provider\") === CLAUDE_CODE_PROVIDER) {", "sha": "b756aaffb404" }],
       "packages/cli/src/code-worker-command.ts:236-239": [{ "text": "if (command === \"help\" || command === \"--help\") {", "sha": "37ba3f039bea" }],
       "packages/cli/src/code-worker-command.ts:241-248": [{ "text": "// Before anything runs: the spend reader checks every --spend-* argument where the run reaches it, any other subcommand", "sha": "af0ca1933fe6" }],
-      "packages/cli/src/code-worker-declared-flags.ts:12-115": [{ "text": "export const CODE_WORKER_DECLARED_FLAGS: ReadonlySet<string> = new Set(", "sha": "2a4c828c549d" }],
+      "packages/cli/src/code-worker-declared-flags.ts:12-115": [{ "text": "export const CODE_WORKER_DECLARED_FLAGS: ReadonlySet<string> = new Set(", "sha": "a22f9c98429e" }],
       "packages/cli/src/code-worker-equals-form.ts:132-133": [{ "text": "const spendReader = CODE_WORKER_SPEND_READING_SUBCOMMANDS.has(command), equalsForm = codeWorkerEqualsFormProblem(args, { spendReader }), equalsAt = codeWorkerEqualsFormIndex(args, { spendReader });", "sha": "5f7ae9829209" }],
       "packages/cli/src/code-worker-equals-form.ts:35-59": [{ "text": "/**", "sha": "cf0857d0cd74" }],
       "packages/cli/src/code-worker-equals-form.ts:61-144": [{ "text": "/** The exit code of a `--spend-*` argument refused where no spend reader runs: a usage error. */", "sha": "6e4606b64ba0" }],
