@@ -107,6 +107,7 @@ class OmegaOptions(InstalledAgentOptions):
     backend: str | None = None
     api_mode: str | None = None
     self_verify: bool = False
+    retry_incomplete_turns: bool = False
     self_verify_max_rounds: int | None = None
     fusion_model: str | None = None
     fusion_mode: str | None = None
