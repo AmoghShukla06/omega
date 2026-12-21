@@ -592,7 +592,7 @@ async function runChatCommand(
     io = { ...io, stdin: singleTurnInput(promptArgument.text), oneShot: true }; // read by every surface below (ChatCommandIo.oneShot)
   }
 
-  // W1-12 — `--continue [title]`: resolve the newest (or title-matched) saved session into an
+  // W1-12 — `--continue[=title]`: resolve the newest (or title-matched) saved session into an
   // explicit `--session <id>` BEFORE surface routing, so the TUI and line mode both open the same
   // durable record. An explicit `--session` wins; a title matching nothing or several sessions
   // lists candidates and exits without starting a session.
@@ -971,7 +971,7 @@ async function runChatCommand(
     ...(model ? { model } : {}),
     endpoint_kind: classifyEndpointKind(chatEnv["OMEGA_BASE_URL"] ?? chatEnv["AGENTCC_BASE_URL"]),
     permission_mode: operatorState.permissionMode,
-    is_resumed: args.includes("--continue") || args.includes("--resume"),
+    is_resumed: parseChatContinueFlag(args).requested || args.includes("--resume"),
     surface: chatTelemetrySurface,
     mcp_server_count: mcpDiagnostics.length
   });
@@ -3434,7 +3434,7 @@ async function runChatCommand(
 }
 
 /**
- * W1-12 — resolve `omega chat --continue [title]` to a concrete `--session <id>` argument.
+ * W1-12 — resolve `omega chat --continue[=title]` to a concrete `--session <id>` argument.
  * Bare `--continue` opens this project's most recently active session with a saved turn; a title resolves
  * against persisted `/title` values (exact first, then substring). Nothing saved yet falls through
  * to a fresh session with a one-line notice; an unresolvable title prints the candidates and exits.
@@ -3464,7 +3464,7 @@ async function resolveContinueSessionArgs(
   }
   if (resolution.kind === "none") {
     if (!json) {
-      writeOut(io, summaries.some((row) => row.title !== undefined) ? "no session in this project has a saved turn yet — starting a new session (--continue \"<title>\" reopens a titled one).\n" : "no saved sessions in this project yet — starting a new session.\n");
+      writeOut(io, summaries.some((row) => row.title !== undefined) ? "no session in this project has a saved turn yet — starting a new session (--continue=\"<title>\" reopens a titled one).\n" : "no saved sessions in this project yet — starting a new session.\n");
     }
     return { args };
   }

@@ -261,7 +261,7 @@ Common `omega chat` flags:
 | `--backend <vendor>` | Which model provider to use. Without it, chat uses the backend `omega setup` saved, else the offline fallback above. |
 | `--model <id>` | The specific model within that backend. |
 | `--session <id>` | Open (and continue writing to) a specific durable session. |
-| `--continue [title]` | Reopen the most recently active session that has a saved turn, or the one whose title matches. |
+| `--continue[=title]` | Reopen the most recently active session that has a saved turn, or the one whose title matches. A word after a bare `--continue` is a prompt that runs in that session. |
 | `--rsi` | Enable the per-turn self-improvement loop (experimental). |
 | `--cost-budget-usd <n>` | Soft session spend budget; the HUD warns as a turn's projection nears it. |
 | `--token-budget <n>` | Soft session token budget. |
@@ -461,12 +461,14 @@ From the shell:
 ```bash
 omega chat --session parser-fix
 omega chat --continue
-omega chat --continue "parser fix"
+omega chat --continue="parser fix"
+omega chat --continue "add a test for the parser fix"
 ```
 
 Bare `--continue` reopens the most recently active session in this project that has a saved turn,
-so a launch closed before its first message is skipped; `--continue "<title>"` matches a session
-by its ``/title`` (one match resumes; several lists the candidates so nothing is guessed).
+so a launch closed before its first message is skipped; `--continue="<title>"` matches a session
+by its ``/title`` (one match resumes; several lists the candidates so nothing is guessed). A word
+after a bare `--continue` is a prompt: it runs as one turn in the reopened session.
 
 From inside chat:
 

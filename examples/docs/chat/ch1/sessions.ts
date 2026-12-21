@@ -44,7 +44,7 @@ export async function main() {
     say("$ omega chat --backend echo --json    # first process", await chat([], ["What changed in the last release?", "Draft the release notes", "/title release notes"]));
     out.push(`  .omega/chat-sessions.v2: ${readdirSync(join(box.project, ".omega", "chat-sessions.v2")).sort().join(", ")}`);
     say("$ omega chat --backend echo --json --continue    # second process", await chat(["--continue"], ["/history", "/rewind 1", "/compact --dry-run", "/sessions"]));
-    say('$ omega chat --backend echo --json --continue "release notes"    # third process', await chat(["--continue", "release notes"], ["/history"]));
+    say('$ omega chat --backend echo --json --continue="release notes"    # third process', await chat(["--continue=release notes"], ["/history"]));
     for (const line of out) console.log(line);
     return out;
   } finally {

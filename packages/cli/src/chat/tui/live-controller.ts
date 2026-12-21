@@ -673,7 +673,7 @@ import {
   type ChatUsageAccounting
 } from "../session-controls.js";
 import { createSessionSearchTool } from "../session-search.js"; import { formatTuiRecallSourcesLine, sessionSearchRecall } from "../session-search-recall-line.js";
-import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "../session-switch.js";
+import { liveChatSessionRef, parseChatContinueFlag, resolveLiveChatSessionRecordId } from "../session-switch.js";
 import { CHAT_TRACE_SINK_MAX_EVENTS, perTurnTraceSink } from "../turn-trace-sink.js";
 import {
   formatChatBackgroundMergeReceiptNotice,
@@ -8874,7 +8874,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             ...(model ? { model } : {}),
             endpoint_kind: classifyEndpointKind(tuiTelEnv["OMEGA_BASE_URL"] ?? tuiTelEnv["AGENTCC_BASE_URL"]),
             permission_mode: modeFn(),
-            is_resumed: options.args.includes("--continue") || options.args.includes("--resume"),
+            is_resumed: parseChatContinueFlag(options.args).requested || options.args.includes("--resume"),
             surface: "tui",
             mcp_server_count: toolRuntime.mcpDiagnostics.length,
             skill_count: learnedSkills.entries.length

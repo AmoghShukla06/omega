@@ -5,7 +5,7 @@ A chat session is saved after every turn in the project's `.omega/` directory, s
 
 <!-- glance -->
 - **Where it lives:** `<workspace>/.omega/chat-sessions.v2/` for sessions and `<workspace>/.omega/chat-memory.json` for memory; the full-screen interface also keeps your typed input in `$OMEGA_HOME/chat-input-history.jsonl` (`~/.omega/` by default). See [Input history](#input-history)
-- **Commands:** `omega chat --continue [title]`, `--session <id>`; inside a session `/resume`, `/sessions`, `/history`, `/rewind`, `/fork`, `/export`, `/compact`, `/instructions`, `/add`, `/memory`, `/learn`
+- **Commands:** `omega chat --continue[=title]`, `--session <id>`; inside a session `/resume`, `/sessions`, `/history`, `/rewind`, `/fork`, `/export`, `/compact`, `/instructions`, `/add`, `/memory`, `/learn`
 - **Evidence:** tested in CI: the transcripts on this page are the built CLI in a temporary project; the restart example runs a scripted model over real HTTP
 - **Run it:** `pnpm docs:snippets --only chat/ch1`
 - **Errors:** a title that matches no session, or several, lists the candidates and exits; a corrupt session file is set aside, not deleted. See [How it behaves under failure](#how-it-behaves-under-failure)
@@ -31,7 +31,7 @@ Chat, quit, and pick the session up in a new process. Each command below is a se
 ```bash
 printf 'What changed in the last release?\nDraft the release notes\n/title release notes\n' | omega chat --backend echo --json
 printf '/history\n/rewind 1\n/compact --dry-run\n/sessions\n' | omega chat --backend echo --json --continue
-echo "/history" | omega chat --backend echo --json --continue "release notes"
+echo "/history" | omega chat --backend echo --json --continue="release notes"
 ```
 
 The script behind the test prints one digest line per record:
@@ -49,7 +49,7 @@ $ omega chat --backend echo --json --continue    # second process
   rewind: removed 1 turn (2 messages), 2 left, modelTurn=false
   compact --dry-run: noop, 0 to summarize, 2 kept, modelSummaryCall=false
   sessions: "release notes" (1 turn)
-$ omega chat --backend echo --json --continue "release notes"    # third process
+$ omega chat --backend echo --json --continue="release notes"    # third process
   resumed: 1 turn restored
   history: 1 turn: user "What changed in the last release?", assistant "Echo: What changed in the last release?"
 ```
@@ -61,7 +61,7 @@ The first process saved two turns and a title. The second restored both, listed 
 <!-- fields -->
 | Name | Type | Default | Description |
 | --- | --- | --- | --- |
-| `--continue [title]` | launch flag | off | Reopen the most recently active session in this project that has a saved turn, or the one whose title matches |
+| `--continue[=title]` | launch flag | off | Reopen the most recently active session in this project that has a saved turn, or the one whose title matches. `omega chat --continue "<prompt>"` runs the prompt as one turn in that session |
 | `--session <id>` | launch flag | a new session | Reopen one session by id |
 | `/resume <n\|id>`, `/sessions` | command | none | Switch to another saved session; list this project's sessions, newest first. In the full-screen interface `/sessions` and ⌃X open the resume picker, and `/resume <n>` picks its row `n` |
 | `/history [query]`, `/history --all <query>` | command | the last 12 messages | Show or search this transcript, or every saved session |
@@ -181,7 +181,7 @@ For project instructions, adding files to context and what the model sees after 
 
 ## How it behaves under failure
 
-- **A title that matches nothing, or several sessions,** makes `--continue <title>` list the candidates and exit without starting a session. Use `--session <id>` from the list.
+- **A title that matches nothing, or several sessions,** makes `--continue=<title>` list the candidates and exit without starting a session. Use `--session <id>` from the list.
 - **Nothing to continue** (no session in this project has a saved turn): `--continue` prints `no saved sessions in this project yet — starting a new session.` and starts one. When no session has a saved turn but one was given a `/title`, the line reads `no session in this project has a saved turn yet — starting a new session (--continue "<title>" reopens a titled one).`
 - **A corrupt session file** is moved aside to `*.corrupt-<time>` and kept, and a corrupt index is rebuilt from the record files.
 - **A killed process**: the transcript is saved at the end of every turn, so a turn still in flight is not saved.

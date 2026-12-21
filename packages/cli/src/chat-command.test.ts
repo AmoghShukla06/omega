@@ -11602,9 +11602,9 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(bareCode).toBe(0);
     expect(bare.text()).toContain("session cont-newest");
 
-    // --continue "<title>" → the session whose persisted /title matches.
+    // --continue="<title>" → the session whose persisted /title matches.
     const titled = capture();
-    const titledCode = await chatCommand(["--model", "fixture-capture", "--continue", "parser fix"], {
+    const titledCode = await chatCommand(["--model", "fixture-capture", "--continue=parser fix"], {
       stdout: titled.stdout,
       isTty: false,
       provider,
@@ -11616,10 +11616,25 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(titledCode).toBe(0);
     expect(titled.text()).toContain("session cont-titled");
 
+    // --continue "<prompt>" → the prompt runs as one turn in the newest session; it is never read as a title.
+    const prompted = capture();
+    const promptedCode = await chatCommand(["--model", "fixture-capture", "--continue", "fix the failing test"], {
+      stdout: prompted.stdout,
+      isTty: false,
+      provider,
+      workspace,
+      memory: new InMemoryMemoryStore(),
+      sessionStore: store
+    });
+    expect(prompted.text()).not.toContain("no saved session titled");
+    expect(promptedCode).toBe(0);
+    expect(provider.lastUserInput).toContain("fix the failing test");
+    expect(prompted.text()).toContain("cont-newest");
+
     // An ambiguous title lists the candidates and exits WITHOUT starting a session.
     await seed("cont-titled-2", ["/title parser fix v2"]);
     const ambiguous = capture();
-    const ambiguousCode = await chatCommand(["--model", "fixture-capture", "--continue", "parser"], {
+    const ambiguousCode = await chatCommand(["--model", "fixture-capture", "--continue=parser"], {
       stdout: ambiguous.stdout,
       isTty: false,
       provider,
@@ -11629,7 +11644,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       stdin: scriptedLines(["/exit"])
     });
     expect(ambiguousCode).toBe(1);
-    expect(ambiguous.text()).toContain('--continue "parser" matches 2 sessions:');
+    expect(ambiguous.text()).toContain('--continue="parser" matches 2 sessions:');
     expect(ambiguous.text()).toContain("cont-titled");
     expect(ambiguous.text()).toContain("cont-titled-2");
     expect(ambiguous.text()).toContain("pick one: omega chat --session <id>");
@@ -11746,7 +11761,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     }
 
     // The title still reopens a titled-only launch by name.
-    const byTitle = await launch(["--continue", "second name"], ["/exit"]);
+    const byTitle = await launch(["--continue=second name"], ["/exit"]);
     const secondId = String(titled.find((record) => record.metadata?.["sessionTitle"] === "second name")?.metadata?.["chatSessionId"]);
     expect(byTitle).toContain(secondId);
   });
@@ -11770,7 +11785,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     };
     await run([], ["/title named only", "/exit"]);
     const continued = await run(["--continue"], ["/exit"]);
-    expect(continued).toContain('no session in this project has a saved turn yet — starting a new session (--continue "<title>" reopens a titled one).');
+    expect(continued).toContain('no session in this project has a saved turn yet — starting a new session (--continue="<title>" reopens a titled one).');
     expect(continued).not.toContain("no saved sessions in this project yet");
     expect(continued).not.toContain("no saved turns for");
   });

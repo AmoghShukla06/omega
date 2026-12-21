@@ -1,6 +1,6 @@
 /**
  * W1-12 — session identity switching. One concern: which persisted chat session is the LIVE one
- * for a given session store, and how a `--continue [title]` launch resolves to a session id.
+ * for a given session store, and how a `--continue[=title]` launch resolves to a session id.
  *
  * Before this module, `/resume` copied a loaded transcript INTO the current session's durable
  * record (a silent identity fork: continued turns persisted under the OLD id), and `/fork`
@@ -178,7 +178,7 @@ export function orderResumableSessions<T extends ResumableSessionRow>(rows: read
 }
 
 // ---------------------------------------------------------------------------
-// `--continue [title]` resolution (pure — rows come from chatSessionSummaries).
+// `--continue[=title]` resolution (pure — rows come from chatSessionSummaries).
 // ---------------------------------------------------------------------------
 
 /** Structural session row for `--continue` (matches ChatSessionSummary without importing it). */
@@ -189,17 +189,21 @@ export interface ChatContinueFlag {
   readonly title?: string;
 }
 
-/** Parse `--continue` (+ optional title value) from argv. A following `--flag` is NOT a title. */
+/**
+ * Parse `--continue` from argv. A title is only ever `--continue=<title>`: the word after a bare
+ * `--continue` is the prompt (`omega chat --continue "fix the failing test"`), never a title.
+ */
 export function parseChatContinueFlag(args: readonly string[]): ChatContinueFlag {
-  const index = args.indexOf("--continue");
-  if (index < 0) {
-    return { requested: false };
+  let requested = false;
+  let title: string | undefined;
+  for (const arg of args) {
+    if (arg === "--") break;
+    if (arg !== "--continue" && !arg.startsWith("--continue=")) continue;
+    requested = true;
+    const value = arg.slice("--continue=".length).trim();
+    if (value.length > 0) title = value;
   }
-  const next = args[index + 1];
-  return {
-    requested: true,
-    ...(next !== undefined && !next.startsWith("--") ? { title: next } : {})
-  };
+  return requested ? { requested, ...(title !== undefined ? { title } : {}) } : { requested: false };
 }
 
 export type ChatContinueResolution =
@@ -249,7 +253,7 @@ export function resolveContinueTarget(
   return { kind: "no-match", requested, candidates: titled.slice(0, 5) };
 }
 
-/** Human/JSON copy for a failed `--continue "title"` resolution (the process exits without starting). */
+/** Human/JSON copy for a failed `--continue="title"` resolution (the process exits without starting). */
 export function formatContinueResolutionFailure(
   resolution: Extract<ChatContinueResolution, { kind: "no-match" | "ambiguous" }>,
   json: boolean
@@ -275,7 +279,7 @@ export function formatContinueResolutionFailure(
     `   · ${row.id}${row.title !== undefined ? `  "${row.title}"` : ""}  ${row.createdAt.slice(0, 10)}`
   );
   const headline = resolution.kind === "ambiguous"
-    ? `--continue "${resolution.requested}" matches ${candidates.length} session${candidates.length === 1 ? "" : "s"}:`
+    ? `--continue="${resolution.requested}" matches ${candidates.length} session${candidates.length === 1 ? "" : "s"}:`
     : `no saved session titled "${resolution.requested}" in this project.`;
   return [
     "",

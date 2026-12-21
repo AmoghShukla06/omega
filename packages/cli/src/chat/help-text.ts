@@ -12,7 +12,7 @@ import { chatProviderBackendChoices } from "./provider-catalog-data.js";
  */
 export function chatHelpText(): string {
   return [
-    "omega chat [--backend <backend>] [--model <model>] [--session <id> | --continue [title]]",
+    "omega chat [--backend <backend>] [--model <model>] [--session <id> | --continue[=title]]",
     "           [--workspace <dir>] [--project <id>] [--memory-store <path>] [--session-store <path>]",
     "           [--no-learning | --learning on|off] [--json] [--tui | --no-tui | --classic] [--fullscreen]",
     "omega chat [options] \"<prompt>\"   run one turn and exit; with --json, print its JSON record",
@@ -43,7 +43,7 @@ export function chatHelpText(): string {
     ),
     ...helpOption("--model <model>", "Model (default: the backend's own); <vendor>/<model> also names the backend."),
     ...helpOption("--session <id>", "Session id; reuse one to resume its transcript and memory (default: new)."),
-    ...helpOption("--continue [title]", "Last-active saved-turn session in this project, or unique [title] match."),
+    ...helpOption("--continue[=title]", "Last-active saved-turn session in this project, or unique =title match. omega chat --continue \"<prompt>\" runs one turn in it."),
     ...helpOption("--workspace <dir>", "Sandbox root for the file, shell and search tools (default: cwd)."),
     ...helpOption("--worktree <name>", "Start in the git worktree <repo>/.omega/worktrees/<name> (made on first use)."),
     ...helpOption("--project <id>", "Project id for memory (default: the folder's name). Alias: --workspace-id."),
