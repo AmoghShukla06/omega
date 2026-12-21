@@ -1,0 +1,7 @@
+---
+"@omega/core": patch
+"@omega/studio": patch
+"@omega/studio-ui": patch
+---
+
+Security: A public run share now masks every string under a sensitive field name, at any depth: an array under `apiKeys` or `password` and an object under `token` are masked item by item, with their shape kept, where before only a string directly under the name was. `isSensitiveSecretFieldName` also counts key-material names (`privateKey`, `signingKey`, `encryptionKey`, `accessKey`, `sessionKey`, `masterKey`, `hmacKey`, their encodings such as `privateKeyPem`, and `cookies`), while names that only point at a key (`publicKey`, `privateKeyId`, `accessKeyId`, `signingKeyPath`) stay readable. A share served after upgrading is masked again on read.

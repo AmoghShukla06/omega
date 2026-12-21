@@ -9,21 +9,23 @@ import { redactStudioValue } from "../http/redaction.js";
 const WITHHELD = /^(headers?|env|environment|cookies?|authorization|credentials?|connector|connectors?|connectorConfig|presetContext|memory|memories|email|emails|userId|userEmail|authUser|files?|artifacts?|bytes)$/i;
 const NEVER_NUMBER = /secret|password|passphrase|apikey/i;
 
-function scrub(value: unknown, key?: string): JsonValue | undefined {
+/**
+ * The share's copy of `value`, found under `key`. Below a secret name (`secretAbove`) every string is masked, at any depth,
+ * while arrays and objects keep their shape.
+ */
+function scrub(value: unknown, key?: string, secretAbove = false): JsonValue | undefined {
   if (key !== undefined && WITHHELD.test(key)) return undefined;
-  if (typeof value === "string") {
-    if (key !== undefined && isSensitiveSecretFieldName(key)) return REDACTED_PLACEHOLDER;
-    return redactSecretsInText(value);
-  }
+  const secret = secretAbove || (key !== undefined && isSensitiveSecretFieldName(key));
+  if (typeof value === "string") return secret ? REDACTED_PLACEHOLDER : redactSecretsInText(value);
   if (typeof value === "number" || typeof value === "boolean" || value === null) {
     // A count named after tokens (inputTokens) is public data; a number that is a secret by name is not.
     return typeof value === "number" && key !== undefined && NEVER_NUMBER.test(key) ? REDACTED_PLACEHOLDER : value;
   }
-  if (Array.isArray(value)) return value.map((item) => scrub(item) ?? null);
+  if (Array.isArray(value)) return value.map((item) => scrub(item, undefined, secret) ?? null);
   if (typeof value === "object" && value !== undefined) {
     const out: Record<string, JsonValue> = {};
     for (const [name, item] of Object.entries(value)) {
-      const kept = scrub(item, name);
+      const kept = scrub(item, name, secret);
       if (kept !== undefined) out[name] = kept;
     }
     return out;
