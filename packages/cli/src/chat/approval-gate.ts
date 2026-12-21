@@ -2991,22 +2991,29 @@ function sensitivePathSource(value: string, key?: string): string | undefined {
   return compactReadSource(value.trim());
 }
 
+/**
+ * Where a path word starts: after any character that cannot be part of a file name (`@.env`, `<.env`, `$(<.env)`,
+ * `{.env,x}`, `|.env`), or right after a short option with its value attached (`curl -T.env`).
+ */
+const PATH_WORD_START = String.raw`(?:(?<![\w.])|(?<=(?:^|[\s'"])-[A-Za-z]+))`;
+const ENV_FILE_WORD = new RegExp(String.raw`${PATH_WORD_START}(\.env[.\w-]*)`, "gu");
+/** Each home secret store as a whole path word: the store itself, not a path below it (`.omega/rules` is a project path). */
+const HOME_SECRET_STORE_WORDS = SANDBOX_DEFAULT_HOME_SECRET_PATHS.map((entry) => {
+  const store = entry.replaceAll("\\", "/");
+  return { store, word: new RegExp(String.raw`${PATH_WORD_START}${store.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?![\w./-])`, "u") };
+});
+
 function sensitivePathSpelling(value: string, key?: string): string | undefined {
   const normalized = value.trim().replaceAll("\\", "/");
   if (normalized.length === 0) return undefined;
   const isPathValue = key !== undefined && (SENSITIVE_PATH_KEYS.has(key) || COMMAND_VALUE_KEYS.has(key));
   // `.env.example` and its kin are committed templates; any other `.env*` file is treated as holding secrets.
-  const envMatch = [...normalized.matchAll(/(?:^|[\s'"=:/])(\.env(?:[.\w-]*)?)(?=$|[\s'"/:])/gu)]
+  const envMatch = [...normalized.matchAll(ENV_FILE_WORD)]
     .some((match) => !/^\.env\.(?:example|sample|template|dist)$/u.test(match[1] ?? ""));
   const home = os.homedir().replaceAll("\\", "/");
-  const homeStore = SANDBOX_DEFAULT_HOME_SECRET_PATHS.find((entry) => {
-    const store = entry.replaceAll("\\", "/");
-    return normalized === store
-      || normalized.endsWith(`/${store}`)
-      || normalized.includes(`~/${store}`)
-      || normalized.includes(`$HOME/${store}`)
-      || (home.length > 0 && normalized.includes(`${home}/${store}`));
-  });
+  const homePrefixes = ["~/", "$HOME/", "${HOME}/", ...(home.length > 0 ? [`${home}/`] : [])];
+  const homeStore = HOME_SECRET_STORE_WORDS.find(({ store, word }) =>
+    word.test(normalized) || homePrefixes.some((prefix) => normalized.includes(`${prefix}${store}`)))?.store;
   if (envMatch || homeStore !== undefined) {
     return compactReadSource(isPathValue ? normalized : (homeStore === undefined ? ".env" : homeStore));
   }

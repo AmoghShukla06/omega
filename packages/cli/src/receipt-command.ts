@@ -34,7 +34,8 @@ export async function receiptCommand(args: readonly string[], io: ReceiptIo = {}
     return 0;
   }
   if (command === "verify") return verifyReceipt(args.slice(1), io);
-  if (command !== undefined && command !== "create" && command !== "--last") {
+  // A bare `omega receipt`, or one that starts with a flag (`--out r.json`, `--json`), creates a receipt.
+  if (command !== undefined && command !== "create" && !command.startsWith("-")) {
     throw new Error(
       `Unknown receipt command: ${command}. Use 'omega receipt [--last]' or 'omega receipt verify <file>'.`,
     );
@@ -126,23 +127,25 @@ async function verifyReceipt(args: readonly string[], io: ReceiptIo): Promise<nu
 }
 
 async function changedFileSubjects(cwd: string): Promise<OmegaSessionReceiptInput["subject"]> {
-  const output = await git(cwd, ["diff", "--name-only", "--diff-filter=ACMR", "HEAD", "--"]);
-  const untracked = await git(cwd, ["ls-files", "--others", "--exclude-standard"]);
-  const paths = [...new Set([...output, ...untracked].map((item) => item.trim()).filter(Boolean))];
+  // Git names changed files from the worktree root, raw and NUL-separated (`-z`), whatever directory this runs in.
+  const top = (await git(cwd, ["rev-parse", "--show-toplevel"], "\n"))[0] ?? cwd;
+  const output = await git(top, ["diff", "-z", "--name-only", "--diff-filter=ACMR", "HEAD", "--"]);
+  const untracked = await git(top, ["ls-files", "-z", "--others", "--exclude-standard"]);
+  const paths = [...new Set([...output, ...untracked])];
   if (paths.length === 0)
     throw new Error("omega receipt found no changed files in the current git worktree");
   return Promise.all(
     paths.map(async (relative) => ({
       name: relative,
-      digest: { sha256: await digestFile(path.resolve(cwd, relative)) },
+      digest: { sha256: await digestFile(path.resolve(top, relative)) },
     })),
   );
 }
 
-async function git(cwd: string, args: readonly string[]): Promise<string[]> {
+async function git(cwd: string, args: readonly string[], separator = "\0"): Promise<string[]> {
   try {
     const result = await execFileAsync("git", args, { cwd, encoding: "utf8" });
-    return String(result.stdout).split("\n").filter(Boolean);
+    return String(result.stdout).split(separator).filter(Boolean);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(`omega receipt could not inspect git: ${message}`);

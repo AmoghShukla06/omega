@@ -11,7 +11,11 @@ import { createChatMcpClient, loadChatMcpTools, resetMcpLiveGateForTests } from 
 import { getMcpSecret } from "./mcp-secrets.js";
 
 // Mock only credential lookup; exercise the real HTTP client and held-value registry.
-vi.mock("./mcp-secrets.js", () => ({ getMcpSecret: vi.fn(), mcpSecretNames: vi.fn(() => []) }));
+vi.mock("./mcp-secrets.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./mcp-secrets.js")>()),
+  getMcpSecret: vi.fn(),
+  mcpSecretNames: vi.fn(() => [])
+}));
 vi.mock("../connect/known-secret-values.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../connect/known-secret-values.js")>();
   return { ...actual, registerHeldSecretValues: vi.fn(actual.registerHeldSecretValues) };
@@ -290,6 +294,8 @@ describe("HTTP auth header transport, resolution and redaction", () => {
         expect(errorText.includes(value)).toBe(false);
         const expectedDetail = failure === "json-rpc" ? "synthetic denial: [REDACTED]" : "MCP HTTP request failed.";
         expect(errorText.includes(expectedDetail)).toBe(true);
+        // The bridge shows the transport error with its server origin (describeMcpError); the key stays out either way.
+        const bridgeDetail = failure === "json-rpc" ? expectedDetail : "MCP HTTP request failed (https://mcp.key-shapes.example).";
 
         const capturedFailures: string[] = [];
         const result = await loadChatMcpTools([server(fields)], { env }, {
@@ -314,8 +320,8 @@ describe("HTTP auth header transport, resolution and redaction", () => {
         ];
         expect(failureTexts.every((text) => !text.includes(value))).toBe(true);
         expect(JSON.stringify(result).includes(value)).toBe(false);
-        expect(result.diagnostics[0]?.error?.includes(expectedDetail)).toBe(true);
-        expect(capturedFailures.every((text) => text.includes(expectedDetail))).toBe(true);
+        expect(result.diagnostics[0]?.error?.includes(bridgeDetail)).toBe(true);
+        expect(capturedFailures.every((text) => text.includes(bridgeDetail))).toBe(true);
       } finally {
         await client.close?.();
       }

@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -156,6 +157,54 @@ describe("receipt CLI command", () => {
       expect(created).toContain("BEGIN PRIVATE KEY");
       expect((await run()).code).toBe(0);
       expect(await readFile(keyFile, "utf8")).toBe(created);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+  it("names changed files from the worktree root in a subdirectory, keeps non-ASCII names and creates on a leading flag", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-receipt-sub-"));
+    const home = await mkdtemp(path.join(tmpdir(), "omega-receipt-sub-home-"));
+    const sub = path.join(root, "sub");
+    try {
+      execFileSync("git", ["init", "-q"], { cwd: root });
+      execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: root });
+      execFileSync("git", ["config", "user.name", "Test"], { cwd: root });
+      await mkdir(sub);
+      await writeFile(path.join(sub, "tracked.txt"), "before\n", "utf8");
+      execFileSync("git", ["add", "."], { cwd: root });
+      execFileSync("git", ["commit", "-qm", "initial"], { cwd: root });
+      await writeFile(path.join(sub, "tracked.txt"), "after\n", "utf8");
+      // Git quotes this name (core.quotePath) unless asked for raw, NUL-separated output.
+      await writeFile(path.join(sub, "résumé.txt"), "new\n", "utf8");
+      const stdout: string[] = [];
+      const run = (args: readonly string[]): Promise<number> =>
+        receiptCommand(args, {
+          cwd: sub,
+          env: { ...process.env, OMEGA_HOME: home },
+          stdout: { write: (chunk: string): void => void stdout.push(chunk) },
+        });
+      const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
+
+      expect(await run(["--out", path.join(home, "receipt.json")])).toBe(0);
+      const receipt = JSON.parse(await readFile(path.join(home, "receipt.json"), "utf8")) as Record<
+        string,
+        any
+      >;
+      expect(receipt.subject).toEqual(
+        expect.arrayContaining([
+          { name: "sub/tracked.txt", digest: { sha256: sha256("after\n") } },
+          { name: "sub/résumé.txt", digest: { sha256: sha256("new\n") } },
+        ]),
+      );
+      expect(receipt.subject).toHaveLength(2);
+
+      stdout.length = 0;
+      expect(await run(["--json", "--out", path.join(home, "receipt-json.json")])).toBe(0);
+      expect(JSON.parse(stdout.join("")).action).toBe("receipt.create");
+      expect(await run([])).toBe(0);
+      expect((await stat(path.join(sub, ".omega", "session-receipt.json"))).isFile()).toBe(true);
+      await expect(run(["sign"])).rejects.toThrow("Unknown receipt command: sign");
     } finally {
       await rm(root, { recursive: true, force: true });
       await rm(home, { recursive: true, force: true });
