@@ -20,7 +20,7 @@ import {
   MANAGED_SETTINGS_ENV_VAR,
   setManagedSettingsSystemPathForTests,
 } from "./managed-settings.js";
-import { evaluateManagedToolPolicy } from "./managed-tool-policy.js";
+import { evaluateManagedToolPolicy, managedPathArguments } from "./managed-tool-policy.js";
 import { loginCommand } from "../auth-command.js";
 import { loadChatMcpTools } from "./mcp-bridge.js";
 import { createModelSlashCommands } from "./model-surface.js";
@@ -372,6 +372,13 @@ describe("Managed settings layer and named permission profiles", () => {
       "grep -r token build/secrets/",
       "git show HEAD:build/secrets/token.txt",
       "sort --files0-from=build/secrets/token.txt",
+      // A value attached anywhere in a short-option group.
+      "xargs -0abuild/secrets/token.txt echo",
+      "xargs -abuild/secrets/token.txt echo",
+      "grep -hfbuild/secrets/token.txt README.md",
+      "sed -nfbuild/secrets/token.txt",
+      "cp -rtbuild/secrets README.md",
+      `tar -cvC${root}/build/secrets .`,
     ]) {
       expect(
         evaluateManagedToolPolicy(policy, "terminal_exec", command, context).decision,
@@ -431,6 +438,33 @@ describe("Managed settings layer and named permission profiles", () => {
         paths: ["a.txt", "./build/secrets/new.txt"],
       }).decision,
     ).toBe("deny");
+    // Every shape a file tool's arguments name a path in.
+    for (const args of [
+      { paths: ["README.md", "build/secrets/token.txt"] },
+      { files: ["build/secrets/token.txt"] },
+      { file: "build/secrets/token.txt" },
+      { filename: "build/secrets/token.txt" },
+      { filepath: "build/secrets/token.txt" },
+      { targetDir: "build/secrets" },
+      { uri: `file://${root}/build/secrets/token.txt` },
+      { uri: "file://build/secrets/token.txt" },
+      { path: `file://${root}/build/secrets/token%2etxt` },
+      { edits: [{ path: "build/secrets/token.txt", oldString: "a", newString: "b" }] },
+    ]) {
+      expect(
+        evaluateManagedToolPolicy(policy, "read_multiple_files", undefined, {
+          ...context,
+          paths: managedPathArguments(args),
+        }).decision,
+        JSON.stringify(args),
+      ).toBe("deny");
+    }
+    expect(managedPathArguments({ uri: "https://example.test/build/secrets" })).toEqual([]);
+    // A file tool that runs a command line: its words name paths too.
+    expect(
+      evaluateManagedToolPolicy(policy, "read_shell", "cat build/secrets/token.txt", context)
+        .decision,
+    ).toBe("deny");
     expect(
       evaluateManagedToolPolicy(policy, "terminal_exec", "cat build/output.txt src/a.ts", context)
         .decision,
@@ -454,6 +488,59 @@ describe("Managed settings layer and named permission profiles", () => {
     expect(
       evaluateManagedToolPolicy(allow, "terminal_exec", 'cat "$HOME"/x', context).decision,
     ).toBe("defer");
+    // A value split off an option group is never an operand an allow must cover, nor one it covers.
+    expect(
+      evaluateManagedToolPolicy(allow, "terminal_exec", "cat -ve build/output.txt", context)
+        .decision,
+    ).toBe("allow");
+    expect(
+      evaluateManagedToolPolicy(allow, "terminal_exec", "xargs -0a.env cat build/x", context)
+        .decision,
+    ).toBe("defer");
+  });
+
+  it("a managed path deny holds at the gate for every argument shape of a file tool", async () => {
+    const dir = await makeTempDir("omega-managed-path-gate-");
+    await mkdir(path.join(dir, "build", "secrets"), { recursive: true });
+    await writeFile(path.join(dir, "build", "secrets", "token.txt"), "x", "utf8");
+    const env = await writeManaged(dir, {
+      tools: {
+        allow: ["read_multiple_files", "read_file", "shell", "terminal_exec"],
+        deny: ["path:build/secrets/*"],
+      },
+    });
+    const sandbox = new LocalSandbox(chatSandboxPolicy(dir, { confineShell: "off", env }));
+    const approve = makeChatApproveTool(
+      { env, stdout: { write: () => true }, confirm: async () => true },
+      true,
+      sandbox,
+      false,
+      () => [],
+      undefined,
+      undefined,
+      () => "default",
+      undefined,
+      () => true,
+    );
+    const call = (toolName: string, args: ToolApprovalRequest["arguments"]): ToolApprovalRequest => ({
+      id: "req-path-gate",
+      callId: "call-path-gate",
+      toolName,
+      arguments: args,
+      reason: "test",
+    });
+    for (const request of [
+      call("read_multiple_files", { paths: ["build/secrets/token.txt"] }),
+      call("read_file", { file: "build/secrets/token.txt" }),
+      call("read_file", { filename: "build/secrets/token.txt" }),
+      call("read_file", { uri: `file://${dir}/build/secrets/token.txt` }),
+      call("terminal_exec", { command: "xargs -0abuild/secrets/token.txt echo" }),
+      asBuiltInCall(call("shell", { command: "grep -hfbuild/secrets/token.txt README.md" })),
+    ]) {
+      const decision = await approve(request);
+      expect(decision.approved, JSON.stringify(request.arguments)).toBe(false);
+      expect(decision.reason).toContain("Blocked by managed settings");
+    }
   });
 
   it("an allow extends the command it names only by plain operands", () => {
@@ -556,6 +643,109 @@ describe("Managed settings layer and named permission profiles", () => {
       expect(decision.reason).not.toContain("Managed permission allow matched");
     }
     expect(confirmCalls).toBeGreaterThan(0);
+  });
+
+  it.each([
+    [["operation:read"], "status_reset", {}],
+    [["read"], "status_reset", {}],
+    [["operation:read"], "search_and_replace", { path: "README.md", search: "a", replace: "b" }],
+    [["operation:read"], "searchAndReplace", { path: "README.md", search: "a", replace: "b" }],
+    [["operation:read"], "find_and_replace", { path: "README.md", find: "a", replace: "b" }],
+    [["operation:read"], "execute_query", { query: "DROP TABLE users" }],
+    [["operation:read"], "run_sql_query", { sql: "DELETE FROM users" }],
+    [["operation:read"], "query", { sql: "DELETE FROM users" }],
+    [["operation:read"], "show_and_kill", { pid: 1 }],
+    [["operation:read"], "github_list_and_merge", {}],
+    [["path:*"], "query", { path: "README.md", sql: "DELETE FROM users" }],
+  ])("a managed allow %j never lifts the floor of tool %s", async (allow, toolName, args) => {
+    const dir = await makeTempDir("omega-managed-allow-tool-floor-");
+    const env = await writeManaged(dir, { tools: { allow } });
+    const sandbox = new LocalSandbox(chatSandboxPolicy(dir, { confineShell: "off", env }));
+    let confirmCalls = 0;
+    const approve = makeChatApproveTool(
+      {
+        env,
+        stdout: { write: () => true },
+        confirm: async () => {
+          confirmCalls += 1;
+          return false;
+        },
+      },
+      true,
+      sandbox,
+      false,
+      () => [],
+      undefined,
+      undefined,
+      () => "default",
+      undefined,
+      () => true,
+    );
+    const decision = await approve({
+      id: "req-tool-floor",
+      callId: "call-tool-floor",
+      toolName,
+      arguments: args,
+      reason: "test",
+    });
+    expect(decision.approved, decision.reason).toBe(false);
+    expect(decision.reason).not.toContain("Managed permission allow matched");
+    expect(confirmCalls).toBeGreaterThan(0);
+  });
+
+  it("a managed allow naming a tool, or a read tool, still pre-approves it", async () => {
+    expect(evaluateManagedToolPolicy({ allow: ["operation:read"] }, "github_get_issue").decision).toBe(
+      "allow",
+    );
+    for (const toolName of ["status_reset", "search_and_replace", "searchAndReplace", "list_and_kill"])
+      expect(evaluateManagedToolPolicy({ allow: ["operation:read"] }, toolName).decision, toolName).toBe(
+        "defer",
+      );
+    const dir = await makeTempDir("omega-managed-allow-named-tool-");
+    const env = await writeManaged(dir, { tools: { allow: ["status_reset", "operation:read"] } });
+    const sandbox = new LocalSandbox(chatSandboxPolicy(dir, { confineShell: "off", env }));
+    let confirmCalls = 0;
+    const approve = makeChatApproveTool(
+      {
+        env,
+        stdout: { write: () => true },
+        confirm: async () => {
+          confirmCalls += 1;
+          return false;
+        },
+      },
+      true,
+      sandbox,
+      false,
+      () => [],
+      undefined,
+      undefined,
+      () => "default",
+      undefined,
+      () => true,
+    );
+    const named = await approve({
+      id: "req-named",
+      callId: "call-named",
+      toolName: "status_reset",
+      arguments: {},
+      reason: "test",
+    });
+    expect(named.approved, named.reason).toBe(true);
+    expect(named.reason).toContain("Managed permission allow matched");
+    const read = await approve(
+      asBuiltInCall({
+        id: "req-read",
+        callId: "call-read",
+        toolName: "file_read",
+        arguments: { path: "README.md" },
+        annotations: { readOnly: true, risk: "low" },
+        reason: "test",
+      }),
+    );
+    expect(read.approved, read.reason).toBe(true);
+    expect(read.reason).toContain("Managed permission allow matched");
+    expect(confirmCalls).toBe(0);
   });
 
   it.each(["npm install", "git push origin main"])(

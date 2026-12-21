@@ -5,6 +5,7 @@
  */
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   classifyOmegaCommandRisk,
   omegaShellCommandSegments,
@@ -37,25 +38,62 @@ export interface ManagedToolPolicyContext {
   readonly platform?: NodeJS.Platform;
 }
 
-/** Argument names whose string value is a path a tool reads or writes. */
-export const MANAGED_PATH_ARGUMENT_KEYS: readonly string[] = [
-  "path",
-  "file_path",
-  "filePath",
-  "from",
-  "to",
-  "source",
-  "destination",
-  "target",
-  "directory",
-  "dir",
-];
+/** Words that make an argument name a path one (`path`, `file_path`, `filePath`, `uris`, `targetDir`). */
+const PATH_KEY_WORD =
+  /^(?:paths?|files?|filenames?|filepaths?|dirs?|directory|directories|folders?|uris?|urls?|src|sources?|dest|destinations?|targets?|from|to)$/u;
+const URL_KEY_WORD = /^(?:uris?|urls?)$/u;
+const MAX_ARGUMENT_DEPTH = 4;
+
+/**
+ * The paths a tool call's arguments name: every string, or list of strings, under a path-like key at
+ * any depth (`paths: [...]`, `edits: [{ path }]`), with a `file:` URI read as its path. A URI of
+ * another scheme is not a path.
+ */
+export function managedPathArguments(value: unknown, depth = 0): string[] {
+  if (depth > MAX_ARGUMENT_DEPTH || value === null || typeof value !== "object") return [];
+  if (Array.isArray(value)) return value.flatMap((item) => managedPathArguments(item, depth + 1));
+  return Object.entries(value).flatMap(([key, field]) => {
+    const words = nameWords(key);
+    if (!words.some((word) => regExpTest(PATH_KEY_WORD, word)))
+      return managedPathArguments(field, depth + 1);
+    const urlOnly = words.some((word) => regExpTest(URL_KEY_WORD, word));
+    return (Array.isArray(field) ? field : [field]).flatMap((item) =>
+      typeof item === "string"
+        ? pathOfArgument(item, urlOnly)
+        : managedPathArguments(item, depth + 1),
+    );
+  });
+}
+
+function pathOfArgument(value: string, urlOnly: boolean): string[] {
+  if (!/^file:/iu.test(value)) return value.length === 0 || urlOnly ? [] : [value];
+  try {
+    const url = new URL(value);
+    // `file:///x` names `/x`; `file://build/x` names `build/x`, read against the workspace.
+    return [
+      url.host === "" ? fileURLToPath(url) : `${url.host}${decodeURIComponent(url.pathname)}`,
+    ];
+  } catch {
+    return [value.replace(/^file:(?:\/\/)?/iu, "")];
+  }
+}
+
+/** A name's lower-case words: `searchAndReplace`, `search_and_replace` and `search-and-replace` alike. */
+function nameWords(name: string): string[] {
+  return name
+    .replace(/([a-z0-9])([A-Z])/gu, "$1_$2")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/u);
+}
 
 type Mode = "allow" | "deny";
 
 const PATH_TOOL = /(?:^|[_:-])(file|path|read|write|delete|edit)/i;
-const READ_TOOL =
-  /(?:^|[_:-])(read|get|list|search|find|query|view|show|glob|grep|ls|cat|status|describe)(?:$|[_:-])/i;
+const READ_WORD =
+  /^(?:read|get|list|search|find|query|view|show|glob|grep|ls|cat|status|describe)$/u;
+/** A word that makes a tool name more than a read, wherever it sits: `search_and_replace`, `status_reset`. */
+const MUTATING_WORD =
+  /^(?:replace|reset|kill|merge|drop|exec|execute|run|set|apply|commit|push|move|rename|restart|stop|start|install|uninstall|approve|reject|close|cancel|clear|add|save|sync|deploy|revert|restore|invoke|call|trigger|spawn|launch|publish|modify|change|assign|archive|lock|unlock|enable|disable|grant|revoke|transfer|submit|write|edit|create|update|upsert|insert|patch|upload|send|post|put|mutate|delete|remove|destroy|truncate|purge|rm)$/u;
 /** What an allow may add after the command it names: plain operands, never an option or assignment. */
 const PLAIN_OPERAND = /^(?!-)(?!.*::)[\w./@:+^~,]+$/u;
 const SHELL_BREAK = /[\s;&|<>()]/u;
@@ -208,11 +246,19 @@ function operationCandidates(toolName: string, commandLine: string | undefined):
   const commandRuns = commandLine !== undefined && !regExpTest(PATH_TOOL, toolName);
   if (
     operations.size === 0 &&
-    (commandRuns ? provablyReadOnly(commandLine) : READ_TOOL.test(toolName))
+    (commandRuns ? provablyReadOnly(commandLine) : namesOnlyARead(toolName))
   ) {
     operations.add("read");
   }
   return [...operations].flatMap((operation) => [`operation:${operation}`, operation]);
+}
+
+function namesOnlyARead(toolName: string): boolean {
+  const words = nameWords(toolName);
+  return (
+    words.some((word) => regExpTest(READ_WORD, word)) &&
+    !words.some((word) => regExpTest(MUTATING_WORD, word))
+  );
 }
 
 function provablyReadOnly(command: string): boolean {
@@ -231,10 +277,11 @@ const MAX_BASES = 16;
 const PLAIN_FLAG = /^--?[A-Za-z0-9][\w-]*$/u;
 
 /**
- * The paths a call names. A file tool's path arguments are literal paths. A command line is read word by
- * word with shell quoting, including the value after `=`, `:`, `@` or `,` and an attached short-option
- * value (`--out=f`, `HEAD:f`, `@f`, `-ff`), and relative words resolve from the start directory and from
- * every directory a `cd`/`pushd` on the line names.
+ * The paths a call names. A file tool's path arguments are literal paths; a command line it runs is
+ * also read word by word, for a deny only. A command line is read word by word with shell quoting,
+ * including the value after `=`, `:`, `@` or `,` and a value attached anywhere in a short-option group
+ * (`--out=f`, `HEAD:f`, `@f`, `-ff`, `-0af`), and relative words resolve from the start directory and
+ * from every directory a `cd`/`pushd` on the line names.
  */
 function pathArguments(
   toolName: string,
@@ -243,13 +290,21 @@ function pathArguments(
 ): readonly PathArgument[] {
   const root = path.resolve(context.workspaceRoot ?? process.cwd());
   const start = path.resolve(root, context.cwd ?? ".");
-  const literal = (value: string): PathArgument => ({
-    at: [path.resolve(start, expandHome(value))],
-    operand: true,
-  });
-  const named = (context.paths ?? []).filter((value) => value.length > 0).map(literal);
-  if (regExpTest(PATH_TOOL, toolName) || line.length === 0)
-    return named.length > 0 || line.length === 0 ? named : [literal(line)];
+  const named = (context.paths ?? [])
+    .filter((value) => value.length > 0)
+    .map(
+      (value): PathArgument => ({ at: [path.resolve(start, expandHome(value))], operand: true }),
+    );
+  if (line.length === 0) return named;
+  if (!regExpTest(PATH_TOOL, toolName)) return [...named, ...commandPaths(line, start)];
+  const own =
+    named.length > 0 ? named : [{ at: [path.resolve(start, expandHome(line))], operand: true }];
+  return (context.paths ?? []).includes(line)
+    ? own
+    : [...own, ...commandPaths(line, start).map((entry) => ({ ...entry, operand: false }))];
+}
+
+function commandPaths(line: string, start: string): PathArgument[] {
   const words = shellWords(line);
   const bases = [start];
   let lostBase = false;
@@ -264,32 +319,32 @@ function pathArguments(
       lostBase = true;
     else bases.push(...bases.map((base) => path.resolve(base, expandHome(target))));
   });
-  return [
-    ...named,
-    ...words.flatMap((word, index): PathArgument[] => {
-      if (word === undefined) return [{ at: undefined, operand: true }];
-      const values = [
-        word,
-        ...[...word.matchAll(/[=:@,]/gu)].map((match) => word.slice((match.index ?? 0) + 1)),
-      ];
-      if (/^-[A-Za-z]./u.test(word)) values.push(word.slice(2));
-      return values
-        .filter((value) => value.length > 0)
-        .map((value, valueIndex) => {
-          const expanded = expandHome(value);
-          const absolute = path.isAbsolute(expanded);
-          return {
-            at:
-              !absolute && lostBase
-                ? undefined
-                : absolute
-                  ? [expanded]
-                  : bases.map((base) => path.resolve(base, expanded)),
-            operand: valueIndex === 0 && index > 0 && !PLAIN_FLAG.test(value),
-          };
-        });
-    }),
-  ];
+  return words.flatMap((word, index): PathArgument[] => {
+    if (word === undefined) return [{ at: undefined, operand: true }];
+    const values = [
+      word,
+      ...[...word.matchAll(/[=:@,]/gu)].map((match) => word.slice((match.index ?? 0) + 1)),
+    ];
+    // A short option's value may follow any letter of its group: `-abuild/x`, `-0abuild/x`, `-rtdir`.
+    if (/^-[A-Za-z0-9]/u.test(word))
+      for (let at = 2; at < word.length && /[A-Za-z0-9]/u.test(word[at - 1]!); at += 1)
+        values.push(word.slice(at));
+    return values
+      .filter((value) => value.length > 0)
+      .map((value, valueIndex) => {
+        const expanded = expandHome(value);
+        const absolute = path.isAbsolute(expanded);
+        return {
+          at:
+            !absolute && lostBase
+              ? undefined
+              : absolute
+                ? [expanded]
+                : bases.map((base) => path.resolve(base, expanded)),
+          operand: valueIndex === 0 && index > 0 && !PLAIN_FLAG.test(value),
+        };
+      });
+  });
 }
 
 /**
