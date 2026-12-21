@@ -4,9 +4,9 @@
   "docs": {
     "docs/public-docs/components/middleware-and-wrappers.md": {
       "packages/core/src/agent-toolkit.ts:271": [{ "text": "if (options.enableToolSearch !== false && registry.get(\"tool_search\") === undefined) {", "sha": "3b90d24005d8" }],
-      "packages/core/src/baseline-bash-tools.ts:215": [{ "text": "readToolName: options.fileReadToolName ?? \"file_read\",", "sha": "9a6834ed0ab1" }],
-      "packages/core/src/baseline-bash-tools.ts:299": [{ "text": "...(stderr.savedTo !== undefined ? { stderrFile: stderr.savedTo } : {}),", "sha": "15a1aa30fdb3" }],
-      "packages/core/src/baseline-bash-tools.ts:382": [{ "text": "...(result.stderr.length > 0 ? { stderr: truncate(result.stderr, 2_000) } : {}),", "sha": "3f7a4b58d75f" }],
+      "packages/core/src/baseline-bash-tools.ts:211": [{ "text": "readToolName: options.fileReadToolName ?? \"file_read\",", "sha": "9a6834ed0ab1" }],
+      "packages/core/src/baseline-bash-tools.ts:295": [{ "text": "...(stderr.savedTo !== undefined ? { stderrFile: stderr.savedTo } : {}),", "sha": "15a1aa30fdb3" }],
+      "packages/core/src/baseline-bash-tools.ts:376": [{ "text": "...(result.stderr.length > 0 ? { stderr: truncate(result.stderr, 2_000) } : {}),", "sha": "3f7a4b58d75f" }],
       "packages/core/src/framework.ts:1530-1601": [{ "text": "* The gateway's base URL. When absent, `OMEGA_MODEL_BASE_URL`, else a placeholder that does not", "sha": "c68923558898" }],
       "packages/core/src/framework.ts:4471-4540": [{ "text": "while (pending.length > 0 && seen.size < 16) {", "sha": "a882c0f95730" }],
       "packages/core/src/framework.ts:4516-4539": [{ "text": "const routes = normalizeModelRouterRoutes(options.providers);", "sha": "0613d772d2ba" }],
