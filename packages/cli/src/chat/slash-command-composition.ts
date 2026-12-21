@@ -249,14 +249,6 @@ export interface ChatSlashCompositionInput {
   /** DEFECT C — the live browser take-over handle, when this surface owns a browser provider. */
   readonly getBrowserTakeover?: () => ChatBrowserTakeover | undefined;
   readonly mentionSandbox: LocalSandbox;
-  /** Session-aware shell shared by model calls and `!` commands. */
-  readonly sessionShell?: (command: string, sandbox: LocalSandbox, signal?: AbortSignal) => Promise<{
-    readonly exitCode: number;
-    readonly stdout?: string;
-    readonly stderr?: string;
-    readonly timedOut?: boolean;
-    readonly session?: { readonly cwd: string };
-  }>;
   readonly memory: MemoryStore;
   readonly operatorState: ChatOperatorState;
   readonly sessionStore: DurableRunStore;
@@ -755,8 +747,7 @@ export function createChatSlashComposition(
         isTty: input.isTty && input.activityIndicatorEnabled !== false,
         escalation: quickShellEscalation,
         confirm: (request) => requestChatConfirmation(input.promptIo, input.isTty && !input.json, request),
-        ...(signal !== undefined ? { signal } : {}),
-        ...(input.sessionShell !== undefined ? { sessionShell: input.sessionShell } : {})
+        ...(signal !== undefined ? { signal } : {})
       });
     },
     listFiles: async (rel, listJson) => {

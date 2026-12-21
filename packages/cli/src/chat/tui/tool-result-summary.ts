@@ -83,14 +83,11 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
         : typeof content.signal === "string"
           ? `killed by ${content.signal}`
           : content.timedOut === true ? "timed out" : undefined;
-      const session = isObj(content.session) ? content.session : undefined;
-      const cwd = session !== undefined && typeof session.cwd === "string" ? session.cwd : undefined;
       const stdout = typeof content.stdout === "string" ? content.stdout : typeof content.output === "string" ? content.output : "";
       const head = stdout.length > 0 ? firstLine(stdout, 40) : "";
-      const suffix = cwd !== undefined ? ` · ${cwd}` : "";
       if (code !== undefined && (ok || code !== 0)) {
         const detail = termination ?? head;
-        return detail.length > 0 ? `exit ${code}${suffix} · ${detail}` : `exit ${code}${suffix}`;
+        return detail.length > 0 ? `exit ${code} · ${detail}` : `exit ${code}`;
       }
       if (ok && head.length > 0) return head;
     }

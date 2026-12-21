@@ -5140,8 +5140,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // only when an operator rebind completes or an automatic failover commits successfully.
   let committedLiveProvider: ModelProvider | undefined;
   let liveTools: readonly ToolDefinition[] = []; let liveLearnedSkills: LearnedSkillSet | undefined; // SW-TOOLS-11: the learned skills this session loaded, for /skills
-  let pendingSkillRoot: string | undefined;
-  let setSkillRoot: (root: string | undefined) => void = (root) => { pendingSkillRoot = root; };
   let liveViewImageTool: ToolDefinition | undefined;
   let setLiveTools: ((tools: readonly ToolDefinition[]) => void) | undefined;
   const renderLiveProjectPrompt = (text: string | undefined) =>
@@ -6171,7 +6169,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           args: options.args,
           env: options.io.env ?? process.env,
           workspaceRoot: options.workspaceRoot
-        }); const learnedSkills = strictTaskToolCap ? fixedLiveLearnedSkillSet(emptyLearnedSkillSet()) : await loadLiveLearnedSkillSet({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env, off: options.args.includes("--no-learned-skills"), onSkillLoaded: (entry) => { setSkillRoot(entry.root); }, admitTool: (tool) => filterBenchmarkIsolationTools([tool], options.io.env ?? process.env).length > 0 }); liveLearnedSkills = learnedSkills; // SW-TOOLS-11: index + load_skill (chat/learned-skills-loader.ts). This loads while the start trust card may be open; the set reads directory trust at each use, so the card's decision (applyDirectoryTrust -> composeLiveAgent) takes project entries out of the next request and /skills
+        }); const learnedSkills = strictTaskToolCap ? fixedLiveLearnedSkillSet(emptyLearnedSkillSet()) : await loadLiveLearnedSkillSet({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env, off: options.args.includes("--no-learned-skills"), admitTool: (tool) => filterBenchmarkIsolationTools([tool], options.io.env ?? process.env).length > 0 }); liveLearnedSkills = learnedSkills; // SW-TOOLS-11: index + load_skill (chat/learned-skills-loader.ts). This loads while the start trust card may be open; the set reads directory trust at each use, so the card's decision (applyDirectoryTrust -> composeLiveAgent) takes project entries out of the next request and /skills
         // Hoisted out of `extraTools`: the surface binding names the store from the SAME list that was mounted.
         // `.omega/forged-tools.json` is mounted only in a trusted folder; any other folder gets one notice instead.
         const forgedToolsTrusted = omegaStoresTrusted();
@@ -6220,8 +6218,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             ...tuiSimFixture.tools, ...learnedSkills.registeredTools
           ]
         });
-        setSkillRoot = (root) => { toolRuntime.shellSession.setSkillRoot(root); };
-        if (pendingSkillRoot !== undefined) toolRuntime.shellSession.setSkillRoot(pendingSkillRoot);
         if (strictTaskToolCap) {
           toolRuntime.removeSearchableTools(TUI_STRICT_TASK_FORGE_CONTROL_TOOL_NAMES);
         }
@@ -7972,7 +7968,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getEgressHostEntries: () => snapshotEgressHostEntries(sessionEgressHostSources),
           trajectDb: liveTrajectDb,
           livingMemory: liveLivingMemory,
-          mentionSandbox: toolRuntime.mentionSandbox, sessionShell: toolRuntime.shellSession.run, memory, operatorState, getEffortRoute: liveEffortRoute,
+          mentionSandbox: toolRuntime.mentionSandbox, memory, operatorState, getEffortRoute: liveEffortRoute,
           // DEFECT C — `/browser take|give|close`. Present only when this session actually owns a
           // provider, so the command tells the truth on surfaces that have no browser.
           ...(toolRuntime.browserProvider !== undefined
@@ -8176,7 +8172,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             isTty: false,
             escalation: quickShellEscalation,
             confirm: (request) => captureIo.confirm!({ ...request, ...(signal !== undefined ? { signal } : {}) }),
-            sessionShell: (command, sandbox, shellSignal) => toolRuntime.shellSession.run(command, sandbox, shellSignal),
             // T5 — Esc reaches the spawned process through this signal (and, if Esc lands while the
             // risk confirmation is still open, stops the command before it is ever spawned).
             ...(signal !== undefined ? { signal } : {})
