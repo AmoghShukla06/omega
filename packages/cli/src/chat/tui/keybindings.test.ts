@@ -52,12 +52,12 @@ describe("keybindings reference (K1a)", () => {
   });
 
   // W4-06 — the kill-ring yank + composer undo/redo are real composer keys, so /keys must name them.
-  it("names the W4-06 ⌃Y yank and ⌃Z/⌃_ undo·redo composer keys", () => {
+  it("names the W4-06 ⌃Y yank and ⌃⇧Z/⌃_ undo·redo composer keys, and ⌃Z suspend", () => {
     const card = renderKeybindings();
     expect(card).toContain("⌃Y");
     expect(card.toLowerCase()).toContain("yank");
-    expect(card).toContain("⌃Z");
-    expect(card).toContain("⌃_");
+    expect(card).toContain("⌃⇧Z · ⌃_");
+    expect(card).toMatch(/⌃Z\s+suspend to the shell/u);
     expect(card.toLowerCase()).toContain("undo");
     expect(card.toLowerCase()).toContain("redo");
   });

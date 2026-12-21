@@ -502,7 +502,7 @@ export interface ComposerProps extends WithTheme {
    * keypress, in an order Ink does not fix, so it asks after the fact and stands down.
    */
   readonly onEscapeConsumed?: () => void;
-  /** Return true when Ctrl-Z was handled as a terminal suspend instead of composer undo. */
+  /** Return true when plain Ctrl-Z suspended the terminal (composer undo is Ctrl-Shift-Z). */
   readonly onSuspend?: () => boolean;
   /**
    * F2 — a line App put back into the composer because the command registry did not know its first
@@ -1116,7 +1116,7 @@ export const Composer = memo(function Composer({
   // brand-new edit (which would clobber the redo branch and make undo/redo un-cyclable).
   const suppressRecord = useRef(false);
   const emitChange = (next: string): void => {
-    // W4-06 — snapshot the state BEFORE every value change so `⌃Z` can walk back through it. This is
+    // W4-06 — snapshot the state BEFORE every value change so `⌃⇧Z` can walk back through it. This is
     // the single choke point every edit path (reducer, clipboard, menus, vim, yank) flows through.
     // T1 — the snapshot reads the AUTHORITATIVE draft, not the render-lagged prop, so undo walks the
     // edits that actually happened rather than the ones React had painted by then.
@@ -1144,7 +1144,7 @@ export const Composer = memo(function Composer({
   // The text being REPLACED goes onto the undo history first. App writes the draft for Esc-clear,
   // the Esc steer-flush, the $EDITOR round-trip and the rewind, and none of those used to be
   // undoable: an idle Esc on a long draft, or a double-tapped Esc after the flush had put queued
-  // follow-ups back in the composer, destroyed the text with no way back. ⌃Z now restores it.
+  // follow-ups back in the composer, destroyed the text with no way back. ⌃⇧Z now restores it.
   const adoptExternalDraft = (next: string): void => {
     const replaced = draftRef.current;
     if (replaced.value.length > 0 && replaced.value !== next) {
@@ -1155,7 +1155,7 @@ export const Composer = memo(function Composer({
     setCursor(next.length);
   };
   // A LAYOUT effect: it runs inside the commit, so no keypress can land between App's write being
-  // painted and the composer adopting it. As a passive effect there was a window — ⌃Z pressed right
+  // painted and the composer adopting it. As a passive effect there was a window — ⌃⇧Z pressed right
   // after an Esc-clear painted could run against the pre-clear draft and undo the wrong step.
   useLayoutEffect(() => {
     const echoed = emittedRef.current.lastIndexOf(value);
@@ -1448,15 +1448,15 @@ export const Composer = memo(function Composer({
       const yanked = yankLatest(killRing.current);
       if (yanked !== undefined && yanked.length > 0) {
         const next = value.slice(0, curCursor) + yanked + value.slice(curCursor);
-        emitChange(next); // records the pre-yank state → ⌃Z removes the yank in one atomic step
+        emitChange(next); // records the pre-yank state → ⌃⇧Z removes the yank in one atomic step
         setCursor(curCursor + yanked.length);
       }
       return;
     }
-    // W4-06 — ⌃Z undo / ⌃_ redo (raw 0x1f in legacy mode, or CSI-u ctrl+_ / ctrl+shift+- / ctrl+/ under Kitty).
+    // W4-06 — ⌃⇧Z undo (plain ⌃Z suspends) / ⌃_ redo (raw 0x1f, or CSI-u ctrl+_ / ctrl+shift+- / ctrl+/ under Kitty).
     // Restores an earlier (or re-applied) draft from the 200-step history; a paste token is one
     // recorded step, so it undoes/redoes whole. `suppressRecord` keeps the restore from re-recording.
-    const isUndo = key.ctrl && !key.meta && input === "z";
+    const isUndo = key.ctrl && key.shift && !key.meta && (input === "z" || input === "Z");
     const isRedo = input === "\x1f" || (key.ctrl && !key.meta && (input === "_" || input === "/" || (key.shift && input === "-")));
     if (isUndo || isRedo) {
       const step = isUndo

@@ -2891,10 +2891,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         if (draft.length > 0) {
           lastIdleCtrlCRef.current = 0;
           inputGuard.disarmCtrlCExit();
-          // Undoable too: the Composer records the replaced draft, so ⌃Z brings it back.
+          // Undoable too: the Composer records the replaced draft, so ⌃⇧Z brings it back.
           clearComposerDraft();
           setMessageDraft(undefined);
-          dispatch({ type: "system", text: "draft cleared — ↑ or ⌃Z brings it back (Ctrl-C on an empty prompt exits)" });
+          dispatch({ type: "system", text: "draft cleared — ↑ or ⌃⇧Z brings it back (Ctrl-C on an empty prompt exits)" });
           return;
         }
         const now = Date.now();
@@ -2962,7 +2962,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           if (composerClaimedEscSince(escAt)) {
             return; // the Composer used this Esc (closed its panel) — the draft stays
           }
-          // Undoable: the Composer records the replaced draft, so ⌃Z brings it back.
+          // Undoable: the Composer records the replaced draft, so ⌃⇧Z brings it back.
           clearComposerDraft();
           setMessageDraft(undefined);
           lastEscRef.current = 0;

@@ -277,7 +277,7 @@ The keys, as `/keys` lists them:
 | `⌃K` | delete to end of line |
 | `⌃U` | delete to start of line |
 | `⌃Y` | yank the last ⌃K/⌃U/⌃W cut (survives submit) |
-| `⌃Z · ⌃_` | undo · redo the draft (up to 200 steps) |
+| `⌃⇧Z · ⌃_` | undo · redo the draft (up to 200 steps) |
 | `⌃R` | reverse history search |
 | `⌃V` | paste clipboard (text · image attaches as @file) |
 | `⌃G` | edit draft in $EDITOR |
@@ -286,6 +286,7 @@ The keys, as `/keys` lists them:
 
 | Keys | Anywhere |
 | --- | --- |
+| `⌃Z` | suspend to the shell; `fg` resumes the TUI |
 | `⌃C` | interrupt the turn · clear the draft · exit when idle (press twice) |
 | `⌃P` | command palette |
 | `⌃T` | transcript pager — full tool output · /copy · /raw |

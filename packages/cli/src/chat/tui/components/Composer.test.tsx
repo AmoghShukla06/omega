@@ -573,7 +573,7 @@ describe("Composer type / IME / Enter (rendered)", () => {
     await vi.waitFor(() => expect(submitted).toEqual(["one\ntwo\nthree"]));
   });
 
-  it("Kitty Super/Cmd chords do not leak characters into the composer, and Kitty Ctrl+Z/Ctrl+_ undo/redo works", async () => {
+  it("Kitty Super/Cmd chords do not leak characters into the composer, and Kitty Ctrl+Shift+Z/Ctrl+_ undo/redo works", async () => {
     const submitted: string[] = [];
     const { stdin, lastFrame } = render(<Harness onSubmit={(v) => submitted.push(v)} />);
     stdin.write("hi");
@@ -582,7 +582,7 @@ describe("Composer type / IME / Enter (rendered)", () => {
     stdin.write("!");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("hi!"));
     expect(lastFrame() ?? "").not.toContain("hik");
-    stdin.write("\x1b[122;5u"); // Kitty Ctrl+Z undo
+    stdin.write("\x1b[122;6u"); // Kitty Ctrl+Shift+Z undo
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("hi!"));
     stdin.write("\x1b[95;5u"); // Kitty Ctrl+_ redo
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("hi!"));
@@ -1294,10 +1294,10 @@ describe("Composer — W4-06 kill ring yank (rendered)", () => {
 });
 
 describe("Composer — W4-06 undo / redo (rendered)", () => {
-  const CTRL_Z = "\x1a";
+  const CTRL_SHIFT_Z = "\x1b[122;6u"; // kitty CSI-u
   const CTRL_REDO = "\x1f"; // Ctrl-_
 
-  it("Ctrl-Z walks back through per-keystroke edits; Ctrl-_ redoes them", async () => {
+  it("Ctrl-Shift-Z walks back through per-keystroke edits; Ctrl-_ redoes them", async () => {
     const { stdin, lastFrame } = render(<EditHarness />);
     // Type chars individually so each is its own undo step (a single write coalesces into one insert).
     stdin.write("x");
@@ -1306,10 +1306,10 @@ describe("Composer — W4-06 undo / redo (rendered)", () => {
     await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("xy"));
     stdin.write("z");
     await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("xyz"));
-    stdin.write(CTRL_Z); // → "xy"
+    stdin.write(CTRL_SHIFT_Z); // → "xy"
     await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).not.toContain("xyz"));
     expect(promptLine(lastFrame() ?? "")).toContain("xy");
-    stdin.write(CTRL_Z); // → "x"
+    stdin.write(CTRL_SHIFT_Z); // → "x"
     await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).not.toContain("xy"));
     expect(promptLine(lastFrame() ?? "")).toContain("x");
     stdin.write(CTRL_REDO); // → "xy"
@@ -1322,7 +1322,7 @@ describe("Composer — W4-06 undo / redo (rendered)", () => {
 describe("Composer — W4-06 paste-collapse token stays atomic under undo/redo/yank (rendered)", () => {
   const CTRL_U = "\x15";
   const CTRL_Y = "\x19";
-  const CTRL_Z = "\x1a";
+  const CTRL_SHIFT_Z = "\x1b[122;6u"; // kitty CSI-u
   const CTRL_REDO = "\x1f";
   const bigPaste = "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8"; // 8 lines → collapses to one token
 
@@ -1330,7 +1330,7 @@ describe("Composer — W4-06 paste-collapse token stays atomic under undo/redo/y
     const { stdin, lastFrame } = render(<EditHarness withPasteLedger />);
     stdin.write(bigPaste);
     await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("pasted 8 lines"));
-    stdin.write(CTRL_Z); // one atomic undo
+    stdin.write(CTRL_SHIFT_Z); // one atomic undo
     await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).not.toContain("pasted 8 lines"));
     stdin.write(CTRL_REDO); // restores the whole token
     await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("pasted 8 lines"));
@@ -1702,6 +1702,43 @@ describe("Composer — mid-line cursor fallback when ANSI styling is disabled", 
     } finally {
       vi.useRealTimers();
       vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe("Composer undo is Ctrl-Shift-Z; plain Ctrl-Z belongs to the terminal", () => {
+  function UndoHarness(props: { onSuspend?: () => boolean }) {
+    const [value, setValue] = useState("");
+    return <Composer theme={defaultTuiTheme} value={value} onChange={setValue} onSubmit={() => {}} placeholder="type here" {...props} />;
+  }
+  const typeAb = async (stdin: { write: (data: string) => void }, lastFrame: () => string | undefined) => {
+    stdin.write("a");
+    await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("a"));
+    stdin.write("b");
+    await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("ab"));
+  };
+
+  // Kitty reports the chord as `z` + shift; xterm modifyOtherKeys (`ESC[27;6;90~`, rewritten by the input
+  // guard) and kitty's text field report it as `Z`. Both spellings must undo.
+  it.each([["kitty", "\x1b[122;6u"], ["uppercase report", "\x1b[90;6u"]])("Ctrl-Shift-Z (%s) undoes, and never suspends", async (_name, chord) => {
+    const onSuspend = vi.fn(() => true);
+    const { stdin, lastFrame } = render(<UndoHarness onSuspend={onSuspend} />);
+    await typeAb(stdin, lastFrame);
+    stdin.write(chord);
+    await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).not.toContain("ab"));
+    expect(promptLine(lastFrame() ?? "")).toContain("a");
+    expect(onSuspend).not.toHaveBeenCalled();
+  });
+
+  it("plain Ctrl-Z does not edit the draft, whether or not a suspend took it", async () => {
+    for (const onSuspend of [undefined, vi.fn(() => false), vi.fn(() => true)]) {
+      const { stdin, lastFrame, unmount } = render(<UndoHarness {...(onSuspend === undefined ? {} : { onSuspend })} />);
+      await typeAb(stdin, lastFrame);
+      stdin.write("\x1a");
+      await new Promise((r) => setTimeout(r, 60));
+      expect(promptLine(lastFrame() ?? "")).toContain("ab");
+      if (onSuspend !== undefined) expect(onSuspend).toHaveBeenCalledTimes(1);
+      unmount();
     }
   });
 });
