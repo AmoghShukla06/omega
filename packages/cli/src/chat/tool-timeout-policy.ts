@@ -25,9 +25,9 @@ function positiveTimeoutFlag(args: readonly string[], flag: string): number | un
 }
 
 /**
- * Resolve the interactive chat timeout policy. The normal terminal-tool deadline is also the
- * default for non-shell tools, while the exact Terminal-Bench release mode keeps every timeout off.
- * A default becomes the ceiling unless the operator explicitly chooses a larger ceiling.
+ * Resolve the interactive chat timeout policy. Nothing is limited unless the operator sets a value:
+ * a long build, a delegated agent or a tool waiting on the user must not be cut off by a default.
+ * The exact Terminal-Bench release mode keeps every timeout off.
  */
 export function resolveChatToolTimeoutPolicy(
   args: readonly string[],
@@ -35,12 +35,9 @@ export function resolveChatToolTimeoutPolicy(
   terminalToolTimeoutMs: 0 | 60_000,
 ): ChatToolTimeoutPolicy {
   if (terminalToolTimeoutMs === 0) return {};
-  const toolTimeoutMs =
-    positiveTimeoutFlag(args, "--tool-timeout-ms") ??
-    config.toolTimeoutMs ??
-    (terminalToolTimeoutMs > 0 ? terminalToolTimeoutMs : undefined);
-  const explicitMax = positiveTimeoutFlag(args, "--tool-max-timeout-ms") ?? config.toolMaxTimeoutMs;
-  const toolMaxTimeoutMs = explicitMax ?? toolTimeoutMs;
+  const toolTimeoutMs = positiveTimeoutFlag(args, "--tool-timeout-ms") ?? config.toolTimeoutMs;
+  const toolMaxTimeoutMs =
+    positiveTimeoutFlag(args, "--tool-max-timeout-ms") ?? config.toolMaxTimeoutMs;
   const mcpTimeoutMs = positiveTimeoutFlag(args, "--mcp-timeout-ms") ?? config.mcpTimeoutMs;
   const mcpMaxTimeoutMs =
     positiveTimeoutFlag(args, "--mcp-max-timeout-ms") ?? config.mcpMaxTimeoutMs;

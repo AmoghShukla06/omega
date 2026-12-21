@@ -32,6 +32,16 @@ describe("chat tool timeout policy", () => {
     });
   });
 
+  it("sets no limit or ceiling when the operator configured none", () => {
+    expect(resolveChatToolTimeoutPolicy([], {}, 60_000)).toEqual({});
+  });
+
+  it("keeps a configured default from becoming a ceiling on longer tool requests", () => {
+    expect(resolveChatToolTimeoutPolicy(["--tool-timeout-ms", "5000"], {}, 60_000)).toEqual({
+      toolTimeoutMs: 5_000,
+    });
+  });
+
   it("turns off the normal policy for the exact unbounded release mode", () => {
     expect(resolveChatToolTimeoutPolicy(["--tool-timeout-ms", "1"], config, 0)).toEqual({});
   });

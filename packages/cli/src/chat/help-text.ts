@@ -66,7 +66,7 @@ export function chatHelpText(): string {
     ...helpOption("--cost-budget-usd <n>", "Advisory USD warning budget (same rules as --token-budget; warns only and does not stop the lead — use --max-budget-usd for a hard cap)."),
     ...helpOption("--max-budget-usd <n>", "Hard USD spend cap across lead, delegates, verifiers and retries; stops new billable calls (exit 3) and refuses unpriced routes."),
     ...helpOption("--max-turns <n>", "Model and tool rounds per turn; whole number >= 1. Default: no cap."),
-    ...helpOption("--tool-timeout-ms <n>", "Default wall-clock limit for every tool call in milliseconds; model requests cannot exceed it by default."),
+    ...helpOption("--tool-timeout-ms <n>", "Default wall-clock limit for tool calls in milliseconds (none unless set); a tool's own limit wins."),
     ...helpOption("--tool-max-timeout-ms <n>", "Hard ceiling for tool calls in milliseconds, including model-selected and per-tool limits."),
     ...helpOption("--mcp-timeout-ms <n>", "Default MCP server request timeout in milliseconds; per-server config can override it."),
     ...helpOption("--mcp-max-timeout-ms <n>", "Hard ceiling for MCP server requests in milliseconds."),
