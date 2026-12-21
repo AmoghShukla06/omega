@@ -185,7 +185,7 @@ The recipe waits until the CLI has printed one line per queued message and every
 
 <details><summary>Source</summary>
 
-`getMe`, then the poll loop (`packages/gateway/src/adapters/telegram.ts:388-399`, `packages/gateway/src/adapters/telegram.ts:367-385`); the stop handlers (`packages/cli/src/gateway/gateway-command.ts:175-181`); a queued message's chat (`examples/cookbook/64-telegram-dm-bot/fake-telegram-bot-api.mjs:45`).
+`getMe`, then the poll loop (`packages/gateway/src/adapters/telegram.ts:388-399`, `packages/gateway/src/adapters/telegram.ts:367-385`); the stop handlers (`packages/cli/src/gateway/gateway-command.ts:175-182`); a queued message's chat (`examples/cookbook/64-telegram-dm-bot/fake-telegram-bot-api.mjs:45`).
 
 </details>
 
