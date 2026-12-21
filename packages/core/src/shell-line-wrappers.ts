@@ -89,7 +89,9 @@ export function isShellProgram(name: string): boolean {
  */
 export const GENERIC_LAUNCHERS: ReadonlySet<string> = new Set([
   "strace", "ltrace", "valgrind", "unbuffer", "entr", "parallel", "chrt", "nsenter", "unshare", "firejail", "bwrap",
-  "sandbox-exec", "arch", "flock", "script", "su", "runuser", "watch", "pkexec", "busybox", "toybox", "gdb", "lldb"
+  "sandbox-exec", "arch", "flock", "script", "su", "runuser", "watch", "pkexec", "busybox", "toybox", "gdb", "lldb",
+  "eatmydata", "faketime", "prlimit", "systemd-run", "xvfb-run", "dbus-run-session", "dbus-launch", "fakeroot", "fakechroot",
+  "torsocks", "proxychains", "proxychains4", "catchsegv", "setpriv", "numactl", "cpulimit", "trickle", "rlwrap", "chronic", "nocache"
 ]);
 
 export interface WrapperScan {

@@ -61,7 +61,8 @@ export function parseShellEvents(tokens: readonly ShellToken[]): ShellEvent[] {
   let mode: Mode = "command";
   let caseDepth = 0;
   let data: ShellWord[] = [];
-  let skipTimeFlag = false;
+  // `time [-p] [--] pipeline`: the words bash's `time` keyword takes before the pipeline, in order.
+  let timeOptions: readonly string[] = [];
   let loopName = "";
   // Structure, for `certain`/`inLoop`: open compound commands, and what the current command follows.
   const blocks: ("loop" | "other")[] = [];
@@ -177,12 +178,13 @@ export function parseShellEvents(tokens: readonly ShellToken[]): ShellEvent[] {
         break;
     }
     if (words.length > 0) { words.push(token); continue; }
-    if (skipTimeFlag && text === "-p") { skipTimeFlag = false; continue; }
-    skipTimeFlag = false;
+    const timeOption = text === undefined ? -1 : timeOptions.indexOf(text);
+    timeOptions = timeOption < 0 ? [] : timeOptions.slice(timeOption + 1);
+    if (timeOption >= 0) continue;
     if (isAssignmentWord(token)) { assignments.push(token); continue; }
     if (text !== undefined && assignments.length === 0 && redirects.length === 0) {
       if (RESETTING_RESERVED.has(text)) {
-        skipTimeFlag = text === "time";
+        if (text === "time") timeOptions = ["-p", "--"];
         if (text === "while" || text === "until") blocks.push("loop");
         else if (text === "if" || text === "{") blocks.push("other");
         else if (text === "fi" || text === "done" || text === "}") blocks.pop();

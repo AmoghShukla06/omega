@@ -136,29 +136,29 @@ export function taskTreeOrchestrationSummary(request: ToolApprovalRequest): stri
  */
 const ORCHESTRATION_OBJECT = String.raw`(?:task[- ]?trees?|run_task_tree|tasks?[- ]?(?:distribution|distirbution)|background\s+(?:lanes?|agents?|workers?|tasks?)|sub[- ]?agents?|parallel\s+(?:lanes?|workers?|agents?)|(?:omega|full)\s+organism|organism\s+workflow|elastic\s+(?:society|socity)|(?:all\s+)?(?:three|3)\s+(?:based\s+)?(?:breakdown|breadkdown|lanes?))`;
 const ORCHESTRATION_OBJECT_PATTERN = new RegExp(String.raw`\b${ORCHESTRATION_OBJECT}\b`, "iu");
-const ORCHESTRATION_OBJECTS = new RegExp(String.raw`\b${ORCHESTRATION_OBJECT}\b`, "giu");
 /**
- * A word that rules something out. A mention after one, in the same sentence, is not an ask, however many words sit
- * between ("Don't under any circumstances ever actually use a task tree", "use sub-agents, not a task tree"). Commas
- * do not end the sentence ("Do not, under any circumstances, use a task tree"). A sentence this misreads asks the
- * person on the card instead, which is the safe side.
+ * A word that rules something out: a mention after one, in the same sentence, is not an ask, however many words sit
+ * between ("Don't under any circumstances ever actually use a task tree", "You cannot use a task tree"). Commas do not
+ * end the sentence ("Do not, under any circumstances, use a task tree").
  */
-const NEGATION_PATTERN = /\b(?:don[’']?t|do\s+not|never|without|not|no|nor|avoid|skip|stop|instead\s+of|rather\s+than)\b|n[’']t\b/iu;
-
-/** The text with every orchestration mention a negation rules out removed. */
-function withoutRuledOutMentions(text: string): string {
-  return text.split(/[.!?;\n]+/u).map((sentence) => {
-    const negation = NEGATION_PATTERN.exec(sentence);
-    return negation === null ? sentence : sentence.slice(0, negation.index) + sentence.slice(negation.index).replace(ORCHESTRATION_OBJECTS, " ");
-  }).join(" . ");
-}
+const NEGATION_PATTERN = /\b(?:don[’']?t|do\s+not|cannot|never|without|not|no|nor|none|nothing|zero|avoid|skip|stop|refuse|refrain|forget|instead\s+of|rather\s+than)\b|n[’']t\b/iu;
 const ORCHESTRATION_VERB_PATTERN =
   /\b(?:use|run|execute|do|make|build|wire|integrate|intergt(?:e|ed|ing)?|perfect|prefect|route|drive|start|launch|spawn|delegate|dispatch|split|break|plan|distribute)\b/iu;
 
+/**
+ * Whether one sentence asks: it names the orchestration after the verb that asks for it, before any negation. A mention
+ * ahead of the verb, in another sentence or in a question is not an ask ("A task tree is not what I want. Just do it").
+ * A sentence this misreads asks the person on the card instead, which is the safe side.
+ */
+function sentenceAsks(sentence: string): boolean {
+  const negation = NEGATION_PATTERN.exec(sentence);
+  const asked = negation === null ? sentence : sentence.slice(0, negation.index);
+  const verb = ORCHESTRATION_VERB_PATTERN.exec(asked);
+  return verb !== null && ORCHESTRATION_OBJECT_PATTERN.test(asked.slice(verb.index + verb[0].length));
+}
 /** True only when the text asks for orchestration in orchestration words (see {@link ORCHESTRATION_OBJECT}). */
 export function orchestrationVocabularyRequested(text: string): boolean {
-  const asked = withoutRuledOutMentions(text);
-  return ORCHESTRATION_VERB_PATTERN.test(asked) && ORCHESTRATION_OBJECT_PATTERN.test(asked);
+  return (text.match(/[^.!?;\n]+[.!?;\n]*/gu) ?? []).some((sentence) => !sentence.includes("?") && sentenceAsks(sentence));
 }
 
 /**

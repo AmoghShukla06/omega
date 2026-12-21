@@ -81,6 +81,8 @@ describe("`--` ends a wrapper's options, not its assignments or operands", () =>
     "sudo A=1 rm f",
     "eval -- rm f",
     "trap -- 'rm f' EXIT",
+    "time -- rm f",
+    "time -p -- rm f",
   ])("%s → denied rm", async (text) => {
     expect((await inspect(box(), text)).refusal).toContain("denied by policy: rm");
   });
@@ -94,6 +96,9 @@ describe("a launcher in front of a program with structure of its own", () => {
     ["ksh93 -c 'rm f'", "rm"],
     ["bash5.2 -c 'rm f'", "rm"],
     ["flock /tmp/l env timeout 5 rm f", "rm"],
+    ["eatmydata find . -delete", "rm (find -delete)"],
+    ["prlimit -- rm f", "rm"],
+    ["systemd-run --user rm f", "rm"],
   ])("%s → denied %s", async (text, program) => {
     expect((await inspect(box(), text)).refusal).toBe(
       `Sandbox command is denied by policy: ${program}`,
@@ -109,6 +114,12 @@ describe("a launcher in front of a program with structure of its own", () => {
         )
       ).refusal,
     ).toContain("git commit writes .git");
+    for (const text of ["eatmydata git commit -m x", "faketime x git commit -m x"]) {
+      expect(
+        (await inspect(box({ antiLeak: { forbiddenPaths: [".git"] } }), text)).refusal,
+        text,
+      ).toContain("git commit writes .git");
+    }
     for (const text of [
       "flock /tmp/l git -c core.fsmonitor=x status",
       "unbuffer git -c core.sshCommand=x fetch",

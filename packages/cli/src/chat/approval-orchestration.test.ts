@@ -172,4 +172,20 @@ describe("orchestrationVocabularyRequested — a negation rules out every later 
       expect(orchestrationVocabularyRequested(text), text).toBe(true);
     }
   });
+
+  it("a mention ahead of the asking verb, in another sentence, in a question or after a refusal is not an ask", () => {
+    for (const text of [
+      "You cannot use a task tree",
+      "Refuse to use a task tree",
+      "Please refrain from using a task tree; just do it",
+      "A task tree is not what I want. Just do it inline.",
+      "Forget the task tree, just do it",
+      "Task trees are overkill. Do it yourself.",
+      "Should we use a task tree or not?",
+      "Do it yourself, zero task trees"
+    ]) {
+      expect(orchestrationVocabularyRequested(text), text).toBe(false);
+      expect(taskTreeOrchestrationRequested({ route: { routeMode: "organism", source: "classifier" }, text }), text).toBe(false);
+    }
+  });
 });
