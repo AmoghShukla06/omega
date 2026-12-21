@@ -61,7 +61,7 @@ Each row reads: status, check, what it measured, and the command that fixes it w
 
 <details><summary>Source</summary>
 
-The checks and their order: `packages/cli/src/doctor/checks.ts:54-65`, `packages/cli/src/doctor/checks.ts:75-312`, `packages/cli/src/doctor/checks.ts:341-356`. The connected vendors include those stored in `~/.omega/connect.json` and those with a recognized non-empty API-key environment variable; environment-only vendors are shown as not stored (`packages/cli/src/doctor/doctor-command.ts:96-99`, `packages/cli/src/doctor/checks.ts:139-154`). The exit status: `packages/cli/src/doctor/doctor-command.ts:192-204`, `packages/cli/src/doctor/doctor-command.ts:229-235`, `packages/cli/src/doctor/doctor-command.ts:254-258`.
+The checks and their order: `packages/cli/src/doctor/checks.ts:54-66`, `packages/cli/src/doctor/checks.ts:76-340`, `packages/cli/src/doctor/checks.ts:371-386`. The connected vendors include those stored in `~/.omega/connect.json` and those with a recognized non-empty API-key environment variable; environment-only vendors are shown as not stored (`packages/cli/src/doctor/doctor-command.ts:96-99`, `packages/cli/src/doctor/checks.ts:167-182`). The exit status: `packages/cli/src/doctor/doctor-command.ts:193-205`, `packages/cli/src/doctor/doctor-command.ts:230-236`, `packages/cli/src/doctor/doctor-command.ts:255-259`.
 
 </details>
 
@@ -96,7 +96,7 @@ $ omega doctor
 
 <details><summary>Source</summary>
 
-`packages/cli/src/doctor/checks.ts:245-282`.
+`packages/cli/src/doctor/checks.ts:273-310`.
 
 </details>
 
@@ -137,7 +137,7 @@ $ cat .omega/chat.config.json
 
 <details><summary>Source</summary>
 
-`echo` answers `Echo: ` and your last message (`packages/core/src/models.ts:612-620`). The check and the repair: `packages/cli/src/doctor/checks.ts:166-190`, `packages/cli/src/doctor/fixes.ts:31-51`, `packages/cli/src/doctor/doctor-command.ts:211-226`.
+`echo` answers `Echo: ` and your last message (`packages/core/src/models.ts:612-620`). The check and the repair: `packages/cli/src/doctor/checks.ts:194-218`, `packages/cli/src/doctor/fixes.ts:31-51`, `packages/cli/src/doctor/doctor-command.ts:212-227`.
 
 </details>
 
@@ -163,7 +163,7 @@ Each check also carries `label`, `measured`, `expected` and, where one exists, `
 
 <details><summary>Source</summary>
 
-`packages/cli/src/doctor/doctor-command.ts:155-163`, `packages/cli/src/doctor/doctor-command.ts:229-235`, `packages/cli/src/doctor/checks.ts:37-51`. The credentials check reads only vendor names, from the connect store and from API-key environment variables (`packages/cli/src/doctor/doctor-command.ts:96-98`, `packages/cli/src/doctor/checks.ts:139-154`).
+`packages/cli/src/doctor/doctor-command.ts:156-164`, `packages/cli/src/doctor/doctor-command.ts:230-236`, `packages/cli/src/doctor/checks.ts:37-51`. The credentials check reads only vendor names, from the connect store and from API-key environment variables (`packages/cli/src/doctor/doctor-command.ts:96-98`, `packages/cli/src/doctor/checks.ts:167-182`).
 
 </details>
 
@@ -207,7 +207,7 @@ It runs the same resolver as `omega chat --model <provider>/<model>`, without se
 
 <details><summary>Source</summary>
 
-`packages/cli/src/providers/providers-command.ts:424-515`, `packages/cli/src/providers/resolve-selection.ts:65`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:545-554`.
+`packages/cli/src/providers/providers-command.ts:423-514`, `packages/cli/src/providers/resolve-selection.ts:65`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:545-554`.
 
 </details>
 
@@ -232,7 +232,7 @@ Filter: `omega models --provider <id>` · `omega models --grep <text>` · `--jso
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1016-1033`, `packages/cli/src/connect/models-dev.ts:176`.
+`packages/cli/src/cli-main.ts:1017-1034`, `packages/cli/src/connect/models-dev.ts:176`.
 
 </details>
 
@@ -336,7 +336,7 @@ The last lines list the kinds of the events in the file. The variable works the 
 
 <details><summary>Source</summary>
 
-`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1524-1527`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:280-294`, `packages/core/src/default-trace-sink.ts:407-422`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2374-2376`).
+`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1525-1528`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:280-294`, `packages/core/src/default-trace-sink.ts:407-422`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2374-2376`).
 
 </details>
 

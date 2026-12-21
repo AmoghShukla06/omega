@@ -86,7 +86,7 @@
       "packages/core/src/tool-skill.ts:138-146": [{ "text": "export interface OmegaToolSkillRecord {", "sha": "ae3a6c4a9489" }],
       "packages/core/src/tools.ts:631-665": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "2b712e3ea88e" }],
       "packages/core/src/types.ts:164-184": [{ "text": "export interface Message {", "sha": "419edd37c6b6" }],
-      "packages/core/src/types.ts:2162-2171": [{ "text": "export interface ToolApprovalDecision extends ToolApprovalEdit {", "sha": "97114b0764b9" }],
+      "packages/core/src/types.ts:2164-2173": [{ "text": "export interface ToolApprovalDecision extends ToolApprovalEdit {", "sha": "97114b0764b9" }],
       "packages/core/src/types.ts:241-256": [{ "text": "/**", "sha": "671dc545a484" }],
       "packages/core/src/types.ts:360-361": [{ "text": "/** Provider-enforced policy for whether a model may emit tool calls in this request. */", "sha": "6fcf68e3c6c2" }],
       "packages/core/src/types.ts:378-389": [{ "text": "/**", "sha": "c0a48663351e" }],

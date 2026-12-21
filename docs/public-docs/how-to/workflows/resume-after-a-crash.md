@@ -241,7 +241,7 @@ The last checkpoint on disk was taken after `charge`. The resume ran `ship` agai
 
 <details><summary>Source</summary>
 
-The steps of a superstep start together, and its checkpoint is taken after all of them finish: `packages/core/src/workflow.ts:1528-1530`, `packages/core/src/workflow.ts:1938-1951`. The trace event of a checkpoint carries its ids and step lists, not its state: `packages/core/src/workflow.ts:4737-4757`. `omega workflow run` saves the record after `runner.run` returns: `packages/cli/src/cli-main.ts:2121-2138`.
+The steps of a superstep start together, and its checkpoint is taken after all of them finish: `packages/core/src/workflow.ts:1528-1530`, `packages/core/src/workflow.ts:1938-1951`. The trace event of a checkpoint carries its ids and step lists, not its state: `packages/core/src/workflow.ts:4737-4757`. `omega workflow run` saves the record after `runner.run` returns: `packages/cli/src/cli-main.ts:2122-2139`.
 
 </details>
 

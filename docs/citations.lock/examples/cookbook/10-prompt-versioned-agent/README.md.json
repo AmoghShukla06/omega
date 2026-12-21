@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/10-prompt-versioned-agent/README.md": {
-      "packages/cli/src/prompt-command.ts:35": [{ "text": "const DEFAULT_PROMPT_STORE = \".omega/prompts.json\";", "sha": "28b0b77dfa12" }],
-      "packages/cli/src/prompt-command.ts:54-84": [{ "text": "if (command === \"version\" || command === \"create\") {", "sha": "225c96a2a4a4" }],
+      "packages/cli/src/prompt-command.ts:36": [{ "text": "const DEFAULT_PROMPT_STORE = \".omega/prompts.json\";", "sha": "28b0b77dfa12" }],
+      "packages/cli/src/prompt-command.ts:55-85": [{ "text": "if (command === \"version\" || command === \"create\") {", "sha": "225c96a2a4a4" }],
       "packages/core/src/file-store-lock.ts:50-79": [{ "text": "operation: () => Promise<T>", "sha": "87ef77c5ba27" }],
       "packages/core/src/prompts.ts:13-32": [{ "text": "export interface PromptVariable {", "sha": "b6f4d673ac29" }],
       "packages/core/src/prompts.ts:223-289": [{ "text": "export class FilePromptRegistry implements PromptRegistry {", "sha": "477336e29044" }],

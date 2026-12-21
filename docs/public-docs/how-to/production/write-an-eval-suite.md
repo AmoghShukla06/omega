@@ -136,7 +136,7 @@ omega eval --spec omega.agent.json --suite omega.eval.json \
 
 <details><summary>Source</summary>
 
-The command, its default spec path and its exit code: `packages/cli/src/cli-main.ts:6139-6201`. The provider flags and the endpoint variables: `packages/cli/src/cli-main.ts:7739-7762`. Suite judges run before the case's: `packages/core/src/evals.ts:362`. A case's score is the weighted mean of its judges, and a failed required judge fails the case: `packages/core/src/evals.ts:451-453`, with `required` defaulting to true at `packages/core/src/evals.ts:103-108`. The suite score is the mean of the cases: `packages/core/src/evals.ts:379`. The JSON fields: `packages/core/src/evals.ts:534-574`.
+The command, its default spec path and its exit code: `packages/cli/src/cli-main.ts:6140-6202`. The provider flags and the endpoint variables: `packages/cli/src/cli-main.ts:7740-7763`. Suite judges run before the case's: `packages/core/src/evals.ts:362`. A case's score is the weighted mean of its judges, and a failed required judge fails the case: `packages/core/src/evals.ts:451-453`, with `required` defaulting to true at `packages/core/src/evals.ts:103-108`. The suite score is the mean of the cases: `packages/core/src/evals.ts:379`. The JSON fields: `packages/core/src/evals.ts:534-574`.
 
 </details>
 
@@ -196,7 +196,7 @@ Add `--regression-out regressions.eval.json` to write the failed cases as a suit
 
 <details><summary>Source</summary>
 
-The `echo` provider is the default: `packages/cli/src/cli-main.ts:7732-7737`, and it answers `Echo: <last user message>`: `packages/core/src/models.ts:611-620`. The Anthropic flags and key: `packages/cli/src/cli-main.ts:7764-7790`. `app.evaluate` takes an `EvalSuite` or the shorthand form: `packages/core/src/framework.ts:1153`, `packages/core/src/framework.ts:2471-2483`.
+The `echo` provider is the default: `packages/cli/src/cli-main.ts:7733-7738`, and it answers `Echo: <last user message>`: `packages/core/src/models.ts:611-620`. The Anthropic flags and key: `packages/cli/src/cli-main.ts:7765-7791`. `app.evaluate` takes an `EvalSuite` or the shorthand form: `packages/core/src/framework.ts:1153`, `packages/core/src/framework.ts:2471-2483`.
 
 </details>
 

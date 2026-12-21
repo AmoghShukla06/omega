@@ -128,7 +128,7 @@ The chat keeps its state in the project, under `.omega/`: governed memory in `ch
 
 <details><summary>Source</summary>
 
-The trust question runs before the first turn in a directory with no saved decision (`packages/cli/src/chat/tui/entry.tsx:686-730`), and names the risks it guards against (`packages/cli/src/chat/directory-trust.ts:854-866`). The session store writes one file per session record (`packages/cli/src/chat/session-store-v2.ts:1-15`).
+The trust question runs before the first turn in a directory with no saved decision (`packages/cli/src/chat/tui/entry.tsx:689-733`), and names the risks it guards against (`packages/cli/src/chat/directory-trust.ts:854-866`). The session store writes one file per session record (`packages/cli/src/chat/session-store-v2.ts:1-15`).
 
 </details>
 
@@ -443,7 +443,7 @@ Nothing was committed. `git status` lists the two files the agent changed. Read 
 
 <details><summary>Source</summary>
 
-The transcript is checkpointed after each turn (`packages/cli/src/chat/turn-checkpoint.ts:71-81`), and `--continue` resumes it in a fresh process. `--continue [title]` becomes an explicit `--session <id>` before the chat starts (`packages/cli/src/chat-command.ts:587-597`).
+The transcript is checkpointed after each turn (`packages/cli/src/chat/turn-checkpoint.ts:71-81`), and `--continue` resumes it in a fresh process. `--continue [title]` becomes an explicit `--session <id>` before the chat starts (`packages/cli/src/chat-command.ts:588-598`).
 
 </details>
 

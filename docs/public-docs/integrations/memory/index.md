@@ -369,7 +369,7 @@ The Evidence column above says what ran for each backend:
 
 <details><summary>Source</summary>
 
-CI's `workspace-tests` job runs every package's tests, the `pnpm test` that `pnpm verify` ends with, split by package (`.github/workflows/ci.yml:963-971`); the `verify` job runs the rest of `pnpm verify` (`.github/workflows/ci.yml:86-92`, `package.json:67`). The docs examples and displayed outputs run in parallel jobs. A docker suite skips by name when no server answers, for example `packages/memory/src/backends/memory-redis.docker.test.ts:156-157`; the service fakes sit beside their drivers and are not exported (`packages/memory/src/backends/index.ts:1-11`).
+CI's `workspace-tests` job runs every package's tests, the `pnpm test` that `pnpm verify` ends with, split by package (`.github/workflows/ci.yml:969-977`); the `verify` job runs the rest of `pnpm verify` (`.github/workflows/ci.yml:86-92`, `package.json:67`). The docs examples and displayed outputs run in parallel jobs. A docker suite skips by name when no server answers, for example `packages/memory/src/backends/memory-redis.docker.test.ts:156-157`; the service fakes sit beside their drivers and are not exported (`packages/memory/src/backends/index.ts:1-11`).
 
 </details>
 

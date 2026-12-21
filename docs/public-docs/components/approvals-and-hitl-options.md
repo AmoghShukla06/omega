@@ -242,7 +242,7 @@ What the handler returns:
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:2165-2171`, `packages/core/src/approval-arguments.ts:55-97`, `packages/core/src/runtime.ts:7692-7729`.
+`packages/core/src/types.ts:2167-2173`, `packages/core/src/approval-arguments.ts:55-97`, `packages/core/src/runtime.ts:7692-7729`.
 
 </details>
 
@@ -250,7 +250,7 @@ What the handler returns:
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:2141-2150`, `packages/core/src/runtime.ts:10174-10191`, `packages/core/src/models.ts:2745-2755`.
+`packages/core/src/types.ts:2143-2152`, `packages/core/src/runtime.ts:10174-10191`, `packages/core/src/models.ts:2745-2755`.
 
 </details>
 

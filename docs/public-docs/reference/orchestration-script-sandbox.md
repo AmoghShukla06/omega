@@ -33,7 +33,7 @@ For bubblewrap, the launcher also checks that the Node binary and shared librari
 
 Backend selection: `packages/cli/src/chat/orchestration-script-launcher.ts:722-732` and `packages/cli/src/chat/orchestration-script-launcher.ts:742-766`.
 
-Launcher files: `packages/cli/src/chat/orchestration-script-launcher.ts:451-465`, `packages/cli/src/chat/orchestration-script-launcher.ts:569-619` and `packages/cli/src/chat/orchestration-script-launcher-docker.ts:232-244`.
+Launcher files: `packages/cli/src/chat/orchestration-script-launcher.ts:451-465`, `packages/cli/src/chat/orchestration-script-launcher.ts:569-619` and `packages/cli/src/chat/orchestration-script-launcher-docker.ts:233-252`.
 
 </details>
 
@@ -84,9 +84,9 @@ Before any retry with the same `runId`, follow [Resume a failed or paused orches
 
 <details><summary>Source</summary>
 
-Launcher messages: `packages/cli/src/chat/orchestration-script-launcher.ts:708-719` and `packages/cli/src/chat/orchestration-script-launcher.ts:742-766`. Node check: `packages/cli/src/chat/orchestration-script-host.ts:315-335` and `packages/cli/src/chat/forged-tools.ts:100-103`. Timeouts: `packages/cli/src/chat/orchestration-script-host.ts:464-468` and `packages/cli/src/chat/orchestration-script-host.ts:545-549`. Pinned image: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:45`. Full-screen repair row: `packages/cli/src/chat/tui/components/MessageLine.tsx:59-62` and `packages/cli/src/chat/tui/components/MessageLine.tsx:495-508`.
+Launcher messages: `packages/cli/src/chat/orchestration-script-launcher.ts:708-719` and `packages/cli/src/chat/orchestration-script-launcher.ts:742-766`. Node check: `packages/cli/src/chat/orchestration-script-host.ts:315-335` and `packages/cli/src/chat/forged-tools.ts:100-103`. Timeouts: `packages/cli/src/chat/orchestration-script-host.ts:464-468` and `packages/cli/src/chat/orchestration-script-host.ts:545-549`. Pinned image: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:46`. Full-screen repair row: `packages/cli/src/chat/tui/components/MessageLine.tsx:59-62` and `packages/cli/src/chat/tui/components/MessageLine.tsx:526-539`.
 
-Full-screen headline and wire status: `packages/cli/src/chat/orchestration-script-outcome.ts:42-48` and `packages/cli/src/chat/orchestration-script-run.ts:964-970`. Where a done run ran: `packages/cli/src/chat/orchestration-script-outcome.ts:98-118`. Shortened digest: `packages/cli/src/chat/orchestration-script-slash.ts:390-397`. Network refusal text: `packages/cli/src/chat/orchestration-script-network.ts:35-76` and `packages/cli/src/chat/orchestration-script-scan.ts:717-723`.
+Full-screen headline and wire status: `packages/cli/src/chat/orchestration-script-outcome.ts:42-48` and `packages/cli/src/chat/orchestration-script-run.ts:964-970`. Where a done run ran: `packages/cli/src/chat/orchestration-script-outcome.ts:98-119`. Shortened digest: `packages/cli/src/chat/orchestration-script-slash.ts:390-397`. Network refusal text: `packages/cli/src/chat/orchestration-script-network.ts:35-76` and `packages/cli/src/chat/orchestration-script-scan.ts:717-723`.
 
 </details>
 
@@ -115,7 +115,7 @@ It checks deadlines on the same monotonic clock, identified by Linux boot and ti
 
 <details><summary>Source</summary>
 
-Bubblewrap filter: `packages/cli/src/chat/orchestration-script-launcher.ts:17-25`. Docker setup error: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:334-352`. Docker cleanup: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:21-25`, `packages/cli/src/chat/orchestration-script-launcher-docker.ts:73-89` and `packages/cli/src/chat/orchestration-script-launcher-docker.ts:463-485`.
+Bubblewrap filter: `packages/cli/src/chat/orchestration-script-launcher.ts:17-25`. Docker setup error: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:349-367`. Docker cleanup: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:21-25`, `packages/cli/src/chat/orchestration-script-launcher-docker.ts:74-90` and `packages/cli/src/chat/orchestration-script-launcher-docker.ts:478-500`.
 
 </details>
 

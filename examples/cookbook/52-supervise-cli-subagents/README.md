@@ -93,7 +93,7 @@ The sandbox decides what the child can see. Unless you set `inheritEnv: true`, w
 
 <details><summary>Source</summary>
 
-The profile fields (`packages/core/src/subagents.ts:43-56`) and the default timeout (`packages/core/src/subagents.ts:410`); the task on stdin (`packages/core/src/subagents.ts:1024-1034`) and the status mapping (`packages/core/src/subagents.ts:1105-1109`); a string root gets the minimal set too (`packages/core/src/sandbox.ts:585-587`, `packages/core/src/sandbox.ts:934-937`), which `buildSandboxEnvironment` builds (`packages/core/src/sandbox.ts:6749-6785`); `describeConfinement` (`packages/core/src/sandbox.ts:553-556`, `packages/core/src/sandbox.ts:685-700`).
+The profile fields (`packages/core/src/subagents.ts:43-56`) and the default timeout (`packages/core/src/subagents.ts:410`); the task on stdin (`packages/core/src/subagents.ts:1024-1034`) and the status mapping (`packages/core/src/subagents.ts:1105-1109`); a string root gets the minimal set too (`packages/core/src/sandbox.ts:587-589`, `packages/core/src/sandbox.ts:940-943`), which `buildSandboxEnvironment` builds (`packages/core/src/sandbox.ts:6744-6780`); `describeConfinement` (`packages/core/src/sandbox.ts:554-557`, `packages/core/src/sandbox.ts:688-703`).
 
 </details>
 
@@ -167,7 +167,7 @@ The CLI starts its child from a minimal environment too, so it prints `parent se
 
 <details><summary>Source</summary>
 
-The CLI's sandbox, supervisor and exit code (`packages/cli/src/subagent-command.ts:81-159`); `--check` on a comparison (`packages/cli/src/subagent-command.ts:456`); `--arg` with no shell (`packages/cli/src/subagent-command.ts:596`).
+The CLI's sandbox, supervisor and exit code (`packages/cli/src/subagent-command.ts:82-160`); `--check` on a comparison (`packages/cli/src/subagent-command.ts:457`); `--arg` with no shell (`packages/cli/src/subagent-command.ts:597`).
 
 </details>
 

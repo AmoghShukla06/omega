@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/production/simulate-conversations.md": {
-      "packages/cli/src/cli-main.ts:6203-6240": [{ "text": "workerId,", "sha": "8d611db63152" }],
-      "packages/cli/src/cli-main.ts:6328-6330": [{ "text": "}", "sha": "5ed172168ced" }],
-      "packages/cli/src/cli-main.ts:7732-7736": [{ "text": "const patchCapture = snapshotStore !== undefined", "sha": "b753743ebc69" }],
+      "packages/cli/src/cli-main.ts:6204-6241": [{ "text": "workerId,", "sha": "8d611db63152" }],
+      "packages/cli/src/cli-main.ts:6329-6331": [{ "text": "}", "sha": "5ed172168ced" }],
+      "packages/cli/src/cli-main.ts:7733-7737": [{ "text": "const patchCapture = snapshotStore !== undefined", "sha": "b753743ebc69" }],
       "packages/core/src/framework.ts:1152": [{ "text": "readonly judges?: readonly EvalJudgeSpec[];", "sha": "285168ae5120" }],
       "packages/core/src/framework.ts:2518-2522": [{ "text": "});", "sha": "4274b0e932cb" }],
       "packages/core/src/optimization.ts:196-199": [{ "text": "const simulationResults: SimulationResult[] = [];", "sha": "33774dc57e7e" }],

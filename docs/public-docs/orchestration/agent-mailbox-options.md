@@ -94,7 +94,7 @@ Nothing moves a delivery to `expired`: a delivery past its `expiresAt` keeps its
 
 <details><summary>Source</summary>
 
-The store interface and both stores (`packages/core/src/agent-mailbox.ts:273-707`), the store the CLI opens (`packages/cli/src/agent-mailbox-command.ts:62-72`), the file lock (`packages/core/src/file-store-lock.ts:32-79`), which statuses can be claimed (`packages/core/src/agent-mailbox.ts:941-949`, `:1103-1111`), the original a recovery copy replaced (`packages/core/src/agent-mailbox.ts:926-939`), who may acknowledge (`packages/core/src/agent-mailbox-guards.ts:93-122`) and what each acknowledgement status becomes (`packages/core/src/agent-mailbox.ts:1254-1259`).
+The store interface and both stores (`packages/core/src/agent-mailbox.ts:273-707`), the store the CLI opens (`packages/cli/src/agent-mailbox-command.ts:63-73`), the file lock (`packages/core/src/file-store-lock.ts:32-79`), which statuses can be claimed (`packages/core/src/agent-mailbox.ts:941-949`, `:1103-1111`), the original a recovery copy replaced (`packages/core/src/agent-mailbox.ts:926-939`), who may acknowledge (`packages/core/src/agent-mailbox-guards.ts:93-122`) and what each acknowledgement status becomes (`packages/core/src/agent-mailbox.ts:1254-1259`).
 
 </details>
 

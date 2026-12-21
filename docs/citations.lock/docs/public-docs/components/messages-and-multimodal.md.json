@@ -63,8 +63,8 @@
       "packages/core/src/tools.ts:879-889": [{ "text": "if (!retained.accepted) {", "sha": "90d8bb8caddc" }],
       "packages/core/src/types.ts:1137-1143": [{ "text": "/**", "sha": "a7f9becf8f16" }],
       "packages/core/src/types.ts:164-207": [{ "text": "export interface Message {", "sha": "8084258c2b49" }],
-      "packages/core/src/types.ts:1763-1772": [{ "text": "/**", "sha": "650900ef024d" }],
-      "packages/core/src/types.ts:2013-2022": [{ "text": "/**", "sha": "8b0687a4ff3e" }],
+      "packages/core/src/types.ts:1765-1774": [{ "text": "/**", "sha": "650900ef024d" }],
+      "packages/core/src/types.ts:2015-2024": [{ "text": "/**", "sha": "8b0687a4ff3e" }],
       "packages/core/src/types.ts:62-159": [{ "text": "export type Modality = \"text\" | \"image\" | \"audio\" | \"video\" | \"file\" | \"event\" | \"search_result\";", "sha": "4e5bb5526758" }],
       "packages/core/src/vertex-gemini-stream.ts:554-564": [{ "text": "const signature = typeof part.thoughtSignature === \"string\" ? part.thoughtSignature : undefined;", "sha": "5d1f0d2cfdea" }],
       "packages/core/src/vertex-gemini-stream.ts:719-728": [{ "text": "const text = messageToText(message);", "sha": "c899482bdc32" }]

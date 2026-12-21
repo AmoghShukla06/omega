@@ -21,7 +21,7 @@
       "packages/cli/src/chat/turn-cost.ts:253-300": [{ "text": "*/", "sha": "99d8881ba14f" }],
       "packages/cli/src/chat/turn-cost.ts:301-359": [{ "text": "if (sentinelBudgetExceeded(totals, { tokenBudget: input.tokenBudget })) return SESSION_TOKEN_BUDGET_REASON;", "sha": "5c9fa74f9582" }],
       "packages/cli/src/chat/turn-cost.ts:56-122": [{ "text": "/** A `vendor:` prefix, as on `vertex:gemini-3.5-flash` or `anthropic:claude-sonnet-5`. */", "sha": "218ad2d6c14f" }],
-      "packages/cli/src/cli-main.ts:1491-1510": [{ "text": "", "sha": "f6333f78e556" }],
+      "packages/cli/src/cli-main.ts:1492-1511": [{ "text": "", "sha": "f6333f78e556" }],
       "packages/cli/src/model-command.ts:1050-1087": [{ "text": "if (command === \"apply\" || command === \"save\") {", "sha": "4ba2d1b67eb0" }],
       "packages/cli/src/model-command.ts:1614-1616": [{ "text": "function modelRoutePolicyStorePath(args: readonly string[]): string {", "sha": "1cec50d17af7" }],
       "packages/cli/src/model-command.ts:240-275": [{ "text": "if (command === \"route-optimize\" || command === \"optimize-route\" || command === \"routing-policy\") {", "sha": "e233e276a2a0" }],

@@ -377,7 +377,7 @@ A `PORT` or `OURS` rate is not the benchmark's score. `check` and `run` exit 0 o
 
 <details><summary>Source</summary>
 
-The `smoke` command is `benchSmoke`: `packages/cli/src/cli-main.ts:7626`. The verifier isolation constants: `packages/bench/src/official-adapter.ts:21-36`.
+The `smoke` command is `benchSmoke`: `packages/cli/src/cli-main.ts:7627`. The verifier isolation constants: `packages/bench/src/official-adapter.ts:21-36`.
 
 </details>
 

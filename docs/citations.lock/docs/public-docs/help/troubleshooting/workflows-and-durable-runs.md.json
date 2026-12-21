@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/help/troubleshooting/workflows-and-durable-runs.md": {
-      "packages/cli/src/cli-main.ts:2043-2057": [{ "text": "// vendor @omega/core routes (cohere, bedrock, ...) takes --model and names its key variables in NATIVE_PROTOCOL_VENDOR_INFO.", "sha": "31d2691ba7d7" }],
-      "packages/cli/src/cli-main.ts:5079-5104": [{ "text": "`Kind: ${input.record.kind}`,", "sha": "914ee4f84548" }],
-      "packages/cli/src/cli-main.ts:5242-5251": [{ "text": "// A shared alias cannot select a gate. Preserve the approver-policy refusal for ambiguous listed steps.", "sha": "0ed2657e5603" }],
+      "packages/cli/src/cli-main.ts:2044-2058": [{ "text": "// vendor @omega/core routes (cohere, bedrock, ...) takes --model and names its key variables in NATIVE_PROTOCOL_VENDOR_INFO.", "sha": "31d2691ba7d7" }],
+      "packages/cli/src/cli-main.ts:5080-5105": [{ "text": "`Kind: ${input.record.kind}`,", "sha": "914ee4f84548" }],
+      "packages/cli/src/cli-main.ts:5243-5252": [{ "text": "// A shared alias cannot select a gate. Preserve the approver-policy refusal for ambiguous listed steps.", "sha": "0ed2657e5603" }],
       "packages/core/src/durable-task-journal-store.ts:685-724": [{ "text": "const retryingPreExecutionMediaDenial =", "sha": "c3e8fa1dd929" }, { "text": "const retryingPreExecutionMediaDenial =", "sha": "c3e8fa1dd929" }],
       "packages/core/src/durable-task.ts:2293-2304": [{ "text": "export function omegaDurableTaskStepIdempotencyKey(input: {", "sha": "9e676f710e3b" }],
       "packages/core/src/harness-os/sdk/define-agent-process.ts:342-357": [{ "text": "recordSpend: (delta) => {", "sha": "aabfb7250ba5" }],

@@ -109,7 +109,7 @@ import { isLive, lastToolOutputs, liveOrScripted, toolOutputs } from "@omega/cor
 
 <details><summary>Source</summary>
 
-The projection is applied to the tool message only, and a suppressed repeat sends its receipt unprojected: `packages/core/src/runtime.ts:8561-8565`. The field's contract: `packages/core/src/types.ts:2102-2106`. The repeat guard, its three conditions, its metadata, its trace event and the receipt: `packages/core/src/runtime.ts:7270-7317`, documented at `packages/core/src/types.ts:2023-2032`.
+The projection is applied to the tool message only, and a suppressed repeat sends its receipt unprojected: `packages/core/src/runtime.ts:8561-8565`. The field's contract: `packages/core/src/types.ts:2104-2108`. The repeat guard, its three conditions, its metadata, its trace event and the receipt: `packages/core/src/runtime.ts:7270-7317`, documented at `packages/core/src/types.ts:2025-2034`.
 
 </details>
 

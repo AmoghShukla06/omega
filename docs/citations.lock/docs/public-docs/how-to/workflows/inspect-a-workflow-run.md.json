@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/workflows/inspect-a-workflow-run.md": {
-      "packages/cli/src/cli-main.ts:1995-2041": [{ "text": "readonly unresolvedTools: string[];", "sha": "0634684ac1da" }],
-      "packages/cli/src/cli-main.ts:2128-2137": [{ "text": "process.stdout.write(`\\nContract version written: ${versionOut}\\n`);", "sha": "45178ace9c6c" }],
+      "packages/cli/src/cli-main.ts:1996-2042": [{ "text": "readonly unresolvedTools: string[];", "sha": "0634684ac1da" }],
+      "packages/cli/src/cli-main.ts:2129-2138": [{ "text": "process.stdout.write(`\\nContract version written: ${versionOut}\\n`);", "sha": "45178ace9c6c" }],
       "packages/cli/src/delegated-work-artifact-store.ts:29-31": [{ "text": "export function isSqliteStorePath(storePath: string): boolean {", "sha": "9232e56366e5" }],
       "packages/cli/src/run-stores.ts:22-34": [{ "text": "export async function workflowRunStoreFromPath(storePath: string): Promise<WorkflowRunStore> {", "sha": "f33ef29396c7" }],
       "packages/cli/src/workflow-run-store-command.ts:125-129": [{ "text": "/** The run summary, with the expiry mark (status, reason, times) while the run is marked expired. */", "sha": "865c890fc112" }],

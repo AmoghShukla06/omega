@@ -1270,7 +1270,7 @@ A tool that exists only as a stub in the project's `omega.capabilities.json` fai
 
 <details><summary>Source</summary>
 
-`contractSpec`: `packages/cli/src/cli-main.ts:1767-1963`. The built-in policies: `packages/core/src/agent-contract.ts:261-303`.
+`contractSpec`: `packages/cli/src/cli-main.ts:1768-1964`. The built-in policies: `packages/core/src/agent-contract.ts:261-303`.
 
 </details>
 

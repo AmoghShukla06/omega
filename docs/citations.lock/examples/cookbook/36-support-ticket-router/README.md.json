@@ -4,8 +4,8 @@
   "docs": {
     "examples/cookbook/36-support-ticket-router/README.md": {
       "examples/cookbook/36-support-ticket-router/index.mjs:110": [{ "text": "const tickets = isLive() ? TICKETS.filter((ticket) => [\"T-1002\", \"T-1004\"].includes(ticket.id)) : TICKETS;", "sha": "639227fc9fa3" }],
-      "packages/cli/src/cli-main.ts:7718-7796": [{ "text": "sandboxMode,", "sha": "31231493f8e4" }],
-      "packages/cli/src/cli-main.ts:7740": [{ "text": "if (patchCapture !== undefined && hasFlag(args, \"--capture-patch\")) {", "sha": "bc3e66d0745b" }],
+      "packages/cli/src/cli-main.ts:7719-7797": [{ "text": "sandboxMode,", "sha": "31231493f8e4" }],
+      "packages/cli/src/cli-main.ts:7741": [{ "text": "if (patchCapture !== undefined && hasFlag(args, \"--capture-patch\")) {", "sha": "bc3e66d0745b" }],
       "packages/cli/src/contract-registries.ts:30-42": [{ "text": "export function createDefaultToolRegistry(): ToolRegistry {", "sha": "4422ea975cce" }],
       "packages/core/src/workflow-scheduling.ts:114-162": [{ "text": "export function evaluateCondition(condition: AgentWorkflowCondition, output: JsonValue | ContentPart[] | null): boolean {", "sha": "d6ac215e656b" }],
       "packages/core/src/workflow-scheduling.ts:193-194": [{ "text": "const text = (item: unknown): string | undefined => JSON.stringify(item, (_key, part: unknown) => ignoreCase && typeof part === \"string\" ? part.toLowerCase() : part);", "sha": "8b147b321bf3" }],

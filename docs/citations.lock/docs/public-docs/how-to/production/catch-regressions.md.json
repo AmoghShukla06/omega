@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/production/catch-regressions.md": {
-      "packages/cli/src/cli-main.ts:6688-6723": [{ "text": "const baseline = workflowOptimizationCandidateResultFromSummary(", "sha": "ea9a4c0b04cd" }],
+      "packages/cli/src/cli-main.ts:6689-6724": [{ "text": "const baseline = workflowOptimizationCandidateResultFromSummary(", "sha": "ea9a4c0b04cd" }],
       "packages/core/src/eval-judge-checks.ts:10-39": [{ "text": "/**", "sha": "95e38b82be20" }],
       "packages/core/src/evals.ts:1206-1213": [{ "text": "const kinds = stringList(params.kinds) as TraceEventKind[];", "sha": "9babd204b0be" }],
       "packages/core/src/evals.ts:345-405": [{ "text": "* invalid regex.", "sha": "282932bef875" }],

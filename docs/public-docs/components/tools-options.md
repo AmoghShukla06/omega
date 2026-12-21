@@ -55,7 +55,7 @@ The result of `tool()`, and every tool the runtime accepts, is a `ToolDefinition
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:264-275`, `packages/core/src/framework.ts:3383-3413`, `packages/core/src/types.ts:2063-2098`, `packages/core/src/completion-audit.ts:52-58`, `packages/core/src/tool-returns-command.ts:11-20`, `packages/core/src/tools.ts:542-543`, `packages/core/src/tools.ts:633-641`, `packages/core/src/tools.ts:991-1003`, `packages/core/src/workflow-command.ts:178-226`, `packages/core/src/workflow-command.ts:266-275`.
+`packages/core/src/framework.ts:264-275`, `packages/core/src/framework.ts:3383-3413`, `packages/core/src/types.ts:2065-2100`, `packages/core/src/completion-audit.ts:52-58`, `packages/core/src/tool-returns-command.ts:11-20`, `packages/core/src/tools.ts:542-543`, `packages/core/src/tools.ts:633-641`, `packages/core/src/tools.ts:991-1003`, `packages/core/src/workflow-command.ts:178-226`, `packages/core/src/workflow-command.ts:266-275`.
 
 </details>
 
@@ -102,7 +102,7 @@ A stale direct call returns `ok: false`, `error: "tool withdrawn"`, `content: { 
 
 <details><summary>Source</summary>
 
-Availability option: `packages/core/src/types.ts:2114-2123`. Model notice: `packages/core/src/tool-availability.ts:115-120`. Refusal fields: `packages/core/src/tool-availability.ts:123-130` and `packages/core/src/runtime.ts:6939-6955`.
+Availability option: `packages/core/src/types.ts:2116-2125`. Model notice: `packages/core/src/tool-availability.ts:115-120`. Refusal fields: `packages/core/src/tool-availability.ts:123-130` and `packages/core/src/runtime.ts:6939-6955`.
 
 </details>
 
@@ -186,7 +186,7 @@ Plain `ToolDefinition` objects and `defineTool()` definitions read these three o
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:2063-2098`, `packages/core/src/tools.ts:542-543`, `packages/core/src/tools.ts:633-641`, `packages/core/src/tools.ts:965-969`, `packages/core/src/tools.ts:991-1003`, `packages/core/src/completion-audit.ts:52-58`, `packages/core/src/tool-returns-command.ts:11-20`, `packages/core/src/workflow-command.ts:178-226`, `packages/core/src/workflow-command.ts:266-275`.
+`packages/core/src/types.ts:2065-2100`, `packages/core/src/tools.ts:542-543`, `packages/core/src/tools.ts:633-641`, `packages/core/src/tools.ts:965-969`, `packages/core/src/tools.ts:991-1003`, `packages/core/src/completion-audit.ts:52-58`, `packages/core/src/tool-returns-command.ts:11-20`, `packages/core/src/workflow-command.ts:178-226`, `packages/core/src/workflow-command.ts:266-275`.
 
 </details>
 
@@ -488,7 +488,7 @@ The runtime passes the arguments with `callId` (`packages/core/src/runtime.ts:75
 
 <details><summary>Source</summary>
 
-Artifacts field (`packages/core/src/types.ts:1739-1743`) and its per-run binding (`packages/core/src/runtime.ts:2754-2759`, `packages/core/src/runtime.ts:8130`); suspension state and the suspendable-tool rule (`packages/core/src/tool-suspension.ts:1-5`, `packages/core/src/types.ts:1773-1778`) and its hand-back on resume (`packages/core/src/runtime.ts:8108`).
+Artifacts field (`packages/core/src/types.ts:1741-1745`) and its per-run binding (`packages/core/src/runtime.ts:2754-2759`, `packages/core/src/runtime.ts:8130`); suspension state and the suspendable-tool rule (`packages/core/src/tool-suspension.ts:1-5`, `packages/core/src/types.ts:1775-1780`) and its hand-back on resume (`packages/core/src/runtime.ts:8108`).
 
 </details>
 
@@ -498,7 +498,7 @@ Selection defaults on unless the agent's retrieval policy disables it or selects
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/types.ts:1788-1789`); shell validation, timeout cap and exhausted-budget result (`packages/core/src/baseline-bash-tools.ts:243-261`).
+Declaration (`packages/core/src/types.ts:1790-1791`); shell validation, timeout cap and exhausted-budget result (`packages/core/src/baseline-bash-tools.ts:252-270`).
 
 </details>
 
@@ -506,7 +506,7 @@ Declaration (`packages/core/src/types.ts:1788-1789`); shell validation, timeout 
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/types.ts:1790-1791`); default, validation and command refusal (`packages/core/src/baseline-bash-tools.ts:246-261`).
+Declaration (`packages/core/src/types.ts:1792-1793`); default, validation and command refusal (`packages/core/src/baseline-bash-tools.ts:255-270`).
 
 </details>
 
@@ -514,7 +514,7 @@ Declaration (`packages/core/src/types.ts:1790-1791`); default, validation and co
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/types.ts:1792-1796`); runtime propagation (`packages/core/src/runtime.ts:8139-8140`) and separate result screening (`packages/core/src/runtime.ts:10326-10340`); shell reader (`packages/core/src/baseline-bash-tools.ts:266-276`), saved-copy redaction and write failure (`packages/core/src/command-output-spill.ts:153-175`), and failure notice (`packages/core/src/command-output-spill.ts:105-118`).
+Declaration (`packages/core/src/types.ts:1794-1798`); runtime propagation (`packages/core/src/runtime.ts:8139-8140`) and separate result screening (`packages/core/src/runtime.ts:10326-10340`); shell reader (`packages/core/src/baseline-bash-tools.ts:275-285`), saved-copy redaction and write failure (`packages/core/src/command-output-spill.ts:153-175`), and failure notice (`packages/core/src/command-output-spill.ts:105-118`).
 
 </details>
 
@@ -530,7 +530,7 @@ Declaration and client model choice (`packages/core/src/mcp-server.ts:31-45`); c
 
 <details><summary>Source</summary>
 
-Inherited declaration and alias (`packages/core/src/types.ts:1685-1686`, `packages/core/src/types.ts:1722-1726`); identity binding and context attachment (`packages/core/src/runtime.ts:2861-2880`); view operations and scope routing (`packages/core/src/scoped-session-state.ts:210-275`); terminal commit and discard (`packages/core/src/runtime.ts:9974-9987`).
+Inherited declaration and alias (`packages/core/src/types.ts:1687-1688`, `packages/core/src/types.ts:1724-1728`); identity binding and context attachment (`packages/core/src/runtime.ts:2861-2880`); view operations and scope routing (`packages/core/src/scoped-session-state.ts:210-275`); terminal commit and discard (`packages/core/src/runtime.ts:9974-9987`).
 
 </details>
 
@@ -546,7 +546,7 @@ The run rejects an invalid selection before its first model call with `OmegaSuba
 
 <details><summary>Source</summary>
 
-`runContext`: `packages/core/src/types.ts:2824-2828`, `packages/core/src/runtime.ts:2490-2491`, `packages/core/src/runtime.ts:3042-3044`, `packages/core/src/runtime.ts:7752-7754`, `packages/core/src/runtime-run-context.ts:8-20`. `toolCallId`: `packages/core/src/types.ts:2829-2832`, `packages/core/src/runtime.ts:7752-7754`, `packages/core/src/tools.ts:325-334`, `packages/core/src/tools.ts:776-778`, `packages/core/src/nested-tool-call.ts:155-157`, `packages/core/src/nested-tool-call.ts:211-216`. `messages`: `packages/core/src/types.ts:2833-2839`, `packages/core/src/runtime.ts:6626-6628`, `packages/core/src/runtime.ts:7818-7820`, `packages/core/src/tools.ts:814-815`, `packages/core/src/runtime-run-context.ts:22-73`, `packages/core/src/runtime.ts:12177-12184`.
+`runContext`: `packages/core/src/types.ts:2833-2837`, `packages/core/src/runtime.ts:2490-2491`, `packages/core/src/runtime.ts:3042-3044`, `packages/core/src/runtime.ts:7752-7754`, `packages/core/src/runtime-run-context.ts:8-20`. `toolCallId`: `packages/core/src/types.ts:2838-2841`, `packages/core/src/runtime.ts:7752-7754`, `packages/core/src/tools.ts:325-334`, `packages/core/src/tools.ts:776-778`, `packages/core/src/nested-tool-call.ts:155-157`, `packages/core/src/nested-tool-call.ts:211-216`. `messages`: `packages/core/src/types.ts:2842-2848`, `packages/core/src/runtime.ts:6626-6628`, `packages/core/src/runtime.ts:7818-7820`, `packages/core/src/tools.ts:814-815`, `packages/core/src/runtime-run-context.ts:22-73`, `packages/core/src/runtime.ts:12177-12184`.
 
 </details>
 
@@ -610,7 +610,7 @@ export async function main(learning?: "off") {
 
 <details><summary>Source</summary>
 
-The runtime builds the context from the run options, and makes up a session id when there is none (`packages/core/src/runtime.ts:2870-2880`, `packages/core/src/runtime.ts:2752`). `remember` screens the record with the runtime's `memoryWriteGate` when one is set, which can redact or refuse it (`packages/core/src/runtime.ts:10268-10287`), then puts it, after the write gate when the agent has a `memoryConflictPolicy`, and `learn` passes the signal to the learning engine (`packages/core/src/runtime.ts:8146-8217`), which returns nothing when learning is off or the confidence is under the floor (`packages/core/src/learning.ts:1572-1594`), 0.55 by default (`packages/core/src/learning.ts:1592`). The context's fields are declared in `packages/core/src/types.ts:1684-1797`. The recall function's type, capability check and defaults (`packages/core/src/agent-memory-recall.ts:28-60`), store dispatch (`packages/core/src/agent-memory-recall.ts:265-284`) and fallback reasons (`packages/core/src/agent-memory-recall.ts:330-380`). The runtime binds recall to its run provider and budgets (`packages/core/src/runtime.ts:4051-4118`) and supplies it to tools (`packages/core/src/runtime.ts:8131`).
+The runtime builds the context from the run options, and makes up a session id when there is none (`packages/core/src/runtime.ts:2870-2880`, `packages/core/src/runtime.ts:2752`). `remember` screens the record with the runtime's `memoryWriteGate` when one is set, which can redact or refuse it (`packages/core/src/runtime.ts:10268-10287`), then puts it, after the write gate when the agent has a `memoryConflictPolicy`, and `learn` passes the signal to the learning engine (`packages/core/src/runtime.ts:8146-8217`), which returns nothing when learning is off or the confidence is under the floor (`packages/core/src/learning.ts:1572-1594`), 0.55 by default (`packages/core/src/learning.ts:1592`). The context's fields are declared in `packages/core/src/types.ts:1686-1799`. The recall function's type, capability check and defaults (`packages/core/src/agent-memory-recall.ts:28-60`), store dispatch (`packages/core/src/agent-memory-recall.ts:265-284`) and fallback reasons (`packages/core/src/agent-memory-recall.ts:330-380`). The runtime binds recall to its run provider and budgets (`packages/core/src/runtime.ts:4051-4118`) and supplies it to tools (`packages/core/src/runtime.ts:8131`).
 
 </details>
 
@@ -881,7 +881,7 @@ The [computer tools](../integrations/tools/computer-use.md#long-tasks-the-screen
 
 <details><summary>Source</summary>
 
-The annotation (`packages/core/src/types.ts:2013-2022`). Only a call's final, retained media is marked replaceable (`packages/core/src/tools.ts:870-878`); the budget evicts the oldest replaceable media, just enough (`packages/core/src/tools.ts:343-453`); the runtime takes each evicted part out of the transcript before the turn's checkpoint and the next request (`packages/core/src/runtime.ts:3871-3874`, `packages/core/src/runtime.ts:4926`, `packages/core/src/runtime.ts:8881-8885`, `packages/core/src/tool-media-window.ts:152-171`). Media an `afterTool` middleware returns in place of a call's takes that call's place in the budget (`packages/core/src/runtime.ts:8490`, `packages/core/src/tool-media-window.ts:92-151`).
+The annotation (`packages/core/src/types.ts:2015-2024`). Only a call's final, retained media is marked replaceable (`packages/core/src/tools.ts:870-878`); the budget evicts the oldest replaceable media, just enough (`packages/core/src/tools.ts:343-453`); the runtime takes each evicted part out of the transcript before the turn's checkpoint and the next request (`packages/core/src/runtime.ts:3871-3874`, `packages/core/src/runtime.ts:4926`, `packages/core/src/runtime.ts:8881-8885`, `packages/core/src/tool-media-window.ts:152-171`). Media an `afterTool` middleware returns in place of a call's takes that call's place in the budget (`packages/core/src/runtime.ts:8490`, `packages/core/src/tool-media-window.ts:92-151`).
 
 </details>
 
@@ -982,7 +982,7 @@ The runtime records the policy and enforces none of it: it trims nothing to `max
 
 <details><summary>Source</summary>
 
-The policy's fields are declared in `packages/core/src/types.ts:1955-1968`. A permission request copies it (`packages/core/src/permissions.ts:1013-1030`), and the contract reads `required` (`packages/core/src/agent-contract.ts:1092`). The tool loop does not read `kinds`, `maxPreviewChars` or `redact`.
+The policy's fields are declared in `packages/core/src/types.ts:1957-1970`. A permission request copies it (`packages/core/src/permissions.ts:1013-1030`), and the contract reads `required` (`packages/core/src/agent-contract.ts:1092`). The tool loop does not read `kinds`, `maxPreviewChars` or `redact`.
 
 </details>
 

@@ -1674,7 +1674,7 @@ A dataset path that does not exist exits 2.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/learn-command.ts:67-128`, `packages/core/src/weak-task-training-cohort.ts:196-270`, `packages/core/src/weak-task-training-cohort.ts:356-384`, `packages/cli/src/cli-main.ts:1248-1256`.
+`packages/cli/src/learn-command.ts:67-128`, `packages/core/src/weak-task-training-cohort.ts:196-270`, `packages/core/src/weak-task-training-cohort.ts:356-384`, `packages/cli/src/cli-main.ts:1249-1257`.
 
 </details>
 
@@ -1724,7 +1724,7 @@ For benchmark-scale runs, evidence is imported and gated in separate steps:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:7122-7159`, `packages/cli/src/cli-main.ts:6796-6831`, `packages/cli/src/cli-main.ts:10191-10196`, `packages/cli/src/cli-main.ts:10683-10685`.
+`packages/cli/src/cli-main.ts:7123-7160`, `packages/cli/src/cli-main.ts:6797-6832`, `packages/cli/src/cli-main.ts:10188-10193`, `packages/cli/src/cli-main.ts:10680-10682`.
 
 </details>
 

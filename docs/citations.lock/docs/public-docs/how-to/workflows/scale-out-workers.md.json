@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/workflows/scale-out-workers.md": {
-      "packages/cli/src/cli-main.ts:5932-5936": [{ "text": "plan: PersonalServicePlan,", "sha": "227283889ede" }],
-      "packages/cli/src/cli-main.ts:5937-5939": [{ "text": "action: options.action,", "sha": "e0e1d1919ad6" }],
-      "packages/cli/src/cli-main.ts:5989-5995": [{ "text": "applied.push(action.id);", "sha": "b5f45f97e35e" }],
+      "packages/cli/src/cli-main.ts:5933-5937": [{ "text": "plan: PersonalServicePlan,", "sha": "227283889ede" }],
+      "packages/cli/src/cli-main.ts:5938-5940": [{ "text": "action: options.action,", "sha": "e0e1d1919ad6" }],
+      "packages/cli/src/cli-main.ts:5990-5996": [{ "text": "applied.push(action.id);", "sha": "b5f45f97e35e" }],
       "packages/core/src/runs-lease-fencing.ts:10-88": [{ "text": "export interface DurableRunLease {", "sha": "59c9413d5dda" }],
       "packages/core/src/runs-lease-fencing.ts:109-199": [{ "text": "/**", "sha": "5c4369e6711f" }],
       "packages/core/src/runs-supervision.ts:134-150": [{ "text": "private async renewLease(): Promise<void> {", "sha": "1d264bcc91c1" }],

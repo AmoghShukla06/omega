@@ -342,7 +342,7 @@ push verify-payload: exit 0 with the token, 1 without
 
 <details><summary>Source</summary>
 
-The CLI maps `--header` to the client's `headers` and `--card-header` to `agentCardHeaders` (`packages/cli/src/a2a-command.ts:467-485`); the card fetch adds `headers` only on the endpoint's origin (`packages/core/src/a2a-client.ts:1943-1951`). `packages/cli/src/a2a-command.test.ts` fetches a card behind a key with each flag.
+The CLI maps `--header` to the client's `headers` and `--card-header` to `agentCardHeaders` (`packages/cli/src/a2a-command.ts:468-486`); the card fetch adds `headers` only on the endpoint's origin (`packages/core/src/a2a-client.ts:1943-1951`). `packages/cli/src/a2a-command.test.ts` fetches a card behind a key with each flag.
 
 </details>
 

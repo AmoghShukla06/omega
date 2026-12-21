@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/production/release-gates.md": {
-      "packages/cli/src/cli-main.ts:1767-1963": [{ "text": "process.exitCode = interruptCode = code;", "sha": "85ba3bf012b3" }],
+      "packages/cli/src/cli-main.ts:1768-1964": [{ "text": "process.exitCode = interruptCode = code;", "sha": "85ba3bf012b3" }],
       "packages/cli/src/framework-command.ts:557-587": [{ "text": "function verifiedFrameworkReceiptStatus(value: unknown, requireIntegrity = false): {", "sha": "5beddf5b771f" }],
       "packages/cli/src/proof-command.ts:202": [{ "text": "const ok = summary.integrity !== \"mismatch\" && (!requirePassed || summary.passed) && proofIntegrityRequirementMet(args, summary);", "sha": "07b9c87c33cf" }],
       "packages/cli/src/proof-command.ts:376-392": [{ "text": "function proofIntegrityLine(summary: OmegaProofReceiptStatusSummary, args: readonly string[]): string {", "sha": "1f8fb8934a05" }],

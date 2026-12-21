@@ -3,10 +3,10 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/production/write-an-eval-suite.md": {
-      "packages/cli/src/cli-main.ts:6139-6201": [{ "text": "// A zero timeout is how a one-shot worker stops at its first empty poll; report that as \"idle\",", "sha": "92c352d0940a" }],
-      "packages/cli/src/cli-main.ts:7732-7737": [{ "text": "const patchCapture = snapshotStore !== undefined", "sha": "dbd4e06ac8da" }],
-      "packages/cli/src/cli-main.ts:7739-7762": [{ "text": "let patchCaptureRecordId: string | undefined;", "sha": "116f7db77a4d" }],
-      "packages/cli/src/cli-main.ts:7764-7790": [{ "text": "if (store !== undefined) {", "sha": "8f0770a80678" }],
+      "packages/cli/src/cli-main.ts:6140-6202": [{ "text": "// A zero timeout is how a one-shot worker stops at its first empty poll; report that as \"idle\",", "sha": "92c352d0940a" }],
+      "packages/cli/src/cli-main.ts:7733-7738": [{ "text": "const patchCapture = snapshotStore !== undefined", "sha": "dbd4e06ac8da" }],
+      "packages/cli/src/cli-main.ts:7740-7763": [{ "text": "let patchCaptureRecordId: string | undefined;", "sha": "116f7db77a4d" }],
+      "packages/cli/src/cli-main.ts:7765-7791": [{ "text": "if (store !== undefined) {", "sha": "8f0770a80678" }],
       "packages/core/src/eval-repeats.ts:70-108": [{ "text": "export async function runBounded<T>(tasks: readonly (() => Promise<T>)[], concurrency: number): Promise<T[]> {", "sha": "8801480dfaa6" }],
       "packages/core/src/evals.ts:103-108": [{ "text": "*/", "sha": "b8c91d798262" }],
       "packages/core/src/evals.ts:362": [{ "text": "traceEvent(evalTraceId, evalRunId, \"eval.suite.started\", {", "sha": "2841598e67a7" }],

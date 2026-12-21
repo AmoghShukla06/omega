@@ -118,7 +118,7 @@ From the CLI, `omega workflow eval --save-suite` saves the suite it ran, with `-
 
 <details><summary>Source</summary>
 
-The input: `packages/core/src/eval-registry.ts:130-152`. Building a version: `packages/core/src/eval-registry.ts:2044-2078`. The CLI flags: `packages/cli/src/cli-main.ts:2196-2223`.
+The input: `packages/core/src/eval-registry.ts:130-152`. Building a version: `packages/core/src/eval-registry.ts:2044-2078`. The CLI flags: `packages/cli/src/cli-main.ts:2197-2224`.
 
 </details>
 
@@ -244,7 +244,7 @@ Nothing checks that `result` came from `suite`, `workflow` and `agents`, so reco
 
 <details><summary>Source</summary>
 
-The input: `packages/core/src/eval-registry.ts:197-212`. Building the record: `packages/core/src/eval-registry.ts:2080-2123`. Agent references: `packages/core/src/eval-registry.ts:3340-3352`. The CLI: `packages/cli/src/cli-main.ts:2224-2251`.
+The input: `packages/core/src/eval-registry.ts:197-212`. Building the record: `packages/core/src/eval-registry.ts:2080-2123`. Agent references: `packages/core/src/eval-registry.ts:3340-3352`. The CLI: `packages/cli/src/cli-main.ts:2225-2252`.
 
 </details>
 

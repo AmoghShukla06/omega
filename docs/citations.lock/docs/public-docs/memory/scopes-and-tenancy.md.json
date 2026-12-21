@@ -10,7 +10,7 @@
       "packages/core/src/durable-task.ts:1732-1746": [{ "text": "const leaseReview = evaluateSharedMemoryLease({", "sha": "6494cc3c5c23" }],
       "packages/core/src/durable-task.ts:216-230": [{ "text": "/** What a `memory_write` step writes and under which lease. */", "sha": "7fa6433ff86a" }],
       "packages/core/src/harness-os/artifact/hashing-paths.ts:37-49": [{ "text": "export function resolveRefHash(ref: ArtifactRef): string {", "sha": "ed33a73b664f" }],
-      "packages/core/src/harness-os/artifact/store.ts:141-176": [{ "text": "async verify(ref: ArtifactRef): Promise<ArtifactIntegrityResult> {", "sha": "fe342be42d6f" }],
+      "packages/core/src/harness-os/artifact/store.ts:143-178": [{ "text": "async verify(ref: ArtifactRef): Promise<ArtifactIntegrityResult> {", "sha": "fe342be42d6f" }],
       "packages/core/src/harness-os/contracts/internal.ts:19-38": [{ "text": "export function requiredText(value: string | undefined, field: string): string {", "sha": "812af9afc9f3" }],
       "packages/core/src/harness-os/contracts/protocols.ts:10-13": [{ "text": "export const OMEGA_AGENT_PROCESS_REF_PROTOCOL = \"omega-agent-process-ref/v0\";", "sha": "a47daeb0da3f" }],
       "packages/core/src/harness-os/contracts/refs.ts:44-60": [{ "text": "export function createAgentProcessRef(input: AgentProcessRefInput): AgentProcessRef {", "sha": "9a3b0ffb702b" }],

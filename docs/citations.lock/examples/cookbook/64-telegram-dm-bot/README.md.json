@@ -19,8 +19,8 @@
       "packages/cli/src/gateway/gateway-command.ts:125-128": [{ "text": "...(operator === undefined ? { user: {", "sha": "d886301c69b0" }],
       "packages/cli/src/gateway/gateway-command.ts:136": [{ "text": "...(operator === undefined ? { slashCommandReply: GATEWAY_SLASH_REFUSAL } : {})", "sha": "17c776cdbf65" }],
       "packages/cli/src/gateway/gateway-command.ts:153-157": [{ "text": "onEvent: (e) => {", "sha": "28eca1f53aad" }],
-      "packages/cli/src/gateway/gateway-command.ts:163-168": [{ "text": "const connected = await poller.start();", "sha": "efcc25ba2211" }],
-      "packages/cli/src/gateway/gateway-command.ts:171-177": [{ "text": "await new Promise<void>((resolve) => {", "sha": "c9a2f5d5fdb6" }],
+      "packages/cli/src/gateway/gateway-command.ts:174-179": [{ "text": "const connected = await poller.start();", "sha": "efcc25ba2211" }],
+      "packages/cli/src/gateway/gateway-command.ts:182-188": [{ "text": "await new Promise<void>((resolve) => {", "sha": "c9a2f5d5fdb6" }],
       "packages/cli/src/gateway/gateway-command.ts:54-59": [{ "text": "if (config.allowAll) {", "sha": "b4c9a7d949a7" }],
       "packages/cli/src/gateway/gateway-command.ts:60-65": [{ "text": "if (config.allowed.size > 1) {", "sha": "bbd771172ce3" }],
       "packages/cli/src/gateway/gateway-command.ts:77-82": [{ "text": "if (config.allowed.size > 1) {", "sha": "8a2e654adf2e" }],
@@ -37,9 +37,9 @@
       "packages/cli/src/gateway/gateway-turn-policy.ts:24-26": [{ "text": "export function gatewaySessionId(platform: string, operatorId: string): string {", "sha": "b38dd8b1d83e" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:32-36": [{ "text": "export function gatewayControllerArgs(args: readonly string[], stableSessionId: string): string[] {", "sha": "791c15ea3104" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:62-97": [{ "text": "export function gatewaySenderArgs(", "sha": "be203a465d7d" }],
-      "packages/gateway/src/adapters/telegram.ts:351": [{ "text": "const backoffMs = options.errorBackoffMs ?? 1000;", "sha": "e2b13e2bf451" }],
-      "packages/gateway/src/adapters/telegram.ts:367-385": [{ "text": "const loop = async (): Promise<void> => {", "sha": "6459c2bb5688" }, { "text": "const loop = async (): Promise<void> => {", "sha": "6459c2bb5688" }],
-      "packages/gateway/src/adapters/telegram.ts:388-399": [{ "text": "async start(): Promise<boolean> {", "sha": "32aabe91c8e7" }],
+      "packages/gateway/src/adapters/telegram.ts:387": [{ "text": "const backoffMs = Math.max(0, options.errorBackoffMs ?? 1000);", "sha": "c2826911dc21" }],
+      "packages/gateway/src/adapters/telegram.ts:432-452": [{ "text": "const loop = async (): Promise<void> => {", "sha": "99f01704d108" }, { "text": "const loop = async (): Promise<void> => {", "sha": "99f01704d108" }],
+      "packages/gateway/src/adapters/telegram.ts:455-483": [{ "text": "async start(): Promise<boolean> {", "sha": "48c19d4de439" }],
       "packages/gateway/src/delivery.ts:76": [{ "text": "const startTyping = (): void => { void Promise.resolve(adapter.typing?.(chatId)).catch(() => undefined); };", "sha": "ce5ef2fb5826" }],
       "packages/gateway/src/runner.ts:190": [{ "text": "try { opts?.onAdmitted?.(); } catch { /* a caller hook must not break the turn */ }", "sha": "f2e514928af5" }]
     }

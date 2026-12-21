@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/orchestration/agent-mailbox-options.md": {
       "packages/cli/src/agent-mailbox-command.ts:487-513": [{ "text": "export function agentMailboxPolicyFromArgs(args: string[]): AgentMailboxSession[\"policy\"] {", "sha": "4b950120d132" }],
-      "packages/cli/src/agent-mailbox-command.ts:62-72": [{ "text": "async function agentMailboxOpen(args: string[]): Promise<number> {", "sha": "c5864a0eeb01" }],
+      "packages/cli/src/agent-mailbox-command.ts:63-73": [{ "text": "async function agentMailboxOpen(args: string[]): Promise<number> {", "sha": "c5864a0eeb01" }],
       "packages/cli/src/delegated-work-dispatch-command.ts:739-746": [{ "text": "function dispatchPlanWithPolicyFlags(plan: JsonObject, args: string[]): JsonObject {", "sha": "cab885de3473" }],
       "packages/core/src/agent-communication.ts:19": [{ "text": "export type ContextLeasePermission = \"read\" | \"cite\" | \"write_back\" | \"delegate\" | \"retain\";", "sha": "42da11d2c7a5" }],
       "packages/core/src/agent-communication.ts:5-16": [{ "text": "export type AgentMessageIntent =", "sha": "bc7850df1e02" }],

@@ -70,7 +70,7 @@
       "packages/core/src/streaming.ts:488-501": [{ "text": "function summarizeContent(content: string | ContentPart[]): JsonObject {", "sha": "85a05f5379fa" }, { "text": "function summarizeContent(content: string | ContentPart[]): JsonObject {", "sha": "85a05f5379fa" }],
       "packages/core/src/streaming.ts:56-151": [{ "text": "export async function* streamModelResponse(", "sha": "0cac2b1ff8d1" }],
       "packages/core/src/streaming.ts:66-81": [{ "text": "throwIfModelStreamAborted(request.signal, provider.id);", "sha": "2ff30dc9f334" }],
-      "packages/core/src/types.ts:1683-1726": [{ "text": "/** Who and what a run is for: its ids, its agent, and the caller's identity and metadata. */", "sha": "cd488a8da576" }],
+      "packages/core/src/types.ts:1685-1728": [{ "text": "/** Who and what a run is for: its ids, its agent, and the caller's identity and metadata. */", "sha": "cd488a8da576" }],
       "packages/core/src/types.ts:729-810": [{ "text": "export type ModelStreamEventKind =", "sha": "c8cb263a2225" }],
       "packages/core/src/types.ts:772-810": [{ "text": "/** One model-stream event. Runtime verifier/output-check sinks receive a sanitized projection,", "sha": "3176523b7954" }],
       "packages/core/src/types.ts:784-785": [{ "text": "/** Initial one-key headers on the physical started event, retained on failure after partial output/cancellation. */", "sha": "58386b82d196" }],

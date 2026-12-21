@@ -1400,7 +1400,7 @@ export interface SandboxPolicy {
   readonly timeoutMs?: number;
   /** Variables set for every command. A command's own `env` wins over them. */
   readonly env?: Record<string, string>;
-  /** Decodes local command output; defaults to the Windows console code page, or UTF-8 elsewhere. */
+  /** Decodes local command output; by default UTF-8, and on Windows the console code page for output that is not UTF-8. */
   readonly outputEncoding?: SandboxOutputEncoding;
   /**
    * Pass the whole host environment to commands. Off when unset, in `local` and `docker` mode alike: a local command then starts from `PATH`, `HOME` and the temp-directory variables, plus `env` and `secretEnv`, and a container gets only `env` and `secretEnv`.
@@ -2234,7 +2234,7 @@ export interface SandboxRunCommand {
    * chunk observers still see every byte.
    */
   readonly maxOutputBytes?: number;
-  /** Decodes local command output; defaults to the Windows console code page, or UTF-8 elsewhere. */
+  /** Decodes local command output; by default UTF-8, and on Windows the console code page for output that is not UTF-8. */
   readonly outputEncoding?: SandboxOutputEncoding;
 }
 

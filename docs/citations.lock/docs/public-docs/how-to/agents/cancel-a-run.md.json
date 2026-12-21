@@ -9,8 +9,8 @@
       "packages/core/src/runtime.ts:4790": [{ "text": "throwIfRuntimeAborted(runSignal);", "sha": "deeda171f8ae" }, { "text": "throwIfRuntimeAborted(runSignal);", "sha": "deeda171f8ae" }],
       "packages/core/src/runtime.ts:8498": [{ "text": "...(runSignal !== undefined ? { signal: runSignal } : {}),", "sha": "6ff2d74aeaf9" }],
       "packages/core/src/runtime.ts:8717-8754": [{ "text": "return refuse(`A wrapToolCall hook passed arguments the tool cannot run: ${problem.replace(\"The approver's edited arguments\", \"the arguments\")}`, { wrapToolCallRefused: \"invalid_arguments\" });", "sha": "e2686f8e3111" }],
-      "packages/core/src/types.ts:1518-1522": [{ "text": "/**", "sha": "b777b49bfae7" }],
-      "packages/core/src/types.ts:1779-1787": [{ "text": "/**", "sha": "919e030e5602" }, { "text": "/**", "sha": "919e030e5602" }]
+      "packages/core/src/types.ts:1520-1524": [{ "text": "/**", "sha": "b777b49bfae7" }],
+      "packages/core/src/types.ts:1781-1789": [{ "text": "/**", "sha": "919e030e5602" }, { "text": "/**", "sha": "919e030e5602" }]
     }
   }
 }

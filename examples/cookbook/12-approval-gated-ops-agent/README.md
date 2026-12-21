@@ -185,7 +185,7 @@ On a denial the tool body does not run. The call becomes a failed tool result wh
 
 <details><summary>Source</summary>
 
-`ToolApprovalRequest` and `ToolApprovalDecision`: `packages/core/src/types.ts:2142` and `packages/core/src/types.ts:2162`, with an approval's edited `arguments` at `packages/core/src/types.ts:2798-2805`. The failed result a denial produces: `rejectedToolResult`, `packages/core/src/runtime.ts:11315-11336`.
+`ToolApprovalRequest` and `ToolApprovalDecision`: `packages/core/src/types.ts:2144` and `packages/core/src/types.ts:2164`, with an approval's edited `arguments` at `packages/core/src/types.ts:2807-2814`. The failed result a denial produces: `rejectedToolResult`, `packages/core/src/runtime.ts:11315-11336`.
 
 </details>
 

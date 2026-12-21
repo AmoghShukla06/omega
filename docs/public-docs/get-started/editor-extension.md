@@ -45,6 +45,7 @@ Editors with native Agent Client Protocol (ACP) support (Zed, Neovim, JetBrains,
 
 JetBrains AI Assistant reads custom ACP agents from `~/.jetbrains/acp.json`. Install the `@future-agi/omega` CLI first, then make sure `omega` is available on the `PATH` inherited by your IDE. Add this entry to `acp.json`:
 
+<!-- include: integrations/acp/jetbrains-acp.json -->
 ```json
 {
   "default_mcp_settings": {},

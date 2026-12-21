@@ -252,7 +252,7 @@ The first command prints `Regression suite: regressions.eval.json (1 failed case
 
 <details><summary>Source</summary>
 
-`createRegressionSuiteFromTraceEvents`: `packages/core/src/regression.ts:233-348`. `omega eval` writes the regression file and reports an empty one as skipped: `packages/cli/src/cli-main.ts:6688-6723`.
+`createRegressionSuiteFromTraceEvents`: `packages/core/src/regression.ts:233-348`. `omega eval` writes the regression file and reports an empty one as skipped: `packages/cli/src/cli-main.ts:6689-6724`.
 
 </details>
 

@@ -55,7 +55,7 @@ Agent tools use `Sandbox` through `context.sandbox`, supplied by policy or `sand
 
 <details><summary>Source</summary>
 
-`createSandbox` maps `mode` to a class (`packages/core/src/sandbox.ts:6347-6377`); a `remote` policy whose `provider` is not registered throws (`packages/core/src/sandbox-remote.ts:177-190`). The harness takes `"local"`, `"container"` or any `SandboxProvider` (`packages/core/src/harness-os/sdk/types.ts:139-148`). The machine provider's isolation statement is `MACHINE_EXEC_ISOLATION_SUMMARY` (`packages/core/src/harness-os/machine/machine-exec-provider.ts:1-26`, `packages/core/src/harness-os/machine/machine-exec-provider.ts:77-81`). The container provider's conformance test needs a runnable daemon and a dedicated-uid deletion capability (`packages/core/src/harness-os-sandbox-conformance.test.ts:161-176`).
+`createSandbox` maps `mode` to a class (`packages/core/src/sandbox.ts:6342-6372`); a `remote` policy whose `provider` is not registered throws (`packages/core/src/sandbox-remote.ts:177-190`). The harness takes `"local"`, `"container"` or any `SandboxProvider` (`packages/core/src/harness-os/sdk/types.ts:139-148`). The machine provider's isolation statement is `MACHINE_EXEC_ISOLATION_SUMMARY` (`packages/core/src/harness-os/machine/machine-exec-provider.ts:1-26`, `packages/core/src/harness-os/machine/machine-exec-provider.ts:77-81`). The container provider's conformance test needs a runnable daemon and a dedicated-uid deletion capability (`packages/core/src/harness-os-sandbox-conformance.test.ts:161-176`).
 
 </details>
 
@@ -831,7 +831,7 @@ slow, timeoutMs 5000: ok
 
 <details><summary>Source</summary>
 
-The probe's options, the command it runs, the timed-out result and the failure reasons (`packages/core/src/harness-os/sandbox-docker/runtime-probe.ts:84-129`, `packages/core/src/harness-os/sandbox-docker/runtime-probe.ts:26-58`); the environment the CLI gets (`packages/core/src/harness-os/sandbox-docker/run-args.ts:19-29`, `packages/core/src/harness-os/sandbox-docker/run-args.ts:193-208`); a timeout stops the CLI (`packages/core/src/harness-os/sandbox-docker/container-exec.ts:114-134`); the default timeout (`packages/core/src/harness-os/sandbox-docker/types.ts:66`).
+The probe's options, the command it runs, the timed-out result and the failure reasons (`packages/core/src/harness-os/sandbox-docker/runtime-probe.ts:84-129`, `packages/core/src/harness-os/sandbox-docker/runtime-probe.ts:26-58`); the environment the CLI gets (`packages/core/src/harness-os/sandbox-docker/run-args.ts:20-30`, `packages/core/src/harness-os/sandbox-docker/run-args.ts:196-211`); a timeout stops the CLI (`packages/core/src/harness-os/sandbox-docker/container-exec.ts:114-134`); the default timeout (`packages/core/src/harness-os/sandbox-docker/types.ts:66`).
 
 </details>
 
