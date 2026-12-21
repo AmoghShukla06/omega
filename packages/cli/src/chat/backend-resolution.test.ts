@@ -1014,7 +1014,7 @@ describe("chat stream timeout propagation", () => {
       const resolved = await resolveChatBackend({
         env: {
           OMEGA_HOME: EMPTY_OMEGA_HOME,
-          ANTHROPIC_API_KEY: "sk-anthropic-test-fixture-12345678",
+          ANTHROPIC_API_KEY: "sk-ant-test",
           ANTHROPIC_BASE_URL: "http://127.0.0.1:9/v1",
           OMEGA_MODEL_RETRY: "off"
         },

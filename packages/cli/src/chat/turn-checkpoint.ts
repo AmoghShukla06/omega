@@ -219,9 +219,10 @@ async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistan
     ...(input.cause !== undefined ? { cause: safe(input.cause, FAILED_TURN_ERROR_MAX_CHARS) } : {}),
     toolCalls: (input.toolCalls ?? []).slice(-FAILED_TURN_MAX_TOOL_ROWS).map((call) => {
       let argumentsValue: JsonObject | undefined;
-      if (call.arguments !== undefined) {
+      const callArguments = ownField(call, "arguments");
+      if (callArguments !== undefined) {
         try {
-          const screened = screenToolResultSecrets(call.arguments).value;
+          const screened = screenToolResultSecrets(callArguments).value;
           if (JSON.stringify(screened).length <= FAILED_TURN_CALL_ARGUMENT_MAX_JSON_CHARS) {
             argumentsValue = screened as JsonObject;
           }
@@ -266,7 +267,12 @@ function trimFailedTurnRecord(record: ChatFailedTurnRecord): ChatFailedTurnRecor
   // Keep the call identity/digest, but never let arguments defeat the durable record cap.
   candidate = {
     ...candidate,
-    toolCalls: candidate.toolCalls.map(({ arguments: _arguments, ...call }) => call)
+    toolCalls: candidate.toolCalls.map((call): ChatToolCallRecord => ({
+      id: call.id,
+      name: call.name,
+      argumentKeys: call.argumentKeys,
+      ...(call.argumentDigest !== undefined ? { argumentDigest: call.argumentDigest } : {})
+    }))
   };
   return candidate;
 }
