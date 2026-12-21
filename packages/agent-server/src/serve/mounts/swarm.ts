@@ -1081,17 +1081,15 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       eventList.push(event);
       controlEvents.set(id, eventList);
       controlSequences.set(id, sequence + 1);
+      const targetFields = targetId === undefined ? {} : { targetId };
+      const taskFields = scope === "member" && targetId !== undefined ? { taskId: targetId } : {};
       const receipt = receiptLog.append({
         swarmId: id,
         action,
         actor,
         scope,
-        ...(targetId === undefined ? {} : { targetId }),
-        ...(scope === "member" && targetId === undefined
-          ? {}
-          : scope === "member"
-            ? { taskId: targetId }
-            : {}),
+        ...targetFields,
+        ...taskFields,
         status,
         reason,
         at: event.timestamp,
@@ -1101,12 +1099,8 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         scope,
         action,
         status,
-        ...(targetId === undefined ? {} : { targetId }),
-        ...(scope === "member" && targetId === undefined
-          ? {}
-          : scope === "member"
-            ? { taskId: targetId }
-            : {}),
+        ...targetFields,
+        ...taskFields,
         receipt,
         event,
       };
