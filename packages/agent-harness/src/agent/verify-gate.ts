@@ -38,6 +38,11 @@ export interface VerifyGateOptions {
    * `exitCode === 0` plus positive passing test evidence. Default false (strict single-command allowlist).
    */
   readonly allowCompoundVerification?: boolean;
+  /**
+   * When true, a shell line that only reads the workspace (`git status`, `git diff`, `ls`, `cat`, `grep`, ...; see
+   * `readOnlyCall`) neither arms the gate nor interrupts a check that ran before it. Default false.
+   */
+  readonly ignoreReadOnlyCommands?: boolean;
 }
 
 const nodeFs: VerifyGateFs = {
@@ -304,13 +309,16 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
 
   discover();
 
-  /** The names of an npm-family `package.json` `scripts` that count as entry points (`test`, `test:*`); none when it is not JSON. */
-  function scriptNames(text: string | undefined): Set<string> {
+  /**
+   * The names of an npm-family `package.json` `scripts` that `keep` accepts, by default the entry points (`test`,
+   * `test:*`); none when it is not JSON.
+   */
+  function scriptNames(text: string | undefined, keep = (key: string): boolean => key === "test" || key.startsWith("test:")): Set<string> {
     const names = new Set<string>();
     try {
       const scripts = text === undefined ? undefined : (JSON.parse(text) as { scripts?: unknown }).scripts;
       if (scripts !== null && typeof scripts === "object" && !Array.isArray(scripts)) {
-        for (const key of Object.keys(scripts)) if (key === "test" || key.startsWith("test:")) names.add(key);
+        for (const key of Object.keys(scripts)) if (keep(key)) names.add(key);
       }
     } catch { /* not JSON: no entry point */ }
     return names;
@@ -319,22 +327,28 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
   const directoryParts = (cwd: string): string[] => (cwd === "" ? [] : cwd.split("/"));
 
   /**
-   * The npm-family scripts a check run in `cwd` (a verified workdir-relative directory, "" for the workdir) sees: the
-   * nearest `package.json` at or above it and at or below the workdir, as npm searches. The search stops at the workdir
-   * and never reads above it. A nearest `package.json` that is not a plain file, or is not JSON, defines no script.
+   * The `package.json` a check run in `cwd` (a verified workdir-relative directory, "" for the workdir) sees: the nearest
+   * one at or above it and at or below the workdir, as npm searches. The search stops at the workdir and never reads
+   * above it. Undefined when there is none, or the nearest one is not a plain file or lies in a grader path.
    */
-  function npmScriptsAt(cwd: string): ReadonlySet<string> {
-    if (cwd === "") return found.npmScripts;
-    if (graders.some((grader) => within(root, grader))) return new Set();
+  function nearestPackageJson(cwd: string): string | undefined {
+    if (graders.some((grader) => within(root, grader))) return undefined;
     const parts = directoryParts(cwd);
     for (let depth = parts.length; depth >= 0; depth -= 1) {
       const path = join(root, ...parts.slice(0, depth), "package.json");
-      if (underGrader(path)) return new Set();
+      if (underGrader(path)) return undefined;
       const info = safeLstat(path);
       if (info === undefined) continue;
-      return info.isFile() ? scriptNames(readText(path)) : new Set();
+      return info.isFile() ? path : undefined;
     }
-    return new Set();
+    return undefined;
+  }
+
+  /** The npm-family test scripts a check run in `cwd` sees, from {@link nearestPackageJson}; not JSON defines no script. */
+  function npmScriptsAt(cwd: string): ReadonlySet<string> {
+    if (cwd === "") return found.npmScripts;
+    const path = nearestPackageJson(cwd);
+    return path === undefined ? new Set() : scriptNames(readText(path));
   }
 
   /** The Makefile targets and `tests/`/`test/` runners of the directory `cwd` itself; make and the runners do not search upward. */
@@ -514,7 +528,7 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
   const ARGV_WORD = /^[A-Za-z0-9_./:=+,@%-]+$/u;
 
   /** The kind of runner a matched check is: it picks the evidence `testsRan` reads. */
-  type CheckKind = "pytest" | "unittest" | "pyfile" | "tox" | "script" | "go" | "cargo";
+  type CheckKind = "pytest" | "unittest" | "pyfile" | "tox" | "script" | "go" | "cargo" | "jstest" | "typecheck";
   interface Check { readonly kind: CheckKind; /** The line ended in `2>&1`: stderr is in stdout. */ readonly merged: boolean }
 
   /** Each option at most once; the key of a repeated one refuses. */
@@ -628,6 +642,66 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
     return resolved?.type === "file" && (found.runners.has(resolved.path) || localEntries(cwd).runners.has(resolved.path));
   }
 
+  /**
+   * Words after a JS runner: the options `flags` allows (each once; `takesValue` ones with a plain word, as `--opt=v`
+   * or `--opt v`), and path words that resolve inside the workdir.
+   */
+  function jsRunnerWords(rest: readonly string[], cwd: string, flags: ReadonlySet<string>, takesValue: ReadonlySet<string>): boolean {
+    const seen = new Set<string>();
+    for (let i = 0; i < rest.length; i += 1) {
+      const word = rest[i]!;
+      if (!word.startsWith("-")) { if (resolveInside(cwd, word) === undefined) return false; continue; }
+      const eq = word.indexOf("=");
+      const name = eq < 0 ? word : word.slice(0, eq);
+      if (!once(seen, name)) return false;
+      if (flags.has(name) && eq < 0) continue;
+      if (!takesValue.has(name)) return false;
+      const value = eq < 0 ? rest[++i] : word.slice(eq + 1);
+      if (value === undefined || !WORD_VALUE.test(value)) return false;
+    }
+    return true;
+  }
+
+  const VITEST_FLAGS = new Set(["--run", "--silent", "--no-color"]);
+  const VITEST_VALUES = new Set(["--reporter", "-t", "--testNamePattern", "--project"]);
+  const JEST_FLAGS = new Set(["--ci", "--silent", "--runInBand", "-i"]);
+  const JEST_VALUES = new Set(["-t", "--testNamePattern"]);
+  const TSC_FLAGS = new Set(["--noEmit", "--pretty", "--skipLibCheck", "-b", "--build"]);
+
+  /**
+   * Extended runners only: `[npx [--no-install] | pnpm [exec] | yarn [exec]] vitest [run] | jest | tsc ...` run in a JS
+   * project (a {@link nearestPackageJson} at or above the directory it runs in), or `npm|pnpm|yarn [run] typecheck` for
+   * that package's own `typecheck` script. `tsc -p` and `--project` take a path inside the workdir.
+   */
+  function jsRunnerCheck(words: readonly string[], cwd: string): CheckKind | undefined {
+    let at = 0;
+    if (words[0] === "npx") at = words[1] === "--no-install" ? 2 : 1;
+    else if (words[0] === "pnpm" || words[0] === "yarn" || words[0] === "npm") {
+      at = words[1] === "exec" || words[1] === "run" ? 2 : 1;
+      if (words[0] === "npm" && words[1] !== "run") return undefined;
+      if (words.length === at + 1 && words[at] === "typecheck") {
+        const path = nearestPackageJson(cwd);
+        return path !== undefined && scriptNames(readText(path), (key) => key === "typecheck").size > 0 ? "typecheck" : undefined;
+      }
+      if (words[0] === "npm" || words[1] === "run") return undefined;
+    }
+    const runner = words[at];
+    if (nearestPackageJson(cwd) === undefined) return undefined;
+    if (runner === "vitest") {
+      const rest = words.slice(words[at + 1] === "run" ? at + 2 : at + 1);
+      return jsRunnerWords(rest, cwd, VITEST_FLAGS, VITEST_VALUES) ? "jstest" : undefined;
+    }
+    if (runner === "jest") return jsRunnerWords(words.slice(at + 1), cwd, JEST_FLAGS, JEST_VALUES) ? "jstest" : undefined;
+    if (runner !== "tsc") return undefined;
+    const rest = words.slice(at + 1);
+    for (let i = 0; i < rest.length; i += 1) {
+      const word = rest[i]!;
+      if (word === "-p" || word === "--project") { if (rest[i + 1] === undefined || resolveInside(cwd, rest[i + 1]!) === undefined) return undefined; i += 1; continue; }
+      if (!word.startsWith("-") ? resolveInside(cwd, word) === undefined : !TSC_FLAGS.has(word)) return undefined;
+    }
+    return new Set(rest).size === rest.length ? "typecheck" : undefined;
+  }
+
   /** `timeout [plain options] <duration>`: the words after the duration, or undefined. */
   function afterTimeout(rest: readonly string[]): readonly string[] | undefined {
     let at = 0;
@@ -675,6 +749,10 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
     if (program === undefined) return undefined;
     const args = rest.slice(1);
     const done = (kind: CheckKind, ok: boolean): Check | undefined => (ok ? { kind, merged } : undefined);
+    if (options.extendedTestRunners === true) {
+      const js = jsRunnerCheck(rest, cwd);
+      if (js !== undefined) return { kind: js, merged };
+    }
     if (program === "pytest" || program === "py.test") return done("pytest", found.pytest && pytestWords(args, cwd));
     if (/^python[0-9.]*$/u.test(program)) { const check = pythonCheck(args, cwd); return check === undefined ? undefined : { kind: check.kind, merged }; }
     if (program === "tox") {
@@ -828,6 +906,8 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
         continue;
       }
       const exact = matchLine(candidate, cwd);
+      // A typecheck's evidence is its exit code, which a filter pipe, `;` or `||` would hide.
+      if (exact?.kind === "typecheck" && (candidate !== part || /[;\n]|\|\|/u.test(command))) continue;
       if (exact !== undefined) {
         matchedCheck = pipeStripped.merged ? { ...exact, merged: true } : exact;
       }
@@ -1050,6 +1130,35 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
     return true;
   }
 
+  const READ_ONLY_COMMANDS = new Set([
+    "ls", "pwd", "cat", "head", "tail", "wc", "stat", "nl", "grep", "egrep", "fgrep", "rg", "echo", "printf", "true",
+    "which", "du", "df", "realpath", "readlink", "dirname", "basename", "cd", "find", "git"
+  ]);
+  const READ_ONLY_GIT = new Set(["status", "diff", "log", "show", "rev-parse", "ls-files", "blame"]);
+
+  /**
+   * A blocking `shell` (or argument-free `terminal_exec`) line whose every `&&`, `||`, `;` and `|` stage only reads: a {@link READ_ONLY_COMMANDS} program,
+   * `git` with a {@link READ_ONLY_GIT} subcommand. Refused: any redirect other than `2>&1` or `2>/dev/null`, command
+   * substitution, and the options that write or run something (`find -delete`/`-exec`, `rg --pre`, `git diff --output`).
+   */
+  function readOnlyShellLine(call: ToolCall): boolean {
+    if ((call.name !== "shell" && call.name !== "terminal_exec") || !isPlain(call.arguments)) return false;
+    const extra = ownValue(call.arguments, "args");
+    if (ownValue(call.arguments, "background") === true || (extra !== undefined && !(Array.isArray(extra) && extra.length === 0))) return false;
+    const command = ownValue(call.arguments, "command");
+    if (typeof command !== "string" || /[^\x20-\x7e\t\n]/u.test(command)) return false;
+    const text = command.replace(/(?:^|[ \t])2>(?:&1|\/dev\/null)(?=[ \t;|&]|$)/gu, " ");
+    if (/[<>`]|\$\(/u.test(text)) return false;
+    if (/(?:^|[ \t])(?:-delete|-exec|-execdir|-ok|-okdir|-fprint0?|-fprintf|-fls|--pre(?:=\S*)?|--output(?:=\S*)?)(?=[ \t]|$)/u.test(text)) return false;
+    for (const stage of text.split(/&&|\|\||[;|\n]/u)) {
+      const words = stage.trim().split(/[ \t]+/u).filter((word) => word !== "");
+      if (words.length === 0) continue;
+      if (!READ_ONLY_COMMANDS.has(words[0]!)) return false;
+      if (words[0] === "git" && !READ_ONLY_GIT.has(words[1] ?? "")) return false;
+    }
+    return true;
+  }
+
   function evidence(check: Check, stdout: string, stderr: string): boolean {
     const out = lineList(stdout);
     const err = lineList(stderr);
@@ -1075,6 +1184,10 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
       if (all.some(pytestPassed) || unittestOk(out) || unittestOk(err) || nodeTestOk(out) || nodeTestOk(err)) return true;
       return options.extendedTestRunners === true && (jsOrCtestOk(all) || goTestOk(all) || cargoTestOk(all));
     }
+    // A JS test runner's own summary; a typecheck prints nothing on success, so its exit code 0 is the evidence, unless
+    // the output still reports a compiler error.
+    if (check.kind === "jstest") { const all = [...out, ...err]; return !all.some(pytestFailed) && jsOrCtestOk(all); }
+    if (check.kind === "typecheck") return ![...out, ...err].some((line) => /\berror TS\d+|^Found [1-9]\d* errors?\b/u.test(line));
     if (options.extendedTestRunners === true) {
       if (check.kind === "go") return goTestOk([...out, ...err]);
       if (check.kind === "cargo") return cargoTestOk([...out, ...err]);
@@ -1144,6 +1257,7 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
     ...(options.strictFallbackCommands === true
       ? { acceptsFallbackCall: (call: ToolCall): boolean => !fallbackCommandIsTrivialInspection(call) }
       : {}),
+    ...(options.ignoreReadOnlyCommands === true ? { readOnlyCall: (call: ToolCall): boolean => readOnlyShellLine(call) } : {}),
     graderPathsAbsent(): boolean { return !graderHit; },
     onMutation(call: ToolCall): void { if (MUTATING.has(call.name)) discover(); },
     onRejected(report: VerifyGateReport): void { rejected = report; },
