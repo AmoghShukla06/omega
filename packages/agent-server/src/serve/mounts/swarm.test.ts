@@ -19,7 +19,7 @@ function context(
     end: () => undefined,
   };
   let answer: unknown;
-  return {
+  const result = {
     method: "POST",
     pathname,
     studioPage: false,
@@ -40,6 +40,8 @@ function context(
       answer = { status, error: { code, message } };
     },
   } as ServeMountContext & { readonly answer?: unknown };
+  Object.defineProperty(result, "answer", { get: () => answer });
+  return result;
 }
 
 describe("swarm hub", () => {
@@ -128,6 +130,7 @@ describe("swarm hub", () => {
     });
     const request = context("/runs/claim-next", { workerId: "worker-a" });
     await mount.handle(request);
+    expect(request.answer).toEqual({ record: { id: "run-1", status: "queued" } });
     close();
   });
 });
