@@ -170,6 +170,52 @@ describe("classifyOmegaCommandRisk", () => {
     expect(risk.factors).toContain("deployment_change");
   });
 
+  it.each([
+    // A bracket expression may hold `]` itself, so its end is not the first `]` after it.
+    "pnpm omega d[[:alpha:]]ploy --yes",
+    "pnpm om[[:alpha:]]ga deploy --yes",
+    "pnpm omega d[e\\]]ploy --yes",
+    "pnpm omega d[[=e=]]ploy --yes",
+    "pnpm omega d[[.e.]]ploy --yes",
+    "pnpm omega d[[:alpha:][:digit:]]ploy --yes",
+    "omega d{[[:alpha:]],x}ploy --yes",
+    "npx @future-agi/om[[:alpha:]]ga@latest deploy --yes",
+    // bash with extglob reads a group as part of one glob word; the lexer sees a subshell.
+    "shopt -s extglob\npnpm omega d@(e|x)ploy --yes",
+    "pnpm omega d+(e)ploy --yes",
+    "pnpm omega d?(e)ploy --yes",
+    "pnpm omega d*(e)ploy --yes",
+    "pnpm omega !(x) --yes",
+    "pnpm omega d@(@(e))ploy --yes",
+    "pnpm om@(e)ga deploy --yes",
+    "bash -c $'shopt -s extglob\\npnpm omega d\\x40(e)ploy --yes'",
+    // Brace lists and sequences.
+    "pnpm omega d{e,x}ploy --yes",
+    "pnpm omega {d..d}eploy --yes",
+    // A runner's `--` passes the words after it on, and the build's entry is `dist/index.js` inside the package.
+    "npm run omega -- deploy --yes",
+    "npm run omega -- d?ploy --yes",
+    "pnpm omega -- --env-file .env deploy --yes",
+    "node dist/index.js deploy --yes",
+    "node ./dist/index.js d?ploy --yes",
+    "ssh host 'npm run omega -- deploy --yes'",
+    // Values the line assigns and expands later, whole, split or glued together.
+    "O=omega; S=deploy; $O $S --yes",
+    "O=omega; S=deploy; \"$O\" \"$S\" --yes",
+    "c='omega d?ploy --yes'; $c",
+    "a='omega d'; b=eploy; $a$b --yes",
+    "a='omega d'; b=eploy; pnpm $a$b --yes",
+    "P=ega; O=om$P; S=deploy; $O $S --yes",
+    "c='omega d?ploy --yes'; bash -c \"$c\"",
+    "export c='omega d?ploy --yes'; eval \"$c\"",
+    "shopt -s expand_aliases\nalias o='omega d?ploy --yes'\no",
+    "X=$(omega d?ploy --yes)"
+  ])("needs approval for a deploy spelled through a bracket, extglob, brace, runner or line variable: %j", (command) => {
+    const risk = classifyOmegaCommandRisk(command);
+    expect(risk.level).toBe("high");
+    expect(risk.factors).toContain("deployment_change");
+  });
+
   it("keeps quoted braces, braces elsewhere and globs in other arguments low", () => {
     for (const command of [
       "omega '{deploy,}' --yes",
@@ -194,7 +240,16 @@ describe("classifyOmegaCommandRisk", () => {
       "omega src/*.ts",
       "grep -rn omega src/*",
       "cp dist/* deploy",
-      "echo omega d?ploy"
+      "echo omega d?ploy",
+      // A flag-like glob moves the subcommand on only to a later word that may be `deploy`.
+      "git add * */*",
+      "rg omega *.md",
+      "git grep -n omega *.ts",
+      "\"$EDITOR\" *.md",
+      // Values the line assigns that spell no deploy.
+      "PY=python3; \"$PY\" x.py",
+      "D=src; cd $D && ls",
+      "MSG='fix things'; git commit -m \"$MSG\""
     ]) expect(classifyOmegaCommandRisk(command).level, command).toBe("low");
   });
 

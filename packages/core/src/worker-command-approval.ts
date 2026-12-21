@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { nowIso } from "./id.js";
 import type { JsonObject, JsonValue } from "./types.js";
-import { omegaShellCommandWords, splitOmegaShellCommandSegments } from "./worker-command-segments.js";
+import { omegaShellCommandWords, splitOmegaShellCommandSegments, type OmegaShellCommandWords } from "./worker-command-segments.js";
 
 export { formatOmegaShellArgv, omegaShellCommandSegments, splitOmegaShellCommandSegments } from "./worker-command-segments.js";
 export type { OmegaShellCommandSegments } from "./worker-command-segments.js";
@@ -68,9 +68,10 @@ const BUILTIN_RISK_RULES: readonly RiskRule[] = [
 // `--yes` is a CLI convenience, not operator consent when an agent proposes the command. Read-only
 // deploy subcommands stay low-risk; every form that can create or change a deployment must reach chat's
 // approval gate before the CLI can consume its confirmation flag. The launcher is `omega`, its `omega.mjs`
-// bin, a package spec such as `@future-agi/omega@latest`, or the workspace build's `cli/dist/index.js`, and it
-// strips leading `--env-file` flags before it reads the subcommand (bin/env-file.mjs).
-const DEPLOYMENT_CHANGE_TEXT = /(?:\bomega(?:@[^\s/]*)?(?:\.[cm]?js)?|\bcli\/dist\/index\.js)(?:\s+--env-file(?:-if-exists)?(?:=\S*|\s+\S+))*\s+deploy\b(?!\s+(?:status|list|logs|revisions|metrics|events|run-history|sbom|vulnerabilities|open|build|bundle|dockerfile|frameworks)\b)(?!\s+env\s+list\b)(?!\s+target\s+(?:list|show|current)\b)(?!\s+alerts\s+(?:list|targets)\b)/i;
+// bin, a package spec such as `@future-agi/omega@latest`, or the workspace build's `cli/dist/index.js` (as
+// `dist/index.js` from inside the package, so any `index.js`), and it strips leading `--env-file` flags before
+// it reads the subcommand (bin/env-file.mjs). A runner's `--` (`npm run omega -- deploy`) passes the words on.
+const DEPLOYMENT_CHANGE_TEXT = /(?:\bomega(?:@[^\s/]*)?(?:\.[cm]?js)?|\bindex\.js)(?:\s+(?:--env-file(?:-if-exists)?(?:=\S*|\s+\S+)|--(?=\s)))*\s+deploy\b(?!\s+(?:status|list|logs|revisions|metrics|events|run-history|sbom|vulnerabilities|open|build|bundle|dockerfile|frameworks)\b)(?!\s+env\s+list\b)(?!\s+target\s+(?:list|show|current)\b)(?!\s+alerts\s+(?:list|targets)\b)/i;
 const READ_ONLY_DEPLOY_SUBCOMMANDS = new Set([
   "status", "list", "logs", "revisions", "metrics", "events", "run-history", "sbom", "vulnerabilities", "open", "build",
   "bundle", "dockerfile", "frameworks"
@@ -92,7 +93,8 @@ function readOnlyDeploy(rest: readonly (string | undefined)[]): boolean {
 function isOmegaLauncher(word: string | undefined): boolean {
   if (word === undefined) return false;
   const lower = word.toLowerCase();
-  return /(?:^|\/)cli\/dist\/index\.js$/.test(lower) || /^omega(?:@.*)?(?:\.[cm]?js)?$/.test(lower.slice(lower.lastIndexOf("/") + 1));
+  const base = lower.slice(lower.lastIndexOf("/") + 1);
+  return base === "index.js" || /^omega(?:@.*)?(?:\.[cm]?js)?$/.test(base);
 }
 
 /**
@@ -100,45 +102,73 @@ function isOmegaLauncher(word: string | undefined): boolean {
  * `echo $X deploy`, `cp dist/* deploy`. Any other program may run a later word (`pnpm -s omega`,
  * `direnv exec . omega`, `node --no-warnings omega.mjs`), whatever stands between them.
  */
-const TEXT_PROGRAMS = new Set(["echo", "printf", "grep", "egrep", "fgrep", "ls", "cat", "head", "tail", "wc", "cp", "mv", "rm", "mkdir", "touch"]);
+const TEXT_PROGRAMS = new Set(["echo", "printf", "grep", "egrep", "fgrep", "ls", "cat", "head", "tail", "wc", "cp", "mv", "rm", "mkdir", "touch", "cd"]);
 
 const EXPANSION = /[$`{]|<\(/;
+
+/**
+ * A glob with every bracket expression as `*`. A bracket may hold `]` itself (`[[:alpha:]]`, `[[=e=]]`, `[[.e.]]`,
+ * `[e\]]`), so the span from the word's first `[` to its last `]` (or to its end) becomes `*`: it matches at least what
+ * bash matches, never less.
+ */
+function withoutBrackets(text: string): string {
+  const open = text.indexOf("[");
+  if (open < 0) return text;
+  const close = text.lastIndexOf("]");
+  return `${text.slice(0, open)}*${close > open ? text.slice(close + 1) : ""}`;
+}
 
 /** Whether a word the shell decides may become one of `words`: an expansion may be anything, a glob what it matches. */
 function mayBecome(text: string, words: readonly string[]): boolean {
   if (EXPANSION.test(text)) return true;
-  let source = "";
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text[index]!;
-    const close = char === "[" ? text.indexOf("]", index + 2) : -1;
-    if (close > 0) index = close;
-    source += char === "*" ? ".*" : char === "?" || close > 0 ? "." : char.replace(/[\\^$.|+()[\]{}]/g, "\\$&");
-  }
+  const source = withoutBrackets(text).replace(/[\\^$.|+()[\]{}]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".");
   const glob = new RegExp(`^${source}$`, "is");
   return words.some((word) => glob.test(word));
 }
 
 /** An unknown word that may name the launcher: its last path part, before a version (`om?ga@latest`). */
 function mayBeLauncher(text: string): boolean {
-  const base = text.slice(text.lastIndexOf("/") + 1);
+  const glob = withoutBrackets(text);
+  const base = glob.slice(glob.lastIndexOf("/") + 1);
   const at = base.indexOf("@", 1);
   return EXPANSION.test(text) || mayBecome(at > 0 ? base.slice(0, at) : base, ["omega", "omega.js", "omega.mjs", "omega.cjs", "index.js"]);
 }
 
-/** An unknown word in the subcommand's place: `deploy`, or a flag (an env file) that moves the subcommand on. */
-function mayBeSubcommand(text: string): boolean {
-  return mayBecome(text, ["deploy"]) || /^[-*?[]/.test(text);
+/**
+ * An unknown word in the subcommand's place: `deploy`, or a flag (an env file) that moves the subcommand on to a later
+ * word that may be `deploy`. `"$EDITOR" *.md` and `rg omega *.md` have no such later word.
+ */
+function mayBeSubcommand(words: OmegaShellCommandWords, sub: number): boolean {
+  const deploy = (index: number): boolean => words.literals[index] === undefined
+    ? mayBecome(words.texts[index]!, ["deploy"])
+    : words.literals[index]!.toLowerCase() === "deploy";
+  return deploy(sub) || (/^[-*?[]/.test(words.texts[sub]!) && words.texts.some((_, index) => index > sub && deploy(index)));
 }
 
-/** The index of the word the launcher reads as the subcommand, past the leading env-file flags it consumes. */
+/** The index of the word the launcher reads as the subcommand, past the leading env-file flags it consumes and one `--`. */
 function subcommandIndex(literals: readonly (string | undefined)[], launcher: number): number {
   let index = launcher + 1;
+  let separator = false;
   for (;;) {
     const word = literals[index];
     if (word === "--env-file" || word === "--env-file-if-exists") index += 2;
     else if (word?.startsWith("--env-file=") === true || word?.startsWith("--env-file-if-exists=") === true) index += 1;
+    else if (word === "--" && !separator) [separator, index] = [true, index + 1];
     else return index;
   }
+}
+
+/** `NAME=value`, `NAME+=value`, `NAME[i]=value`: an assignment word, or a declaration's operand (`export c=…`). */
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=/;
+
+/** bash with `extglob` on reads `d@(e|x)ploy` as one glob word, where the lexer sees a subshell. */
+const EXTGLOB = /[?*+@!]\([^()]*\)/g;
+
+/** The line with each extglob group as `*`, innermost first, or the line itself when it has none. */
+function withoutExtglobs(command: string): string {
+  let line = command;
+  for (let previous = ""; previous !== line;) [previous, line] = [line, line.replace(EXTGLOB, "*")];
+  return line;
 }
 
 /**
@@ -146,20 +176,39 @@ function subcommandIndex(literals: readonly (string | undefined)[], launcher: nu
  * (the exact word `--help` or `-h`, as the CLI checks, and not `deploy import`) changes nothing, but
  * that exemption holds only for a plain line: no expansion (`$`), process substitution, backtick or
  * here-document, nothing the lexer could not read, and no quoted word that itself spells a deploy.
+ * A line with an extglob group is read twice: as the lexer sees it, and with each group as `*`.
  */
 function isDeploymentChange(command: string, depth = 0): boolean {
+  const globbed = withoutExtglobs(command);
+  return readsAsDeployment(command, depth) || (globbed !== command && readsAsDeployment(globbed, depth));
+}
+
+function readsAsDeployment(command: string, depth: number): boolean {
   const { commands, anomalies } = omegaShellCommandWords(command);
+  // `eval` reads its words again as a new line: `eval omega '{deploy,}' --yes`. A single word that spells a
+  // deploy is a script another program may run (`ssh`, `bash -c`), and the shell that runs it expands its braces
+  // and globs too: `ssh host 'omega {deploy,} --yes'`. So is a value the line assigns (`c='omega d?ploy'; $c`).
+  const script = (text: string): boolean => depth < 3 && /\s/.test(text) && isDeploymentChange(text, depth + 1);
+  const values = commands.flatMap(({ texts, assignments }) => [...assignments, ...texts])
+    .filter((text) => ASSIGNMENT.test(text)).map((text) => text.slice(text.indexOf("=") + 1));
+  if (values.some(script)) return true;
+  const assigns = values.length > 0;
   let exemptSeen = false;
-  for (const { texts, literals, patterns } of commands) {
+  for (const words of commands) {
+    const { texts, literals, splits } = words;
     const runs = !TEXT_PROGRAMS.has(literals[0]?.slice(literals[0].lastIndexOf("/") + 1).toLowerCase() ?? "");
-    for (let i = 0; i + 1 < literals.length; i += 1) {
+    for (let i = 0; i < literals.length; i += 1) {
       const sub = subcommandIndex(literals, i);
-      const unknownSub = runs && sub < literals.length && literals[sub] === undefined && mayBeSubcommand(texts[sub]!);
+      const unknownSub = runs && sub < literals.length && literals[sub] === undefined && mayBeSubcommand(words, sub);
       // A word the shell decides (an expansion or a glob) is unknown until it runs: `$o deploy`, `omega $sub`,
-      // `omega dep?oy`, `pnpm om{e,}ga deploy`. An unknown launcher before `deploy` or an unknown subcommand is
-      // a deploy, and so is a launcher before an unknown word when either is a pattern: `om?ga d?ploy`, `$o d?ploy`.
+      // `omega dep?oy`, `pnpm om{e,}ga deploy`. An unknown launcher before `deploy` is a deploy, and so is one before
+      // an unknown subcommand when either is a glob (`om?ga d?ploy`, `$o d?ploy`) or the line assigns the values its
+      // expansions may read (`o=omega; s=deploy; "$o" "$s"`), where an unquoted one may split into both
+      // (`a='omega d'; b=eploy; $a$b`). The environment's own values alone stay text: `${EDITOR:-vi} "$f"`.
       if (literals[i] === undefined) {
-        if (runs && mayBeLauncher(texts[i]!) && (literals[sub]?.toLowerCase() === "deploy" || ((patterns[i] === true || patterns[sub] === true) && unknownSub))) return true;
+        const glob = (index: number): boolean => literals[index] === undefined && !/[$`]|<\(/.test(texts[index] ?? "$");
+        if (runs && mayBeLauncher(texts[i]!) && (literals[sub]?.toLowerCase() === "deploy" || (assigns && splits[i] === true)
+          || (unknownSub && (assigns || glob(i) || glob(sub))))) return true;
         continue;
       }
       if (!isOmegaLauncher(literals[i])) continue;
@@ -174,12 +223,8 @@ function isDeploymentChange(command: string, depth = 0): boolean {
       }
       return true;
     }
-    // `eval` reads its words again as a new line: `eval omega '{deploy,}' --yes`. A single word that spells a
-    // deploy is a script another program may run (`ssh`, `bash -c`), and the shell that runs it expands its braces
-    // and globs too: `ssh host 'omega {deploy,} --yes'`.
-    const script = (text: string): boolean => depth < 3 && /\s/.test(text) && isDeploymentChange(text, depth + 1);
     if (literals[0] === "eval" && script(texts.slice(1).join(" "))) return true;
-    if (texts.some((text) => DEPLOYMENT_CHANGE_TEXT.test(text) || (/[*?[{]/.test(text) && script(text)))) return true;
+    if (texts.some((text) => DEPLOYMENT_CHANGE_TEXT.test(text) || (/[*?[{]|[+@!]\(/.test(text) && script(text)))) return true;
   }
   if (!DEPLOYMENT_CHANGE_TEXT.test(command)) return false;
   // On a plain line every `omega deploy` in the text is one of the commands read above.

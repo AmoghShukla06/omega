@@ -88,10 +88,40 @@ const DEPLOYS = [
   "O=omega; pnpm $O deploy --yes",
   "O=omega; $O d?ploy --yes",
   "ssh host 'pnpm omega d?ploy --yes'",
+  // A bracket expression may hold `]` itself: POSIX, equivalence and collating classes, and an escaped `]`.
+  "pnpm omega d[[:alpha:]]ploy --yes",
+  "pnpm om[[:alpha:]]ga deploy --yes",
+  "pnpm omega d[e\\]]ploy --yes",
+  "pnpm omega d[[=e=]]ploy --yes",
+  "pnpm omega d[[.e.]]ploy --yes",
+  "pnpm omega d{[[:alpha:]],x}ploy --yes",
+  // extglob groups, which the lexer reads as subshells.
+  "shopt -s extglob\npnpm omega d@(e|x)ploy --yes",
+  "pnpm omega d+(e)ploy --yes",
+  "pnpm omega d?(e)ploy --yes",
+  "pnpm omega d*(e)ploy --yes",
+  "pnpm omega !(x) --yes",
+  "pnpm om@(e)ga deploy --yes",
+  "bash -c $'shopt -s extglob\\npnpm omega d\\x40(e)ploy --yes'",
+  // Brace lists and sequences.
+  "pnpm omega d{e,x}ploy --yes",
+  "pnpm omega {d..d}eploy --yes",
+  // A runner's `--`, and the build's entry named from inside the package.
+  "npm run omega -- deploy --yes",
+  "node dist/index.js deploy --yes",
+  // Values the line assigns and then expands.
+  "O=omega; S=deploy; $O $S --yes",
+  "O=omega; S=deploy; \"$O\" \"$S\" --yes",
+  "c='omega d?ploy --yes'; $c",
+  "a='omega d'; b=eploy; $a$b --yes",
+  "c='omega d?ploy --yes'; bash -c \"$c\"",
 ];
 
 // Lines that only name omega as text, globs no launcher or subcommand can match, and a read-only deploy.
-const NOT_DEPLOYS = ["ls -la", "ls *.ts *.md", "grep -rn omega src/*", "pnpm omega deploy status"];
+const NOT_DEPLOYS = [
+  "ls -la", "ls *.ts *.md", "grep -rn omega src/*", "pnpm omega deploy status", "git add * */*", "rg omega *.md",
+  "PY=python3; \"$PY\" x.py",
+];
 
 describe.each(["default", "auto-edit"] as const)(
   "chat deploy approval through bash expansions (%s mode)",

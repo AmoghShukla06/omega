@@ -58,8 +58,10 @@ export interface OmegaShellCommandWords {
    * sequence (`{a..z}`).
    */
   readonly literals: readonly (string | undefined)[];
-  /** Whether each word is a glob or a brace the reader did not expand: its files or the shell decide its words. */
-  readonly patterns: readonly boolean[];
+  /** Whether each word holds an unquoted expansion that bash splits into words: `c='omega deploy'; $c` runs two. */
+  readonly splits: readonly boolean[];
+  /** The command's leading `NAME=value` words, after quote removal (a line's bare `c='…'` is a command of only these). */
+  readonly assignments: readonly string[];
 }
 
 /**
@@ -105,6 +107,11 @@ function collect(
 ): void {
   if (depth > MAX_DEPTH) return;
   for (const event of parseShellEvents(tokens)) {
+    // An assignment's value is text a later word may run (`c='omega deploy'; $c`), and its substitutions run now.
+    if (commands !== undefined && event.kind === "command" && event.assignments.length > 0) {
+      collectSubstitutions(event.assignments, depth, [], [], commands);
+      if (event.words.length === 0) commands.push(commandWords([], event.assignments));
+    }
     if (event.kind !== "command" || event.words.length === 0) {
       if (event.kind === "data" || event.kind === "pattern") collectSubstitutions(event.words, depth, all, leaves, commands);
       continue;
@@ -112,7 +119,7 @@ function collect(
     collectSubstitutions(event.words, depth, all, leaves, commands);
     const segment = event.words.map(renderWord).join(" ");
     all.push(segment);
-    commands?.push(commandWords(event.words));
+    commands?.push(commandWords(event.words, event.assignments));
     if (!collectInvocation(event.words, 0, depth, all, leaves, commands)) leaves.push(segment);
   }
 }
@@ -199,10 +206,10 @@ const BRACE_SEQUENCE = /^(?:-?\d+\.\.-?\d+|[A-Za-z]\.\.[A-Za-z])(?:\.\.-?\d+)?$/
  * A word is literal only when nothing else can change it: no expansion, no unquoted glob character
  * and no brace sequence.
  */
-function commandWords(words: readonly ShellWord[]): OmegaShellCommandWords {
+function commandWords(words: readonly ShellWord[], assignments: readonly ShellWord[] = []): OmegaShellCommandWords {
   const texts: string[] = [];
   const literals: (string | undefined)[] = [];
-  const patterns: boolean[] = [];
+  const splits: boolean[] = [];
   for (const word of words) {
     const atoms = word.parts.flatMap((part): Atom[] => part.kind !== "text" ? [part]
       : part.text === "" ? [{ kind: "char", char: "", special: false }]
@@ -213,13 +220,18 @@ function commandWords(words: readonly ShellWord[]): OmegaShellCommandWords {
       // An unquoted empty alternative is no word at all: `{omega,} deploy` is `omega deploy`.
       if (result.length === 0) continue;
       texts.push(result.map((atom) => (atom.kind === "char" ? atom.char : renderPart(atom))).join(""));
-      const pattern = !exact || isGlob(result);
-      patterns.push(pattern);
-      const literal = !pattern && result.every((atom) => atom.kind === "char");
+      const literal = exact && !isGlob(result) && result.every((atom) => atom.kind === "char");
       literals.push(literal ? result.map((atom) => (atom.kind === "char" ? atom.char : "")).join("") : undefined);
+      splits.push(result.some(splitsWord));
     }
   }
-  return { texts, literals, patterns };
+  return { texts, literals, splits, assignments: assignments.map(renderWord) };
+}
+
+/** An unquoted expansion whose text bash splits into words; `$?`, `$#`, `$$`, `$!`, `$-` and `$((…))` are never more than one. */
+function splitsWord(atom: Atom): boolean {
+  if (atom.kind === "param") return !atom.quoted && !/^[?#$!-]$/.test(atom.name);
+  return (atom.kind === "complex-param" || atom.kind === "command-sub") && !atom.quoted;
 }
 
 /** An unquoted `*` or `?`, or an unquoted `[` with a `]` after it: bash matches the word against files. */
