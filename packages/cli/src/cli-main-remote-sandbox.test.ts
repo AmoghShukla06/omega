@@ -5,7 +5,7 @@ import { main } from "./cli-main.js";
 describe("omega CLI entry and sandbox.mode 'remote'", () => {
   afterEach(() => resetRemoteSandboxProvidersForTests());
 
-  it("registers the E2B and Daytona providers so any spec the process runs can use them", async () => {
+  it("registers all hosted providers so remote specs can use each supported backend", async () => {
     resetRemoteSandboxProvidersForTests();
     const write = process.stdout.write.bind(process.stdout);
     process.stdout.write = (() => true) as typeof process.stdout.write;
@@ -14,6 +14,6 @@ describe("omega CLI entry and sandbox.mode 'remote'", () => {
     } finally {
       process.stdout.write = write;
     }
-    expect(listRemoteSandboxProviders()).toEqual(["daytona", "e2b"]);
+    expect(listRemoteSandboxProviders()).toEqual(["daytona", "e2b", "modal", "omega"]);
   });
 });

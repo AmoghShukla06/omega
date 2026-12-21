@@ -152,3 +152,12 @@ async function drive(pool: WarmMachinePool, record: MachineRecord): Promise<Mach
     };
   }
 }
+
+export {
+  createSwarmPoolReconciler,
+  createWorkerPoolReconciler,
+  type SwarmPoolReconcilerReport,
+  type SwarmPoolReconciler,
+  type SwarmPoolReconcilerOptions,
+  type SwarmPoolWorkloadSource
+} from "./swarm-pool-reconciler.js";

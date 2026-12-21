@@ -120,19 +120,35 @@ export {
 export {
   REGION_MATCH_WEIGHT,
   TEMPLATE_LOCALITY_WEIGHT,
+  labelsMatchPool,
+  poolMatchesRequirements,
   selectNode,
+  selectPool,
+  selectPoolForRequirements,
+  type LabelledPool,
   type PlacementCandidate,
   type PlacementContext,
   type PlacementDecision,
+  type PlacementLabels,
   type PlacementScore,
-  type PlacementWant
+  type PlacementWant,
+  type PoolPlacementCandidate,
+  type PoolPlacementDecision
 } from "./placement.js";
 
 export {
   DEFAULT_ORPHANED_AFTER_MS,
   createMachineReconciler,
+  createSwarmPoolReconciler,
+  createWorkerPoolReconciler,
   type MachineReconcileAction,
   type MachineReconcileReport,
   type MachineReconciler,
-  type MachineReconcilerOptions
+  type MachineReconcilerOptions,
+  type SwarmPoolReconcilerReport,
+  type SwarmPoolReconciler,
+  type SwarmPoolReconcilerOptions,
+  type SwarmPoolWorkloadSource
 } from "./reconciler.js";
+
+export * from "./swarm-pool.js";

@@ -175,3 +175,87 @@ function describeScore(candidate: PlacementCandidate): string {
     `load=${leastLoaded.toFixed(3)} total=${total.toFixed(3)}`
   );
 }
+
+/** A pool or worker's non-secret scheduling labels. */
+export type PlacementLabels = Readonly<Record<string, string>>;
+
+export interface LabelledPool {
+  readonly poolId: string;
+  readonly labels: PlacementLabels;
+}
+
+export interface PoolPlacementCandidate {
+  readonly pool: LabelledPool;
+  readonly eligible: boolean;
+  readonly reasons: readonly string[];
+}
+
+export interface PoolPlacementDecision {
+  readonly selected?: LabelledPool;
+  readonly candidates: readonly PoolPlacementCandidate[];
+  readonly explanation: string;
+}
+
+/** Return true only when every required label is supplied by the pool. */
+export function labelsMatchPool(poolLabels: PlacementLabels, requires: PlacementLabels = {}): boolean {
+  return Object.entries(requires).every(([key, value]) => poolLabels[key] === value);
+}
+
+/** Alias for callers that phrase the operation as a predicate. */
+export const poolMatchesRequirements = labelsMatchPool;
+
+/**
+ * Pick the first matching pool deterministically. Label matching is deliberately exact: a worker
+ * asking for `gpu=a10` must not be sent to a pool that merely has a `gpu` label.
+ */
+export function selectPoolForRequirements(
+  pools: readonly LabelledPool[],
+  requires: PlacementLabels = {}
+): PoolPlacementDecision {
+  if (!Array.isArray(pools)) throw new MachineError("invalid_options", "selectPoolForRequirements requires pools.");
+  const wanted = validatePlacementLabels(requires, "requires");
+  const candidates = pools
+    .map((pool) => {
+      if (pool === null || typeof pool !== "object" || typeof pool.poolId !== "string") {
+        throw new MachineError("invalid_options", "Every placement pool needs a poolId and labels.");
+      }
+      const labels = validatePlacementLabels(pool.labels, `${pool.poolId}.labels`);
+      const eligible = labelsMatchPool(labels, wanted);
+      return {
+        pool: { poolId: pool.poolId, labels },
+        eligible,
+        reasons: eligible ? [] : [
+          ...Object.entries(wanted)
+            .filter(([key, value]) => labels[key] !== value)
+            .map(([key, value]) => `requires ${key}=${value}`)
+        ]
+      } satisfies PoolPlacementCandidate;
+    })
+    .sort((left, right) => left.pool.poolId.localeCompare(right.pool.poolId));
+  const selected = candidates.find((candidate) => candidate.eligible)?.pool;
+  return {
+    ...(selected === undefined ? {} : { selected }),
+    candidates,
+    explanation:
+      selected === undefined
+        ? `no pool satisfies ${Object.entries(wanted).map(([key, value]) => `${key}=${value}`).join(", ") || "the requested labels"}`
+        : `placed on pool ${selected.poolId}`
+  };
+}
+
+/** Compatibility spelling for the worker-pool scheduler. */
+export const selectPool = selectPoolForRequirements;
+
+function validatePlacementLabels(value: PlacementLabels, field: string): PlacementLabels {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new MachineError("invalid_options", `${field} must be an object.`);
+  }
+  const labels: Record<string, string> = {};
+  for (const [key, raw] of Object.entries(value)) {
+    if (!/^[A-Za-z0-9_.-]{1,64}$/u.test(key) || typeof raw !== "string" || raw.length > 256) {
+      throw new MachineError("invalid_options", `${field} has invalid labels.`);
+    }
+    labels[key] = raw;
+  }
+  return labels;
+}

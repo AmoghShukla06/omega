@@ -383,3 +383,5 @@ export function createWarmMachinePool(options: WarmMachinePoolOptions): WarmMach
     }
   };
 }
+
+export * from "./swarm-pool.js";
