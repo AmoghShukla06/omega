@@ -95,6 +95,56 @@ export function normalizeBareCommands(lines, command) {
   return out;
 }
 
+/**
+ * A family whose usage line names its commands in a placeholder (`omega auth <login|status|logout> …`)
+ * may list each command's options as rows under it, without the `omega <family>` prefix:
+ *     login   --<vendor> --api-key             store a vendor API key
+ *             --key <value>                    provide the key inline
+ *             --device | --headless            force the device-code flow
+ *     status  [--json]                         show configured backends
+ * Rewrite a row that starts with a named command to the prefixed form, and each `--flag` row under it to
+ * `omega auth login [--key <value>]` (its description and wrapped lines dropped), so the flags attach to
+ * that command. Only words the placeholder names start a row.
+ */
+export function normalizePlaceholderRows(lines, command) {
+  const escaped = command.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+  const named = new Set(lines.flatMap((line) => {
+    const match = new RegExp(`^${escaped} <([a-z][a-z0-9-]*(?:\\|[a-z][a-z0-9-]*)+)>`).exec(line);
+    return match ? match[1].split("|") : [];
+  }));
+  if (named.size === 0) return lines;
+  const out = [];
+  let current;
+  let rowIndent = 0;
+  let column = 0;
+  for (const line of lines) {
+    const lead = /^\s*/.exec(line)[0].length;
+    const row = /^ {2}([a-z][a-z0-9-]*)\s{2,}(\S.*)$/.exec(line);
+    if (row && named.has(row[1])) {
+      current = row[1];
+      rowIndent = lead;
+      column = line.length - row[2].length;
+      // The row keeps its indent, so a later row at that indent is not folded into this one's note.
+      out.push(`${" ".repeat(lead)}${command} ${current} ${row[2]}`);
+      continue;
+    }
+    // A flag row starts in the row's syntax column; a line indented further wraps a description.
+    const flag = /^\s+(--?[A-Za-z][\w-]*(?: \| --?[A-Za-z][\w-]*)*)(.*)$/.exec(line);
+    if (current !== undefined && flag && lead === column) {
+      // Syntax only: the row's description is about the flag, not the command, so it must not become the
+      // command's note. `--device | --headless` becomes `[--device|--headless]`.
+      const syntax = flag[2].split(/\s{3,}/)[0].trimEnd();
+      out.push(`${" ".repeat(rowIndent)}${command} ${current} [${flag[1].replace(/ \| /g, "|")}${syntax}]`);
+      continue;
+    }
+    // A wrapped description of a row: dropped with the row's description, so it is not read as syntax.
+    if (current !== undefined && line.trim() !== "" && lead > column) continue;
+    if (line.trim() === "" || lead <= rowIndent) current = undefined;
+    out.push(line);
+  }
+  return out;
+}
+
 /** A line that carries on the syntax of the usage line above it: `[--format a|b]`, `<file>`, `--out <path> [--json]`. */
 function isSyntaxContinuation(text) {
   if (/^[[<(|]/.test(text)) return true;
@@ -167,7 +217,7 @@ export function parseFamily(family, text) {
   const names = [family.name, family.dispatchName, ...family.aliases].filter((n, i, all) => all.indexOf(n) === i);
   const heads = family.binary ? [family.binary] : names.map((n) => `omega ${n}`);
   const command = family.binary ?? `omega ${family.name}`;
-  const lines = foldUsageLines(normalizeBareCommands(String(text).split("\n"), command), heads);
+  const lines = foldUsageLines(normalizePlaceholderRows(normalizeBareCommands(String(text).split("\n"), command), command), heads);
   const usageLines = [];
   const prose = [];
   const unparsed = [];
