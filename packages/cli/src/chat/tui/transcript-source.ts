@@ -194,6 +194,8 @@ export interface PagerLine {
   readonly kind: PagerLineKind;
   /** The entry this line belongs to (headers + bodies) — separators have none. */
   readonly entryN?: number;
+  /** On a wrapped display row: the index of the logical line it was cut from. */
+  readonly sourceIndex?: number;
 }
 
 /** Classify one markdown line for tone (default mode only — raw mode skips classification). */
@@ -281,16 +283,16 @@ export function pagerLines(entries: readonly TranscriptEntry[], raw: boolean): r
 export function wrapPagerLines(lines: readonly PagerLine[], columns: number): readonly PagerLine[] {
   const width = Math.max(1, Math.floor(columns));
   const wrapped: PagerLine[] = [];
-  for (const line of lines) {
+  lines.forEach((line, sourceIndex) => {
     if (line.text.length === 0) {
-      wrapped.push(line);
-      continue;
+      wrapped.push({ ...line, sourceIndex });
+      return;
     }
     const chunks = wrapAnsi(line.text, width, { hard: true, trim: false, wordWrap: false }).split("\n");
     for (const chunk of chunks) {
-      wrapped.push({ ...line, text: chunk });
+      wrapped.push({ ...line, text: chunk, sourceIndex });
     }
-  }
+  });
   return wrapped;
 }
 

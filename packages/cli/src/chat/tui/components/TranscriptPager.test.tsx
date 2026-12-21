@@ -105,6 +105,23 @@ describe("TranscriptPager (Ctrl-T overlay)", () => {
     expect(lastFrame() ?? "").toContain("needle two");
   });
 
+  it("finds a query that the wrap column cuts in two", async () => {
+    // Content is 20 cells wide at 24 columns: "ERROR: boom" starts at cell 15 and wraps after "ERROR".
+    const body = [...Array.from({ length: 12 }, (_, i) => `filler ${i + 1}`), `${"x".repeat(15)}ERROR: boom happened`].join("\n");
+    const source = sourceOf([msg("assistant", body)]);
+    const { lastFrame, stdin } = render(
+      <TranscriptPager theme={defaultTuiTheme} source={source} raw={true} columns={24} rows={4} onClose={noop} onToggleRaw={noop} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filler 1"));
+    stdin.write("/");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("enter jumps"));
+    stdin.write("ERROR: boom");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/ERROR: boom"));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("1 match · 1/1"));
+    expect(lastFrame() ?? "").toContain("ERROR");
+  });
+
   it("q closes and r toggles raw mode", async () => {
     const onClose = vi.fn();
     const onToggleRaw = vi.fn();

@@ -63,11 +63,21 @@ export function TranscriptPager({ theme, source, raw, rows, columns = 80, onClos
   const horizontalMax = Math.max(0, maxLineWidth - contentWidth);
   const horizontalStep = Math.max(1, contentWidth - 4);
   const visibleHorizontalOffset = Math.min(horizontalOffset, horizontalMax);
-  const matches = useMemo(() => searchMatches(displayLines, query), [displayLines, query]);
+  // Search runs over the logical lines, so a match that a hard wrap cuts in two is still found; each
+  // match then maps to the first display row of its line for scrolling and the highlight.
+  const displaySource = useMemo(() => displayLines.map((line, row) => line.sourceIndex ?? row), [displayLines]);
+  const firstDisplayRow = useMemo(() => {
+    const rowsByLine: number[] = [];
+    displaySource.forEach((source, row) => { rowsByLine[source] ??= row; });
+    return rowsByLine;
+  }, [displaySource]);
+  const displayMatches = (found: readonly number[]): readonly number[] => found.map((line) => firstDisplayRow[line] ?? 0);
+  const logicalMatches = useMemo(() => searchMatches(lines, query), [lines, query]);
+  const matches = useMemo(() => displayMatches(logicalMatches), [logicalMatches, firstDisplayRow]);
   const viewport = Math.max(3, rows);
   const top = clampTop(topState, displayLines.length, viewport);
-  const currentMatchLine =
-    matchIdx !== undefined && matchIdx < matches.length ? matches[matchIdx] : undefined;
+  const currentMatchSource =
+    matchIdx !== undefined && matchIdx < logicalMatches.length ? logicalMatches[matchIdx] : undefined;
 
   const jumpToMatch = (idx: number | undefined): void => {
     setMatchIdx(idx);
@@ -99,7 +109,7 @@ export function TranscriptPager({ theme, source, raw, rows, columns = 80, onClos
         const q = searchDraft;
         setSearchDraft(undefined);
         setQuery(q);
-        const found = searchMatches(lines, q);
+        const found = displayMatches(searchMatches(lines, q));
         const idx = firstMatchAtOrAfter(found, top);
         setMatchIdx(idx);
         if (idx !== undefined && found[idx] !== undefined) {
@@ -213,7 +223,7 @@ export function TranscriptPager({ theme, source, raw, rows, columns = 80, onClos
         ) : (
           visible.map((line, i) => {
             const tone = raw && line.kind === "header" ? { color: theme.accent, bold: true } : lineColor(line);
-            const isCurrentMatch = currentMatchLine !== undefined && top + i === currentMatchLine;
+            const isCurrentMatch = currentMatchSource !== undefined && displaySource[top + i] === currentMatchSource;
             return (
               <Text
                 key={`${top + i}`}
