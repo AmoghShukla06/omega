@@ -350,7 +350,7 @@ async function runsAction(args: readonly string[], io: RunsCommandIo, given: Run
         return 2;
       }
     }
-    const format = (valueAfter(args, "--format") ?? "jsonl") as string;
+    const format = args.includes("--format") ? valueAfter(args, "--format") : "jsonl";
     if (action === "export" && format !== "jsonl" && format !== "csv") {
       out("error: --format must be jsonl or csv\n");
       return 2;
