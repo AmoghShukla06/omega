@@ -50,6 +50,13 @@ describe("structured values: a secret name masks everything below it", () => {
     expect(redactSecretsInJsonValue(card)).toEqual(card);
     expect(
       redactSecretsInJsonValue({
+        credentials: [{ ref: "credential:summarizer-token", status: "resolved", value: PLAIN }],
+      }),
+    ).toEqual({
+      credentials: [{ ref: "credential:summarizer-token", status: "resolved", value: R }],
+    });
+    expect(
+      redactSecretsInJsonValue({
         token: { secretRef: "vault://a" },
         usage: { maxTokens: 64, input_tokens: 5, tokens: { output: 7 } },
       }),

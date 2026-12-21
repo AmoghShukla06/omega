@@ -521,8 +521,8 @@ function redactBase64PrivateKeys(text: string): string {
     Buffer.from(run, "base64").toString("latin1").includes("PRIVATE KEY") ? REDACTED_PLACEHOLDER : run);
 }
 
-/** Field names that describe a credential or name its owner rather than hold it: below a secret name they stay readable. */
-const DESCRIPTIVE_FIELD_NAMES = new Set(["type", "in", "name", "location", "scheme", "bearerformat", "description", "title", "format", "user", "username"]);
+/** Field names that describe a credential, its state or its owner rather than hold it: below a secret name they stay readable. */
+const DESCRIPTIVE_FIELD_NAMES = new Set(["type", "in", "name", "location", "scheme", "bearerformat", "description", "title", "format", "user", "username", "id", "kind", "label", "provider", "source", "status", "state", "reason", "createdat", "updatedat", "expiresat"]);
 
 /** The walk behind {@link redactSecretsInJsonValue}; `above` is true below a secret name. */
 function redactJsonTree(value: JsonValue, options: SecretRedactionOptions, key: string | undefined, above: boolean): JsonValue {

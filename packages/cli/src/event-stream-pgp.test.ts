@@ -70,7 +70,8 @@ it("masks the PGP body and preserves the suffix in completed terminal output", (
   withEventRows((stream, rows) => {
     const originalContent = `${header}\n\n${body}\n${footer}${suffix}`;
     stream.finish("completed", originalContent);
+    // The shared secret screen now names PGP armor too, so its marker may be the one that masks the block.
     expect(rows.find(row => row.type === "run.finished")?.output)
-      .toMatch(/^\[redacted(?: private key)?\]\nOrdinary text resumes\.$/i);
+      .toMatch(/^\[redacted(?: private key|:secret\.pem-private-key)?\]\nOrdinary text resumes\.$/i);
   });
 });
