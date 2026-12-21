@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -65,11 +65,7 @@ describe("chat processing location", () => {
   });
 
   it("shows only the host for a configured custom provider", () => {
-    const home = join(
-      tmpdir(),
-      `omega-processing-location-${Date.now()}-${Math.random().toString(16).slice(2)}`,
-    );
-    mkdirSync(home, { recursive: true });
+    const home = mkdtempSync(join(tmpdir(), "omega-processing-location-"));
     try {
       writeFileSync(
         join(home, "providers.json"),
