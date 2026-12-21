@@ -209,7 +209,7 @@ export function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/delegate-society-tool.ts:527-542`, and the default depth (`packages/core/src/delegate-society-tool.ts:190`).
+`packages/core/src/delegate-society-tool.ts:526-541`, and the default depth (`packages/core/src/delegate-society-tool.ts:189`).
 
 </details>
 

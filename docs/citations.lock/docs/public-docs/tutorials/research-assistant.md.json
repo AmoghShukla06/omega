@@ -23,7 +23,7 @@
       "packages/core/src/society-runtime.ts:474-480": [{ "text": "*/", "sha": "be21db273f46" }],
       "packages/core/src/society-runtime.ts:529-536": [{ "text": "", "sha": "87501a1121eb" }],
       "packages/core/src/society-runtime.ts:6241-6250": [{ "text": "// Check deps", "sha": "30246b12eab2" }],
-      "packages/core/src/society-runtime.ts:6658-6673": [{ "text": "const collectContributions = (): void => {", "sha": "cc3bcf53dba2" }],
+      "packages/core/src/society-runtime.ts:6661-6676": [{ "text": "const collectContributions = (): void => {", "sha": "cc3bcf53dba2" }],
       "packages/core/src/tb-task-decomposition.ts:69-92": [{ "text": "const ROLE_ALIASES: Readonly<Record<string, SubtaskRole>> = {", "sha": "1912bb1414f4" }],
       "packages/core/src/types.ts:1691-1692": [{ "text": "/** The spec of the agent that is running. */", "sha": "8f078d77482d" }],
       "packages/core/src/web-research.ts:1395-1411": [{ "text": "name: \"web_fetch\",", "sha": "d7a57ef91517" }],

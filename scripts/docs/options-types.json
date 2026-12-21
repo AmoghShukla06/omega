@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13832
+    "fields": 13838
   },
   "types": [
     {
@@ -9085,7 +9085,22 @@
         "signal",
         "clock",
         "runId",
-        "idGen"
+        "idGen",
+        {
+          "name": "maxDepth",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        },
+        {
+          "name": "admissionMaxDepth",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        },
+        {
+          "name": "admissionMaxChildren",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        }
       ]
     },
     {
@@ -10240,7 +10255,17 @@
         "circuitBreakerRounds",
         "circuitBreakerFailureRatio",
         "now",
-        "onProgress"
+        "onProgress",
+        {
+          "name": "runLimiter",
+          "from": "ElasticSocietyOptions",
+          "in": "packages/core/src/elastic-society.ts"
+        },
+        {
+          "name": "blockReason",
+          "from": "ElasticSocietyOptions",
+          "in": "packages/core/src/elastic-society.ts"
+        }
       ]
     },
     {
@@ -37929,6 +37954,11 @@
         },
         {
           "name": "debateStopOnConsensus",
+          "from": "SocietyRuntimeOptions",
+          "in": "packages/core/src/society-runtime.ts"
+        },
+        {
+          "name": "runLimiter",
           "from": "SocietyRuntimeOptions",
           "in": "packages/core/src/society-runtime.ts"
         }
