@@ -310,7 +310,8 @@ function applyEditDiffs(diffs: readonly string[], cwd: string, reverse: boolean)
   }
   return { applied, failed };
 }
-import { SchedulerService, nextFireOf, scheduledLineRefusal, scheduledPromptRefusal, type ScheduledTask, type ScheduledWorkflowTarget, type ScheduleTrigger } from "../scheduler.js";
+import { SchedulerService, nextFireOf, scheduledLineRefusal, scheduledPromptRefusal, scheduledWorkflowLine, type ScheduledTask, type ScheduledWorkflowTarget, type ScheduleTrigger } from "../scheduler.js";
+import { resolvesToSavedWorkflow } from "../saved-workflow-lane.js";
 import { setMcpSecret } from "../mcp-secrets.js";
 import { resolveSavedWorkflowTarget } from "../saved-workflows.js";
 import { savedWorkflowTokenReserved } from "../slash-command-runtime.js";
@@ -5005,6 +5006,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let schedulerService: SchedulerService | undefined;
   let scheduledFireHandler: ((prompt: string, origin: "scheduled", workflow?: ScheduledWorkflowTarget) => void) | undefined;
   let isReservedWorkflowCommand = (_command: string): boolean => false;
+  // Until startup binds the registry, no fired scheduled workflow is run.
+  let runsSavedWorkflowFn = (_line: string, _command: string): boolean => false;
   // GATE-CT-018 — prompts a scheduled task handed to the App to run as a turn (directly or through its
   // queue). Such a turn is the HOST speaking, not the operator: `submit` must not let it lift the
   // declined writes of earlier turns (a model can schedule a prompt). Consumed when the turn starts.
@@ -5066,9 +5069,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // W2-15 — a fired schedule is notify-worthy: you may be away from the terminal entirely.
           // Saved workflow schedules are routed through the live slash registry; ordinary schedules remain plain prompt text.
           if (task.workflow !== undefined) {
-            notifyRouter({ kind: "schedule-fired", taskId: task.id, prompt: `workflow ${task.workflow.command}${task.workflow.args.length > 0 ? ` ${task.workflow.args}` : ""}` });
+            const admitted = scheduledWorkflowLine(task.workflow, runsSavedWorkflowFn);
+            if (admitted === undefined) {
+              handlers?.onMessage({ id: `sched-refused-${task.id}-${createIdentifierSuffix()}`, role: "system", text: `⏰ scheduled task ${task.id} not run: its workflow is not a loaded saved workflow. Save it and schedule it again.` });
+              return;
+            }
+            notifyRouter({ kind: "schedule-fired", taskId: task.id, prompt: `workflow ${admitted.line}` });
             if (scheduledFireHandler !== undefined) {
-              scheduledFireHandler(task.prompt, "scheduled", task.workflow);
+              scheduledFireHandler(task.prompt, "scheduled", admitted.workflow);
             }
             return;
           }
@@ -8091,6 +8099,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         });
 
         isReservedWorkflowCommand = (command) => savedWorkflowTokenReserved(composition.registry, command);
+        runsSavedWorkflowFn = (line, command) => resolvesToSavedWorkflow(composition.registry, line, command);
         resolveSlashResultChannel = (line: string) => composition.registry.resolve(line)?.command.resultChannel;
         liveRegisteredSlashCommandsFn = () => [
           ...new Set([

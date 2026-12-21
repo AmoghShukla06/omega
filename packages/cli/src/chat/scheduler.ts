@@ -107,6 +107,25 @@ function parseSchedulePayload(argv: readonly string[], requiredMessage: string):
   return { prompt, workflow: { command, args } };
 }
 
+/**
+ * The slash line a fired scheduled workflow may run, or undefined. The schedule store is a file a
+ * repository can ship and is loaded unchecked, so the target is re-checked every time it fires: a
+ * saved-workflow command name, single-line text input, and a line that `runsSavedWorkflow` confirms
+ * resolves to that saved workflow (never a built-in such as /approve or /permission-profile).
+ */
+export function scheduledWorkflowLine(
+  workflow: unknown,
+  runsSavedWorkflow: (line: string, command: string) => boolean
+): { readonly line: string; readonly workflow: ScheduledWorkflowTarget } | undefined {
+  if (typeof workflow !== "object" || workflow === null) return undefined;
+  const command: unknown = (workflow as { readonly command?: unknown }).command;
+  const args: unknown = (workflow as { readonly args?: unknown }).args;
+  if (typeof command !== "string" || !SAVED_WORKFLOW_COMMAND.test(command)) return undefined;
+  if (typeof args !== "string" || /[\r\n\u2028\u2029]/u.test(args)) return undefined;
+  const line = args.length > 0 ? `${command} ${args}` : command;
+  return runsSavedWorkflow(line, command) ? { line, workflow: { command, args } } : undefined;
+}
+
 function createScheduleCommand(trigger: ScheduleTrigger, payload: SchedulePayload | { readonly error: string }): ScheduleCommand {
   return "error" in payload
     ? { kind: "error", message: payload.error }

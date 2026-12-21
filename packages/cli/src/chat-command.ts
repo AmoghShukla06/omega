@@ -15,7 +15,8 @@ import {
 import { contextWindowForModel } from "./chat/tui/context-ledger.js"; import { overlaySessionVendor } from "./connect/model-registry-overlay.js";
 import { withKnownCredentialMemoryWrites } from "./chat/known-credential-memory.js";
 import { durableTurnRunId } from "./chat/durable-turn.js"; import { createLifecycleHookConfigWarner } from "./chat/lifecycle-hooks.js"; import { chatNobodyCanAnswer, chatReducedRunStopOption, dispatchHoldingReducedRunStop, reducedDirectoryRunStop, refusedToolNames, renderReducedRunStop, reportReducedRunRefusals, takeReducedRunRefusals } from "./chat/reduced-run-stop.js";
-import { drainDueScheduledTaskStore, scheduledLineRefusal, scheduledPromptRefusal } from "./chat/scheduler.js";
+import { drainDueScheduledTaskStore, scheduledLineRefusal, scheduledPromptRefusal, scheduledWorkflowLine } from "./chat/scheduler.js";
+import { resolvesToSavedWorkflow } from "./chat/saved-workflow-lane.js";
 import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "./chat/scheduler-store.js";
 import { createScheduleSurfaceBeaconWriter } from "./schedule-daemon.js";
 import {
@@ -2182,9 +2183,12 @@ async function runChatCommand(
         },
         fire: async (task) => {
           if (task.workflow !== undefined) {
-            const command = `${task.workflow.command}${task.workflow.args.length > 0 ? ` ${task.workflow.args}` : ""}`;
-            const handled = await dispatchLineCommand(command);
-            if (!handled && !json) writeOut(io, `\n  scheduled workflow not run: ${command} is not a loaded saved workflow. Save it and schedule it again.\n`);
+            const admitted = scheduledWorkflowLine(task.workflow, (line, command) => resolvesToSavedWorkflow(slashRegistry, line, command));
+            if (admitted === undefined) {
+              if (!json) writeOut(io, `\n  ⏰ scheduled task ${task.id} not run: its workflow is not a loaded saved workflow. Save it and schedule it again.\n`);
+              return;
+            }
+            await dispatchLineCommand(admitted.line);
             return;
           }
           // A scheduled prompt is plain prompt text: a line this loop would read as a command is not enqueued.

@@ -33,7 +33,7 @@ import {
   type WorkflowRunStore,
   type WorkflowStepHooks
 } from "@omega/core";
-import type { ChatSlashCommand } from "../chat-slash-registry.js";
+import type { ChatSlashCommand, ChatSlashRegistry } from "../chat-slash-registry.js";
 import { ownField } from "../own-fields.js";
 import { workflowRunStoreFromPath } from "../run-stores.js";
 import { workflowApprovalDisplayText } from "../workflow-approval-display.js";
@@ -596,12 +596,26 @@ export async function continueSavedWorkflowRun(input: {
 }
 
 /** `/<name> [args] [--json]`: starts the saved workflow as a background lane. */
+// The run functions of the saved-workflow commands this module built: how a fired schedule proves its
+// line reaches a saved workflow and not a built-in or another extension with the same matcher.
+const savedWorkflowRuns = new WeakSet<object>();
+
+/** Whether `line` resolves, in `registry`, to the saved workflow command named `command`. */
+export function resolvesToSavedWorkflow<Ctx>(
+  registry: Pick<ChatSlashRegistry<Ctx>, "resolve">,
+  line: string,
+  command: string
+): boolean {
+  const match = registry.resolve(line);
+  return match !== undefined && match.command.name === command && savedWorkflowRuns.has(match.command.run);
+}
+
 export function createSavedWorkflowSlashCommand<Ctx>(
   descriptor: SavedWorkflowDescriptor,
   input: SavedWorkflowSlashInput,
   decisions: SavedWorkflowDecisionRegistry
 ): ChatSlashCommand<Ctx> {
-  return {
+  const command: ChatSlashCommand<Ctx> = {
     name: descriptor.command,
     summary: descriptor.summary,
     acceptsArgs: true,
@@ -644,6 +658,8 @@ export function createSavedWorkflowSlashCommand<Ctx>(
         : `  Started background workflow ${started.id}: ${descriptor.command}${parsed.args.length > 0 ? ` ${parsed.args}` : ""} — /task ${started.id} to follow, /tasks to list.\n`);
     }
   };
+  savedWorkflowRuns.add(command.run);
+  return command;
 }
 
 /** `/workflow-approve <task-id> [--reject] [--reason <why>] [--approval <id>] [--json]`. */
