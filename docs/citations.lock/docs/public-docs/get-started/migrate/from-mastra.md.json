@@ -52,7 +52,7 @@
       "packages/core/src/spend-budget.ts:124-127": [{ "text": "export const OMEGA_KNOWN_MODEL_PRICES: Readonly<Record<string, OmegaModelPrice>> = Object.freeze(Object.fromEntries(", "sha": "5b449f111f96" }],
       "packages/core/src/spend-budget.ts:155-158": [{ "text": "/**", "sha": "518c1137fcdc" }],
       "packages/core/src/tool-skill.ts:138-146": [{ "text": "export interface OmegaToolSkillRecord {", "sha": "ae3a6c4a9489" }],
-      "packages/core/src/types.ts:2041-2045": [{ "text": "/**", "sha": "f798ad27016b" }],
+      "packages/core/src/types.ts:2057-2061": [{ "text": "/**", "sha": "f798ad27016b" }],
       "packages/core/src/verified-task-tree.ts:290-304": [{ "text": "if (cert.verdict === \"pass\") return { kind: \"complete\" };", "sha": "9e2e72aa1ba4" }],
       "packages/core/src/verified-task-tree.ts:366": [{ "text": "const concurrency = Math.max(1, options.concurrency ?? 4);", "sha": "837582ad0559" }],
       "packages/core/src/verified-task-tree.ts:776-806": [{ "text": "if (!childOk.every(Boolean)) { node.status = \"abandoned\"; emit(\"abandon\", node, \"a child could not be verified\"); return false; }", "sha": "1b378338dc98" }],

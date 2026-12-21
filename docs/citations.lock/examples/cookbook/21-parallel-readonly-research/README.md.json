@@ -23,9 +23,9 @@
       "packages/core/src/runtime.ts:8656-8705": [{ "text": "...(runCall === call ? {} : { toolSuspensionArguments: runCall.arguments })", "sha": "d28f12406ee9" }],
       "packages/core/src/runtime.ts:8710-8713": [{ "text": "const recheckWrappedArguments = async (wrapped: JsonObject): Promise<{ readonly refused: ToolResult } | { readonly runArguments: JsonObject }> => {", "sha": "e97458c21625" }],
       "packages/core/src/tool-dispatch.ts:34-59": [{ "text": "export async function dispatchToolCalls<C, R>(", "sha": "7e8d34469ca5" }],
-      "packages/core/src/types.ts:1155-1162": [{ "text": "/**", "sha": "d91cdf0f4b84" }],
-      "packages/core/src/types.ts:2023-2032": [{ "text": "/**", "sha": "93e1268f3980" }],
-      "packages/core/src/types.ts:2102-2106": [{ "text": "/**", "sha": "9155a5f04741" }]
+      "packages/core/src/types.ts:1159-1166": [{ "text": "/**", "sha": "d91cdf0f4b84" }],
+      "packages/core/src/types.ts:2039-2048": [{ "text": "/**", "sha": "93e1268f3980" }],
+      "packages/core/src/types.ts:2118-2122": [{ "text": "/**", "sha": "9155a5f04741" }]
     }
   }
 }

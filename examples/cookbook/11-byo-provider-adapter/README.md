@@ -109,7 +109,7 @@ The service takes `POST /v1/generate` with `authorization: Bearer <key>`. Each f
 
 <details><summary>Source</summary>
 
-`ModelRequest`: `packages/core/src/types.ts:363`. `ModelResponse`: `packages/core/src/types.ts:697`. The service's cap: `examples/cookbook/11-byo-provider-adapter/inference-service.mjs:114-118`.
+`ModelRequest`: `packages/core/src/types.ts:367`. `ModelResponse`: `packages/core/src/types.ts:701`. The service's cap: `examples/cookbook/11-byo-provider-adapter/inference-service.mjs:114-118`.
 
 </details>
 

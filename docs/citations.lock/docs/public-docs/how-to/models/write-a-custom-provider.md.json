@@ -16,8 +16,8 @@
       "packages/core/src/runtime.ts:8641-8649": [{ "text": "if (!isSuspendableTool(toolDefinition)) error = new Error(`Tool ${call.name} paused the run, but it does not declare that it may suspend.`);", "sha": "4965427e8d2c" }],
       "packages/core/src/runtime.ts:9989-9992": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "0b72f6565a92" }],
       "packages/core/src/spend-budget.ts:884-900": [{ "text": "async reserve(provider: ModelProvider, request: ModelRequest): Promise<OmegaSpendReservation> {", "sha": "b5415d0e8c96" }],
-      "packages/core/src/types.ts:337-343": [{ "text": "export interface ModelToolSchema {", "sha": "37f74bbf19d4" }],
-      "packages/core/src/types.ts:373-375": [{ "text": "readonly messages: Message[];", "sha": "cf9ff8d4e69f" }],
+      "packages/core/src/types.ts:341-347": [{ "text": "export interface ModelToolSchema {", "sha": "37f74bbf19d4" }],
+      "packages/core/src/types.ts:377-379": [{ "text": "readonly messages: Message[];", "sha": "cf9ff8d4e69f" }],
       "packages/model-provider-adapter/src/index.ts:197": [{ "text": "return uniqueStrings([...(forbiddenSubstrings ?? []), ...(redactionSecrets ?? [])]);", "sha": "fe73a0b9adba" }],
       "packages/model-provider-adapter/src/index.ts:91-136": [{ "text": "export function createOmegaModelProviderAdapter(config: OmegaModelProviderAdapterConfig): OmegaModelProviderAdapter {", "sha": "f64a69a90619" }]
     }

@@ -113,7 +113,7 @@ A model provider is any object with an `id`, a `supports` list of modalities and
 
 <details><summary>Source</summary>
 
-The provider interface: `id` and `supports` (`packages/core/src/types.ts:875-882`), `generate` and the optional `stream` (`packages/core/src/types.ts:948-954`). The scripted model and `liveOrScripted`, from `@omega/core/testing`: `packages/core/src/testing/scripted-model.ts:81-168`, `packages/core/src/testing/live-model.ts:185-190`. The live model it builds for each prefix: `packages/core/src/testing/live-model.ts:126-166`.
+The provider interface: `id` and `supports` (`packages/core/src/types.ts:879-886`), `generate` and the optional `stream` (`packages/core/src/types.ts:952-958`). The scripted model and `liveOrScripted`, from `@omega/core/testing`: `packages/core/src/testing/scripted-model.ts:81-168`, `packages/core/src/testing/live-model.ts:185-190`. The live model it builds for each prefix: `packages/core/src/testing/live-model.ts:126-166`.
 
 </details>
 
@@ -151,7 +151,7 @@ The result is a `RunOutput`:
 
 <details><summary>Source</summary>
 
-`runAgent` wraps the agent in `createOmega` with it as the default agent and calls `app.run` (`packages/core/src/framework.ts:2982-3007`). A model with no registered provider is a contract error on `$.model` (`packages/core/src/agent-contract.ts:1006-1012`), and the contract throws `Agent contract blocked:` with each error's path and message (`packages/core/src/agent-contract.ts:481-482`). The result type: `packages/core/src/types.ts:1575-1681`, and `ToolResult`: `packages/core/src/types.ts:209-216`.
+`runAgent` wraps the agent in `createOmega` with it as the default agent and calls `app.run` (`packages/core/src/framework.ts:2982-3007`). A model with no registered provider is a contract error on `$.model` (`packages/core/src/agent-contract.ts:1006-1012`), and the contract throws `Agent contract blocked:` with each error's path and message (`packages/core/src/agent-contract.ts:481-482`). The result type: `packages/core/src/types.ts:1591-1697`, and `ToolResult`: `packages/core/src/types.ts:211-220`.
 
 </details>
 

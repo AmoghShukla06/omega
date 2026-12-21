@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/help/troubleshooting/tools-and-mcp.md": {
       "packages/cli/src/chat/capability-surface.ts:1131-1142": [{ "text": "// W1-08 — only `reconnect` still routes through the guidance receipt (enable/disable execute for", "sha": "b3e9d61846ed" }],
-      "packages/cli/src/chat/config.ts:674-692": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "4be59bc63141" }],
+      "packages/cli/src/chat/config.ts:682-700": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "4be59bc63141" }],
       "packages/cli/src/chat/mcp-bridge.ts:116-147": [{ "text": "", "sha": "d893ad92c9f1" }],
       "packages/cli/src/chat/mcp-bridge.ts:210-217": [{ "text": "return {", "sha": "3a62ee2eac69" }],
       "packages/cli/src/chat/mcp-bridge.ts:229-246": [{ "text": ");", "sha": "d138f93e2f59" }],
@@ -34,8 +34,8 @@
       "packages/cli/src/mcp-command.ts:390-428": [{ "text": "// W2-06 — `omega mcp test <name>`: live probe of ONE configured server (connect → list tools →", "sha": "90507111b5b7" }],
       "packages/cli/src/mcp-command.ts:405-412": [{ "text": "const entry = readServers(file).find((s) => s.name.toLowerCase() === name.toLowerCase());", "sha": "2189a0c9ab9e" }],
       "packages/cli/src/mcp-command.ts:405-427": [{ "text": "const entry = readServers(file).find((s) => s.name.toLowerCase() === name.toLowerCase());", "sha": "d1b0b0847770" }],
-      "packages/cli/src/plugin-command.ts:152-168": [{ "text": "version: plugin.version,", "sha": "ac6c8ad20dba" }],
-      "packages/cli/src/plugin-command.ts:476-481": [{ "text": "for (const result of results) out(`  ${result.status === \"ok\" ? \"ok      \" : `${result.status.padEnd(8)}`} ${result.id}  ${result.detail}\\n`);", "sha": "980520627d0b" }],
+      "packages/cli/src/plugin-command.ts:203-220": [{ "text": "version: plugin.version,", "sha": "2408d3f8b643" }],
+      "packages/cli/src/plugin-command.ts:532-537": [{ "text": "for (const result of results) out(`  ${result.status === \"ok\" ? \"ok      \" : `${result.status.padEnd(8)}`} ${result.id}  ${result.detail}\\n`);", "sha": "980520627d0b" }],
       "packages/cli/src/trace-command.ts:39-44": [{ "text": "if (command === \"list\" || command === \"get\" || command === \"export\") {", "sha": "d866bd1ca684" }],
       "packages/cli/src/trace-command.ts:411-448": [{ "text": "async function traceInspect(command: \"list\" | \"get\" | \"export\", args: readonly string[], io: TraceCommandIo): Promise<number> {", "sha": "3127e3ae559f" }],
       "packages/cli/src/trace-command.ts:438-447": [{ "text": "try {", "sha": "4bb39df5f070" }],
@@ -65,7 +65,7 @@
       "packages/core/src/tools.ts:528-531": [{ "text": "register(tool: ToolDefinition): this {", "sha": "cea5265df0b0" }],
       "packages/core/src/tools.ts:528-545": [{ "text": "register(tool: ToolDefinition): this {", "sha": "5e54c359209e" }],
       "packages/core/src/tools.ts:631-665": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "2b712e3ea88e" }],
-      "packages/core/src/types.ts:2596-2601": [{ "text": "| ModelStreamEventKind", "sha": "0056fbd53781" }]
+      "packages/core/src/types.ts:2614-2619": [{ "text": "| ModelStreamEventKind", "sha": "0056fbd53781" }]
     }
   }
 }

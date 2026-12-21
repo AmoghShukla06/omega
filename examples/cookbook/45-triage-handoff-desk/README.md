@@ -100,7 +100,7 @@ The runtime never runs `omega_handoff` as a tool:
 
 <details><summary>Source</summary>
 
-The tool is added only for agents with `handoffs`: `packages/core/src/runtime.ts:4829-4838`. Its schema: `packages/core/src/runtime.ts:10688-10729`. A call becomes a request, or an `ok: false` result: `packages/core/src/runtime.ts:7096-7133`, `packages/core/src/runtime.ts:10907-10927`. The run ends after the turn: `packages/core/src/runtime.ts:9122-9136`. The route policy: `packages/core/src/types.ts:1031-1085`.
+The tool is added only for agents with `handoffs`: `packages/core/src/runtime.ts:4829-4838`. Its schema: `packages/core/src/runtime.ts:10688-10729`. A call becomes a request, or an `ok: false` result: `packages/core/src/runtime.ts:7096-7133`, `packages/core/src/runtime.ts:10907-10927`. The run ends after the turn: `packages/core/src/runtime.ts:9122-9136`. The route policy: `packages/core/src/types.ts:1035-1089`.
 
 </details>
 
@@ -131,7 +131,7 @@ The three agents name the same model, so every request goes to one provider. Eac
 
 <details><summary>Source</summary>
 
-`request.agent`: `packages/core/src/types.ts:370-371`.
+`request.agent`: `packages/core/src/types.ts:374-375`.
 
 </details>
 

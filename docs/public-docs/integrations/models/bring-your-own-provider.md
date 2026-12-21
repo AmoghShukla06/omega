@@ -281,7 +281,7 @@ The test checks both requests, one tool run, and the mapping of `toolChoice`: `o
 
 <details><summary>Source</summary>
 
-The request's tools and tool choice: `packages/core/src/types.ts:336-358`, `packages/core/src/types.ts:378-389`. A tool call and its `providerMetadata`: `packages/core/src/types.ts:186-206`. The replayed assistant message and the tool message: `packages/core/src/runtime.ts:6147`, `packages/core/src/runtime.ts:8641-8649`, `packages/core/src/types.ts:176-179`. The final call with `toolChoice: "none"`: `packages/core/src/runtime.ts:1693-1701`, `packages/core/src/runtime.ts:4519-4528`.
+The request's tools and tool choice: `packages/core/src/types.ts:340-362`, `packages/core/src/types.ts:382-393`. A tool call and its `providerMetadata`: `packages/core/src/types.ts:186-206`. The replayed assistant message and the tool message: `packages/core/src/runtime.ts:6147`, `packages/core/src/runtime.ts:8641-8649`, `packages/core/src/types.ts:176-179`. The final call with `toolChoice: "none"`: `packages/core/src/runtime.ts:1693-1701`, `packages/core/src/runtime.ts:4519-4528`.
 
 </details>
 

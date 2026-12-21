@@ -113,7 +113,7 @@ Source:
 - `packages/browser-tools-provider/src/consequential-action.ts:11-14`
 - `packages/browser-tools-provider/src/consequential-action.ts:86-114`
 - `packages/browser-tools-provider/src/index.ts:9787-9827`
-- `packages/cli/src/agent-platform-tools.ts:167-167`
+- `packages/cli/src/agent-platform-tools.ts:172-172`
 - `packages/agent-harness/src/agents/browser.ts:374-394`
 
 </details>
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1330`
+- `packages/cli/src/cli-main.ts:1335`
 
 </details>
 
@@ -296,7 +296,7 @@ In the full-screen terminal chat, a local PNG, JPEG, GIF or WebP image you attac
 
 Source:
 
-- `packages/cli/src/agent-platform-tools.ts:201-228`
+- `packages/cli/src/agent-platform-tools.ts:206-233`
 - `packages/cli/src/chat/browser-upload-attachments.ts:155-182`
 - `packages/cli/src/chat/browser-upload-attachments.ts:74-90`
 - `packages/cli/src/chat/browser-upload-attachments.ts:122-148`
@@ -313,8 +313,8 @@ A local sandbox gives its commands a private temp directory by default and point
 
 Source:
 
-- `packages/core/src/sandbox.ts:466-483`
-- `packages/core/src/sandbox.ts:628-638`
+- `packages/core/src/sandbox.ts:486-503`
+- `packages/core/src/sandbox.ts:649-662`
 - `packages/core/src/sandbox-temp-directory.ts:20-29`
 
 </details>
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:6765-6836`
+- `packages/core/src/sandbox.ts:6911-6982`
 
 </details>
 

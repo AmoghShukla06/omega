@@ -413,7 +413,7 @@ The tier is worked out from the log's events each time you ask for it, so nothin
 
 <details><summary>Source</summary>
 
-The tier is derived from the log's `promote` events (`packages/memory/src/event-log/event-log.ts:368-374`), and a translator view skips unpromoted claims and keeps each entry's `text` and `data` (`packages/memory/src/event-log/translator.ts:141-146`, `packages/memory/src/event-log/translator.ts:153-164`). The log checks a `promote` event's decision (`packages/memory/src/event-log/event-log.ts:582-596`). The rules that reject a failed receipt and a self-graded pass are in `packages/core/src/harness-os/promotion/rules.ts:176-185` and `packages/core/src/harness-os/promotion/rules.ts:344-357`. A tool's `context.agent` is the running agent's spec (`packages/core/src/types.ts:1691-1692`).
+The tier is derived from the log's `promote` events (`packages/memory/src/event-log/event-log.ts:368-374`), and a translator view skips unpromoted claims and keeps each entry's `text` and `data` (`packages/memory/src/event-log/translator.ts:141-146`, `packages/memory/src/event-log/translator.ts:153-164`). The log checks a `promote` event's decision (`packages/memory/src/event-log/event-log.ts:582-596`). The rules that reject a failed receipt and a self-graded pass are in `packages/core/src/harness-os/promotion/rules.ts:176-185` and `packages/core/src/harness-os/promotion/rules.ts:344-357`. A tool's `context.agent` is the running agent's spec (`packages/core/src/types.ts:1707-1708`).
 
 </details>
 

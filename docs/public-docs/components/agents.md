@@ -118,7 +118,7 @@ The `tool()` call defines `lookup_order`: a name and a description the model rea
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:353-354`, `packages/core/src/types.ts:228-256`, `packages/core/src/types.ts:1163-1170`, `packages/core/src/runtime.ts:1131-1241`, `packages/core/src/runtime.ts:2705-2706`, `packages/core/src/runtime.ts:9126-9166`.
+`packages/core/src/framework.ts:353-354`, `packages/core/src/types.ts:232-260`, `packages/core/src/types.ts:1167-1174`, `packages/core/src/runtime.ts:1131-1241`, `packages/core/src/runtime.ts:2705-2706`, `packages/core/src/runtime.ts:9126-9166`.
 
 </details>
 
@@ -357,7 +357,7 @@ A route policy describes one route, from this agent to `toAgentId`. `app.run` re
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:1034-1039`, `packages/core/src/runtime.ts:10693`, `packages/core/src/runtime.ts:10719-10724`, `packages/core/src/runtime.ts:10791-10820`.
+`packages/core/src/types.ts:1038-1043`, `packages/core/src/runtime.ts:10693`, `packages/core/src/runtime.ts:10719-10724`, `packages/core/src/runtime.ts:10791-10820`.
 
 </details>
 
@@ -367,7 +367,7 @@ A route policy describes one route, from this agent to `toAgentId`. `app.run` re
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:2845-2864`, `packages/core/src/framework.ts:5099-5104`, `packages/core/src/framework.ts:5140-5163`, `packages/core/src/framework.ts:5166-5200`.
+`packages/core/src/types.ts:2863-2882`, `packages/core/src/framework.ts:5099-5104`, `packages/core/src/framework.ts:5140-5163`, `packages/core/src/framework.ts:5166-5200`.
 
 </details>
 
@@ -898,7 +898,7 @@ All the fields:
 
 <details><summary>Source</summary>
 
-`RunOutput` is declared at `packages/core/src/types.ts:1575-1681`.
+`RunOutput` is declared at `packages/core/src/types.ts:1591-1697`.
 
 </details>
 
@@ -978,7 +978,7 @@ The first line, on standard output, is the verdict: the spec is well-formed. The
 
 <details><summary>Source</summary>
 
-`omega validate` prints the schema verdict on standard output, the tools and skills it cannot resolve on standard error, and exits 1 only for an invalid spec (`packages/cli/src/cli-main.ts:1709-1761`).
+`omega validate` prints the schema verdict on standard output, the tools and skills it cannot resolve on standard error, and exits 1 only for an invalid spec (`packages/cli/src/cli-main.ts:1714-1766`).
 
 </details>
 

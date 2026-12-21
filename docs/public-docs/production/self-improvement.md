@@ -370,7 +370,7 @@ promoteAfter 0 in a spec file: $.learning.promoteAfter must be a positive intege
 
 <details><summary>Source</summary>
 
-The policy and its defaults (`packages/core/src/types.ts:1269-1307`, `packages/core/src/learning.ts:1881-1889`). Capture, the confidence floor, review and promotion (`packages/core/src/learning.ts:1561-1878`). The confidences of tool-result signals (`packages/core/src/learning.ts:1761-1796`). Tags that force review (`packages/core/src/learning.ts:7337-7342`). `promoteAfter` is validated (`packages/core/src/schema.ts:2275-2289`) and copied onto the contract (`packages/core/src/agent-contract.ts:1135-1143`); the warning for automatic mode with no review tags (`packages/core/src/agent-contract.ts:428-435`).
+The policy and its defaults (`packages/core/src/types.ts:1273-1311`, `packages/core/src/learning.ts:1881-1889`). Capture, the confidence floor, review and promotion (`packages/core/src/learning.ts:1561-1878`). The confidences of tool-result signals (`packages/core/src/learning.ts:1761-1796`). Tags that force review (`packages/core/src/learning.ts:7337-7342`). `promoteAfter` is validated (`packages/core/src/schema.ts:2275-2289`) and copied onto the contract (`packages/core/src/agent-contract.ts:1135-1143`); the warning for automatic mode with no review tags (`packages/core/src/agent-contract.ts:428-435`).
 
 </details>
 
@@ -1674,7 +1674,7 @@ A dataset path that does not exist exits 2.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/learn-command.ts:67-128`, `packages/core/src/weak-task-training-cohort.ts:196-270`, `packages/core/src/weak-task-training-cohort.ts:356-384`, `packages/cli/src/cli-main.ts:1248-1256`.
+`packages/cli/src/learn-command.ts:67-128`, `packages/core/src/weak-task-training-cohort.ts:196-270`, `packages/core/src/weak-task-training-cohort.ts:356-384`, `packages/cli/src/cli-main.ts:1253-1261`.
 
 </details>
 
@@ -1724,7 +1724,7 @@ For benchmark-scale runs, evidence is imported and gated in separate steps:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:7122-7159`, `packages/cli/src/cli-main.ts:6796-6831`, `packages/cli/src/cli-main.ts:10191-10196`, `packages/cli/src/cli-main.ts:10683-10685`.
+`packages/cli/src/cli-main.ts:7127-7164`, `packages/cli/src/cli-main.ts:6801-6836`, `packages/cli/src/cli-main.ts:10199-10204`, `packages/cli/src/cli-main.ts:10691-10693`.
 
 </details>
 
@@ -1975,7 +1975,7 @@ Measure fitness on held-out tasks. `evolveChatPopulation` and `createChatFitness
 
 <details><summary>Source</summary>
 
-`packages/core/src/evolutionary-round.ts:52-115`, `packages/core/src/local-rsi.ts:38-77`, `packages/core/src/lineage-dag.ts:67-129`, `packages/core/src/evolutionary-branch-population.ts:102-223`, `packages/core/src/multi-goal-rsi.ts:350-369`, `packages/core/src/index.ts:702-750`.
+`packages/core/src/evolutionary-round.ts:52-115`, `packages/core/src/local-rsi.ts:38-77`, `packages/core/src/lineage-dag.ts:67-129`, `packages/core/src/evolutionary-branch-population.ts:102-223`, `packages/core/src/multi-goal-rsi.ts:350-369`, `packages/core/src/index.ts:703-751`.
 
 </details>
 

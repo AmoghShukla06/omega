@@ -232,7 +232,7 @@ Filter: `omega models --provider <id>` · `omega models --grep <text>` · `--jso
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1016-1033`, `packages/cli/src/connect/models-dev.ts:176`.
+`packages/cli/src/cli-main.ts:1021-1038`, `packages/cli/src/connect/models-dev.ts:176`.
 
 </details>
 
@@ -336,7 +336,7 @@ The last lines list the kinds of the events in the file. The variable works the 
 
 <details><summary>Source</summary>
 
-`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1524-1527`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:280-294`, `packages/core/src/default-trace-sink.ts:407-422`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2374-2376`).
+`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1529-1532`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:280-294`, `packages/core/src/default-trace-sink.ts:407-422`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2374-2376`).
 
 </details>
 

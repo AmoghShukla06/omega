@@ -137,7 +137,7 @@ not name the mistake, so if you see `Cannot convert undefined or null to object`
 
 <details><summary>Source</summary>
 
-`RunInput`: `packages/core/src/types.ts:1478-1517`.
+`RunInput`: `packages/core/src/types.ts:1494-1533`.
 
 </details>
 
@@ -152,7 +152,7 @@ say: `memoriesRecalled` when recall found records, `usage` when the provider rep
 
 <details><summary>Source</summary>
 
-`RunOutput`: `packages/core/src/types.ts:1575`.
+`RunOutput`: `packages/core/src/types.ts:1591`.
 
 </details>
 

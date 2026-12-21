@@ -25,7 +25,7 @@ nvm install 22
 
 <details><summary>Source</summary>
 
-`install.sh:46`, `packages/cli/bin/check-node.mjs:6-10`, `packages/cli/src/doctor/checks.ts:21-22`, `packages/cli/src/doctor/checks.ts:75-91`. The README asks for 22.18 or later: `README.md:266`.
+`install.sh:46`, `packages/cli/bin/check-node.mjs:6-10`, `packages/cli/src/doctor/checks.ts:21-22`, `packages/cli/src/doctor/checks.ts:75-91`. The README asks for 22.18 or later: `README.md:278`.
 
 </details>
 

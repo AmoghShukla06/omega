@@ -129,7 +129,7 @@ Example result and trace data. `data.name` is the registered tool name, not the 
 
 <details><summary>Source</summary>
 
-Transition fields: `packages/core/src/types.ts:2596-2601` and `packages/core/src/runtime.ts:4797-4807`. Direct result: `packages/core/src/tool-availability.ts:123-130`. Refusal traces: `packages/core/src/runtime.ts:6939-6955` and `packages/core/src/nested-tool-call.ts:181-192`.
+Transition fields: `packages/core/src/types.ts:2614-2619` and `packages/core/src/runtime.ts:4797-4807`. Direct result: `packages/core/src/tool-availability.ts:123-130`. Refusal traces: `packages/core/src/runtime.ts:6939-6955` and `packages/core/src/nested-tool-call.ts:181-192`.
 
 </details>
 
@@ -284,7 +284,7 @@ From the project, run `omega mcp test <name> --scope project` only for an entry 
 
 <details><summary>Source</summary>
 
-Scoped probe: `packages/cli/src/mcp-command.ts:405-427`. Chat configuration: `packages/cli/src/chat/config.ts:674-692`.
+Scoped probe: `packages/cli/src/mcp-command.ts:405-427`. Chat configuration: `packages/cli/src/chat/config.ts:682-700`.
 
 </details>
 
@@ -294,7 +294,7 @@ Run `omega plugins list --json` and find the plugin ID in `plugins`; check its `
 
 <details><summary>Source</summary>
 
-Plugin list and verify: `packages/cli/src/plugin-command.ts:152-168`, `packages/cli/src/plugin-command.ts:476-481`. Startup skip line: `packages/cli/src/chat/plugin-mcp-servers.ts:101-103`.
+Plugin list and verify: `packages/cli/src/plugin-command.ts:203-220`, `packages/cli/src/plugin-command.ts:532-537`. Startup skip line: `packages/cli/src/chat/plugin-mcp-servers.ts:101-103`.
 
 </details>
 

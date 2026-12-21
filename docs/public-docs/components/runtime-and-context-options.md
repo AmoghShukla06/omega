@@ -116,7 +116,7 @@ Read this page to look up an option. The use cases, each with a tested example, 
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1640-1641`, `packages/core/src/runtime.ts:2754-2759`, `packages/core/src/artifact-service.ts:472-493`, `packages/core/src/types.ts:1739-1743`.
+`packages/core/src/runtime.ts:1640-1641`, `packages/core/src/runtime.ts:2754-2759`, `packages/core/src/artifact-service.ts:472-493`, `packages/core/src/types.ts:1755-1759`.
 
 </details>
 
@@ -2697,7 +2697,7 @@ When a qualified proposal gets a text-only draft that is not sent back, the run 
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1445-1450`, `packages/core/src/runtime.ts:5279`, `packages/core/src/types.ts:390-399`, `packages/core/src/models.ts:1663-1665`, `packages/core/src/models.ts:1776-1781`, `packages/core/src/models.ts:3260-3262`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/runtime.ts:1445-1450`, `packages/core/src/runtime.ts:5279`, `packages/core/src/types.ts:394-403`, `packages/core/src/models.ts:1663-1665`, `packages/core/src/models.ts:1776-1781`, `packages/core/src/models.ts:3260-3262`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 

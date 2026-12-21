@@ -17,7 +17,7 @@
       "packages/core/src/harness-os/reality/sandbox-execute-port.ts:45": [{ "text": "const interp = interpreterFromShebang(script);", "sha": "3a93993f056c" }],
       "packages/core/src/harness-os/reality/sandbox-execute-port.ts:59-72": [{ "text": "/**", "sha": "9b84b121bccc" }],
       "packages/core/src/harness-os/runtime/create-harness-os.ts:443": [{ "text": "? { filePath: path.join(rootDir, \"promotion\", \"decisions.jsonl\") }", "sha": "57019e1e45c7" }],
-      "packages/core/src/harness-os/sandbox/exec.ts:290-314": [{ "text": "process.kill(pid, signal);", "sha": "fbb39f2fcbc7" }],
+      "packages/core/src/harness-os/sandbox/exec.ts:309-333": [{ "text": "process.kill(pid, signal);", "sha": "fbb39f2fcbc7" }],
       "packages/core/src/harness-os/sdk/define-harness.ts:56-60": [{ "text": "* @remarks Security: the default `\"local\"` sandbox runs setup and `ctx.exec` commands as host child", "sha": "d0cb02d805bf" }],
       "packages/core/src/harness-os/sdk/define-skill.ts:153-168": [{ "text": "const keyEnv = def.signature.keyEnv ?? DEFAULT_SIGNING_KEY_ENV;", "sha": "3b8541e214c7" }],
       "packages/core/src/harness-os/sdk/define-skill.ts:163-168": [{ "text": "const provenance: OmegaSkillProvenance = createHmacSkillSigner({ key }).sign(manifest, permissions);", "sha": "5ad52998f487" }],

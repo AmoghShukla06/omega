@@ -300,7 +300,7 @@ A tool handle from `harness.defineTool` is not a `tool()` definition, so `runAge
 
 <details><summary>Source</summary>
 
-A promote needs only a regression-free gain: `packages/core/src/harness-os/promotion/tool-admission.ts:165-166`, `packages/core/src/harness-os/promotion/tool-admission.ts:199-201`. An admission is restored from the forged-tool store and the ledger: `packages/core/src/harness-os/sdk/define-tool.ts:232-248`. The local sandbox: `packages/core/src/harness-os/sdk/define-harness.ts:56-60`, `packages/core/src/harness-os/sandbox/exec.ts:290-314`. Sign and verify with one key: `packages/core/src/harness-os/sdk/define-skill.ts:163-168`.
+A promote needs only a regression-free gain: `packages/core/src/harness-os/promotion/tool-admission.ts:165-166`, `packages/core/src/harness-os/promotion/tool-admission.ts:199-201`. An admission is restored from the forged-tool store and the ledger: `packages/core/src/harness-os/sdk/define-tool.ts:232-248`. The local sandbox: `packages/core/src/harness-os/sdk/define-harness.ts:56-60`, `packages/core/src/harness-os/sandbox/exec.ts:309-333`. Sign and verify with one key: `packages/core/src/harness-os/sdk/define-skill.ts:163-168`.
 
 </details>
 
