@@ -530,7 +530,7 @@ The tool read files in the sandbox root and could not see `DEMO_SECRET`; neither
 
 <details><summary>Source</summary>
 
-`packages/core/src/forge-sandbox-runtime.ts:27-40`, `packages/core/src/forge-sandbox-runtime.ts:332-346`; the refusal without a sandbox is `packages/core/src/runtime-tool-forge.ts:676-743`.
+`packages/core/src/forge-sandbox-runtime.ts:27-40`, `packages/core/src/forge-sandbox-runtime.ts:333-347`; the refusal without a sandbox is `packages/core/src/runtime-tool-forge.ts:676-743`.
 
 </details>
 
@@ -744,7 +744,7 @@ OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> \
 
 <details><summary>Source</summary>
 
-`packages/cli/src/chat/help-text.ts:57-61`, `packages/cli/src/chat/omega-runtime.ts:1060-1106`, `packages/cli/src/chat/chat-forge-wiring.ts:324-446`, `packages/cli/src/code-worker-chat-runtime.ts:295-316`, `packages/cli/src/code-worker-chat-runtime.ts:461-465`, `packages/cli/src/code-worker-tool-forge.ts:79-130`, `packages/cli/src/code-worker-forged-tool-approval.ts:100-148`, `packages/cli/src/code-worker-chat-runtime.ts:1734-1738`, `packages/cli/src/code-worker-chat-runtime.ts:1750-1761`, `packages/cli/src/chat/forge-sandbox.ts:84-98`, `packages/cli/src/chat/forge-sandbox.ts:8-71`, `packages/cli/src/chat/tui/slash.ts:141`.
+`packages/cli/src/chat/help-text.ts:57-61`, `packages/cli/src/chat/omega-runtime.ts:1060-1106`, `packages/cli/src/chat/chat-forge-wiring.ts:324-446`, `packages/cli/src/code-worker-chat-runtime.ts:295-316`, `packages/cli/src/code-worker-chat-runtime.ts:461-465`, `packages/cli/src/code-worker-tool-forge.ts:79-130`, `packages/cli/src/code-worker-forged-tool-approval.ts:100-148`, `packages/cli/src/code-worker-chat-runtime.ts:1734-1738`, `packages/cli/src/code-worker-chat-runtime.ts:1750-1761`, `packages/cli/src/chat/forge-sandbox.ts:87-101`, `packages/cli/src/chat/forge-sandbox.ts:8-74`, `packages/cli/src/chat/tui/slash.ts:141`.
 
 </details>
 

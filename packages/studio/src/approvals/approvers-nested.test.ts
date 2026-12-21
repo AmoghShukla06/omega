@@ -187,6 +187,7 @@ describe("step approvers on a gate inside a subworkflow or map (scripted: no mod
     async (entryId) => {
       const server = await serve();
       const approval = await waiting(server, entryId);
+      expect(approval.whoMayDecide.approvers).toEqual(["alice"]);
       const id = encodeURIComponent(approval.id);
       notAllowed(
         await call(
@@ -249,5 +250,19 @@ describe("stepApproversOf with a lifted path", () => {
     expect(stepApproversOf(undefined, "ship")).toBe("invalid");
     expect(stepApproversOf(mapped.workflow, "items", ["items[0]", "done"])).toBeUndefined();
     expect(stepApproversOf(top.workflow, "ship")).toEqual(["alice"]);
+    // A gate outside the declared graph has nothing to check only when no step anywhere names approvers.
+    expect(stepApproversOf(top.workflow, "dynamic-instance")).toBe("invalid");
+    const plainChild = defineWorkflow({
+      id: "plain-child",
+      name: "plain-child",
+      steps: [inputStep("input"), approvalStep("ok", { approvalId: "ok" }), outputStep("done")],
+    });
+    const plainParent = defineWorkflow({
+      id: "plain",
+      name: "plain",
+      steps: [inputStep("input"), mapStep("each", plainChild), outputStep("final")],
+    });
+    expect(stepApproversOf(plainParent.workflow, "dynamic-instance")).toBeUndefined();
+    expect(stepApproversOf(plainParent.workflow, "each")).toBeUndefined();
   });
 });

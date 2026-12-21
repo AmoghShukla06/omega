@@ -60,10 +60,13 @@ export function chatForgeSandboxOptions(
   makeRoot: () => string = processScratchRoot
 ): { readonly sandbox: Sandbox; readonly pureBodiesInSandbox: true } | Record<string, never> {
   if (resolveChatForgeInProcess(args)) return {};
+  const root = makeRoot();
   const sandbox = new LocalSandbox({
     mode: "local",
-    root: makeRoot(),
-    inheritEnv: false, env: { ...omegaToolCallEnv("omega chat --forge-tools") },
+    root,
+    // A forged tool's `npm install` keeps its cache in the scratch directory, which confinement lets it write.
+    inheritEnv: false,
+    env: { ...omegaToolCallEnv("omega chat --forge-tools"), npm_config_cache: path.join(root, ".npm-cache") },
     commandDenylist: [...CHAT_DENIED_COMMANDS],
     confineShell: loadManagedSettings().settings.sandbox?.confineShell ?? resolveSurfaceShellConfinement(args)
   });

@@ -58,6 +58,16 @@ function decidedApprovalConfigOf(workflow: WorkflowShape | undefined, nodeId: st
   return graph === undefined || gate === undefined ? "unresolved" : approvalConfigOf(graph, gate.id);
 }
 
+/** Whether any approval step of `graph`, or of a graph embedded in it at any depth, names approvers. */
+function namesApprovers(graph: WorkflowShape, depth = 0): boolean {
+  if (depth > 64) return true;
+  return graph.nodes.some((node) => {
+    if (node.kind === "approval") return plain(own(node, "config")) && Object.hasOwn(own(node, "config") as object, "approvers");
+    const child = node.kind === "workflow" || node.kind === "map" ? childGraphOf(node) : undefined;
+    return child !== undefined && namesApprovers(child, depth + 1);
+  });
+}
+
 /** The lifted path of the gate a pending approval row decides, read from the run's record; undefined for a top-level gate. */
 export function approvalPathOf(
   record: WorkflowRunRecord | undefined, row: { readonly nodeId: string; readonly key: string; readonly approvalBinding?: string }
@@ -71,11 +81,13 @@ export function approvalPathOf(
 
 /**
  * The approvers the approval step a decision on `nodeId` answers names in its config (see StudioStepApprovers): the
- * top-level step, or the embedded one `path` leads to. A step that cannot be found refuses everyone (`invalid`).
+ * top-level step, or the embedded one `path` leads to. A step that cannot be found refuses everyone (`invalid`), unless
+ * no step of the run's graph names approvers.
  */
 export function stepApproversOf(workflow: WorkflowShape | undefined, nodeId: string, path?: readonly string[]): StudioStepApprovers {
   const config = decidedApprovalConfigOf(workflow, nodeId, path);
-  if (config === "unresolved") return "invalid";
+  // A gate whose step is not in the declared graph (a dynamic instance) has nothing to check only when no step names approvers.
+  if (config === "unresolved") return workflow !== undefined && !namesApprovers(workflow) ? undefined : "invalid";
   if (config === undefined || !Object.hasOwn(config, "approvers")) return undefined;
   const value = own(config, "approvers");
   if (value === undefined) return undefined;

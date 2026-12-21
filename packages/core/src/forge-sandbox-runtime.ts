@@ -146,7 +146,8 @@ const NODE_PLAN: LanguagePlan = {
   scriptExt: "mjs",
   installCommand(deps) {
     if (deps.length === 0) return null;
-    return { command: "npm", args: ["install", "--no-save", "--silent", ...deps] };
+    // `--prefix .`: into the sandbox root the script runs from, never a node_modules npm finds in a folder above it.
+    return { command: "npm", args: ["install", "--no-save", "--silent", "--prefix", ".", ...deps] };
   },
   wrap(body) {
     // The author body defines `function tool(input) { ... }` (or `const tool = (input) => ...`), or, for a
