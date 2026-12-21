@@ -921,8 +921,10 @@ function isGoogleApiKeyAuthenticationFailure(error: unknown): boolean {
     if (
       normalized.includes("api key not valid")
       || normalized.includes("api key expired")
-      // Google's OpenAI-compatible endpoint answers a bad or empty key with only this phrase.
+      // Google's OpenAI-compatible endpoint (Omega's route) has no API_KEY_INVALID reason: a bad or empty key
+      // gets "Please pass a valid API key", and no key at all "Missing or invalid Authorization header.".
       || normalized.includes("please pass a valid api key")
+      || normalized.includes("invalid authorization header")
     ) return true;
   }
   const details = property(error, "details");

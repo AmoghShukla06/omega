@@ -12,6 +12,7 @@ import type { TuiApprovalRequest, TuiEventHandlers, TuiStatus, TuiTool } from ".
 import { approvalEnterDefault } from "./components/approval-default-tier.js";
 
 const GOOGLE_OPENAI_COMPAT_BAD_KEY_BODY = '[{"error":{"code":400,"message":"Please pass a valid API key","status":"INVALID_ARGUMENT"}}]';
+const GOOGLE_OPENAI_COMPAT_NO_KEY_BODY = '[{"error":{"code":400,"message":"Missing or invalid Authorization header.","status":"INVALID_ARGUMENT"}}]';
 
 const CONVERSATION = { id: "conversation-1", status: "active" as const, phase: "thinking" };
 
@@ -1020,6 +1021,7 @@ describe("managed TUI controller", () => {
   it.each([
     ["a bad key", `400 ${GOOGLE_OPENAI_COMPAT_BAD_KEY_BODY}`],
     ["an empty key (raw body as the message)", GOOGLE_OPENAI_COMPAT_BAD_KEY_BODY],
+    ["no key", `400 ${GOOGLE_OPENAI_COMPAT_NO_KEY_BODY}`],
   ])("shows the credential hint for Google's OpenAI-compatible 400 on %s", async (_label, message) => {
     const sdk = client({
       cancel: async () => { throw { status: 400, message }; }

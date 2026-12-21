@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createRetryingModelProvider,
+  modelProviderHttpError,
   OMEGA_TERMINAL_BENCH_OFFICIAL_GRADER_RELEASE_AUTHORITY,
   type ModelProvider,
   type ModelRequest,
@@ -27,6 +28,7 @@ import {
 } from "./release-runtime-observation.js";
 
 const GOOGLE_OPENAI_COMPAT_BAD_KEY_BODY = '[{"error":{"code":400,"message":"Please pass a valid API key","status":"INVALID_ARGUMENT"}}]';
+const GOOGLE_OPENAI_COMPAT_NO_KEY_BODY = '[{"error":{"code":400,"message":"Missing or invalid Authorization header.","status":"INVALID_ARGUMENT"}}]';
 
 const {
   consumedOfficialHarborRuntimeReferences,
@@ -393,21 +395,25 @@ describe("TuiReleaseRuntimeObservationLedger", () => {
   );
 
   describe("Google's OpenAI-compatible bad-key 400", () => {
-    // The endpoint sends this body for a bad or an empty key, with no API_KEY_INVALID reason.
-    const badKeyError = () => Object.assign(new Error(`400 ${GOOGLE_OPENAI_COMPAT_BAD_KEY_BODY}`), { status: 400 });
+    // The endpoint sends these bodies with no API_KEY_INVALID reason; the error is built as the provider builds it.
+    const httpError = (body: string) => modelProviderHttpError("gemini-3-flash", new Response(body, { status: 400 }));
+    const badKeyError = () => httpError(GOOGLE_OPENAI_COMPAT_BAD_KEY_BODY);
 
-    it.each(["bad", "empty"] as const)("classifies the non-streaming response for the %s key as authentication", async () => {
+    it.each([
+      ["a bad or empty key", GOOGLE_OPENAI_COMPAT_BAD_KEY_BODY, "Please pass a valid API key"],
+      ["no key", GOOGLE_OPENAI_COMPAT_NO_KEY_BODY, "Missing or invalid Authorization header"],
+    ])("classifies the non-streaming response for %s as authentication", async (_label, body, text) => {
       const ledger = new TuiReleaseRuntimeObservationLedger({ route, mainAgentId: "test", testOnly: true });
       ledger.beginBenchmarkTrial();
       const provider = instrumentTuiReleaseProviderOperations({
         id: "gemini-3-flash",
         supports: ["text"],
         async generate() {
-          throw badKeyError();
+          throw await httpError(body);
         },
       }, ledger);
 
-      await expect(provider.generate(request())).rejects.toThrow("Please pass a valid API key");
+      await expect(provider.generate(request())).rejects.toThrow(text);
       expect(ledger.snapshot().providerOperations.attempts[0]?.outcome).toMatchObject({
         status: "failure",
         failureClass: "authentication",
@@ -424,7 +430,7 @@ describe("TuiReleaseRuntimeObservationLedger", () => {
           return { content: "unused" };
         },
         async *stream(): AsyncIterable<ModelStreamEvent> {
-          throw badKeyError();
+          throw await badKeyError();
         },
       }, ledger);
 
@@ -446,10 +452,10 @@ describe("TuiReleaseRuntimeObservationLedger", () => {
         id: "gpt-5.6-terra",
         supports: ["text"],
         async generate() {
-          throw Object.assign(
-            new Error('400 {"error":{"message":"Invalid value for model","type":"invalid_request_error"}}'),
+          throw await modelProviderHttpError("gpt-5.6-terra", new Response(
+            '{"error":{"message":"Invalid value for model","type":"invalid_request_error"}}',
             { status: 400 },
-          );
+          ));
         },
       }, ledger);
 
