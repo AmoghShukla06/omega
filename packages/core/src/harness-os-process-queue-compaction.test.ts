@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -174,5 +175,94 @@ describe("work queue checkpoint and shard persistence", () => {
     pgB.enqueue({ idempotencyKey: "b", kind: "job", payload: {} });
     expect(pgA.list().map((item) => item.idempotencyKey)).toEqual(["a"]);
     expect(pgB.list().map((item) => item.idempotencyKey)).toEqual(["b"]);
+  });
+
+  it("migrates a legacy SQLite event_seq primary key before admitting shard streams", () => {
+    const root = mkdtempSync(join(tmpdir(), "omega-work-queue-legacy-sqlite-"));
+    const databasePath = join(root, "queue.sqlite");
+    const require = createRequire(import.meta.url);
+    const sqlite = require("node:sqlite") as { DatabaseSync: new (path: string) => {
+      exec(sql: string): void;
+      prepare(sql: string): { run(...params: unknown[]): void };
+      close(): void;
+    } };
+    const legacyDb = new sqlite.DatabaseSync(databasePath);
+    legacyDb.exec(`
+      CREATE TABLE omega_work_queue_events (
+        event_seq INTEGER PRIMARY KEY,
+        event_type TEXT NOT NULL,
+        event_at REAL NOT NULL,
+        item_id TEXT NOT NULL,
+        item_state TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        tenant_id TEXT,
+        process_id TEXT,
+        priority TEXT NOT NULL,
+        worker_id TEXT,
+        lease_id TEXT,
+        reason TEXT,
+        error TEXT,
+        payload_json TEXT NOT NULL
+      ) STRICT;
+    `);
+    const legacyItem = {
+      id: "legacy-item",
+      idempotencyKey: "legacy",
+      kind: "job",
+      payload: {},
+      priority: "normal" as const,
+      state: "queued" as const,
+      attempts: 0,
+      maxAttempts: 3,
+      enqueueAt: 0,
+    };
+    const legacyEvent: WorkQueueEvent = {
+      protocol: "omega-work-queue-event/v0",
+      seq: 0,
+      type: "enqueued",
+      at: 0,
+      itemId: legacyItem.id,
+      item: legacyItem,
+    };
+    legacyDb.prepare(`
+      INSERT INTO omega_work_queue_events (
+        event_seq, event_type, event_at, item_id, item_state, idempotency_key,
+        kind, tenant_id, process_id, priority, worker_id, lease_id, reason, error, payload_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      legacyEvent.seq,
+      legacyEvent.type,
+      legacyEvent.at,
+      legacyEvent.itemId,
+      legacyItem.state,
+      legacyItem.idempotencyKey,
+      legacyItem.kind,
+      null,
+      null,
+      legacyItem.priority,
+      null,
+      null,
+      null,
+      null,
+      JSON.stringify(legacyEvent),
+    );
+    legacyDb.close();
+
+    const defaultQueue = createWorkQueue({
+      streamId: "default",
+      eventStore: createWorkQueueSqliteEventStore({ databasePath, streamId: "default" }),
+      now: () => 0,
+    });
+    expect(defaultQueue.get("legacy-item")?.idempotencyKey).toBe("legacy");
+    const otherQueue = createWorkQueue({
+      streamId: "other",
+      eventStore: createWorkQueueSqliteEventStore({ databasePath, streamId: "other" }),
+      now: () => 0,
+    });
+    otherQueue.enqueue({ idempotencyKey: "other", kind: "job", payload: {} });
+    expect(otherQueue.list().map((item) => item.idempotencyKey)).toEqual(["other"]);
+    defaultQueue.close?.();
+    otherQueue.close?.();
   });
 });
