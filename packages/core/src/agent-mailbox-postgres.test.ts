@@ -99,6 +99,38 @@ describe("PostgresAgentMailboxStore", () => {
     expect(duplicate).toBeUndefined();
   });
 
+  it("retries a claim made on a stale view, so the slower replica gets nothing", async () => {
+    const events = new MemoryEventStore();
+    const first = new PostgresAgentMailboxStore({ eventStore: events });
+    await first.saveSession(sessionInput);
+    const delivery = await first.appendDelivery({ sessionId: "session-1", message: message() });
+    let lagging = 0;
+    const lagged: WorkQueueEventStore = {
+      load: () => events.load(),
+      loadAfter: (seq) => (lagging-- > 0 ? [] : events.loadAfter(seq)),
+      append: (event) => events.append(event),
+      appendIfCurrent: (event, expected) => events.appendIfCurrent(event, expected),
+    };
+    const second = new PostgresAgentMailboxStore({ eventStore: lagged });
+    const worker = { id: "worker", kind: "subagent" as const };
+
+    await expect(
+      first.claimNextDelivery({ sessionId: "session-1", toId: "worker" }, worker),
+    ).resolves.toMatchObject({ id: delivery.id, status: "claimed" });
+    // The second replica has not seen the claim: it builds its own on the old tail, the
+    // conditional append refuses it, and the retry sees the delivery already claimed.
+    lagging = 1;
+    await expect(
+      second.claimNextDelivery({ sessionId: "session-1", toId: "worker" }, worker),
+    ).resolves.toBeUndefined();
+    const claims = events.events.filter((event) =>
+      JSON.stringify(event.type === "checkpoint" ? null : event.item.payload).includes(
+        '"status":"claimed"',
+      ),
+    );
+    expect(claims).toHaveLength(1);
+  });
+
   it("keeps the AgentMailboxStore contract", () => {
     const store: AgentMailboxStore = new PostgresAgentMailboxStore({
       eventStore: new MemoryEventStore(),

@@ -216,16 +216,14 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
       if (session !== undefined)
         assertAgentMailboxClaimAuthorized(session, filter.toId, claimer.id, options.caller);
       const now = options.now ?? new Date(this.now()).toISOString();
+      const superseded = supersededAgentMailboxDeliveryIds(this.deliveries.values());
       const candidates = filterAgentMailboxDeliveries(Array.from(this.deliveries.values()), {
         ...filter,
         now,
         availableOnly: true,
-      })
-        .filter((delivery) => isClaimableAgentMailboxDelivery(delivery, now))
-        .filter(
-          (delivery) =>
-            !supersededAgentMailboxDeliveryIds(this.deliveries.values()).has(delivery.id),
-        );
+      }).filter(
+        (delivery) => isClaimableAgentMailboxDelivery(delivery, now) && !superseded.has(delivery.id),
+      );
       const changed: AgentMailboxDelivery[] = [];
       let claimed: AgentMailboxDelivery | undefined;
       for (const candidate of candidates) {

@@ -1,191 +1,250 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { Readable } from "node:stream";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { JsonObject } from "@omega/core";
 import type { ServeMountContext } from "./types.js";
-import { createSwarmMount } from "./swarm.js";
+import { createSwarmMount, type SwarmMountOptions } from "./swarm.js";
 
-function request(
+type Principal = ServeMountContext["principal"];
+const SENDER: Principal = { kind: "user", id: "sender" };
+const WORKER: Principal = { kind: "user", id: "worker" };
+const OPERATOR: Principal = { kind: "token" };
+const cleanups: Array<() => void> = [];
+afterEach(() => {
+  for (const close of cleanups.splice(0).reverse()) close();
+});
+
+interface Answer {
+  readonly status: number;
+  readonly value?: any;
+  readonly error?: { readonly code: string };
+}
+
+async function call(
+  mount: ReturnType<typeof createSwarmMount>["mount"],
+  method: string,
   pathname: string,
-  body: JsonObject,
-  principal: ServeMountContext["principal"],
-): { context: ServeMountContext; answer: () => unknown } {
+  principal: Principal,
+  body: JsonObject = {},
+  headers: Record<string, string> = {},
+): Promise<Answer & { readonly frames: string }> {
   const req = Readable.from([JSON.stringify(body)]) as unknown as ServeMountContext["req"];
-  Object.assign(req, { headers: {} });
-  let result: unknown;
-  const response = {
+  Object.assign(req, { headers });
+  let answer: Answer = { status: 0 };
+  let frames = "";
+  const res = {
     headersSent: false,
-    writeHead: () => undefined,
-    write: () => true,
+    writableLength: 0,
+    writeHead(status: number) {
+      answer = { status };
+      this.headersSent = true;
+    },
+    write(text: string) {
+      frames += text;
+      return true;
+    },
     end: () => undefined,
+    once: () => undefined,
   };
   const context = {
-    method: "POST",
+    method,
     pathname,
     studioPage: false,
     req,
-    res: response,
+    res,
     cors: {},
     tokenAccepted: true,
     principal,
-    upstream: { host: "127.0.0.1", port: 1, token: "test" },
-    authorize: async () => undefined,
-    authorizeAction: async () => undefined,
-    draining: () => false,
-    health: () => ({ status: 200, body: {} as never }),
     sendJson: (status: number, value: unknown) => {
-      result = { status, value };
+      answer = { status, value };
     },
-    sendError: (status: number, code: string, message: string) => {
-      result = { status, error: { code, message } };
+    sendError: (status: number, code: string) => {
+      answer = { status, error: { code } };
     },
   } as unknown as ServeMountContext;
-  return { context, answer: () => result };
+  await mount.handle(context);
+  return { ...answer, frames };
 }
 
-async function open(mount: ReturnType<typeof createSwarmMount>["mount"]): Promise<void> {
-  const call = request(
-    "/agent-mailboxes",
-    {
-      id: "session-1",
-      objective: "route work",
-      participants: [
-        { endpoint: { id: "sender", kind: "agent" }, role: "main" },
-        { endpoint: { id: "worker", kind: "subagent" }, role: "worker" },
-      ],
-    },
-    { kind: "user", id: "sender" },
-  );
-  await mount.handle(call.context);
-  expect(call.answer()).toMatchObject({
-    status: 201,
-    value: { agentMailbox: { id: "session-1" } },
-  });
+function swarm(options: SwarmMountOptions = {}) {
+  const created = createSwarmMount({ ownerId: "mailbox-test", ...options });
+  cleanups.push(() => created.close());
+  return created;
 }
+
+async function open(mount: ReturnType<typeof swarm>["mount"]): Promise<void> {
+  const answer = await call(mount, "POST", "/agent-mailboxes", SENDER, {
+    id: "session-1",
+    objective: "route work",
+    participants: [
+      { endpoint: { id: "sender", kind: "agent" }, role: "main" },
+      { endpoint: { id: "worker", kind: "subagent" }, role: "worker" },
+    ],
+  });
+  expect(answer).toMatchObject({ status: 201, value: { agentMailbox: { id: "session-1" } } });
+}
+
+const send = (mount: ReturnType<typeof swarm>["mount"], principal: Principal, body: JsonObject) =>
+  call(mount, "POST", "/agent-mailboxes/session-1/deliveries", principal, body);
 
 describe("swarm agent mailbox routes", () => {
-  it("stamps the authenticated sender and claimant instead of trusting body identities", async () => {
-    const { mount, close } = createSwarmMount({ ownerId: "mailbox-test" });
-    try {
-      await open(mount);
-      const sent = request(
-        "/agent-mailboxes/session-1/deliveries",
-        {
-          from: { id: "forged" },
-          to: { id: "worker" },
-          content: "hello",
-        },
-        { kind: "user", id: "sender" },
-      );
-      await mount.handle(sent.context);
-      const delivery = (
-        sent.answer() as { value: { delivery: { id: string; message: { from: { id: string } } } } }
-      ).value.delivery;
-      expect(delivery.message.from.id).toBe("sender");
+  it("stamps the authenticated sender and claimant and marks the text untrusted", async () => {
+    const { mount } = swarm();
+    await open(mount);
+    const sent = await send(mount, SENDER, {
+      message: { from: { id: "worker" }, to: { id: "worker" }, content: "hello" },
+    });
+    expect(sent.status).toBe(201);
+    expect(sent.value.delivery.message.from.id).toBe("sender");
+    expect(sent.value.delivery.message.metadata).toMatchObject({
+      communicationBoundary: "untrusted-inter-agent-artifact",
+      sender: { id: "sender", principal: "user" },
+    });
 
-      const claim = request(
-        "/agent-mailboxes/session-1/claim",
-        { claimer: "forged", toId: "forged" },
-        { kind: "user", id: "worker" },
-      );
-      await mount.handle(claim.context);
-      expect(claim.answer()).toMatchObject({
-        value: { claimed: true, delivery: { claimedBy: { id: "worker" } } },
-      });
-    } finally {
-      close();
-    }
+    // The sender cannot claim the worker's mail by naming it.
+    const stolen = await call(mount, "POST", "/agent-mailboxes/session-1/claim", SENDER, {
+      to: "worker",
+      claimer: { id: "worker" },
+    });
+    expect(stolen).toMatchObject({ status: 200, value: { claimed: false } });
+
+    const claimed = await call(mount, "POST", "/agent-mailboxes/session-1/claim", WORKER, {
+      to: "sender",
+      claimer: { id: "forged" },
+    });
+    expect(claimed).toMatchObject({
+      status: 200,
+      value: { claimed: true, delivery: { claimedBy: { id: "worker" } } },
+    });
+    const acked = await call(
+      mount,
+      "POST",
+      `/agent-mailbox-deliveries/${encodeURIComponent(claimed.value.delivery.id)}/ack`,
+      WORKER,
+      { status: "handled", by: { id: "forged" } },
+    );
+    expect(acked).toMatchObject({
+      status: 200,
+      value: { delivery: { status: "acknowledged", acknowledgement: { by: { id: "worker" } } } },
+    });
   });
 
-  it("rejects oversized messages and a full recipient inbox with typed errors", async () => {
-    const { mount, close } = createSwarmMount({ ownerId: "mailbox-test", mailboxMaxInboxSize: 1 });
-    try {
-      await open(mount);
-      const oversized = request(
-        "/agent-mailboxes/session-1/deliveries",
-        { to: "worker", content: "x".repeat(65 * 1024) },
-        { kind: "user", id: "sender" },
-      );
-      await mount.handle(oversized.context);
-      expect(oversized.answer()).toMatchObject({
-        status: 413,
-        error: { code: "message_too_large" },
-      });
+  it("lets the operator credential name the endpoint it acts for and records that it did", async () => {
+    const { mount } = swarm();
+    await open(mount);
+    const sent = await send(mount, OPERATOR, {
+      message: { from: { id: "sender", kind: "agent" }, to: { id: "worker" }, content: "task" },
+    });
+    expect(sent.value.delivery.message).toMatchObject({
+      from: { id: "sender" },
+      metadata: { sender: { id: "sender", principal: "operator" } },
+    });
+    const claimed = await call(mount, "POST", "/agent-mailboxes/session-1/claim", OPERATOR, {
+      to: "worker",
+    });
+    expect(claimed).toMatchObject({ value: { claimed: true, delivery: { claimedBy: { id: "worker" } } } });
+  });
 
-      const first = request(
-        "/agent-mailboxes/session-1/deliveries",
-        { to: "worker", content: "one" },
-        { kind: "user", id: "sender" },
-      );
-      await mount.handle(first.context);
-      expect(first.answer()).toMatchObject({ status: 201 });
-      const second = request(
-        "/agent-mailboxes/session-1/deliveries",
-        { to: "worker", content: "two" },
-        { kind: "user", id: "sender" },
-      );
-      await mount.handle(second.context);
-      expect(second.answer()).toMatchObject({ status: 429, error: { code: "inbox_full" } });
-    } finally {
-      close();
-    }
+  it("hides a session from a principal it does not list", async () => {
+    const { mount } = swarm();
+    await open(mount);
+    const outsider: Principal = { kind: "user", id: "outsider" };
+    expect(await call(mount, "GET", "/agent-mailboxes/session-1", outsider)).toMatchObject({
+      status: 404,
+    });
+    expect(await send(mount, outsider, { to: "worker", content: "hi" })).toMatchObject({
+      status: 404,
+    });
+    expect(await call(mount, "GET", "/agent-mailboxes/missing", OPERATOR)).toMatchObject({
+      status: 404,
+    });
+  });
+
+  it("answers an oversized message and a full inbox with typed errors, and a resend spends neither", async () => {
+    const { mount } = swarm({ mailbox: { maxInboxSize: 1 } });
+    await open(mount);
+    expect(await send(mount, SENDER, { to: "worker", content: "x".repeat(65 * 1024) })).toMatchObject({
+      status: 413,
+      error: { code: "message_too_large" },
+    });
+    // The limit is the whole message, not only its content.
+    expect(
+      await send(mount, SENDER, {
+        to: "worker",
+        content: "small",
+        metadata: { pad: "x".repeat(65 * 1024) },
+      }),
+    ).toMatchObject({ status: 413, error: { code: "message_too_large" } });
+
+    const first = { id: "delivery-1", to: "worker", content: "one" };
+    expect(await send(mount, SENDER, first)).toMatchObject({ status: 201 });
+    expect(await send(mount, SENDER, first)).toMatchObject({
+      status: 200,
+      value: { delivery: { id: "delivery-1" } },
+    });
+    expect(await send(mount, SENDER, { ...first, content: "changed" })).toMatchObject({
+      status: 409,
+      error: { code: "conflict" },
+    });
+    expect(await send(mount, SENDER, { to: "worker", content: "two" })).toMatchObject({
+      status: 429,
+      error: { code: "inbox_full" },
+    });
   });
 
   it("rate limits each authenticated sender", async () => {
-    const { mount, close } = createSwarmMount({
-      ownerId: "mailbox-test",
-      mailboxRateLimit: { max: 1, windowMs: 60_000 },
+    const { mount } = swarm({ mailbox: { rateLimit: { max: 1, windowMs: 60_000 } } });
+    await open(mount);
+    expect(await send(mount, SENDER, { to: "worker", content: "one" })).toMatchObject({ status: 201 });
+    expect(await send(mount, SENDER, { to: "worker", content: "two" })).toMatchObject({
+      status: 429,
+      error: { code: "rate_limited" },
     });
-    try {
-      await open(mount);
-      const first = request(
-        "/agent-mailboxes/session-1/deliveries",
-        { to: "worker", content: "one" },
-        { kind: "user", id: "sender" },
-      );
-      await mount.handle(first.context);
-      expect(first.answer()).toMatchObject({ status: 201 });
-      const second = request(
-        "/agent-mailboxes/session-1/deliveries",
-        { to: "worker", content: "two" },
-        { kind: "user", id: "sender" },
-      );
-      await mount.handle(second.context);
-      expect(second.answer()).toMatchObject({
-        status: 429,
-        error: { code: "rate_limited" },
-      });
-    } finally {
-      close();
-    }
+    // Another sender has its own bucket.
+    expect(await send(mount, WORKER, { to: "sender", content: "three" })).toMatchObject({ status: 201 });
   });
 
-  it("returns mailbox deliveries as an SSE stream", async () => {
-    const { mount, close } = createSwarmMount({ ownerId: "mailbox-test" });
-    try {
-      await open(mount);
-      const sent = request(
-        "/agent-mailboxes/session-1/deliveries",
-        { to: "worker", content: "hello" },
-        { kind: "user", id: "sender" },
-      );
-      await mount.handle(sent.context);
-      const stream = request(
-        "/agent-mailboxes/session-1/events",
-        {},
-        { kind: "user", id: "worker" },
-      );
-      stream.context.method = "GET";
-      const frames: string[] = [];
-      (stream.context.res as unknown as { write: (frame: string) => void }).write = (
-        frame: string,
-      ) => {
-        frames.push(frame);
-      };
-      await mount.handle(stream.context);
-      expect(frames.join(" ")).toContain("event: delivery");
-      expect(frames.join(" ")).toContain("hello");
-    } finally {
-      close();
-    }
+  it("streams the mailbox as server-sent events that resume after Last-Event-ID", async () => {
+    const { mount } = swarm();
+    await open(mount);
+    await send(mount, SENDER, { to: "worker", content: "hello" });
+    await send(mount, SENDER, { to: "worker", content: "again" });
+    const parse = (text: string) =>
+      text
+        .split("\n\n")
+        .filter((block) => block.length > 0)
+        .map((block) => Object.fromEntries(block.split("\n").map((line) => [line.slice(0, line.indexOf(":")), line.slice(line.indexOf(":") + 2)])));
+
+    const all = await call(mount, "GET", "/agent-mailboxes/session-1/events", WORKER);
+    expect(all.status).toBe(200);
+    expect(parse(all.frames).map((event) => [event.event, event.id])).toEqual([
+      ["snapshot", undefined],
+      ["delivery", "1"],
+      ["delivery", "2"],
+    ]);
+    expect(JSON.parse(parse(all.frames)[1]!.data!).message.content).toBe("hello");
+
+    const resumed = await call(mount, "GET", "/agent-mailboxes/session-1/events", WORKER, {}, { "last-event-id": "1" });
+    expect(parse(resumed.frames).map((event) => [event.event, event.id])).toEqual([["delivery", "2"]]);
+  });
+
+  it("never hands one message to two replicas that share the mailbox log", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-swarm-mailbox-"));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const databasePath = path.join(dir, "hub.swarm.sqlite");
+    const a = swarm({ ownerId: "replica-a", databasePath });
+    const b = swarm({ ownerId: "replica-b", databasePath });
+    await open(a.mount);
+    for (const content of ["one", "two", "three"]) await send(b.mount, SENDER, { to: "worker", content });
+    const claimed: string[] = [];
+    for (let round = 0; round < 4; round += 1)
+      for (const replica of [a, b]) {
+        const answer = await call(replica.mount, "POST", "/agent-mailboxes/session-1/claim", WORKER);
+        if (answer.value?.claimed === true) claimed.push(answer.value.delivery.id);
+      }
+    expect(claimed).toHaveLength(3);
+    expect(new Set(claimed).size).toBe(3);
   });
 });
