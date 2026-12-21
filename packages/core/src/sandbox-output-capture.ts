@@ -27,7 +27,7 @@ import { StringDecoder } from "node:string_decoder";
 import type { SandboxOutputEncoding } from "./types.js";
 
 /** Detects the legacy Windows console code page through the Windows command interpreter. */
-export function detectWindowsSandboxOutputEncoding(): SandboxOutputEncoding | undefined {
+export function detectWindowsSandboxOutputEncoding(): LegacySandboxOutputEncoding | undefined {
   if (process.platform !== "win32") return undefined;
   try {
     const output = execFileSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", "chcp"], { encoding: "ascii", stdio: ["ignore", "pipe", "ignore"], timeout: 1_000, windowsHide: true });
@@ -38,33 +38,99 @@ export function detectWindowsSandboxOutputEncoding(): SandboxOutputEncoding | un
   }
 }
 
+/** A single-byte Windows code page a command's output can be decoded with. */
+export type LegacySandboxOutputEncoding = Exclude<SandboxOutputEncoding, "utf8">;
+
+/**
+ * How one command's output is decoded. `"auto"` is the default when neither the command nor the
+ * policy names an encoding: UTF-8, which Git Bash, rg, grep, git, node and Python write to a pipe
+ * whatever the console page is. Only a stream whose bytes are not valid UTF-8 falls back to the
+ * console's legacy code page on Windows (elsewhere it keeps the U+FFFD replacement it always had).
+ */
+export type SandboxOutputDecoding = SandboxOutputEncoding | "auto";
+
+let consoleEncoding: { readonly value: LegacySandboxOutputEncoding | undefined } | undefined;
+
+/** The console code page, asked for once per process and only when a stream needs it. */
+function consoleFallbackEncoding(): LegacySandboxOutputEncoding | undefined {
+  consoleEncoding ??= { value: detectWindowsSandboxOutputEncoding() };
+  return consoleEncoding.value;
+}
+
 const CP437 = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ";
 const CP850 = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ðÐÊËÈıÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµþÞÚÛÙýÝ¯´­±‗¾¶§÷¸°¨·¹³²■ ";
 const WINDOWS_1252 = "€�‚ƒ„…†‡ˆ‰Š‹Œ�Ž��‘’“”•–—˜™š›œ�žŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿ";
 
-const LEGACY_CODE_PAGE: Readonly<Record<Exclude<SandboxOutputEncoding, "utf8">, string>> = {
+const LEGACY_CODE_PAGE: Readonly<Record<LegacySandboxOutputEncoding, string>> = {
   "cp437": CP437,
   "cp850": CP850,
   "windows-1252": WINDOWS_1252
 };
 
-class OutputDecoder {
-  private readonly utf8: StringDecoder | undefined;
+function decodeLegacy(bytes: Uint8Array, encoding: LegacySandboxOutputEncoding): string {
+  const table = LEGACY_CODE_PAGE[encoding];
+  let text = "";
+  for (const byte of bytes) text += byte < 0x80 ? String.fromCharCode(byte) : table[byte - 0x80]!;
+  return text;
+}
 
-  constructor(private readonly encoding: SandboxOutputEncoding) {
-    this.utf8 = encoding === "utf8" ? new StringDecoder("utf8") : undefined;
+/** The bytes at the end of `bytes` that start a UTF-8 character the next chunk has to finish. */
+function incompleteUtf8Tail(bytes: Buffer): Buffer {
+  for (let back = 1; back <= Math.min(3, bytes.length); back += 1) {
+    const byte = bytes[bytes.length - back]!;
+    if ((byte & 0xc0) === 0x80) continue;
+    if ((byte & 0xc0) !== 0xc0) break;
+    const length = byte >= 0xf0 ? 4 : byte >= 0xe0 ? 3 : 2;
+    return length > back ? bytes.subarray(bytes.length - back) : Buffer.alloc(0);
+  }
+  return Buffer.alloc(0);
+}
+
+class OutputDecoder {
+  private utf8: StringDecoder | undefined;
+  private strict: TextDecoder | undefined;
+  private legacy: LegacySandboxOutputEncoding | undefined;
+  /** Auto mode: the undecoded start of a character, replayed if the stream turns out not to be UTF-8. */
+  private held = Buffer.alloc(0);
+
+  constructor(encoding: SandboxOutputDecoding) {
+    if (encoding === "utf8") this.utf8 = new StringDecoder("utf8");
+    else if (encoding === "auto") this.strict = new TextDecoder("utf-8", { fatal: true });
+    else this.legacy = encoding;
   }
 
   write(bytes: Buffer): string {
+    if (this.legacy !== undefined) return decodeLegacy(bytes, this.legacy);
     if (this.utf8 !== undefined) return this.utf8.write(bytes);
-    const table = LEGACY_CODE_PAGE[this.encoding as Exclude<SandboxOutputEncoding, "utf8">];
-    let text = "";
-    for (const byte of bytes) text += byte < 0x80 ? String.fromCharCode(byte) : table[byte - 0x80]!;
-    return text;
+    try {
+      const text = this.strict!.decode(bytes, { stream: true });
+      this.held = incompleteUtf8Tail(Buffer.concat([this.held, bytes]));
+      return text;
+    } catch {
+      return this.fallBack(Buffer.concat([this.held, bytes]));
+    }
   }
 
   end(): string {
-    return this.utf8?.end() ?? "";
+    if (this.legacy !== undefined) return "";
+    if (this.utf8 !== undefined) return this.utf8.end();
+    // A character cut at the end (the head limit, a killed command) is not a sign of another encoding.
+    if (this.held.length > 0) {
+      this.held = Buffer.alloc(0);
+      this.strict = new TextDecoder("utf-8", { fatal: true });
+      return "\uFFFD";
+    }
+    return this.strict!.decode();
+  }
+
+  /** The stream is not UTF-8: decode the rest with the console's code page, or as lossy UTF-8. */
+  private fallBack(pending: Buffer): string {
+    this.strict = undefined;
+    this.held = Buffer.alloc(0);
+    this.legacy = consoleFallbackEncoding();
+    if (this.legacy !== undefined) return decodeLegacy(pending, this.legacy);
+    this.utf8 = new StringDecoder("utf8");
+    return this.utf8.write(pending);
   }
 }
 
@@ -76,11 +142,10 @@ export function validatedSandboxOutputEncoding(value: SandboxOutputEncoding | un
   return value;
 }
 
-export function effectiveSandboxOutputEncoding(commandValue: SandboxOutputEncoding | undefined, policyValue: SandboxOutputEncoding | undefined): SandboxOutputEncoding {
+export function effectiveSandboxOutputEncoding(commandValue: SandboxOutputEncoding | undefined, policyValue: SandboxOutputEncoding | undefined): SandboxOutputDecoding {
   return validatedSandboxOutputEncoding(commandValue, "the command's outputEncoding")
     ?? validatedSandboxOutputEncoding(policyValue, "the sandbox policy's outputEncoding")
-    ?? detectWindowsSandboxOutputEncoding()
-    ?? "utf8";
+    ?? "auto";
 }
 
 /** What `maxOutputBytes` is when neither the policy nor the command sets it: 16 MiB per stream. */
@@ -145,7 +210,7 @@ export class SandboxOutputCapture {
   private total = 0;
 
   /** `maxBytes` is the stream's cap, already validated ({@link effectiveSandboxMaxOutputBytes}). */
-  constructor(private readonly stream: "stdout" | "stderr", private readonly maxBytes: number, private readonly encoding: SandboxOutputEncoding = "utf8") {
+  constructor(private readonly stream: "stdout" | "stderr", private readonly maxBytes: number, private readonly encoding: SandboxOutputDecoding = "utf8") {
     this.headDecoder = new OutputDecoder(this.encoding);
     this.liveDecoder = new OutputDecoder(this.encoding);
     this.headLimit = Math.ceil(maxBytes / 2);
@@ -212,11 +277,13 @@ export class SandboxOutputCapture {
 }
 
 /** Decodes UTF-8 that may start in the middle of a character: leading continuation bytes are skipped. */
-function decodeFromCharacterBoundary(bytes: Buffer, encoding: SandboxOutputEncoding = "utf8"): string {
-  if (encoding !== "utf8") return new OutputDecoder(encoding).write(bytes);
+function decodeFromCharacterBoundary(bytes: Buffer, encoding: SandboxOutputDecoding = "utf8"): string {
+  if (encoding !== "utf8" && encoding !== "auto") return decodeLegacy(bytes, encoding);
   let start = 0;
   while (start < bytes.length && start < 3 && (bytes[start]! & 0xc0) === 0x80) start += 1;
-  return bytes.subarray(start).toString("utf8");
+  if (encoding === "utf8") return bytes.subarray(start).toString("utf8");
+  const decoder = new OutputDecoder("auto");
+  return decoder.write(bytes.subarray(start)) + decoder.end();
 }
 
 /**

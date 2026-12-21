@@ -161,7 +161,7 @@ import {
 import { buildLinuxLandlockCommand } from "./sandbox-linux-landlock.js";
 import { SandboxTempDirectory, type SandboxTempDirectoryMode, type SandboxTempDirectoryOptions, type SandboxTempDirectoryReport } from "./sandbox-temp-directory.js";
 import { applySandboxNpmCache } from "./sandbox-npm-cache.js";
-import { SandboxOutputCapture, effectiveSandboxMaxOutputBytes, effectiveSandboxOutputEncoding, validatedSandboxOutputEncoding } from "./sandbox-output-capture.js";
+import { SandboxOutputCapture, effectiveSandboxMaxOutputBytes, effectiveSandboxOutputEncoding, validatedSandboxOutputEncoding, type SandboxOutputDecoding } from "./sandbox-output-capture.js";
 import {
   EGRESS_PROXY_BYPASS_VARIABLES,
   describeSandboxNetwork,
@@ -192,8 +192,7 @@ import type {
   SandboxListEntriesOptions,
   SandboxMoveOptions,
   SandboxPolicy,
-  SandboxRunCommand,
-  SandboxOutputEncoding
+  SandboxRunCommand
 } from "./types.js";
 
 /** Stable implementation identity for core-observed Docker verifier attempts. */
@@ -6039,7 +6038,7 @@ interface SpawnOptions {
   readonly cwd: string;
   readonly timeoutMs: number;
   readonly env: NodeJS.ProcessEnv;
-  readonly outputEncoding: SandboxOutputEncoding;
+  readonly outputEncoding: SandboxOutputDecoding;
   readonly stdin?: string;
   readonly signal?: AbortSignal;
   readonly onStdoutChunk?: (chunk: string) => void | Promise<void>;
