@@ -12,8 +12,7 @@
  */
 import path from "node:path";
 import type { DurableRunStore } from "@omega/core";
-import { openChatSessionStore } from "./chat/session-controls.js";
-import { chatSessionSummaries } from "./chat/session-controls.js";
+import { chatSessionSummaries, peekChatSessions } from "./chat/session-controls.js";
 import { resolveChatUserId, resolveProjectId } from "./chat/agent-runtime.js";
 import {
   COMPLETION_SHELLS,
@@ -81,9 +80,10 @@ function usage(): string {
 async function printContinueValues(args: readonly string[], out: Pick<NodeJS.WriteStream, "write">, io: CompletionsCommandIo): Promise<number> {
   try {
     const workspaceRoot = path.resolve(valueAfter(args, "--workspace") ?? process.cwd());
-    const store = io.sessionStore ?? openChatSessionStore(args, workspaceRoot, { notify: () => undefined });
+    // Read-only: a TAB press must never create or migrate a session store in the folder it is pressed in.
+    const records = io.sessionStore !== undefined ? await io.sessionStore.list() : await peekChatSessions(args, workspaceRoot);
     const projectId = resolveProjectId(args, workspaceRoot);
-    const summaries = chatSessionSummaries(await store.list(), projectId, "", resolveChatUserId(args));
+    const summaries = chatSessionSummaries(records, projectId, "", resolveChatUserId(args));
     const values = continueCompletionValues(summaries.map((s) => s.title));
     if (values.length > 0) {
       out.write(values.join("\n") + "\n");
