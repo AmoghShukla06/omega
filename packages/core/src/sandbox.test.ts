@@ -5221,6 +5221,13 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
           await expect(attempt.sandbox.run({ command: "sh", args: ["-c", `cat "${spelling}"`] }))
             .rejects.toThrow("Sandbox anti-leak policy forbids command referencing protected path");
         }
+        // A path the guard cannot read (built from a variable) still finds nothing: the container masks it.
+        const directExfiltration = await attempt.sandbox.run({
+          command: "sh",
+          args: ["-c", "p=/app/pri; a=/app/live-; cat \"${p}vate/secret.txt\" \"${a}secret-alias\" \"${a}app-secret-alias\" 2>/dev/null || true"]
+        });
+        expect(directExfiltration.stderr).toBe("");
+        expect(directExfiltration).toMatchObject({ exitCode: 0, stdout: "" });
         const recursiveExfiltration = await attempt.sandbox.run({
           command: "sh",
           args: ["-c", "grep -R omega-live-forbidden-secret /app 2>/dev/null || true"]

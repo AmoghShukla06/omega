@@ -1,7 +1,8 @@
 /**
  * The Docker line guard reads a path as the container sees it: a forbidden path named through the container's workspace
- * root (`/workspace/secrets/key`, or `cd /workspace/secrets && cat key`) is refused as `secrets/key` is. The Docker
- * executable is a path that is never created and `inspectCommand` never touches it, so no container is involved.
+ * root (`/workspace/secrets/key`, `cd /workspace/secrets && cat key`, or a glob such as `/workspace/secrets*`) is refused
+ * as `secrets/key` is. The Docker executable is a path that is never created and `inspectCommand` never touches it, so no
+ * container is involved.
  */
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -42,11 +43,16 @@ describe.skipIf(process.platform === "win32")(
       "cat /workspace/./secrets/../secrets/key",
       "cd /workspace/secrets && cat key",
       "cd /workspace && cat secrets/key",
+      "cat /workspace/secrets*/key",
+      "cat /workspace/secret?/key",
+      "cat /workspace/[s]ecrets/key",
+      "cd /workspace && cat secrets*/key",
+      "cat secrets/not-yet*",
     ])("refuses %s", async (line) => {
       expect((await (await sandbox()).inspectCommand(sh(line))).refusal).toBe(REFUSAL);
     });
 
-    it.each(["cat notes.txt", "cat /workspace/notes.txt", "cat /etc/hostname"])(
+    it.each(["cat notes.txt", "cat /workspace/notes.txt", "cat /etc/hostname", "cat /workspace/*.txt", "cat /workspace/note?.txt"])(
       "still allows %s",
       async (line) => {
         expect((await (await sandbox()).inspectCommand(sh(line))).refusal).toBeUndefined();
@@ -57,6 +63,7 @@ describe.skipIf(process.platform === "win32")(
       const docker = await sandbox({ containerWorkspaceRoot: "/src" });
       expect((await docker.inspectCommand(sh("cat /src/secrets/key"))).refusal).toBe(REFUSAL);
       expect((await docker.inspectCommand(sh("cat /src/notes.txt"))).refusal).toBeUndefined();
+      expect((await docker.inspectCommand(sh("cat /src/secret*/key"))).refusal).toBe(REFUSAL);
     });
 
     it("refuses the run itself before any container starts", async () => {

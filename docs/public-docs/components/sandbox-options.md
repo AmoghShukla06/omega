@@ -2581,9 +2581,9 @@ Against the stand-in CLI, which creates each launch's network and then fails the
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/sandbox/options/start-browser-session-input/browser-no-key.ts -->
 ```text
 defaults: service_start_failed
-  run -d --network omega-bt-net-<nonce> --shm-size 1g --memory 2g --memory-swap 2g --pids-limit 1024 --security-opt no-new-privileges --tmpfs /run/omega-cdp:rw,noexec,nosuid,nodev,size=64k,mode=0700,uid=0,gid=0 -p 127.0.0.1::6080 -p 127.0.0.1::9222 omega-browser-takeover:dev
+  run -d --network omega-bt-net-<nonce> --shm-size 1g --memory 2g --memory-swap 2g --pids-limit 1024 --security-opt no-new-privileges --cap-drop ALL --cap-add SETUID --cap-add SETGID --tmpfs /run/omega-cdp:rw,noexec,nosuid,nodev,size=64k,mode=0700,uid=0,gid=0 -p 127.0.0.1::6080 -p 127.0.0.1::9222 omega-browser-takeover:dev
 overrides: service_start_failed
-  run -d --network omega-bt-net-<nonce> --shm-size 512m --memory 1g --memory-swap 1g --pids-limit 512 --security-opt no-new-privileges --tmpfs /run/omega-cdp:rw,noexec,nosuid,nodev,size=64k,mode=0700,uid=0,gid=0 -p 127.0.0.1::6081 -p 127.0.0.1::9223 --env START_URL=https://example.com/checkout registry.example.com/browser:1.4
+  run -d --network omega-bt-net-<nonce> --shm-size 512m --memory 1g --memory-swap 1g --pids-limit 512 --security-opt no-new-privileges --cap-drop ALL --cap-add SETUID --cap-add SETGID --tmpfs /run/omega-cdp:rw,noexec,nosuid,nodev,size=64k,mode=0700,uid=0,gid=0 -p 127.0.0.1::6081 -p 127.0.0.1::9223 --env START_URL=https://example.com/checkout registry.example.com/browser:1.4
 ```
 
 <details><summary>Source</summary>

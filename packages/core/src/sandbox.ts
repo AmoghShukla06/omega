@@ -6596,7 +6596,7 @@ async function assertDockerCommandLineNotDenied(
     deniedProgram: (program) => denylist.some((rule) => commandRuleMatches(rule, program)),
     onProgram: (words, wrapped) => programs.push({ words, wrapped }),
     onUnresolvableConstruct: (detail) => constructs.push(detail),
-    ...(forbidden.length > 0 ? { protectedPathOf: containerPathsOnHost(antiLeakPathMatcher(root, forbidden), root, containerRoot) } : {}),
+    ...(forbidden.length > 0 ? { protectedPathOf: containerPathsOnHost(antiLeakPathMatcher(root, forbidden), root, containerRoot), protectedTargets: await dockerProtectedTargets(root, forbidden, containerRoot) } : {}),
     ...(command.signal !== undefined ? { signal: command.signal } : {}),
     ...(stdin !== undefined ? { stdin } : {})
   }));
@@ -7672,6 +7672,32 @@ function containerPathsOnHost(
     if (relative === ".." || relative.startsWith("../") || path.posix.isAbsolute(relative)) return undefined;
     return matcher(path.join(root, ...relative.split("/").filter((segment) => segment.length > 0)));
   };
+}
+
+// The Docker line guard's glob targets. At the end so that no line above it moves (the docs cite this file by line number).
+/**
+ * The forbidden paths a glob is checked against when it matches no file on the host: each existing one at its host place
+ * and real path, as LocalSandbox lists them, and at its place under `containerRoot`, so `/workspace/secrets*` and
+ * `cd /workspace && cat secre?/key` meet a `secrets` rule as `secrets*` does.
+ */
+async function dockerProtectedTargets(
+  root: string,
+  forbidden: readonly string[],
+  containerRoot: string | undefined
+): Promise<{ path: string; matched: string }[]> {
+  const targets: { path: string; matched: string }[] = [];
+  for (const entry of forbidden) {
+    const absolute = path.resolve(root, entry);
+    const matched = relativeToRoot(root, absolute);
+    const real = await realpathIfExists(absolute);
+    if (real === undefined) continue;
+    targets.push({ path: absolute, matched });
+    if (real !== absolute) targets.push({ path: real, matched });
+    const relative = path.relative(root, absolute);
+    if (containerRoot === undefined || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) continue;
+    targets.push({ path: path.posix.join(containerRoot, ...relative.split(path.sep)), matched });
+  }
+  return targets;
 }
 
 // Host variable values for `docker create`. At the end so that no line above it moves (the docs cite this file by line number).
