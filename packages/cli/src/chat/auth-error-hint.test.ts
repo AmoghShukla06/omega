@@ -164,6 +164,7 @@ describe("decorateTurnError: stream, server and access faults name the cause and
   it.each([
     ["terminated", "Message failed: the connection to the AI provider dropped before the answer finished.", "Fix: type /retry to try again."],
     ["Model provider stub stream ended before a finish_reason or [DONE] (openai.chat): the answer is incomplete.", "Message failed: the connection to the AI provider dropped before the answer finished.", "Fix: type /retry to try again."],
+    ["Model provider stub stream interrupted after 2 event(s) (397 bytes) (chat.completions).", "Message failed: the connection to the AI provider dropped before the answer finished.", "Fix: type /retry to try again."],
     ["Model provider stub failed: 500 Internal Server Error", "Message failed: the AI provider had a server error.", "Fix: wait a moment and type /retry, or switch models with /model if it keeps happening."],
     ["Model provider stub failed: 502 bad gateway", "Message failed: the AI provider had a server error.", "Fix: wait a moment and type /retry, or switch models with /model if it keeps happening."],
     ["Model provider stub failed: 504 Gateway Timeout", "Message failed: the AI provider had a server error.", "Fix: wait a moment and type /retry, or switch models with /model if it keeps happening."],

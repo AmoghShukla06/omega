@@ -228,6 +228,7 @@ export function isStreamInterruptedError(message: string): boolean {
     m === "terminated" ||
     m.endsWith(": terminated") ||
     m.includes("stream ended before") ||
+    m.includes("stream interrupted after") ||
     m.includes("other side closed") ||
     m.includes("premature close")
   );
