@@ -8,7 +8,7 @@
  * that started the work, so a compliant model correctly stopped at the merge decision.
  */
 import { describe, expect, it } from "vitest";
-import { buildMergeBackgroundArtifactPrompt } from "./background-tasks.js";
+import { buildMergeBackgroundArtifactPrompt, buildMergeBackgroundBatchPrompt } from "./background-tasks.js";
 
 const artifact = {
   id: "artifact-bg-3",
@@ -44,5 +44,22 @@ describe("buildMergeBackgroundArtifactPrompt", () => {
     const prompt = buildMergeBackgroundArtifactPrompt(artifact);
     expect(prompt).toContain("Treat the artifact as advisory evidence, not as already-merged work.");
     expect(prompt).toContain("Existing sandbox, shell approval, and file diff gates still apply.");
+  });
+});
+
+describe("/merge-task all prompt", () => {
+  it("puts each rule on its own line and carries only the clean lanes' artifacts", () => {
+    const lane = (id: string) => ({ id, artifact: { ...(artifact as object), id: `artifact-${id}`, taskId: id, task: `the request of ${id}` } }) as never;
+    const prompt = buildMergeBackgroundBatchPrompt(
+      [
+        { taskId: "bg-1", artifactId: "artifact-bg-1", status: "clean", paths: ["a.md"] },
+        { taskId: "bg-2", artifactId: "artifact-bg-2", status: "conflict", paths: ["b.md"], conflicts: ["b.md"] }
+      ] as never,
+      [lane("bg-1"), lane("bg-2")]
+    );
+    expect(prompt).not.toContain("\\n");
+    expect(prompt.split("\n")).toContain("Clean lanes to apply: bg-1");
+    expect(prompt).toContain("the request of bg-1");
+    expect(prompt).not.toContain("the request of bg-2");
   });
 });

@@ -14,7 +14,8 @@ import {
   readChatConfigFileForWrite,
   readJsonFileSafely,
   setProjectChatModelChoice,
-  writeProjectChatConfig
+  writeProjectChatConfig,
+  type ChatConfigDiagnostic
 } from "./config.js";
 
 import { collectProjectInstructions } from "./project-instructions.js";
@@ -559,5 +560,21 @@ describe("augmentArgsWithConfig — a saved model belongs to its saved backend",
   it("lets an explicit --model win over both", () => {
     const out = augmentArgsWithConfig(["--backend", "vertex", "--model", "gemini-3.5-flash"], saved);
     expect(out).not.toContain("gpt-5.6-sol");
+  });
+});
+
+describe("config warnings are terminal-safe", () => {
+  it("prints no terminal control from any warning field, as text or JSON", () => {
+    const diagnostics: ChatConfigDiagnostic[] = [{
+      code: "invalid-json",
+      source: "project",
+      file: "/w/.omega/chat.config.json",
+      message: "project chat config ignored because it could not be parsed: Unexpected token, \"\u001b]52;c;aGk=\u0007\u202e\u009b2J\" is not valid JSON"
+    }];
+    for (const json of [false, true]) {
+      const printed = formatChatConfigDiagnostics(diagnostics, { json });
+      expect(printed).toContain("could not be parsed");
+      expect(printed).not.toMatch(/[\u001b\u0007\u202e\u009b]/u);
+    }
   });
 });

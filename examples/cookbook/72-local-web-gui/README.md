@@ -39,15 +39,15 @@ sign in: GET /?token=... 303 to /#s=<redacted>, set-cookie none; the same token 
 GET /: 200 text/html; charset=utf-8
 turn 1, POST /api/chat: "Noted: "Hi! What can you help me with?". Ask me anything about this workspace." (1214 tokens)
 turn 2, POST /api/chat/stream: 1 delta frame(s), then done: "This session has 2 messages from you. The first was "Hi! What can you help me with?"."
-model calls: 2, stream=true,true; tools offered: 17 + B browser_*
-/api/tools: 17 + B browser_* tools; /api/posture: sandbox denies rm,sudo,shutdown,reboot,mkfs,dd; approvals: fail-closed
+model calls: 2, stream=true,true; tools offered: 13 + B browser_*
+/api/tools: 13 + B browser_* tools; /api/posture: sandbox denies rm,sudo,shutdown,reboot,mkfs,dd; approvals: fail-closed
 /api/tools notes: NOTES
 /api/traces: 2 runs, newest first: "What was my first message?", "Hi! What can you help me with?"
 cross-site POST: 403 forbidden; DNS-rebinding GET /api/traces: 403, GET /: 403; Host localhost: 200
 model calls during the refused requests: 0; runs recorded: 2
 stopped with SIGINT: exit 0
 ```
-The model is offered 17 tools, plus the `browser_*` tools when `omega web` finds a Playwright Chromium or a supported system Chrome, Chromium or Edge. The recipe gives it a throwaway `HOME`, so only a system browser such as `/usr/bin/google-chrome` counts here. With one, `B` is 23 and the notes line says `none`. Without one, `B` is 0 and the notes line gives the reason from `/api/tools`: ``browser: unavailable (no Playwright Chromium or supported system Chrome/Chromium/Edge executable; run `npx -y playwright@1.65.1 install chromium`; `omega doctor` shows what is missing)``. For an `omega web` you start yourself, `npx -y playwright@1.65.1 install chromium` installs one; `--tools core` leaves the browser tools out.
+The model is offered 13 tools, plus the `browser_*` tools when `omega web` runs without `OMEGA_OFFLINE` and finds a Playwright Chromium or a supported system Chrome, Chromium or Edge. The recipe sets `OMEGA_OFFLINE=1`, which leaves out every network tool (web search, web fetch and the browser), so `B` is 0 here. For an `omega web` you start yourself, `npx -y playwright@1.65.1 install chromium` installs a browser; `--tools core` leaves the browser tools out.
 
 A scripted model answers behind the endpoint, and its token counts are scripted. To open the page in a browser instead, start the server yourself. With no `--backend` it uses the built-in offline echo model, which repeats your message:
 

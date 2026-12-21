@@ -38,6 +38,7 @@ import {
   backgroundTaskFromRecord,
   backgroundTaskToRecord,
   buildMergeBackgroundArtifactPrompt,
+  buildMergeBackgroundBatchPrompt,
   findBackgroundTask,
   formatBackgroundArtifactOnlyWorkspaceNotice,
   formatBackgroundCancelUnavailable,
@@ -1698,22 +1699,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     if (candidates.length === 0) return { id: "all" };
     const preview = await previewBackgroundMergeBatch({ workspaceRoot: input.workspaceRoot, tasks: candidates });
     const clean = preview.filter((row) => row.status === "clean");
-    const prompt = [
-      "Review these completed coder background-lane artifacts as one ordered merge batch.",
-      "",
-      "Rules:",
-      "- Treat every artifact as advisory evidence, not as already-merged work.",
-      "- Apply only the lanes marked clean by the preview, in the listed order; inspect the current workspace before each change.",
-      "- Do not apply lanes marked conflict or unavailable. Leave those lanes for a separate /merge-task <id> review and report why.",
-      "- Use the normal governed tools; existing sandbox, shell approval, and file diff gates still apply.",
-      "- Finish by answering each lane's original request in this same turn; a merge receipt is not an answer.",
-      `Preview: ${preview.map((row) => `${row.taskId}=${row.status}${row.conflicts?.length ? `(${row.conflicts.join(", ")})` : row.reason ? `(${row.reason})` : ""}`).join(", ")}`,
-      `Clean lanes to apply: ${clean.length > 0 ? clean.map((row) => row.taskId).join(", ") : "none"}`,
-      "",
-      ...candidates
-        .filter((task) => clean.some((row) => row.taskId === task.id))
-        .map((task) => buildMergeBackgroundArtifactPrompt(task.artifact!))
-    ].join("\n");
+    const prompt = buildMergeBackgroundBatchPrompt(preview, candidates);
     return {
       taskId: "all",
       artifactId: "background-merge-batch",

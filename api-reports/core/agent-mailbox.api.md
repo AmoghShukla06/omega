@@ -290,11 +290,6 @@ export interface AgentMailboxDeliveryOptions {
 }
 
 // @public (undocumented)
-export interface AgentMailboxReadOptions {
-    readonly caller?: AgentReference | AgentEndpoint;
-}
-
-// @public (undocumented)
 export type AgentMailboxDeliveryStatus = "queued" | "claimed" | "acknowledged" | "blocked" | "failed" | "cancelled" | "expired";
 
 // @public (undocumented)
@@ -352,6 +347,11 @@ export type AgentMailboxParticipantRole = "main" | "worker" | "reviewer" | "inte
 export interface AgentMailboxPeerEdge {
     readonly fromId: string;
     readonly toId: string;
+}
+
+// @public (undocumented)
+export interface AgentMailboxReadOptions {
+    readonly caller?: AgentReference | AgentEndpoint;
 }
 
 // @public (undocumented)

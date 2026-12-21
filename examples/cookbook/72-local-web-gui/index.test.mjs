@@ -57,13 +57,12 @@ test("the model is offered exactly the tools /api/tools lists, and the posture n
   const offered = r.modelRequests[0].tools;
   const offeredNames = offered.map((tool) => tool.function.name).sort();
   assert.deepEqual(offeredNames, r.tools.map((tool) => tool.name).sort());
-  // The README's "Tools act on the workspace" list: the model can also delete and move files and run a terminal.
-  for (const name of ["file_read", "file_write", "edit_file", "file_move", "file_delete", "shell", "terminal_exec", "grep", "find_files", "web_fetch", "web_search"]) {
+  // The model can also delete and move files and run a terminal.
+  for (const name of ["file_read", "file_write", "edit_file", "file_move", "file_delete", "shell", "terminal_exec", "grep", "find_files"]) {
     assert.ok(offeredNames.includes(name), `${name} is not offered`);
   }
-  // The browser tools need a Chromium on the machine; without one /api/tools drops them and says so in `notes`.
-  const browserMissing = r.toolNotes.some((note) => note.startsWith("browser: unavailable"));
-  assert.equal(offeredNames.some((name) => name.startsWith("browser_")), !browserMissing, "browser tools are offered exactly when the machine has a browser");
+  // The recipe runs omega web with OMEGA_OFFLINE=1, which leaves out every network tool: web search, web fetch and the browser.
+  assert.deepEqual(offeredNames.filter((name) => /^(web_|fetch_url$|browser_)/.test(name)), [], "OMEGA_OFFLINE=1 leaves out the network tools");
   assert.deepEqual(r.posture.sandbox.deniedCommands, ["rm", "sudo", "shutdown", "reboot", "mkfs", "dd"]);
   assert.deepEqual(r.posture.sandbox.forbiddenPaths, [".git", ".env", ".ssh", "secrets", ".omega"]);
   assert.equal(r.posture.approval.policy, "fail-closed");
@@ -293,13 +292,13 @@ test("node examples/cookbook/72-local-web-gui/index.mjs prints the tour", () => 
   assert.match(run.stdout, /^model calls during the refused requests: 0; runs recorded: 2$/m);
   assert.match(run.stdout, /^stopped with SIGINT: exit 0$/m);
 
-  // The browser_* tools depend on the machine, so they are counted apart and the notes line says why they are missing.
+  // The browser_* tools are counted apart; under OMEGA_OFFLINE=1 there are none, and the notes line depends on the machine.
   const offered = /^model calls: 2, stream=true,true; tools offered: (\d+) \+ (\d+) browser_\*$/m.exec(run.stdout);
   assert.ok(offered, run.stdout);
   assert.match(run.stdout, new RegExp(`^/api/tools: ${offered[1]} \\+ ${offered[2]} browser_\\* tools; `, "m"));
   const notes = /^\/api\/tools notes: (.*)$/m.exec(run.stdout)?.[1];
   assert.ok(notes !== undefined, run.stdout);
-  assert.equal(notes.split("; ").some((note) => note.startsWith("browser: unavailable")), offered[2] === "0", `notes "${notes}" with ${offered[2]} browser tools`);
+  assert.equal(offered[2], "0", `OMEGA_OFFLINE=1 leaves out the browser tools; notes "${notes}"`);
 
   // the README's output block, through its own masking filter, is what this machine printed, with or without a browser.
   const readme = readFileSync(new URL("./README.md", import.meta.url), "utf8").split("\n");

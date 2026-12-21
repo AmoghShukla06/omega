@@ -1086,6 +1086,11 @@ export interface A2AClientRequestOptions {
     readonly traceId?: string;
 }
 
+// @public
+export interface A2ADeliveryLedger {
+    claim(taskId: string, deliveryId: string): Promise<boolean>;
+}
+
 // @public (undocumented)
 export interface A2AExtendedAgentCardInput {
     // (undocumented)
@@ -1325,6 +1330,11 @@ export interface A2APushNotificationVerificationReport {
     readonly task?: JsonObject;
     // (undocumented)
     readonly taskId?: string;
+}
+
+// @public (undocumented)
+export interface A2APushNotificationVerificationWithLedgerInput extends A2APushNotificationVerificationInput {
+    readonly deliveryLedger: A2ADeliveryLedger;
 }
 
 // @public (undocumented)
@@ -3798,11 +3808,6 @@ export interface AgentMailboxDeliveryOptions {
 }
 
 // @public (undocumented)
-export interface AgentMailboxReadOptions {
-    readonly caller?: AgentReference | AgentEndpoint;
-}
-
-// @public (undocumented)
 export type AgentMailboxDeliveryStatus = "queued" | "claimed" | "acknowledged" | "blocked" | "failed" | "cancelled" | "expired";
 
 // @public (undocumented)
@@ -3872,6 +3877,11 @@ export type AgentMailboxParticipantRole = "main" | "worker" | "reviewer" | "inte
 export interface AgentMailboxPeerEdge {
     readonly fromId: string;
     readonly toId: string;
+}
+
+// @public (undocumented)
+export interface AgentMailboxReadOptions {
+    readonly caller?: AgentReference | AgentEndpoint;
 }
 
 // @public (undocumented)
@@ -9112,6 +9122,7 @@ export class AgentWorkflowRunner {
 export interface AgentWorkflowRunnerOptions {
     readonly agents?: readonly AgentSpec[];
     readonly breakpoints?: WorkflowBreakpointsSource;
+    readonly checkpointAtStart?: boolean;
     readonly childCheckpoints?: WorkflowChildCheckpointStore;
     readonly childCheckpointsRunId?: string;
     readonly durability?: "sync" | "async" | "exit";
@@ -34564,6 +34575,13 @@ export class FileA2AAgentCardTrustProviderRotationAlertDispatchStore implements 
     recordDispatch(result: A2AAgentCardTrustProviderRotationAlertDispatchResult): Promise<A2AAgentCardTrustProviderRotationAlertDispatchResult>;
 }
 
+// @public
+export class FileA2ADeliveryLedger implements A2ADeliveryLedger {
+    constructor(filePath: string);
+    // (undocumented)
+    claim(taskId: string, deliveryId: string): Promise<boolean>;
+}
+
 // @public (undocumented)
 export class FileAgentMailboxStore implements AgentMailboxStore {
     constructor(filePath: string);
@@ -40762,6 +40780,12 @@ export class InMemoryA2AAgentCardTrustProviderRotationAlertDispatchStore impleme
     listDispatches(filter?: A2AAgentCardTrustProviderRotationAlertDispatchFilter): Promise<A2AAgentCardTrustProviderRotationAlertDispatchResult[]>;
     // (undocumented)
     recordDispatch(result: A2AAgentCardTrustProviderRotationAlertDispatchResult): Promise<A2AAgentCardTrustProviderRotationAlertDispatchResult>;
+}
+
+// @public
+export class InMemoryA2ADeliveryLedger implements A2ADeliveryLedger {
+    // (undocumented)
+    claim(taskId: string, deliveryId: string): Promise<boolean>;
 }
 
 // @public (undocumented)
@@ -69443,7 +69467,7 @@ export interface OmegaWorkerRecoveryMailboxPort {
     // (undocumented)
     appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery): Promise<AgentMailboxDelivery>;
     // (undocumented)
-    getDelivery(id: string, options?: AgentMailboxReadOptions): Promise<AgentMailboxDelivery | undefined>;
+    getDelivery(id: string): Promise<AgentMailboxDelivery | undefined>;
 }
 
 // @public (undocumented)
@@ -71652,6 +71676,7 @@ export interface OtelEgressEncodedTrace {
 
 // @public
 export interface OtelEgressOptions {
+    readonly appendLogsPath?: boolean;
     readonly appendTracesPath?: boolean;
     readonly attributeAllowlist?: ReadonlySet<string>;
     readonly batchSize?: number;
@@ -71663,6 +71688,9 @@ export interface OtelEgressOptions {
     readonly flushIntervalMs?: number;
     readonly flushOnExit?: boolean;
     readonly headers?: Readonly<Record<string, string>>;
+    readonly logsEnabled?: boolean;
+    readonly logsEndpoint?: string;
+    readonly logsHeaders?: Readonly<Record<string, string>>;
     readonly maxQueue?: number;
     readonly maxTraceAgeMs?: number;
     readonly now?: () => number;
@@ -71701,6 +71729,8 @@ export interface OtelEgressStats {
     readonly exported: number;
     readonly exportedEvents: number;
     readonly failedPosts: number;
+    readonly logsDropped: number;
+    readonly logsExported: number;
     readonly queued: number;
     readonly recorded: number;
 }
@@ -71738,6 +71768,12 @@ export interface OTelGenAISpan {
 export interface OTelGenAISpanOptions {
     readonly eventDataAllowlist?: ReadonlySet<string> | "all";
 }
+
+// @public (undocumented)
+export function otelLogsStats(): {
+    readonly exported: number;
+    readonly dropped: number;
+};
 
 // @public
 export interface OTelTraceExport {
@@ -71791,6 +71827,43 @@ export type OtlpAnyValue = {
 export interface OtlpKeyValue {
     readonly key: string;
     readonly value: OtlpAnyValue;
+}
+
+// @public
+export interface OtlpLogRecord {
+    // (undocumented)
+    readonly attributes: readonly OtlpKeyValue[];
+    // (undocumented)
+    readonly body: OtlpAnyValue;
+    // (undocumented)
+    readonly observedTimeUnixNano: string;
+    // (undocumented)
+    readonly severityNumber: number;
+    // (undocumented)
+    readonly severityText: "INFO" | "WARN" | "ERROR";
+    // (undocumented)
+    readonly spanId: string;
+    // (undocumented)
+    readonly timeUnixNano: string;
+    // (undocumented)
+    readonly traceId: string;
+}
+
+// @public
+export interface OtlpLogsExportRequest {
+    // (undocumented)
+    readonly resourceLogs: readonly {
+        readonly resource: {
+            readonly attributes: readonly OtlpKeyValue[];
+        };
+        readonly scopeLogs: readonly {
+            readonly scope: {
+                readonly name: string;
+                readonly version: string;
+            };
+            readonly logRecords: readonly OtlpLogRecord[];
+        }[];
+    }[];
 }
 
 // @public
@@ -79710,6 +79783,17 @@ export interface RedditToolsOptions {
 }
 
 // @public
+export class RedisA2ADeliveryLedger implements A2ADeliveryLedger {
+    constructor(options: {
+        readonly client: RedisCommandClient;
+        readonly prefix?: string;
+        readonly ttlSeconds?: number;
+    });
+    // (undocumented)
+    claim(taskId: string, deliveryId: string): Promise<boolean>;
+}
+
+// @public
 export class RedisByteStore implements ByteStore {
     constructor(client: RedisCommandClient, options?: {
         readonly keyPrefix?: string;
@@ -81379,6 +81463,9 @@ export function resolveInsideRoot(root: string, inputPath: string): string;
 
 // @public
 export function resolveLedgerPathForOffsiteWitness(ledgerPath: string): Promise<string>;
+
+// @public
+export function resolveLogsUrl(endpoint: string): string;
 
 // @public
 export function resolveManagedTaskOwner(input: ManagedTaskOwnerInput): ManagedTaskOwner;
@@ -102219,6 +102306,9 @@ export function verifyA2AAgentCardSignaturesWithTrustProviders(card: JsonObject 
 
 // @public (undocumented)
 export function verifyA2APushNotification(input: A2APushNotificationVerificationInput): A2APushNotificationVerificationReport;
+
+// @public
+export function verifyA2APushNotificationWithLedger(input: A2APushNotificationVerificationWithLedgerInput): Promise<A2APushNotificationVerificationReport>;
 
 // @public
 export function verifyAcceptance(deliverable: unknown, constraints: readonly AcceptanceConstraint[]): Promise<AcceptanceResult>;

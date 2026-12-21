@@ -21,6 +21,7 @@ import {
 } from "./mcp-failure-hints.js";
 import { getMcpSecret, mcpSecretNames } from "./mcp-secrets.js";
 import { recordMcpServerFailure } from "./mcp-log-store.js";
+import { isOmegaOffline } from "./offline-network-tools.js";
 
 /** The slice of a configured server the probe needs — structurally `McpServerEntry`/`ChatMcpServerConfig`. */
 export interface McpProbeTarget {
@@ -98,6 +99,10 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
   const now = io.now ?? Date.now;
   const timeoutMs = io.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
   const transport: "stdio" | "http" = server.url !== undefined ? "http" : "stdio";
+  if (transport === "http" && isOmegaOffline(env)) {
+    const headline = `${server.name}: not contacted, OMEGA_OFFLINE=1 keeps remote MCP servers disconnected`;
+    return { connected: false, transport, latencyMs: 0, failure: "unavailable", headline, note: `${headline}\nUnset OMEGA_OFFLINE to connect it.`, error: "OMEGA_OFFLINE=1" };
+  }
   const started = now();
   let client: McpClient | undefined;
   let timer: NodeJS.Timeout | undefined;

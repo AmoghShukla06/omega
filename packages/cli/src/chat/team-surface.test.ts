@@ -4,6 +4,7 @@ import path from "node:path";
 import type { AgentSpec, Message, RunOutput, ToolDefinition } from "@omega/core";
 import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
+import { CHAT_SUBAGENTS } from "./subagents.js";
 import { createTeamSlashCommands, DELEGATE_PROTOCOL } from "./team-surface.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
@@ -1112,5 +1113,18 @@ describe("team slash surface", () => {
     }));
     expect(h.calls.delegated).toEqual([]);
     expect(h.calls.persisted).toBe(0);
+  });
+});
+
+describe("/delegate model admission", () => {
+  it("runs an agent's own model only once admitted, and the chat model when nothing checked it", async () => {
+    const researcher = CHAT_SUBAGENTS.find((agent) => agent.id === "researcher")!;
+    const models: string[] = [];
+    const harness = createHarness(false, "/fixture/workspace", undefined, {
+      subagents: [{ ...researcher, model: "unvetted:model" }],
+      runSubAgent: async (spec) => { models.push(spec.model); return { content: "done" } as unknown as RunOutput; }
+    });
+    await harness.run("/delegate researcher inspect retry flow");
+    expect(models).toEqual(["fixture-capture"]);
   });
 });

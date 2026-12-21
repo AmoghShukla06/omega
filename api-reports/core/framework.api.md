@@ -927,6 +927,7 @@ interface AgentWorkflowRunInput {
 interface AgentWorkflowRunnerOptions {
     readonly agents?: readonly AgentSpec[];
     readonly breakpoints?: WorkflowBreakpointsSource;
+    readonly checkpointAtStart?: boolean;
     readonly childCheckpoints?: WorkflowChildCheckpointStore;
     readonly childCheckpointsRunId?: string;
     readonly durability?: "sync" | "async" | "exit";

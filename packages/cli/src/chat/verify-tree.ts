@@ -176,12 +176,22 @@ export function configuredVerifyTreeAcceptanceChecks(
 
 /** Files that decide what a gate command runs. A turn that edited one does not get its gates run unreviewed. */
 const GATE_DEFINITION_FILES = new Set([
-  "package.json", "Makefile", "makefile", "GNUmakefile", "justfile", "Justfile", "Taskfile.yml",
-  "pyproject.toml", "tox.ini", "noxfile.py", "chat.config.json"
+  "package.json", ".npmrc", "Makefile", "makefile", "GNUmakefile", "justfile", "Justfile", "Taskfile.yml",
+  "pyproject.toml", "setup.py", "setup.cfg", "tox.ini", "noxfile.py", "Cargo.toml", "build.rs", "Rakefile",
+  "build.gradle", "build.gradle.kts", "pom.xml", "deno.json", "chat.config.json"
 ]);
 
-function changedGateDefinition(filesChanged: readonly string[]): string | undefined {
-  return filesChanged.find((file) => GATE_DEFINITION_FILES.has(path.basename(file)));
+/** A changed runner config, or a file a gate command names (`./scripts/check.sh`), decides what the gate runs. */
+function changedGateDefinition(
+  filesChanged: readonly string[],
+  checks: readonly VerifyTreeAcceptanceCheck[],
+  workspaceRoot: string
+): string | undefined {
+  const relative = (file: string): string => path.relative(workspaceRoot, path.resolve(workspaceRoot, file)).split(path.sep).join("/");
+  const named = new Set(checks.flatMap((check) => (check.command ?? "").split(/[\s;&|()<>'"`]+/u))
+    .filter((token) => token.length > 0)
+    .map(relative));
+  return filesChanged.find((file) => GATE_DEFINITION_FILES.has(path.basename(file)) || named.has(relative(file)));
 }
 
 function gatesForTurn(
@@ -1700,7 +1710,9 @@ export function createVerifyTreeController(options: {
       const gatesActive = options.acceptanceChecks !== undefined && (options.acceptanceChecksActive?.() ?? true);
       // Once a gate's definition changed, the gates stay unrun until the goal loop ends: the next
       // iteration would otherwise run the edited script unreviewed.
-      gateDefinitionChanged = gatesActive ? gateDefinitionChanged ?? changedGateDefinition(input.filesChanged ?? []) : undefined;
+      gateDefinitionChanged = gatesActive
+        ? gateDefinitionChanged ?? changedGateDefinition(input.filesChanged ?? [], options.acceptanceChecks!, input.workspaceRoot)
+        : undefined;
       const gates = gatesActive ? gatesForTurn(options.acceptanceChecks!, gateDefinitionChanged) : undefined;
       const receipt = mode === "deep"
         ? await runDeepVerifyTree({ ...input, ...(gates !== undefined ? { acceptanceChecks: gates } : {}), mode: "deep" })

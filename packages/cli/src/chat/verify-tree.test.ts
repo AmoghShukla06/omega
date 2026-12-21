@@ -465,3 +465,22 @@ describe("shell-written files and the diff stat outside Git", () => {
     expect(plannedWritePathsForToolCall("file_write", { path: "../outside.txt" }, dir)).toEqual([]);
   });
 });
+
+describe("configured acceptance gates: what defines a gate", () => {
+  it("does not run a gate after the turn changed a script the gate names or a runner config", async () => {
+    const ws = makeTempDir("omega-vt-config-gates-script-");
+    const checks = configuredVerifyTreeAcceptanceChecks({ setup: { verificationCommands: ["./scripts/check.sh --strict", "pnpm test"] } });
+    for (const changed of ["scripts/check.sh", path.join(ws, "scripts", "check.sh"), ".npmrc"]) {
+      const ran: string[] = [];
+      const controller = createVerifyTreeController({ initialMode: "deep", acceptanceChecks: checks });
+      const receipt = await controller.evaluateTurn({
+        workspaceRoot: ws,
+        goal: "edit",
+        filesChanged: [changed],
+        runCommand: async (command) => { ran.push(command); return { passed: true, exitCode: 0 }; }
+      });
+      expect(ran, changed).toEqual([]);
+      expect(configuredGatesPassed(receipt), changed).toBe(false);
+    }
+  });
+});

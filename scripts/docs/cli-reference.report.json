@@ -818,6 +818,7 @@
       "expandedUsage": [
         "omega agent-mailbox open --objective \"...\" [--participant main:agent:main --participant worker:agent:worker] [--worker agent:worker] [--peer-edge agent:main->agent:worker] [--max-pending 10] [--allowed-intent delegation ...] [--claim-lease-ms 300000] [--max-attempts 3] [--require-ack|--no-require-ack] [--policy-metadata-json '{...}'] [--store .omega/agent-mailboxes.json] [--json]",
         "omega agent-mailbox send <sessionId> --from agent:main --to agent:worker --intent delegation --content \"...\" [--thread-id work-1] [--store .omega/agent-mailboxes.json] [--json]",
+        "omega agent-mailbox deliveries [--session-id id] [--to agent:worker] [--caller agent:worker] [--status queued] [--available] [--store .omega/agent-mailboxes.json] [--json]",
         "omega agent-mailbox ack <deliveryId> --by agent:worker [--status handled|blocked|failed] [--summary \"...\"] [--evidence-ref ref] [--takeover-reason \"...\"] [--store .omega/agent-mailboxes.json] [--json]"
       ],
       "collapsedUsage": []
@@ -1351,8 +1352,8 @@
         "omega runs search <query> (--server <url> --token-file <path> | --remote) [--limit <n>] [--max-scan <n>] [--concurrency <n>] [--json | --csv | --ids] [--explain] [--timeout <s>]",
         "omega runs cost [--since <30m|24h|7d|ISO>] [--until <duration|ISO>] [--by entry|day|status] [--entry <id>] [--status <s>] [--top <n>] [--budget <usd>] [--json | --csv] [--max-runs <n>] [--concurrency <n>] [--timeout <s>] [--server <url> --token-file <path> [--project-auth-file <path>]]",
         "omega runs stats [--since <30m|24h|7d|ISO>] [--until <duration|ISO>] [--by entry|day|status|model] [--entry <id>] [--status <s>] [--json | --csv] [--max-runs <n>] [--concurrency <n>] [--timeout <s>] [--server <url> --token-file <path> [--project-auth-file <path>]] [--max-p50 <s>] [--max-p95 <s>] [--max-p99 <s>] [--max-error-rate <0..1>] [--min-runs <n>]",
-        "omega runs list [--run-store .omega/runs.json|.omega/runs.sqlite] [--status queued|running|paused|waiting_for_input|succeeded|failed|cancelled] [--since <ISO date|timestamp>] [--until <ISO date|timestamp>] [--agent <id or name>] [--error] [--limit <n>] [--offset <n>] [--json]",
-        "omega runs export [--run-store <path>] [--status <s>] [--since <ISO date|timestamp>] [--until <ISO date|timestamp>] [--agent <id or name>] [--error] [--limit <n>] [--offset <n>] [--out <file>] [--format jsonl]",
+        "omega runs list [--run-store .omega/runs.json|.omega/runs.sqlite] [--status queued|running|paused|waiting_for_input|succeeded|failed|cancelled] [--since <ISO date|timestamp>] [--until <ISO date|timestamp>] [--agent <id or name>] [--model <id>] [--error] [--limit <n>] [--offset <n>] [--json]",
+        "omega runs export [--run-store <path>] [--status <s>] [--since <ISO date|timestamp>] [--until <ISO date|timestamp>] [--agent <id or name>] [--model <id>] [--error] [--chat] [--limit <n>] [--offset <n>] [--out <file>] [--format jsonl|csv]",
         "omega runs list --filter '<expr>' [--status <s>] [--limit <n>] [--max-scan <n>] [--concurrency <n>] [--timeout <s>] [--json | --ids] [--server <url> --token-file <path> [--project-auth-file <path>]]",
         "omega runs create --entry <id> [--input <json> | --input-file <path>] [--after-seconds <int>] [--thread <id>] [--idempotency-key <key>] [--wait [--timeout <s>]] [--json] [--server <url> --token-file <path> [--project-auth-file <path>]]",
         "omega runs watch [--status <s>…] [--agent <entry id>] [--interval <s>] [--until <s> | --once] [--json] [--fail-on <failed|cancelled|stalled>…] [--stall-after <s>] [--timeout <s>] [--server <url> --token-file <path>]",

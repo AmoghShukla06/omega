@@ -258,7 +258,8 @@ async function runDelegateCommand(input: TeamSlashCommandInput, line: string): P
       : `\n  \u26a0 Not delegated to ${descriptor.id}: ${admission.reason}. Staying with ${input.getAgentSpec().id}.\n`);
     return;
   }
-  const admitted = admission?.ok === true && admission.model !== undefined ? { ...descriptor, model: admission.model } : descriptor;
+  const { model: _unadmittedModel, ...onChatModel } = descriptor;
+  const admitted = admission?.ok === true && admission.model !== undefined ? { ...descriptor, model: admission.model } : onChatModel;
   const sub = buildChatSubAgent(admitted, input.getAgentSpec(), input.tools);
   const carried = [...input.getHistory()];
   if (!parsed.json) {

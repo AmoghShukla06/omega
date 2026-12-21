@@ -687,6 +687,11 @@ export interface A2AClientRequestOptions {
     readonly traceId?: string;
 }
 
+// @public
+interface A2ADeliveryLedger {
+    claim(taskId: string, deliveryId: string): Promise<boolean>;
+}
+
 // @public (undocumented)
 export interface A2AExtendedAgentCardInput {
     // (undocumented)
@@ -910,6 +915,11 @@ export interface A2APushNotificationVerificationReport {
     readonly task?: JsonObject;
     // (undocumented)
     readonly taskId?: string;
+}
+
+// @public (undocumented)
+export interface A2APushNotificationVerificationWithLedgerInput extends A2APushNotificationVerificationInput {
+    readonly deliveryLedger: A2ADeliveryLedger;
 }
 
 // @public (undocumented)
@@ -1659,6 +1669,9 @@ export function verifyA2AAgentCardSignaturesWithTrustProviders(card: JsonObject 
 
 // @public (undocumented)
 export function verifyA2APushNotification(input: A2APushNotificationVerificationInput): A2APushNotificationVerificationReport;
+
+// @public
+export function verifyA2APushNotificationWithLedger(input: A2APushNotificationVerificationWithLedgerInput): Promise<A2APushNotificationVerificationReport>;
 
 // (No @packageDocumentation comment for this package)
 

@@ -119,6 +119,10 @@ Where each setting lives:
 | --- | --- | --- | --- | --- |
 | `captureMessageContent` | `boolean` | No | — | Opt in to redacted message/tool content (16 KiB UTF-8 per attribute). Default false; ignored with encodeTrace. |
 | `endpoint` | `string` | Yes | — | Collector base endpoint or full traces URL. `/v1/traces` is appended when absent, unless `OtelEgressOptions.appendTracesPath` is false. |
+| `logsEndpoint` | `string` | No | — | A signal-specific OTLP/HTTP logs URL. When set, `logsEnabled` is true unless explicitly disabled. |
+| `logsEnabled` | `boolean` | No | — | Whether to emit OTLP log records for the buffered trace events. |
+| `logsHeaders` | `Readonly<Record<string, string>>` | No | — | Headers for the logs signal; defaults to `headers` when omitted. |
+| `appendLogsPath` | `boolean` | No | — | Whether `logsEndpoint` is a complete URL rather than a collector base URL. |
 | `protocol` | `"http/json"` \| `"http/protobuf"` | No | `"http/json"` | Default OTLP encoding only; custom `encodeTrace` requests stay JSON. |
 | `appendTracesPath` | `boolean` | No | `true` | Whether to append `/v1/traces` to `endpoint` when it does not already end with it. Pass false to post to `endpoint` exactly as given, which is what `resolveOtelEgressFromEnv` does for `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, as the OpenTelemetry specification requires. |
 | `headers` | `Readonly<Record<string, string>>` | No | — | Collector authentication headers supplied to the HTTP transport. Review span attributes separately for sensitive values. |

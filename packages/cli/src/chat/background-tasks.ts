@@ -1,3 +1,4 @@
+import type { BackgroundMergeBatchPreview } from "./background-worktree-base.js";
 import { ownField } from "../own-fields.js";
 import { taskSnapshot, truncateOneLine } from "./status-formatters.js";
 import { backgroundObjectField } from "./background-own-fields.js";
@@ -1058,6 +1059,30 @@ export function formatBackgroundResumeUnavailable(
     return `\n  No background task found for ${id || "<missing>"}.\n`;
   }
   return `\n  Cannot resume ${task.id}: ${reason}.\n`;
+}
+
+/** The `/merge-task all` turn: the rules and preview, then only the clean lanes' artifacts, in order. */
+export function buildMergeBackgroundBatchPrompt(
+  preview: readonly BackgroundMergeBatchPreview[],
+  tasks: readonly ChatBackgroundTask[]
+): string {
+  const clean = preview.filter((row) => row.status === "clean");
+  return [
+    "Review these completed coder background-lane artifacts as one ordered merge batch.",
+    "",
+    "Rules:",
+    "- Treat every artifact as advisory evidence, not as already-merged work.",
+    "- Apply only the lanes marked clean by the preview, in the listed order; inspect the current workspace before each change.",
+    "- Do not apply lanes marked conflict or unavailable. Leave those lanes for a separate /merge-task <id> review and report why.",
+    "- Use the normal governed tools; existing sandbox, shell approval, and file diff gates still apply.",
+    "- Finish by answering each lane's original request in this same turn; a merge receipt is not an answer.",
+    `Preview: ${preview.map((row) => `${row.taskId}=${row.status}${row.conflicts?.length ? `(${row.conflicts.join(", ")})` : row.reason ? `(${row.reason})` : ""}`).join(", ")}`,
+    `Clean lanes to apply: ${clean.length > 0 ? clean.map((row) => row.taskId).join(", ") : "none"}`,
+    "",
+    ...tasks
+      .filter((task) => task.artifact !== undefined && clean.some((row) => row.taskId === task.id))
+      .map((task) => buildMergeBackgroundArtifactPrompt(task.artifact!))
+  ].join("\n");
 }
 
 export function buildMergeBackgroundArtifactPrompt(artifact: ChatBackgroundArtifact): string {

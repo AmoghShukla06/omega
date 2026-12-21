@@ -11,7 +11,7 @@ import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
 export { ensurePrivateOmegaDir };
 import { getProfile, profileHome, resolveActiveProfileName, type ProfileBudget } from "./profiles.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
-import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import { sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "./terminal-text-sanitizer.js";
 
 export interface ChatMcpServerConfig {
   readonly name: string;
@@ -1006,8 +1006,10 @@ export function formatChatConfigDiagnostics(
   if (diagnostics.length === 0) {
     return "";
   }
+  // Messages, paths and file names can carry text from a repository's config file (a key name, a
+  // JSON parse error quoting the file), so the printed form never carries terminal controls.
   if (options.json) {
-    return `${JSON.stringify({
+    return `${stringifyTerminalSafeJson({
       configWarnings: {
         protocol: "omega-chat-config-warnings/v0",
         warnings: diagnostics
@@ -1016,7 +1018,9 @@ export function formatChatConfigDiagnostics(
   }
   return [
     "",
-    ...diagnostics.map((diagnostic) => `  ⚠ config warning${diagnostic.file === undefined ? "" : ` [${diagnostic.file}]`}: ${diagnostic.message}`),
+    ...diagnostics.map((diagnostic) => sanitizeExternalTerminalText(
+      `  ⚠ config warning${diagnostic.file === undefined ? "" : ` [${diagnostic.file}]`}: ${diagnostic.message}`
+    ).replace(/[\n\t]/gu, " ")),
     ""
   ].join("\n");
 }

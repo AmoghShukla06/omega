@@ -17,6 +17,7 @@ import type { IncomingHttpHeaders } from 'node:http';
 import type { IncomingMessage } from 'node:http';
 import { MemoryEmbedder } from '@omega/core';
 import { MemoryStore } from '@omega/core';
+import { OmegaSpeechProvider } from '@omega/core';
 import { OssTelemetryConfigOptions } from '@omega/core/oss-telemetry';
 import { OssTelemetryFetch } from '@omega/core/oss-telemetry';
 import { OutboundFile } from '@omega/gateway';
@@ -97,6 +98,7 @@ export interface AgentServerOptions {
     readonly allowOrigins?: readonly string[];
     readonly auth?: ServeAuthHandlers;
     readonly authenticate?: ServeAuthenticate;
+    readonly channelSpeechProvider?: OmegaSpeechProvider | false;
     readonly contextRepairPolicies?: {
         readonly recordStore: string;
         readonly contextStore?: string;

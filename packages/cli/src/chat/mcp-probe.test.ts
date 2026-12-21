@@ -249,3 +249,16 @@ describe("omega mcp test report + JSON receipt", () => {
     expect(JSON.stringify(receipt)).not.toContain("supersecret");
   });
 });
+
+describe("probeMcpServer under OMEGA_OFFLINE=1", () => {
+  it("never creates a client for a remote server", async () => {
+    let created = 0;
+    const result = await probeMcpServer({ name: "remote", url: "https://mcp.example.test/mcp" }, {
+      env: { OMEGA_OFFLINE: "1" },
+      mcpClientFactory: () => { created += 1; throw new Error("dialed"); }
+    });
+    expect(created).toBe(0);
+    expect(result.connected).toBe(false);
+    expect(result.connected === false ? result.headline : "").toContain("OMEGA_OFFLINE=1");
+  });
+});

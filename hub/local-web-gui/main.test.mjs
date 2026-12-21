@@ -69,13 +69,12 @@ test("the model is offered exactly the tools /api/tools lists, and the posture n
   const offered = r.modelRequests[0].tools;
   const offeredNames = offered.map((tool) => tool.function.name).sort();
   assert.deepEqual(offeredNames, r.tools.map((tool) => tool.name).sort());
-  // The README's "Tools act on the workspace" list: the model can also delete and move files and run a terminal.
-  for (const name of ["file_read", "file_write", "edit_file", "file_move", "file_delete", "shell", "terminal_exec", "grep", "find_files", "web_fetch", "web_search"]) {
+  // The model can also delete and move files and run a terminal.
+  for (const name of ["file_read", "file_write", "edit_file", "file_move", "file_delete", "shell", "terminal_exec", "grep", "find_files"]) {
     assert.ok(offeredNames.includes(name), `${name} is not offered`);
   }
-  // The browser tools are offered only where a Playwright browser is installed (PLAYWRIGHT_BROWSERS_PATH or the usual cache).
-  const browserInstalled = (() => { try { return readdirSync(browserCachePath()).some((entry) => entry.startsWith("chromium")); } catch { return false; } })();
-  assert.equal(offeredNames.some((name) => name.startsWith("browser_")), browserInstalled, browserInstalled ? "a Playwright browser is installed, but no browser tools are offered" : "no Playwright browser is installed, yet browser tools are offered");
+  // webEnv sets OMEGA_OFFLINE=1, which leaves out every network tool: web search, web fetch and the browser.
+  assert.deepEqual(offeredNames.filter((name) => /^(web_|fetch_url$|browser_)/.test(name)), [], "OMEGA_OFFLINE=1 leaves out the network tools");
   assert.deepEqual(r.posture.sandbox.deniedCommands, ["rm", "sudo", "shutdown", "reboot", "mkfs", "dd"]);
   assert.deepEqual(r.posture.sandbox.forbiddenPaths, [".git", ".env", ".ssh", "secrets", ".omega"]);
   assert.equal(r.posture.approval.policy, "fail-closed");

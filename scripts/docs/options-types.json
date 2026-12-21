@@ -500,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1724,
-    "fields": 13832
+    "types": 1725,
+    "fields": 13838
   },
   "types": [
     {
@@ -1373,6 +1373,16 @@
       ]
     },
     {
+      "id": "AgentMailboxReadOptions",
+      "name": "AgentMailboxReadOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/agent-mailbox.ts",
+      "reachedFrom": "new FileAgentMailboxStore().getDelivery(options) (@omega/core API imported by a docs example)",
+      "fields": [
+        "caller"
+      ]
+    },
+    {
       "id": "AgentMailboxSessionFilter",
       "name": "AgentMailboxSessionFilter",
       "module": "@omega/core",
@@ -2187,6 +2197,7 @@
         "childCheckpoints",
         "childCheckpointsRunId",
         "onCheckpoint",
+        "checkpointAtStart",
         "subgraphs",
         "maxConcurrency",
         "maxSendItems",
@@ -31770,6 +31781,10 @@
       "fields": [
         "captureMessageContent",
         "endpoint",
+        "logsEndpoint",
+        "logsEnabled",
+        "logsHeaders",
+        "appendLogsPath",
         "protocol",
         "appendTracesPath",
         "headers",
