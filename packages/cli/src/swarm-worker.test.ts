@@ -5,7 +5,7 @@ import type { SwarmWorkLease } from "./omega-server-client.js";
 function jsonResponse(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), {
     status,
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json" }
   });
 }
 
@@ -15,8 +15,8 @@ function item(id: string): SwarmWorkLease {
     item: {
       id,
       kind: "society.subtask",
-      payload: { task: `task-${id}` },
-    },
+      payload: { task: `task-${id}` }
+    }
   };
 }
 
@@ -28,8 +28,7 @@ describe("swarm worker", () => {
     let maxActive = 0;
     const fetchImpl: typeof fetch = async (input, init) => {
       const pathname = new URL(String(input)).pathname;
-      const body =
-        init?.body === undefined ? {} : (JSON.parse(String(init.body)) as Record<string, unknown>);
+      const body = init?.body === undefined ? {} : JSON.parse(String(init.body)) as Record<string, unknown>;
       if (pathname === "/swarm/v1/lease") {
         const lease = pending.shift();
         return jsonResponse({ lease: lease ?? null });
@@ -39,11 +38,9 @@ describe("swarm worker", () => {
         progressByWork.set(workId, (progressByWork.get(workId) ?? 0) + 1);
         return jsonResponse({ ok: true });
       }
-      if (pathname === "/swarm/v1/artifacts")
-        return jsonResponse({ artifactId: `artifact-${String(body.workId)}` });
+      if (pathname === "/swarm/v1/artifacts") return jsonResponse({ artifactId: `artifact-${String(body.workId)}` });
       if (pathname === "/swarm/v1/complete") return jsonResponse({ ok: true });
-      if (pathname === "/swarm/v1/heartbeat")
-        return jsonResponse({ lease: item(String(body.workId)) });
+      if (pathname === "/swarm/v1/heartbeat") return jsonResponse({ lease: item(String(body.workId)) });
       throw new Error(`unexpected ${pathname}`);
     };
 
@@ -62,7 +59,7 @@ describe("swarm worker", () => {
         await new Promise((resolve) => setTimeout(resolve, 10));
         active -= 1;
         return { result: { workId: lease.item.id }, transcript: `transcript-${lease.item.id}` };
-      },
+      }
     });
 
     expect(result.dispatched).toBe(4);
@@ -78,19 +75,15 @@ describe("swarm worker", () => {
     let failed = 0;
     const fetchImpl: typeof fetch = async (input, init) => {
       const pathname = new URL(String(input)).pathname;
-      const body =
-        init?.body === undefined ? {} : (JSON.parse(String(init.body)) as Record<string, unknown>);
+      const body = init?.body === undefined ? {} : JSON.parse(String(init.body)) as Record<string, unknown>;
       if (pathname === "/swarm/v1/lease") {
         claims += 1;
         return jsonResponse({ lease: claims === 1 || claims === 2 ? item("retryable") : null });
       }
-      if (pathname === "/swarm/v1/heartbeat" && claims === 1)
-        return jsonResponse({ error: "lease fence lost" }, 409);
-      if (pathname === "/swarm/v1/heartbeat")
-        return jsonResponse({ lease: item(String(body.workId)) });
+      if (pathname === "/swarm/v1/heartbeat" && claims === 1) return jsonResponse({ error: "lease fence lost" }, 409);
+      if (pathname === "/swarm/v1/heartbeat") return jsonResponse({ lease: item(String(body.workId)) });
       if (pathname === "/swarm/v1/progress") return jsonResponse({ ok: true });
-      if (pathname === "/swarm/v1/artifacts")
-        return jsonResponse({ artifactId: "artifact-retryable" });
+      if (pathname === "/swarm/v1/artifacts") return jsonResponse({ artifactId: "artifact-retryable" });
       if (pathname === "/swarm/v1/complete") {
         completed += 1;
         return jsonResponse({ ok: true });
@@ -111,11 +104,9 @@ describe("swarm worker", () => {
       leaseTtlMs: 30,
       fetchImpl,
       runTask: async (_lease, signal) => {
-        await new Promise<void>((resolve) =>
-          signal.addEventListener("abort", () => resolve(), { once: true }),
-        );
+        await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
         return { result: { shouldNotComplete: true } };
-      },
+      }
     });
     expect(first.runs[0]?.status).toBe("lease-lost");
     expect(completed).toBe(0);
@@ -128,7 +119,7 @@ describe("swarm worker", () => {
       slots: 1,
       maxRuns: 1,
       fetchImpl,
-      runTask: async (lease) => ({ result: { retried: lease.item.id } }),
+      runTask: async (lease) => ({ result: { retried: lease.item.id } })
     });
     expect(second.runs[0]?.status).toBe("completed");
     expect(completed).toBe(1);

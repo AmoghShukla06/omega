@@ -8,7 +8,7 @@ import {
   postSwarmProgress,
   uploadSwarmTranscript,
   type OmegaCliServerAuth,
-  type SwarmWorkLease,
+  type SwarmWorkLease
 } from "./omega-server-client.js";
 import { OmegaServerHttpError } from "./omega-server-client.js";
 import { SwarmProgressCoalescer, type OmegaSwarmWorkerProgress } from "@omega/code-worker-adapter";
@@ -23,7 +23,7 @@ export interface SwarmWorkerTaskResult {
 export type SwarmWorkerTaskRunner = (
   lease: SwarmWorkLease,
   signal: AbortSignal,
-  progress: (progress: OmegaSwarmWorkerProgress) => void,
+  progress: (progress: OmegaSwarmWorkerProgress) => void
 ) => Promise<SwarmWorkerTaskResult>;
 
 export interface SwarmWorkerOptions {
@@ -95,19 +95,14 @@ export async function runSwarmWorker(options: SwarmWorkerOptions): Promise<Swarm
       if (!reserveClaim()) return;
       let lease: SwarmWorkLease | undefined;
       try {
-        lease = await claimSwarmWork(
-          options.serverUrl,
-          options.auth,
-          {
-            workerId: options.workerId,
-            slots,
-            labels,
-            kind: OMEGA_SWARM_WORK_KIND,
-            waitMs: options.pollTimeoutMs ?? OMEGA_SWARM_LONG_POLL_MS,
-            ...(options.swarmId !== undefined ? { swarmId: options.swarmId } : {}),
-          },
-          fetchImpl,
-        );
+        lease = await claimSwarmWork(options.serverUrl, options.auth, {
+          workerId: options.workerId,
+          slots,
+          labels,
+          kind: OMEGA_SWARM_WORK_KIND,
+          waitMs: options.pollTimeoutMs ?? OMEGA_SWARM_LONG_POLL_MS,
+          ...(options.swarmId !== undefined ? { swarmId: options.swarmId } : {})
+        }, fetchImpl);
       } finally {
         reservations -= 1;
       }
@@ -146,129 +141,82 @@ export async function runSwarmWorker(options: SwarmWorkerOptions): Promise<Swarm
     endedAt: new Date(endedAtMs).toISOString(),
     durationMs: endedAtMs - startedAtMs,
     stoppedReason,
-    runs,
+    runs
   };
 }
 
 async function executeLease(
   options: SwarmWorkerOptions,
   lease: SwarmWorkLease,
-  fetchImpl: typeof fetch,
+  fetchImpl: typeof fetch
 ): Promise<SwarmWorkerRunRecord> {
   const leaseTtlMs = Math.max(
     30,
-    options.leaseTtlMs ??
-      (lease.expiresAt === undefined ? 30_000 : Math.max(30, lease.expiresAt - Date.now())),
+    options.leaseTtlMs ?? (lease.expiresAt === undefined ? 30_000 : Math.max(30, lease.expiresAt - Date.now()))
   );
   const supervision = new RemoteLeaseSupervision({
     leaseId: lease.leaseId,
     heartbeatIntervalMs: Math.max(10, Math.floor(leaseTtlMs / 3)),
     renew: async () => {
-      await heartbeatSwarmWorkLease(
-        options.serverUrl,
-        options.auth,
-        {
-          workerId: options.workerId,
-          leaseId: lease.leaseId,
-          workId: lease.item.id,
-        },
-        fetchImpl,
-      );
-    },
-    isLeaseLost: isLeaseLostError,
-  });
-  const progress = new SwarmProgressCoalescer(async (value) => {
-    await postSwarmProgress(
-      options.serverUrl,
-      options.auth,
-      {
+      await heartbeatSwarmWorkLease(options.serverUrl, options.auth, {
         workerId: options.workerId,
         leaseId: lease.leaseId,
-        workId: lease.item.id,
-        ...value,
-      },
-      fetchImpl,
-    );
+        workId: lease.item.id
+      }, fetchImpl);
+    },
+    isLeaseLost: isLeaseLostError
+  });
+  const progress = new SwarmProgressCoalescer(async (value) => {
+    await postSwarmProgress(options.serverUrl, options.auth, {
+      workerId: options.workerId,
+      leaseId: lease.leaseId,
+      workId: lease.item.id,
+      ...value
+    }, fetchImpl);
   });
 
   try {
     progress.report({ status: "running" });
-    const task = await supervision.race(
-      options.runTask(lease, supervision.signal, (value) => progress.report(value)),
-    );
+    const task = await supervision.race(options.runTask(lease, supervision.signal, (value) => progress.report(value)));
     if (supervision.stopReason !== undefined) {
-      return {
-        workId: lease.item.id,
-        leaseId: lease.leaseId,
-        status: "lease-lost",
-        error:
-          supervision.signal.reason instanceof Error
-            ? supervision.signal.reason.message
-            : "Swarm lease was lost.",
-      };
+      return { workId: lease.item.id, leaseId: lease.leaseId, status: "lease-lost", error: supervision.signal.reason instanceof Error ? supervision.signal.reason.message : "Swarm lease was lost." };
     }
     const transcript = task.transcript ?? JSON.stringify(task.result);
-    const artifact = await uploadSwarmTranscript(
-      options.serverUrl,
-      options.auth,
-      {
-        workerId: options.workerId,
-        leaseId: lease.leaseId,
-        workId: lease.item.id,
-        kind: "worker-transcript",
-        content: transcript,
-      },
-      fetchImpl,
-    );
-    const artifactId =
-      typeof artifact.artifactId === "string"
-        ? artifact.artifactId
-        : typeof artifact.id === "string"
-          ? artifact.id
-          : undefined;
-    await completeSwarmWork(
-      options.serverUrl,
-      options.auth,
-      {
-        workerId: options.workerId,
-        leaseId: lease.leaseId,
-        workId: lease.item.id,
-        result: task.result,
-        ...(artifactId !== undefined ? { artifactId } : {}),
-      },
-      fetchImpl,
-    );
-    progress.report({ status: "completed" });
-    return {
-      workId: lease.item.id,
+    const artifact = await uploadSwarmTranscript(options.serverUrl, options.auth, {
+      workerId: options.workerId,
       leaseId: lease.leaseId,
-      status: "completed",
+      workId: lease.item.id,
+      kind: "worker-transcript",
+      content: transcript
+    }, fetchImpl);
+    const artifactId = typeof artifact.artifactId === "string" ? artifact.artifactId : typeof artifact.id === "string" ? artifact.id : undefined;
+    await completeSwarmWork(options.serverUrl, options.auth, {
+      workerId: options.workerId,
+      leaseId: lease.leaseId,
+      workId: lease.item.id,
       result: task.result,
-      ...(artifactId !== undefined ? { artifactId } : {}),
-    };
+      ...(artifactId !== undefined ? { artifactId } : {})
+    }, fetchImpl);
+    progress.report({ status: "completed" });
+    return { workId: lease.item.id, leaseId: lease.leaseId, status: "completed", result: task.result, ...(artifactId !== undefined ? { artifactId } : {}) };
   } catch (error) {
     if (supervision.stopReason !== undefined || isLeaseLostError(error)) {
       return {
         workId: lease.item.id,
         leaseId: lease.leaseId,
         status: "lease-lost",
-        error: errorMessage(error),
+        error: errorMessage(error)
       };
     }
     const message = errorMessage(error);
     try {
-      await failSwarmWork(
-        options.serverUrl,
-        options.auth,
-        {
-          workerId: options.workerId,
-          leaseId: lease.leaseId,
-          workId: lease.item.id,
-          error: message,
-          retryable: false,
-        },
-        fetchImpl,
-      );
+      await failSwarmWork(options.serverUrl, options.auth, {
+        workerId: options.workerId,
+        leaseId: lease.leaseId,
+        workId: lease.item.id,
+        error: message,
+        retryable: false
+      }, fetchImpl);
     } catch {
       // A lost worker lease is recovered by the hub's visibility timeout; never mask the task error.
     }
@@ -285,10 +233,7 @@ function positiveInteger(value: number, name: string): number {
 }
 
 function isLeaseLostError(error: unknown): boolean {
-  return (
-    error instanceof OmegaServerHttpError &&
-    (error.status === 401 || error.status === 404 || error.status === 409)
-  );
+  return error instanceof OmegaServerHttpError && (error.status === 401 || error.status === 404 || error.status === 409);
 }
 
 function errorMessage(error: unknown): string {
