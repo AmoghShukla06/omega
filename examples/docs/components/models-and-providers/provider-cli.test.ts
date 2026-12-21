@@ -72,5 +72,5 @@ test("omega provider with no subcommand lists the subcommands", (t) => {
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const help = omega(home, ["provider", "--help"]);
   assert.equal(help.status, 0);
-  assert.match(help.out, /^omega provider <list\|catalog\|add\|remove\|default\|capabilities\|check>/);
+  assert.match(help.out, /^omega provider <list\|catalog\|add\|edit\|rotate\|remove\|default\|capabilities\|check>/);
 });
