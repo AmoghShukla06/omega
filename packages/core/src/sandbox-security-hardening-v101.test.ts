@@ -397,7 +397,9 @@ describe("C0749: remote-code execution and network-egress risk classification up
       // A `-` that is a flag's value is not stdin to edit.
       "echo ':!id' | vim -i -",
       "echo ':!id' | vim -T -",
-      "echo ':!id' | vim --log -"
+      "echo ':!id' | vim --log -",
+      "echo 'os.execute(\"id\")' | nvim -l -",
+      "echo hi | vim - 02<keys.txt"
     ];
 
     for (const command of riskyCommands) {

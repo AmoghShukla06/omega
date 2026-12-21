@@ -277,8 +277,8 @@ export function vimStartsInExMode(program: string, args: readonly string[]): boo
   return program === "ex" || program === "exim" || args.some((a) => /^-[a-zA-Z]*[eE]/.test(a));
 }
 
-/** vim's flags whose value is the next word (a short one ends its cluster: `-Rc cmd`), so a `-` after one is that value. */
-const VIM_VALUE_FLAG_RE = /^(?:-[a-zA-Z]*[cSsTtuUiwWq]|--(?:cmd|startuptime|log|servername|remote-send|remote-expr|socketid|windowid|listen))$/;
+/** vim's flags whose value is the next word (a short one ends its cluster: `-Rc cmd`; nvim's `-l script`), so a `-` after one is that value. */
+const VIM_VALUE_FLAG_RE = /^(?:-[a-zA-Z]*[cSsTtuUiwWql]|--(?:cmd|startuptime|log|servername|remote-send|remote-expr|socketid|windowid|listen))$/;
 
 /**
  * Whether a vi-family editor edits its stdin (`git diff | vim -`), and so reads its typed keys from fd 2: `-` is an

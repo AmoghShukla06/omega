@@ -188,6 +188,10 @@ const DEPLOYS = [
   "busybox vi -c 'exe \"!omega \\x64eploy --yes\"'",
   "if true; then vim -es -c 'exe \"!omega \\x64eploy --yes\"' -c q; fi",
   "V=/usr/bin/vim; $V -es -c 'exe \"!omega \\x64eploy --yes\"' -c q",
+  "V=vim; echo ':exe \"!omega \\x64eploy --yes\"' | ${V:-x}",
+  "a=vi; b=m; echo ':exe \"!omega \\x64eploy --yes\"' | $a$b",
+  "find . -maxdepth 0 -exec vim -vesc 'exe \"!omega \\x64eploy --yes\"' \\;",
+  "echo hi | vim - 02<keys.txt",
 ];
 
 // Lines that only name omega as text, globs no launcher or subcommand can match, and a read-only deploy.
@@ -228,6 +232,9 @@ const NOT_DEPLOYS = [
   "find src/view -name '*.ts'",
   "grep -n 'class=\"view\"' index.html | head",
   "grep -rn mode=view src | wc -l",
+  "for f in a.ts b.ts; do grep view $f -c; done",
+  "if grep -q view index.html -s; then echo y; fi",
+  "timeout 5 grep ex notes.txt -c",
 ];
 
 describe.each(["default", "auto-edit"] as const)(

@@ -885,7 +885,7 @@ function interpreterStageReadsStdin(segment: string): boolean {
 }
 
 /** A redirect that opens fd 2 for reading or copies another descriptor onto it (`2<keys.txt`, `2<<<…`, `2<>f`, `2>&3`). */
-const READABLE_FD2_REDIRECT_RE = /(?:^|[\s;&|(){}])2(?:<|>&\s*(?!-))/;
+const READABLE_FD2_REDIRECT_RE = /(?:^|[\s;&|(){}])0*2(?:<|>&\s*(?!-))/;
 
 /**
  * True when a vi-family editor edits its stdin (`vim -`), so it reads its typed keys from fd 2, on a line that makes
