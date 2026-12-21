@@ -1002,7 +1002,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/connect/backend.ts:1376",
+        "packages/cli/src/connect/backend.ts:1380",
         "packages/cli/src/memory-embedder-selection.ts:239",
         "packages/core/src/azure-openai-provider.ts:219"
       ],
@@ -1036,7 +1036,7 @@
       "reads": [
         "packages/cli/src/connect/azure-cli.ts:40",
         "packages/cli/src/connect/azure-cli.ts:120",
-        "packages/cli/src/connect/backend.ts:1365",
+        "packages/cli/src/connect/backend.ts:1369",
         "packages/cli/src/memory-embedder-selection.ts:234",
         "packages/core/src/azure-openai-provider.ts:212"
       ],
@@ -6233,7 +6233,7 @@
       "reads": [
         "packages/cli/src/auth-command.ts:779",
         "packages/cli/src/chat/custom-providers/path.ts:5",
-        "packages/cli/src/connect/backend.ts:1085",
+        "packages/cli/src/connect/backend.ts:1089",
         "packages/cli/src/connect/providers.ts:577",
         "packages/cli/src/gateway-cli-commands.ts:389",
         "packages/cli/src/providers/provider-store.ts:69",
@@ -8941,7 +8941,7 @@
         "packages/cli/src/chat/model-effort-profile.ts:66",
         "packages/cli/src/cli-model-providers.ts:146",
         "packages/cli/src/code-worker-provider-setup.ts:212",
-        "packages/cli/src/connect/backend.ts:1043",
+        "packages/cli/src/connect/backend.ts:1047",
         "packages/cli/src/connect/model-list-refresh.ts:433",
         "packages/cli/src/memory-embedder-selection.ts:339",
         "packages/cli/src/providers/resolve-selection.ts:384",
