@@ -260,7 +260,7 @@ Each researcher is its own agent run, with its part in its instructions and the 
 
 <details><summary>Source</summary>
 
-`runWorkflow` runs with the tools of the workflow's agents, registers on the app the names it lacks, and throws on a different tool under a name from the app's `tools` or an agent's (`packages/core/src/framework.ts:2423-2425`, `packages/core/src/framework.ts:2094-2109`). A node with several incoming edges receives `{ inputs: [...] }` in edge order (`packages/core/src/workflow.ts:3619-3650`).
+`runWorkflow` runs with the tools of the workflow's agents, registers on the app the names it lacks, and throws on a different tool under a name from the app's `tools` or an agent's (`packages/core/src/framework.ts:2423-2425`, `packages/core/src/framework.ts:2094-2109`). A node with several incoming edges receives `{ inputs: [...] }` in edge order (`packages/core/src/workflow.ts:3641-3672`).
 
 </details>
 
@@ -794,7 +794,7 @@ The test answers once with an approval and once with a decline. Approved, both r
 
 <details><summary>Source</summary>
 
-An approval step waits while its decision is missing; a decision, approved or declined, becomes the step's output with its reason, and a declined required one stops the run unless the workflow branches on the decision (`packages/core/src/workflow.ts:3987-4050`). An edge with a condition is taken only when its condition holds on the step's output (`packages/core/src/workflow-scheduling.ts:90-111`). A runner knows the agents passed to it, and an agent node whose agent it does not know throws (`packages/core/src/workflow.ts:901-903`, `packages/core/src/workflow.ts:3175-3182`).
+An approval step waits while its decision is missing; a decision, approved or declined, becomes the step's output with its reason, and a declined required one stops the run unless the workflow branches on the decision (`packages/core/src/workflow.ts:4009-4072`). An edge with a condition is taken only when its condition holds on the step's output (`packages/core/src/workflow-scheduling.ts:90-111`). A runner knows the agents passed to it, and an agent node whose agent it does not know throws (`packages/core/src/workflow.ts:908-910`, `packages/core/src/workflow.ts:3197-3204`).
 
 </details>
 

@@ -5,7 +5,7 @@
     "docs/public-docs/get-started/migrate/from-langgraph-persistence.md": {
       "packages/core/src/framework.ts:2342-2356": [{ "text": "}", "sha": "493bd6ad1b4e" }],
       "packages/core/src/framework.ts:2406-2438": [{ "text": "return this.resumeWorkflow(record.workflow, input, {", "sha": "d49f7d99ca12" }],
-      "packages/core/src/workflow.ts:1010-1044": [{ "text": "async resume(workflow: AgentWorkflow, input: AgentWorkflowRunInput, options: AgentWorkflowResumeOptions): Promise<AgentWorkflowRunOutput> {", "sha": "8f4b8abbe748" }]
+      "packages/core/src/workflow.ts:1018-1052": [{ "text": "async resume(workflow: AgentWorkflow, input: AgentWorkflowRunInput, options: AgentWorkflowResumeOptions): Promise<AgentWorkflowRunOutput> {", "sha": "8f4b8abbe748" }]
     }
   }
 }

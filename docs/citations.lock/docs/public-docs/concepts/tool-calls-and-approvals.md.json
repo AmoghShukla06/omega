@@ -25,7 +25,7 @@
       "packages/core/src/tools.ts:623-665": [{ "text": "/**", "sha": "9f55df85a937" }],
       "packages/core/src/tools.ts:674-682": [{ "text": "async execute(", "sha": "3b28d06b9acf" }],
       "packages/core/src/tools.ts:912-972": [{ "text": "} catch (error) {", "sha": "295dee58a457" }],
-      "packages/core/src/workflow.ts:2743-2894": [{ "text": "if (node.kind === \"tool\") {", "sha": "1d7895243977" }]
+      "packages/core/src/workflow.ts:2765-2916": [{ "text": "if (node.kind === \"tool\") {", "sha": "1d7895243977" }]
     }
   }
 }

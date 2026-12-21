@@ -185,7 +185,7 @@ A deployed entry reads a photo (its largest size), document, voice note or audio
 
 <details><summary>Source</summary>
 
-`packages/agent-server/src/serve/mounts/channels-telegram.ts:264-272` (the two downloads), `packages/agent-server/src/serve/mounts/channel-media.ts:5-15` (the limits), `packages/agent-server/src/serve/mounts/channel-media.ts:70-79` (which types become which part), `packages/agent-server/src/serve/mounts/channel-media.ts:133-151` (the type the bytes decide) and `packages/agent-server/src/serve/mounts/channel-media.ts:194-220` (the parts, the refusals, the room left and the shutdown).
+`packages/agent-server/src/serve/mounts/channels-telegram.ts:267-275` (the two downloads), `packages/agent-server/src/serve/mounts/channel-media.ts:5-15` (the limits), `packages/agent-server/src/serve/mounts/channel-media.ts:70-79` (which types become which part), `packages/agent-server/src/serve/mounts/channel-media.ts:133-151` (the type the bytes decide) and `packages/agent-server/src/serve/mounts/channel-media.ts:194-220` (the parts, the refusals, the room left and the shutdown).
 
 </details>
 

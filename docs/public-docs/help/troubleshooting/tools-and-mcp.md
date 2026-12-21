@@ -216,7 +216,7 @@ A stale call refused for withdrawal displays `Tool <name>: tool withdrawn. Check
 
 <details><summary>Source</summary>
 
-Outage row: `packages/cli/src/chat/status-formatters.ts:141-143`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:189-207` and `packages/cli/src/chat/tui/tool-output-preview.ts:65-67`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7094-7099`, `packages/cli/src/chat/tui/live-controller.ts:7107-7115`, `packages/cli/src/chat/tui/live-controller.ts:7131-7139`, and `packages/cli/src/chat/tui/error-safety.ts:75-78`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:6710`.
+Outage row: `packages/cli/src/chat/status-formatters.ts:154-156`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:213-231` and `packages/cli/src/chat/tui/tool-output-preview.ts:65-67`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7094-7099`, `packages/cli/src/chat/tui/live-controller.ts:7107-7115`, `packages/cli/src/chat/tui/live-controller.ts:7131-7139`, and `packages/cli/src/chat/tui/error-safety.ts:75-78`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:6710`.
 
 </details>
 
@@ -238,7 +238,7 @@ A strike is a failed connection attempt or a thrown call error whose message sta
 
 <details><summary>Source</summary>
 
-Inventory and availability: `packages/cli/src/chat/mcp-bridge.ts:95-112`, `packages/cli/src/chat/mcp-bridge.ts:210-217`. Strike count: `packages/cli/src/chat/mcp-supervisor.ts:43-48`, `packages/cli/src/chat/mcp-supervisor.ts:194-225`. Transport matching and calls: `packages/cli/src/chat/mcp-bridge.ts:116-147`, `packages/cli/src/chat/mcp-bridge.ts:229-246`, `packages/cli/src/chat/mcp-bridge.ts:480-483`.
+Inventory and availability: `packages/cli/src/chat/mcp-bridge.ts:97-114`, `packages/cli/src/chat/mcp-bridge.ts:212-219`. Strike count: `packages/cli/src/chat/mcp-supervisor.ts:43-48`, `packages/cli/src/chat/mcp-supervisor.ts:194-225`. Transport matching and calls: `packages/cli/src/chat/mcp-bridge.ts:118-149`, `packages/cli/src/chat/mcp-bridge.ts:229-246`, `packages/cli/src/chat/mcp-bridge.ts:480-483`.
 
 </details>
 
@@ -250,7 +250,7 @@ After a successful user-scope probe, [retry `/mcp reconnect <name>` in full-scre
 
 <details><summary>Source</summary>
 
-Probe status and exit: `packages/cli/src/mcp-command.ts:390-428`, `packages/cli/src/chat/mcp-probe.ts:192-197`, `packages/cli/src/chat/mcp-probe.ts:247-275`.
+Probe status and exit: `packages/cli/src/mcp-command.ts:391-429`, `packages/cli/src/chat/mcp-probe.ts:202-207`, `packages/cli/src/chat/mcp-probe.ts:257-285`.
 
 </details>
 
@@ -262,7 +262,7 @@ After a successful user-scope probe, exit and restart `omega chat --no-tui`. Che
 
 <details><summary>Source</summary>
 
-Line-mode guidance: `packages/cli/src/chat/capability-surface.ts:1131-1142`. Inventory statuses: `packages/cli/src/chat/status-formatters.ts:941-963`, `packages/cli/src/chat/mcp-bridge.ts:95-112`.
+Line-mode guidance: `packages/cli/src/chat/capability-surface.ts:1149-1160`. Inventory statuses: `packages/cli/src/chat/status-formatters.ts:954-976`, `packages/cli/src/chat/mcp-bridge.ts:97-114`.
 
 </details>
 
@@ -274,7 +274,7 @@ If the entry is not in the user list, check for a [project entry](#probe-a-proje
 
 <details><summary>Source</summary>
 
-Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:405-412`, `packages/cli/src/chat/tui/live-controller.ts:7041-7044`.
+Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:406-413`, `packages/cli/src/chat/tui/live-controller.ts:7041-7044`.
 
 </details>
 
@@ -284,7 +284,7 @@ From the project, run `omega mcp test <name> --scope project` only for an entry 
 
 <details><summary>Source</summary>
 
-Scoped probe: `packages/cli/src/mcp-command.ts:405-427`. Chat configuration: `packages/cli/src/chat/config.ts:674-692`.
+Scoped probe: `packages/cli/src/mcp-command.ts:406-428`. Chat configuration: `packages/cli/src/chat/config.ts:943-961`.
 
 </details>
 
@@ -487,7 +487,7 @@ MCP probe "notes" (user scope)
 
 <details><summary>Source</summary>
 
-`packages/cli/src/mcp-command.ts:30-34`, `packages/cli/src/mcp-command.ts:135-138`, `packages/cli/src/doctor/checks.ts:235-237`.
+`packages/cli/src/mcp-command.ts:31-35`, `packages/cli/src/mcp-command.ts:136-139`, `packages/cli/src/doctor/checks.ts:235-237`.
 
 </details>
 

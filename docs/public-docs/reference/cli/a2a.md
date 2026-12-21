@@ -56,9 +56,9 @@ omega a2a task get "$TASK_ID" --card "$URL/a2a/helper/.well-known/agent-card.jso
 
 <details><summary>Source</summary>
 
-- `packages/cli/src/a2a-command.ts:467-485`
-- `packages/cli/src/a2a-command.ts:1293-1307`
-- `packages/cli/src/a2a-command.ts:1444-1467`
+- `packages/cli/src/a2a-command.ts:470-488`
+- `packages/cli/src/a2a-command.ts:1296-1310`
+- `packages/cli/src/a2a-command.ts:1447-1470`
 - `examples/docs/deploy/serve-agent/a2a.test.ts`
 
 </details>

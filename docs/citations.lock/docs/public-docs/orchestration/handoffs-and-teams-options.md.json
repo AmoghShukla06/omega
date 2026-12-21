@@ -41,8 +41,8 @@
       "packages/core/src/workflow-evals.ts:978-1110": [{ "text": "}", "sha": "4ec249d12836" }, { "text": "}", "sha": "4ec249d12836" }],
       "packages/core/src/workflow-optimization.ts:1633-1644": [{ "text": "function communicationPolicyParams(profile: WorkflowCommunicationOptimizationProfile): JsonObject {", "sha": "f1263534057f" }],
       "packages/core/src/workflow-optimization.ts:952-1233": [{ "text": "export function workflowCommunicationOptimizationJudges(", "sha": "6c052a216d66" }],
-      "packages/core/src/workflow.ts:1806": [{ "text": "await recordWorkflowDeliberation(this.runtime.trace, workflow, { workflowRunId: id, traceId, steps: state.steps, sendInstances: state.sendInstances, matchedEdges, status: \"waiting\" }, (node) => workflowNodeReference(node, this.agents, workflow));", "sha": "fd600925250e" }],
-      "packages/core/src/workflow.ts:3220-3327": [{ "text": "private async recordWorkflowInteraction(", "sha": "56c6dff61621" }]
+      "packages/core/src/workflow.ts:1828": [{ "text": "await recordWorkflowDeliberation(this.runtime.trace, workflow, { workflowRunId: id, traceId, steps: state.steps, sendInstances: state.sendInstances, matchedEdges, status: \"waiting\" }, (node) => workflowNodeReference(node, this.agents, workflow));", "sha": "fd600925250e" }],
+      "packages/core/src/workflow.ts:3242-3349": [{ "text": "private async recordWorkflowInteraction(", "sha": "56c6dff61621" }]
     }
   }
 }

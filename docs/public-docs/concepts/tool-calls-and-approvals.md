@@ -154,7 +154,7 @@ The example above replays recorded replies. `examples/docs/concepts/a/concepts.l
 
 <details><summary>Source</summary>
 
-A tool with no annotations needs no approval unless the runtime sets `unannotatedTools: "ask"` (`packages/core/src/runtime.ts:11233-11238`). A workflow tool node calls `runtime.tools.execute` directly, which validates the schema and runs the body (`packages/core/src/workflow.ts:2743-2894`, `packages/core/src/tools.ts:674-682`).
+A tool with no annotations needs no approval unless the runtime sets `unannotatedTools: "ask"` (`packages/core/src/runtime.ts:11233-11238`). A workflow tool node calls `runtime.tools.execute` directly, which validates the schema and runs the body (`packages/core/src/workflow.ts:2765-2916`, `packages/core/src/tools.ts:674-682`).
 
 </details>
 

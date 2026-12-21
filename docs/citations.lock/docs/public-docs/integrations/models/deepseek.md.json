@@ -16,7 +16,7 @@
       "packages/core/src/model-provider-http-error.ts:68": [{ "text": "this.refused = isRetryableHttpStatus(status) && !(status === 429 && SPENT_QUOTA.test(message));", "sha": "72f2303aefab" }],
       "packages/core/src/model-retry.ts:109-110": [{ "text": "const TRANSIENT_MESSAGE_PATTERN = /fetch failed|other side closed|econnreset|etimedout|eai_again|enotfound|socket hang ?up|network(?:[ _-]?error)?|timed? ?out|premature close|too many requests|rate.?limit|resource.?exhausted|deadline.?exceeded|overloaded|server is busy|service unavailable|unavailable|bad gateway|gateway time|\\b(?:408|409|429|5\\d\\d)\\b/i;", "sha": "898d80640f15" }],
       "packages/core/src/model-retry.ts:334-356": [{ "text": "export function isTransientModelError(err: unknown): boolean {", "sha": "9f26668138fc" }],
-      "packages/core/src/models.ts:10182-10228": [{ "text": "// A catalog model that reads images gets a tool's screenshot through the user-message bridge.", "sha": "6ab3073846f8" }],
+      "packages/core/src/models.ts:10197-10243": [{ "text": "// A catalog model that reads images gets a tool's screenshot through the user-message bridge.", "sha": "6ab3073846f8" }],
       "packages/core/src/models.ts:1121-1126": [{ "text": "* provider.", "sha": "0844dea76727" }],
       "packages/core/src/models.ts:1141-1158": [{ "text": "readonly limits?: ModelLimits;", "sha": "3ef739727cd1" }],
       "packages/core/src/models.ts:1244-1247": [{ "text": "? CHAT_COMPLETIONS_BRIDGED_TOOL_RESULT_MEDIA", "sha": "ba7ceb73ec80" }],

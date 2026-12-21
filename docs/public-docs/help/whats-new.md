@@ -31,11 +31,11 @@ Source:
 Source:
 
 - `packages/core/src/a2a-client.ts:17-24`
-- `packages/core/src/a2a-client.ts:527-528`
-- `packages/core/src/a2a-client.ts:542-543`
-- `packages/core/src/a2a-client.ts:1645-1646`
-- `packages/core/src/a2a-client.ts:1681-1684`
-- `packages/core/src/a2a-client.ts:2052-2057`
+- `packages/core/src/a2a-client.ts:528-529`
+- `packages/core/src/a2a-client.ts:543-544`
+- `packages/core/src/a2a-client.ts:1651-1652`
+- `packages/core/src/a2a-client.ts:1687-1690`
+- `packages/core/src/a2a-client.ts:2058-2063`
 
 </details>
 
@@ -47,12 +47,12 @@ A `signaturePolicy` that gives a key or key set enforces by default, and the cli
 
 Source:
 
-- `packages/core/src/a2a-client.ts:1617-1625`
-- `packages/core/src/a2a-client.ts:1675-1680`
-- `packages/core/src/a2a-client.ts:3933-3961`
+- `packages/core/src/a2a-client.ts:1623-1631`
+- `packages/core/src/a2a-client.ts:1681-1686`
+- `packages/core/src/a2a-client.ts:3960-3988`
 - `packages/core/src/a2a-signature-keys.ts:4-13`
 - `packages/core/src/a2a-signature-keys.ts:84-89`
-- `packages/core/src/a2a-client.ts:4648-4666`
+- `packages/core/src/a2a-client.ts:4675-4693`
 
 </details>
 
@@ -113,7 +113,7 @@ Source:
 - `packages/browser-tools-provider/src/consequential-action.ts:11-14`
 - `packages/browser-tools-provider/src/consequential-action.ts:86-114`
 - `packages/browser-tools-provider/src/index.ts:9787-9827`
-- `packages/cli/src/agent-platform-tools.ts:167-167`
+- `packages/cli/src/agent-platform-tools.ts:178-178`
 - `packages/agent-harness/src/agents/browser.ts:374-394`
 
 </details>
@@ -163,7 +163,7 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 Source:
 
 - `packages/core/src/models.ts:5284-5293`
-- `packages/core/src/models.ts:10335-10340`
+- `packages/core/src/models.ts:10350-10355`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1330`
+- `packages/cli/src/cli-main.ts:1332`
 
 </details>
 
@@ -296,7 +296,7 @@ In the full-screen terminal chat, a local PNG, JPEG, GIF or WebP image you attac
 
 Source:
 
-- `packages/cli/src/agent-platform-tools.ts:201-228`
+- `packages/cli/src/agent-platform-tools.ts:212-239`
 - `packages/cli/src/chat/browser-upload-attachments.ts:155-182`
 - `packages/cli/src/chat/browser-upload-attachments.ts:74-90`
 - `packages/cli/src/chat/browser-upload-attachments.ts:122-148`

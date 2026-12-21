@@ -4,12 +4,12 @@
   "docs": {
     "docs/public-docs/orchestration/society-options.md": {
       "packages/agent-harness/src/agent/society.ts:267-293": [{ "text": "workerExecutor: async ({ subtaskId, objective, assignee, meshInbox, context, signal, attempt }) => {", "sha": "2db5236f695f" }],
-      "packages/cli/src/chat/delegate-society-wiring.ts:270-275": [{ "text": "// Members talk by asking each other (askMember: true = up to 2 asks per member per subtask, each reply waited", "sha": "328b492c54c8" }],
+      "packages/cli/src/chat/delegate-society-wiring.ts:288-293": [{ "text": "// Members talk by asking each other (askMember: true = up to 2 asks per member per subtask, each reply waited", "sha": "328b492c54c8" }],
       "packages/cli/src/society-command.ts:206-222": [{ "text": "\"omega society form --goal <text> --roster <roster.json> [--roles <roles.json>] [--model <vendor:model>] [--json]\",", "sha": "dd968c119d87" }],
       "packages/cli/src/society-command.ts:435-446": [{ "text": "/** Why a formation is unformed: its best fit is 0, so every seat would go to a candidate that matches nothing. */", "sha": "2f74b5c3351e" }],
       "packages/cli/src/society-command.ts:514-526": [{ "text": "// --- Bid: the capability scorer (no model, zero spend), or with --model the model bidder runSociety uses ---", "sha": "7699dcd51af0" }],
-      "packages/cli/src/society/elastic-turn.ts:576-635": [{ "text": "// Lead ruling 262: the answer comes from the runtime's whole-task unit, not a split of the request, when the accepted", "sha": "9b8d6dce6780" }],
-      "packages/cli/src/society/run-society.ts:346-347": [{ "text": "// Members ask each other (ask_member) by default in chat; no peer review rounds run (core's maxPeerRounds 0).", "sha": "3b3ed5bdb52b" }],
+      "packages/cli/src/society/elastic-turn.ts:578-637": [{ "text": "// Lead ruling 262: the answer comes from the runtime's whole-task unit, not a split of the request, when the accepted", "sha": "9b8d6dce6780" }],
+      "packages/cli/src/society/run-society.ts:355-356": [{ "text": "// Members ask each other (ask_member) by default in chat; no peer review rounds run (core's maxPeerRounds 0).", "sha": "3b3ed5bdb52b" }],
       "packages/cli/src/society/tool-member-runner.ts:430-439": [{ "text": "// ask_member: the society's ask, mounted on the runtime's registry for this member's run only. A member that", "sha": "759adfe71e8b" }],
       "packages/core/src/delegate-society-tool.ts:1083": [{ "text": "...(includeReplayEvents ? { events } : {}),", "sha": "092ba770366e" }],
       "packages/core/src/delegate-society-tool.ts:1088": [{ "text": "terminationReason: rootResult.terminationReason,", "sha": "a0c766af04d2" }],

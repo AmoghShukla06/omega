@@ -245,7 +245,7 @@ A check has an `id` (required), a `kind` (`model_provider_smoke`, `runtime_adapt
 
 <details><summary>Source</summary>
 
-`packages/core/src/online-eval-worker.ts:61-237`, `packages/core/src/online-evals.ts:83-133`, `packages/core/src/model-route-drift-worker.ts:39-71`, `packages/core/src/model-route-drift-worker.ts:193-204`, `packages/core/src/model-route-drift-worker.ts:492-549`, `packages/core/src/model-route-drift-alert-send.ts:38-131`, `packages/cli/src/model-command.ts:1394-1402`, `packages/core/src/model-route-policies.ts:957-990`, `packages/core/src/release-alerts.ts:124-133`, `packages/core/src/release-alerts.ts:733-743`, `packages/core/src/releases.ts:1664-1691`, `packages/core/src/releases.ts:1734-1740`, `packages/core/src/releases.ts:4888-4917`, `packages/core/src/releases.ts:5420-5443`, `packages/core/src/releases.ts:15401-15437`, `packages/core/src/releases.ts:15569-15606`, `packages/core/src/deployments.ts:227-237`, `packages/core/src/deployments.ts:282-288`, `packages/core/src/eval-registry.ts:581-594`, `packages/core/src/eval-registry.ts:641-647`, `packages/core/src/a2a-client.ts:241-251`, `packages/core/src/a2a-client.ts:300-310`, `packages/core/src/a2a-client.ts:4815-4852`, `packages/core/src/live-proof-suite.ts:31-89`, `packages/core/src/live-proof-suite.ts:208-215`.
+`packages/core/src/online-eval-worker.ts:61-237`, `packages/core/src/online-evals.ts:83-133`, `packages/core/src/model-route-drift-worker.ts:39-71`, `packages/core/src/model-route-drift-worker.ts:193-204`, `packages/core/src/model-route-drift-worker.ts:492-549`, `packages/core/src/model-route-drift-alert-send.ts:38-131`, `packages/cli/src/model-command.ts:1394-1402`, `packages/core/src/model-route-policies.ts:957-990`, `packages/core/src/release-alerts.ts:124-133`, `packages/core/src/release-alerts.ts:733-743`, `packages/core/src/releases.ts:1664-1691`, `packages/core/src/releases.ts:1734-1740`, `packages/core/src/releases.ts:4888-4917`, `packages/core/src/releases.ts:5420-5443`, `packages/core/src/releases.ts:15401-15437`, `packages/core/src/releases.ts:15569-15606`, `packages/core/src/deployments.ts:227-237`, `packages/core/src/deployments.ts:282-288`, `packages/core/src/eval-registry.ts:581-594`, `packages/core/src/eval-registry.ts:641-647`, `packages/core/src/a2a-client.ts:242-252`, `packages/core/src/a2a-client.ts:301-311`, `packages/core/src/a2a-client.ts:4842-4879`, `packages/core/src/live-proof-suite.ts:31-89`, `packages/core/src/live-proof-suite.ts:208-215`.
 
 </details>
 
@@ -419,7 +419,7 @@ An outbox entry keeps the same `destination` in place of the target. `readAgentR
 
 <details><summary>Source</summary>
 
-`packages/core/src/release-alerts.ts:436-510`, `packages/core/src/release-alerts.ts:733-796`, `packages/core/src/release-alerts.ts:1415-1529`, `packages/core/src/alert-http-post.ts:18-41`, `packages/core/src/releases.ts:5420-5449`, `packages/core/src/deployments.ts:270-278`, `packages/core/src/eval-registry.ts:629-637`, `packages/core/src/a2a-client.ts:285-296`.
+`packages/core/src/release-alerts.ts:436-510`, `packages/core/src/release-alerts.ts:733-796`, `packages/core/src/release-alerts.ts:1415-1529`, `packages/core/src/alert-http-post.ts:18-41`, `packages/core/src/releases.ts:5420-5449`, `packages/core/src/deployments.ts:270-278`, `packages/core/src/eval-registry.ts:629-637`, `packages/core/src/a2a-client.ts:286-297`.
 
 </details>
 

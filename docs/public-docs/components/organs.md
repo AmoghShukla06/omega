@@ -331,7 +331,7 @@ The full set made one extra model call: its completion check is a model skeptic,
 
 <details><summary>Source</summary>
 
-The profiles (`packages/agent-harness/src/agent/profiles.ts:370-497`). The composition the local, managed and benchmark runtimes share (`packages/agent-harness/src/agent/runtime-composition.ts:22-24`). The chat's organs (`packages/cli/src/chat/omega-runtime.ts:219`, `packages/cli/src/chat/omega-runtime.ts:293-312`) and the forge flag (`packages/cli/src/chat/omega-runtime.ts:462-464`, `packages/cli/src/chat/omega-runtime.ts:1078-1091`). A fresh set per task (`packages/agent-harness/src/agent/create-harness-agent.ts:5-8`), and society members run through that runner (`packages/agent-harness/src/agent/create-harness-agent.ts:792-827`, `packages/agent-harness/src/agent/society.ts:1-9`). The posture rule (`packages/core/src/surface-organ-posture.ts:20-45`).
+The profiles (`packages/agent-harness/src/agent/profiles.ts:370-497`). The composition the local, managed and benchmark runtimes share (`packages/agent-harness/src/agent/runtime-composition.ts:22-24`). The chat's organs (`packages/cli/src/chat/omega-runtime.ts:219`, `packages/cli/src/chat/omega-runtime.ts:299-318`) and the forge flag (`packages/cli/src/chat/omega-runtime.ts:468-470`, `packages/cli/src/chat/omega-runtime.ts:1084-1097`). A fresh set per task (`packages/agent-harness/src/agent/create-harness-agent.ts:5-8`), and society members run through that runner (`packages/agent-harness/src/agent/create-harness-agent.ts:792-827`, `packages/agent-harness/src/agent/society.ts:1-9`). The posture rule (`packages/core/src/surface-organ-posture.ts:20-45`).
 
 </details>
 

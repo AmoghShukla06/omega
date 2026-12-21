@@ -27,7 +27,7 @@ Issues: 2 error(s), 0 warning(s), 0 info
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:2043-2057` and the runner's check (`packages/core/src/workflow.ts:967-971`).
+`packages/cli/src/cli-main.ts:2045-2059` and the runner's check (`packages/core/src/workflow.ts:975-979`).
 
 </details>
 
@@ -80,7 +80,7 @@ Output: {"waiting":{"kind":"approval","nodeId":"sign-off","reason":"A release ma
 
 <details><summary>Source</summary>
 
-`resolveAgent` (`packages/core/src/workflow.ts:3165-3187`).
+`resolveAgent` (`packages/core/src/workflow.ts:3187-3209`).
 
 </details>
 
@@ -113,7 +113,7 @@ Runs: 1
 
 <details><summary>Source</summary>
 
-`workflowResume` (`packages/cli/src/cli-main.ts:5242-5251`).
+`workflowResume` (`packages/cli/src/cli-main.ts:5301-5310`).
 
 </details>
 
@@ -168,7 +168,7 @@ Output: {"notes":"Echo: Faster cold start","approved":true}
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:5079-5104`.
+`packages/cli/src/cli-main.ts:5138-5163`.
 
 </details>
 
@@ -218,7 +218,7 @@ export async function main(
 
 <details><summary>Source</summary>
 
-`executeWaitNode` (`packages/core/src/workflow.ts:3936-3985`) and the lookup, `resumeKey` first and then the step's id (`packages/core/src/workflow.ts:4167-4176`).
+`executeWaitNode` (`packages/core/src/workflow.ts:3958-4007`) and the lookup, `resumeKey` first and then the step's id (`packages/core/src/workflow.ts:4189-4198`).
 
 </details>
 
@@ -239,7 +239,7 @@ Error: Checkpoint workflow_checkpoint_<id> references unknown workflow node: rep
 
 <details><summary>Source</summary>
 
-`validateResumeCheckpoint` (`packages/core/src/workflow.ts:4462-4475`).
+`validateResumeCheckpoint` (`packages/core/src/workflow.ts:4484-4497`).
 
 </details>
 
@@ -273,7 +273,7 @@ export async function main(workflow: OmegaWorkflow, input: JsonObject) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/workflow.ts:904` and `packages/core/src/workflow.ts:1493-1496`.
+`packages/core/src/workflow.ts:911` and `packages/core/src/workflow.ts:1515-1518`.
 
 </details>
 

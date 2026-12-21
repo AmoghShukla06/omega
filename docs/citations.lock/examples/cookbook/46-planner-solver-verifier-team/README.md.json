@@ -12,13 +12,13 @@
       "packages/core/src/framework.ts:5611-5616": [{ "text": "registerScaffoldIfMissing(registry, toolDefinition);", "sha": "c845eda114b1" }],
       "packages/core/src/framework.ts:5676-5684": [{ "text": "}", "sha": "7f0ee6db7d0f" }],
       "packages/core/src/tools.ts:567-583": [{ "text": "/**", "sha": "3e69ad423e95" }],
-      "packages/core/src/workflow.ts:2644-2658": [{ "text": "if (node.kind === \"agent\") {", "sha": "dd801d5e7db0" }],
-      "packages/core/src/workflow.ts:2646": [{ "text": "const agent = leasedRunSpec(multiAgentRunSpec(this.resolveAgent(node), this.agents.size > 1 || runsSeveralAgents(this.agents.keys(), workflow)), routeLimits);", "sha": "d0485c7c7c26" }],
-      "packages/core/src/workflow.ts:2733-2740": [{ "text": "return {", "sha": "08d88dc07f78" }],
-      "packages/core/src/workflow.ts:3166-3173": [{ "text": "const inline = ownField(configOf(node), \"agent\");", "sha": "13be9036acfd" }],
-      "packages/core/src/workflow.ts:3678-3684": [{ "text": "const root = workflowTemplateRoot(state, remainingSteps);", "sha": "baff942f6649" }],
-      "packages/core/src/workflow.ts:3807-3817": [{ "text": "function toRunInput(value: JsonValue | ContentPart[], input: AgentWorkflowRunInput, compiledFlow: boolean): RunInput {", "sha": "cc6a5340a527" }],
-      "packages/core/src/workflow.ts:4874-4922": [{ "text": "function workflowTemplateRoot(state: WorkflowExecutionState, remainingSteps: number | undefined): JsonObject {", "sha": "97d0ed2b4db3" }]
+      "packages/core/src/workflow.ts:2666-2680": [{ "text": "if (node.kind === \"agent\") {", "sha": "dd801d5e7db0" }],
+      "packages/core/src/workflow.ts:2668": [{ "text": "const agent = leasedRunSpec(multiAgentRunSpec(this.resolveAgent(node), this.agents.size > 1 || runsSeveralAgents(this.agents.keys(), workflow)), routeLimits);", "sha": "d0485c7c7c26" }],
+      "packages/core/src/workflow.ts:2755-2762": [{ "text": "return {", "sha": "08d88dc07f78" }],
+      "packages/core/src/workflow.ts:3188-3195": [{ "text": "const inline = ownField(configOf(node), \"agent\");", "sha": "13be9036acfd" }],
+      "packages/core/src/workflow.ts:3700-3706": [{ "text": "const root = workflowTemplateRoot(state, remainingSteps);", "sha": "baff942f6649" }],
+      "packages/core/src/workflow.ts:3829-3839": [{ "text": "function toRunInput(value: JsonValue | ContentPart[], input: AgentWorkflowRunInput, compiledFlow: boolean): RunInput {", "sha": "cc6a5340a527" }],
+      "packages/core/src/workflow.ts:4896-4944": [{ "text": "function workflowTemplateRoot(state: WorkflowExecutionState, remainingSteps: number | undefined): JsonObject {", "sha": "97d0ed2b4db3" }]
     }
   }
 }

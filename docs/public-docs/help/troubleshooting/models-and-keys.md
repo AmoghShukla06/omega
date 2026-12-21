@@ -46,7 +46,7 @@ export async function main(baseUrl = "http://localhost:11434/v1") {
 
 <details><summary>Source</summary>
 
-The prefixes are `MODEL_VENDOR_ROUTES` plus `anthropic` and `claude` (`packages/core/src/models.ts:6945-6955`, `packages/core/src/models.ts:7169-7182`); `cohere`, `sap-ai-core`, `vertex-anthropic` and `watsonx` are the routes `packages/core/src/native-protocol-routes.ts:32-45` records, and `ollama` and `vertex` the two at `packages/core/src/native-protocol-routes.ts:50-51`, tried after `azure` and `bedrock` (`packages/core/src/models.ts:7191-7194`); any other prefix goes to the models.dev catalog (`packages/core/src/models.ts:7195-7197`), which throws for an id it does not have (`packages/core/src/models.ts:10061-10065`).
+The prefixes are `MODEL_VENDOR_ROUTES` plus `anthropic` and `claude` (`packages/core/src/models.ts:6945-6955`, `packages/core/src/models.ts:7169-7182`); `cohere`, `sap-ai-core`, `vertex-anthropic` and `watsonx` are the routes `packages/core/src/native-protocol-routes.ts:32-45` records, and `ollama` and `vertex` the two at `packages/core/src/native-protocol-routes.ts:50-51`, tried after `azure` and `bedrock` (`packages/core/src/models.ts:7191-7194`); any other prefix goes to the models.dev catalog (`packages/core/src/models.ts:7195-7197`), which throws for an id it does not have (`packages/core/src/models.ts:10076-10080`).
 
 </details>
 
@@ -226,7 +226,7 @@ With `--debug`, the line has no hint, a second line says `No request was sent.`,
 
 <details><summary>Source</summary>
 
-The order and the message: `packages/cli/src/connect/backend.ts:1417-1480`. `omega run` prints the no-key line (`packages/cli/src/run-key-lines.ts`) and exits 1 (`packages/cli/src/cli-main.ts:1479-1486`).
+The order and the message: `packages/cli/src/connect/backend.ts:1417-1480`. `omega run` prints the no-key line (`packages/cli/src/run-key-lines.ts`) and exits 1 (`packages/cli/src/cli-main.ts:1481-1488`).
 
 </details>
 
@@ -339,7 +339,7 @@ The `--backend` value is not a vendor, an alias, a built-in (`echo`, `gateway`, 
 
 <details><summary>Source</summary>
 
-The refusal, before any key is read: `packages/cli/src/backend-provider.ts:49-55`; the names it knows and the closest: `packages/cli/src/backend-name-refusal.ts:15-71`; exit code 2: `packages/cli/src/cli-main.ts:1474-1475`. The custom providers file: `packages/cli/src/chat/custom-providers/path.ts:4-10`. Omega's own route for a known vendor: `packages/cli/src/run-spec-file.ts:160-162`.
+The refusal, before any key is read: `packages/cli/src/backend-provider.ts:49-55`; the names it knows and the closest: `packages/cli/src/backend-name-refusal.ts:15-71`; exit code 2: `packages/cli/src/cli-main.ts:1476-1477`. The custom providers file: `packages/cli/src/chat/custom-providers/path.ts:4-10`. Omega's own route for a known vendor: `packages/cli/src/run-spec-file.ts:160-162`.
 
 </details>
 
@@ -368,7 +368,7 @@ ran helper (agent.json, model echo) · to run it in Studio and see each step: om
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1474-1490`.
+`packages/cli/src/cli-main.ts:1476-1492`.
 
 </details>
 

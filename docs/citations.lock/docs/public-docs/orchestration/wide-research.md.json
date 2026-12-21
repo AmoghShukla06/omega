@@ -12,8 +12,8 @@
       "packages/core/src/harness-os/wide-research/wide-research.ts:281-330": [{ "text": "annotations: withBuiltInToolIdentity(\"wide_research\", {", "sha": "4b2ba43f4aea" }],
       "packages/core/src/harness-os/wide-research/wide-research.ts:306-308": [{ "text": "// Cancellation rides BOTH the construction-time signal (the managed mount passes its task-scoped", "sha": "82424260ff87" }],
       "packages/core/src/harness-os/wide-research/wide-research.ts:77-168": [{ "text": "export async function runWideResearch<T, R>(input: {", "sha": "3d9849e4b878" }],
-      "packages/core/src/workflow.ts:1527-1529": [{ "text": "// Without a cap, every ready node starts at once, exactly as before the option existed.", "sha": "07115bd57174" }],
-      "packages/core/src/workflow.ts:922-925": [{ "text": "if (options.maxConcurrency !== undefined && !(Number.isInteger(options.maxConcurrency) && options.maxConcurrency > 0)) {", "sha": "9b53595b980c" }]
+      "packages/core/src/workflow.ts:1549-1551": [{ "text": "// Without a cap, every ready node starts at once, exactly as before the option existed.", "sha": "07115bd57174" }],
+      "packages/core/src/workflow.ts:930-933": [{ "text": "if (options.maxConcurrency !== undefined && !(Number.isInteger(options.maxConcurrency) && options.maxConcurrency > 0)) {", "sha": "9b53595b980c" }]
     }
   }
 }

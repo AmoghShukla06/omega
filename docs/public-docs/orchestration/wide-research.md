@@ -134,7 +134,7 @@ A wide sweep takes up to 100 items per call and runs up to 32 at once. Society f
 
 <details><summary>Source</summary>
 
-`runWideResearch` (`packages/core/src/harness-os/wide-research/wide-research.ts:77-168`); the model worker (`:133-149`); the tool (`:172-266`); the cap (`:50`); the width bounds (`packages/core/src/fan-out-limits.ts:46-48`); the admitted-children limit (`packages/core/src/fan-out-limits.ts:49-52`); the default lane width (`packages/core/src/fan-out-limits.ts:46`); the society lane setting (`packages/core/src/fan-out-limits.ts:55`); the workflow cap (`packages/core/src/workflow.ts:922-925`, `packages/core/src/workflow.ts:1527-1529`).
+`runWideResearch` (`packages/core/src/harness-os/wide-research/wide-research.ts:77-168`); the model worker (`:133-149`); the tool (`:172-266`); the cap (`:50`); the width bounds (`packages/core/src/fan-out-limits.ts:46-48`); the admitted-children limit (`packages/core/src/fan-out-limits.ts:49-52`); the default lane width (`packages/core/src/fan-out-limits.ts:46`); the society lane setting (`packages/core/src/fan-out-limits.ts:55`); the workflow cap (`packages/core/src/workflow.ts:930-933`, `packages/core/src/workflow.ts:1549-1551`).
 
 </details>
 

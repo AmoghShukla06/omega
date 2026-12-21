@@ -323,7 +323,7 @@ Without `trace`, the runtime keeps events in memory. With `OMEGA_TRACE_EXPORT_MO
 
 <details><summary>Source</summary>
 
-The sinks (`packages/core/src/tracing.ts:46-133`, `packages/core/src/file-trace-sink.ts:45-57`, `packages/core/src/otel-egress.ts:401`); the runtime's default (`packages/core/src/runtime.ts:2252-2255`) and what it reads from the environment (`packages/core/src/default-trace-sink.ts:271-312`); `teeWithDefaultTraceEgress` (`packages/core/src/default-trace-sink.ts:407-416`).
+The sinks (`packages/core/src/tracing.ts:46-133`, `packages/core/src/file-trace-sink.ts:45-57`, `packages/core/src/otel-egress.ts:444`); the runtime's default (`packages/core/src/runtime.ts:2252-2255`) and what it reads from the environment (`packages/core/src/default-trace-sink.ts:279-320`); `teeWithDefaultTraceEgress` (`packages/core/src/default-trace-sink.ts:415-424`).
 
 </details>
 
@@ -529,7 +529,7 @@ A handler that throws makes the run return `status: "failed"`, with the handler'
 
 <details><summary>Source</summary>
 
-`onEvent` is awaited (`packages/core/src/workflow.ts:3329-3338`) inside the run's `try`, so a throw becomes a failed run (`packages/core/src/workflow.ts:1440-1442`, `packages/core/src/workflow.ts:2029-2067`); the option's contract (`packages/core/src/workflow.ts:598`).
+`onEvent` is awaited (`packages/core/src/workflow.ts:3351-3360`) inside the run's `try`, so a throw becomes a failed run (`packages/core/src/workflow.ts:1448-1450`, `packages/core/src/workflow.ts:2051-2089`); the option's contract (`packages/core/src/workflow.ts:598`).
 
 </details>
 

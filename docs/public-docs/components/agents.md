@@ -497,7 +497,7 @@ In a workflow the policy applies to every edge from this agent's node to the tar
 
 <details><summary>Source</summary>
 
-`app.run` reads `requireApproval` and asks `approveHandoff` at `packages/core/src/framework.ts:2007-2008`, `packages/core/src/framework.ts:2018-2024` and `packages/core/src/framework.ts:8279-8335`. The workflow runner finds a route's policy by the target agent's id (`packages/core/src/workflow.ts:3489-3505`) and records the lease, the message and the delegated task after the source node succeeds (`packages/core/src/workflow.ts:1658-1664`, `packages/core/src/workflow.ts:3220-3327`). The default permissions, the reference cap and the shared memory blocks are at `packages/core/src/workflow.ts:3516-3565`, and the recorded fields at `packages/core/src/workflow.ts:3567-3580`.
+`app.run` reads `requireApproval` and asks `approveHandoff` at `packages/core/src/framework.ts:2007-2008`, `packages/core/src/framework.ts:2018-2024` and `packages/core/src/framework.ts:8279-8335`. The workflow runner finds a route's policy by the target agent's id (`packages/core/src/workflow.ts:3511-3527`) and records the lease, the message and the delegated task after the source node succeeds (`packages/core/src/workflow.ts:1680-1686`, `packages/core/src/workflow.ts:3242-3349`). The default permissions, the reference cap and the shared memory blocks are at `packages/core/src/workflow.ts:3538-3587`, and the recorded fields at `packages/core/src/workflow.ts:3589-3602`.
 
 </details>
 
@@ -978,7 +978,7 @@ The first line, on standard output, is the verdict: the spec is well-formed. The
 
 <details><summary>Source</summary>
 
-`omega validate` prints the schema verdict on standard output, the tools and skills it cannot resolve on standard error, and exits 1 only for an invalid spec (`packages/cli/src/cli-main.ts:1709-1761`).
+`omega validate` prints the schema verdict on standard output, the tools and skills it cannot resolve on standard error, and exits 1 only for an invalid spec (`packages/cli/src/cli-main.ts:1711-1763`).
 
 </details>
 
@@ -1013,7 +1013,7 @@ Apart from the one retry of the final-response call, the agent loop retries noth
 
 <details><summary>Source</summary>
 
-`validateAgentSpec` checks the fields it names and lists any other top-level key under `warnings` (`packages/core/src/schema.ts`). The budget notice is one fixed string, added unless `unboundedTurns` is set (`packages/core/src/runtime.ts:4940-4954`). A workflow parks the target of a route that requires approval (`packages/core/src/workflow.ts:2900-2955`).
+`validateAgentSpec` checks the fields it names and lists any other top-level key under `warnings` (`packages/core/src/schema.ts`). The budget notice is one fixed string, added unless `unboundedTurns` is set (`packages/core/src/runtime.ts:4940-4954`). A workflow parks the target of a route that requires approval (`packages/core/src/workflow.ts:2922-2977`).
 
 </details>
 

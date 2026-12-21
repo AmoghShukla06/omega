@@ -7,7 +7,7 @@
       "packages/agent-server/src/serve/mounts/channel-media.ts:194-220": [{ "text": "export async function buildMediaParts(fields: MediaFields, limits: MediaLimits,", "sha": "f6141ef78b2b" }],
       "packages/agent-server/src/serve/mounts/channel-media.ts:5-15": [{ "text": "export const MEDIA_REFUSAL = \"I can't read that file\";", "sha": "86fdbc1b3632" }],
       "packages/agent-server/src/serve/mounts/channel-media.ts:70-79": [{ "text": "/**", "sha": "3c39344084c6" }],
-      "packages/agent-server/src/serve/mounts/channels-whatsapp.ts:255-266": [{ "text": "// The media URL is on Meta's CDN, not the Graph host; the access token goes only to Graph and to a Meta media host over https.", "sha": "0362209a4088" }],
+      "packages/agent-server/src/serve/mounts/channels-whatsapp.ts:258-269": [{ "text": "// The media URL is on Meta's CDN, not the Graph host; the access token goes only to Graph and to a Meta media host over https.", "sha": "0362209a4088" }],
       "packages/gateway/src/adapters/whatsapp.test.ts:85-106": [{ "text": "describe(\"createWhatsAppAdapter graphApiVersion\", () => {", "sha": "190842014775" }],
       "packages/gateway/src/adapters/whatsapp.ts:107-255": [{ "text": "export interface WhatsAppAdapterOptions {", "sha": "d29d68f6106e" }],
       "packages/gateway/src/adapters/whatsapp.ts:167-255": [{ "text": "export function createWhatsAppAdapter(options: WhatsAppAdapterOptions): WhatsAppAdapter {", "sha": "8c498347ec86" }],

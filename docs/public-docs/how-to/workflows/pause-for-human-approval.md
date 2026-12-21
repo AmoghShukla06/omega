@@ -102,7 +102,7 @@ export const release = defineWorkflow({
 
 <details><summary>Source</summary>
 
-An explicit `tools: []` is kept on the spec (`packages/core/src/framework.ts:3302-3303`), and the workflow runs such an agent with a strict tool allowlist (`packages/core/src/workflow.ts:2650-2658`). The approval step waits when no decision is supplied and otherwise records `{ approved, reason }` (`packages/core/src/workflow.ts:3987-4050`). Fallback edges: `packages/core/src/workflow-scheduling.ts:106-112`.
+An explicit `tools: []` is kept on the spec (`packages/core/src/framework.ts:3302-3303`), and the workflow runs such an agent with a strict tool allowlist (`packages/core/src/workflow.ts:2672-2680`). The approval step waits when no decision is supplied and otherwise records `{ approved, reason }` (`packages/core/src/workflow.ts:4009-4072`). Fallback edges: `packages/core/src/workflow-scheduling.ts:106-112`.
 
 </details>
 
@@ -125,7 +125,7 @@ export async function startRelease(input: Release, storePath = ".omega/workflow-
 
 <details><summary>Source</summary>
 
-A waiting run returns with `status: "waiting"` and a `waiting` checkpoint (`packages/core/src/workflow.ts:1732-1796`). The file store locks each save and re-reads the file on every read (`packages/core/src/workflow-runs.ts:608-860`).
+A waiting run returns with `status: "waiting"` and a `waiting` checkpoint (`packages/core/src/workflow.ts:1754-1818`). The file store locks each save and re-reads the file on every read (`packages/core/src/workflow-runs.ts:608-860`).
 
 </details>
 
@@ -145,7 +145,7 @@ node packages/cli/dist/index.js workflow approve <runId> --reject --reason "Need
 
 <details><summary>Source</summary>
 
-The queue: `packages/core/src/workflow-runs.ts:968-987`. `approve` loads the record, resumes from the approval's checkpoint with the decision in `metadata.workflowApprovals`, and saves it in place (`packages/cli/src/cli-main.ts:5039-5197`). Inferring the approval id: `packages/cli/src/cli-main.ts:9452-9455`. The default store path: `packages/cli/src/workflow-run-store-path.ts:14`.
+The queue: `packages/core/src/workflow-runs.ts:968-987`. `approve` loads the record, resumes from the approval's checkpoint with the decision in `metadata.workflowApprovals`, and saves it in place (`packages/cli/src/cli-main.ts:5098-5256`). Inferring the approval id: `packages/cli/src/cli-main.ts:9511-9514`. The default store path: `packages/cli/src/workflow-run-store-path.ts:14`.
 
 </details>
 
@@ -237,7 +237,7 @@ To keep the store, [try it on a store you keep](../../reference/cli/workflow.md#
 
 <details><summary>Source</summary>
 
-`omega workflow approve` builds a runtime with one provider (`packages/cli/src/cli-main.ts:5105-5115`), defaulting to `echo` (`packages/cli/src/cli-main.ts:7718-7727`), and records the decision in the continuation (`packages/cli/src/cli-main.ts:5154-5169`). The step reports the decision, including its reason and metadata when supplied, and keeps the reviewed input for plain decisions (`packages/core/src/workflow.ts:4018-4047`) or returns the edited input for an accepted edit (`packages/core/src/workflow.ts:5384-5411`).
+`omega workflow approve` builds a runtime with one provider (`packages/cli/src/cli-main.ts:5164-5174`), defaulting to `echo` (`packages/cli/src/cli-main.ts:7777-7786`), and records the decision in the continuation (`packages/cli/src/cli-main.ts:5213-5228`). The step reports the decision, including its reason and metadata when supplied, and keeps the reviewed input for plain decisions (`packages/core/src/workflow.ts:4040-4069`) or returns the edited input for an accepted edit (`packages/core/src/workflow.ts:5406-5433`).
 
 </details>
 

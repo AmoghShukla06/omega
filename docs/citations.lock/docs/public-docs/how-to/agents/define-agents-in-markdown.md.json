@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/agents/define-agents-in-markdown.md": {
       "docs/OPEN-CORE-BOUNDARY.md:10": [{ "text": "| Private product repository | The hosted Future AGI product: Console, product site, managed server and control plane, billing, authentication, organization operations, desktop app, deployment, and proprietary hosted implementations. |", "sha": "dbfa02394433" }],
-      "packages/cli/src/chat/subagents.ts:32-50": [{ "text": "export const CHAT_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [", "sha": "a952bc3305b4" }],
+      "packages/cli/src/chat/subagents.ts:50-68": [{ "text": "export const CHAT_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [", "sha": "a952bc3305b4" }],
       "packages/core/src/harness-os-managed-agents.ts:1-8": [{ "text": "/**", "sha": "b676293fcb16" }],
       "packages/core/src/harness-os/agent-definition/compile.ts:44-117": [{ "text": "/** Compile a definition into a `ManagedAgentSpecInput`. Pure mapping; the registry validates the result. */", "sha": "b4cea0137238" }],
       "packages/core/src/harness-os/agent-definition/errors.ts:15-33": [{ "text": "export type AgentDefinitionErrorCode =", "sha": "35a8c5d6e83a" }],

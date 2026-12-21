@@ -214,7 +214,7 @@ A Markdown definition does not add an agent to the terminal agent: `omega chat` 
 
 <details><summary>Source</summary>
 
-The terminal agent's two helpers (`packages/cli/src/chat/subagents.ts:32-50`). What the public packages ship for managed agents (`docs/OPEN-CORE-BOUNDARY.md:10`, `packages/core/src/harness-os-managed-agents.ts:1-8`).
+The terminal agent's two helpers (`packages/cli/src/chat/subagents.ts:50-68`). What the public packages ship for managed agents (`docs/OPEN-CORE-BOUNDARY.md:10`, `packages/core/src/harness-os-managed-agents.ts:1-8`).
 
 </details>
 

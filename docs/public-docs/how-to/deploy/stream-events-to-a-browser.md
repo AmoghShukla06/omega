@@ -270,7 +270,7 @@ The page receives `workflow.started` first and `workflow.finished` last, then yo
 
 <details><summary>Source</summary>
 
-`onEvent` is awaited: `packages/core/src/framework.ts:769-773`. Agent steps emit their model events as `workflow.model.stream` with a summary: `packages/core/src/workflow.ts:2610-2644`. `agentWorkflowStreamEventToJson`: `packages/core/src/workflow.ts:3391-3428`.
+`onEvent` is awaited: `packages/core/src/framework.ts:769-773`. Agent steps emit their model events as `workflow.model.stream` with a summary: `packages/core/src/workflow.ts:2632-2666`. `agentWorkflowStreamEventToJson`: `packages/core/src/workflow.ts:3413-3450`.
 
 </details>
 

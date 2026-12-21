@@ -16,7 +16,7 @@ The file and its parent directories are created on the first write. Each run add
 
 <details><summary>Source</summary>
 
-`OMEGA_TRACE_FILE` selects a `FileTraceSink`: `packages/core/src/default-trace-sink.ts:281`. The sink, its layout and its lock: `packages/core/src/file-trace-sink.ts:29-45`.
+`OMEGA_TRACE_FILE` selects a `FileTraceSink`: `packages/core/src/default-trace-sink.ts:289`. The sink, its layout and its lock: `packages/core/src/file-trace-sink.ts:29-45`.
 
 </details>
 

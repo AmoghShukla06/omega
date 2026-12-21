@@ -29,8 +29,8 @@
       "packages/core/src/swarm.ts:95-126": [{ "text": "const app = createOmega({ ...options.app, agents, defaultAgent });", "sha": "d113c4902f2d" }],
       "packages/core/src/verified-handoff.ts:136-221": [{ "text": "export interface MakeVerifiedHandoffInput {", "sha": "897c04e14c5d" }],
       "packages/core/src/workflow-optimization.ts:952-1233": [{ "text": "export function workflowCommunicationOptimizationJudges(", "sha": "6c052a216d66" }],
-      "packages/core/src/workflow.ts:2849-2882": [{ "text": "throw maskedWorkflowToolRejection(error, thrown.error!);", "sha": "44e153ccb98f" }],
-      "packages/core/src/workflow.ts:3114": [{ "text": "// A \"stateless\" child's checkpoints are not persisted: nothing of it is kept.", "sha": "d86c472a6d3d" }]
+      "packages/core/src/workflow.ts:2871-2904": [{ "text": "throw maskedWorkflowToolRejection(error, thrown.error!);", "sha": "44e153ccb98f" }],
+      "packages/core/src/workflow.ts:3136": [{ "text": "// A \"stateless\" child's checkpoints are not persisted: nothing of it is kept.", "sha": "d86c472a6d3d" }]
     }
   }
 }

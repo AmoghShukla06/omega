@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/orchestration/society.md": {
-      "packages/cli/src/chat/delegate-society-wiring.ts:64": [{ "text": "return resolveSocietyFanOutConcurrency(env);", "sha": "36d1c2edce0c" }],
+      "packages/cli/src/chat/delegate-society-wiring.ts:65": [{ "text": "return resolveSocietyFanOutConcurrency(env);", "sha": "36d1c2edce0c" }],
       "packages/core/src/agent-society-session.ts:419-454": [{ "text": "export function createAgentSocietySessionReceiptsFromTrace(", "sha": "46ae0be80cb5" }],
       "packages/core/src/delegate-society-tool.ts:1382-1423": [{ "text": "if (decision.kind === \"solve\") {", "sha": "fbd51605849e" }],
       "packages/core/src/delegate-society-tool.ts:484-560": [{ "text": "export function createDelegateSocietyTool(", "sha": "3a52b8bc8ab3" }],

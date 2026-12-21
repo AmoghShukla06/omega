@@ -213,7 +213,7 @@ A team runs each agent once. The checker's verdict is its answer, text like any 
 
 <details><summary>Source</summary>
 
-`defineTeam` builds a straight line of agent nodes, with `handoff: "previous"` each reading the previous agent's `content`, and an output node that reads the last one (`packages/core/src/framework.ts:3803-3874`). A node's input is the value its `inputFrom` names (`packages/core/src/workflow.ts:3679-3681`).
+`defineTeam` builds a straight line of agent nodes, with `handoff: "previous"` each reading the previous agent's `content`, and an output node that reads the last one (`packages/core/src/framework.ts:3803-3874`). A node's input is the value its `inputFrom` names (`packages/core/src/workflow.ts:3701-3703`).
 
 </details>
 

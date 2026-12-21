@@ -11,7 +11,7 @@
       "packages/core/src/secrets.ts:387-389": [{ "text": "if (policy.maxAgeMs !== undefined) {", "sha": "76127b6092b3" }],
       "packages/core/src/secrets.ts:406-427": [{ "text": "function secretLeaseAgeFinding(", "sha": "ff750eee91b8" }],
       "packages/core/src/workflow-graph-fingerprint.ts:28-74": [{ "text": "export class WorkflowGraphChangedError extends Error {", "sha": "73f69b92c807" }],
-      "packages/core/src/workflow.ts:1044-1046": [{ "text": "}", "sha": "a20be905b0c8" }],
+      "packages/core/src/workflow.ts:1052-1054": [{ "text": "}", "sha": "a20be905b0c8" }],
       "packages/workflow-graph-provider/src/approvals.ts:118-174": [{ "text": "/**", "sha": "f810e6f9a701" }],
       "packages/workflow-graph-provider/src/approvals.ts:189-268": [{ "text": "/**", "sha": "ede2ab0b12a7" }],
       "packages/workflow-graph-provider/src/approvals.ts:280-305": [{ "text": "/**", "sha": "31787fe8aa52" }],

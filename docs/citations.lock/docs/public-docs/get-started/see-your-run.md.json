@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/get-started/see-your-run.md": {
       "packages/cli/src/web-command.ts:502-506": [{ "text": "if (req.method === \"GET\" && url.pathname === \"/api/traces\") {", "sha": "93a5ccdb59df" }],
-      "packages/core/src/default-trace-sink.ts:260-300": [{ "text": "* Decide the sink for a surface that was given none.", "sha": "a96e2d83e1ec" }],
+      "packages/core/src/default-trace-sink.ts:268-308": [{ "text": "* Decide the sink for a surface that was given none.", "sha": "e6b09074cb69" }],
       "packages/core/src/file-trace-sink.ts:29-45": [{ "text": "* A trace store backed by one JSON file that holds an array of events.", "sha": "2f954aa042d3" }],
       "packages/core/src/file-trace-sink.ts:82-98": [{ "text": "private async write(event: TraceEvent): Promise<void> {", "sha": "476cf3400570" }]
     }

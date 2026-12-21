@@ -697,7 +697,7 @@ Save the waiting run in a durable run store yourself; to continue after a restar
 
 <details><summary>Source</summary>
 
-`app.runWorkflow` registers the workflow's tools on the app before it runs (`packages/core/src/framework.ts:2342-2359`); `AgentWorkflowRunner.resume` registers nothing and runs the remaining steps with the runtime it was given (`packages/core/src/workflow.ts:997-1013`).
+`app.runWorkflow` registers the workflow's tools on the app before it runs (`packages/core/src/framework.ts:2342-2359`); `AgentWorkflowRunner.resume` registers nothing and runs the remaining steps with the runtime it was given (`packages/core/src/workflow.ts:1005-1021`).
 
 </details>
 
@@ -761,7 +761,7 @@ These have the same Omega code whichever framework you come from. The LangChain 
 The workflow cycle check (`packages/core/src/workflow-validation.ts:474-476`). A guardrail check runs on the new input and the final answer only (`packages/core/src/runtime.ts:2114-2122`, `packages/core/src/runtime.ts:9609-9647`). A society member built from a `workerProvider` receives enabled `askMember` tools and adopted capability tools (`packages/core/src/society-runtime.ts:4125-4171`, `packages/core/src/society-runtime.ts:4144-4171`), run with the approval settings of `memberApproval` and no others (`packages/core/src/society-runtime.ts:4287-4317`, `packages/core/src/society-runtime.ts:7507-7514`); `maxConcurrentSubtasks` defaults to 1 (`packages/core/src/society-runtime.ts:2990`); success criteria are checked against tool evidence only when `workerCriterionVerifier` is set (`packages/core/src/society-runtime.ts:1967-1976`, `packages/core/src/society-runtime.ts:4465-4491`), and otherwise only when they quote exact text, against the member's artifact (`packages/core/src/society-runtime.ts:4492-4518`). The built-in prices: `packages/core/src/spend-budget.ts:124-127`; an unpriced model under a USD cap is refused in block mode (`packages/core/src/spend-budget.ts:155-158`). A subtask runs only under the lease its own item was granted, and a refused one fails unrun (`packages/core/src/society-runtime.ts:6091-6104`, `packages/core/src/society-runtime.ts:6369-6383`); with `durableDispatch.resume`, a subtask the queue file shows completed, for the same work, reuses its recorded artifact (`packages/core/src/society-runtime.ts:5996-6002`, `packages/core/src/society-runtime.ts:5888-5926`, `packages/core/src/society-runtime.ts:6255-6279`).
 
 
-Tracing to a file and OTLP export (the file sink, the exporter's state, and its `track` and `close`): `packages/core/src/file-trace-sink.ts:45-64`, `packages/core/src/otel-egress.ts:459-481`, `packages/core/src/otel-egress.ts:778-816`.
+Tracing to a file and OTLP export (the file sink, the exporter's state, and its `track` and `close`): `packages/core/src/file-trace-sink.ts:45-64`, `packages/core/src/otel-egress.ts:505-529`, `packages/core/src/otel-egress.ts:839-877`.
 Suspend and resume, with its test (the example's tool, workflow and `main`, and its test; the last range, in `framework.ts`, is handoff routing): `examples/docs/get-started/migrate/mg1/mastra/suspend.ts:15-37`, `examples/docs/get-started/migrate/mg1/mastra/suspend.ts:40-49`, `examples/docs/get-started/migrate/mg1/mastra/suspend.test.ts:20-59`, `packages/core/src/framework.ts:1940-2063`.
 
 </details>

@@ -507,7 +507,7 @@ test("a failed model call fails the run, and the writer never runs", async () =>
 
 <details><summary>Source</summary>
 
-A failed step stops the run at its round, which resolves as `failed` instead of throwing: `packages/core/src/workflow.ts:1720-1740`, `packages/core/src/workflow.ts:2029-2067`.
+A failed step stops the run at its round, which resolves as `failed` instead of throwing: `packages/core/src/workflow.ts:1742-1762`, `packages/core/src/workflow.ts:2051-2089`.
 
 </details>
 

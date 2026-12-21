@@ -7,17 +7,17 @@
       "packages/core/src/sqlite.ts:2536-2549": [{ "text": "async function openDatabase(", "sha": "b82cea3270c1" }],
       "packages/core/src/tools.ts:584-590": [{ "text": "return names.map((name) => {", "sha": "5f128794009f" }],
       "packages/core/src/workflow-graph-fingerprint.ts:57-74": [{ "text": "export function assertWorkflowGraphUnchanged(", "sha": "2b5602977b5a" }],
-      "packages/core/src/workflow.ts:1089-1106": [{ "text": "for (const nodeId of frontier) {", "sha": "97441dce225e" }],
-      "packages/core/src/workflow.ts:1720-1736": [{ "text": "const failed = results.find((result) => result.status === \"failed\");", "sha": "5a5ceaa58b51" }],
-      "packages/core/src/workflow.ts:1938-1951": [{ "text": "const checkpoint = createWorkflowCheckpoint(\"after_superstep\", superstep, state, completed, scheduled, matchedEdges, next);", "sha": "cc782ff50bcf" }],
-      "packages/core/src/workflow.ts:2029-2067": [{ "text": "} catch (error) {", "sha": "1d38b744945f" }],
-      "packages/core/src/workflow.ts:2756-2759": [{ "text": "const hooks = this.stepHooks;", "sha": "907b354becc5" }],
-      "packages/core/src/workflow.ts:3329-3338": [{ "text": "private async emit(input: Omit<AgentWorkflowStreamEvent, \"timestamp\">): Promise<void> {", "sha": "cd1a73f695eb" }],
-      "packages/core/src/workflow.ts:4512-4523": [{ "text": "/**", "sha": "5ede5d186cf7" }],
+      "packages/core/src/workflow.ts:1097-1114": [{ "text": "for (const nodeId of frontier) {", "sha": "97441dce225e" }],
+      "packages/core/src/workflow.ts:1742-1758": [{ "text": "const failed = results.find((result) => result.status === \"failed\");", "sha": "5a5ceaa58b51" }],
+      "packages/core/src/workflow.ts:1960-1973": [{ "text": "const checkpoint = createWorkflowCheckpoint(\"after_superstep\", superstep, state, completed, scheduled, matchedEdges, next);", "sha": "cc782ff50bcf" }],
+      "packages/core/src/workflow.ts:2051-2089": [{ "text": "} catch (error) {", "sha": "1d38b744945f" }],
+      "packages/core/src/workflow.ts:2778-2781": [{ "text": "const hooks = this.stepHooks;", "sha": "907b354becc5" }],
+      "packages/core/src/workflow.ts:3351-3360": [{ "text": "private async emit(input: Omit<AgentWorkflowStreamEvent, \"timestamp\">): Promise<void> {", "sha": "cd1a73f695eb" }],
+      "packages/core/src/workflow.ts:4534-4545": [{ "text": "/**", "sha": "5ede5d186cf7" }],
       "packages/core/src/workflow.ts:456-476": [{ "text": "export interface AgentWorkflowCheckpoint {", "sha": "2ce2cc561f9d" }],
-      "packages/core/src/workflow.ts:4714-4735": [{ "text": "function createWorkflowCheckpoint(", "sha": "95c748c0e507" }],
-      "packages/core/src/workflow.ts:4845-4867": [{ "text": "function workflowStateRoot(state: WorkflowExecutionState): JsonObject {", "sha": "3ee988b147ff" }],
-      "packages/core/src/workflow.ts:554-661": [{ "text": "export interface AgentWorkflowRunnerOptions {", "sha": "cfd02451cac5" }]
+      "packages/core/src/workflow.ts:4736-4757": [{ "text": "function createWorkflowCheckpoint(", "sha": "95c748c0e507" }],
+      "packages/core/src/workflow.ts:4867-4889": [{ "text": "function workflowStateRoot(state: WorkflowExecutionState): JsonObject {", "sha": "3ee988b147ff" }],
+      "packages/core/src/workflow.ts:554-667": [{ "text": "export interface AgentWorkflowRunnerOptions {", "sha": "dca1307c1d7a" }]
     }
   }
 }

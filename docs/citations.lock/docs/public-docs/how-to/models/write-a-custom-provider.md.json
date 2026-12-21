@@ -11,7 +11,7 @@
       "packages/core/src/models.ts:6861-6887": [{ "text": "id: \"model_provider_secret_posture\",", "sha": "cd44897b6bae" }],
       "packages/core/src/models.ts:7418-7439": [{ "text": "conformanceKitProtocol: OMEGA_MODEL_PROVIDER_CONFORMANCE_KIT_PROTOCOL,", "sha": "5d46a63d0ede" }],
       "packages/core/src/models.ts:7546-7556": [{ "text": "status,", "sha": "050deebe2075" }],
-      "packages/core/src/models.ts:9820-9850": [{ "text": "}", "sha": "a99824b1f29a" }],
+      "packages/core/src/models.ts:9835-9865": [{ "text": "}", "sha": "a99824b1f29a" }],
       "packages/core/src/runtime.ts:6736-6738": [{ "text": "role: \"user\",", "sha": "793fa077473c" }],
       "packages/core/src/runtime.ts:8641-8649": [{ "text": "if (!isSuspendableTool(toolDefinition)) error = new Error(`Tool ${call.name} paused the run, but it does not declare that it may suspend.`);", "sha": "4965427e8d2c" }],
       "packages/core/src/runtime.ts:9989-9992": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "0b72f6565a92" }],

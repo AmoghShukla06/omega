@@ -94,7 +94,7 @@ export async function shutdown() {
 
 <details><summary>Source</summary>
 
-The variables are read by `resolveOtelEgressFromEnv`: `packages/core/src/otel-egress.ts:1095-1138`. A runtime with no `trace` resolves its sink from the environment: `packages/core/src/runtime.ts:2374-2376`, `packages/core/src/default-trace-sink.ts:271-309`. The per-trace POST: `packages/core/src/otel-egress.ts:581-587`. The `beforeExit` hook: `packages/core/src/otel-egress.ts:510-519`. `closeDefaultTraceEgress` flushes and closes every exporter the environment built: `packages/core/src/default-trace-sink.ts:317-337`.
+The variables are read by `resolveOtelEgressFromEnv`: `packages/core/src/otel-egress.ts:1296-1362`. A runtime with no `trace` resolves its sink from the environment: `packages/core/src/runtime.ts:2374-2376`, `packages/core/src/default-trace-sink.ts:279-317`. The per-trace POST: `packages/core/src/otel-egress.ts:634-640`. The `beforeExit` hook: `packages/core/src/otel-egress.ts:562-571`. `closeDefaultTraceEgress` flushes and closes every exporter the environment built: `packages/core/src/default-trace-sink.ts:325-345`.
 
 </details>
 
@@ -147,7 +147,7 @@ Ratio sampling uses `OTEL_TRACES_SAMPLER_ARG` from 0 to 1; `OTEL_TRACES_SAMPLER`
 
 <details><summary>Source</summary>
 
-The CLI commands that add the exporter beside their own sink: `omega run` (`packages/cli/src/cli-main.ts:1526`), `omega workflow run`, `eval` and `optimize` (`packages/cli/src/cli-main.ts:5206`, `packages/cli/src/cli-main.ts:2217`, `packages/cli/src/cli-main.ts:2405`), `omega eval` (`packages/cli/src/cli-main.ts:6163`), `omega simulate` (`packages/cli/src/cli-main.ts:6163`) and `omega optimize` (`packages/cli/src/cli-main.ts:6259`). `teeWithDefaultTraceEgress`: `packages/core/src/default-trace-sink.ts:407-422`.
+The CLI commands that add the exporter beside their own sink: `omega run` (`packages/cli/src/cli-main.ts:1528`), `omega workflow run`, `eval` and `optimize` (`packages/cli/src/cli-main.ts:5265`, `packages/cli/src/cli-main.ts:2219`, `packages/cli/src/cli-main.ts:2464`), `omega eval` (`packages/cli/src/cli-main.ts:6222`), `omega simulate` (`packages/cli/src/cli-main.ts:6222`) and `omega optimize` (`packages/cli/src/cli-main.ts:6318`). `teeWithDefaultTraceEgress`: `packages/core/src/default-trace-sink.ts:415-430`.
 
 </details>
 
@@ -163,7 +163,7 @@ The CLI commands that add the exporter beside their own sink: `omega run` (`pack
 
 <details><summary>Source</summary>
 
-The retry: `packages/core/src/otel-egress-delivery.ts:66-67`. The variables the exporter reads: `packages/core/src/otel-egress.ts:1095-1138`. The `chat` span name: `packages/core/src/otel-genai-spans.ts:436`.
+The retry: `packages/core/src/otel-egress-delivery.ts:66-67`. The variables the exporter reads: `packages/core/src/otel-egress.ts:1296-1362`. The `chat` span name: `packages/core/src/otel-genai-spans.ts:436`.
 
 </details>
 

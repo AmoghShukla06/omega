@@ -60,7 +60,7 @@ The first two change the display: `plain` turns off rich rendering, and the stat
 
 <details><summary>Source</summary>
 
-The display commands are `createTerminalPreferenceSlashCommands`, `packages/cli/src/chat/terminal-preferences-surface.ts:49-90`, and rich rendering follows `chatRichEnabled`, `packages/cli/src/chat/operator-state.ts:312-314`. The answer commands are `packages/cli/src/chat/operator-controls-surface.ts:101-127`. A personality or style of `default`, `reset` or `clear` resets it, and a goal of `clear`, `reset` or `none` clears it (`packages/cli/src/chat/operator-controls-surface.ts:344-369`).
+The display commands are `createTerminalPreferenceSlashCommands`, `packages/cli/src/chat/terminal-preferences-surface.ts:49-90`, and rich rendering follows `chatRichEnabled`, `packages/cli/src/chat/operator-state.ts:320-322`. The answer commands are `packages/cli/src/chat/operator-controls-surface.ts:101-127`. A personality or style of `default`, `reset` or `clear` resets it, and a goal of `clear`, `reset` or `none` clears it (`packages/cli/src/chat/operator-controls-surface.ts:344-369`).
 
 </details>
 
@@ -84,7 +84,7 @@ This is the message the model received when the session above asked "What is lef
 
 <details><summary>Source</summary>
 
-`applyOperatorControlFrame`, `packages/cli/src/chat/operator-state.ts:316-344`, applied to each turn in line mode at `packages/cli/src/chat-command.ts:2305` and in the full-screen terminal at `packages/cli/src/chat/tui/live-controller.ts:9164`. The limits are `packages/cli/src/chat/operator-controls-surface.ts:354` and `:256`.
+`applyOperatorControlFrame`, `packages/cli/src/chat/operator-state.ts:324-352`, applied to each turn in line mode at `packages/cli/src/chat-command.ts:2305` and in the full-screen terminal at `packages/cli/src/chat/tui/live-controller.ts:9164`. The limits are `packages/cli/src/chat/operator-controls-surface.ts:354` and `:256`.
 
 </details>
 
@@ -151,7 +151,7 @@ The project cannot loosen five things:
 
 <details><summary>Source</summary>
 
-The two paths and the load are `packages/cli/src/chat/config.ts:421-579`, and the merge with its floors is `mergeChatConfigs`, `packages/cli/src/chat/config.ts:622-731`. Config values become launch flags only where no flag was given: `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:755-795`. `"memoryBlocks": false` becomes `--no-memory-blocks` for `omega chat` alone: `augmentChatArgsWithMemoryBlocksConfig`, `packages/cli/src/chat/memory-block-flag.ts:14-16`. The version stamp is `migrateProjectChatConfigFile`, `packages/cli/src/chat/config.ts:590-620`.
+The two paths and the load are `packages/cli/src/chat/config.ts:686-848`, and the merge with its floors is `mergeChatConfigs`, `packages/cli/src/chat/config.ts:891-1000`. Config values become launch flags only where no flag was given: `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:1028-1068`. `"memoryBlocks": false` becomes `--no-memory-blocks` for `omega chat` alone: `augmentChatArgsWithMemoryBlocksConfig`, `packages/cli/src/chat/memory-block-flag.ts:14-16`. The version stamp is `migrateProjectChatConfigFile`, `packages/cli/src/chat/config.ts:859-889`.
 
 </details>
 
@@ -210,23 +210,15 @@ Each notification goes to three places: the terminal (a desktop notification whe
 
 <details><summary>Source</summary>
 
-The settings file, the payload and the router are `packages/cli/src/chat/notify-sinks.ts:2-36`, `packages/cli/src/chat/notify-sinks.ts:206-244` and `createNotifyRouter`, `packages/cli/src/chat/notify-sinks.ts:288-326`. The events are `NOTIFY_EVENT_KINDS`, `packages/cli/src/chat/tui/notify-policy.ts:28-35`, and the 10-second rule is `packages/cli/src/chat/tui/notify-policy.ts:48` and `packages/cli/src/chat/tui/notify-policy.ts:146-148`; a cancelled lane returns no notification at `packages/cli/src/chat/tui/notify-policy.ts:122-124`. The full-screen terminal is the caller: `packages/cli/src/chat/tui/live-controller.ts` and `packages/cli/src/chat/tui/App.tsx` import the router, and nothing in line mode does.
+The settings file, the payload and the router are `packages/cli/src/chat/notify-sinks.ts:2-36`, `packages/cli/src/chat/notify-sinks.ts:206-244` and `createNotifyRouter`, `packages/cli/src/chat/notify-sinks.ts:288-326`. The events are `NOTIFY_EVENT_KINDS`, `packages/cli/src/chat/tui/notify-policy.ts:29-37`, and the 10-second rule is `packages/cli/src/chat/tui/notify-policy.ts:50` and `packages/cli/src/chat/tui/notify-policy.ts:169-171`; a cancelled lane returns no notification at `packages/cli/src/chat/tui/notify-policy.ts:138-140`. The full-screen terminal is the caller: `packages/cli/src/chat/tui/live-controller.ts` and `packages/cli/src/chat/tui/App.tsx` import the router, and nothing in line mode does.
 
 </details>
 
 ## Follow the live TUI lifecycle
 
-A supervisor or extension can observe the same full-screen session without scraping terminal output:
+A supervisor or extension can observe the same full-screen session without scraping terminal output: start it with `omega chat --events-file .omega/tui-events.jsonl`.
 
-```bash
-omega chat --events-file .omega/tui-events.jsonl
-```
-
-The file is append-only JSONL. Each record uses the versioned `omega-tui-lifecycle/v1` protocol and carries the current session id, workspace, and a process-local sequence number:
-
-```json
-{"protocol":"omega-tui-lifecycle/v1","event":"turn.accepted","at":"2026-12-21T12:00:00.000Z","sessionId":"chat-123","workspace":"/work/app","sequence":3}
-```
+The file is append-only JSONL. Each record uses the versioned `omega-tui-lifecycle/v1` protocol and carries `event`, `at`, the current `sessionId`, `workspace`, and a process-local `sequence` number.
 
 `session.start` and `session.end` bracket the stream. Other event names are live TUI lifecycle stages, including turn acceptance and settlement, tool calls and results, memory recall, approvals, runtime work, and failures. The sink is best-effort: an unwritable path never interrupts the chat. Use `--events-file` only with the full-screen TUI; it is refused with `--json`, `--classic` or `--no-tui` unless `--tui` is explicit.
 
@@ -319,7 +311,7 @@ The keys, as `/keys` lists them:
 
 <details><summary>Source</summary>
 
-The names are `TUI_THEME_NAMES` and `SPINNER_STYLE_NAMES` (`packages/cli/src/chat/tui/theme.ts:251`, `packages/cli/src/chat/tui/theme.ts:373-383`), `SKIN_NAMES` (`packages/cli/src/chat/tui/skin.ts:76`) and `MOTION_LEVELS` (`packages/cli/src/chat/tui/motion.ts:24`); the commands' summaries, `/access` among them, are `packages/cli/src/chat/tui/slash.ts:125-131`. The preferences file is `packages/cli/src/chat/tui/preferences.ts:16-29`. The keymap, its reserved chords and its file are `packages/cli/src/chat/tui/keymap.ts:1-80` and `packages/cli/src/chat/tui/keymap.ts:135-169`. The key reference is `KEYBINDINGS`, `packages/cli/src/chat/tui/keybindings.ts:22-80`. The default theme is `DEFAULT_TUI_THEME_NAME`, `packages/cli/src/chat/tui/theme.ts:253-259`. The background detection, its order and the override are `packages/cli/src/chat/tui/terminal-background.ts:1-24` and `packages/cli/src/chat/tui/terminal-background.ts:61-65`; the launch asks the terminal when `shouldQueryTerminalBackground` says so, `packages/cli/src/chat/tui/terminal-background.ts:246-262`, with OSC 11 and the DA1 reply that ends the wait, `packages/cli/src/chat/tui/terminal-background.ts:170-218`, wired at `packages/cli/src/chat/tui/entry.tsx:792-812`. A late answer is dropped by `createTerminalReplyFilter`, `packages/cli/src/chat/tui/terminal-input.ts:240-376`, which the input guard runs first outside a paste, `packages/cli/src/chat/tui/terminal-input-guard.ts:162-173`. The terminal's own text colour is `TERMINAL_DEFAULT_FOREGROUND`, `packages/cli/src/chat/tui/theme.ts:51-57`; the plain and neutral palettes are `packages/cli/src/chat/tui/theme.ts:172-221`, the mono skin is `packages/cli/src/chat/tui/skin.ts:46-53`, the crash card's palette is `crashCardTheme`, `packages/cli/src/chat/tui/components/TuiCrashBoundary.tsx:33-60`, and a chosen theme is drawn in full unless the background is known to be the other one at `packages/cli/src/chat/tui/theme.ts:286-335`. `--fullscreen` takes the alternate screen at `packages/cli/src/chat/tui/entry.tsx:817-824`, and the transcript scrolls itself at `packages/cli/src/chat/tui/App.tsx:1934-1948`. Without it, every frame is held below the terminal's height, keeping its bottom rows, at `packages/cli/src/chat/tui/live-region-cap.ts:83-99`; the commands that clear the screen on purpose call `clearScreen`, `packages/cli/src/chat/tui/App.tsx:1028`. `/terminal-setup` is `packages/cli/src/chat/terminal-setup-surface.ts:295-313`.
+The names are `TUI_THEME_NAMES` and `SPINNER_STYLE_NAMES` (`packages/cli/src/chat/tui/theme.ts:251`, `packages/cli/src/chat/tui/theme.ts:373-383`), `SKIN_NAMES` (`packages/cli/src/chat/tui/skin.ts:76`) and `MOTION_LEVELS` (`packages/cli/src/chat/tui/motion.ts:24`); the commands' summaries, `/access` among them, are `packages/cli/src/chat/tui/slash.ts:127-133`. The preferences file is `packages/cli/src/chat/tui/preferences.ts:16-29`. The keymap, its reserved chords and its file are `packages/cli/src/chat/tui/keymap.ts:1-80` and `packages/cli/src/chat/tui/keymap.ts:135-169`. The key reference is `KEYBINDINGS`, `packages/cli/src/chat/tui/keybindings.ts:22-80`. The default theme is `DEFAULT_TUI_THEME_NAME`, `packages/cli/src/chat/tui/theme.ts:253-259`. The background detection, its order and the override are `packages/cli/src/chat/tui/terminal-background.ts:1-24` and `packages/cli/src/chat/tui/terminal-background.ts:61-65`; the launch asks the terminal when `shouldQueryTerminalBackground` says so, `packages/cli/src/chat/tui/terminal-background.ts:246-262`, with OSC 11 and the DA1 reply that ends the wait, `packages/cli/src/chat/tui/terminal-background.ts:170-218`, wired at `packages/cli/src/chat/tui/entry.tsx:822-842`. A late answer is dropped by `createTerminalReplyFilter`, `packages/cli/src/chat/tui/terminal-input.ts:240-376`, which the input guard runs first outside a paste, `packages/cli/src/chat/tui/terminal-input-guard.ts:162-173`. The terminal's own text colour is `TERMINAL_DEFAULT_FOREGROUND`, `packages/cli/src/chat/tui/theme.ts:51-57`; the plain and neutral palettes are `packages/cli/src/chat/tui/theme.ts:172-221`, the mono skin is `packages/cli/src/chat/tui/skin.ts:46-53`, the crash card's palette is `crashCardTheme`, `packages/cli/src/chat/tui/components/TuiCrashBoundary.tsx:33-60`, and a chosen theme is drawn in full unless the background is known to be the other one at `packages/cli/src/chat/tui/theme.ts:286-335`. `--fullscreen` takes the alternate screen at `packages/cli/src/chat/tui/entry.tsx:847-854`, and the transcript scrolls itself at `packages/cli/src/chat/tui/App.tsx:1974-1988`. Without it, every frame is held below the terminal's height, keeping its bottom rows, at `packages/cli/src/chat/tui/live-region-cap.ts:83-99`; the commands that clear the screen on purpose call `clearScreen`, `packages/cli/src/chat/tui/App.tsx:1037`. `/terminal-setup` is `packages/cli/src/chat/terminal-setup-surface.ts:295-313`.
 
 </details>
 
@@ -421,7 +413,7 @@ Other commands that shape answers for the session:
 
 <details><summary>Source</summary>
 
-The config keys are `ChatConfig`, `ChatTerminalPreferencesConfig` and `ChatBrowserConfig`, `packages/cli/src/chat/config.ts:78-138`, parsed at `packages/cli/src/chat/config.ts:288-414` and `packages/cli/src/chat/config.ts:1062-1090`. The title seeds the session title at `packages/cli/src/chat/operator-state.ts:268-270`. `preactionDeny` becomes the default-deny authorizer at `packages/cli/src/chat/omega-runtime.ts:487-499`. Notification settings are `NotifySettings`, `packages/cli/src/chat/notify-sinks.ts:39-47`. Full-screen preferences are `TuiPreferences`, `packages/cli/src/chat/tui/preferences.ts:31-60`. `backgrounds` is filled at `packages/cli/src/chat/tui/terminal-background.ts:67-76` and `packages/cli/src/chat/tui/terminal-background.ts:283-296`, and read when the query gets no answer and `COLORFGBG` says nothing at `packages/cli/src/chat/tui/terminal-background.ts:229-244`. Every file above resolves its directory through `connectHomeDir`, `packages/cli/src/connect/store.ts:162-197`: `packages/cli/src/chat/config.ts:421-423`, `packages/cli/src/chat/notify-sinks.ts:63-65`, `packages/cli/src/chat/tui/preferences.ts:78-80` and `packages/cli/src/chat/tui/keymap.ts:134-136`. Effort and the fast tier reach the model request through `createChatReasoningEffortProvider`, `packages/cli/src/chat/reasoning-effort-provider.ts:48-82`. The levels and fast tier of a model come from `chatModelEffortProfile`, `packages/cli/src/chat/model-effort-profile.ts:378-398`, and `/effort`, `/fast` and `/config effort=|fast=` write through `packages/cli/src/chat/operator-effort-selection.ts:57-144`.
+The config keys are `ChatConfig`, `ChatTerminalPreferencesConfig` and `ChatBrowserConfig`, `packages/cli/src/chat/config.ts:81-141`, parsed at `packages/cli/src/chat/config.ts:529-679` and `packages/cli/src/chat/config.ts:1335-1363`. The title seeds the session title at `packages/cli/src/chat/operator-state.ts:275-277`. `preactionDeny` becomes the default-deny authorizer at `packages/cli/src/chat/omega-runtime.ts:493-505`. Notification settings are `NotifySettings`, `packages/cli/src/chat/notify-sinks.ts:39-47`. Full-screen preferences are `TuiPreferences`, `packages/cli/src/chat/tui/preferences.ts:31-60`. `backgrounds` is filled at `packages/cli/src/chat/tui/terminal-background.ts:67-76` and `packages/cli/src/chat/tui/terminal-background.ts:283-296`, and read when the query gets no answer and `COLORFGBG` says nothing at `packages/cli/src/chat/tui/terminal-background.ts:229-244`. Every file above resolves its directory through `connectHomeDir`, `packages/cli/src/connect/store.ts:162-197`: `packages/cli/src/chat/config.ts:686-688`, `packages/cli/src/chat/notify-sinks.ts:63-65`, `packages/cli/src/chat/tui/preferences.ts:78-80` and `packages/cli/src/chat/tui/keymap.ts:134-136`. Effort and the fast tier reach the model request through `createChatReasoningEffortProvider`, `packages/cli/src/chat/reasoning-effort-provider.ts:48-82`. The levels and fast tier of a model come from `chatModelEffortProfile`, `packages/cli/src/chat/model-effort-profile.ts:378-398`, and `/effort`, `/fast` and `/config effort=|fast=` write through `packages/cli/src/chat/operator-effort-selection.ts:57-144`.
 
 </details>
 
@@ -437,7 +429,7 @@ The docs tests check the first three and the last one.
 
 <details><summary>Source</summary>
 
-Parse failures become warnings at `packages/cli/src/chat/config.ts:182-215`; a corrupt project file refuses writes at `packages/cli/src/chat/config.ts:809-834`. The preferences store falls back at `packages/cli/src/chat/tui/preferences.ts:138-169`, and the notification store quarantines at `packages/cli/src/chat/notify-sinks.ts:2-19`.
+Parse failures become warnings at `packages/cli/src/chat/config.ts:192-225`; a corrupt project file refuses writes at `packages/cli/src/chat/config.ts:1082-1107`. The preferences store falls back at `packages/cli/src/chat/tui/preferences.ts:138-169`, and the notification store quarantines at `packages/cli/src/chat/notify-sinks.ts:2-19`.
 
 </details>
 

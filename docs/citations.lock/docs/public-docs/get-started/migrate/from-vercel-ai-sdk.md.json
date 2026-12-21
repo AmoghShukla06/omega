@@ -14,7 +14,7 @@
       "packages/core/src/framework.ts:3368-3371": [{ "text": "*   derived from it and a tool without `schema` takes no arguments.", "sha": "97152e9bcdaa" }],
       "packages/core/src/framework.ts:612-629": [{ "text": "}", "sha": "fb47ec37198f" }],
       "packages/core/src/framework.ts:651-686": [{ "text": "\"toolErrors\",", "sha": "65937c5cc3d1" }],
-      "packages/core/src/index.ts:758": [{ "text": "export * from \"./vertex-gemini-stream.js\";", "sha": "0a81757f754a" }],
+      "packages/core/src/index.ts:759": [{ "text": "export * from \"./vertex-gemini-stream.js\";", "sha": "0a81757f754a" }],
       "packages/core/src/model-retry.ts:118-130": [{ "text": "readonly maxRetries?: number;", "sha": "68ee685cfcad" }],
       "packages/core/src/model-retry.ts:378-383": [{ "text": "export function modelRetryDelayMs(attempt: number, baseDelayMs: number, maxDelayMs: number): number {", "sha": "c633ba8f52cb" }],
       "packages/core/src/model-retry.ts:390-422": [{ "text": "export function createRetryingModelProvider(given: ModelProvider, options: ModelRetryOptions = {}): ModelProvider {", "sha": "c19d29f27fa3" }],

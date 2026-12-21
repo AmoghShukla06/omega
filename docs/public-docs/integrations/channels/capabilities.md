@@ -1,5 +1,5 @@
 # Channel capabilities
-<!-- page: type=reference status=ready applies-to=cli,serve -->
+<!-- page: type=reference status=ready applies-to=cli -->
 
 `omega serve --channels-config` keeps one agent session per conversation while the channel handles delivery. This page is the modality map for the open-source server.
 
@@ -18,13 +18,7 @@ Files are passed to the agent as inline content parts. Audio files sent to Teleg
 
 ## Enable voice notes
 
-Set an OpenAI-compatible speech endpoint before starting `omega serve`:
-
-```bash
-export OMEGA_SPEECH_BASE_URL=https://speech.example/v1
-export OMEGA_SPEECH_API_KEY=replace-me
-omega serve --channels-config channels.json
-```
+Set `OMEGA_SPEECH_BASE_URL` to an OpenAI-compatible speech endpoint, and `OMEGA_SPEECH_API_KEY` to its key, before you start `omega serve --channels-config channels.json`.
 
 `OMEGA_SPEECH_API_KEY` is held by the server and is not passed to the project worker. Optional `OMEGA_SPEECH_TRANSCRIBE_MODEL`, `OMEGA_SPEECH_MODEL` and `OMEGA_SPEECH_VOICE` select the provider defaults. Set `OMEGA_SPEECH_PROVIDER=none` to disable the automatic channel speech provider.
 

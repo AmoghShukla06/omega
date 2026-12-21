@@ -22,7 +22,7 @@
       "packages/core/src/tracing.ts:46-88": [{ "text": "export class InMemoryTraceSink implements TraceStore {", "sha": "44d2916490ab" }],
       "packages/core/src/vertex-auth.ts:264-272": [{ "text": "const reasoningEffort = options.reasoningEffort ?? \"high\";", "sha": "2f21d0eaa357" }],
       "packages/core/src/vertex-auth.ts:285": [{ "text": "thoughtSignatureFallback: true,", "sha": "f586ea9eaea6" }],
-      "packages/core/src/workflow.ts:3807-3817": [{ "text": "function toRunInput(value: JsonValue | ContentPart[], input: AgentWorkflowRunInput, compiledFlow: boolean): RunInput {", "sha": "cc6a5340a527" }],
+      "packages/core/src/workflow.ts:3829-3839": [{ "text": "function toRunInput(value: JsonValue | ContentPart[], input: AgentWorkflowRunInput, compiledFlow: boolean): RunInput {", "sha": "cc6a5340a527" }],
       "packages/memory/src/backends/memory-pgvector.ts:450-474": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "0a59dc49c734" }],
       "packages/memory/src/backends/memory-pgvector.ts:636-653": [{ "text": "};", "sha": "8b96582ad595" }],
       "packages/memory/src/stores/memory.ts:264-287": [{ "text": "/**", "sha": "9faab8d9fbc9" }]

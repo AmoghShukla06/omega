@@ -195,7 +195,7 @@ The Python bridge's configured-graph path accepts only `graphs`, an optional str
 - CORS and route groups: `packages/agent-server/src/serve/origin-policy.ts:36-90`; `packages/agent-server/src/serve/disabled-groups.ts:18-36`.
 - Header selection and Python-only forwarding: `packages/studio/src/threads/configurable-headers.ts:21-34`; `packages/studio-adapter-bridge/src/events.ts:220-232`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:54-65`.
 - The regex catch-all check: `packages/studio/src/langgraph/http-config.ts:70-75`.
-- `disable_ui` under `--studio`: `packages/agent-server/src/serve/agent-server.ts:311-320`.
+- `disable_ui` under `--studio`: `packages/agent-server/src/serve/agent-server.ts:318-327`.
 - Queued runs keep their own request's headers: `packages/studio/src/runs/schedule.ts:45-50`, `packages/studio/src/runs/schedule.ts:150-152`, `packages/studio/src/runs/schedule.ts:438-439`.
 - Existing assertions for env omission and the bundler's `.env` exclusion: `packages/cli/src/deploy-import.test.ts:62-75`; `packages/cli/src/deploy-import.test.ts:157-164`.
 - Pinned-template import assertions: `packages/cli/src/deploy-import-template.test.ts:11-29`.
@@ -278,7 +278,7 @@ A returned dict is a metadata filter. Each value is a string or `{"$eq": "<strin
 - The accepted `auth` shape and its refusals by name: `packages/studio/src/langgraph/config.ts:153-170`.
 - Python execution with `auth`, and serve's selection: `packages/studio/src/project/foreign-sources.ts:93-104`; `packages/studio/src/project/foreign-sources.ts:289-339`.
 - The bridge child accepts `auth` and ignores it: `sdks/python/omega_bridge/registry.py:808-810`.
-- Startup and environment filtering, the manifest conflict and the worker command: `packages/agent-server/src/serve/agent-server.ts:250-254`, `packages/agent-server/src/serve/agent-server.ts:675-681`; `packages/agent-server/src/serve/auth/project-auth.ts:42-66`; `packages/agent-server/src/serve/auth/langgraph-auth.ts:13-22`; `packages/agent-server/src/serve/auth/langgraph-auth.ts:55-77`.
+- Startup and environment filtering, the manifest conflict and the worker command: `packages/agent-server/src/serve/agent-server.ts:253-257`, `packages/agent-server/src/serve/agent-server.ts:684-690`; `packages/agent-server/src/serve/auth/project-auth.ts:42-66`; `packages/agent-server/src/serve/auth/langgraph-auth.ts:13-22`; `packages/agent-server/src/serve/auth/langgraph-auth.ts:55-77`.
 - Authentication parameters and users: `sdks/python/omega_bridge/langgraph_auth.py:148-191`; `sdks/python/omega_bridge/langgraph_auth.py:193-246`.
 - Resources, handler order, answers and filters: `sdks/python/omega_bridge/langgraph_auth.py:39-66`; `sdks/python/omega_bridge/langgraph_auth.py:248-427`.
 - Applying filters: `packages/agent-server/src/serve/auth/langgraph-auth.ts:24-53`.

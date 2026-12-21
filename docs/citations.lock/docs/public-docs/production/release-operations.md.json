@@ -4,10 +4,10 @@
   "docs": {
     "docs/public-docs/production/release-operations.md": {
       "packages/cli/src/model-command.ts:1394-1402": [{ "text": "dispatch: {", "sha": "66d53236d2fe" }],
-      "packages/core/src/a2a-client.ts:241-251": [{ "text": "export interface A2AAgentCardTrustProviderRotationAlertSink {", "sha": "4787b08590a2" }],
-      "packages/core/src/a2a-client.ts:285-296": [{ "text": "export interface A2AAgentCardTrustProviderRotationAlertDeliveryPlan {", "sha": "7badfd5471f7" }],
-      "packages/core/src/a2a-client.ts:300-310": [{ "text": "export interface A2AAgentCardTrustProviderRotationAlertDeliveryPlanOptions {", "sha": "d054c57048ba" }],
-      "packages/core/src/a2a-client.ts:4815-4852": [{ "text": "function normalizeA2ATrustRotationAlertSinks(", "sha": "8ef60f012030" }],
+      "packages/core/src/a2a-client.ts:242-252": [{ "text": "export interface A2AAgentCardTrustProviderRotationAlertSink {", "sha": "4787b08590a2" }],
+      "packages/core/src/a2a-client.ts:286-297": [{ "text": "export interface A2AAgentCardTrustProviderRotationAlertDeliveryPlan {", "sha": "7badfd5471f7" }],
+      "packages/core/src/a2a-client.ts:301-311": [{ "text": "export interface A2AAgentCardTrustProviderRotationAlertDeliveryPlanOptions {", "sha": "d054c57048ba" }],
+      "packages/core/src/a2a-client.ts:4842-4879": [{ "text": "function normalizeA2ATrustRotationAlertSinks(", "sha": "8ef60f012030" }],
       "packages/core/src/alert-http-post.ts:18-41": [{ "text": "readonly status: number;", "sha": "13c4d5d6f62c" }],
       "packages/core/src/deployments.ts:227-237": [{ "text": "export interface AgentReleaseDeploymentDriftAlertSink {", "sha": "b0c95bf30358" }],
       "packages/core/src/deployments.ts:270-278": [{ "text": "export interface AgentReleaseDeploymentDriftAlertDeliveryPlan {", "sha": "bf550c4907ce" }],

@@ -176,7 +176,7 @@ That took two model calls. The recorded first reply's summary runs to 163 charac
 
 <details><summary>Source</summary>
 
-`runJson` runs the agent with the contract and makes the repair turns: `packages/core/src/framework.ts:2322-2334`. The strict copy of the schema leaves out `minLength` and `maxLength`: `packages/core/src/structured-output-native.ts:94-110`, `packages/core/src/structured-output-native.ts:244-254`. An agent step calls `runtime.run` and returns the run as JSON: `packages/core/src/workflow.ts:2644-2741`. A failed run's output is `{ error }`: `packages/core/src/workflow.ts:2057`.
+`runJson` runs the agent with the contract and makes the repair turns: `packages/core/src/framework.ts:2322-2334`. The strict copy of the schema leaves out `minLength` and `maxLength`: `packages/core/src/structured-output-native.ts:94-110`, `packages/core/src/structured-output-native.ts:244-254`. An agent step calls `runtime.run` and returns the run as JSON: `packages/core/src/workflow.ts:2666-2763`. A failed run's output is `{ error }`: `packages/core/src/workflow.ts:2079`.
 
 </details>
 
@@ -589,7 +589,7 @@ When `fb-06` failed, `fb-07` and `fb-08` were in flight: `fb-08` finished, and `
 
 <details><summary>Source</summary>
 
-The map step reuses an item whose record says `succeeded`, resumes the others from their child checkpoints, and records every item it reached: `packages/core/src/workflow-nested.ts:144-191`, `packages/core/src/workflow-nested.ts:245-323`. A resume seeds each stopped step's child runs from the checkpoint: `packages/core/src/workflow.ts:1035-1038`, `packages/core/src/workflow.ts:4650-4674`. An inline agent step needs no registered agent: `packages/core/src/workflow.ts:3165-3174`.
+The map step reuses an item whose record says `succeeded`, resumes the others from their child checkpoints, and records every item it reached: `packages/core/src/workflow-nested.ts:144-191`, `packages/core/src/workflow-nested.ts:245-323`. A resume seeds each stopped step's child runs from the checkpoint: `packages/core/src/workflow.ts:1043-1046`, `packages/core/src/workflow.ts:4672-4696`. An inline agent step needs no registered agent: `packages/core/src/workflow.ts:3187-3196`.
 
 </details>
 

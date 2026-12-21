@@ -12,11 +12,11 @@
       "packages/core/src/workflow-nested.ts:402-424": [{ "text": "/**", "sha": "72d34429d6a3" }],
       "packages/core/src/workflow-nested.ts:426-455": [{ "text": "/**", "sha": "afd9d220dc82" }],
       "packages/core/src/workflow-runs.ts:968-987": [{ "text": "/**", "sha": "0ca91124dc82" }],
-      "packages/core/src/workflow.ts:1035-1038": [{ "text": "// Validate the entire pending child tree before any node can touch memory. A child checkpoint", "sha": "3d3ada85710f" }],
-      "packages/core/src/workflow.ts:2057": [{ "text": "output: { error: errorText },", "sha": "7efc8099abdb" }],
-      "packages/core/src/workflow.ts:2644-2741": [{ "text": "if (node.kind === \"agent\") {", "sha": "93f224a24b41" }],
-      "packages/core/src/workflow.ts:3165-3174": [{ "text": "private resolveAgent(node: AgentWorkflowNode): AgentSpec {", "sha": "0168911e1beb" }],
-      "packages/core/src/workflow.ts:4650-4674": [{ "text": "function childRunsAtCheckpoint(checkpoint: AgentWorkflowCheckpoint, frontier: readonly string[]): Map<string, readonly AgentWorkflowChildRun[]> {", "sha": "92c864199333" }]
+      "packages/core/src/workflow.ts:1043-1046": [{ "text": "// Validate the entire pending child tree before any node can touch memory. A child checkpoint", "sha": "3d3ada85710f" }],
+      "packages/core/src/workflow.ts:2079": [{ "text": "output: { error: errorText },", "sha": "7efc8099abdb" }],
+      "packages/core/src/workflow.ts:2666-2763": [{ "text": "if (node.kind === \"agent\") {", "sha": "93f224a24b41" }],
+      "packages/core/src/workflow.ts:3187-3196": [{ "text": "private resolveAgent(node: AgentWorkflowNode): AgentSpec {", "sha": "0168911e1beb" }],
+      "packages/core/src/workflow.ts:4672-4696": [{ "text": "function childRunsAtCheckpoint(checkpoint: AgentWorkflowCheckpoint, frontier: readonly string[]): Map<string, readonly AgentWorkflowChildRun[]> {", "sha": "92c864199333" }]
     }
   }
 }

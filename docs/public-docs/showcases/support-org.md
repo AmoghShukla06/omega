@@ -510,7 +510,7 @@ A fixed-order team fits a brief whose steps you know in advance. For an investig
 
 <details><summary>Source</summary>
 
-`app.runWorkflow` passes the session, user, org and workspace ids to the runner (`packages/core/src/framework.ts:8102-8115`), which gives them to every agent node's run (`packages/core/src/workflow.ts:3807-3817`).
+`app.runWorkflow` passes the session, user, org and workspace ids to the runner (`packages/core/src/framework.ts:8102-8115`), which gives them to every agent node's run (`packages/core/src/workflow.ts:3829-3839`).
 
 </details>
 

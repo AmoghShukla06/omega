@@ -13,7 +13,7 @@
       "packages/agent-harness/src/agent/society.ts:1-9": [{ "text": "// Society mode — one concern: run one task as a SOCIETY whose members all execute through the SAME", "sha": "9991f754e5b1" }],
       "packages/cli/src/chat/interactive-verification.ts:11-19": [{ "text": "* The interactive policy:", "sha": "d36c4d7c93b9" }],
       "packages/cli/src/chat/interactive-verification.ts:34-38": [{ "text": "export const CHAT_VERIFY_RETRIES_ENV = \"OMEGA_CHAT_VERIFY_RETRIES\";", "sha": "0cd12cdec8ee" }],
-      "packages/cli/src/chat/omega-runtime.ts:386-404": [{ "text": "* composition attestation, so the difference is a stated fact rather than a silent profile swap.", "sha": "c0ba9c9fb40e" }],
+      "packages/cli/src/chat/omega-runtime.ts:392-410": [{ "text": "* composition attestation, so the difference is a stated fact rather than a silent profile swap.", "sha": "c0ba9c9fb40e" }],
       "packages/cli/src/chat/status-organ-catalog.ts:1-11": [{ "text": "export const REQUIRED_OMEGA_STATUS_ORGANS = [", "sha": "d7a816ea0515" }],
       "packages/cli/src/chat/status-organ-catalog.ts:44-46": [{ "text": "export function isStatusOrganToolName(name: string): boolean {", "sha": "260223d734ea" }],
       "packages/core/src/body-cycle.ts:84-160": [{ "text": "*   - `entities`        → survival-pressure assessSurvival", "sha": "1716f80d561f" }],

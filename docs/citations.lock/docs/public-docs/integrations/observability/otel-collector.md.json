@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/observability/otel-collector.md": {
-      "packages/core/src/otel-egress.ts:1062-1063": [{ "text": "* Encoding: `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL`, else `OTEL_EXPORTER_OTLP_PROTOCOL` selects", "sha": "07597df72cc1" }],
-      "packages/core/src/otel-egress.ts:1107-1114": [{ "text": "const protocol = env[protocolVariable];", "sha": "e6e18663fe3b" }],
-      "packages/core/src/otel-egress.ts:123-127": [{ "text": "/**", "sha": "545105f4519a" }],
-      "packages/core/src/otel-egress.ts:488": [{ "text": "this.protobuf = options.protocol === \"http/protobuf\";", "sha": "00f9ea80b910" }],
-      "packages/core/src/otel-egress.ts:918-932": [{ "text": "requests.push(this.protobuf", "sha": "7ef3322aa2ed" }]
+      "packages/core/src/otel-egress.ts:1263-1264": [{ "text": "* Encoding: `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL`, else `OTEL_EXPORTER_OTLP_PROTOCOL` selects", "sha": "07597df72cc1" }],
+      "packages/core/src/otel-egress.ts:1323-1337": [{ "text": "const protocol = env[protocolVariable];", "sha": "3873825da083" }],
+      "packages/core/src/otel-egress.ts:160-164": [{ "text": "/**", "sha": "545105f4519a" }],
+      "packages/core/src/otel-egress.ts:540": [{ "text": "this.protobuf = options.protocol === \"http/protobuf\";", "sha": "00f9ea80b910" }],
+      "packages/core/src/otel-egress.ts:998-1012": [{ "text": "requests.push(this.protobuf", "sha": "7ef3322aa2ed" }]
     }
   }
 }

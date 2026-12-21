@@ -167,7 +167,7 @@ export const startOrder = (order: Order, checkpointFile: string) =>
 
 <details><summary>Source</summary>
 
-Supersteps run their steps together, then take an `after_superstep` checkpoint (`packages/core/src/workflow.ts:1528-1530`, `packages/core/src/workflow.ts:1938-1951`). `emit` awaits `onEvent` (`packages/core/src/workflow.ts:3329-3338`).
+Supersteps run their steps together, then take an `after_superstep` checkpoint (`packages/core/src/workflow.ts:1550-1552`, `packages/core/src/workflow.ts:1960-1973`). `emit` awaits `onEvent` (`packages/core/src/workflow.ts:3351-3360`).
 
 </details>
 
@@ -195,7 +195,7 @@ export async function resumeOrder(checkpointFile: string, storePath = ".omega/wo
 
 <details><summary>Source</summary>
 
-`resume`, its checks and where it starts: `packages/core/src/workflow.ts:1010-1213`, `packages/core/src/workflow.ts:4512-4523`. What a checkpoint's state holds: `packages/core/src/workflow.ts:4845-4867`.
+`resume`, its checks and where it starts: `packages/core/src/workflow.ts:1018-1221`, `packages/core/src/workflow.ts:4534-4545`. What a checkpoint's state holds: `packages/core/src/workflow.ts:4867-4889`.
 
 </details>
 
@@ -241,7 +241,7 @@ The last checkpoint on disk was taken after `charge`. The resume ran `ship` agai
 
 <details><summary>Source</summary>
 
-The steps of a superstep start together, and its checkpoint is taken after all of them finish: `packages/core/src/workflow.ts:1528-1530`, `packages/core/src/workflow.ts:1938-1951`. The trace event of a checkpoint carries its ids and step lists, not its state: `packages/core/src/workflow.ts:4737-4757`. `omega workflow run` saves the record after `runner.run` returns: `packages/cli/src/cli-main.ts:2121-2138`.
+The steps of a superstep start together, and its checkpoint is taken after all of them finish: `packages/core/src/workflow.ts:1550-1552`, `packages/core/src/workflow.ts:1960-1973`. The trace event of a checkpoint carries its ids and step lists, not its state: `packages/core/src/workflow.ts:4759-4779`. `omega workflow run` saves the record after `runner.run` returns: `packages/cli/src/cli-main.ts:2123-2140`.
 
 </details>
 
@@ -253,7 +253,7 @@ The steps of a superstep start together, and its checkpoint is taken after all o
 
 <details><summary>Source</summary>
 
-A throw from `onEvent`, like any throw inside the run, returns a `failed` run whose output is `{ error }`: `packages/core/src/workflow.ts:2029-2067`.
+A throw from `onEvent`, like any throw inside the run, returns a `failed` run whose output is `{ error }`: `packages/core/src/workflow.ts:2051-2089`.
 
 </details>
 

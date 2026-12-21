@@ -317,7 +317,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`teamProtocol` (`packages/core/src/framework.ts:3221-3232`) and the three presets (`packages/core/src/framework.ts:4976-5054`). Which protocols make a run record its society (`packages/core/src/workflow-deliberation-records.ts:60-67`), the records (`packages/core/src/workflow-deliberation-records.ts:116-210`) and where the runner writes them, when a run waits, succeeds or fails (`packages/core/src/workflow-deliberation-records.ts:235-285`, called at `packages/core/src/workflow.ts:1806`, `:1953` and `:1989`).
+`teamProtocol` (`packages/core/src/framework.ts:3221-3232`) and the three presets (`packages/core/src/framework.ts:4976-5054`). Which protocols make a run record its society (`packages/core/src/workflow-deliberation-records.ts:60-67`), the records (`packages/core/src/workflow-deliberation-records.ts:116-210`) and where the runner writes them, when a run waits, succeeds or fails (`packages/core/src/workflow-deliberation-records.ts:235-285`, called at `packages/core/src/workflow.ts:1828`, `:1953` and `:1989`).
 
 </details>
 
@@ -1270,7 +1270,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-Which fields feed which judge (`packages/core/src/workflow-optimization.ts:952-1233`), and what each judge checks (`packages/core/src/workflow-evals.ts:678-1134`). The communication-policy fields are passed through in `communicationPolicyParams` (`packages/core/src/workflow-optimization.ts:1633-1644`). A team's edges record the messages, tasks and leases in `recordWorkflowInteraction` (`packages/core/src/workflow.ts:3220-3327`).
+Which fields feed which judge (`packages/core/src/workflow-optimization.ts:952-1233`), and what each judge checks (`packages/core/src/workflow-evals.ts:678-1134`). The communication-policy fields are passed through in `communicationPolicyParams` (`packages/core/src/workflow-optimization.ts:1633-1644`). A team's edges record the messages, tasks and leases in `recordWorkflowInteraction` (`packages/core/src/workflow.ts:3242-3349`).
 
 </details>
 

@@ -13,18 +13,18 @@
       "packages/core/src/runtime.ts:7134-7164": [{ "text": "|| sharedBudgetRemaining === 0", "sha": "eb91cba930b8" }],
       "packages/core/src/workflow-scheduling.ts:64-88": [{ "text": "export function nodeIsReady(", "sha": "3fae7365fae4" }],
       "packages/core/src/workflow-validation.ts:619-621": [{ "text": "function isWorkflowNodeKind(value: unknown): value is AgentWorkflowNodeKind {", "sha": "82db5b594a23" }],
-      "packages/core/src/workflow.ts:1010": [{ "text": "async resume(workflow: AgentWorkflow, input: AgentWorkflowRunInput, options: AgentWorkflowResumeOptions): Promise<AgentWorkflowRunOutput> {", "sha": "68cb6f03c42d" }],
-      "packages/core/src/workflow.ts:1528-1530": [{ "text": "const executed = this.maxConcurrency === undefined", "sha": "e8535ffc0282" }],
-      "packages/core/src/workflow.ts:1721-1724": [{ "text": "if (failed !== undefined) {", "sha": "b9472d3d375f" }],
-      "packages/core/src/workflow.ts:2650-2658": [{ "text": "// An explicit `tools: []` means \"no tools\" here too, as it does on the app.run paths. Without the", "sha": "9c715cf214fa" }],
-      "packages/core/src/workflow.ts:2749-2753": [{ "text": "const configuredArgs = objectConfig(node, \"arguments\");", "sha": "c62906ea473b" }],
-      "packages/core/src/workflow.ts:2866": [{ "text": "if (!result.ok && booleanConfig(node, \"failOnError\") !== false) {", "sha": "7864cc169e55" }],
-      "packages/core/src/workflow.ts:3329-3338": [{ "text": "private async emit(input: Omit<AgentWorkflowStreamEvent, \"timestamp\">): Promise<void> {", "sha": "cd1a73f695eb" }],
-      "packages/core/src/workflow.ts:3619-3650": [{ "text": "function inputFromMatchedIncoming(", "sha": "2396f293621f" }],
-      "packages/core/src/workflow.ts:3644-3646": [{ "text": "if (outputs.length === 1 && (node?.config as { joinInput?: unknown } | undefined)?.joinInput !== \"array\") {", "sha": "41aba43f6f33" }],
-      "packages/core/src/workflow.ts:4245-4246": [{ "text": "maxAttempts: clampInteger(configuredAttempts ?? 1, 1, 10),", "sha": "a40cef6e0771" }],
-      "packages/core/src/workflow.ts:4517": [{ "text": "function resumeFrontierNodeIds(checkpoint: AgentWorkflowCheckpoint): string[] {", "sha": "d372aee9e277" }],
-      "packages/core/src/workflow.ts:810": [{ "text": "export class AgentWorkflowRunner {", "sha": "b9aa36093899" }]
+      "packages/core/src/workflow.ts:1018": [{ "text": "async resume(workflow: AgentWorkflow, input: AgentWorkflowRunInput, options: AgentWorkflowResumeOptions): Promise<AgentWorkflowRunOutput> {", "sha": "68cb6f03c42d" }],
+      "packages/core/src/workflow.ts:1550-1552": [{ "text": "const executed = this.maxConcurrency === undefined", "sha": "e8535ffc0282" }],
+      "packages/core/src/workflow.ts:1743-1746": [{ "text": "if (failed !== undefined) {", "sha": "b9472d3d375f" }],
+      "packages/core/src/workflow.ts:2672-2680": [{ "text": "// An explicit `tools: []` means \"no tools\" here too, as it does on the app.run paths. Without the", "sha": "9c715cf214fa" }],
+      "packages/core/src/workflow.ts:2771-2775": [{ "text": "const configuredArgs = objectConfig(node, \"arguments\");", "sha": "c62906ea473b" }],
+      "packages/core/src/workflow.ts:2888": [{ "text": "if (!result.ok && booleanConfig(node, \"failOnError\") !== false) {", "sha": "7864cc169e55" }],
+      "packages/core/src/workflow.ts:3351-3360": [{ "text": "private async emit(input: Omit<AgentWorkflowStreamEvent, \"timestamp\">): Promise<void> {", "sha": "cd1a73f695eb" }],
+      "packages/core/src/workflow.ts:3641-3672": [{ "text": "function inputFromMatchedIncoming(", "sha": "2396f293621f" }],
+      "packages/core/src/workflow.ts:3666-3668": [{ "text": "if (outputs.length === 1 && (node?.config as { joinInput?: unknown } | undefined)?.joinInput !== \"array\") {", "sha": "41aba43f6f33" }],
+      "packages/core/src/workflow.ts:4267-4268": [{ "text": "maxAttempts: clampInteger(configuredAttempts ?? 1, 1, 10),", "sha": "a40cef6e0771" }],
+      "packages/core/src/workflow.ts:4539": [{ "text": "function resumeFrontierNodeIds(checkpoint: AgentWorkflowCheckpoint): string[] {", "sha": "d372aee9e277" }],
+      "packages/core/src/workflow.ts:816": [{ "text": "export class AgentWorkflowRunner {", "sha": "b9aa36093899" }]
     }
   }
 }

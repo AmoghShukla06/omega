@@ -178,7 +178,7 @@ A turn that reads as a task and changes something, such as a file write, also ge
 
 <details><summary>Source</summary>
 
-The agent: `packages/cli/src/web-command.ts:129-141`; browser tools only with a usable Chromium-family browser: `packages/cli/src/agent-platform-tools.ts:137-141`; `--spec`: `packages/cli/src/web-agent-spec.ts:16-35`. The sandbox and its restrictions: `packages/cli/src/web-command.ts:60-99`. The approval decisions: `packages/cli/src/web-approval-gate.ts:88-199`. In a reduced directory, a read runs only when it does not reach the network (`packages/cli/src/chat/unattended-trust-gate.ts:55-88`), and every network call goes to the gate whatever the tool's own approval policy (`packages/cli/src/chat/unattended-trust-gate.ts:97-104`, set at `packages/cli/src/web-command.ts:413`). The line at start: `packages/cli/src/web-approval-gate.ts:215-224`, printed at `packages/cli/src/web-command.ts:385`. The verifier call on a writing task: `examples/cookbook/72-local-web-gui/index.test.mjs:113-154`.
+The agent: `packages/cli/src/web-command.ts:129-141`; browser tools only with a usable Chromium-family browser: `packages/cli/src/agent-platform-tools.ts:148-152`; `--spec`: `packages/cli/src/web-agent-spec.ts:16-35`. The sandbox and its restrictions: `packages/cli/src/web-command.ts:60-99`. The approval decisions: `packages/cli/src/web-approval-gate.ts:88-199`. In a reduced directory, a read runs only when it does not reach the network (`packages/cli/src/chat/unattended-trust-gate.ts:55-88`), and every network call goes to the gate whatever the tool's own approval policy (`packages/cli/src/chat/unattended-trust-gate.ts:97-104`, set at `packages/cli/src/web-command.ts:413`). The line at start: `packages/cli/src/web-approval-gate.ts:215-224`, printed at `packages/cli/src/web-command.ts:385`. The verifier call on a writing task: `examples/cookbook/72-local-web-gui/index.test.mjs:112-153`.
 
 </details>
 
@@ -237,7 +237,7 @@ curl -s -b jar.txt http://127.0.0.1:8919/api/eval -H 'content-type: application/
 
 <details><summary>Source</summary>
 
-The embedder the CLI installs before it runs any command other than `omega agents`: `packages/cli/src/cli-main.ts:830-844`, `packages/cli/src/cli-main.ts:1233-1234`.
+The embedder the CLI installs before it runs any command other than `omega agents`: `packages/cli/src/cli-main.ts:832-846`, `packages/cli/src/cli-main.ts:1235-1236`.
 
 </details>
 

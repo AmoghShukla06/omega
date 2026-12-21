@@ -7,7 +7,7 @@
       "packages/agent-server/src/serve/mounts/channel-media.ts:194-220": [{ "text": "export async function buildMediaParts(fields: MediaFields, limits: MediaLimits,", "sha": "f6141ef78b2b" }],
       "packages/agent-server/src/serve/mounts/channel-media.ts:5-15": [{ "text": "export const MEDIA_REFUSAL = \"I can't read that file\";", "sha": "86fdbc1b3632" }],
       "packages/agent-server/src/serve/mounts/channel-media.ts:70-79": [{ "text": "/**", "sha": "3c39344084c6" }],
-      "packages/agent-server/src/serve/mounts/channels-telegram.ts:264-272": [{ "text": "const download = async (ref: MediaRef, maxBytes: number) => {", "sha": "18c43b5e06ca" }]
+      "packages/agent-server/src/serve/mounts/channels-telegram.ts:267-275": [{ "text": "const download = async (ref: MediaRef, maxBytes: number) => {", "sha": "18c43b5e06ca" }]
     }
   }
 }

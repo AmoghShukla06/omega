@@ -139,7 +139,7 @@ The test runs the tokenless call both ways and checks what the peer received.
 
 <details><summary>Source</summary>
 
-The card fetch, its cache and the headers on it (`packages/core/src/a2a-client.ts:1012-1094`); headers merged into every request (`packages/core/src/a2a-client.ts:2037-2050`); the auth policy check and its refusal (`packages/core/src/a2a-client.ts:2074-2096`), off unless set (`packages/core/src/a2a-client.ts:3920-3931`); the HTTP error (`packages/core/src/a2a-client.ts:1752-1758`).
+The card fetch, its cache and the headers on it (`packages/core/src/a2a-client.ts:1018-1100`); headers merged into every request (`packages/core/src/a2a-client.ts:2043-2056`); the auth policy check and its refusal (`packages/core/src/a2a-client.ts:2080-2102`), off unless set (`packages/core/src/a2a-client.ts:3947-3958`); the HTTP error (`packages/core/src/a2a-client.ts:1758-1764`).
 
 </details>
 
@@ -170,7 +170,7 @@ A JSON-RPC error from the peer is thrown as `A2AClientError`, and so is an HTTP 
 
 <details><summary>Source</summary>
 
-`sendMessage` (`packages/core/src/a2a-client.ts:1155-1164`); the message it builds (`packages/core/src/a2a-client.ts:1915-1937`); the exchange it returns (`packages/core/src/a2a-client.ts:1870-1913`); JSON-RPC errors (`packages/core/src/a2a-client.ts:3852-3856`); a thrown tool error as `ok: false` (`packages/core/src/tools.ts:912-972`).
+`sendMessage` (`packages/core/src/a2a-client.ts:1161-1170`); the message it builds (`packages/core/src/a2a-client.ts:1921-1943`); the exchange it returns (`packages/core/src/a2a-client.ts:1876-1919`); JSON-RPC errors (`packages/core/src/a2a-client.ts:3879-3883`); a thrown tool error as `ok: false` (`packages/core/src/tools.ts:912-972`).
 
 </details>
 
@@ -239,7 +239,7 @@ Two of these exit 1 on purpose: the `send` without the token, and `task cancel`.
 
 <details><summary>Source</summary>
 
-`auth-profile` and its exit code (`packages/cli/src/a2a-command.ts:219-243`); the text output of `send` and `task get` (`packages/cli/src/a2a-command.ts:1436-1466`); a reply in `artifacts` becomes a message from the peer in the trace (`packages/core/src/agent-interaction-adapters.ts:200-227`); the connection flags (`packages/cli/src/a2a-command.ts:444-466`); `push verify-payload` routed before any connection is built (`packages/cli/src/a2a-command.ts:362-373`); `--trace-out` written redacted (`packages/cli/src/a2a-command.ts:500-509`, `packages/cli/src/a2a-command.ts:1386-1388`).
+`auth-profile` and its exit code (`packages/cli/src/a2a-command.ts:221-245`); the text output of `send` and `task get` (`packages/cli/src/a2a-command.ts:1439-1469`); a reply in `artifacts` becomes a message from the peer in the trace (`packages/core/src/agent-interaction-adapters.ts:200-227`); the connection flags (`packages/cli/src/a2a-command.ts:447-469`); `push verify-payload` routed before any connection is built (`packages/cli/src/a2a-command.ts:364-375`); `--trace-out` written redacted (`packages/cli/src/a2a-command.ts:503-512`, `packages/cli/src/a2a-command.ts:1389-1391`).
 
 </details>
 
@@ -275,7 +275,7 @@ The report's `recommendedStatus` is what to answer the sender: 202, or 401 when 
 
 <details><summary>Source</summary>
 
-`verifyA2APushNotification` (`packages/core/src/a2a-client.ts:3095-3169`); the payload shape (`packages/core/src/a2a-client.ts:3467-3503`); where the token is read (`packages/core/src/a2a-client.ts:3655-3664`); the command and its exit code (`packages/cli/src/a2a-command.ts:410-441`).
+`verifyA2APushNotification` (`packages/core/src/a2a-client.ts:3101-3175`); the payload shape (`packages/core/src/a2a-client.ts:3494-3530`); where the token is read (`packages/core/src/a2a-client.ts:3682-3691`); the command and its exit code (`packages/cli/src/a2a-command.ts:412-444`).
 
 </details>
 
@@ -292,7 +292,7 @@ The report's `recommendedStatus` is what to answer the sender: 202, or 401 when 
 
 <details><summary>Source</summary>
 
-The card URL (`packages/core/src/a2a-client.ts:2451-2466`); a card with no security passes unless authentication is required (`packages/core/src/a2a-client.ts:2578-2603`), and the object form of the policy (`packages/core/src/a2a-client.ts:3920-3931`).
+The card URL (`packages/core/src/a2a-client.ts:2457-2472`); a card with no security passes unless authentication is required (`packages/core/src/a2a-client.ts:2584-2609`), and the object form of the policy (`packages/core/src/a2a-client.ts:3947-3958`).
 
 </details>
 

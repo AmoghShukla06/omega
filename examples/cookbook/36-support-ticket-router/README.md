@@ -100,7 +100,7 @@ For a real model, `omega workflow run` accepts `--provider chat-completions --ba
 
 <details><summary>Source</summary>
 
-The live run's two tickets are picked at `examples/cookbook/36-support-ticket-router/index.mjs:110`. The CLI builds one provider from `--provider` at `packages/cli/src/cli-main.ts:7718-7796`, with the default provider id at `packages/cli/src/cli-main.ts:7740`.
+The live run's two tickets are picked at `examples/cookbook/36-support-ticket-router/index.mjs:110`. The CLI builds one provider from `--provider` at `packages/cli/src/cli-main.ts:7777-7855`, with the default provider id at `packages/cli/src/cli-main.ts:7799`.
 
 </details>
 
@@ -236,7 +236,7 @@ In JSON, the same edges look like this:
 
 <details><summary>Source</summary>
 
-Templates are rendered by `renderTemplate` at `packages/core/src/workflow.ts:4914-4922`. Edges are matched at `packages/core/src/workflow-scheduling.ts:90-111`, and conditions are evaluated at `packages/core/src/workflow-scheduling.ts:114-162`.
+Templates are rendered by `renderTemplate` at `packages/core/src/workflow.ts:4936-4944`. Edges are matched at `packages/core/src/workflow-scheduling.ts:90-111`, and conditions are evaluated at `packages/core/src/workflow-scheduling.ts:114-162`.
 
 </details>
 
@@ -286,7 +286,7 @@ The run's `steps` list only the nodes that ran, so the agent steps show who hand
 
 <details><summary>Source</summary>
 
-`equals` compares `JSON.stringify` output at `packages/core/src/workflow-scheduling.ts:193-194`. An unknown agent id fails the node at `packages/core/src/workflow.ts:3177-3180`. The superstep limit defaults to 64 at `packages/core/src/workflow.ts:904`.
+`equals` compares `JSON.stringify` output at `packages/core/src/workflow-scheduling.ts:193-194`. An unknown agent id fails the node at `packages/core/src/workflow.ts:3199-3202`. The superstep limit defaults to 64 at `packages/core/src/workflow.ts:911`.
 
 </details>
 

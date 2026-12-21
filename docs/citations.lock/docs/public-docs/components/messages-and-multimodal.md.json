@@ -10,7 +10,7 @@
       "packages/core/src/model-provider-media.ts:10-109": [{ "text": "/**", "sha": "e288e0ed1e85" }],
       "packages/core/src/model-registry/transport-flags.ts:146-168": [{ "text": "export function hostedChatRouteReadsImages(vendor: string, model: string): boolean {", "sha": "20a5bf7b37c6" }],
       "packages/core/src/model-registry/transport-flags.ts:82-88": [{ "text": "export function openAiApiSupportsOriginalImageDetail(model: string): boolean {", "sha": "f277d0dffb07" }],
-      "packages/core/src/models.test.ts:1173-1188": [{ "text": "it(\"never forwards Bedrock thinking blocks as extra_content (fallback off)\", async () => {", "sha": "a493f2eb2c7d" }],
+      "packages/core/src/models.test.ts:1210-1225": [{ "text": "it(\"never forwards Bedrock thinking blocks as extra_content (fallback off)\", async () => {", "sha": "a493f2eb2c7d" }],
       "packages/core/src/models.ts:1119-1122": [{ "text": "*", "sha": "1fe883e1d896" }, { "text": "*", "sha": "1fe883e1d896" }],
       "packages/core/src/models.ts:1325-1327": [{ "text": "const fn = toolCall.function as JsonObject | undefined;", "sha": "0c3b15058f8f" }],
       "packages/core/src/models.ts:2346-2347": [{ "text": ".filter((text) => text !== \"\")", "sha": "a7600f46a7c9" }],

@@ -143,8 +143,8 @@ A response is classified once, when it finishes, by the status its first header 
 <details><summary>Source</summary>
 
 - `packages/agent-server/src/serve/mounts/metrics.ts:126-150`: The `/metrics/runtime` read, its checks and its two representations.
-- `packages/agent-server/src/serve/runtime-metrics.ts:70-103`: Metrics paths excluded; the first committed status is recorded and classified once at finish; closed responses count as aborted.
-- `packages/agent-server/src/serve/runtime-metrics.ts:138-141`: The counter names and their meanings.
+- `packages/agent-server/src/serve/runtime-metrics.ts:71-104`: Metrics paths excluded; the first committed status is recorded and classified once at finish; closed responses count as aborted.
+- `packages/agent-server/src/serve/runtime-metrics.ts:144-147`: The counter names and their meanings.
 - `packages/agent-server/README.md:474-488`: The runtime meter table, classification, the equal-sum property and instance scope.
 
 </details>

@@ -162,7 +162,7 @@ Every step that is ready starts in the same [superstep](../../reference/glossary
 
 <details><summary>Source</summary>
 
-The concurrent superstep (`packages/core/src/workflow.ts:1527-1530`) and readiness (`packages/core/src/workflow-scheduling.ts:64-88`). Tool steps call the tool with the rendered `arguments` (`packages/core/src/workflow.ts:2749-2753`), and a whole-string template keeps the value's type (`packages/core/src/workflow.ts:4914-4922`). `tools: []` on an agent step (`packages/core/src/workflow.ts:2650-2658`). `app.runWorkflow` registers the workflow's tools first (`packages/core/src/framework.ts:2350-2359`, `packages/core/src/framework.ts:2412-2438`).
+The concurrent superstep (`packages/core/src/workflow.ts:1549-1552`) and readiness (`packages/core/src/workflow-scheduling.ts:64-88`). Tool steps call the tool with the rendered `arguments` (`packages/core/src/workflow.ts:2771-2775`), and a whole-string template keeps the value's type (`packages/core/src/workflow.ts:4936-4944`). `tools: []` on an agent step (`packages/core/src/workflow.ts:2672-2680`). `app.runWorkflow` registers the workflow's tools first (`packages/core/src/framework.ts:2350-2359`, `packages/core/src/framework.ts:2412-2438`).
 
 </details>
 
@@ -194,7 +194,7 @@ When one branch fails, the other branches of its superstep still finish, the run
 
 <details><summary>Source</summary>
 
-A failed step fails the run after its superstep settles (`packages/core/src/workflow.ts:1720-1740`).
+A failed step fails the run after its superstep settles (`packages/core/src/workflow.ts:1742-1762`).
 
 </details>
 
@@ -218,7 +218,7 @@ node --import tsx examples/docs/how-to/multi-agent/hma1/fan-out-research.ts "Sho
 
 <details><summary>Source</summary>
 
-A resume from a `failed` checkpoint starts with the steps that were scheduled but did not finish (`packages/core/src/workflow.ts:4517-4523`); on resume, a failed step reuses its recorded input, except that a recorded `null` input and inputs built from `config.input`, `config.inputFrom` or tool arguments are rendered again from the resumed state.
+A resume from a `failed` checkpoint starts with the steps that were scheduled but did not finish (`packages/core/src/workflow.ts:4539-4545`); on resume, a failed step reuses its recorded input, except that a recorded `null` input and inputs built from `config.input`, `config.inputFrom` or tool arguments are rendered again from the resumed state.
 
 </details>
 

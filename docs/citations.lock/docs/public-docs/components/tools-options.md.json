@@ -42,7 +42,7 @@
       "packages/core/src/mcp.ts:4427-4452": [{ "text": "return {", "sha": "7d9e09b19369" }],
       "packages/core/src/mcp.ts:4448-4452": [{ "text": "provenance: {", "sha": "f806bd7fa3d6" }],
       "packages/core/src/model-provider-media.ts:15-23": [{ "text": "export function providerSupportsToolResultMedia(", "sha": "5ac8948e1607" }],
-      "packages/core/src/models.ts:10335-10340": [{ "text": "const hand = Object.hasOwn(MODEL_VENDOR_ROUTES, vendor) ? MODEL_VENDOR_ROUTES[vendor] : undefined;", "sha": "9c4eb7091855" }],
+      "packages/core/src/models.ts:10350-10355": [{ "text": "const hand = Object.hasOwn(MODEL_VENDOR_ROUTES, vendor) ? MODEL_VENDOR_ROUTES[vendor] : undefined;", "sha": "9c4eb7091855" }],
       "packages/core/src/models.ts:1644-1656": [{ "text": "this.options.toolResultImageBridge === \"user-message\",", "sha": "11335031815a" }],
       "packages/core/src/models.ts:3124": [{ "text": "const { body } = this.responsesBodyFor(request, true, {});", "sha": "c8544c783704" }],
       "packages/core/src/models.ts:3237-3251": [{ "text": "replay,", "sha": "8f4583597bfa" }],

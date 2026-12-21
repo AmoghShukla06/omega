@@ -65,7 +65,7 @@ On an edge between two agent nodes of a workflow, or of a team, `requireApproval
 
 <details><summary>Source</summary>
 
-`app.run` asks `approveHandoff` and refuses the route without an approval (`packages/core/src/framework.ts:1991-2009`, `packages/core/src/framework.ts:8231-8282`); the handler's wait follows the run's signal (`packages/core/src/framework.ts:8288-8307`). `app.resumeHandoff` validates the saved record and decision, then runs the target through `handoffResume` (`packages/core/src/framework.ts:2059-2119`); the record is built by `packages/core/src/framework.ts:8788-8826`. The workflow runner keeps the target step parked while approval is pending (`packages/core/src/workflow.ts:2849-2882`) and records `handoff_route_approval` on the delegated task (`packages/core/src/workflow.ts:3114`).
+`app.run` asks `approveHandoff` and refuses the route without an approval (`packages/core/src/framework.ts:1991-2009`, `packages/core/src/framework.ts:8231-8282`); the handler's wait follows the run's signal (`packages/core/src/framework.ts:8288-8307`). `app.resumeHandoff` validates the saved record and decision, then runs the target through `handoffResume` (`packages/core/src/framework.ts:2059-2119`); the record is built by `packages/core/src/framework.ts:8788-8826`. The workflow runner keeps the target step parked while approval is pending (`packages/core/src/workflow.ts:2871-2904`) and records `handoff_route_approval` on the delegated task (`packages/core/src/workflow.ts:3136`).
 
 </details>
 

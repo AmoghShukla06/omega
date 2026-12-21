@@ -216,7 +216,7 @@ Pass the returned provider in `providers`. `defaultHeaders` adds headers; `think
 
 <details><summary>Source</summary>
 
-`providerDefaults` and MiniMax Anthropic Messages route construction: `packages/core/src/models.ts:3989-3997`, `packages/core/src/models.ts:4494-4514`, `packages/core/src/models.ts:4556`, `packages/core/src/models.ts:6902-6923`, `packages/core/src/models.ts:7109-7157`, `packages/core/src/models.ts:9951-9956`, `packages/core/src/models.ts:10081-10103`. Responses-only option refusal: `packages/core/src/models.ts:7013-7033`, `packages/core/src/models.ts:7047-7049`, `packages/core/src/models.ts:7102-7104`.
+`providerDefaults` and MiniMax Anthropic Messages route construction: `packages/core/src/models.ts:3989-3997`, `packages/core/src/models.ts:4494-4514`, `packages/core/src/models.ts:4556`, `packages/core/src/models.ts:6902-6923`, `packages/core/src/models.ts:7109-7157`, `packages/core/src/models.ts:9966-9971`, `packages/core/src/models.ts:10096-10118`. Responses-only option refusal: `packages/core/src/models.ts:7013-7033`, `packages/core/src/models.ts:7047-7049`, `packages/core/src/models.ts:7102-7104`.
 
 </details>
 

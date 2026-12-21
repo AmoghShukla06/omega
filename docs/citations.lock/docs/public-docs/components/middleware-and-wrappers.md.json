@@ -69,7 +69,7 @@
       "packages/core/src/types.ts:2798-2805": [{ "text": "* honoured only on a model that supports tool search; with `false` on the provider it is ignored. Every other", "sha": "e8fc09bcda2d" }],
       "packages/core/src/types.ts:461-465": [{ "text": "/**", "sha": "6b841882156b" }],
       "packages/core/src/types.ts:827-835": [{ "text": "/**", "sha": "28a13976d0b3" }],
-      "packages/core/src/workflow.ts:3329-3338": [{ "text": "private async emit(input: Omit<AgentWorkflowStreamEvent, \"timestamp\">): Promise<void> {", "sha": "cd1a73f695eb" }],
+      "packages/core/src/workflow.ts:3351-3360": [{ "text": "private async emit(input: Omit<AgentWorkflowStreamEvent, \"timestamp\">): Promise<void> {", "sha": "cd1a73f695eb" }],
       "packages/memory/src/memory-provenance.ts:116-147": [{ "text": "/** Build the JSON-safe provenance object, omitting absent optionals (exactOptionalPropertyTypes-clean). */", "sha": "3d5de306b115" }],
       "packages/memory/src/memory-provenance.ts:149-175": [{ "text": "/** Extract a validated provenance header from a record, or `undefined` when absent/malformed. */", "sha": "0a92b6acc109" }],
       "packages/memory/src/memory-provenance.ts:193-222": [{ "text": "export type MemoryProvenanceStampDefaults = Omit<MemoryProvenanceStampOptions, never>;", "sha": "8f4f819b8022" }],

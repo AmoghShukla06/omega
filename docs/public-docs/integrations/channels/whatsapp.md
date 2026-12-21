@@ -416,7 +416,7 @@ At most 10 MiB per item, 4 items per message and 30 seconds per download; the mo
 
 <details><summary>Source</summary>
 
-`packages/agent-server/src/serve/mounts/channels-whatsapp.ts:255-266` (the lookup and the download), `packages/agent-server/src/serve/mounts/channel-media.ts:5-15` (the limits), `packages/agent-server/src/serve/mounts/channel-media.ts:70-79` (which types become which part), `packages/agent-server/src/serve/mounts/channel-media.ts:133-151` (the type the bytes decide) and `packages/agent-server/src/serve/mounts/channel-media.ts:194-220` (the parts, the refusals, the room left and the shutdown).
+`packages/agent-server/src/serve/mounts/channels-whatsapp.ts:258-269` (the lookup and the download), `packages/agent-server/src/serve/mounts/channel-media.ts:5-15` (the limits), `packages/agent-server/src/serve/mounts/channel-media.ts:70-79` (which types become which part), `packages/agent-server/src/serve/mounts/channel-media.ts:133-151` (the type the bytes decide) and `packages/agent-server/src/serve/mounts/channel-media.ts:194-220` (the parts, the refusals, the room left and the shutdown).
 
 </details>
 

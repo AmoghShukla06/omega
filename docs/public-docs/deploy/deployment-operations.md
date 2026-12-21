@@ -69,7 +69,7 @@ In Studio, the header's **Stop or resume** button opens a sheet that reads wheth
 
 <details><summary>Source</summary>
 
-`packages/studio-ui/src/app/DeployPanels.tsx:1-3`, `packages/studio-ui/src/app/DeployAction.tsx:47-48`, `packages/cli/src/deploy-command.ts:594-597`, `packages/cli/src/cli-main.ts:9901`, `packages/cli/src/cli-main.ts:9925`.
+`packages/studio-ui/src/app/DeployPanels.tsx:1-3`, `packages/studio-ui/src/app/DeployAction.tsx:47-48`, `packages/cli/src/deploy-command.ts:594-597`, `packages/cli/src/cli-main.ts:9960`, `packages/cli/src/cli-main.ts:9925`.
 
 </details>
 
@@ -233,7 +233,7 @@ Whether a refused message comes back depends on the platform. Pub/Sub retries a 
 
 <details><summary>Source</summary>
 
-Routes and authorization: `packages/agent-server/src/serve/front-server.ts:367-372`, `packages/agent-server/src/serve/auth/actions.ts:42-44`. Request body and refused operations: `packages/studio/src/deployment-stop.ts:53-72`. Refusal and admitted-request drain: `packages/studio/src/deployment-stop.ts:703-752`. Health field: `packages/agent-server/src/serve/agent-server.ts:512-513`. Records, escalation, version and the 503 refusal: `stopWithControl`, `resumeWithControl` and `assertRunning` in `packages/studio/src/deployment-stop.ts`; body actor and reason: `controlBody` in `packages/studio/src/routes/deployment-stop.ts`; actor names: `studioRunControlActor` in `packages/studio-protocol/src/run-control.ts`; texts and refusal codes: `packages/core/src/run-control.ts`; channel posts: `packages/agent-server/src/serve/mounts/channel-run-control.ts`; CLI lines: `packages/cli/src/run-control-summary.ts` and `packages/cli/src/deploy-local-management.ts`.
+Routes and authorization: `packages/agent-server/src/serve/front-server.ts:367-372`, `packages/agent-server/src/serve/auth/actions.ts:42-44`. Request body and refused operations: `packages/studio/src/deployment-stop.ts:53-72`. Refusal and admitted-request drain: `packages/studio/src/deployment-stop.ts:703-752`. Health field: `packages/agent-server/src/serve/agent-server.ts:521-522`. Records, escalation, version and the 503 refusal: `stopWithControl`, `resumeWithControl` and `assertRunning` in `packages/studio/src/deployment-stop.ts`; body actor and reason: `controlBody` in `packages/studio/src/routes/deployment-stop.ts`; actor names: `studioRunControlActor` in `packages/studio-protocol/src/run-control.ts`; texts and refusal codes: `packages/core/src/run-control.ts`; channel posts: `packages/agent-server/src/serve/mounts/channel-run-control.ts`; CLI lines: `packages/cli/src/run-control-summary.ts` and `packages/cli/src/deploy-local-management.ts`.
 
 </details>
 

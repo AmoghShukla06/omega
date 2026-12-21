@@ -547,11 +547,11 @@ Knowledge sources become ingested documents: `ingestMemoryDocument` chunks a doc
 A society member built from a `workerProvider` receives enabled `askMember` tools and adopted capability tools (`packages/core/src/society-runtime.ts:4196-4226`, `packages/core/src/society-runtime.ts:4213-4226`), run with the approval settings of `memberApproval` and no others (`packages/core/src/society-runtime.ts:4340-4370`, `packages/core/src/society-runtime.ts:7506-7514`); `maxConcurrentSubtasks` defaults to 1 (`packages/core/src/society-runtime.ts:2990`); success criteria are checked against tool evidence only when `workerCriterionVerifier` is set (`packages/core/src/society-runtime.ts:1967-1976`, `packages/core/src/society-runtime.ts:4466-4491`), and otherwise only when they quote exact text, against the member's artifact (`packages/core/src/society-runtime.ts:4492-4518`). The built-in prices: `packages/core/src/spend-budget.ts:124-127`; an unpriced model under a USD cap is refused in block mode (`packages/core/src/spend-budget.ts:155-159`).
 
 
-`packages/core/src/workflow.ts:456-549`, `packages/core/src/workflow.ts:1058-1091`, `packages/core/src/runs.ts:1180-1226`, `packages/core/src/runs.ts:1323-1377`, `packages/core/src/runs.ts:930-1147`.
-`packages/core/src/workflow.ts:1159-1173`, `packages/core/src/workflow.ts:1306-1315`, `packages/core/src/workflow.ts:1359-1362`, `packages/core/src/workflow.ts:1010-1017`, `packages/core/src/workflow.ts:2496-2513`.
-`packages/core/src/framework.ts:3288-3328`, `packages/core/src/framework.ts:3350-3362`, `packages/core/src/workflow.ts:1306-1315`.
+`packages/core/src/workflow.ts:456-549`, `packages/core/src/workflow.ts:1066-1099`, `packages/core/src/runs.ts:1180-1226`, `packages/core/src/runs.ts:1323-1377`, `packages/core/src/runs.ts:930-1147`.
+`packages/core/src/workflow.ts:1167-1181`, `packages/core/src/workflow.ts:1314-1323`, `packages/core/src/workflow.ts:1367-1370`, `packages/core/src/workflow.ts:1018-1025`, `packages/core/src/workflow.ts:2518-2535`.
+`packages/core/src/framework.ts:3288-3328`, `packages/core/src/framework.ts:3350-3362`, `packages/core/src/workflow.ts:1314-1323`.
 `packages/memory/src/ingest/pipeline.ts:162-194`, `packages/memory/src/ingest/pipeline.ts:213-230`, `packages/memory/src/ingest/pipeline.ts:303-356`.
-`packages/core/src/runtime.ts:6233-6255`, `packages/core/src/workflow.ts:2049-2067`, `packages/core/src/workflow.ts:1010-1046`, `packages/core/src/framework.ts:1259-1289`, `packages/core/src/framework.ts:3739-3746`, `packages/core/src/framework.ts:4924-4931`.
+`packages/core/src/runtime.ts:6233-6255`, `packages/core/src/workflow.ts:2071-2089`, `packages/core/src/workflow.ts:1018-1054`, `packages/core/src/framework.ts:1259-1289`, `packages/core/src/framework.ts:3739-3746`, `packages/core/src/framework.ts:4924-4931`.
 
 </details>
 

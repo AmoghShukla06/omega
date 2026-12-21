@@ -244,7 +244,7 @@ The runner does not check a run against the profile. A profile may set a field o
 
 <details><summary>Source</summary>
 
-`defineWorkflow`, its defaults and its error: `packages/core/src/framework.ts:3881-3909`, `packages/core/src/framework.ts:5747-5784`. The id slug: `packages/core/src/framework.ts:7754-7764`. The profile's place in the metadata and the bundle's use of it: `packages/core/src/framework.ts:7580-7609`, `packages/core/src/framework.ts:6900-6917`. The runner's budget and sandbox keys: `packages/core/src/workflow.ts:4959-4968`, `packages/core/src/workflow.ts:4996-5000`. The runner's own entry and output defaults: `packages/core/src/workflow-scheduling.ts:13-20`, `packages/core/src/workflow.ts:3771-3780`.
+`defineWorkflow`, its defaults and its error: `packages/core/src/framework.ts:3881-3909`, `packages/core/src/framework.ts:5747-5784`. The id slug: `packages/core/src/framework.ts:7754-7764`. The profile's place in the metadata and the bundle's use of it: `packages/core/src/framework.ts:7580-7609`, `packages/core/src/framework.ts:6900-6917`. The runner's budget and sandbox keys: `packages/core/src/workflow.ts:4981-4990`, `packages/core/src/workflow.ts:5018-5022`. The runner's own entry and output defaults: `packages/core/src/workflow-scheduling.ts:13-20`, `packages/core/src/workflow.ts:3793-3802`.
 
 </details>
 
@@ -307,7 +307,7 @@ A cycle that no loop edge closes, an edge to a missing node, an unknown kind or 
 
 <details><summary>Source</summary>
 
-Node kinds and what each returns: `packages/core/src/workflow.ts:119`, `packages/core/src/workflow.ts:2539-2897`, `packages/core/src/workflow.ts:3936-4050`. How a step's input is chosen: `packages/core/src/workflow.ts:3619-3650`, `packages/core/src/workflow.ts:3652-3699`. Validation rules and severities: `packages/core/src/workflow-validation.ts:347-517`.
+Node kinds and what each returns: `packages/core/src/workflow.ts:119`, `packages/core/src/workflow.ts:2561-2919`, `packages/core/src/workflow.ts:3958-4072`. How a step's input is chosen: `packages/core/src/workflow.ts:3641-3672`, `packages/core/src/workflow.ts:3674-3721`. Validation rules and severities: `packages/core/src/workflow-validation.ts:347-517`.
 
 </details>
 
@@ -437,7 +437,7 @@ order lookups: 1
 
 <details><summary>Source</summary>
 
-The step and its child run: `packages/core/src/workflow-nested.ts:107-136`, `packages/core/src/workflow-nested.ts:246-323`. The runner runs and resumes the child: `packages/core/src/workflow.ts:2617-2626`, `packages/core/src/workflow.ts:3125-3136`, `packages/core/src/workflow.ts:4650-4674`.
+The step and its child run: `packages/core/src/workflow-nested.ts:107-136`, `packages/core/src/workflow-nested.ts:246-323`. The runner runs and resumes the child: `packages/core/src/workflow.ts:2639-2648`, `packages/core/src/workflow.ts:3147-3158`, `packages/core/src/workflow.ts:4672-4696`.
 
 </details>
 
@@ -480,7 +480,7 @@ The step and its child run: `packages/core/src/workflow-nested.ts:107-136`, `pac
 
 <details><summary>Source</summary>
 
-The failed-run path: `packages/core/src/workflow.ts:2041-2059`, `packages/core/src/workflow.ts:1720-1740`. Step completion emits outside the retry loop: `packages/core/src/workflow.ts:2207`, `packages/core/src/workflow.ts:2393-2395`, `packages/core/src/workflow.ts:2439-2452`. Unknown agents: `packages/core/src/workflow.ts:3175-3182`.
+The failed-run path: `packages/core/src/workflow.ts:2063-2081`, `packages/core/src/workflow.ts:1742-1762`. Step completion emits outside the retry loop: `packages/core/src/workflow.ts:2229`, `packages/core/src/workflow.ts:2415-2417`, `packages/core/src/workflow.ts:2461-2474`. Unknown agents: `packages/core/src/workflow.ts:3197-3204`.
 
 </details>
 
