@@ -155,7 +155,14 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
             emit(parsed.json ? `${JSON.stringify({ followTask: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: parsed.id, reason: "background_runtime_not_ready" } })}\n` : `\n  Live follow is unavailable for ${parsed.id}.\n`);
             return;
           }
-          const result = await input.followBackgroundTask(parsed.id, emit, input.getSignal?.());
+          // A sink that shows each call as its own row (the TUI) gets whole lines, not one row per token.
+          const lines = input.onFollowOutput === undefined ? undefined : createFollowLineBuffer(input.onFollowOutput);
+          let result: ChatBackgroundFollowResult;
+          try {
+            result = await input.followBackgroundTask(parsed.id, lines?.push ?? emit, input.getSignal?.());
+          } finally {
+            lines?.end();
+          }
           emit(formatBackgroundFollowResult(result, parsed.json));
           return;
         }
@@ -201,6 +208,47 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
 export type BackgroundContinueReceiptResult =
   | ChatBackgroundContinueResult
   | { readonly ok: false; readonly id: string; readonly reason: "background_runtime_not_ready"; readonly status?: ChatBackgroundTask["status"] };
+
+/**
+ * Joins a lane's streamed deltas into whole lines: complete lines go out as soon as their newline
+ * arrives, a partial line after `flushMs` without one, and whatever is left on `end`. Whitespace is
+ * kept, so the spaces and newlines between deltas survive.
+ */
+export function createFollowLineBuffer(
+  sink: (text: string) => void,
+  flushMs = 250
+): { readonly push: (text: string) => void; readonly end: () => void } {
+  let pending = "";
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const send = (text: string): void => {
+    if (text.trim().length > 0) sink(text);
+  };
+  const end = (): void => {
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+    const rest = pending;
+    pending = "";
+    send(rest);
+  };
+  return {
+    push: (text) => {
+      pending += text;
+      const cut = pending.lastIndexOf("\n");
+      if (cut >= 0) {
+        send(pending.slice(0, cut));
+        pending = pending.slice(cut + 1);
+      }
+      if (pending.length === 0) {
+        if (timer !== undefined) clearTimeout(timer);
+        timer = undefined;
+      } else if (timer === undefined) {
+        timer = setTimeout(end, flushMs);
+        timer.unref?.();
+      }
+    },
+    end
+  };
+}
 
 function continueTaskSlashCommand<Ctx extends BackgroundLaneSlashContext>(
   input: Pick<BackgroundLaneSlashCommandsInput, "io" | "json" | "getBackgroundTasks" | "continueBackgroundTask">
