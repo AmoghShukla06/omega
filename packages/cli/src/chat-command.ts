@@ -2805,7 +2805,7 @@ async function runChatCommand(
           traceId: output?.traceId ?? "",
           toolCalls,
           toolResults: output ? output.toolResults.map(toToolResultRecord) : [],
-          interrupted: true, ...takeReducedRunRefusals(reducedRunStop) // a refusal before the interrupt is in this turn's record
+          interrupted: true, stopReason: "interrupted", ...takeReducedRunRefusals(reducedRunStop) // a refusal before the interrupt is in this turn's record
         };
         const recordLine = `${JSON.stringify(record)}\n`;
         if (finishLegacySignalTurn !== undefined && (io.stdout ?? process.stdout) === process.stdout) {

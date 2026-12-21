@@ -1204,6 +1204,37 @@ describe("chatCommand (X10 recall card — memory made visible)", () => {
     expect(remembered.map((hit) => hit.record.content)).toContain("The user prefers concise handovers.");
   }, 15_000);
 
+  it("--json says the runtime stopped the turn at --max-turns, and completed when the model answered", async () => {
+    const runTurn = async (session: string, extra: readonly string[]): Promise<ChatTurnRecord> => {
+      const out = capture();
+      const provider = new ScriptedToolProvider([
+        { id: "call-search", name: "tool_search", arguments: { query: "read", limit: 1 } }
+      ], "best effort so far");
+      const code = await chatCommand(["--json", "--model", "fixture-tools", "--session", session, ...extra], {
+        stdout: out.stdout,
+        isTty: false,
+        provider,
+        workspace: PINNED_WORKSPACE,
+        memory: new InMemoryMemoryStore(),
+        sessionStore: new InMemoryDurableRunStore(),
+        stdin: scriptedLines(["look around", "/exit"])
+      });
+      expect(code).toBe(0);
+      return out.text()
+        .split("\n")
+        .filter((line) => line.startsWith("{\"turn\":"))
+        .map((line) => JSON.parse(line) as ChatTurnRecord)[0]!;
+    };
+
+    const capped = await runTurn("stop-reason-capped", ["--max-turns", "1"]);
+    expect(capped.stopReason).toBe("turn_limit");
+    expect(capped.content).toBe("best effort so far");
+
+    const answered = await runTurn("stop-reason-answered", []);
+    expect(answered.stopReason).toBe("completed");
+    expect(answered.content).toBe("best effort so far");
+  }, 15_000);
+
   it("shows the durable recall count plus per-memory provenance once project memory is in context", async () => {
     const out = capture();
     await chatCommand(["--model", "fixture", "--session", "x10r", "--project", "recall-proj"], {
@@ -15210,6 +15241,7 @@ describe("chatCommand (Phase 1C interrupt / cancel — barge-in)", () => {
     // The interrupted turn is recorded as interrupted, not as a normal completion and not as a
     // thrown error.
     expect(record.interrupted).toBe(true);
+    expect(record.stopReason).toBe("interrupted");
     expect(record.error).toBeUndefined();
     expect(record.turn).toBe(1);
     expect(record.input).toBe("go");
