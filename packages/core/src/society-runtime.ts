@@ -954,6 +954,14 @@ export interface SocietyWorkerExecutorContext {
    * as they were before that wave. Absent when there are none.
    */
   readonly workDirectoryConflicts?: readonly SocietyWorkDirectoryConflict[];
+  /**
+   * The steers queued for this member (Society Watch, `SocietyTreeControl.steer`) since the last call, each a user
+   * message wrapped as untrusted input. Given only to the member that owns the subtask. A tool-running executor calls it
+   * at each model boundary (after a tool turn) with the 1-based number of the model call that reads the messages, and
+   * appends them to that call; the createToolCapableSocietyMemberRunner in the CLI does. A steer still queued when the
+   * member's run ends is answered `not_delivered`.
+   */
+  readonly takeSteers?: (step: number) => readonly string[];
 }
 
 /**
@@ -8636,18 +8644,6 @@ function memberStreamRun(sink: RuntimeModelStreamEventHandler | undefined): { re
 /** A `workerExecutor` input field carrying a member's stream sink; empty when there is none. */
 function memberStreamInput(sink: RuntimeModelStreamEventHandler | undefined): { readonly onModelStreamEvent?: RuntimeModelStreamEventHandler } {
   return sink === undefined ? {} : { onModelStreamEvent: sink };
-}
-
-/** `takeSteers`, merged into the `SocietyWorkerExecutorContext` declared above (declared here so the cited lines keep their numbers). */
-export interface SocietyWorkerExecutorContext {
-  /**
-   * The steers queued for this member (Society Watch, `SocietyTreeControl.steer`) since the last call, each a user
-   * message wrapped as untrusted input. Given only to the member that owns the subtask. A tool-running executor calls it
-   * at each model boundary (after a tool turn) with the 1-based number of the model call that reads the messages, and
-   * appends them to that call; the createToolCapableSocietyMemberRunner in the CLI does. A steer still queued when the
-   * member's run ends is answered `not_delivered`.
-   */
-  readonly takeSteers?: (step: number) => readonly string[];
 }
 
 /** The society's options with its `workerExecutor` handing the owner of a steer lane that lane's `takeSteers`. */

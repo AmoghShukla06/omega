@@ -52,8 +52,8 @@
       "packages/cli/src/society/tool-member-runner.ts:191-192": [{ "text": "export function memberSafeTools(tools: readonly ToolDefinition[]): ToolDefinition[] {", "sha": "a58892903e77" }],
       "packages/cli/src/society/tool-member-runner.ts:418-425": [{ "text": "export function createToolCapableSocietyMemberRunner(", "sha": "d698a7fada39" }],
       "packages/core/src/sandbox-shell-confinement.ts:447-458": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "e39d88e29594" }],
-      "packages/core/src/society-runtime.ts:3023-3024": [{ "text": "// An executor owner revises after a peer review by default when a workerProvider can answer the review; `false` keeps its draft.", "sha": "afd41365f54d" }],
-      "packages/core/src/society-runtime.ts:4462-4484": [{ "text": "// The member whose answer a debate kept: the artifact is its answer, so the criterion receipt names it.", "sha": "1bce74659bcb" }]
+      "packages/core/src/society-runtime.ts:3031-3032": [{ "text": "// An executor owner revises after a peer review by default when a workerProvider can answer the review; `false` keeps its draft.", "sha": "afd41365f54d" }],
+      "packages/core/src/society-runtime.ts:4470-4492": [{ "text": "// The member whose answer a debate kept: the artifact is its answer, so the criterion receipt names it.", "sha": "1bce74659bcb" }]
     }
   }
 }

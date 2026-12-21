@@ -92643,14 +92643,10 @@ export interface SocietyWorkerExecutorContext {
         readonly description?: string;
     }[];
     readonly subtask: SocietyRuntimeSubtaskContract;
+    readonly takeSteers?: (step: number) => readonly string[];
     readonly workDirectory?: string;
     readonly workDirectoryConflicts?: readonly SocietyWorkDirectoryConflict[];
     readonly workDirectoryIsCopy?: true;
-}
-
-// @public
-export interface SocietyWorkerExecutorContext {
-    readonly takeSteers?: (step: number) => readonly string[];
 }
 
 // @public
