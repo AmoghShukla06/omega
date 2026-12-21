@@ -373,7 +373,8 @@ describe("C0749: remote-code execution and network-egress risk classification up
       "echo 'call system(\"id\")' | vim -es",
       "echo ':!id' | vim",
       "vim -s keys.txt a.txt",
-      "vim -u evil.vim a.txt"
+      "vim -u evil.vim a.txt",
+      "bash -c \"ex <<< 'exe 1'\""
     ];
 
     for (const command of riskyCommands) {

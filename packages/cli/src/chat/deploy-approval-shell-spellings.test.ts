@@ -157,7 +157,7 @@ const DEPLOYS = [
   "ex <<< 'exe \"!omega \\x64eploy --yes\"'",
   "printf '%s\\n' 'exe \"!omega \\x64eploy --yes\"' q | ex -s",
   "vim -es <<'EOF'\nexe \"!omega \\x64eploy --yes\"\nq\nEOF",
-  "echo 'call system(\"omega dep\" . \"loy --yes\")' | vim -es",
+  'echo \'call system("omega dep" . "loy --yes")\' | vim -es',
   "echo ':exe \"!omega \\x64eploy --yes\"' | vim",
   "vim -s /dev/stdin x <<< ':exe \"!omega \\x64eploy --yes\"'",
   "V=vim; $V -es -c 'exe \"!omega \\x64eploy --yes\"' -c q",

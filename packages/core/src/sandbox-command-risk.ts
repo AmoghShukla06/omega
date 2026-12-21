@@ -275,9 +275,9 @@ const PEER_CREDENTIAL_VAULT_PATTERN =
 /** Detect a shell heredoc (`<<EOF` / `<<-'EOF'`) or here-string (`<<<`) feeding an interpreter. */
 const HEREDOC_OR_HERESTRING_RE = /<<-?\s*['"]?[\w.-]+['"]?|<<</;
 
-/** Detect a shell command line feeding a heredoc or here-string into a code-reading interpreter (even inside `bash -lc '...'`). */
+/** Detect a shell command line feeding a heredoc or here-string into a code-reading interpreter or vi-family editor (even inside `bash -lc '...'`). */
 const INTERPRETER_HEREDOC_LINE_RE =
-  /\b(?:python\d*(?:\.\d+)*|node\d*|nodejs|deno|bun|perl\d*(?:\.\d+)*|ruby\d*(?:\.\d+)*|php\d*(?:\.\d+)*|lua(?:jit|\d*(?:\.\d+)*)?|Rscript|tclsh|(?:g|m|n)?awk|sqlite3|osascript)\b[^\n|;&]*(?:<<-?\s*(?:['"]|\\)?[\w.-]+['"]?|<<<)/i;
+  /(?:\b(?:python\d*(?:\.\d+)*|node\d*|nodejs|deno|bun|perl\d*(?:\.\d+)*|ruby\d*(?:\.\d+)*|php\d*(?:\.\d+)*|lua(?:jit|\d*(?:\.\d+)*)?|Rscript|tclsh|(?:g|m|n)?awk|sqlite3|osascript)\b|(?:^|[\s;&|("'`])(?:[gmnr]?vim(?:x|diff|\.\w+)?|[gnr]?view|evim|n?vi|exim|ex)(?=\s))[^\n|;&]*(?:<<-?\s*(?:['"]|\\)?[\w.-]+['"]?|<<<)/i;
 
 /** Detect remote git URL operands (`https://`, `http://`, `ssh://`, `git://`, `git@host:`, `ext::`). */
 const REMOTE_URL_OPERAND_RE = /(?:^|[\s=])(?:https?:\/\/|ssh:\/\/|git:\/\/|ext::|git@[^\s:]+:)/i;
