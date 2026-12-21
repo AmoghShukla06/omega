@@ -5,7 +5,7 @@
     "docs/public-docs/help/troubleshooting/sandbox-and-shell.md": {
       "packages/core/src/harness-os/sandbox/local-provider.ts:139": [{ "text": "* directory let one workspace's commands read and replace another's temp files.", "sha": "47bc88108d4a" }],
       "packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:48-66": [{ "text": "export async function resolveLocalWorkspaceBase(", "sha": "31d3722e33ec" }],
-      "packages/core/src/personal-tools.ts:1235-1238": [{ "text": "const plan = planTerminalExecCommand(requested, optionalStringArray(input, \"args\") ?? []);", "sha": "ccc29bb97ec9" }],
+      "packages/core/src/personal-tools.ts:1240-1243": [{ "text": "const plan = planTerminalExecCommand(requested, optionalStringArray(input, \"args\") ?? []);", "sha": "ccc29bb97ec9" }],
       "packages/core/src/runtime.ts:2389-2393": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
       "packages/core/src/sandbox-network-confinement.ts:167-282": [{ "text": "export function probeSandboxNetworkNamespace(): SandboxNetworkNamespaceProbe {", "sha": "d5b1b75b5e73" }],
       "packages/core/src/sandbox-network-confinement.ts:323-326": [{ "text": "export function sandboxNetworkRefusedError(plan: SandboxNetworkConfinement): Error {", "sha": "0117b3fea27f" }],
@@ -32,7 +32,7 @@
       "packages/core/src/sandbox.ts:928-931": [{ "text": "// The same for the network: `none` or `egress` never runs with the network on a host that cannot hold it.", "sha": "2d4c87f3db5d" }],
       "packages/core/src/sandbox.ts:943-944": [{ "text": "// A confined command cannot create `$HOME/.npm`, so npm's cache goes in the private temp directory.", "sha": "584ef6089563" }],
       "packages/core/src/sandbox.ts:948-952": [{ "text": "const verdict = await this.guardCommandLine(command, cwd, env, (words) => programs.push(words), pathDirectories);", "sha": "32c2f17e59c1" }],
-      "packages/core/src/terminal-exec-command.ts:193-199": [{ "text": "export function terminalExecShellLineRefusal(line: string, construct: TerminalExecShellConstruct): string {", "sha": "f9ecfef33f9f" }],
+      "packages/core/src/terminal-exec-command.ts:194-200": [{ "text": "export function terminalExecShellLineRefusal(line: string, construct: TerminalExecShellConstruct): string {", "sha": "f9ecfef33f9f" }],
       "packages/core/src/worker-command-approval.ts:291-336": [{ "text": "*/", "sha": "bba01ba928be" }]
     }
   }

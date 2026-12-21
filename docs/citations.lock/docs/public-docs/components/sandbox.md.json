@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/components/sandbox.md": {
       "packages/cli/src/chat/sandbox-policy.ts:149-187": [{ "text": "export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOptions = {}): LocalSandboxPolicy {", "sha": "160d97988475" }],
-      "packages/core/src/baseline-bash-tools.ts:202": [{ "text": "* `options` whose prototype is neither `Object.prototype` nor `null` throws a `TypeError` rather than lose its fields. */", "sha": "2b82562bc374" }],
+      "packages/core/src/baseline-bash-tools.ts:205": [{ "text": "* `options` whose prototype is neither `Object.prototype` nor `null` throws a `TypeError` rather than lose its fields. */", "sha": "2b82562bc374" }],
       "packages/core/src/framework.ts:7668": [{ "text": "hash = BigInt.asUintN(64, hash * 0x100000001b3n);", "sha": "9bb9b6dcf1e2" }],
       "packages/core/src/harness-os/sandbox-docker/provider.ts:291-349": [{ "text": "/**", "sha": "cf67e794f382" }],
       "packages/core/src/harness-os/sandbox/local-provider.ts:1-8": [{ "text": "/**", "sha": "b0f0372539d0" }],
@@ -52,7 +52,7 @@
       "packages/core/src/sandbox.ts:6347-6377": [{ "text": "// instead of throwing a TypeError before the listener runs.", "sha": "6c19b7649263" }],
       "packages/core/src/sandbox.ts:6435-6546": [{ "text": "private deliver(chunk: string): void {", "sha": "2545bcb2e6f1" }],
       "packages/core/src/sandbox.ts:6528-6542": [{ "text": ") {", "sha": "7fb12f3d468e" }],
-      "packages/core/src/sandbox.ts:6787-6816": [{ "text": "if (constructs.length > 0) throw refuse(`the line cannot be checked program by program (${constructs[0]})`);", "sha": "675bf07bae4b" }],
+      "packages/core/src/sandbox.ts:6787-6816": [{ "text": "if (constructs.length > 0) throw refuse(`the line cannot be checked program by program (${constructs[0]})`);", "sha": "5a60b162d261" }],
       "packages/core/src/sandbox.ts:685-699": [{ "text": "describeConfinement(): SandboxConfinementReport {", "sha": "9ae2421e2ad5" }],
       "packages/core/src/sandbox.ts:6896-6941": [{ "text": "}", "sha": "a28bb4269955" }],
       "packages/core/src/sandbox.ts:893": [{ "text": "* disagree with the sandbox. Violations found here are not reported to `onViolation`: nothing ran.", "sha": "2e06157fa984" }],

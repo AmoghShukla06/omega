@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/tools/let-an-agent-edit-code-safely.md": {
-      "packages/core/src/baseline-bash-tools.ts:541": [{ "text": "idempotent: true,", "sha": "2c5fbcc378e1" }],
-      "packages/core/src/baseline-bash-tools.ts:677-685": [{ "text": "", "sha": "50de33be967f" }],
-      "packages/core/src/personal-tools.ts:991": [{ "text": "defineTool({", "sha": "c9e39bc0fbf1" }],
+      "packages/core/src/baseline-bash-tools.ts:550": [{ "text": "idempotent: true,", "sha": "2c5fbcc378e1" }],
+      "packages/core/src/baseline-bash-tools.ts:686-694": [{ "text": "", "sha": "50de33be967f" }],
+      "packages/core/src/personal-tools.ts:996": [{ "text": "defineTool({", "sha": "c9e39bc0fbf1" }],
       "packages/core/src/runtime.ts:10437-10453": [{ "text": "const fn = field(field(field(delta, \"message\"), \"tool_calls\"), \"function\");", "sha": "251d95bb25bf" }],
       "packages/core/src/runtime.ts:1740-1744": [{ "text": "* `run.checkpointed` event for it.", "sha": "bba863ad4028" }],
       "packages/core/src/runtime.ts:2389-2393": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
