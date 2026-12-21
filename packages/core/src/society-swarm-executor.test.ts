@@ -70,10 +70,17 @@ describe("createSwarmDispatchExecutor", () => {
   it("deduplicates concurrent calls and includes the subtask kind and role requirement labels", async () => {
     const requests: SwarmDispatchRequest[] = [];
     let release!: () => void;
-    const released = new Promise<void>((resolve) => { release = resolve; });
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const client: SwarmDispatchHubClient = {
-      enqueue: async (request) => { requests.push(request); },
-      waitForResult: async () => { await released; return { artifact: "one artifact" }; },
+      enqueue: async (request) => {
+        requests.push(request);
+      },
+      waitForResult: async () => {
+        await released;
+        return { artifact: "one artifact" };
+      },
     };
     const execute = createSwarmDispatchExecutor(client, { swarmId: "swarm-1", maxInFlight: 1 });
     const input = {
@@ -97,7 +104,10 @@ describe("createSwarmDispatchExecutor", () => {
     const second = execute(input);
     await Promise.resolve();
     expect(requests).toHaveLength(1);
-    expect(requests[0]).toMatchObject({ kind: "society.subtask", idempotencyKey: "swarm-1/node/task" });
+    expect(requests[0]).toMatchObject({
+      kind: "society.subtask",
+      idempotencyKey: "swarm-1/node/task",
+    });
     expect(requests[0]?.requires).toEqual(["gpu", "implement"]);
     expect(requests[0]?.labels).toEqual({ requires: "gpu,implement" });
     release();
@@ -108,20 +118,32 @@ describe("createSwarmDispatchExecutor", () => {
     const requests: SwarmDispatchRequest[] = [];
     const releases: Array<() => void> = [];
     const client: SwarmDispatchHubClient = {
-      enqueue: async (request) => { requests.push(request); },
-      waitForResult: async () => new Promise((resolve) => {
-        releases.push(() => resolve({ artifact: "done" }));
-      }),
+      enqueue: async (request) => {
+        requests.push(request);
+      },
+      waitForResult: async () =>
+        new Promise((resolve) => {
+          releases.push(() => resolve({ artifact: "done" }));
+        }),
     };
     const execute = createSwarmDispatchExecutor(client, { maxInFlight: 2 });
-    const all = ["a", "b", "c"].map((subtaskId) => execute({
-      societyId: "swarm",
-      subtaskId,
-      objective: subtaskId,
-      assignee: "worker",
-      meshInbox: "",
-      context: { subtask: { id: subtaskId, role: "implement", successCriterion: "done", dependsOn: [] }, meshInbox: "", dependencyHandoffs: [], dependencyContext: "", recalledMemory: "", adoptedCapabilities: "" },
-    }));
+    const all = ["a", "b", "c"].map((subtaskId) =>
+      execute({
+        societyId: "swarm",
+        subtaskId,
+        objective: subtaskId,
+        assignee: "worker",
+        meshInbox: "",
+        context: {
+          subtask: { id: subtaskId, role: "implement", successCriterion: "done", dependsOn: [] },
+          meshInbox: "",
+          dependencyHandoffs: [],
+          dependencyContext: "",
+          recalledMemory: "",
+          adoptedCapabilities: "",
+        },
+      }),
+    );
     await Promise.resolve();
     expect(requests).toHaveLength(2);
     releases.splice(0, 2).forEach((release) => release());

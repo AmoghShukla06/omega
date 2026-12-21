@@ -72,10 +72,16 @@ export interface SwarmDispatchHubClient {
     >,
   ): Promise<SwarmDispatchResult | string>;
   /** Relay an in-flight ask/delegation when the hub owns the member mailbox. */
-  relayMember?(request: SwarmMemberRelayRequest): Promise<SocietyMemberAskReply | string> | SocietyMemberAskReply | string;
+  relayMember?(
+    request: SwarmMemberRelayRequest,
+  ): Promise<SocietyMemberAskReply | string> | SocietyMemberAskReply | string;
   /** Explicit methods are convenient for local hubs and preserve the two wire verbs. */
-  askMember?(request: SwarmMemberRelayRequest): Promise<SocietyMemberAskReply | string> | SocietyMemberAskReply | string;
-  delegateToMember?(request: SwarmMemberRelayRequest): Promise<SocietyMemberAskReply | string> | SocietyMemberAskReply | string;
+  askMember?(
+    request: SwarmMemberRelayRequest,
+  ): Promise<SocietyMemberAskReply | string> | SocietyMemberAskReply | string;
+  delegateToMember?(
+    request: SwarmMemberRelayRequest,
+  ): Promise<SocietyMemberAskReply | string> | SocietyMemberAskReply | string;
   fail?(
     request: Pick<SwarmDispatchRequest, "swarmId" | "nodeId" | "subtaskId" | "idempotencyKey"> & {
       readonly error: string;
@@ -91,7 +97,9 @@ export interface SwarmDispatchExecutorOptions {
   /** Alias used by callers that name the setting after the society runtime option. */
   readonly maxConcurrentSubtasks?: number;
   /** Explicit worker requirements. By default the subtask role is used as one label. */
-  readonly requires?: readonly string[] | ((input: SwarmDispatchExecutorInput) => readonly string[]);
+  readonly requires?:
+    | readonly string[]
+    | ((input: SwarmDispatchExecutorInput) => readonly string[]);
 }
 
 interface PendingWork<T> {
@@ -108,27 +116,39 @@ function createAdmission(limit: number): <T>(run: () => Promise<T>) => Promise<T
     while (active < limit && pending.length > 0) {
       const next = pending.shift()!;
       active += 1;
-      void next.run().then(next.resolve, next.reject).finally(() => {
-        active -= 1;
-        drain();
-      });
+      void next
+        .run()
+        .then(next.resolve, next.reject)
+        .finally(() => {
+          active -= 1;
+          drain();
+        });
     }
   };
 
-  return <T>(run: () => Promise<T>): Promise<T> => new Promise<T>((resolve, reject) => {
-    pending.push({ run, resolve: resolve as (value: unknown) => void, reject });
-    drain();
-  });
+  return <T>(run: () => Promise<T>): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      pending.push({ run, resolve: resolve as (value: unknown) => void, reject });
+      drain();
+    });
 }
 
 function requirementsOf(
   input: SwarmDispatchExecutorInput,
   options: SwarmDispatchExecutorOptions,
 ): readonly string[] {
-  const configured = typeof options.requires === "function" ? options.requires(input) : options.requires;
+  const configured =
+    typeof options.requires === "function" ? options.requires(input) : options.requires;
   const context = input.context as Partial<SocietyWorkerExecutorContext>;
-  const requirements = configured ?? context.requires ?? (context.subtask === undefined ? [] : [context.subtask.role]);
-  return [...new Set(requirements.filter((value) => typeof value === "string" && value.trim().length > 0).map((value) => value.trim()))];
+  const requirements =
+    configured ?? context.requires ?? (context.subtask === undefined ? [] : [context.subtask.role]);
+  return [
+    ...new Set(
+      requirements
+        .filter((value) => typeof value === "string" && value.trim().length > 0)
+        .map((value) => value.trim()),
+    ),
+  ];
 }
 
 function replyOf(value: SocietyMemberAskReply | string, memberId: string): SocietyMemberAskReply {
@@ -161,23 +181,34 @@ function relayContext(
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
     };
     const remote = kind === "delegate" ? hubClient.delegateToMember : hubClient.askMember;
-    const result = remote !== undefined
-      ? await remote.call(hubClient, relayRequest)
-      : hubClient.relayMember !== undefined
-        ? await hubClient.relayMember(relayRequest)
-        : fallback !== undefined
-          ? await fallback(memberId, question, extra)
-          : (() => { throw new Error(`The swarm hub cannot relay ${kind === "delegate" ? "delegate_to_member" : "ask_member"}.`); })();
+    const result =
+      remote !== undefined
+        ? await remote.call(hubClient, relayRequest)
+        : hubClient.relayMember !== undefined
+          ? await hubClient.relayMember(relayRequest)
+          : fallback !== undefined
+            ? await fallback(memberId, question, extra)
+            : (() => {
+                throw new Error(
+                  `The swarm hub cannot relay ${kind === "delegate" ? "delegate_to_member" : "ask_member"}.`,
+                );
+              })();
     return replyOf(result, memberId);
   };
 
   return {
     ...context,
     ...(context.askMember !== undefined
-      ? { askMember: (memberId, question, extra = "") => relay("ask", memberId, question, extra, context.askMember) }
+      ? {
+          askMember: (memberId, question, extra = "") =>
+            relay("ask", memberId, question, extra, context.askMember),
+        }
       : {}),
     ...(context.delegateToMember !== undefined
-      ? { delegateToMember: (memberId, question, extra = "") => relay("delegate", memberId, question, extra, context.delegateToMember) }
+      ? {
+          delegateToMember: (memberId, question, extra = "") =>
+            relay("delegate", memberId, question, extra, context.delegateToMember),
+        }
       : {}),
   };
 }
@@ -195,9 +226,10 @@ export function createSwarmDispatchExecutor(
   const requestedLimit = options.maxInFlight ?? options.maxConcurrentSubtasks;
   // The remote profile queues work above its hard ceiling; it never turns a large
   // requested width into a synchronous admission error.
-  const boundedRequestedLimit = requestedLimit === undefined
-    ? undefined
-    : Math.min(OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY, requestedLimit);
+  const boundedRequestedLimit =
+    requestedLimit === undefined
+      ? undefined
+      : Math.min(OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY, requestedLimit);
   const limit = resolveRemoteFanOutConcurrency(boundedRequestedLimit, "swarm maxInFlight");
   const admit = createAdmission(limit);
   const inFlight = new Map<string, Promise<string>>();
@@ -230,7 +262,8 @@ export function createSwarmDispatchExecutor(
     };
 
     const work = admit(async () => {
-      if (input.signal?.aborted === true) throw input.signal.reason ?? new Error("The swarm subtask was stopped.");
+      if (input.signal?.aborted === true)
+        throw input.signal.reason ?? new Error("The swarm subtask was stopped.");
       await hubClient.enqueue(request);
       try {
         const result = await hubClient.waitForResult(request);
