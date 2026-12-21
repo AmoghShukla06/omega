@@ -362,7 +362,8 @@ function createHistorySlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
         try {
           const lookup = input.sessionStore as Partial<ChatSessionIndexLookup>;
           const candidates = typeof lookup.searchCandidates === "function"
-            ? await lookup.searchCandidates.call(input.sessionStore, parsed.query, input.projectId, input.userId)
+            // `--all` means every project, as the full scan below and before the index searched.
+            ? await lookup.searchCandidates.call(input.sessionStore, parsed.query, undefined, input.userId)
             : { records: await input.sessionStore.list(), sessionsSearched: undefined };
           const searched = searchChatSessions(candidates.records, parsed.query, {
             currentSessionId: liveSessionId(input), ...(Object.hasOwn(input, "userId") && input.userId !== undefined ? { userId: input.userId } : {}),
