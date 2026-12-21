@@ -36,10 +36,10 @@ describe("retry jitter documentation", () => {
     assert.ok(region, "ModelRetryOptions has a generated table");
     const lines = page.split("\n");
     const rows = lines.slice(region.start + 1, region.end);
-    assert.ok(rows.some((line) => line.startsWith('| `jitter` | `"none"` \\| `"full"` | No | `"none"` |')), "the jitter row lists both modes and the unchanged default");
+    assert.ok(rows.some((line) => line.startsWith('| `jitter` | `"none"` \\| `"full"` | No | `"full"` |')), "the jitter row lists both modes and the full default");
     assert.ok(rows.some((line) => line.startsWith('| `random` | `() => number` | No | — |') && line.includes("[0, 1)") && line.includes("Math.random")), "the random row describes the sample contract and default source");
     const prose = lines.slice(region.end + 1).join("\n").split("\n### ")[0];
-    assert.match(prose, /\*\*`jitter`\*\*[^\n]*"none"[^\n]*"full"[^\n]*Retry-After/);
+    assert.match(prose, /\*\*`jitter`\*\*[^\n]*"full"[^\n]*Retry-After[^\n]*"none"/);
     assert.match(prose, /\*\*`random`\*\*[^\n]*Math\.random[^\n]*\[0, 1\)/);
   });
 
@@ -48,8 +48,8 @@ describe("retry jitter documentation", () => {
     const guide = readFileSync(new URL("../../docs/public-docs/how-to/models/retry-failed-model-calls-options.md", import.meta.url), "utf8");
     const howTo = readFileSync(new URL("../../docs/public-docs/how-to/models/retry-failed-model-calls.md", import.meta.url), "utf8");
     assert.doesNotMatch(howTo, /The waits have no random jitter/);
-    assert.match(guide, /`jitter: "full"`/);
-    assert.match(guide, /`jitter: "none"`[^\n]*default/);
+    assert.match(guide, /Full jitter \(`jitter: "full"`\)[^\n]*default/);
+    assert.match(guide, /`jitter: "none"`[^\n]*deterministic/);
     assert.match(guide, /`random`[^\n]*`Math\.random`[^\n]*\[0, 1\)/);
     assert.match(guide, /random\(\) \* exponentialCap/);
     assert.match(guide, /Retry-After[^\n]*floor[^\n]*after jitter/);

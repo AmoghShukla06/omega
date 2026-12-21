@@ -12,6 +12,7 @@ import {
 } from "@omega/core";
 import { ChatApp } from "./App.js";
 import { createLiveTuiController } from "./live-controller.js";
+import { streamWithdrawalNotice } from "./live-controller-stream-draft.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { collector, createGitTestWorkspace, type SettleCollector } from "./settle-fixture.test-helper.js";
 import * as sessionRuntime from "../session-runtime.js";
@@ -128,6 +129,13 @@ async function fixture() {
   return { controller, provider, c: c!, ...view };
 }
 
+/** The withdrawal notice for the nonterminal verifier retraction: a discard, in plain copy, never the raw reason code. */
+function isVerifierWithdrawal(m: { readonly id: string; readonly text: string; readonly liveStream?: string }): boolean {
+  return m.liveStream === "discard" && m.id.startsWith("stream-withdrawn-")
+    && m.text === streamWithdrawalNotice("nonterminal_verifier_response") && m.text === "Draft reply withdrawn."
+    && !m.text.includes("nonterminal_verifier_response");
+}
+
 async function assertNoWithdrawnHistory(controller: ChatTuiController, provider: RetractingProvider) {
   controller.submit("successor please say hello");
   await vi.waitFor(() => expect(provider.requests.some((r) => r.messages.some((m) =>
@@ -164,7 +172,7 @@ describe("real ChatApp retraction custody", () => {
     }
     await vi.waitFor(() => expect(f.provider.repairStarted).toBe(true), { timeout: 15_000 });
     expect(f.c.streamed.join("")).toContain(DRAFT);
-    expect(f.c.messages.some((m) => m.liveStream === "discard" && m.text.includes("nonterminal_verifier_response")))
+    expect(f.c.messages.some((m) => isVerifierWithdrawal(m)))
       .toBe(true);
     // The rejected text must already be gone while the replacement is pending, not just
     // cleared incidentally by a later failure card or accepted final answer.
@@ -216,7 +224,7 @@ describe("real ChatApp retraction custody", () => {
     f.provider.finishDraft.open();
     await vi.waitFor(() => expect(f.provider.repairStarted).toBe(true), { timeout: 15_000 });
     // Collector-level oracle isolates tracker ownership from the independent compact UI filter.
-    expect(f.c.messages.some((m) => m.liveStream === "discard" && m.text.includes("nonterminal_verifier_response")))
+    expect(f.c.messages.some((m) => isVerifierWithdrawal(m)))
       .toBe(true);
     f.controller.interrupt();
     await vi.waitFor(() => expect(f.lastFrame()).not.toContain(DRAFT));

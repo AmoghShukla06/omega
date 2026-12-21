@@ -102,4 +102,5 @@ npm install @future-agi/omega-sandbox-hosted-provider@1.0.1
 
 ## Documented in
 
-No guide page links here yet.
+- [Managed sandboxes](../../integrations/tools/hosted-sandboxes.md)
+- [Sandboxes](../../integrations/tools/sandboxes.md)

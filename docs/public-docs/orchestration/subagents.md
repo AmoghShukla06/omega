@@ -308,7 +308,7 @@ From code, `FileAgentMailboxStore` reads and writes the same file, and `InMemory
 
 <details><summary>Source</summary>
 
-The default store (`packages/cli/src/agent-mailbox-command.ts:407`), the lease (`packages/core/src/agent-mailbox.ts:826`) and the session policy's default lease (`packages/core/src/agent-mailbox-policy.ts:98-104`).
+The default store (`packages/cli/src/agent-mailbox-command.ts:407`), the lease (`packages/core/src/agent-mailbox.ts:837`) and the session policy's default lease (`packages/core/src/agent-mailbox-policy.ts:98-104`).
 
 </details>
 
