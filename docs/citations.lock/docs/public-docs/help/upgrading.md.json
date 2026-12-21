@@ -16,7 +16,7 @@
       "packages/cli/src/chat-command/provider-flag-refusal.ts:37-75": [{ "text": "/** The refusal of a `--provider` given to `omega chat`: the backend it meant, or the closest ones. */", "sha": "2472aa49ac42" }],
       "packages/cli/src/chat-command/unknown-backend-refusal.ts:22-60": [{ "text": "/**", "sha": "2423a4d40b87" }],
       "packages/cli/src/chat/agent-runtime.ts:906-921": [{ "text": "function rememberMemberInstructionRenderer(", "sha": "ed8022271746" }],
-      "packages/cli/src/chat/approval-gate.ts:2550-2574": [{ "text": "/**", "sha": "0256a90cc946" }],
+      "packages/cli/src/chat/approval-gate.ts:2552-2576": [{ "text": "/**", "sha": "0256a90cc946" }],
       "packages/cli/src/chat/approval-gate.ts:530-541": [{ "text": "export function planModeRefuses(request: Pick<ToolApprovalRequest, \"toolName\" | \"annotations\">): boolean {", "sha": "2c8ba8737d93" }],
       "packages/cli/src/chat/backend-resolution.ts:117-119": [{ "text": "/** The refusal for the gateway backend (`--backend gateway`, or OMEGA_CHAT_LIVE with no backend) when no endpoint is set. */", "sha": "a2f32cf68a01" }],
       "packages/cli/src/chat/backend-resolution.ts:375-384": [{ "text": "// and nothing else.", "sha": "57c3ec62e916" }],
