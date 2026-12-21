@@ -270,15 +270,17 @@ function readsAsDeployment(command: string, depth: number): boolean {
   // one the line computes (`c=$(printf …)`), or IFS. Plain words (`for t in unit e2e; do pytest tests/$t; done`) stay one.
   const splitsLine = (text: string): boolean => hidden ? text.includes("$") : reads(text).some((name) => name === "IFS"
     || (assigned.get(name) ?? []).some((value) => /[\s$`]/.test(value)));
-  // A variable's values as plain text, through a value that is another whole variable (`for p in $PKGS`), or undefined
-  // when one is computed, read from input, a glob or IFS, or when the line does not set it.
+  // A variable's values as plain text, through a value that is another whole variable, whole or as a loop's list splits
+  // it (`for p in $PKGS`), or undefined when one is computed, read from input, a glob or IFS, or the line does not set it.
   const plainValues = (name: string, seen = 0): string[] | undefined => {
     const values = assigned.get(name);
     if (values === undefined || name === "IFS" || fed.has(name) || seen > 3) return undefined;
     const plain: string[] = [];
     for (const value of values) {
       const whole = /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(value)?.[1];
-      const more = whole !== undefined ? plainValues(whole, seen + 1) : /[$`*?[]/.test(value) ? undefined : [value];
+      const more = whole !== undefined
+        ? plainValues(whole, seen + 1)?.flatMap((text) => [text, ...text.split(/\s+/).filter((word) => word !== "")])
+        : /[$`*?[]/.test(value) ? undefined : [value];
       if (more === undefined) return undefined;
       plain.push(...more);
     }
@@ -297,8 +299,9 @@ function readsAsDeployment(command: string, depth: number): boolean {
     }
     let bindings: ReadonlyMap<string, string>[] = [new Map()];
     for (const name of names) {
-      const values = plainValues(name);
-      if (values === undefined || values.length === 0) return undefined;
+      const plain = plainValues(name);
+      if (plain === undefined || plain.length === 0) return undefined;
+      const values = [...new Set(plain)];
       bindings = bindings.flatMap((binding) => values.map((value) => new Map([...binding, [name, value]])));
       if (bindings.length > 64) return undefined;
     }

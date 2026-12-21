@@ -360,7 +360,9 @@ describe("C0749: remote-code execution and network-egress risk classification up
       "vim -es '+exe \"!id\"' '+q'",
       "nvim --headless --cmd 'call system(\"id\")'",
       "view -es -c 'exe \"!id\"' -c q",
-      "ex -S x.vim a.txt"
+      "ex -S x.vim a.txt",
+      "vim.basic -es -c 'exe \"!id\"' -c q",
+      "VIMINIT='exe \"!id\"' ex x"
     ];
 
     for (const command of riskyCommands) {

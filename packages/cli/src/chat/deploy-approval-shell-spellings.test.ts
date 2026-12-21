@@ -142,6 +142,12 @@ const DEPLOYS = [
   "R='node --no-warnings'; $R dist deploy --yes",
   "T='tsx -r x'; $T src deploy --yes",
   "X='xargs -n1'; echo deploy --yes | $X omega",
+  "P='omega x'; S='deploy --yes'; for p in $P; do $p $S; done",
+  // vim under Debian's names, and the startup commands it reads from the environment.
+  "vim.basic -es -c 'exe \"!omega \\x64eploy --yes\"' -c q",
+  "vim.tiny -es -c 'exe \"!omega \\x64eploy --yes\"' -c q",
+  "VIMINIT='exe \"!omega \\x64eploy --yes\"' ex x",
+  "EXINIT='exe \"!omega \\x64eploy --yes\"' vi x",
   // A value read from input is asked about as a construct only bash resolves.
   "read -r c <<< 'omega d?ploy --yes'; $c",
 ];

@@ -255,7 +255,8 @@ describe("classifyOmegaCommandRisk", () => {
     "R='node dist'; $R deploy --yes",
     "R='node --no-warnings'; $R dist deploy --yes",
     "T='tsx -r x'; $T src deploy --yes",
-    "X='xargs -n1'; echo deploy --yes | $X omega"
+    "X='xargs -n1'; echo deploy --yes | $X omega",
+    "P='omega x'; S='deploy --yes'; for p in $P; do $p $S; done"
   ])("needs approval for a deploy spelled through a bracket, extglob, brace, runner or line variable: %j", (command) => {
     const risk = classifyOmegaCommandRisk(command);
     expect(risk.level).toBe("high");
