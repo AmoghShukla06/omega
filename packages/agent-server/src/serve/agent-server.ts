@@ -35,6 +35,7 @@ import { startFrontServer, type FrontServer } from "./front-server.js";
 import { SERVE_MOUNTS } from "./mounts/index.js";
 import { threadPruneMount } from "./thread-prune.js"; import { presetDeleteMount } from "./preset-delete.js"; import { createLocalDeploymentsMount } from "./local-deployments.js";
 import { createCustomMount } from "./mounts/custom.js";
+import { createSwarmMount } from "./mounts/swarm.js";
 import { createSlackChannelMount, resolveSlackChannel, type SlackChannelConfig } from "./mounts/channels-slack.js";
 import { createGmailChannelMount, resolveGmailChannel, type GmailChannelConfig } from "./mounts/channels-gmail.js";
 import { createTeamsChannelMount, resolveTeamsChannel, type TeamsChannelConfig } from "./mounts/channels-teams.js";
@@ -365,6 +366,7 @@ async function startWithProjectAuth(
   const telegram: ReturnType<typeof createTelegramChannelMount>[] = [];
   const whatsapp: ReturnType<typeof createWhatsAppChannelMount>[] = [];
   let front: FrontServer;
+  let swarm: ReturnType<typeof createSwarmMount> | undefined;
   let crons: ServeCrons | undefined;
   let dreaming: ServeMemoryDreaming | undefined;
   let draining = false;
@@ -485,6 +487,11 @@ async function startWithProjectAuth(
       options: Object.hasOwn(options, "memoryDreaming") ? options.memoryDreaming : undefined
     });
     const admission = serveAdmission(devStore, managed); // revision overlap on (the default) and managed only
+    swarm = createSwarmMount({
+      databasePath: `${path.resolve(options.storePath)}.swarm.sqlite`,
+      ownerId: `omega-serve-${process.pid}-${randomBytes(8).toString("hex")}`,
+      ...(isServeTokenDigest(options.token) ? {} : { operatorToken: options.token })
+    });
     const maxConcurrentRuns = resolveServeMaxConcurrentRuns(Object.hasOwn(options, "maxConcurrentRuns") ? options.maxConcurrentRuns : undefined, startEnv);
     const overloadRetryAfterSeconds = resolveServeOverloadRetryAfterSeconds(Object.hasOwn(options, "overloadRetryAfterSeconds") ? options.overloadRetryAfterSeconds : undefined, startEnv);
     front = await startFrontServer({
@@ -515,7 +522,7 @@ async function startWithProjectAuth(
       worker: () => ({ ...worker.info(), inFlight: worker.inFlight }), env: options.env ?? process.env,
       ...(boundAuth === undefined ? {} : { auth: boundAuth }), mounts: [...slack, ...gmail, ...teams, ...telegram, ...whatsapp, serveMemoryStore(devStore, { ...memoryStore, storePolicy, project: () => worker.project, signal: storeMove.signal }),
         ...(omegaMemoryStore === undefined ? [] : [serveMemories(devStore, omegaMemoryStore, storePolicy)]), crons.mount, threadPruneMount, presetDeleteMount, createLocalDeploymentsMount({ projectRoot: root, project: () => worker.project.name, onReadError: (name, error) => { process.stderr.write(`omega serve: the local deployment record ${name} could not be read (${error instanceof Error ? `${error.name}: ${error.message}` : "error"})\n`); },
-          runtimeStop: async (name, record) => { if (!Object.hasOwn(record, "managed")) return undefined; const [{ liveRuntimeStop }, { spawnDocker }] = await Promise.all([import("../deploy/local-docker-ops.js"), import("../deploy/docker-runner.js")]); return await liveRuntimeStop(spawnDocker(), root, name, record); }, runtimeRuns: async (name, record) => { if (!Object.hasOwn(record, "managed")) return undefined; const [{ liveRunCount }, { spawnDocker }] = await Promise.all([import("../deploy/local-runtime-runs.js"), import("../deploy/docker-runner.js")]); return await liveRunCount(spawnDocker(), root, name, record); }, runtimeContainer: async (_name, record) => { const [{ readLiveContainer }, { spawnDocker }] = await Promise.all([import("./local-deployments-container.js"), import("../deploy/docker-runner.js")]); return await readLiveContainer(spawnDocker(), record); } }), custom, telemetry.mount, ...SERVE_MOUNTS],
+          runtimeStop: async (name, record) => { if (!Object.hasOwn(record, "managed")) return undefined; const [{ liveRuntimeStop }, { spawnDocker }] = await Promise.all([import("../deploy/local-docker-ops.js"), import("../deploy/docker-runner.js")]); return await liveRuntimeStop(spawnDocker(), root, name, record); }, runtimeRuns: async (name, record) => { if (!Object.hasOwn(record, "managed")) return undefined; const [{ liveRunCount }, { spawnDocker }] = await Promise.all([import("../deploy/local-runtime-runs.js"), import("../deploy/docker-runner.js")]); return await liveRunCount(spawnDocker(), root, name, record); }, runtimeContainer: async (_name, record) => { const [{ readLiveContainer }, { spawnDocker }] = await Promise.all([import("./local-deployments-container.js"), import("../deploy/docker-runner.js")]); return await readLiveContainer(spawnDocker(), record); } }), custom, telemetry.mount, ...(swarm === undefined ? [] : [swarm.mount]), ...SERVE_MOUNTS.filter(mount => mount.name !== "swarm")],
       ...(authenticate === undefined ? {} : { authenticate }),
       authUserEmail: authUserEmailOn(options, options.env ?? process.env),
       threadExists: async id => await devStore!.records.threads.get(id) !== undefined,
@@ -548,7 +555,7 @@ async function startWithProjectAuth(
       await studio?.close();
       await managed?.revokeAsync();
     } catch { managed?.stop(); }
-    await telemetry?.shutdown().catch(() => undefined); storeMove.abort();
+    await telemetry?.shutdown().catch(() => undefined); swarm?.close(); storeMove.abort();
     devStore?.close();
     throw error;
   }
@@ -619,6 +626,7 @@ async function startWithProjectAuth(
           await sender?.stop();
           await (cronsStopped ?? cronLoop.stop()).catch(() => undefined);
           await (dreamingStopped ?? dreamRunner?.stop())?.catch(() => undefined);
+          swarm?.close();
           // After the front: requests still answered while draining need their auth.
           await projectAuth?.close?.();
         } finally { managed?.stop(); }

@@ -198,7 +198,7 @@ export class TenantLeaseError extends Error {
 }
 
 /** The accepted identifier shape, matching the house binding-id rule used elsewhere in the OS. */
-const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u;
+const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:#-]*$/u;
 
 const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/u;
 
