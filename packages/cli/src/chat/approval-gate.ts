@@ -2980,8 +2980,9 @@ function globCanNameSensitiveFile(line: string): boolean {
   return line.split(/[\s;&|<>()={},]+/u).some((word) => word.split("/").some((raw) => {
     const segment = raw.replace(/\*+/gu, "*");
     // A leading `*`, `?` or `[` skips dotfiles, and a segment with more fixed characters than any name matches none.
+    // An unclosed `[` runs to the end of the segment, so a long run of `[` is counted in one pass (the glob regex then fails to compile).
     if (/^[*?[]/u.test(segment) || !/[*?[]/u.test(segment)) return false;
-    if (segment.replace(/\[[^\]]*\]/gu, "?").replaceAll("*", "").length > GLOB_SECRET_NAME_LENGTH) return false;
+    if (segment.replace(/\[[^\]]*(?:\]|$)/gu, "?").replaceAll("*", "").length > GLOB_SECRET_NAME_LENGTH) return false;
     try {
       const glob = new RegExp(`^${segment.replace(/[.+^${}()|\\]/gu, "\\$&").replaceAll("*", ".*").replaceAll("?", ".")}$`, "u");
       return GLOB_SECRET_NAMES.some((name) => glob.test(name));
