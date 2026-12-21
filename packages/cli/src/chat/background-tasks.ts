@@ -673,7 +673,7 @@ function formatBackgroundLaneTranscript(
     lines.push(`    truncated: ${transcript.truncated.droppedMessages} message(s) dropped · ${transcript.truncated.clippedMessages} clipped`);
   }
   lines.push("");
-  return lines.join("\\n");
+  return lines.join("\n");
 }
 
 export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, json: boolean, transcriptOnly = false): string {

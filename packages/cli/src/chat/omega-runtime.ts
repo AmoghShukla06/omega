@@ -1255,6 +1255,12 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
               workspaceRoot: forgeWorkspace,
               env: options.io.env ?? process.env,
               ...(options.permissionMode !== undefined ? { permissionMode: options.permissionMode } : {}),
+              // Skip hooks only for a call plan mode is known to refuse; a tool this list does not hold
+              // keeps its guards.
+              planModeRefuses: (call) => {
+                const tool = options.tools.find((candidate) => candidate.name === call.name);
+                return tool !== undefined && planModeRefuses({ toolName: call.name, ...(tool.annotations !== undefined ? { annotations: tool.annotations } : {}) });
+              },
               excludedAgentIds: CHAT_INTERNAL_HELPER_AGENT_IDS,
               onAudit: (audit) => {
                 options.onLifecycleHookAudit?.(audit);
@@ -1265,7 +1271,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
                     const summary = audit.errors.join("; ");
                     const detail = audit.skipped === "invalid_config"
                       ? `⚠ .omega/hooks.json invalid (no hooks loaded): ${summary}\n`
-                      : `⚠ .omega/hooks.json has invalid entries (valid hooks still active; skipped invalid): ${summary}\n`;
+                      : `⚠ .omega/hooks.json has invalid entries (invalid PreToolUse entries refuse tool calls until fixed): ${summary}\n`;
                     options.io.stdout?.write(detail);
                   }
                 }
@@ -1447,7 +1453,7 @@ import {
   createRewindCheckpointStore,
   type RewindCheckpointStore
 } from "./rewind-checkpoints.js";
-import { createUntrustedTurnReadTracker, rememberSupersessionApprovalRequirement } from "./approval-gate.js";
+import { createUntrustedTurnReadTracker, planModeRefuses, rememberSupersessionApprovalRequirement } from "./approval-gate.js";
 import { firstApprovalRequirement } from "./unattended-trust-gate.js";
 
 const CHAT_INTERNAL_HELPER_AGENT_IDS: ReadonlySet<string> = new Set([

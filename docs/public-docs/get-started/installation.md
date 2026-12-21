@@ -36,9 +36,9 @@ sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubu
 # Windows PowerShell 5.1 or PowerShell 7 (Node.js >=22.18.0)
 $installer = Join-Path $env:TEMP "omega-install.ps1"
 Invoke-WebRequest https://raw.githubusercontent.com/future-agi/omega/main/scripts/install.ps1 -OutFile $installer
-& $installer
-# Pin a release with: & $installer -Version 1.8.2
-# Remove it later with: & $installer -Uninstall
+powershell -NoProfile -ExecutionPolicy Bypass -File $installer
+# Pin a release with: powershell -NoProfile -ExecutionPolicy Bypass -File $installer -Version 1.8.2
+# Remove it later with: powershell -NoProfile -ExecutionPolicy Bypass -File $installer -Uninstall
 Remove-Item $installer
 ```
 
@@ -53,7 +53,7 @@ Remove-Item $installer
 | You need | Why |
 | --- | --- |
 | Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later | SQLite stores use `node:sqlite` (unflagged from 22.13), and Omega loads TypeScript through type stripping (on by default from 22.18). CI tests this major; packages declare <!-- n: node-declared -->>=22.18.0<!-- /n -->. Check `node -v`; if missing or old, [install Node 22.18+ locally](#if-node-is-missing-or-old) |
-| On Linux, glibc 2.28 or later | Official Node.js 22 Linux builds need this libc floor. Alpine and other musl hosts need a [container image](../reference/supported-environments.md) or a matching [unofficial Node.js build](https://github.com/nodejs/unofficial-builds); the standalone installer detects both cases before downloading |
+| On Linux, glibc 2.28 or later | Official Node.js 22 Linux builds need this libc floor. Alpine and other musl hosts need a [container image](../reference/supported-environments.md) or a matching [unofficial Node.js build](https://github.com/nodejs/unofficial-builds); when Node is missing or too old, the standalone installer names the libc problem in its error |
 | pnpm <!-- n: pnpm-version -->10.12.1<!-- /n --> | The version pinned in the root `package.json` |
 | Git | To clone the repository |
 | Network access | Cloning the repository and downloading its dependencies need the network |

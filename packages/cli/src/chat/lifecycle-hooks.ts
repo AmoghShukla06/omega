@@ -6,7 +6,8 @@ import {
   redactSecretsInText,
   type JsonObject,
   type Message,
-  type RuntimeMiddleware
+  type RuntimeMiddleware,
+  type ToolCall
 } from "@omega/core";
 import { environmentSecretValues } from "../connect/known-secret-values.js";
 import { ownField, regExpExec, regExpReplace, regExpTest, splitLiteral } from "../own-fields.js";
@@ -103,6 +104,8 @@ export type ParseLifecycleHooksConfigResult =
        */
       readonly hooksByEvent?: ReadonlyMap<LifecycleHookEvent, readonly ParsedLifecycleHook[]>;
       readonly totalHooks?: number;
+      /** Events that had at least one invalid entry skipped. */
+      readonly invalidEvents?: readonly LifecycleHookEvent[];
     };
 
 export interface LoadWorkspaceHooksResult {
@@ -115,6 +118,8 @@ export interface LoadWorkspaceHooksResult {
   readonly errors?: readonly string[];
   /** True when some entries were invalid and skipped while the valid ones in `hooksByEvent` still load. */
   readonly partial?: boolean;
+  /** With `partial`: the events whose invalid entries were skipped. */
+  readonly invalidEvents?: readonly LifecycleHookEvent[];
 }
 
 export interface LifecycleHookExecutionOutcome {
@@ -179,8 +184,10 @@ export interface ChatLifecycleHooksMiddlewareOptions {
   readonly workspaceRoot: string;
   readonly env?: NodeJS.ProcessEnv;
   readonly trusted?: boolean;
-  /** Current chat permission posture; plan mode must not execute workspace tool hooks. */
+  /** Current chat permission posture; plan mode skips tool hooks only for calls it refuses. */
   readonly permissionMode?: () => string;
+  /** Whether plan mode refuses this call. Hooks keep running (and guarding) for calls plan mode allows. */
+  readonly planModeRefuses?: (call: ToolCall) => boolean;
   readonly excludedAgentIds?: ReadonlySet<string>;
   readonly maxStopVetoes?: number;
   readonly onAudit?: (audit: LifecycleHookAuditRecord) => void;
@@ -524,6 +531,12 @@ export function parseLifecycleHooksConfig(raw: unknown): ParseLifecycleHooksConf
   for (const event of LIFECYCLE_HOOK_EVENTS) {
     buckets.set(event, []);
   }
+  const invalidEvents = new Set<LifecycleHookEvent>();
+  const parseEventRules = (event: LifecycleHookEvent, rawList: unknown, label: string, allowEventKey = false): void => {
+    const before = errors.length;
+    parseRuleListForEvent(event, rawList, label, buckets.get(event)!, errors, allowEventKey);
+    if (errors.length > before) invalidEvents.add(event);
+  };
 
   const rootKeys = Object.keys(raw);
   const hasHooksWrapper = Object.hasOwn(raw, "hooks");
@@ -554,7 +567,7 @@ export function parseLifecycleHooksConfig(raw: unknown): ParseLifecycleHooksConf
           errors.push(`${entryLabel}.event must be one of ${LIFECYCLE_HOOK_EVENTS.join(", ")}.`);
           continue;
         }
-        parseRuleListForEvent(eventRaw as LifecycleHookEvent, [entry], entryLabel, buckets.get(eventRaw as LifecycleHookEvent)!, errors, true);
+        parseEventRules(eventRaw as LifecycleHookEvent, [entry], entryLabel, true);
       }
     } else if (isPlainRecord(hooksField) && !hasForbiddenKeys(hooksField)) {
       for (const key of Object.keys(hooksField)) {
@@ -562,13 +575,7 @@ export function parseLifecycleHooksConfig(raw: unknown): ParseLifecycleHooksConf
           errors.push(`Unsupported hook event "${key}". Allowed events: ${LIFECYCLE_HOOK_EVENTS.join(", ")}.`);
           continue;
         }
-        parseRuleListForEvent(
-          key as LifecycleHookEvent,
-          ownKeyValue(hooksField, key),
-          `hooks.${key}`,
-          buckets.get(key as LifecycleHookEvent)!,
-          errors
-        );
+        parseEventRules(key as LifecycleHookEvent, ownKeyValue(hooksField, key), `hooks.${key}`);
       }
     } else {
       errors.push("hooks field must be an object keyed by event name or an array of hook rules.");
@@ -577,13 +584,7 @@ export function parseLifecycleHooksConfig(raw: unknown): ParseLifecycleHooksConf
   } else {
     for (const key of rootKeys) {
       if (!VALID_EVENTS.has(key)) continue;
-      parseRuleListForEvent(
-        key as LifecycleHookEvent,
-        ownKeyValue(raw, key),
-        key,
-        buckets.get(key as LifecycleHookEvent)!,
-        errors
-      );
+      parseEventRules(key as LifecycleHookEvent, ownKeyValue(raw, key), key);
     }
   }
 
@@ -604,7 +605,7 @@ export function parseLifecycleHooksConfig(raw: unknown): ParseLifecycleHooksConf
     return { ok: false, errors: [...errors, ...limitErrors] };
   }
   if (errors.length > 0) {
-    return { ok: false, errors, hooksByEvent: buckets, totalHooks };
+    return { ok: false, errors, hooksByEvent: buckets, totalHooks, invalidEvents: [...invalidEvents] };
   }
   return { ok: true, hooksByEvent: buckets, totalHooks };
 }
@@ -886,7 +887,8 @@ export function loadWorkspaceLifecycleHooks(input: {
       configPath,
       hooksByEvent: parsed.hooksByEvent,
       totalHooks: parsed.totalHooks ?? 0,
-      errors: parsed.errors
+      errors: parsed.errors,
+      ...(parsed.invalidEvents !== undefined ? { invalidEvents: parsed.invalidEvents } : {})
     };
   }
   if (!parsed.ok) {
@@ -1354,6 +1356,23 @@ export async function runWorkspaceLifecycleHooks(
   }
 
   const auditConfigErrors = loaded.errors !== undefined ? { errors: loaded.errors } : {};
+  // A typo must not switch a guard off: while a PreToolUse entry is invalid, PreToolUse fails closed.
+  if (input.event === "PreToolUse" && loaded.partial === true && loaded.invalidEvents?.includes("PreToolUse") === true) {
+    const firstPreToolUseError = loaded.errors?.find((error) => error.includes("PreToolUse")) ?? loaded.errors?.[0];
+    const blockReason = `Refused ${input.toolName ?? "tool"} because .omega/hooks.json has invalid PreToolUse entries${firstPreToolUseError === undefined ? "." : `: ${firstPreToolUseError}`}`;
+    const audit: LifecycleHookAuditRecord = {
+      protocol: LIFECYCLE_HOOKS_PROTOCOL,
+      event: input.event,
+      trusted: true,
+      hooksEvaluated: 0,
+      hooksExecuted: 0,
+      blocked: true,
+      blockReason,
+      ...auditConfigErrors
+    };
+    input.onAudit?.(audit);
+    return { event: input.event, trusted: true, blocked: true, blockReason, outcomes: [], audit };
+  }
   const eventHooks = loaded.hooksByEvent.get(input.event) ?? [];
   const target = matcherTargetForEvent(input);
   const matching = eventHooks.filter((hook) => hook.enabled && matchesHookPattern(hook.matchers, target));
@@ -1508,11 +1527,14 @@ export function createChatLifecycleHooksMiddleware(
 ): RuntimeMiddleware {
   const excluded = options.excludedAgentIds;
   const maxStopVetoes = Math.max(0, Math.trunc(options.maxStopVetoes ?? DEFAULT_MAX_STOP_VETOES));
+  const skipsTool = (agentId: string, call: ToolCall): boolean =>
+    excluded?.has(agentId) === true
+    || (options.permissionMode?.() === "plan" && options.planModeRefuses?.(call) === true);
 
   return {
     name: "workspace-lifecycle-hooks",
     async beforeTool(call, context) {
-      if (excluded?.has(context.agent.id) === true || options.permissionMode?.() === "plan") {
+      if (skipsTool(context.agent.id, call)) {
         return undefined;
       }
       const toolInput = ownField(call, "arguments");
@@ -1539,7 +1561,7 @@ export function createChatLifecycleHooksMiddleware(
       return undefined;
     },
     async afterTool(result, context) {
-      if (excluded?.has(context.agent.id) === true || options.permissionMode?.() === "plan") {
+      if (skipsTool(context.agent.id, context.call)) {
         return undefined;
       }
       const toolInput = ownField(context.call, "arguments");
@@ -1635,7 +1657,7 @@ export function lifecycleHookConfigWarning(record: {
   if (record.skipped !== undefined) {
     return `.omega/hooks.json is invalid, so NO workspace hooks will run: ${summary}. Run \`omega doctor\` for details.`;
   }
-  return `.omega/hooks.json has ${errors.length} validation error${errors.length === 1 ? "" : "s"}; those entries are skipped and the valid hooks still run: ${summary}. Run \`omega doctor\` for details.`;
+  return `.omega/hooks.json has ${errors.length} validation error${errors.length === 1 ? "" : "s"}; those entries are skipped and the valid hooks still run (an invalid PreToolUse entry refuses tool calls until fixed): ${summary}. Run \`omega doctor\` for details.`;
 }
 
 /**

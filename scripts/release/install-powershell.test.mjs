@@ -47,7 +47,11 @@ test("the installation guide exposes the PowerShell path and its lifecycle comma
     docs,
     /Invoke-WebRequest https:\/\/raw\.githubusercontent\.com\/future-agi\/omega\/main\/scripts\/install\.ps1/,
   );
-  assert.match(docs, /& \$installer/);
+  // Client Windows defaults to the Restricted execution policy, so `& $installer` would refuse to run.
+  assert.match(docs, /powershell -NoProfile -ExecutionPolicy Bypass -File \$installer\n/);
+  assert.match(docs, /-ExecutionPolicy Bypass -File \$installer -Version 1\.8\.2/);
+  assert.match(docs, /-ExecutionPolicy Bypass -File \$installer -Uninstall/);
+  assert.doesNotMatch(docs, /& \$installer/);
   assert.match(docs, /Remove-Item \$installer/);
   assert.match(docs, /-Version 1\.8\.2/);
   assert.match(docs, /-Uninstall/);

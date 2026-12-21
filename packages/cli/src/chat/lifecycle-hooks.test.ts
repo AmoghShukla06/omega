@@ -143,7 +143,7 @@ describe("lifecycle-hooks schema validation and matchers", () => {
 });
 
 describe("lifecycle-hooks permission modes", () => {
-  it("does not execute workspace tool hooks in plan mode", async () => {
+  it("does not execute workspace tool hooks for calls plan mode refuses", async () => {
     const workspace = makeTempDir("omega-hooks-plan-mode-");
     const marker = path.join(workspace, "hook-ran.txt");
     writeHooksConfig(workspace, {
@@ -166,7 +166,8 @@ describe("lifecycle-hooks permission modes", () => {
     const planMiddleware = createChatLifecycleHooksMiddleware({
       workspaceRoot: workspace,
       trusted: true,
-      permissionMode: () => "plan"
+      permissionMode: () => "plan",
+      planModeRefuses: (refused) => refused.name === "write_file"
     });
     await planMiddleware.beforeTool?.(call, context);
     expect(existsSync(marker)).toBe(false);
@@ -178,6 +179,31 @@ describe("lifecycle-hooks permission modes", () => {
     });
     await defaultMiddleware.beforeTool?.(call, context);
     expect(existsSync(marker)).toBe(true);
+  });
+
+  it("keeps a blocking PreToolUse hook active for reads plan mode allows", async () => {
+    const workspace = makeTempDir("omega-hooks-plan-read-");
+    writeHooksConfig(workspace, {
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: "file_read",
+            command: [process.execPath, "-e", 'process.stderr.write("no .env reads"); process.exit(2);']
+          }
+        ]
+      }
+    });
+    const middleware = createChatLifecycleHooksMiddleware({
+      workspaceRoot: workspace,
+      trusted: true,
+      permissionMode: () => "plan",
+      planModeRefuses: (call) => call.name !== "file_read"
+    });
+    const outcome = await middleware.beforeTool?.(
+      { name: "file_read", arguments: { path: ".env" } } as never,
+      { agent: { id: "test-agent" }, state: new Map() } as never
+    );
+    expect(outcome).toMatchObject({ limit: "refuse", message: expect.stringContaining("no .env reads") });
   });
 });
 
@@ -559,6 +585,32 @@ describe("lifecycle-hooks execution semantics, timeouts, and malformed config ha
     expect(spawnFailure.blocked).toBe(true);
     expect(spawnFailure.blockReason).toContain("missing-hook");
     expect(spawnFailure.outcomes[0]?.outcome).toBe("error");
+  });
+
+  it("refuses PreToolUse when a PreToolUse entry is invalid, even if other entries load", async () => {
+    const workspace = makeTempDir("omega-hooks-partial-guard-");
+    writeHooksConfig(workspace, {
+      hooks: {
+        PostToolUse: [{ matcher: "*", command: [process.execPath, "-e", "process.exit(0)"] }],
+        PreToolUse: [{ matcher: "*", timeoutMs: "5000", command: [process.execPath, "-e", "process.exit(2)"] }]
+      }
+    });
+    const result = await runWorkspaceLifecycleHooks({
+      workspaceRoot: workspace,
+      event: "PreToolUse",
+      trusted: true,
+      toolName: "write_file"
+    });
+    expect(result.blocked).toBe(true);
+    expect(result.blockReason).toContain("invalid PreToolUse entries");
+    expect(result.blockReason).toContain("timeoutMs");
+    const post = await runWorkspaceLifecycleHooks({
+      workspaceRoot: workspace,
+      event: "PostToolUse",
+      trusted: true,
+      toolName: "write_file"
+    });
+    expect(post.blocked).toBe(false);
   });
 
   it("enforces bounded timeout and kills hanging hook process groups cleanly", async () => {

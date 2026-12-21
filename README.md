@@ -188,7 +188,7 @@ On Windows, the PowerShell installer uses the npm package and keeps the Node.js 
 ```powershell
 $installer = Join-Path $env:TEMP "omega-install.ps1"
 Invoke-WebRequest https://raw.githubusercontent.com/future-agi/omega/main/scripts/install.ps1 -OutFile $installer
-& $installer
+powershell -NoProfile -ExecutionPolicy Bypass -File $installer
 Remove-Item $installer
 ```
 

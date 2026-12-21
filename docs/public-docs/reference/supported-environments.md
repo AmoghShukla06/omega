@@ -7,7 +7,7 @@ Node versions, operating systems and Docker, and which of them CI tests. A row m
 
 The libraries declare `"engines": { "node": ">=22.18.0" }`: `node:sqlite` works without a flag, and Node.js strips TypeScript types by default from release 22.18, so `omega dev` can run a TypeScript project with plain `node` ([Node's TypeScript support](https://nodejs.org/api/typescript.html)).
 
-On Linux, official Node.js 22 builds require **glibc 2.28 or later**. Alpine and other musl-based systems are outside that Node build profile. The standalone installer checks for musl and older glibc before downloading; use the [GHCR container image](../get-started/installation.md#quick-install-ga-v182) or a matching [unofficial Node.js build](https://github.com/nodejs/unofficial-builds) on those hosts. Omega's JavaScript bundle has no separate glibc floor, but it still needs a Node runtime that can execute it.
+On Linux, official Node.js 22 builds require **glibc 2.28 or later**. Alpine and other musl-based systems are outside that Node build profile. A host that already runs Node.js 22.18 or later installs normally; when Node is missing or too old, the standalone installer names musl or an older glibc in its error. On those hosts, install Node from the distribution, or use the [GHCR container image](../get-started/installation.md#quick-install-ga-v182) or a matching [unofficial Node.js build](https://github.com/nodejs/unofficial-builds). Omega's JavaScript bundle has no separate glibc floor, but it still needs a Node runtime that can execute it.
 
 | Node line | Status | CI jobs | Node's end of life |
 | --- | --- | --- | --- |

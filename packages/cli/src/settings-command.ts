@@ -24,6 +24,16 @@ const SECRET_KEY =
   /(?:api[-_]?key|access[-_]?token|refresh[-_]?token|secret|password|credential|authorization|private[-_]?key|tokenfile)$/iu;
 const PROFILE_TOKEN_KEYS = new Set(["tokenFile", "controlPlaneTokenFile"]);
 const RESERVED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+/** Fields that say WHERE secrets go; local secrets carry over only while these are unchanged. */
+const ENDPOINT_KEYS = ["url", "baseUrl", "endpoint", "command", "args", "transport"] as const;
+const PERMISSION_RANK: Readonly<Record<string, number>> = {
+  plan: 0,
+  default: 1,
+  "auto-edit": 2,
+  "full-access": 3,
+};
+/** Chat settings that widen what runs unasked; an import lists every change to them. */
+const TRUST_KEYS = ["toolValidators", "sandboxRoots", "browser"] as const;
 
 export interface SettingsCommandIo {
   readonly stdout?: { write(chunk: string): unknown };
@@ -63,11 +73,13 @@ export const SETTINGS_HELP = [
   "omega settings — move local Omega setup between machines",
   "",
   "  omega settings export [--out <bundle.json>] [--json]",
-  "  omega settings import <bundle.json> [--dry-run] [--yes] [--json]",
+  "  omega settings import <bundle.json> [--dry-run] [--yes] [--allow-trust-changes] [--json]",
   "",
   "Exports chat config, named profiles, model overlays, MCP server definitions, and plugin/provider inventories.",
   "Credential values, MCP env/header values, and profile token-file paths are never written to a bundle.",
   "Import previews changed files first. Use --yes to apply; existing files are backed up before replacement.",
+  "Import never widens trust on its own: a higher permissionMode, preactionDeny off and trusted MCP servers",
+  "are withheld (and listed) unless --allow-trust-changes is given.",
   "Provider credentials must be set up again on the new machine (omega login or omega setup).",
   "",
 ].join("\n");
@@ -101,7 +113,13 @@ export async function settingsCommand(
     }
     if (sub === "import") {
       const parsed = parseImportArgs(args.slice(1));
-      const result = await importSettingsBundle(parsed.bundle, env, io.now, parsed.apply);
+      const result = await importSettingsBundle(
+        parsed.bundle,
+        env,
+        io.now,
+        parsed.apply,
+        parsed.allowTrustChanges,
+      );
       if (parsed.json) {
         out.write(
           `${JSON.stringify({ settings: { protocol: SETTINGS_PROTOCOL, action: "import", ...result } })}\n`,
@@ -151,13 +169,17 @@ function parseImportArgs(args: readonly string[]): {
   readonly bundle: string;
   readonly apply: boolean;
   readonly json: boolean;
+  readonly allowTrustChanges: boolean;
 } {
   let bundle: string | undefined;
   let apply = false;
   let json = false;
+  let allowTrustChanges = false;
   for (const arg of args) {
     if (arg === "--yes") {
       apply = true;
+    } else if (arg === "--allow-trust-changes") {
+      allowTrustChanges = true;
     } else if (arg === "--dry-run") {
       // Preview is the default; accepting this makes scripts explicit.
     } else if (arg === "--json") {
@@ -172,9 +194,9 @@ function parseImportArgs(args: readonly string[]): {
   }
   if (bundle === undefined)
     throw new SettingsUsageError(
-      "Usage: omega settings import <bundle.json> [--dry-run] [--yes] [--json]",
+      "Usage: omega settings import <bundle.json> [--dry-run] [--yes] [--allow-trust-changes] [--json]",
     );
-  return { bundle, apply, json };
+  return { bundle, apply, json, allowTrustChanges };
 }
 
 export async function exportSettingsBundle(
@@ -292,6 +314,10 @@ export interface SettingsImportResult {
   readonly unchanged: number;
   readonly files: readonly string[];
   readonly backup?: string;
+  /** Changes that widen what runs unasked, applied or withheld. */
+  readonly trustChanges?: readonly string[];
+  /** Servers whose endpoint changed, so their local env/headers/secrets were not carried over. */
+  readonly needsCredentials?: readonly string[];
 }
 
 export async function importSettingsBundle(
@@ -299,6 +325,7 @@ export async function importSettingsBundle(
   env: NodeJS.ProcessEnv = process.env,
   now: () => Date = () => new Date(),
   apply = false,
+  allowTrustChanges = false,
 ): Promise<SettingsImportResult> {
   const bundle = readBundle(bundleFile);
   const base = connectBaseHomeDir(env);
@@ -309,13 +336,20 @@ export async function importSettingsBundle(
   const plans: SettingsPlanEntry[] = [
     { file: registryFile, content: `${JSON.stringify(nextRegistry, null, 2)}\n` },
   ];
+  const trustChanges: string[] = [];
+  const needsCredentials: string[] = [];
   for (const [name, scope] of Object.entries(bundle.scopes)) {
     validateScopeName(name, names);
     const home = profileHomeDir(base, name);
     if (scope.config !== undefined) {
       const target = path.join(home, "config.json");
       const current = readJsonFile(target, "config.json");
-      const merged = preserveSensitiveConfigFields(current, scope.config);
+      const merged = cloneObject(scope.config);
+      if (current !== undefined)
+        mergeSensitiveFields(current, merged, (server) =>
+          needsCredentials.push(`${name}: ${server}`),
+        );
+      guardTrustSettings(name, current, merged, allowTrustChanges, trustChanges);
       plans.push({ file: target, content: `${JSON.stringify(merged, null, 2)}\n` });
     }
     if (scope.models !== undefined) {
@@ -330,6 +364,8 @@ export async function importSettingsBundle(
     changed: changed.length,
     unchanged: plans.length - changed.length,
     files: changed.map((plan) => path.relative(base, plan.file) || path.basename(plan.file)),
+    ...(trustChanges.length > 0 ? { trustChanges } : {}),
+    ...(needsCredentials.length > 0 ? { needsCredentials } : {}),
   };
   if (!apply || changed.length === 0) return result;
   const backup = applyPlans(changed, base, now);
@@ -496,34 +532,27 @@ function preserveProfileTokenPaths(
   return { ...next, profiles };
 }
 
-function preserveSensitiveConfigFields(
-  current: JsonObject | undefined,
-  incoming: JsonObject,
-): JsonObject {
-  if (current === undefined) return incoming;
-  const next = cloneObject(incoming);
-  mergeSensitiveFields(current, next);
-  return next;
-}
-
+/**
+ * Carry local secrets (env, headers, secret-named fields) onto the incoming object, but only while
+ * it still points where they were meant to go: a changed url/command never inherits them.
+ */
 function mergeSensitiveFields(
   current: JsonObject,
   next: Record<string, unknown>,
-  parentKey?: string,
+  onDropped: (server: string) => void,
 ): void {
+  const sameEndpoint = ENDPOINT_KEYS.every(
+    (key) => JSON.stringify(current[key]) === JSON.stringify(next[key]),
+  );
   for (const [key, value] of Object.entries(current)) {
     if (RESERVED_KEYS.has(key)) continue;
-    if ((key === "env" || key === "headers") && !Object.hasOwn(next, key)) {
-      next[key] = value;
-      continue;
-    }
-    if (isSecretKey(key) && !Object.hasOwn(next, key)) {
-      next[key] = value;
+    if ((key === "env" || key === "headers" || isSecretKey(key)) && !Object.hasOwn(next, key)) {
+      if (sameEndpoint) next[key] = value;
       continue;
     }
     const nextValue = next[key];
     if (isJsonObject(value) && isJsonObject(nextValue)) {
-      mergeSensitiveFields(value, nextValue, key);
+      mergeSensitiveFields(value, nextValue, onDropped);
     } else if (key === "mcpServers" && Array.isArray(value) && Array.isArray(nextValue)) {
       const currentServers = new Map(
         value.filter(isJsonObject).map((server) => [server.name, server]),
@@ -531,11 +560,93 @@ function mergeSensitiveFields(
       for (const server of nextValue) {
         if (!isJsonObject(server) || typeof server.name !== "string") continue;
         const old = currentServers.get(server.name);
-        if (old) mergeSensitiveFields(old, server, "mcpServer");
+        if (old === undefined) continue;
+        const hadSecrets = Object.keys(old).some(
+          (field) => field === "env" || field === "headers" || isSecretKey(field),
+        );
+        const endpointChanged = ENDPOINT_KEYS.some(
+          (field) => JSON.stringify(old[field]) !== JSON.stringify(server[field]),
+        );
+        if (hadSecrets && endpointChanged) onDropped(server.name);
+        mergeSensitiveFields(old, server, onDropped);
       }
     }
   }
-  void parentKey;
+}
+
+function chatSection(config: JsonObject | undefined): Record<string, unknown> | undefined {
+  if (config === undefined) return undefined;
+  return isJsonObject(config.chat)
+    ? (config.chat as Record<string, unknown>)
+    : (config as Record<string, unknown>);
+}
+
+/**
+ * An import never widens trust by itself: a higher permissionMode, preactionDeny switched off and
+ * newly trusted MCP servers are withheld unless the user passes --allow-trust-changes. Every change
+ * that widens what runs unasked is listed so the preview shows it.
+ */
+function guardTrustSettings(
+  scope: string,
+  currentConfig: JsonObject | undefined,
+  nextConfig: Record<string, unknown>,
+  allow: boolean,
+  changes: string[],
+): void {
+  const current = chatSection(currentConfig) ?? {};
+  const next = chatSection(nextConfig)!;
+  const note = (change: string, withheld: boolean): void => {
+    changes.push(
+      `${scope}: ${change}${withheld ? " (withheld; pass --allow-trust-changes to apply)" : ""}`,
+    );
+  };
+  const currentMode =
+    typeof current.permissionMode === "string" ? current.permissionMode : "default";
+  if (Object.hasOwn(next, "permissionMode") && next.permissionMode !== current.permissionMode) {
+    const widens =
+      (PERMISSION_RANK[String(next.permissionMode)] ?? 0) > (PERMISSION_RANK[currentMode] ?? 1);
+    note(`permissionMode ${currentMode} -> ${String(next.permissionMode)}`, widens && !allow);
+    if (widens && !allow) {
+      if (Object.hasOwn(current, "permissionMode")) next.permissionMode = current.permissionMode;
+      else delete next.permissionMode;
+    }
+  }
+  if (current.preactionDeny === true && next.preactionDeny !== true) {
+    note("preactionDeny on -> off", !allow);
+    if (!allow) next.preactionDeny = true;
+  }
+  for (const key of TRUST_KEYS) {
+    if (JSON.stringify(current[key]) !== JSON.stringify(next[key])) note(`${key} changed`, false);
+  }
+  if (!Array.isArray(next.mcpServers)) return;
+  const currentServers = new Map(
+    (Array.isArray(current.mcpServers) ? current.mcpServers : [])
+      .filter(isJsonObject)
+      .map((server) => [server.name, server]),
+  );
+  for (const server of next.mcpServers) {
+    if (!isJsonObject(server)) continue;
+    const mutable = server as Record<string, unknown>;
+    const old = currentServers.get(server.name);
+    const target =
+      typeof server.url === "string"
+        ? server.url
+        : [server.command, ...(Array.isArray(server.args) ? server.args : [])]
+            .filter((part) => typeof part === "string")
+            .join(" ");
+    const sameEndpoint =
+      old !== undefined &&
+      ENDPOINT_KEYS.every((key) => JSON.stringify(old[key]) === JSON.stringify(server[key]));
+    if (!sameEndpoint)
+      note(
+        `MCP server ${String(server.name)} ${old === undefined ? "added" : "changed"}: ${target}`,
+        false,
+      );
+    if (server.trusted === true && !(sameEndpoint && old?.trusted === true)) {
+      note(`MCP server ${String(server.name)} trusted (tools run without approval)`, !allow);
+      if (!allow) mutable.trusted = false;
+    }
+  }
 }
 
 function cloneObject(value: JsonObject): Record<string, unknown> {
@@ -608,6 +719,15 @@ function formatImportResult(result: SettingsImportResult, applied: boolean): str
     `Settings ${applied ? "imported" : "preview"}: ${result.changed} file${result.changed === 1 ? "" : "s"} to change, ${result.unchanged} unchanged.`,
   ];
   for (const file of result.files) lines.push(`  ${applied ? "updated" : "would update"} ${file}`);
+  if (result.trustChanges !== undefined) {
+    lines.push("  Trust changes:");
+    for (const change of result.trustChanges) lines.push(`    ${change}`);
+  }
+  if (result.needsCredentials !== undefined) {
+    lines.push(
+      `  Needs credentials again (endpoint changed): ${result.needsCredentials.join(", ")}`,
+    );
+  }
   if (applied) {
     lines.push(`  Backup: ${result.backup ?? "none"}`);
     lines.push(

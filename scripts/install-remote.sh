@@ -54,7 +54,9 @@ ok()   { printf '\033[32m✓ %s\033[0m\n' "$*"; }
 warn() { printf '\033[33m! %s\033[0m\n' "$*" >&2; }
 die()  { printf '\033[31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
 
-check_linux_libc() {
+# The bundle is plain JavaScript run by the user's own Node, so libc only matters when Node itself
+# is missing or too old: then this explains why an official Node build may not run here.
+linux_libc_hint() {
   [ "${OS}" = "Linux" ] || return 0
 
   _ldd="$(command -v ldd 2>/dev/null || true)"
@@ -62,12 +64,16 @@ check_linux_libc() {
   if [ -n "${_ldd}" ]; then
     _libc_line="$("${_ldd}" --version 2>&1 | sed -n '1p' || true)"
   fi
+  _musl=""
   case "${_libc_line}" in
-    *musl*|*Musl*)
-      die "this Linux host uses musl; official Node.js ${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}+ builds require glibc ${MIN_GLIBC_MAJOR}.${MIN_GLIBC_MINOR}+. Use a compatible container image such as ghcr.io/future-agi/omega-server or an unofficial Node.js musl build from https://github.com/nodejs/unofficial-builds (see supported environments)."
-      ;;
+    *musl*|*Musl*) _musl=1 ;;
   esac
-  [ -f /etc/alpine-release ] && die "this Linux host appears to use musl; official Node.js ${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}+ builds require glibc ${MIN_GLIBC_MAJOR}.${MIN_GLIBC_MINOR}+. Use a compatible container image such as ghcr.io/future-agi/omega-server or an unofficial Node.js musl build from https://github.com/nodejs/unofficial-builds (see supported environments)."
+  [ -f /etc/alpine-release ] && _musl=1
+  if [ -n "${_musl}" ]; then
+    printf ' This Linux host uses musl; official Node.js %s.%s+ builds require glibc %s.%s+. Install Node from your distribution (apk add nodejs), use a compatible container image such as ghcr.io/future-agi/omega-server, or an unofficial Node.js musl build from https://github.com/nodejs/unofficial-builds (see supported environments).' \
+      "${MIN_NODE_MAJOR}" "${MIN_NODE_MINOR}" "${MIN_GLIBC_MAJOR}" "${MIN_GLIBC_MINOR}"
+    return 0
+  fi
 
   _glibc_version="$(printf '%s\n' "${_libc_line}" | sed -n 's/.*\([0-9][0-9]*\)\.\([0-9][0-9]*\).*/\1 \2/p')"
   if [ -z "${_glibc_version}" ]; then
@@ -84,7 +90,8 @@ check_linux_libc() {
   esac
   if [ "${_glibc_major}" -lt "${MIN_GLIBC_MAJOR}" ] 2>/dev/null || \
     { [ "${_glibc_major}" -eq "${MIN_GLIBC_MAJOR}" ] 2>/dev/null && [ "${_glibc_minor}" -lt "${MIN_GLIBC_MINOR}" ] 2>/dev/null; }; then
-    die "this Linux host has glibc ${_glibc_major}.${_glibc_minor}; official Node.js ${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}+ builds require glibc ${MIN_GLIBC_MAJOR}.${MIN_GLIBC_MINOR}+. Use a compatible container image such as ghcr.io/future-agi/omega-server or an unofficial Node.js older-glibc build from https://github.com/nodejs/unofficial-builds (see supported environments)."
+    printf ' This Linux host has glibc %s.%s; official Node.js %s.%s+ builds require glibc %s.%s+. Use a compatible container image such as ghcr.io/future-agi/omega-server or an unofficial Node.js older-glibc build from https://github.com/nodejs/unofficial-builds (see supported environments).' \
+      "${_glibc_major}" "${_glibc_minor}" "${MIN_NODE_MAJOR}" "${MIN_NODE_MINOR}" "${MIN_GLIBC_MAJOR}" "${MIN_GLIBC_MINOR}"
   fi
 }
 
@@ -432,7 +439,6 @@ github_checksum_entry() {
 OS="$(uname -s 2>/dev/null || echo unknown)"
 ARCH="$(uname -m 2>/dev/null || echo unknown)"
 say "omega installer — ${OS}/${ARCH}"
-check_linux_libc
 
 # ── 4. Fetch the manifest / SHA256SUMS.txt (channel head or pinned version) ───
 if [ "${INSTALL_SOURCE}" = "github" ]; then
@@ -618,10 +624,10 @@ if command -v node >/dev/null 2>&1; then
     _ver_err="$(node -- "${PACKAGE}/omega-launch.cjs" --version 2>&1 >/dev/null)" || \
       warn "the staged build did not pass its --version check on this Node${_ver_err:+: ${_ver_err}}"
   else
-    die "Node.js ${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}+ is required to run omega (found $(node -v 2>/dev/null || echo unknown)). Install Node 22.18+ (e.g. nvm install 22 or https://nodejs.org) or use Homebrew (brew install future-agi/tap/omega) and retry."
+    die "Node.js ${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}+ is required to run omega (found $(node -v 2>/dev/null || echo unknown)). Install Node 22.18+ (e.g. nvm install 22 or https://nodejs.org) or use Homebrew (brew install future-agi/tap/omega) and retry.$(linux_libc_hint)"
   fi
 else
-  die "Node.js was not found. omega requires Node.js ${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}+ to run. Install Node 22.18+ (e.g. nvm install 22 or https://nodejs.org) or use Homebrew (brew install future-agi/tap/omega) and retry."
+  die "Node.js was not found. omega requires Node.js ${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}+ to run. Install Node 22.18+ (e.g. nvm install 22 or https://nodejs.org) or use Homebrew (brew install future-agi/tap/omega) and retry.$(linux_libc_hint)"
 fi
 
 # Stage inside a non-predictable mktemp directory beside INSTALL_DIR so every rename is same-filesystem (atomic).

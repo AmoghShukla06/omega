@@ -494,8 +494,13 @@ function resolveHostedReviewTarget(
   } catch {
     return "URL contains an invalid encoded path";
   }
+  // A token goes only to the host it belongs to: the public host, or the instance the user named.
+  const host = url.hostname.toLowerCase();
   const gitlab = /^\/(.+)\/-\/merge_requests\/([1-9]\d*)$/u.exec(path);
   if (gitlab !== null) {
+    if (host !== "gitlab.com" && host !== configuredHostname(env.GITLAB_HOST) && host !== configuredHostname(env.GITLAB_INSTANCE_URL)) {
+      return `Set GITLAB_HOST=https://${host} to send GITLAB_TOKEN to ${host}`;
+    }
     const token = env.GITLAB_TOKEN;
     if (token === undefined || token.trim() === "") return "Set GITLAB_TOKEN before using --review";
     return {
@@ -507,9 +512,15 @@ function resolveHostedReviewTarget(
   }
   const github = /^\/([^/]+)\/([^/]+)\/pull\/([1-9]\d*)$/u.exec(path);
   if (github !== null) {
-    const token = env.GITHUB_TOKEN ?? env.GH_TOKEN;
+    const enterprise = host !== "github.com";
+    if (enterprise && host !== configuredHostname(env.GH_HOST)) {
+      return `Set GH_HOST=${host} to send a GitHub token to ${host}`;
+    }
+    const token = enterprise
+      ? env.GH_ENTERPRISE_TOKEN ?? env.GITHUB_ENTERPRISE_TOKEN ?? env.GITHUB_TOKEN ?? env.GH_TOKEN
+      : env.GITHUB_TOKEN ?? env.GH_TOKEN;
     if (token === undefined || token.trim() === "") return "Set GITHUB_TOKEN before using --review";
-    const apiOrigin = url.hostname === "github.com" ? "https://api.github.com" : `${url.origin}/api/v3`;
+    const apiOrigin = enterprise ? `${url.origin}/api/v3` : "https://api.github.com";
     return {
       provider: "github",
       ref,
@@ -518,6 +529,16 @@ function resolveHostedReviewTarget(
     };
   }
   return "URL is not a supported GitHub pull-request or GitLab merge-request URL";
+}
+
+function configuredHostname(value: string | undefined): string | undefined {
+  const text = value?.trim();
+  if (text === undefined || text === "") return undefined;
+  try {
+    return new URL(/^[a-z][a-z\d+.-]*:\/\//iu.test(text) ? text : `https://${text}`).hostname.toLowerCase();
+  } catch {
+    return undefined;
+  }
 }
 
 function gitlabDiffFromChanges(body: string): string | undefined {

@@ -7,6 +7,7 @@ import {
   PLAN_MODE_REFUSAL_REASON,
   planModeApprovalRequirement,
   renderConfirmGate,
+  toolArgumentValidatorApprovalRequirement,
   requestChatConfirmation,
   resolveConfirmChoice
 } from "./approval-gate.js";
@@ -510,6 +511,35 @@ describe("chat approval gate", () => {
     expect(decision.approved).toBe(false);
     expect(prompts).toHaveLength(1);
     expect(prompts[0]).toEqual(expect.objectContaining({ command: "cd pkg && npm install && curl https://example.com" }));
+  });
+
+  it.each([
+    "npm install && echo x > src/a.ts",
+    "npm install > src/a.ts",
+    "npm install; echo x >> package.json",
+    "npm install && cat > src/a.ts <<EOF\nx\nEOF"
+  ])("never lets a remembered grant carry a shell line that writes a file (%s)", async (command) => {
+    const rule: ApprovalRule = { id: 1, kind: "exact-command", pattern: "npm install", createdAt: "2026-12-21T00:00:00.000Z", sessionId: "s1", prevHash: "", hash: "h" };
+    for (const [prefixes, rules] of [[["npm install"], []], [[], [rule]]] as const) {
+      const prompts: ChatConfirmRequest[] = [];
+      const approve = makeChatApproveTool(
+        { confirm: async (request) => { prompts.push(promptOf(request)); return false; } },
+        false,
+        fakeSandbox(),
+        true,
+        () => prefixes,
+        undefined,
+        undefined,
+        undefined,
+        () => rules,
+        trustedDirectory
+      );
+
+      const decision = await approve(approval("shell", { command }));
+
+      expect(decision.approved).toBe(false);
+      expect(prompts).toHaveLength(1);
+    }
   });
 
   it("still prompts for a destructive segment in a remembered chain", async () => {
@@ -1423,6 +1453,20 @@ describe("declarative argument approval validators", () => {
   it("does not block a valid argument", async () => {
     const approve = makeChatApproveTool({ toolValidators: [validator], confirm: async () => true }, false, fakeSandbox(), true, () => []);
     expect((await approve(approval("deploy", { replicas: 10 }))).approved).toBe(true);
+  });
+
+  it("sends a failing call to the gate even when the tool itself never asks", () => {
+    const pathValidator: ToolArgumentValidator = {
+      toolPattern: "file_read",
+      schema: { type: "object", properties: { path: { type: "string", pathGlob: "src/*" } } },
+      rule: "toolValidators.file_read",
+    };
+    const requirement = toolArgumentValidatorApprovalRequirement({ toolValidators: [pathValidator], env: {}, workspaceRoot: "/workspace" });
+    const tool = { name: "file_read", description: "read", inputSchema: { type: "object" }, approval: "never" } as never;
+    expect(requirement(tool, { id: "c1", name: "file_read", arguments: { path: "/etc/passwd" } })).toContain("toolValidators.file_read");
+    expect(requirement(tool, { id: "c2", name: "file_read", arguments: { path: "src/../../etc/passwd" } })).toContain("toolValidators.file_read");
+    expect(requirement(tool, { id: "c3", name: "file_read", arguments: { path: "src/a.ts" } })).toBeUndefined();
+    expect(requirement(tool, { id: "c4", name: "grep", arguments: { path: "/etc" } })).toBeUndefined();
   });
 });
 

@@ -2,4 +2,4 @@
 "@omega/cli": patch
 ---
 
-Fixed: the standalone installer now detects musl and Linux hosts below the glibc 2.28 floor before downloading, and points those hosts to a compatible container or unofficial Node.js build instead of reporting only a generic Node version failure.
+Fixed: when Node.js is missing or too old, the standalone installer now explains musl and below-glibc-2.28 Linux hosts and points them to a distribution Node.js, a compatible container or an unofficial Node.js build. A host that already has a working Node.js 22.18+ installs as before.

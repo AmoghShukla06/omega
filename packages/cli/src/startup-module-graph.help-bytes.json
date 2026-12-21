@@ -37,7 +37,7 @@
   },
   "settings --help": {
     "status": 0,
-    "stdout": "omega settings — move local Omega setup between machines\n\n  omega settings export [--out <bundle.json>] [--json]\n  omega settings import <bundle.json> [--dry-run] [--yes] [--json]\n\nExports chat config, named profiles, model overlays, MCP server definitions, and plugin/provider inventories.\nCredential values, MCP env/header values, and profile token-file paths are never written to a bundle.\nImport previews changed files first. Use --yes to apply; existing files are backed up before replacement.\nProvider credentials must be set up again on the new machine (omega login or omega setup).\n\n"
+    "stdout": "omega settings — move local Omega setup between machines\n\n  omega settings export [--out <bundle.json>] [--json]\n  omega settings import <bundle.json> [--dry-run] [--yes] [--allow-trust-changes] [--json]\n\nExports chat config, named profiles, model overlays, MCP server definitions, and plugin/provider inventories.\nCredential values, MCP env/header values, and profile token-file paths are never written to a bundle.\nImport previews changed files first. Use --yes to apply; existing files are backed up before replacement.\nImport never widens trust on its own: a higher permissionMode, preactionDeny off and trusted MCP servers\nare withheld (and listed) unless --allow-trust-changes is given.\nProvider credentials must be set up again on the new machine (omega login or omega setup).\n\n"
   },
   "auth --help": {
     "status": 0,

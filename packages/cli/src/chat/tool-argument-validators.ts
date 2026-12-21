@@ -1,3 +1,5 @@
+import { realpathSync } from "node:fs";
+import path from "node:path";
 import { ownField } from "../own-fields.js";
 
 /** A deliberately small, JSON-only subset of JSON Schema for pre-tool-call policy. */
@@ -251,27 +253,70 @@ export function parseToolArgumentValidators(raw: unknown): ParsedToolArgumentVal
   return { validators, errors };
 }
 
-function globMatches(pattern: string, value: string): boolean {
-  const p = pattern.toLowerCase();
-  const v = value.toLowerCase();
-  if (!p.includes("*")) return p === v;
-  const parts = p.split("*");
-  let cursor = 0;
-  for (let index = 0; index < parts.length; index += 1) {
-    const part = parts[index]!;
-    if (part.length === 0) continue;
-    if (index === 0) {
-      if (!v.startsWith(part)) return false;
-      cursor = part.length;
-    } else if (index === parts.length - 1) {
-      if (!v.endsWith(part) || v.length - part.length < cursor) return false;
-    } else {
-      const found = v.indexOf(part, cursor);
-      if (found < 0) return false;
-      cursor = found + part.length;
+export interface ToolArgumentValidationOptions {
+  /** Relative path arguments (and pathGlob patterns) resolve against this directory; default the process cwd. */
+  readonly workspaceRoot?: string;
+  readonly platform?: NodeJS.Platform;
+}
+
+/** Resolve symlinks through the longest existing ancestor, so a new file is judged by where it would land. */
+function realpathLenient(target: string): string {
+  const rest: string[] = [];
+  let current = target;
+  for (;;) {
+    try {
+      return path.join(realpathSync.native(current), ...rest.reverse());
+    } catch {
+      const parent = path.dirname(current);
+      if (parent === current) return target;
+      rest.push(path.basename(current));
+      current = parent;
     }
   }
-  return true;
+}
+
+/**
+ * A path argument matches a pathGlob only by where it really points: both sides are resolved against
+ * the workspace and through symlinks, so `src/../../etc/passwd` never passes `src/*`. `*` stays inside one
+ * path segment and `**` crosses segments. Case is folded only where the filesystem folds it.
+ */
+function pathGlobMatches(
+  glob: string,
+  value: string,
+  options: ToolArgumentValidationOptions,
+): boolean {
+  const platform = options.platform ?? process.platform;
+  const root = path.resolve(options.workspaceRoot ?? process.cwd());
+  const slashes = (text: string): string =>
+    platform === "win32" ? text.replaceAll("\\", "/") : text;
+  const target = slashes(realpathLenient(path.resolve(root, value)));
+  const wildcard = glob.indexOf("*");
+  const split =
+    wildcard < 0
+      ? -1
+      : Math.max(
+          glob.lastIndexOf("/", wildcard),
+          platform === "win32" ? glob.lastIndexOf("\\", wildcard) : -1,
+        );
+  const literal = wildcard < 0 ? glob : split < 0 ? "" : glob.slice(0, split) || glob.slice(0, 1);
+  const base = slashes(realpathLenient(path.resolve(root, literal)));
+  const pattern =
+    wildcard < 0 ? base : `${base.replace(/\/$/u, "")}/${slashes(glob.slice(split + 1))}`;
+  const source = pattern
+    .split(/(\/\*\*\/|\*\*|\*)/u)
+    .map((part) =>
+      part === "/**/"
+        ? "/(?:.*/)?"
+        : part === "**"
+          ? ".*"
+          : part === "*"
+            ? "[^/]*"
+            : part.replace(/[.+?^${}()|[\]\\]/gu, "\\$&"),
+    )
+    .join("");
+  return new RegExp(`^${source}$`, platform === "win32" || platform === "darwin" ? "iu" : "u").test(
+    target,
+  );
 }
 
 function sameJsonValue(left: unknown, right: unknown): boolean {
@@ -307,6 +352,7 @@ function validateSchema(
   value: unknown,
   schema: ToolArgumentSchema,
   path: string,
+  options: ToolArgumentValidationOptions,
 ): string | undefined {
   const type = ownField(schema, "type");
   if (typeof type === "string" && !typeMatches(value, type))
@@ -359,7 +405,7 @@ function validateSchema(
       }
     }
     const pathGlob = ownField(schema, "pathGlob");
-    if (typeof pathGlob === "string" && !globMatches(pathGlob, value))
+    if (typeof pathGlob === "string" && !pathGlobMatches(pathGlob, value, options))
       return `${path} must match path glob ${JSON.stringify(pathGlob)}.`;
   }
   if (isPlainObject(value)) {
@@ -376,7 +422,7 @@ function validateSchema(
         if (!Object.hasOwn(value, key) || FORBIDDEN_KEYS.has(key)) continue;
         const child = ownField(properties, key);
         if (isPlainObject(child)) {
-          const failure = validateSchema(ownField(value, key), child, `${path}.${key}`);
+          const failure = validateSchema(ownField(value, key), child, `${path}.${key}`, options);
           if (failure !== undefined) return failure;
         }
       }
@@ -391,7 +437,7 @@ function validateSchema(
     const items = ownField(schema, "items");
     if (isPlainObject(items)) {
       for (let index = 0; index < value.length; index += 1) {
-        const failure = validateSchema(value[index], items, `${path}[${index}]`);
+        const failure = validateSchema(value[index], items, `${path}[${index}]`, options);
         if (failure !== undefined) return failure;
       }
     }
@@ -400,7 +446,7 @@ function validateSchema(
   if (Array.isArray(allOf)) {
     for (const child of allOf) {
       if (isPlainObject(child)) {
-        const failure = validateSchema(value, child, path);
+        const failure = validateSchema(value, child, path, options);
         if (failure !== undefined) return failure;
       }
     }
@@ -409,7 +455,9 @@ function validateSchema(
   if (
     Array.isArray(anyOf) &&
     anyOf.length > 0 &&
-    !anyOf.some((child) => isPlainObject(child) && validateSchema(value, child, path) === undefined)
+    !anyOf.some(
+      (child) => isPlainObject(child) && validateSchema(value, child, path, options) === undefined,
+    )
   ) {
     return `${path} did not satisfy any allowed form.`;
   }
@@ -426,10 +474,11 @@ export function validateToolArguments(
   toolName: string,
   argumentsValue: unknown,
   validators: readonly ToolArgumentValidator[],
+  options: ToolArgumentValidationOptions = {},
 ): ToolArgumentValidationFailure | undefined {
   for (const validator of validators) {
     if (!matchesToolPattern(validator.toolPattern, toolName)) continue;
-    const reason = validateSchema(argumentsValue, validator.schema, "arguments");
+    const reason = validateSchema(argumentsValue, validator.schema, "arguments", options);
     if (reason !== undefined) return { rule: validator.rule, reason };
   }
   return undefined;

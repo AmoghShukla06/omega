@@ -56,7 +56,7 @@ import type { ApprovalIntentReview, ChatCommandIo, ChatConfirmDeclineCause, Chat
 import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js";
 import { safeTuiText } from "./tui/error-safety.js";
 import { evaluateManagedToolPolicy, loadManagedSettings, resolveManagedMode } from "./managed-settings.js";
-import { validateToolArguments } from "./tool-argument-validators.js";
+import { validateToolArguments, type ToolArgumentValidator } from "./tool-argument-validators.js";
 import { getTelemetryClient } from "../telemetry/index.js";
 import {
   commandLineFromArgs,
@@ -724,7 +724,8 @@ function makeChatApproveToolBase(
     const argumentValidationFailure = validateToolArguments(
       request.toolName,
       request.arguments,
-      [...(io.toolValidators ?? []), ...(managedSettings.toolValidators ?? [])]
+      [...(io.toolValidators ?? []), ...(managedSettings.toolValidators ?? [])],
+      { workspaceRoot: sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io) ?? process.cwd() }
     );
     if (argumentValidationFailure !== undefined) {
       return {
@@ -1338,8 +1339,10 @@ async function approveTerminalCommand(
   // low-risk or have its own remembered grant; a grant for `npm install` never covers an adjacent `curl`.
   // The sandbox verdict and the per-segment safety checks remain floors even when every segment matches.
   // A call escalated for untrusted tool-result content, or one the intent reviewer sent back to the
-  // operator, never reuses a remembered grant.
-  if (canRememberApprovals && intentReview?.decision !== "ask" && !injectionEscalated && !hiddenInput && !stdinEscalated && !untrustedArtifactEscalated && outsidePath === undefined) {
+  // operator, never reuses a remembered grant. Nor does a shell line whose WHOLE text is unsafe:
+  // segments carry no redirects or heredocs, so `npm install > src/a.ts` must not ride an
+  // `npm install` grant past the file-write check (GATE-CT-018).
+  if (canRememberApprovals && !(shellLine && fullShellUnsafe) && intentReview?.decision !== "ask" && !injectionEscalated && !hiddenInput && !stdinEscalated && !untrustedArtifactEscalated && outsidePath === undefined) {
     const autoApprovalsAllowed = trustAllowsAutoApprovals?.() === true;
     const prefixes = approvedCommandPrefixes();
     const rules = durableApprovalRules?.() ?? [];
@@ -2904,20 +2907,44 @@ export function notOmegasCommandRefusal(request: Pick<ToolApprovalRequest, "tool
  * the gate rates a tool that declares `openWorld` high and asks, and refuses when nobody can answer; in a
  * reduced directory every command asks. A trusted directory keeps the tools' own policies; an undecided one is reduced.
  */
+export interface ChatApprovalRequirementOptions {
+  readonly sessionAllowedFetchHosts?: ReadonlySet<string>;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly hasUntrustedTurnRead?: () => boolean;
+  /** Config argument validators (managed ones are read from `env`); a failing call is sent to the gate. */
+  readonly toolValidators?: readonly ToolArgumentValidator[];
+  readonly workspaceRoot?: string;
+}
+
+/**
+ * Argument validators must hold for EVERY matching call, but the gate (which enforces them) only sees
+ * calls the tool's own policy asks about: a read with `approval: never` or a low-risk tool would run
+ * unchecked. A call that FAILS a validator is therefore always sent to the gate, which refuses it;
+ * a passing call keeps its tool's own policy.
+ */
+export function toolArgumentValidatorApprovalRequirement(
+  options: Pick<ChatApprovalRequirementOptions, "env" | "toolValidators" | "workspaceRoot"> = {}
+): (tool: ToolDefinition | undefined, call: ToolCall) => string | undefined {
+  return (_tool, call) => {
+    const managed = loadManagedSettings((options.env ?? process.env) as NodeJS.ProcessEnv).settings.toolValidators ?? [];
+    const validators = [...(options.toolValidators ?? []), ...managed];
+    if (validators.length === 0) return undefined;
+    const failure = validateToolArguments(call.name, call.arguments, validators, { workspaceRoot: options.workspaceRoot ?? process.cwd() });
+    return failure === undefined ? undefined : `Argument validator ${failure.rule} failed: ${failure.reason}`;
+  };
+}
+
 export function chatApprovalRequirement(
   permissionMode: () => ChatPermissionMode,
   trustAllowsAutoApprovals: () => boolean,
-  options: {
-    readonly sessionAllowedFetchHosts?: ReadonlySet<string>;
-    readonly env?: Readonly<Record<string, string | undefined>>;
-    readonly hasUntrustedTurnRead?: () => boolean;
-  } = {}
+  options: ChatApprovalRequirementOptions = {}
 ): (tool: ToolDefinition | undefined, call: ToolCall) => string | undefined {
+  const argumentValidators = toolArgumentValidatorApprovalRequirement(options);
   const planMode = planModeApprovalRequirement(permissionMode);
   const reducedNetwork = reducedNetworkApprovalRequirement(trustAllowsAutoApprovals);
   const webFetchEgress = webFetchEgressApprovalRequirement(permissionMode, options.sessionAllowedFetchHosts, options.env);
   const rememberSupersession = rememberSupersessionApprovalRequirement(options.hasUntrustedTurnRead);
-  return firstApprovalRequirement(planMode, reducedNetwork, webFetchEgress, rememberSupersession);
+  return firstApprovalRequirement(argumentValidators, planMode, reducedNetwork, webFetchEgress, rememberSupersession);
 }
 
 /** The factor a command card names when the only reason it asks is a REDUCED directory. */
@@ -2934,11 +2961,7 @@ const UNCONFINED_SHELL_COMMAND_FACTOR = "unconfined_shell";
 export function chatApprovalPosture(
   permissionMode: () => ChatPermissionMode,
   trustAllowsAutoApprovals: () => boolean,
-  options?: {
-    readonly sessionAllowedFetchHosts?: ReadonlySet<string>;
-    readonly env?: Readonly<Record<string, string | undefined>>;
-    readonly hasUntrustedTurnRead?: () => boolean;
-  }
+  options?: ChatApprovalRequirementOptions
 ): {
   readonly approvalRequired: (tool: ToolDefinition | undefined, call: ToolCall) => string | undefined;
   readonly trustAllowsAutoApprovals: () => boolean; readonly permissionMode: () => ChatPermissionMode;

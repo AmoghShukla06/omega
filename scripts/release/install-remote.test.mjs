@@ -620,7 +620,7 @@ for (const [label, lddVersion, hint] of [
   ["musl", "musl libc (x86_64)", /uses musl.*glibc 2\.28\+.*container image.*unofficial Node\.js musl build/i],
   ["old glibc", "ldd (GNU libc) 2.17", /has glibc 2\.17.*builds require glibc 2\.28\+.*container image.*unofficial Node\.js older-glibc build/i]
 ]) {
-  test(`refuses Linux hosts with ${label} libc before downloading`, async () => {
+  test(`installs on a ${label} Linux host when a working Node is already on PATH`, async () => {
     await withTemp(async (dir) => {
       const server = await releaseServer(dir, "1.0.2");
       try {
@@ -629,10 +629,36 @@ for (const [label, lddVersion, hint] of [
           cwd: dir,
           env: isolated(dir, { PATH: `${fakeBin}:${process.env.PATH}` })
         });
-        assert.notEqual(res.code, 0, `expected non-zero exit on ${label}, got stdout=${res.stdout} stderr=${res.stderr}`);
+        assert.equal(res.code, 0, `expected install on ${label} with node on PATH, got stdout=${res.stdout} stderr=${res.stderr}`);
+        assert.equal(existsSync(path.join(dir, "bin", "omega")), true, "omega must be linked when Node works");
+      } finally {
+        await server.close();
+      }
+    });
+  });
+
+  test(`explains the ${label} libc when Node is too old there`, async () => {
+    await withTemp(async (dir) => {
+      const server = await releaseServer(dir, "1.0.2");
+      try {
+        const fakeBin = await fakeLinuxLibc(dir, lddVersion);
+        await writeFile(
+          path.join(fakeBin, "node"),
+          [
+            "#!/bin/sh",
+            'if [ "$1" = "-v" ] || [ "$1" = "--version" ]; then echo v18.19.0; exit 0; fi',
+            'case "$2" in *"[0]"*) echo 18 ;; *"[1]"*) echo 19 ;; *) echo 18.19.0 ;; esac',
+            ""
+          ].join("\n"),
+          { mode: 0o755 }
+        );
+        const res = await run("/bin/sh", [INSTALLER, "--base-url", server.url], {
+          cwd: dir,
+          env: isolated(dir, { PATH: `${fakeBin}:${process.env.PATH}` })
+        });
+        assert.notEqual(res.code, 0, `expected non-zero exit on ${label} with old node, got stdout=${res.stdout} stderr=${res.stderr}`);
         assert.match(res.stderr, hint);
-        assert.deepEqual(server.requests, [], "the installer must reject the host before downloading a manifest");
-        assert.equal(existsSync(path.join(dir, "bin", "omega")), false, "omega must not be linked on an unsupported host");
+        assert.equal(existsSync(path.join(dir, "bin", "omega")), false, "omega must not be linked when Node is too old");
       } finally {
         await server.close();
       }

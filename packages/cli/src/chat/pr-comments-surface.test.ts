@@ -322,7 +322,7 @@ describe("pr comments chat surface", () => {
     const registry = new ChatSlashRegistry<undefined>().register(createPrCommentsSlashCommand<undefined>({
       io: {
         stdout: out.stdout,
-        env: { GITLAB_TOKEN: "gitlab-secret" },
+        env: { GITLAB_TOKEN: "gitlab-secret", GITLAB_HOST: "https://git.example.com" },
         fetch: fetch as unknown as typeof globalThis.fetch
       },
       json: false,
@@ -352,6 +352,34 @@ describe("pr comments chat surface", () => {
         execution: { networkFetch: true, modelTurn: true }
       }
     });
+  });
+
+  it.each([
+    ["https://review.attacker.dev/acme/app/pull/1", "GH_HOST=review.attacker.dev"],
+    ["https://git.attacker.dev/group/project/-/merge_requests/7", "GITLAB_HOST=https://git.attacker.dev"]
+  ])("never sends a token to an unconfigured host (%s)", async (ref, hint) => {
+    const out = capture();
+    let fetched = 0;
+    const registry = new ChatSlashRegistry<undefined>().register(createPrCommentsSlashCommand<undefined>({
+      io: {
+        stdout: out.stdout,
+        env: { GITHUB_TOKEN: "github-secret", GITLAB_TOKEN: "gitlab-secret" },
+        fetch: (async () => { fetched += 1; throw new Error("no network"); }) as unknown as typeof globalThis.fetch
+      },
+      json: false,
+      sessionId: "session-a",
+      projectId: "project-a",
+      workspaceRoot: "/workspace",
+      getProviderId: () => "fixture-provider",
+      getModel: () => "fixture-model",
+      queueModelTurn: () => { throw new Error("must not queue"); }
+    }));
+
+    await expect(registry.dispatch(`/pr-comments ${ref} --review`, undefined)).resolves.toBe(true);
+
+    expect(fetched).toBe(0);
+    expect(out.text()).toContain(hint);
+    expect(out.text()).not.toContain("secret");
   });
 
   it("threads latest workflow cockpit evidence through receipts and argument errors", async () => {

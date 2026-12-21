@@ -293,13 +293,22 @@ function defaultProbeVersion(
   platform: NodeJS.Platform = process.platform,
 ): string | undefined {
   if (!existsSync(omegaBin)) return undefined;
-  const probe = spawnSync(omegaBin, ["--version"], {
-    env: { ...env },
-    encoding: "utf8",
-    // npm creates omega.cmd on Windows; cmd shims need the Windows shell to run.
-    shell: platform === "win32",
-    timeout: 30_000,
-  });
+  const win32 = platform === "win32";
+  // cmd expands %VAR% even inside quotes, and a quote would end the quoted path early.
+  if (win32 && /["%]/u.test(omegaBin)) return undefined;
+  // npm creates omega.cmd on Windows; a cmd shim runs through cmd.exe, quoted so a path with
+  // spaces (a two-word profile folder) stays one argument.
+  const probe = spawnSync(
+    win32 ? (env.ComSpec ?? process.env.ComSpec ?? "cmd.exe") : omegaBin,
+    win32 ? ["/d", "/s", "/c", `""${omegaBin}" --version"`] : ["--version"],
+    {
+      env: { ...env },
+      encoding: "utf8",
+      shell: false,
+      ...(win32 ? { windowsVerbatimArguments: true } : {}),
+      timeout: 30_000,
+    },
+  );
   if (probe.status !== 0) return undefined;
   return /\b(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\b/u.exec(probe.stdout ?? "")?.[1];
 }
@@ -850,7 +859,8 @@ async function runBackgroundRefresh(
     }
     const bin = omegaBinOf(method, platform);
     const after =
-      bin === undefined ? undefined : (seams.probeVersion ?? defaultProbeVersion)(bin, env, platform);
+      (method.kind === "npm-registry" && platform === "win32" ? installedNpmVersion(method, platform) : undefined) ??
+      (bin === undefined ? undefined : (seams.probeVersion ?? defaultProbeVersion)(bin, env, platform));
     return after === undefined ? undefined : { from: before, to: after };
   });
   const moved = locked.acquired ? locked.value : undefined;

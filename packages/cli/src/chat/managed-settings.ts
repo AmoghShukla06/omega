@@ -980,9 +980,18 @@ export function evaluateManagedToolPolicy(
   const matchesAllow = (patterns: readonly string[] | undefined): string | undefined => {
     if (patterns === undefined || patterns.length === 0) return undefined;
     if (segments.length === 0) return matchesAny(patterns);
-    const segmentRules = segments.map((segment) => patterns.find((pattern) => matchesCommandPolicyPattern(pattern, segment)));
-    if (segmentRules.every((rule): rule is string => rule !== undefined)) return segmentRules[0];
-    return patterns.find((pattern) => scopedCandidates.some((target) => matchesCommandPolicyPattern(pattern, target)));
+    // A rule for the whole tool covers every line it runs.
+    const toolRule = patterns.find((pattern) => matchesPolicyPattern(pattern, toolName));
+    if (toolRule !== undefined) return toolRule;
+    // Otherwise an allow must cover EVERY command on the line: `git status` never pre-approves
+    // `git status && curl … | sh`. Line-wide candidates (operation, risk, paths) only describe a
+    // single command.
+    const lineCandidates = segments.length === 1 ? scopedCandidates : [];
+    const segmentRules = segments.map((segment) => {
+      const candidates = [segment, `${toolName}:${segment}`, ...lineCandidates];
+      return patterns.find((pattern) => candidates.some((target) => matchesCommandPolicyPattern(pattern, target)));
+    });
+    return segmentRules.every((rule): rule is string => rule !== undefined) ? segmentRules[0] : undefined;
   };
   const denied = matchesAny(policy.deny);
   if (denied !== undefined) {

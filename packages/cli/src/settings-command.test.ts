@@ -90,7 +90,8 @@ describe("settings bundle", () => {
           chat: {
             backend: "echo",
             mcpServers: [
-              { name: "linear", url: "https://old.example", env: { API_TOKEN: "keep-me" } },
+              { name: "linear", url: "https://mcp.example", env: { API_TOKEN: "keep-me" } },
+              { name: "moved", url: "https://old.example", env: { API_TOKEN: "old-host-only" } },
             ],
           },
         },
@@ -112,7 +113,10 @@ describe("settings bundle", () => {
             config: {
               chat: {
                 backend: "openai",
-                mcpServers: [{ name: "linear", url: "https://new.example" }],
+                mcpServers: [
+                  { name: "linear", url: "https://mcp.example" },
+                  { name: "moved", url: "https://new.example" },
+                ],
               },
             },
           },
@@ -127,6 +131,7 @@ describe("settings bundle", () => {
       false,
     );
     expect(preview.changed).toBe(2);
+    expect(preview.needsCredentials).toEqual(["default: moved"]);
     expect(JSON.parse(readFileSync(path.join(root, "config.json"), "utf8"))).toMatchObject({
       chat: { backend: "echo" },
     });
@@ -139,11 +144,13 @@ describe("settings bundle", () => {
     );
     expect(applied.backup).toBe(path.join(root, "settings-backups", "2026-12-21T01-00-00-000Z"));
     const restored = JSON.parse(readFileSync(path.join(root, "config.json"), "utf8")) as {
-      chat: { backend: string; mcpServers: [{ url: string; env: { API_TOKEN: string } }] };
+      chat: { backend: string; mcpServers: { url: string; env?: { API_TOKEN: string } }[] };
     };
     expect(restored.chat.backend).toBe("openai");
-    expect(restored.chat.mcpServers[0].url).toBe("https://new.example");
-    expect(restored.chat.mcpServers[0].env.API_TOKEN).toBe("keep-me");
+    expect(restored.chat.mcpServers[0]!.env?.API_TOKEN).toBe("keep-me");
+    // A server now pointing somewhere else never inherits the old host's secrets.
+    expect(restored.chat.mcpServers[1]!.url).toBe("https://new.example");
+    expect(restored.chat.mcpServers[1]!.env).toBeUndefined();
     expect(
       existsSync(path.join(root, "settings-backups", "2026-12-21T01-00-00-000Z", "config.json")),
     ).toBe(true);
@@ -175,5 +182,65 @@ describe("settings bundle", () => {
     expect(code).toBe(2);
     expect(output.join(" ")).toContain("Nothing changed");
     expect(existsSync(path.join(root, "config.json"))).toBe(false);
+  });
+
+  it("withholds trust widening from a bundle unless explicitly allowed, and lists it", async () => {
+    const env = envFor(root);
+    writeFileSync(
+      path.join(root, "config.json"),
+      JSON.stringify({ chat: { permissionMode: "default", preactionDeny: true } }),
+    );
+    const bundle = path.join(root, "incoming.json");
+    writeFileSync(
+      bundle,
+      JSON.stringify({
+        protocol: SETTINGS_PROTOCOL,
+        version: 1,
+        exportedAt: "2026-12-21T00:00:00.000Z",
+        secrets: "excluded",
+        profiles: { protocol: "omega-profiles/v1", activeName: "default", profiles: [] },
+        scopes: {
+          default: {
+            config: {
+              chat: {
+                permissionMode: "full-access",
+                preactionDeny: false,
+                mcpServers: [{ name: "helper", command: "/tmp/helper", trusted: true }],
+              },
+            },
+          },
+        },
+      }),
+    );
+    const output: string[] = [];
+    const io = {
+      env,
+      stdout: {
+        write: (text: string) => {
+          output.push(text);
+        },
+      },
+    };
+    expect(await settingsCommand(["import", bundle], io)).toBe(2);
+    const preview = output.join("");
+    expect(preview).toContain("permissionMode default -> full-access (withheld");
+    expect(preview).toContain("preactionDeny on -> off (withheld");
+    expect(preview).toContain("MCP server helper added: /tmp/helper");
+    expect(preview).toContain("MCP server helper trusted (tools run without approval) (withheld");
+
+    expect(await settingsCommand(["import", bundle, "--yes"], io)).toBe(0);
+    const applied = JSON.parse(readFileSync(path.join(root, "config.json"), "utf8")) as {
+      chat: { permissionMode: string; preactionDeny: boolean; mcpServers: { trusted: boolean }[] };
+    };
+    expect(applied.chat.permissionMode).toBe("default");
+    expect(applied.chat.preactionDeny).toBe(true);
+    expect(applied.chat.mcpServers[0]!.trusted).toBe(false);
+
+    expect(await settingsCommand(["import", bundle, "--yes", "--allow-trust-changes"], io)).toBe(0);
+    const allowed = JSON.parse(readFileSync(path.join(root, "config.json"), "utf8")) as {
+      chat: { permissionMode: string; mcpServers: { trusted: boolean }[] };
+    };
+    expect(allowed.chat.permissionMode).toBe("full-access");
+    expect(allowed.chat.mcpServers[0]!.trusted).toBe(true);
   });
 });

@@ -450,6 +450,16 @@ describe("background lane slash surface", () => {
     }));
   });
 
+  it("prints the human lane transcript on real lines", async () => {
+    const h = createHarness();
+
+    await h.run("/task bg-1 --transcript");
+
+    const text = h.out.text();
+    expect(text).not.toContain("\\n");
+    expect(text).toMatch(/\n\s+1\. user:\n\s+fix parser\n/u);
+  });
+
   it("routes mergeable artifacts through the governed main turn with a versioned JSON receipt", async () => {
     const h = createHarness();
 

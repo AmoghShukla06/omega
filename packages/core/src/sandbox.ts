@@ -61,8 +61,11 @@ import { isProviderCredentialEnvName, stripProviderCredentialEnv } from "./child
 import { spawn } from "node:child_process";
 import {
   accessSync,
+  closeSync,
   constants as fsConstants,
   lstatSync,
+  openSync,
+  readSync,
   realpathSync,
   type BigIntStats,
   type Dirent,
@@ -101,6 +104,7 @@ import {
 } from "./worker-command-approval.js";
 import { guardShellCommand, type ShellLineGuardPolicy, type ShellLineVerdict } from "./shell-line-guard.js";
 import { GENERIC_LAUNCHERS, SHELL_PROGRAMS, scanShellInvocation } from "./shell-line-wrappers.js";
+
 import {
   ALLOWLIST_FREE_BUILTINS,
   CODE_RUNNING_ENVIRONMENT,
@@ -204,6 +208,11 @@ export const OMEGA_CORE_DOCKER_EXECUTED_VERIFIER_IMPLEMENTATION =
 // exact attempt object returned by this module after successful disposal has an entry here.
 const observedDockerVerificationAttempts = new WeakMap<object, ObservedDockerExecutedVerificationAttempt>();
 const LOCAL_SANDBOX_LIST_ENTRY_STAT_CONCURRENCY = 32;
+/** Programs that run code their arguments name; a capability grant on one would grant anything. */
+const CAPABILITY_GRANT_INTERPRETERS: ReadonlySet<string> = new Set([
+  "env", "xargs", "nohup", "timeout", "nice", "ionice", "stdbuf", "time", "sudo", "doas", "setsid", "exec",
+  "deno", "bun", "nodejs", "pwsh", "powershell", "osascript", "awk", "gawk", "mawk", "find", "make", "expect"
+]);
 
 function sandboxDirectoryEntry(dirent: Dirent): SandboxDirectoryEntry {
   const kind: SandboxDirectoryEntryKind = dirent.isDirectory()
@@ -586,6 +595,7 @@ export class LocalSandbox implements Sandbox {
   private latestShellPlan: SandboxShellConfinement | undefined;
   private currentTempDirectory: string | undefined;
   private readonly tempDirectory: SandboxTempDirectory;
+  private readonly grantExecutables = new Map<string, string | undefined>();
   private readonly network: SandboxNetworkConfinement;
   private egressProxy: SandboxEgressProxy | undefined;
 
@@ -877,14 +887,54 @@ export class LocalSandbox implements Sandbox {
     })) ? resolved : undefined;
   }
 
+  /**
+   * The one host executable a grant names: an absolute `program`, or a bare name looked up on the HOST
+   * PATH (never the command's own PATH or cwd), through symlinks. Memoized per program.
+   */
+  private canonicalGrantExecutable(program: string): string | undefined {
+    if (this.grantExecutables.has(program)) return this.grantExecutables.get(program);
+    const name = program.trim();
+    const resolved = name === "" || /[*?]/u.test(name) || (!path.isAbsolute(name) && name.includes(path.sep))
+      ? undefined
+      : this.resolveProgramExecutable(name, this.root, { PATH: process.env.PATH ?? "" });
+    this.grantExecutables.set(program, resolved);
+    return resolved;
+  }
+
+  /**
+   * An executable that may never carry a grant: one the sandboxed command could have written (under the
+   * root, an extra writable path or a temp directory), an interpreter or launcher that runs whatever its
+   * arguments say, or a script (its interpreter would run with the grant).
+   */
+  private grantIneligible(executable: string): boolean {
+    const base = path.basename(executable).toLowerCase();
+    if (SHELL_PROGRAMS.has(base) || GENERIC_LAUNCHERS.has(base) || CAPABILITY_GRANT_INTERPRETERS.has(base)
+      || /^(?:python|pypy|ruby|perl|php|node|lua|tclsh|wish)[\d.]*$/u.test(base)) return true;
+    const writable = [this.root, ...(ownField(this.policy, "extraWritablePaths") ?? []), tmpdir(), this.currentTempDirectory, this.tempDirectory.describe().path]
+      .filter((entry): entry is string => typeof entry === "string" && entry !== "")
+      .map((entry) => { try { return realpathSync(entry); } catch { return path.resolve(entry); } });
+    if (writable.some((dir) => executable === dir || executable.startsWith(`${dir.replace(/[\\/]+$/u, "")}${path.sep}`))) return true;
+    try {
+      const fd = openSync(executable, "r");
+      try {
+        const head = Buffer.alloc(2);
+        return readSync(fd, head, 0, 2, 0) === 2 && head.toString("latin1") === "#!";
+      } finally {
+        closeSync(fd);
+      }
+    } catch {
+      return true;
+    }
+  }
+
   private resolveProgramCapabilityGrant(command: SandboxRunCommand, cwd: string, env: NodeJS.ProcessEnv): ResolvedProgramCapabilityGrant | undefined {
-    const executable = this.resolveProgramExecutable(command.command, cwd, env);
-    if (executable === undefined || new Set(["sh", "bash", "zsh", "fish"]).has(path.basename(executable))) return undefined;
     const grants = ownField(this.policy, "programCapabilityGrants") ?? [];
-    const matching = grants.filter((grant) => {
-      if (typeof grant?.program !== "string" || grant.program.trim() === "") return false;
-      return commandRuleMatches(grant.program, executable) || commandRuleMatches(grant.program, path.basename(executable));
-    });
+    if (grants.length === 0) return undefined;
+    const executable = this.resolveProgramExecutable(command.command, cwd, env);
+    if (executable === undefined || this.grantIneligible(executable)) return undefined;
+    // A grant follows the real host binary, never a same-named file: `./gh` built from bash gets nothing.
+    const matching = grants.filter((grant) =>
+      typeof grant?.program === "string" && this.canonicalGrantExecutable(grant.program) === executable);
     if (matching.length === 0) return undefined;
     const credentialPaths = [...new Set(matching.flatMap((grant) => (grant.credentialPaths ?? []).map((entry) => this.normalizeGrantPath(entry, true)).filter((entry): entry is string => entry !== undefined)))];
     const socketPaths = [...new Set(matching.flatMap((grant) => (grant.socketPaths ?? []).map((entry) => this.normalizeGrantPath(entry, false)).filter((entry): entry is string => entry !== undefined)))];

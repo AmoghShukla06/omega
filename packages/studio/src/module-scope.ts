@@ -489,15 +489,20 @@ function runGlobalNpmInstall(
   prefix: string, spec: string, options: Omit<SpawnSyncOptions, "shell" | "cwd" | "encoding">
 ): { readonly status: number | null; readonly stderr: string; readonly errorCode?: string } {
   const args = ["i", "-g", "--prefix", prefix, spec];
-  // npm installs a .cmd shim on Windows. Invoke it through cmd.exe with shell:false so the validated
-  // package spec and quoted prefix remain arguments rather than becoming a shell command.
-  const command = process.platform === "win32" ? ["npm.cmd", ...args].map(windowsCmdArg).join(" ") : undefined;
+  const win32 = process.platform === "win32";
+  // cmd expands %VAR% even inside quotes, and a quote would end the quoted prefix early.
+  if (win32 && /["%]/u.test(prefix)) throw new ModuleScopeError("The npm prefix contains a character cmd.exe cannot pass safely (\" or %).");
+  // npm installs a .cmd shim on Windows. Run it the way Node runs shell:true on Windows
+  // (cmd /d /s /c "<line>", verbatim) so a prefix with spaces reaches npm intact; the validated
+  // package spec and quoted prefix stay arguments rather than becoming shell syntax.
+  const command = win32 ? `"${["npm.cmd", ...args].map(windowsCmdArg).join(" ")}"` : undefined;
   const result = spawnSync(
-    process.platform === "win32" ? (process.env.ComSpec ?? "cmd.exe") : "npm",
-    process.platform === "win32" ? ["/d", "/s", "/c", command!] : args,
+    win32 ? (process.env.ComSpec ?? "cmd.exe") : "npm",
+    win32 ? ["/d", "/s", "/c", command!] : args,
     {
       ...options,
       shell: false,
+      ...(win32 ? { windowsVerbatimArguments: true } : {}),
       encoding: "utf8",
       cwd: prefix,
     },

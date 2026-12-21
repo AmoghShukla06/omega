@@ -1482,7 +1482,11 @@ async function runChatCommand(
     memory,
     approveTool: approveToolGoverned,
     // Plan mode reaches the gate for EVERY writer, and a reduced directory for every network tool.
-    ...chatApprovalPosture(runtimePermissionMode, directoryTrustAutoApprovalGate({ workspaceRoot, env: io.env ?? process.env })),
+    ...chatApprovalPosture(runtimePermissionMode, directoryTrustAutoApprovalGate({ workspaceRoot, env: io.env ?? process.env }), {
+      env: io.env ?? process.env,
+      workspaceRoot,
+      ...(config.toolValidators !== undefined ? { toolValidators: config.toolValidators } : {})
+    }),
     sandboxFactory,
     // The runtime writes into the SAME shared sink `/why` reads back, and — only when an
     // operator configured a collector or a trace file — into the egress beside it. The activity
